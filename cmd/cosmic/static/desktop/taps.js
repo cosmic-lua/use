@@ -64,6 +64,37 @@ export function follow(desk, go) {
   });
 }
 
+/** Has a click with Alt, or one of the middle button, do `go(node, words, chosen)`: what is selected runs where the click is in it, and else the word there, as Acme has it. */
+export function executes(desk, go) {
+  const WORD = /[\p{L}\p{N}_.\-+\/~@$<|>]/u, meant = event => event.button === 1 || (event.button === 0 && event.altKey), free = event => event.target.closest?.('a, button, input, header, .folder');
+  let was = null;
+  desk.addEventListener('mousedown', event => {
+    was = null;
+    if (!meant(event) || free(event)) return;
+    const field = event.target.closest('textarea'), chosen = getSelection();
+    was = field ? {field, from: field.selectionStart, to: field.selectionEnd} : {range: chosen.rangeCount && !chosen.isCollapsed ? chosen.getRangeAt(0).cloneRange() : null, words: String(chosen)};
+    if (!field) event.preventDefault();
+  }, true);
+  const pressed = event => {
+    const met = was; was = null;
+    if (!met || !meant(event) || free(event)) return;
+    event.preventDefault(); event.stopPropagation();
+    if (met.field) {
+      const {value, selectionStart: at} = met.field;
+      if (met.from < met.to && at >= met.from && at <= met.to) { met.field.setSelectionRange(met.from, met.to); return go(met.field, value.slice(met.from, met.to).trim(), true); }
+      let from = at, to = at; while (from > 0 && WORD.test(value[from - 1])) from--; while (to < value.length && WORD.test(value[to])) to++;
+      return to > from ? go(met.field, value.slice(from, to), false) : undefined;
+    }
+    const at = document.caretPositionFromPoint?.(event.clientX, event.clientY) ?? document.caretRangeFromPoint?.(event.clientX, event.clientY), node = at?.offsetNode ?? at?.startContainer, offset = at?.offset ?? at?.startOffset;
+    if (!node) return;
+    if (met.range?.isPointInRange(node, offset)) return go(node, met.words.trim(), true);
+    if (node.nodeType !== 3) return;
+    const {data} = node; let from = offset, to = offset; while (from > 0 && WORD.test(data[from - 1])) from--; while (to < data.length && WORD.test(data[to])) to++;
+    if (to > from) go(node, data.slice(from, to), false);
+  };
+  desk.addEventListener('click', pressed, true); desk.addEventListener('auxclick', pressed, true);
+}
+
 /** Whether iOS runs this page. An iPad says that it is a Mac, and no Mac has a screen to touch. */
 const TOUCHED = IOS || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 /** Lets text of a terminal be selected on an iPhone while its prompt has the focus. iOS takes a long press beside a field that is typed in for a tap,

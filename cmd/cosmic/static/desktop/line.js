@@ -51,12 +51,16 @@ export function lines({wins, does, fails, chosen, sets, pieces}) {
     const words = text(line).slice(piece.from, piece.to), got = range(line, piece);
     ran.add(got); setTimeout(() => ran.delete(got), RAN_MS);
     keeps(w, line);
+    await acts(w, words, about, true);
+  }
+  /** Does `words` for `w`, from its tag or its body: `whole` where they are no lone word, which may be meant for the agent. */
+  async function acts(w, words, about, whole) {
     // A word that the desktop has for the window does the same wherever it stands.
     const own = [...w.node.querySelectorAll('header > button:not([hidden]):has(.word), header > :is(.save, .stop, .output):not([hidden])')].find(one => (one.querySelector('.word') ?? one).textContent === words);
     if (own) return own.click();
     // A shell to type in has a window, as Acme's program `win` gives it.
     if (words === 'win') return void wins();
-    for (const one of await pieces(w, words)) await does(w, one, one.words ? about : null);
+    for (const one of await pieces(w, words)) if (whole || !one.words) await does(w, one, one.words ? about : null);
   }
   function keeps(w, line) { const now = text(line).trim(); if (now !== w.tag) sets(w, now).catch(fails); }
   /** Colors what goes to the agent. */
@@ -67,6 +71,7 @@ export function lines({wins, does, fails, chosen, sets, pieces}) {
     for (const one of w.asks) asks.add(one);
   }
   return {
+    acts,
     /** Has `found`, the pieces of the tag of `w`, in sight. What the person types there meanwhile stays. */
     shows(w, found) { const line = w.node.querySelector('.scratch'); if (document.activeElement !== line && line.textContent !== w.tag) line.textContent = w.tag; colors(w, found); },
     opens(w) {

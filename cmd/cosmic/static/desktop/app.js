@@ -38,7 +38,7 @@ import {pictured} from './picture.js';
 import {colored} from './highlight.js';
 import {runs_app, types} from './views.js';
 import {IOS, PHONE, phone} from './phone.js';
-import {follow, taps} from './taps.js';
+import {executes, follow, taps} from './taps.js';
 import {SENT_MOST, sites} from './sites.js';
 import {speaks} from './speak.js';
 import {takes} from './hear.js';
@@ -814,6 +814,8 @@ async function visit(path, agent, at) {
     return shown(await edit(path, undefined, false, at), agent);
   }
   const edited = !/\.(md|svg|html?)$/i.test(path) && !is_app(path) && !windows.has('view ' + path) ? windows.get('edit ' + path) : null;
+  // A plain text has one window, where it can be changed.
+  if (!edited && !agent && !PHONE.matches && !/\.(md|svg|html?)$/i.test(path) && !(await tab.read(path)).subarray(0, 4096).includes(0)) return edit(path);
   if (!edited) return view(path, agent);
   front(edited); return edited;
 }
@@ -1568,7 +1570,7 @@ function begin() { landing ??= land().catch(stopped).finally(() => { landing = n
 addEventListener('hashchange', () => { if (addressed()) location.reload(); });
 /** What the menu of the desktop holds (cmd/cosmic/tabos/menu.tl), and what a press there does. */
 const started = {items: async () => (await cosmic('menu', {programs: PAGE.join(' ')})).items, does: ({line, words}) => { if (words) says_in(wrote_last() ?? new_chat(), line); else does_command(null, line).catch(error => note(error.message)); }};
-phone($('desk'), {all: () => [...windows.values()], front, ...started}); menu($('desk'), {...started, ready: () => begun && $('gate').hidden && !asking()}); taps($('desk'), {front: in_front, ruled: () => has_rules, offer: async tapped => { await ruled(); return cosmic('tap', tapped); }, remark: w => remarked(w) ? line => remarks({words: line, from: `in the terminal of window ${w.id}`, w}) : null}); follow($('desk'), (node, spot) => follows([...windows.values()].find(w => w.node.contains(node)), spot).catch(error => note(error.message))); speaks($('desk'), {chosen: selected_now, gets: about => { const to = hearer(about); return {w: to, name: to ? named(to) : 'Your last chat'}; }, say: says_to_agent}); begin();
+phone($('desk'), {all: () => [...windows.values()], front, ...started}); menu($('desk'), {...started, ready: () => begun && $('gate').hidden && !asking()}); executes($('desk'), (node, words, whole) => { const w = [...windows.values()].find(w => w.node.contains(node)); if (w && words) tags.acts(w.output ? in_front() : w, words, null, whole).catch(error => note(error.message)); }); taps($('desk'), {front: in_front, ruled: () => has_rules, offer: async tapped => { await ruled(); return cosmic('tap', tapped); }, remark: w => remarked(w) ? line => remarks({words: line, from: `in the terminal of window ${w.id}`, w}) : null}); follow($('desk'), (node, spot) => follows([...windows.values()].find(w => w.node.contains(node)), spot).catch(error => note(error.message))); speaks($('desk'), {chosen: selected_now, gets: about => { const to = hearer(about); return {w: to, name: to ? named(to) : 'Your last chat'}; }, say: says_to_agent}); begin();
 
 dropping({
   ready: () => Boolean(scene) && $('gate').hidden, taken: async () => (await cosmic('files')).files.map(file => file.path), write: tab.write, view,

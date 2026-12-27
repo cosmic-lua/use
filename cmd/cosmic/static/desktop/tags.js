@@ -62,7 +62,7 @@ export function tagging(desk, {cosmic, note, changed, row: made_for, chosen, run
   const line = lines({wins, does, fails, chosen, sets, pieces: async (w, text) => (await cosmic('row', {...made_for(w), names: undefined, chosen: undefined, tag: text})).pieces});
   document.addEventListener('selectionchange', line.moved);
   const opens = w => { line.opens(w); const button = w.node.querySelector('.tag'); button.onpointerdown = () => { if (PHONE.matches) list.meets(); }; button.onclick = () => { if (PHONE.matches) list.opens(w); else types(w); }; };
-  return {opens, reads, sets};
+  return {opens, reads, sets, acts: line.acts};
 }
 
 /** The list on a phone, which has a row for each piece, and one to change them. It stays as it was drawn, whatever a program makes of the tag meanwhile. */
