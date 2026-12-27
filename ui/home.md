@@ -1,6 +1,6 @@
 # use
 
-This page is a column of windows. The line at the top is the tag of the column.
+This page has columns, and a column has windows. Each has a tag, the line at its top.
 
 A window has two parts:
 
@@ -18,11 +18,22 @@ A word in color is a command. Click it to run it:
 - `Get` loads the file that the tag names. Your changes are lost.
 - `Del` closes the window.
 
-In the tag of the column:
+In the tag of a column:
 
 - `New` opens an empty window.
+- `Sort` puts the windows in the order of their names.
+- `Delcol` closes the column and its windows.
+
+In the tag of the page, `Newcol` opens a column.
 
 You can also type a command in a tag. Press Enter to run the word at the cursor.
+
+## Sizes and places
+
+The box at the left of a tag moves its window or column:
+
+- Drag it to change the size, or to put it in another place.
+- Click it to give the most room to that window or column. Click it again to share the room equally.
 
 ## The body
 
