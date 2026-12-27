@@ -2,7 +2,7 @@
 import {Host, PrivateFiles} from './host.mjs';
 
 // What a browser keeps for a site lies beside whatever could open it, so the key is no secret.
-const KEY = new Uint8Array(32), HOME = '/home';
+const KEY = new Uint8Array(32), DISK = '/disk';
 const requests = [], encoder = new TextEncoder(), decoder = new TextDecoder();
 let host, rest = '', unheard = 0;
 const ask = request => host.stdin.push(encoder.encode(JSON.stringify(request) + '\n'));
@@ -19,8 +19,8 @@ const page = () => ({close() {}, unsent: () => unheard, write(bytes) {
 try {
   const [module, program] = await Promise.all([WebAssembly.compileStreaming(fetch('core.wasm')), fetch('program.db').then(got => got.arrayBuffer())]);
   const files = await PrivateFiles.open('machine', {key: KEY, module, wait: 5000});
-  host = new Host({args: ['cosmic', '--database', '/cosmic.db', 'machine'], files: {'/cosmic.db': new Uint8Array(program)}, env: {HOME, PWD: HOME, PATH: '/bin', TERM: 'dumb', COSMIC_BUILD_HOME: '/tmp/cosmic'}, schemes: {page: (_, stream) => { stream.opened(); return page(); }}, out: (_, bytes) => console.error(decoder.decode(bytes))});
-  host.mount(HOME, files);
+  host = new Host({args: ['cosmic', '--database', '/cosmic.db', 'machine', `${DISK}/machine.db`], files: {'/cosmic.db': new Uint8Array(program)}, env: {TERM: 'dumb', COSMIC_BUILD_HOME: '/tmp/cosmic'}, schemes: {page: (_, stream) => { stream.opened(); return page(); }}, out: (_, bytes) => console.error(decoder.decode(bytes))});
+  host.mount(DISK, files);
   host.release(1);
   host.hold(1, host.openUrl('page:'));
   host.stdin.opened();
