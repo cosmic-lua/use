@@ -21,6 +21,7 @@ local Clock = require("cosmic.clock")
 local Env = require("cosmic.env")
 local Failure = require("cosmic.failure")
 local Fragment = require("fragment")
+local Units = require("units")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Net = require("cosmic.net")
@@ -86,6 +87,8 @@ local record Part
   mut output?: string
   --- The window that began this one, until this one has something to show and gets a place on the page.
   mut waits?: string
+  --- What `more` selected here, one in the other, for `less`.
+  mut grown?: {Units.Unit}
 end
 
 local parts: mut {string: Part} = {}
@@ -640,12 +643,21 @@ local function units_of(text: string, bytes: integer): integer
   return bytes - rest + most
 end
 local function byte_of(text: string, units: integer): integer
-  local low, high = 0, #text
+  if text:find("[\128-\255]") == nil then return math.min(units, #text) end
+  -- The piece of the text that it is in, and then the place there.
+  local at, left = 0, units
+  while at < #text do
+    local its = units_of(text:sub(at + 1, at + 4096), 4096 - math.max(at + 4096 - #text, 0))
+    if its >= left then break end
+    at, left = at + 4096, left - its
+  end
+  local piece = text:sub(at + 1, at + 4096)
+  local low, high = 0, #piece
   while low < high do
     local middle = (low + high) // 2
-    if units_of(text, middle) < units then low = middle + 1 else high = middle end
+    if units_of(piece, middle) < left then low = middle + 1 else high = middle end
   end
-  return low
+  return math.min(at + low, #text)
 end
 
 --- Which line of `text` the byte `at` is on, and the first byte of the line `line`.
@@ -713,6 +725,74 @@ local function show(window: Part, lines: string, fragment: string)
     end
   end
   tell({ show = window.id, start = units_of(body, from - 1), ["end"] = units_of(body, to), jump = by_person })
+end
+
+--- What sort of text a window has, for what is a sentence in it.
+local function sort_of(window: Part): Units.Kind
+  local kind = Units.kind(name_of(window))
+  return if window.rendered or (kind == "output" and (is_notes(window) or window.input == true)) then "prose" else kind end
+end
+
+--- The numbers in `rest`.
+local function numbers(rest: string): {integer}
+  local out: mut {integer} = {}
+  for word in rest:gmatch("%d+") do
+    out[#out + 1] = math.tointeger(tonumber(word)) or 0
+  end
+  return out
+end
+
+--- Has the page select a part of a text.
+local function selects(window: Part, unit: Units.Unit)
+  tell({ select = window.id, start = units_of(window.body, unit.from - 1), ["end"] = units_of(window.body, unit.past - 1), mine = by_person })
+end
+
+--- `select AT COUNT [TO]`: what COUNT clicks at the place AT take, up to the same at TO. A place is a number of units of 16 bits, as the page counts.
+local function click(window: Part, rest: string): (true) | (nil, Failure)
+  local all = numbers(rest)
+  local at, times, to = all[1], all[2], all[3]
+  if at == nil then return nil, Failure.new("select: no place, as in `select 120 2`") end
+  local body, kind = window.body, sort_of(window)
+  local unit = Units.click(body, kind, byte_of(body, at) + 1, times or 2, window.rendered)
+  if unit == nil then return true end
+  if to ~= nil then
+    local byte = byte_of(body, to) + 1
+    local other = if byte >= unit.from and byte < unit.past then nil else Units.click(body, kind, byte, times or 2, window.rendered) end
+    if other ~= nil then
+      unit = { from = math.min(unit.from, other.from), past = math.max(unit.past, other.past), level = unit.level }
+    end
+  end
+  window.grown = { unit }
+  selects(window, unit)
+  return true
+end
+
+--- `more START END`: selects the next larger thing around that, and `less` goes back.
+local function larger(window: Part, rest: string): (true) | (nil, Failure)
+  local all = numbers(rest)
+  local start, after = all[1], all[2]
+  if start == nil then return nil, Failure.new("more: no place, as in `more 120 125`") end
+  local from, past = byte_of(window.body, start) + 1, byte_of(window.body, after or start) + 1
+  local grown: mut {Units.Unit} = {}
+  local last = if window.grown ~= nil then window.grown![#window.grown!] else nil end
+  if last ~= nil and last.from == from and last.past == past then
+    grown = { table.unpack(window.grown!) }
+  else
+    grown[1] = { from = from, past = past, level = 2 }
+  end
+  local unit = Units.larger(window.body, sort_of(window), from, past, window.rendered)
+  if unit == nil then return true end
+  grown[#grown + 1] = unit
+  window.grown = grown
+  selects(window, unit)
+  return true
+end
+local function smaller(window: Part)
+  local grown = { table.unpack(window.grown or {}) }
+  if #grown < 2 then return end
+  table.remove(grown)
+  window.grown = grown
+  selects(window, assert(grown[#grown]))
 end
 
 --- Opens `address`, a name or a name and its lines as `home.md:5,7`, or those and a fragment, in a window beside `from`, or finds the one that shows it.
@@ -1019,6 +1099,18 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
   edit = function(window: Part): (true) | (nil, Failure)
     window.rendered = false
     stated(window)
+    return true
+  end,
+  select = click,
+  more = larger,
+  less = function(window: Part): (true) | (nil, Failure)
+    smaller(window)
+    return true
+  end,
+  -- `look AT` has the plumber decide what the words at a place mean.
+  look = function(window: Part, rest: string): (true) | (nil, Failure)
+    local name = Units.name(window.body, byte_of(window.body, numbers(rest)[1] or 0) + 1)
+    if name ~= "" then plumb(window, name) end
     return true
   end,
   view = function(window: Part): (true) | (nil, Failure)

@@ -2,7 +2,6 @@
 // and a body. A tag is text, whose words can be commands. Nothing is decided here: what the page changes by itself, it writes to the same paths as any program.
 import {Markdown} from 'https://run.cosmic.as/20261227-5b64f8ba1/markdown.js';
 import {Html} from 'https://run.cosmic.as/20261227-5b64f8ba1/html.js';
-import {Rendered, meant, nested, sort, units} from './units.js';
 
 /** An element with a class, and what stands in it. */
 const made = (name, ...inside) => { const it = document.createElement('div'); it.className = name; it.append(...inside); return it; };
@@ -244,14 +243,46 @@ function letters(text) {
 class Places {
   pieces = []; shown = '';
   constructor(root, source) {
+    this.of = source;
     const {bare, at} = letters(source), walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     let from = 0;
     for (let node; (node = walk.nextNode());) {
       const its = letters(node.data), found = its.bare ? bare.indexOf(its.bare, from) : -1;
-      if (found < 0) continue;
+      if (found < 0) { this.pieces.push({node, in: [], of: [], first: this.shown.length}); continue; }
       from = found + its.bare.length;
       this.pieces.push({node, in: its.at, of: at.slice(found, from), first: this.shown.length}); this.shown += its.bare;
     }
+  }
+  /** The place in the source of the place `offset` in `node`. */
+  from(node, offset) {
+    const range = new Range(); range.setStart(node, offset);
+    let before = -1, after = this.of.length;
+    for (const {node: its, in: inside, of} of this.pieces) for (const [k, n] of inside.entries()) {
+      if (range.comparePoint(its, n) < 0) { before = of[k]; continue; }
+      if (its === node && n === offset) return of[k];
+      after = of[k]; const sign = node.data?.[offset], found = sign?.trim() ? this.of.indexOf(sign, before + 1) : -1;
+      return found >= 0 && found < after ? found : after;
+    }
+    return Math.max(before, 0);
+  }
+  /** Has `range`, whose letters are those from `first` to `last` of the source, take the marks beside them that show too and are in the source from `start` to `end`. */
+  marks(range, first, last, start, end) {
+    const all = this.pieces.map(({node}) => node), space = /\s/, letter = one => letters(one).bare;
+    for (const [step, node, offset, set] of [[1, range.endContainer, range.endOffset, 'setEnd'], [-1, range.startContainer, range.startOffset, 'setStart']]) {
+      let rest = step > 0 ? this.of.slice(last + 1, end) : [...this.of.slice(start, first)].reverse().join('');
+      let at = all.indexOf(node), n = step > 0 ? offset : offset - 1;
+      while (rest && all[at]) {
+        const {data} = all[at], sign = data[n];
+        if (sign === undefined) { at += step; n = step > 0 ? 0 : (all[at]?.length ?? 0) - 1; continue; }
+        if (!space.test(sign)) {
+          const found = letter(sign) ? -1 : rest.indexOf(sign);
+          if (found < 0) break;
+          rest = rest.slice(found + 1); range[set](all[at], step > 0 ? n + 1 : n);
+        }
+        n += step;
+      }
+    }
+    return range;
   }
   /** The part of the source that `range` shows, as `{start, end}`. */
   source(range) {
@@ -275,7 +306,9 @@ class Places {
   }
   /** Where `text` shows: at `start` to `end` of the source, or else at the nearest place that has it. */
   find({text = '', start, end}) {
-    const {bare} = letters(text), range = end === undefined ? undefined : this.range(of => of >= start && of < end);
+    let first, last;
+    const {bare} = letters(text), range = end === undefined ? undefined : this.range(of => { const its = of >= start && of < end; if (its) { first ??= of; last = of; } return its; });
+    if (range) this.marks(range, first, last, start, end);
     if (range && (!bare || letters(range.toString()).bare === bare)) return range;
     if (!bare) return undefined;
     const near = start === undefined ? 0 : this.pieces.findLast(({of}) => of[0] <= start)?.first ?? 0, {shown} = this;
@@ -284,8 +317,6 @@ class Places {
     return best < 0 ? undefined : this.range((_, at) => at >= best && at < best + bare.length);
   }
 }
-/** The word of `text` at `at`, without the marks around it. */
-const wordAt = (text, at) => (text.slice(0, at).match(/\S*$/)[0] + text.slice(at).match(/^\S*/)[0]).replace(/^[(<\["'`*]+|[)>\]"'`*.,:;]+$/g, '');
 
 // Where the person is, and where they were. A jump is a step in the history of the browser, so its Back and Forward go along them.
 let current, returning, trail = [];
@@ -382,7 +413,7 @@ class Window {
       if (this.asking && !this.tag.line) { const {line} = this.asking; this.asking = null; this.tag.put(line, false); }
     });
     this.typed.addEventListener('scroll', () => { this.under.scrollTop = this.typed.scrollTop; });
-    this.typed.addEventListener('input', () => { this.text = this.typed.value; this.held = this.lighted = null; this.mapped = this.drawn = null; write(`${id}/body`, this.text); lit(); });
+    this.typed.addEventListener('input', () => { this.text = this.typed.value; this.held = this.lighted = null; this.mapped = null; write(`${id}/body`, this.text); lit(); });
     // The browser knows only what was typed here, and not what a program changed.
     for (const box of [this.typed, this.body]) box.addEventListener('keydown', event => {
       if (event.key.toLowerCase() !== 'z' || !(event.metaKey || event.ctrlKey) || event.altKey) return;
@@ -419,7 +450,7 @@ class Window {
     // In a text that is not rendered, Cmd or Ctrl and a click follows the word there.
     this.typed.addEventListener('click', event => {
       if (!(event.metaKey || event.ctrlKey)) return;
-      this.plumb(wordAt(this.typed.value, this.typed.selectionStart));
+      write(`${id}/ctl`, `look ${this.typed.selectionStart}`);
     });
     this.typed.addEventListener('pointerdown', () => { this.held = null; lit(); });
     // A rendered body takes no text, so what is typed there goes to the tag: point, then talk.
@@ -439,9 +470,8 @@ class Window {
     // Cmd or Ctrl and a click follows any word, or what is selected there.
     this.body.addEventListener('pointerdown', event => {
       if (!(event.metaKey || event.ctrlKey) || event.target.closest('a')) return;
-      const {offsetNode: node, offset: at} = document.caretPositionFromPoint(event.clientX, event.clientY) ?? {};
-      if (node?.nodeType !== Node.TEXT_NODE) return;
-      event.preventDefault(); this.plumb(wordAt(node.data, at));
+      const at = this.under_mouse(event);
+      if (at !== undefined) { event.preventDefault(); write(`${id}/ctl`, `look ${at}`); }
     });
   }
   /** Makes this the window where the person is, the one whose text can be selected. */
@@ -457,84 +487,69 @@ class Window {
     return !at.isCollapsed;
   }
   /** Takes what is selected in the rendered text. */
-  hold(range = getSelection().getRangeAt(0).cloneRange()) { this.held = {text: range.toString(), ...this.places().source(range), range}; lit(); }
-  /** The text that shows here, with the places in it. */
-  get showing() { return this.rendered ? this.drawn ??= new Rendered(this.body) : {text: this.text, units: at => units(this.text, at, this.writes ? 'prose' : sort(this.name))}; }
-  /** The units that hold the place `start`, and all up to `end`, from the smallest one. */
-  units(start, end = start) { const {showing} = this; return nested(showing.text, showing.units(start), start, end); }
-  /** The place in the text that shows that is under the mouse. */
+  hold(range = getSelection().getRangeAt(0).cloneRange()) {
+    const {range: was} = this.held ?? {};
+    // What was selected by its place in the text is known better than by what shows.
+    if (was && was.startContainer === range.startContainer && was.startOffset === range.startOffset && was.endContainer === range.endContainer && was.endOffset === range.endOffset) return;
+    this.held = {text: range.toString(), ...this.places().source(range), range}; lit();
+  }
+  /** The place in the text that is under the mouse. */
   under_mouse({clientX, clientY}) {
-    const {showing, typed} = this, {offsetNode: node, offset} = document.caretPositionFromPoint?.(clientX, clientY) ?? {};
-    let at = !node ? typed.selectionStart : !this.rendered ? node === typed ? offset : undefined : this.body.contains(node) ? showing.at(node, offset) : undefined;
-    if (at === undefined) return undefined;
+    const {typed, under, text} = this, {offsetNode, offset} = document.caretPositionFromPoint?.(clientX, clientY) ?? {}, places = this.places();
+    let node = offsetNode, at = offset;
+    if (!this.rendered) { if (node && node !== typed) return undefined; if (!node) at = typed.selectionStart; node = under.firstChild; }
+    if (!node || !(this.rendered ? this.body : under).contains(node)) return undefined;
     // The cursor goes to the nearer side of a letter, and the letter is what is meant.
-    if (at > 0 && /\S/.test(showing.text[at - 1] ?? '')) {
-      if (!this.rendered) this.places();
-      const {left, right, top, bottom} = this.place({start: at - 1, end: at}).getBoundingClientRect();
+    if (at > 0 && node.nodeType === Node.TEXT_NODE && /\S/.test(node.data[at - 1] ?? '')) {
+      const range = new Range(); range.setStart(node, at - 1); range.setEnd(node, at);
+      const {left, right, top, bottom} = range.getBoundingClientRect();
       if (clientX >= left && clientX < right && clientY >= top && clientY <= bottom) at--;
     }
-    return meant(showing.text, at);
+    return this.rendered ? places.from(node, at, text) : at;
   }
-  /** What shows a part of the text that shows. */
-  place(part) {
-    if (this.rendered) return this.showing.range(part);
-    if (this.under.textContent !== this.text) { this.under.textContent = this.text; this.mapped = this.drawn = null; }
-    const range = new Range(); range.setStart(this.under.firstChild, part.start); range.setEnd(this.under.firstChild, part.end);
-    return range;
-  }
-  /** What the click number `n` at a place takes: a word, then a sentence or a line of code, then a paragraph or a statement, then more each time. On a bracket or a quote it begins with what stands between. */
-  taken(at, n) {
-    const {text} = this.showing, all = this.units(at);
-    if (/[()[\]{}"`“”«»]/.test(text[at])) {
-      const with_them = all.findIndex(one => one.level === 2 && (one.start === at || one.end === at + 1) && one.end - one.start > 2);
-      if (with_them >= 0) { all.splice(0, with_them); all.unshift({start: all[0].start + 1, end: all[0].end - 1, level: 2}); }
-    }
-    let now = all[0];
-    for (let k = 3; k <= n; k++) now = all.find(one => one.level >= Math.min(k, 5) && one.end - one.start > now.end - now.start) ?? now;
-    return now;
-  }
-  /** Takes the second click at a place and those after it. The mouse, moved with the button down, takes more of the same. */
+  /** Takes the second click at a place and those after it. The mouse, moved with the button down, takes more of the same. units.tl says what is a word, a sentence or more. */
   count(event) {
-    if (event.button !== 0 || event.detail < 2) return;
-    const at = this.under_mouse(event), n = event.detail, first = at === undefined ? undefined : this.taken(at, n);
-    if (!first) return;
-    event.preventDefault(); this.grown = [];
-    let last = first; this.take(first);
-    const move = event => {
-      const to = this.under_mouse(event), other = to === undefined || (to >= first.start && to < first.end) ? first : this.taken(to, n);
-      last = {start: Math.min(first.start, other.start), end: Math.max(first.end, other.end)}; this.take(last);
+    if (event.button !== 0) return;
+    this.clicked = null;
+    const at = event.detail < 2 ? undefined : this.under_mouse(event);
+    if (at === undefined) return;
+    event.preventDefault();
+    const its = this.clicked = {down: true, to: at};
+    write(`${this.id}/ctl`, `select ${at} ${event.detail}`);
+    const move = moved => {
+      const to = this.under_mouse(moved);
+      if (to === undefined || to === its.to) return;
+      its.to = to; write(`${this.id}/ctl`, `select ${at} ${event.detail} ${to}`);
     };
     addEventListener('mousemove', move); addEventListener('mouseup', () => {
-      removeEventListener('mousemove', move);
+      removeEventListener('mousemove', move); its.down = false;
       // The browser puts the cursor where a click in a selection ends.
-      if (!this.rendered) setTimeout(() => this.take(last));
+      if (!this.rendered && its.last) setTimeout(() => this.take(its.last));
     }, {once: true});
   }
-  /** Selects a part of the text that shows. While words are typed in the tag, the cursor stays there. */
-  take({start, end}) {
-    const range = this.place({start, end}), away = document.activeElement === this.tag.element;
-    if (!this.rendered) {
-      if (!away) { this.typed.focus({preventScroll: true}); this.typed.setSelectionRange(start, end); }
-      this.held = {text: this.text.slice(start, end), start, end}; lit(); return;
-    }
-    if (!away) getSelection().setBaseAndExtent(range.startContainer, range.startOffset, range.endContainer, range.endOffset);
-    this.hold(range);
+  /** Selects a part of the text, as the program says. What a click asked for is taken only while no other click came after it. */
+  chosen(part, mine) {
+    const {clicked, growing} = this;
+    if (mine && !clicked && !growing) return;
+    if (clicked) clicked.last = part;
+    this.growing = false; this.take(part);
+    if (!clicked?.down) this.hop();
   }
-  /** Takes the next larger unit, or goes back to the one before. */
+  /** Selects a part of the text. While words are typed in the tag, the cursor stays there. */
+  take({start, end}) {
+    const away = document.activeElement === this.tag.element, range = this.places().find({start, end});
+    if (!range) return;
+    if (!this.rendered) { if (!away) { this.typed.focus({preventScroll: true}); this.typed.setSelectionRange(start, end); } }
+    else if (!away) getSelection().setBaseAndExtent(range.startContainer, range.startOffset, range.endContainer, range.endOffset);
+    this.held = {text: this.rendered ? range.toString() : this.text.slice(start, end), start, end, range}; lit();
+  }
+  /** Asks for the next larger thing, or for the one before. */
   grow(more) {
-    const {held, typed, showing} = this, at = getSelection();
-    let now;
-    if (!this.rendered) now = held?.end === undefined ? {start: typed.selectionStart, end: typed.selectionEnd} : held;
-    else {
-      const range = held ? this.shows(held) : at.rangeCount && this.body.contains(at.anchorNode) ? at.getRangeAt(0) : undefined;
-      if (!range) return;
-      now = {start: showing.at(range.startContainer, range.startOffset), end: showing.at(range.endContainer, range.endOffset)};
-    }
-    if (!this.grown?.length || this.grown.at(-1).end !== now.end || this.grown.at(-1).start !== now.start) this.grown = [now];
-    if (!more) { if (this.grown.length > 1) { this.grown.pop(); this.take(this.grown.at(-1)); } return; }
-    const start = now.start < now.end ? now.start : meant(showing.text, now.start), next = this.units(start, Math.max(now.end, start)).find(one => one.end - one.start > now.end - now.start);
-    if (!next) return;
-    this.grown.push({start: next.start, end: next.end}); this.take(next); this.hop();
+    const {typed} = this, at = getSelection();
+    let {start, end} = this.held ?? (this.rendered ? {} : {start: typed.selectionStart, end: typed.selectionEnd});
+    if (start === undefined && this.rendered && this.body.contains(at.anchorNode)) start = end = this.places().from(at.anchorNode, at.anchorOffset, this.text);
+    if (start === undefined) return;
+    this.growing = true; write(`${this.id}/ctl`, more ? `more ${start} ${end}` : 'less');
   }
   /** Where a selection shows. */
   shows(held) { return held.range?.startContainer.isConnected && !held.range.collapsed ? held.range : this.find(held); }
@@ -557,7 +572,7 @@ class Window {
     const {box, body, under} = this;
     if (box.scrollHeight > box.clientHeight + 1) return box.scrollHeight;
     if (this.rendered) return body.lastElementChild ? body.lastElementChild.getBoundingClientRect().bottom - body.getBoundingClientRect().top + body.scrollTop + 14 : 14;
-    if (under.textContent !== this.text) { under.textContent = this.text; this.mapped = this.drawn = null; }
+    if (under.textContent !== this.text) { under.textContent = this.text; this.mapped = null; }
     const range = new Range(); range.selectNodeContents(under);
     return range.getBoundingClientRect().height + 28;
   }
@@ -586,14 +601,14 @@ class Window {
   }
   /** Which letter shown comes from where in the text. */
   places() {
-    if (!this.rendered && this.under.textContent !== this.text) { this.under.textContent = this.text; this.mapped = this.drawn = null; }
+    if (!this.rendered && this.under.textContent !== this.text) { this.under.textContent = this.text; this.mapped = null; }
     return this.mapped ??= new Places(this.rendered ? this.body : this.under, this.text);
   }
   /** Where a part of the text shows. */
   find(part) {
     const {start, end, text} = part;
     if (this.rendered || start === undefined || this.text.slice(start, end) !== text) return this.places().find(part);
-    if (this.under.textContent !== this.text) { this.under.textContent = this.text; this.mapped = this.drawn = null; }
+    if (this.under.textContent !== this.text) { this.under.textContent = this.text; this.mapped = null; }
     const range = new Range(); range.setStart(this.under.firstChild, start); range.setEnd(this.under.firstChild, end);
     return range;
   }
@@ -642,7 +657,7 @@ class Window {
     setTimeout(() => { if (this.lighted === its) { this.lighted = null; lit(); } }, 2000);
   }
   set(text) {
-    this.text = text; this.mapped = this.drawn = null;
+    this.text = text; this.mapped = null;
     if (this.rendered) this.draw(); else this.fill(text);
     // The first text of a window that was here before is shown at the same place.
     if (text && !this.shown) { this.shown = true; const at = kept[this.name || this.id]; if (at) this.back(at, false); }
@@ -666,9 +681,9 @@ class Window {
     this.secret = field; this.element.firstChild.after(field); field.focus();
   }
   state({rendered, hidden, input}) {
-    this.input = input; this.writes ||= rendered;
+    this.input = input;
     this.ask(hidden);
-    this.rendered = rendered; this.body.hidden = !rendered; this.plain.hidden = rendered; this.mapped = this.drawn = null;
+    this.rendered = rendered; this.body.hidden = !rendered; this.plain.hidden = rendered; this.mapped = null;
     this.set(this.text);
   }
   /** Shows the text rendered. What did not change stays as it is, so nothing flashes and a selection there is kept. */
@@ -683,7 +698,7 @@ class Window {
     for (const one of old.slice(from, old.length - end)) one.remove();
     const before = old[old.length - end] ?? null;
     for (const one of next.slice(from, next.length - end)) this.body.insertBefore(one, before);
-    this.mapped = this.drawn = null;
+    this.mapped = null;
     // What grows is followed, as long as its end was in sight.
     if (last && prints(this.name)) body.scrollTop = body.scrollHeight;
     lit();
@@ -710,11 +725,12 @@ const page = {id: 'page', kind: 'page'};
 page.tag = new Tag(page); page.tag.set('Loading cosmic');
 document.querySelector('.page').append(made('line', page.tag.element), columns.element);
 
-machine.onmessage = ({data: {path, data, add, focus, show, light, start, end, jump: jumps, browse, did, error, failed}}) => {
+machine.onmessage = ({data: {path, data, add, focus, show, select, mine, light, start, end, jump: jumps, browse, did, error, failed}}) => {
   if (failed) { page.tag.set(failed); return; }
   if (did !== undefined) { for (const [one, n] of writing) if (n <= did) writing.delete(one); if (error) console.warn(error); return; }
   if (browse !== undefined) { open(browse, '_blank', 'noopener'); return; }
   if (show !== undefined) { const one = parts.get(show), go = () => one.show(start, end); if (one) (jumps ? jump(one, go) : go()); return; }
+  if (select !== undefined) { parts.get(select)?.chosen({start, end}, mine); return; }
   if (light !== undefined) { parts.get(light)?.light(start, end); return; }
   if (focus !== undefined) { const one = parts.get(focus); if (one) jump(one, () => {}); return; }
   if (path === undefined || writing.has(path)) return;
