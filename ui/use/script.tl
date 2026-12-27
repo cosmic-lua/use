@@ -63,9 +63,9 @@ function Script.serve()
   if assert(Link.read(own .. "/body")) == "" then
     say("*A scripted agent, for the demo.*\n\n")
   end
-  assert(Link.write(own .. "/ctl", "asks\nview\nline"))
+  assert(Link.write(own .. "/ctl", "input\nview\nline"))
   for event in events do
-    if event["kind"] == "run" then
+    if event["kind"] == "line" then
       assert(Link.write(own .. "/ctl", "line"))
       answer(Json.string_of(event["text"]) or "")
     end

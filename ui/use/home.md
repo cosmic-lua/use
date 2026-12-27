@@ -27,6 +27,8 @@ Press these to try it:
 
 The last one is a program that draws its window in Markdown. A press on its buttons goes to the program. Its text is [counter.tl](/use/counter.tl).
 
+A program can put its own words in the tag of its window, and can take the lines that are typed there. In all other windows a line is for the shell.
+
 ## Folders
 
 A window works in the folder of its name, so one called `proj/plan.md` works in `proj`. A line that you run there runs in that folder, and a name in the text begins there.
@@ -47,11 +49,12 @@ Run `Agent` in the tag of any window, or press it in the tag of the page. It beg
 
 `Claude`, `Gemini`, `GPT` and `OpenRouter` do the same without the question about the model. `Claude haiku` names one, and `Claude opus high` says how hard it is to think too.
 
-What you type in the tag of an agent goes to it:
+What you type in the tag of an agent goes to the model:
 
 - `read +Notes` has it work through your notes, and empties the window.
 - `watch +Notes` has each new note come to it by itself.
-- `model` chooses another model, `effort` says how hard it is to think, and `key` takes another key.
+
+Its tag has three more words. `Model` chooses another model, `Effort` says how hard it is to think, and `Key` takes another key.
 
 Every change that an agent makes has `Undo` in its transcript. You can make notes in the transcript too.
 
@@ -73,9 +76,11 @@ A program reads and changes the windows by `win`:
 - `win cat 2/body` prints the body of window 2, and `win cat 2/tag` its tag.
 - `win cat +Notes/body` does it by the name. `win take +Notes/body` leaves the window empty too.
 - `win write 2/body WORDS` changes it. Without words it takes the standard input.
-- `win write 2/ctl del` does what `Del` does. The other lines are `view`, `edit`, `get`, `put`, `stop`, `open FILE` and `run WORDS`.
+- `win write 2/ctl del` does what `Del` does. The other lines are `view`, `edit`, `get`, `put`, `stop`, `open FILE`, `press WORD` and `run LINE`. The last two do what a press on that word does, and a line that you type.
 - `win plumb home.md:5` shows line 5 of that text. A press on such an address does the same. In a text that you edit, hold Cmd or Ctrl.
 - `win follow 2` prints each thing that happens there.
+- `win write ctl commands Start Reset`, from the program of a window, puts these words in its tag. A press on one is an event `press` for it.
+- `win write ctl input` has each line that is typed there come to it too, as an event `line`.
 
 Without a number, `win write body` means the window that shows the program.
 

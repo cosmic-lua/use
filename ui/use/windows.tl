@@ -9,8 +9,12 @@
 ---   `ID/marks` has the texts that the window shows as marked, with an empty line between them. A text may have its place in the
 ---   body before it, as `#120,#140 `, for one that is there more than once.
 ---
---- A line in `ctl` does something, `run WORDS` what a press on those words does. A read of `ctl` says how it is. While a program follows `event`, a press in that
---- window is told there and does nothing by itself, unless it is on a command.
+--- A line in `ctl` does something. A read of `ctl` says how the window is. Two of the lines are what a person does:
+--- - `press WORDS` is a press on words in the tag or on a button in the body. `commands WORDS`, from the program of the window, puts its own commands in the tag. A press on
+---   one of these is an event `press` for that program. Other words of a tag are done here. A button is for the program too, if it follows `event`, or else a line for the shell.
+--- - `run LINE` is a line that was typed. It is for the shell, or an event `line` for the program of the window, once that wrote `input`.
+---
+--- A program that wrote one of these begins again when something comes for it and it does not run. Another line that is run in the window ends both.
 
 local Channel = require("cosmic.channel")
 local Child = require("cosmic.child")
@@ -34,6 +38,12 @@ local HERE <const> = Fs.dirname(arg[0] or "/use/windows.tl")
 --- The most bytes that a window keeps of what a program prints.
 local BODY_MOST <const> = 1 << 20
 
+--- Who follows what happens, in one window or in all, and the window that each is in.
+local record Watcher
+  queue: Channel.Queue<string>
+  asker: string
+end
+
 --- A part of the page: a column, or a window in one.
 local record Part
   id: string
@@ -50,8 +60,9 @@ local record Part
   mut marks?: string
   --- What the person marked, by notes that are not sent yet.
   mut noted?: string
-  --- Whether an agent works here, and what waits until it runs.
-  mut asks?: boolean
+  --- The commands that its program has in the tag, whether typed lines are for it, and what waits until it runs.
+  mut commands?: {string}
+  mut input?: boolean
   mut waiting?: mut {string}
   --- The line that was last run here.
   mut ran?: string
@@ -61,7 +72,7 @@ local record Part
   --- What a program asks for here that is not to be shown as it is typed, such as a key.
   mut hidden?: string
   --- Who follows `event`.
-  followers: mut {Channel.Queue<string>}
+  followers: mut {Watcher}
   --- The window that shows what the last line run from here prints.
   mut output?: string
 end
@@ -118,9 +129,17 @@ local function prints(window: Part): boolean
   return name_of(window):match("^%+") ~= nil or name_of(window):match("/%+[^/]*$") ~= nil
 end
 
+local function has(words: {string}, word: string): boolean
+  for _, one in ipairs(words) do
+    if one == word then return true end
+  end
+  return false
+end
+
 --- Has the tag of a window offer the commands that do something now. What the person wrote in it stays.
 local function offer(window: Part)
   local out: mut {string} = { if window.rendered then "Edit" else "View" end }
+  local own = window.commands or {}
   if window.running ~= nil then out[#out + 1] = "Stop" end
   if not prints(window) then
     out[#out + 1] = "Get"
@@ -128,6 +147,10 @@ local function offer(window: Part)
   end
   out[#out + 1] = "Del"
   out[#out + 1] = "Note"
+  -- A program may do one of these in its own way.
+  for _, word in ipairs(own) do
+    if not has(out, word) then out[#out + 1] = word end
+  end
   local now = table.concat(out, " ")
   if now == window.offered then return end
   window.offered = now
@@ -137,7 +160,7 @@ local function offer(window: Part)
 end
 
 local function state(window: Part): string
-  return assert(Json.encode({ rendered = window.rendered, running = window.running ~= nil, changed = window.changed, asks = window.asks == true, hidden = window.hidden or "" }))
+  return assert(Json.encode({ rendered = window.rendered, running = window.running ~= nil, changed = window.changed, input = window.input == true, commands = Json.array(window.commands or {}), hidden = window.hidden or "" }))
 end
 
 --- Tells how a window is, once that is another.
@@ -376,7 +399,7 @@ local function close(window: Part)
   parts[window.id] = nil
   if is_notes(window) then forget(folder_of(window)) end
   for _, one in ipairs(window.followers) do
-    one:close()
+    one.queue:close()
   end
   laid()
 end
@@ -520,9 +543,10 @@ local function shell(from: Part, line: string)
   local script = COMMANDS .. line
   local handle, why = Child.start({ assert(Proc.executable()), "sh", "-c", script },
     { cwd = cwd, env = env, stdin = "null", stdout = "stream", stderr = "stdout", timeout_ns = Child.FOREVER })
-  -- An agent that begins again goes on with its transcript.
+  -- What takes lines goes on with its text when it begins again, as an agent does with its transcript.
+  if window.ran ~= line then window.input, window.commands = nil, nil end
   window.ran = line
-  if window.asks ~= true then set_body(window, "") end
+  if window.input ~= true then set_body(window, "") end
   if handle == nil then
     add_output(window, tostring(why) .. "\n")
     return
@@ -541,8 +565,7 @@ local function shell(from: Part, line: string)
     window.running, window.hidden = nil, nil
     if parts[window.id] == nil then return end
     local status = if result ~= nil then Child.shell_status(result) else 1 end
-    -- An agent that was stopped goes on with its transcript.
-    if status ~= 0 and not (window.asks == true and status == 130) then
+    if status ~= 0 and not (window.input == true and status == 130) then
       add_output(window, "exit " .. tostring(status) .. "\n")
     end
     stated(window)
@@ -631,11 +654,7 @@ local function plumbing()
   end
 end
 
---- Who follows what happens in all windows, and the window that each is in.
-local record Watcher
-  queue: Channel.Queue<string>
-  asker: string
-end
+--- Who follows all windows.
 local watchers: mut {Watcher} = {}
 
 --- What a program in the window `asker` calls the window `part`: its name from the folder of that program, or its number.
@@ -645,11 +664,13 @@ local function called_by(part: Part, asker?: string): string
   return seen_from(place(name_of(part)), if from ~= nil then folder_of(from) else HOME end)
 end
 
---- Tells an event of a window to who follows it: whether somebody does. Who follows all windows gets it with the `window` and its `name`.
+--- Tells an event of a window to who follows it: whether the program of that window does. Who follows all windows gets it with the `window` and its `name`.
 local function happened(window: Part, event: {string: Json.Value}): boolean
   local line = assert(Json.encode(event))
+  local own = false
   for _, one in ipairs(window.followers) do
-    local _, _ = one:try_send(line)
+    local _, _ = one.queue:try_send(line)
+    own = own or one.asker == window.id
   end
   -- What was typed hidden is for the program that asked.
   if event["kind"] ~= "typed" then
@@ -661,7 +682,7 @@ local function happened(window: Part, event: {string: Json.Value}): boolean
       if one.asker ~= window.id then local _, _ = one.queue:try_send(assert(Json.encode(whole))) end
     end
   end
-  return #window.followers > 0
+  return own
 end
 
 --- Sets what stands after the bar of a tag.
@@ -677,14 +698,15 @@ local function beside(name: string): Part
   return new_window(column, name .. " | ")
 end
 
---- Gives `event` to the agent in `window`, which begins again if it does not run.
-local function to_agent(event: {string: Json.Value}, window: Part)
-  if happened(window, event) then return end
+--- Keeps `event` for the program of `window`, which begins again if it does not run.
+local function wake(window: Part, event: {string: Json.Value})
+  -- Its program may be one of another window, and then it heard that.
+  if window.ran == nil then return end
   local waiting = window.waiting or {}
   local line = assert(Json.encode(event))
   waiting[#waiting + 1] = line
   window.waiting = waiting
-  if window.running == nil then shell(window, window.ran or "Agent") end
+  if window.running == nil then shell(window, window.ran or "") end
 end
 
 --- What the page needs to mark what was selected: its place in the text, where that is known, and the words.
@@ -769,9 +791,20 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     happened(window, { kind = "typed", text = rest })
     return true
   end,
-  -- An agent works here: a line in this tag goes to it.
-  asks = function(window: Part): (true) | (nil, Failure)
-    window.asks = true
+  -- The program of this window takes the lines that are typed here.
+  input = function(window: Part): (true) | (nil, Failure)
+    window.input = true
+    stated(window)
+    return true
+  end,
+  -- What it does itself, as words in the tag. Without words there are none.
+  commands = function(window: Part, rest: string): (true) | (nil, Failure)
+    local words: mut {string} = {}
+    for word in rest:gmatch("%S+") do
+      words[#words + 1] = word
+    end
+    window.commands = words
+    offer(window)
     stated(window)
     return true
   end,
@@ -808,7 +841,7 @@ local COLUMN <const>: {string: function(column: Part, rest: string): (true) | (n
 local function control(part: Part?, line: string): (true) | (nil, Failure)
   local word, rest = line:match("^(%S+)%s*(.-)%s*$")
   if word == nil or rest == nil then return true end
-  if word == "run" then
+  if word == "run" or word == "press" then
     if part == nil then
       if rest == "Newcol" then return control(nil, "newcol") end
       -- What the page is asked for shows in its last column, or in a new one.
@@ -823,15 +856,20 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     end
     local does = if part.windows ~= nil then COLUMN else WINDOW end
     local command = if WORDS[rest] == true then does[rest:lower()] else nil end
-    if command ~= nil then return command(part, "") end
     if part.windows == nil then
-      local event: mut {string: Json.Value} = { kind = "run", text = rest }
-      if part.asks == true then
-        to_agent(event, part)
-        return true
+      local pressed = word == "press"
+      local its = if pressed then has(part.commands or {}, rest) else part.input == true end
+      if its or command == nil then
+        local event: {string: Json.Value} = { kind = if pressed then "press" else "line" end, text = rest }
+        local heard = happened(part, event)
+        if not heard and (its or part.input == true) then
+          wake(part, event)
+          return true
+        end
+        if its or (heard and pressed) then return true end
       end
-      if happened(part, event) then return true end
     end
+    if command ~= nil then return command(part, "") end
     shell(part, rest)
     return true
   end
@@ -1034,10 +1072,10 @@ local function serve(conn: Net.Conn)
         if found == false then
           watchers[#watchers + 1] = { queue = queue, asker = asker or "" }
         else
-          found.followers[#found.followers + 1] = queue
+          found.followers[#found.followers + 1] = { queue = queue, asker = asker or "" }
         end
         reply({ data = "" })
-        if found ~= false then
+        if found ~= false and asker == found.id then
           for _, event in ipairs(found.waiting or {}) do
             local _, _ = queue:try_send(event)
           end
@@ -1058,7 +1096,7 @@ local function serve(conn: Net.Conn)
         queue:close()
         if found ~= false then
           for i, one in ipairs(found.followers) do
-            if one == queue then
+            if one.queue == queue then
               table.remove(found.followers, i)
               break
             end
@@ -1079,7 +1117,7 @@ end
 local function keep()
   local all: mut {Json.Value} = {}
   for id, part in pairs(parts) do
-    all[#all + 1] = { id = id, tag = part.tag, size = part.size, noted = part.noted or "", asks = part.asks == true, ran = part.ran or "", rendered = part.rendered, changed = part.changed,
+    all[#all + 1] = { id = id, tag = part.tag, size = part.size, noted = part.noted or "", input = part.input == true, commands = Json.array(part.commands or {}), ran = part.ran or "", rendered = part.rendered, changed = part.changed,
       column = part.windows ~= nil, body = if part.changed or prints(part) or name_of(part) == "" then part.body else false end }
   end
   local _, _ = Fs.write(KEPT, assert(Json.encode({ count = count, tag = page_tag, layout = layout(), parts = Json.array(all) })))
@@ -1102,8 +1140,12 @@ local function back(): boolean
   for _, row in ipairs(Json.array_of(kept["parts"]) or {}) do
     local one = Json.object_of(row) or {}
     local column = one["column"] == true
+    local words: mut {string} = {}
+    for _, word in ipairs(Json.array_of(one["commands"]) or {}) do
+      words[#words + 1] = Json.string_of(word) or ""
+    end
     local part: Part = { id = Json.string_of(one["id"]) or "", tag = Json.string_of(one["tag"]) or "", size = Json.number_of(one["size"]) or 1, offered = "",
-      windows = if column then {} else nil end, body = Json.string_of(one["body"]) or "", rendered = one["rendered"] == true, changed = one["changed"] == true, noted = some(one["noted"]), asks = one["asks"] == true or (one["asks"] == nil and (Json.string_of(one["tag"]) or ""):match("^%+agent ") ~= nil), ran = if one["ran"] == "agent" then "Agent" else some(one["ran"]) end, followers = {} }
+      windows = if column then {} else nil end, body = Json.string_of(one["body"]) or "", rendered = one["rendered"] == true, changed = one["changed"] == true, noted = some(one["noted"]), commands = words, input = one["input"] == true or one["asks"] == true, ran = if one["ran"] == "agent" then "Agent" else some(one["ran"]) end, followers = {} }
     if not column and one["body"] == false then
       local data, why = got(name_of(part))
       part.body = data or tostring(why)

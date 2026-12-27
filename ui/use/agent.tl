@@ -3,7 +3,7 @@
 ---
 ---     agent.tl COMPANY [MODEL] [EFFORT]    `any`, `anthropic`, `gemini`, `openai` or `openrouter`: windows.tl has a short name for each, such as Claude
 ---
---- It asks for the model where none was chosen and the company does not say it, and for a key where none is kept. `model`, `effort` and `key`, typed to it, ask again.
+--- It asks for the model where none was chosen and the company does not say it, and for a key where none is kept. `Model`, `Effort` and `Key` in its tag ask again. A line that is typed is for the model.
 
 local Agent = require("cosmic.agent")
 local Anthropic = require("cosmic.agent.anthropic")
@@ -350,7 +350,7 @@ local function back(): ({Json.Value})?
   return Json.array_of(kept["messages"]) or {}
 end
 
---- The number of the change in the words `undo 3`, or 0.
+--- The number of the change in a press on `undo 3`, or 0.
 local function undoing(event: {string: Json.Value}): integer
   return math.tointeger(tonumber((Json.string_of(event["text"]) or ""):match("^undo (%d+)$") or "")) or 0
 end
@@ -445,10 +445,14 @@ local MENU <const>: {string: string} = {
   anthropic = "Claude: " .. buttons({ "opus", "sonnet", "haiku" }, "model"),
   gemini = "Gemini: " .. buttons({ "helium", "neon", "carbon", "lite" }, "model"),
   openai = "GPT: " .. buttons({ "sol", "astra", "terra", "luna" }, "model"),
-  openrouter = "OpenRouter: type a name in the tag, such as `model " .. OpenRouter.MODEL .. "`",
+  openrouter = "OpenRouter: type a name, such as `" .. OpenRouter.MODEL .. "`",
 }
 
+--- Whether it asked for a model, whose name can then be typed.
+local choosing = false
+
 local function menu()
+  choosing = true
   local out: mut {string} = {}
   for _, company in ipairs({ "anthropic", "gemini", "openai", "openrouter" }) do
     if COMPANY == "any" or COMPANY == company then out[#out + 1] = "- " .. (MENU[company] or "") end
@@ -462,7 +466,7 @@ local function pick(name: string)
     tell("I know no model " .. name .. ".")
     return
   end
-  model = name
+  model, choosing = name, false
   if COMPANY == "any" then assert(Choice.keep(assert(Choice.path(Env.get)), name)) end
 end
 
@@ -477,26 +481,33 @@ local function think(name: string)
   tell("I know no effort " .. name .. ". " .. buttons(EFFORTS, "effort"))
 end
 
---- Whether a line is for this program, and not for the model.
-local function is_setting(text: string): boolean
-  return text == "model" or text == "effort" or text == "key" or text:match("^model%s+%S+$") ~= nil or text:match("^effort%s+%S+$") ~= nil
+--- The setting that an event is for, and what it is to be, if it says that. Nil for what is for the model.
+local function setting(event: {string: Json.Value}): (string, string) | (nil)
+  local text = String.trim(word(event, "text"))
+  if event["kind"] == "press" then
+    local what, value = text:match("^(%a+)%s*(%S*)$")
+    what = (what or ""):lower()
+    if what == "model" or what == "effort" or (what == "key" and value == "") then
+      return what, value or ""
+    end
+  elseif event["kind"] == "line" and (choosing or model == "") and Choice.provider(text) ~= nil and not text:find("%s") then
+    return "model", text
+  end
+  return nil
 end
 
---- Takes a line that is for this program ([`is_setting`]): whether it was one. The key is asked for by `ready`.
+--- Takes an event that is for this program ([`setting`]): whether it was one. The key is asked for by `ready`.
 local function settings(event: {string: Json.Value}): boolean
-  local text = String.trim(word(event, "text"))
-  local name, level = text:match("^model%s+(%S+)$"), text:match("^effort%s+(%S+)$")
-  if event["kind"] ~= "run" or not is_setting(text) then return false end
-  if name ~= nil then
-    pick(name)
-  elseif level ~= nil then
-    think(level)
-  elseif text == "effort" then
-    tell("**How hard is it to think?** " .. buttons(EFFORTS, "effort"))
-  elseif text == "model" then
-    menu()
-  else
+  local what, value = setting(event)
+  if what == nil then return false end
+  if what == "key" then
     assert(Keys.keep(assert(Keys.path(Env.get)), Choice.provider(model) or ""))
+  elseif what == "model" then
+    if value == "" then menu() else pick(value) end
+  elseif value == "" then
+    tell("**How hard is it to think?** " .. buttons(EFFORTS, "effort"))
+  else
+    think(value)
   end
   return true
 end
@@ -529,13 +540,7 @@ local function ready(events: Events): Backend?
         asked = ""
       end
     elseif not settings(event) then
-      -- A model by its name alone, or else words that wait for it.
-      local text = String.trim(word(event, "text"))
-      if event["kind"] == "run" and Choice.provider(text) ~= nil and not text:find("%s") then
-        pick(text)
-      else
-        later[#later + 1] = event
-      end
+      later[#later + 1] = event
     end
   end
 end
@@ -556,17 +561,17 @@ local function serve()
     if (arg[3] or "") ~= "" then think(arg[3] or "") end
     if model == "" and COMPANY ~= "any" then model = FIRST[COMPANY] or "" end
   end
-  assert(Link.write(own .. "/ctl", "asks\nview\nline"))
+  assert(Link.write(own .. "/ctl", "input\ncommands Model Effort Key\nview\nline"))
   local messages = held or {}
   Poll.spawn(function()
     for event in events do
       local n = undoing(event)
       local change = changes[n]
-      if event["kind"] == "run" and change ~= nil then
+      if event["kind"] == "press" and change ~= nil then
         undo(change, n)
         keep(messages)
-      elseif event["kind"] == "run" or event["kind"] == "typed" then
-        if event["kind"] == "run" then assert(Link.write(own .. "/ctl", "line")) end
+      elseif event["kind"] == "press" or event["kind"] == "line" or event["kind"] == "typed" then
+        if event["kind"] == "line" then assert(Link.write(own .. "/ctl", "line")) end
         local _, _ = queue:try_send(event)
       end
     end
@@ -588,7 +593,7 @@ local function serve()
     return if effort ~= "" then effort else Agent.effort(name) end
   end
   local function answers(name: string)
-    tell("*" .. name .. " answers here, with " .. level(name) .. " effort. Type `model`, `effort` or `key` to change that.*")
+    tell("*" .. name .. " answers here, with " .. level(name) .. " effort.*")
   end
   if held == nil then answers(first.model) end
   local cwd = Env.get("PWD") or "/home"
@@ -615,8 +620,7 @@ local function serve()
     while true do
       local event = queue:receive(0)
       if event == nil or event == false then break end
-      local text = word(event, "text")
-      if event["kind"] ~= "run" or is_setting(String.trim(text)) then
+      if event["kind"] == "body" or event["kind"] == "typed" or setting(event) ~= nil then
         later[#later + 1] = event
       else
         out[#out + 1] = heard(event)
@@ -637,6 +641,7 @@ local function serve()
       agent.provider, agent.sign, agent.base_url = now.provider, now.sign, now.base
       keep(messages)
     elseif event["kind"] ~= "typed" then
+      choosing = false
       -- A person often makes several notes, one after another.
       if event["kind"] == "body" then assert(Clock.sleep(Clock.seconds(2))) end
       local words = heard(event)
@@ -652,7 +657,7 @@ local function serve()
         if now ~= nil then agent.sign = now.sign end
         local ok, why = agent:prompt(words .. "\n\n(The windows now: " .. windows() .. ")")
         if ok == nil then
-          speak("**It stopped:** " .. tostring(why) .. "\n\nType `key` to give another key, or `model` to choose another model.")
+          speak("**It stopped:** " .. tostring(why) .. "\n\n`Key` in the tag takes another key, and `Model` another model.")
         end
         flush()
         keep(messages)

@@ -47,16 +47,16 @@ class Tag {
       if (event.key !== 'Enter' || event.isComposing) return;
       event.preventDefault();
       const chosen = getSelection().toString().trim(), {focusNode, focusOffset} = getSelection();
-      if (chosen) return this.run(chosen);
+      if (chosen) return this.words.includes(chosen) ? this.press(chosen) : this.run(chosen);
       const at = this.at();
-      if (at) return this.run(at.toString());
+      if (at) return this.press(at.toString());
       // Past the bar stands one line for the shell.
       const text = element.textContent, bar = text.indexOf('|'), before = new Range();
       before.setStart(element, 0); before.setEnd(focusNode, focusOffset);
       if (bar < 0 || before.toString().length <= bar || !text.slice(bar + 1).trim()) return;
-      // With something that the person selected in the window, a line that was typed is a note about it. What is typed in the body of an agent's window is for the agent.
+      // With something that the person selected in the window, a line that was typed is a note about it. What is typed in the body is for the program, where that takes lines.
       const {asking, held} = owner;
-      if (owner.give && (held?.text && (asking || !held.jumped) ? asking || this.fresh : asking && (asking.note || !owner.agent))) return owner.give();
+      if (owner.give && (held?.text && (asking || !held.jumped) ? asking || this.fresh : asking && (asking.note || !owner.input))) return owner.give();
       owner.asking = null; this.fresh = false; this.run(text.slice(bar + 1).trim());
     });
     element.addEventListener('pointermove', event => { if (event.pointerType === 'mouse') button.follow(this, event); });
@@ -65,14 +65,16 @@ class Tag {
     element.addEventListener('click', event => {
       const range = getSelection().isCollapsed ? this.at() : undefined, box = range?.getBoundingClientRect();
       // The cursor goes to the nearest word also for a click beside it, which runs nothing.
-      if (box && over(box, event)) this.run(range.toString());
+      if (box && over(box, event)) this.press(range.toString());
     });
   }
+  /** The words that are commands here: those of each such part, and those of the program. */
+  get words() { return [...WORDS[this.owner.kind], ...this.owner.commands ?? []]; }
   /** The places of the words that are commands: those before the bar. */
   commands() {
     const node = this.element.firstChild;
     if (node?.nodeType !== Node.TEXT_NODE) return [];
-    return [...node.data.split('|')[0].matchAll(/\S+/g)].filter(([word]) => WORDS[this.owner.kind].includes(word)).map(found => {
+    return [...node.data.split('|')[0].matchAll(/\S+/g)].filter(([word]) => this.words.includes(word)).map(found => {
       const range = new Range(); range.setStart(node, found.index); range.setEnd(node, found.index + found[0].length);
       return range;
     });
@@ -82,7 +84,14 @@ class Tag {
     const {focusNode, focusOffset} = getSelection();
     return focusNode ? this.commands().find(range => range.isPointInRange(focusNode, focusOffset)) : undefined;
   }
-  run(what) { if (what === 'Back' && this.owner.kind === 'page') back(); else if (what === 'Note' && this.owner.give) this.owner.give(); else write(`${this.owner.id}/ctl`, `run ${what.replaceAll('\n', ' ')}`); }
+  /** Runs a line that was typed. */
+  run(line) { this.does('run', line); }
+  /** Does what a word of the tag or a button in the body is for. */
+  press(what) {
+    const {owner} = this, its = owner.commands?.includes(what);
+    if (what === 'Back' && owner.kind === 'page') back(); else if (what === 'Note' && owner.give && !its) owner.give(); else this.does('press', what);
+  }
+  does(how, words) { write(`${this.owner.id}/ctl`, `${how} ${words.replaceAll('\n', ' ')}`); }
   /** What stands after the bar. */
   get line() { return this.element.textContent.split('|').slice(1).join('|').trim(); }
   /** Puts `line` after the bar, with the cursor at its end if it is to come here. */
@@ -361,7 +370,7 @@ class Window {
       const link = event.target.closest('a'), to = link?.getAttribute('href');
       if (!to) return;
       event.preventDefault();
-      if (to.startsWith('!')) this.tag.run(decodeURIComponent(to.slice(1)));
+      if (to.startsWith('!')) this.tag.press(decodeURIComponent(to.slice(1)));
       else this.plumb(link.dataset.open ?? (/^(https?|mailto):/.test(to) ? to : to.replace(/^\.\//, '').replace(/^[^#]*/, decodeURIComponent)));
     });
     // Cmd or Ctrl and a click follows any word, or what is selected there.
@@ -447,8 +456,8 @@ class Window {
     field.addEventListener('keydown', event => { if (event.key === 'Enter' && field.value.trim()) write(`${this.id}/ctl`, `typed ${field.value.trim()}`); });
     this.secret = field; this.element.firstChild.after(field); field.focus();
   }
-  state({rendered, hidden, asks}) {
-    this.agent = asks;
+  state({rendered, hidden, input, commands}) {
+    Object.assign(this, {input, commands}); Tag.mark();
     this.ask(hidden);
     this.rendered = rendered; this.body.hidden = !rendered; this.plain.hidden = rendered; this.mapped = null;
     this.set(this.text);
