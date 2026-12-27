@@ -32,13 +32,13 @@ await t.type('echo five > /dev/clipboard');await says('no',/copy 5/);await p.wai
 // What was stopped is not copied.
 await file('half.tl','local Fs = require("cosmic.fs")\nlocal out <close> = Fs.open_write("/dev/clipboard")!\nassert(out:write("half"))\nwhile true do end\n');await t.type('cosmic half.tl');await p.waitForTimeout(700);await p.keyboard.press('Control+c');await t.idle();await p.waitForTimeout(300);assert.equal(await has(),'4\n');
 // By keys: from the output to the prompt, also where the selection has the focus.
-await t.run('echo sparrow');await twice(p.getByText('sparrow',{exact:true}).last());await p.keyboard.press('Control+c');await until('sparrow');await p.keyboard.press('Control+v');assert.equal(await main.inputValue(),'sparrow');
+await t.run('echo sparrow');await twice(p.getByText('sparrow',{exact:true}).last());await p.keyboard.press('ControlOrMeta+c');await until('sparrow');await p.keyboard.press('ControlOrMeta+v');assert.equal(await main.inputValue(),'sparrow');
 await main.fill('');await twice(p.getByText('sparrow',{exact:true}).last());await p.keyboard.type('hi');assert.equal(await main.inputValue(),'hi');await main.fill('');
 // The pen has its own keys.
 await twice(p.getByText('sparrow',{exact:true}).last());await p.evaluate(()=>document.querySelector('.window.front .pencil').click());await p.waitForFunction(()=>document.body.classList.contains('pen'));await p.keyboard.type('x');assert.equal(await main.inputValue(),'');await p.keyboard.press('Escape');await p.waitForFunction(()=>!document.body.classList.contains('pen'));
 // From a file that is shown into the editor, and from there.
 await p.evaluate(async()=>{const put=(name,text)=>tab.kernel.write(name,new TextEncoder().encode(text));await put('v.txt','wagtail\n');await put('e.txt','');await tab.desk.view('v.txt');});
-const front=p.locator('.window.front');await front.getByText('wagtail').waitFor();await twice(front.getByText('wagtail'));await p.keyboard.press('Control+c');await until('wagtail');
-await p.evaluate(()=>tab.edit('e.txt'));const text=p.locator('.editor textarea').last();await text.waitFor();await text.focus();await p.keyboard.press('Control+v');assert.equal(await text.inputValue(),'wagtail');
-await p.keyboard.type(' two');await p.keyboard.press('Control+a');await p.keyboard.press('Control+c');await until('wagtail two');
+const front=p.locator('.window.front');await front.getByText('wagtail').waitFor();await twice(front.getByText('wagtail'));await p.keyboard.press('ControlOrMeta+c');await until('wagtail');
+await p.evaluate(()=>tab.edit('e.txt'));const text=p.locator('.editor textarea').last();await text.waitFor();await text.focus();await p.keyboard.press('ControlOrMeta+v');assert.equal(await text.inputValue(),'wagtail');
+await p.keyboard.type(' two');await p.keyboard.press('ControlOrMeta+a');await p.keyboard.press('ControlOrMeta+c');await until('wagtail two');
 await t.ctx.close();console.log('ok');})().catch(e=>{console.log('FAIL',e);process.exit(1);});
