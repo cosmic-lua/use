@@ -79,7 +79,7 @@ end
 
 --- What begins where a person asks and no agent is there yet. Any program that writes `asks` to the `ctl` of its window is an agent, by whatever name.
 local FIRST_AGENT <const> = "cosmic " .. HERE .. "/agent.tl"
---- The agent that was last spoken to, which gets what is asked in a window that is no agent's.
+--- The agent that was last spoken to or begun, which gets what is asked in a window that is no agent's.
 local last_agent = ""
 --- The window with the notes that wait to be sent.
 local NOTES <const> = "+notes"
@@ -542,7 +542,7 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
   ask = ask,
   note = note,
   asks = function(window: Part): (true) | (nil, Failure)
-    window.asks = true
+    window.asks, last_agent = true, window.id
     return true
   end,
   send = function(window: Part, rest: string): (true) | (nil, Failure)
@@ -840,7 +840,7 @@ local function back(): boolean
     local one = Json.object_of(row) or {}
     local column = one["column"] == true
     local part: Part = { id = Json.string_of(one["id"]) or "", tag = Json.string_of(one["tag"]) or "", size = Json.number_of(one["size"]) or 1, offered = "",
-      windows = if column then {} else nil end, body = Json.string_of(one["body"]) or "", rendered = one["rendered"] == true, changed = one["changed"] == true, noted = some(one["noted"]), asks = one["asks"] == true, ran = some(one["ran"]), followers = {} }
+      windows = if column then {} else nil end, body = Json.string_of(one["body"]) or "", rendered = one["rendered"] == true, changed = one["changed"] == true, noted = some(one["noted"]), asks = one["asks"] == true or (one["asks"] == nil and (Json.string_of(one["tag"]) or ""):match("^%+agent ") ~= nil), ran = some(one["ran"]), followers = {} }
     if not column and one["body"] == false then
       local data, why = got(name_of(part))
       part.body = data or tostring(why)

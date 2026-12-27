@@ -45,9 +45,11 @@ local function awaited(name: string): string
   error("no window " .. name)
 end
 
+--- The window of the agent of this demo, which has its own.
+local agent = ""
+
 --- Waits until the transcript holds `text` after the byte `from`.
 local function answered(text: string, from: integer)
-  local agent = awaited("+agent")
   for _ = 1, 150 do
     if assert(Link.read(agent .. "/body")):find(text, from, true) ~= nil then return end
     rest(100)
@@ -159,7 +161,7 @@ end
 local steps <const>: {Step} = {
   {
     title = "Point, then talk",
-    text = "You **select** words in a window and **type**. What you type goes into the tag of that window. **Enter** sends it, with the place.\n\nThe agent answers in `+agent`.",
+    text = "You **select** words in a window and **type**. What you type goes into the tag of that window. **Enter** sends it, with the place.\n\nThe agent answers in `+demo-agent`.",
     run = function()
       assert(Fs.write(place, TEXT))
       assert(Link.write(own .. "/ctl", "open " .. PLAN))
@@ -170,10 +172,9 @@ local steps <const>: {Step} = {
   },
   {
     title = "The agent uses windows too",
-    text = "It **read** `demo.md`, **marked** your words there, and **opened** `outline.md`. Each has a line with a link in the transcript.\n\nIt also offers a **change**. I press `Add the note` now. You could press `Undo` after that.",
+    text = "It **read** `demo.md`, **marked** your words there, and **opened** `demo.outline.md`. Each has a line with a link in the transcript.\n\nIt also offers a **change**. I press `Add the note` now. You could press `Undo` after that.",
     run = function()
       rest(2500)
-      local agent = awaited("+agent")
       local last = ""
       for n in assert(Link.read(agent .. "/body")):gmatch("<!add (%d+)>") do
         last = n
@@ -185,20 +186,23 @@ local steps <const>: {Step} = {
     title = "Notes that wait",
     text = "**Shift and Enter**, or `Note` in the tag, keeps your words in place of sending them.\n\nI make two in `demo.md` and one in the **transcript**. All wait in `+notes`, which is text that you can change.",
     run = function()
-      local file, outline = awaited(PLAN), window("outline.md")
-      if outline ~= "" then assert(Link.write(outline .. "/ctl", "del")) end
+      local file, outline = awaited(PLAN), window("demo.outline.md")
+      -- One that was open before stays.
+      if outline ~= "" and before:find('"' .. outline .. '"', 1, true) == nil then
+        assert(Link.write(outline .. "/ctl", "del"))
+      end
       point(file, "the museum, then the river", "swap these if it rains", "note")
       rest(900)
       point(file, "Who feeds the cat?", "ask Sam", "note")
       rest(900)
-      point(awaited("+agent"), "A real agent would answer here", "when does that come?", "note")
+      point(agent, "A real agent would answer here", "when does that come?", "note")
     end,
   },
   {
     title = "Send them together",
     text = "`Send` in the tag of `+notes` sends all of them as one message, to the agent that you last spoke to. Words that you type there first are for the whole.",
     run = function()
-      local notes, agent = awaited("+notes"), awaited("+agent")
+      local notes = awaited("+notes")
       local from = #assert(Link.read(agent .. "/body"))
       typed(notes, "keep the plan short")
       assert(Link.write(notes .. "/ctl", "run Send"))
@@ -209,8 +213,6 @@ local steps <const>: {Step} = {
 
 --- Puts the page as it was. This ends the demo too.
 local function finish()
-  local agent = window("+agent")
-  local old = before:find('"' .. agent .. '"', 1, true) ~= nil and agent ~= ""
   -- What was there before goes back to where it was, and the two columns of the demo go with what is in them.
   local rows = assert(Json.decode_array(before))
   local all: mut {Json.Value} = {}
@@ -221,7 +223,7 @@ local function finish()
     if among(fresh, column.id) then
       local windows: mut {Json.Value} = {}
       for _, id in ipairs(column.windows) do
-        if id ~= own and not (old and id == agent) then
+        if id ~= own then
           windows[#windows + 1] = { id = id, size = 1 }
         end
       end
@@ -245,10 +247,14 @@ for _ = 1, 2 do
   end
   fresh[#fresh + 1] = tostring(newest)
 end
-local moved: mut {string: string} = { [own] = assert(fresh[1]) }
-local agent = window("+agent")
-if agent ~= "" then moved[agent] = assert(fresh[2]) end
+local moved: {string: string} = { [own] = assert(fresh[1]) }
 lay(fresh, moved)
+assert(Link.write(own .. "/tag", "+demo | "))
+assert(Link.write(assert(fresh[2]) .. "/ctl", "run cosmic /use/agent.tl"))
+for _, column in ipairs(columns()) do
+  if column.id == fresh[2] then agent = assert(column.windows[1]) end
+end
+assert(Link.write(agent .. "/tag", "+demo-agent | "))
 assert(Link.write(own .. "/ctl", "view\nline"))
 local total = tostring(#steps)
 show("# Work with an agent\n\nI show you " .. total .. " steps, with the windows here. Press Next for each.\n\nThe agent is a script for now, with fixed answers.", "[Next](!next) [Close](!close)")

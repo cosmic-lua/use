@@ -8,7 +8,6 @@ local Link = require("link")
 local String = require("cosmic.string")
 
 local own = Link.own
-local OUTLINE <const> = "/home/outline.md"
 
 local function say(text: string) assert(Link.write(own .. "/add", text)) end
 local function rest(ms: integer) assert(Clock.sleep(Clock.ms(ms))) end
@@ -111,9 +110,11 @@ local function answer(event: {string: Json.Value})
     end
   end
   if #heads > 0 then
-    assert(Fs.write(OUTLINE, "# Outline of " .. shown .. "\n\n" .. table.concat(heads, "\n") .. "\n"))
-    assert(Link.write(id .. "/ctl", "open " .. OUTLINE))
-    say("- opened [outline.md](outline.md), " .. tostring(#heads) .. " headings\n")
+    local short = (Fs.basename(shown):gsub("%.md$", "")) .. ".outline.md"
+    local path = (Env.get("HOME") or "/home") .. "/" .. short
+    assert(Fs.write(path, "# Outline of " .. shown .. "\n\n" .. table.concat(heads, "\n") .. "\n"))
+    assert(Link.write(id .. "/ctl", "open " .. path))
+    say("- opened [" .. short .. "](<" .. path .. ">), " .. tostring(#heads) .. " headings\n")
     rest(500)
   end
   say("\n")
