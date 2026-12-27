@@ -3,10 +3,14 @@
 <pre id="text"></pre><form id="line"><input id="typed" size="80" autofocus autocomplete="off" autocapitalize="off" spellcheck="false"></form>
 <p>Ctrl-C ends what runs, Ctrl-D the shell.</p>
 <script type="module">
-import {Machine} from './machine.js';
-const machine = new Machine(new Worker('worker.js', {type: 'module'})), decoder = new TextDecoder();
-const show = words => { text.textContent += words; scrollTo(0, document.body.scrollHeight); };
-const shell = machine.start(['sh', '-i'], {terminal: true, said: bytes => show(decoder.decode(bytes, {stream: true}))});
+import {Machine, inWorker} from './machine.js';
+const machine = new Machine(inWorker(new Worker('worker.js', {type: 'module'}))), decoder = new TextDecoder();
+let shown = '';
+const show = words => {
+  if (!shown) requestAnimationFrame(() => { text.textContent = (text.textContent + shown).slice(-100000); shown = ''; scrollTo(0, document.body.scrollHeight); });
+  shown += words;
+};
+const shell = machine.start(['sh', '-i'], {terminal: true, refused: why => show(`${why}\n`), said: bytes => show(decoder.decode(bytes, {stream: true}))});
 line.onsubmit = event => { event.preventDefault(); show(typed.value + '\n'); shell.input(typed.value + '\n'); typed.value = ''; };
 typed.onkeydown = event => {
   if (!event.ctrlKey || !['c', 'd'].includes(event.key) || typed.selectionStart !== typed.selectionEnd) return;

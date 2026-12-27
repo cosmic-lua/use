@@ -10,7 +10,7 @@ const server = http.createServer((request, response) => {
 });
 const main = async () => {
   await new Promise(done => server.listen(0, '127.0.0.1', done));
-  const browser = await chromium.launch(), page = await browser.newPage(), PROMPT = /~ \$ $/;
+  const browser = await chromium.launch(), page = await (await browser.newContext()).newPage(), PROMPT = /~ \$ $/;
   let from = 0;
   page.on('pageerror', error => console.log(error.message));
   page.on('console', said => console.log(said.text()));
@@ -37,6 +37,10 @@ const main = async () => {
     await run('cd p; cosmic build cmd/built -o . ; ./built word; cd ..', /built, word\n/);
     await type('sleep 100'); await page.waitForTimeout(200); await page.press('#typed', 'Control+c'); await until(PROMPT);
     await run('echo is $?', /is 130\n/);
+    from = 0; await type('yes'); await page.waitForTimeout(500); await page.press('#typed', 'Control+c'); await until(PROMPT);
+    from = 0; await run('echo is $?', /is 130\n/);
+    const other = await browser.contexts()[0].newPage();
+    await other.goto(url); await other.waitForFunction(() => /are open in another tab/.test(document.querySelector('#text').textContent), null, {timeout: 10000}); await other.close();
     at = Date.now(); from = 0;
     await page.reload(); await until(PROMPT);
     console.log(`the prompt after a reload, ${Date.now() - at} ms`);

@@ -4,19 +4,26 @@ import {Host, PrivateFiles} from './host.mjs';
 // What a browser keeps for a site lies beside whatever could open it, so the key is no secret.
 const KEY = new Uint8Array(32), HOME = '/home';
 const requests = [], encoder = new TextEncoder(), decoder = new TextDecoder();
-let host, rest = '';
+let host, rest = '', unheard = 0;
 const ask = request => host.stdin.push(encoder.encode(JSON.stringify(request) + '\n'));
-onmessage = ({data}) => { if (host) ask(data); else requests.push(data); };
-
-const [module, program] = await Promise.all([WebAssembly.compileStreaming(fetch('core.wasm')), fetch('program.db').then(got => got.bytes?.() ?? got.arrayBuffer().then(all => new Uint8Array(all)))]);
-const files = await PrivateFiles.open('machine', {key: KEY, module, wait: 5000});
-host = new Host({args: ['cosmic', '--database', '/cosmic.db', 'machine'], files: {'/cosmic.db': program}, env: {HOME, PWD: HOME, PATH: '/bin', TERM: 'dumb', COSMIC_BUILD_HOME: '/tmp/cosmic'}, out: (fd, bytes) => {
-  if (fd === 2) return console.error(decoder.decode(bytes));
+onmessage = ({data}) => {
+  if (data.heard) { unheard -= data.heard; host.shared.changed(); } else if (host) ask(data); else requests.push(data);
+};
+/** What the machine says, of which the page tells when it has heard it: until then `unsent` holds the machine back. */
+const page = () => ({close() {}, unsent: () => unheard, write(bytes) {
   const lines = (rest + decoder.decode(bytes, {stream: true})).split('\n');
   rest = lines.pop();
-  for (const line of lines) postMessage(JSON.parse(line));
+  for (const line of lines) { unheard += line.length; postMessage({event: JSON.parse(line), size: line.length}); }
 }});
-host.mount(HOME, files);
-host.stdin.opened();
-requests.splice(0).forEach(ask);
-console.error(`the machine ended with ${await host.run(module)}`);
+
+try {
+  const [module, program] = await Promise.all([WebAssembly.compileStreaming(fetch('core.wasm')), fetch('program.db').then(got => got.arrayBuffer())]);
+  const files = await PrivateFiles.open('machine', {key: KEY, module, wait: 5000});
+  host = new Host({args: ['cosmic', '--database', '/cosmic.db', 'machine'], files: {'/cosmic.db': new Uint8Array(program)}, env: {HOME, PWD: HOME, PATH: '/bin', TERM: 'dumb', COSMIC_BUILD_HOME: '/tmp/cosmic'}, schemes: {page: (_, stream) => { stream.opened(); return page(); }}, out: (_, bytes) => console.error(decoder.decode(bytes))});
+  host.mount(HOME, files);
+  host.release(1);
+  host.hold(1, host.openUrl('page:'));
+  host.stdin.opened();
+  requests.splice(0).forEach(ask);
+  postMessage({over: `the machine ended with ${await host.run(module)}`});
+} catch (error) { postMessage({over: error.message}); }
