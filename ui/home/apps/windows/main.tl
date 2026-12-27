@@ -551,6 +551,14 @@ local function tag_height(window: Part): number
   return if room ~= nil then math.max(room.tag, TAG) else TAG end
 end
 
+--- The place of `part` in `all`, or 0.
+local function index_of_part(all: {Part}, part: Part): integer
+  for i, one in ipairs(all) do
+    if one == part then return i end
+  end
+  return 0
+end
+
 --- Has the sizes of the windows of `column` be their heights.
 local function in_pixels(column: Part)
   local windows, sum = assert(column.windows), 0.0
@@ -1797,8 +1805,24 @@ local COLUMN <const>: {string: function(column: Part, rest: string): (true) | (n
     return true
   end,
   delcol = function(column: Part): (true) | (nil, Failure)
-    for _, window in ipairs({ table.unpack(column.windows or {}) }) do
-      close(window)
+    -- Its windows go below those of the column that gets its room. The only column has none beside it, so its windows close.
+    local at = index_of_part(columns, column)
+    local heir = columns[at + 1] or columns[at - 1]
+    if heir == nil then
+      for _, window in ipairs({ table.unpack(column.windows or {}) }) do
+        close(window)
+      end
+    else
+      in_pixels(heir)
+      in_pixels(column)
+      local windows = assert(heir.windows)
+      for _, window in ipairs(column.windows or {}) do
+        windows[#windows + 1] = window
+      end
+      for _, one in pairs(parts) do
+        if one.waits == column.id then one.waits = heir.id end
+      end
+      active = heir.id
     end
     take(columns, column)
     parts[column.id] = nil

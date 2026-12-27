@@ -14,7 +14,7 @@ After the name, each word before the bar is a command. Click it, or press Enter 
 - `Get` loads the file. `Put` saves the body to it, and is there when you changed something.
 - `Undo` takes the last change of the text back, whoever made it, and `Redo` makes it again. Cmd and Z do the same, with Shift for `Redo`.
 - `Del` closes the window. `Stop` ends what runs there.
-- `New`, `Sort` and `Delcol` are for a column, and `Newcol` for the page. `Back` in the tag of the page goes to where you were before a jump.
+- `New`, `Sort` and `Delcol` are for a column, and `Newcol` for the page. `Delcol` moves the windows of the column to the one beside it. The tag of a column is a thin strip: rest the pointer on it to see the words. `Back` in the tag of the page goes to where you were before a jump.
 - `Hide` takes a window from the page, and what runs there goes on. Its name then stands at the right of the tag of the page: press it to have the window back.
 - `Tidy` in the tag of the page closes each window of a program that has ended, and each empty column. Your texts, your notes and the agents stay.
 

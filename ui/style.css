@@ -25,6 +25,13 @@ body { user-select: none; -webkit-user-select: none; }
 .handle:hover, .held { border-color: var(--link); }
 .dragging, .dragging * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
 .page > .line > .tag { padding-left: var(--pad); }
+/* Of the tag of a column a strip shows. All of it is there while the mouse rests on the strip or the cursor is in it, over the tag of the page, so that no window moves. */
+@media (hover: hover) {
+  .column:has(.window) { position: relative; overflow: visible; padding-top: 8px; }
+  .column:has(.window) > .line { position: absolute; z-index: 1; left: 0; right: 0; bottom: calc(100% - 8px); clip-path: inset(calc(100% - 8px) 0 0 0); }
+  .column:has(.window) > .line > * { opacity: 0; }
+  .column:has(.window) > .line:is(:hover, :focus-within, :has(.held)) { clip-path: inset(0); transition: clip-path 0s .15s; } .column:has(.window) > .line:is(:hover, :focus-within, :has(.held)) > * { opacity: 1; transition: opacity 0s .15s; }
+}
 /* What a program writes at the right of a tag. */
 .status { flex: none; max-width: 50%; padding: 6px 12px 6px 0; color: var(--ink); font: var(--mono-size)/1.5 var(--mono); white-space: pre; overflow: hidden; text-overflow: ellipsis; } .status:empty { display: none; } /* A window that is hidden. */
 .status .away { margin-right: 14px; padding: 0; border: 0; background: none; color: var(--soft); } .status .away:hover { color: var(--link); }
