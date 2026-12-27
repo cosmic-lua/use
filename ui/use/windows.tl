@@ -3,8 +3,10 @@
 ---
 --- Paths, below `/dev/windows` once a program can serve files:
 --- - `page/tag`, `page/ctl` and `page/layout`: which columns there are, their windows, and the share of each.
+--- - `ID` is the number of a window, or its name, such as `+notes/body`. A program that takes a file reads it and leaves it empty, in one step.
 --- - `ID/tag` and `ID/ctl` of a column or a window, `ID/body` and `ID/event` of a window. What is written to `ID/add` goes to the end of the body, and
----   `ID/marks` has the texts that the window shows as marked, with an empty line between them.
+---   `ID/marks` has the texts that the window shows as marked, with an empty line between them. A text may have its place in the
+---   body before it, as `#120,#140 `, for one that is there more than once.
 ---
 --- A line in `ctl` does something, `run WORDS` what a press on those words does. A read of `ctl` says how it is. While a program follows `event`, a press in that
 --- window is told there and does nothing by itself, unless it is on a command.
@@ -81,7 +83,7 @@ end
 local FIRST_AGENT <const> = "cosmic " .. HERE .. "/agent.tl"
 --- The agent that was last spoken to or begun, which gets what is asked in a window that is no agent's.
 local last_agent = ""
---- The window with the notes that wait to be sent.
+--- The window that notes go to. It is text, which whoever does something with it reads and empties.
 local NOTES <const> = "+notes"
 --- Whether the page asked for what is done now. Only then does the cursor go where it shows.
 local by_person = false
@@ -103,7 +105,7 @@ local function after_bar(part: Part): string
   return String.trim(right)
 end
 
-local WORDS <const>: {string: boolean} = { Edit = true, View = true, Get = true, Put = true, Stop = true, Del = true, New = true, Sort = true, Delcol = true, Newcol = true, Home = true, Ask = true, Note = true, Send = true }
+local WORDS <const>: {string: boolean} = { Edit = true, View = true, Get = true, Put = true, Stop = true, Del = true, New = true, Sort = true, Delcol = true, Newcol = true, Home = true, Ask = true, Note = true }
 
 --- What a window is called: the first word of its tag, unless that is a command.
 local function name_of(part: Part): string
@@ -123,9 +125,8 @@ local function offer(window: Part)
     if window.changed then out[#out + 1] = "Put" end
   end
   out[#out + 1] = "Del"
-  if name_of(window) == NOTES then out[#out + 1] = "Send" end
   out[#out + 1] = "Ask"
-  if name_of(window) ~= NOTES then out[#out + 1] = "Note" end
+  out[#out + 1] = "Note"
   local now = table.concat(out, " ")
   if now == window.offered then return end
   window.offered = now
@@ -323,35 +324,53 @@ local function stop(window: Part)
   if handle ~= nil then local _, _ = sys.kill(-handle.pid, sys.SIGINT) end
 end
 
+--- Shows no notes any more, since those are gone.
+local function forget()
+  for _, one in pairs(parts) do
+    if one.noted ~= nil then
+      one.noted = nil
+      marked(one)
+    end
+  end
+end
+
 local function close(window: Part)
   stop(window)
   local column = column_of(window)
   take(assert(column.windows), window)
   parts[window.id] = nil
-  if name_of(window) == NOTES then
-    for _, one in pairs(parts) do
-      if one.noted ~= nil then
-        one.noted = nil
-        marked(one)
-      end
-    end
-  end
+  if name_of(window) == NOTES then forget() end
   for _, one in ipairs(window.followers) do
     one:close()
   end
   laid()
 end
 
---- Opens `name` in a window beside `from`, or finds the one that shows it.
-local function open(from: Part, name: string): (true) | (nil, Failure)
-  -- What prints has no file, so its name means the window.
-  if String.starts_with(name, "+") then
-    for _, window in pairs(parts) do
-      if name_of(window) == name then
-        focus(window)
-        return true
-      end
-    end
+--- The window called `name`, if there is one.
+local function called_so(name: string): Part?
+  for _, one in pairs(parts) do
+    if name_of(one) == name then return one end
+  end
+  return nil
+end
+
+--- Has the page show a window, and `lines` of it, such as `5` or `5,7`.
+local function show(window: Part, lines?: string)
+  if lines ~= nil then tell({ show = window.id, lines = lines }) end
+  focus(window)
+end
+
+--- The plumber: what an address means is decided here alone, for a press, a program and an agent alike. A line is always one of the text, and the page finds what
+--- shows it, rendered or not.
+--- Opens `address`, a name or a name and its lines as `home.md:5,7`, in a window beside `from`, or finds the one that shows it.
+local function open(from: Part, address: string): (true) | (nil, Failure)
+  local head, lines = address:match("^(.+):(%d[%d,]*)$")
+  local name = head or address
+  -- What prints has no file, so its name means the window, as a number does.
+  local known = parts[name] or (if String.starts_with(name, "+") then called_so(name) else nil end)
+  if known ~= nil and known.windows == nil then
+    show(known, lines)
+    return true
   end
   local path = place(name, name_of(from))
   local short = if String.starts_with(path, HOME .. "/") and path ~= HOME .. "/" then path:sub(#HOME + 2) else path end
@@ -359,7 +378,7 @@ local function open(from: Part, name: string): (true) | (nil, Failure)
     for _, window in ipairs(column.windows or {}) do
       if name_of(window) ~= "" and not prints(window) and place(name_of(window)) == path then
         if not by_person and not window.changed then return get(window) end
-        focus(window)
+        show(window, lines)
         return true
       end
     end
@@ -370,7 +389,7 @@ local function open(from: Part, name: string): (true) | (nil, Failure)
   window.rendered = String.ends_with(short, ".md") or String.ends_with(short, "/")
   stated(window)
   set_body(window, data)
-  focus(window)
+  show(window, lines)
   return true
 end
 
@@ -433,14 +452,6 @@ local function set_line(window: Part, line: string)
   changed(window.id .. "/tag", window.tag)
 end
 
---- The window called `name`, if there is one.
-local function called_so(name: string): Part?
-  for _, one in pairs(parts) do
-    if name_of(one) == name then return one end
-  end
-  return nil
-end
-
 --- A new window called `name`, in the last column, which is not the only one.
 local function beside(name: string): Part
   local column = if #columns == 1 then new_column() else columns[#columns] or new_column() end
@@ -466,49 +477,55 @@ local function to_agent(event: {string: Json.Value}, at?: Part)
   if window.running == nil then shell(window, window.ran or FIRST_AGENT) end
 end
 
---- Sends the agent all notes, with `words` for the whole.
-local function send(notes: Part, words: string)
-  to_agent({ kind = "notes", text = notes.body, words = words })
-  close(notes)
+--- What the page needs to mark what was selected: its place in the text, where that is known, and the words.
+local function mark_of(what: {string: Json.Value}): string
+  local start, last = Json.integer_of(what["start"]), Json.integer_of(what["end"])
+  local text = (String.trim(Json.string_of(what["text"]) or ""):gsub("\n+", "\n"))
+  return (if start ~= nil and last ~= nil and text ~= "" then "#" .. tostring(start) .. ",#" .. tostring(last) .. " " else "" end) .. text
+end
+
+--- The address of what was selected in a window, as `home.md:5,7`, or of all of it.
+local function address(window: Part, what: {string: Json.Value}): string
+  local _, lines = window.body:gsub("\n", "")
+  local last = Json.integer_of(what["line"]) or math.max(lines, 1)
+  local first = Json.integer_of(what["from"]) or (if what["line"] ~= nil then last else 1 end)
+  local name = name_of(window)
+  return (if name == "" then window.id else name end) .. ":" .. (if first < last then tostring(first) .. "," else "" end) .. tostring(last)
 end
 
 --- Gives the agent `text`, a JSON object with the `words` of a person and what they had selected in this window.
 local function ask(window: Part, text: string): (true) | (nil, Failure)
   local what, why = Json.decode_object(text)
   if what == nil then return nil, why end
-  if name_of(window) == NOTES and (Json.string_of(what["text"]) or "") == "" then
-    send(window, Json.string_of(what["words"]) or "")
-    return true
-  end
   local event: mut {string: Json.Value} = {}
   for name, value in pairs(what) do
     event[name] = value
   end
   event["kind"], event["window"], event["name"] = "ask", window.id, name_of(window)
+  event["at"], event["mark"] = address(window, what), mark_of(what)
   to_agent(event, window)
   return true
 end
 
---- Keeps what `ask` would send, in the window of the notes.
+--- Adds a note: the address, what was selected as a quotation, and the words.
 local function note(window: Part, text: string): (true) | (nil, Failure)
   local what, why = Json.decode_object(text)
   if what == nil then return nil, why end
-  local words, chosen, line = Json.string_of(what["words"]) or "", String.trim(Json.string_of(what["text"]) or ""), Json.integer_of(what["line"])
-  local name = name_of(window)
-  local out = "On " .. (if name == "" then "window " .. window.id else "[" .. name .. "](<" .. name .. ">)" end) .. (if line ~= nil then ", line " .. tostring(line) else "" end) .. ":\n\n"
+  local words, chosen = Json.string_of(what["words"]) or "", String.trim(Json.string_of(what["text"]) or "")
+  local out = address(window, what) .. "\n"
   if chosen ~= "" then
-    out = out .. "> " .. chosen:gsub("\n", "\n> ") .. "\n\n"
-    window.noted = (window.noted or "") .. "\n\n" .. chosen:gsub("\n+", "\n")
+    out = out .. "> " .. chosen:gsub("\n", "\n> ") .. "\n"
+    window.noted = (window.noted or "") .. "\n\n" .. mark_of(what)
     marked(window)
   end
-  if words ~= "" then out = out .. words .. "\n\n" end
+  if words ~= "" then out = out .. "\n" .. words .. "\n" end
   local notes = called_so(NOTES)
   if notes == nil then
     notes = beside(NOTES)
     notes.rendered = true
     stated(notes)
   end
-  add_output(notes, out)
+  add_output(notes, out .. "\n")
   return true
 end
 
@@ -535,6 +552,7 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     return true
   end,
   open = open,
+  plumb = open,
   line = function(window: Part, rest: string): (true) | (nil, Failure)
     set_line(window, rest)
     return true
@@ -543,12 +561,6 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
   note = note,
   asks = function(window: Part): (true) | (nil, Failure)
     window.asks, last_agent = true, window.id
-    return true
-  end,
-  send = function(window: Part, rest: string): (true) | (nil, Failure)
-    local notes = called_so(NOTES)
-    if notes == nil then return nil, Failure.new("Send: there are no notes") end
-    send(notes, if rest == "" and notes == window then after_bar(notes) else rest end)
     return true
   end,
 }
@@ -593,10 +605,6 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     local command = if WORDS[rest] == true then does[rest:lower()] else nil end
     if command ~= nil then return command(part, "") end
     if part.windows == nil then
-      if name_of(part) == NOTES then
-        send(part, rest)
-        return true
-      end
       local event: {string: Json.Value} = { kind = "run", text = rest }
       if part.asks == true then
         to_agent(event, part)
@@ -673,9 +681,9 @@ local function lay(text: string): (true) | (nil, Failure)
 end
 
 local function find(path: string): (Part | false, string) | (nil, Failure)
-  local id, file = path:match("^([^/]+)/(%a+)$")
+  local id, file = path:match("^(.+)/(%a+)$")
   if id == "page" and file ~= nil then return false, file end
-  local part = if id ~= nil then parts[id] else nil end
+  local part = if id ~= nil then parts[id] or called_so(id) else nil end
   if part == nil or file == nil then return nil, Failure.new(path .. ": no such file") end
   return part, file
 end
@@ -743,6 +751,7 @@ local function write(path: string, data: string, person: boolean): (true) | (nil
     if String.as_utf8(data) ~= data then return nil, Failure.new(path .. ": is no text") end
     if part.body == data then return true end
     part.body = data
+    if data == "" and name_of(part) == NOTES then forget() end
     if not prints(part) then
       part.changed = true
       offer(part)
@@ -751,7 +760,9 @@ local function write(path: string, data: string, person: boolean): (true) | (nil
     return nil, Failure.new(path .. ": cannot be written")
   end
   unkept = true
-  if not person then tell({ path = path, data = data }) end
+  if not person then
+    tell({ path = (if part == false then "page" else part.id end) .. "/" .. file, data = data })
+  end
   if person and part ~= false and part.windows == nil then happened(part, { kind = file }) end
   return true
 end
@@ -772,6 +783,11 @@ local function serve(conn: Net.Conn)
     local path = Json.string_of(call["read"])
     if path ~= nil then
       local data, why = read(path)
+      -- Nothing comes between the two, so no note is lost.
+      if data ~= nil and call["take"] == true then
+        local ok, unwritten = write(path, "", false)
+        if ok == nil then data, why = nil, unwritten end
+      end
       reply(if data ~= nil then { data = data } else { error = tostring(why) } end)
     elseif Json.string_of(call["write"]) ~= nil then
       local ok, why = write(Json.string_of(call["write"]) or "", Json.string_of(call["data"]) or "", false)

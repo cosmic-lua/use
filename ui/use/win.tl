@@ -2,7 +2,9 @@
 ---
 ---     win ls                    each window: its id and its name
 ---     win cat PATH              what 3/body, 3/tag or 3/ctl holds
+---     win take PATH             the same, and leaves it empty
 ---     win write PATH [WORDS]    writes the words, or else the standard input
+---     win plumb ADDRESS         shows home.md, home.md:5 or +ls:2,4
 ---     win follow [ID]           each thing that happens in a window, a line of JSON each
 ---
 --- A path with no id, such as `body`, is that of the window that shows this program.
@@ -20,11 +22,15 @@ end
 
 local verb, path = arg[1] or "", arg[2] or ""
 local full = if path:find("/", 1, true) ~= nil then path else Link.own .. "/" .. path end
-if verb == "ls" or (verb == "cat" and path ~= "") then
-  local data, why = Link.read(if verb == "ls" then "" else full end)
+if verb == "ls" or ((verb == "cat" or verb == "take") and path ~= "") then
+  local from = if verb == "take" then Link.take else Link.read end
+  local data, why = from(if verb == "ls" then "" else full end)
   if data == nil then fail(tostring(why)) else assert(Fs.stdout:write(data)) end
 elseif verb == "write" and path ~= "" then
   local ok, why = Link.write(full, if arg[3] ~= nil then table.concat(arg, " ", 3) else assert(Stream.read_all(Stream.from_fd(0))) end)
+  if ok == nil then fail(tostring(why)) end
+elseif verb == "plumb" and path ~= "" then
+  local ok, why = Link.write(Link.own .. "/ctl", "plumb " .. path)
   if ok == nil then fail(tostring(why)) end
 elseif verb == "follow" then
   local events, why = Link.follow(if path == "" then Link.own else path end)
@@ -36,5 +42,5 @@ elseif verb == "follow" then
     end
   end
 else
-  fail("usage: win ls, win cat PATH, win write PATH [WORDS], win follow [ID]")
+  fail("usage: win ls, win cat PATH, win take PATH, win write PATH [WORDS], win plumb ADDRESS, win follow [ID]")
 end

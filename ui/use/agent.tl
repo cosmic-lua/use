@@ -60,29 +60,46 @@ local function offer(n: integer): string
   return "[Add the note](<!add " .. tostring(n) .. ">) [No](<!no " .. tostring(n) .. ">)"
 end
 
+--- Reads what a window holds, as `read NAME` asks. Notes are taken: they are gone from their window then, as they are here.
+local function take_in(name: string)
+  local notes = String.starts_with(name, "+notes")
+  local from = if notes then Link.take else Link.read end
+  local data, why = from(name .. "/body")
+  if data == nil then
+    speak(tostring(why))
+  elseif String.trim(data) == "" then
+    speak(name .. " is empty.")
+  elseif notes then
+    local count = 0
+    for line in String.lines(data) do
+      if line:match("^%S+:%d[%d,]*$") ~= nil then count = count + 1 end
+    end
+    say("- read and emptied [" .. name .. "](<" .. name .. ">), " .. String.counted(count, "note") .. "\n\n" .. data .. "\n")
+    rest(400)
+    speak("Each note has its address, so a real agent would go to those lines and work through them here.")
+  else
+    say("- read [" .. name .. "](<" .. name .. ">), " .. String.counted(#String.split(data, "\n"), "line") .. "\n\n")
+    speak("I am a script, not a model. A real agent would go on with that text in view.")
+  end
+end
+
 local function answer(event: {string: Json.Value})
   local id, name = Json.string_of(event["window"]) or "", Json.string_of(event["name"]) or ""
   local words, text = Json.string_of(event["words"]) or Json.string_of(event["text"]) or "", Json.string_of(event["text"]) or ""
   local line = Json.integer_of(event["line"])
   local shown = if name == "" then "window " .. id else name end
-  if event["kind"] == "notes" then
-    local count = 0
-    for _ in text:gmatch("On [^\n]+:\n\n") do
-      count = count + 1
-    end
-    say("---\n\n**You**, " .. String.counted(count, "note") .. ":\n\n" .. text .. (if words ~= "" and words ~= text then "**For all:** " .. words .. "\n\n" else "" end))
-    rest(400)
-    speak("I have " .. String.counted(count, "note") .. " in one message, each with its place. A real agent would work through them and answer all of them here.")
-    return
-  end
   if event["kind"] ~= "ask" then
     say("---\n\n**You:** " .. words .. "\n\n")
     rest(300)
+    local source = words:match("^read%s+(%S+)%s*$")
+    if source ~= nil then
+      take_in(source)
+      return
+    end
     speak("I am a script, not a model, so I cannot answer that. Select something in another window, type, and press Enter.")
     return
   end
-  say("---\n\n**You**, on [" .. shown .. "](<" .. name .. ">)" .. (if line ~= nil then ", line " .. tostring(line) else "" end) .. ":\n\n" ..
-      (if text ~= "" then quoted(text) else "" end) .. words .. "\n\n")
+  say("---\n\n**You:**\n\n" .. (Json.string_of(event["at"]) or shown) .. "\n" .. (if text ~= "" then quoted(text) else "\n" end) .. words .. "\n\n")
   rest(400)
   local body, why = Link.read(id .. "/body")
   if body == nil then
@@ -94,7 +111,7 @@ local function answer(event: {string: Json.Value})
   for _ in text:gmatch("%S+") do
     count = count + 1
   end
-  if text ~= "" then assert(Link.write(id .. "/marks", (String.trim(text):gsub("\n+", "\n")))) end
+  if text ~= "" then assert(Link.write(id .. "/marks", Json.string_of(event["mark"]) or text)) end
   if id == own then
     speak(if text == "" then "I am a script, not a model. A real agent would answer that here."
       else "You selected " .. String.counted(count, "word") .. " of our own transcript, and I marked them there. A real agent would answer with that part in view." end)
@@ -168,7 +185,7 @@ for event in events do
   local change = changes[n]
   if event["kind"] == "run" and change ~= nil and (what == "add" or what == "undo" or what == "no") then
     decide(what, n, change)
-  elseif event["kind"] == "ask" or event["kind"] == "notes" or event["kind"] == "run" then
+  elseif event["kind"] == "ask" or event["kind"] == "run" then
     if event["kind"] == "run" then assert(Link.write(own .. "/ctl", "line")) end
     answer(event)
   end

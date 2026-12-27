@@ -184,7 +184,7 @@ local steps <const>: {Step} = {
   },
   {
     title = "Notes that wait",
-    text = "**Shift and Enter**, or `Note` in the tag, keeps your words in place of sending them.\n\nI make two in `demo.md` and one in the **transcript**. All wait in `+notes`, which is text that you can change.",
+    text = "**Shift and Enter**, or `Note` in the tag, makes a **note** in place of asking.\n\nI make two in `demo.md` and one in the **transcript**. They collect in `+notes`, which is only text. Each begins with its **address**, such as `demo.md:10`. A press on it shows the place.",
     run = function()
       local file, outline = awaited(PLAN), window("demo.outline.md")
       -- One that was open before stays.
@@ -199,14 +199,13 @@ local steps <const>: {Step} = {
     end,
   },
   {
-    title = "Send them together",
-    text = "`Send` in the tag of `+notes` sends all of them as one message, to the agent that you last spoke to. Words that you type there first are for the whole.",
+    title = "Any agent can read them",
+    text = "In the tag of an agent I type `read +notes`. It reads the notes and **empties** the window, in one step.\n\nNo agent owns the notes. Any program can do the same, with `win take +notes/body`.",
     run = function()
-      local notes = awaited("+notes")
       local from = #assert(Link.read(agent .. "/body"))
-      typed(notes, "keep the plan short")
-      assert(Link.write(notes .. "/ctl", "run Send"))
-      answered("answer all of them here.", from)
+      typed(agent, "read +notes")
+      assert(Link.write(agent .. "/ctl", "run read +notes"))
+      answered("work through them here.", from)
     end,
   },
 }

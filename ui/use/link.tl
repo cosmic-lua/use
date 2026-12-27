@@ -10,6 +10,8 @@ local record Link
   --- The window that shows this program, or "".
   own: string
   read: function(path: string): (string) | (nil, Failure)
+  --- Reads a file and leaves it empty, in one step.
+  take: function(path: string): (string) | (nil, Failure)
   write: function(path: string, data: string): (true) | (nil, Failure)
   --- Each thing that happens in the window `id`.
   follow: function(id: string): (function(): {string: Json.Value}?) | (nil, Failure)
@@ -35,6 +37,13 @@ end
 
 function Link.read(path: string): (string) | (nil, Failure)
   local data, conn = call({ read = path })
+  if data == nil then return nil, conn end
+  local _, _ = conn:close()
+  return data
+end
+
+function Link.take(path: string): (string) | (nil, Failure)
+  local data, conn = call({ read = path, take = true })
   if data == nil then return nil, conn end
   local _, _ = conn:close()
   return data

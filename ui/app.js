@@ -17,7 +17,7 @@ function write(path, data) {
 }
 
 /** The words that are commands, in the tags of each kind of part. */
-const WORDS = {page: ['Newcol', 'Home'], column: ['New', 'Sort', 'Delcol'], window: ['Edit', 'View', 'Get', 'Put', 'Stop', 'Del', 'Ask', 'Note', 'Send']};
+const WORDS = {page: ['Newcol', 'Home'], column: ['New', 'Sort', 'Delcol'], window: ['Edit', 'View', 'Get', 'Put', 'Stop', 'Del', 'Ask', 'Note']};
 
 /** The tag of `owner`, which has an `id` and a `kind`. */
 class Tag {
@@ -190,22 +190,79 @@ class Column {
   }
 }
 
-/** The place of `text` in `root`, whatever the white space, or undefined. */
-function place(root, text) {
-  const nodes = [], walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  let all = '';
-  for (let node; (node = walk.nextNode());) for (let n = 0; n < node.length; n++) if (/\S/.test(node.data[n])) { all += node.data[n]; nodes.push([node, n]); }
-  const wanted = text.replace(/\s+/g, ''), at = wanted ? all.indexOf(wanted) : -1;
-  if (at < 0) return undefined;
-  const range = new Range(); range.setStart(...nodes[at]); const [node, n] = nodes[at + wanted.length - 1]; range.setEnd(node, n + 1);
-  return range;
+/** The letters and digits of `text`, which Markdown shows as they are, and the place of each. */
+function letters(text) {
+  const at = []; let bare = '';
+  for (let n = 0; n < text.length; n++) { const code = text.charCodeAt(n); if (code > 160 || (code > 47 && code < 58) || (code > 64 && code < 91) || (code > 96 && code < 123)) { bare += text[n]; at.push(n); } }
+  return {bare, at};
+}
+/**
+ * Where each letter that `root` shows comes from in `source`, so that an address means the same in a window that is rendered and in one that is not.
+ * What is shown comes in the order of the source, so each piece is looked for after the one before.
+ */
+class Places {
+  pieces = []; shown = '';
+  constructor(root, source) {
+    const {bare, at} = letters(source), walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let from = 0;
+    for (let node; (node = walk.nextNode());) {
+      const its = letters(node.data), found = its.bare ? bare.indexOf(its.bare, from) : -1;
+      if (found < 0) continue;
+      from = found + its.bare.length;
+      this.pieces.push({node, in: its.at, of: at.slice(found, from), first: this.shown.length}); this.shown += its.bare;
+    }
+  }
+  /** The part of the source that `range` shows, as `{start, end}`. */
+  source(range) {
+    let start, end;
+    for (const {node, in: inside, of} of this.pieces) {
+      if (!range.intersectsNode(node)) continue;
+      const from = node === range.startContainer ? range.startOffset : 0, to = node === range.endContainer ? range.endOffset : node.length;
+      inside.forEach((n, k) => { if (n >= from && n < to) { start ??= of[k]; end = of[k] + 1; } });
+    }
+    return start === undefined ? {} : {start, end};
+  }
+  /** What shows the letters for which `wanted(place in the source, place in what is shown)` holds. */
+  range(wanted) {
+    const range = new Range(); let some = false;
+    for (const {node, in: inside, of, first} of this.pieces) inside.forEach((n, k) => {
+      if (!wanted(of[k], first + k)) return;
+      if (!some) { range.setStart(node, n); some = true; }
+      range.setEnd(node, n + 1);
+    });
+    return some ? range : undefined;
+  }
+  /** Where `text` shows: at `start` to `end` of the source, or else at the nearest place that has it. */
+  find({text = '', start, end}) {
+    const {bare} = letters(text), range = start === undefined ? undefined : this.range(of => of >= start && of < end);
+    if (range && (!bare || letters(range.toString()).bare === bare)) return range;
+    if (!bare) return undefined;
+    const near = start === undefined ? 0 : this.pieces.findLast(({of}) => of[0] <= start)?.first ?? 0, before = this.shown.lastIndexOf(bare, near), after = this.shown.indexOf(bare, near);
+    const at = before < 0 || (after >= 0 && after - near < near - before) ? after : before;
+    return at < 0 ? undefined : this.range((_, shown) => shown >= at && shown < at + bare.length);
+  }
+}
+/** Makes a link of each address in `root`, such as `home.md:5` or `+ls:2,4`. */
+function linked(root) {
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), nodes = [];
+  for (let node; (node = walk.nextNode());) if (!node.parentElement?.closest('a, pre')) nodes.push(node);
+  for (const node of nodes) {
+    const found = [...node.data.matchAll(/(?<![\w\/:.+~-])[\w.+\/~-]*[A-Za-z][\w.+\/~-]*:\d+(?:,\d+)?(?![\w:,])/g)];
+    for (const {0: address, index} of found.reverse()) {
+      const link = document.createElement('a'); link.href = encodeURI(`./${address}`); link.dataset.open = address; link.textContent = address;
+      node.splitText(index + address.length); node.splitText(index).replaceWith(link);
+    }
+  }
 }
 /** Colors what is selected in each window, which stays so while the cursor is in a tag, and what a program marked. */
 function lit() {
   const all = [...parts.values()].filter(one => one.kind === 'window' && (one.held || one.marks));
-  for (const one of all) if (!one.rendered && one.under.textContent !== one.text) one.under.textContent = one.text;
-  CSS.highlights?.set('held', new Highlight(...all.map(one => one.heldRange()).filter(range => range && !range.collapsed)));
-  CSS.highlights?.set('marked', new Highlight(...all.flatMap(one => one.marks.split(/\n{2,}/).map(text => place(one.rendered ? one.body : one.under, text))).filter(Boolean)));
+  CSS.highlights?.set('held', new Highlight(...all.map(one => one.held && one.find(one.held)).filter(Boolean)));
+  CSS.highlights?.set('marked', new Highlight(...all.flatMap(one => one.marks.split(/\n{2,}/).map(mark => {
+    // A mark is a text, after its place in the source where that is known: `#120,#140 the text`.
+    const [, start, end, text] = mark.match(/^#(\d+),#(\d+) (.*)$/s) ?? [];
+    return one.find(start ? {start: +start, end: +end, text} : {text: mark});
+  })).filter(Boolean)));
 }
 
 class Window {
@@ -223,7 +280,7 @@ class Window {
       if (this.asking && !this.tag.line) { const {line} = this.asking; this.asking = null; this.tag.put(line, false); }
     });
     this.typed.addEventListener('scroll', () => { this.under.scrollTop = this.typed.scrollTop; });
-    this.typed.addEventListener('input', () => { this.text = this.typed.value; this.held = null; write(`${id}/body`, this.text); lit(); });
+    this.typed.addEventListener('input', () => { this.text = this.typed.value; this.held = null; this.mapped = null; write(`${id}/body`, this.text); lit(); });
     this.typed.addEventListener('keydown', event => {
       if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey)) return;
       event.preventDefault();
@@ -235,13 +292,19 @@ class Window {
     document.addEventListener('selectionchange', () => {
       const at = getSelection();
       if (at.isCollapsed || !this.body.contains(at.anchorNode) || !this.body.contains(at.focusNode)) return;
-      this.held = {text: at.toString(), range: at.getRangeAt(0).cloneRange()}; lit();
+      this.held = {text: at.toString(), ...this.places().source(at.getRangeAt(0))}; lit();
     });
     const hold = () => {
       const {value, selectionStart: from, selectionEnd: to} = this.typed;
-      this.held = from === to ? null : {text: value.slice(from, to), from, to, line: value.slice(0, to).trimEnd().split('\n').length}; lit();
+      this.held = from === to ? null : {text: value.slice(from, to), start: from, end: to}; lit();
     };
     for (const type of ['select', 'keyup', 'pointerup']) this.typed.addEventListener(type, hold);
+    // In a text that is not rendered, Cmd or Ctrl and a click follows the word there.
+    this.typed.addEventListener('click', event => {
+      if (!(event.metaKey || event.ctrlKey)) return;
+      const {value, selectionStart: at} = this.typed, word = value.slice(0, at).match(/\S*$/)[0] + value.slice(at).match(/^\S*/)[0], to = word.replace(/^[(<\["'`]+|[)>\]"'`.,:;]+$/g, '');
+      if (/^https?:/.test(to)) open(to, '_blank', 'noopener'); else if (to) write(`${id}/ctl`, `plumb ${to}`);
+    });
     this.typed.addEventListener('pointerdown', () => { this.held = null; lit(); });
     // A rendered body takes no text, so what is typed there goes to the tag: point, then talk.
     this.body.addEventListener('keydown', event => {
@@ -252,41 +315,52 @@ class Window {
       const link = event.target.closest('a'), to = link?.getAttribute('href');
       if (!to) return;
       event.preventDefault();
-      if (to.startsWith('!')) this.tag.run(decodeURIComponent(to.slice(1)));
+      if (link.dataset.open) write(`${id}/ctl`, `plumb ${link.dataset.open}`);
+      else if (to.startsWith('!')) this.tag.run(decodeURIComponent(to.slice(1)));
       else if (/^(https?|mailto):/.test(to)) open(to, '_blank', 'noopener');
-      else write(`${id}/ctl`, `open ${decodeURIComponent(to)}`);
+      else write(`${id}/ctl`, `plumb ${decodeURIComponent(to)}`);
     });
   }
   /** Has the tag take words for the agent, which begin with `text`. The line that stood there comes back after them. */
   begin(text = '') { this.asking ??= {line: this.tag.line}; this.tag.put(text); }
   /** Sends the words in the tag to the agent, with what is selected here (`ask`), or keeps them until all notes are sent (`note`, which needs no words). */
   give(kind) {
-    const {tag, asking} = this, ready = tag.line && (asking || tag.fresh), {text = '', line = this.lineOf(text)} = this.held ?? {};
+    const {tag, asking} = this, ready = tag.line && (asking || tag.fresh), {text = '', start, end} = this.held ?? {}, [from, line] = this.lines(start, end);
     if (!ready && !(kind === 'note' && text)) return this.begin();
     const words = ready ? tag.line : '', back = asking ? asking.line : ready ? '' : tag.line;
     this.asking = null; this.held = null; lit();
     tag.put(back, kind === 'ask');
     // After a note the reading goes on.
     if (kind === 'note') (this.rendered ? this.body : this.typed).focus();
-    write(`${this.id}/ctl`, `${kind} ${JSON.stringify({words, text, line})}`);
+    write(`${this.id}/ctl`, `${kind} ${JSON.stringify({words, text, line, from, start, end})}`);
   }
-  /** Where the selection shows. */
-  heldRange() {
-    const {held, rendered, under} = this;
-    if (!held || rendered || held.range) return rendered ? held?.range : undefined;
-    if (this.text.slice(held.from, held.to) !== held.text) return undefined;
-    const range = new Range(); range.setStart(under.firstChild, held.from); range.setEnd(under.firstChild, held.to);
+  /** Which letter shown comes from where in the text. */
+  places() {
+    if (!this.rendered && this.under.textContent !== this.text) { this.under.textContent = this.text; this.mapped = null; }
+    return this.mapped ??= new Places(this.rendered ? this.body : this.under, this.text);
+  }
+  /** Where a part of the text shows. */
+  find(part) {
+    const {start, end, text} = part;
+    if (this.rendered || start === undefined || this.text.slice(start, end) !== text) return this.places().find(part);
+    if (this.under.textContent !== this.text) { this.under.textContent = this.text; this.mapped = null; }
+    const range = new Range(); range.setStart(this.under.firstChild, start); range.setEnd(this.under.firstChild, end);
     return range;
   }
-  /** The last line of the source that a text of the rendered body comes from. */
-  lineOf(text) {
-    const bare = one => one.replace(/[^\p{L}\p{N}]/gu, ''), wanted = bare(text.trim().split('\n').at(-1)).slice(0, 40);
-    const at = wanted ? this.text.split('\n').findIndex(line => bare(line).includes(wanted)) : -1;
-    return at < 0 ? undefined : at + 1;
+  /** The first and the last line of a part of the text. */
+  lines(start, end) { return start === undefined ? [] : [start, end].map(at => this.text.slice(0, at).trimEnd().split('\n').length).map((line, n, [, last]) => (n ? line : Math.min(this.text.slice(0, start).split('\n').length, last))); }
+  /** Selects the lines `first` to `last` of the text, and brings them in sight. */
+  show(first, last = first) {
+    const lines = this.text.split('\n'), start = lines.slice(0, first - 1).join('\n').length + (first > 1 ? 1 : 0), text = lines.slice(first - 1, last).join('\n');
+    const part = {start, end: start + text.length}, at = this.find(this.rendered ? part : {...part, text});
+    if (!at) return;
+    this.held = {...part, text: this.rendered ? at.toString() : text}; lit();
+    const box = this.rendered ? this.body : this.typed, {top, bottom} = box.getBoundingClientRect(), its = at.getBoundingClientRect();
+    if (its.top < top || its.bottom > bottom) box.scrollTop += its.top - top - 60;
   }
   mark(marks) { this.marks = marks; lit(); }
   set(text) {
-    this.text = text;
+    this.text = text; this.mapped = null;
     if (this.rendered) return this.draw();
     const {typed} = this, end = typed.scrollTop + typed.clientHeight >= typed.scrollHeight - 4, {selectionStart, selectionEnd, scrollTop} = typed, whole = selectionStart === typed.value.length;
     if (typed.value === text) return;
@@ -296,12 +370,13 @@ class Window {
     typed.scrollTop = end && document.activeElement !== typed ? typed.scrollHeight : scrollTop;
   }
   state({rendered}) {
-    this.rendered = rendered; this.body.hidden = !rendered; this.plain.hidden = rendered; this.held = null;
+    this.rendered = rendered; this.body.hidden = !rendered; this.plain.hidden = rendered; this.mapped = null;
     this.set(this.text);
   }
   /** Shows the text rendered. What did not change stays as it is, so nothing flashes and a selection there is kept. */
   draw() {
     const coming = document.createElement('template'); coming.innerHTML = Html.raw(Markdown.html(this.text));
+    linked(coming.content);
     const {body} = this, last = body.scrollTop + body.clientHeight >= body.scrollHeight - 8 && body.scrollHeight > 0;
     const old = [...this.body.children], next = [...coming.content.children];
     let from = 0, end = 0;
@@ -310,6 +385,7 @@ class Window {
     for (const one of old.slice(from, old.length - end)) one.remove();
     const before = old[old.length - end] ?? null;
     for (const one of next.slice(from, next.length - end)) this.body.insertBefore(one, before);
+    this.mapped = null;
     // What grows is followed, as long as its end was in sight.
     if (last && this.tag.element.textContent.startsWith('+')) body.scrollTop = body.scrollHeight;
     lit();
@@ -329,9 +405,10 @@ const page = {id: 'page', kind: 'page'};
 page.tag = new Tag(page); page.tag.set('Loading cosmic');
 document.querySelector('.page').append(made('line', page.tag.element), columns.element);
 
-machine.onmessage = ({data: {path, data, add, focus, did, error, failed}}) => {
+machine.onmessage = ({data: {path, data, add, focus, show, lines, did, error, failed}}) => {
   if (failed) { page.tag.set(failed); return; }
   if (did !== undefined) { for (const [one, n] of writing) if (n <= did) writing.delete(one); if (error) console.warn(error); return; }
+  if (show !== undefined) { parts.get(show)?.show(...lines.split(',').map(Number)); return; }
   if (focus !== undefined) { const one = parts.get(focus); if (one) (one.rendered ? one.body : one.typed).focus(); return; }
   if (path === undefined || writing.has(path)) return;
   if (path === 'page/layout') return lay(JSON.parse(data));
