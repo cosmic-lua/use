@@ -5,8 +5,8 @@
 --- - `bin/cosmic site.tl keep DIR SITE` adds the version that the page at SITE has now, for who has it open;
 --- - `bin/cosmic site.tl digest` says what the programs are, so that the site takes those that were tested.
 ---
---- Everything but the pages lies in a folder named by what it holds, its version, so that a cache never mixes two. `files.json` there lists every
---- file of it with its size. A folder that is there already stays, and what was laid out before may be in DIR.
+--- Everything but the pages lies in a folder named by what it holds, its version, so that a cache never mixes two. `files.json` there lists its
+--- files with their sizes, but for those that only `cosmic desktop download` asks for, which `apart.json` lists. A folder that is there already stays, and what was laid out before may be in DIR.
 local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
 local Fs = require("cosmic.fs")
@@ -155,6 +155,11 @@ local function keep(dir: string, site: string): string
   local sizes: mut {string: integer} = {}
   local left: mut {string} = {}
   for _, list in ipairs({ "files.json", "apart.json" }) do
+    -- The versions from before this have no apart.json, and one file that is not listed.
+    if list == "apart.json" and assert(Http.get(site .. version .. "/" .. list, { timeout_ns = Clock.seconds(60) })).status == 404 then
+      put(making .. "/launcher.bin", got(version .. "/launcher.bin"))
+      break
+    end
     local text = got(version .. "/" .. list)
     put(making .. "/" .. list, text)
     for name, size in pairs(assert(Shape.decode_into(text, Shape.map(Shape.integer)))) do

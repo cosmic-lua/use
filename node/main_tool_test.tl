@@ -12,8 +12,9 @@ local Key = require("cosmic.key")
 local Stream = require("cosmic.stream")
 local Test = require("cosmic.test")
 
-Test.policy{ profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" },
-  { path = "cmd/node", letters = "r" }, { path = "node", letters = "r" } } }
+Test.policy{ timeout = 60, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" },
+  { path = "cmd/node", letters = "r" }, { path = "node", letters = "r" },
+  { path = "fixtures", letters = "r" } } }
 
 --- Builds the program in `tmp`: its path.
 local function built(tmp: string): string
@@ -137,4 +138,10 @@ local function test_a_desktop_opens_only_where_none_is(tmp: string)
   got = unpack(key)
   assert(got[1] == '{"empty":false}' and got[2]!:find("has a desktop here already", 1, true) ~= nil, table.concat(got, " "))
   assert(not assert(Fs.status(tmp .. "/state.sealed")).exists)
+end
+
+local function test_the_help_of_the_desktop_has_its_whole_page(tmp: string)
+  local got = answers(built(tmp), tmp, { { ["do"] = "command", words = { "desktop", "lock", "--help" }, talk = 1 }, { ["do"] = "command", words = { "desktop", "--help" }, talk = 2 } })
+  assert(got[1]!:find("lock this desktop with a passkey", 1, true) ~= nil, got[1])
+  assert(got[2]!:find("only the passkey opens it", 1, true) ~= nil, got[2])
 end
