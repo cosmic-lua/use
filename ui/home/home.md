@@ -44,9 +44,19 @@ Select some words in this text: the cursor goes to the tag, after the bar. Type 
 
 Notes collect in the window `+Notes` of the folder, which is text that you can change. Each has its address, such as `home.md:5`, then what you selected, then your words. The address finds those words again when the text has changed, as a link to a highlight does in Chrome: `home.md#:~:text=first words,last words`.
 
-You can also write there yourself: type in the window, or type `+Notes` in a tag and press Enter to have one. Cmd and Enter, or `Send` in its tag, gives all of it to an agent and leaves the window empty, so go on with the next thing while the agent works. `Undo` brings it back. At the right of the tag you see which agent gets it: the one that you talked to last. Write the name of another one after the bar to have it go there. When you type a note in the tag of a text, Cmd and Enter sends it with the others.
-
 Any program or agent can read the notes, and empty the window as it does so: `win take +Notes/body`. `win ls` finds every such window, and `win follow page` tells when a note is made.
+
+## Write to an agent
+
+Type `+Notes`, or any name with a plus such as `+Plan`, in a tag and press Enter. That opens a window that has no file, so its text is yours to write. Just type in it.
+
+- Cmd and Enter, or `Send` in its tag, gives all of it to an agent and leaves the window empty. So go on with the next thing while the agent works. `Undo` brings it back.
+- An agent that works reads it at its next step, such as after a command. Cmd, Shift and Enter, or `Now`, interrupts: the agent stops where it is, and goes on with what you sent.
+- `Stop` in the tag of an agent ends only what it does at the moment. When it does nothing, `Stop` ends the agent.
+
+With words selected, `Send` and `Now` give only those, with their address. You can write `Send` in the tag of any window. When you type a note in the tag of a text, Cmd and Enter sends it with the other notes.
+
+At the right of the tag you see which agent gets it: the one that you talked to last. Write the name of another one after the bar to have it go there.
 
 ## Agents
 

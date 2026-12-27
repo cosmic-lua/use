@@ -79,7 +79,7 @@ class Tag {
   /** Does what a word of the tag or a button in the body is for. */
   press(what) {
     const {owner} = this;
-    if (what === 'Back' && owner.kind === 'page') back(); else if (what === 'Note' && owner.kind === 'window') this.enter(true); else if (what === 'Send' && owner.kind === 'window') owner.send(); else this.does('press', what);
+    if (what === 'Back' && owner.kind === 'page') back(); else if (what === 'Note' && owner.kind === 'window') this.enter(true); else if ((what === 'Send' || what === 'Now') && owner.kind === 'window') owner.send(what.toLowerCase()); else this.does('press', what);
   }
   /** Does what a shortcut is for, with the cursor `here` in the tag or not. False says that the keys do what they do in any text. */
   key(what, here) {
@@ -89,9 +89,11 @@ class Tag {
     if (here && (what === 'Undo' || what === 'Redo' || (what === 'All' && !(owner.asking && !this.line)))) return false;
     if (what === 'All') return window && owner.all();
     if (what === 'More' || what === 'Less') return window && owner.grow(what === 'More');
+    const send = what === 'Now' ? 'now' : 'send';
+    // Words for a note go into the notes first, and then all of those go.
+    if ((what === 'Run' || what === 'Now') && window && here && owner.asking && this.line) { this.enter(true); write(`${owner.id}/ctl`, `${send} notes`); return; }
     if (what === 'Run') {
-      // Where the tag has the word `Send`, it is that. Words for a note go into the notes first, and then all of those go.
-      if (window && here && owner.asking && this.line) { this.enter(true); write(`${owner.id}/ctl`, 'send'); return; }
+      // Where the tag has the word `Send`, it is that.
       if (this.commands().some(range => range.toString() === 'Send')) return this.press('Send');
       return window && !here && !owner.rendered && owner.run();
     }
@@ -430,8 +432,8 @@ class Window {
     this.body.addEventListener('keydown', event => {
       if (event.defaultPrevented || event.key.length !== 1 || event.key === ' ' || event.metaKey || event.ctrlKey || event.altKey) return;
       event.preventDefault();
-      // The notes are the person's to write. In them typing goes on at the end, but where something is selected.
-      if (/(^|\/)\+notes$/i.test(this.name) && !this.held) this.compose(event.key); else this.begin(event.key);
+      // In a text that is the person's alone typing goes on at the end, but where something is selected.
+      if (this.free && !this.held) this.compose(event.key); else this.begin(event.key);
     });
     this.body.addEventListener('click', event => {
       const time = event.target.closest('time');
@@ -539,10 +541,12 @@ class Window {
     const line = from === to ? value.slice(value.lastIndexOf('\n', from - 1) + 1).split('\n')[0] : value.slice(from, to);
     if (line.trim()) this.tag.run(line.trim());
   }
-  /** Gives all of the text to the program that reads it. The field is empty at once, so what is typed next is not part of it. */
-  send() {
-    if (!this.rendered && this.typed.value) { this.typed.value = this.text = this.latest = ''; this.mapped = null; this.held = null; if (this.colored) this.mirror(); lit(); }
-    write(`${this.id}/ctl`, 'send');
+  /** Gives what is selected, or else all of the text, to the program that reads it. A text that is the person's alone is empty at once, so what is typed next is not part of it. */
+  send(how) {
+    const {held, typed} = this;
+    if (held?.text) { write(`${this.id}/ctl`, `${how} ${JSON.stringify({text: held.text, start: held.start, end: held.end})}`); this.held = null; if (!this.rendered) typed.setSelectionRange(typed.selectionEnd, typed.selectionEnd); lit(); return; }
+    if (this.free && !this.rendered && typed.value) { typed.value = this.text = this.latest = ''; this.mapped = null; if (this.colored) this.mirror(); lit(); }
+    write(`${this.id}/ctl`, how);
   }
   /** Has the text be one to type in, and types `letters` at its end. */
   compose(letters) {
@@ -709,7 +713,8 @@ class Window {
     });
     this.secret = field; this.element.firstChild.after(field); field.focus();
   }
-  state({rendered, hidden}) {
+  state({rendered, hidden, free}) {
+    this.free = free;
     this.ask(hidden);
     this.rendered = rendered; this.body.hidden = !rendered; this.plain.hidden = rendered; this.mapped = null;
     this.set(this.latest); this.follow_end();

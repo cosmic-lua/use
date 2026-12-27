@@ -1,11 +1,13 @@
 # Keys, then what they do: a word as in a tag, a line of the shell, or one of
-#   Run    the line at the cursor, or what is selected, in the shell. In +Notes it is Send
+#   Run    the line at the cursor, or what is selected, in the shell. Where the tag has Send, it is that
+#   Now    sends as Send does, and interrupts the agent
 #   More   selects the next larger thing, and Less goes back
 #   All    selects all of the window
 #   Back   goes to where you were before a jump
 # Cmd is also Ctrl. Alt is Option. Other keys are Shift, Up, Down, Left, Right, Enter, Escape, Tab, Space and F1 to F12.
 # The browser keeps a few for itself, such as Cmd+T and Cmd+W.
 Cmd+Enter      Run
+Cmd+Shift+Enter Now
 Cmd+Z          Undo
 Cmd+Shift+Z    Redo
 Cmd+A          All

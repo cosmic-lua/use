@@ -101,6 +101,8 @@ local record Part
   mut times?: {string}
   --- What stands at the right of the tag, in Markdown, as a program wrote it. It is gone when the page loads again, as the program is.
   mut status?: string
+  --- Whether its program does what `Stop` asks.
+  mut stops?: boolean
   --- Whether the page has colors for the text, and whether new ones are on their way.
   mut colored?: boolean
   mut coloring?: boolean
@@ -147,7 +149,7 @@ local function after_bar(part: Part): string
   return String.trim(right)
 end
 
-local WORDS <const>: {string: boolean} = { Edit = true, View = true, Get = true, Put = true, Stop = true, Del = true, New = true, Sort = true, Delcol = true, Newcol = true, Note = true, Undo = true, Redo = true, Send = true }
+local WORDS <const>: {string: boolean} = { Edit = true, View = true, Get = true, Put = true, Stop = true, Del = true, New = true, Sort = true, Delcol = true, Newcol = true, Note = true, Undo = true, Redo = true, Send = true, Now = true }
 
 --- What a window is called: the first word of its tag, unless that is a command.
 local function name_of(part: Part): string
@@ -169,7 +171,7 @@ local function index_of(words: {string}, word: string): integer?
 end
 
 --- The words that a tag has from here, in their order.
-local OFFERED <const>: {string} = { "Edit", "View", "Stop", "Get", "Undo", "Redo", "Put", "Del", "Note", "Send" }
+local OFFERED <const>: {string} = { "Edit", "View", "Stop", "Get", "Undo", "Redo", "Put", "Del", "Note", "Send", "Now" }
 
 --- The page counts a text in units of 16 bits, and a program in bytes: how many units the first `bytes` bytes are.
 local function units_of(text: string, bytes: integer): integer
@@ -211,6 +213,11 @@ local function tagged(part: Part)
   worded(part.id, part.tag, part.windows == nil)
 end
 
+--- Whether the text of the window belongs to no file and to no program, as in +Notes or +Plan, so that it is the person's to write and to send.
+local function is_free(window: Part): boolean
+  return window.windows == nil and prints(window) and window.ran == nil
+end
+
 --- Has the tag of a window offer the commands that do something now. All other words in it stay, and what somebody took out does not come back while it would have stayed.
 local function offer(window: Part)
   local out: mut {string} = { if window.rendered then "Edit" else "View" end }
@@ -223,7 +230,10 @@ local function offer(window: Part)
   if window.changed and not prints(window) then out[#out + 1] = "Put" end
   out[#out + 1] = "Del"
   out[#out + 1] = "Note"
-  if Fs.basename(name_of(window)):lower() == NOTES:lower() then out[#out + 1] = "Send" end
+  if is_free(window) then
+    out[#out + 1] = "Send"
+    out[#out + 1] = "Now"
+  end
   local now, before = table.concat(out, " "), String.split(window.offered, " ")
   if now == window.offered then return end
   window.offered = now
@@ -252,7 +262,7 @@ local function offer(window: Part)
 end
 
 local function state(window: Part): string
-  return assert(Json.encode({ rendered = window.rendered, running = window.running ~= nil, changed = window.changed, input = window.input == true, hidden = window.hidden or "" }))
+  return assert(Json.encode({ rendered = window.rendered, running = window.running ~= nil, changed = window.changed, input = window.input == true, free = is_free(window), hidden = window.hidden or "" }))
 end
 
 --- The most bytes of a text that gets colors.
@@ -932,7 +942,7 @@ end
 --- What sort of text a window has, for what is a sentence in it.
 local function sort_of(window: Part): Units.Kind
   local kind = Units.kind(name_of(window))
-  return if window.rendered or (kind == "output" and (is_notes(window) or window.input == true)) then "prose" else kind end
+  return if window.rendered or (kind == "output" and (is_free(window) or window.input == true)) then "prose" else kind end
 end
 
 --- The numbers in `rest`.
@@ -1028,11 +1038,6 @@ local function open(from: Part, address: string): (true) | (nil, Failure)
     return true
   end
   local called = short(path)
-  if Fs.basename(path):lower() == NOTES:lower() then
-    -- The notes of a folder are there to write in, also before the first one.
-    focus(new_window(output_column(), called:gsub("[^/]*$", NOTES) .. " | "))
-    return true
-  end
   local data, why = got(called)
   if data == nil then return nil, why end
   local window = new_window(if from.windows ~= nil then from else column_of(from) end, called .. " | ", if from.windows == nil then from else nil end)
@@ -1116,7 +1121,7 @@ local function shell(from: Part, line: string, apart?: boolean)
     end
     local result = handle:wait()
     if window.running ~= handle then return end
-    window.running, window.hidden = nil, nil
+    window.running, window.hidden, window.stops = nil, nil, nil
     if parts[window.id] == nil then return end
     if window.status ~= nil then
       window.status = nil
@@ -1250,9 +1255,7 @@ local function mark_of(what: {string: Json.Value}): string
 end
 
 --- Adds a note to the window `+Notes` of the folder: the address, what was selected as a quotation, and the words.
-local function note(window: Part, text: string): (true) | (nil, Failure)
-  local what, why = Json.decode_object(text)
-  if what == nil then return nil, why end
+local function note_of(window: Part, what: {string: Json.Value}): string
   local words, chosen = Json.string_of(what["words"]) or "", String.trim(Json.string_of(what["text"]) or "")
   local folder = folder_of(window)
   local name = if name_of(window) == "" then window.id else seen_from(place(name_of(window)), folder) end
@@ -1269,6 +1272,15 @@ local function note(window: Part, text: string): (true) | (nil, Failure)
     marked(window)
   end
   if words ~= "" then out = out .. "\n" .. words .. "\n" end
+  return out
+end
+
+--- Puts a note into the notes of the folder: JSON with the `words` of the person, and the `text` and the place of what is selected.
+local function note(window: Part, text: string): (true) | (nil, Failure)
+  local what, why = Json.decode_object(text)
+  if what == nil then return nil, why end
+  local folder = folder_of(window)
+  local out = note_of(window, what)
   local notes = called_so(NOTES, folder)
   if notes == nil then
     notes = beside(short(folder .. "/" .. NOTES))
@@ -1330,10 +1342,12 @@ local function reader(window: Part): Part?
   return found
 end
 
---- Says at the right of each window of notes where those go.
+--- Says at the right of each window that has the word `Send` where that goes.
 local function addressed()
   for _, one in pairs(parts) do
-    if one.windows ~= nil or not is_notes(one) then continue end
+    if one.windows ~= nil or one.ran ~= nil or (not is_free(one) and (" " .. halves(one.tag) .. " "):find(" Send ", 1, true) == nil) then
+      continue
+    end
     local to = reader(one)
     local status = if to ~= nil then "to [" .. called_by(to, one.id) .. "](<" .. called_by(to, one.id) .. ">)" else "" end
     if status ~= (one.status or "") then
@@ -1343,22 +1357,50 @@ local function addressed()
   end
 end
 
---- Gives all that stands in the notes of the folder of `window` to the program that reads them, and leaves them empty, in one step: what the person types next is for the next time.
-local function send(window: Part): (true) | (nil, Failure)
-  local notes = if is_notes(window) then window else called_so(NOTES, folder_of(window)) end
-  if notes == nil or String.trim(notes.body) == "" then return true end
-  local to = reader(notes)
-  if to == nil then
-    -- The page has emptied it already.
-    set_body(notes, notes.body)
-    return nil, Failure.new("Send: no agent is here to take the notes. Type Claude, Gemini or Agent in a tag, and press Enter")
+--- Gives a text to the program that reads what the person sends, such as an agent: what is selected, as JSON like that of a note; or with `notes` all that stands in the notes of the
+--- folder; or else the line of a window whose program takes lines, or all of the text. A text that is the person's alone is empty after that, in one step, so what they type next is for the next
+--- time. With `now` the program is to stop what it does and take this first.
+local function send(window: Part, rest: string, now: boolean): (true) | (nil, Failure)
+  local from = window
+  if rest == "notes" then
+    local notes = called_so(NOTES, folder_of(window))
+    if notes == nil then return true end
+    from = notes
   end
-  local text = String.trim(fresh(notes.body, name_of(notes)))
-  remember(notes, "", false)
-  set_body(notes, "")
-  forget(folder_of(notes))
-  offer(notes)
-  local event: {string: Json.Value} = { kind = "line", text = text, of = called_by(notes, to.id) }
+  local what: {string: Json.Value}? = nil
+  if String.starts_with(rest, "{") then
+    local got_it, why = Json.decode_object(rest)
+    if got_it == nil then return nil, why end
+    what = got_it
+  end
+  local takes = from.input == true and what == nil
+  local text = if what ~= nil then note_of(from, what) elseif takes then after_bar(from) else fresh(from.body, name_of(from)) end
+  --- What stays of a text that is the person's alone.
+  local left = ""
+  if what ~= nil and is_free(from) then
+    local start, past = byte_of(from.body, Json.integer_of(what["start"]) or 0), byte_of(from.body, Json.integer_of(what["end"]) or 0)
+    text = fresh(from.body:sub(start + 1, past), name_of(from))
+    left = from.body:sub(1, start) .. from.body:sub(past + 1)
+  end
+  text = String.trim(text)
+  if text == "" then return true end
+  local to = if takes then from else reader(from) end
+  if to == nil then
+    -- The page may have emptied it already.
+    set_body(from, from.body)
+    return nil, Failure.new("Send: no agent is here to take it. Type Claude, Gemini or Agent in a tag, and press Enter")
+  end
+  local event: mut {string: Json.Value} = { kind = "line", text = text }
+  if now then event["now"] = true end
+  if not takes then event["of"] = called_by(from, to.id) end
+  if is_free(from) then
+    remember(from, left, false)
+    set_body(from, left)
+    if left == "" and is_notes(from) then forget(folder_of(from)) end
+    offer(from)
+  elseif what == nil and not takes then
+    event["text"] = "[" .. called_by(from, to.id) .. "](<" .. called_by(from, to.id) .. ">)\n\n" .. text
+  end
   if not happened(to, event) then wake(to, event) end
   tell({ latest = to.id })
   return true
@@ -1399,7 +1441,8 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
   undo = function(window: Part): (true) | (nil, Failure) return undo(window, false) end,
   redo = function(window: Part): (true) | (nil, Failure) return undo(window, true) end,
   stop = function(window: Part): (true) | (nil, Failure)
-    stop(window)
+    -- A program that wrote `stops` ends what it does by itself, and goes on.
+    if window.stops ~= true or not happened(window, { kind = "stop" }) then stop(window) end
     return true
   end,
   del = function(window: Part): (true) | (nil, Failure)
@@ -1411,7 +1454,12 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     plumb(from, rest)
     return true
   end,
-  send = send,
+  send = function(window: Part, rest: string): (true) | (nil, Failure)
+    return send(window, rest, false)
+  end,
+  now = function(window: Part, rest: string): (true) | (nil, Failure)
+    return send(window, rest, true)
+  end,
   line = function(window: Part, rest: string): (true) | (nil, Failure)
     set_line(window, rest)
     return true
@@ -1428,6 +1476,10 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     window.hidden = nil
     stated(window)
     happened(window, { kind = "typed", text = rest })
+    return true
+  end,
+  stops = function(window: Part): (true) | (nil, Failure)
+    window.stops = true
     return true
   end,
   -- The program of this window takes the lines that are typed here.
@@ -1468,8 +1520,18 @@ local COLUMN <const>: {string: function(column: Part, rest: string): (true) | (n
 --- Whether what a tag asks for is the name of a file, which opens then. One that begins with `./` is a program to run.
 local function is_file(word: string, folder: string): boolean
   if word:find("%s") ~= nil or String.starts_with(word, "./") then return false end
-  if Fs.basename(word):lower() == NOTES:lower() then return true end
   return got(short(place((word:gsub(":%d+$", ""):gsub(":%d+,%d+$", "")), folder))) ~= nil
+end
+
+--- Shows the window called `word`, such as +Notes or sub/+Plan, from the folder of `from`, and makes it where there is none. False where the word is no such name.
+local function goes_to(word: string, from: Part): boolean
+  if word:match("^[^%s|]*%+[%w_.-]+$") == nil or Fs.basename(word):sub(1, 1) ~= "+" then
+    return false
+  end
+  local folder = folder_of(from)
+  local there = window_of(word, folder .. "/")
+  focus(if there ~= nil then there else new_window(output_column(), short(place(word, folder .. "/")) .. " | ") end)
+  return true
 end
 
 --- Shows the place of the step `n` again. A file whose window was closed opens for that.
@@ -1561,6 +1623,7 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
   if word == "run" or word == "press" then
     if part == nil then
       if rest == "Newcol" then return control(nil, "newcol") end
+      if goes_to(rest, active_column()) then return true end
       if is_file(rest, HOME .. "/") then return open(active_column(), rest) end
       -- What the page is asked for shows in its last column, or in a new one.
       local column = active_column()
@@ -1583,6 +1646,7 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
       end
     end
     if command ~= nil then return command(part, "") end
+    if goes_to(rest, part) then return true end
     if is_file(rest, folder_of(part) .. "/") then return open(part, rest) end
     shell(part, rest)
     return true

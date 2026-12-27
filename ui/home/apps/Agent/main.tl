@@ -121,6 +121,8 @@ local inbox: Channel.Queue<{string: Json.Value}>? = nil
 local fresh = false
 --- Whether the model works, and how much came meanwhile that it has not heard of.
 local works, waits = false, 0
+--- Whether the model is to stop where it is.
+local halted = false
 
 --- Says at the right of the tag what the agent does, for the person and for other agents.
 local function doing(text: string) assert(Link.write(own .. "/status", text)) end
@@ -326,7 +328,7 @@ local TOOLS <const>: {Tools.Tool} = {
         local its, _ = Link.read(name .. "/status")
         needs = (its or ""):match("^needs .*")
       end
-      if answer == nil and (fresh or needs ~= nil) then
+      if answer == nil and (fresh or halted or needs ~= nil) then
         left = true
         return good("No answer yet: " .. (if needs ~= nil then "it " .. needs .. ", which the person has to give it in its window" else "something came for you first" end) .. ". The answer comes to you by itself.")
       end
@@ -350,9 +352,32 @@ local TOOLS <const>: {Tools.Tool} = {
     local line = word(input, "line")
     step("ran `` " .. (String.split(line, "\n")[1] or "") .. " ``")
     local script = (Env.get("COMMANDS") or "") .. line
-    local got, why = Child.run({ assert(Proc.executable()), "sh", "-c", script }, { stdin = "null", stdout = "capture", stderr = "stdout", timeout_ns = Clock.seconds(120) })
-    if got == nil then return bad(why) end
-    local out, status = String.as_utf8(got.stdout or ""), Child.shell_status(got)
+    local handle, why = Child.start({ assert(Proc.executable()), "sh", "-c", script }, { stdin = "null", stdout = "stream", stderr = "stdout", timeout_ns = Clock.seconds(120) })
+    if handle == nil then return bad(why) end
+    local pieces: mut {string} = {}
+    local result: Child.Result? = nil
+    local over = false
+    Poll.spawn(function()
+      local from = assert(handle.stdout_stream)
+      while true do
+        local data = from:read(65536)
+        if data == nil or data == false then break end
+        pieces[#pieces + 1] = data
+      end
+      result = handle:wait()
+      over = true
+    end)
+    while not over do
+      assert(Clock.sleep(Clock.ms(5)))
+      if halted then
+        local _, _ = sys.kill(-handle.pid, sys.SIGINT)
+        break
+      end
+    end
+    local out = String.as_utf8(table.concat(pieces))
+    if not over then return good(out .. "\nThe person stopped it here.") end
+    local ended = result
+    local status = if ended ~= nil then Child.shell_status(ended) else 1 end
     if #out > 32000 then
       out = String.as_utf8(out:sub(1, 16000)) .. "\n… cut …\n" .. String.as_utf8(out:sub(-16000))
     end
@@ -427,7 +452,7 @@ local function heard(event: {string: Json.Value}): string
   local of = word(event, "of")
   if of ~= "" then
     quoted(words)
-    return "The person wrote this in " .. of .. " and sent it to you. It is gone from there:\n\n" .. words
+    return "The person sent you this from the window " .. of .. ":\n\n" .. words
   end
   local how, named = words:match("^(%a+)%s*(%S*)$")
   if event["kind"] == "press" and (how == "Read" or how == "Take") then
@@ -622,17 +647,23 @@ local function serve()
     end
     if model == "" and COMPANY ~= "any" then model = FIRST[COMPANY] or "" end
   end
-  assert(Link.write(own .. "/ctl", "input\nview\nline"))
+  assert(Link.write(own .. "/ctl", "input\nstops\nview\nline"))
   words_in_tag()
   local messages = held or {}
   Poll.spawn(function()
     for event in events do
+      if event["kind"] == "stop" then
+        -- Where the model does nothing, the program is what there is to stop.
+        if not works then Proc.exit(130) end
+        halted = true
+      end
       if event["kind"] == "press" or event["kind"] == "line" or event["kind"] == "typed" then
         -- Only what the person typed is in the tag.
         if event["kind"] == "line" and event["from"] == nil and event["of"] == nil then
           assert(Link.write(own .. "/ctl", "line"))
         end
         fresh = true
+        if works and event["now"] == true then halted = true end
         if works then
           waits = waits + 1
           doing("working, " .. tostring(waits) .. " waiting")
@@ -686,6 +717,7 @@ local function serve()
     end
   end
   --- What the person types while the model works goes to it at once. Notes and settings wait for the end of its turn.
+  agent.stopping = function(): boolean return halted end
   agent.steering = function(): {string}
     local out: mut {string} = {}
     fresh = false
@@ -699,6 +731,8 @@ local function serve()
       if event["kind"] == "body" or event["kind"] == "typed" or setting(event) ~= nil then
         later[#later + 1] = event
       else
+        -- What was to stop the model reaches it here.
+        if event["now"] == true then halted = false end
         local words = heard(event)
         if words ~= "" then out[#out + 1] = words end
       end
@@ -733,10 +767,14 @@ local function serve()
         local now = backend()
         if now ~= nil then agent.sign = now.sign end
         said = ""
-        works, waits = true, 0
+        works, waits, halted = true, 0, false
         doing("working")
         local ok, why = agent:prompt(words .. "\n\n(The time: " .. now_text() .. ". The windows now: " .. windows() .. ")")
-        if ok == nil then
+        flush()
+        if halted then
+          said = "The person stopped it."
+          step("stopped")
+        elseif ok == nil then
           said = "It stopped: " .. tostring(why)
           speak("**It stopped:** " .. tostring(why) .. "\n\n`Key` in the tag takes another key, and `Model` another model.")
         end
