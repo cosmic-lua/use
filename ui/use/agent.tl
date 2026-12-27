@@ -28,7 +28,7 @@ local function quoted(text: string): string
 end
 
 --- Each change that was offered: the note `add` for the window `window`, below the line `below`. They outlive this program, as the transcript does.
-local KEPT <const> = (Env.get("HOME") or "/home") .. "/.agent.json"
+local KEPT <const> = (Env.get("HOME") or "/home") .. "/.agent-" .. own .. ".json"
 local record Change
   window: string
   name: string
@@ -66,6 +66,16 @@ local function answer(event: {string: Json.Value})
   local words, text = Json.string_of(event["words"]) or Json.string_of(event["text"]) or "", Json.string_of(event["text"]) or ""
   local line = Json.integer_of(event["line"])
   local shown = if name == "" then "window " .. id else name end
+  if event["kind"] == "notes" then
+    local count = 0
+    for _ in text:gmatch("On [^\n]+:\n\n") do
+      count = count + 1
+    end
+    say("---\n\n**You**, " .. String.counted(count, "note") .. ":\n\n" .. text .. (if words ~= "" and words ~= text then "**For all:** " .. words .. "\n\n" else "" end))
+    rest(400)
+    speak("I have " .. String.counted(count, "note") .. " in one message, each with its place. A real agent would work through them and answer all of them here.")
+    return
+  end
   if event["kind"] ~= "ask" then
     say("---\n\n**You:** " .. words .. "\n\n")
     rest(300)
@@ -85,7 +95,7 @@ local function answer(event: {string: Json.Value})
   for _ in text:gmatch("%S+") do
     count = count + 1
   end
-  if text ~= "" then assert(Link.write(id .. "/marks", String.trim(text))) end
+  if text ~= "" then assert(Link.write(id .. "/marks", (String.trim(text):gsub("\n+", "\n")))) end
   if id == own then
     speak(if text == "" then "I am a script, not a model. A real agent would answer that here."
       else "You selected " .. String.counted(count, "word") .. " of our own transcript, and I marked them there. A real agent would answer with that part in view." end)
@@ -149,7 +159,7 @@ local events = assert(Link.follow(own))
 if assert(Link.read(own .. "/body")) == "" then
   say("*A scripted agent. It shows how work with one looks.*\n\n")
 end
-assert(Link.write(own .. "/ctl", "view\nline"))
+assert(Link.write(own .. "/ctl", "asks\nview\nline"))
 for event in events do
   local text = Json.string_of(event["text"]) or ""
   local what, number = text:match("^(%l+) (%d+)$")
@@ -157,7 +167,7 @@ for event in events do
   local change = changes[n]
   if event["kind"] == "run" and change ~= nil and (what == "add" or what == "undo" or what == "no") then
     decide(what, n, change)
-  elseif event["kind"] == "ask" or event["kind"] == "run" then
+  elseif event["kind"] == "ask" or event["kind"] == "notes" or event["kind"] == "run" then
     if event["kind"] == "run" then assert(Link.write(own .. "/ctl", "line")) end
     answer(event)
   end

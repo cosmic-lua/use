@@ -31,7 +31,11 @@ The last one is a program that draws its window in Markdown. A press on its butt
 
 Select some words in this text, type what you want, and press Enter. What you type goes to the tag, and what you selected goes with it to the agent.
 
-`Ask` in the tag does the same with nothing selected. The agent here is a script for now.
+`Ask` in the tag does the same with nothing selected, and in a window whose text you edit.
+
+`Note` keeps the words and the place in place of sending them, and so does Shift and Enter. The notes wait in the window `+notes`, where you can change them. `Send` there sends them all.
+
+[Show me, step by step](<!cosmic /use/demo.tl>). The agent here is a script for now.
 
 ## Windows as files
 

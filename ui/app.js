@@ -17,7 +17,7 @@ function write(path, data) {
 }
 
 /** The words that are commands, in the tags of each kind of part. */
-const WORDS = {page: ['Newcol', 'Home'], column: ['New', 'Sort', 'Delcol'], window: ['Edit', 'View', 'Get', 'Put', 'Stop', 'Del', 'Ask']};
+const WORDS = {page: ['Newcol', 'Home'], column: ['New', 'Sort', 'Delcol'], window: ['Edit', 'View', 'Get', 'Put', 'Stop', 'Del', 'Ask', 'Note', 'Send']};
 
 /** The tag of `owner`, which has an `id` and a `kind`. */
 class Tag {
@@ -32,6 +32,7 @@ class Tag {
     element.addEventListener('keydown', event => {
       if (event.key !== 'Enter' || event.isComposing) return;
       event.preventDefault();
+      if (event.shiftKey && owner.give) return owner.give('note');
       const chosen = getSelection().toString().trim(), {focusNode, focusOffset} = getSelection();
       if (chosen) return this.run(chosen);
       const at = this.at();
@@ -41,7 +42,7 @@ class Tag {
       before.setStart(element, 0); before.setEnd(focusNode, focusOffset);
       if (bar < 0 || before.toString().length <= bar || !text.slice(bar + 1).trim()) return;
       // With something selected in the window, a line that was typed is words about it.
-      if (owner.asking || (owner.held?.text && this.fresh)) owner.ask(); else { this.fresh = false; this.run(text.slice(bar + 1).trim()); }
+      if (owner.asking || (owner.held?.text && this.fresh)) owner.give('ask'); else { this.fresh = false; this.run(text.slice(bar + 1).trim()); }
     });
     element.addEventListener('click', event => {
       const range = getSelection().isCollapsed ? this.at() : undefined, box = range?.getBoundingClientRect();
@@ -63,7 +64,7 @@ class Tag {
     const {focusNode, focusOffset} = getSelection();
     return focusNode ? this.commands().find(range => range.isPointInRange(focusNode, focusOffset)) : undefined;
   }
-  run(what) { if (what === 'Ask' && this.owner.ask) this.owner.ask(); else write(`${this.owner.id}/ctl`, `run ${what.replaceAll('\n', ' ')}`); }
+  run(what) { if (['Ask', 'Note'].includes(what) && this.owner.give) this.owner.give(what.toLowerCase()); else write(`${this.owner.id}/ctl`, `run ${what.replaceAll('\n', ' ')}`); }
   /** What stands after the bar. */
   get line() { return this.element.textContent.split('|').slice(1).join('|').trim(); }
   /** Puts `line` after the bar, with the cursor at its end if it is to come here. */
@@ -204,11 +205,7 @@ function lit() {
   const all = [...parts.values()].filter(one => one.kind === 'window' && (one.held || one.marks));
   for (const one of all) if (!one.rendered && one.under.textContent !== one.text) one.under.textContent = one.text;
   CSS.highlights?.set('held', new Highlight(...all.map(one => one.heldRange()).filter(range => range && !range.collapsed)));
-  // The marks are one text over several lines, or a text on each line.
-  CSS.highlights?.set('marked', new Highlight(...all.flatMap(one => {
-    const shown = one.rendered ? one.body : one.under, whole = place(shown, one.marks);
-    return whole ? [whole] : one.marks.split('\n').map(text => place(shown, text));
-  }).filter(Boolean)));
+  CSS.highlights?.set('marked', new Highlight(...all.flatMap(one => one.marks.split(/\n{2,}/).map(text => place(one.rendered ? one.body : one.under, text))).filter(Boolean)));
 }
 
 class Window {
@@ -262,14 +259,16 @@ class Window {
   }
   /** Has the tag take words for the agent, which begin with `text`. The line that stood there comes back after them. */
   begin(text = '') { this.asking ??= {line: this.tag.line}; this.tag.put(text); }
-  /** Sends the words in the tag to the agent, with what is selected here. */
-  ask() {
-    const {tag} = this;
-    if (!tag.line || (!this.asking && !tag.fresh)) return this.begin();
-    const {text = '', line = this.lineOf(text)} = this.held ?? {}, words = tag.line, back = this.asking?.line ?? '';
+  /** Sends the words in the tag to the agent, with what is selected here (`ask`), or keeps them until all notes are sent (`note`, which needs no words). */
+  give(kind) {
+    const {tag, asking} = this, ready = tag.line && (asking || tag.fresh), {text = '', line = this.lineOf(text)} = this.held ?? {};
+    if (!ready && !(kind === 'note' && text)) return this.begin();
+    const words = ready ? tag.line : '', back = asking ? asking.line : ready ? '' : tag.line;
     this.asking = null; this.held = null; lit();
-    tag.put(back);
-    write(`${this.id}/ctl`, `ask ${JSON.stringify({words, text, line})}`);
+    tag.put(back, kind === 'ask');
+    // After a note the reading goes on.
+    if (kind === 'note') (this.rendered ? this.body : this.typed).focus();
+    write(`${this.id}/ctl`, `${kind} ${JSON.stringify({words, text, line})}`);
   }
   /** Where the selection shows. */
   heldRange() {
