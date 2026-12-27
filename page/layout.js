@@ -1,5 +1,5 @@
 // Where the windows stand: where the person puts them, or, with the setting `desktop: layout columns`, in columns that share the desktop.
-// cmd/cosmic/tabos/layout.tl says which window goes where.
+// node/layout.tl says which window goes where.
 import {$} from './dom.js';
 import {PHONE} from './phone.js';
 

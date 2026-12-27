@@ -1,17 +1,17 @@
-// The previews of the addresses in chat apps: for each scene of cmd/cosmic/tabos/story.tl, for the bare address and for /invite, a picture of the
+// The previews of the addresses in chat apps: for each scene of node/story.tl, for the bare address and for /invite, a picture of the
 // sky and a terminal with the scene's first line and command, and the tags that name it. `node cards.mjs DIR INDEX`
 // draws what DIR/cards lacks and writes DIR/your/NAME.html for each, from the page INDEX, and DIR/invite.html.
 //
 // Chat apps keep a picture by its address, so its name says what it shows. The page itself loads none. Playwright draws them.
 import {createHash} from 'crypto'; import fs from 'fs'; import {createRequire} from 'module'; import path from 'path';
 
-const SITE = 'https://use.cosmic.as/', WIDE = 1200, TALL = 630, web = new URL('../cmd/cosmic/static/desktop/', import.meta.url).pathname;
+const SITE = 'https://use.cosmic.as/', WIDE = 1200, TALL = 630, web = new URL('page/', import.meta.url).pathname;
 const [, , to, index] = process.argv, page = fs.readFileSync(index, 'utf8');
 const safe = text => text.replace(/[&<>"]/g, one => `&#${one.charCodeAt(0)};`);
 
 /** What stands in the string of Teal that follows `name = ` in `text`. */
 const said = (text, name) => { const [, , held] = new RegExp(`${name} = (["'])((?:\\\\.|(?!\\1).)*)\\1`).exec(text); return held.replace(/\\(27|.)/g, (_, one) => ({n: '\n', 27: '\x1b', a: '\x07'})[one] ?? one); };
-const story = fs.readFileSync(new URL('../cmd/cosmic/tabos/story.tl', import.meta.url), 'utf8'), [, plain] = /^local PLAIN .*? = (\{.*\})$/m.exec(story);
+const story = fs.readFileSync(new URL('node/story.tl', import.meta.url), 'utf8'), [, plain] = /^local PLAIN .*? = (\{.*\})$/m.exec(story);
 const SCENES = [...story.matchAll(/^  \["([a-z-]+)"\] = \{ title = ([^]*?) \},\n/gm)].map(([all, name]) => [name, {title: said(all, 'title'), motd: said(all, 'motd')}]);
 /** What a card says: a scene's title, the first paragraph of its words and the line that it offers. */
 function card([name, {title, motd}]) {

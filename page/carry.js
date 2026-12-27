@@ -1,20 +1,20 @@
-// Takes the desktop elsewhere: `cosmic desktop download` saves a cosmic with all of it inside, sealed (cmd/cosmic/tabos/carry.tl), and the
-// page of `cosmic desktop`, served from such a file, opens it in a browser that has no desktop of its own there.
+// Takes the desktop elsewhere: `cosmic desktop download` saves the program `use` with all of it inside, sealed (node/carry.tl), and the
+// page that this file serves opens it in a browser that has no desktop of its own there.
 import {el} from './dom.js';
 import {beside} from './parts.js';
-const NAME = 'my-cosmic', WORK = '/tmp';
+const NAME = 'my-desktop', WORK = '/tmp';
 async function bytes(name) {
   const answer = await fetch(beside(name));
   if (!answer.ok) throw new Error(`${name} did not load (${answer.status})`);
   return new Uint8Array(await answer.arrayBuffer());
 }
 
-/** Makes the file: a Blob, and the key that opens it. `program` is cosmic's (parts.js), and `alone` does the work that it is given
+/** Makes the file: a Blob, and the key that opens it. `program` is `use` (parts.js), and `alone` does the work that it is given
  *  once all is loaded. */
 export async function pack(cosmic, program, alone) {
   const [head] = await Promise.all([bytes('launcher.bin'), program.ready()]);
   return alone(async () => {
-    const {key, blob} = await cosmic('download', {work: WORK, give: {[WORK + '/launcher']: head, [WORK + '/cosmic.db']: {index: program.index, parts: program.parts}}});
+    const {key, blob} = await cosmic('download', {work: WORK, give: {[WORK + '/launcher']: head, [WORK + '/use.db']: {index: program.index, parts: program.parts}}});
     return {key, file: blob};
   });
 }
@@ -24,7 +24,7 @@ export async function pack(cosmic, program, alone) {
 export function hand({key, file}) {
   const url = URL.createObjectURL(file), box = el('dialog', undefined, {id: 'carry'}), said = el('p', undefined, {role: 'status'});
   let saved = false;
-  const save = el('a', `Save the file (${Math.ceil(file.size / 1e6)} MB)`, {href: url, download: NAME, className: 'main', onclick: () => { saved = true; said.textContent = `Where you want to go on, on a Mac or on Linux: sh ${NAME} desktop`; }});
+  const save = el('a', `Save the file (${Math.ceil(file.size / 1e6)} MB)`, {href: url, download: NAME, className: 'main', onclick: () => { saved = true; said.textContent = `Where you want to go on, on a Mac or on Linux: sh ${NAME} serve`; }});
   const copy = el('button', 'Copy the key', {onclick: () => navigator.clipboard.writeText(key).then(() => { copy.textContent = 'Copied'; }, () => { said.textContent = 'The browser did not let the page copy it: select it.'; })});
   const done = el('button', 'Done', {onclick: () => box.close()});
   const tools = el('div', undefined, {className: 'answers'});

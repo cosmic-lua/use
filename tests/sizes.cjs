@@ -1,4 +1,4 @@
-// In a field, a press on what is selected selects more. Needs `node desktop/serve.mjs`. On text that is only read a press moves the light: light.cjs.
+// In a field, a press on what is selected selects more. Needs `node serve.mjs`. On text that is only read a press moves the light: light.cjs.
 const {start}=require('./agent.cjs'),assert=require('assert');
 (async()=>{
  const t=await start(require('./lib.cjs').dir+'/sizes'),{p}=t;

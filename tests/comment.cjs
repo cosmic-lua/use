@@ -1,4 +1,4 @@
-// Remarks on words that are selected. Needs `node desktop/serve.mjs`.
+// Remarks on words that are selected. Needs `node serve.mjs`.
 const {start}=require('./agent.cjs');
 (async()=>{
  const t=await start(require('./lib.cjs').dir+'/comment'),{p,play}=t;

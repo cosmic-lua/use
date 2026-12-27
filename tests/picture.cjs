@@ -1,4 +1,4 @@
-// What an agent draws: made of components, and seen by the agent as a picture. Needs `node desktop/serve.mjs`.
+// What an agent draws: made of components, and seen by the agent as a picture. Needs `node serve.mjs`.
 const {start}=require('./agent.cjs'),fs=require('fs');
 const D='local d = require("mcp.desktop")\nlocal Fs = require("cosmic.fs")\n';
 (async()=>{

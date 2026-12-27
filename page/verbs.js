@@ -1,7 +1,7 @@
 // What the word `cosmic` does in a terminal: some verbs are done by the tab's own program, which talks with the person here (commands.js), and every
 // other is cosmic itself, a program of its own.
 
-/** The commands that the tab's own program does (cmd/cosmic/page_only.tl and tabos/verbs.tl), as it has the keys, which no program in the tab is to read. */
+/** The commands that the tab's own program does (node/shell_commands.tl and node/verbs.tl), as it has the keys, which no program in the tab is to read. */
 const TAB = /^(desktop (status|update|lock|unlock|list|erase|download|hosts|store|feedback)|agent key|tailscale (up|down|logout|serve)|wireguard (up|down|status))$/;
 
 export class Verbs {

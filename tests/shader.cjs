@@ -1,4 +1,4 @@
-// A shader of an app in Teal (Pen:shade, shader.js): the darkroom in desktop/apps, with a graphics card that Chromium plays, and with none.
+// A shader of an app in Teal (Pen:shade, shader.js): the darkroom in apps, with a graphics card that Chromium plays, and with none.
 const fs=require('fs'),{start}=require('./agent.cjs');let n=0;
 const ok=(name,cond,seen)=>{n++;console.log((cond?'ok   ':'FAIL ')+name+(cond?'':'\n     '+JSON.stringify(seen)));if(!cond)process.exitCode=1;};
 async function run(gpu){

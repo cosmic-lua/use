@@ -1,4 +1,4 @@
-// What shows a file and what edits one, apps of the desktop's own (desktop/apps/view.tl, edit.tl). Needs `node desktop/serve.mjs`.
+// What shows a file and what edits one, apps of the desktop's own (apps/view.tl, edit.tl). Needs `node serve.mjs`.
 const fs=require('fs'),{start}=require('./agent.cjs');
 (async()=>{
   const phone=!!process.env.PHONE,t=await start(process.env.PROF||require('./lib.cjs').dir+'/edit'+(phone?'-phone':''),phone?{viewport:{width:402,height:812},isMobile:true,hasTouch:true}:{}),{p,ctx}=t;let n=0;

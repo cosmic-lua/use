@@ -372,5 +372,5 @@ Go on at another computer, with all that is here in one file:
 cosmic desktop download
 ```
 
-The file is a cosmic that runs on a Mac and on Linux, and `sh my-cosmic desktop` opens this desktop there. The page shows its
+The file is a program that runs on a Mac and on Linux, and `sh my-desktop serve` opens this desktop there. The page shows its
 key once: keep it in your password manager.

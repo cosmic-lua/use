@@ -1,13 +1,13 @@
 // run.mjs: by hand
 // The desktop's agent with a real model of Claude, by the Claude Code that is signed in on this computer, and no key:
 //
-//   MODEL=sonnet CLAUDE=/path/to/claude OUT=/tmp/claude-desktop node desktop/tests/claude.cjs [TASK…]
+//   MODEL=sonnet CLAUDE=/path/to/claude OUT=/tmp/claude-desktop node tests/claude.cjs [TASK…]
 //
-// `node desktop/serve.mjs` serves the page first; given a folder that site.tl laid out, it serves that.
+// `node serve.mjs` serves the page first; given a folder that site.tl laid out, it serves that.
 // This opens a new desktop in a browser profile of its own, below OUT. What the agent asks its model goes to `claude -p`, with no
 // tools and no settings, which answers with the program to run or the text to say. OUT holds pictures and all that was said.
 const {chromium}=require('playwright'),fs=require('fs'),path=require('path'),{spawn}=require('child_process');
-const {MODEL='sonnet',CLAUDE='claude',URL:AT='http://localhost:8090/',OUT='/tmp/claude-desktop'}=process.env,only=process.argv.slice(2);
+const {MODEL='sonnet',CLAUDE='claude',URL:AT='http://localhost:8190/',OUT='/tmp/claude-desktop'}=process.env,only=process.argv.slice(2);
 fs.rmSync(OUT,{recursive:true,force:true});fs.mkdirSync(OUT+'/empty',{recursive:true});
 const cors={'access-control-allow-origin':'*','access-control-allow-headers':'*'},log=(name,...all)=>fs.appendFileSync(`${OUT}/${name}`,all.map(x=>typeof x==='string'?x:JSON.stringify(x,null,1)).join('\n')+'\n\n');
 const sse=(...parts)=>parts.map(x=>'data: '+JSON.stringify({id:'g',model:'claude/'+MODEL,choices:[x]})+'\n\n').join('')+'data: [DONE]\n\n';

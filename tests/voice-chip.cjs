@@ -1,12 +1,12 @@
 // run.mjs: by hand
 // What voice.js writes down on the graphics chip of this computer, with the real model, which it loads (some 300 MB) into the folder OUT:
 //
-//   OUT=/tmp/voice CHANNEL=chrome node desktop/tests/voice-chip.cjs SOUND.wav…
+//   OUT=/tmp/voice CHANNEL=chrome node tests/voice-chip.cjs SOUND.wav…
 //
 // The page gets each file for its microphone, by a stand-in for `getUserMedia` that needs no sound device; Chromium's own stand-in hangs on some Macs. It prints when each text was shown, in seconds after the page heard the first of the sound, and how long
 // the last words took after the press that ends it. SOFT=1 lets the processor play the chip, which takes minutes.
 const {chromium}=require('playwright'),fs=require('fs'),http=require('http'),path=require('path');
-const {OUT='/tmp/voice',CHANNEL,SOFT}=process.env,page=path.join(__dirname,'../../cmd/cosmic/static/desktop'),TAIL=0.5;
+const {OUT='/tmp/voice',CHANNEL,SOFT}=process.env,page=path.join(__dirname,'../page'),TAIL=0.5;
 const seconds=file=>{const all=fs.readFileSync(file),at=all.indexOf('data');return (all.length-at-8)/all.readUInt32LE(28);};
 // The port stays the same, as the browser keeps the model for one address.
 const MICROPHONE={content:`const Real=AudioContext;let play;self.AudioContext=class extends Real{constructor(how){super({...how,sinkId:{type:'none'}})}createMediaStreamSource(stream){play?.();return super.createMediaStreamSource(stream)}};

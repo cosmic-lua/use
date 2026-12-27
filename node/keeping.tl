@@ -76,7 +76,7 @@ function Keeping.run(asked: Asked): (string) | (nil, Failure)
     local got, why = talk.page("download", {})
     if got == nil then return nil, why end
     if got["saved"] ~= true then return nil, Talk.declined("the file was not saved") end
-    return "Saved my-cosmic. `sh my-cosmic desktop` serves it.\n"
+    return "Saved my-desktop. `sh my-desktop serve` serves it.\n"
   end
   local sure, why = talk:sure("Erase the files and keys of this desktop?", "nothing was erased")
   if sure == nil then return nil, why end

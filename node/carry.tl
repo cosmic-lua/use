@@ -32,13 +32,13 @@ end
 
 local record Carry
   type Aside = Aside
-  --- Where the sealed part lies in a cosmic, among the files of the page (cmd/use).
+  --- Where the sealed part lies in the program `use`, among the files that it carries (cmd/use).
   PATH: string
   --- What follows the name of a service's key for those of other devices that gave way to it, one in each line.
   OTHER: string
 end
 
-Carry.PATH = "desktop/state.sealed"
+Carry.PATH = "state.sealed"
 Carry.OTHER = ".other"
 
 --- What a sealed part begins with, which its seal is bound to.
@@ -546,7 +546,7 @@ function Carry.program(head: string, database: string, sealed: string, path: str
     local db_opened, why = Sqlite.open(database, { writable = true, create = false })
     if db_opened == nil then return nil, why end
     local db <close> = db_opened
-    local ok, why2 = db:run("INSERT OR REPLACE INTO payload (program, path, data, sha256, type) VALUES ('cosmic', ?1, ?2, ?3, 'application/octet-stream')",
+    local ok, why2 = db:run("INSERT OR REPLACE INTO payload (program, path, data, sha256, type) VALUES ('', ?1, ?2, ?3, 'application/octet-stream')",
       { Carry.PATH, Sqlite.blob(sealed), Hash.hex_sha256(sealed) })
     if ok == nil then return nil, why2 end
   end

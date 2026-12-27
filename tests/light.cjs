@@ -1,4 +1,4 @@
-// The light: the piece of the text in front that is lit, which a scroll and a press move. Needs `node desktop/serve.mjs`.
+// The light: the piece of the text in front that is lit, which a scroll and a press move. Needs `node serve.mjs`.
 const {start}=require('./agent.cjs'),assert=require('assert'),{dir}=require('./lib.cjs');
 const CODE=Array.from({length:60},(_,i)=>`local function f${i}(a)\n  local s = "see src/a${i}.tl now"\n\n  return s .. a, ${i}\nend\n`).join('\n'),PAGE='# Birds\n\nThe heron waits. It is *very* still,\nand grey. See [the list](a.tl).\n\n- one\n- two\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n```\nx = 1\ny = 2\n```\n\n'+'A heron stands in the water and waits. '.repeat(40)+'\n';
 const CLICK=550;

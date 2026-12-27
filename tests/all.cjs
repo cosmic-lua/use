@@ -1,4 +1,4 @@
-// Cmd-A, or Ctrl-A, selects the text of the window in front, and nothing of another. Needs `node desktop/serve.mjs`.
+// Cmd-A, or Ctrl-A, selects the text of the window in front, and nothing of another. Needs `node serve.mjs`.
 const {start}=require('./agent.cjs'),assert=require('assert');(async()=>{const t=await start(require('./lib.cjs').dir+'/all',{permissions:['clipboard-read','clipboard-write']}),{p}=t;
 const file=(name,text)=>p.evaluate(([name,text])=>tab.kernel.write(name,new TextEncoder().encode(text)),[name,text]),chosen=()=>p.evaluate(()=>getSelection().toString().trim());
 const all=async()=>{await p.keyboard.press('ControlOrMeta+a');await p.waitForTimeout(150);return chosen();},view=async name=>{await p.evaluate(name=>tab.desk.view(name),name);await p.waitForFunction(name=>tab.desk.windows().find(w=>w.node.matches('.front'))?.path===name&&/heron|hawk/.test(document.querySelector('.window.front .body').textContent),name);};

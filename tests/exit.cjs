@@ -2,7 +2,7 @@
 // The exit node and the link that joins, beside .github/scripts/tailnet-interop.sh with a site at example.com that only
 // its exit node, gopeer, reaches. AUTH is a key of that tailnet, CA the site's certificate authority, a file.
 const L=require('./lib.cjs'),fs=require('fs'),assert=require('assert');
-(async()=>{const d=L.dir+'/exit',base=process.env.URL??'http://localhost:8090/',{AUTH}=process.env,ckey=L.key();fs.rmSync(d,{recursive:true,force:true});
+(async()=>{const d=L.dir+'/exit',base=process.env.URL??'http://localhost:8190/',{AUTH}=process.env,ckey=L.key();fs.rmSync(d,{recursive:true,force:true});
  const address=(more='')=>`${base}#auth-key=${AUTH}&login-server=http://127.0.0.1:8080&control-key=${ckey}${more}`;
  const t=await L.open(d),{p}=t;await t.idle();
  await p.evaluate(ca=>{localStorage['tab-os.test-ca']=ca},fs.readFileSync(process.env.CA,'utf8'));await p.goto('about:blank');await p.goto(address());await t.idle();

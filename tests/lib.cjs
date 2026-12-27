@@ -8,7 +8,7 @@ exports.open=async(prof,{offer,...opt}={})=>{
  // The galaxy is left early, as by a key.
  if(!process.env.LINGER)await ctx.addInitScript(()=>{if(self!==top)return;const skip=setInterval(()=>{if(document.querySelector('.term')||document.querySelector('#gate:not([hidden])'))clearInterval(skip);else dispatchEvent(new Event('keydown'));},30);});
  const p=ctx.pages()[0]??await ctx.newPage(); p.on('console',m=>console.log('console',m.text().slice(0,300))); p.on('pageerror',e=>console.log('pageerror',e.message));
- p.on('dialog',d=>d.accept());await p.goto(process.env.URL??'http://localhost:8090/');
+ p.on('dialog',d=>d.accept());await p.goto(process.env.URL??'http://localhost:8190/');
  if(!offer){await p.waitForFunction(()=>document.querySelector('.term')||!gate.hidden,null,{timeout:60000}).catch(()=>{});await p.evaluate(()=>self.tab?.leave_open?.()).catch(()=>{});}
  const text=()=>p.evaluate(()=>{const e=[...document.querySelectorAll('.term')].at(-1);e?.classList.add('whole');const text=e?.innerText??'';e?.classList.remove('whole');return text;});
  const idle=(ms=60000)=>p.waitForFunction(()=>document.querySelector('.term')&&tab.front().idle&&!tab.front().holds,null,{timeout:ms}).catch(async e=>{console.log('no prompt; the page has:',await Promise.race([p.evaluate(()=>document.body.innerText.slice(-600)).catch(e=>e.message),new Promise(r=>setTimeout(r,5000,'no answer'))]));throw e;});

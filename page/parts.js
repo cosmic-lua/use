@@ -67,6 +67,9 @@ class Program {
 /** The program behind the page (cmd/node), and cosmic, which is all that a terminal runs: each start is an instance of one. */
 export const NODE = new Program('node'), COSMIC = new Program('cosmic');
 
+/** The program that carries all of this page, for who takes their desktop elsewhere. Nothing else loads it. */
+export const USE = new Program('use');
+
 /** Begins to load what the first prompt waits for. Who waits for it is told what fails. */
 export function early() { for (const one of [compiled(), NODE.ready(), COSMIC.ready()]) one.catch(() => {}); }
 /** Loads what is not here yet, while nothing waits for it: what programs read first, then all the rest. */

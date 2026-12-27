@@ -1,13 +1,13 @@
 // run.mjs: by hand
-// What desktop/dev.tl does with a saved file. It edits files of this tree, and puts them back: `node desktop/tests/dev.cjs`.
+// What dev.tl does with a saved file. It edits files of this tree, and puts them back: `node tests/dev.cjs`.
 const {spawn}=require('child_process'),fs=require('fs'),path=require('path'),assert=require('assert');
-const tree=path.resolve(__dirname,'../..'),page=tree+'/cmd/cosmic/static/desktop/',teal=tree+'/cmd/cosmic/tabos/commands.tl',PORT=8094,WORDS='with the cosmic that serves this page';
+const tree=path.resolve(__dirname,'..'),page=tree+'/page/',teal=tree+'/node/commands.tl',PORT=8094,WORDS='with the cosmic that serves this page';
 process.env.URL=`http://localhost:${PORT}/`;
 const {open,dir}=require('./lib.cjs'),held=new Map();
 const edit=(file,change)=>{const text=held.get(file)??fs.readFileSync(file,'utf8');held.set(file,text);const next=change(text);assert(next!==text);fs.writeFileSync(file,next);};
 const back=()=>{for(const [file,text] of held)fs.writeFileSync(file,text);held.clear();};
 (async()=>{
- const server=spawn(tree+'/bin/cosmic',['desktop/dev.tl',String(PORT)],{cwd:tree,stdio:['ignore','pipe','inherit']});let ctx;
+ const server=spawn(tree+'/bin/cosmic',['dev.tl',String(PORT)],{cwd:tree,stdio:['ignore','pipe','inherit']});let ctx;
  try{
   await new Promise((done,fail)=>{server.stdout.on('data',data=>String(data).includes('the desktop is at')&&done());server.on('exit',()=>fail(new Error('dev.tl ended')));});
   let p,run,idle;({ctx,p,run,idle}=await open(fs.mkdtempSync(dir+'/dev-')));await idle();
@@ -29,8 +29,8 @@ const back=()=>{for(const [file,text] of held)fs.writeFileSync(file,text);held.c
   await again(back);
   assert.equal(await p.locator('body > pre').count(),0);
   // Two that are saved at once see each other, though the first in their order needs the second.
-  const menu=tree+'/cmd/cosmic/tabos/menu.tl';
-  await again(()=>{edit(teal,text=>text.replace(`news = "${WORDS}`,'news = Menu.probe .. "').replace('\nlocal ','\nlocal Menu = require("cmd.cosmic.tabos.menu")\nlocal '));edit(menu,text=>text.replace(/\nreturn (\w+)\s*$/,'\n$1.probe = "TWO"\nreturn $1\n').replace(/\nlocal record (\w+)\n/,'\nlocal record $1\n  mut probe: string\n'));});
+  const menu=tree+'/node/menu.tl';
+  await again(()=>{edit(teal,text=>text.replace(`news = "${WORDS}`,'news = Menu.probe .. "').replace('\nlocal ','\nlocal Menu = require("node.menu")\nlocal '));edit(menu,text=>text.replace(/\nreturn (\w+)\s*$/,'\n$1.probe = "TWO"\nreturn $1\n').replace(/\nlocal record (\w+)\n/,'\nlocal record $1\n  mut probe: string\n'));});
   assert((await run('cosmic desktop status')).includes('TWO'));
   await again(back);
   if(process.env.SHOT)await p.screenshot({path:process.env.SHOT});

@@ -1,4 +1,4 @@
-// The list of models in the bar of a chat, `cosmic agent model` in a terminal, and who answers then. Needs `node desktop/serve.mjs`.
+// The list of models in the bar of a chat, `cosmic agent model` in a terminal, and who answers then. Needs `node serve.mjs`.
 const L=require('./lib.cjs'),{start}=require('./agent.cjs');
 (async()=>{
   const t=await start(L.dir+'/models'),{p,ctx,snippets}=t,asked=[];let n=0,lists=0;

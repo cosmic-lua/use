@@ -1,14 +1,16 @@
 // The desktop goes elsewhere: `cosmic desktop download` saves a cosmic with all of it in, which runs, and whose own page opens it
 // with the key alone, behind a passkey of that address.
-const L=require('./lib.cjs'),fs=require('fs'),assert=require('assert'),{spawn,execFileSync}=require('child_process');const PORT=8095,AT=`127.0.0.1:${PORT}`,FILE=L.dir+'/my-cosmic';let served;(async()=>{
+const L=require('./lib.cjs'),fs=require('fs'),assert=require('assert'),net=require('net'),{spawn,execFileSync}=require('child_process');const PORT=8095,AT=`127.0.0.1:${PORT}`,FILE=L.dir+'/my-desktop';let served;(async()=>{
 const passkeys=async t=>{const c=await t.ctx.newCDPSession(t.p);await c.send('WebAuthn.enable');await c.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',ctap2Version:'ctap2_1',transport:'internal',hasResidentKey:true,hasUserVerification:true,hasPrf:true,isUserVerified:true,automaticPresenceSimulation:true}});};
 const fresh=async(name,how)=>{const d=L.dir+'/carry-'+name;fs.rmSync(d,{recursive:true,force:true});return L.open(d,how);};
 const secret=(t,name)=>t.p.evaluate(async name=>(await tab.cosmic('secret',{name})).value,name);
 /** Runs `cosmic desktop download`, and saves its file: its key. */
-const download=async t=>{await t.type('cosmic desktop download');await t.p.waitForSelector('#carry',{timeout:60000});const key=await t.p.textContent('#carry code');assert.match(key,/^([a-z0-9]{5}-){4}[a-z0-9]{5}$/);const [file]=await Promise.all([t.p.waitForEvent('download'),t.p.click('#carry .main')]);assert.equal(file.suggestedFilename(),'my-cosmic');await file.saveAs(FILE);await t.p.click('#carry button:text("Done")');await t.idle();assert.match(await t.text(),/Saved my-cosmic\./);assert(!(await t.text()).includes(key.slice(0,11)));return key;};
-/** Serves the page of the file, which came with no mode that lets it run. */
-const serve=async()=>{fs.chmodSync(FILE,0o644);execFileSync('sh',[FILE,'time','now']);served=spawn('sh',[FILE,'desktop','--listen',AT],{stdio:['ignore','ignore','pipe']});await new Promise((done,fail)=>{served.stderr.on('data',text=>/the desktop is at/.test(text)&&done());served.on('exit',code=>fail(new Error('it stopped: '+code)));});};
-const ended=()=>new Promise(done=>{served.removeAllListeners('exit');served.on('exit',done);served.kill();});
+const download=async t=>{await t.type('cosmic desktop download');await t.p.waitForSelector('#carry',{timeout:60000});const key=await t.p.textContent('#carry code');assert.match(key,/^([a-z0-9]{5}-){4}[a-z0-9]{5}$/);const [file]=await Promise.all([t.p.waitForEvent('download'),t.p.click('#carry .main')]);assert.equal(file.suggestedFilename(),'my-desktop');await file.saveAs(FILE);await t.p.click('#carry button:text("Done")');await t.idle();assert.match(await t.text(),/Saved my-desktop\./);assert(!(await t.text()).includes(key.slice(0,11)));return key;};
+/** Serves the page of the file, which came with no mode that lets it run, each time at a port of its own: a Mac takes none for a new server while a
+ * browser has a connection to the old one. The browser asks at PORT, which leads to the last. */
+let port=PORT;const door=net.createServer(from=>{const to=net.connect(port,'127.0.0.1');for(const [one,other] of [[from,to],[to,from]]){one.pipe(other);one.on('error',()=>other.destroy());}}).listen(PORT,'127.0.0.1');
+const serve=async()=>{fs.chmodSync(FILE,0o644);execFileSync('sh',[FILE,'--help']);port++;served=spawn('sh',[FILE,'serve','--listen','127.0.0.1:'+port],{stdio:['ignore','ignore','pipe'],detached:true});await new Promise((done,fail)=>{served.stderr.on('data',text=>/the desktop is at/.test(text)&&done());served.on('exit',code=>fail(new Error('it stopped: '+code)));});};
+const ended=()=>new Promise(done=>{served.removeAllListeners('exit');served.on('exit',done);process.kill(-served.pid);});
 
 let t=await fresh('from');await t.idle();
 await t.run('echo print\\(40 + 2\\) > sum.tl');await t.run('mkdir empty');
@@ -32,7 +34,7 @@ const same=async()=>{assert.match(await t.run('cosmic sum.tl; ls'),/42[^]*empty/
 await same();
 // No program there finds the sealed part, though the page has it.
 assert.equal((await fetch(URL+'state.sealed')).status,200);
-await t.p.evaluate(()=>tab.kernel.write('find.tl',new TextEncoder().encode(`local Store = require("cosmic.store") local n = 0 for _, db in ipairs(Store.databases()) do n = n + #(db:rows("SELECT 1 FROM payload WHERE path = 'desktop/state.sealed'") or {}) end print("sealed parts: " .. tostring(n))`)));
+await t.p.evaluate(()=>tab.kernel.write('find.tl',new TextEncoder().encode(`local Store = require("cosmic.store") local n = 0 for _, db in ipairs(Store.databases()) do n = n + #(db:rows("SELECT 1 FROM payload WHERE path = 'state.sealed'") or {}) end print("sealed parts: " .. tostring(n))`)));
 assert.match(await t.run('cosmic find.tl'),/sealed parts: 0/);
 assert(await p.evaluate(()=>tab.locked()));assert.equal(await p.evaluate(async()=>(await tab.cosmic('hello')).up),false);
 await p.reload();await p.waitForFunction(()=>!gate.hidden&&!act.disabled);assert((await p.textContent('#note')).includes(`Its passkey is "cosmic ${id}, `));await p.click('#act');await t.idle();await same();assert(!(await t.text()).includes('carries another'));
@@ -44,4 +46,4 @@ t=await fresh('third',{offer:true});await t.p.waitForSelector('#gate input');awa
 t=await fresh('none',{offer:true});await t.p.click('#gate button:text("Begin with an empty one")');await t.idle();assert(!/later/.test(await t.run('ls')));assert.equal(await secret(t,'openrouter'),'');
 // It says once that another is in it.
 const hints=async()=>(await t.text()).split('carries another desktop').length-1;await t.p.waitForFunction(()=>/carries another desktop/.test(document.querySelector('.term').innerText));await t.p.waitForFunction(async()=>(await tab.cosmic('secret',{name:'carried'})).value===document.documentElement.dataset.carries);await t.p.reload();await t.idle();await t.p.waitForTimeout(1500);assert(await hints()<=1);await t.ctx.close();
-await ended();console.log('good')})().catch(e=>{console.log('ERR',e.stack);served?.kill();process.exit(1)});
+await ended();door.close();console.log('good');process.exit(0)})().catch(e=>{console.log('ERR',e.stack);if(served)try{process.kill(-served.pid)}catch{};process.exit(1)});

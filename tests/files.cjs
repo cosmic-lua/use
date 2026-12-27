@@ -1,5 +1,5 @@
-// The window of files, an app of the desktop's own (cmd/cosmic/static/desktop/apps): a file of the same name takes its place, and a change shows at once,
-// but for one that does not work. Needs `node desktop/serve.mjs`.
+// The window of files, an app of the desktop's own (cmd/cosmic/static/apps): a file of the same name takes its place, and a change shows at once,
+// but for one that does not work. Needs `node serve.mjs`.
 const fs=require('fs'),{start}=require('./agent.cjs');
 (async()=>{
   const phone=!!process.env.PHONE,t=await start(process.env.PROF||require('./lib.cjs').dir+'/files'+(phone?'-phone':''),phone?{viewport:{width:402,height:812},isMobile:true,hasTouch:true}:{}),{p,ctx}=t;let n=0;

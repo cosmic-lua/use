@@ -1,4 +1,4 @@
-// The person's own rules of what a text opens, in open.tl. Needs `node desktop/serve.mjs`.
+// The person's own rules of what a text opens, in open.tl. Needs `node serve.mjs`.
 const {start}=require('./agent.cjs'),assert=require('assert');
 (async()=>{
  const t=await start(require('./lib.cjs').dir+'/open'),{p}=t;

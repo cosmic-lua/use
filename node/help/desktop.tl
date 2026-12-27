@@ -19,7 +19,7 @@
 ---   `/#new` makes another one.
 --- - `erase` removes this desktop, its files and keys. A stored copy stays in the store.
 --- - `download` saves this cosmic as one file that holds the desktop, sealed under a key that the page shows once: the files,
----   200 MB at most, the windows, and the keys of models. `sh my-cosmic desktop` serves it on macOS or Linux, asks for the
+---   200 MB at most, the windows, and the keys of models. `sh my-desktop serve` serves it on macOS or Linux, asks for the
 ---   key and goes on from there, in a browser that has no desktop at this address yet. Whoever has the file and the key has all of it, and what
 ---   `pack` makes of the file holds it too. The two do not follow each other, and the new one is a new machine to a tailnet.
 --- - `hosts` prints the hosts that programs may reach. The first connection to a host asks, whichever program makes it, and a yes holds for
