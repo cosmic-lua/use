@@ -1,7 +1,5 @@
 // Draws the windows that windows.tl holds, and tells it what the person does. The page has a tag and columns, a column a tag and windows, a window a tag
 // and a body. A tag is text, whose words can be commands. Nothing is decided here: what the page changes by itself, it writes to the same paths as any program.
-import {Markdown} from 'https://run.cosmic.as/20261227-5b64f8ba1/markdown.js';
-import {Html} from 'https://run.cosmic.as/20261227-5b64f8ba1/html.js';
 
 /** An element with a class, and what stands in it. */
 const made = (name, ...inside) => { const it = document.createElement('div'); it.className = name; it.append(...inside); return it; };
@@ -15,9 +13,6 @@ function write(path, data) {
   if (!path.endsWith('/ctl')) writing.set(path, ++writes); else ++writes;
   machine.postMessage({n: writes, path, data});
 }
-
-/** The words that a window has from the start, so none of them is its name. */
-const WORDS = ['Edit', 'View', 'Get', 'Put', 'Stop', 'Del', 'Note', 'Undo', 'Redo'];
 
 /** Whether the mouse is on a word that has the place `box`. */
 const over = (box, {clientX: x, clientY: y}) => x >= box.left - 2 && x <= box.right + 2 && y >= box.top - 2 && y <= box.bottom + 2;
@@ -35,6 +30,7 @@ const button = {
 };
 /** The tag of `owner`, which has an `id` and a `kind`. */
 class Tag {
+  words = [];
   static all = new Set();
   /** Colors the words that are commands, in every tag. */
   static mark() { button.follow(); CSS.highlights?.set('command', new Highlight(...[...Tag.all].flatMap(tag => tag.commands()))); }
@@ -48,18 +44,7 @@ class Tag {
       if (owner.grow && isGrow(event)) { event.preventDefault(); owner.grow(event.key === 'ArrowUp'); return; }
       if (event.key !== 'Enter' || event.isComposing) return;
       event.preventDefault();
-      const chosen = getSelection().toString().trim(), {focusNode, focusOffset} = getSelection();
-      const text = element.textContent, bar = text.indexOf('|'), before = new Range(), at = this.at();
-      before.setStart(element, 0); before.setEnd(focusNode, focusOffset);
-      if (chosen && before.toString().length <= bar) return this.press(chosen);
-      if (at) return this.press(at.toString());
-      if (chosen) return this.run(chosen);
-      // Past the bar stands one line for the shell.
-      if (bar < 0 || before.toString().length <= bar || !text.slice(bar + 1).trim()) return;
-      // With something that the person selected in the window, a line that was typed is a note about it. What is typed in the body is for the program, where that takes lines.
-      const {asking, held} = owner;
-      if (owner.give && (held?.text && (asking || !held.jumped) ? asking || this.fresh : asking && (asking.note || !owner.input))) return owner.give();
-      owner.asking = null; this.fresh = false; this.run(text.slice(bar + 1).trim());
+      this.enter();
     });
     element.addEventListener('pointermove', event => { if (event.pointerType === 'mouse') button.follow(this, event); });
     element.addEventListener('pointerleave', () => button.leave());
@@ -70,14 +55,12 @@ class Tag {
       if (box && over(box, event)) this.press(range.toString());
     });
   }
-  /** The places of the words that are commands: all before the bar, but for the name of a window. */
+  /** The places of the words that are commands, as the program says. */
   commands() {
     const node = this.element.firstChild;
     if (node?.nodeType !== Node.TEXT_NODE) return [];
-    const words = [...node.data.split('|')[0].matchAll(/\S+/g)];
-    if (this.owner.kind === 'window' && words.length && !WORDS.includes(words[0][0])) words.shift();
-    return words.map(found => {
-      const range = new Range(); range.setStart(node, found.index); range.setEnd(node, found.index + found[0].length);
+    return this.words.filter(([, end]) => end <= node.length).map(([start, end]) => {
+      const range = new Range(); range.setStart(node, start); range.setEnd(node, end);
       return range;
     });
   }
@@ -86,12 +69,19 @@ class Tag {
     const {focusNode, focusOffset} = getSelection();
     return focusNode ? this.commands().find(range => range.isPointInRange(focusNode, focusOffset)) : undefined;
   }
+  /** Says that Enter was pressed, with what the program needs to know what that means: what is selected in the tag, whether the person typed there, and what is selected in the window. */
+  enter(note = false) {
+    const {owner, element, fresh} = this, {asking, held} = owner, at = getSelection(), before = new Range(), here = at.rangeCount && element.contains(at.anchorNode) ? at.getRangeAt(0) : undefined;
+    before.selectNodeContents(element); if (here) before.setEnd(here.startContainer, here.startOffset);
+    const from = before.toString().length;
+    write(`${owner.id}/ctl`, `enter ${JSON.stringify({from, to: from + (here ? here.toString().length : 0), note, fresh, asking, held: held && {text: held.text, start: held.start, end: held.end, jumped: held.jumped}})}`);
+  }
   /** Runs a line that was typed. */
   run(line) { this.does('run', line); }
   /** Does what a word of the tag or a button in the body is for. */
   press(what) {
     const {owner} = this;
-    if (what === 'Back' && owner.kind === 'page') back(); else if (what === 'Note' && owner.give) owner.give(); else this.does('press', what);
+    if (what === 'Back' && owner.kind === 'page') back(); else if (what === 'Note' && owner.kind === 'window') this.enter(true); else this.does('press', what);
   }
   does(how, words) { write(`${this.owner.id}/ctl`, `${how} ${words.replaceAll('\n', ' ')}`); }
   /** What stands after the bar. */
@@ -211,7 +201,7 @@ function room() {
   clearTimeout(telling);
   telling = setTimeout(() => {
     const all = [...parts.values()].map(part => part.kind === 'column' ? {id: part.id, height: part.windows.element.clientHeight} : {id: part.id, tag: part.element.firstChild.offsetHeight, text: part.height});
-    write('page/room', JSON.stringify({width: columns.element.clientWidth, parts: all}));
+    write('page/room', JSON.stringify({width: columns.element.clientWidth, zone: Intl.DateTimeFormat().resolvedOptions().timeZone, parts: all}));
   }, 60);
 }
 new ResizeObserver(room).observe(columns.element);
@@ -318,61 +308,22 @@ class Places {
   }
 }
 
-// Where the person is, and where they were. A jump is a step in the history of the browser, so its Back and Forward go along them.
-let current, returning, trail = [];
-const kept = JSON.parse(localStorage.getItem('where') ?? '{}'), steps = () => history.state?.steps ?? 0;
+// Where the person is. A jump is a step in the history of the browser, so its Back and Forward go along the jumps. The program knows where each one went.
+let current;
+const step = () => history.state?.step ?? 0;
 /** Goes to the window `to`: `go` does that. */
 function jump(to, go) {
-  const from = parts.has(current?.id) ? current.where() : undefined;
-  if (returning) { const at = returning; returning = undefined; to.back(at); to.flash(); return; }
-  if (from) { trail.push({from, to: to.id}); history.replaceState({steps: steps(), at: from}, ''); }
+  const from = parts.has(current?.id) ? current.where() : undefined, n = step();
   go(); to.box.focus(); to.choose(); to.flash();
-  if (from) history.pushState({steps: steps() + 1, at: to.where()}, '');
+  if (!from) return;
+  history.pushState({step: n + 1}, '');
+  write('page/ctl', `jumped ${JSON.stringify({n, from, to: to.where()})}`);
 }
-function back() { if (steps() > 0) history.back(); }
-addEventListener('popstate', ({state}) => {
-  const {at} = state ?? {}, to = parts.get(at?.id);
-  if (to) { to.back(at); to.flash(); }
-  // A window that was closed opens again at the same place.
-  else if (at?.name && !prints(at.name)) { returning = at; write('page/ctl', `plumb ${at.name}`); }
-});
+function back() { if (step() > 0) history.back(); }
+addEventListener('popstate', () => write('page/ctl', `go ${step()}`));
 /** Whether a window of that name shows what a program prints. */
 const prints = name => /(^|\/)\+[^/]*$/.test(name);
-/** Remembers the place in a window, for when it is shown again. */
-const remember = one => { if (one.kind === 'window') kept[one.name || one.id] = one.where(); };
-addEventListener('pagehide', () => { for (const one of parts.values()) remember(one); localStorage.setItem('where', JSON.stringify(Object.fromEntries(Object.entries(kept).slice(-200)))); });
 
-/** The times that a click has shown whole. */
-const whole = new Set();
-/** How long ago the time `text` is, or how long until then: `now`, `5m`, `3h`, `2d`, and a date where that is over a week. */
-function short(text) {
-  const at = new Date(text), away = (Date.now() - at) / 1000, size = Math.abs(away);
-  if (whole.has(text)) return at.toLocaleString([], {dateStyle: 'full', timeStyle: 'long'});
-  if (size < 60) return 'now';
-  if (size < 7 * 86400) { const [n, unit] = size < 3600 ? [60, 'm'] : size < 86400 ? [3600, 'h'] : [86400, 'd'], count = `${Math.floor(size / n)}${unit}`; return away < 0 ? `in ${count}` : `${count} ago`; }
-  return at.toLocaleDateString([], {month: 'short', day: 'numeric', ...(at.getFullYear() === new Date().getFullYear() ? {} : {year: 'numeric'})});
-}
-/** Shows each time in `root` as it is now: Markdown makes a `time` of one that is written in full. The text keeps the whole time, so a selection and a copy have it. */
-function tick(root = document) {
-  for (const time of root.querySelectorAll('time')) {
-    const now = short(time.dateTime);
-    if (time.dataset.short !== now) time.dataset.short = now;
-    time.title ||= new Date(time.dateTime).toLocaleString([], {dateStyle: 'full', timeStyle: 'long'});
-  }
-}
-setInterval(() => tick(), 10000);
-/** Makes a link of each address in `root`, such as `home.md:5` or `+ls:2,4`. */
-function linked(root) {
-  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), nodes = [];
-  for (let node; (node = walk.nextNode());) if (!node.parentElement?.closest('a, pre, time')) nodes.push(node);
-  for (const node of nodes) {
-    const found = [...node.data.matchAll(/(?<![\w\/:.+~-])[\w.+\/~-]*[A-Za-z][\w.+\/~-]*:\d+(?:,\d+)?(?![\w:,])/g)];
-    for (const {0: address, index} of found.reverse()) {
-      const link = document.createElement('a'); link.href = encodeURI(`./${address}`); link.dataset.open = address; link.textContent = address;
-      node.splitText(index + address.length); node.splitText(index).replaceWith(link);
-    }
-  }
-}
 /** Colors what is selected in each window, which stays so while the cursor is in a tag, and what a program marked. */
 function lit() {
   const all = [...parts.values()].filter(one => one.kind === 'window' && (one.held || one.marks));
@@ -399,7 +350,7 @@ addEventListener('copy', event => {
 });
 
 class Window {
-  kind = 'window'; text = ''; rendered = false; marks = ''; held = null; asking = null; lighted = null;
+  kind = 'window'; text = ''; latest = ''; rendered = false; marks = ''; held = null; asking = null; lighted = null;
   constructor(id) {
     this.id = id; this.tag = new Tag(this);
     this.body = made('body'); Object.assign(this.body, {ariaLabel: 'Body', tabIndex: 0});
@@ -413,7 +364,7 @@ class Window {
       if (this.asking && !this.tag.line) { const {line} = this.asking; this.asking = null; this.tag.put(line, false); }
     });
     this.typed.addEventListener('scroll', () => { this.under.scrollTop = this.typed.scrollTop; });
-    this.typed.addEventListener('input', () => { this.text = this.typed.value; this.held = this.lighted = null; this.mapped = null; write(`${id}/body`, this.text); lit(); });
+    this.typed.addEventListener('input', () => { this.text = this.latest = this.typed.value; this.held = this.lighted = null; this.mapped = null; write(`${id}/body`, this.text); lit(); });
     // The browser knows only what was typed here, and not what a program changed.
     for (const box of [this.typed, this.body]) box.addEventListener('keydown', event => {
       if (event.key.toLowerCase() !== 'z' || !(event.metaKey || event.ctrlKey) || event.altKey) return;
@@ -434,6 +385,9 @@ class Window {
       this.held = null; lit();
       if (event.pointerType !== 'touch') addEventListener('pointerup', () => setTimeout(() => this.hop()), {once: true});
     });
+    // Where the person is in the text is kept, for when it is shown again.
+    let telling;
+    for (const box of [this.body, this.typed]) box.addEventListener('scroll', () => { clearTimeout(telling); telling = setTimeout(() => { if (parts.has(id)) write(`${id}/where`, JSON.stringify(this.where())); }, 150); });
     this.body.addEventListener('keydown', event => { if (isAll(event)) { event.preventDefault(); this.all(); } });
     for (const box of [this.body, this.typed]) {
       box.addEventListener('keydown', event => { if (isGrow(event)) { event.preventDefault(); this.grow(event.key === 'ArrowUp'); } });
@@ -460,7 +414,7 @@ class Window {
     });
     this.body.addEventListener('click', event => {
       const time = event.target.closest('time');
-      if (time && getSelection().isCollapsed) { if (!whole.delete(time.dateTime)) whole.add(time.dateTime); tick(); }
+      if (time && getSelection().isCollapsed) write(`${id}/ctl`, `whole ${time.dateTime}`);
       const link = event.target.closest('a'), to = link?.getAttribute('href');
       if (!to) return;
       event.preventDefault();
@@ -565,7 +519,8 @@ class Window {
   }
   /** Has the plumber decide what `text` means. */
   plumb(text) { if (text) write(`${this.id}/ctl`, `plumb ${text}`); }
-  get name() { const word = this.tag.element.textContent.match(/^\s*(\S+)/)?.[1] ?? ''; return WORDS.includes(word) ? '' : word; }
+  /** What the window is called, as the program says. */
+  name = '';
   get box() { return this.rendered ? this.body : this.typed; }
   /** How high the whole text is. */
   get height() {
@@ -588,16 +543,14 @@ class Window {
   flash() { this.element.firstChild.animate?.([{background: 'var(--link)'}, {}], {duration: 500}); }
   /** Has the tag take words, which begin with `text`. The line that stood there comes back after them. */
   begin(text = '', note = false) { this.asking ??= {line: this.tag.line}; this.asking.note ||= note; this.tag.put(text); }
-  /** Makes a note of the words in the tag and what is selected here, one of which is enough. */
-  give() {
-    const {tag, asking} = this, ready = tag.line && (asking || tag.fresh), {text = '', start, end} = this.held ?? {};
-    if (!ready && !text) return this.begin('', true);
-    const words = ready ? tag.line : '', back = asking ? asking.line : ready ? '' : tag.line;
-    this.asking = null; this.held = null; lit();
-    tag.put(back, false);
+  /** What the program made of Enter: `run` a line, a `note`, after which `line` stands in the tag again, or to `ask` for the words of a note. */
+  entered(as, line) {
+    if (as === 'ask') return this.begin('', true);
+    this.asking = null; this.tag.fresh = false;
+    if (as !== 'note') return;
+    this.held = null; lit(); this.tag.put(line, false);
     // After a note the reading goes on.
     this.box.focus();
-    write(`${this.id}/ctl`, `note ${JSON.stringify({words, text, start, end})}`);
   }
   /** Which letter shown comes from where in the text. */
   places() {
@@ -656,11 +609,16 @@ class Window {
     }
     setTimeout(() => { if (this.lighted === its) { this.lighted = null; lit(); } }, 2000);
   }
+  /** Takes a text. What a rendered one shows comes after it. */
   set(text) {
-    this.text = text; this.mapped = null;
-    if (this.rendered) this.draw(); else this.fill(text);
-    // The first text of a window that was here before is shown at the same place.
-    if (text && !this.shown) { this.shown = true; const at = kept[this.name || this.id]; if (at) this.back(at, false); }
+    this.latest = text;
+    if (this.rendered) return;
+    this.text = text; this.mapped = null; this.fill(text); this.found();
+  }
+  /** Shows the first text of a window that was here before at the same place. */
+  found() {
+    const {text} = this;
+    if (text && !this.shown) { this.shown = true; if (this.before) this.back(this.before, false); }
   }
   fill(text) {
     const {typed} = this, end = typed.scrollTop + typed.clientHeight >= typed.scrollHeight - 4, {selectionStart, selectionEnd, scrollTop} = typed, whole = selectionStart === typed.value.length;
@@ -680,16 +638,15 @@ class Window {
     field.addEventListener('keydown', event => { if (event.key === 'Enter' && field.value.trim()) write(`${this.id}/ctl`, `typed ${field.value.trim()}`); });
     this.secret = field; this.element.firstChild.after(field); field.focus();
   }
-  state({rendered, hidden, input}) {
-    this.input = input;
+  state({rendered, hidden}) {
     this.ask(hidden);
     this.rendered = rendered; this.body.hidden = !rendered; this.plain.hidden = rendered; this.mapped = null;
-    this.set(this.text);
+    this.set(this.latest);
   }
-  /** Shows the text rendered. What did not change stays as it is, so nothing flashes and a selection there is kept. */
-  draw() {
-    const coming = document.createElement('template'); coming.innerHTML = Html.raw(Markdown.html(this.text));
-    linked(coming.content); tick(coming.content); tick(this.body);
+  /** Shows the text rendered, as `html`. What did not change stays as it is, so nothing flashes and a selection there is kept. */
+  draw(html) {
+    const coming = document.createElement('template'); coming.innerHTML = html;
+    this.text = this.latest;
     const {body} = this, last = body.scrollTop + body.clientHeight >= body.scrollHeight - 8 && body.scrollHeight > 0;
     const old = [...this.body.children], next = [...coming.content.children];
     let from = 0, end = 0;
@@ -701,7 +658,7 @@ class Window {
     this.mapped = null;
     // What grows is followed, as long as its end was in sight.
     if (last && prints(this.name)) body.scrollTop = body.scrollHeight;
-    lit();
+    lit(); this.found();
   }
 }
 
@@ -712,20 +669,16 @@ function lay(rows) {
   columns.all = rows.map(row => { const column = part(row, Column); column.windows.all = row.windows.map(one => part(one, Window)); return column; });
   columns.lay(); for (const column of columns.all) column.windows.lay();
   room();
-  const last = current;
-  for (const [id, one] of parts) if (!seen.has(id)) { remember(one); one.element.remove(); one.tag.gone(); parts.delete(id); }
-  if (!last || parts.has(last.id)) return;
-  // Whoever closes a window is again where they were when they came to it.
-  trail = trail.filter(({from}) => parts.has(from.id));
-  const {from} = trail.findLast(({to}) => to === last.id) ?? trail.at(-1) ?? {}; current = undefined;
-  if (from) { parts.get(from.id).back(from); parts.get(from.id).flash(); }
+  for (const [id, one] of parts) if (!seen.has(id)) { one.element.remove(); one.tag.gone(); parts.delete(id); }
+  // The program says where the person is again.
+  if (current && !parts.has(current.id)) current = undefined;
 }
 
 const page = {id: 'page', kind: 'page'};
 page.tag = new Tag(page); page.tag.set('Loading cosmic');
 document.querySelector('.page').append(made('line', page.tag.element), columns.element);
 
-machine.onmessage = ({data: {path, data, add, focus, show, select, mine, light, start, end, jump: jumps, browse, did, error, failed}}) => {
+machine.onmessage = ({data: {path, data, add, html, words, name, at, times, entered, as, line, place, focus, show, select, mine, light, start, end, jump: jumps, browse, did, error, failed}}) => {
   if (failed) { page.tag.set(failed); return; }
   if (did !== undefined) { for (const [one, n] of writing) if (n <= did) writing.delete(one); if (error) console.warn(error); return; }
   if (browse !== undefined) { open(browse, '_blank', 'noopener'); return; }
@@ -733,12 +686,22 @@ machine.onmessage = ({data: {path, data, add, focus, show, select, mine, light, 
   if (select !== undefined) { parts.get(select)?.chosen({start, end}, mine); return; }
   if (light !== undefined) { parts.get(light)?.light(start, end); return; }
   if (focus !== undefined) { const one = parts.get(focus); if (one) jump(one, () => {}); return; }
+  if (place !== undefined) {
+    const one = parts.get(place);
+    if (!one || (as === 'lost' && current)) return;
+    if (as === 'before') one.before = at; else { one.back(at); one.flash(); }
+    return;
+  }
+  if (entered !== undefined) { parts.get(entered)?.entered?.(as, line); return; }
+  if (html !== undefined) { parts.get(html)?.draw(data); return; }
+  if (words !== undefined) { const one = words === 'page' ? page : parts.get(words); if (one) { one.name = name; one.tag.words = at; Tag.mark(); } return; }
+  if (times !== undefined) { for (const time of document.querySelectorAll('time')) time.dataset.short = times[time.dateTime] ?? time.dataset.short; return; }
   if (path === undefined || writing.has(path)) return;
   if (path === 'page/layout') return lay(JSON.parse(data));
   const [id, file] = path.split('/'), one = id === 'page' ? page : parts.get(id);
   if (!one) return;
   if (file === 'tag') one.tag.set(data);
-  else if (file === 'body') { room(); one.set(add === undefined ? data : one.text + add); }
+  else if (file === 'body') { room(); one.set(add === undefined ? data : one.latest + add); }
   else if (file === 'marks') one.mark(data);
   else if (file === 'state') one.state(JSON.parse(data));
 };

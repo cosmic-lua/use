@@ -16,7 +16,7 @@ After the name, each word before the bar is a command. Click it, or press Enter 
 - `Del` closes the window. `Stop` ends what runs there.
 - `New`, `Sort` and `Delcol` are for a column, and `Newcol` for the page. `Back` in the tag of the page goes to where you were before a jump.
 
-Write a word of your own there, and it is a button too. The name of a file opens it, so `home.md` in the tag of the page opens this text. Any other word is a line for the shell: `make` runs `make` in the folder of the window, and `Agent` in the tag of the page begins an agent. A program or an agent does the same when it writes the tag. To delete a word, click beside the words and use the keys.
+Write a word of your own there, and it is a button too. The name of a file opens it, also with a line as in `home.md:5`, so `home.md` in the tag of the page opens this text. Any other word is a line for the shell: `make` runs `make` in the folder of the window, and `Agent` in the tag of the page begins an agent. A program or an agent does the same when it writes the tag. To delete a word, click beside the words and use the keys.
 
 ## Programs
 
