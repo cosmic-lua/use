@@ -1,7 +1,7 @@
 --- An agent in a window. The body of the window is the transcript. It has the windows and the files that every program has: it reads, changes and opens them,
 --- and runs lines of the shell.
 ---
----     agent.tl COMPANY [MODEL] [EFFORT]    `any`, `anthropic`, `gemini`, `openai` or `openrouter`: windows.tl has a short name for each, such as Claude
+---     Agent [COMPANY] [MODEL] [EFFORT]    `any`, `anthropic`, `gemini`, `openai` or `openrouter`: the apps Claude, Gemini, GPT and OpenRouter say the company
 ---
 --- It asks for the model where none was chosen and the company does not say it, and for a key where none is kept. `Model`, `Effort` and `Key` in its tag ask again. `Take` gives the model the notes in +Notes and empties that window, and `Read` leaves them there. `Read NAME` is for another
 --- window or file. A line that is typed is for the model.
@@ -19,16 +19,17 @@ local Fs = require("cosmic.fs")
 local Gemini = require("cosmic.agent.gemini")
 local Json = require("cosmic.json")
 local Keys = require("cosmic.agent.keys")
-local Link = require("link")
+local Link = require("lib.link")
 local OpenAI = require("cosmic.agent.openai")
 local OpenRouter = require("cosmic.agent.openrouter")
-local Own = require("own")
+local Own = require("lib.own")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local type Provider = require("cosmic.agent.provider")
 local String = require("cosmic.string")
 local Time = require("cosmic.time")
 local Tools = require("cosmic.agent.tools")
+local sys = require("cosmic.sys")
 
 local own = Link.own
 --- The conversation as the model has it. It outlives this program, as the transcript does.
@@ -66,6 +67,8 @@ end
 --- The model `model` with the key of its company, or nil where that is not kept.
 local function backend(): Backend?
   local company = Choice.provider(model) or ""
+  -- It holds names alone, so it does not matter who can read it, but Keys asks for that.
+  if Fs.stat(Own.KEYS) ~= nil then assert(Fs.chmod(Own.KEYS, 0x180)) end
   local keys = assert(Keys.read(Own.KEYS))
   if keys[company] == nil then return nil end
   local function env(name: string): string?
@@ -211,7 +214,7 @@ end
 
 local TOOLS <const>: {Tools.Tool} = {
   tool("read", "Reads a window or a file, by its name. A window may hold changes that its file does not have yet, and you get those. Each line comes with its number and a tab. A read of +Notes leaves the notes there: `take` them if you are to work through them.", {
-    name = "string: such as plan.md, sub/a.tl, /use/plumb.tl, +ls or +Notes",
+    name = "string: such as plan.md, sub/a.tl, /use/home.md, +ls or +Notes",
     first = "integer: optional: the first line",
     last = "integer: optional: the last line",
   }, function(input: Tools.Object): Tools.Result
@@ -291,7 +294,7 @@ local TOOLS <const>: {Tools.Tool} = {
   }, function(input: Tools.Object): Tools.Result
     local line = word(input, "line")
     step("ran `` " .. (String.split(line, "\n")[1] or "") .. " ``")
-    local script = '. "$COMMANDS"\n' .. line
+    local script = (Env.get("COMMANDS") or "") .. line
     local got, why = Child.run({ assert(Proc.executable()), "sh", "-c", script }, { stdin = "null", stdout = "capture", stderr = "stdout", timeout_ns = Clock.seconds(120) })
     if got == nil then return bad(why) end
     local out, status = String.as_utf8(got.stdout or ""), Child.shell_status(got)
@@ -577,7 +580,7 @@ local function serve()
     tell("*" .. name .. " answers here, with " .. level(name) .. " effort.*")
   end
   if held == nil then answers(first.model) end
-  local cwd = Env.get("PWD") or "/home"
+  local cwd = assert(sys.getcwd())
   local agent = Agent.new({ provider = first.provider, sign = first.sign, base_url = first.base, model = first.model, effort = level(first.model), cwd = cwd, tools = TOOLS, system = SYSTEM,
     where = "Your window is " .. own .. ". You work in the folder " .. cwd .. ", where names begin that have no / in front.", messages = messages })
   messages = agent.messages

@@ -3,7 +3,7 @@
 local Clock = require("cosmic.clock")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
-local Link = require("link")
+local Link = require("lib.link")
 local String = require("cosmic.string")
 
 local own = Link.own
@@ -54,11 +54,8 @@ local function answer(words: string)
   speak("I am a script, not a model, so I cannot answer that. I can read a window: type `read +Notes`.")
 end
 
-local record Script
-end
-
 --- Answers in this window until it is stopped.
-function Script.serve()
+local function serve()
   local events = assert(Link.follow(own))
   if assert(Link.read(own .. "/body")) == "" then
     say("*A scripted agent, for the demo.*\n\n")
@@ -72,6 +69,4 @@ function Script.serve()
   end
 end
 
-if arg[1] == "demo" then Script.serve() end
-
-return Script
+serve()

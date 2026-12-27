@@ -4,7 +4,7 @@ local Clock = require("cosmic.clock")
 local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
-local Link = require("link")
+local Link = require("lib.link")
 local String = require("cosmic.string")
 
 local own = Link.own
@@ -222,15 +222,13 @@ end
 
 for _ = 1, 2 do
   assert(Link.write("page/ctl", "newcol"))
-  local newest = 0
-  for _, column in ipairs(columns()) do
-    newest = math.max(newest, math.tointeger(tonumber(column.id)) or 0)
-  end
-  fresh[#fresh + 1] = tostring(newest)
+  -- It is the last one.
+  local all = columns()
+  fresh[#fresh + 1] = assert(all[#all]).id
 end
 local moved: {string: string} = { [own] = assert(fresh[1]) }
 lay(fresh, moved)
-assert(Link.write(assert(fresh[2]) .. "/ctl", "run cosmic /use/script.tl demo"))
+assert(Link.write(assert(fresh[2]) .. "/ctl", "run Script"))
 -- It gets its window when it first says something.
 for _ = 1, 100 do
   for _, column in ipairs(columns()) do

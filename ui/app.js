@@ -1,10 +1,10 @@
-// Draws the windows that windows.tl holds, and tells it what the person does. The page has a tag and columns, a column a tag and windows, a window a tag
+// Draws the windows that home/apps/windows/main.tl holds, and tells it what the person does. The page has a tag and columns, a column a tag and windows, a window a tag
 // and a body. A tag is text, whose words can be commands. Nothing is decided here: what the page changes by itself, it writes to the same paths as any program.
 
 /** An element with a class, and what stands in it. */
 const made = (name, ...inside) => { const it = document.createElement('div'); it.className = name; it.append(...inside); return it; };
 
-const machine = new Worker('worker.js', {type: 'module'});
+const machine = new Worker(`worker.js${location.search}`, {type: 'module'});
 /** What was written and is not confirmed yet, by its path: what comes for it meanwhile is older. */
 const writing = new Map();
 let writes = 0;
@@ -369,6 +369,9 @@ addEventListener('copy', event => {
   event.preventDefault(); event.clipboardData.setData('text/plain', held.text);
 });
 
+/** The places of each kind of word in every window, which style.css colors. */
+const COLORS = Object.fromEntries(['comment', 'constant', 'function', 'keyword', 'number', 'operator', 'property', 'string', 'type', 'emphasis', 'heading', 'link', 'mark', 'quote', 'strong'].map(kind => { const all = new Highlight(); all.priority = -1; CSS.highlights?.set(`c-${kind}`, all); return [kind, all]; }));
+
 class Window {
   kind = 'window'; text = ''; latest = ''; rendered = false; marks = ''; held = null; asking = null; lighted = null;
   constructor(id) {
@@ -378,13 +381,14 @@ class Window {
     // The same text behind the field, since a highlight cannot show in a field.
     this.under = made('under'); this.under.ariaHidden = 'true'; this.plain = made('plain', this.under, this.typed);
     const under = event => columns.all.find(({element}) => { const {left, right} = element.getBoundingClientRect(); return event.clientX >= left && event.clientX < right; })?.windows;
-    this.element = made('window', made('line', handle(this, under), this.tag.element), this.body, this.plain);
+    this.status = made('status'); this.status.addEventListener('click', event => this.follow(event));
+    this.element = made('window', made('line', handle(this, under), this.tag.element, this.status), this.body, this.plain);
     this.tag.element.addEventListener('focusout', () => {
       // Without words the line that stood there comes back.
       if (this.asking && !this.tag.line) { const {line} = this.asking; this.asking = null; this.tag.put(line, false); }
     });
     this.typed.addEventListener('scroll', () => { this.under.scrollTop = this.typed.scrollTop; });
-    this.typed.addEventListener('input', () => { this.text = this.latest = this.typed.value; this.held = this.lighted = null; this.mapped = null; write(`${id}/body`, this.text); lit(); });
+    this.typed.addEventListener('input', () => { this.text = this.latest = this.typed.value; this.held = this.lighted = null; this.mapped = null; write(`${id}/body`, this.text); if (this.colored) this.mirror(); lit(); });
     for (const type of ['focusin', 'pointerdown']) this.element.addEventListener(type, () => { this.choose(); });
     this.body.addEventListener('pointerdown', event => {
       // With Shift a click takes the selection further, which the cursor had left.
@@ -419,11 +423,7 @@ class Window {
     this.body.addEventListener('click', event => {
       const time = event.target.closest('time');
       if (time && getSelection().isCollapsed) write(`${id}/ctl`, `whole ${time.dateTime}`);
-      const link = event.target.closest('a'), to = link?.getAttribute('href');
-      if (!to) return;
-      event.preventDefault();
-      if (to.startsWith('!')) this.tag.press(decodeURIComponent(to.slice(1)));
-      else this.plumb(link.dataset.open ?? (/^(https?|mailto):/.test(to) ? to : to.replace(/^\.\//, '').replace(/^[^#]*/, decodeURIComponent)));
+      this.follow(event);
     });
     // Cmd or Ctrl and a click follows any word, or what is selected there.
     this.body.addEventListener('pointerdown', event => {
@@ -431,6 +431,14 @@ class Window {
       const at = this.under_mouse(event);
       if (at !== undefined) { event.preventDefault(); write(`${id}/ctl`, `look ${at}`); }
     });
+  }
+  /** Goes where a link in the body or the status leads, or does what it is for. */
+  follow(event) {
+    const link = event.target.closest('a'), to = link?.getAttribute('href');
+    if (!to) return;
+    event.preventDefault();
+    if (to.startsWith('!')) this.tag.press(decodeURIComponent(to.slice(1)));
+    else write(`${this.id}/ctl`, `plumb ${link.dataset.open ?? (/^(https?|mailto):/.test(to) ? to : to.replace(/^\.\//, '').replace(/^[^#]*/, decodeURIComponent))}`);
   }
   /** Makes this the window where the person is, the one whose text can be selected. */
   choose() {
@@ -527,8 +535,6 @@ class Window {
     if (!this.rendered || document.activeElement === this.tag.element || !this.selected() || !getSelection().toString().trim()) return;
     this.hold(); this.begin();
   }
-  /** Has the plumber decide what `text` means. */
-  plumb(text) { if (text) write(`${this.id}/ctl`, `plumb ${text}`); }
   /** What the window is called, as the program says. */
   name = '';
   get box() { return this.rendered ? this.body : this.typed; }
@@ -537,7 +543,7 @@ class Window {
     const {box, body, under} = this;
     if (box.scrollHeight > box.clientHeight + 1) return box.scrollHeight;
     if (this.rendered) return body.lastElementChild ? body.lastElementChild.getBoundingClientRect().bottom - body.getBoundingClientRect().top + body.scrollTop + 14 : 14;
-    if (under.textContent !== this.text) { under.textContent = this.text; this.mapped = null; }
+    this.mirror();
     const range = new Range(); range.selectNodeContents(under);
     return range.getBoundingClientRect().height + 28;
   }
@@ -564,14 +570,14 @@ class Window {
   }
   /** Which letter shown comes from where in the text. */
   places() {
-    if (!this.rendered && this.under.textContent !== this.text) { this.under.textContent = this.text; this.mapped = null; }
+    if (!this.rendered) this.mirror();
     return this.mapped ??= new Places(this.rendered ? this.body : this.under, this.text);
   }
   /** Where a part of the text shows. */
   find(part) {
     const {start, end, text} = part;
     if (this.rendered || start === undefined || this.text.slice(start, end) !== text) return this.places().find(part);
-    if (this.under.textContent !== this.text) { this.under.textContent = this.text; this.mapped = null; }
+    this.mirror();
     const range = new Range(); range.setStart(this.under.firstChild, start); range.setEnd(this.under.firstChild, end);
     return range;
   }
@@ -623,8 +629,33 @@ class Window {
   set(text) {
     this.latest = text;
     if (this.rendered) return;
-    this.text = text; this.mapped = null; this.fill(text); this.found();
+    this.text = text; this.mapped = null; this.fill(text); if (this.colored) this.mirror(); this.found();
   }
+  /** Has the text behind the field be that of the field. Only what is another changes, so the colors stay with their words. */
+  mirror() {
+    const {under, text} = this, node = under.firstChild ?? under.appendChild(document.createTextNode('')), old = node.data;
+    if (old === text) return;
+    const most = Math.min(old.length, text.length); let from = 0, end = 0;
+    while (from < most && old.charCodeAt(from) === text.charCodeAt(from)) from++;
+    while (end < most - from && old.charCodeAt(old.length - 1 - end) === text.charCodeAt(text.length - 1 - end)) end++;
+    node.replaceData(from, old.length - from - end, text.slice(from, text.length - end)); this.mapped = null;
+    under.scrollTop = this.typed.scrollTop;
+  }
+  /** Colors the text by `at`: for each kind of word its places, each the units from the last one and how many. The field shows its cursor alone then, and the text behind it shows. */
+  color(at, units) {
+    if (at && units !== this.text.length) return;
+    this.uncolor(); this.colored = Boolean(at); this.plain.classList.toggle('colored', this.colored);
+    if (!at) return;
+    this.mirror(); this.ranges = [];
+    const node = this.under.firstChild;
+    for (const [kind, places] of Object.entries(at)) {
+      const all = COLORS[kind]; if (!all) continue;
+      for (let n = 0, from = 0; n < places.length; n += 2) {
+        from += places[n]; const range = new Range(); range.setStart(node, from); range.setEnd(node, from + places[n + 1]); all.add(range); this.ranges.push([all, range]);
+      }
+    }
+  }
+  uncolor() { for (const [all, range] of this.ranges ?? []) all.delete(range); this.ranges = null; }
   /** Shows the first text of a window that was here before at the same place. */
   found() {
     const {text} = this;
@@ -686,7 +717,7 @@ function lay(rows) {
   columns.all = rows.map(row => { const column = part(row, Column); column.windows.all = row.windows.map(one => part(one, Window)); return column; });
   columns.lay(); for (const column of columns.all) column.windows.lay();
   room();
-  for (const [id, one] of parts) if (!seen.has(id)) { one.element.remove(); one.tag.gone(); parts.delete(id); }
+  for (const [id, one] of parts) if (!seen.has(id)) { one.element.remove(); one.uncolor?.(); one.tag.gone(); parts.delete(id); }
   // The program says where the person is again.
   if (current && !parts.has(current.id)) current = undefined;
 }
@@ -699,10 +730,15 @@ dress(localStorage.getItem('style') ?? '');
 
 const page = {id: 'page', kind: 'page'};
 page.tag = new Tag(page); page.tag.set('Loading cosmic');
-document.querySelector('.page').append(made('line', page.tag.element), columns.element);
+page.status = made('status'); page.status.addEventListener('click', event => Window.prototype.follow.call(page, event));
+document.querySelector('.page').append(made('line', page.tag.element, page.status), columns.element);
 
-machine.onmessage = ({data: {path, data, add, html, words, name, at, times, entered, as, line, place, focus, show, select, mine, light, start, end, jump: jumps, browse, style, shortcuts: keys, did, error, failed}}) => {
-  if (failed) { page.tag.set(failed); return; }
+machine.onmessage = ({data: {path, data, add, html, words, name, at, times, entered, as, line, place, focus, show, select, mine, light, start, end, jump: jumps, browse, style, shortcuts: keys, status, colors, units, did, error, failed, faults}}) => {
+  if (failed) {
+    // The person may have changed that program, and then mends it in the one that came.
+    const text = document.createElement('pre'), link = document.createElement('a'); text.textContent = faults ?? ''; Object.assign(link, {href: '?plain', textContent: 'Start with the files as they came. Yours stay in ~/'});
+    page.tag.set(failed); columns.element.replaceChildren(made('body', link, text)); return;
+  }
   if (did !== undefined) { for (const [one, n] of writing) if (n <= did) writing.delete(one); if (error) console.warn(error); return; }
   if (style !== undefined) return dress(style);
   if (keys !== undefined) { shortcuts = keys; return; }
@@ -720,6 +756,8 @@ machine.onmessage = ({data: {path, data, add, html, words, name, at, times, ente
   if (entered !== undefined) { parts.get(entered)?.entered?.(as, line); return; }
   if (html !== undefined) { parts.get(html)?.draw(data); return; }
   if (words !== undefined) { const one = words === 'page' ? page : parts.get(words); if (one) { one.name = name; one.tag.words = at; Tag.mark(); } return; }
+  if (colors !== undefined) { parts.get(colors)?.color(at, units); return; }
+  if (status !== undefined) { const one = status === 'page' ? page : parts.get(status); if (one) { one.status.innerHTML = data; Tag.mark(); } return; }
   if (times !== undefined) { for (const time of document.querySelectorAll('time')) time.dataset.short = times[time.dateTime] ?? time.dataset.short; return; }
   if (path === undefined || writing.has(path)) return;
   if (path === 'page/layout') return lay(JSON.parse(data));

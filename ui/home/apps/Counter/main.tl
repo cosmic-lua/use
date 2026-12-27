@@ -1,7 +1,7 @@
---- A window that a program draws: `cosmic /use/counter.tl` from a tag. It writes Markdown to its body, and each press on a button comes to it as an event.
+--- A window that a program draws: `Counter` in a tag. It writes Markdown to its body, and each press on a button comes to it as an event.
 
 local Json = require("cosmic.json")
-local Link = require("link")
+local Link = require("lib.link")
 
 local own = Link.own
 

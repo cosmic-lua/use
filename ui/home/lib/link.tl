@@ -5,6 +5,7 @@ local Failure = require("cosmic.failure")
 local Json = require("cosmic.json")
 local Net = require("cosmic.net")
 local Stream = require("cosmic.stream")
+local sys = require("cosmic.sys")
 
 local record Link
   --- The window that shows this program, or "".
@@ -18,6 +19,10 @@ local record Link
 end
 
 Link.own = Env.get("WINDOWID") or ""
+
+-- An app starts in its own folder, where its modules are, and works in the folder where the person ran it.
+local from = Env.get("FROM") or ""
+if arg[0] == "main.tl" and from ~= "" then assert(sys.chdir(from)) end
 
 --- Sends one call: what it gave, and the lines that come after.
 local function call(what: {string: Json.Value}): (string, Net.Conn, Stream.Lines) | (nil, Failure)

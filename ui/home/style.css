@@ -29,6 +29,23 @@
   --new: light-dark(#bfe8bf, #1f5130);
   --gone: light-dark(#c0392b, #ff7b6b);
 
+  /* The parts of code, and of Markdown that you edit. */
+  --c-comment: light-dark(#6e7781, #7d8590);
+  --c-keyword: light-dark(#a626a4, #c792ea);
+  --c-string: light-dark(#2e7d32, #9ccc8a);
+  --c-number: light-dark(#b35900, #f0a868);
+  --c-constant: light-dark(#b35900, #f0a868);
+  --c-function: light-dark(#0b5cad, #82aaff);
+  --c-type: light-dark(#8a6100, #e5c07b);
+  --c-property: light-dark(#a3293d, #e58a8a);
+  --c-operator: light-dark(#555, #a8b3bf);
+  --c-heading: light-dark(#0b5cad, #82aaff);
+  --c-link: light-dark(#0059b3, #69b1ff);
+  --c-strong: light-dark(#111, #fafafa);
+  --c-emphasis: light-dark(#a626a4, #c792ea);
+  --c-quote: light-dark(#666, #a3a3a3);
+  --c-mark: light-dark(#999, #6b7480);
+
   /* Fonts: of a rendered text, and of tags, code and what you edit. */
   --sans: Plex, system-ui, sans-serif;
   --mono: "Plex Mono", ui-monospace, Menlo, monospace;

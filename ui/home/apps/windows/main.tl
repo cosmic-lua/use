@@ -3,8 +3,9 @@
 ---
 --- Paths, below `/dev/windows` once a program can serve files:
 --- - `page/tag`, `page/ctl` and `page/layout`: which columns there are, their windows, and the share of each.
---- - `ID` is the number of a window, or its name, such as `+Notes/body`, from the folder of the program that asks. A program that takes a file reads it and leaves it empty,
+--- - `ID` is the id of a window, such as `k3f9a`, or its name, such as `+Notes/body`, from the folder of the program that asks. A program that takes a file reads it and leaves it empty,
 ---   in one step. What happens in every window is at `page/event`.
+--- - `ID/status` and `page/status` are what stands at the right of a tag, in Markdown. It is no part of the line there, so a program can keep a clock in it, or a button.
 --- - `ID/tag` and `ID/ctl` of a column or a window, `ID/body` and `ID/event` of a window. What is written to `ID/add` goes to the end of the body, and
 ---   `ID/marks` has the texts that the window shows as marked, with an empty line between them. A text may have its place in the
 ---   body before it, as `#120,#140 `, for one that is there more than once.
@@ -20,16 +21,18 @@ local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
 local Env = require("cosmic.env")
 local Failure = require("cosmic.failure")
-local Fragment = require("fragment")
-local Shown = require("shown")
-local Units = require("units")
+local Fragment = require("lib.fragment")
+local Highlight = require("cosmic.highlight")
+local Shown = require("lib.shown")
+local Units = require("lib.units")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Net = require("cosmic.net")
-local Own = require("own")
-local Shortcuts = require("shortcuts")
+local Own = require("lib.own")
+local Shortcuts = require("lib.shortcuts")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
+local Rand = require("cosmic.rand")
 local Stream = require("cosmic.stream")
 local String = require("cosmic.string")
 local Time = require("cosmic.time")
@@ -37,8 +40,6 @@ local sys = require("cosmic.sys")
 
 local HOME <const> = Env.get("HOME") or "/home"
 local KEPT <const> = HOME .. "/.windows.json"
---- Where this program lies, with `win.tl` and the first page.
-local HERE <const> = Fs.dirname(arg[0] or "/use/windows.tl")
 --- The most bytes that a window keeps of what a program prints.
 local BODY_MOST <const> = 1 << 20
 
@@ -96,6 +97,11 @@ local record Part
   --- Whether the page is still to get what a rendered text shows, and the times in what it has.
   mut stale?: boolean
   mut times?: {string}
+  --- What stands at the right of the tag, in Markdown, as a program wrote it. It is gone when the page loads again, as the program is.
+  mut status?: string
+  --- Whether the page has colors for the text, and whether new ones are on their way.
+  mut colored?: boolean
+  mut coloring?: boolean
   --- The place in the text where the person was: what is selected, and what is in sight.
   mut where?: string
 end
@@ -103,7 +109,7 @@ end
 local parts: mut {string: Part} = {}
 local columns: mut {Part} = {}
 local page_tag = "Newcol Back | "
-local count = 0
+local page_status = ""
 local port = 0
 --- Whether something is to be kept.
 local unkept = false
@@ -246,10 +252,59 @@ local function state(window: Part): string
   return assert(Json.encode({ rendered = window.rendered, running = window.running ~= nil, changed = window.changed, input = window.input == true, hidden = window.hidden or "" }))
 end
 
---- Gives the page what a rendered text shows.
+--- The most bytes of a text that gets colors.
+local COLORS_MOST <const> = 400 << 10
+
+--- Gives the page the colors of a text that is not rendered, where its name says a language that is known. They come a moment later, so that what changes
+--- meanwhile is colored once. A place is told as the units from the last one, and `units` says of which text it all is.
+local function colored(window: Part)
+  if window.windows ~= nil or window.coloring == true then return end
+  window.coloring = true
+  Poll.spawn(function()
+    local _, _ = Clock.sleep(Clock.ms(8))
+    window.coloring = nil
+    local language = Highlight.language(name_of(window))
+    local text = window.body
+    if window.rendered or parts[window.id] ~= window then return end
+    if language == nil or #text > COLORS_MOST then
+      if window.colored == true then tell({ colors = window.id }) end
+      window.colored = nil
+      return
+    end
+    local at: mut {string: mut {Json.Value}} = {}
+    local last: mut {string: integer} = {}
+    local plain, byte, unit = text:find("[\128-\255]") == nil, 1, 0
+    for _, span in ipairs(Highlight.spans(text, language)) do
+      local size = span.length
+      if plain then
+        unit = span.offset - 1
+      else
+        local gap, own_text = text:sub(byte, span.offset - 1), text:sub(span.offset, span.offset + span.length - 1)
+        unit, size = unit + units_of(gap, #gap), units_of(own_text, #own_text)
+      end
+      local all = at[span.kind] or {}
+      at[span.kind] = all
+      all[#all + 1] = unit - (last[span.kind] or 0)
+      all[#all + 1] = size
+      last[span.kind] = unit
+      byte, unit = span.offset + span.length, unit + size
+    end
+    local out: mut {string: Json.Value} = {}
+    for kind, all in pairs(at) do
+      out[kind] = Json.array(all)
+    end
+    window.colored = true
+    tell({ colors = window.id, at = out, units = units_of(text, #text) })
+  end)
+end
+
+--- Gives the page what a rendered text shows, or the colors of one that is not rendered.
 local function drawn(window: Part)
   window.stale = nil
-  if not window.rendered then return end
+  if not window.rendered then
+    colored(window)
+    return
+  end
   local its = Shown.page(window.body)
   window.times = its.times
   tell({ html = window.id, data = its.html })
@@ -390,9 +445,17 @@ end
 
 local function laid() changed("page/layout", layout()) end
 
+--- A new id: a letter, then four letters or digits, with one digit or more, so that it is no word.
 local function new_id(): string
-  count = count + 1
-  return tostring(count)
+  while true do
+    local out: mut {string} = {}
+    for i = 1, 5 do
+      local n = assert(assert(Rand.entropy(1)):byte()) % (if i == 1 then 26 else 36 end)
+      out[i] = ("abcdefghijklmnopqrstuvwxyz0123456789"):sub(n + 1, n + 1)
+    end
+    local id = table.concat(out)
+    if id:find("%d") ~= nil and parts[id] == nil then return id end
+  end
 end
 
 --- How much room there is, in pixels, as the page last said it: of the page, of the windows of a column, and of the tag and the whole text of a window.
@@ -783,7 +846,8 @@ end
 --- The parts of an address: its name, its lines, and the fragment (fragment.tl) that says which words are meant.
 local function address_of(address: string): string, string, string
   local head, fragment = address:match("^(.-)(#:~:text=.+)$")
-  local whole = head or address
+  -- A fault names a column after the line, as in main.tl:12:5.
+  local whole = (head or address):gsub(":$", ""):gsub("^(.+:%d+):%d+$", "%1")
   local name, lines = whole:match("^(.+):(%d[%d,]*)$")
   return name or whole, lines or "", fragment or ""
 end
@@ -902,6 +966,16 @@ end
 --- Opens `address`, a name or a name and its lines as `home.md:5,7`, or those and a fragment, in a window beside `from`, or finds the one that shows it.
 local function open(from: Part, address: string): (true) | (nil, Failure)
   local name, lines, fragment = address_of(address)
+  -- A fault in an app names its file from the folder of the app.
+  if not String.starts_with(name, "/") and Fs.stat(place(name, name_of(from))) == nil then
+    for word in (from.ran or ""):gmatch("[%w_-]+") do
+      local there = Own.app(word) .. "/" .. name
+      if Fs.stat(there) ~= nil then
+        name = there
+        break
+      end
+    end
+  end
   local path = place(name, name_of(from))
   local shown = window_of(name, name_of(from))
   if shown ~= nil then
@@ -929,6 +1003,18 @@ local function open(from: Part, address: string): (true) | (nil, Failure)
   return true
 end
 
+--- What each line of the shell has: a command for each app, which runs in the folder of the app and goes from there to FROM (lib/link.tl), and scripts that have them too.
+local function shell_commands(): string
+  local out: mut {string} = {}
+  for _, name in ipairs(Own.apps()) do
+    local folder = Own.app(name)
+    Own.link(folder)
+    out[#out + 1] = name .. '() { (cd ' .. folder .. ' && FROM="$OLDPWD" cosmic main.tl "$@"); }\n'
+  end
+  out[#out + 1] = 'sh() { case "$1" in -*|"") cosmic sh "$@" ;; */*) cosmic sh -c "$COMMANDS . \\"\\$0\\"" "$@" ;; *) cosmic sh -c "$COMMANDS . \\"./\\$0\\"" "$@" ;; esac; }\n'
+  return table.concat(out)
+end
+
 --- Runs `line` by the shell. What it prints is shown in a window of its own, whose tag keeps the line, so that it can be run there again.
 local function shell(from: Part, line: string, apart?: boolean)
   local shown = from.output
@@ -941,8 +1027,8 @@ local function shell(from: Part, line: string, apart?: boolean)
   if window.running ~= nil then stop(window) end
   local env = Env.all()
   local cwd = folder_of(from)
-  env["PWD"], env["WINDOWID"], env["WINDOWS"], env["COMMANDS"] = cwd, window.id, tostring(port), Own.path("commands.sh")
-  local script = '. "$COMMANDS"\n' .. line
+  env["PWD"], env["WINDOWID"], env["WINDOWS"], env["COMMANDS"] = cwd, window.id, tostring(port), shell_commands()
+  local script = assert(env["COMMANDS"]) .. line
   local handle, why = Child.start({ assert(Proc.executable()), "sh", "-c", script },
     { cwd = cwd, env = env, stdin = "null", stdout = "stream", stderr = "stdout", timeout_ns = Child.FOREVER })
   -- What takes lines goes on with its text when it begins again, as an agent does with its transcript.
@@ -1005,7 +1091,7 @@ end
 
 --- Runs the plumber, a program that says what each press means: the person's own, or else the one that came with this.
 local function plumbing()
-  local OWN <const>, FIRST <const> = HOME .. "/plumb.tl", HERE .. "/plumb.tl"
+  local OWN <const>, FIRST <const> = Own.path("apps/plumb/main.tl"), Own.CAME .. "/apps/plumb/main.tl"
   local running: Child.Handle? = nil
   local lines: (function(): string?)? = nil
   local source = ""
@@ -1013,7 +1099,7 @@ local function plumbing()
   local function said(path: string, now: string, line: string): (string) | (nil, string)
     if running == nil or source ~= now then
       if running ~= nil then local _, _ = sys.kill(running!.pid, sys.SIGKILL) end
-      local handle, why = Child.start({ assert(Proc.executable()), path }, { cwd = HOME, stdin = "stream", stdout = "stream", stderr = "stdout", timeout_ns = Child.FOREVER })
+      local handle, why = Child.start({ assert(Proc.executable()), "main.tl" }, { cwd = Fs.dirname(path), stdin = "stream", stdout = "stream", stderr = "stdout", timeout_ns = Child.FOREVER })
       if handle == nil then return nil, tostring(why) end
       running, source, lines = handle, now, Stream.lines(assert(handle.stdout_stream)):each()
     end
@@ -1054,7 +1140,7 @@ local function plumbing()
     local mine = own()
     local answer, why = said(if mine ~= nil then OWN else FIRST end, mine or first, line)
     if answer == nil and mine ~= nil then
-      trouble(from, "plumb.tl: " .. why .. "\nThe plumber that came with this does it in place of yours.")
+      trouble(from, why:gsub("%f[%w/]main%.tl:", "apps/plumb/main.tl:") .. "\nThe plumber that came with this does it in place of yours.")
       answer, why = said(FIRST, first, line)
     end
     by_person = press.person
@@ -1518,9 +1604,17 @@ local function read(path: string, asker?: string): (string) | (nil, Failure)
   local part, file = find(path, asker)
   if part == nil then return nil, file end
   if part == false then
-    if file == "tag" then return page_tag elseif file == "layout" then return layout() end
+    if file == "tag" then
+      return page_tag
+    elseif file == "layout" then
+      return layout()
+    elseif file == "status" then
+      return page_status
+    end
   elseif file == "tag" then
     return part.tag
+  elseif file == "status" then
+    return part.status or ""
   elseif part.windows == nil and file == "body" then
     return part.body
   elseif part.windows == nil and file == "ctl" then
@@ -1575,6 +1669,10 @@ local function write(path: string, data: string, person: boolean, asker?: string
       end
     end
     return true
+  elseif file == "status" then
+    if part == false then page_status = data else part.status = data end
+    tell({ status = if part == false then "page" else part.id end, data = Shown.line(data) })
+    return true
   elseif file == "tag" then
     local tag = data:gsub("\n.*$", "")
     if part == false then
@@ -1624,6 +1722,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
   if file == "tag" then
     worded(if part == false then "page" else part.id end, if part == false then page_tag else part.tag end, part ~= false and part.windows == nil)
   end
+  if part ~= false and (person or file == "tag") then colored(part) end
   if part ~= false and new_at > 0 then light(part, new_at, new_bytes) end
   if part ~= false and part.windows == nil and (person or asker ~= part.id) then
     happened(part, { kind = file })
@@ -1752,7 +1851,7 @@ local function keep()
     all[#all + 1] = { id = id, tag = part.tag, size = part.size, noted = part.noted or "", input = part.input == true, offered = part.offered, steps = steps_out(part.steps), undone = steps_out(part.undone), ran = part.ran or "", rendered = part.rendered, changed = part.changed, where = part.where or "",
       column = part.windows ~= nil, body = if part.changed or prints(part) or name_of(part) == "" then part.body else false end }
   end
-  local _, _ = Fs.write(KEPT, assert(Json.encode({ count = count, tag = page_tag, layout = layout(), parts = Json.array(all), places = places_out(), trail = trail_out() })))
+  local _, _ = Fs.write(KEPT, assert(Json.encode({ tag = page_tag, layout = layout(), parts = Json.array(all), places = places_out(), trail = trail_out() })))
 end
 
 --- The text in `value`, or nil where that is empty.
@@ -1766,7 +1865,7 @@ local function back(): boolean
   local text = Fs.read(KEPT)
   local kept = if text ~= nil then Json.decode_object(text) else nil end
   if kept == nil then return false end
-  count, page_tag = Json.integer_of(kept["count"]) or 0, Json.string_of(kept["tag"]) or page_tag
+  page_tag = Json.string_of(kept["tag"]) or page_tag
   -- What it began with until 2026-12-27.
   page_tag = page_tag:gsub("^Newcol Home Agent Back ", "Newcol Back ")
   for _, row in ipairs(Json.array_of(kept["parts"]) or {}) do
@@ -1796,7 +1895,6 @@ local function back(): boolean
     for id in pairs(parts) do
       parts[id] = nil
     end
-    count = 0
   end
   -- A page that was left empty begins again.
   return ok ~= nil and #columns > 0
@@ -1806,9 +1904,6 @@ Poll.run(function()
   presses = Channel.new({ capacity = 64, overflow = "close" })
   local listener = assert(Net.listen(Net.tcp("127.0.0.1", 0)))
   port = assert(listener.address.port)
-  assert(Own.begin(function(host: string, key: string)
-    tell({ keep = { host = host, key = key } })
-  end))
   if back() then
     for _, part in pairs(parts) do
       told(part)
@@ -1822,6 +1917,8 @@ Poll.run(function()
   changed("page/tag", page_tag)
   worded("page", page_tag, false)
   tell({ ready = true })
+  local lines = Own.text("start.sh"):gsub("#[^\n]*", "")
+  if String.trim(lines) ~= "" then shell(active_column(), ". " .. Own.path("start.sh")) end
   local serving = Poll.spawn(function()
     while true do
       local conn = listener:accept()

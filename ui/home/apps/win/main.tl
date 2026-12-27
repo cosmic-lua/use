@@ -1,7 +1,7 @@
---- `win`: reads and changes the windows, for any program (windows.tl has the paths).
+--- `win`: reads and changes the windows, for any program (apps/windows/main.tl has the paths).
 ---
 ---     win ls                    each window: its id and its name
----     win cat PATH              what 3/body, 3/tag or 3/ctl holds
+---     win cat PATH              what k3f9a/body, +ls/tag or page/tag holds
 ---     win take PATH             the same, and leaves it empty
 ---     win write PATH [WORDS]    writes the words, or else the standard input
 ---     win plumb ADDRESS         shows home.md, home.md:5 or +ls:2,4
@@ -12,7 +12,7 @@
 
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
-local Link = require("link")
+local Link = require("lib.link")
 local Proc = require("cosmic.proc")
 local Stream = require("cosmic.stream")
 

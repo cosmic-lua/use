@@ -1,6 +1,6 @@
---- The plumber: it says what a press on some text means. Change it here and press Put, and the next press goes by your version, which is /home/plumb.tl.
+--- The plumber: it says what a press on some text means. Change it here and press Put, and the next press goes by your version.
 ---
---- It gets one line of JSON for each press: the `text`, the `window` with its number, the `name` of that,
+--- It gets one line of JSON for each press: the `text`, the `window` with its id, the `name` of that,
 --- and the `folder` that it works in, where a name begins. It prints one line for each:
 ---
 ---     open home.md:5,7    shows a file, a window or a folder, and those lines

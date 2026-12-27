@@ -26,9 +26,9 @@ In a body that you edit, Cmd and Enter runs the line at the cursor, or what is s
 
 Press these to try it:
 
-[List the windows](<!win ls>) [Count slowly](<!for i in 1 2 3 4 5; do echo $i; sleep 1; done>) [A window with buttons](<!cosmic /use/counter.tl>)
+[List the windows](<!win ls>) [Count slowly](<!for i in 1 2 3 4 5; do echo $i; sleep 1; done>) [A window with buttons](<!Counter>)
 
-The last one is a program that draws its window in Markdown. A press on its buttons goes to the program. Its text is [counter.tl](/use/counter.tl).
+The last one is a program that draws its window in Markdown. A press on its buttons goes to the program. It is the app [Counter](apps/Counter/main.tl).
 
 While a program follows its window, a press on a word that is not of the window goes to it. A program can also take the lines that are typed there. In all other windows both are for the shell.
 
@@ -63,7 +63,7 @@ Two more words are for your notes. `Take` gives them to the model and empties `+
 
 What an agent changes lights up for a moment. `Undo` in the tag of that window takes it back. You can make notes in the transcript too.
 
-[Show me, step by step](<!cosmic /use/demo.tl>)
+[Show me, step by step](<!Demo>)
 
 ## Keys of companies
 
@@ -71,7 +71,7 @@ The browser keeps a key outside of the machine in this page, so no program or ag
 
 This is for any host and program. `win write ctl "hidden api.example.com sk- A key of Example"` asks you for a key, and then `curl -H "authorization: Bearer key:api.example.com"` uses it. If you write a key into `keys.json` by hand, it is moved out when the page loads again.
 
-The agent is the program [agent.tl](/use/agent.tl).
+
 
 ## Times
 
@@ -81,32 +81,66 @@ A time that is written in full in a text, such as `2026-12-27T21:42:53Z`, shows 
 
 A press on a link or an address jumps to it, and you can type at once. `Back` in the tag of the page returns you, and so does Back of the browser. When you close a window, you are again where you came from.
 
-Hold Cmd or Ctrl and click any word to follow it. What a word means is decided by a program, [plumb.tl](plumb.tl). Change it and press `Put`, and the next press goes by your version.
+Hold Cmd or Ctrl and click any word to follow it. What a word means is decided by an app, [plumb](apps/plumb/main.tl). Change it and press `Put`, and the next press goes by your version.
 
 ## Windows as files
 
 A program reads and changes the windows by `win`:
 
-- `win ls` lists them, each with its number.
-- `win cat 2/body` prints the body of window 2, and `win cat 2/tag` its tag.
+- `win ls` lists them, each with its id, such as `k3f9a`, and its name.
+- `win cat k3f9a/body` prints the body of that window, and `win cat k3f9a/tag` its tag.
 - `win cat +Notes/body` does it by the name. `win take +Notes/body` leaves the window empty too.
-- `win write 2/body WORDS` changes it. Without words it takes the standard input.
-- `win write 2/ctl del` does what `Del` does. The other lines are `view`, `edit`, `get`, `put`, `stop`, `undo`, `redo`, `open FILE`, `press WORD` and `run LINE`. The last two do what a press on that word does, and a line that you type.
+- `win write k3f9a/body WORDS` changes it. Without words it takes the standard input.
+- `win write k3f9a/ctl del` does what `Del` does. The other lines are `view`, `edit`, `get`, `put`, `stop`, `undo`, `redo`, `open FILE`, `press WORD` and `run LINE`. The last two do what a press on that word does, and a line that you type.
 - `win plumb home.md:5` shows line 5 of that text. A press on such an address does the same. In a text that you edit, hold Cmd or Ctrl.
 - `win run LINE` starts a line of the shell in a window of its own, such as a clock that goes on.
-- `win follow 2` prints each thing that happens there.
-- `win write 2/tag "plan.md Del Note make |"` sets the tag, whose words are then buttons. For the program of the window, a press on a word of its own is an event `press`.
+- `win follow k3f9a` prints each thing that happens there, and `win follow page` what happens in every window.
+- `win write k3f9a/tag "plan.md Del Note make |"` sets the tag, whose words are then buttons. For the program of the window, a press on a word of its own is an event `press`.
+- `win write k3f9a/status "14:46"` shows something at the right of the tag. It is Markdown, so it can have a button: `[Stop](!Stop)`.
 - `win write ctl input`, from the program of a window, has each line that is typed there come to it too, as an event `line`.
 
-Without a number, `win write body` means the window that shows the program.
+Without an id, `win write body` means the window that shows the program.
+
+The page has files too: `page/tag` is the tag at the top, and `page/status` stands at its right. `win write page/ctl newcol` makes a column.
+
+A line that you run in the window of an agent is for its model: `win write +Agent/ctl "run ls"` tells the model `ls`. So start programs by `win run`.
+
+## Apps
+
+An app is a folder in [apps/](apps/) with a program `main.tl`, in Teal. Its name is a command, in each line of the shell and in each tag. All that you see here is one of them. The next run has what you changed:
+
+- [Agent](apps/Agent/main.tl) is the agent. [Claude](apps/Claude/main.tl), [Gemini](apps/Gemini/main.tl), [GPT](apps/GPT/main.tl) and [OpenRouter](apps/OpenRouter/main.tl) call it for one company.
+- [windows](apps/windows/main.tl) is the program that holds the windows. Load the page again after a change. If it does not start any more, the page says why and offers to start with the first one.
+- [plumb](apps/plumb/main.tl) says what a press on some text means.
+- [win](apps/win/main.tl) is the command `win`.
+- [Counter](apps/Counter/main.tl) and [Demo](apps/Demo/main.tl) are examples.
+
+To make one, write `apps/Clock/main.tl`:
+
+```tl
+local Clock = require("cosmic.clock")
+local Link = require("lib.link")
+local Time = require("cosmic.time")
+
+local zone = assert(Time.zone("America/Los_Angeles"))
+while true do
+  local now = Time.civil(Clock.now_ns(), zone)
+  assert(Link.write("page/status", ("%d:%02d"):format(now.hour, now.minute)))
+  assert(Clock.sleep(Clock.seconds(5)))
+end
+```
+
+Then `win run Clock` starts it, and `Stop` in its window ends it. To have it each time, put that line in [start.sh](start.sh).
+
+The modules in [lib/](lib/) are for every app and for a program in the home folder: `require("lib.link")` reads and writes the windows as `win` does. An app begins in the folder where you ran it. A program that you start in the background with `&` ends with its line, so use `win run`.
 
 ## Your files
 
 All that you can configure is a file in the home folder, [~/](~/). Open one, change it and press `Put`. A program or an agent can change it too.
 
 - [style.css](style.css): colors, fonts and sizes. The page takes them at once.
-- [commands.sh](commands.sh): the commands of the shell, such as `Agent` and `Claude`. The next line that you run has them.
-- [plumb.tl](plumb.tl): what a press on some text means. The next press goes by it.
+- [apps/](apps/) and [lib/](lib/): the apps, and the modules that they share.
+- [start.sh](start.sh): what runs each time the page loads.
 - [settings](settings): the words in the tag of a new column or a new agent, and the model and the effort that `Agent` begins with.
 - [agent.md](agent.md): what each agent is told first. A new agent, or one that begins again, has it.
 - [shortcuts](shortcuts): what keys do, such as Cmd and Z. A shortcut does any word of a tag, or runs a line of the shell.
@@ -115,7 +149,7 @@ All that you can configure is a file in the home folder, [~/](~/). Open one, cha
 
 A theme is a style.css. Press one to put it on: [Acme](<!cp themes/acme.css style.css>) [Night](<!cp themes/night.css style.css>) [As it came](<!cp /use/style.css style.css>). To make your own, change `style.css`, and keep a copy in [themes/](themes/).
 
-When a new version of this page comes, it replaces the files that you never changed, and leaves yours. To have the first one again, delete yours and load the page again. If a style hides the page, open it with `?plain` at the end of its address.
+When a new version of this page comes, it replaces the files that you never changed, and leaves yours. An app stays whole: if you changed one file of it, no file of it is replaced. All files as they came are in `/use`, so `diff /use/home.md home.md` shows what is another. To have the first one again, delete yours and load the page again. If a style hides the page, open it with `?plain` at the end of its address. Everything runs as it came then, and your files stay.
 
 ## Selecting
 

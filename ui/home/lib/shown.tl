@@ -1,6 +1,7 @@
 --- What a page shows of a Markdown text: HTML, where each address such as `home.md:5` is a link, and each time that is written in full shows how long ago it is.
 
 local Clock = require("cosmic.clock")
+local Highlight = require("cosmic.highlight")
 local Html = require("cosmic.html")
 local Markdown = require("cosmic.markdown")
 local String = require("cosmic.string")
@@ -69,6 +70,28 @@ local function linked(text: string): string
   return table.concat(out) .. text:sub(from)
 end
 
+--- `html`, the escaped text of a block of code in `language`, with a `span` for each part that has a color.
+local function colored(html: string, language: string): string
+  local known = Highlight.language(language)
+  if known == nil then return html end
+  local text = html:gsub("&quot;", '"'):gsub("&#39;", "'"):gsub("&lt;", "<"):gsub("&gt;", ">"):gsub("&amp;", "&")
+  local out: mut {string} = {}
+  local at = 1
+  for _, span in ipairs(Highlight.spans(text, known)) do
+    out[#out + 1] = Html.raw(Html.escape(text:sub(at, span.offset - 1)))
+    at = span.offset + span.length
+    out[#out + 1] = '<span class="c-' .. span.kind .. '">' .. Html.raw(Html.escape(text:sub(span.offset, at - 1))) .. "</span>"
+  end
+  out[#out + 1] = Html.raw(Html.escape(text:sub(at)))
+  return table.concat(out)
+end
+
+--- What a line of Markdown shows, with no paragraph around it.
+function Shown.line(text: string): string
+  local html = String.trim(Html.raw(Markdown.html(String.trim(text))))
+  return html:match("^<p>(.*)</p>$") or html
+end
+
 --- What the page shows of `text`.
 function Shown.page(text: string): Shown.Page
   local html = Html.raw(Markdown.html(text))
@@ -76,13 +99,15 @@ function Shown.page(text: string): Shown.Page
   local times: mut {string} = {}
   -- In a link, in a block of code and in a time stands no address.
   local inside = 0
+  local language = ""
   local from = 1
   while true do
     local open, close = html:find("%b<>", from)
     if open == nil or close == nil then break end
     local between, tag = html:sub(from, open - 1), html:sub(open, close)
-    out[#out + 1] = if inside > 0 then between else linked(between) end
+    out[#out + 1] = if language ~= "" then colored(between, language) elseif inside > 0 then between else linked(between) end
     local ends, name = tag:match("^<(/?)(%w+)")
+    language = if inside > 0 then tag:match('^<code class="language%-([%w_+.-]+)"') or "" else "" end
     if name == "a" or name == "pre" or name == "time" then
       inside = inside + (if ends == "/" then -1 else 1 end)
     end
