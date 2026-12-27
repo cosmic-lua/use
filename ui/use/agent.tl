@@ -3,7 +3,8 @@
 ---
 ---     agent.tl COMPANY [MODEL] [EFFORT]    `any`, `anthropic`, `gemini`, `openai` or `openrouter`: windows.tl has a short name for each, such as Claude
 ---
---- It asks for the model where none was chosen and the company does not say it, and for a key where none is kept. `Model`, `Effort` and `Key` in its tag ask again. A line that is typed is for the model.
+--- It asks for the model where none was chosen and the company does not say it, and for a key where none is kept. `Model`, `Effort` and `Key` in its tag ask again. `Take` gives the model the notes in +Notes and empties that window, and `Read` leaves them there. `Read NAME` is for another
+--- window or file. A line that is typed is for the model.
 
 local Agent = require("cosmic.agent")
 local Anthropic = require("cosmic.agent.anthropic")
@@ -41,11 +42,11 @@ Your own window is the transcript. What you say goes there as Markdown, and the 
 
 An address is a name and its lines: plan.md:5 or plan.md:5,7. Write addresses like that, bare, whenever you speak of a place: each becomes a link that jumps there.
 
-The person writes about a text by notes. They select words in any window and type, and the note goes to the window +Notes of the folder of that text: about a/plan.md it goes to a/+Notes. A note is an address, a quotation of what they selected, and their words. When they say to read the notes, read the window, which empties it, and then work through each note. `watch` has each new note come to you by itself. The list of windows that comes with each message says where notes wait.
+The person writes about a text by notes. They select words in any window and type, and the note goes to the window +Notes of the folder of that text: about a/plan.md it goes to a/+Notes. A note is an address, a quotation of what they selected, and their words. When they ask you to work through the notes, `take` the window, which reads and empties it, and then do what each note asks. `read` leaves the notes there. `watch` has each new note come to you by itself. The list of windows that comes with each message says where notes wait.
 
 The address of a note ends in #:~:text=, the text fragment of a browser: before-,first words,last words,-after. It finds the words when lines have moved. You need not write one: the name and the lines are enough.
 
-Change text by `change` or `write`, so that the person sees it in a window and can undo it. Do what they ask without asking them first. If they only ask a question, answer it and change nothing.
+Change text by `change` or `write`, so that the person sees it in a window, where `Undo` in the tag takes it back. When a change of yours is not there any more, they took it back: leave it so. Do what they ask without asking them first. If they only ask a question, answer it and change nothing.
 
 A link of the form [Words](<!what you will be told>) is a button in your transcript: a press sends you those words. Offer one where the person has a choice to make.
 
@@ -121,22 +122,18 @@ local function step(text: string)
   flush()
 end
 
---- One change of a text, which the person can take back: `was` stood where `now` does. Where `now` is all of it, `whole` is set.
-local record Change
-  name: string
-  was: string
-  now: string
-  whole: boolean
-  mut undone: boolean
-end
-local changes: mut {Change} = {}
+--- The texts that the model changed, and what the person took back in them that it has not heard of yet.
+local touched: mut {string: boolean} = {}
+local news: mut {string} = {}
 --- The windows whose notes come here by themselves.
 local watched: mut {string: boolean} = {}
---- What the person did that the model has not heard of yet.
-local news: mut {string} = {}
-
---- The text called `name`: that of the window that shows it, or else that of the file. The second says whether it is a window's.
-local function text_of(name: string): (string, boolean) | (nil, Failure)
+--- The text called `name`: that of the window that shows it, or else that of the file. The second says whether it is a window's. With `opens` a file gets a window first.
+local function text_of(name: string, opens?: boolean): (string, boolean) | (nil, Failure)
+  -- What changes in a window can be taken back there.
+  if opens == true and Link.read(name .. "/ctl") == nil and Fs.read(name) ~= nil then
+    local ok, why = Link.write(own .. "/ctl", "open " .. name)
+    if ok == nil then return nil, why end
+  end
   local body, _ = Link.read(name .. "/body")
   if body ~= nil then return body, true end
   local data, why = Fs.read(name)
@@ -170,7 +167,7 @@ end
 
 --- Puts the one `from` in the text `name` as `to`: the lines where that is now.
 local function replace(name: string, from: string, to: string): (string) | (nil, Failure)
-  local text, shown = text_of(name)
+  local text, shown = text_of(name, true)
   if text == nil then return nil, shown end
   local at, last_byte = text:find(from, 1, true)
   if from == "" or at == nil or last_byte == nil then
@@ -218,32 +215,24 @@ local function tool(name: string, description: string, fields: {string: string},
     run = function(input: Tools.Object, _: Tools.Context): Tools.Result return run(input) end }
 end
 
+--- How many notes `text` has, in words, or else how many lines.
+local function counted(text: string): string
+  local count = 0
+  for line in String.lines(text) do
+    if line:match("^%[[^%]]+%]%(<") ~= nil then count = count + 1 end
+  end
+  return if count > 0 then String.counted(count, "note") else String.counted(#String.split(String.trim(text), "\n"), "line") end
+end
+
 local TOOLS <const>: {Tools.Tool} = {
-  tool("read", "Reads a window or a file, by its name. A window may hold changes that its file does not have yet, and you get those. Each line comes with its number and a tab. A read of +Notes gives the notes as they are, and empties the window in the same step.", {
+  tool("read", "Reads a window or a file, by its name. A window may hold changes that its file does not have yet, and you get those. Each line comes with its number and a tab. A read of +Notes leaves the notes there: `take` them if you are to work through them.", {
     name = "string: such as plan.md, sub/a.tl, /use/plumb.tl, +ls or +Notes",
     first = "integer: optional: the first line",
     last = "integer: optional: the last line",
   }, function(input: Tools.Object): Tools.Result
     local name = word(input, "name")
-    local whole = ""
-    local notes = Fs.basename(name):lower() == "+notes"
-    if notes then
-      local taken, why = Link.take(name .. "/body")
-      if taken == nil then return bad(why) end
-      whole = taken
-    else
-      local found, why = text_of(name)
-      if found == nil then return bad(why) end
-      whole = found
-    end
-    if notes then
-      local count = 0
-      for line in String.lines(whole) do
-        if line:match("^%[[^%]]+%]%(<") ~= nil then count = count + 1 end
-      end
-      step("read and emptied [" .. name .. "](<" .. name .. ">), " .. String.counted(count, "note"))
-      return good(if String.trim(whole) == "" then "It is empty." else whole end)
-    end
+    local whole, why = text_of(name)
+    if whole == nil then return bad(why) end
     local lines = String.split(whole, "\n")
     local count = if lines[#lines] == "" then #lines - 1 else #lines end
     local first = math.max(Json.integer_of(input["first"]) or 1, 1)
@@ -256,6 +245,15 @@ local TOOLS <const>: {Tools.Tool} = {
     if #out == 0 then return good("No lines there: it has " .. tostring(count) .. ".") end
     return good(table.concat(out, "\n") .. (if final < count then "\n(" .. tostring(count) .. " lines in all)" else "" end))
   end),
+  tool("take", "Reads a window and empties it in the same step, so that no note is lost. For +Notes, once you are to work through the notes there.", {
+    name = "string: such as +Notes or sub/+Notes",
+  }, function(input: Tools.Object): Tools.Result
+    local name = word(input, "name")
+    local whole, why = Link.take(name .. "/body")
+    if whole == nil then return bad(why) end
+    step("took [" .. name .. "](<" .. name .. ">), " .. counted(whole))
+    return good(if String.trim(whole) == "" then "It is empty." else whole end)
+  end),
   tool("change", "Changes one place in a window or a file, and shows the person where. It is saved, unless the window had changes that the person did not save.", {
     name = "string: the name of the window or the file",
     old = "string: the text there now, exactly and without line numbers, long enough to be there only once",
@@ -264,9 +262,8 @@ local TOOLS <const>: {Tools.Tool} = {
     local name, was, now = word(input, "name"), word(input, "old"), word(input, "new")
     local lines, why = replace(name, was, now)
     if lines == nil then return bad(why) end
-    changes[#changes + 1] = { name = name, was = was, now = now, whole = false, undone = false }
-    local _, _ = show(name .. ":" .. lines)
-    step("changed " .. name .. ":" .. lines .. " [Undo](<!undo " .. tostring(#changes) .. ">)")
+    touched[name:gsub("^%./", "")] = true
+    step("changed " .. name .. ":" .. lines)
     return good("Done. The new text is at " .. name .. ":" .. lines .. ".")
   end),
   tool("write", "Writes a whole new text to a file or a window, and shows it. For a small change of a text use `change`.", {
@@ -275,14 +272,15 @@ local TOOLS <const>: {Tools.Tool} = {
   }, function(input: Tools.Object): Tools.Result
     local name, text = word(input, "name"), word(input, "text")
     if name == "" then return bad("it needs a name") end
-    local was, shown = text_of(name)
+    local was, shown = text_of(name, true)
     local ok, why = set_text(name, text, was ~= nil and shown == true)
     if ok == nil then return bad(why) end
-    changes[#changes + 1] = { name = name, was = was or "", now = text, whole = true, undone = false }
-    local opened, unopened = show(name)
-    if opened == nil then return bad(unopened) end
-    step("wrote [" .. name .. "](<" .. name .. ">), " .. String.counted(#String.split(String.trim(text), "\n"), "line") ..
-        " [Undo](<!undo " .. tostring(#changes) .. ">)")
+    if was == nil then
+      local opened, unopened = show(name)
+      if opened == nil then return bad(unopened) end
+    end
+    touched[name:gsub("^%./", "")] = true
+    step("wrote [" .. name .. "](<" .. name .. ">), " .. String.counted(#String.split(String.trim(text), "\n"), "line"))
     return good("Done.")
   end),
   tool("show", "Has the page show an address to the person, in a window: opens it where none has it yet.", {
@@ -320,17 +318,18 @@ local TOOLS <const>: {Tools.Tool} = {
   end),
 }
 
---- Keeps the conversation `messages`, the changes and what is watched, for this program when it runs again.
+--- What the person can press in the tag of this window.
+local WORDS <const>: {string} = { "Read", "Take", "Model", "Effort", "Key" }
+--- Those that were put there before.
+local offered: mut {string: boolean} = {}
+
+--- Keeps the conversation `messages`, and what is watched, for this program when it runs again.
 local function keep(messages: {Json.Value})
-  local all: mut {Json.Value} = {}
-  for _, one in ipairs(changes) do
-    all[#all + 1] = { name = one.name, was = one.was, now = one.now, whole = one.whole, undone = one.undone }
-  end
   local names: mut {Json.Value} = {}
   for name in pairs(watched) do
     names[#names + 1] = name
   end
-  assert(Fs.write(KEPT, assert(Json.encode({ model = model, effort = effort, messages = Json.array(messages), changes = Json.array(all), watched = Json.array(names) }))))
+  assert(Fs.write(KEPT, assert(Json.encode({ model = model, effort = effort, messages = Json.array(messages), words = Json.array(WORDS), watched = Json.array(names) }))))
 end
 
 --- Takes that back, and gives the conversation: nil where there was none.
@@ -339,10 +338,8 @@ local function back(): ({Json.Value})?
   local kept = if text ~= nil then Json.decode_object(text) else nil end
   if kept == nil then return nil end
   model, effort = word(kept, "model"), word(kept, "effort")
-  for _, row in ipairs(Json.array_of(kept["changes"]) or {}) do
-    local one = Json.object_of(row) or {}
-    local change: Change = { name = word(one, "name"), was = word(one, "was"), now = word(one, "now"), whole = one["whole"] == true, undone = one["undone"] == true }
-    changes[#changes + 1] = change
+  for _, one in ipairs(Json.array_of(kept["words"]) or {}) do
+    offered[Json.string_of(one) or ""] = true
   end
   for _, name in ipairs(Json.array_of(kept["watched"]) or {}) do
     watched[Json.string_of(name) or ""] = true
@@ -350,41 +347,10 @@ local function back(): ({Json.Value})?
   return Json.array_of(kept["messages"]) or {}
 end
 
---- The number of the change in a press on `undo 3`, or 0.
-local function undoing(event: {string: Json.Value}): integer
-  return math.tointeger(tonumber((Json.string_of(event["text"]) or ""):match("^undo (%d+)$") or "")) or 0
-end
-
---- Takes a change back, or makes it again.
-local function undo(change: Change, n: integer)
-  local from, to = change.now, change.was
-  if change.undone then from, to = to, from end
-  local why: Failure? = nil
-  if change.whole then
-    local text, shown = text_of(change.name)
-    if text == from then
-      local ok, unset = set_text(change.name, to, shown == true)
-      if ok == nil then why = unset end
-    else
-      why = Failure.new(change.name .. " was changed since")
-    end
-  else
-    local lines, unplaced = replace(change.name, from, to)
-    if lines == nil then why = unplaced end
-  end
-  if why ~= nil then
-    step("could not take back change " .. tostring(n) .. ": " .. tostring(why))
-    return
-  end
-  local was = if change.undone then "[Redo]" else "[Undo]" end
-  change.undone = not change.undone
-  local link = "(<!undo " .. tostring(n) .. ">)"
-  local body = assert(Link.read(own .. "/body"))
-  local at = body:find(was .. link, 1, true)
-  if at ~= nil then
-    assert(Link.write(own .. "/body", body:sub(1, at - 1) .. (if change.undone then "[Redo]" else "[Undo]" end) .. body:sub(at + #was)))
-  end
-  news[#news + 1] = if change.undone then "I took back your change of " .. change.name .. "." else "I made your change of " .. change.name .. " again." end
+--- What the person says or gives, as a quotation below a line.
+local function quoted(text: string)
+  assert(Link.write(own .. "/add", (if last == "none" then "" else "\n\n" end) .. "---\n\n> " .. String.trim(text):gsub("\n", "\n> ") .. "\n\n"))
+  last = "none"
 end
 
 --- What the model is told of what the person typed, or of the notes in a window that is watched, or "". It goes into the transcript as well.
@@ -394,13 +360,21 @@ local function heard(event: {string: Json.Value}): string
     local name = word(event, "name")
     local notes, _ = Link.take(name .. "/body")
     if notes == nil or String.trim(notes) == "" then return "" end
-    assert(Link.write(own .. "/add", "\n\n---\n\n" .. notes .. "\n"))
-    last = "none"
+    quoted(notes)
     return "New notes from " .. name .. ", which is empty now:\n\n" .. notes
   end
   local words = word(event, "text")
-  assert(Link.write(own .. "/add", (if last == "none" then "" else "\n\n" end) .. "---\n\n**You:** " .. words .. "\n\n"))
-  last = "none"
+  local how, named = words:match("^(%a+)%s*(%S*)$")
+  if event["kind"] == "press" and (how == "Read" or how == "Take") then
+    local name = if named == nil or named == "" then "+Notes" else named end
+    local text: string? = nil
+    if how == "Take" then text = Link.take(name .. "/body") else text = text_of(name) end
+    local empty = text == nil or String.trim(text) == ""
+    quoted(how .. " [" .. name .. "](<" .. name .. ">), " .. (if empty then "which has nothing" else counted(text or "") end))
+    if empty then return "" end
+    return "The person gives you the text of " .. name .. (if how == "Take" then ", which is empty now" else ", which stays there" end) .. ". Do what it asks, if it asks for something:\n\n" .. (text or "")
+  end
+  quoted(words)
   return words
 end
 
@@ -545,13 +519,18 @@ local function ready(events: Events): Backend?
   end
 end
 
---- Puts the words of this program in the tag, unless some of them are there: then a person may have taken out the others.
+--- Puts the words of this program in the tag, each one time only: a person may take one out.
 local function words_in_tag()
   local left, right = assert(Link.read(own .. "/tag")):match("^([^|]*)(.*)$")
-  for _, one in ipairs({ "Model", "Effort", "Key" }) do
-    if (" " .. (left or "") .. " "):find(" " .. one .. " ", 1, true) ~= nil then return end
+  local out = String.trim(left or "")
+  for _, one in ipairs(WORDS) do
+    if offered[one] ~= true and (" " .. out .. " "):find(" " .. one .. " ", 1, true) == nil then
+      out = out .. " " .. one
+    end
   end
-  assert(Link.write(own .. "/tag", String.trim(left or "") .. " Model Effort Key " .. (right or "")))
+  if out ~= String.trim(left or "") then
+    assert(Link.write(own .. "/tag", out .. " " .. (right or "")))
+  end
 end
 
 --- Answers in this window.
@@ -575,12 +554,7 @@ local function serve()
   local messages = held or {}
   Poll.spawn(function()
     for event in events do
-      local n = undoing(event)
-      local change = changes[n]
-      if event["kind"] == "press" and change ~= nil then
-        undo(change, n)
-        keep(messages)
-      elseif event["kind"] == "press" or event["kind"] == "line" or event["kind"] == "typed" then
+      if event["kind"] == "press" or event["kind"] == "line" or event["kind"] == "typed" then
         if event["kind"] == "line" then assert(Link.write(own .. "/ctl", "line")) end
         local _, _ = queue:try_send(event)
       end
@@ -591,6 +565,11 @@ local function serve()
     for event in all do
       if event["kind"] == "body" and watched[word(event, "name"):lower()] == true then
         local _, _ = queue:try_send(event)
+      end
+      local how, name = word(event, "how"), word(event, "name")
+      if how ~= "" and touched[name] == true then
+        local pressed = "The person pressed " .. (if how == "undo" then "Undo" else "Redo" end) .. " in " .. name .. ". It put `" .. word(event, "now"):sub(1, 300) .. "` where `" .. word(event, "was"):sub(1, 300) .. "` was."
+        news[#news + 1] = pressed
       end
     end
   end)
@@ -633,7 +612,8 @@ local function serve()
       if event["kind"] == "body" or event["kind"] == "typed" or setting(event) ~= nil then
         later[#later + 1] = event
       else
-        out[#out + 1] = heard(event)
+        local words = heard(event)
+        if words ~= "" then out[#out + 1] = words end
       end
     end
     return out

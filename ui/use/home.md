@@ -12,6 +12,7 @@ After the name, each word before the bar is a command. Click it, or press Enter 
 
 - `Edit` and `View` show the body as text, or rendered.
 - `Get` loads the file. `Put` saves the body to it, and is there when you changed something.
+- `Undo` takes the last change of the text back, whoever made it, and `Redo` makes it again. Cmd and Z do the same, with Shift for `Redo`.
 - `Del` closes the window. `Stop` ends what runs there.
 - `New`, `Sort` and `Delcol` are for a column, and `Newcol` for the page. `Home` in the tag of the page opens this text, `Agent` begins an agent, and `Back` goes to where you were before a jump.
 
@@ -53,12 +54,14 @@ Run `Agent` in the tag of any window, or press it in the tag of the page. It beg
 
 What you type in the tag of an agent goes to the model:
 
-- `read +Notes` has it work through your notes, and empties the window.
+- `work through my notes` has it take them from `+Notes`.
 - `watch +Notes` has each new note come to it by itself.
 
 Its tag has three more words. `Model` chooses another model, `Effort` says how hard it is to think, and `Key` takes another key.
 
-Every change that an agent makes has `Undo` in its transcript. You can make notes in the transcript too.
+Two more words are for your notes. `Take` gives them to the model and empties `+Notes`, and `Read` leaves them there.
+
+What an agent changes lights up for a moment. `Undo` in the tag of that window takes it back. You can make notes in the transcript too.
 
 [Show me, step by step](<!cosmic /use/demo.tl>)
 
@@ -78,7 +81,7 @@ A program reads and changes the windows by `win`:
 - `win cat 2/body` prints the body of window 2, and `win cat 2/tag` its tag.
 - `win cat +Notes/body` does it by the name. `win take +Notes/body` leaves the window empty too.
 - `win write 2/body WORDS` changes it. Without words it takes the standard input.
-- `win write 2/ctl del` does what `Del` does. The other lines are `view`, `edit`, `get`, `put`, `stop`, `open FILE`, `press WORD` and `run LINE`. The last two do what a press on that word does, and a line that you type.
+- `win write 2/ctl del` does what `Del` does. The other lines are `view`, `edit`, `get`, `put`, `stop`, `undo`, `redo`, `open FILE`, `press WORD` and `run LINE`. The last two do what a press on that word does, and a line that you type.
 - `win plumb home.md:5` shows line 5 of that text. A press on such an address does the same. In a text that you edit, hold Cmd or Ctrl.
 - `win follow 2` prints each thing that happens there.
 - `win write 2/tag "plan.md Del Note make |"` sets the tag, whose words are then buttons. For the program of the window, a press on a word of its own is an event `press`.

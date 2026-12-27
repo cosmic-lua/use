@@ -17,7 +17,7 @@ function write(path, data) {
 }
 
 /** The words that a window has from the start, so none of them is its name. */
-const WORDS = ['Edit', 'View', 'Get', 'Put', 'Stop', 'Del', 'Note'];
+const WORDS = ['Edit', 'View', 'Get', 'Put', 'Stop', 'Del', 'Note', 'Undo', 'Redo'];
 
 /** Whether the mouse is on a word that has the place `box`. */
 const over = (box, {clientX: x, clientY: y}) => x >= box.left - 2 && x <= box.right + 2 && y >= box.top - 2 && y <= box.bottom + 2;
@@ -318,10 +318,11 @@ function lit() {
     const [, start, end, text] = mark.match(/^#(\d+),#(\d+) (.*)$/s) ?? [];
     return one.find(start ? {start: +start, end: +end, text} : {text: mark});
   })).filter(Boolean)));
+  CSS.highlights?.set('new', new Highlight(...[...parts.values()].map(one => one.lighted && one.find(one.lighted)).filter(Boolean)));
 }
 
 class Window {
-  kind = 'window'; text = ''; rendered = false; marks = ''; held = null; asking = null;
+  kind = 'window'; text = ''; rendered = false; marks = ''; held = null; asking = null; lighted = null;
   constructor(id) {
     this.id = id; this.tag = new Tag(this);
     this.body = made('body'); Object.assign(this.body, {ariaLabel: 'Body', tabIndex: 0});
@@ -335,7 +336,12 @@ class Window {
       if (this.asking && !this.tag.line) { const {line} = this.asking; this.asking = null; this.tag.put(line, false); }
     });
     this.typed.addEventListener('scroll', () => { this.under.scrollTop = this.typed.scrollTop; });
-    this.typed.addEventListener('input', () => { this.text = this.typed.value; this.held = null; this.mapped = null; write(`${id}/body`, this.text); lit(); });
+    this.typed.addEventListener('input', () => { this.text = this.typed.value; this.held = this.lighted = null; this.mapped = null; write(`${id}/body`, this.text); lit(); });
+    // The browser knows only what was typed here, and not what a program changed.
+    for (const box of [this.typed, this.body]) box.addEventListener('keydown', event => {
+      if (event.key.toLowerCase() !== 'z' || !(event.metaKey || event.ctrlKey) || event.altKey) return;
+      event.preventDefault(); this.tag.press(event.shiftKey ? 'Redo' : 'Undo');
+    });
     this.typed.addEventListener('keydown', event => {
       if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey)) return;
       event.preventDefault();
@@ -428,9 +434,42 @@ class Window {
     if (!at) return;
     this.held = {start, end, text: this.rendered ? at.toString() : text, jumped: true};
     if (!this.rendered) this.typed.setSelectionRange(start, end);
-    lit();
-    const {box} = this, {top, bottom} = box.getBoundingClientRect(), its = at.getBoundingClientRect();
+    lit(); this.sight(at);
+  }
+  /** Scrolls to what `range` shows, unless it is in sight. */
+  sight(range) {
+    const {box} = this, {top, bottom} = box.getBoundingClientRect(), its = range.getBoundingClientRect();
     if (its.top < top || its.bottom > bottom) box.scrollTop += its.top - top - 60;
+  }
+  /** Shows for a moment what somebody else changed: the new words, or a line where a text is gone. */
+  light(start, end) {
+    const {text, box} = this, cursor = document.activeElement === this.typed;
+    if (cursor) this.typed.setSelectionRange(end, end);
+    this.held = null; this.gone?.remove();
+    if (start < end) {
+      // Whole words.
+      while (start > 0 && /\S/.test(text[start - 1]) && /\S/.test(text[start])) start--;
+      while (end < text.length && /\S/.test(text[end]) && /\S/.test(text[end - 1])) end++;
+    }
+    const its = this.lighted = {start, end, ...(this.rendered ? {} : {text: text.slice(start, end)})}, range = start < end && this.find(its);
+    lit();
+    if (range) this.sight(range);
+    else {
+      this.lighted = null;
+      // The nearest letter that shows before that place, or else the first one after it.
+      const before = text.slice(0, start).search(/\w\W*$/), after = start + Math.max(text.slice(start).search(/\w/), 0), at = before < 0 ? after : before;
+      const near = this.find({start: at, end: at + 1, ...(this.rendered ? {} : {text: text.slice(at, at + 1)})});
+      if (near) {
+        this.sight(near);
+        const letter = near.getBoundingClientRect(), {left, width} = box.getBoundingClientRect(), whole = start === 0 || text[start - 1] === '\n', line = made('gone');
+        Object.assign(line.style, whole ? {left: `${left + 16}px`, width: `${width - 32}px`, height: '2px', top: `${before < 0 ? letter.top - 4 : letter.bottom + 4}px`}
+          : {left: `${letter.right}px`, width: '2px', height: `${letter.height}px`, top: `${letter.top}px`});
+        document.body.append(this.gone = line);
+        const away = () => line.remove();
+        setTimeout(away, 2000); setTimeout(() => box.addEventListener('scroll', away, {once: true}), 50);
+      }
+    }
+    setTimeout(() => { if (this.lighted === its) { this.lighted = null; lit(); } }, 2000);
   }
   set(text) {
     this.text = text; this.mapped = null;
@@ -443,7 +482,7 @@ class Window {
     if (typed.value === text) return;
     typed.value = text;
     if (!whole) typed.setSelectionRange(selectionStart, selectionEnd);
-    if (this.marks || this.held) lit();
+    if (this.marks || this.held || this.lighted) lit();
     typed.scrollTop = end && document.activeElement !== typed ? typed.scrollHeight : scrollTop;
   }
   /** Asks for a text that is not shown, as `hidden` says, below the tag. */
@@ -500,11 +539,12 @@ const page = {id: 'page', kind: 'page'};
 page.tag = new Tag(page); page.tag.set('Loading cosmic');
 document.querySelector('.page').append(made('line', page.tag.element), columns.element);
 
-machine.onmessage = ({data: {path, data, add, focus, show, start, end, jump: jumps, browse, did, error, failed}}) => {
+machine.onmessage = ({data: {path, data, add, focus, show, light, start, end, jump: jumps, browse, did, error, failed}}) => {
   if (failed) { page.tag.set(failed); return; }
   if (did !== undefined) { for (const [one, n] of writing) if (n <= did) writing.delete(one); if (error) console.warn(error); return; }
   if (browse !== undefined) { open(browse, '_blank', 'noopener'); return; }
   if (show !== undefined) { const one = parts.get(show), go = () => one.show(start, end); if (one) (jumps ? jump(one, go) : go()); return; }
+  if (light !== undefined) { parts.get(light)?.light(start, end); return; }
   if (focus !== undefined) { const one = parts.get(focus); if (one) jump(one, () => {}); return; }
   if (path === undefined || writing.has(path)) return;
   if (path === 'page/layout') return lay(JSON.parse(data));

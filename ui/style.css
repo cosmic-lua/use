@@ -36,6 +36,9 @@ html, body { height: 100%; margin: 0; }
 /* What is selected while the cursor is in a tag, and what a program marked. */
 ::highlight(held) { background: var(--pick); }
 ::highlight(marked) { background: light-dark(#ffdfb0, #5a3d12); }
+/* What somebody else changed, for a moment: the new words, or the place where a text is gone. */
+::highlight(new) { background: light-dark(#bfe8bf, #1f5130); }
+.gone { position: fixed; z-index: 1; background: light-dark(#c0392b, #ff7b6b); pointer-events: none; }
 /* Where a text is typed that is not shown (app.js). */
 .secret { flex: none; margin: 14px 16px 0; padding: 7px 10px; border: 1px solid var(--link); border-radius: 3px; background: var(--field); color: inherit; font: 14px/21px var(--mono); outline: 0; }
 .body { flex: 1; min-height: 0; overflow: auto; padding: 14px 16px 40px; outline: 0; overflow-wrap: anywhere; }

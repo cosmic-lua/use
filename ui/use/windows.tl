@@ -43,6 +43,14 @@ local record Watcher
   asker: string
 end
 
+--- One change of a body: at the byte `at`, `was` stood where `now` does. `typed` is when a person typed the last of it, or 0.
+local record Step
+  at: integer
+  was: string
+  now: string
+  typed: integer
+end
+
 --- A part of the page: a column, or a window in one.
 local record Part
   id: string
@@ -62,6 +70,9 @@ local record Part
   --- Whether typed lines are for its program, and what waits until that runs.
   mut input?: boolean
   mut waiting?: mut {string}
+  --- The changes of the body, the last one at the end, and those that were taken back.
+  mut steps?: mut {Step}
+  mut undone?: mut {Step}
   --- The line that was last run here.
   mut ran?: string
   --- Whether the body has changes that no file has.
@@ -114,7 +125,7 @@ local function after_bar(part: Part): string
   return String.trim(right)
 end
 
-local WORDS <const>: {string: boolean} = { Edit = true, View = true, Get = true, Put = true, Stop = true, Del = true, New = true, Sort = true, Delcol = true, Newcol = true, Home = true, Agent = true, Note = true }
+local WORDS <const>: {string: boolean} = { Edit = true, View = true, Get = true, Put = true, Stop = true, Del = true, New = true, Sort = true, Delcol = true, Newcol = true, Home = true, Agent = true, Note = true, Undo = true, Redo = true }
 
 --- What a window is called: the first word of its tag, unless that is a command.
 local function name_of(part: Part): string
@@ -136,7 +147,7 @@ local function index_of(words: {string}, word: string): integer?
 end
 
 --- The words that a tag has from here, in their order.
-local OFFERED <const>: {string} = { "Edit", "View", "Stop", "Get", "Put", "Del", "Note" }
+local OFFERED <const>: {string} = { "Edit", "View", "Stop", "Get", "Undo", "Redo", "Put", "Del", "Note" }
 
 --- Has the tag of a window offer the commands that do something now. All other words in it stay, and what somebody took out does not come back while it would have stayed.
 local function offer(window: Part)
@@ -144,8 +155,10 @@ local function offer(window: Part)
   if window.running ~= nil then out[#out + 1] = "Stop" end
   if not prints(window) then
     out[#out + 1] = "Get"
-    if window.changed then out[#out + 1] = "Put" end
   end
+  if #(window.steps or {}) > 0 then out[#out + 1] = "Undo" end
+  if #(window.undone or {}) > 0 then out[#out + 1] = "Redo" end
+  if window.changed and not prints(window) then out[#out + 1] = "Put" end
   out[#out + 1] = "Del"
   out[#out + 1] = "Note"
   local now, before = table.concat(out, " "), String.split(window.offered, " ")
@@ -183,6 +196,72 @@ end
 local function stated(window: Part)
   changed(window.id .. "/state", state(window))
   offer(window)
+end
+
+--- The most bytes and changes that a window keeps to take back.
+local STEPS_MOST <const>, STEPS_BYTES <const> = 200, 256 << 10
+
+--- Where `was` and `now` differ: the one part of each that the other does not have, with its first byte.
+local function difference(was: string, now: string): (integer, string, string)
+  local most = math.min(#was, #now)
+  local same, high = 0, most
+  while same < high do
+    local middle = (same + high + 1) // 2
+    if was:sub(same + 1, middle) == now:sub(same + 1, middle) then
+      same = middle
+    else
+      high = middle - 1
+    end
+  end
+  -- A letter of several bytes is not cut.
+  local function inside(text: string, at: integer): boolean
+    local byte = text:byte(at)
+    return byte ~= nil and byte >= 0x80 and byte < 0xC0
+  end
+  while same > 0 and (inside(was, same + 1) or inside(now, same + 1)) do same = same - 1 end
+  local tail, top = 0, most - same
+  while tail < top do
+    local middle = (tail + top + 1) // 2
+    if was:sub(#was - middle + 1, #was - tail) == now:sub(#now - middle + 1, #now - tail) then
+      tail = middle
+    else
+      top = middle - 1
+    end
+  end
+  while tail > 0 and (inside(was, #was - tail + 1) or inside(now, #now - tail + 1)) do
+    tail = tail - 1
+  end
+  return same + 1, was:sub(same + 1, #was - tail), now:sub(same + 1, #now - tail)
+end
+
+--- Remembers that the body becomes `body`. What a person types without a pause, up to the end of a line, is one change.
+local function remember(window: Part, body: string, person: boolean)
+  local at, was, now = difference(window.body, body)
+  if was == now then return end
+  local steps = window.steps or {}
+  window.steps, window.undone = steps, nil
+  local time = if person then Clock.monotonic_ns() else 0 end
+  local last = steps[#steps]
+  local before, joined = window.body, false
+  if last ~= nil and person and last.typed > 0 and time - last.typed < Clock.seconds(1) and last.now:sub(-1) ~= "\n" then
+    local past = last.at + #last.now
+    -- A letter beside the same letter may count as put on either side of that.
+    joined = at <= past + 1 and at + #was >= last.at - 1
+    if joined then before = before:sub(1, last.at - 1) .. last.was .. before:sub(past) end
+  end
+  if joined then
+    table.remove(steps)
+    at, was, now = difference(before, body)
+  end
+  if was ~= now then steps[#steps + 1] = { at = at, was = was, now = now, typed = time } end
+  local bytes = 0
+  for _, one in ipairs(steps) do
+    bytes = bytes + #one.was + #one.now
+  end
+  while #steps > 1 and (#steps > STEPS_MOST or bytes > STEPS_BYTES) do
+    local first = table.remove(steps, 1)!
+    bytes = bytes - #first.was - #first.now
+  end
 end
 
 local function set_body(window: Part, body: string)
@@ -370,7 +449,9 @@ local function get(window: Part): (true) | (nil, Failure)
   local data, why = got(name)
   if data == nil then return nil, why end
   window.changed = false
-  set_body(window, data)
+  -- What was not saved can come back.
+  remember(window, data, false)
+  if data ~= window.body then set_body(window, data) end
   offer(window)
   return true
 end
@@ -494,6 +575,11 @@ local function fresh(text: string, beside_name: string): string
   end))
 end
 
+--- Has the page light up what is new in a body, and show it: `bytes` from the byte `at`, or the place where a text is gone.
+local function light(window: Part, at: integer, bytes: integer)
+  tell({ light = window.id, start = units_of(window.body, at - 1), ["end"] = units_of(window.body, at - 1 + bytes) })
+end
+
 --- Has the page show a window, and the part of it that `lines`, such as `5` or `5,7`, and `fragment` say.
 local function show(window: Part, lines: string, fragment: string)
   if lines == "" and fragment == "" then
@@ -562,7 +648,10 @@ local function shell(from: Part, line: string)
   -- What takes lines goes on with its text when it begins again, as an agent does with its transcript.
   if window.ran ~= line then window.input = nil end
   window.ran = line
-  if window.input ~= true then set_body(window, "") end
+  if window.input ~= true then
+    window.steps, window.undone = nil, nil
+    set_body(window, "")
+  end
   if handle == nil then
     add_output(window, tostring(why) .. "\n")
     return
@@ -763,6 +852,33 @@ local function note(window: Part, text: string): (true) | (nil, Failure)
   return true
 end
 
+--- Takes the last change of the body back, or makes it again where `again` is set.
+local function undo(window: Part, again: boolean): (true) | (nil, Failure)
+  local from, to = window.steps or {}, window.undone or {}
+  if again then from, to = to, from end
+  local step = table.remove(from)
+  if step == nil then return true end
+  local old, new = step.now, step.was
+  if again then old, new = new, old end
+  if window.body:sub(step.at, step.at + #old - 1) ~= old then
+    -- A program wrote over it.
+    window.steps, window.undone = nil, nil
+    offer(window)
+    return nil, Failure.new((if again then "Redo" else "Undo" end) .. ": the text there is another one now")
+  end
+  to[#to + 1] = { at = step.at, was = step.was, now = step.now, typed = 0 }
+  window.steps, window.undone = if again then to else from end, if again then from else to end
+  set_body(window, window.body:sub(1, step.at - 1) .. new .. window.body:sub(step.at + #old))
+  if not prints(window) then
+    local saved = if name_of(window) ~= "" then got(name_of(window)) else nil end
+    window.changed = saved ~= window.body
+  end
+  stated(window)
+  light(window, step.at, #new)
+  happened(window, { kind = "body", how = if again then "redo" else "undo" end, was = old, now = new })
+  return true
+end
+
 --- What each line of `ctl` does in a window, by its first word.
 local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (nil, Failure)} = {
   edit = function(window: Part): (true) | (nil, Failure)
@@ -777,6 +893,8 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
   end,
   get = function(window: Part): (true) | (nil, Failure) return get(window) end,
   put = function(window: Part): (true) | (nil, Failure) return put(window) end,
+  undo = function(window: Part): (true) | (nil, Failure) return undo(window, false) end,
+  redo = function(window: Part): (true) | (nil, Failure) return undo(window, true) end,
   stop = function(window: Part): (true) | (nil, Failure)
     stop(window)
     return true
@@ -980,6 +1098,8 @@ end
 --- Writes `data`. `person` says that it is the page, which shows it already.
 local function write(path: string, data: string, person: boolean, asker?: string): (true) | (nil, Failure)
   by_person = person
+  --- What is new in a body that somebody else changed: its first byte, and how many.
+  local new_at, new_bytes = 0, 0
   local part, file = find(path, asker)
   if part == nil then return nil, file end
   if file == "ctl" then
@@ -1013,12 +1133,20 @@ local function write(path: string, data: string, person: boolean, asker?: string
   elseif part.windows == nil and file == "body" then
     if String.as_utf8(data) ~= data then return nil, Failure.new(path .. ": is no text") end
     if part.body == data then return true end
+    -- A program that draws its own window has no use for this.
+    local at, _, now = difference(part.body, data)
+    if asker == part.id then
+      part.steps, part.undone = nil, nil
+    else
+      remember(part, data, person)
+    end
     part.body = data
+    if not person and asker ~= part.id and data ~= "" then new_at, new_bytes = at, #now end
     if data == "" and is_notes(part) then forget(folder_of(part)) end
     if not prints(part) then
       part.changed = true
-      offer(part)
     end
+    offer(part)
   else
     return nil, Failure.new(path .. ": cannot be written")
   end
@@ -1026,6 +1154,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
   if not person then
     tell({ path = (if part == false then "page" else part.id end) .. "/" .. file, data = data })
   end
+  if part ~= false and new_at > 0 then light(part, new_at, new_bytes) end
   if part ~= false and part.windows == nil and (person or asker ~= part.id) then
     happened(part, { kind = file })
   end
@@ -1113,10 +1242,28 @@ local function serve(conn: Net.Conn)
   end
 end
 
+--- The changes in the form in which they are kept, and back.
+local function steps_out(steps?: {Step}): Json.Value
+  local out: mut {Json.Value} = {}
+  for _, one in ipairs(steps or {}) do
+    out[#out + 1] = { at = one.at, was = one.was, now = one.now }
+  end
+  return Json.array(out)
+end
+local function steps_in(value: Json.Value?): mut {Step}
+  local out: mut {Step} = {}
+  if value == nil then return out end
+  for _, row in ipairs(Json.array_of(value) or {}) do
+    local one = Json.object_of(row) or {}
+    out[#out + 1] = { at = Json.integer_of(one["at"]) or 1, was = Json.string_of(one["was"]) or "", now = Json.string_of(one["now"]) or "", typed = 0 }
+  end
+  return out
+end
+
 local function keep()
   local all: mut {Json.Value} = {}
   for id, part in pairs(parts) do
-    all[#all + 1] = { id = id, tag = part.tag, size = part.size, noted = part.noted or "", input = part.input == true, offered = part.offered, ran = part.ran or "", rendered = part.rendered, changed = part.changed,
+    all[#all + 1] = { id = id, tag = part.tag, size = part.size, noted = part.noted or "", input = part.input == true, offered = part.offered, steps = steps_out(part.steps), undone = steps_out(part.undone), ran = part.ran or "", rendered = part.rendered, changed = part.changed,
       column = part.windows ~= nil, body = if part.changed or prints(part) or name_of(part) == "" then part.body else false end }
   end
   local _, _ = Fs.write(KEPT, assert(Json.encode({ count = count, tag = page_tag, layout = layout(), parts = Json.array(all) })))
@@ -1140,7 +1287,7 @@ local function back(): boolean
     local one = Json.object_of(row) or {}
     local column = one["column"] == true
     local part: Part = { id = Json.string_of(one["id"]) or "", tag = Json.string_of(one["tag"]) or "", size = Json.number_of(one["size"]) or 1, offered = Json.string_of(one["offered"]) or "",
-      windows = if column then {} else nil end, body = Json.string_of(one["body"]) or "", rendered = one["rendered"] == true, changed = one["changed"] == true, noted = some(one["noted"]), input = one["input"] == true or one["asks"] == true, ran = if one["ran"] == "agent" then "Agent" else some(one["ran"]) end, followers = {} }
+      windows = if column then {} else nil end, body = Json.string_of(one["body"]) or "", rendered = one["rendered"] == true, changed = one["changed"] == true, noted = some(one["noted"]), input = one["input"] == true or one["asks"] == true, ran = if one["ran"] == "agent" then "Agent" else some(one["ran"]) end, steps = steps_in(one["steps"]), undone = steps_in(one["undone"]), followers = {} }
     if not column and one["body"] == false then
       local data, why = got(name_of(part))
       part.body = data or tostring(why)

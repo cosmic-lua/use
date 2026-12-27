@@ -44,7 +44,7 @@ local function take_in(name: string)
 end
 
 local function answer(words: string)
-  say("---\n\n**You:** " .. words .. "\n\n")
+  say("---\n\n> " .. words .. "\n\n")
   rest(300)
   local source = words:match("^read%s+(%S+)%s*$")
   if source ~= nil then
