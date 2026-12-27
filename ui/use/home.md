@@ -65,7 +65,13 @@ What an agent changes lights up for a moment. `Undo` in the tag of that window t
 
 [Show me, step by step](<!cosmic /use/demo.tl>)
 
-The keys stay in this browser, in `keys.json`. The agent is the program [agent.tl](/use/agent.tl).
+## Keys of companies
+
+The browser keeps a key outside of the machine in this page, so no program or agent can read it. They have only its name, such as `key:api.openai.com`. When a request to that host is signed with the name, the browser puts the key in its place. An agent can still use the key at that company, but it cannot show it or send it to another place.
+
+This is for any host and program. `win write ctl "hidden api.example.com sk- A key of Example"` asks you for a key, and then `curl -H "authorization: Bearer key:api.example.com"` uses it. If you write a key into `keys.json` by hand, it is moved out when the page loads again.
+
+The agent is the program [agent.tl](/use/agent.tl).
 
 ## Times
 
@@ -103,7 +109,8 @@ All that you can configure is a file in the home folder, [~/](~/). Open one, cha
 - [plumb.tl](plumb.tl): what a press on some text means. The next press goes by it.
 - [settings](settings): the words in the tag of a new column or a new agent, and the model and the effort that `Agent` begins with.
 - [agent.md](agent.md): what each agent is told first. A new agent, or one that begins again, has it.
-- `keys.json`: the keys of the agents, once you gave one.
+- [shortcuts](shortcuts): what keys do, such as Cmd and Z. A shortcut does any word of a tag, or runs a line of the shell.
+- `keys.json`: the names of the keys of the agents, once you gave one.
 - [home.md](home.md): this text.
 
 A theme is a style.css. Press one to put it on: [Acme](<!cp themes/acme.css style.css>) [Night](<!cp themes/night.css style.css>) [As it came](<!cp /use/style.css style.css>). To make your own, change `style.css`, and keep a copy in [themes/](themes/).

@@ -1,0 +1,15 @@
+# Keys, then what they do: a word as in a tag, a line of the shell, or one of
+#   Run    the line at the cursor, or what is selected, in the shell
+#   More   selects the next larger thing, and Less goes back
+#   All    selects all of the window
+#   Back   goes to where you were before a jump
+# Cmd is also Ctrl. Alt is Option. Other keys are Shift, Up, Down, Left, Right, Enter, Escape, Tab, Space and F1 to F12.
+# The browser keeps a few for itself, such as Cmd+T and Cmd+W.
+Cmd+Enter      Run
+Cmd+Z          Undo
+Cmd+Shift+Z    Redo
+Cmd+A          All
+Alt+Up         More
+Alt+Down       Less
+# Cmd+S        Put
+# Alt+N        New

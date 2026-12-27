@@ -490,19 +490,16 @@ local function ready(events: Events): Backend?
     local company = if model == "" then "" else Choice.provider(model) or "" end
     if company ~= asked then
       asked = company
-      tell("**" .. model .. "** needs a key of " .. (CALLED[company] or company) .. ". It stays in this browser, and goes to that company alone.")
-      assert(Link.write(own .. "/ctl", "hidden A key of " .. (CALLED[company] or company) .. ", then Enter"))
+      tell("**" .. model .. "** needs a key of " .. (CALLED[company] or company) .. ". The browser keeps it and sends it to " .. (Own.HOSTS[company] or "") .. " alone. No program or agent can read it.")
+      assert(Link.write(own .. "/ctl", "hidden " .. (Own.HOSTS[company] or "") .. " " .. (Own.BEGINS[company] or "") .. " A key of " .. (CALLED[company] or company) .. ", then Enter"))
     end
     local event = events:receive()
     if event == nil or event == false then return nil end
     if event["kind"] == "typed" then
-      local key = String.trim(word(event, "text"))
-      local fault = Keys.fault(company, key)
-      if fault == nil then
-        assert(Keys.keep(Own.KEYS, company, key))
-      else
-        tell("That is no key: " .. fault .. ".")
-        asked = ""
+      -- This is only the name of the key.
+      local name = String.trim(word(event, "text"))
+      if name == "key:" .. (Own.HOSTS[company] or "") then
+        assert(Keys.keep(Own.KEYS, company, name))
       end
     elseif not settings(event) then
       later[#later + 1] = event

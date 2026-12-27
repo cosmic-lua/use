@@ -40,9 +40,7 @@ class Tag {
     Object.assign(this, {element, owner}); Tag.all.add(this);
     element.addEventListener('input', () => { this.fresh = true; Tag.mark(); write(`${owner.id}/tag`, element.textContent.replaceAll('\n', ' ')); });
     element.addEventListener('keydown', event => {
-      if (isAll(event) && owner.asking && !this.line) { event.preventDefault(); owner.all(); return; }
-      if (owner.grow && isGrow(event)) { event.preventDefault(); owner.grow(event.key === 'ArrowUp'); return; }
-      if (event.key !== 'Enter' || event.isComposing) return;
+      if (event.key !== 'Enter' || event.isComposing || event.defaultPrevented) return;
       event.preventDefault();
       this.enter();
     });
@@ -82,6 +80,17 @@ class Tag {
   press(what) {
     const {owner} = this;
     if (what === 'Back' && owner.kind === 'page') back(); else if (what === 'Note' && owner.kind === 'window') this.enter(true); else this.does('press', what);
+  }
+  /** Does what a shortcut is for, with the cursor `here` in the tag or not. False says that the keys do what they do in any text. */
+  key(what, here) {
+    const {owner} = this, window = owner.kind === 'window';
+    if (what === 'Back') return back();
+    // These are of the text of a tag while the cursor is in it, but where words for a note are to come.
+    if (here && (what === 'Undo' || what === 'Redo' || (what === 'All' && !(owner.asking && !this.line)))) return false;
+    if (what === 'All') return window && owner.all();
+    if (what === 'More' || what === 'Less') return window && owner.grow(what === 'More');
+    if (what === 'Run') return window && !here && !owner.rendered && owner.run();
+    this.press(what);
   }
   does(how, words) { write(`${this.owner.id}/ctl`, `${how} ${words.replaceAll('\n', ' ')}`); }
   /** What stands after the bar. */
@@ -336,12 +345,23 @@ function lit() {
   CSS.highlights?.set('new', new Highlight(...[...parts.values()].map(one => one.lighted && one.find(one.lighted)).filter(Boolean)));
 }
 
-/** Whether Cmd or Ctrl and A was pressed. */
-const isAll = event => event.key.toLowerCase() === 'a' && (event.metaKey || event.ctrlKey) && !event.altKey;
-/** Whether Option or Alt was pressed with the arrow up or down, which selects more or less. */
-const isGrow = event => (event.key === 'ArrowUp' || event.key === 'ArrowDown') && event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey;
-// With the cursor nowhere, it is for the window where the person was.
-addEventListener('keydown', event => { if (isAll(event) && document.activeElement === document.body) { event.preventDefault(); if (parts.has(current?.id)) current.all(); } });
+/** What keys do, by their names such as `cmd+shift+z`: the person's file `shortcuts`, as shortcuts.tl reads it. */
+let shortcuts = {};
+/** What the keys of `event` do. Cmd in the file is also Ctrl. */
+function shortcut({key, code, metaKey, ctrlKey, altKey, shiftKey}) {
+  // With Option a letter types a sign, and with Shift a digit.
+  const plain = code.match(/^Key(.)$|^Digit(.)$/), name = ((altKey || /^D/.test(code)) && plain ? plain[1] ?? plain[2] : key).toLowerCase();
+  const held = first => [first, altKey && 'alt', shiftKey && 'shift', name].filter(Boolean).join('+');
+  return (ctrlKey && !metaKey ? shortcuts[held('ctrl')] : undefined) ?? shortcuts[held((metaKey || ctrlKey) && 'cmd')];
+}
+// Shortcuts are for the tag or the window where the cursor is, or with the cursor nowhere for the window where the person was.
+addEventListener('keydown', event => {
+  if (event.isComposing) return;
+  const does = shortcut(event), at = document.activeElement, tag = [...Tag.all].find(one => one.element === at);
+  if (!does || at.className === 'secret') return;
+  const owner = tag?.owner ?? (parts.has(current?.id) ? current : page);
+  if (owner.tag.key(does, Boolean(tag)) !== false) event.preventDefault();
+}, true);
 // The cursor is in the tag after a selection, so a copy is of what was selected.
 addEventListener('copy', event => {
   const {held, tag} = current ?? {};
@@ -365,18 +385,6 @@ class Window {
     });
     this.typed.addEventListener('scroll', () => { this.under.scrollTop = this.typed.scrollTop; });
     this.typed.addEventListener('input', () => { this.text = this.latest = this.typed.value; this.held = this.lighted = null; this.mapped = null; write(`${id}/body`, this.text); lit(); });
-    // The browser knows only what was typed here, and not what a program changed.
-    for (const box of [this.typed, this.body]) box.addEventListener('keydown', event => {
-      if (event.key.toLowerCase() !== 'z' || !(event.metaKey || event.ctrlKey) || event.altKey) return;
-      event.preventDefault(); this.tag.press(event.shiftKey ? 'Redo' : 'Undo');
-    });
-    this.typed.addEventListener('keydown', event => {
-      if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey)) return;
-      event.preventDefault();
-      const {value, selectionStart: from, selectionEnd: to} = this.typed;
-      const line = from === to ? value.slice(value.lastIndexOf('\n', from - 1) + 1).split('\n')[0] : value.slice(from, to);
-      if (line.trim()) this.tag.run(line.trim());
-    });
     for (const type of ['focusin', 'pointerdown']) this.element.addEventListener(type, () => { this.choose(); });
     this.body.addEventListener('pointerdown', event => {
       // With Shift a click takes the selection further, which the cursor had left.
@@ -388,11 +396,7 @@ class Window {
     // Where the person is in the text is kept, for when it is shown again.
     let telling;
     for (const box of [this.body, this.typed]) box.addEventListener('scroll', () => { clearTimeout(telling); telling = setTimeout(() => { if (parts.has(id)) write(`${id}/where`, JSON.stringify(this.where())); }, 150); });
-    this.body.addEventListener('keydown', event => { if (isAll(event)) { event.preventDefault(); this.all(); } });
-    for (const box of [this.body, this.typed]) {
-      box.addEventListener('keydown', event => { if (isGrow(event)) { event.preventDefault(); this.grow(event.key === 'ArrowUp'); } });
-      box.addEventListener('mousedown', event => this.count(event));
-    }
+    for (const box of [this.body, this.typed]) box.addEventListener('mousedown', event => this.count(event));
     document.addEventListener('selectionchange', () => {
       if (this.selected()) this.hold();
     });
@@ -409,7 +413,7 @@ class Window {
     this.typed.addEventListener('pointerdown', () => { this.held = null; lit(); });
     // A rendered body takes no text, so what is typed there goes to the tag: point, then talk.
     this.body.addEventListener('keydown', event => {
-      if (event.key.length !== 1 || event.key === ' ' || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.defaultPrevented || event.key.length !== 1 || event.key === ' ' || event.metaKey || event.ctrlKey || event.altKey) return;
       event.preventDefault(); this.begin(event.key);
     });
     this.body.addEventListener('click', event => {
@@ -508,6 +512,12 @@ class Window {
   /** Where a selection shows. */
   shows(held) { return held.range?.startContainer.isConnected && !held.range.collapsed ? held.range : this.find(held); }
   /** Selects all of the text. */
+  /** Runs the line at the cursor, or what is selected. */
+  run() {
+    const {value, selectionStart: from, selectionEnd: to} = this.typed;
+    const line = from === to ? value.slice(value.lastIndexOf('\n', from - 1) + 1).split('\n')[0] : value.slice(from, to);
+    if (line.trim()) this.tag.run(line.trim());
+  }
   all() {
     if (!this.rendered) { this.typed.focus(); this.typed.select(); return; }
     this.body.focus(); getSelection().selectAllChildren(this.body); this.hop();
@@ -628,14 +638,21 @@ class Window {
     if (this.marks || this.held || this.lighted) lit();
     typed.scrollTop = end && document.activeElement !== typed ? typed.scrollHeight : scrollTop;
   }
-  /** Asks for a text that is not shown, as `hidden` says, below the tag. */
+  /** Asks below the tag for the key that `hidden` names. The key goes to the vault of the worker, and no program gets it. */
   ask(hidden) {
-    if (hidden === (this.secret?.ariaLabel ?? '')) return;
-    this.secret?.remove(); this.secret = null;
+    if (hidden === (this.hidden ?? '')) return;
+    this.hidden = hidden; this.secret?.remove(); this.secret = null;
     if (!hidden) return;
-    const field = document.createElement('input'); field.className = 'secret';
-    Object.assign(field, {type: 'password', autocomplete: 'off', placeholder: hidden, ariaLabel: hidden});
-    field.addEventListener('keydown', event => { if (event.key === 'Enter' && field.value.trim()) write(`${this.id}/ctl`, `typed ${field.value.trim()}`); });
+    const [, host, begins, words] = hidden.match(/^(\S+) (\S+) (.*)$/) ?? [];
+    if (!host) return;
+    const field = document.createElement('input'), says = before => { field.placeholder = `${before}${words}. It goes only to ${host}`; }; field.className = 'secret';
+    Object.assign(field, {type: 'password', autocomplete: 'off', ariaLabel: `${words}, for ${host}`}); says('');
+    field.addEventListener('keydown', event => {
+      const key = field.value.trim();
+      if (event.key !== 'Enter' || !key) return;
+      field.value = '';
+      if (new RegExp(`^(?:${begins})\\S{8,}$`).test(key)) machine.postMessage({keep: {id: this.id, host, key}}); else says('That is no such key. ');
+    });
     this.secret = field; this.element.firstChild.after(field); field.focus();
   }
   state({rendered, hidden}) {
@@ -684,10 +701,11 @@ const page = {id: 'page', kind: 'page'};
 page.tag = new Tag(page); page.tag.set('Loading cosmic');
 document.querySelector('.page').append(made('line', page.tag.element), columns.element);
 
-machine.onmessage = ({data: {path, data, add, html, words, name, at, times, entered, as, line, place, focus, show, select, mine, light, start, end, jump: jumps, browse, style, did, error, failed}}) => {
+machine.onmessage = ({data: {path, data, add, html, words, name, at, times, entered, as, line, place, focus, show, select, mine, light, start, end, jump: jumps, browse, style, shortcuts: keys, did, error, failed}}) => {
   if (failed) { page.tag.set(failed); return; }
   if (did !== undefined) { for (const [one, n] of writing) if (n <= did) writing.delete(one); if (error) console.warn(error); return; }
   if (style !== undefined) return dress(style);
+  if (keys !== undefined) { shortcuts = keys; return; }
   if (browse !== undefined) { open(browse, '_blank', 'noopener'); return; }
   if (show !== undefined) { const one = parts.get(show), go = () => one.show(start, end); if (one) (jumps ? jump(one, go) : go()); return; }
   if (select !== undefined) { parts.get(select)?.chosen({start, end}, mine); return; }

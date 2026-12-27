@@ -27,6 +27,7 @@ local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Net = require("cosmic.net")
 local Own = require("own")
+local Shortcuts = require("shortcuts")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local Stream = require("cosmic.stream")
@@ -82,7 +83,7 @@ local record Part
   --- Whether the body has changes that no file has.
   mut changed: boolean
   mut running?: Child.Handle
-  --- What a program asks for here that is not to be shown as it is typed, such as a key.
+  --- The key that a program asks for here: its host, how it begins, and words for the person.
   mut hidden?: string
   --- Who follows `event`.
   followers: mut {Watcher}
@@ -1243,7 +1244,8 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     return true
   end,
   note = note,
-  -- `hidden PROMPT` has the page ask for a text that it does not show, and `typed` gives it to the programs that follow this window. It is kept nowhere here.
+  -- `hidden HOST BEGINS PROMPT` has the page ask for the key for HOST, which begins as the pattern BEGINS says. The key itself never comes here: the browser keeps it,
+  -- and `typed key:HOST` tells the programs that follow this window its name, which they send to HOST in place of it.
   hidden = function(window: Part, rest: string): (true) | (nil, Failure)
     window.hidden = if rest == "" then nil else rest end
     stated(window)
@@ -1804,7 +1806,9 @@ Poll.run(function()
   presses = Channel.new({ capacity = 64, overflow = "close" })
   local listener = assert(Net.listen(Net.tcp("127.0.0.1", 0)))
   port = assert(listener.address.port)
-  assert(Own.begin())
+  assert(Own.begin(function(host: string, key: string)
+    tell({ keep = { host = host, key = key } })
+  end))
   if back() then
     for _, part in pairs(parts) do
       told(part)
@@ -1837,13 +1841,21 @@ Poll.run(function()
       end
     end
   end)
-  -- The page takes the style as soon as anybody changes it: a window, a program or an agent.
+  -- The page takes the style and the shortcuts as soon as anybody changes them: a window, a program or an agent.
   local dressing = Poll.spawn(function()
-    local last: string? = nil
+    local style: string? = nil
+    local short_ones: string? = nil
     repeat
-      local style = Own.text("style.css")
-      if style ~= last then tell({ style = style }) end
-      last = style
+      local now, keys = Own.text("style.css"), Own.text("shortcuts")
+      if now ~= style then tell({ style = now }) end
+      if keys ~= short_ones then
+        local got_ones = Shortcuts.read(keys)
+        tell({ shortcuts = got_ones.does })
+        if #got_ones.faults > 0 then
+          trouble(active_column(), table.concat(got_ones.faults, "\n"))
+        end
+      end
+      style, short_ones = now, keys
     until Clock.sleep(Clock.ms(200)) == nil
   end)
   local ticking = Poll.spawn(function()
