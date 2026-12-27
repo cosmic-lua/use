@@ -94,6 +94,19 @@ A program reads and changes the windows by `win`:
 
 Without a number, `win write body` means the window that shows the program.
 
+## Selecting
+
+Each click more takes more:
+
+- Two clicks take a word, or a whole name such as `a/plan.md:5`.
+- Three take a sentence. In code that is a line, in JSON an item, in a table a field.
+- Four take a paragraph. In code that is a statement with all that is in it, such as an `if` or a function.
+- Each further click takes the next larger thing: a list, a section, all.
+
+Two clicks on a bracket or a quote take what stands between. Move the mouse with the button still down to take more of the same.
+
+Option and the arrow up take the next larger thing in smaller steps, and Option and the arrow down go back. This works from the tag too, also while you type a note.
+
 ## Sizes and places
 
 A new window goes where Acme would put it. A file opens in the column where you are: in a large blank space below a text, or else in half of your window, or of the largest one. What a program prints, and your notes, go to the last column. When you close a window, the one below it gets the room.

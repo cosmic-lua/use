@@ -2,6 +2,7 @@
 // and a body. A tag is text, whose words can be commands. Nothing is decided here: what the page changes by itself, it writes to the same paths as any program.
 import {Markdown} from 'https://run.cosmic.as/20261227-5b64f8ba1/markdown.js';
 import {Html} from 'https://run.cosmic.as/20261227-5b64f8ba1/html.js';
+import {Rendered, meant, nested, sort, units} from './units.js';
 
 /** An element with a class, and what stands in it. */
 const made = (name, ...inside) => { const it = document.createElement('div'); it.className = name; it.append(...inside); return it; };
@@ -45,6 +46,7 @@ class Tag {
     element.addEventListener('input', () => { this.fresh = true; Tag.mark(); write(`${owner.id}/tag`, element.textContent.replaceAll('\n', ' ')); });
     element.addEventListener('keydown', event => {
       if (isAll(event) && owner.asking && !this.line) { event.preventDefault(); owner.all(); return; }
+      if (owner.grow && isGrow(event)) { event.preventDefault(); owner.grow(event.key === 'ArrowUp'); return; }
       if (event.key !== 'Enter' || event.isComposing) return;
       event.preventDefault();
       const chosen = getSelection().toString().trim(), {focusNode, focusOffset} = getSelection();
@@ -343,7 +345,7 @@ function linked(root) {
 /** Colors what is selected in each window, which stays so while the cursor is in a tag, and what a program marked. */
 function lit() {
   const all = [...parts.values()].filter(one => one.kind === 'window' && (one.held || one.marks));
-  CSS.highlights?.set('held', new Highlight(...all.map(one => one.held && one.find(one.held)).filter(Boolean)));
+  CSS.highlights?.set('held', new Highlight(...all.map(one => one.held && one.shows(one.held)).filter(Boolean)));
   CSS.highlights?.set('marked', new Highlight(...all.flatMap(one => one.marks.split(/\n{2,}/).map(mark => {
     // A mark is a text, after its place in the source where that is known: `#120,#140 the text`.
     const [, start, end, text] = mark.match(/^#(\d+),#(\d+) (.*)$/s) ?? [];
@@ -354,6 +356,8 @@ function lit() {
 
 /** Whether Cmd or Ctrl and A was pressed. */
 const isAll = event => event.key.toLowerCase() === 'a' && (event.metaKey || event.ctrlKey) && !event.altKey;
+/** Whether Option or Alt was pressed with the arrow up or down, which selects more or less. */
+const isGrow = event => (event.key === 'ArrowUp' || event.key === 'ArrowDown') && event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey;
 // With the cursor nowhere, it is for the window where the person was.
 addEventListener('keydown', event => { if (isAll(event) && document.activeElement === document.body) { event.preventDefault(); if (parts.has(current?.id)) current.all(); } });
 // The cursor is in the tag after a selection, so a copy is of what was selected.
@@ -378,7 +382,7 @@ class Window {
       if (this.asking && !this.tag.line) { const {line} = this.asking; this.asking = null; this.tag.put(line, false); }
     });
     this.typed.addEventListener('scroll', () => { this.under.scrollTop = this.typed.scrollTop; });
-    this.typed.addEventListener('input', () => { this.text = this.typed.value; this.held = this.lighted = null; this.mapped = null; write(`${id}/body`, this.text); lit(); });
+    this.typed.addEventListener('input', () => { this.text = this.typed.value; this.held = this.lighted = null; this.mapped = this.drawn = null; write(`${id}/body`, this.text); lit(); });
     // The browser knows only what was typed here, and not what a program changed.
     for (const box of [this.typed, this.body]) box.addEventListener('keydown', event => {
       if (event.key.toLowerCase() !== 'z' || !(event.metaKey || event.ctrlKey) || event.altKey) return;
@@ -400,6 +404,10 @@ class Window {
       if (event.pointerType !== 'touch') addEventListener('pointerup', () => setTimeout(() => this.hop()), {once: true});
     });
     this.body.addEventListener('keydown', event => { if (isAll(event)) { event.preventDefault(); this.all(); } });
+    for (const box of [this.body, this.typed]) {
+      box.addEventListener('keydown', event => { if (isGrow(event)) { event.preventDefault(); this.grow(event.key === 'ArrowUp'); } });
+      box.addEventListener('mousedown', event => this.count(event));
+    }
     document.addEventListener('selectionchange', () => {
       if (this.selected()) this.hold();
     });
@@ -449,7 +457,87 @@ class Window {
     return !at.isCollapsed;
   }
   /** Takes what is selected in the rendered text. */
-  hold() { const at = getSelection(); this.held = {text: at.toString(), ...this.places().source(at.getRangeAt(0))}; lit(); }
+  hold(range = getSelection().getRangeAt(0).cloneRange()) { this.held = {text: range.toString(), ...this.places().source(range), range}; lit(); }
+  /** The text that shows here, with the places in it. */
+  get showing() { return this.rendered ? this.drawn ??= new Rendered(this.body) : {text: this.text, units: at => units(this.text, at, this.writes ? 'prose' : sort(this.name))}; }
+  /** The units that hold the place `start`, and all up to `end`, from the smallest one. */
+  units(start, end = start) { const {showing} = this; return nested(showing.text, showing.units(start), start, end); }
+  /** The place in the text that shows that is under the mouse. */
+  under_mouse({clientX, clientY}) {
+    const {showing, typed} = this, {offsetNode: node, offset} = document.caretPositionFromPoint?.(clientX, clientY) ?? {};
+    let at = !node ? typed.selectionStart : !this.rendered ? node === typed ? offset : undefined : this.body.contains(node) ? showing.at(node, offset) : undefined;
+    if (at === undefined) return undefined;
+    // The cursor goes to the nearer side of a letter, and the letter is what is meant.
+    if (at > 0 && /\S/.test(showing.text[at - 1] ?? '')) {
+      if (!this.rendered) this.places();
+      const {left, right, top, bottom} = this.place({start: at - 1, end: at}).getBoundingClientRect();
+      if (clientX >= left && clientX < right && clientY >= top && clientY <= bottom) at--;
+    }
+    return meant(showing.text, at);
+  }
+  /** What shows a part of the text that shows. */
+  place(part) {
+    if (this.rendered) return this.showing.range(part);
+    if (this.under.textContent !== this.text) { this.under.textContent = this.text; this.mapped = this.drawn = null; }
+    const range = new Range(); range.setStart(this.under.firstChild, part.start); range.setEnd(this.under.firstChild, part.end);
+    return range;
+  }
+  /** What the click number `n` at a place takes: a word, then a sentence or a line of code, then a paragraph or a statement, then more each time. On a bracket or a quote it begins with what stands between. */
+  taken(at, n) {
+    const {text} = this.showing, all = this.units(at);
+    if (/[()[\]{}"`“”«»]/.test(text[at])) {
+      const with_them = all.findIndex(one => one.level === 2 && (one.start === at || one.end === at + 1) && one.end - one.start > 2);
+      if (with_them >= 0) { all.splice(0, with_them); all.unshift({start: all[0].start + 1, end: all[0].end - 1, level: 2}); }
+    }
+    let now = all[0];
+    for (let k = 3; k <= n; k++) now = all.find(one => one.level >= Math.min(k, 5) && one.end - one.start > now.end - now.start) ?? now;
+    return now;
+  }
+  /** Takes the second click at a place and those after it. The mouse, moved with the button down, takes more of the same. */
+  count(event) {
+    if (event.button !== 0 || event.detail < 2) return;
+    const at = this.under_mouse(event), n = event.detail, first = at === undefined ? undefined : this.taken(at, n);
+    if (!first) return;
+    event.preventDefault(); this.grown = [];
+    let last = first; this.take(first);
+    const move = event => {
+      const to = this.under_mouse(event), other = to === undefined || (to >= first.start && to < first.end) ? first : this.taken(to, n);
+      last = {start: Math.min(first.start, other.start), end: Math.max(first.end, other.end)}; this.take(last);
+    };
+    addEventListener('mousemove', move); addEventListener('mouseup', () => {
+      removeEventListener('mousemove', move);
+      // The browser puts the cursor where a click in a selection ends.
+      if (!this.rendered) setTimeout(() => this.take(last));
+    }, {once: true});
+  }
+  /** Selects a part of the text that shows. While words are typed in the tag, the cursor stays there. */
+  take({start, end}) {
+    const range = this.place({start, end}), away = document.activeElement === this.tag.element;
+    if (!this.rendered) {
+      if (!away) { this.typed.focus({preventScroll: true}); this.typed.setSelectionRange(start, end); }
+      this.held = {text: this.text.slice(start, end), start, end}; lit(); return;
+    }
+    if (!away) getSelection().setBaseAndExtent(range.startContainer, range.startOffset, range.endContainer, range.endOffset);
+    this.hold(range);
+  }
+  /** Takes the next larger unit, or goes back to the one before. */
+  grow(more) {
+    const {held, typed, showing} = this, at = getSelection();
+    let now;
+    if (!this.rendered) now = held?.end === undefined ? {start: typed.selectionStart, end: typed.selectionEnd} : held;
+    else {
+      const range = held ? this.shows(held) : at.rangeCount && this.body.contains(at.anchorNode) ? at.getRangeAt(0) : undefined;
+      if (!range) return;
+      now = {start: showing.at(range.startContainer, range.startOffset), end: showing.at(range.endContainer, range.endOffset)};
+    }
+    if (!this.grown?.length || this.grown.at(-1).end !== now.end || this.grown.at(-1).start !== now.start) this.grown = [now];
+    if (!more) { if (this.grown.length > 1) { this.grown.pop(); this.take(this.grown.at(-1)); } return; }
+    const start = now.start < now.end ? now.start : meant(showing.text, now.start), next = this.units(start, Math.max(now.end, start)).find(one => one.end - one.start > now.end - now.start);
+    if (!next) return;
+    this.grown.push({start: next.start, end: next.end}); this.take(next); this.hop();
+  }
+  /** Where a selection shows. */
+  shows(held) { return held.range?.startContainer.isConnected && !held.range.collapsed ? held.range : this.find(held); }
   /** Selects all of the text. */
   all() {
     if (!this.rendered) { this.typed.focus(); this.typed.select(); return; }
@@ -457,7 +545,7 @@ class Window {
   }
   /** Once something is selected in a rendered text, the cursor goes to the tag, where words about it are typed. */
   hop() {
-    if (!this.rendered || !this.selected() || !getSelection().toString().trim()) return;
+    if (!this.rendered || document.activeElement === this.tag.element || !this.selected() || !getSelection().toString().trim()) return;
     this.hold(); this.begin();
   }
   /** Has the plumber decide what `text` means. */
@@ -469,7 +557,7 @@ class Window {
     const {box, body, under} = this;
     if (box.scrollHeight > box.clientHeight + 1) return box.scrollHeight;
     if (this.rendered) return body.lastElementChild ? body.lastElementChild.getBoundingClientRect().bottom - body.getBoundingClientRect().top + body.scrollTop + 14 : 14;
-    if (under.textContent !== this.text) { under.textContent = this.text; this.mapped = null; }
+    if (under.textContent !== this.text) { under.textContent = this.text; this.mapped = this.drawn = null; }
     const range = new Range(); range.selectNodeContents(under);
     return range.getBoundingClientRect().height + 28;
   }
@@ -498,14 +586,14 @@ class Window {
   }
   /** Which letter shown comes from where in the text. */
   places() {
-    if (!this.rendered && this.under.textContent !== this.text) { this.under.textContent = this.text; this.mapped = null; }
+    if (!this.rendered && this.under.textContent !== this.text) { this.under.textContent = this.text; this.mapped = this.drawn = null; }
     return this.mapped ??= new Places(this.rendered ? this.body : this.under, this.text);
   }
   /** Where a part of the text shows. */
   find(part) {
     const {start, end, text} = part;
     if (this.rendered || start === undefined || this.text.slice(start, end) !== text) return this.places().find(part);
-    if (this.under.textContent !== this.text) { this.under.textContent = this.text; this.mapped = null; }
+    if (this.under.textContent !== this.text) { this.under.textContent = this.text; this.mapped = this.drawn = null; }
     const range = new Range(); range.setStart(this.under.firstChild, start); range.setEnd(this.under.firstChild, end);
     return range;
   }
@@ -554,7 +642,7 @@ class Window {
     setTimeout(() => { if (this.lighted === its) { this.lighted = null; lit(); } }, 2000);
   }
   set(text) {
-    this.text = text; this.mapped = null;
+    this.text = text; this.mapped = this.drawn = null;
     if (this.rendered) this.draw(); else this.fill(text);
     // The first text of a window that was here before is shown at the same place.
     if (text && !this.shown) { this.shown = true; const at = kept[this.name || this.id]; if (at) this.back(at, false); }
@@ -578,9 +666,9 @@ class Window {
     this.secret = field; this.element.firstChild.after(field); field.focus();
   }
   state({rendered, hidden, input}) {
-    this.input = input;
+    this.input = input; this.writes ||= rendered;
     this.ask(hidden);
-    this.rendered = rendered; this.body.hidden = !rendered; this.plain.hidden = rendered; this.mapped = null;
+    this.rendered = rendered; this.body.hidden = !rendered; this.plain.hidden = rendered; this.mapped = this.drawn = null;
     this.set(this.text);
   }
   /** Shows the text rendered. What did not change stays as it is, so nothing flashes and a selection there is kept. */
@@ -595,7 +683,7 @@ class Window {
     for (const one of old.slice(from, old.length - end)) one.remove();
     const before = old[old.length - end] ?? null;
     for (const one of next.slice(from, next.length - end)) this.body.insertBefore(one, before);
-    this.mapped = null;
+    this.mapped = this.drawn = null;
     // What grows is followed, as long as its end was in sight.
     if (last && prints(this.name)) body.scrollTop = body.scrollHeight;
     lit();

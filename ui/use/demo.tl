@@ -144,11 +144,11 @@ local function show(text: string, button: string)
   assert(Link.write(own .. "/body", text .. "\n\n" .. button .. "\n"))
 end
 
-local before = assert(Link.read("page/layout"))
 local fresh: mut {string} = {}
 local events = assert(Link.follow(own))
 -- This gives the demo its window, before it lays out the others.
 assert(Link.write(own .. "/tag", "+demo | "))
+local before = assert(Link.read("page/layout"))
 local place = (Env.get("HOME") or "/home") .. "/" .. PLAN
 
 --- Each step: what the window says while it goes, and what it does.
