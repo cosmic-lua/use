@@ -1,4 +1,4 @@
-// The person's desktop.tl: it runs from the start, anew when it is saved, hears of its keys and lays out the windows. Needs `node desktop/serve.mjs`.
+// The person's desktop.tl: it runs from the start, anew when it is saved, hears of its keys and lays out the windows. Needs `node serve.mjs`.
 const L=require('./lib.cjs'),fs=require('fs'),assert=require('assert');(async()=>{
 const t=await L.open(L.dir+'/startup',{viewport:{width:1300,height:800}}),{p}=t;await t.idle();
 const until=async(does,want)=>{let got;for(let i=0;i<200;i++){got=JSON.stringify(await does());if(got===JSON.stringify(want))return;await p.waitForTimeout(100);}assert.equal(got,JSON.stringify(want));};
@@ -8,7 +8,7 @@ const log=word=>p.evaluate(word=>tab.desk.log().map(one=>one.text).filter(one=>o
 const stand=()=>p.evaluate(()=>{const {width}=tab.desk.size();return tab.desk.windows().map(({node})=>[node.offsetLeft,node.offsetWidth].map(one=>Math.round(one/width*100))).sort((a,b)=>a[0]-b[0]);});
 const front=()=>p.evaluate(()=>tab.desk.windows().find(w=>w.node.classList.contains('front')).key),open=name=>p.evaluate(name=>tab.desk.view(name),name);
 // The one of the guide.
-const guide=fs.readFileSync(require('path').join(__dirname,'../../doc/guides/desktop-apps.md'),'utf8'),tiles=/```teal file=desktop\.tl\n([^]*?)```/.exec(guide)[1];
+const guide=fs.readFileSync(require('path').join(__dirname,'../doc/apps.md'),'utf8'),tiles=/```teal file=desktop\.tl\n([^]*?)```/.exec(guide)[1];
 await file('a.txt','a\n');await open('a.txt');await file('desktop.tl',tiles);await until(stand,[[0,50],[50,50]]);
 await file('b.txt','b\n');await open('b.txt');await until(stand,[[0,33],[33,33],[67,33]]);
 await p.setViewportSize({width:1500,height:800});await until(stand,[[0,33],[33,33],[67,33]]);

@@ -4,11 +4,11 @@ local Failure = require("cosmic.failure")
 local String = require("cosmic.string")
 local Talk = require("node.talk")
 local type Tunnels = require("node.tunnel")
-local type verb_spec = require("cmd.cosmic.verb_spec")
+local type CommandLine = require("node.command_line")
 
 --- What the page gives.
 local record Asked
-  read: verb_spec.Read
+  read: CommandLine.Read
   --- The site of the page, which the relay has to name.
   origin: string
   talk: Talk.Conversation
@@ -30,11 +30,11 @@ end
 local function said(tunnel: Tunnels.Tunnel): (string) | (nil, Failure)
   local s = tunnel:status()
   if not s.kept then
-    return Talk.declined("no tunnel: `cosmic wireguard up <file> --relay wss://...` makes one")
+    return nil, Talk.declined("no tunnel: `cosmic wireguard up <file> --relay wss://...` makes one")
   end
-  if not s.wanted then return Talk.declined("the tunnel is down") end
+  if not s.wanted then return nil, Talk.declined("the tunnel is down") end
   if not s.up then
-    return Talk.declined("the tunnel is not up" .. (if s.why ~= "" then ": " .. s.why else " yet" end))
+    return nil, Talk.declined("the tunnel is not up" .. (if s.why ~= "" then ": " .. s.why else " yet" end))
   end
   local out: mut {string} = { table.concat(s.addresses, ", ") .. "  " .. s.relay .. "\n" }
   for _, peer in ipairs(s.peers) do
@@ -49,7 +49,7 @@ local function up(tunnel: Tunnels.Tunnel, asked: Asked): (string) | (nil, Failur
   local line = asked.read.line
   local name, relay = line.words[1], line.values["--relay"]
   if relay ~= nil and not is_relay(relay) then
-    return Talk.refused("--relay takes an address such as wss://relay.example.com/")
+    return nil, Talk.refused("--relay takes an address such as wss://relay.example.com/")
   end
   local config: string? = nil
   if name ~= nil then

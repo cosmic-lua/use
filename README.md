@@ -3,28 +3,25 @@
 The user environment of cosmic and its website, https://use.cosmic.as: a desktop in a browser tab, whose terminal runs
 [cosmic](https://github.com/cosmic-lua/cosmic), the language and its distribution.
 
-**This does not build yet.** It came from cosmic's own tree with its history, and 14 of its files still require modules that
-are internal to cosmic. Until they do not, cosmic publishes the site from its own copy. The paths below are still those of
-cosmic's tree in places.
-
-- `page/` is the page, `node/` the program behind it, `apps/` the apps and `tests/` the browser tests.
+- `page/` is the page, `node/` (built by `cmd/node`) the program behind it, `apps/` the apps and `tests/` the browser tests.
 - `store/` and `sign_in/` are the two services beside the site. `cmd/` has the programs: `use`, `boxes`, `sign_in` and `deploy`.
+- `bin/cosmic` is the cosmic that all of this is built with, by the pin beside it.
 - `dev.tl` serves the page while a person edits it.
 
 A commit message that says "cosmic PR N" means pull request N of cosmic.
 
-The page at https://use.cosmic.as: a desktop in a browser tab whose terminal runs cosmic. `cosmic desktop` serves it from
-the cosmic's own file; here is what publishes it for a server of plain files, and what tests it.
+The page at https://use.cosmic.as: a desktop in a browser tab whose terminal runs cosmic. The program `use` serves it from
+its own file (`use serve`); here is what publishes it for a server of plain files, and what tests it.
 
-- `../cmd/cosmic/static/desktop/` is the page, which a cosmic carries. Its `host.mjs` and its `worker_http.mjs` are links to those of `core/wasm`.
-- `programs.sh` makes its program in `out/`, which is not kept here: cosmic, as `core.wasm` and its database in parts of 256 KB. The pages a start reads lie in the first parts,
+- `page/` is the page, which `use` carries. `host.mjs` and `worker_http.mjs` beside it come from the cosmic that builds it.
+- `bin/cosmic programs.tl` makes its programs in `out/`, which is not kept here: `core.wasm`, and the databases of cosmic, the node and `use` in parts of 256 KB. The pages a start reads lie in the first parts,
   so the page starts with those and loads the rest behind the prompt; a program that reads a part before it has come
   fetches it. Any server of plain files will do: no part of a file is ever asked for.
 - `/docs`, `/errors`, `/guides` and `/help` are pages to read, one for each name: `/docs/cosmic.csv`, `/errors/nil_not_allowed`,
   `/guides/sql`, `/help/test`. They are there at once, with no script and no desktop, and with `.md` after the address each is
-  Markdown. [`cmd/cosmic/pages.tl`] makes them of the database that a cosmic carries: `cosmic desktop` as they are asked for,
-  `programs.sh` as files. [`tests/pages.cjs`] tests them.
-- `../cmd/cosmic/tabos/` is the tab's own node, its store and the sites of the tailnet: `cosmic desktop --node`, which the page starts.
+  Markdown. [`web/pages.tl`] makes them of what `cosmic docs --book` prints: `use serve` as they are asked for,
+  `programs.tl` as files. [`tests/pages.cjs`] tests them.
+- `node/` is the tab's own node, its store and the sites of the tailnet: the program `cmd/node`, which the page starts.
   Its files lie in the browser's private storage, encrypted from the first visit. The key lies beside them, in
   the file `key`, or, once `cosmic desktop lock` has run, sealed by a passkey ([`lock.js`]) in the file `lock`. So a lock changes these two alone. A store
   from before this that no passkey locks is not opened: the page offers to start over.
@@ -53,7 +50,7 @@ the cosmic's own file; here is what publishes it for a server of plain files, an
   for themselves, and the chat has an Undo. A tailnet, a
   WireGuard relay and `cosmic tailscale serve on` ask the same way, as they bring a network in. A key is typed by the person alone. Nothing here looks for keys in
   what a window holds: an agent reads what is printed as it is, so a secret goes in where it is not shown.
-  [`cmd/cosmic/tabos/desktop.tl`] offers all this as an MCP server, whose description tells a session where it runs, the calls, which are
+  [`node/desktop.tl`] offers all this as an MCP server, whose description tells a session where it runs, the calls, which are
   written there once, as types with their descriptions, and the lines that print what is there: the windows, the files, the keys. It holds none of that itself, so it is
   the same in every window and at each turn, and the provider reads a session from its cache.
 - All use the desktop by the same calls (`open`, `draw`, `shell`, `agent`, … in [`agent.js`]): an agent as
@@ -76,16 +73,16 @@ the cosmic's own file; here is what publishes it for a server of plain files, an
   is in `~/.config/cosmic/settings`, as `editor: wrap off`, `*.md: numbers on` or `NAME: size 20` for the app `NAME`; `agent: model haiku` there is what
   `cosmic agent model` keeps. What was set of an editor or an app stays with its window. [`tests/settings.cjs`] tests this.
 - The desktop has one setting of its own there, `desktop: layout columns`, or `free`, where windows stand as they are put. One function says where each window stands,
-  of whatever kind it is ([`cmd/cosmic/tabos/layout.tl`]), and [`layout.js`] puts it there, whenever one opens, closes, comes to the front or is dragged. It keeps no state but where each window is.
+  of whatever kind it is ([`node/layout.tl`]), and [`layout.js`] puts it there, whenever one opens, closes, comes to the front or is dragged. It keeps no state but where each window is.
   [`tests/layout.cjs`] tests this.
 - Each window has the setting `tag`: commands with a `;` between two, of which the page makes a row of buttons under the title. A button shows the
-  whole command that it enters, with the name of the window's file for `$file` ([`cmd/cosmic/tabos/line.tl`]), and it runs in the folder of that file. An
+  whole command that it enters, with the name of the window's file for `$file` ([`node/line.tl`]), and it runs in the folder of that file. An
   editor is saved first. The
   word `Settings` opens the file of the window's settings. `+` in the title bar has the person type the row of that window. A piece such as `open files` that names a window
   or an app opens it with no terminal. [`tests/tags.cjs`] tests this. A
   piece that the shell's prompt would take for words, or that begins with `✦`, has a star on its button and goes to the chat that the person wrote to last ([`tags.js`]). What is selected
   or lit goes with it, or else the window's name. On a phone the row is one line above the bar, which opens as a list with Run or Send in each row. [`tests/taglist.cjs`] tests this.
-- A press beside the windows opens the menu of the desktop ([`menu.js`]), which stands below the list of windows on a phone. [`cmd/cosmic/tabos/menu.tl`] says what it holds: the commands of
+- A press beside the windows opens the menu of the desktop ([`menu.js`]), which stands below the list of windows on a phone. [`node/menu.tl`] says what it holds: the commands of
   `desktop: tag`, the desktop's windows, and the person's apps. No window has to stay: with none, the desktop is bare but for a button that opens the menu, and is so again after a reload. Only the first start of a desktop, and one that leaves something out,
   as with `?plain`, open a terminal by themselves. [`tests/menu.cjs`] tests this.
 - A program writes in the bars: a line to `/dev/windows/ID/bar` stands beside the title of that window, and one to `/dev/bar` in the desktop's own bar ([`bar.js`]), which is there only while
@@ -100,7 +97,7 @@ the cosmic's own file; here is what publishes it for a server of plain files, an
 - `/dev/clipboard` ([`clipboard.js`]) is the clipboard of the person's computer: what is written there is copied, and a read gives what they copied last. The page asks
   only where the browser wants a press of theirs first; of several copies, the newest alone waits for it. Auto mode reviews an agent's read as it does a connection. [`tests/clipboard.cjs`] tests this.
 - `open.tl` in the home directory has the person's rules of what a text opens, by [`cosmic/open.tl`]. The page runs it as any program, once and after each
-  change, and hands what it prints to [`cmd/cosmic/tabos/meant.tl`], where those rules come before its own. One gives a file, a site, a line for the prompt, or words
+  change, and hands what it prints to [`node/meant.tl`], where those rules come before its own. One gives a file, a site, a line for the prompt, or words
   in the line for a message; the page runs and sends none of them unasked. [`tests/open.cjs`] tests this.
 - A window keeps what is its own in `.local/share/windows/ID`: the sessions of its agent, and, once it is closed, what it showed. So a closed
   chat or terminal, or a text that was not saved, is still in `/dev/windows`, with `"open":false` in its `ctl`, until `rm -r /dev/windows/ID`
@@ -150,9 +147,9 @@ the cosmic's own file; here is what publishes it for a server of plain files, an
 - `picture` gives the agent an image of a window, or of the whole desktop, with what the pen drew over it. The page copies itself into an SVG
   image and draws that ([`picture.js`]). The page of a file or of an agent makes its own picture in its frame.
   The site of a machine gives none. A page may be written with components, `<c-card title="…">…</c-card>`: a file
-  `components/NAME.html` of the person's or an agent's, or one of those in [`cmd/cosmic/tabos/components.tl`].
+  `components/NAME.html` of the person's or an agent's, or one of those in [`node/components.tl`].
 - [`comment.js`] puts buttons beside words that the person selects in a window. Open is there where the words name something, and goes by the
-  same rules as a click. Run enters one line in a terminal, in the folder of the file or of the line that printed it ([`cmd/cosmic/tabos/line.tl`]);
+  same rules as a click. Run enters one line in a terminal, in the folder of the file or of the line that printed it ([`node/line.tl`]);
   several stand at the prompt, to be read first. Comment opens a line for a remark, with the words and where they are from: Add, or Ctrl and Enter, keeps it as a note, and Send,
   or Enter, sends it with all the notes that wait. This is the one place to write to an agent. A chat has no message field: at the foot of its window stands Comment, or Write where nothing is lit, and
   Send all where notes wait. Typing in a chat opens the line too, and it stands below the text there. On a phone it is at the foot of the screen in every window. The keyboard opens only in the
@@ -166,14 +163,14 @@ the cosmic's own file; here is what publishes it for a server of plain files, an
   last at the end, and a third of the way down between them. In a text too short to scroll the wheel or a finger moves it by itself. A press has it jump there, in the size that it has, and
   a press on it takes less: the block, the line, which is a sentence in prose, the name or the word, and then the block again. The microphone and Comment take what is lit where nothing is selected;
   Open goes by the name under the press. On a phone their buttons stand at the foot of the window for whatever is lit, and else beside what was pressed. Run is not there for a line of prose. At the end of a terminal or a chat, where new text comes, nothing is lit until a scroll or a press, and a tap in a terminal is for the keyboard there.
-  [`cmd/cosmic/tabos/pieces.tl`] says what the pieces are: a block is lines with none empty between them, 8 at most, a paragraph, an item of a list, a row of a table, or a command with its output.
+  [`node/pieces.tl`] says what the pieces are: a block is lines with none empty between them, 8 at most, a paragraph, an item of a list, a row of a table, or a command with its output.
   `open.tl` can name more, by a pattern each, take the place of these or take them away. In an editor nothing is lit: a press on what is selected there selects the next larger piece
   ([`sizes.js`]). A page in a frame has none of this. [`tests/light.cjs`], [`tests/lightphone.cjs`] and [`tests/sizes.cjs`] test it.
 - [`marks.js`] is the pen: the button in a title bar, the one in the corner of the sky, or `open pen`. The person draws and types over a
   window or the whole desktop, and all of it is one SVG file, `marks.svg`. A mark on a window has its id as `data-window` and
   moves with it; one on its text has `data-scroll` too, and scrolls with it, but does not follow words that go to another line as the window
   changes its width. In a terminal it lies in the text that scrolls, where the browser moves both as one and Cmd-F finds a note too.
-  [`cmd/cosmic/tabos/marks.tl`] reads and writes the file, and gives each mark a title in
+  [`node/marks.tl`] reads and writes the file, and gives each mark a title in
   words, such as `a ring around "n4" in window 2 (a.tl), line 5`, so that a program or an agent with no eyes knows what is meant.
   While the pen is out, two fingers, or Ctrl and the wheel, show the desktop up to six times as large, and the pen draws finer.
   They may write the file too: the page draws a short list of shapes from it, and none of its markup. A new mark is added to the end of what
@@ -198,22 +195,22 @@ the cosmic's own file; here is what publishes it for a server of plain files, an
   what a question looks like, and at the address with `?plain`.
 - On a phone ([`phone.js`]) one window has the whole screen. Its title bar lies at the bottom, with a button that counts the windows. That
   button, or a tap on the bar, lists them, and a swipe along the bar goes to the next one. Under a terminal lies a row of buttons ([`taps.js`]):
-  what the last hint offers and the lines entered last, or, after a tap on a file, a site or a line, what can be done with it, as [`cmd/cosmic/tabos/tap.tl`] says.
+  what the last hint offers and the lines entered last, or, after a tap on a file, a site or a line, what can be done with it, as [`node/tap.tl`] says.
   Each button shows the whole line that it enters. [`tests/phone.cjs`] and [`tests/taps.cjs`] test this.
-- [`cmd/cosmic/tabos/meant.tl`] alone says what a text names: a file or a folder that is there, `FILE:LINE:COLUMN`, a site, or an app.
+- [`node/meant.tl`] alone says what a text names: a file or a folder that is there, `FILE:LINE:COLUMN`, a site, or an app.
   `open`, `edit`, the `open` of an agent, a tap on a phone, and a click with Cmd or Ctrl ([`taps.js`]) all ask it. A name is read first in
   the folder where the line ran that printed it, or in that of the file that shows it, then in the home directory. [`tests/meant.cjs`] tests this.
 - The microphone in a phone's bar ([`speak.js`]) shows what is heard on a sheet, where the person corrects it. It goes to the agent when they
   press Send, and nowhere before. What is selected, or lit, as they press the microphone stands above it, and goes along as a quote with its file and line, to the agent of that terminal or chat, or to the chat that they wrote to last, which the sheet names. An installed page of an older iOS refuses the recognition,
   and the sheet then says so. [`tests/speak.cjs`] plays the recognition: no test has the real one.
-- `cards.mjs` draws the previews that chat apps show for each address, from [`cmd/cosmic/tabos/story.tl`]; `site.tl` runs it, and draws none that is there.
+- `cards.mjs` draws the previews that chat apps show for each address, from [`node/story.tl`]; `site.tl` runs it, and draws none that is there.
 - [`frames.js`] is what each window has, whatever it shows: its place, its id, and how it is moved and closed. [`shape.js`] keeps the windows as
   they stand, and those that were closed, and brings them back.
 - [`store.js`] runs the worker of cosmic that has the store open. [`questions.js`] is
   what the person is asked about it, and about a tailnet that a link leads to, and how they report that auto mode was wrong.
 - [`sites.js`] is the windows of sites, of files and of drawn pages, each in a frame.
-- [`carry.js`] is `cosmic desktop download`, which the person alone may run: a cosmic for every system (`launcher.bin` holds its
-  cores) with the desktop in it, as the file `desktop/state.sealed`. [`cmd/cosmic/tabos/carry.tl`] makes and opens it, and says
+- [`carry.js`] is `cosmic desktop download`, which the person alone may run: the program `use` for every system (`launcher.bin` holds its
+  cores) with the desktop in it, as the file `state.sealed`. [`node/carry.tl`] makes and opens it, and says
   what comes along. Files, windows and the keys of models do; the sign-in to GitHub, the keys of the
   tailnet's node, the cookies of its sites and the leave to read a site do not. The page that such a file serves names it in
   `data-carries`, and asks for its key where the browser has no desktop at that address.
@@ -225,7 +222,7 @@ the cosmic's own file; here is what publishes it for a server of plain files, an
   it. `/#ID` opens one, `/#new` makes another, and `/#open`, or an id that the browser does not have, brings one from the store. The plain address opens
   the only one, or has the person pick. `cosmic desktop list` lists them.
   A page from before this erases every desktop but the one it opens: do not take the site back to a version without `desks.js`. [`tests/desks.cjs`] tests this.
-- `cosmic desktop store` keeps the desktop, sealed, at the server of [`store/`](store/README.md), for the person's other devices. [`cmd/cosmic/tabos/store.tl`]
+- `cosmic desktop store` keeps the desktop, sealed, at the server of [`store/`](store/README.md), for the person's other devices. [`node/store.tl`]
   makes the keys, seals, sends and fetches; the page asks for the passkey, whose secret opens the key of the stored desktop, and carries the requests.
   A desktop has an id of 4 letters, the same on each device. Each passkey is called by that id, when and on what it was made; the locked page
   says which passkey it takes, and `cosmic desktop store` which one opens the stored desktop.
@@ -234,26 +231,26 @@ the cosmic's own file; here is what publishes it for a server of plain files, an
   the files that the other one changed since the last common save go in a folder. [`tests/store.cjs`] tests it with the server itself.
 - `cosmic desktop status` in the tab says which version runs, whether the site has a newer one, and how the lock, the networks and the store stand, and what runs in
   each window; `cosmic desktop update` loads the newer one, and asks first where that ends something. `doing` in `app.js` says what runs, for all of these;
-  the shell of a terminal tells it of its jobs (`&`). A version is the folder that the site's page names, and `programs.sh` writes the commit in the program.
-  [`cmd/cosmic/tabos/commands.tl`] reads both.
+  the shell of a terminal tells it of its jobs (`&`). A version is the folder that the site's page names, and names the cosmic of its terminals too.
+  [`node/commands.tl`] reads both.
 - The desktop measures itself. [`measure.js`] notes what happens and how long it takes: starts, programs, requests, windows, slow frames and keys,
-  what jumps, errors by their place in the code. Every ten seconds [`cmd/cosmic/tabos/measure.tl`] keeps that in `measure.db`, a SQLite database of its own
+  what jumps, errors by their place in the code. Every ten seconds [`node/measure.tl`] keeps that in `measure.db`, a SQLite database of its own
   beside the files, whose size has a limit. `desk measure` shows where the time went, and `desk measure sql='SELECT …'` asks for anything else; agents and
   apps have the same call. It holds no line that was typed, no name of a host or a file, but for the person's own programs and apps, and no text of an error, and it stays in this browser:
   `cosmic desktop download` and `cosmic desktop store` leave it out. A program of the person's, a file `.tl`, tells of itself by [`cosmic.measure`], through the file `/dev/measure` that [`program.js`] takes for it. To measure one thing more, call `event` or `time` there with words of the code's own. [`tests/measure.cjs`] tests it.
-- `bin/cosmic desktop/dev.tl` serves the desktop of this tree at http://localhost:8088 while a person edits it, after a boot with `-Dboot-cores=all`. A saved
+- `bin/cosmic dev.tl` serves the desktop of this tree at http://localhost:8088 while a person edits it. A saved
   stylesheet takes the place of the old one, any other file of the page loads it again, and so does a module of Teal, which is compiled
   and put in the program once all that were saved compile: under two seconds from a save to a prompt. What does not compile is shown on the page.
-  It needs no `programs.sh` and no Node.
+  It needs no `programs.tl` and no Node.
   [`tests/dev.cjs`] tests it, by hand, as it edits the tree.
-- `serve.mjs` serves the page at http://127.0.0.1:8090. `site.tl` lays out the site.
-  [`_redirects`] beside the page says which file answers an address, for Cloudflare, `serve.mjs` and `cosmic desktop`. The workflow [`desktop.yml`] does both on main, and puts
+- `serve.mjs` serves the page at http://127.0.0.1:8190. `site.tl` lays out the site.
+  [`_redirects`] beside the page says which file answers an address, for Cloudflare, `serve.mjs` and `use serve`. The workflow [`site.yml`] lays it out on main, and puts
   the site at use.cosmic.as where the tests pass ([`cloudflare/`](cloudflare/README.md)); no one publishes by hand.
-  A mend elsewhere in cosmic goes up with the next of these, once a day, or when someone starts the workflow.
+  A mend in cosmic goes up when the pin moves.
 - [`sw.js`] keeps a whole version for a start with no network. To end it in every browser that has it, publish
   [`sw-off.js`] in place of `sw.js` at the root: each start with a network asks for it, and it drops what was kept.
-- `tests/` drive the page with Playwright: `node desktop/tests/run.mjs`, after a boot with `-Dboot-cores=all` and `programs.sh`. The workflow
-  runs them on each pull request that changes the desktop, and a train waits for them. A test that fails beside others runs once more alone.
+- `tests/` drive the page with Playwright: `node tests/run.mjs`, after `bin/cosmic programs.tl`. The workflow
+  runs them on each pull request. A test that fails beside others runs once more alone.
 
 A link can bring the key to join a tailnet with ([`invite.js`]):
 `https://use.cosmic.as/#auth-key=KEY`, and for a control server of your own `&login-server=https://headscale.example.com`,
@@ -275,10 +272,10 @@ the hosts of agents' models, what an agent's programs fetch from the public, whi
 sign-in: those go by the browser. The config and the token lie with the node's keys, where no program reads them.
 [`tests/wireguard.cjs`] tests it.
 
-[`_redirects`]: ../cmd/cosmic/static/desktop/_redirects
-[`agent.js`]: ../cmd/cosmic/static/desktop/agent.js
-[`agent_auto.tl`]: ../cmd/cosmic/agent_auto.tl
-[`app.js`]: ../cmd/cosmic/static/desktop/app.js
+[`_redirects`]: page/_redirects
+[`agent.js`]: page/agent.js
+[`agent_auto.tl`]: https://github.com/cosmic-lua/cosmic/blob/main/cmd/cosmic/agent_auto.tl
+[`app.js`]: page/app.js
 [`apps/chat.tl`]: apps/chat.tl
 [`apps/darkroom.tl`]: apps/darkroom.tl
 [`apps/edit.tl`]: apps/edit.tl
@@ -289,71 +286,70 @@ sign-in: those go by the browser. The config and the token lie with the node's k
 [`apps/search.tl`]: apps/search.tl
 [`apps/tasks.tl`]: apps/tasks.tl
 [`apps/view.tl`]: apps/view.tl
-[`bar.js`]: ../cmd/cosmic/static/desktop/bar.js
-[`built.js`]: ../cmd/cosmic/static/desktop/built.js
-[`carry.js`]: ../cmd/cosmic/static/desktop/carry.js
-[`chat.js`]: ../cmd/cosmic/static/desktop/chat.js
-[`clipboard.js`]: ../cmd/cosmic/static/desktop/clipboard.js
-[`cmd/cosmic/pages.tl`]: ../cmd/cosmic/pages.tl
-[`cmd/cosmic/tabos/carry.tl`]: ../cmd/cosmic/tabos/carry.tl
-[`cmd/cosmic/tabos/commands.tl`]: ../cmd/cosmic/tabos/commands.tl
-[`cmd/cosmic/tabos/components.tl`]: ../cmd/cosmic/tabos/components.tl
-[`cmd/cosmic/tabos/desktop.tl`]: ../cmd/cosmic/tabos/desktop.tl
-[`cmd/cosmic/tabos/layout.tl`]: ../cmd/cosmic/tabos/layout.tl
-[`cmd/cosmic/tabos/line.tl`]: ../cmd/cosmic/tabos/line.tl
-[`cmd/cosmic/tabos/marks.tl`]: ../cmd/cosmic/tabos/marks.tl
-[`cmd/cosmic/tabos/meant.tl`]: ../cmd/cosmic/tabos/meant.tl
-[`cmd/cosmic/tabos/measure.tl`]: ../cmd/cosmic/tabos/measure.tl
-[`cmd/cosmic/tabos/menu.tl`]: ../cmd/cosmic/tabos/menu.tl
-[`cmd/cosmic/tabos/pieces.tl`]: ../cmd/cosmic/tabos/pieces.tl
-[`cmd/cosmic/tabos/store.tl`]: ../cmd/cosmic/tabos/store.tl
-[`cmd/cosmic/tabos/story.tl`]: ../cmd/cosmic/tabos/story.tl
-[`cmd/cosmic/tabos/tap.tl`]: ../cmd/cosmic/tabos/tap.tl
-[`comment.js`]: ../cmd/cosmic/static/desktop/comment.js
-[`cosmic.agent.github_sign_in`]: ../cosmic/agent/github_sign_in.tl
-[`cosmic.measure`]: ../cosmic/measure.tl
-[`cosmic.terminal`]: ../cosmic/terminal.tl
-[`cosmic/open.tl`]: ../cosmic/open.tl
-[`cosmic/settings.tl`]: ../cosmic/settings.tl
-[`cosmic/ui.tl`]: ../cosmic/ui.tl
-[`desks.js`]: ../cmd/cosmic/static/desktop/desks.js
-[`desktop.yml`]: ../.github/workflows/desktop.yml
-[`doc/guides/desktop-apps.md`]: ../doc/guides/desktop-apps.md
-[`events.js`]: ../cmd/cosmic/static/desktop/events.js
-[`find.js`]: ../cmd/cosmic/static/desktop/find.js
-[`frame.html`]: ../cmd/cosmic/static/desktop/frame.html
-[`frames.js`]: ../cmd/cosmic/static/desktop/frames.js
-[`hear.js`]: ../cmd/cosmic/static/desktop/hear.js
-[`invite.js`]: ../cmd/cosmic/static/desktop/invite.js
-[`keys.js`]: ../cmd/cosmic/static/desktop/keys.js
-[`layout.js`]: ../cmd/cosmic/static/desktop/layout.js
-[`light.js`]: ../cmd/cosmic/static/desktop/light.js
-[`lock.js`]: ../cmd/cosmic/static/desktop/lock.js
-[`look.js`]: ../cmd/cosmic/static/desktop/look.js
-[`marks.js`]: ../cmd/cosmic/static/desktop/marks.js
-[`measure.js`]: ../cmd/cosmic/static/desktop/measure.js
-[`menu.js`]: ../cmd/cosmic/static/desktop/menu.js
-[`message.js`]: ../cmd/cosmic/static/desktop/message.js
-[`net.js`]: ../cmd/cosmic/static/desktop/net.js
-[`phone.js`]: ../cmd/cosmic/static/desktop/phone.js
-[`picture.js`]: ../cmd/cosmic/static/desktop/picture.js
-[`program.js`]: ../cmd/cosmic/static/desktop/program.js
-[`prompt.js`]: ../cmd/cosmic/static/desktop/prompt.js
-[`questions.js`]: ../cmd/cosmic/static/desktop/questions.js
-[`session.js`]: ../cmd/cosmic/static/desktop/session.js
-[`shader.js`]: ../cmd/cosmic/static/desktop/shader.js
-[`shape.js`]: ../cmd/cosmic/static/desktop/shape.js
+[`bar.js`]: page/bar.js
+[`built.js`]: page/built.js
+[`carry.js`]: page/carry.js
+[`chat.js`]: page/chat.js
+[`clipboard.js`]: page/clipboard.js
+[`comment.js`]: page/comment.js
+[`cosmic.agent.github_sign_in`]: https://github.com/cosmic-lua/cosmic/blob/main/cosmic/agent/github_sign_in.tl
+[`cosmic.measure`]: https://github.com/cosmic-lua/cosmic/blob/main/cosmic/measure.tl
+[`cosmic.terminal`]: https://github.com/cosmic-lua/cosmic/blob/main/cosmic/terminal.tl
+[`cosmic/open.tl`]: https://github.com/cosmic-lua/cosmic/blob/main/cosmic/open.tl
+[`cosmic/settings.tl`]: https://github.com/cosmic-lua/cosmic/blob/main/cosmic/settings.tl
+[`cosmic/ui.tl`]: https://github.com/cosmic-lua/cosmic/blob/main/cosmic/ui.tl
+[`desks.js`]: page/desks.js
+[`doc/guides/desktop-apps.md`]: https://github.com/cosmic-lua/cosmic/blob/main/doc/guides/desktop-apps.md
+[`events.js`]: page/events.js
+[`find.js`]: page/find.js
+[`frame.html`]: page/frame.html
+[`frames.js`]: page/frames.js
+[`hear.js`]: page/hear.js
+[`invite.js`]: page/invite.js
+[`keys.js`]: page/keys.js
+[`layout.js`]: page/layout.js
+[`light.js`]: page/light.js
+[`lock.js`]: page/lock.js
+[`look.js`]: page/look.js
+[`marks.js`]: page/marks.js
+[`measure.js`]: page/measure.js
+[`menu.js`]: page/menu.js
+[`message.js`]: page/message.js
+[`net.js`]: page/net.js
+[`node/carry.tl`]: node/carry.tl
+[`node/commands.tl`]: node/commands.tl
+[`node/components.tl`]: node/components.tl
+[`node/desktop.tl`]: node/desktop.tl
+[`node/layout.tl`]: node/layout.tl
+[`node/line.tl`]: node/line.tl
+[`node/marks.tl`]: node/marks.tl
+[`node/meant.tl`]: node/meant.tl
+[`node/measure.tl`]: node/measure.tl
+[`node/menu.tl`]: node/menu.tl
+[`node/pieces.tl`]: node/pieces.tl
+[`node/store.tl`]: node/store.tl
+[`node/story.tl`]: node/story.tl
+[`node/tap.tl`]: node/tap.tl
+[`phone.js`]: page/phone.js
+[`picture.js`]: page/picture.js
+[`program.js`]: page/program.js
+[`prompt.js`]: page/prompt.js
+[`questions.js`]: page/questions.js
+[`session.js`]: page/session.js
+[`shader.js`]: page/shader.js
+[`shape.js`]: page/shape.js
 [`sign_in/relay.tl`]: sign_in/relay.tl
-[`sites.js`]: ../cmd/cosmic/static/desktop/sites.js
-[`sizes.js`]: ../cmd/cosmic/static/desktop/sizes.js
-[`speak.js`]: ../cmd/cosmic/static/desktop/speak.js
-[`startup.js`]: ../cmd/cosmic/static/desktop/startup.js
-[`store.js`]: ../cmd/cosmic/static/desktop/store.js
-[`surface.js`]: ../cmd/cosmic/static/desktop/surface.js
-[`sw-off.js`]: ../cmd/cosmic/static/desktop/sw-off.js
-[`sw.js`]: ../cmd/cosmic/static/desktop/sw.js
-[`tags.js`]: ../cmd/cosmic/static/desktop/tags.js
-[`taps.js`]: ../cmd/cosmic/static/desktop/taps.js
+[`site.yml`]: .github/workflows/site.yml
+[`sites.js`]: page/sites.js
+[`sizes.js`]: page/sizes.js
+[`speak.js`]: page/speak.js
+[`startup.js`]: page/startup.js
+[`store.js`]: page/store.js
+[`surface.js`]: page/surface.js
+[`sw-off.js`]: page/sw-off.js
+[`sw.js`]: page/sw.js
+[`tags.js`]: page/tags.js
+[`taps.js`]: page/taps.js
 [`tests/all.cjs`]: tests/all.cjs
 [`tests/apps.cjs`]: tests/apps.cjs
 [`tests/bar.cjs`]: tests/bar.cjs
@@ -397,10 +393,11 @@ sign-in: those go by the browser. The config and the token lie with the node's k
 [`tests/wall.cjs`]: tests/wall.cjs
 [`tests/whose.cjs`]: tests/whose.cjs
 [`tests/wireguard.cjs`]: tests/wireguard.cjs
-[`times.js`]: ../cmd/cosmic/static/desktop/times.js
-[`Ui.surface`]: ../cosmic/ui.tl
-[`views.js`]: ../cmd/cosmic/static/desktop/views.js
-[`voice-worker.js`]: ../cmd/cosmic/static/desktop/voice-worker.js
-[`voice.js`]: ../cmd/cosmic/static/desktop/voice.js
-[`whose.tl`]: ../internal/shell/whose.tl
-[`windows.js`]: ../cmd/cosmic/static/desktop/windows.js
+[`times.js`]: page/times.js
+[`Ui.surface`]: https://github.com/cosmic-lua/cosmic/blob/main/cosmic/ui.tl
+[`views.js`]: page/views.js
+[`voice-worker.js`]: page/voice-worker.js
+[`voice.js`]: page/voice.js
+[`web/pages.tl`]: web/pages.tl
+[`whose.tl`]: https://github.com/cosmic-lua/cosmic/blob/main/internal/shell/whose.tl
+[`windows.js`]: page/windows.js

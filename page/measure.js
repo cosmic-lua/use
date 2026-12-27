@@ -1,5 +1,5 @@
 // What the desktop notes of its own work, for whoever wants to know what is slow or goes wrong: the tab's own program keeps it
-// (cmd/cosmic/tabos/measure.tl), and `desk measure` asks for it. It goes nowhere else.
+// (node/measure.tl), and `desk measure` asks for it. It goes nowhere else.
 //
 //   event(kind, name, ms, more)   something that happened, once
 //   time(kind, name, ms, failed)  how long some work took: many are counted, and only that is kept

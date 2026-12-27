@@ -1,5 +1,5 @@
 // In a field that text is typed in, a press on what is selected selects more: the next larger piece of the text around it, and after the largest the word again. A press
-// elsewhere inside it selects the word there. What a piece is, cosmic says (cmd/cosmic/tabos/pieces.tl), by the sizes that the person's open.tl names and its own. On text that is
+// elsewhere inside it selects the word there. What a piece is, cosmic says (node/pieces.tl), by the sizes that the person's open.tl names and its own. On text that is
 // only read, a press moves the light: light.js.
 
 /** How much of a text on each side of a selection is looked at. */

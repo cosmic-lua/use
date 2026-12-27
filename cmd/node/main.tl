@@ -1,7 +1,7 @@
 --- A small operating system in a browser tab: a Tailscale node of its own, files and keys in
 --- SQLite, connections for the programs of its terminal, and a site on the tailnet. The page draws the windows and asks for the rest
 --- over one stream, a JSON object a line: `{id, do, ...}` one way, `{id, ok, ...}` or
---- `{event, ...}` the other. `cosmic desktop --node` runs it ([`cmd/cosmic/main.tl`]).
+--- `{event, ...}` the other. page/worker.js runs it.
 --- @tree
 
 local Clock = require("cosmic.clock")
@@ -14,12 +14,12 @@ local type HttpClient = require("cosmic.http")
 local Json = require("cosmic.json")
 local type Oauth = require("cosmic.oauth")
 local type McpServer = require("cosmic.mcp.server")
-local Pages = require("internal.cosmic.page_stream")
 local Poll = require("cosmic.poll")
 local type Measure = require("node.measure")
 local Stream = require("cosmic.stream")
+local sys = require("cosmic.sys")
 local type Commands = require("node.commands")
-local type verb_spec = require("cmd.cosmic.verb_spec")
+local type CommandLine = require("node.command_line")
 local Browsing = require("node.browsing")
 local Connections = require("node.connections")
 local Filing = require("node.filing")
@@ -35,6 +35,12 @@ local type Ask = {string: Json.Value}
 
 --- The directory of the store, "" where nothing says.
 local DATA <const> = Env.get("TAB_DATA") or ""
+
+--- What the cosmic that the terminals run is called, which the page says, or nil where that is no release.
+local function cosmic(): string?
+  local name = Env.get("TAB_COSMIC") or ""
+  return if name ~= "" then name else nil end
+end
 local MOST <const> = 24 * 1024 * 1024
 --- Where the Worker of the sign-in to GitHub is.
 local SIGN_IN <const> = "https://cosmic-sign-in.cosmic-as.workers.dev"
@@ -194,7 +200,7 @@ local class Desk
       typed[#typed + 1] = text
     end
     local page = Json.string_of(ask["page"]) or ""
-    local said = require("node.verbs").run(typed, function(read: verb_spec.Read): (string) | (nil, Failure)
+    local said = require("node.verbs").run(typed, function(read: CommandLine.Read): (string) | (nil, Failure)
       local verb, command = typed[1], read.path[1]
       if verb == "wireguard" then
         local TunnelCommand = require("node.tunnel_command")
@@ -215,7 +221,7 @@ local class Desk
         return require("node.store_command").run(self.saving:store(), { read = read, talk = talk, stamp = Json.string_of(ask["stamp"]) or "", written = Json.string_of(ask["written"]) }, self.saving.unsaved, self.saving.split)
       elseif verb == "desktop" and command == "feedback" then
         return require("node.feedback").run(self.saving:store(), { line = read.line, talk = talk, written = Json.string_of(ask["written"]),
-          about = "cosmic " .. (require("cmd.cosmic.version").build_name() or "of no release") .. (if page ~= "" then ", page " .. page else "" end) .. ", " .. (Json.string_of(ask["browser"]) or "") })
+          about = "cosmic " .. (cosmic() or "of no release") .. (if page ~= "" then ", page " .. page else "" end) .. ", " .. (Json.string_of(ask["browser"]) or "") })
       elseif verb ~= "desktop" or command == "store" or command == "status" or command == "update" then
         return require("node.commands").run(self:state((Json.string_of(ask["origin"]) or "") .. "/"), { read = read, page = page, talk = talk })
       end
@@ -253,7 +259,7 @@ local class Desk
       id = function(): (string) | (nil, Failure)
         return require("node.carry").id(self.keys)
       end,
-      build = function(): string? return require("cmd.cosmic.version").build_name() end,
+      build = cosmic,
       page = function(): (HttpClient.Reply) | (nil, Failure)
         local got, why = self.page:question("web", { method = "GET", url = site, cache = "no-cache" })
         if got == nil then return nil, why end
@@ -464,6 +470,12 @@ local class Desk
   end
 end
 
+--- The stream to the page, which its host opens where a program in it opens this path; nil in a terminal.
+local function said_to_page(): integer?
+  local fd, _ = sys.open("/dev/url/page:", sys.O_RDWR | sys.O_NONBLOCK, 0)
+  return fd
+end
+
 return function(_argv: {string}): integer
   -- The page says where the store is. Without it this makes none, wherever a person starts it.
   if DATA == "" then
@@ -472,8 +484,8 @@ return function(_argv: {string}): integer
   end
   local keys, files = Home.open(DATA)
   -- In a terminal, where no page is, the standard streams are in its place.
-  local talk, _ = Pages.open("page:")
-  local out: Stream.Writer = talk or Stream.to_fd(1)
+  local talk = said_to_page()
+  local out: Stream.Writer = if talk ~= nil then Stream.to_fd(talk) else Stream.to_fd(1) end
   if keys == nil then
     local _, _ = out:write(assert(Json.encode({ event = "broken", why = files.message })) .. "\n")
     return 1
@@ -488,7 +500,7 @@ return function(_argv: {string}): integer
       Poll.spawn(function() network.tunnel:resume() end)
     end
     local saves = Poll.spawn(function() desk.saving:goes_on() end)
-    local lines = Stream.lines(talk or Stream.from_fd(0), 2 * MOST)
+    local lines = Stream.lines(Stream.from_fd(talk or 0), 2 * MOST)
     for line in lines:each() do
       Poll.spawn(function()
         local ask, bad = Json.decode_object(line)

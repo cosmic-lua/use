@@ -1,11 +1,11 @@
-// Runs the tests of the desktop in Chromium: `node desktop/tests/run.mjs [NAME...]`, after programs.sh. It serves the page
-// at 8090 and the stand-in for GitHub at 8091, for its own time, and needs Playwright; CHROME names another browser than Playwright's own. With no name it runs each file here
+// Runs the tests of the desktop in Chromium: `node tests/run.mjs [NAME...]`, after `bin/cosmic programs.tl`. It serves the page
+// at 8190 and the stand-in for GitHub at 8091, for its own time, and needs Playwright; CHROME names another browser than Playwright's own. With no name it runs each file here
 // but those whose first line says otherwise: `// run.mjs: by hand` (exit, net and way need a tailnet, wco a real window, first times the start, claude a model), `no test`,
 // or `parts N`, which run beside each other with PART=1 and on.
 import {execFileSync, spawn} from 'node:child_process';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 
-const here = import.meta.dirname, tree = path.resolve(here, '../..'), cosmic = tree + '/bin/cosmic';
+const here = import.meta.dirname, tree = path.resolve(here, '..'), cosmic = tree + '/bin/cosmic';
 const work = process.env.COSMIC_DESKTOP_WORK = fs.mkdtempSync(os.tmpdir() + '/cosmic-desktop-'), AT_ONCE = 4, MOST_MS = 280_000;
 /** The runs of the test `name`, as its first line says. */
 function runs(name) {
@@ -25,11 +25,13 @@ fs.symlinkSync('hi.tl', work + '/hub/link.tl');
 git('add', '-A'); git('commit', '-qm', 'first');
 fs.writeFileSync(work + '/hub/a.txt', 'a\n'); git('add', '-A'); git('commit', '-qm', 'second');
 
-const kids = [spawn('node', [tree + '/desktop/serve.mjs'], {stdio: 'inherit'}), spawn(cosmic, [here + '/github.tl', work + '/hub'], {stdio: 'inherit'})];
+const kids = [spawn('node', [tree + '/serve.mjs'], {stdio: 'inherit'}), spawn(cosmic, [here + '/github.tl', work + '/hub'], {stdio: 'inherit'})];
 const over = () => { for (const kid of kids) kid.kill(); };
+// Such as where another program has its port.
+for (const kid of kids) kid.on('exit', code => { if (code) { console.log(`${kid.spawnargs.join(' ')} ended (${code})`); process.exit(1); } });
 process.on('exit', over); process.on('SIGINT', () => process.exit(130));
 // A cosmic older than its tree builds itself anew first.
-for (const port of [8090, 8091]) for (let left = 240; ; left--) {
+for (const port of [8190, 8091]) for (let left = 240; ; left--) {
   try { await fetch(`http://127.0.0.1:${port}/`); break; } catch (error) { if (!left) throw error; }
   await new Promise(done => setTimeout(done, 250));
 }

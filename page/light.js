@@ -1,6 +1,6 @@
 // The light: one piece of the text in the window in front is lit, so that a remark always has a place, with nothing selected. A scroll moves it, from the first line
 // at the top to the last one at the end. A press elsewhere has it jump there, and a press on it goes from the block to the line, the word, and the block again. Which
-// pieces a text has, cosmic says (cmd/cosmic/tabos/pieces.tl). Where new text comes at the end, in a terminal and a chat, it is out there until a scroll or a press.
+// pieces a text has, cosmic says (node/pieces.tl). Where new text comes at the end, in a terminal and a chat, it is out there until a scroll or a press.
 // What is selected by hand counts before it.
 
 /** What is not read as text: what the person types in, what the page draws, and what is folded. */

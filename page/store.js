@@ -1,6 +1,6 @@
 // The worker of cosmic (worker.js), and the store that it has open: a folder of the browser's private files, which desks.js finds.
 import {from64, to64} from './bytes.js';
-import {COSMIC, beside} from './parts.js';
+import {NODE, beside} from './parts.js';
 import * as Measure from './measure.js';
 
 /** Whether this is the loopback, where a test drives the page. */
@@ -33,7 +33,7 @@ export function runner({hears, halts}) {
   }
   /** Ends the tab's own program, and what waits for it. */
   function halt() {
-    worker?.terminate(); COSMIC.stop(worker); worker = null; halts();
+    worker?.terminate(); NODE.stop(worker); worker = null; halts();
     for (const [, fail] of asked.values()) fail(new Error('the tab started again'));
     asked.clear();
   }
@@ -57,8 +57,8 @@ export function runner({hears, halts}) {
     mine.onerror = event => { if (mine === worker) happens({event: 'broken', why: event.message || 'the worker did not start'}); };
     return new Promise((done, fail) => {
       started = done; failed = fail;
-      COSMIC.start(mine, {pool: keep.pool, key: keep.key, make, ca: LOCAL ? localStorage['tab-os.test-ca'] : undefined, store: LOCAL ? localStorage['tab-os.test-store'] : undefined}).then(() => {
-        if (mine !== worker) COSMIC.stop(mine);
+      NODE.start(mine, {pool: keep.pool, key: keep.key, make, ca: LOCAL ? localStorage['tab-os.test-ca'] : undefined, store: LOCAL ? localStorage['tab-os.test-store'] : undefined}).then(() => {
+        if (mine !== worker) NODE.stop(mine);
       }, error => { if (mine === worker) halt(); fail(error); });
     }).finally(() => { started = () => {}; failed = null; });
   }

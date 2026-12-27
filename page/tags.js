@@ -8,7 +8,7 @@ export const TAG = {name: 'tag', value: ''};
 /** A row that changed takes no press for this long: it may have been meant for what stood there before. */
 const NEW_MS = 500, STAR = '✦ ';
 
-/** `row(w)` says what the row of `w` is made for, {names, chosen} and what cmd/cosmic/tabos/line.tl asks for, and `changed(w)` hears of a new one.
+/** `row(w)` says what the row of `w` is made for, {names, chosen} and what node/line.tl asks for, and `changed(w)` hears of a new one.
  *  `runs(w, line)` runs a command, and `says(w, words, about, to)` gives words of the tag of `w` to `to`, a chat of `gets()`, {to, name, notes}, `notes` how many remarks wait there and go too, with `chosen()`, what is selected or lit. */
 export function tagging(desk, {cosmic, note, changed, row: made_for, chosen, runs, wins, gets, says}) {
   /** What the buttons of `w` do, {line, words}, by the window: `words` where it is for the agent, as line.tl says. */

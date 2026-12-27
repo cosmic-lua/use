@@ -168,7 +168,7 @@ cosmic apps/notes.tl # exits 1
 ## replace a window of the desktop's own
 
 The window that `open files` shows is such an app as well. A file
-`apps/files.tl` takes its place:
+[`apps/files.tl`] takes its place:
 
 1. Type `edit apps/files.tl`. The editor begins with the program that the
    desktop has.
@@ -503,39 +503,40 @@ or `desk app name=files`.
   agents, `ask` puts a question to the person, and `machines` lists those of the
   tailnet.
 
-[`cosmic.agent.show`]: ../../cosmic/agent/show.tl
-[`cosmic.fs`]: ../../cosmic/fs.tl
-[`cosmic.http`]: ../../cosmic/http/init.tl
-[`cosmic.svg`]: ../../cosmic/svg.tl
-[`cosmic.ui`]: ../../cosmic/ui.tl
-[`Fs.mkdirs`]: ../../cosmic/fs.tl
-[`Fs.read`]: ../../cosmic/fs.tl
-[`Fs.write_output`]: ../../cosmic/fs.tl
-[`Measure.span`]: ../../cosmic/measure.tl
-[`Ui.button`]: ../../cosmic/ui.tl
-[`Ui.card`]: ../../cosmic/ui.tl
-[`Ui.check`]: ../../cosmic/ui.tl
-[`Ui.choice`]: ../../cosmic/ui.tl
-[`Ui.code`]: ../../cosmic/ui.tl
-[`Ui.column`]: ../../cosmic/ui.tl
-[`Ui.desk`]: ../../cosmic/ui.tl
-[`Ui.edit`]: ../../cosmic/ui.tl
-[`Ui.editor`]: ../../cosmic/ui.tl
-[`Ui.feed`]: ../../cosmic/ui.tl
-[`Ui.field`]: ../../cosmic/ui.tl
-[`Ui.hear`]: ../../cosmic/ui.tl
-[`Ui.image`]: ../../cosmic/ui.tl
-[`Ui.keyed`]: ../../cosmic/ui.tl
-[`Ui.markdown`]: ../../cosmic/ui.tl
-[`Ui.message`]: ../../cosmic/ui.tl
-[`Ui.meter`]: ../../cosmic/ui.tl
-[`Ui.open`]: ../../cosmic/ui.tl
-[`Ui.Pen`]: ../../cosmic/ui.tl
-[`Ui.picture`]: ../../cosmic/ui.tl
-[`Ui.row`]: ../../cosmic/ui.tl
-[`Ui.Setting`]: ../../cosmic/ui.tl
-[`Ui.slider`]: ../../cosmic/ui.tl
-[`Ui.surface`]: ../../cosmic/ui.tl
-[`Ui.table`]: ../../cosmic/ui.tl
-[`Ui.text`]: ../../cosmic/ui.tl
-[`Ui.window`]: ../../cosmic/ui.tl
+[`apps/files.tl`]: ../apps/files.tl
+[`cosmic.agent.show`]: https://github.com/cosmic-lua/cosmic/blob/main/cosmic/agent/show.tl
+[`cosmic.fs`]: https://github.com/cosmic-lua/cosmic/blob/main/cosmic/fs.tl
+[`cosmic.http`]: https://github.com/cosmic-lua/cosmic/blob/main/cosmic/http/init.tl
+[`cosmic.svg`]: https://github.com/cosmic-lua/cosmic/blob/main/cosmic/svg.tl
+[`cosmic.ui`]: https://github.com/cosmic-lua/cosmic/blob/main/cosmic/ui.tl
+[`Fs.mkdirs`]: https://github.com/cosmic-lua/cosmic/blob/main/cosmic/fs.tl
+[`Fs.read`]: https://github.com/cosmic-lua/cosmic/blob/main/cosmic/fs.tl
+[`Fs.write_output`]: https://github.com/cosmic-lua/cosmic/blob/main/cosmic/fs.tl
+[`Measure.span`]: https://github.com/cosmic-lua/cosmic/blob/main/cosmic/measure.tl
+[`Ui.button`]: https://github.com/cosmic-lua/cosmic/blob/main/cosmic/ui.tl
+[`Ui.card`]: https://github.com/cosmic-lua/cosmic/blob/main/cosmic/ui.tl
+[`Ui.check`]: https://github.com/cosmic-lua/cosmic/blob/main/cosmic/ui.tl
+[`Ui.choice`]: https://github.com/cosmic-lua/cosmic/blob/main/cosmic/ui.tl
+[`Ui.code`]: https://github.com/cosmic-lua/cosmic/blob/main/cosmic/ui.tl
+[`Ui.column`]: https://github.com/cosmic-lua/cosmic/blob/main/cosmic/ui.tl
+[`Ui.desk`]: https://github.com/cosmic-lua/cosmic/blob/main/cosmic/ui.tl
+[`Ui.edit`]: https://github.com/cosmic-lua/cosmic/blob/main/cosmic/ui.tl
+[`Ui.editor`]: https://github.com/cosmic-lua/cosmic/blob/main/cosmic/ui.tl
+[`Ui.feed`]: https://github.com/cosmic-lua/cosmic/blob/main/cosmic/ui.tl
+[`Ui.field`]: https://github.com/cosmic-lua/cosmic/blob/main/cosmic/ui.tl
+[`Ui.hear`]: https://github.com/cosmic-lua/cosmic/blob/main/cosmic/ui.tl
+[`Ui.image`]: https://github.com/cosmic-lua/cosmic/blob/main/cosmic/ui.tl
+[`Ui.keyed`]: https://github.com/cosmic-lua/cosmic/blob/main/cosmic/ui.tl
+[`Ui.markdown`]: https://github.com/cosmic-lua/cosmic/blob/main/cosmic/ui.tl
+[`Ui.message`]: https://github.com/cosmic-lua/cosmic/blob/main/cosmic/ui.tl
+[`Ui.meter`]: https://github.com/cosmic-lua/cosmic/blob/main/cosmic/ui.tl
+[`Ui.open`]: https://github.com/cosmic-lua/cosmic/blob/main/cosmic/ui.tl
+[`Ui.Pen`]: https://github.com/cosmic-lua/cosmic/blob/main/cosmic/ui.tl
+[`Ui.picture`]: https://github.com/cosmic-lua/cosmic/blob/main/cosmic/ui.tl
+[`Ui.row`]: https://github.com/cosmic-lua/cosmic/blob/main/cosmic/ui.tl
+[`Ui.Setting`]: https://github.com/cosmic-lua/cosmic/blob/main/cosmic/ui.tl
+[`Ui.slider`]: https://github.com/cosmic-lua/cosmic/blob/main/cosmic/ui.tl
+[`Ui.surface`]: https://github.com/cosmic-lua/cosmic/blob/main/cosmic/ui.tl
+[`Ui.table`]: https://github.com/cosmic-lua/cosmic/blob/main/cosmic/ui.tl
+[`Ui.text`]: https://github.com/cosmic-lua/cosmic/blob/main/cosmic/ui.tl
+[`Ui.window`]: https://github.com/cosmic-lua/cosmic/blob/main/cosmic/ui.tl

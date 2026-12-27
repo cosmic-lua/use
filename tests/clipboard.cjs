@@ -1,4 +1,4 @@
-// The clipboard of the computer as /dev/clipboard, and copy and paste by keys in the windows. Needs `node desktop/serve.mjs`.
+// The clipboard of the computer as /dev/clipboard, and copy and paste by keys in the windows. Needs `node serve.mjs`.
 const L=require('./lib.cjs'),assert=require('assert');(async()=>{
 const t=await L.open(L.dir+'/clipboard',{viewport:{width:1300,height:800},permissions:['clipboard-read','clipboard-write']}),{p}=t;await t.idle();
 const has=()=>p.evaluate(()=>navigator.clipboard.readText()),put=x=>p.evaluate(x=>navigator.clipboard.writeText(x),x),until=async want=>{for(let i=0;i<100&&await has()!==want;i++)await p.waitForTimeout(50);assert.equal(await has(),want);};

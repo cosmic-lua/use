@@ -1,4 +1,4 @@
-// The desktop as programs use it: events, `desk`, agents that start agents, apps that stay. Needs `node desktop/serve.mjs`.
+// The desktop as programs use it: events, `desk`, agents that start agents, apps that stay. Needs `node serve.mjs`.
 const {start,WINDOWS}=require('./agent.cjs');
 const D='local d = require("mcp.desktop")\n'+WINDOWS;
 (async()=>{

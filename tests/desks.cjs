@@ -10,7 +10,7 @@ const id=p=>p.evaluate(async()=>(await tab.cosmic('store',{what:'id'})).id);
 const kept=()=>p.evaluate(async()=>{const all=[];for await(const [name,at] of (await navigator.storage.getDirectory()).entries()){const file=await at.getFileHandle?.('id').then(f=>f.getFile()).catch(()=>null);all.push([name,await file?.text()??'']);}return all;});
 const noted=async id=>{for(let left=100;!(await kept()).some(([,one])=>one===id);left--){assert(left,`${id} is not noted`);await p.waitForTimeout(100);}};
 // One alone opens at the plain address, which stays plain.
-const a=await id(p);await noted(a);await write(p,'which.txt','the first');assert.equal(new URL(p.url()).hash,'');assert.match(await t.run('cosmic desktop list'),new RegExp(`${a}  http://localhost:8090/#${a}  this one`));
+const a=await id(p);await noted(a);await write(p,'which.txt','the first');assert.equal(new URL(p.url()).hash,'');assert.match(await t.run('cosmic desktop list'),new RegExp(`${a}  http://localhost:8190/#${a}  this one`));
 // Another beside it, with both open.
 let q=await page('#new');await up(q);const b=await id(q);assert.notEqual(a,b);await noted(b);assert.equal(await read(q,'which.txt'),null);await write(q,'which.txt','the second');await q.waitForFunction(b=>location.hash==='#'+b,b);assert.equal(await read(p,'which.txt'),'the first');
 // Loaded again it is the same one, and no third.

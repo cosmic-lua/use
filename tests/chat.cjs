@@ -1,4 +1,4 @@
-// The window of the chat, with a model that is played (agent.cjs). Needs `node desktop/serve.mjs`.
+// The window of the chat, with a model that is played (agent.cjs). Needs `node serve.mjs`.
 const {start,WINDOWS}=require('./agent.cjs');
 const D='local d = require("mcp.desktop")\n'+WINDOWS;
 (async()=>{

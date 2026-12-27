@@ -1,4 +1,4 @@
-// What an app in Teal draws on by itself (Ui.surface, surface.js): the plot in desktop/apps, and one that moves. Needs `node desktop/serve.mjs`.
+// What an app in Teal draws on by itself (Ui.surface, surface.js): the plot in apps, and one that moves. Needs `node serve.mjs`.
 const fs=require('fs'),{start}=require('./agent.cjs');
 (async()=>{
   const phone=!!process.env.PHONE,t=await start(process.env.PROF||require('./lib.cjs').dir+'/surface'+(phone?'-phone':''),phone?{viewport:{width:402,height:812},isMobile:true,hasTouch:true}:{}),{p,ctx}=t;let n=0;

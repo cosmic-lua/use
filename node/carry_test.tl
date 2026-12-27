@@ -1,10 +1,10 @@
 --- A desktop taken elsewhere: what comes along, what stays behind, and that the cosmic it lies in still runs.
-local Artifact = require("internal.build.artifact")
 local Carry = require("node.carry")
 local Fs = require("cosmic.fs")
 local Home = require("node.home")
 local Sqlite = require("cosmic.sqlite")
 local Test = require("cosmic.test")
+local Hash = require("cosmic.hash")
 
 Test.policy{}
 
@@ -103,18 +103,23 @@ local function test_too_many_files_are_refused_with_their_size(tmp: string)
 end
 
 local function test_the_program_is_whole_and_has_the_sealed_part(tmp: string)
-  local db = assert(Sqlite.open(tmp .. "/cosmic.db", { writable = true }))
+  local db = assert(Sqlite.open(tmp .. "/use.db", { writable = true }))
   assert(db:exec("CREATE TABLE payload (program TEXT, path TEXT, data BLOB, sha256 TEXT, type TEXT, gzip BLOB, zstd BLOB, PRIMARY KEY (program, path)) WITHOUT ROWID"))
   assert(db:close())
   -- The head's last part is its manifest, whose first fields a reader of the trailer looks at.
   local head = ("\0"):rep(100) .. "CosmicM1" .. string.pack(">I4I4I8", 3, 4096, 100 + 4096)
-  assert(Fs.write(tmp .. "/head", head .. ("\0"):rep(100 + 4096 - #head)))
+  head = head .. ("\0"):rep(100 + 4096 - #head)
+  assert(Fs.write(tmp .. "/head", head))
   for _, sealed in ipairs({ "one", "another" }) do
-    assert(Carry.program(tmp .. "/head", tmp .. "/cosmic.db", sealed, tmp .. "/out"))
-    local parts = assert(Artifact.intact(assert(Fs.read(tmp .. "/out"))))
-    assert(Fs.write(tmp .. "/found.db", parts.database))
+    assert(Carry.program(tmp .. "/head", tmp .. "/use.db", sealed, tmp .. "/out"))
+    local whole = assert(Fs.read(tmp .. "/out"))
+    local magic, format, length, at, manifest, size, database = string.unpack(">c8I4I4I8I8I8I8", whole, #whole - 47)
+    assert(magic == "CosmicT1" and format == 3 and length == 48 and at == 100 and manifest == 4096 and size == #head)
+    local body = whole:sub(1, size + database)
+    assert(whole:sub(#body + 1, #body + 32) == Hash.sha256(body) and #whole == #body + 32 + 48)
+    assert(Fs.write(tmp .. "/found.db", body:sub(size + 1)))
     local found <close> = assert(Sqlite.open(tmp .. "/found.db"))
-    local rows = assert(found:rows("SELECT data FROM payload WHERE program = 'cosmic' AND path = ?1", { Carry.PATH }))
+    local rows = assert(found:rows("SELECT data FROM payload WHERE program = '' AND path = ?1", { Carry.PATH }))
     assert(#rows == 1 and rows[1]!:blob(1) == sealed)
   end
 end

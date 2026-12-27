@@ -1,4 +1,4 @@
---- Keeps the desktop, sealed, at a server that can open none of it (desktop/store), and brings it to another device.
+--- Keeps the desktop, sealed, at a server that can open none of it (store), and brings it to another device.
 ---
 --- A random key stands for the desktop. What signs for its box at the server and what seals its pieces are derived from it. A
 --- second box, the door, holds that key, sealed by what a passkey alone gives; and the door's name comes from that too, so another

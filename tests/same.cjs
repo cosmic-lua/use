@@ -1,4 +1,4 @@
-// An app of the person's may do all that the desktop's own do, under any name: a command, the exit node, a rule of open.tl, and what the app of a chat does there. A site is asked about as any other connection. Needs `node desktop/serve.mjs`.
+// An app of the person's may do all that the desktop's own do, under any name: a command, the exit node, a rule of open.tl, and what the app of a chat does there. A site is asked about as any other connection. Needs `node serve.mjs`.
 const {start}=require('./agent.cjs'),fs=require('fs'),path=require('path');
 (async()=>{
   const t=await start(require('./lib.cjs').dir+'/same'),{p,play,snippets}=t;let n=0;

@@ -1,4 +1,4 @@
-// Questions of the agent with buttons and fields, and the hosts that it lets agents reach. Needs `node desktop/serve.mjs`.
+// Questions of the agent with buttons and fields, and the hosts that it lets agents reach. Needs `node serve.mjs`.
 const {start}=require('./agent.cjs');
 const D='local d = require("mcp.desktop")\n';
 (async()=>{

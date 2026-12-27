@@ -19,7 +19,7 @@
 ---   `/#new` makes another one.
 --- - `erase` removes this desktop, its files and keys. A stored copy stays in the store.
 --- - `download` saves this cosmic as one file that holds the desktop, sealed under a key that the page shows once: the files,
----   200 MB at most, the windows, and the keys of models. `sh my-cosmic desktop` serves it on macOS or Linux, asks for the
+---   200 MB at most, the windows, and the keys of models. `sh my-desktop serve` serves it on macOS or Linux, asks for the
 ---   key and goes on from there, in a browser that has no desktop at this address yet. Whoever has the file and the key has all of it, and what
 ---   `pack` makes of the file holds it too. The two do not follow each other, and the new one is a new machine to a tailnet.
 --- - `hosts` prints the hosts that programs may reach. The first connection to a host asks, whichever program makes it, and a yes holds for
@@ -56,7 +56,7 @@
 --- It exits 0 when a signal stops it, 5 where it cannot listen or this cosmic has no core for wasm (one that was booted for its own system alone),
 --- and 2 on a command line it refuses. A command of the desktop exits 0 when it did what was asked, 1 when the answer to its
 --- question was no, 2 on a line it refuses, 5 when it could not, and 130 on Ctrl-C.
---- @public
+--- @tree
 
 local Flags = require("cosmic.flags")
 

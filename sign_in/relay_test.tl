@@ -2,7 +2,7 @@
 local type Failure = require("cosmic.failure")
 local GithubDevice = require("cosmic.github_device")
 local GithubSignIn = require("cosmic.agent.github_sign_in")
-local GithubFixture = require("internal.build.github_fixture")
+local GithubFixture = require("fixtures.github")
 local type Http = require("cosmic.http")
 local Json = require("cosmic.json")
 local Relay = require("sign_in.relay")

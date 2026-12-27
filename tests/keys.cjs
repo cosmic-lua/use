@@ -1,5 +1,5 @@
 // The keys of three companies: each is asked for, kept, and goes with the requests to its own company's models alone.
-// Needs `node desktop/serve.mjs`; the answers are played.
+// Needs `node serve.mjs`; the answers are played.
 const L=require('./lib.cjs'),fs=require('fs'),assert=require('assert');
 const KEYS={openai:'sk-proj-0123456789abcdef',anthropic:'sk-ant-api03-0123456789abcdef',openrouter:'sk-or-v1-0123456789abcdef'};
 const cors={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'*'};

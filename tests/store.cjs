@@ -1,11 +1,8 @@
-// `cosmic desktop store` between two browsers with one passkey, by way of the store itself (desktop/store): in Cloudflare's own
-// runtime on this machine, where WRANGLER names that program, and else as a program of its own.
+// `cosmic desktop store` between two browsers with one passkey, by way of the store itself (cmd/boxes), a program on this machine.
 const L=require('./lib.cjs'),fs=require('fs'),path=require('path'),assert=require('assert'),{execFileSync,spawn}=require('child_process'),{createHash}=require('crypto');const PORT=8789,AT=`http://localhost:${PORT}`,INVITE='an invite of the test';
-const tree=path.resolve(__dirname,'../..'),dir=fs.mkdtempSync(L.dir+'/store-'),{WRANGLER}=process.env,OWNER=createHash('sha256').update(INVITE).digest('hex');execFileSync('sh',[tree+'/desktop/store/lay.sh',dir+'/project']);
-execFileSync(tree+'/bin/cosmic',['build',...(WRANGLER?['--arch','wasi-wasm32']:['--host']),'-o',dir+'/out','cmd/boxes'],{cwd:dir+'/project',stdio:'ignore'});
-if(WRANGLER){for(const name of ['worker.mjs','worker_files.mjs','worker_http.mjs','worker_stores.mjs','host.mjs'])fs.copyFileSync(`${tree}/core/wasm/${name}`,`${dir}/${name}`);fs.copyFileSync(dir+'/out/boxes',dir+'/program.wasm');
- fs.writeFileSync(dir+'/wrangler.json',JSON.stringify({name:'boxes',main:'worker.mjs',compatibility_date:'2026-12-01',vars:{COPIES:'one',OWNER},durable_objects:{bindings:[{name:'PROGRAM',class_name:'Program'}]},migrations:[{tag:'1',new_sqlite_classes:['Program']}]}));}
-const server=WRANGLER?spawn(WRANGLER,['dev','--port',PORT],{cwd:dir,detached:true,stdio:'ignore',env:{...process.env,WRANGLER_SEND_METRICS:'false',CI:'1'}}):spawn(dir+'/out/boxes',{cwd:dir,detached:true,stdio:'ignore',env:{OWNER,PORT}});const over=()=>{try{process.kill(-server.pid)}catch{}};
+const tree=path.resolve(__dirname,'..'),dir=fs.mkdtempSync(L.dir+'/store-'),OWNER=createHash('sha256').update(INVITE).digest('hex');
+execFileSync(tree+'/bin/cosmic',['build','--host','-o',dir+'/out','cmd/boxes'],{cwd:tree,stdio:'ignore'});
+const server=spawn(dir+'/out/boxes',{cwd:dir,detached:true,stdio:'ignore',env:{OWNER,PORT}});const over=()=>{try{process.kill(-server.pid)}catch{}};
 // run.mjs ends what takes too long so, and tries again: the port has to be free then.
 process.on('SIGTERM',()=>{over();process.exit(1);});
 /** One keeper of passkeys for all browsers, as Chromium's own test one gives no other browser what makes its secrets. */
@@ -26,7 +23,7 @@ await mac.write('notes.md','a note');await mac.write('both.txt','first');await m
 await mac.type('cosmic desktop store on');await mac.says('Invite code: ');await mac.type('no invite');await mac.idle();assert.match(await mac.text(),/no such invite/);assert(!await mac.p.evaluate(()=>tab.locked()));
 await mac.type('cosmic desktop store on');await mac.p.waitForFunction(()=>document.querySelector('.live input[type=password]'));await mac.type(INVITE);await mac.says('which locks this desktop too');await mac.says('Stored. The passkey opens it');await mac.idle();assert(await mac.p.evaluate(()=>tab.locked()));assert(!(await mac.text()).includes(INVITE));assert.match(await mac.run('cosmic desktop store'),/saved +.*\d/);
 // A passkey has a title of its own, which every device can say.
-const title=await mac.p.evaluate(()=>self.made.name);assert.match(title,/^cosmic [a-z\d]{4}, \d{4}-\d\d-\d\d \d\d:\d\d:\d\d, Linux$/);assert((await mac.text()).includes(title));const id=title.slice(7,11);assert.match(await mac.run('cosmic desktop status'),new RegExp('desktop +'+id));assert(new RegExp(`desktop +${id}\nstore +on`).test(await mac.text()));
+const title=await mac.p.evaluate(()=>self.made.name);assert.match(title,/^cosmic [a-z\d]{4}, \d{4}-\d\d-\d\d \d\d:\d\d:\d\d, (Linux|Mac)$/);assert((await mac.text()).includes(title));const id=title.slice(7,11);assert.match(await mac.run('cosmic desktop status'),new RegExp('desktop +'+id));assert(new RegExp(`desktop +${id}\nstore +on`).test(await mac.text()));
 // The passkey alone opens it elsewhere. A no changes nothing.
 await phone.write('mine.txt','of the phone');await phone.write('both.txt','other');
 await phone.type('cosmic desktop store open --here');await phone.says('in the place of this one?');assert(await phone.p.evaluate(()=>self.any));await phone.type('no');await phone.idle();assert.equal(await phone.read('mine.txt'),'of the phone');assert(!await phone.p.evaluate(()=>tab.locked()));

@@ -1,5 +1,5 @@
 // The desktops that this browser keeps, side by side: each is a directory of its own, with its files, its keys and its lock, and one tab
-// at a time has it open. Its id (cmd/cosmic/tabos/carry.tl) stands beside it in the open, so the address /#ID leads to it.
+// at a time has it open. Its id (node/carry.tl) stands beside it in the open, so the address /#ID leads to it.
 
 const BASE = 'tab-os', STORE = /^tab-os(?:-(\d+))?$/;
 /** What the address names: an id, `new` for another desktop, or `open` for one of the store; '' for none. */

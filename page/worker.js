@@ -1,4 +1,4 @@
-// Runs cosmic, away from the page's own thread, and passes its lines both ways.
+// Runs the node, away from the page's own thread, and passes its lines both ways.
 import {to64} from './bytes.js';
 import {Host, PartedBytes, PrivateFiles} from './host.mjs';
 
@@ -116,10 +116,10 @@ async function main() {
   if (first) await make(pool, key, first !== 'to come');
   // This page has the lock, so who has the files yet is the page before it, on its way out.
   const files = await PrivateFiles.open(pool, {key, module, wait: 10_000});
-  host = new Host({args: ['cosmic', '--database', '/cosmic.db', 'desktop', '--node'], files: {'/cosmic.db': database}, env: {TAB_DATA: '/data', HOME: '/data', ...(ca ? {TAB_CA: ca} : {}), ...(store ? {TAB_STORE: store} : {})}, schemes: {page},
+  host = new Host({args: ['node', '--database', '/node.db'], files: {'/node.db': database}, env: {TAB_DATA: '/data', HOME: '/data', TAB_COSMIC: index.cosmic ?? '', ...(ca ? {TAB_CA: ca} : {}), ...(store ? {TAB_STORE: store} : {})}, schemes: {page},
     out: (_fd, bytes) => say({event: 'log', text: decoder.decode(bytes).trimEnd()})});
   await host.mount('/data', files);
   const status = await host.run(module);
-  say({event: 'broken', why: `cosmic stopped (${status})`});
+  say({event: 'broken', why: `the node stopped (${status})`});
 }
 main().catch(error => say({event: 'broken', why: String(error?.message ?? error)}));

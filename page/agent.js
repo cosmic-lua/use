@@ -1,4 +1,4 @@
-// The agent at the desktop: what it may see and do there. cosmic answers its messages (cmd/cosmic/tabos/desktop.tl) and has this
+// The agent at the desktop: what it may see and do there. cosmic answers its messages (node/desktop.tl) and has this
 // page do the work. It sees and arranges all that is on the desktop. The page keeps the rules for the rest, as it alone knows
 // what the person said: what leaves the tab waits for a yes, which no window can cover or draw.
 import {KINDS} from './events.js';

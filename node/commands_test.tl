@@ -5,13 +5,13 @@ local Clock = require("cosmic.clock")
 local Commands = require("node.commands")
 local ClockTesting = require("cosmic.clock.testing")
 local Failure = require("cosmic.failure")
-local GithubFixture = require("internal.build.github_fixture")
+local GithubFixture = require("fixtures.github")
 local type GithubDevice = require("cosmic.github_device")
 local GithubSignIn = require("cosmic.agent.github_sign_in")
 local Json = require("cosmic.json")
 local type Talk = require("node.talk")
 local TalkFixture = require("node.talk_fixture")
-local type verb_spec = require("cmd.cosmic.verb_spec")
+local type CommandLine = require("node.command_line")
 local Verbs = require("node.verbs")
 local type HttpClient = require("cosmic.http")
 
@@ -27,7 +27,7 @@ end
 --- is `person`, or types `typed` at the first question.
 local function run(kept: mut {string: string}, words: {string}, typed?: string, status?: {string: Json.Value}, page?: string, person?: TalkFixture.Person, replies?: {GithubFixture.Reply}): string, {string}
   local played = TalkFixture.play(person or { typed = if typed ~= nil then { typed } else {} end, locked = kept["locked"] ~= nil })
-  local said = Verbs.run(words, function(read: verb_spec.Read): (string) | (nil, Failure)
+  local said = Verbs.run(words, function(read: CommandLine.Read): (string) | (nil, Failure)
     return Commands.run({ read = function(name: string): string return kept[name] or "" end,
       write = function(name: string, value: string): (true) | (nil, Failure)
         kept[name] = value

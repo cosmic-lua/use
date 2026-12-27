@@ -6,11 +6,11 @@ local Failure = require("cosmic.failure")
 local Feedback = require("node.feedback")
 local Stored = require("node.store")
 local Talk = require("node.talk")
-local type verb_spec = require("cmd.cosmic.verb_spec")
+local type CommandLine = require("node.command_line")
 
 --- What the page gives.
 local record Asked
-  read: verb_spec.Read
+  read: CommandLine.Read
   talk: Talk.Conversation
   --- The person's time of day, as the end of a folder's name.
   stamp: string
@@ -58,7 +58,7 @@ end
 local function invite(store: Stored.Store, asked: Asked): (string) | (nil, Failure)
   local name, talk = asked.read.line.words[1], asked.talk
   if name == nil or not Stored.may_name(name) then
-    return Talk.refused("invite takes a name of a to z, 0 to 9 and -, 40 at most")
+    return nil, Talk.refused("invite takes a name of a to z, 0 to 9 and -, 40 at most")
   end
   if asked.read.line.set["--drop"] ~= true then
     local link, why = Stored.invite(store, name)
@@ -144,7 +144,7 @@ local function begin(store: Stored.Store, talk: Talk.Conversation, brought: stri
     local typed, over = talk:ask("Invite code: ", { hidden = true })
     if typed == nil then return nil, over end
     if typed == "" then
-      return Talk.declined("store: nothing was stored; `cosmic desktop store ask` asks for an invite")
+      return nil, Talk.declined("store: nothing was stored; `cosmic desktop store ask` asks for an invite")
     end
     code = typed
   end

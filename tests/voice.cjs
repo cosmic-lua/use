@@ -1,5 +1,5 @@
 // The microphone of a talk on a computer, which writes down by itself what is said, with a worker and a graphics chip that this test plays:
-// voice-chip.cjs has the real ones. Needs `node desktop/serve.mjs`.
+// voice-chip.cjs has the real ones. Needs `node serve.mjs`.
 const {start}=require('./agent.cjs'),assert=require('assert');
 const WORKER=`Object.defineProperty(navigator,'gpu',{value:{requestAdapter:async()=>({info:{},features:new Set()})}});const wait=ms=>new Promise(done=>setTimeout(done,ms));
  self.onmessage=async({data:{id,sound}})=>{const {KEEP,files}=await import('/voice.js');

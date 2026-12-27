@@ -7,12 +7,12 @@ import {windowed} from './windows.js';
 import {Incoming, lines} from './worker_http.mjs';
 import * as Measure from './measure.js';
 const encoder = new TextEncoder(), decoder = new TextDecoder();
-/** The companies whose models `cosmic agent` asks (cmd/cosmic/tabos/ways.tl): where they are, and the variable of a program that holds
+/** The companies whose models `cosmic agent` asks (node/ways.tl): where they are, and the variable of a program that holds
  *  a word in place of the key. */
 const MODELS = {ANTHROPIC_API_KEY: 'api.anthropic.com', OPENAI_API_KEY: 'api.openai.com', OPENROUTER_API_KEY: 'openrouter.ai'};
 // What a browser sets itself, or takes for a reason to ask the other site first.
 const OWN_HEADERS = /^(host|connection|content-length|transfer-encoding|accept-encoding|user-agent|expect|te|keep-alive|upgrade|origin|referer|cookie|sec-.*|proxy-.*)$/;
-// Those that `Ways.send` (cmd/cosmic/tabos/ways.tl) refuses, changes or leaves out.
+// Those that `Ways.send` (node/ways.tl) refuses, changes or leaves out.
 const KEY_HEADERS = /^(authorization|x-api-key|x-github-api-version)$/;
 /** The socket at which an agent finds the desktop, and the file that tells it so, beside the person's own servers; and the socket at which
  *  `cosmic tailscale` finds the tab's node, tailscaled's own. */
@@ -107,7 +107,7 @@ export class Kernel {
     if (saved.lost.length) throw new Error(saved.lost[0].why);
     return saved;
   }
-  /** The tab's own program keeps the files, and the versions from before an agent's change (cmd/cosmic/tabos/home.tl). */
+  /** The tab's own program keeps the files, and the versions from before an agent's change (node/home.tl). */
   async keep(put, gone, from, raw = false) {
     const give = {}, files = put.map(([path, blob, mode, at, ino], i) => { const file = `/tmp/save.${i}`; give[file] = blob; return {path, file, mode, at, ino}; });
     const saved = await this.cosmic('save', {put: files, gone, agent: !!from?.inside, raw, give});
@@ -292,7 +292,7 @@ export class Kernel {
   /** Tells the programs which windows there are: the id of each, and the names of its files. */
   shows(windows) { if (JSON.stringify(windows) === JSON.stringify(this.windows)) return; this.windows = windows; for (const program of this.live) program.give({windows}); }
 
-  /** Which way leads to `host`, a plain one: 'node' or 'browser'. The tab's own program knows (cmd/cosmic/tabos/ways.tl). */
+  /** Which way leads to `host`, a plain one: 'node' or 'browser'. The tab's own program knows (node/ways.tl). */
   async route(host, agent = false) {
     // Those that ask the same before the answer came share it.
     const asked = JSON.stringify([host, agent]);

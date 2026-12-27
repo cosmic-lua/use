@@ -15,7 +15,7 @@ await t.run('echo place 0 0 100% 100% > /dev/windows/$WINDOWID/ctl; echo high > 
 // A program that holds the file open goes on in the same place.
 await t.run('for i in 1 2 3; do echo $i; sleep 0.3; done > /dev/bar');await until(top,'3');
 // The clock of the guide, in desktop.tl, stands beside the text of the terminal, and goes with its program.
-const guide=fs.readFileSync(require('path').join(__dirname,'../../doc/guides/desktop-apps.md'),'utf8'),[,clock]=/```teal file=clock\.tl\n([^]*?)```/.exec(guide);
+const guide=fs.readFileSync(require('path').join(__dirname,'../doc/apps.md'),'utf8'),[,clock]=/```teal file=clock\.tl\n([^]*?)```/.exec(guide);
 await file('desktop.tl',clock);await until(top,/^3 \| \w{3} \d\d:\d\d$/);await file('desktop.tl','print("no clock")\n');await until(top,'3');
 // An app writes in its own window by WINDOWID, and in the desktop's bar until its window closes.
 await file('apps/dial.tl',`local Env = require("cosmic.env")\nlocal Fs = require("cosmic.fs")\nlocal Ui = require("cosmic.ui")\nlocal count: integer = 0\nlocal function tells() Fs.write_output("/dev/windows/" .. (Env.get("WINDOWID") or "") .. "/bar", "turn " .. tostring(count))! Fs.write_output("/dev/bar", "dial " .. tostring(count))! end\ntells()\nUi.run{ title = "Dial", every = 1, tick = function() count = count + 1 tells() end, draw = function(): Ui.Node return Ui.text("ticks") end }\n`);
