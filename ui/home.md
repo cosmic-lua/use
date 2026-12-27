@@ -1,21 +1,28 @@
 # use
 
-This page is a window. A window has two parts:
+This page is a column of windows. The line at the top is the tag of the column.
 
-- the **tag**, the line at the top. It has the name of the file and the commands for it.
+A window has two parts:
+
+- the **tag**, the line at its top. It has the name of the file and the commands for it.
 - the **body**, everything below the tag. Here it is the file `home.md`, rendered.
 
-## The tag
+## Tags
 
-The tag is text. Click in it and type.
+A tag is text. Click in it and type.
 
 A word in color is a command. Click it to run it:
 
 - `Edit` shows the body as text that you can change.
 - `View` renders the body again, with your changes.
-- `Get` loads the file again. Your changes are lost.
+- `Get` loads the file that the tag names. Your changes are lost.
+- `Del` closes the window.
 
-You can also type a command in the tag. Press Enter to run the word at the cursor.
+In the tag of the column:
+
+- `New` opens an empty window.
+
+You can also type a command in a tag. Press Enter to run the word at the cursor.
 
 ## The body
 

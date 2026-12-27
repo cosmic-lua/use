@@ -1,10 +1,10 @@
-/* Two parts and nothing else: the tag, a line of text, and the body below it. */
+/* A column has a tag, a line of text, and windows below it. A window has a tag and a body. */
 @font-face { font-family: Plex; src: url(fonts/IBMPlexSans-Regular.woff2) format("woff2"); font-weight: 400; }
 @font-face { font-family: Plex; src: url(fonts/IBMPlexSans-SemiBold.woff2) format("woff2"); font-weight: 600; }
 @font-face { font-family: "Plex Mono"; src: url(fonts/IBMPlexMono-Regular.woff2) format("woff2"); }
 :root {
   color-scheme: light dark;
-  --tag: light-dark(#e8f4f8, #17202a); --paper: light-dark(#fffff4, #111); --line: light-dark(#9cc4cf, #2c3b4a);
+  --column: light-dark(#d3e6ec, #0d1319); --tag: light-dark(#e8f4f8, #17202a); --paper: light-dark(#fffff4, #111); --line: light-dark(#9cc4cf, #2c3b4a);
   --ink: light-dark(#111, #fafafa); --text: light-dark(#222, #d4d4d4); --soft: light-dark(#666, #a3a3a3);
   --link: light-dark(#0059b3, #69b1ff); --field: light-dark(#f1f1e2, #1d1d1d); --pick: light-dark(#eeee9e, #26466d);
   --mono: "Plex Mono", ui-monospace, Menlo, monospace;
@@ -13,9 +13,12 @@
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
 ::selection { background: var(--pick); }
-.window { height: 100%; display: flex; flex-direction: column; }
+.column { height: 100%; display: flex; flex-direction: column; }
+.window { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.window ~ .window { border-top: 1px solid var(--line); }
 .tag { flex: none; padding: 6px 16px; background: var(--tag); border-bottom: 1px solid var(--line); color: var(--ink); font: 14px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; outline: 0; }
-/* The words of the tag that are commands (app.js). */
+.column > .tag { background: var(--column); }
+/* The words of a tag that are commands (app.js). */
 ::highlight(command) { color: var(--link); }
 .body { flex: 1; min-height: 0; overflow: auto; padding: 14px 16px 40px; outline: 0; overflow-wrap: anywhere; }
 .body.text { font: 14px/1.6 var(--mono); white-space: pre-wrap; }
