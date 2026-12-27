@@ -10,7 +10,7 @@ local TalkFixture = require("node.talk_fixture")
 local TunnelCommand = require("node.tunnel_command")
 local Tunnels = require("node.tunnel")
 local Verbs = require("node.verbs")
-local type verb_spec = require("cmd.cosmic.verb_spec")
+local type CommandLine = require("node.command_line")
 
 --- A config whose tunnel takes `allowed`.
 local function config(allowed: string, dns?: string): string
@@ -47,7 +47,7 @@ local function test_the_command_reads_its_words_before_it_asks_for_a_secret(tmp:
   local left, did = 0, ""
   local function say(words: {string}, person?: TalkFixture.Person): string
     local played = TalkFixture.play(person or {})
-    local said = Verbs.run({ "wireguard", table.unpack(words) }, function(read: verb_spec.Read): (string) | (nil, Failure)
+    local said = Verbs.run({ "wireguard", table.unpack(words) }, function(read: CommandLine.Read): (string) | (nil, Failure)
       return TunnelCommand.run(tunnel, { read = read, origin = "https://desk.example", talk = played.talk,
         leaves = function(): (true) | (nil, Failure)
           left = left + 1

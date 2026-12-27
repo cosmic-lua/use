@@ -1,7 +1,7 @@
 --- The commands of a terminal about the tab's networks, keys and version: `cosmic tailscale up`, `down`, `logout` and `serve`, `cosmic agent key`, and
 --- `status`, `update` and `store key` of `cosmic desktop`. What only the page can do, a passkey and a join, it has the page do ([`node.talk`]).
 
-local KeyWords = require("cmd.cosmic.agent_key_words")
+local KeyWords = require("node.agent_key_words")
 local Carry = require("node.carry")
 local Clock = require("cosmic.clock")
 local Failure = require("cosmic.failure")
@@ -12,7 +12,7 @@ local String = require("cosmic.string")
 local Talk = require("node.talk")
 local Ways = require("node.ways")
 local type HttpClient = require("cosmic.http")
-local type verb_spec = require("cmd.cosmic.verb_spec")
+local type CommandLine = require("node.command_line")
 
 --- What the tab's program has for a command.
 local record Desk
@@ -46,7 +46,7 @@ end
 
 --- What the page gives.
 local record Asked
-  read: verb_spec.Read
+  read: CommandLine.Read
   --- The version of the page that runs, "" where it was not published as one.
   page: string
   talk: Talk.Conversation
@@ -105,10 +105,10 @@ local function up(desk: Desk, asked: Asked): (string) | (nil, Failure)
   end
   local name, server = given["--hostname"], given["--login-server"]
   if name ~= nil and (#name > 42 or name:find("^[a-z0-9][a-z0-9-]*$") == nil or String.ends_with(name, "-")) then
-    return Talk.refused("--hostname takes small letters, digits and -")
+    return nil, Talk.refused("--hostname takes small letters, digits and -")
   end
   if server ~= nil and server:find("^https?://[^%s/]+/*$") == nil then
-    return Talk.refused("--login-server takes an address such as https://headscale.example.com")
+    return nil, Talk.refused("--login-server takes an address such as https://headscale.example.com")
   end
   if desk.read("tab.control") == "" then
     talk:hush(true)
@@ -136,13 +136,13 @@ local function serve(desk: Desk, asked: Asked): (string) | (nil, Failure)
     if me == nil then return nil, lost end
     return if me["serving"] == true then "on\n" else "off\n" end
   end
-  if word ~= "on" and word ~= "off" then return Talk.refused("serve takes on or off") end
+  if word ~= "on" and word ~= "off" then return nil, Talk.refused("serve takes on or off") end
   if word == "on" then
     local got, over = asked.talk.page("let", { text = "Let the tailnet read the files of this desktop?",
       why = "Every machine that the tailnet lets reach this one can read them, until `cosmic tailscale serve off`." })
     if got == nil then return nil, over end
     if got["yes"] ~= true then
-      return Talk.declined("serve: the tailnet does not read the files")
+      return nil, Talk.declined("serve: the tailnet does not read the files")
     end
   end
   local ok, why = desk.serve(word == "on")
@@ -167,7 +167,7 @@ local function others(desk: Desk, id: string): (string) | (nil, Failure)
   local name = "secret." .. id
   local held, now = desk.read(name .. Carry.OTHER), desk.read(name)
   local first = held:match("^[^\n]+")
-  if first == nil then return Talk.declined("store: there is no other key for " .. id) end
+  if first == nil then return nil, Talk.declined("store: there is no other key for " .. id) end
   local rest = held:sub(#first + 2)
   if now ~= "" and now ~= first then rest = (if rest ~= "" then rest .. "\n" else "" end) .. now end
   -- One that is in both places is no loss where the tab ends between these.
@@ -248,7 +248,7 @@ local function key(desk: Desk, asked: Asked): (string) | (nil, Failure)
   local line = asked.read.line
   local id, clear = line.words[1], line.set["--clear"] == true
   if line.values["--app"] ~= nil then
-    return Talk.refused("key: --app is not for the desktop, which signs in to GitHub by cosmic's own App")
+    return nil, Talk.refused("key: --app is not for the desktop, which signs in to GitHub by cosmic's own App")
   end
   if id == nil and not clear then
     local out: mut {string} = {}
@@ -265,7 +265,7 @@ local function key(desk: Desk, asked: Asked): (string) | (nil, Failure)
     out[#out + 1] = signed
     return table.concat(out)
   end
-  if id == nil or not is_provider(id) then return Talk.refused(KeyWords.WANTS) end
+  if id == nil or not is_provider(id) then return nil, Talk.refused(KeyWords.WANTS) end
   if clear then
     for _, name in ipairs({ "secret." .. id, "secret." .. id .. Carry.OTHER }) do
       if desk.read(name) ~= "" then
@@ -410,14 +410,14 @@ end
 
 --- Does what `asked` says: its output.
 function Commands.run(desk: Desk, asked: Asked): (string) | (nil, Failure)
-  local verb, command = asked.read.argv[1], asked.read.path[1]
+  local verb, command = asked.read.verb, asked.read.path[1]
   if verb == "agent" then return key(desk, asked) end
   if verb == "tailscale" then return tailscale(desk, asked) end
   if command == "status" then return status(desk, asked) end
   if command == "update" then return update(desk, asked) end
   local name = asked.read.line.words[1] or ""
   if name == Keys.GITHUB or not is_provider(name) then
-    return Talk.refused("key takes one of " .. table.concat(Keys.PROVIDERS, ", "))
+    return nil, Talk.refused("key takes one of " .. table.concat(Keys.PROVIDERS, ", "))
   end
   return others(desk, name)
 end

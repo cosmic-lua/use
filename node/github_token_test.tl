@@ -8,7 +8,7 @@ local type Http = require("cosmic.http")
 local ClockTesting = require("cosmic.clock.testing")
 local Clock = require("cosmic.clock")
 local Failure = require("cosmic.failure")
-local GithubFixture = require("internal.build.github_fixture")
+local GithubFixture = require("fixtures.github")
 local Poll = require("cosmic.poll")
 
 local NAME <const> = "secret.github"

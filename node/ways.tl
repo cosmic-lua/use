@@ -4,8 +4,8 @@
 --- A host and a path are given as the browser reads them, since the browser is what goes there.
 
 local Failure = require("cosmic.failure")
-local HostName = require("internal.cosmic.host_name")
-local Ip = require("internal.cosmic.ip")
+local HostName = require("cosmic.net.host_name")
+local Ip = require("cosmic.net.ip")
 local Packet = require("cosmic.netstack.packet")
 local String = require("cosmic.string")
 
@@ -53,6 +53,11 @@ local record Sent
 end
 
 local record Ways
+  --- What a typed address names: a host, and a port or "".
+  record Host
+    name: string
+    port: string
+  end
   type Company = Company
   type Request = Request
   type Sent = Sent
@@ -103,15 +108,15 @@ function Ways.suffix(dns: string): string
   return if String.contains(rest, ".") then rest else "" end
 end
 
---- The name and the port ("" for none) in `typed`, which has no scheme: of `me:word@grafana:3000/d`, `grafana` and `3000`. An IPv4
+--- The name and the port in `typed`, which has no scheme: of `me:word@grafana:3000/d`, `grafana` and `3000`. An IPv4
 --- address in IPv6's form is that of IPv4.
-function Ways.host(typed: string): (string, string)
+function Ways.host(typed: string): Ways.Host
   local at = (typed:match("^[^/?#]*") or ""):gsub("^.*@", "")
   local host = (at:match("^%[([^%]]*)%]") or at:match("^[^:]*") or ""):lower():gsub("%.$", "")
   local high, low = host:match("^::ffff:(%x+):(%x+)$")
   local a, b = math.tointeger(tonumber(high or "", 16)), math.tointeger(tonumber(low or "", 16))
   if a ~= nil and b ~= nil then host = ("%d.%d.%d.%d"):format(a >> 8, a & 255, b >> 8, b & 255) end
-  return host, at:match(":(%d+)$") or ""
+  return { name = host, port = at:match(":(%d+)$") or "" }
 end
 
 --- The addresses to try, in this order, for `typed`, which has no scheme. A `public` site is asked by https, or by http at a port that it
@@ -119,7 +124,8 @@ end
 --- listens for the one, the other is tried.
 function Ways.sites(typed: string, service: boolean, public: boolean): {string}
   local http, https = "http://" .. typed, "https://" .. typed
-  local host, port = Ways.host(typed)
+  local asked = Ways.host(typed)
+  local host, port = asked.name, asked.port
   if public then return { if port ~= "" and port ~= "443" then http else https end } end
   return if service or String.ends_with(host, ".ts.net") then { https, http } else { http, https } end
 end

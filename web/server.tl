@@ -1,20 +1,16 @@
---- The site of the desktop, as `cosmic desktop` serves it ([`cmd.cosmic.desktop`]) and as [`desktop/dev.tl`] does while a person edits it: which file
---- answers an address, and the program that the page runs.
+--- The site, as cmd/use and [`dev.tl`] serve it: which file answers an address, and the programs that the page runs.
 ---
---- The program is a bare core for wasm and a database, which the page asks for in parts
---- (`PartedBytes` of core/wasm/host.mjs). core/wasm/parts.mjs lays the parts out for a slow network, with what a start
+--- A program is a bare core for wasm, which all of them share, and a database, which the page asks for in parts
+--- (`PartedBytes` of host.mjs). parts.mjs lays the parts out for a slow network, with what a start
 --- reads in the first ones; here each lies where it is.
 --- @tree
 
-local Array = require("cosmic.array")
-local Embed = require("internal.build.embed")
 local Failure = require("cosmic.failure")
 local Json = require("cosmic.json")
-local Pages = require("cmd.cosmic.pages")
+local Pages = require("web.pages")
 local Server = require("cosmic.http.server")
-local Store = require("cosmic.store")
 
-local record DesktopSite
+local record Site
   --- What is served at a path.
   record File
     type: string
@@ -27,10 +23,12 @@ local record DesktopSite
   record Source
     --- The file of the page at a path, or nil and why there is none.
     file: function(path: string): (File) | (nil, Failure)
-    --- The database of the program. It is asked for at each request.
-    database: function(): (string) | (nil, Failure)
-    --- The core for wasm.
-    core: string
+    --- The database of the program `name`. It is asked for at each request.
+    database: function(name: string): (string) | (nil, Failure)
+    --- What the cosmic of the terminals is called, or nil where it is no release.
+    cosmic: function(): string?
+    --- What the pages to read are made of ([`Pages.read`]). It is asked for once.
+    book: function(): (string) | (nil, Failure)
   end
   --- Where a person finds the page served at `shown`.
   named: function(shown: string): string
@@ -38,7 +36,7 @@ local record DesktopSite
   answering: function(source: Source, say: function(line: string)): function(Server.Request): Server.Reply
 end
 
-local type File = DesktopSite.File
+local type File = Site.File
 
 --- The pages of a part, and the bytes of a page.
 local PER <const>, PAGE <const> = 64, 4096
@@ -46,30 +44,20 @@ local PER <const>, PAGE <const> = 64, 4096
 --- the files of the two apart.
 local LOOPBACK <const> = "^127%.0%.0%.1(:?%d*)$"
 
-function DesktopSite.named(shown: string): string
+function Site.named(shown: string): string
   return (shown:gsub(LOOPBACK, "localhost%1"))
 end
 
---- The pages to read ([`cmd.cosmic.pages`]) of this cosmic.
-local function book_of(): (Pages.Book) | (nil, Failure)
-  local databases = Store.databases()
-  return Pages.read(Array.at(databases, #databases))
-end
-
 --- What gives each file, from `source`: the pages to read are read once.
-local function files(source: DesktopSite.Source): function(path: string): (File) | (nil, Failure)
+local function files(source: Site.Source): function(path: string): (File) | (nil, Failure)
   local pages: Pages.Book? = nil
   return function(path: string): (File) | (nil, Failure)
-    if path == "core.wasm" then return { type = "application/wasm", data = source.core } end
-    if path == "launcher.bin" then
-      local head, why = Embed.portable.prefix()
-      if head == nil then return nil, Failure.new(why) end
-      return { type = "application/octet-stream", data = head }
-    end
     if Pages.holds(path) then
       local book, why = pages, nil
       if book == nil then
-        book, why = book_of()
+        local text, unread = source.book()
+        if text == nil then return nil, unread end
+        book, why = Pages.read(text)
         if book == nil then return nil, why end
         pages = book
       end
@@ -77,12 +65,14 @@ local function files(source: DesktopSite.Source): function(path: string): (File)
       if text == nil then return nil, none end
       return { type = text.type, data = text.data, lost = text.lost }
     end
-    local name = path:match("^cosmic/([%w.]+)$")
-    if name == nil then return source.file(path) end
-    local whole, unread = source.database()
+    local program, name = path:match("^(%l+)/([%w.]+)$")
+    if program == nil or name == nil or not (name == "index.json" or name:find("^%d+%.wasm$") ~= nil) then
+      return source.file(path)
+    end
+    local whole, unread = source.database(program)
     if whole == nil then return nil, unread end
     if name == "index.json" then
-      local text, why = Json.encode({ size = #whole, page = PAGE, per = PER, start = 0, first = Json.array({}) })
+      local text, why = Json.encode({ cosmic = source.cosmic() or "", size = #whole, page = PAGE, per = PER, start = 0, first = Json.array({}) })
       if text == nil then return nil, why end
       return { type = "application/json", data = text }
     end
@@ -95,8 +85,8 @@ local function files(source: DesktopSite.Source): function(path: string): (File)
 end
 
 --- Whether the page of the desktop answers an address, by the rules that the published site has too (`_redirects` beside the page). It reads its own address:
---- /your/NAME opens a scene of cmd/cosmic/tabos/story.tl, /invite the window that asks for an invite to the store, and /try/NAME an example.
-local function answered(source: DesktopSite.Source): function(address: string): boolean
+--- /your/NAME opens a scene of node/story.tl, /invite the window that asks for an invite to the store, and /try/NAME an example.
+local function answered(source: Site.Source): function(address: string): boolean
   local patterns: mut {string} = {}
   for address in assert(source.file("_redirects")).data:gmatch("\n(%S+) /index%.html 200") do
     patterns[#patterns + 1] = "^" .. address:gsub("%-", "%%-"):gsub(":%w+", "[^/]+") .. "$"
@@ -109,7 +99,7 @@ local function answered(source: DesktopSite.Source): function(address: string): 
   end
 end
 
-function DesktopSite.answering(source: DesktopSite.Source, say: function(line: string)): function(Server.Request): Server.Reply
+function Site.answering(source: Site.Source, say: function(line: string)): function(Server.Request): Server.Reply
   local file, is_page = files(source), answered(source)
   return function(request: Server.Request): Server.Reply
     if request.method ~= "GET" and request.method ~= "HEAD" then
@@ -118,9 +108,9 @@ function DesktopSite.answering(source: DesktopSite.Source, say: function(line: s
     local path = request.path:sub(2)
     if is_page(request.path) and not Pages.holds(path) then
       local host = request.headers["host"] or ""
-      if DesktopSite.named(host) ~= host then
+      if Site.named(host) ~= host then
         local asked = if request.query == "" then path else path .. "?" .. request.query end
-        return { status = 307, headers = { ["Location"] = "http://" .. DesktopSite.named(host) .. "/" .. asked, ["Cache-Control"] = "no-store" }, body = "" }
+        return { status = 307, headers = { ["Location"] = "http://" .. Site.named(host) .. "/" .. asked, ["Cache-Control"] = "no-store" }, body = "" }
       end
       path = "index.html"
     end
@@ -140,4 +130,4 @@ function DesktopSite.answering(source: DesktopSite.Source, say: function(line: s
   end
 end
 
-return DesktopSite
+return Site

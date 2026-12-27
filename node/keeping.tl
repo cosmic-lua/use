@@ -4,11 +4,11 @@
 local Failure = require("cosmic.failure")
 local Json = require("cosmic.json")
 local Talk = require("node.talk")
-local type verb_spec = require("cmd.cosmic.verb_spec")
+local type CommandLine = require("node.command_line")
 
 --- What the page gives.
 local record Asked
-  read: verb_spec.Read
+  read: CommandLine.Read
   --- Whether the person typed the line, and no script or agent.
   by_hand: boolean
   talk: Talk.Conversation
@@ -26,7 +26,7 @@ local function hosts(asked: Asked): (string) | (nil, Failure)
     return "Forgotten.\n"
   elseif what == "auto" then
     if word ~= nil and word ~= "on" and word ~= "off" then
-      return Talk.refused("auto takes on or off")
+      return nil, Talk.refused("auto takes on or off")
     end
     if word == "on" and not asked.by_hand then
       return nil, Failure.new("hosts auto: only a person turns this on, at the prompt")
@@ -75,7 +75,7 @@ function Keeping.run(asked: Asked): (string) | (nil, Failure)
   elseif command == "download" then
     local got, why = talk.page("download", {})
     if got == nil then return nil, why end
-    if got["saved"] ~= true then return Talk.declined("the file was not saved") end
+    if got["saved"] ~= true then return nil, Talk.declined("the file was not saved") end
     return "Saved my-cosmic. `sh my-cosmic desktop` serves it.\n"
   end
   local sure, why = talk:sure("Erase the files and keys of this desktop?", "nothing was erased")

@@ -19,7 +19,6 @@ local Rand = require("cosmic.rand")
 local Sqlite = require("cosmic.sqlite")
 local String = require("cosmic.string")
 local Ways = require("node.ways")
-local layout = require("internal.cosmic.artifact_layout")
 
 --- What [`Carry.replace`] put aside.
 local record Aside
@@ -33,7 +32,7 @@ end
 
 local record Carry
   type Aside = Aside
-  --- Where the sealed part lies in a cosmic, among the files of the page ([`cmd.cosmic.desktop`]).
+  --- Where the sealed part lies in a cosmic, among the files of the page (cmd/use).
   PATH: string
   --- What follows the name of a service's key for those of other devices that gave way to it, one in each line.
   OTHER: string
@@ -518,6 +517,14 @@ function Carry.replace(keys: Home.Keys, files: Home.Files, dir: string, path: st
   return put_aside!
 end
 
+--- What ends a portable program of cosmic, whose head and database have these lengths: the format, the length of this, where the
+--- manifest that ends the head begins, its length, and the two. `cosmic pack FILE` reads it, which holds this to that cosmic
+--- (tests/carry.cjs).
+local function trailer(head: integer, database: integer): string
+  local FORMAT <const>, TRAILER <const>, MANIFEST <const> = 3, 48, 4096
+  return "CosmicT1" .. string.pack(">I4I4I8I8I8I8", FORMAT, TRAILER, head - MANIFEST, MANIFEST, head, database)
+end
+
 --- Copies the rest of `from` to `into`, and to `hasher`.
 local function poured(from: Fs.File, into: Fs.File, hasher: Hash.Hasher): (integer) | (nil, Failure)
   local size = 0
@@ -532,7 +539,7 @@ local function poured(from: Fs.File, into: Fs.File, hasher: Hash.Hasher): (integ
   end
 end
 
---- Writes the portable cosmic of the file `head`, all that lies before the database of one ([`internal.build.artifact`]), and
+--- Writes the portable cosmic of the file `head`, all that lies before the database of one (`launcher.bin` of `cosmic pack --page`), and
 --- of `database`, that of cosmic, to `path`, with `sealed` in it. It changes the file `database`.
 function Carry.program(head: string, database: string, sealed: string, path: string): (true) | (nil, Failure)
   do
@@ -557,7 +564,7 @@ function Carry.program(head: string, database: string, sealed: string, path: str
     if size == nil then return nil, why4 end
     sizes[i] = size
   end
-  local ok, why5 = out:write(hasher:digest()! .. layout.trailer(layout.trailer_magic, sizes[1]!, sizes[2]!))
+  local ok, why5 = out:write(hasher:digest()! .. trailer(sizes[1]!, sizes[2]!))
   if ok == nil then return nil, why5 end
   return true
 end

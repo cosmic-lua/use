@@ -1,4 +1,4 @@
---- Holds [`node.main`] whole, over its standard streams in place of the page's: which way a host goes, that a
+--- Holds [`cmd/node/main.tl`] whole, over its standard streams in place of the page's: which way a host goes, that a
 --- connection goes that way or nowhere, and what `forget` leaves. It starts this program, so it needs `tool`.
 
 local Child = require("cosmic.child")

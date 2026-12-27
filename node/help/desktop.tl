@@ -56,7 +56,7 @@
 --- It exits 0 when a signal stops it, 5 where it cannot listen or this cosmic has no core for wasm (one that was booted for its own system alone),
 --- and 2 on a command line it refuses. A command of the desktop exits 0 when it did what was asked, 1 when the answer to its
 --- question was no, 2 on a line it refuses, 5 when it could not, and 130 on Ctrl-C.
---- @public
+--- @tree
 
 local Flags = require("cosmic.flags")
 

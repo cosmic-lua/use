@@ -1,8 +1,7 @@
 --- A line for the shell from words that a person selected in a window, wherever they stand: a guide, an answer of the agent, a terminal.
 
-local Complete = require("internal.shell.complete")
-local Syntax = require("internal.shell.syntax")
-local Whose = require("internal.shell.whose")
+local Commands = require("node.shell_commands")
+local Prompt = require("cosmic.prompt")
 
 --- The most bytes that make a line.
 local MOST <const> = 2000
@@ -39,6 +38,14 @@ local function seen(text: string): string
   return (text:gsub("\239\187\191", ""):gsub("\243\160[\128-\135][\128-\191]", ""))
 end
 
+--- `text` as one word of the shell, quoted where it must be.
+local function quoted(text: string): string
+  if text ~= "" and text:find("[^%w@%%+=:,./_~-]") == nil and text:sub(1, 1) ~= "~" then
+    return text
+  end
+  return "'" .. text:gsub("'", "'\\''") .. "'"
+end
+
 --- Whether all of `line` is in sight where it stands: it is not long, and no wide gap pushes its end away.
 local function in_sight(line: string): boolean
   return #line <= WHOLE_MOST and line:find("%s%s%s") == nil
@@ -47,7 +54,7 @@ end
 --- `folder`, `~` or `~/sub`, as a word that leads there.
 local function leads(folder: string): string
   local rest = folder:match("^~/(.+)$")
-  return if rest ~= nil then "~/" .. Syntax.quote(rest) else "~" end
+  return if rest ~= nil then "~/" .. quoted(rest) else "~" end
 end
 
 --- What may stand between `line` and the one that follows it, and `line` without what it ended in.
@@ -101,7 +108,7 @@ end
 --- command is left out where the window has no such file, where quotes around `$file` would undo those of the name, and where it is not seen whole.
 function Line.row(tag: string, file?: string): {string}
   local all: mut {string} = {}
-  local name = if file ~= nil and seen(file) == file and file:find("%c") == nil then Syntax.quote(if file:sub(1, 1) == "-" then "./" .. file else file end) else nil end
+  local name = if file ~= nil and seen(file) == file and file:find("%c") == nil then quoted(if file:sub(1, 1) == "-" then "./" .. file else file end) else nil end
   local command, quote, fits, at, room = "", "", true, 1, ROW_MOST
   local text = seen(tag):gsub("%c", " "):gsub('"%$file"', "$file") .. ";"
   while at <= #text do
@@ -154,10 +161,10 @@ function Line.pieces(commands: {string}, programs: string, folder: string, paths
     local path = if home ~= nil then home elseif at ~= nil then at .. "/" .. name else name end
     return there[path:gsub("^%./", ""):gsub("/%./", "/"):gsub("/$", "")] == true
   end
-  local place: Whose.Place = { names = Complete.everywhere(programs), own = {}, file = file, replies = false }
+  local place: Prompt.Place = { names = Commands.names(programs), own = {}, file = file, replies = false }
   for i, line in ipairs(commands) do
     local starred = line:match("^✦%s*(.+)$")
-    pieces[i] = if starred ~= nil then { line = starred, words = true } else { line = line, words = Whose.agents(line, place) } end
+    pieces[i] = if starred ~= nil then { line = starred, words = true } else { line = line, words = Prompt.for_agent(line, place) } end
   end
   return pieces
 end
