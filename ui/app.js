@@ -381,7 +381,13 @@ addEventListener('keydown', event => {
 addEventListener('copy', event => {
   const {held, tag} = current ?? {};
   if (!held?.text || document.activeElement !== tag.element || !getSelection().isCollapsed) return;
-  event.preventDefault(); event.clipboardData.setData('text/plain', held.text);
+  let {text} = held;
+  if (current.rendered && held.range) {
+    // Only a selection of the browser has the lines of what shows, so there is one for a moment.
+    const at = getSelection(), {focusNode, focusOffset} = at;
+    at.removeAllRanges(); at.addRange(held.range); text = at.toString() || text; at.collapse(focusNode, focusOffset);
+  }
+  event.preventDefault(); event.clipboardData.setData('text/plain', text);
 });
 
 /** The places of each kind of word in every window, which style.css colors. */
@@ -449,6 +455,8 @@ class Window {
       if (time && getSelection().isCollapsed) write(`${id}/ctl`, `whole ${time.dateTime}`);
       this.follow(event);
     });
+    // A press on what is selected begins a new selection. A browser would drag those words instead.
+    this.body.addEventListener('pointerdown', event => { if (event.pointerType === 'mouse' && event.button === 0 && !event.shiftKey && !event.target.closest('input') && !getSelection().isCollapsed) getSelection().removeAllRanges(); });
     // What the person changes in a block goes into the text.
     this.body.addEventListener('input', event => this.changed(event.target));
     this.body.addEventListener('submit', event => event.preventDefault());
