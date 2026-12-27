@@ -28,6 +28,7 @@ import {DEVICE, home_of, loses, sessions_of, shapes, too_long} from './shape.js'
 import {dropping, raster} from './drop.js';
 import {commenting, noted} from './comment.js';
 import {sizing} from './sizes.js';
+import {folders} from './folder.js';
 import {TAG, tagging} from './tags.js';
 import {lighting} from './light.js';
 import {finding} from './find.js';
@@ -334,7 +335,7 @@ const kernel = new Kernel(cosmic, COSMIC);
 let language;
 const languages = () => language ??= import('./language.js').then(({Language}) => languages.made = new Language((words, how) => kernel.start(words, how), () => [...kernel.files.keys()], async text => { const page = new DOMParser().parseFromString(await rendered(text), 'text/html').body; for (const link of page.querySelectorAll('a')) link.replaceWith(...link.childNodes); return [...page.childNodes]; }, text => note(text)));
 kernel.hand = () => tab.hand();
-kernel.changed = (path, from) => { languages.made?.touched(path); if (path === RULES) rules = rule(); if (path === STARTUP) own_start.changed(from); if (path === DEFAULTS) { offered = null; layout.reads(); for (const w of windows.values()) { w.lists?.(); tags.reads(w).catch(error => note(error.message)); } } for (const w of [...running(), ...ahead.values()]) if (!path.startsWith('.') || w.path === path) w.follows?.(path, from); if (!path.startsWith('.')) { events.tell('file', {path}); if (own_name(path)) unready(); ready_soon(); } if (path === MARKS) pen.fresh(); if (path === LOOK) dressed().then(({problems}) => problems.forEach(one => note(`${LOOK}: ${one}`)), error => note(error.message)); changed(path).catch(error => note(error.message)); };
+kernel.changed = (path, from) => { for (const w of windows.values()) if (w.folder) w.draws().catch(error => note(error.message)); languages.made?.touched(path); if (path === RULES) rules = rule(); if (path === STARTUP) own_start.changed(from); if (path === DEFAULTS) { offered = null; layout.reads(); for (const w of windows.values()) { w.lists?.(); tags.reads(w).catch(error => note(error.message)); } } for (const w of [...running(), ...ahead.values()]) if (!path.startsWith('.') || w.path === path) w.follows?.(path, from); if (!path.startsWith('.')) { events.tell('file', {path}); if (own_name(path)) unready(); ready_soon(); } if (path === MARKS) pen.fresh(); if (path === LOOK) dressed().then(({problems}) => problems.forEach(one => note(`${LOOK}: ${one}`)), error => note(error.message)); changed(path).catch(error => note(error.message)); };
 
 
 // --- the store, and another desktop that may take its place ------------------------------------------------
@@ -444,7 +445,7 @@ async function desktop(make) {
   scene = await cosmic('story', {about: 'arrive', name: NAME}); open_said = await word('open');
   document.title = scene.title; if (scene.why) note(scene.why); heaven.light(scene.lit);
   navigator.storage.persist?.().catch(() => {});
-  Measure.reached('story'); await lingered; Measure.reached('lingered'); await back(); heaven.open(hurry); if (!ASKS && !TRY) localStorage['galaxy.seen'] = 'yes';
+  Measure.reached('story'); await lingered; Measure.reached('lingered'); await back(); if (!PHONE.matches && (in_front()?.terminal ?? true)) await folder(); heaven.open(hurry); if (!ASKS && !TRY) localStorage['galaxy.seen'] = 'yes';
   painted().catch(error => note(error.message));
   if (scene.back) untold = scene.back + untold;
   begun = true; bare_desk(); if (untold) tells(untold);
@@ -533,6 +534,7 @@ const frame = frames({
   },
   closes(w) { seeks.gone(w); unwritten(w); puts_by(w); w.gone?.(); asker.forget(w.node); if (OWN[w.key]) ready_soon(300); },
 }), {windows, stack, in_front, front, below, placed_by, ahead, framed, show, marked, shown} = frame;
+const folder = folders({show, windows, front, note, files: async () => (await cosmic('files')).files.map(file => file.path), opens: path => visit(path)});
 const layout = layouts({cosmic, note, stack, placed_by, size: () => desk.size(), begins: (...what) => begins(...what)});
 const {closed, closed_read, contents, reopened, removes, puts_by, keep_shape, reopen, leave_sites, free, comes, trying, placing, tries} = shapes({
   cosmic, kernel, tab, note, name: NAME, frames: frame, layout, tagged: w => tags.reads(w), shows, over: () => leaving || !lives(),
@@ -1100,7 +1102,7 @@ function notes_shown() {
 /** Whether the person writes to the chat `w` at its foot (comment.js): one whose app has a box of its own (message.js) has that. */
 const writes_here = w => !!w?.chat && !w.terminal && !w.shown?.box.at;
 /** Where what is selected in a window was written: the folder of its file, or that of the line that printed it. */
-const folder_of = ({w, folder}) => folder ?? (w.terminal ? stands(w) : /^[^/].*\//.test(w.path ?? '') ? '~/' + w.path.replace(/\/[^/]*$/, '') : '~');
+const folder_of = ({w, folder}) => folder ?? w.folder ?? (w.terminal ? stands(w) : /^[^/].*\//.test(w.path ?? '') ? '~/' + w.path.replace(/\/[^/]*$/, '') : '~');
 const {show: offered_at, remarks, writes: written, leaves: unwritten, chosen: selected_now, look: pressed} = commenting({
   lit: () => light.lit(),
   holds: node => [...windows.values()].find(w => w.node.contains(node)),
@@ -1123,7 +1125,7 @@ const sized = async texts => { await ruled(); return cosmic('sizes', texts); };
 sizing($('desk'), sized);
 const light = lighting($('desk'), {front: in_front, pieces: async ask => { await ruled(); return cosmic('lit', ask); }, less: sized, pressed});
 const tags = tagging($('desk'), {cosmic, note, changed: reread, row: w => ({names: names_of(w), chosen: w.chosen ?? {}, file: w.path?.replace(/^.*\//, ''), folder: folder_of({w}), programs: PAGE.join(' ')}), chosen: selected_now, runs: does_command,
-  gets: () => { const to = wrote_last(); return {to, name: to ? named(to) : 'A new chat', notes: to?.chat.notes.length ?? 0}; }, says: (w, words, about, to) => {
+  wins: () => shellWindow(), gets: () => { const to = wrote_last(); return {to, name: to ? named(to) : 'A new chat', notes: to?.chat.notes.length ?? 0}; }, says: (w, words, about, to) => {
     if (to && !to.node.isConnected) throw new Error('That chat is closed.');
     offered_at(null);
     // "Make this shorter" is about the window, where nothing in it is meant.

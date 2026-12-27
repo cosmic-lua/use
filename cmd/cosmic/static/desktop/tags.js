@@ -10,7 +10,7 @@ const NEW_MS = 500, STAR = '✦ ';
 
 /** `row(w)` says what the row of `w` is made for, {names, chosen} and what cmd/cosmic/tabos/line.tl asks for, and `changed(w)` hears of a new one.
  *  `runs(w, line)` runs a command, and `says(w, words, about, to)` gives words of the tag of `w` to `to`, a chat of `gets()`, {to, name, notes}, `notes` how many remarks wait there and go too, with `chosen()`, what is selected or lit. */
-export function tagging(desk, {cosmic, note, changed, row: made_for, chosen, runs, gets, says}) {
+export function tagging(desk, {cosmic, note, changed, row: made_for, chosen, runs, wins, gets, says}) {
   /** What the buttons of `w` do, {line, words}, by the window: `words` where it is for the agent, as line.tl says. */
   const pieces = new WeakMap(), fails = error => note(error.message);
   const label = ({line, words}) => words ? STAR + line : line;
@@ -59,7 +59,7 @@ export function tagging(desk, {cosmic, note, changed, row: made_for, chosen, run
     row.replaceChildren(field); w.body.before(row); field.focus();
   }
   const list = listing(desk, {pieces, does, fails, chosen, gets, FIELD, HINT, keeps: async (w, text) => { await keeps(w, text); await reads(w); changed(w); }});
-  const line = lines({does, fails, chosen, sets, pieces: async (w, text) => (await cosmic('row', {...made_for(w), names: undefined, chosen: undefined, tag: text})).pieces});
+  const line = lines({wins, does, fails, chosen, sets, pieces: async (w, text) => (await cosmic('row', {...made_for(w), names: undefined, chosen: undefined, tag: text})).pieces});
   document.addEventListener('selectionchange', line.moved);
   const opens = w => { line.opens(w); const button = w.node.querySelector('.tag'); button.onpointerdown = () => { if (PHONE.matches) list.meets(); }; button.onclick = () => { if (PHONE.matches) list.opens(w); else types(w); }; };
   return {opens, reads, sets};

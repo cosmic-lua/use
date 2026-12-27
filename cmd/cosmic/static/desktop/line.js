@@ -22,7 +22,7 @@ function parts(text) {
   return all;
 }
 
-export function lines({does, fails, chosen, sets, pieces}) {
+export function lines({wins, does, fails, chosen, sets, pieces}) {
   const text = line => line.textContent.replace(/\s*\n\s*/g, ' ');
   function range(line, {from, to}) {
     line.normalize();
@@ -54,6 +54,8 @@ export function lines({does, fails, chosen, sets, pieces}) {
     // A word that the desktop has for the window does the same wherever it stands.
     const own = [...w.node.querySelectorAll('header > button:not([hidden]):has(.word), header > :is(.save, .stop, .output):not([hidden])')].find(one => (one.querySelector('.word') ?? one).textContent === words);
     if (own) return own.click();
+    // A shell to type in has a window, as Acme's program `win` gives it.
+    if (words === 'win') return void wins();
     for (const one of await pieces(w, words)) await does(w, one, one.words ? about : null);
   }
   function keeps(w, line) { const now = text(line).trim(); if (now !== w.tag) sets(w, now).catch(fails); }
