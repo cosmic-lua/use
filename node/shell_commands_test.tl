@@ -5,6 +5,8 @@ local Clock = require("cosmic.clock")
 local ShellCommands = require("node.shell_commands")
 local Test = require("cosmic.test")
 
+Test.policy{ profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" } } }
+
 local function help(words: {string}, tmp: string): string
   local program = Test.cosmic(words, { cwd = tmp, stdout = "capture", timeout_ns = Clock.seconds(30) })
   return assert(Child.run(program.argv, program.options)).stdout!

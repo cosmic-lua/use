@@ -15,7 +15,7 @@ The page at https://use.cosmic.as: a desktop in a browser tab whose terminal run
 its own file (`use serve`); here is what publishes it for a server of plain files, and what tests it.
 
 - `page/` is the page, which `use` carries. `host.mjs` and `worker_http.mjs` beside it come from the cosmic that builds it.
-- `bin/cosmic programs.tl` makes its programs in `out/`, which is not kept here: `core.wasm`, and the databases of cosmic, the node and `use` in parts of 256 KB. The pages a start reads lie in the first parts,
+- `bin/cosmic programs.tl` makes its programs in `out/`, which is not kept here: `core.wasm`, and the databases of cosmic, the node and `use` in parts of 256 KB. What a start loads, with the modules that [`web/programs.tl`] names, lies in the first parts,
   so the page starts with those and loads the rest behind the prompt; a program that reads a part before it has come
   fetches it. Any server of plain files will do: no part of a file is ever asked for.
 - `/docs`, `/errors`, `/guides` and `/help` are pages to read, one for each name: `/docs/cosmic.csv`, `/errors/nil_not_allowed`,
@@ -400,5 +400,6 @@ sign-in: those go by the browser. The config and the token lie with the node's k
 [`voice-worker.js`]: page/voice-worker.js
 [`voice.js`]: page/voice.js
 [`web/pages.tl`]: web/pages.tl
+[`web/programs.tl`]: web/programs.tl
 [`whose.tl`]: https://github.com/cosmic-lua/cosmic/blob/main/internal/shell/whose.tl
 [`windows.js`]: page/windows.js

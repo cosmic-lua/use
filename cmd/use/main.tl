@@ -10,7 +10,9 @@ local Flags = require("cosmic.flags")
 local Fs = require("cosmic.fs")
 local Hash = require("cosmic.hash")
 local Ip = require("cosmic.net.ip")
+local Mime = require("cosmic.mime")
 local Net = require("cosmic.net")
+local Parts = require("web.parts")
 local Server = require("cosmic.http.server")
 local Site = require("web.server")
 local Sqlite = require("cosmic.sqlite")
@@ -19,12 +21,14 @@ local TerminalText = require("cosmic.terminal_text")
 
 --- The file with the sealed desktop, which [`node.carry`] puts in.
 local SEALED <const> = "state.sealed"
+--- The programs that the page runs or gives away.
+local PROGRAMS <const>: {string: boolean} = { cosmic = true, node = true, use = true }
 
 local function say(line: string)
   local _, _ = Fs.stderr:write("use: " .. TerminalText.lines(line) .. "\n")
 end
 
---- This program's own database, which programs in the tab can read: without the desktop that it may carry.
+--- This program's own database, which `cosmic desktop download` asks for: without the desktop that it may carry.
 local function own(): (string) | (nil, Failure)
   local whole, why = Store.own_database()
   if whole == nil then return nil, why end
@@ -44,45 +48,50 @@ local function own(): (string) | (nil, Failure)
   return Fs.read(path)
 end
 
---- What the site is made of: the files that this program carries. Each database is unpacked once.
+--- The program `name`: this one, or one that `files` holds.
+local function program_of(files: Assets.Source, name: string): (Parts.Laid) | (nil, Failure)
+  if name == "use" then
+    local database, why = own()
+    if database == nil then return nil, why end
+    return Parts.plain(database)
+  end
+  local index, none = files:get(name .. "/index.json")
+  if index == nil then return nil, none end
+  local pieces: mut {string} = {}
+  while true do
+    local piece = files:get(name .. "/zst/" .. tostring(#pieces))
+    if piece == nil then break end
+    pieces[#pieces + 1] = piece.data
+  end
+  local data, bad = Compress.decode("zstd", table.concat(pieces))
+  if data == nil then return nil, bad end
+  return { index = index.data, data = data }
+end
+
+--- What the site is made of: the files that this program carries. Each program is unpacked once.
 local function source_of(): Site.Source
   local files = Assets.embedded()
-  local databases: mut {string: string} = {}
+  local programs: mut {string: Parts.Laid} = {}
   local sealed = files:get(SEALED)
   return {
-    cosmic = function(): string?
-      local name = files:get("cosmic.txt")
-      return if name ~= nil and name.data ~= "" then name.data else nil end
-    end,
-    database = function(name: string): (string) | (nil, Failure)
-      local held = databases[name]
-      if held ~= nil then return held end
-      local read: string? = nil
-      local why: Failure? = nil
-      if name == "use" then
-        read, why = own()
-      else
-        local pieces: mut {string} = {}
-        while true do
-          local piece = files:get(name .. ".db.zst/" .. tostring(#pieces))
-          if piece == nil then break end
-          pieces[#pieces + 1] = piece.data
-        end
-        if #pieces == 0 then return nil, Failure.new(name .. ": this carries no such program") end
-        local data, bad = Compress.decode("zstd", table.concat(pieces))
-        if data == nil then return nil, bad end
-        read = data
-      end
-      if read == nil then return nil, why or Failure.new(name .. ": no such program") end
-      databases[name] = read
-      return read
-    end,
     book = function(): (string) | (nil, Failure)
       local book, why = files:get("book.json")
       if book == nil then return nil, why end
       return book.data
     end,
     file = function(path: string): (Site.File) | (nil, Failure)
+      local program, name = path:match("^(%l+)/([^/]+)$")
+      if program ~= nil and name ~= nil and PROGRAMS[program] == true then
+        local parts, unread = programs[program], nil
+        if parts == nil then
+          parts, unread = program_of(files, program)
+          if parts == nil then return nil, unread end
+          programs[program] = parts
+        end
+        local data, none = Parts.file(parts, name)
+        if data == nil then return nil, none end
+        return { type = Mime.of(name), data = data }
+      end
       local found, why = files:get(path)
       if found == nil then return nil, why end
       if path == "index.html" and sealed ~= nil then
