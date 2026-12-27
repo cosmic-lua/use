@@ -6,6 +6,8 @@
 --- - `ID` is the id of a window, such as `k3f9a`, or its name, such as `+Notes/body`, from the folder of the program that asks. A program that takes a file reads it and leaves it empty,
 ---   in one step. What happens in every window is at `page/event`.
 --- - `ID/status` and `page/status` are what stands at the right of a tag, in Markdown. It is no part of the line there, so a program can keep a clock in it, or a button.
+--- - A block of code called `form`, `meter` or `chart` in a rendered body shows as what the view of that name makes of it (lib/views.tl). `ID/values` is a JSON object of what stands in the forms.
+---   A press there comes with the same `values`. What the person changes in a form changes the text of the body.
 --- - What is written to `ID/say` goes to the program of that window as an event `line`, with the window that it comes `from`. With an `ask`, a word that the writer makes up, that
 ---   program can write what it answers to its own `ID/answer`, with the same `ask`, and who follows the window gets an event `answer`.
 --- - `ID/tag` and `ID/ctl` of a column or a window, `ID/body` and `ID/event` of a window. What is written to `ID/add` goes to the end of the body, and
@@ -25,6 +27,7 @@ local Env = require("cosmic.env")
 local Failure = require("cosmic.failure")
 local Fragment = require("lib.fragment")
 local Highlight = require("cosmic.highlight")
+local Html = require("cosmic.html")
 local Shown = require("lib.shown")
 local Units = require("lib.units")
 local Fs = require("cosmic.fs")
@@ -57,6 +60,13 @@ local record Step
   was: string
   now: string
   typed: integer
+end
+
+--- What a view made of a block of the text (lib/views.tl): what shows, what a press on a button gives, and the pieces of the block that the person can change.
+local record Drawn
+  html: string
+  values: {string: Json.Value}
+  fields: {{string: Json.Value}}
 end
 
 --- A part of the page: a column, or a window in one.
@@ -99,6 +109,10 @@ local record Part
   --- Whether the page is still to get what a rendered text shows, and the times in what it has.
   mut stale?: boolean
   mut times?: {string}
+  --- What its blocks showed last, the last answer for each, and whether some are still to come.
+  mut blocks?: {Drawn}
+  mut recent?: mut {integer: Drawn}
+  mut awaits?: boolean
   --- What stands at the right of the tag, in Markdown, as a program wrote it. It is gone when the page loads again, as the program is.
   mut status?: string
   --- Whether its program does what `Stop` asks.
@@ -312,13 +326,53 @@ local function colored(window: Part)
 end
 
 --- Gives the page what a rendered text shows, or the colors of one that is not rendered.
+--- The views that there are, by name, and what they made of each text.
+local views: mut {string: boolean} = {}
+local drawings: mut {string: Drawn} = {}
+local made_count = 0
+--- The blocks that a view is still to draw, by window and place. A newer text takes the place of an older one.
+local record Wanted
+  window: string
+  at: integer
+  name: string
+  text: string
+end
+local asked_for: mut {string: Wanted} = {}
+local calls: Channel.Queue<true>? = nil
+
+--- What the view `name` makes of `text`, the block number `at` of the window: the last one where that is still to come and holds nothing that the person types.
+local function block_of(window: Part, at: integer, name: string, text: string): Drawn?
+  local known = drawings[name .. "\n" .. text]
+  if known ~= nil then return known end
+  asked_for[window.id .. " " .. tostring(at)] = { window = window.id, at = at, name = name, text = text }
+  if calls ~= nil then local _, _ = calls!:try_send(true) end
+  local before = (window.recent or {})[at]
+  return if before ~= nil and #before.fields == 0 then before else nil end
+end
+
 local function drawn(window: Part)
   window.stale = nil
   if not window.rendered then
     colored(window)
     return
   end
-  local its = Shown.page(window.body)
+  local blocks: mut {Drawn} = {}
+  local at, missing = 0, false
+  local its = Shown.page(window.body, function(name: string, text: string): string?
+    if views[name] ~= true then return nil end
+    at = at + 1
+    local one = block_of(window, at, name, text)
+    if one == nil then
+      missing = true
+      return ""
+    end
+    blocks[#blocks + 1] = one
+    return '<form class="block" data-block="' .. tostring(at) .. '" data-view="' .. name .. '">' .. one.html .. "</form>"
+  end)
+  -- What the page has stays until all of it is there, so that nothing flashes.
+  window.awaits = missing
+  if missing then return end
+  window.blocks = blocks
   window.times = its.times
   tell({ html = window.id, data = its.html })
 end
@@ -1075,7 +1129,7 @@ end
 local begun = ""
 
 --- Runs `line` by the shell. What it prints is shown in a window of its own, whose tag keeps the line, so that it can be run there again.
-local function shell(from: Part, line: string, apart?: boolean)
+local function shell(from: Part, line: string, apart?: boolean, values?: {string: Json.Value})
   local shown = from.output
   local known = if shown ~= nil then parts[shown] else nil end
   local window = if from.windows == nil and prints(from) and apart ~= true then from
@@ -1088,6 +1142,11 @@ local function shell(from: Part, line: string, apart?: boolean)
   local env = Env.all()
   local cwd = folder_of(from)
   env["PWD"], env["WINDOWID"], env["WINDOWS"], env["COMMANDS"] = cwd, window.id, tostring(port), shell_commands()
+  -- What stands in the forms of the window are variables of the line.
+  for name, value in pairs(values or {}) do
+    local word = name:gsub("[^%w_]", "_")
+    if word:find("^[%a_]") ~= nil then env[word] = tostring(value) end
+  end
   local script = assert(env["COMMANDS"]) .. line
   local handle, why = Child.start({ assert(Proc.executable()), "sh", "-c", script },
     { cwd = cwd, env = env, stdin = "null", stdout = "stream", stderr = "stdout", timeout_ns = Child.FOREVER })
@@ -1152,6 +1211,155 @@ local presses: Channel.Queue<Press>? = nil
 
 local function plumb(from: Part, rest: string)
   local _, _ = assert(presses):try_send({ text = rest, window = from.waits or from.id, person = by_person })
+end
+
+--- Runs the views, all in one program, which is made here with a `require` for each: `~/views/NAME.tl` draws the blocks called NAME. It begins with the first block, and again when a view changes.
+local function viewing()
+  local ROOT <const> = "/tmp/views"
+  local running: Child.Handle? = nil
+  local each: (function(): string?)? = nil
+  local stamp = ""
+  --- What is wrong with a view that does not compile, by its name.
+  local broken: mut {string: string} = {}
+  local function start(): (true) | (nil, string)
+    assert(Fs.mkdirs(ROOT))
+    for _, name in ipairs({ "lib", "views" }) do
+      if Fs.lstat(ROOT .. "/" .. name) ~= nil then assert(Fs.remove(ROOT .. "/" .. name)) end
+      assert(Fs.symlink(Own.path(name), ROOT .. "/" .. name))
+    end
+    local all: mut {string} = {}
+    for name in pairs(views) do
+      if broken[name] == nil then
+        all[#all + 1] = "  " .. name .. ' = require("views.' .. name .. '"),\n'
+      end
+    end
+    table.sort(all)
+    assert(Fs.write(ROOT .. "/main.tl", 'local Views = require("lib.views")\nViews.serve({\n' .. table.concat(all) .. "})\n"))
+    local handle, why = Child.start({ assert(Proc.executable()), "main.tl" }, { cwd = ROOT, stdin = "stream", stdout = "stream", stderr = "stdout", timeout_ns = Child.FOREVER })
+    if handle == nil then return nil, tostring(why) end
+    running, each = handle, Stream.lines(assert(handle.stdout_stream), 64 << 20):each()
+    return true
+  end
+  local function ended()
+    if running ~= nil then local _, _ = sys.kill(running!.pid, sys.SIGKILL) end
+    running, each = nil, nil
+  end
+  --- The answer for one block, or what went wrong.
+  local function answer(name: string, text: string): ({string: Json.Value}) | (nil, string)
+    for _ = 1, 20 do
+      if broken[name] ~= nil then return nil, broken[name] or "" end
+      if running == nil then
+        local ok, why = start()
+        if ok == nil then return nil, why end
+      end
+      local handle, next_line = assert(running), assert(each)
+      local _, _ = assert(handle.stdin_stream):write(assert(Json.encode({ name = name, text = text })) .. "\n")
+      local slow = false
+      local late = Poll.spawn(function()
+        if Clock.sleep(Clock.seconds(10)) ~= nil then
+          slow = true
+          local _, _ = sys.kill(handle.pid, sys.SIGKILL)
+        end
+      end)
+      local printed: mut {string} = {}
+      while true do
+        local line = next_line()
+        if line == nil then break end
+        local got_it, _ = Json.decode_object(line)
+        if got_it ~= nil then
+          late:cancel()
+          return got_it
+        end
+        printed[#printed + 1] = line
+      end
+      late:cancel()
+      ended()
+      local said = table.concat(printed, "\n")
+      if slow then return nil, "views/" .. name .. ".tl: it did not end in 10 seconds" end
+      -- The views that do compile draw without the one that does not.
+      local found = false
+      for bad in said:gmatch("views/([%w_]+)%.tl:%d") do
+        if broken[bad] == nil then
+          broken[bad], found = said, true
+        end
+      end
+      if not found then return nil, said end
+    end
+    return nil, "the views do not start"
+  end
+  --- The names of the views, and what says whether one changed.
+  local function look()
+    local folder = Own.path("views")
+    local names, _ = Fs.list(folder)
+    local now: mut {string} = {}
+    local there: mut {string: boolean} = {}
+    for _, file in ipairs(names or {}) do
+      local name = file:match("^([%a_][%w_]*)%.tl$")
+      local text = if name ~= nil then Fs.read(folder .. "/" .. file) else nil end
+      if name ~= nil and text ~= nil then
+        there[name] = true
+        now[#now + 1] = name .. "\n" .. text
+      end
+    end
+    local parts_text, _ = Fs.read(Own.path("lib/parts.tl"))
+    local all = table.concat(now, "\n") .. (parts_text or "")
+    if all == stamp then return end
+    local first = stamp == ""
+    stamp, views, drawings, made_count, broken = all, there, {}, 0, {}
+    ended()
+    if first then return end
+    for _, one in pairs(parts) do
+      if one.windows == nil and one.rendered then
+        one.recent = nil
+        drawn(one)
+      end
+    end
+  end
+  look()
+  local looking = Poll.spawn(function()
+    while Clock.sleep(Clock.ms(300)) ~= nil do
+      look()
+    end
+  end)
+  local queue: Channel.Queue<true> = Channel.new({ capacity = 1, overflow = "drop_newest" })
+  calls = queue
+  -- What was drawn before this ran.
+  for _, one in pairs(parts) do
+    if one.windows == nil and one.rendered then drawn(one) end
+  end
+  while true do
+    local key, one = next(asked_for)
+    if key == nil or one == nil then
+      local more = queue:receive()
+      if more == nil or more == false then break end
+      continue
+    end
+    asked_for[key] = nil
+    local got_it, why = answer(one.name, one.text)
+    local fault = if got_it == nil then why elseif got_it["error"] ~= nil then Json.string_of(got_it["error"]) or "" else nil end
+    local its: Drawn = { html = "", values = {}, fields = {} }
+    if fault ~= nil or got_it == nil then
+      its = { html = '<pre class="fault">' .. Html.raw(Html.escape(tostring(fault))) .. "</pre><pre>" .. Html.raw(Html.escape(one.text)) .. "</pre>", values = {}, fields = {} }
+    else
+      local fields: mut {{string: Json.Value}} = {}
+      for i, field in ipairs(Json.array_of(got_it["fields"]) or {}) do
+        fields[i] = Json.object_of(field) or {}
+      end
+      its = { html = Json.string_of(got_it["html"]) or "", values = Json.object_of(got_it["values"]) or {}, fields = fields }
+    end
+    made_count = made_count + 1
+    if made_count > 1000 then drawings, made_count = {}, 1 end
+    drawings[one.name .. "\n" .. one.text] = its
+    local window = parts[one.window]
+    if window ~= nil then
+      local recent = window.recent or {}
+      recent[one.at] = its
+      window.recent = recent
+      drawn(window)
+    end
+  end
+  looking:cancel()
+  ended()
 end
 
 --- Runs the plumber, a program that says what each press means: the person's own, or else the one that came with this.
@@ -1610,10 +1818,83 @@ local function enter(part: Part?, text: string, does: Does): (true) | (nil, Fail
   return does(part, "run " .. if chosen ~= "" then chosen else line end)
 end
 
+--- What stands in the forms of a window, by the names there: nil where a view is still to read it.
+local function values_in(window: Part): {string: Json.Value}?
+  local out: mut {string: Json.Value} = {}
+  if not window.rendered then return out end
+  if window.awaits == true then return nil end
+  for _, one in ipairs(window.blocks or {}) do
+    for name, value in pairs(one.values) do
+      out[name] = value
+    end
+  end
+  return out
+end
+
+--- Where the text of the block number `at` of those that a view draws begins in `body`.
+local function place_of(body: string, at: integer): integer?
+  local count, from = 0, 1
+  local fence, start, its = "", 1, false
+  while from <= #body do
+    local last = body:find("\n", from, true) or (#body + 1)
+    local line = body:sub(from, last - 1)
+    if fence == "" then
+      local marks, name = line:match("^%s*(```+)%s*([%w_+.-]*)")
+      if marks == nil then marks, name = line:match("^%s*(~~~+)%s*([%w_+.-]*)") end
+      if marks ~= nil then
+        fence, start = marks, last + 1
+        its = views[name or ""] == true
+        if its then count = count + 1 end
+      end
+    elseif String.starts_with(String.trim(line), fence) and String.trim(line):gsub(fence:sub(1, 1), "") == "" then
+      if its and count == at then return start end
+      fence = ""
+    end
+    from = last + 1
+  end
+  if fence ~= "" and its and count == at then return start end
+  return nil
+end
+
+--- `change WHAT`: the person changed a part of a block, so its text changes. WHAT is JSON: the number of the `block`; the first byte `from` in its text, and what `was` there; the text `now`; and
+--- the `name` of the part, by which it is found again where the text has changed since.
+local function change(window: Part, rest: string): (true) | (nil, Failure)
+  local what, why = Json.decode_object(rest)
+  if what == nil then return nil, why end
+  local at, from = Json.integer_of(what["block"]) or 0, Json.integer_of(what["from"]) or 1
+  local was, now = Json.string_of(what["was"]) or "", (Json.string_of(what["now"]) or ""):gsub("[\r\n]+", " ")
+  local start = place_of(window.body, at)
+  if start == nil then return nil, Failure.new("that part is not there any more") end
+  if window.body:sub(start + from - 1, start + from + #was - 2) ~= was then
+    local its = (window.blocks or {})[at]
+    local none: {{string: Json.Value}} = {}
+    local found = false
+    for _, field in ipairs(if its ~= nil then its.fields else none end) do
+      local first, old = Json.integer_of(field["from"]) or 1, Json.string_of(field["was"]) or ""
+      if field["name"] == what["name"] and window.body:sub(start + first - 1, start + first + #old - 2) == old then
+        from, was, found = first, old, true
+      end
+    end
+    if not found then
+      drawn(window)
+      return true
+    end
+  end
+  local body = window.body:sub(1, start + from - 2) .. now .. window.body:sub(start + from + #was - 1)
+  if body == window.body then return true end
+  remember(window, body, true)
+  set_body(window, body)
+  if not prints(window) then window.changed = true end
+  offer(window)
+  happened(window, { kind = "body", typed = true })
+  return true
+end
+
 --- Does one line of the `ctl` of `part`, the page where that is nil.
 local function control(part: Part?, line: string): (true) | (nil, Failure)
   local word, rest = line:match("^(%S+)%s*(.-)%s*$")
   if word == nil or rest == nil then return true end
+  if word == "change" and part ~= nil and part.windows == nil then return change(part, rest) end
   if word == "start" and part ~= nil then
     -- A line of the shell in a window of its own, also from a window whose program takes what is typed there.
     shell(part, rest, true)
@@ -1630,12 +1911,29 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
       shell(column, rest)
       return true
     end
+    local empty: {string: Json.Value} = {}
+    local values = if word == "press" and part.windows == nil then values_in(part) else empty end
+    if values == nil then
+      -- A view is still to read what the person typed.
+      local person = by_person
+      Poll.spawn(function()
+        for _ = 1, 400 do
+          if part.awaits ~= true or Clock.sleep(Clock.ms(5)) == nil then break end
+        end
+        part.awaits = false
+        by_person = person
+        local ok, why = control(part, line)
+        if ok == nil then trouble(part, tostring(why)) end
+      end)
+      return true
+    end
     local does = if part.windows ~= nil then COLUMN else WINDOW end
     local command = if WORDS[rest] == true then does[rest:lower()] else nil end
     if part.windows == nil then
       local pressed, input = word == "press", part.input == true
       if command == nil or (input and not pressed) then
-        local event: {string: Json.Value} = { kind = if pressed then "press" else "line" end, text = rest }
+        local event: mut {string: Json.Value} = { kind = if pressed then "press" else "line" end, text = rest }
+        if pressed and next(values) ~= nil then event["values"] = values end
         local heard = happened(part, event)
         if input and by_person then
           spoken = part.id
@@ -1648,7 +1946,7 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     if command ~= nil then return command(part, "") end
     if goes_to(rest, part) then return true end
     if is_file(rest, folder_of(part) .. "/") then return open(part, rest) end
-    shell(part, rest)
+    shell(part, rest, nil, values)
     return true
   end
   if part == nil then
@@ -1776,6 +2074,13 @@ local function read(path: string, asker?: string): (string) | (nil, Failure)
     return part.body
   elseif part.windows == nil and file == "ctl" then
     return state(part) .. "\n"
+  elseif part.windows == nil and file == "values" then
+    -- What stands in the forms there, once a view has read all of the text.
+    for _ = 1, 400 do
+      if part.awaits ~= true or Clock.sleep(Clock.ms(5)) == nil then break end
+    end
+    part.awaits = false
+    return assert(Json.encode(values_in(part) or {})) .. "\n"
   end
   return nil, Failure.new(path .. ": cannot be read")
 end
@@ -2102,6 +2407,7 @@ Poll.run(function()
     end
   end)
   local pipes = Poll.spawn(plumbing)
+  local drawing = Poll.spawn(viewing)
   local keeping = Poll.spawn(function()
     while Clock.sleep(Clock.ms(100)) ~= nil do
       if unkept then
@@ -2141,6 +2447,7 @@ Poll.run(function()
   end
   serving:cancel()
   pipes:cancel()
+  drawing:cancel()
   keeping:cancel()
   ticking:cancel()
   dressing:cancel()

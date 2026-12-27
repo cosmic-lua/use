@@ -68,3 +68,13 @@ hr { margin: 18px 0; border: 0; border-top: 1px solid var(--line); }
 time { font-size: 0; cursor: default; } time::after { content: attr(data-short); font-size: calc(var(--size)*.82); color: var(--soft); }
 blockquote { padding-left: 14px; border-left: 3px solid var(--line); color: var(--soft); }
 th, td { padding: 3px 12px 3px 0; text-align: left; border-bottom: 1px solid var(--line); }
+/* What a view draws in place of a block (lib/parts.tl). */
+.block { margin: 0 0 .9em; } .block .column { display: grid; gap: 8px; } .block .row { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+.block label, .choice { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; } .block .column > label > span:first-child, .block .column > .choice > span:first-child { flex: none; min-width: 7em; color: var(--soft); }
+.block .amount { color: var(--soft); font: var(--mono-size)/1.5 var(--mono); }
+.block .pick { gap: 5px; }
+.block input:not([type]) { flex: 1; min-width: 6em; max-width: 24em; padding: 4px 8px; border: 1px solid var(--line); border-radius: var(--round); background: var(--field); color: inherit; font: var(--mono-size)/1.5 var(--mono); outline: 0; } .block input:not([type]):focus { border-color: var(--link); }
+.block input[type] { width: 16px; height: 16px; margin: 0; accent-color: var(--link); }
+progress { appearance: none; flex: 1; min-width: 6em; max-width: 24em; height: 10px; border: 0; border-radius: var(--round); background: var(--field); overflow: hidden; } progress::-webkit-progress-bar { background: var(--field); } progress::-webkit-progress-value { background: var(--link); transition: width .2s; } progress::-moz-progress-bar { background: var(--link); }
+.chart { display: block; max-width: 100%; height: auto; } .chart .bar { fill: var(--link); } .chart .at { fill: var(--soft); font: 11px var(--sans); text-anchor: middle; } .chart .axis { stroke: var(--line); }
+.fault { color: var(--gone); white-space: pre-wrap; }

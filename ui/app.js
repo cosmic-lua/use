@@ -7,6 +7,8 @@ const made = (name, ...inside) => { const it = document.createElement('div'); it
 const machine = new Worker(`worker.js${location.search}`, {type: 'module'});
 /** What was written and is not confirmed yet, by its path: what comes for it meanwhile is older. */
 const writing = new Map();
+/** The last write that the program has done. */
+let seen = 0;
 let writes = 0;
 function write(path, data) {
   // Lines of `ctl` change no text here, so nothing waits for them.
@@ -250,7 +252,7 @@ class Places {
   pieces = []; shown = '';
   constructor(root, source) {
     this.of = source;
-    const {bare, at} = letters(source), walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const {bare, at} = letters(source), walk = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, node => node.nodeType === Node.TEXT_NODE ? NodeFilter.FILTER_ACCEPT : node.localName === 'svg' ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP);
     let from = 0;
     for (let node; (node = walk.nextNode());) {
       const its = letters(node.data), found = its.bare ? bare.indexOf(its.bare, from) : -1;
@@ -430,6 +432,7 @@ class Window {
     this.typed.addEventListener('pointerdown', () => { this.held = null; lit(); });
     // A rendered body takes no text, so what is typed there goes to the tag: point, then talk.
     this.body.addEventListener('keydown', event => {
+      if (event.target !== this.body) return;
       if (event.defaultPrevented || event.key.length !== 1 || event.key === ' ' || event.metaKey || event.ctrlKey || event.altKey) return;
       event.preventDefault();
       // In a text that is the person's alone typing goes on at the end, but where something is selected.
@@ -440,12 +443,25 @@ class Window {
       if (time && getSelection().isCollapsed) write(`${id}/ctl`, `whole ${time.dateTime}`);
       this.follow(event);
     });
+    // What the person changes in a block goes into the text.
+    this.body.addEventListener('input', event => this.changed(event.target));
+    this.body.addEventListener('submit', event => event.preventDefault());
     // Cmd or Ctrl and a click follows any word, or what is selected there.
     this.body.addEventListener('pointerdown', event => {
       if (!(event.metaKey || event.ctrlKey) || event.target.closest('a')) return;
       const at = this.under_mouse(event);
       if (at !== undefined) { event.preventDefault(); write(`${id}/ctl`, `look ${at}`); }
     });
+  }
+  /** Says that the person changed a part of a block: which piece of the text it is, and what is there now. */
+  changed(part) {
+    const {block} = part.closest('.block')?.dataset ?? {}, {from, was, name, on, off, now} = part.dataset;
+    if (!block || from === undefined) return;
+    const is = part.type === 'checkbox' ? part.checked ? on : off : now ?? part.value;
+    if (is === was) return;
+    this.telling = writes + 1; write(`${this.id}/ctl`, `change ${JSON.stringify({block: +block, from: +from, was, now: is, name})}`);
+    // What is typed next takes the place of this.
+    part.dataset.was = is;
   }
   /** Goes where a link in the body or the status leads, or does what it is for. */
   follow(event) {
@@ -730,12 +746,31 @@ class Window {
     const {box} = this;
     if (this.follows && prints(this.name) && !this.held?.text && document.activeElement !== this.typed) box.scrollTop = box.scrollHeight;
   }
+  /** Has the element `is` be as `next`, where both have the same parts. What the person typed in a field and the program has not heard of yet stays. */
+  grown(is, next) {
+    const same = (a, b) => a.nodeName === b.nodeName && a.childNodes.length === b.childNodes.length && [...a.childNodes].every((one, n) => same(one, b.childNodes[n]));
+    if (!same(is, next)) return false;
+    const take = (a, b) => {
+      if (a.nodeType === Node.TEXT_NODE) { if (a.data !== b.data) a.data = b.data; return; }
+      if (a.nodeType !== Node.ELEMENT_NODE) return;
+      const typing = a.localName === 'input' && a === document.activeElement && this.telling > seen;
+      if (!typing) {
+        for (const {name} of [...a.attributes]) if (!b.hasAttribute(name)) a.removeAttribute(name);
+        for (const {name, value} of b.attributes) if (a.getAttribute(name) !== value) a.setAttribute(name, value);
+        if (a.localName === 'input') { if (a.value !== b.value) a.value = b.value; a.checked = b.checked; }
+      }
+      a.childNodes.forEach((one, n) => take(one, b.childNodes[n]));
+    };
+    take(is, next); return true;
+  }
   /** Shows the text rendered, as `html`. What did not change stays as it is, so nothing flashes and a selection there is kept. */
   draw(html) {
     const coming = document.createElement('template'); coming.innerHTML = html;
     this.text = this.latest;
     const old = [...this.body.children], next = [...coming.content.children];
     let from = 0, end = 0;
+    // A block stays the same element, so a field keeps its cursor and a bar moves.
+    if (old.length === next.length) for (const [n, one] of old.entries()) if (one.matches('.block') && next[n].matches('.block') && this.grown(one, next[n])) next[n].replaceWith(next[n] = one.cloneNode(true));
     while (from < Math.min(old.length, next.length) && old[from].isEqualNode(next[from])) from++;
     while (end < Math.min(old.length, next.length) - from && old.at(-1 - end).isEqualNode(next.at(-1 - end))) end++;
     for (const one of old.slice(from, old.length - end)) one.remove();
@@ -775,7 +810,7 @@ machine.onmessage = ({data: {path, data, add, html, words, name, at, times, ente
     const text = document.createElement('pre'), link = document.createElement('a'); text.textContent = faults ?? ''; Object.assign(link, {href: '?plain', textContent: 'Start with the files as they came. Yours stay in ~/'});
     page.tag.set(failed); columns.element.replaceChildren(made('body', link, text)); return;
   }
-  if (did !== undefined) { for (const [one, n] of writing) if (n <= did) writing.delete(one); if (error) console.warn(error); return; }
+  if (did !== undefined) { seen = did; for (const [one, n] of writing) if (n <= did) writing.delete(one); if (error) console.warn(error); return; }
   if (style !== undefined) return dress(style);
   if (keys !== undefined) { shortcuts = keys; return; }
   if (browse !== undefined) { open(browse, '_blank', 'noopener'); return; }

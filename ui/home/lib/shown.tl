@@ -70,11 +70,16 @@ local function linked(text: string): string
   return table.concat(out) .. text:sub(from)
 end
 
+--- The text that `html` with no tag in it stands for.
+local function plain(html: string): string
+  return (html:gsub("&quot;", '"'):gsub("&#39;", "'"):gsub("&lt;", "<"):gsub("&gt;", ">"):gsub("&amp;", "&"))
+end
+
 --- `html`, the escaped text of a block of code in `language`, with a `span` for each part that has a color.
 local function colored(html: string, language: string): string
   local known = Highlight.language(language)
   if known == nil then return html end
-  local text = html:gsub("&quot;", '"'):gsub("&#39;", "'"):gsub("&lt;", "<"):gsub("&gt;", ">"):gsub("&amp;", "&")
+  local text = plain(html)
   local out: mut {string} = {}
   local at = 1
   for _, span in ipairs(Highlight.spans(text, known)) do
@@ -92,8 +97,8 @@ function Shown.line(text: string): string
   return html:match("^<p>(.*)</p>$") or html
 end
 
---- What the page shows of `text`.
-function Shown.page(text: string): Shown.Page
+--- What the page shows of `text`. A block of code whose language `view` knows shows as the HTML that `view` gives for it.
+function Shown.page(text: string, view?: function(name: string, text: string): string?): Shown.Page
   local html = Html.raw(Markdown.html(text))
   local out: mut {string} = {}
   local times: mut {string} = {}
@@ -106,6 +111,18 @@ function Shown.page(text: string): Shown.Page
     if open == nil or close == nil then break end
     local between, tag = html:sub(from, open - 1), html:sub(open, close)
     out[#out + 1] = if language ~= "" then colored(between, language) elseif inside > 0 then between else linked(between) end
+    if tag == "<pre>" and view ~= nil and inside == 0 then
+      local _, start, called = html:find('^<code class="language%-([%w_+.-]+)">', close + 1)
+      local stop, past = html:find("</code></pre>", (start or close) + 1, true)
+      if start ~= nil and called ~= nil and stop ~= nil and past ~= nil then
+        local drawn = view(called, plain(html:sub(start + 1, stop - 1)))
+        if drawn ~= nil then
+          out[#out + 1] = drawn
+          from = past + 1
+          continue
+        end
+      end
+    end
     local ends, name = tag:match("^<(/?)(%w+)")
     language = if inside > 0 then tag:match('^<code class="language%-([%w_+.-]+)"') or "" else "" end
     if name == "a" or name == "pre" or name == "time" then

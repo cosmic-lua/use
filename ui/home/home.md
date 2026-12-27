@@ -85,6 +85,33 @@ This is for any host and program. `win write ctl "hidden api.example.com sk- A k
 
 
 
+## Forms, meters and charts
+
+A block of code with one of these names shows as what it says, in each window that shows Markdown:
+
+````
+```form
+task: fix the flaky test
+model: (x) opus ( ) haiku
+keep the branch: [x]
+```
+
+```meter
+tests 3/4
+```
+
+```chart
+Monday 12
+Tuesday 30
+```
+
+[Go](<!echo "$task by $model">)
+````
+
+What you type or choose in a form changes the text itself, so `Edit` shows it, `Undo` takes it back, and an agent reads it. A press on a button in that window takes the values with it: a line of the shell has them as variables, with `_` for each character that is no letter or digit, such as `$keep_the_branch`. The program of a window gets them as `values` in the event `press`. A link with a space needs the `<` and `>`.
+
+Each name is a program in [views/](views/): [form](views/form.tl), [meter](views/meter.tl) and [chart](views/chart.tl). A view is a function from the text of the block to its parts, which [lib/parts.tl](lib/parts.tl) lists. Write `views/NAME.tl`, and each block called NAME shows by it at once.
+
 ## Times
 
 A time that is written in full in a text, such as `2026-12-27T21:42:53Z`, shows as how long ago it is. Point at it for the whole time, or click it. A transcript has one where you say something, and one where the agent is done.
@@ -102,6 +129,7 @@ A program reads and changes the windows by `win`:
 - `win ls` lists them, each with its id, such as `k3f9a`, its name and its status.
 - `win cat k3f9a/body` prints the body of that window, and `win cat k3f9a/tag` its tag.
 - `win cat +Notes/body` does it by the name. `win take +Notes/body` leaves the window empty too.
+- `win cat k3f9a/values` prints what stands in the forms there, as JSON.
 - `win write k3f9a/body WORDS` changes it. Without words it takes the standard input.
 - `win write k3f9a/ctl del` does what `Del` does. The other lines are `view`, `edit`, `get`, `put`, `stop`, `undo`, `redo`, `open FILE`, `press WORD` and `run LINE`. The last two do what a press on that word does, and a line that you type.
 - `win plumb home.md:5` shows line 5 of that text. A press on such an address does the same. In a text that you edit, hold Cmd or Ctrl.
@@ -127,9 +155,10 @@ An app is a folder in [apps/](apps/) with a program `main.tl`, in Teal. Its name
 - [windows](apps/windows/main.tl) is the program that holds the windows. Load the page again after a change. If it does not start any more, the page says why and offers to start with the first one.
 - [plumb](apps/plumb/main.tl) says what a press on some text means.
 - [win](apps/win/main.tl) is the command `win`.
+- [Clock](apps/Clock/main.tl) shows the time at the top of the page: `win run Clock`. Its window has a form for the zone and how it looks.
 - [Counter](apps/Counter/main.tl) and [Demo](apps/Demo/main.tl) are examples.
 
-To make one, write `apps/Clock/main.tl`:
+To make one, write `apps/Seattle/main.tl`:
 
 ```tl
 local Clock = require("cosmic.clock")
@@ -144,7 +173,7 @@ while true do
 end
 ```
 
-Then `win run Clock` starts it, and `Stop` in its window ends it. To have it each time, put that line in [start.sh](start.sh).
+Then `win run Seattle` starts it, and `Stop` in its window ends it. To have it each time, put that line in [start.sh](start.sh).
 
 The modules in [lib/](lib/) are for every app and for a program in the home folder: `require("lib.link")` reads and writes the windows as `win` does. An app begins in the folder where you ran it. A program that you start in the background with `&` ends with its line, so use `win run`.
 
