@@ -33,9 +33,9 @@ Select some words in this text, type what you want, and press Enter. What you ty
 
 `Ask` in the tag does the same with nothing selected, and in a window whose text you edit.
 
-`Note` in the tag makes a note of it in place of asking, and so does Shift and Enter. Notes collect in the window `+notes`, which is text that you can change. Each begins with its address, such as `home.md:5`.
+`Note` in the tag makes a note of it in place of asking, and so does Shift and Enter. Notes collect in the window `+Notes`, which is text that you can change. Each begins with its address, such as `home.md:5`. The quotation below it finds the place again when the text has changed.
 
-To give the notes to an agent, type `read +notes` in its tag. It reads them and empties the window.
+To give the notes to an agent, type `read +Notes` in its tag. It reads them and empties the window.
 
 [Show me, step by step](<!cosmic /use/demo.tl>). The agent here is a script for now.
 
@@ -51,7 +51,7 @@ A program reads and changes the windows by `win`:
 
 - `win ls` lists them, each with its number.
 - `win cat 2/body` prints the body of window 2, and `win cat 2/tag` its tag.
-- `win cat +notes/body` does it by the name. `win take +notes/body` leaves the window empty too.
+- `win cat +Notes/body` does it by the name. `win take +Notes/body` leaves the window empty too.
 - `win write 2/body WORDS` changes it. Without words it takes the standard input.
 - `win write 2/ctl del` does what `Del` does. The other lines are `view`, `edit`, `get`, `put`, `stop`, `open FILE` and `run WORDS`.
 - `win plumb home.md:5` shows line 5 of that text. A press on such an address does the same. In a text that you edit, hold Cmd or Ctrl.

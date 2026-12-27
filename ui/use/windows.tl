@@ -3,7 +3,7 @@
 ---
 --- Paths, below `/dev/windows` once a program can serve files:
 --- - `page/tag`, `page/ctl` and `page/layout`: which columns there are, their windows, and the share of each.
---- - `ID` is the number of a window, or its name, such as `+notes/body`. A program that takes a file reads it and leaves it empty, in one step.
+--- - `ID` is the number of a window, or its name, such as `+Notes/body`. A program that takes a file reads it and leaves it empty, in one step.
 --- - `ID/tag` and `ID/ctl` of a column or a window, `ID/body` and `ID/event` of a window. What is written to `ID/add` goes to the end of the body, and
 ---   `ID/marks` has the texts that the window shows as marked, with an empty line between them. A text may have its place in the
 ---   body before it, as `#120,#140 `, for one that is there more than once.
@@ -84,7 +84,7 @@ local FIRST_AGENT <const> = "cosmic " .. HERE .. "/agent.tl"
 --- The agent that was last spoken to or begun, which gets what is asked in a window that is no agent's.
 local last_agent = ""
 --- The window that notes go to. It is text, which whoever does something with it reads and empties.
-local NOTES <const> = "+notes"
+local NOTES <const> = "+Notes"
 --- Whether the page asked for what is done now. Only then does the cursor go where it shows.
 local by_person = false
 
@@ -348,10 +348,10 @@ local function close(window: Part)
   laid()
 end
 
---- The window called `name`, if there is one.
+--- The window called `name`, in small or large letters, if there is one.
 local function called_so(name: string): Part?
   for _, one in pairs(parts) do
-    if name_of(one) == name then return one end
+    if name_of(one):lower() == name:lower() then return one end
   end
   return nil
 end
@@ -374,11 +374,21 @@ local function letters(text: string): string
   return (text:gsub("%]%b()", "]"):gsub("[^%w\128-\255]", ""))
 end
 
---- The lines of `body` that have the words `quote`: those nearest to the line `near`, where there are several. When the words were changed, it is the line that still
---- has most of them, and nil where none has half.
-local function locate(body: string, near: integer, quote: string): integer?, integer?
-  local wanted = letters(quote)
-  if wanted == "" then return nil, nil end
+--- The parts of a quotation: what was selected, and the words before and after it. Those stand in it where the selection alone is short or there more than once,
+--- as in `… Tags **lol** A tag is …`.
+local function parted(quote: string): string, string, string
+  if not String.starts_with(quote, "…") then return "", quote, "" end
+  local before, chosen, after = quote:gsub("…", ""):match("^(.-)%*%*(.+)%*%*(.-)$")
+  if before == nil or chosen == nil or after == nil then return "", quote, "" end
+  return before, chosen, after
+end
+
+--- The lines of `body` that have the words `quote`, and whether they have them all. Where there are several, it is those with the same words around them, and then
+--- those nearest to the line `near`. When the words were changed, it is the line that still has most of them, and nil where none has half.
+local function locate(body: string, near: integer, quote: string): integer?, integer?, boolean
+  local before, chosen, after = parted(quote)
+  local wanted, left, right = letters(chosen), letters(before), letters(after)
+  if wanted == "" then return nil, nil, false end
   local pieces: mut {string} = {}
   local ends: mut {integer} = {}
   local total = 0
@@ -396,16 +406,27 @@ local function locate(body: string, near: integer, quote: string): integer?, int
     return #ends
   end
   local all = table.concat(pieces)
-  local first, last = 0, 0
+  local first, last, best_same = 0, 0, -1
   local from, to = all:find(wanted, 1, true)
   while from ~= nil and to ~= nil do
+    local same, same_after = 0, 0
+    while same < #left and all:byte(from - 1 - same) == left:byte(#left - same) do
+      same = same + 1
+    end
+    while same_after < #right and all:byte(to + 1 + same_after) == right:byte(1 + same_after) do
+      same_after = same_after + 1
+    end
+    same = same + same_after
     local a, b = line_at(from), line_at(to)
-    if first == 0 or math.abs(a - near) < math.abs(first - near) then
-      first, last = a, b
+    if same > best_same or (same == best_same and math.abs(a - near) < math.abs(first - near)) then
+      first, last, best_same = a, b, same
     end
     from, to = all:find(wanted, from + 1, true)
   end
-  if first > 0 then return first, last end
+  -- A short text with quite other words around it is another one.
+  if first > 0 and (#wanted > 24 or best_same * 4 >= #left + #right) then
+    return first, last, true
+  end
   local words: mut {string: boolean} = {}
   local of_all = 0
   for word in quote:gmatch("[%w\128-\255]+") do
@@ -428,8 +449,8 @@ local function locate(body: string, near: integer, quote: string): integer?, int
       best, most = n, has
     end
   end
-  if most * 2 < of_all or of_all < 2 then return nil, nil end
-  return best, best
+  if most * 2 < of_all or of_all < 2 then return nil, nil, false end
+  return best, best, false
 end
 
 --- `text` with the address of each note as it is now: a note is its address, a quotation, and words, and the quotation says where the address belongs.
@@ -465,15 +486,17 @@ local function show(window: Part, lines?: string, quote?: string)
     return
   end
   local shown, words = lines, quote or ""
+  local before, chosen, after = parted(words)
   if words ~= "" then
-    local first, last = locate(window.body, math.tointeger(tonumber(lines:match("^%d+") or "")) or 1, words)
+    local first, last, whole = locate(window.body, math.tointeger(tonumber(lines:match("^%d+") or "")) or 1, words)
     if first ~= nil and last ~= nil then
       shown = tostring(first) .. "," .. tostring(last)
     elseif by_person then
       trouble(column_of(window), name_of(window) .. ":" .. lines .. ": the words of that note are not there any more: " .. words)
     end
+    if not whole then chosen = "" end
   end
-  tell({ show = window.id, lines = shown, quote = words, jump = by_person })
+  tell({ show = window.id, lines = shown, quote = chosen, before = before, after = after, jump = by_person })
 end
 
 --- Opens `address`, a name or a name and its lines as `home.md:5,7`, in a window beside `from`, or finds the one that shows it.
@@ -685,6 +708,14 @@ local function address(window: Part, what: {string: Json.Value}): string
   return (if name == "" then window.id else name end) .. ":" .. (if first < last then tostring(first) .. "," else "" end) .. tostring(last)
 end
 
+--- What was selected as a quotation, with the words around it where the page sent those.
+local function quote_of(what: {string: Json.Value}): string
+  local chosen = String.trim(Json.string_of(what["text"]) or "")
+  local before, after = Json.string_of(what["before"]), Json.string_of(what["after"])
+  if before == nil or after == nil then return chosen end
+  return "… " .. before .. "**" .. chosen:gsub("[%s*]+", " ") .. "**" .. after .. " …"
+end
+
 --- Gives the agent `text`, a JSON object with the `words` of a person and what they had selected in this window.
 local function ask(window: Part, text: string): (true) | (nil, Failure)
   local what, why = Json.decode_object(text)
@@ -694,6 +725,7 @@ local function ask(window: Part, text: string): (true) | (nil, Failure)
     event[name] = value
   end
   event["kind"], event["window"], event["name"] = "ask", window.id, name_of(window)
+  event["quote"] = quote_of(what)
   event["at"], event["mark"] = address(window, what), mark_of(what)
   to_agent(event, window)
   return true
@@ -706,7 +738,7 @@ local function note(window: Part, text: string): (true) | (nil, Failure)
   local words, chosen = Json.string_of(what["words"]) or "", String.trim(Json.string_of(what["text"]) or "")
   local out = address(window, what) .. "\n"
   if chosen ~= "" then
-    out = out .. "> " .. chosen:gsub("\n", "\n> ") .. "\n"
+    out = out .. "> " .. quote_of(what):gsub("\n", "\n> ") .. "\n"
     window.noted = (window.noted or "") .. "\n\n" .. mark_of(what)
     marked(window)
   end
@@ -1065,6 +1097,7 @@ local function back(): boolean
       local data, why = got(name_of(part))
       part.body = data or tostring(why)
     end
+    if name_of(part) == "+notes" then part.tag = part.tag:gsub("%+notes", NOTES) end
     parts[part.id] = part
   end
   local ok = lay(Json.string_of(kept["layout"]) or "")

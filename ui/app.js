@@ -19,11 +19,25 @@ function write(path, data) {
 /** The words that are commands, in the tags of each kind of part. */
 const WORDS = {page: ['Newcol', 'Home', 'Back'], column: ['New', 'Sort', 'Delcol'], window: ['Edit', 'View', 'Get', 'Put', 'Stop', 'Del', 'Ask', 'Note']};
 
+/** Whether the mouse is on a word that has the place `box`. */
+const over = (box, {clientX: x, clientY: y}) => x >= box.left - 2 && x <= box.right + 2 && y >= box.top - 2 && y <= box.bottom + 2;
+/** A word stays a word, so what makes the one under the mouse look like a button lies over it, and lets each press through. */
+const button = {
+  element: made('button'), tag: null, mouse: null,
+  /** Goes to the command of `tag` that the mouse is on, if it is on one. */
+  follow(tag = this.tag, mouse = this.mouse) {
+    Object.assign(this, {tag, mouse});
+    const box = tag?.commands().map(range => range.getBoundingClientRect()).find(box => over(box, mouse)), {element} = this;
+    element.hidden = !box; if (tag) tag.element.style.cursor = box ? 'pointer' : '';
+    if (box) { document.body.append(element); Object.assign(element.style, {left: `${box.left - 5}px`, top: `${box.top - 2}px`, width: `${box.width + 10}px`, height: `${box.height + 4}px`}); }
+  },
+  leave() { if (this.tag) this.tag.element.style.cursor = ''; this.tag = null; this.element.hidden = true; },
+};
 /** The tag of `owner`, which has an `id` and a `kind`. */
 class Tag {
   static all = new Set();
   /** Colors the words that are commands, in every tag. */
-  static mark() { CSS.highlights?.set('command', new Highlight(...[...Tag.all].flatMap(tag => tag.commands()))); }
+  static mark() { button.follow(); CSS.highlights?.set('command', new Highlight(...[...Tag.all].flatMap(tag => tag.commands()))); }
   constructor(owner) {
     const element = made('tag');
     Object.assign(element, {contentEditable: 'plaintext-only', role: 'textbox', ariaLabel: 'Tag', spellcheck: false});
@@ -44,10 +58,13 @@ class Tag {
       // With something selected in the window, a line that was typed is words about it.
       if (owner.asking || (owner.held?.text && this.fresh)) owner.give('ask'); else { this.fresh = false; this.run(text.slice(bar + 1).trim()); }
     });
+    element.addEventListener('pointermove', event => { if (event.pointerType === 'mouse') button.follow(this, event); });
+    element.addEventListener('pointerleave', () => button.leave());
+    for (const [type, down] of [['pointerdown', true], ['pointerup', false], ['pointerleave', false]]) element.addEventListener(type, () => button.element.classList.toggle('down', down));
     element.addEventListener('click', event => {
       const range = getSelection().isCollapsed ? this.at() : undefined, box = range?.getBoundingClientRect();
       // The cursor goes to the nearest word also for a click beside it, which runs nothing.
-      if (box && event.clientX >= box.left - 2 && event.clientX <= box.right + 2) this.run(range.toString());
+      if (box && over(box, event)) this.run(range.toString());
     });
   }
   /** The places of the words that are commands: those before the bar. */
@@ -87,7 +104,7 @@ class Tag {
     }
     Tag.mark();
   }
-  gone() { Tag.all.delete(this); Tag.mark(); }
+  gone() { Tag.all.delete(this); if (button.tag === this) button.leave(); Tag.mark(); }
 }
 
 /** Parts that share the room of one element: windows below one another, or columns side by side. */
@@ -232,18 +249,25 @@ class Places {
     });
     return some ? range : undefined;
   }
-  /** Where `text` shows: at `start` to `end` of the source, or else at the nearest place that has it. */
-  find({text = '', start, end}) {
-    const {bare} = letters(text), range = start === undefined ? undefined : this.range(of => of >= start && of < end);
+  /** Where `text` shows: at `start` to `end` of the source, or else where the words `before` and `after` are around it, or at the nearest place that has it. */
+  find({text = '', start, end, before = '', after = ''}) {
+    const {bare} = letters(text), range = end === undefined ? undefined : this.range(of => of >= start && of < end);
     if (range && (!bare || letters(range.toString()).bare === bare)) return range;
     if (!bare) return undefined;
-    const near = start === undefined ? 0 : this.pieces.findLast(({of}) => of[0] <= start)?.first ?? 0, before = this.shown.lastIndexOf(bare, near), after = this.shown.indexOf(bare, near);
-    const at = before < 0 || (after >= 0 && after - near < near - before) ? after : before;
-    return at < 0 ? undefined : this.range((_, shown) => shown >= at && shown < at + bare.length);
+    const near = start === undefined ? 0 : this.pieces.findLast(({of}) => of[0] <= start)?.first ?? 0, left = letters(before).bare, right = letters(after).bare, {shown} = this;
+    let best = -1, most = -1;
+    for (let at = shown.indexOf(bare); at >= 0; at = shown.indexOf(bare, at + 1)) {
+      let same = 0, more = 0;
+      while (same < left.length && shown[at - 1 - same] === left.at(-1 - same)) same++;
+      while (more < right.length && shown[at + bare.length + more] === right[more]) more++;
+      same += more;
+      if (same > most || (same === most && Math.abs(at - near) < Math.abs(best - near))) { best = at; most = same; }
+    }
+    return best < 0 ? undefined : this.range((_, at) => at >= best && at < best + bare.length);
   }
 }
 /** The words that a note has below its address, the link `link`. */
-function quoted(link) { const line = link.closest('p'), next = line?.nextElementSibling; return line?.textContent.trim() === link.textContent && next?.tagName === 'BLOCKQUOTE' ? next.textContent : ''; }
+function quoted(link) { const line = link.closest('p'), next = line?.nextElementSibling; return line?.textContent.trim() === link.textContent && next?.tagName === 'BLOCKQUOTE' ? [...next.querySelectorAll('p')].map(one => [...one.childNodes].map(it => (it.nodeName === 'STRONG' ? `**${it.textContent}**` : it.textContent)).join('')).join(' ') : ''; }
 /** The word of `text` at `at`, without the marks around it. */
 const wordAt = (text, at) => (text.slice(0, at).match(/\S*$/)[0] + text.slice(at).match(/^\S*/)[0]).replace(/^[(<\["'`*]+|[)>\]"'`*.,:;]+$/g, '');
 
@@ -379,7 +403,7 @@ class Window {
     tag.put(back, kind === 'ask');
     // After a note the reading goes on.
     if (kind === 'note') (this.rendered ? this.body : this.typed).focus();
-    write(`${this.id}/ctl`, `${kind} ${JSON.stringify({words, text, line, from, start, end})}`);
+    write(`${this.id}/ctl`, `${kind} ${JSON.stringify({words, text, line, from, start, end, ...this.around(text, start, end)})}`);
   }
   /** Which letter shown comes from where in the text. */
   places() {
@@ -394,13 +418,21 @@ class Window {
     const range = new Range(); range.setStart(this.under.firstChild, start); range.setEnd(this.under.firstChild, end);
     return range;
   }
+  /** The words before and after a part of the text, where those tell it from others: it is short, or there more than once. */
+  around(text, start, end) {
+    if (start === undefined) return {};
+    const chosen = this.text.slice(start, end);
+    if (text.trim().split(/\s+/).length > 3 && this.text.indexOf(chosen) === this.text.lastIndexOf(chosen)) return {};
+    const read = part => part.replace(/\]\([^)]*\)/g, '').replace(/^\s*(?:#+|>|-|\d+\.)\s/gm, ' ').replace(/[*`[\]|]/g, '').replace(/\s+/g, ' ');
+    return {before: read(this.text.slice(Math.max(0, start - 300), start)).match(/(?:\S+ ?){0,5}$/)[0], after: read(this.text.slice(end, end + 300)).match(/^(?: ?\S+){0,5}/)[0]};
+  }
   /** The first and the last line of a part of the text. */
   lines(start, end) { return start === undefined ? [] : [start, end].map(at => this.text.slice(0, at).trimEnd().split('\n').length).map((line, n, [, last]) => (n ? line : Math.min(this.text.slice(0, start).split('\n').length, last))); }
   mark(marks) { this.marks = marks; lit(); }
   /** Selects the lines `first` to `last` of the text, or the words `quote` near them, and brings them in sight. */
-  show(first, last = first, quote = '') {
+  show(first, last = first, quote = '', before = '', after = '') {
     const lines = this.text.split('\n'), start = lines.slice(0, first - 1).join('\n').length + (first > 1 ? 1 : 0), text = lines.slice(first - 1, last).join('\n');
-    const part = {start, end: start + text.length}, exact = quote && this.places().find({text: quote, start}), at = exact || this.find(this.rendered ? part : {...part, text});
+    const part = {start, end: start + text.length}, exact = quote && this.places().find({text: quote, start, before, after}), at = exact || this.find(this.rendered ? part : {...part, text});
     if (!at) return;
     this.held = exact ? {text: at.toString(), ...this.places().source(at)} : {...part, text: this.rendered ? at.toString() : text};
     if (!this.rendered) this.typed.setSelectionRange(this.held.start, this.held.end);
@@ -464,11 +496,11 @@ const page = {id: 'page', kind: 'page'};
 page.tag = new Tag(page); page.tag.set('Loading cosmic');
 document.querySelector('.page').append(made('line', page.tag.element), columns.element);
 
-machine.onmessage = ({data: {path, data, add, focus, show, lines, quote, jump: jumps, browse, did, error, failed}}) => {
+machine.onmessage = ({data: {path, data, add, focus, show, lines, quote, before, after, jump: jumps, browse, did, error, failed}}) => {
   if (failed) { page.tag.set(failed); return; }
   if (did !== undefined) { for (const [one, n] of writing) if (n <= did) writing.delete(one); if (error) console.warn(error); return; }
   if (browse !== undefined) { open(browse, '_blank', 'noopener'); return; }
-  if (show !== undefined) { const one = parts.get(show), [first, last] = lines.split(',').map(Number), go = () => one.show(first, last, quote); if (one) (jumps ? jump(one, go) : go()); return; }
+  if (show !== undefined) { const one = parts.get(show), [first, last] = lines.split(',').map(Number), go = () => one.show(first, last, quote, before, after); if (one) (jumps ? jump(one, go) : go()); return; }
   if (focus !== undefined) { const one = parts.get(focus); if (one) jump(one, () => {}); return; }
   if (path === undefined || writing.has(path)) return;
   if (path === 'page/layout') return lay(JSON.parse(data));

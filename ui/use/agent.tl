@@ -62,7 +62,7 @@ end
 
 --- Reads what a window holds, as `read NAME` asks. Notes are taken: they are gone from their window then, as they are here.
 local function take_in(name: string)
-  local notes = String.starts_with(name, "+notes")
+  local notes = name:lower() == "+notes"
   local from = if notes then Link.take else Link.read end
   local data, why = from(name .. "/body")
   if data == nil then
@@ -99,7 +99,7 @@ local function answer(event: {string: Json.Value})
     speak("I am a script, not a model, so I cannot answer that. Select something in another window, type, and press Enter.")
     return
   end
-  say("---\n\n**You:**\n\n" .. (Json.string_of(event["at"]) or shown) .. "\n" .. (if text ~= "" then quoted(text) else "\n" end) .. words .. "\n\n")
+  say("---\n\n**You:**\n\n" .. (Json.string_of(event["at"]) or shown) .. "\n" .. (if text ~= "" then quoted(Json.string_of(event["quote"]) or text) else "\n" end) .. words .. "\n\n")
   rest(400)
   local body, why = Link.read(id .. "/body")
   if body == nil then

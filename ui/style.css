@@ -30,6 +30,9 @@ html, body { height: 100%; margin: 0; }
 .page > .line > .tag { padding-left: 16px; }
 /* The words of a tag that are commands (app.js). */
 ::highlight(command) { color: var(--link); }
+/* The command under the mouse looks like a button (app.js). */
+.button { position: fixed; z-index: 1; border: 1px solid var(--link); border-radius: 3px; background: color-mix(in srgb, var(--link) 14%, transparent); pointer-events: none; }
+.button.down { background: color-mix(in srgb, var(--link) 34%, transparent); }
 /* What is selected while the cursor is in a tag, and what a program marked. */
 ::highlight(held) { background: var(--pick); }
 ::highlight(marked) { background: light-dark(#ffdfb0, #5a3d12); }
