@@ -1,56 +1,81 @@
-// The page has a tag and columns, a column a tag and windows, a window a tag and a body. A tag is text, whose words can be commands.
+// Draws the windows that windows.tl holds, and tells it what the person does. The page has a tag and columns, a column a tag and windows, a window a tag
+// and a body. A tag is text, whose words can be commands. Nothing is decided here: what the page changes by itself, it writes to the same paths as any program.
 import {Markdown} from 'https://run.cosmic.as/20261227-5b64f8ba1/markdown.js';
 import {Html} from 'https://run.cosmic.as/20261227-5b64f8ba1/html.js';
 
 /** An element with a class, and what stands in it. */
 const made = (name, ...inside) => { const it = document.createElement('div'); it.className = name; it.append(...inside); return it; };
 
-/** A line of text at the top of `owner`, whose words can be the commands that `owner` has. */
+const machine = new Worker('worker.js', {type: 'module'});
+/** What was written and is not confirmed yet, by its path: what comes for it meanwhile is older. */
+const writing = new Map();
+let writes = 0;
+function write(path, data) {
+  // Lines of `ctl` change no text here, so nothing waits for them.
+  if (!path.endsWith('/ctl')) writing.set(path, ++writes); else ++writes;
+  machine.postMessage({n: writes, path, data});
+}
+
+/** The words that are commands, in the tags of each kind of part. */
+const WORDS = {page: ['Newcol'], column: ['New', 'Sort', 'Delcol'], window: ['Edit', 'View', 'Get', 'Put', 'Stop', 'Del']};
+
+/** The tag of `owner`, which has an `id` and a `kind`. */
 class Tag {
   static all = new Set();
   /** Colors the words that are commands, in every tag. */
-  static mark() {
-    CSS.highlights?.set('command', new Highlight(...[...Tag.all].flatMap(tag => tag.commands())));
-  }
-  constructor(text, owner) {
-    const element = made('tag', text);
+  static mark() { CSS.highlights?.set('command', new Highlight(...[...Tag.all].flatMap(tag => tag.commands()))); }
+  constructor(owner) {
+    const element = made('tag');
     Object.assign(element, {contentEditable: 'plaintext-only', role: 'textbox', ariaLabel: 'Tag', spellcheck: false});
     Object.assign(this, {element, owner}); Tag.all.add(this);
-    element.addEventListener('input', Tag.mark);
+    element.addEventListener('input', () => { Tag.mark(); write(`${owner.id}/tag`, element.textContent.replaceAll('\n', ' ')); });
     element.addEventListener('keydown', event => {
       if (event.key !== 'Enter' || event.isComposing) return;
       event.preventDefault();
-      this.run(this.at());
+      const chosen = getSelection().toString().trim(), {focusNode, focusOffset} = getSelection();
+      if (chosen) return this.run(chosen);
+      const at = this.at();
+      if (at) return this.run(at.toString());
+      // Past the bar stands one line for the shell.
+      const text = element.textContent, bar = text.indexOf('|'), before = new Range();
+      before.setStart(element, 0); before.setEnd(focusNode, focusOffset);
+      if (bar >= 0 && before.toString().length > bar && text.slice(bar + 1).trim()) this.run(text.slice(bar + 1).trim());
     });
     element.addEventListener('click', event => {
       const range = getSelection().isCollapsed ? this.at() : undefined, box = range?.getBoundingClientRect();
       // The cursor goes to the nearest word also for a click beside it, which runs nothing.
-      if (box && event.clientX >= box.left - 2 && event.clientX <= box.right + 2) this.run(range);
+      if (box && event.clientX >= box.left - 2 && event.clientX <= box.right + 2) this.run(range.toString());
     });
-    Tag.mark();
   }
-  /** The places of the words that are commands. */
+  /** The places of the words that are commands: those before the bar. */
   commands() {
-    return [...this.element.childNodes].filter(node => node.nodeType === Node.TEXT_NODE).flatMap(node => [...node.data.matchAll(/\S+/g)].filter(([word]) => Object.hasOwn(this.owner.commands, word)).map(found => {
+    const node = this.element.firstChild;
+    if (node?.nodeType !== Node.TEXT_NODE) return [];
+    return [...node.data.split('|')[0].matchAll(/\S+/g)].filter(([word]) => WORDS[this.owner.kind].includes(word)).map(found => {
       const range = new Range(); range.setStart(node, found.index); range.setEnd(node, found.index + found[0].length);
       return range;
-    }));
+    });
   }
   /** The place of the command that the cursor is in. */
   at() {
     const {focusNode, focusOffset} = getSelection();
     return focusNode ? this.commands().find(range => range.isPointInRange(focusNode, focusOffset)) : undefined;
   }
-  run(range) { if (range) this.owner.commands[range.toString()](); }
-  /** What the owner is called: the first word, unless it is a command. */
-  get name() { const word = this.element.textContent.match(/\S+/)?.[0]; return word === undefined || word === '|' || Object.hasOwn(this.owner.commands, word) ? '' : word; }
-  gone() { Tag.all.delete(this); Tag.mark(); }
-  /** Offers the command `to` in place of `from`, and leaves the rest as the person wrote it. */
-  swap(from, to) {
-    const now = this.element.textContent, next = now.replace(new RegExp(`(?<!\\S)${from}(?!\\S)`), to);
-    if (next !== now) this.element.textContent = next;
+  run(what) { write(`${this.owner.id}/ctl`, `run ${what.replaceAll('\n', ' ')}`); }
+  set(text) {
+    const {element} = this, old = element.textContent, at = getSelection();
+    if (old === text) return;
+    const inside = at.isCollapsed && element.contains(at.focusNode) && at.focusNode.nodeType === Node.TEXT_NODE ? at.focusOffset : -1;
+    element.textContent = text;
+    if (inside >= 0) {
+      let same = 0;
+      while (same < inside && old[same] === text[same]) same++;
+      // The cursor stays beside the words that it was beside.
+      at.collapse(element.firstChild ?? element, Math.max(0, Math.min(text.length, same === inside ? inside : inside + text.length - old.length)));
+    }
     Tag.mark();
   }
+  gone() { Tag.all.delete(this); Tag.mark(); }
 }
 
 /** Parts that share the room of one element: windows below one another, or columns side by side. */
@@ -74,13 +99,6 @@ class Parts {
   }
   /** Sets each size to what it is now, in pixels. */
   measure() { for (const part of this.all) { const box = part.element.getBoundingClientRect(); part.size = this.across ? box.width : box.height; } }
-  /** Puts `part` in, in the lower half of the largest. */
-  add(part) {
-    this.measure();
-    const largest = this.all.reduce((most, one) => one.size > most.size ? one : most, {size: 0});
-    part.size = largest.size === 0 ? 1 : largest.size /= 2;
-    this.all.splice(this.all.indexOf(largest) + 1, 0, part); this.lay();
-  }
   /** Takes `part` out. The one before it gets its room, or the one after. */
   remove(part) {
     const at = this.all.indexOf(part);
@@ -108,7 +126,7 @@ class Parts {
     this.measure();
     const {least} = this, spare = this.all.every(one => one === part || one.size <= least + 1);
     for (const one of this.all) one.size = spare ? 1 : one === part ? this.box.room - least * (this.all.length - 1) : least;
-    this.lay();
+    this.lay(); keep();
   }
 }
 
@@ -135,7 +153,7 @@ function handle(part, into) {
       for (const parts of before.keys()) parts.lay();
     };
     addEventListener('pointermove', move, {signal});
-    addEventListener('pointerup', () => { end(); if (!moved) part.within.most(part); }, {signal});
+    addEventListener('pointerup', () => { end(); if (moved) keep(); else part.within.most(part); }, {signal});
     addEventListener('pointercancel', () => { end(); back(); for (const parts of before.keys()) parts.lay(); }, {signal});
   });
   box.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); part.within.most(part); } });
@@ -143,55 +161,97 @@ function handle(part, into) {
 }
 
 const columns = new Parts(true);
+/** Every part of the page, by its id. */
+const parts = new Map();
+
+/** Writes where the windows stand now. */
+function keep() {
+  const share = ({id, size}) => ({id, size: Math.max(size, .001)});
+  write('page/layout', JSON.stringify(columns.all.map(column => ({...share(column), windows: column.windows.all.map(share)}))));
+}
 
 class Column {
-  constructor() {
-    this.commands = {New: () => new Window(this, ' View Get Del | ').edit(), Sort: () => this.sort(), Delcol: () => this.close()};
-    this.tag = new Tag('New Sort Delcol | ', this); this.windows = new Parts(false);
+  kind = 'column';
+  constructor(id) {
+    this.id = id; this.tag = new Tag(this); this.windows = new Parts(false);
     this.element = made('column', made('line', handle(this, () => columns), this.tag.element), this.windows.element);
-    columns.add(this);
-  }
-  sort() { this.windows.measure(); this.windows.all.sort((a, b) => a.tag.name < b.tag.name ? -1 : a.tag.name > b.tag.name ? 1 : 0); this.windows.lay(); }
-  close() {
-    for (const window of [...this.windows.all]) window.close();
-    columns.measure(); columns.remove(this); this.element.remove(); columns.lay(); this.tag.gone();
   }
 }
 
 class Window {
-  /** Opens in `column`, with `text` in its tag. */
-  constructor(column, text) {
-    this.commands = {Edit: () => this.edit(), View: () => this.view(), Get: () => this.get(), Del: () => this.close()};
-    this.tag = new Tag(text, this); this.text = '';
-    this.body = made('body'); Object.assign(this.body, {ariaLabel: 'Body', spellcheck: false, tabIndex: 0});
+  kind = 'window'; text = ''; rendered = false;
+  constructor(id) {
+    this.id = id; this.tag = new Tag(this);
+    this.body = made('body'); Object.assign(this.body, {ariaLabel: 'Body', tabIndex: 0});
+    this.typed = document.createElement('textarea'); this.typed.className = 'typed'; Object.assign(this.typed, {ariaLabel: 'Body', spellcheck: false});
     const under = event => columns.all.find(({element}) => { const {left, right} = element.getBoundingClientRect(); return event.clientX >= left && event.clientX < right; })?.windows;
-    this.element = made('window', made('line', handle(this, under), this.tag.element), this.body);
-    column.windows.add(this);
+    this.element = made('window', made('line', handle(this, under), this.tag.element), this.body, this.typed);
+    this.typed.addEventListener('input', () => { this.text = this.typed.value; write(`${id}/body`, this.text); });
+    this.typed.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey)) return;
+      event.preventDefault();
+      const {value, selectionStart: from, selectionEnd: to} = this.typed;
+      const line = from === to ? value.slice(value.lastIndexOf('\n', from - 1) + 1).split('\n')[0] : value.slice(from, to);
+      if (line.trim()) this.tag.run(line.trim());
+    });
+    this.body.addEventListener('click', event => {
+      const link = event.target.closest('a'), to = link?.getAttribute('href');
+      if (!to) return;
+      event.preventDefault();
+      if (to.startsWith('!')) this.tag.run(decodeURIComponent(to.slice(1)));
+      else if (/^(https?|mailto):/.test(to)) open(to, '_blank', 'noopener');
+      else write(`${id}/ctl`, `open ${decodeURIComponent(to)}`);
+    });
   }
-  get editing() { return this.body.classList.contains('text'); }
-  /** Shows the body rendered. */
-  view() {
-    if (this.editing) this.text = this.body.innerText;
-    this.body.classList.remove('text'); this.body.contentEditable = 'false';
-    this.body.innerHTML = Html.raw(Markdown.html(this.text));
-    this.tag.swap('View', 'Edit');
+  set(text) {
+    this.text = text;
+    if (this.rendered) return this.draw();
+    const {typed} = this, end = typed.scrollTop + typed.clientHeight >= typed.scrollHeight - 4, {selectionStart, selectionEnd, scrollTop} = typed, whole = selectionStart === typed.value.length;
+    if (typed.value === text) return;
+    typed.value = text;
+    if (!whole) typed.setSelectionRange(selectionStart, selectionEnd);
+    typed.scrollTop = end && document.activeElement !== typed ? typed.scrollHeight : scrollTop;
   }
-  /** Shows the body as text to change. */
-  edit() {
-    if (!this.editing) { this.body.classList.add('text'); this.body.contentEditable = 'plaintext-only'; this.body.textContent = this.text; this.body.scrollTop = 0; }
-    this.body.focus(); this.tag.swap('Edit', 'View');
+  state({rendered}) {
+    this.rendered = rendered; this.body.hidden = !rendered; this.typed.hidden = rendered;
+    this.set(this.text);
   }
-  /** Loads the file that the tag names. */
-  async get() {
-    const {name} = this.tag;
-    const reply = name === '' ? null : await fetch(name, {cache: 'no-cache'}).catch(() => null);
-    this.text = name === '' ? 'Get: the tag has no name of a file' : reply?.ok ? await reply.text() : `${name}: ${reply ? reply.status === 404 ? 'no such file' : reply.status : 'not reached'}`;
-    if (this.editing) this.body.textContent = this.text; else this.view();
+  /** Shows the text rendered. What did not change stays as it is, so nothing flashes and a selection there is kept. */
+  draw() {
+    const coming = document.createElement('template'); coming.innerHTML = Html.raw(Markdown.html(this.text));
+    const old = [...this.body.children], next = [...coming.content.children];
+    let from = 0, end = 0;
+    while (from < Math.min(old.length, next.length) && old[from].isEqualNode(next[from])) from++;
+    while (end < Math.min(old.length, next.length) - from && old.at(-1 - end).isEqualNode(next.at(-1 - end))) end++;
+    for (const one of old.slice(from, old.length - end)) one.remove();
+    const before = old[old.length - end] ?? null;
+    for (const one of next.slice(from, next.length - end)) this.body.insertBefore(one, before);
   }
-  close() { const {within} = this; within.measure(); within.remove(this); this.element.remove(); within.lay(); this.tag.gone(); }
 }
 
-const all = new Tag('Newcol | ', {commands: {Newcol: () => new Column()}});
-document.querySelector('.page').append(made('line', all.element), columns.element);
-new Window(new Column(), 'home.md Edit Get Del | ').get();
-Tag.mark();
+/** Has the page show the columns and windows that `rows` names, and no others. */
+function lay(rows) {
+  const seen = new Set();
+  const part = ({id, size}, Kind) => { if (!parts.has(id)) parts.set(id, new Kind(id)); const it = parts.get(id); it.size = size; seen.add(id); return it; };
+  columns.all = rows.map(row => { const column = part(row, Column); column.windows.all = row.windows.map(one => part(one, Window)); return column; });
+  columns.lay(); for (const column of columns.all) column.windows.lay();
+  for (const [id, one] of parts) if (!seen.has(id)) { one.element.remove(); one.tag.gone(); parts.delete(id); }
+}
+
+const page = {id: 'page', kind: 'page'};
+page.tag = new Tag(page); page.tag.set('Loading cosmic');
+document.querySelector('.page').append(made('line', page.tag.element), columns.element);
+
+machine.onmessage = ({data: {path, data, add, focus, did, error, failed}}) => {
+  if (failed) { page.tag.set(failed); return; }
+  if (did !== undefined) { for (const [one, n] of writing) if (n <= did) writing.delete(one); if (error) console.warn(error); return; }
+  if (focus !== undefined) { const one = parts.get(focus); if (one) (one.rendered ? one.body : one.typed).focus(); return; }
+  if (path === undefined || writing.has(path)) return;
+  if (path === 'page/layout') return lay(JSON.parse(data));
+  const [id, file] = path.split('/'), one = id === 'page' ? page : parts.get(id);
+  if (!one) return;
+  if (file === 'tag') one.tag.set(data);
+  else if (file === 'body') one.set(add === undefined ? data : one.text + add);
+  else if (file === 'state') one.state(JSON.parse(data));
+};
+machine.onerror = event => page.tag.set(`the machine did not start: ${event.message}`);

@@ -1,0 +1,49 @@
+# use
+
+This page has columns, and a column has windows. Each has a tag, the line at its top. A window has a body below its tag. Here the body is the file `home.md`, rendered.
+
+A program holds all of this. A click does what any program or agent can do too.
+
+## Tags
+
+A tag is text. Click in it and type. Its first word is the name of the file.
+
+A word in color is a command. Click it, or press Enter in it:
+
+- `Edit` and `View` show the body as text, or rendered.
+- `Get` loads the file. `Put` saves the body to it, and is there when you changed something.
+- `Del` closes the window. `Stop` ends what runs there.
+- `New`, `Sort` and `Delcol` are for a column, and `Newcol` for the page.
+
+## Programs
+
+What stands after the bar in a tag is a line for the shell. Press Enter there to run it. A new window shows what it prints.
+
+In a body that you edit, Cmd and Enter runs the line at the cursor, or what is selected.
+
+Press these to try it:
+
+[List the windows](<!win ls>) [Count slowly](<!for i in 1 2 3 4 5; do echo $i; sleep 1; done>) [A window with buttons](<!cosmic /use/counter.tl>)
+
+The last one is a program that draws its window in Markdown. A press on its buttons goes to the program. Its text is [counter.tl](/use/counter.tl).
+
+## Windows as files
+
+A program reads and changes the windows by `win`:
+
+- `win ls` lists them, each with its number.
+- `win cat 2/body` prints the body of window 2, and `win cat 2/tag` its tag.
+- `win write 2/body WORDS` changes it. Without words it takes the standard input.
+- `win write 2/ctl del` does what `Del` does. The other lines are `view`, `edit`, `get`, `put`, `stop`, `open FILE` and `run WORDS`.
+- `win follow 2` prints each thing that happens there.
+
+Without a number, `win write body` means the window that shows the program.
+
+## Sizes and places
+
+The box at the left of a tag moves its window or column:
+
+- Drag it to change the size, or to put it in another place.
+- Click it to give the most room to that window or column. Click it again to share the room equally.
+
+Your files and windows are kept in this browser.

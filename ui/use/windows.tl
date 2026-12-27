@@ -1,0 +1,715 @@
+--- Holds the windows: the page, its columns, their windows, and the tag and the body of each. Whoever changes them does it here, by the same few
+--- calls: the page for what a person does (lines of JSON on the standard streams), and any program for itself (`win`, at a port of the loopback).
+---
+--- Paths, below `/dev/windows` once a program can serve files:
+--- - `page/tag`, `page/ctl` and `page/layout`: which columns there are, their windows, and the share of each.
+--- - `ID/tag` and `ID/ctl` of a column or a window, `ID/body` and `ID/event` of a window.
+---
+--- A line in `ctl` does something, `run WORDS` what a press on those words does. A read of `ctl` says how it is. While a program follows `event`, a press in that
+--- window is told there and does nothing by itself, but for `Stop` and `Del`.
+
+local Channel = require("cosmic.channel")
+local Child = require("cosmic.child")
+local Clock = require("cosmic.clock")
+local Env = require("cosmic.env")
+local Failure = require("cosmic.failure")
+local Fs = require("cosmic.fs")
+local Json = require("cosmic.json")
+local Net = require("cosmic.net")
+local Poll = require("cosmic.poll")
+local Proc = require("cosmic.proc")
+local Stream = require("cosmic.stream")
+local String = require("cosmic.string")
+local sys = require("cosmic.sys")
+
+local HOME <const> = Env.get("HOME") or "/home"
+local KEPT <const> = HOME .. "/.windows.json"
+--- Where this program lies, with `win.tl` and the first page.
+local HERE <const> = Fs.dirname(arg[0] or "/use/windows.tl")
+--- The most bytes that a window keeps of what a program prints.
+local BODY_MOST <const> = 1 << 20
+
+--- A part of the page: a column, or a window in one.
+local record Part
+  id: string
+  mut tag: string
+  --- Its share of the room.
+  mut size: number
+  --- The commands that the tag was last given.
+  mut offered: string
+  --- Set for a column.
+  windows?: mut {Part}
+  mut body: string
+  mut rendered: boolean
+  --- Whether the body has changes that no file has.
+  mut changed: boolean
+  mut running?: Child.Handle
+  --- Who follows `event`.
+  followers: mut {Channel.Queue<string>}
+  --- The window that shows what the last line run from here prints.
+  mut output?: string
+end
+
+local parts: mut {string: Part} = {}
+local columns: mut {Part} = {}
+local page_tag = "Newcol | "
+local count = 0
+local port = 0
+--- Whether something is to be kept.
+local unkept = false
+
+local function tell(what: {string: Json.Value})
+  assert(Fs.stdout:write(assert(Json.encode(what)) .. "\n"))
+end
+
+local function changed(path: string, data: string)
+  unkept = true
+  tell({ path = path, data = data })
+end
+
+--- What stands before the bar of a tag, and what after it.
+local function halves(tag: string): string, string
+  local left, right = tag:match("^([^|]*)|(.*)$")
+  if left == nil or right == nil then return tag, " " end
+  return left, right
+end
+
+--- The line that a tag holds after its bar.
+local function after_bar(part: Part): string
+  local _, right = halves(part.tag)
+  return String.trim(right)
+end
+
+local WORDS <const>: {string: boolean} = { Edit = true, View = true, Get = true, Put = true, Stop = true, Del = true, New = true, Sort = true, Delcol = true, Newcol = true }
+
+--- What a window is called: the first word of its tag, unless that is a command.
+local function name_of(part: Part): string
+  local word = halves(part.tag):match("^%s*(%S+)") or ""
+  return if WORDS[word] == true then "" else word end
+end
+
+--- Whether the window shows what a line prints, and no file.
+local function prints(window: Part): boolean return String.starts_with(name_of(window), "+") end
+
+--- Has the tag of a window offer the commands that do something now. What the person wrote in it stays.
+local function offer(window: Part)
+  local out: mut {string} = { if window.rendered then "Edit" else "View" end }
+  if window.running ~= nil then out[#out + 1] = "Stop" end
+  if not prints(window) then
+    out[#out + 1] = "Get"
+    if window.changed then out[#out + 1] = "Put" end
+  end
+  out[#out + 1] = "Del"
+  local now = table.concat(out, " ")
+  if now == window.offered then return end
+  window.offered = now
+  local _, right = halves(window.tag)
+  window.tag = name_of(window) .. " " .. now .. " |" .. right
+  changed(window.id .. "/tag", window.tag)
+end
+
+local function state(window: Part): string
+  return assert(Json.encode({ rendered = window.rendered, running = window.running ~= nil, changed = window.changed }))
+end
+
+--- Tells how a window is, once that is another.
+local function stated(window: Part)
+  changed(window.id .. "/state", state(window))
+  offer(window)
+end
+
+local function set_body(window: Part, body: string)
+  window.body = body
+  changed(window.id .. "/body", body)
+end
+
+local function add_output(window: Part, text: string)
+  local said = String.as_utf8(text)
+  if #window.body + #said > BODY_MOST then
+    set_body(window, String.as_utf8((window.body .. said):sub(-BODY_MOST // 2)))
+  else
+    window.body = window.body .. said
+    unkept = true
+    tell({ path = window.id .. "/body", add = said })
+  end
+end
+
+local function layout(): string
+  local out: mut {Json.Value} = {}
+  for _, column in ipairs(columns) do
+    local windows: mut {Json.Value} = {}
+    for _, window in ipairs(column.windows or {}) do
+      windows[#windows + 1] = { id = window.id, size = window.size }
+    end
+    out[#out + 1] = { id = column.id, size = column.size, windows = Json.array(windows) }
+  end
+  return assert(Json.encode(Json.array(out)))
+end
+
+local function laid() changed("page/layout", layout()) end
+
+local function new_id(): string
+  count = count + 1
+  return tostring(count)
+end
+
+--- Puts `part` among `all`, after `after` or the largest, which gives it half of its room.
+local function add(all: mut {Part}, part: Part, after?: Part)
+  local at = 0
+  for i, one in ipairs(all) do
+    if one == after or (after == nil and (at == 0 or one.size > assert(all[at]).size)) then
+      at = i
+    end
+  end
+  local before = all[at]
+  if before ~= nil then
+    before.size = before.size / 2
+    part.size = before.size
+  end
+  table.insert(all, at + 1, part)
+end
+
+--- Takes `part` out of `all`. The one before it gets its room, or the one after.
+local function take(all: mut {Part}, part: Part)
+  for i, one in ipairs(all) do
+    if one == part then
+      table.remove(all, i)
+      local heir = all[math.max(i - 1, 1)]
+      if heir ~= nil then heir.size = heir.size + part.size end
+      return
+    end
+  end
+end
+
+local function column_of(window: Part): Part
+  for _, column in ipairs(columns) do
+    for _, one in ipairs(column.windows or {}) do
+      if one == window then return column end
+    end
+  end
+  error("a window with no column")
+end
+
+--- Tells all of a part, which is new to the page.
+local function told(part: Part)
+  changed(part.id .. "/tag", part.tag)
+  if part.windows == nil then
+    changed(part.id .. "/state", state(part))
+    changed(part.id .. "/body", part.body)
+  end
+end
+
+local function new_column(): Part
+  local column: Part = { id = new_id(), tag = "New Sort Delcol | ", size = 1, offered = "", windows = {}, body = "", rendered = false, changed = false, followers = {} }
+  parts[column.id] = column
+  add(columns, column)
+  laid()
+  told(column)
+  return column
+end
+
+local function new_window(column: Part, tag: string, after?: Part): Part
+  local window: Part = { id = new_id(), tag = tag, size = 1, offered = "", body = "", rendered = false, changed = false, followers = {} }
+  parts[window.id] = window
+  add(assert(column.windows), window, after)
+  laid()
+  told(window)
+  offer(window)
+  return window
+end
+
+--- Says what went wrong in the window `+Errors` of a column.
+local function trouble(column: Part, text: string)
+  for _, window in ipairs(column.windows or {}) do
+    if name_of(window) == "+Errors" then
+      add_output(window, text .. "\n")
+      return
+    end
+  end
+  add_output(new_window(column, "+Errors | "), text .. "\n")
+end
+
+--- The file that `name` means in a window that shows the file `beside`.
+local function place(name: string, beside?: string): string
+  if String.starts_with(name, "/") then return name end
+  if name == "~" or String.starts_with(name, "~/") then return HOME .. name:sub(2) end
+  local folder = if beside == nil or beside == "" or String.starts_with(beside, "+") then HOME
+    elseif String.ends_with(beside, "/") then place(beside) else Fs.dirname(place(beside)) end
+  return (folder:gsub("/$", "")) .. "/" .. (name:gsub("^%./", ""))
+end
+
+--- What a file holds, or the list of a folder as links.
+local function got(name: string): (string) | (nil, Failure)
+  local path = place(name)
+  local there, why = Fs.status(path)
+  if there == nil then return nil, why end
+  if there.is_dir then
+    local names, unread = Fs.list(path)
+    if names == nil then return nil, unread end
+    local out: mut {string} = {}
+    for _, one in ipairs(names) do
+      if one:sub(1, 1) ~= "." then
+        local shown = if assert(Fs.status(path .. "/" .. one)).is_dir then one .. "/" else one end
+        out[#out + 1] = "- [" .. shown .. "](<" .. path:gsub("/$", "") .. "/" .. shown .. ">)"
+      end
+    end
+    return table.concat(out, "\n") .. "\n"
+  end
+  if not there.exists and name == "home.md" then return Fs.read(HERE .. "/home.md") end
+  local data, unread = Fs.read(path)
+  if data == nil then return nil, unread end
+  if String.as_utf8(data) ~= data then return nil, Failure.new(name .. ": is no text") end
+  return data
+end
+
+local function get(window: Part): (true) | (nil, Failure)
+  local name = name_of(window)
+  if name == "" then return nil, Failure.new("Get: the tag has no name of a file") end
+  local data, why = got(name)
+  if data == nil then return nil, why end
+  window.changed = false
+  set_body(window, data)
+  offer(window)
+  return true
+end
+
+local function put(window: Part): (true) | (nil, Failure)
+  local name = name_of(window)
+  if name == "" then return nil, Failure.new("Put: the tag has no name of a file") end
+  local path = place(name)
+  local made, why = Fs.mkdirs(Fs.dirname(path))
+  if made == nil then return nil, why end
+  local ok, unwritten = Fs.write(path, window.body)
+  if ok == nil then return nil, unwritten end
+  window.changed = false
+  stated(window)
+  return true
+end
+
+local function stop(window: Part)
+  local handle = window.running
+  if handle ~= nil then local _, _ = sys.kill(-handle.pid, sys.SIGINT) end
+end
+
+local function close(window: Part)
+  stop(window)
+  local column = column_of(window)
+  take(assert(column.windows), window)
+  parts[window.id] = nil
+  for _, one in ipairs(window.followers) do
+    one:close()
+  end
+  laid()
+end
+
+--- Opens `name` in a window beside `from`, or finds the one that shows it.
+local function open(from: Part, name: string): (true) | (nil, Failure)
+  local path = place(name, name_of(from))
+  local short = if String.starts_with(path, HOME .. "/") and path ~= HOME .. "/" then path:sub(#HOME + 2) else path end
+  for _, column in ipairs(columns) do
+    for _, window in ipairs(column.windows or {}) do
+      if name_of(window) ~= "" and not prints(window) and place(name_of(window)) == path then
+        tell({ focus = window.id })
+        return true
+      end
+    end
+  end
+  local data, why = got(short)
+  if data == nil then return nil, why end
+  local window = new_window(if from.windows ~= nil then from else column_of(from) end, short .. " | ", if from.windows == nil then from else nil end)
+  window.rendered = String.ends_with(short, ".md") or String.ends_with(short, "/")
+  stated(window)
+  set_body(window, data)
+  tell({ focus = window.id })
+  return true
+end
+
+--- Runs `line` by the shell. What it prints is shown in a window of its own, whose tag keeps the line, so that it can be run there again.
+local function shell(from: Part, line: string)
+  local shown = from.output
+  local known = if shown ~= nil then parts[shown] else nil end
+  local window = if from.windows == nil and prints(from) then from
+    elseif known ~= nil and known.running == nil and after_bar(known) == line then known
+    else new_window(if from.windows ~= nil then from else column_of(from) end, "+" .. (line:match("^[%w_.-]+") or "sh") .. " | " .. line, if from.windows == nil then from else nil end) end
+  if window ~= from then from.output = window.id end
+  if window.running ~= nil then stop(window) end
+  local env = Env.all()
+  env["WINDOWID"], env["WINDOWS"] = window.id, tostring(port)
+  -- Each script and each line has `win`, until a program can serve files.
+  local script = 'win() { cosmic ' .. HERE .. '/win.tl "$@"; }\n' .. line
+  local name = name_of(from)
+  local cwd = if name == "" or prints(from) then HOME elseif String.ends_with(name, "/") then place(name) else Fs.dirname(place(name)) end
+  local handle, why = Child.start({ assert(Proc.executable()), "sh", "-c", script },
+    { cwd = cwd, env = env, stdin = "null", stdout = "stream", stderr = "stdout", timeout_ns = Child.FOREVER })
+  set_body(window, "")
+  if handle == nil then
+    add_output(window, tostring(why) .. "\n")
+    return
+  end
+  window.running, window.rendered = handle, false
+  stated(window)
+  Poll.spawn(function()
+    local out = assert(handle.stdout_stream)
+    while true do
+      local data = out:read(65536)
+      if data == nil or data == false then break end
+      if parts[window.id] ~= nil and window.running == handle then add_output(window, data) end
+    end
+    local result = handle:wait()
+    if window.running ~= handle then return end
+    window.running = nil
+    if parts[window.id] == nil then return end
+    local status = if result ~= nil then Child.shell_status(result) else 1 end
+    if status ~= 0 then add_output(window, "exit " .. tostring(status) .. "\n") end
+    stated(window)
+  end)
+end
+
+--- Tells an event of a window to who follows it: whether somebody does.
+local function happened(window: Part, event: {string: Json.Value}): boolean
+  local line = assert(Json.encode(event))
+  for _, one in ipairs(window.followers) do
+    local _, _ = one:try_send(line)
+  end
+  return #window.followers > 0
+end
+
+--- What each line of `ctl` does in a window, by its first word.
+local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (nil, Failure)} = {
+  edit = function(window: Part): (true) | (nil, Failure)
+    window.rendered = false
+    stated(window)
+    return true
+  end,
+  view = function(window: Part): (true) | (nil, Failure)
+    window.rendered = true
+    stated(window)
+    return true
+  end,
+  get = function(window: Part): (true) | (nil, Failure) return get(window) end,
+  put = function(window: Part): (true) | (nil, Failure) return put(window) end,
+  stop = function(window: Part): (true) | (nil, Failure)
+    stop(window)
+    return true
+  end,
+  del = function(window: Part): (true) | (nil, Failure)
+    close(window)
+    return true
+  end,
+  open = open,
+}
+local COLUMN <const>: {string: function(column: Part, rest: string): (true) | (nil, Failure)} = {
+  new = function(column: Part): (true) | (nil, Failure)
+    tell({ focus = new_window(column, " | ").id })
+    return true
+  end,
+  open = open,
+  sort = function(column: Part): (true) | (nil, Failure)
+    table.sort(assert(column.windows), function(a: Part, b: Part): boolean
+      return name_of(a) < name_of(b)
+    end)
+    laid()
+    return true
+  end,
+  delcol = function(column: Part): (true) | (nil, Failure)
+    for _, window in ipairs({ table.unpack(column.windows or {}) }) do
+      close(window)
+    end
+    take(columns, column)
+    parts[column.id] = nil
+    laid()
+    return true
+  end,
+}
+
+--- Does one line of the `ctl` of `part`, the page where that is nil.
+local function control(part: Part?, line: string): (true) | (nil, Failure)
+  local word, rest = line:match("^(%S+)%s*(.-)%s*$")
+  if word == nil or rest == nil then return true end
+  if word == "run" then
+    if part == nil then
+      return control(nil, if rest == "Newcol" then "newcol" else rest end)
+    end
+    local does = if part.windows ~= nil then COLUMN else WINDOW end
+    local command = if WORDS[rest] == true then does[rest:lower()] else nil end
+    if part.windows == nil and rest ~= "Stop" and rest ~= "Del" and happened(part, { kind = "run", text = rest }) then
+      return true
+    end
+    if command ~= nil then return command(part, "") end
+    shell(part, rest)
+    return true
+  end
+  if part == nil then
+    if word ~= "newcol" then return nil, Failure.new(word .. ": the page has no such command") end
+    new_column()
+    return true
+  end
+  local does = (if part.windows ~= nil then COLUMN else WINDOW end)[word]
+  if does == nil then return nil, Failure.new(word .. ": no such line of ctl") end
+  return does(part, rest)
+end
+
+--- A part and its share in a layout.
+local record Row
+  part: Part
+  size: number
+  windows: {Row}
+end
+
+--- Puts the columns and windows as `text` says, which names each that there is.
+local function lay(text: string): (true) | (nil, Failure)
+  local rows, why = Json.decode_array(text)
+  if rows == nil then return nil, why end
+  local old = 0
+  for _ in pairs(parts) do
+    old = old + 1
+  end
+  local seen: mut {string: boolean} = {}
+  local all: mut {Row} = {}
+  local function read(row: Json.Value, column: boolean): (Part, number) | (nil, Failure)
+    local one = Json.object_of(row) or {}
+    local id, size = Json.string_of(one["id"]) or "", Json.number_of(one["size"]) or 0
+    local part = parts[id]
+    if part == nil or (part.windows ~= nil) ~= column or seen[id] == true or not (size > 0) then
+      return nil, Failure.new("layout: " .. id .. " does not fit")
+    end
+    seen[id], old = true, old - 1
+    return part, size
+  end
+  for _, row in ipairs(rows) do
+    local column, size = read(row, true)
+    if column == nil then return nil, size end
+    local windows: mut {Row} = {}
+    for _, one in ipairs(Json.array_of((Json.object_of(row) or {})["windows"]) or {}) do
+      local window, share = read(one, false)
+      if window == nil then return nil, share end
+      windows[#windows + 1] = { part = window, size = share, windows = {} }
+    end
+    all[#all + 1] = { part = column, size = size, windows = windows }
+  end
+  if old ~= 0 then return nil, Failure.new("layout: it does not name every window") end
+  while #columns > 0 do table.remove(columns) end
+  for _, one in ipairs(all) do
+    local column = one.part
+    column.size = one.size
+    columns[#columns + 1] = column
+    local windows = assert(column.windows)
+    while #windows > 0 do table.remove(windows) end
+    for _, each in ipairs(one.windows) do
+      each.part.size = each.size
+      windows[#windows + 1] = each.part
+    end
+  end
+  laid()
+  return true
+end
+
+local function find(path: string): (Part | false, string) | (nil, Failure)
+  local id, file = path:match("^([^/]+)/(%a+)$")
+  if id == "page" and file ~= nil then return false, file end
+  local part = if id ~= nil then parts[id] else nil end
+  if part == nil or file == nil then return nil, Failure.new(path .. ": no such file") end
+  return part, file
+end
+
+local function read(path: string): (string) | (nil, Failure)
+  if path == "" then
+    local out: mut {string} = {}
+    for _, column in ipairs(columns) do
+      for _, window in ipairs(column.windows or {}) do
+        out[#out + 1] = window.id .. " " .. name_of(window) .. "\n"
+      end
+    end
+    return table.concat(out)
+  end
+  local part, file = find(path)
+  if part == nil then return nil, file end
+  if part == false then
+    if file == "tag" then return page_tag elseif file == "layout" then return layout() end
+  elseif file == "tag" then
+    return part.tag
+  elseif part.windows == nil and file == "body" then
+    return part.body
+  elseif part.windows == nil and file == "ctl" then
+    return state(part) .. "\n"
+  end
+  return nil, Failure.new(path .. ": cannot be read")
+end
+
+--- Writes `data`. `person` says that it is the page, which shows it already.
+local function write(path: string, data: string, person: boolean): (true) | (nil, Failure)
+  local part, file = find(path)
+  if part == nil then return nil, file end
+  if file == "ctl" then
+    for line in String.lines(data) do
+      local ok, why = control(if part == false then nil else part end, line)
+      if ok == nil then
+        if person and part ~= false then
+          trouble(if part.windows ~= nil then part else column_of(part) end, tostring(why))
+        end
+        return nil, why
+      end
+    end
+    return true
+  elseif file == "tag" then
+    local tag = data:gsub("\n.*$", "")
+    if part == false then
+      page_tag = tag
+    else
+      part.tag = tag
+      -- What the person took out or added stands until the commands are others.
+      if not String.contains(halves(tag), part.offered) then part.offered = "" end
+    end
+  elseif part == false then
+    if file == "layout" then return lay(data) end
+    return nil, Failure.new(path .. ": cannot be written")
+  elseif part.windows == nil and file == "body" then
+    if String.as_utf8(data) ~= data then return nil, Failure.new(path .. ": is no text") end
+    if part.body == data then return true end
+    part.body = data
+    -- A program's own writes are no work of the person's that a file should have.
+    if person and not prints(part) then
+      part.changed = true
+      offer(part)
+    end
+  else
+    return nil, Failure.new(path .. ": cannot be written")
+  end
+  unkept = true
+  if not person then tell({ path = path, data = data }) end
+  if person and part ~= false and part.windows == nil then happened(part, { kind = file }) end
+  return true
+end
+
+--- The call in a line, empty where it is none.
+local function called(line: string): {string: Json.Value}
+  local call, _ = Json.decode_object(line)
+  return call or {}
+end
+
+--- Serves one program: each line that it sends is a call, and gets a line. After `follow` the lines are the events of that window.
+local function serve(conn: Net.Conn)
+  local function reply(what: {string: Json.Value}): boolean
+    return conn:write(assert(Json.encode(what)) .. "\n") ~= nil
+  end
+  for line in Stream.lines(conn, 64 << 20):each() do
+    local call = called(line)
+    local path = Json.string_of(call["read"])
+    if path ~= nil then
+      local data, why = read(path)
+      reply(if data ~= nil then { data = data } else { error = tostring(why) } end)
+    elseif Json.string_of(call["write"]) ~= nil then
+      local ok, why = write(Json.string_of(call["write"]) or "", Json.string_of(call["data"]) or "", false)
+      reply(if ok ~= nil then { data = "" } else { error = tostring(why) } end)
+    else
+      local window = parts[Json.string_of(call["follow"]) or ""]
+      if window == nil or window.windows ~= nil then
+        reply({ error = "no such window" })
+      else
+        local queue: Channel.Queue<string> = Channel.new({ capacity = 1024, overflow = "close" })
+        window.followers[#window.followers + 1] = queue
+        reply({ data = "" })
+        Poll.spawn(function()
+          while true do
+            local event = queue:receive()
+            if event == nil or event == false or conn:write(event .. "\n") == nil then break end
+          end
+          local _, _ = conn:close()
+        end)
+        -- Until it goes.
+        while true do
+          local more = conn:read(4096)
+          if more == nil or more == false then break end
+        end
+        queue:close()
+        for i, one in ipairs(window.followers) do
+          if one == queue then
+            table.remove(window.followers, i)
+            break
+          end
+        end
+        return
+      end
+    end
+  end
+end
+
+local function keep()
+  local all: mut {Json.Value} = {}
+  for id, part in pairs(parts) do
+    all[#all + 1] = { id = id, tag = part.tag, size = part.size, rendered = part.rendered, changed = part.changed,
+      column = part.windows ~= nil, body = if part.changed or prints(part) or name_of(part) == "" then part.body else false end }
+  end
+  local _, _ = Fs.write(KEPT, assert(Json.encode({ count = count, tag = page_tag, layout = layout(), parts = Json.array(all) })))
+end
+
+--- Takes back what was kept: whether there was something.
+local function back(): boolean
+  local text = Fs.read(KEPT)
+  local kept = if text ~= nil then Json.decode_object(text) else nil end
+  if kept == nil then return false end
+  count, page_tag = Json.integer_of(kept["count"]) or 0, Json.string_of(kept["tag"]) or page_tag
+  for _, row in ipairs(Json.array_of(kept["parts"]) or {}) do
+    local one = Json.object_of(row) or {}
+    local column = one["column"] == true
+    local part: Part = { id = Json.string_of(one["id"]) or "", tag = Json.string_of(one["tag"]) or "", size = Json.number_of(one["size"]) or 1, offered = "",
+      windows = if column then {} else nil end, body = Json.string_of(one["body"]) or "", rendered = one["rendered"] == true, changed = one["changed"] == true, followers = {} }
+    if not column and one["body"] == false then
+      local data, why = got(name_of(part))
+      part.body = data or tostring(why)
+    end
+    parts[part.id] = part
+  end
+  local ok = lay(Json.string_of(kept["layout"]) or "")
+  if ok == nil then
+    for id in pairs(parts) do
+      parts[id] = nil
+    end
+    count = 0
+  end
+  return ok ~= nil
+end
+
+Poll.run(function()
+  local listener = assert(Net.listen(Net.tcp("127.0.0.1", 0)))
+  port = assert(listener.address.port)
+  if back() then
+    for _, part in pairs(parts) do
+      told(part)
+      if part.windows == nil then offer(part) end
+    end
+  else
+    local column = new_column()
+    local ok, why = open(column, "home.md")
+    if ok == nil then trouble(column, tostring(why)) end
+  end
+  changed("page/tag", page_tag)
+  tell({ ready = true })
+  local serving = Poll.spawn(function()
+    while true do
+      local conn = listener:accept()
+      if conn == nil then break end
+      Poll.spawn(function()
+        serve(conn)
+        local _, _ = conn:close()
+      end)
+    end
+  end)
+  local keeping = Poll.spawn(function()
+    while Clock.sleep(Clock.ms(400)) ~= nil do
+      if unkept then
+        unkept = false
+        keep()
+      end
+    end
+  end)
+  for line in Stream.lines(Stream.from_fd(0), 64 << 20):each() do
+    local call = called(line)
+    local ok, why = write(Json.string_of(call["path"]) or "", Json.string_of(call["data"]) or "", true)
+    -- What the page did in the meantime comes after this, so it knows what is older than its own.
+    tell({ did = Json.integer_of(call["n"]) or 0, error = if ok == nil then tostring(why) else Json.null end })
+  end
+  serving:cancel()
+  keeping:cancel()
+  keep()
+end)
