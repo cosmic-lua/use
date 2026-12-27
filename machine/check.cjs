@@ -13,7 +13,7 @@ const main = async (browser, where) => {
   for (const end = Date.now() + 20000; ;) {
     const found = what.exec((await all()).slice(from));
     if (found) { from += found.index + found[0].length; return; }
-    if (Date.now() > end) throw new Error(`no ${what} in:\n${await all()}`);
+    if (Date.now() > end) throw new Error(`no ${what} in:\n${(await all()).slice(-300)}`);
     await page.waitForTimeout(10);
   }
   };
