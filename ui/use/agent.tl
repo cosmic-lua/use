@@ -81,7 +81,16 @@ local function answer(event: {string: Json.Value})
     return
   end
   local lines = String.split(body, "\n")
+  local count = 0
+  for _ in text:gmatch("%S+") do
+    count = count + 1
+  end
   if text ~= "" then assert(Link.write(id .. "/marks", String.trim(text))) end
+  if id == own then
+    speak(if text == "" then "I am a script, not a model. A real agent would answer that here."
+      else "You selected " .. String.counted(count, "word") .. " of our own transcript, and I marked them there. A real agent would answer with that part in view." end)
+    return
+  end
   say("- read [" .. shown .. "](<" .. name .. ">), " .. tostring(#lines) .. " lines\n")
   rest(500)
   local heads: mut {string} = {}
@@ -98,12 +107,12 @@ local function answer(event: {string: Json.Value})
     rest(500)
   end
   say("\n")
-  local count = 0
-  for _ in text:gmatch("%S+") do
-    count = count + 1
-  end
   if text == "" or line == nil then
     speak("You selected nothing there, so I have the whole of " .. shown .. " to go by. I am a script, not a model: a real agent would answer here.")
+    return
+  end
+  if String.starts_with(name, "+") then
+    speak("You selected " .. String.counted(count, "word") .. " and I marked them in " .. shown .. ". A real agent would answer here, with that output in view.")
     return
   end
   speak("You selected " .. String.counted(count, "word") .. " and I marked them in " .. shown .. ". I am a script, not a model. A real agent would answer here, " ..

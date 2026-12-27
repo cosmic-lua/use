@@ -28,7 +28,7 @@ class Tag {
     const element = made('tag');
     Object.assign(element, {contentEditable: 'plaintext-only', role: 'textbox', ariaLabel: 'Tag', spellcheck: false});
     Object.assign(this, {element, owner}); Tag.all.add(this);
-    element.addEventListener('input', () => { Tag.mark(); write(`${owner.id}/tag`, element.textContent.replaceAll('\n', ' ')); });
+    element.addEventListener('input', () => { this.fresh = true; Tag.mark(); write(`${owner.id}/tag`, element.textContent.replaceAll('\n', ' ')); });
     element.addEventListener('keydown', event => {
       if (event.key !== 'Enter' || event.isComposing) return;
       event.preventDefault();
@@ -40,8 +40,8 @@ class Tag {
       const text = element.textContent, bar = text.indexOf('|'), before = new Range();
       before.setStart(element, 0); before.setEnd(focusNode, focusOffset);
       if (bar < 0 || before.toString().length <= bar || !text.slice(bar + 1).trim()) return;
-      // With something selected in the window, the line is words about it.
-      if (owner.held?.text) owner.ask(); else this.run(text.slice(bar + 1).trim());
+      // With something selected in the window, a line that was typed is words about it.
+      if (owner.asking || (owner.held?.text && this.fresh)) owner.ask(); else { this.fresh = false; this.run(text.slice(bar + 1).trim()); }
     });
     element.addEventListener('click', event => {
       const range = getSelection().isCollapsed ? this.at() : undefined, box = range?.getBoundingClientRect();
@@ -66,13 +66,12 @@ class Tag {
   run(what) { if (what === 'Ask' && this.owner.ask) this.owner.ask(); else write(`${this.owner.id}/ctl`, `run ${what.replaceAll('\n', ' ')}`); }
   /** What stands after the bar. */
   get line() { return this.element.textContent.split('|').slice(1).join('|').trim(); }
-  /** Puts the cursor at the end, and `text` there. */
-  type(text = '') {
+  /** Puts `line` after the bar, with the cursor at its end if it is to come here. */
+  put(line, cursor = true) {
     const {element} = this;
-    if (!element.textContent.includes('|')) element.append(' | ');
-    element.normalize(); if (text) element.firstChild.data += text;
-    element.focus(); getSelection().collapse(element.firstChild, element.firstChild.data.length);
-    if (text) element.dispatchEvent(new Event('input'));
+    element.textContent = `${element.textContent.split('|')[0].trimEnd()} | ${line}`;
+    if (cursor) { element.focus(); getSelection().collapse(element.firstChild, element.firstChild.data.length); }
+    element.dispatchEvent(new Event('input')); this.fresh = false;
   }
   set(text) {
     const {element} = this, old = element.textContent, at = getSelection();
@@ -202,20 +201,32 @@ function place(root, text) {
 }
 /** Colors what is selected in each window, which stays so while the cursor is in a tag, and what a program marked. */
 function lit() {
-  const all = [...parts.values()].filter(one => one.kind === 'window' && one.rendered);
-  CSS.highlights?.set('held', new Highlight(...all.map(one => one.held?.range).filter(range => range && !range.collapsed)));
-  CSS.highlights?.set('marked', new Highlight(...all.flatMap(one => one.marks.split('\n').map(text => place(one.body, text))).filter(Boolean)));
+  const all = [...parts.values()].filter(one => one.kind === 'window' && (one.held || one.marks));
+  for (const one of all) if (!one.rendered && one.under.textContent !== one.text) one.under.textContent = one.text;
+  CSS.highlights?.set('held', new Highlight(...all.map(one => one.heldRange()).filter(range => range && !range.collapsed)));
+  // The marks are one text over several lines, or a text on each line.
+  CSS.highlights?.set('marked', new Highlight(...all.flatMap(one => {
+    const shown = one.rendered ? one.body : one.under, whole = place(shown, one.marks);
+    return whole ? [whole] : one.marks.split('\n').map(text => place(shown, text));
+  }).filter(Boolean)));
 }
 
 class Window {
-  kind = 'window'; text = ''; rendered = false; marks = ''; held = null;
+  kind = 'window'; text = ''; rendered = false; marks = ''; held = null; asking = null;
   constructor(id) {
     this.id = id; this.tag = new Tag(this);
     this.body = made('body'); Object.assign(this.body, {ariaLabel: 'Body', tabIndex: 0});
     this.typed = document.createElement('textarea'); this.typed.className = 'typed'; Object.assign(this.typed, {ariaLabel: 'Body', spellcheck: false});
+    // The same text behind the field, since a highlight cannot show in a field.
+    this.under = made('under'); this.under.ariaHidden = 'true'; this.plain = made('plain', this.under, this.typed);
     const under = event => columns.all.find(({element}) => { const {left, right} = element.getBoundingClientRect(); return event.clientX >= left && event.clientX < right; })?.windows;
-    this.element = made('window', made('line', handle(this, under), this.tag.element), this.body, this.typed);
-    this.typed.addEventListener('input', () => { this.text = this.typed.value; write(`${id}/body`, this.text); });
+    this.element = made('window', made('line', handle(this, under), this.tag.element), this.body, this.plain);
+    this.tag.element.addEventListener('focusout', () => {
+      // Without words the line that stood there comes back.
+      if (this.asking && !this.tag.line) { const {line} = this.asking; this.asking = null; this.tag.put(line, false); }
+    });
+    this.typed.addEventListener('scroll', () => { this.under.scrollTop = this.typed.scrollTop; });
+    this.typed.addEventListener('input', () => { this.text = this.typed.value; this.held = null; write(`${id}/body`, this.text); lit(); });
     this.typed.addEventListener('keydown', event => {
       if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey)) return;
       event.preventDefault();
@@ -229,12 +240,16 @@ class Window {
       if (at.isCollapsed || !this.body.contains(at.anchorNode) || !this.body.contains(at.focusNode)) return;
       this.held = {text: at.toString(), range: at.getRangeAt(0).cloneRange()}; lit();
     });
-    this.typed.addEventListener('select', () => { const {value, selectionStart: from, selectionEnd: to} = this.typed; this.held = {text: value.slice(from, to), line: value.slice(0, from).split('\n').length}; });
-    this.typed.addEventListener('pointerdown', () => { this.held = null; });
+    const hold = () => {
+      const {value, selectionStart: from, selectionEnd: to} = this.typed;
+      this.held = from === to ? null : {text: value.slice(from, to), from, to, line: value.slice(0, to).trimEnd().split('\n').length}; lit();
+    };
+    for (const type of ['select', 'keyup', 'pointerup']) this.typed.addEventListener(type, hold);
+    this.typed.addEventListener('pointerdown', () => { this.held = null; lit(); });
     // A rendered body takes no text, so what is typed there goes to the tag: point, then talk.
     this.body.addEventListener('keydown', event => {
       if (event.key.length !== 1 || event.key === ' ' || event.metaKey || event.ctrlKey || event.altKey) return;
-      event.preventDefault(); this.tag.type(event.key);
+      event.preventDefault(); this.begin(event.key);
     });
     this.body.addEventListener('click', event => {
       const link = event.target.closest('a'), to = link?.getAttribute('href');
@@ -245,12 +260,24 @@ class Window {
       else write(`${id}/ctl`, `open ${decodeURIComponent(to)}`);
     });
   }
-  /** Sends the line of the tag to the agent, with what is selected here. */
+  /** Has the tag take words for the agent, which begin with `text`. The line that stood there comes back after them. */
+  begin(text = '') { this.asking ??= {line: this.tag.line}; this.tag.put(text); }
+  /** Sends the words in the tag to the agent, with what is selected here. */
   ask() {
-    const words = this.tag.line, {text = '', line = this.lineOf(text)} = this.held ?? {};
-    if (!words) return this.tag.type();
+    const {tag} = this;
+    if (!tag.line || (!this.asking && !tag.fresh)) return this.begin();
+    const {text = '', line = this.lineOf(text)} = this.held ?? {}, words = tag.line, back = this.asking?.line ?? '';
+    this.asking = null; this.held = null; lit();
+    tag.put(back);
     write(`${this.id}/ctl`, `ask ${JSON.stringify({words, text, line})}`);
-    this.held = null; lit();
+  }
+  /** Where the selection shows. */
+  heldRange() {
+    const {held, rendered, under} = this;
+    if (!held || rendered || held.range) return rendered ? held?.range : undefined;
+    if (this.text.slice(held.from, held.to) !== held.text) return undefined;
+    const range = new Range(); range.setStart(under.firstChild, held.from); range.setEnd(under.firstChild, held.to);
+    return range;
   }
   /** The last line of the source that a text of the rendered body comes from. */
   lineOf(text) {
@@ -266,10 +293,11 @@ class Window {
     if (typed.value === text) return;
     typed.value = text;
     if (!whole) typed.setSelectionRange(selectionStart, selectionEnd);
+    if (this.marks || this.held) lit();
     typed.scrollTop = end && document.activeElement !== typed ? typed.scrollHeight : scrollTop;
   }
   state({rendered}) {
-    this.rendered = rendered; this.body.hidden = !rendered; this.typed.hidden = rendered;
+    this.rendered = rendered; this.body.hidden = !rendered; this.plain.hidden = rendered; this.held = null;
     this.set(this.text);
   }
   /** Shows the text rendered. What did not change stays as it is, so nothing flashes and a selection there is kept. */

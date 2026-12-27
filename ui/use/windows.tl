@@ -115,7 +115,7 @@ local function offer(window: Part)
     if window.changed then out[#out + 1] = "Put" end
   end
   out[#out + 1] = "Del"
-  if name_of(window) ~= AGENT then out[#out + 1] = "Ask" end
+  out[#out + 1] = "Ask"
   local now = table.concat(out, " ")
   if now == window.offered then return end
   window.offered = now
@@ -321,6 +321,15 @@ end
 
 --- Opens `name` in a window beside `from`, or finds the one that shows it.
 local function open(from: Part, name: string): (true) | (nil, Failure)
+  -- What prints has no file, so its name means the window.
+  if String.starts_with(name, "+") then
+    for _, window in pairs(parts) do
+      if name_of(window) == name then
+        focus(window)
+        return true
+      end
+    end
+  end
   local path = place(name, name_of(from))
   local short = if String.starts_with(path, HOME .. "/") and path ~= HOME .. "/" then path:sub(#HOME + 2) else path end
   for _, column in ipairs(columns) do
@@ -425,7 +434,6 @@ local function ask(window: Part, text: string): (true) | (nil, Failure)
     event[name] = value
   end
   event["kind"], event["window"], event["name"] = "ask", window.id, name_of(window)
-  set_line(window, "")
   to_agent(event)
   return true
 end
