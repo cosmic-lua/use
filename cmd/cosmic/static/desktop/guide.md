@@ -278,7 +278,8 @@ echo '*.md: wrap off' >> ~/.config/cosmic/settings
 ```
 
 One setting is there for every window: `tag`, the commands that stand as buttons under its title. A press runs one in a terminal, beside the file of the
-window, whose name is `$file`. The `+` in a title bar lets you type them for that window, with `;` between two, and `Settings` among them opens its settings:
+window, whose name is `$file`. The `+` in a title bar lets you type them for that window, with `;` between two, and `Settings` among them opens its settings. Words
+such as `make this shorter` go to the chat that you wrote to last, with what is selected or lit. On a phone, press the line above the bar to see them as a list:
 
 ```sh
 echo '*.md: tag wc -w $file; Settings' >> ~/.config/cosmic/settings
@@ -312,7 +313,7 @@ Open.run({
 })
 ```
 
-A `site` still asks, a `command` only stands at the prompt until you press Enter, and a `comment` waits in the message box, with the line.
+A `site` still asks, a `command` only stands at the prompt until you press Enter, and a `comment` waits as a message to the agent, with the line.
 `cosmic docs cosmic.open` tells more.
 
 One block of the text in front is always lit. Scroll, and the light moves with you; press somewhere, and it goes there. Press what is lit, and it takes the line, the
