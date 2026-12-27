@@ -908,7 +908,9 @@ function shellWindow(another = false, was, agent = null) {
   terminal.shell = shell;
   w.name = name;
   terminal.ended = (line, status) => events.tell('ended', {window: w.id, line: line, status: Number(status) || 0});
-  terminal.named = running => w.title(running ? `${name}: ${running}` : name);
+  // Its name is the folder that its shell stands in, as in Acme.
+  const place = () => (stands(w) || '~').replace(/\/?$/, '/');
+  terminal.named = running => w.title(running ? `${place()} ${running}` : place()); queueMicrotask(() => terminal.named());
   if (agent) terminal.print('This terminal is the agent\'s. The agent reads all that is here, and what runs here may do no more than the agent.\n\n', 'hello'); else terminal.ran = ran;
   if (number === 1) w.node.classList.add('first');
   terminal.readies.push(measures);
@@ -925,7 +927,7 @@ function worded(w) {
   const {terminal} = w;
   w.chat = new Talk(terminal, talked(w, {}));
   terminal.prompted = () => cosmic('hello').then(async ({models}) => {
-    w.chat.on = keyed = models.length > 0; terminal.aim();
+    w.chat.on = keyed = models.length > 0; terminal.aim(); terminal.named();
     // The command may have brought a key, or taken one.
     if (offered && offered.keys !== models.join()) for (const w of windows.values()) w.lists?.();
     // Once for a visitor: what the prompt takes, now that there is a key.
