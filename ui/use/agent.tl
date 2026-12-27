@@ -26,6 +26,7 @@ local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local type Provider = require("cosmic.agent.provider")
 local String = require("cosmic.string")
+local Time = require("cosmic.time")
 local Tools = require("cosmic.agent.tools")
 
 local own = Link.own
@@ -347,9 +348,14 @@ local function back(): ({Json.Value})?
   return Json.array_of(kept["messages"]) or {}
 end
 
---- What the person says or gives, as a quotation below a line.
+--- The time now. The page shows such a time as how long ago it is.
+local function now_text(): string
+  return Time.format_rfc3339((Clock.now_ns() // 1000000000) * 1000000000)
+end
+
+--- What the person says or gives, as a quotation below a line and the time.
 local function quoted(text: string)
-  assert(Link.write(own .. "/add", (if last == "none" then "" else "\n\n" end) .. "---\n\n> " .. String.trim(text):gsub("\n", "\n> ") .. "\n\n"))
+  assert(Link.write(own .. "/add", (if last == "none" then "" else "\n\n" end) .. "---\n\n" .. now_text() .. "\n\n> " .. String.trim(text):gsub("\n", "\n> ") .. "\n\n"))
   last = "none"
 end
 
@@ -645,11 +651,11 @@ local function serve()
         -- The key may be another one since, by an agent in another window.
         local now = backend()
         if now ~= nil then agent.sign = now.sign end
-        local ok, why = agent:prompt(words .. "\n\n(The windows now: " .. windows() .. ")")
+        local ok, why = agent:prompt(words .. "\n\n(The time: " .. now_text() .. ". The windows now: " .. windows() .. ")")
         if ok == nil then
           speak("**It stopped:** " .. tostring(why) .. "\n\n`Key` in the tag takes another key, and `Model` another model.")
         end
-        flush()
+        tell(now_text())
         keep(messages)
         for name in pairs(watched) do
           if before[name] == nil then later[#later + 1] = { kind = "body", name = name } end

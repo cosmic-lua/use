@@ -40,7 +40,7 @@ What comes of it is named there too: a line that begins with `ls` prints to `pro
 
 ## Notes
 
-Select some words in this text, type what you think of them, and press Enter. What you type goes to the tag, and then becomes a note. `Note` in the tag does the same, also with no words of yours.
+Select some words in this text: the cursor goes to the tag, after the bar. Type what you think of them, and press Enter. That is a note. Cmd and C copies what you selected. In a text that you edit the cursor stays there, so click after the bar first. `Note` in the tag does the same, also with no words of yours.
 
 Notes collect in the window `+Notes` of the folder, which is text that you can change. Each has its address, such as `home.md:5`, then what you selected, then your words. The address finds those words again when the text has changed, as a link to a highlight does in Chrome: `home.md#:~:text=first words,last words`.
 
@@ -66,6 +66,10 @@ What an agent changes lights up for a moment. `Undo` in the tag of that window t
 [Show me, step by step](<!cosmic /use/demo.tl>)
 
 The keys stay in this browser. The agent is the program [agent.tl](/use/agent.tl).
+
+## Times
+
+A time that is written in full in a text, such as `2026-12-27T21:42:53Z`, shows as how long ago it is. Point at it for the whole time, or click it. A transcript has one where you say something, and one where the agent is done.
 
 ## Jumps
 

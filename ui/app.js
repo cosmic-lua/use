@@ -44,6 +44,7 @@ class Tag {
     Object.assign(this, {element, owner}); Tag.all.add(this);
     element.addEventListener('input', () => { this.fresh = true; Tag.mark(); write(`${owner.id}/tag`, element.textContent.replaceAll('\n', ' ')); });
     element.addEventListener('keydown', event => {
+      if (isAll(event) && owner.asking && !this.line) { event.preventDefault(); owner.all(); return; }
       if (event.key !== 'Enter' || event.isComposing) return;
       event.preventDefault();
       const chosen = getSelection().toString().trim(), {focusNode, focusOffset} = getSelection();
@@ -281,7 +282,7 @@ function jump(to, go) {
   const from = parts.has(current?.id) ? current.where() : undefined;
   if (returning) { const at = returning; returning = undefined; to.back(at); to.flash(); return; }
   if (from) { trail.push({from, to: to.id}); history.replaceState({steps: steps(), at: from}, ''); }
-  go(); to.box.focus(); current = to; to.flash();
+  go(); to.box.focus(); to.choose(); to.flash();
   if (from) history.pushState({steps: steps() + 1, at: to.where()}, '');
 }
 function back() { if (steps() > 0) history.back(); }
@@ -297,10 +298,29 @@ const prints = name => /(^|\/)\+[^/]*$/.test(name);
 const remember = one => { if (one.kind === 'window') kept[one.name || one.id] = one.where(); };
 addEventListener('pagehide', () => { for (const one of parts.values()) remember(one); localStorage.setItem('where', JSON.stringify(Object.fromEntries(Object.entries(kept).slice(-200)))); });
 
+/** The times that a click has shown whole. */
+const whole = new Set();
+/** How long ago the time `text` is, or how long until then: `now`, `5m`, `3h`, `2d`, and a date where that is over a week. */
+function short(text) {
+  const at = new Date(text), away = (Date.now() - at) / 1000, size = Math.abs(away);
+  if (whole.has(text)) return at.toLocaleString([], {dateStyle: 'full', timeStyle: 'long'});
+  if (size < 60) return 'now';
+  if (size < 7 * 86400) { const [n, unit] = size < 3600 ? [60, 'm'] : size < 86400 ? [3600, 'h'] : [86400, 'd'], count = `${Math.floor(size / n)}${unit}`; return away < 0 ? `in ${count}` : `${count} ago`; }
+  return at.toLocaleDateString([], {month: 'short', day: 'numeric', ...(at.getFullYear() === new Date().getFullYear() ? {} : {year: 'numeric'})});
+}
+/** Shows each time in `root` as it is now: Markdown makes a `time` of one that is written in full. The text keeps the whole time, so a selection and a copy have it. */
+function tick(root = document) {
+  for (const time of root.querySelectorAll('time')) {
+    const now = short(time.dateTime);
+    if (time.dataset.short !== now) time.dataset.short = now;
+    time.title ||= new Date(time.dateTime).toLocaleString([], {dateStyle: 'full', timeStyle: 'long'});
+  }
+}
+setInterval(() => tick(), 10000);
 /** Makes a link of each address in `root`, such as `home.md:5` or `+ls:2,4`. */
 function linked(root) {
   const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), nodes = [];
-  for (let node; (node = walk.nextNode());) if (!node.parentElement?.closest('a, pre')) nodes.push(node);
+  for (let node; (node = walk.nextNode());) if (!node.parentElement?.closest('a, pre, time')) nodes.push(node);
   for (const node of nodes) {
     const found = [...node.data.matchAll(/(?<![\w\/:.+~-])[\w.+\/~-]*[A-Za-z][\w.+\/~-]*:\d+(?:,\d+)?(?![\w:,])/g)];
     for (const {0: address, index} of found.reverse()) {
@@ -320,6 +340,17 @@ function lit() {
   })).filter(Boolean)));
   CSS.highlights?.set('new', new Highlight(...[...parts.values()].map(one => one.lighted && one.find(one.lighted)).filter(Boolean)));
 }
+
+/** Whether Cmd or Ctrl and A was pressed. */
+const isAll = event => event.key.toLowerCase() === 'a' && (event.metaKey || event.ctrlKey) && !event.altKey;
+// With the cursor nowhere, it is for the window where the person was.
+addEventListener('keydown', event => { if (isAll(event) && document.activeElement === document.body) { event.preventDefault(); if (parts.has(current?.id)) current.all(); } });
+// The cursor is in the tag after a selection, so a copy is of what was selected.
+addEventListener('copy', event => {
+  const {held, tag} = current ?? {};
+  if (!held?.text || document.activeElement !== tag.element || !getSelection().isCollapsed) return;
+  event.preventDefault(); event.clipboardData.setData('text/plain', held.text);
+});
 
 class Window {
   kind = 'window'; text = ''; rendered = false; marks = ''; held = null; asking = null; lighted = null;
@@ -349,12 +380,17 @@ class Window {
       const line = from === to ? value.slice(value.lastIndexOf('\n', from - 1) + 1).split('\n')[0] : value.slice(from, to);
       if (line.trim()) this.tag.run(line.trim());
     });
-    for (const type of ['focusin', 'pointerdown']) this.element.addEventListener(type, () => { current = this; });
-    this.body.addEventListener('pointerdown', () => { this.held = null; lit(); });
+    for (const type of ['focusin', 'pointerdown']) this.element.addEventListener(type, () => { this.choose(); });
+    this.body.addEventListener('pointerdown', event => {
+      // With Shift a click takes the selection further, which the cursor had left.
+      const from = event.shiftKey && this.held && this.find(this.held);
+      if (from) getSelection().setBaseAndExtent(from.startContainer, from.startOffset, from.endContainer, from.endOffset);
+      this.held = null; lit();
+      if (event.pointerType !== 'touch') addEventListener('pointerup', () => setTimeout(() => this.hop()), {once: true});
+    });
+    this.body.addEventListener('keydown', event => { if (isAll(event)) { event.preventDefault(); this.all(); } });
     document.addEventListener('selectionchange', () => {
-      const at = getSelection();
-      if (at.isCollapsed || !this.body.contains(at.anchorNode) || !this.body.contains(at.focusNode)) return;
-      this.held = {text: at.toString(), ...this.places().source(at.getRangeAt(0))}; lit();
+      if (this.selected()) this.hold();
     });
     const hold = () => {
       const {value, selectionStart: from, selectionEnd: to} = this.typed;
@@ -373,6 +409,8 @@ class Window {
       event.preventDefault(); this.begin(event.key);
     });
     this.body.addEventListener('click', event => {
+      const time = event.target.closest('time');
+      if (time && getSelection().isCollapsed) { if (!whole.delete(time.dateTime)) whole.add(time.dateTime); tick(); }
       const link = event.target.closest('a'), to = link?.getAttribute('href');
       if (!to) return;
       event.preventDefault();
@@ -387,6 +425,30 @@ class Window {
       event.preventDefault(); this.plumb(wordAt(node.data, at));
     });
   }
+  /** Makes this the window where the person is, the one whose text can be selected. */
+  choose() {
+    if (current !== this) current?.element?.classList.remove('current');
+    current = this; this.element.classList.add('current');
+  }
+  /** Whether something is selected in the rendered text. A selection that began here ends here too, wherever the mouse is. */
+  selected() {
+    const at = getSelection(), {body} = this;
+    if (at.isCollapsed || !body.contains(at.anchorNode)) return false;
+    if (!body.contains(at.focusNode)) at.extend(body, body.compareDocumentPosition(at.focusNode) & Node.DOCUMENT_POSITION_FOLLOWING ? body.childNodes.length : 0);
+    return !at.isCollapsed;
+  }
+  /** Takes what is selected in the rendered text. */
+  hold() { const at = getSelection(); this.held = {text: at.toString(), ...this.places().source(at.getRangeAt(0))}; lit(); }
+  /** Selects all of the text. */
+  all() {
+    if (!this.rendered) { this.typed.focus(); this.typed.select(); return; }
+    this.body.focus(); getSelection().selectAllChildren(this.body); this.hop();
+  }
+  /** Once something is selected in a rendered text, the cursor goes to the tag, where words about it are typed. */
+  hop() {
+    if (!this.rendered || !this.selected() || !getSelection().toString().trim()) return;
+    this.hold(); this.begin();
+  }
   /** Has the plumber decide what `text` means. */
   plumb(text) { if (text) write(`${this.id}/ctl`, `plumb ${text}`); }
   get name() { const word = this.tag.element.textContent.match(/^\s*(\S+)/)?.[1] ?? ''; return WORDS.includes(word) ? '' : word; }
@@ -395,7 +457,7 @@ class Window {
   where() { const {held} = this; return {id: this.id, name: this.name, held: held && {text: held.text, start: held.start, end: held.end}, top: this.box.scrollTop}; }
   /** Goes to such a place. */
   back({held, top}, cursor = true) {
-    if (cursor) { this.box.focus(); current = this; }
+    if (cursor) { this.box.focus(); this.choose(); }
     if (held && !this.rendered && this.text.slice(held.start, held.end) === held.text) this.typed.setSelectionRange(held.start, held.end);
     this.held = held; this.box.scrollTop = top; lit();
   }
@@ -504,7 +566,7 @@ class Window {
   /** Shows the text rendered. What did not change stays as it is, so nothing flashes and a selection there is kept. */
   draw() {
     const coming = document.createElement('template'); coming.innerHTML = Html.raw(Markdown.html(this.text));
-    linked(coming.content);
+    linked(coming.content); tick(coming.content); tick(this.body);
     const {body} = this, last = body.scrollTop + body.clientHeight >= body.scrollHeight - 8 && body.scrollHeight > 0;
     const old = [...this.body.children], next = [...coming.content.children];
     let from = 0, end = 0;
