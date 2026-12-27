@@ -95,7 +95,7 @@ A program reads and changes the windows by `win`:
 - `win write k3f9a/body WORDS` changes it. Without words it takes the standard input.
 - `win write k3f9a/ctl del` does what `Del` does. The other lines are `view`, `edit`, `get`, `put`, `stop`, `undo`, `redo`, `open FILE`, `press WORD` and `run LINE`. The last two do what a press on that word does, and a line that you type.
 - `win plumb home.md:5` shows line 5 of that text. A press on such an address does the same. In a text that you edit, hold Cmd or Ctrl.
-- `win run LINE` starts a line of the shell in a window of its own, such as a clock that goes on, and prints its id.
+- `win run LINE` starts a line of the shell in a window of its own, such as a clock that goes on. `win run -i LINE` prints the id of that window.
 - `win say +Claude WORDS` says that to the program of a window, such as an agent. `win ask +Claude WORDS` waits for its answer and prints that.
 - `win wait +Claude` waits until it does not work any more, or until the program there has ended.
 - `win follow k3f9a` prints each thing that happens there, and `win follow page` what happens in every window.
