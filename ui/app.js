@@ -17,7 +17,7 @@ function write(path, data) {
 }
 
 /** The words that are commands, in the tags of each kind of part. */
-const WORDS = {page: ['Newcol', 'Home'], column: ['New', 'Sort', 'Delcol'], window: ['Edit', 'View', 'Get', 'Put', 'Stop', 'Del']};
+const WORDS = {page: ['Newcol', 'Home'], column: ['New', 'Sort', 'Delcol'], window: ['Edit', 'View', 'Get', 'Put', 'Stop', 'Del', 'Ask']};
 
 /** The tag of `owner`, which has an `id` and a `kind`. */
 class Tag {
@@ -39,7 +39,9 @@ class Tag {
       // Past the bar stands one line for the shell.
       const text = element.textContent, bar = text.indexOf('|'), before = new Range();
       before.setStart(element, 0); before.setEnd(focusNode, focusOffset);
-      if (bar >= 0 && before.toString().length > bar && text.slice(bar + 1).trim()) this.run(text.slice(bar + 1).trim());
+      if (bar < 0 || before.toString().length <= bar || !text.slice(bar + 1).trim()) return;
+      // With something selected in the window, the line is words about it.
+      if (owner.held?.text) owner.ask(); else this.run(text.slice(bar + 1).trim());
     });
     element.addEventListener('click', event => {
       const range = getSelection().isCollapsed ? this.at() : undefined, box = range?.getBoundingClientRect();
@@ -61,7 +63,17 @@ class Tag {
     const {focusNode, focusOffset} = getSelection();
     return focusNode ? this.commands().find(range => range.isPointInRange(focusNode, focusOffset)) : undefined;
   }
-  run(what) { write(`${this.owner.id}/ctl`, `run ${what.replaceAll('\n', ' ')}`); }
+  run(what) { if (what === 'Ask' && this.owner.ask) this.owner.ask(); else write(`${this.owner.id}/ctl`, `run ${what.replaceAll('\n', ' ')}`); }
+  /** What stands after the bar. */
+  get line() { return this.element.textContent.split('|').slice(1).join('|').trim(); }
+  /** Puts the cursor at the end, and `text` there. */
+  type(text = '') {
+    const {element} = this;
+    if (!element.textContent.includes('|')) element.append(' | ');
+    element.normalize(); if (text) element.firstChild.data += text;
+    element.focus(); getSelection().collapse(element.firstChild, element.firstChild.data.length);
+    if (text) element.dispatchEvent(new Event('input'));
+  }
   set(text) {
     const {element} = this, old = element.textContent, at = getSelection();
     if (old === text) return;
@@ -178,8 +190,25 @@ class Column {
   }
 }
 
+/** The place of `text` in `root`, whatever the white space, or undefined. */
+function place(root, text) {
+  const nodes = [], walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let all = '';
+  for (let node; (node = walk.nextNode());) for (let n = 0; n < node.length; n++) if (/\S/.test(node.data[n])) { all += node.data[n]; nodes.push([node, n]); }
+  const wanted = text.replace(/\s+/g, ''), at = wanted ? all.indexOf(wanted) : -1;
+  if (at < 0) return undefined;
+  const range = new Range(); range.setStart(...nodes[at]); const [node, n] = nodes[at + wanted.length - 1]; range.setEnd(node, n + 1);
+  return range;
+}
+/** Colors what is selected in each window, which stays so while the cursor is in a tag, and what a program marked. */
+function lit() {
+  const all = [...parts.values()].filter(one => one.kind === 'window' && one.rendered);
+  CSS.highlights?.set('held', new Highlight(...all.map(one => one.held?.range).filter(range => range && !range.collapsed)));
+  CSS.highlights?.set('marked', new Highlight(...all.flatMap(one => one.marks.split('\n').map(text => place(one.body, text))).filter(Boolean)));
+}
+
 class Window {
-  kind = 'window'; text = ''; rendered = false;
+  kind = 'window'; text = ''; rendered = false; marks = ''; held = null;
   constructor(id) {
     this.id = id; this.tag = new Tag(this);
     this.body = made('body'); Object.assign(this.body, {ariaLabel: 'Body', tabIndex: 0});
@@ -194,6 +223,19 @@ class Window {
       const line = from === to ? value.slice(value.lastIndexOf('\n', from - 1) + 1).split('\n')[0] : value.slice(from, to);
       if (line.trim()) this.tag.run(line.trim());
     });
+    this.body.addEventListener('pointerdown', () => { this.held = null; lit(); });
+    document.addEventListener('selectionchange', () => {
+      const at = getSelection();
+      if (at.isCollapsed || !this.body.contains(at.anchorNode) || !this.body.contains(at.focusNode)) return;
+      this.held = {text: at.toString(), range: at.getRangeAt(0).cloneRange()}; lit();
+    });
+    this.typed.addEventListener('select', () => { const {value, selectionStart: from, selectionEnd: to} = this.typed; this.held = {text: value.slice(from, to), line: value.slice(0, from).split('\n').length}; });
+    this.typed.addEventListener('pointerdown', () => { this.held = null; });
+    // A rendered body takes no text, so what is typed there goes to the tag: point, then talk.
+    this.body.addEventListener('keydown', event => {
+      if (event.key.length !== 1 || event.key === ' ' || event.metaKey || event.ctrlKey || event.altKey) return;
+      event.preventDefault(); this.tag.type(event.key);
+    });
     this.body.addEventListener('click', event => {
       const link = event.target.closest('a'), to = link?.getAttribute('href');
       if (!to) return;
@@ -203,6 +245,20 @@ class Window {
       else write(`${id}/ctl`, `open ${decodeURIComponent(to)}`);
     });
   }
+  /** Sends the line of the tag to the agent, with what is selected here. */
+  ask() {
+    const words = this.tag.line, {text = '', line = this.lineOf(text)} = this.held ?? {};
+    if (!words) return this.tag.type();
+    write(`${this.id}/ctl`, `ask ${JSON.stringify({words, text, line})}`);
+    this.held = null; lit();
+  }
+  /** The last line of the source that a text of the rendered body comes from. */
+  lineOf(text) {
+    const bare = one => one.replace(/[^\p{L}\p{N}]/gu, ''), wanted = bare(text.trim().split('\n').at(-1)).slice(0, 40);
+    const at = wanted ? this.text.split('\n').findIndex(line => bare(line).includes(wanted)) : -1;
+    return at < 0 ? undefined : at + 1;
+  }
+  mark(marks) { this.marks = marks; lit(); }
   set(text) {
     this.text = text;
     if (this.rendered) return this.draw();
@@ -219,6 +275,7 @@ class Window {
   /** Shows the text rendered. What did not change stays as it is, so nothing flashes and a selection there is kept. */
   draw() {
     const coming = document.createElement('template'); coming.innerHTML = Html.raw(Markdown.html(this.text));
+    const {body} = this, last = body.scrollTop + body.clientHeight >= body.scrollHeight - 8 && body.scrollHeight > 0;
     const old = [...this.body.children], next = [...coming.content.children];
     let from = 0, end = 0;
     while (from < Math.min(old.length, next.length) && old[from].isEqualNode(next[from])) from++;
@@ -226,6 +283,9 @@ class Window {
     for (const one of old.slice(from, old.length - end)) one.remove();
     const before = old[old.length - end] ?? null;
     for (const one of next.slice(from, next.length - end)) this.body.insertBefore(one, before);
+    // What grows is followed, as long as its end was in sight.
+    if (last && this.tag.element.textContent.startsWith('+')) body.scrollTop = body.scrollHeight;
+    lit();
   }
 }
 
@@ -252,6 +312,7 @@ machine.onmessage = ({data: {path, data, add, focus, did, error, failed}}) => {
   if (!one) return;
   if (file === 'tag') one.tag.set(data);
   else if (file === 'body') one.set(add === undefined ? data : one.text + add);
+  else if (file === 'marks') one.mark(data);
   else if (file === 'state') one.state(JSON.parse(data));
 };
 machine.onerror = event => page.tag.set(`the machine did not start: ${event.message}`);

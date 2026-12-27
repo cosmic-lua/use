@@ -8,9 +8,8 @@
 --- A path with no id, such as `body`, is that of the window that shows this program.
 
 local Fs = require("cosmic.fs")
-local Env = require("cosmic.env")
 local Json = require("cosmic.json")
-local Net = require("cosmic.net")
+local Link = require("link")
 local Proc = require("cosmic.proc")
 local Stream = require("cosmic.stream")
 
@@ -19,35 +18,23 @@ local function fail(why: string)
   Proc.exit(1)
 end
 
-local own = Env.get("WINDOWID") or ""
-local port = math.tointeger(tonumber(Env.get("WINDOWS") or ""))
 local verb, path = arg[1] or "", arg[2] or ""
-local ask: {string: Json.Value}? = nil
-if verb == "ls" then
-  ask = { read = "" }
+local full = if path:find("/", 1, true) ~= nil then path else Link.own .. "/" .. path end
+if verb == "ls" or (verb == "cat" and path ~= "") then
+  local data, why = Link.read(if verb == "ls" then "" else full end)
+  if data == nil then fail(tostring(why)) else assert(Fs.stdout:write(data)) end
+elseif verb == "write" and path ~= "" then
+  local ok, why = Link.write(full, if arg[3] ~= nil then table.concat(arg, " ", 3) else assert(Stream.read_all(Stream.from_fd(0))) end)
+  if ok == nil then fail(tostring(why)) end
 elseif verb == "follow" then
-  ask = { follow = if path == "" then own else path end }
-elseif (verb == "cat" or verb == "write") and path ~= "" then
-  local full = if path:find("/", 1, true) ~= nil then path else own .. "/" .. path end
-  ask = if verb == "cat" then { read = full }
-    else { write = full, data = if arg[3] ~= nil then table.concat(arg, " ", 3) else assert(Stream.read_all(Stream.from_fd(0))) end } end
-end
-if ask == nil then
-  fail("usage: win ls, win cat PATH, win write PATH [WORDS], win follow [ID]")
-elseif port == nil then
-  fail("no windows here")
-else
-  local conn = assert(Net.connect(Net.tcp("127.0.0.1", port)))
-  assert(conn:write(assert(Json.encode(ask)) .. "\n"))
-  for line in Stream.lines(conn, 64 << 20):each() do
-    if ask["follow"] ~= nil and line:find('^{"data"') == nil and line:find('^{"error"') == nil then
-      assert(Fs.stdout:write(line .. "\n"))
-    else
-      local got = assert(Json.decode_object(line))
-      local why = Json.string_of(got["error"])
-      if why ~= nil then fail(why) end
-      assert(Fs.stdout:write(Json.string_of(got["data"]) or ""))
-      if ask["follow"] == nil then break end
+  local events, why = Link.follow(if path == "" then Link.own else path end)
+  if events == nil then
+    fail(tostring(why))
+  else
+    for event in events do
+      assert(Fs.stdout:write(assert(Json.encode(event)) .. "\n"))
     end
   end
+else
+  fail("usage: win ls, win cat PATH, win write PATH [WORDS], win follow [ID]")
 end

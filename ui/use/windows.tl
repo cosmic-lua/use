@@ -3,10 +3,11 @@
 ---
 --- Paths, below `/dev/windows` once a program can serve files:
 --- - `page/tag`, `page/ctl` and `page/layout`: which columns there are, their windows, and the share of each.
---- - `ID/tag` and `ID/ctl` of a column or a window, `ID/body` and `ID/event` of a window.
+--- - `ID/tag` and `ID/ctl` of a column or a window, `ID/body` and `ID/event` of a window. What is written to `ID/add` goes to the end of the body, and
+---   each line of `ID/marks` is a text that the window shows as marked.
 ---
 --- A line in `ctl` does something, `run WORDS` what a press on those words does. A read of `ctl` says how it is. While a program follows `event`, a press in that
---- window is told there and does nothing by itself, but for `Stop` and `Del`.
+--- window is told there and does nothing by itself, unless it is on a command.
 
 local Channel = require("cosmic.channel")
 local Child = require("cosmic.child")
@@ -41,6 +42,8 @@ local record Part
   windows?: mut {Part}
   mut body: string
   mut rendered: boolean
+  --- What a program marked in the body, a text for each line.
+  mut marks?: string
   --- Whether the body has changes that no file has.
   mut changed: boolean
   mut running?: Child.Handle
@@ -67,6 +70,18 @@ local function changed(path: string, data: string)
   tell({ path = path, data = data })
 end
 
+--- The window that an agent works in, and what runs there.
+local AGENT <const> = "+agent"
+local AGENT_LINE <const> = "cosmic " .. HERE .. "/agent.tl"
+--- Whether the page asked for what is done now. Only then does the cursor go where it shows.
+local by_person = false
+--- What waits for an agent that has not begun yet.
+local asked: mut {string} = {}
+
+local function focus(window: Part)
+  if by_person then tell({ focus = window.id }) end
+end
+
 --- What stands before the bar of a tag, and what after it.
 local function halves(tag: string): string, string
   local left, right = tag:match("^([^|]*)|(.*)$")
@@ -80,7 +95,7 @@ local function after_bar(part: Part): string
   return String.trim(right)
 end
 
-local WORDS <const>: {string: boolean} = { Edit = true, View = true, Get = true, Put = true, Stop = true, Del = true, New = true, Sort = true, Delcol = true, Newcol = true, Home = true }
+local WORDS <const>: {string: boolean} = { Edit = true, View = true, Get = true, Put = true, Stop = true, Del = true, New = true, Sort = true, Delcol = true, Newcol = true, Home = true, Ask = true }
 
 --- What a window is called: the first word of its tag, unless that is a command.
 local function name_of(part: Part): string
@@ -100,6 +115,7 @@ local function offer(window: Part)
     if window.changed then out[#out + 1] = "Put" end
   end
   out[#out + 1] = "Del"
+  if name_of(window) ~= AGENT then out[#out + 1] = "Ask" end
   local now = table.concat(out, " ")
   if now == window.offered then return end
   window.offered = now
@@ -196,6 +212,7 @@ local function told(part: Part)
   if part.windows == nil then
     changed(part.id .. "/state", state(part))
     changed(part.id .. "/body", part.body)
+    changed(part.id .. "/marks", part.marks or "")
   end
 end
 
@@ -309,7 +326,8 @@ local function open(from: Part, name: string): (true) | (nil, Failure)
   for _, column in ipairs(columns) do
     for _, window in ipairs(column.windows or {}) do
       if name_of(window) ~= "" and not prints(window) and place(name_of(window)) == path then
-        tell({ focus = window.id })
+        if not by_person and not window.changed then return get(window) end
+        focus(window)
         return true
       end
     end
@@ -320,7 +338,7 @@ local function open(from: Part, name: string): (true) | (nil, Failure)
   window.rendered = String.ends_with(short, ".md") or String.ends_with(short, "/")
   stated(window)
   set_body(window, data)
-  tell({ focus = window.id })
+  focus(window)
   return true
 end
 
@@ -341,7 +359,8 @@ local function shell(from: Part, line: string)
   local cwd = if name == "" or prints(from) then HOME elseif String.ends_with(name, "/") then place(name) else Fs.dirname(place(name)) end
   local handle, why = Child.start({ assert(Proc.executable()), "sh", "-c", script },
     { cwd = cwd, env = env, stdin = "null", stdout = "stream", stderr = "stdout", timeout_ns = Child.FOREVER })
-  set_body(window, "")
+  -- An agent that begins again goes on with its transcript.
+  if name_of(window) ~= AGENT then set_body(window, "") end
   if handle == nil then
     add_output(window, tostring(why) .. "\n")
     return
@@ -374,6 +393,43 @@ local function happened(window: Part, event: {string: Json.Value}): boolean
   return #window.followers > 0
 end
 
+--- Sets what stands after the bar of a tag.
+local function set_line(window: Part, line: string)
+  local left = halves(window.tag)
+  window.tag = left .. "| " .. line
+  changed(window.id .. "/tag", window.tag)
+end
+
+--- Gives `event` to the agent, which begins where none works.
+local function to_agent(event: {string: Json.Value})
+  local window: Part? = nil
+  for _, one in pairs(parts) do
+    if name_of(one) == AGENT then window = one end
+  end
+  if window ~= nil and happened(window, event) then return end
+  local line = assert(Json.encode(event))
+  asked[#asked + 1] = line
+  if window == nil then
+    local column = if #columns == 1 then new_column() else assert(columns[#columns]) end
+    window = new_window(column, AGENT .. " | ")
+  end
+  if window.running == nil then shell(window, AGENT_LINE) end
+end
+
+--- Gives the agent `text`, a JSON object with the `words` of a person and what they had selected in this window.
+local function ask(window: Part, text: string): (true) | (nil, Failure)
+  local what, why = Json.decode_object(text)
+  if what == nil then return nil, why end
+  local event: mut {string: Json.Value} = {}
+  for name, value in pairs(what) do
+    event[name] = value
+  end
+  event["kind"], event["window"], event["name"] = "ask", window.id, name_of(window)
+  set_line(window, "")
+  to_agent(event)
+  return true
+end
+
 --- What each line of `ctl` does in a window, by its first word.
 local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (nil, Failure)} = {
   edit = function(window: Part): (true) | (nil, Failure)
@@ -397,10 +453,15 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     return true
   end,
   open = open,
+  line = function(window: Part, rest: string): (true) | (nil, Failure)
+    set_line(window, rest)
+    return true
+  end,
+  ask = ask,
 }
 local COLUMN <const>: {string: function(column: Part, rest: string): (true) | (nil, Failure)} = {
   new = function(column: Part): (true) | (nil, Failure)
-    tell({ focus = new_window(column, " | ").id })
+    focus(new_window(column, " | "))
     return true
   end,
   open = open,
@@ -437,10 +498,15 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     end
     local does = if part.windows ~= nil then COLUMN else WINDOW end
     local command = if WORDS[rest] == true then does[rest:lower()] else nil end
-    if part.windows == nil and rest ~= "Stop" and rest ~= "Del" and happened(part, { kind = "run", text = rest }) then
-      return true
-    end
     if command ~= nil then return command(part, "") end
+    if part.windows == nil then
+      local event: {string: Json.Value} = { kind = "run", text = rest }
+      if name_of(part) == AGENT then
+        to_agent(event)
+        return true
+      end
+      if happened(part, event) then return true end
+    end
     shell(part, rest)
     return true
   end
@@ -543,6 +609,7 @@ end
 
 --- Writes `data`. `person` says that it is the page, which shows it already.
 local function write(path: string, data: string, person: boolean): (true) | (nil, Failure)
+  by_person = person
   local part, file = find(path)
   if part == nil then return nil, file end
   if file == "ctl" then
@@ -568,12 +635,18 @@ local function write(path: string, data: string, person: boolean): (true) | (nil
   elseif part == false then
     if file == "layout" then return lay(data) end
     return nil, Failure.new(path .. ": cannot be written")
+  elseif part.windows == nil and file == "add" then
+    add_output(part, data)
+    return true
+  elseif part.windows == nil and file == "marks" then
+    part.marks = data
+    changed(path, data)
+    return true
   elseif part.windows == nil and file == "body" then
     if String.as_utf8(data) ~= data then return nil, Failure.new(path .. ": is no text") end
     if part.body == data then return true end
     part.body = data
-    -- A program's own writes are no work of the person's that a file should have.
-    if person and not prints(part) then
+    if not prints(part) then
       part.changed = true
       offer(part)
     end
@@ -614,6 +687,12 @@ local function serve(conn: Net.Conn)
         local queue: Channel.Queue<string> = Channel.new({ capacity = 1024, overflow = "close" })
         window.followers[#window.followers + 1] = queue
         reply({ data = "" })
+        if name_of(window) == AGENT then
+          for _, event in ipairs(asked) do
+            local _, _ = queue:try_send(event)
+          end
+          asked = {}
+        end
         Poll.spawn(function()
           while true do
             local event = queue:receive()

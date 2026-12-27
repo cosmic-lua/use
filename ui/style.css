@@ -30,6 +30,9 @@ html, body { height: 100%; margin: 0; }
 .page > .line > .tag { padding-left: 16px; }
 /* The words of a tag that are commands (app.js). */
 ::highlight(command) { color: var(--link); }
+/* What is selected while the cursor is in a tag, and what a program marked. */
+::highlight(held) { background: var(--pick); }
+::highlight(marked) { background: light-dark(#ffdfb0, #5a3d12); }
 .body { flex: 1; min-height: 0; overflow: auto; padding: 14px 16px 40px; outline: 0; overflow-wrap: anywhere; }
 .body > * { max-width: 72ch; }
 .typed { flex: 1; min-height: 0; width: 100%; padding: 14px 16px; border: 0; outline: 0; resize: none; background: var(--paper); color: inherit; font: 14px/1.6 var(--mono); overflow-wrap: anywhere; }
@@ -46,5 +49,6 @@ a { color: var(--link); }
 code { font: .9em var(--mono); background: var(--field); padding: .1em .3em; border-radius: 3px; }
 pre { background: var(--field); padding: 10px 12px; border-radius: 4px; overflow: auto; }
 pre code { padding: 0; background: none; }
+hr { margin: 18px 0; border: 0; border-top: 1px solid var(--line); }
 blockquote { padding-left: 14px; border-left: 3px solid var(--line); color: var(--soft); }
 th, td { padding: 3px 12px 3px 0; text-align: left; border-bottom: 1px solid var(--line); }

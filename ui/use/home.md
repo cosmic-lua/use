@@ -27,6 +27,12 @@ Press these to try it:
 
 The last one is a program that draws its window in Markdown. A press on its buttons goes to the program. Its text is [counter.tl](/use/counter.tl).
 
+## Work with an agent
+
+Select some words in this text, type what you want, and press Enter. What you type goes to the tag, and what you selected goes with it to the agent.
+
+`Ask` in the tag does the same with nothing selected. The agent here is a script for now.
+
 ## Windows as files
 
 A program reads and changes the windows by `win`:
