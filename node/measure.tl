@@ -1,5 +1,5 @@
 --- What the desktop measured of itself, in `measure.db` beside the files: what happened, and how long each kind of work
---- took. The page tells most of it (cmd/cosmic/static/desktop/measure.js), and whoever may use the desktop asks for it
+--- took. The page tells most of it (page/measure.js), and whoever may use the desktop asks for it
 --- in SQL (`desk measure`). It stays in this browser, and does not come along with `cosmic desktop download` or `cosmic desktop store`.
 ---
 --- It holds words of the program's own alone: no line that was typed, no name of a host or of a file but a program's

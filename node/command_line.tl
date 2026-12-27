@@ -44,7 +44,7 @@ local function described_only(verb: string, command: Flags.Command, read: mut {C
       subcommands[word] = described_only(verb, sub, read, deeper)
     end
   end
-  return { spec = command.spec, usage = command.usage, typed = command.typed, moved = command.moved,
+  return { spec = command.spec, about = command.about, examples = command.examples, usage = command.usage, typed = command.typed, moved = command.moved,
     hidden = command.hidden, rest = command.rest,
     subcommands = if given ~= nil then subcommands else nil end, run = function(line: Flags.Parsed): integer
       read[1] = { verb = verb, line = line, path = path }
@@ -56,7 +56,7 @@ end
 --- Nil and why where the line is refused.
 function CommandLine.read(verb: string, command: Flags.Command, argv: {string}): (CommandLine.Answer) | (nil, Failure)
   local read: mut {CommandLine.Read} = {}
-  local ran, why = Flags.dispatch(argv, 1, { [verb] = described_only(verb, command, read, {}) }, "cosmic")
+  local ran, why = Flags.dispatch(argv, 1, { [verb] = described_only(verb, command, read, {}) }, "cosmic", { pages = "node.help.pages" })
   if ran == nil then return nil, why end
   return { read = read[1], help = ran.help }
 end

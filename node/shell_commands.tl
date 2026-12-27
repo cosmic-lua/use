@@ -1,5 +1,5 @@
 --- The names that a terminal of the desktop runs something by. The program behind the page has no shell, so they are written out here, and
---- tests/language.cjs holds them to `help` of the shell of cosmic.
+--- node/shell_commands_test.tl holds them to what cosmic says of itself.
 
 local record ShellCommands
   --- The verbs of cosmic.

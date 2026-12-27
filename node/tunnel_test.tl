@@ -1,5 +1,5 @@
 --- Holds [`node.tunnel`] and its command: what the router is told of a tunnel, also while it is not up. The page's own
---- test is desktop/tests/wireguard.cjs.
+--- test is tests/wireguard.cjs.
 
 local Codec = require("cosmic.codec")
 local Failure = require("cosmic.failure")

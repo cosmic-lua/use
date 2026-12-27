@@ -5,8 +5,8 @@
 --- - `bin/cosmic site.tl keep DIR SITE` adds the version that the page at SITE has now, for who has it open;
 --- - `bin/cosmic site.tl digest` says what the programs are, so that the site takes those that were tested.
 ---
---- Everything but the pages lies in a folder named by what it holds, its version, so that a cache never mixes two. `files.json` there lists every
---- file of it with its size. A folder that is there already stays, and what was laid out before may be in DIR.
+--- Everything but the pages lies in a folder named by what it holds, its version, so that a cache never mixes two. `files.json` there lists its
+--- files with their sizes, but for those that only `cosmic desktop download` asks for, which `apart.json` lists. A folder that is there already stays, and what was laid out before may be in DIR.
 local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
 local Fs = require("cosmic.fs")
@@ -65,12 +65,14 @@ local function version_in(dir: string, page: string): string
   local making = dir .. ".making"
   assert(Fs.remove_tree(making))
   local sizes: mut {string: integer} = {}
+  local apart: mut {string: integer} = {}
   local function take(root: string, name: string)
     local data = assert(Fs.read(root .. "/" .. name))
     assert(#data <= FILE_MOST, name .. " is too large for Cloudflare")
     put(making .. "/" .. name, data)
-    -- The service worker does not keep launcher.bin, which `cosmic desktop download` alone asks for.
-    if name ~= "launcher.bin" then sizes[name] = #data end
+    -- `cosmic desktop download` alone asks for these.
+    local list = if name == "launcher.bin" or String.starts_with(name, "use/") then apart else sizes end
+    list[name] = #data
   end
   for _, name in ipairs(ours) do
     if AT_ROOT[name] == nil and APART[name] == nil then take(page, name) end
@@ -78,7 +80,9 @@ local function version_in(dir: string, page: string): string
   for _, name in ipairs(made) do
     if not String.starts_with(name, "pages/") then take(OUT, name) end
   end
+  -- The service worker keeps what files.json names, and not the rest.
   put(making .. "/files.json", assert(Json.encode(sizes)))
+  put(making .. "/apart.json", assert(Json.encode(apart)))
   assert(Fs.rename(making, to))
   return version
 end
@@ -148,14 +152,20 @@ local function keep(dir: string, site: string): string
   local to, making = dir .. "/" .. version, dir .. ".before"
   if assert(Fs.status(to)).exists then return version end
   assert(Fs.remove_tree(making))
-  local list = got(version .. "/files.json")
-  -- What files.json does not list.
-  put(making .. "/files.json", list)
-  put(making .. "/launcher.bin", got(version .. "/launcher.bin"))
-  local sizes = assert(Shape.decode_into(list, Shape.map(Shape.integer)))
+  local sizes: mut {string: integer} = {}
   local left: mut {string} = {}
-  for name in pairs(sizes) do
-    left[#left + 1] = name
+  for _, list in ipairs({ "files.json", "apart.json" }) do
+    -- The versions from before this have no apart.json, and one file that is not listed.
+    if list == "apart.json" and assert(Http.get(site .. version .. "/" .. list, { timeout_ns = Clock.seconds(60) })).status == 404 then
+      put(making .. "/launcher.bin", got(version .. "/launcher.bin"))
+      break
+    end
+    local text = got(version .. "/" .. list)
+    put(making .. "/" .. list, text)
+    for name, size in pairs(assert(Shape.decode_into(text, Shape.map(Shape.integer)))) do
+      sizes[name] = size
+      left[#left + 1] = name
+    end
   end
   Poll.within(function()
     local tasks: mut {Poll.Task} = {}

@@ -1,0 +1,62 @@
+--- The commands that the tab's own node does, by the first word of each. What the help says after the options is the comment on it here.
+--- @tree
+
+local Flags = require("cosmic.flags")
+
+local record Pages
+  --- `cosmic desktop <command>`: the commands of the desktop itself, which run only in one of its terminals.
+  ---
+  --- - `status` prints the version, whether there is a newer one, and how the lock, the networks and the store stand.
+  ---   `update` loads the newer version. Windows and files come back; what runs in them ends, after a question.
+  --- - `lock` makes a passkey, which the page asks for each time it loads. The files and keys are encrypted in the browser
+  ---   either way, but with no lock the key that opens them lies beside them. Nobody can open a locked desktop without its
+  ---   passkey. `unlock` removes the lock.
+  --- - `list` prints the desktops of this browser, each with its address. Each has its own files, keys and lock. The address
+  ---   `/#new` makes another one.
+  --- - `erase` removes this desktop, its files and keys. A stored copy stays in the store.
+  --- - `download` saves this cosmic as one file that holds the desktop, sealed under a key that the page shows once: the files,
+  ---   200 MB at most, the windows, and the keys of models. `sh my-desktop serve` serves it on macOS or Linux, asks for the
+  ---   key and goes on from there, in a browser that has no desktop at this address yet. Whoever has the file and the key has all of it, and what
+  ---   `pack` makes of the file holds it too. The two do not follow each other, and the new one is a new machine to a tailnet.
+  --- - `hosts` prints the hosts that programs may reach. The first connection to a host asks, whichever program makes it, and a yes holds for
+  ---   every program. A host after `plain` may be reached without encryption. `hosts forget` removes each yes, as
+  ---   another network does; open connections stay.
+  ---   `hosts auto` prints whether auto mode is on, and `on` or `off` sets it, until the other is typed: a small model then answers for an agent,
+  ---   from what the agent was asked for and the code it runs. It allows one step, refuses it, or asks. It does not answer for a host that was refused
+  ---   before, nor for an app.
+  ---
+  --- `store` keeps the desktop on cosmic's own server, for other devices. It is encrypted on this device, and only the passkey opens it: a lost
+  --- passkey means a lost desktop.
+  ---
+  --- - `store` prints how the store stands, and which passkey opens it.
+  --- - `store on` begins, with an invite code; `store ask` asks the owner of the server for one. An open desktop is then saved
+  ---   about once a minute, where something changed, and `store save` saves at once.
+  --- - `store open` says how to open the stored desktop on another device. `store open --here` puts it in the place of this one,
+  ---   and keeps the files that only this one has in a folder.
+  --- - `store off` deletes the stored desktop. What each device has stays there.
+  --- - `store key <name>` changes to the key that another device had for the service, where two devices had different ones.
+  --- - `store invite <name>` prints a link that lets one person store a desktop. It works once, for 7 days. `--drop` ends it, and
+  ---   deletes the desktop that it stored. `store invites` lists them. Both are for the owner of the server.
+  ---
+  --- The keys of a tailnet's machine are not stored. Where two devices changed apart, the page asks which one goes on, and keeps the files that
+  --- changed on the other in a folder.
+  ---
+  --- `feedback <words>` sends words to the owner of that server, from a desktop that is stored there. It shows all that is sent, and asks first.
+  --- Only the owner can read them; the server sees the invite, the time and the size. The owner lists them with `feedback`, prints
+  --- one with `feedback <number>`, deletes it with `--done`, and answers one that asks for an invite with `--invite <name>`.
+  --- What the owner sends stands in the same list, as from `you`.
+  ---
+  --- A command exits 0 when it did what was asked, 1 when the answer to its question was no, 2 on a line it refuses, 5 when it
+  --- could not, and 130 on Ctrl-C.
+  desktop: Flags.Command
+  agent: Flags.Command
+  tailscale: Flags.Command
+  wireguard: Flags.Command
+end
+
+Pages.desktop = require("node.help.desktop")
+Pages.agent = require("node.help.agent")
+Pages.tailscale = require("node.help.tailscale")
+Pages.wireguard = require("node.help.wireguard")
+
+return Pages

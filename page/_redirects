@@ -1,5 +1,5 @@
 # Which file answers an address that is not the name of one, as Cloudflare reads it: `:name` is the rest of a part of a path. The first line that
-# fits counts. `cosmic desktop` (cmd/cosmic/desktop_site.tl) and the tests' server (desktop/serve.mjs) read it too.
+# fits counts. `use serve` (web/server.tl) and the tests' server (serve.mjs) read it too.
 / /index.html 200
 /invite /index.html 200
 /your /index.html 200
@@ -8,7 +8,7 @@
 /your-:name /index.html 200
 /try/:a.txt /text/try/:a.txt 200
 /try/:name /index.html 200
-# The pages to read (cmd/cosmic/pages.tl). A name that has none is answered with 404.html of its folder, as 404. `/docs/:name.md` after
+# The pages to read (web/pages.tl). A name that has none is answered with 404.html of its folder, as 404. `/docs/:name.md` after
 # `/docs/:name` worked in `wrangler dev` and not online, where a rule to itself may be dropped, or the rules sorted. So the texts lie in
 # text/, and `:a` comes first in both orders.
 /docs /docs.html 200

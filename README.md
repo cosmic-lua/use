@@ -4,7 +4,8 @@ The user environment of cosmic and its website, https://use.cosmic.as: a desktop
 [cosmic](https://github.com/cosmic-lua/cosmic), the language and its distribution.
 
 - `page/` is the page, `node/` (built by `cmd/node`) the program behind it, `apps/` the apps and `tests/` the browser tests.
-- `store/` and `sign_in/` are the two services beside the site. `cmd/` has the programs: `use`, `boxes`, `sign_in` and `deploy`.
+- `store/` and `sign_in/` are the two services beside the site. The token of a sign-in to GitHub goes through `sign_in/`, as github.com
+  answers no web page; it keeps and logs none. So who uses the site trusts Cloudflare, which runs all three. `cmd/` has the programs: `use`, `boxes`, `sign_in` and `deploy`.
 - `bin/cosmic` is the cosmic that all of this is built with, by the pin beside it.
 - `dev.tl` serves the page while a person edits it.
 

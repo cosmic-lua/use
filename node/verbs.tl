@@ -4,6 +4,7 @@
 
 local Failure = require("cosmic.failure")
 local Flags = require("cosmic.flags")
+local Pages = require("node.help.pages")
 local String = require("cosmic.string")
 local Talk = require("node.talk")
 local CommandLine = require("node.command_line")
@@ -28,10 +29,10 @@ local MOST <const>: {string: integer} = { ["agent key"] = 1, ["tailscale serve"]
 
 --- The options and commands of `verb`, or nil where none of its commands are done here.
 local function described(verb: string): Flags.Command?
-  if verb == "desktop" then return require("node.help.desktop") end
-  if verb == "tailscale" then return require("node.help.tailscale") end
-  if verb == "wireguard" then return require("node.help.wireguard") end
-  if verb == "agent" then return require("node.help.agent") end
+  if verb == "desktop" then return Pages.desktop end
+  if verb == "tailscale" then return Pages.tailscale end
+  if verb == "wireguard" then return Pages.wireguard end
+  if verb == "agent" then return Pages.agent end
   return nil
 end
 
