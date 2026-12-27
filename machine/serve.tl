@@ -57,7 +57,9 @@ local function handle(request: Server.Request): Server.Reply
   end
   local path = FILES[request.path]
   if path == nil then return { status = 404, body = "" } end
-  return { status = 200, headers = { ["Content-Type"] = Mime.of(path), ["Cache-Control"] = "no-store" }, body = assert(Fs.read(path)) }
+  return { status = 200, headers = { ["Content-Type"] = Mime.of(path), ["Cache-Control"] = "no-store",
+    -- They keep the page apart from others, without which it has no memory that workers share: each program runs in one.
+    ["Cross-Origin-Opener-Policy"] = "same-origin", ["Cross-Origin-Embedder-Policy"] = "require-corp" }, body = assert(Fs.read(path)) }
 end
 
 local port = math.tointeger(tonumber(arg[1] or "8099"))

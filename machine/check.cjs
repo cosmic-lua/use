@@ -32,6 +32,8 @@ const main = async (browser, where) => {
   await run('cd p; cosmic build cmd/built -o . ; ./built word; cd ..', /built, word\n/);
   await type('sleep 100'); await page.waitForTimeout(200); await page.press('#typed', 'Control+c'); await until(PROMPT);
   await run('echo is $?', /is 130\n/);
+  await type(`cosmic -e 'print("begun") while true do end'`); await until(/begun\n/); await page.press('#typed', 'Control+c'); await until(PROMPT);
+  await run('echo is $?', /is 130\n/);
   await type('yes'); typed = ''; await page.waitForTimeout(500); await page.press('#typed', 'Control+c'); await until(PROMPT);
   await run('echo is $?', /is 130\n/);
   if (!where) {

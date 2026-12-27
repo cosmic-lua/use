@@ -19,7 +19,7 @@ const page = () => ({close() {}, unsent: () => unheard, write(bytes) {
 try {
   const [module, program] = await Promise.all([WebAssembly.compileStreaming(fetch('core.wasm')), fetch('program.db').then(got => got.arrayBuffer())]);
   const files = await PrivateFiles.open('machine', {key: KEY, module, wait: 5000});
-  host = new Host({args: ['cosmic', '--database', '/cosmic.db', 'machine', `${DISK}/machine.db`], files: {'/cosmic.db': new Uint8Array(program)}, env: {TERM: 'dumb', COSMIC_BUILD_HOME: '/tmp/cosmic'}, schemes: {page: (_, stream) => { stream.opened(); return page(); }}, out: (_, bytes) => console.error(decoder.decode(bytes))});
+  host = new Host({args: ['cosmic', '--database', '/cosmic.db', 'machine', `${DISK}/machine.db`], files: {'/cosmic.db': new Uint8Array(program)}, workers: crossOriginIsolated, env: {TERM: 'dumb', COSMIC_BUILD_HOME: '/tmp/cosmic'}, schemes: {page: (_, stream) => { stream.opened(); return page(); }}, out: (_, bytes) => console.error(decoder.decode(bytes))});
   host.mount(DISK, files);
   host.release(1);
   host.hold(1, host.openUrl('page:'));
