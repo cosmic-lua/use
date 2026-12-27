@@ -1,5 +1,5 @@
 // The host of a cosmic machine in a page: `cosmic machine` runs here, and its requests and events are this worker's messages.
-import {Host, PrivateFiles} from './host.mjs';
+import {Host, PrivateFiles, loadProgram} from './host.mjs';
 import {fetched} from './worker_http.mjs';
 
 // What a browser keeps for a site lies beside whatever could open it, so the key is no secret.
@@ -18,9 +18,13 @@ const page = () => ({close() {}, unsent: () => unheard, write(bytes) {
 }});
 
 try {
-  const [module, program] = await Promise.all([WebAssembly.compileStreaming(fetch('core.wasm')), fetch('program.db').then(got => got.arrayBuffer())]);
+  // All of the program, in one piece, so that each worker reads it with no question to this one.
+  const {module, bytes, rest: others} = await loadProgram(new URL('cosmic', location.href).href);
+  await others;
+  const program = new Uint8Array(bytes.size);
+  bytes.read(program, 0);
   const files = await PrivateFiles.open('machine', {key: KEY, module, wait: 5000});
-  host = new Host({args: ['cosmic', '--database', '/cosmic.db', 'machine', `${DISK}/machine.db`], files: {'/cosmic.db': new Uint8Array(program)}, workers: crossOriginIsolated, env: {TERM: 'dumb', COSMIC_BUILD_HOME: '/tmp/cosmic'}, schemes: {tls: fetched, page: (_, stream) => { stream.opened(); return page(); }}, out: (_, bytes) => console.error(decoder.decode(bytes))});
+  host = new Host({args: ['cosmic', '--database', '/cosmic.db', 'machine', `${DISK}/machine.db`], files: {'/cosmic.db': program}, workers: crossOriginIsolated, env: {TERM: 'dumb', COSMIC_BUILD_HOME: '/tmp/cosmic'}, schemes: {tls: fetched, page: (_, stream) => { stream.opened(); return page(); }}, out: (_, bytes) => console.error(decoder.decode(bytes))});
   host.mount(DISK, files);
   host.release(1);
   host.hold(1, host.openUrl('page:'));

@@ -46,7 +46,7 @@ assert(packed.ok, "the page's cosmic was not written")
 --- Where each file of the page lies.
 local FILES <const>: {string: string} = {
   ["/"] = HERE .. "/index.html", ["/machine.js"] = HERE .. "/machine.js", ["/worker.js"] = HERE .. "/worker.js",
-  ["/host.mjs"] = made .. "/host.mjs", ["/worker_http.mjs"] = made .. "/worker_http.mjs", ["/core.wasm"] = made .. "/core.wasm", ["/program.db"] = made .. "/program.db",
+  ["/host.mjs"] = made .. "/host.mjs", ["/worker_http.mjs"] = made .. "/worker_http.mjs",
 }
 
 local disk <const> = arg[2] or "machine.db"
@@ -55,8 +55,10 @@ local function handle(request: Server.Request): Server.Reply
   if request.path == "/machine" then
     return WebSocket.accept(request, function(socket: WebSocket.Socket) join(socket, disk) end, { max_message_bytes = 16 << 20 })
   end
-  local path = FILES[request.path]
-  if path == nil then return { status = 404, body = "" } end
+  -- The parts of cosmic, as `cosmic pack --page` laid them out.
+  local part = request.path:match("^/cosmic/([%w/]+%.%w+)$")
+  local path = if part ~= nil then made .. "/" .. part else FILES[request.path] end
+  if path == nil or not Fs.status(path)!.exists then return { status = 404, body = "" } end
   return { status = 200, headers = { ["Content-Type"] = Mime.of(path), ["Cache-Control"] = "no-store",
     -- They keep the page apart from others, without which it has no memory that workers share: each program runs in one.
     ["Cross-Origin-Opener-Policy"] = "same-origin", ["Cross-Origin-Embedder-Policy"] = "require-corp" }, body = assert(Fs.read(path)) }
