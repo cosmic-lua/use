@@ -13,7 +13,7 @@ A word in color is a command. Click it, or press Enter in it:
 - `Edit` and `View` show the body as text, or rendered.
 - `Get` loads the file. `Put` saves the body to it, and is there when you changed something.
 - `Del` closes the window. `Stop` ends what runs there.
-- `New`, `Sort` and `Delcol` are for a column, and `Newcol` for the page. `Home` in the tag of the page opens this text, and `Back` there goes to where you were before a jump.
+- `New`, `Sort` and `Delcol` are for a column, and `Newcol` for the page. `Home` in the tag of the page opens this text, `Key` takes the key of a model, and `Back` goes to where you were before a jump.
 
 ## Programs
 
@@ -31,19 +31,30 @@ The last one is a program that draws its window in Markdown. A press on its butt
 
 A window works in the folder of its name, so one called `proj/plan.md` works in `proj`. A line that you run there runs in that folder, and a name in the text begins there.
 
-What comes of it is named there too: `proj/+ls`, `proj/+Errors`, `proj/+Notes`, `proj/+agent`. A question goes to the agent of that folder, or else to the nearest one above it. To work in a folder, open it: `win plumb proj/`.
+What comes of it is named there too: a line that begins with `ls` prints to `proj/+ls`, a fault goes to `proj/+Errors`, and your notes go to `proj/+Notes`. To work in a folder, open it: `win plumb proj/`.
 
-## Work with an agent
+## Notes
 
-Select some words in this text, type what you want, and press Enter. What you type goes to the tag, and what you selected goes with it to the agent.
+Select some words in this text, type what you think of them, and press Enter. What you type goes to the tag, and then becomes a note. `Note` in the tag does the same, also with no words of yours.
 
-`Ask` in the tag does the same with nothing selected, and in a window whose text you edit.
+Notes collect in the window `+Notes` of the folder, which is text that you can change. Each has its address, such as `home.md:5`, then what you selected, then your words. The address finds those words again when the text has changed, as a link to a highlight does in Chrome: `home.md#:~:text=first words,last words`.
 
-`Note` in the tag makes a note of it in place of asking, and so does Shift and Enter. Notes collect in the window `+Notes`, which is text that you can change. Each begins with its address, such as `home.md:5`. The quotation below it finds the place again when the text has changed.
+Any program or agent can read the notes, and empty the window as it does so: `win take +Notes/body`. `win ls` finds every such window, and `win follow page` tells when a note is made.
 
-To give the notes to an agent, type `read +Notes` in its tag. It reads them and empties the window.
+## Agents
 
-[Show me, step by step](<!cosmic /use/demo.tl>). The agent here is a script for now.
+Run `agent` in the tag of any window. It begins in that folder, in the window `+agent`. What you type in its tag goes to it:
+
+- `read +Notes` has it work through your notes, and empties the window.
+- `watch +Notes` has each new note come to it by itself.
+
+Every change that an agent makes has `Undo` in its transcript. You can make notes in the transcript too.
+
+[Show me, step by step](<!cosmic /use/demo.tl>)
+
+`Key` in the tag of the page asks for a key of Google, Anthropic, OpenAI or OpenRouter. The key stays in this browser. Until there is one, a script stands in for the agent.
+
+Run `model` to see which model answers, and `model haiku` or `model helium` to choose one. The agent is the program [agent.tl](/use/agent.tl).
 
 ## Jumps
 

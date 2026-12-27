@@ -3,7 +3,8 @@
 ---
 --- Paths, below `/dev/windows` once a program can serve files:
 --- - `page/tag`, `page/ctl` and `page/layout`: which columns there are, their windows, and the share of each.
---- - `ID` is the number of a window, or its name, such as `+Notes/body`. A program that takes a file reads it and leaves it empty, in one step.
+--- - `ID` is the number of a window, or its name, such as `+Notes/body`, from the folder of the program that asks. A program that takes a file reads it and leaves it empty,
+---   in one step. What happens in every window is at `page/event`.
 --- - `ID/tag` and `ID/ctl` of a column or a window, `ID/body` and `ID/event` of a window. What is written to `ID/add` goes to the end of the body, and
 ---   `ID/marks` has the texts that the window shows as marked, with an empty line between them. A text may have its place in the
 ---   body before it, as `#120,#140 `, for one that is there more than once.
@@ -16,6 +17,7 @@ local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
 local Env = require("cosmic.env")
 local Failure = require("cosmic.failure")
+local Fragment = require("fragment")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Net = require("cosmic.net")
@@ -56,6 +58,8 @@ local record Part
   --- Whether the body has changes that no file has.
   mut changed: boolean
   mut running?: Child.Handle
+  --- What a program asks for here that is not to be shown as it is typed, such as a key.
+  mut hidden?: string
   --- Who follows `event`.
   followers: mut {Channel.Queue<string>}
   --- The window that shows what the last line run from here prints.
@@ -64,7 +68,7 @@ end
 
 local parts: mut {string: Part} = {}
 local columns: mut {Part} = {}
-local page_tag = "Newcol Home Back | "
+local page_tag = "Newcol Home Key Back | "
 local count = 0
 local port = 0
 --- Whether something is to be kept.
@@ -79,10 +83,6 @@ local function changed(path: string, data: string)
   tell({ path = path, data = data })
 end
 
---- What begins where a person asks and no agent is there yet. Any program that writes `asks` to the `ctl` of its window is an agent, by whatever name.
-local FIRST_AGENT <const> = "cosmic " .. HERE .. "/agent.tl"
---- The agent that was last spoken to or begun, which gets what is asked in a window that is no agent's.
-local last_agent = ""
 --- The window that notes go to. It is text, which whoever does something with it reads and empties.
 local NOTES <const> = "+Notes"
 --- Whether the page asked for what is done now. Only then does the cursor go where it shows.
@@ -105,7 +105,7 @@ local function after_bar(part: Part): string
   return String.trim(right)
 end
 
-local WORDS <const>: {string: boolean} = { Edit = true, View = true, Get = true, Put = true, Stop = true, Del = true, New = true, Sort = true, Delcol = true, Newcol = true, Home = true, Ask = true, Note = true }
+local WORDS <const>: {string: boolean} = { Edit = true, View = true, Get = true, Put = true, Stop = true, Del = true, New = true, Sort = true, Delcol = true, Newcol = true, Home = true, Key = true, Note = true }
 
 --- What a window is called: the first word of its tag, unless that is a command.
 local function name_of(part: Part): string
@@ -127,7 +127,6 @@ local function offer(window: Part)
     if window.changed then out[#out + 1] = "Put" end
   end
   out[#out + 1] = "Del"
-  out[#out + 1] = "Ask"
   out[#out + 1] = "Note"
   local now = table.concat(out, " ")
   if now == window.offered then return end
@@ -138,7 +137,7 @@ local function offer(window: Part)
 end
 
 local function state(window: Part): string
-  return assert(Json.encode({ rendered = window.rendered, running = window.running ~= nil, changed = window.changed }))
+  return assert(Json.encode({ rendered = window.rendered, running = window.running ~= nil, changed = window.changed, asks = window.asks == true, hidden = window.hidden or "" }))
 end
 
 --- Tells how a window is, once that is another.
@@ -396,140 +395,91 @@ local function window_of(name: string, beside_name?: string): Part?
   return nil
 end
 
---- The letters and digits of a line of Markdown, without where its links go: what a quotation of it has too.
-local function letters(text: string): string
-  return (text:gsub("%]%b()", "]"):gsub("[^%w\128-\255]", ""))
+--- Whether the text called `name` is Markdown.
+local function is_markdown(name: string): boolean
+  return String.ends_with(name, ".md") or Fs.basename(name):sub(1, 1) == "+"
 end
 
---- The parts of a quotation: what was selected, and the words before and after it. Those stand in it where the selection alone is short or there more than once,
---- as in `… Tags **lol** A tag is …`.
-local function parted(quote: string): string, string, string
-  if not String.starts_with(quote, "…") then return "", quote, "" end
-  local before, chosen, after = quote:gsub("…", ""):match("^(.-)%*%*(.+)%*%*(.-)$")
-  if before == nil or chosen == nil or after == nil then return "", quote, "" end
-  return before, chosen, after
+--- The page counts a text in units of 16 bits, and a program in bytes: how many units the first `bytes` bytes are, and where a unit begins.
+local function units_of(text: string, bytes: integer): integer
+  local _, most = text:sub(1, bytes):gsub("[\xF0-\xF7]", "")
+  local _, rest = text:sub(1, bytes):gsub("[\128-\xBF]", "")
+  return bytes - rest + most
+end
+local function byte_of(text: string, units: integer): integer
+  local low, high = 0, #text
+  while low < high do
+    local middle = (low + high) // 2
+    if units_of(text, middle) < units then low = middle + 1 else high = middle end
+  end
+  return low
 end
 
---- The lines of `body` that have the words `quote`, and whether they have them all. Where there are several, it is those with the same words around them, and then
---- those nearest to the line `near`. When the words were changed, it is the line that still has most of them, and nil where none has half.
-local function locate(body: string, near: integer, quote: string): integer?, integer?, boolean
-  local before, chosen, after = parted(quote)
-  local wanted, left, right = letters(chosen), letters(before), letters(after)
-  if wanted == "" then return nil, nil, false end
-  local pieces: mut {string} = {}
-  local ends: mut {integer} = {}
-  local total = 0
-  local lines = String.split(body, "\n")
-  for _, line in ipairs(lines) do
-    local piece = letters(line)
-    total = total + #piece
-    pieces[#pieces + 1] = piece
-    ends[#ends + 1] = total
+--- Which line of `text` the byte `at` is on, and the first byte of the line `line`.
+local function line_at(text: string, at: integer): integer
+  local _, breaks = text:sub(1, at - 1):gsub("\n", "")
+  return breaks + 1
+end
+local function line_start(text: string, line: integer): integer
+  local at = 1
+  for _ = 2, line do
+    local _, past = text:find("\n", at, true)
+    if past == nil then break end
+    at = past + 1
   end
-  local function line_at(byte: integer): integer
-    for n, last in ipairs(ends) do
-      if byte <= last then return n end
-    end
-    return #ends
-  end
-  local all = table.concat(pieces)
-  local first, last, best_same = 0, 0, -1
-  local from, to = all:find(wanted, 1, true)
-  while from ~= nil and to ~= nil do
-    local same, same_after = 0, 0
-    while same < #left and all:byte(from - 1 - same) == left:byte(#left - same) do
-      same = same + 1
-    end
-    while same_after < #right and all:byte(to + 1 + same_after) == right:byte(1 + same_after) do
-      same_after = same_after + 1
-    end
-    same = same + same_after
-    local a, b = line_at(from), line_at(to)
-    if same > best_same or (same == best_same and math.abs(a - near) < math.abs(first - near)) then
-      first, last, best_same = a, b, same
-    end
-    from, to = all:find(wanted, from + 1, true)
-  end
-  -- A short text with quite other words around it is another one.
-  if first > 0 and (#wanted > 24 or best_same * 4 >= #left + #right) then
-    return first, last, true
-  end
-  local words: mut {string: boolean} = {}
-  local of_all = 0
-  for word in quote:gmatch("[%w\128-\255]+") do
-    if words[word] == nil then
-      words[word] = true
-      of_all = of_all + 1
-    end
-  end
-  local best, most = 0, 0
-  for n, line in ipairs(lines) do
-    local seen: mut {string: boolean} = {}
-    local has = 0
-    for word in line:gmatch("[%w\128-\255]+") do
-      if words[word] == true and seen[word] == nil then
-        seen[word] = true
-        has = has + 1
-      end
-    end
-    if has > most or (has == most and has > 0 and math.abs(n - near) < math.abs(best - near)) then
-      best, most = n, has
-    end
-  end
-  if most * 2 < of_all or of_all < 2 then return nil, nil, false end
-  return best, best, false
+  return at
+end
+local function lines_between(text: string, from: integer, to: integer): string
+  local first, last = line_at(text, from), line_at(text, to)
+  return tostring(first) .. (if last > first then "," .. tostring(last) else "" end)
 end
 
---- `text` with the address of each note as it is now: a note is its address, a quotation, and words, and the quotation says where the address belongs.
+--- The parts of an address: its name, its lines, and the fragment (fragment.tl) that says which words are meant.
+local function address_of(address: string): string, string, string
+  local head, fragment = address:match("^(.-)(#:~:text=.+)$")
+  local whole = head or address
+  local name, lines = whole:match("^(.+):(%d[%d,]*)$")
+  return name or whole, lines or "", fragment or ""
+end
+
+--- `text` with the address of each note as it is now: its fragment says where that belongs.
 local function fresh(text: string, beside_name: string): string
-  local lines = String.split(text, "\n")
-  local out: mut {string} = {}
-  for n, line in ipairs(lines) do
-    local name, first = line:match("^(%S+):(%d+)[%d,]*$")
-    local quote: mut {string} = {}
-    local at = n + 1
-    while (lines[at] or ""):sub(1, 2) == "> " do
-      quote[#quote + 1] = (lines[at] or ""):sub(3)
-      at = at + 1
-    end
-    if name ~= nil and #quote > 0 then
-      local window = window_of(name, beside_name)
-      local file, _ = got(place(name, beside_name))
-      local body = if window ~= nil then window.body else file or "" end
-      local from, to = locate(body, math.tointeger(tonumber(first or "")) or 1, table.concat(quote, "\n"))
-      if from ~= nil and to ~= nil then
-        line = name .. ":" .. tostring(from) .. (if to > from then "," .. tostring(to) else "" end)
-      end
-    end
-    out[#out + 1] = line
-  end
-  return table.concat(out, "\n")
+  return (text:gsub("%[[^%]\n]*%]%(<%./([^>\n]+#:~:text=[^>\n]+)>%)", function(address: string): string
+    local name, lines, fragment = address_of(address)
+    local window = window_of(name, beside_name)
+    local file, _ = got(place(name, beside_name))
+    local body = if window ~= nil then window.body else file or "" end
+    local found = Fragment.find(body, fragment, line_start(body, math.tointeger(tonumber(lines:match("^%d+") or "")) or 1), is_markdown(name))
+    if found ~= nil then lines = lines_between(body, found.from, found.to) end
+    return "[" .. name .. ":" .. lines .. "](<./" .. name .. ":" .. lines .. fragment .. ">)"
+  end))
 end
 
---- Has the page show a window, and `lines` of it, such as `5` or `5,7`, where the words `quote` may have moved from there.
-local function show(window: Part, lines?: string, quote?: string)
-  if lines == nil then
+--- Has the page show a window, and the part of it that `lines`, such as `5` or `5,7`, and `fragment` say.
+local function show(window: Part, lines: string, fragment: string)
+  if lines == "" and fragment == "" then
     focus(window)
     return
   end
-  local shown, words = lines, quote or ""
-  local before, chosen, after = parted(words)
-  if words ~= "" then
-    local first, last, whole = locate(window.body, math.tointeger(tonumber(lines:match("^%d+") or "")) or 1, words)
-    if first ~= nil and last ~= nil then
-      shown = tostring(first) .. "," .. tostring(last)
+  local body = window.body
+  local first = math.tointeger(tonumber(lines:match("^%d+") or "")) or 1
+  local last = math.tointeger(tonumber(lines:match(",(%d+)") or "")) or first
+  local from, to = line_start(body, first), 0
+  to = math.max((body:find("\n", line_start(body, last), true) or (#body + 1)) - 1, from)
+  if fragment ~= "" then
+    local found = Fragment.find(body, fragment, from, is_markdown(name_of(window)))
+    if found ~= nil then
+      from, to = found.from, found.to
     elseif by_person then
-      trouble(window, name_of(window) .. ":" .. lines .. ": the words of that note are not there any more: " .. words)
+      trouble(window, name_of(window) .. (if lines ~= "" then ":" .. lines else "" end) .. ": the words of that address are not there any more")
     end
-    if not whole then chosen = "" end
   end
-  tell({ show = window.id, lines = shown, quote = chosen, before = before, after = after, jump = by_person })
+  tell({ show = window.id, start = units_of(body, from - 1), ["end"] = units_of(body, to), jump = by_person })
 end
 
---- Opens `address`, a name or a name and its lines as `home.md:5,7`, in a window beside `from`, or finds the one that shows it.
-local function open(from: Part, address: string, quote?: string): (true) | (nil, Failure)
-  local head, lines = address:match("^(.+):(%d[%d,]*)$")
-  local name = head or address
+--- Opens `address`, a name or a name and its lines as `home.md:5,7`, or those and a fragment, in a window beside `from`, or finds the one that shows it.
+local function open(from: Part, address: string): (true) | (nil, Failure)
+  local name, lines, fragment = address_of(address)
   local path = place(name, name_of(from))
   local shown = window_of(name, name_of(from))
   if shown ~= nil then
@@ -537,7 +487,7 @@ local function open(from: Part, address: string, quote?: string): (true) | (nil,
       local ok, unread = get(shown)
       if ok == nil then return nil, unread end
     end
-    show(shown, lines, quote)
+    show(shown, lines, fragment)
     return true
   end
   local called = short(path)
@@ -547,7 +497,7 @@ local function open(from: Part, address: string, quote?: string): (true) | (nil,
   window.rendered = String.ends_with(called, ".md") or String.ends_with(called, "/")
   stated(window)
   set_body(window, data)
-  show(window, lines, quote)
+  show(window, lines, fragment)
   return true
 end
 
@@ -563,8 +513,8 @@ local function shell(from: Part, line: string)
   local env = Env.all()
   local cwd = folder_of(from)
   env["PWD"], env["WINDOWID"], env["WINDOWS"] = cwd, window.id, tostring(port)
-  -- Each script and each line has `win`, until a program can serve files.
-  local script = 'win() { cosmic ' .. HERE .. '/win.tl "$@"; }\n' .. line
+  -- Each line has `win`, until a program can serve files, and short names for an agent and its settings.
+  local script = 'win() { cosmic ' .. HERE .. '/win.tl "$@"; }\nagent() { cosmic ' .. HERE .. '/agent.tl; }\nkey() { cosmic ' .. HERE .. '/key.tl; }\nmodel() { cosmic agent model "$@"; }\n' .. line
   local handle, why = Child.start({ assert(Proc.executable()), "sh", "-c", script },
     { cwd = cwd, env = env, stdin = "null", stdout = "stream", stderr = "stdout", timeout_ns = Child.FOREVER })
   -- An agent that begins again goes on with its transcript.
@@ -585,10 +535,13 @@ local function shell(from: Part, line: string)
     end
     local result = handle:wait()
     if window.running ~= handle then return end
-    window.running = nil
+    window.running, window.hidden = nil, nil
     if parts[window.id] == nil then return end
     local status = if result ~= nil then Child.shell_status(result) else 1 end
-    if status ~= 0 then add_output(window, "exit " .. tostring(status) .. "\n") end
+    -- An agent that was stopped goes on with its transcript.
+    if status ~= 0 and not (window.asks == true and status == 130) then
+      add_output(window, "exit " .. tostring(status) .. "\n")
+    end
     stated(window)
   end)
 end
@@ -596,15 +549,13 @@ end
 --- A press that waits for the plumber.
 local record Press
   text: string
-  quote: string
   window: string
   person: boolean
 end
 local presses: Channel.Queue<Press>? = nil
 
 local function plumb(from: Part, rest: string)
-  local text, quote = rest:match("^(.-) > (.+)$")
-  local _, _ = assert(presses):try_send({ text = text or rest, quote = quote or "", window = from.id, person = by_person })
+  local _, _ = assert(presses):try_send({ text = rest, window = from.id, person = by_person })
 end
 
 --- Runs the plumber, a program that says what each press means: the person's own, or else the one that came with this.
@@ -665,7 +616,7 @@ local function plumbing()
     local verb, what = (answer or ("open " .. press.text)):match("^(%a+) (.+)$")
     local ok, unopened: true?, Failure? = true, nil
     if verb == "open" and what ~= nil then
-      ok, unopened = open(from, what, press.quote)
+      ok, unopened = open(from, what)
     elseif verb == "browse" and what ~= nil then
       tell({ browse = what })
     elseif verb == "run" and what ~= nil then
@@ -677,11 +628,35 @@ local function plumbing()
   end
 end
 
---- Tells an event of a window to who follows it: whether somebody does.
+--- Who follows what happens in all windows, and the window that each is in.
+local record Watcher
+  queue: Channel.Queue<string>
+  asker: string
+end
+local watchers: mut {Watcher} = {}
+
+--- What a program in the window `asker` calls the window `part`: its name from the folder of that program, or its number.
+local function called_by(part: Part, asker?: string): string
+  local from = if asker ~= nil then parts[asker] else nil end
+  if name_of(part) == "" then return part.id end
+  return seen_from(place(name_of(part)), if from ~= nil then folder_of(from) else HOME end)
+end
+
+--- Tells an event of a window to who follows it: whether somebody does. Who follows all windows gets it with the `window` and its `name`.
 local function happened(window: Part, event: {string: Json.Value}): boolean
   local line = assert(Json.encode(event))
   for _, one in ipairs(window.followers) do
     local _, _ = one:try_send(line)
+  end
+  -- What was typed hidden is for the program that asked.
+  if event["kind"] ~= "typed" then
+    for _, one in ipairs(watchers) do
+      local whole: mut {string: Json.Value} = { window = window.id, name = called_by(window, one.asker) }
+      for name, value in pairs(event) do
+        whole[name] = value
+      end
+      if one.asker ~= window.id then local _, _ = one.queue:try_send(assert(Json.encode(whole))) end
+    end
   end
   return #window.followers > 0
 end
@@ -699,33 +674,14 @@ local function beside(name: string): Part
   return new_window(column, name .. " | ")
 end
 
---- Gives `event`, which happened in `at`, to an agent: the one there, or the one nearest up the folders. Of several in a folder it is the one last spoken to.
---- Where there is none, a first one begins in that folder. It begins again if it does not run.
-local function to_agent(event: mut {string: Json.Value}, at: Part)
-  local folder = folder_of(at)
-  local known: Part? = if at.asks == true then at else nil end
-  local longest = -1
-  if known == nil then
-    for _, one in pairs(parts) do
-      local its = folder_of(one)
-      if one.asks == true and (its == folder or its == "/" or String.starts_with(folder, its .. "/")) and (#its > longest or (#its == longest and one.id == last_agent)) then
-        known, longest = one, #its
-      end
-    end
-  end
-  local window = known or beside(short(folder .. "/+agent"))
-  window.asks, last_agent = true, window.id
-  if event["kind"] == "ask" then
-    -- The agent gets names as they are from its own folder.
-    local path = if name_of(at) == "" then at.id else seen_from(place(name_of(at)), folder_of(window)) end
-    event["name"], event["at"] = if name_of(at) == "" then "" else path end, path .. ":" .. (Json.string_of(event["lines"]) or "1")
-  end
+--- Gives `event` to the agent in `window`, which begins again if it does not run.
+local function to_agent(event: {string: Json.Value}, window: Part)
   if happened(window, event) then return end
-  local line = assert(Json.encode(event))
   local waiting = window.waiting or {}
+  local line = assert(Json.encode(event))
   waiting[#waiting + 1] = line
   window.waiting = waiting
-  if window.running == nil then shell(window, window.ran or FIRST_AGENT) end
+  if window.running == nil then shell(window, window.ran or "agent") end
 end
 
 --- What the page needs to mark what was selected: its place in the text, where that is known, and the words.
@@ -735,46 +691,22 @@ local function mark_of(what: {string: Json.Value}): string
   return (if start ~= nil and last ~= nil and text ~= "" then "#" .. tostring(start) .. ",#" .. tostring(last) .. " " else "" end) .. text
 end
 
---- The lines of what was selected in a window, as `5,7`, or of all of it.
-local function lines_of(window: Part, what: {string: Json.Value}): string
-  local _, lines = window.body:gsub("\n", "")
-  local last = Json.integer_of(what["line"]) or math.max(lines, 1)
-  local first = Json.integer_of(what["from"]) or (if what["line"] ~= nil then last else 1 end)
-  return (if first < last then tostring(first) .. "," else "" end) .. tostring(last)
-end
-
---- What was selected as a quotation, with the words around it where the page sent those.
-local function quote_of(what: {string: Json.Value}): string
-  local chosen = String.trim(Json.string_of(what["text"]) or "")
-  local before, after = Json.string_of(what["before"]), Json.string_of(what["after"])
-  if before == nil or after == nil then return chosen end
-  return "… " .. before .. "**" .. chosen:gsub("[%s*]+", " ") .. "**" .. after .. " …"
-end
-
---- Gives the agent `text`, a JSON object with the `words` of a person and what they had selected in this window.
-local function ask(window: Part, text: string): (true) | (nil, Failure)
-  local what, why = Json.decode_object(text)
-  if what == nil then return nil, why end
-  local event: mut {string: Json.Value} = {}
-  for name, value in pairs(what) do
-    event[name] = value
-  end
-  event["kind"], event["window"] = "ask", window.id
-  event["quote"] = quote_of(what)
-  event["lines"], event["mark"] = lines_of(window, what), mark_of(what)
-  to_agent(event, window)
-  return true
-end
-
---- Adds a note: the address, what was selected as a quotation, and the words.
+--- Adds a note to the window `+Notes` of the folder: the address, what was selected as a quotation, and the words.
 local function note(window: Part, text: string): (true) | (nil, Failure)
   local what, why = Json.decode_object(text)
   if what == nil then return nil, why end
   local words, chosen = Json.string_of(what["words"]) or "", String.trim(Json.string_of(what["text"]) or "")
   local folder = folder_of(window)
-  local out = (if name_of(window) == "" then window.id else seen_from(place(name_of(window)), folder) end) .. ":" .. lines_of(window, what) .. "\n"
+  local name = if name_of(window) == "" then window.id else seen_from(place(name_of(window)), folder) end
+  local start, past = Json.integer_of(what["start"]), Json.integer_of(what["end"])
+  local out = "[" .. name .. "](<./" .. name .. ">)\n"
+  if start ~= nil and past ~= nil then
+    local from, to = byte_of(window.body, start) + 1, byte_of(window.body, past)
+    local lines = lines_between(window.body, from, to)
+    out = "[" .. name .. ":" .. lines .. "](<./" .. name .. ":" .. lines .. Fragment.make(window.body, from, to, is_markdown(name)) .. ">)\n"
+  end
   if chosen ~= "" then
-    out = out .. "> " .. quote_of(what):gsub("\n", "\n> ") .. "\n"
+    out = out .. "\n> " .. chosen:gsub("\n+", "\n> ") .. "\n"
     window.noted = (window.noted or "") .. "\n\n" .. mark_of(what)
     marked(window)
   end
@@ -786,6 +718,7 @@ local function note(window: Part, text: string): (true) | (nil, Failure)
     stated(notes)
   end
   add_output(notes, out .. "\n")
+  happened(notes, { kind = "body" })
   return true
 end
 
@@ -820,10 +753,23 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     set_line(window, rest)
     return true
   end,
-  ask = ask,
   note = note,
+  -- `hidden PROMPT` has the page ask for a text that it does not show, and `typed` gives it to the programs that follow this window. It is kept nowhere here.
+  hidden = function(window: Part, rest: string): (true) | (nil, Failure)
+    window.hidden = if rest == "" then nil else rest end
+    stated(window)
+    return true
+  end,
+  typed = function(window: Part, rest: string): (true) | (nil, Failure)
+    window.hidden = nil
+    stated(window)
+    happened(window, { kind = "typed", text = rest })
+    return true
+  end,
+  -- An agent works here: a line in this tag goes to it.
   asks = function(window: Part): (true) | (nil, Failure)
-    window.asks, last_agent = true, window.id
+    window.asks = true
+    stated(window)
     return true
   end,
 }
@@ -865,6 +811,10 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
       -- What the page is asked for shows in its last column, or in a new one.
       local column = columns[#columns] or new_column()
       if rest == "Home" then return open(column, "home.md") end
+      if rest == "Key" then
+        shell(column, "key")
+        return true
+      end
       shell(column, rest)
       return true
     end
@@ -966,7 +916,7 @@ local function read(path: string, asker?: string): (string) | (nil, Failure)
     local out: mut {string} = {}
     for _, column in ipairs(columns) do
       for _, window in ipairs(column.windows or {}) do
-        out[#out + 1] = window.id .. " " .. name_of(window) .. "\n"
+        out[#out + 1] = window.id .. (if name_of(window) == "" then "" else " " .. called_by(window, asker) end) .. "\n"
       end
     end
     return table.concat(out)
@@ -1036,7 +986,9 @@ local function write(path: string, data: string, person: boolean, asker?: string
   if not person then
     tell({ path = (if part == false then "page" else part.id end) .. "/" .. file, data = data })
   end
-  if person and part ~= false and part.windows == nil then happened(part, { kind = file }) end
+  if part ~= false and part.windows == nil and (person or asker ~= part.id) then
+    happened(part, { kind = file })
+  end
   return true
 end
 
@@ -1070,17 +1022,24 @@ local function serve(conn: Net.Conn)
       local ok, why = write(Json.string_of(call["write"]) or "", Json.string_of(call["data"]) or "", false, asker)
       reply(if ok ~= nil then { data = "" } else { error = tostring(why) } end)
     else
-      local window = parts[Json.string_of(call["follow"]) or ""]
-      if window == nil or window.windows ~= nil then
-        reply({ error = "no such window" })
+      local name = Json.string_of(call["follow"]) or ""
+      local found: (false | Part)? = if name ~= "page" then find(name .. "/event", asker) else false end
+      if found == nil or (found ~= false and found.windows ~= nil) then
+        reply({ error = name .. ": no such window" })
       else
         local queue: Channel.Queue<string> = Channel.new({ capacity = 1024, overflow = "close" })
-        window.followers[#window.followers + 1] = queue
-        reply({ data = "" })
-        for _, event in ipairs(window.waiting or {}) do
-          local _, _ = queue:try_send(event)
+        if found == false then
+          watchers[#watchers + 1] = { queue = queue, asker = asker or "" }
+        else
+          found.followers[#found.followers + 1] = queue
         end
-        window.waiting = nil
+        reply({ data = "" })
+        if found ~= false then
+          for _, event in ipairs(found.waiting or {}) do
+            local _, _ = queue:try_send(event)
+          end
+          found.waiting = nil
+        end
         Poll.spawn(function()
           while true do
             local event = queue:receive()
@@ -1094,9 +1053,17 @@ local function serve(conn: Net.Conn)
           if more == nil or more == false then break end
         end
         queue:close()
-        for i, one in ipairs(window.followers) do
-          if one == queue then
-            table.remove(window.followers, i)
+        if found ~= false then
+          for i, one in ipairs(found.followers) do
+            if one == queue then
+              table.remove(found.followers, i)
+              break
+            end
+          end
+        end
+        for i, one in ipairs(watchers) do
+          if one.queue == queue then
+            table.remove(watchers, i)
             break
           end
         end
@@ -1128,7 +1095,7 @@ local function back(): boolean
   if kept == nil then return false end
   count, page_tag = Json.integer_of(kept["count"]) or 0, Json.string_of(kept["tag"]) or page_tag
   local _, line = halves(page_tag)
-  page_tag = "Newcol Home Back |" .. line
+  page_tag = "Newcol Home Key Back |" .. line
   for _, row in ipairs(Json.array_of(kept["parts"]) or {}) do
     local one = Json.object_of(row) or {}
     local column = one["column"] == true

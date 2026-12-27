@@ -8,7 +8,7 @@ local Link = require("link")
 local String = require("cosmic.string")
 
 local own = Link.own
-local PLAN <const> = "demo.md"
+local PLAN <const> = "demo/plan.md"
 local TEXT <const> = [[# A trip in spring
 
 We go by train, since it is much less trouble than a car would be for us.
@@ -65,17 +65,15 @@ local function typed(id: string, words: string)
   rest(500)
 end
 
---- Selects `text` in a window, types `words`, and does `what` with both: `ask` or `note`.
-local function point(id: string, text: string, words: string, what: string)
+--- Selects `text` in a window, types `words`, and makes a note of both.
+local function point(id: string, text: string, words: string)
   assert(Link.write(id .. "/marks", text))
   rest(900)
   typed(id, words)
-  local line = 0
-  for n, one in ipairs(String.split(assert(Link.read(id .. "/body")), "\n")) do
-    if line == 0 and one:find(text, 1, true) ~= nil then line = n end
-  end
-  assert(Link.write(id .. "/ctl", "line\n" .. what .. " " .. assert(Json.encode({ words = words, text = text, line = line }))))
-  if what == "note" then assert(Link.write(id .. "/marks", "")) end
+  -- The text of this demo has one unit for each byte, as a note counts.
+  local at = assert(Link.read(id .. "/body")):find(text, 1, true) or 1
+  assert(Link.write(id .. "/ctl", "line\nnote " .. assert(Json.encode({ words = words, text = text, start = at - 1, ["end"] = at - 1 + #text }))))
+  assert(Link.write(id .. "/marks", ""))
 end
 
 local function among(all: {string}, id: string): boolean
@@ -161,41 +159,23 @@ end
 local steps <const>: {Step} = {
   {
     title = "Point, then talk",
-    text = "You **select** words in a window and **type**. What you type goes into the tag of that window. **Enter** sends it, with the place.\n\nThe agent answers in `+demo-agent`.",
+    text = "You **select** words in a window and **type**. What you type goes into the tag of that window. **Enter** makes a **note** of it.\n\nThe note is in `+Notes` of the folder of that text, which is only text: an address, your selection, and your words.",
     run = function()
+      assert(Fs.mkdirs(Fs.dirname(place)))
       assert(Fs.write(place, TEXT))
       assert(Link.write(own .. "/ctl", "open " .. PLAN))
       rest(900)
-      point(awaited(PLAN), "it is much less trouble than a car would be for us", "say this shorter", "ask")
-      answered("<!add ", 1)
+      point(awaited(PLAN), "it is much less trouble than a car would be for us", "say this shorter")
     end,
   },
   {
-    title = "The agent uses windows too",
-    text = "It **read** `demo.md`, **marked** your words there, and **opened** `demo.outline.md`. Each has a line with a link in the transcript.\n\nIt also offers a **change**. I press `Add the note` now. You could press `Undo` after that.",
+    title = "Notes collect",
+    text = "I make two more in `demo/plan.md`. A press on an **address** in `+Notes` shows the place, also when lines have moved there.",
     run = function()
-      rest(2500)
-      local last = ""
-      for n in assert(Link.read(agent .. "/body")):gmatch("<!add (%d+)>") do
-        last = n
-      end
-      if last ~= "" then assert(Link.write(agent .. "/ctl", "run add " .. last)) end
-    end,
-  },
-  {
-    title = "Notes that wait",
-    text = "**Shift and Enter**, or `Note` in the tag, makes a **note** in place of asking.\n\nI make two in `demo.md` and one in the **transcript**. They collect in `+Notes`, which is only text. Each begins with its **address**, such as `demo.md:10`. A press on it shows the place.",
-    run = function()
-      local file, outline = awaited(PLAN), window("demo.outline.md")
-      -- One that was open before stays.
-      if outline ~= "" and before:find('"' .. outline .. '"', 1, true) == nil then
-        assert(Link.write(outline .. "/ctl", "del"))
-      end
-      point(file, "the museum, then the river", "swap these if it rains", "note")
+      local file = awaited(PLAN)
+      point(file, "the museum, then the river", "swap these if it rains")
       rest(900)
-      point(file, "Who feeds the cat?", "ask Sam", "note")
-      rest(900)
-      point(agent, "A real agent would answer here", "when does that come?", "note")
+      point(file, "cat", "ask Sam")
     end,
   },
   {
@@ -249,14 +229,14 @@ end
 local moved: {string: string} = { [own] = assert(fresh[1]) }
 lay(fresh, moved)
 assert(Link.write(own .. "/tag", "+demo | "))
-assert(Link.write(assert(fresh[2]) .. "/ctl", "run cosmic /use/agent.tl"))
+assert(Link.write(assert(fresh[2]) .. "/ctl", "run cosmic /use/script.tl demo"))
 for _, column in ipairs(columns()) do
   if column.id == fresh[2] then agent = assert(column.windows[1]) end
 end
-assert(Link.write(agent .. "/tag", "+demo-agent | "))
+assert(Link.write(agent .. "/tag", "demo/+agent | "))
 assert(Link.write(own .. "/ctl", "view\nline"))
 local total = tostring(#steps)
-show("# Work with an agent\n\nI show you " .. total .. " steps, with the windows here. Press Next for each.\n\nThe agent is a script for now, with fixed answers.", "[Next](!next) [Close](!close)")
+show("# Work with an agent\n\nI show you " .. total .. " steps, with the windows here. Press Next for each.\n\nThe agent in it is a script, with fixed answers.", "[Next](!next) [Close](!close)")
 local at = 0
 for event in events do
   local text = Json.string_of(event["text"])
@@ -272,7 +252,7 @@ for event in events do
     if at < #steps then
       show(said, "[Next](!next) [Close](!close)")
     else
-      show(said .. "\n\n**Now you.** Select something in `demo.md`, type, and press Enter.", "[Close the demo](!close)")
+      show(said .. "\n\n**Now you.** Select something in `demo/plan.md`, type, and press Enter. Then type `read +Notes` in the tag of the agent.", "[Close the demo](!close)")
     end
   end
 end

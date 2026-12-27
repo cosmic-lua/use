@@ -5,7 +5,7 @@
 ---     win take PATH             the same, and leaves it empty
 ---     win write PATH [WORDS]    writes the words, or else the standard input
 ---     win plumb ADDRESS         shows home.md, home.md:5 or +ls:2,4
----     win follow [ID]           each thing that happens in a window, a line of JSON each
+---     win follow [ID]           each thing that happens in a window, a line of JSON each, or in every one with `page`
 ---
 --- A path with no id, such as `body`, is that of the window that shows this program.
 
