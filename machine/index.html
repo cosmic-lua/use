@@ -3,8 +3,9 @@
 <pre id="text"></pre><form id="line"><input id="typed" size="80" autofocus autocomplete="off" autocapitalize="off" spellcheck="false"></form>
 <p>Ctrl-C ends what runs, Ctrl-D the shell.</p>
 <script type="module">
-import {Machine, inWorker} from './machine.js';
-const machine = new Machine(inWorker(new Worker('worker.js', {type: 'module'}))), decoder = new TextDecoder();
+import {Machine, inWorker, overSocket} from './machine.js';
+const at = new URLSearchParams(location.search).get('at');
+const machine = new Machine(at ? overSocket(new URL(at, location)) : inWorker(new Worker('worker.js', {type: 'module'}))), decoder = new TextDecoder();
 let shown = '';
 const show = words => {
   if (!shown) requestAnimationFrame(() => { text.textContent = (text.textContent + shown).slice(-100000); shown = ''; scrollTo(0, document.body.scrollHeight); });

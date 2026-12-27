@@ -1,5 +1,6 @@
-// A client of a cosmic machine, wherever it runs: `new Machine(inWorker(worker))` for one in this page (worker.js). A way to a
-// machine sends a request by `ask(request)`, calls `heard(event)`, and `over(why)` once it is gone. `cosmic docs cosmic.machine` has both.
+// A client of a cosmic machine, wherever it runs: `new Machine(inWorker(worker))` for one in this page (worker.js),
+// `overSocket(url)` for one elsewhere (serve.tl). A way to a machine
+// sends a request by `ask(request)`, calls `heard(event)`, and `over(why)` once it is gone. `cosmic docs cosmic.machine` has both.
 const encoder = new TextEncoder();
 const to64 = bytes => btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join(''));
 const from64 = text => Uint8Array.from(atob(text), one => one.charCodeAt(0));
@@ -13,6 +14,16 @@ export function inWorker(worker) {
     worker.postMessage({heard: size});
   };
   worker.onerror = ({message}) => way.over(message ?? 'the machine did not start');
+  return way;
+}
+
+/** The way to the machine behind the WebSocket at `url`. */
+export function overSocket(url) {
+  const socket = new WebSocket(url), early = [];
+  const way = {ask: request => { const text = JSON.stringify(request); socket.readyState === 0 ? early.push(text) : socket.send(text); }};
+  socket.onopen = () => early.splice(0).forEach(text => socket.send(text));
+  socket.onmessage = ({data}) => way.heard(JSON.parse(data));
+  socket.onclose = ({reason}) => way.over(reason || 'the machine is gone');
   return way;
 }
 

@@ -8,6 +8,7 @@ The user environment of cosmic and its website, https://use.cosmic.as: a desktop
   answers no web page; it keeps and logs none. So who uses the site trusts Cloudflare, which runs all three. `cmd/` has the programs: `use`, `boxes`, `sign_in` and `deploy`.
 - `bin/cosmic` is the cosmic that all of this is built with, by the pin beside it.
 - `dev.tl` serves the page while a person edits it.
+- `machine/` is a bare page of a cosmic machine: a client of `cosmic machine`, in the page or on this computer (`machine/serve.tl`).
 
 A commit message that says "cosmic PR N" means pull request N of cosmic.
 
