@@ -1,11 +1,13 @@
 // The windows of the desktop, whatever they show: where a new one goes, which one is in front, and how one is moved and closed.
 import {MAC} from './find.js';
-import {$} from './dom.js';
+import {$, el} from './dom.js';
 import {IOS, PHONE} from './phone.js';
 import {said} from './sight.js';
 
 /** A window or the desktop that has the same size for this long rests. */
 const RESTS_MS = 200;
+/** One window has the whole page, so none is moved. */
+const ONE = true;
 
 /** The windows of a desktop, which tells `events` of them. `opens(w)` hears of each new one and `closes(w)` of one that goes, and `loses(w)` says
  *  whether a text that is not saved would go with it. `turned()` hears that another one is in front, and `dropped(w, event)` that `w` was dragged, with no
@@ -54,13 +56,30 @@ export function frames({events, opens, closes, loses, turned, dropped}) {
   const used = new Set(), expected = new Map();
   /** The windows that nobody has opened yet, whose programs run already. */
   const ahead = new Map();
+  /** Has the terminal `w` below the window in front, where what that ran says what it did, or, with none, no terminal there. */
+  function below(w) {
+    for (const {node} of windows.values()) node.classList.toggle('out', node === w?.node);
+    tells_all();
+  }
+  /** Names the other windows in the tag of the one in front: a press brings one there. The terminal is its Output. */
+  function tells_all() {
+    const now = in_front(); if (!now) return;
+    const all = [...windows.values()], out = all.some(w => w.node.classList.contains('out')), more = now.node.querySelector('.output');
+const shell = all.find(w => w.terminal && !w.agent), others = all.filter(w => w !== now && w !== shell), names = others.map(w => w.label || w.name || w.heading()), row = now.node.querySelector('.others');
+    // A press on a name stays one: its button is not made anew under it.
+    if (names.join('\n') !== [...row.children].map(one => one.textContent).join('\n') || others.some((w, i) => row.children[i].dataset.window !== w.id)) row.replaceChildren(...others.map((w, i) => {
+      const button = el('button', names[i], {onclick: () => { front(w); w.terminal?.input.focus({preventScroll: true}); }}); button.dataset.window = w.id; return button;
+    }));
+    more.hidden = !!now.terminal || !shell; more.setAttribute('aria-pressed', out);
+  }
   function front(w) {
+    w.node.classList.remove('out');
     const was = w.node.classList.contains('front') && stack()[0] === w;
     w.node.style.zIndex = ++height;
     for (const {node} of windows.values()) node.classList.toggle('front', node === w.node);
     // One that comes up and goes behind another in the same moment was not in use.
     queueMicrotask(() => { const w = in_front(); if (!w || told === w.id) return; told = w.id; events.tell('front', {window: w.id, title: w.name ?? w.heading()}); });
-    w.node.dispatchEvent(new Event('turn', {bubbles: true})); if (!was) turned();
+    tells_all(); w.node.dispatchEvent(new Event('turn', {bubbles: true})); if (!was) turned();
     // On a phone the others are out of sight, so what is typed goes to this one, or nowhere.
     if (!PHONE.matches || w.node.contains(document.activeElement)) return;
     // Who writes in a sheet or a question goes on there.
@@ -78,7 +97,7 @@ export function frames({events, opens, closes, loses, turned, dropped}) {
     const node = $('window').content.firstElementChild.cloneNode(true), head = node.firstElementChild;
     let says = '';
     const w = {key, node, body: node.lastElementChild, kind: () => key.split(' ')[0].replace(/^edit$/, 'editor'), heading: () => says,
-      says: async () => ({text: said(w.body)}), shut: () => head.querySelector('.close').click(), title: text => { says = text; head.querySelector('h2').textContent = w.label ? `${text} (${w.label})` : text; },
+      says: async () => ({text: said(w.body)}), shut: () => head.querySelector('.close').click(), title: text => { says = text; head.querySelector('h2').textContent = w.label ? `${text} (${w.label})` : text; tells_all(); },
       // What someone called it, by /dev/windows/ID/ctl. No question to the person names it so.
       labels: label => { w.label = label; w.title(says); },
       // What a program wrote in its bar, by /dev/windows/ID/bar.
@@ -99,7 +118,8 @@ export function frames({events, opens, closes, loses, turned, dropped}) {
       node.style.left = Math.max(8, Math.min(20 + (step % 2) * (room.width - wide - 40) + step * 14, room.width - wide - 10)) + 'px'; node.style.top = Math.max(8, Math.min(16 + step * (step % 2 ? 90 : 38), room.height - tall - 10)) + 'px';
       if (key === 'terminal 1' && desk.width > wide + 60) { node.style.left = Math.round((desk.width - wide) / 2) + 'px'; node.style.top = Math.round(Math.max(16, (desk.height - tall) * 0.4)) + 'px'; }
       if (right) { node.style.left = Math.max(8, room.width - wide - 20) + 'px'; node.style.top = '16px'; placed--; }
-      node.addEventListener('pointerdown', () => { if (!PHONE.matches) front(w); });
+      node.addEventListener('pointerdown', () => { if (!PHONE.matches && !node.classList.contains('out')) front(w); });
+      head.querySelector('.output').onclick = () => below(node.parentNode.querySelector('.window.out') ? null : stack().find(w => w.terminal && !w.agent));
       head.onclick = event => {
         if (event.target.closest('button, select, header > .scratch')) return;
         if (!PHONE.matches) w.terminal?.input.focus({preventScroll: true});
@@ -111,9 +131,9 @@ export function frames({events, opens, closes, loses, turned, dropped}) {
         if (!next) return;
         front(next); if ((event.isTrusted || shutting) && !PHONE.matches && !next.agent) next.terminal?.input.focus({preventScroll: true});
       };
-      head.ondblclick = event => { if (!event.target.closest('button, select, header > .scratch') && !PHONE.matches) { node.classList.toggle('wide'); placed_by(w, 'person'); } };
+      head.ondblclick = event => { if (!ONE && !event.target.closest('button, select, header > .scratch') && !PHONE.matches) { node.classList.toggle('wide'); placed_by(w, 'person'); } };
       head.onpointerdown = event => {
-        if (event.target.closest('button, select, header > .scratch') || node.classList.contains('wide') || PHONE.matches) return;
+        if (event.target.closest('button, select, header > .scratch') || ONE || node.classList.contains('wide') || PHONE.matches) return;
         const x = event.clientX - node.offsetLeft, y = event.clientY - node.offsetTop, at = {left: node.offsetLeft, top: node.offsetTop};
         head.setPointerCapture(event.pointerId);
         head.onpointermove = e => { node.style.left = e.clientX - x + 'px'; node.style.top = Math.max(0, e.clientY - y) + 'px'; };
@@ -171,5 +191,5 @@ export function frames({events, opens, closes, loses, turned, dropped}) {
   // An app that is in front has the keys that no field takes.
   addEventListener('keydown', event => { if (!event.defaultPrevented && (event.target === document.body || event.target.closest?.('.window.front')) && in_front()?.takes_key?.(event)) event.preventDefault(); });
   document.addEventListener('fullscreenchange', () => { if (document.fullscreenElement) navigator.keyboard?.lock?.(['KeyW']).catch(() => {}); });
-  return {windows, stack, in_front, front, placed_by, behind, used, expected, ahead, framed, show, marked, shown};
+  return {windows, stack, in_front, below, front, placed_by, behind, used, expected, ahead, framed, show, marked, shown};
 }

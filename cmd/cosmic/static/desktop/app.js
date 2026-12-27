@@ -532,7 +532,7 @@ const frame = frames({
     w.tag = ''; setTimeout(() => { if (w.tagging === undefined) tags.reads(w).catch(error => note(error.message)); }, 100);
   },
   closes(w) { seeks.gone(w); unwritten(w); puts_by(w); w.gone?.(); asker.forget(w.node); if (OWN[w.key]) ready_soon(300); },
-}), {windows, stack, in_front, front, placed_by, ahead, framed, show, marked, shown} = frame;
+}), {windows, stack, in_front, front, below, placed_by, ahead, framed, show, marked, shown} = frame;
 const layout = layouts({cosmic, note, stack, placed_by, size: () => desk.size(), begins: (...what) => begins(...what)});
 const {closed, closed_read, contents, reopened, removes, puts_by, keep_shape, reopen, leave_sites, free, comes, trying, placing, tries} = shapes({
   cosmic, kernel, tab, note, name: NAME, frames: frame, layout, tagged: w => tags.reads(w), shows, over: () => leaving || !lives(),
@@ -1012,7 +1012,8 @@ async function runs_line(words, folder, like) {
   if (!line) throw new Error('that is no line of the shell');
   // Another line, or the person, may have come first.
   if (old ? !(free(w) && stands(w) === at) : terminal.input.value) return runs_line(words, folder, like);
-  front(w);
+  // What a window ran says what it did below that window.
+  if (!PHONE.matches && like && !like.terminal) { front(like); below(w); if (runs) return terminal.enter(line); } else front(w);
   if (runs) { terminal.input.focus(); terminal.enter(line); } else { terminal.input.value = line; terminal.input.dispatchEvent(new Event('input', {bubbles: true})); terminal.input.focus(); }
 }
 /** The person's desktop.tl. A start that leaves things out leaves it out as well, so that one that spoils the desktop can be mended. */

@@ -52,7 +52,7 @@ export function lines({does, fails, chosen, sets, pieces}) {
     ran.add(got); setTimeout(() => ran.delete(got), RAN_MS);
     keeps(w, line);
     // A word that the desktop has for the window does the same wherever it stands.
-    const own = [...w.node.querySelectorAll('header > button:not([hidden]):has(.word), header > :is(.save, .stop):not([hidden])')].find(one => (one.querySelector('.word') ?? one).textContent === words);
+    const own = [...w.node.querySelectorAll('header > button:not([hidden]):has(.word), header > :is(.save, .stop, .output):not([hidden])')].find(one => (one.querySelector('.word') ?? one).textContent === words);
     if (own) return own.click();
     for (const one of await pieces(w, words)) await does(w, one, one.words ? about : null);
   }
