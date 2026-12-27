@@ -119,6 +119,8 @@ local said = ""
 --- What came for this agent and waits. `fresh` is whether something came since the model last heard of that.
 local inbox: Channel.Queue<{string: Json.Value}>? = nil
 local fresh = false
+--- Whether the model works, and how much came meanwhile that it has not heard of.
+local works, waits = false, 0
 
 --- Says at the right of the tag what the agent does, for the person and for other agents.
 local function doing(text: string) assert(Link.write(own .. "/status", text)) end
@@ -422,6 +424,11 @@ local function heard(event: {string: Json.Value}): string
     quoted("[" .. from .. "](<" .. from .. ">): " .. words)
     return "From the program or agent in the window " .. from .. ", not from the person" .. (if ask ~= "" then ". What you say at the end of this turn goes back to it by itself" else "" end) .. ":\n\n" .. words
   end
+  local of = word(event, "of")
+  if of ~= "" then
+    quoted(words)
+    return "The person wrote this in " .. of .. " and sent it to you. It is gone from there:\n\n" .. words
+  end
   local how, named = words:match("^(%a+)%s*(%S*)$")
   if event["kind"] == "press" and (how == "Read" or how == "Take") then
     local name = if named == nil or named == "" then "+Notes" else named end
@@ -622,10 +629,14 @@ local function serve()
     for event in events do
       if event["kind"] == "press" or event["kind"] == "line" or event["kind"] == "typed" then
         -- Only what the person typed is in the tag.
-        if event["kind"] == "line" and event["from"] == nil then
+        if event["kind"] == "line" and event["from"] == nil and event["of"] == nil then
           assert(Link.write(own .. "/ctl", "line"))
         end
         fresh = true
+        if works then
+          waits = waits + 1
+          doing("working, " .. tostring(waits) .. " waiting")
+        end
         local _, _ = queue:try_send(event)
       end
     end
@@ -633,7 +644,7 @@ local function serve()
   end)
   Poll.spawn(function()
     for event in all do
-      if event["kind"] == "body" and watched[word(event, "name"):lower()] == true then
+      if event["kind"] == "body" and event["typed"] ~= true and watched[word(event, "name"):lower()] == true then
         local _, _ = queue:try_send(event)
       end
       local how, name = word(event, "how"), word(event, "name")
@@ -678,6 +689,10 @@ local function serve()
   agent.steering = function(): {string}
     local out: mut {string} = {}
     fresh = false
+    if waits > 0 then
+      waits = 0
+      doing("working")
+    end
     while true do
       local event = queue:receive(0)
       if event == nil or event == false then break end
@@ -718,6 +733,7 @@ local function serve()
         local now = backend()
         if now ~= nil then agent.sign = now.sign end
         said = ""
+        works, waits = true, 0
         doing("working")
         local ok, why = agent:prompt(words .. "\n\n(The time: " .. now_text() .. ". The windows now: " .. windows() .. ")")
         if ok == nil then
@@ -729,7 +745,7 @@ local function serve()
         for _, ask in ipairs(asks) do
           assert(Link.answer(ask, said))
         end
-        asks = {}
+        asks, works = {}, false
         doing("idle")
         for name in pairs(watched) do
           if before[name] == nil then later[#later + 1] = { kind = "body", name = name } end

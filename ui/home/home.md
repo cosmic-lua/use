@@ -44,6 +44,8 @@ Select some words in this text: the cursor goes to the tag, after the bar. Type 
 
 Notes collect in the window `+Notes` of the folder, which is text that you can change. Each has its address, such as `home.md:5`, then what you selected, then your words. The address finds those words again when the text has changed, as a link to a highlight does in Chrome: `home.md#:~:text=first words,last words`.
 
+You can also write there yourself: type in the window, or type `+Notes` in a tag and press Enter to have one. Cmd and Enter, or `Send` in its tag, gives all of it to an agent and leaves the window empty, so go on with the next thing while the agent works. `Undo` brings it back. At the right of the tag you see which agent gets it: the one that you talked to last. Write the name of another one after the bar to have it go there. When you type a note in the tag of a text, Cmd and Enter sends it with the others.
+
 Any program or agent can read the notes, and empty the window as it does so: `win take +Notes/body`. `win ls` finds every such window, and `win follow page` tells when a note is made.
 
 ## Agents
@@ -55,7 +57,7 @@ Run `Agent` in any tag. It begins in that folder, in the window `+Agent`. It ask
 What you type in the tag of an agent goes to the model:
 
 - `work through my notes` has it take them from `+Notes`.
-- `watch +Notes` has each new note come to it by itself.
+- `watch +Notes` has each new note come to it by itself. What you write there yourself comes when you send it.
 
 Its tag has three more words. `Model` chooses another model, `Effort` says how hard it is to think, and `Key` takes another key.
 

@@ -1,5 +1,5 @@
 # Keys, then what they do: a word as in a tag, a line of the shell, or one of
-#   Run    the line at the cursor, or what is selected, in the shell
+#   Run    the line at the cursor, or what is selected, in the shell. In +Notes it is Send
 #   More   selects the next larger thing, and Less goes back
 #   All    selects all of the window
 #   Back   goes to where you were before a jump
