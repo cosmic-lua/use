@@ -5,6 +5,7 @@
 ---     win take PATH             the same, and leaves it empty
 ---     win write PATH [WORDS]    writes the words, or else the standard input
 ---     win plumb ADDRESS         shows home.md, home.md:5 or +ls:2,4
+---     win run LINE              runs a line of the shell in a window of its own, and does not wait for it
 ---     win follow [ID]           each thing that happens in a window, a line of JSON each, or in every one with `page`
 ---
 --- A path with no id, such as `body`, is that of the window that shows this program.
@@ -32,6 +33,9 @@ elseif verb == "write" and path ~= "" then
 elseif verb == "plumb" and path ~= "" then
   local ok, why = Link.write(Link.own .. "/ctl", "plumb " .. path)
   if ok == nil then fail(tostring(why)) end
+elseif verb == "run" and path ~= "" then
+  local ok, why = Link.write(Link.own .. "/ctl", "start " .. table.concat(arg, " ", 2))
+  if ok == nil then fail(tostring(why)) end
 elseif verb == "follow" then
   local events, why = Link.follow(if path == "" then Link.own else path end)
   if events == nil then
@@ -42,5 +46,5 @@ elseif verb == "follow" then
     end
   end
 else
-  fail("usage: win ls, win cat PATH, win take PATH, win write PATH [WORDS], win plumb ADDRESS, win follow [ID]")
+  fail("usage: win ls, win cat PATH, win take PATH, win write PATH [WORDS], win plumb ADDRESS, win run LINE, win follow [ID]")
 end

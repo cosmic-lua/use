@@ -16,7 +16,7 @@ After the name, each word before the bar is a command. Click it, or press Enter 
 - `Del` closes the window. `Stop` ends what runs there.
 - `New`, `Sort` and `Delcol` are for a column, and `Newcol` for the page. `Back` in the tag of the page goes to where you were before a jump.
 
-Write a word of your own there, and it is a button too: `make` runs `make` in the folder of the window, and `Agent` in the tag of the page begins an agent. The line `win plumb home.md` opens this text. A program or an agent does the same when it writes the tag. To delete a word, click beside the words and use the keys.
+Write a word of your own there, and it is a button too. The name of a file opens it, so `home.md` in the tag of the page opens this text. Any other word is a line for the shell: `make` runs `make` in the folder of the window, and `Agent` in the tag of the page begins an agent. A program or an agent does the same when it writes the tag. To delete a word, click beside the words and use the keys.
 
 ## Programs
 
@@ -87,6 +87,7 @@ A program reads and changes the windows by `win`:
 - `win write 2/body WORDS` changes it. Without words it takes the standard input.
 - `win write 2/ctl del` does what `Del` does. The other lines are `view`, `edit`, `get`, `put`, `stop`, `undo`, `redo`, `open FILE`, `press WORD` and `run LINE`. The last two do what a press on that word does, and a line that you type.
 - `win plumb home.md:5` shows line 5 of that text. A press on such an address does the same. In a text that you edit, hold Cmd or Ctrl.
+- `win run LINE` starts a line of the shell in a window of its own, such as a clock that goes on.
 - `win follow 2` prints each thing that happens there.
 - `win write 2/tag "plan.md Del Note make |"` sets the tag, whose words are then buttons. For the program of the window, a press on a word of its own is an event `press`.
 - `win write ctl input`, from the program of a window, has each line that is typed there come to it too, as an event `line`.
@@ -94,6 +95,8 @@ A program reads and changes the windows by `win`:
 Without a number, `win write body` means the window that shows the program.
 
 ## Sizes and places
+
+A new window goes where Acme would put it. A file opens in the column where you are: in a large blank space below a text, or else in half of your window, or of the largest one. What a program prints, and your notes, go to the last column. When you close a window, the one below it gets the room.
 
 The box at the left of a tag moves its window or column:
 

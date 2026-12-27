@@ -147,6 +147,8 @@ end
 local before = assert(Link.read("page/layout"))
 local fresh: mut {string} = {}
 local events = assert(Link.follow(own))
+-- This gives the demo its window, before it lays out the others.
+assert(Link.write(own .. "/tag", "+demo | "))
 local place = (Env.get("HOME") or "/home") .. "/" .. PLAN
 
 --- Each step: what the window says while it goes, and what it does.
@@ -228,10 +230,14 @@ for _ = 1, 2 do
 end
 local moved: {string: string} = { [own] = assert(fresh[1]) }
 lay(fresh, moved)
-assert(Link.write(own .. "/tag", "+demo | "))
 assert(Link.write(assert(fresh[2]) .. "/ctl", "run cosmic /use/script.tl demo"))
-for _, column in ipairs(columns()) do
-  if column.id == fresh[2] then agent = assert(column.windows[1]) end
+-- It gets its window when it first says something.
+for _ = 1, 100 do
+  for _, column in ipairs(columns()) do
+    if column.id == fresh[2] then agent = column.windows[1] or "" end
+  end
+  if agent ~= "" then break end
+  rest(100)
 end
 assert(Link.write(agent .. "/tag", "demo/+Agent | "))
 assert(Link.write(own .. "/ctl", "view\nline"))

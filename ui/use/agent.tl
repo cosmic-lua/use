@@ -51,7 +51,7 @@ Change text by `change` or `write`, so that the person sees it in a window, wher
 
 A link of the form [Words](<!what you will be told>) is a button in your transcript: a press sends you those words. Offer one where the person has a choice to make.
 
-`run` runs a line of a POSIX shell in a machine inside the page. It has the usual small tools, `cosmic` (Teal, a typed Lua: `cosmic FILE.tl` runs a program, `cosmic check` checks, `cosmic docs` explains) and no others: no Python, no Node, no package manager. `win` reads and changes the windows, as home.md in the folder of the home says: `win ls`, `win write NAME/ctl "run ls"`, `win write NAME/ctl del`. A program that draws its own window writes to `win write body` and hears presses by `win follow`; /use/counter.tl is one.
+`run` runs a line of a POSIX shell in a machine inside the page. It has the usual small tools, `cosmic` (Teal, a typed Lua: `cosmic FILE.tl` runs a program, `cosmic check` checks, `cosmic docs` explains) and no others: no Python, no Node, no package manager. `win` reads and changes the windows, as home.md in the folder of the home says: `win ls`, `win write NAME/tag WORDS`, `win write NAME/ctl del`. What `run` begins ends with it, so start a program that goes on by `win run LINE`: it gets a window of its own, where `Stop` ends it. A program that draws its own window writes to `win write body` and hears presses by `win follow`; /use/counter.tl is one.
 ]]
 
 --- What answers: a company, its key and its model.
@@ -376,9 +376,9 @@ local function heard(event: {string: Json.Value}): string
     local text: string? = nil
     if how == "Take" then text = Link.take(name .. "/body") else text = text_of(name) end
     local empty = text == nil or String.trim(text) == ""
-    quoted(how .. " [" .. name .. "](<" .. name .. ">), " .. (if empty then "which has nothing" else counted(text or "") end))
+    quoted(how .. " [" .. name .. "](<" .. name .. ">)" .. (if empty then ", which has nothing" else ":\n\n" .. (text or "") end))
     if empty then return "" end
-    return "The person gives you the text of " .. name .. (if how == "Take" then ", which is empty now" else ", which stays there" end) .. ". Do what it asks, if it asks for something:\n\n" .. (text or "")
+    return "The person gives you the text of " .. name .. (if how == "Take" then ", which is empty now" else ", which stays there" end) .. ". Do what it asks, or say what you make of it:\n\n" .. (text or "")
   end
   quoted(words)
   return words

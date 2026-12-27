@@ -204,8 +204,19 @@ const columns = new Parts(true);
 /** Every part of the page, by its id. */
 const parts = new Map();
 
+/** Tells how much room there is, by which windows.tl places a new window: the height for windows of each column, and of each window its tag and its whole text. */
+let telling;
+function room() {
+  clearTimeout(telling);
+  telling = setTimeout(() => {
+    const all = [...parts.values()].map(part => part.kind === 'column' ? {id: part.id, height: part.windows.element.clientHeight} : {id: part.id, tag: part.element.firstChild.offsetHeight, text: part.height});
+    write('page/room', JSON.stringify({width: columns.element.clientWidth, parts: all}));
+  }, 60);
+}
+new ResizeObserver(room).observe(columns.element);
 /** Writes where the windows stand now. */
 function keep() {
+  room();
   const share = ({id, size}) => ({id, size: Math.max(size, .001)});
   write('page/layout', JSON.stringify(columns.all.map(column => ({...share(column), windows: column.windows.all.map(share)}))));
 }
@@ -453,6 +464,15 @@ class Window {
   plumb(text) { if (text) write(`${this.id}/ctl`, `plumb ${text}`); }
   get name() { const word = this.tag.element.textContent.match(/^\s*(\S+)/)?.[1] ?? ''; return WORDS.includes(word) ? '' : word; }
   get box() { return this.rendered ? this.body : this.typed; }
+  /** How high the whole text is. */
+  get height() {
+    const {box, body, under} = this;
+    if (box.scrollHeight > box.clientHeight + 1) return box.scrollHeight;
+    if (this.rendered) return body.lastElementChild ? body.lastElementChild.getBoundingClientRect().bottom - body.getBoundingClientRect().top + body.scrollTop + 14 : 14;
+    if (under.textContent !== this.text) { under.textContent = this.text; this.mapped = null; }
+    const range = new Range(); range.selectNodeContents(under);
+    return range.getBoundingClientRect().height + 28;
+  }
   /** Where the person is in this window: what is selected, and what is in sight. */
   where() { const {held} = this; return {id: this.id, name: this.name, held: held && {text: held.text, start: held.start, end: held.end}, top: this.box.scrollTop}; }
   /** Goes to such a place. */
@@ -588,6 +608,7 @@ function lay(rows) {
   const part = ({id, size}, Kind) => { if (!parts.has(id)) parts.set(id, new Kind(id)); const it = parts.get(id); it.size = size; seen.add(id); return it; };
   columns.all = rows.map(row => { const column = part(row, Column); column.windows.all = row.windows.map(one => part(one, Window)); return column; });
   columns.lay(); for (const column of columns.all) column.windows.lay();
+  room();
   const last = current;
   for (const [id, one] of parts) if (!seen.has(id)) { remember(one); one.element.remove(); one.tag.gone(); parts.delete(id); }
   if (!last || parts.has(last.id)) return;
@@ -613,7 +634,7 @@ machine.onmessage = ({data: {path, data, add, focus, show, light, start, end, ju
   const [id, file] = path.split('/'), one = id === 'page' ? page : parts.get(id);
   if (!one) return;
   if (file === 'tag') one.tag.set(data);
-  else if (file === 'body') one.set(add === undefined ? data : one.text + add);
+  else if (file === 'body') { room(); one.set(add === undefined ? data : one.text + add); }
   else if (file === 'marks') one.mark(data);
   else if (file === 'state') one.state(JSON.parse(data));
 };
