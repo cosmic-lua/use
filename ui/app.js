@@ -674,13 +674,20 @@ function lay(rows) {
   if (current && !parts.has(current.id)) current = undefined;
 }
 
+/** The person's own style.css, over the one that came with the page. The browser keeps it, so that the page has it before the program runs. `?plain` leaves it out. */
+const own = new CSSStyleSheet();
+document.adoptedStyleSheets = [own];
+function dress(text) { if (new URLSearchParams(location.search).has('plain')) return; localStorage.setItem('style', text); own.replaceSync(text); room(); }
+dress(localStorage.getItem('style') ?? '');
+
 const page = {id: 'page', kind: 'page'};
 page.tag = new Tag(page); page.tag.set('Loading cosmic');
 document.querySelector('.page').append(made('line', page.tag.element), columns.element);
 
-machine.onmessage = ({data: {path, data, add, html, words, name, at, times, entered, as, line, place, focus, show, select, mine, light, start, end, jump: jumps, browse, did, error, failed}}) => {
+machine.onmessage = ({data: {path, data, add, html, words, name, at, times, entered, as, line, place, focus, show, select, mine, light, start, end, jump: jumps, browse, style, did, error, failed}}) => {
   if (failed) { page.tag.set(failed); return; }
   if (did !== undefined) { for (const [one, n] of writing) if (n <= did) writing.delete(one); if (error) console.warn(error); return; }
+  if (style !== undefined) return dress(style);
   if (browse !== undefined) { open(browse, '_blank', 'noopener'); return; }
   if (show !== undefined) { const one = parts.get(show), go = () => one.show(start, end); if (one) (jumps ? jump(one, go) : go()); return; }
   if (select !== undefined) { parts.get(select)?.chosen({start, end}, mine); return; }

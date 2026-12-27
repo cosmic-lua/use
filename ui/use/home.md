@@ -65,7 +65,7 @@ What an agent changes lights up for a moment. `Undo` in the tag of that window t
 
 [Show me, step by step](<!cosmic /use/demo.tl>)
 
-The keys stay in this browser. The agent is the program [agent.tl](/use/agent.tl).
+The keys stay in this browser, in `keys.json`. The agent is the program [agent.tl](/use/agent.tl).
 
 ## Times
 
@@ -93,6 +93,22 @@ A program reads and changes the windows by `win`:
 - `win write ctl input`, from the program of a window, has each line that is typed there come to it too, as an event `line`.
 
 Without a number, `win write body` means the window that shows the program.
+
+## Your files
+
+All that you can configure is a file in the home folder, [~/](~/). Open one, change it and press `Put`. A program or an agent can change it too.
+
+- [style.css](style.css): colors, fonts and sizes. The page takes them at once.
+- [commands.sh](commands.sh): the commands of the shell, such as `Agent` and `Claude`. The next line that you run has them.
+- [plumb.tl](plumb.tl): what a press on some text means. The next press goes by it.
+- [settings](settings): the words in the tag of a new column or a new agent, and the model and the effort that `Agent` begins with.
+- [agent.md](agent.md): what each agent is told first. A new agent, or one that begins again, has it.
+- `keys.json`: the keys of the agents, once you gave one.
+- [home.md](home.md): this text.
+
+A theme is a style.css. Press one to put it on: [Acme](<!cp themes/acme.css style.css>) [Night](<!cp themes/night.css style.css>) [As it came](<!cp /use/style.css style.css>). To make your own, change `style.css`, and keep a copy in [themes/](themes/).
+
+When a new version of this page comes, it replaces the files that you never changed, and leaves yours. To have the first one again, delete yours and load the page again. If a style hides the page, open it with `?plain` at the end of its address.
 
 ## Selecting
 

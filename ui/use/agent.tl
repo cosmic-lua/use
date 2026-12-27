@@ -22,6 +22,7 @@ local Keys = require("cosmic.agent.keys")
 local Link = require("link")
 local OpenAI = require("cosmic.agent.openai")
 local OpenRouter = require("cosmic.agent.openrouter")
+local Own = require("own")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local type Provider = require("cosmic.agent.provider")
@@ -30,29 +31,13 @@ local Time = require("cosmic.time")
 local Tools = require("cosmic.agent.tools")
 
 local own = Link.own
-local HERE <const> = Fs.dirname(arg[0] or "/use/agent.tl")
 --- The conversation as the model has it. It outlives this program, as the transcript does.
 local KEPT <const> = (Env.get("HOME") or "/home") .. "/.agent-" .. own .. ".talk.json"
 --- The most lines that one read gives, unless it asks for others.
 local LINES_MOST <const> = 400
 
-local SYSTEM <const> = [[
-You work with a person in a page of text windows, in the manner of the editor Acme. A window has a tag, the line at its top, and a body, which is text. The tag begins with the name of the file that the window shows. A window whose name begins with + shows what a program printed: +ls, +Errors, +Notes.
-
-Your own window is the transcript. What you say goes there as Markdown, and the person reads it beside the other windows. Be brief: a few sentences, unless they ask for more. Use no headings. Do not repeat what they can see.
-
-An address is a name and its lines: plan.md:5 or plan.md:5,7. Write addresses like that, bare, whenever you speak of a place: each becomes a link that jumps there.
-
-The person writes about a text by notes. They select words in any window and type, and the note goes to the window +Notes of the folder of that text: about a/plan.md it goes to a/+Notes. A note is an address, a quotation of what they selected, and their words. When they ask you to work through the notes, `take` the window, which reads and empties it, and then do what each note asks. `read` leaves the notes there. `watch` has each new note come to you by itself. The list of windows that comes with each message says where notes wait.
-
-The address of a note ends in #:~:text=, the text fragment of a browser: before-,first words,last words,-after. It finds the words when lines have moved. You need not write one: the name and the lines are enough.
-
-Change text by `change` or `write`, so that the person sees it in a window, where `Undo` in the tag takes it back. When a change of yours is not there any more, they took it back: leave it so. Do what they ask without asking them first. If they only ask a question, answer it and change nothing.
-
-A link of the form [Words](<!what you will be told>) is a button in your transcript: a press sends you those words. Offer one where the person has a choice to make.
-
-`run` runs a line of a POSIX shell in a machine inside the page. It has the usual small tools, `cosmic` (Teal, a typed Lua: `cosmic FILE.tl` runs a program, `cosmic check` checks, `cosmic docs` explains) and no others: no Python, no Node, no package manager. `win` reads and changes the windows, as home.md in the folder of the home says: `win ls`, `win write NAME/tag WORDS`, `win write NAME/ctl del`. What `run` begins ends with it, so start a program that goes on by `win run LINE`: it gets a window of its own, where `Stop` ends it. A program that draws its own window writes to `win write body` and hears presses by `win follow`; /use/counter.tl is one.
-]]
+--- What the model is told first: the person's agent.md.
+local SYSTEM <const> = Own.text("agent.md")
 
 --- What answers: a company, its key and its model.
 local record Backend
@@ -75,14 +60,13 @@ local EFFORTS <const>: {string} = { "low", "medium", "high", "xhigh", "max" }
 
 --- The model that was chosen last, in any window: "" where there is none.
 local function chosen(): string
-  local found, _ = Choice.read(assert(Choice.path(Env.get)))
-  return if found is string then found else "" end
+  return Own.setting("agent", "model")
 end
 
 --- The model `model` with the key of its company, or nil where that is not kept.
 local function backend(): Backend?
   local company = Choice.provider(model) or ""
-  local keys = assert(Keys.read(assert(Keys.path(Env.get))))
+  local keys = assert(Keys.read(Own.KEYS))
   if keys[company] == nil then return nil end
   local function env(name: string): string?
     return if name == Keys.VARIABLES[company] then keys[company] else Env.get(name) end
@@ -307,7 +291,7 @@ local TOOLS <const>: {Tools.Tool} = {
   }, function(input: Tools.Object): Tools.Result
     local line = word(input, "line")
     step("ran `` " .. (String.split(line, "\n")[1] or "") .. " ``")
-    local script = 'win() { cosmic ' .. HERE .. '/win.tl "$@"; }\n' .. line
+    local script = '. "$COMMANDS"\n' .. line
     local got, why = Child.run({ assert(Proc.executable()), "sh", "-c", script }, { stdin = "null", stdout = "capture", stderr = "stdout", timeout_ns = Clock.seconds(120) })
     if got == nil then return bad(why) end
     local out, status = String.as_utf8(got.stdout or ""), Child.shell_status(got)
@@ -320,7 +304,7 @@ local TOOLS <const>: {Tools.Tool} = {
 }
 
 --- What the person can press in the tag of this window.
-local WORDS <const>: {string} = { "Read", "Take", "Model", "Effort", "Key" }
+local WORDS <const>: {string} = String.split(Own.setting("agent", "tag"), " ")
 --- Those that were put there before.
 local offered: mut {string: boolean} = {}
 
@@ -447,7 +431,7 @@ local function pick(name: string)
     return
   end
   model, choosing = name, false
-  if COMPANY == "any" then assert(Choice.keep(assert(Choice.path(Env.get)), name)) end
+  if COMPANY == "any" then assert(Own.set("agent", "model", name)) end
 end
 
 --- Takes `name` as the effort, or says that it is none.
@@ -455,6 +439,7 @@ local function think(name: string)
   for _, one in ipairs(EFFORTS) do
     if one == name then
       effort = name
+      if COMPANY == "any" then assert(Own.set("agent", "effort", name)) end
       return
     end
   end
@@ -481,7 +466,7 @@ local function settings(event: {string: Json.Value}): boolean
   local what, value = setting(event)
   if what == nil then return false end
   if what == "key" then
-    assert(Keys.keep(assert(Keys.path(Env.get)), Choice.provider(model) or ""))
+    assert(Keys.keep(Own.KEYS, Choice.provider(model) or ""))
   elseif what == "model" then
     if value == "" then menu() else pick(value) end
   elseif value == "" then
@@ -514,7 +499,7 @@ local function ready(events: Events): Backend?
       local key = String.trim(word(event, "text"))
       local fault = Keys.fault(company, key)
       if fault == nil then
-        assert(Keys.keep(assert(Keys.path(Env.get)), company, key))
+        assert(Keys.keep(Own.KEYS, company, key))
       else
         tell("That is no key: " .. fault .. ".")
         asked = ""
@@ -552,7 +537,11 @@ local function serve()
     elseif COMPANY == "any" or Choice.provider(last_one) == COMPANY then
       model = last_one
     end
-    if (arg[3] or "") ~= "" then think(arg[3] or "") end
+    if (arg[3] or "") ~= "" then
+      think(arg[3] or "")
+    elseif COMPANY == "any" then
+      effort = Own.setting("agent", "effort")
+    end
     if model == "" and COMPANY ~= "any" then model = FIRST[COMPANY] or "" end
   end
   assert(Link.write(own .. "/ctl", "input\nview\nline"))

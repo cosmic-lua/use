@@ -2,14 +2,8 @@
 @font-face { font-family: Plex; src: url(fonts/IBMPlexSans-Regular.woff2) format("woff2"); font-weight: 400; }
 @font-face { font-family: Plex; src: url(fonts/IBMPlexSans-SemiBold.woff2) format("woff2"); font-weight: 600; }
 @font-face { font-family: "Plex Mono"; src: url(fonts/IBMPlexMono-Regular.woff2) format("woff2"); }
-:root {
-  color-scheme: light dark;
-  --top: light-dark(#bfd9e1, #0a0e12); --column: light-dark(#d3e6ec, #0d1319); --tag: light-dark(#e8f4f8, #17202a); --paper: light-dark(#fffff4, #111); --line: light-dark(#9cc4cf, #2c3b4a);
-  --ink: light-dark(#111, #fafafa); --text: light-dark(#222, #d4d4d4); --soft: light-dark(#666, #a3a3a3);
-  --link: light-dark(#0059b3, #69b1ff); --field: light-dark(#f1f1e2, #1d1d1d); --pick: light-dark(#eeee9e, #26466d);
-  --mono: "Plex Mono", ui-monospace, Menlo, monospace;
-  font: 16px/1.6 Plex, system-ui, sans-serif; color: var(--text); background: var(--paper);
-}
+/* The colors, fonts and sizes are in use/style.css, of which each person has a copy to change (use/own.tl). */
+:root { font: var(--size)/var(--spacing) var(--sans); color: var(--text); background: var(--paper); }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
 /* Only the text of the window where the person is can be selected, so a selection never goes over several (app.js). */
@@ -25,29 +19,29 @@ body { user-select: none; -webkit-user-select: none; }
 .window { min-height: 34px; }
 .line { flex: none; display: flex; background: var(--tag); border-bottom: 1px solid var(--line); }
 .column > .line { background: var(--column); } .page > .line { background: var(--top); }
-.tag { flex: 1; min-width: 0; padding: 6px 12px 6px 8px; color: var(--ink); font: 14px/21px var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; outline: 0; }
+.tag { flex: 1; min-width: 0; padding: 6px 12px 6px 8px; color: var(--ink); font: var(--mono-size)/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; outline: 0; }
 /* The box at the left of a tag, by which its window or column is dragged. */
-.handle { flex: none; width: 14px; height: 14px; margin: 9px 0 0 12px; padding: 0; border: 2px solid var(--line); border-radius: 0; background: var(--paper); cursor: grab; touch-action: none; }
+.handle { flex: none; width: 14px; height: 14px; margin: calc(6px + (var(--mono-size)*1.5 - 14px)/2) 0 0 12px; padding: 0; border: 2px solid var(--line); border-radius: 0; background: var(--paper); cursor: grab; touch-action: none; }
 .handle:hover, .held { border-color: var(--link); }
 .dragging, .dragging * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
-.page > .line > .tag { padding-left: 16px; }
+.page > .line > .tag { padding-left: var(--pad); }
 /* The words of a tag that are commands (app.js). */
 ::highlight(command) { color: var(--link); }
 /* The command under the mouse looks like a button (app.js). */
-.button { position: fixed; z-index: 1; border: 1px solid var(--link); border-radius: 3px; background: color-mix(in srgb, var(--link) 14%, transparent); pointer-events: none; }
+.button { position: fixed; z-index: 1; border: 1px solid var(--link); border-radius: var(--round); background: color-mix(in srgb, var(--link) 14%, transparent); pointer-events: none; }
 .button.down { background: color-mix(in srgb, var(--link) 34%, transparent); }
 /* What is selected while the cursor is in a tag, and what a program marked. */
 ::highlight(held) { background: var(--pick); }
-::highlight(marked) { background: light-dark(#ffdfb0, #5a3d12); }
+::highlight(marked) { background: var(--marked); }
 /* What somebody else changed, for a moment: the new words, or the place where a text is gone. */
-::highlight(new) { background: light-dark(#bfe8bf, #1f5130); }
-.gone { position: fixed; z-index: 1; background: light-dark(#c0392b, #ff7b6b); pointer-events: none; }
+::highlight(new) { background: var(--new); }
+.gone { position: fixed; z-index: 1; background: var(--gone); pointer-events: none; }
 /* Where a text is typed that is not shown (app.js). */
-.secret { flex: none; margin: 14px 16px 0; padding: 7px 10px; border: 1px solid var(--link); border-radius: 3px; background: var(--field); color: inherit; font: 14px/21px var(--mono); outline: 0; }
-.body { flex: 1; min-height: 0; overflow: auto; padding: 14px 16px 40px; outline: 0; overflow-wrap: anywhere; }
-.body > * { max-width: 72ch; }
+.secret { flex: none; margin: 14px var(--pad) 0; padding: 7px 10px; border: 1px solid var(--link); border-radius: var(--round); background: var(--field); color: inherit; font: var(--mono-size)/1.5 var(--mono); outline: 0; }
+.body { flex: 1; min-height: 0; overflow: auto; padding: 14px var(--pad) 40px; outline: 0; overflow-wrap: anywhere; }
+.body > * { max-width: var(--width); }
 .plain { position: relative; flex: 1; min-height: 0; background: var(--paper); }
-.typed, .under { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 14px 16px; border: 0; outline: 0; resize: none; background: none; color: inherit; font: 14px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; overflow-y: auto; scrollbar-gutter: stable; }
+.typed, .under { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 14px var(--pad); border: 0; outline: 0; resize: none; background: none; color: inherit; font: var(--mono-size)/var(--spacing) var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; overflow-y: auto; scrollbar-gutter: stable; }
 .under { color: transparent; }
 [hidden] { display: none !important; }
 /* A link that runs a command. */
@@ -55,15 +49,15 @@ a[href^="!"] { display: inline-block; padding: 1px 9px; border: 1px solid var(--
 a[href^="!"]:hover { border-color: var(--link); }
 .body > :first-child { margin-top: 0; }
 h1, h2, h3 { color: var(--ink); font-weight: 600; line-height: 1.3; margin: 1.4em 0 .5em; }
-h1 { font-size: 24px; } h2 { font-size: 19px; } h3 { font-size: 16px; }
+h1 { font-size: 1.5em; } h2 { font-size: 1.2em; } h3 { font-size: 1em; }
 p, ul, ol, pre, table, blockquote { margin: 0 0 .9em; }
 ul, ol { padding-left: 1.5em; }
 a { color: var(--link); }
-code { font: .9em var(--mono); background: var(--field); padding: .1em .3em; border-radius: 3px; }
-pre { background: var(--field); padding: 10px 12px; border-radius: 4px; overflow: auto; }
+code { font: .9em var(--mono); background: var(--field); padding: .1em .3em; border-radius: var(--round); }
+pre { background: var(--field); padding: 10px 12px; border-radius: var(--round); overflow: auto; }
 pre code { padding: 0; background: none; }
 hr { margin: 18px 0; border: 0; border-top: 1px solid var(--line); }
 /* The whole time is there, for a selection, and how long ago it is shows (app.js). */
-time { font-size: 0; cursor: default; } time::after { content: attr(data-short); font-size: 13px; color: var(--soft); }
+time { font-size: 0; cursor: default; } time::after { content: attr(data-short); font-size: calc(var(--size)*.82); color: var(--soft); }
 blockquote { padding-left: 14px; border-left: 3px solid var(--line); color: var(--soft); }
 th, td { padding: 3px 12px 3px 0; text-align: left; border-bottom: 1px solid var(--line); }

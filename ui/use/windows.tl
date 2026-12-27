@@ -26,6 +26,7 @@ local Units = require("units")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Net = require("cosmic.net")
+local Own = require("own")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local Stream = require("cosmic.stream")
@@ -527,7 +528,7 @@ local function told(part: Part)
 end
 
 local function new_column(): Part
-  local column: Part = { id = new_id(), tag = "New Sort Delcol | ", size = 1, offered = "", windows = {}, body = "", rendered = false, changed = false, followers = {} }
+  local column: Part = { id = new_id(), tag = Own.setting("column", "tag") .. " | ", size = 1, offered = "", windows = {}, body = "", rendered = false, changed = false, followers = {} }
   parts[column.id] = column
   -- It gets two fifths of the last one.
   local last = columns[#columns]
@@ -641,9 +642,6 @@ local function got(name: string): (string) | (nil, Failure)
       end
     end
     return table.concat(out, "\n") .. "\n"
-  end
-  if not there.exists and (name == "home.md" or name == "plumb.tl") then
-    return Fs.read(HERE .. "/" .. name)
   end
   local data, unread = Fs.read(path)
   if data == nil then return nil, unread end
@@ -930,12 +928,6 @@ local function open(from: Part, address: string): (true) | (nil, Failure)
   return true
 end
 
---- What each line of the shell has: `win`, until a program can serve files, and the agents. `Agent` asks which model it is to be, and the others are of one company.
-local COMMANDS <const> = 'win() { cosmic ' .. HERE .. '/win.tl "$@"; }\nAgent() { cosmic ' .. HERE .. '/agent.tl any "$@"; }\nClaude() { cosmic ' .. HERE .. '/agent.tl anthropic "$@"; }\nGemini() { cosmic ' .. HERE ..
-  '/agent.tl gemini "$@"; }\nGPT() { cosmic ' .. HERE .. '/agent.tl openai "$@"; }\nOpenRouter() { cosmic ' .. HERE .. '/agent.tl openrouter "$@"; }\n' ..
-  -- A script has them too.
-  'sh() { case "$1" in -*|"") cosmic sh "$@" ;; */*) cosmic sh -c "$COMMANDS . \\"\\$0\\"" "$@" ;; *) cosmic sh -c "$COMMANDS . \\"./\\$0\\"" "$@" ;; esac; }\n'
-
 --- Runs `line` by the shell. What it prints is shown in a window of its own, whose tag keeps the line, so that it can be run there again.
 local function shell(from: Part, line: string, apart?: boolean)
   local shown = from.output
@@ -948,8 +940,8 @@ local function shell(from: Part, line: string, apart?: boolean)
   if window.running ~= nil then stop(window) end
   local env = Env.all()
   local cwd = folder_of(from)
-  env["PWD"], env["WINDOWID"], env["WINDOWS"], env["COMMANDS"] = cwd, window.id, tostring(port), COMMANDS
-  local script = COMMANDS .. line
+  env["PWD"], env["WINDOWID"], env["WINDOWS"], env["COMMANDS"] = cwd, window.id, tostring(port), Own.path("commands.sh")
+  local script = '. "$COMMANDS"\n' .. line
   local handle, why = Child.start({ assert(Proc.executable()), "sh", "-c", script },
     { cwd = cwd, env = env, stdin = "null", stdout = "stream", stderr = "stdout", timeout_ns = Child.FOREVER })
   -- What takes lines goes on with its text when it begins again, as an agent does with its transcript.
@@ -1812,6 +1804,7 @@ Poll.run(function()
   presses = Channel.new({ capacity = 64, overflow = "close" })
   local listener = assert(Net.listen(Net.tcp("127.0.0.1", 0)))
   port = assert(listener.address.port)
+  assert(Own.begin())
   if back() then
     for _, part in pairs(parts) do
       told(part)
@@ -1844,6 +1837,15 @@ Poll.run(function()
       end
     end
   end)
+  -- The page takes the style as soon as anybody changes it: a window, a program or an agent.
+  local dressing = Poll.spawn(function()
+    local last: string? = nil
+    repeat
+      local style = Own.text("style.css")
+      if style ~= last then tell({ style = style }) end
+      last = style
+    until Clock.sleep(Clock.ms(200)) == nil
+  end)
   local ticking = Poll.spawn(function()
     while Clock.sleep(Clock.seconds(10)) ~= nil do
       told_times()
@@ -1859,5 +1861,6 @@ Poll.run(function()
   pipes:cancel()
   keeping:cancel()
   ticking:cancel()
+  dressing:cancel()
   keep()
 end)
