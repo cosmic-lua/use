@@ -14,9 +14,9 @@ After the name, each word before the bar is a command. Click it, or press Enter 
 - `Get` loads the file. `Put` saves the body to it, and is there when you changed something.
 - `Undo` takes the last change of the text back, whoever made it, and `Redo` makes it again. Cmd and Z do the same, with Shift for `Redo`.
 - `Del` closes the window. `Stop` ends what runs there.
-- `New`, `Sort` and `Delcol` are for a column, and `Newcol` for the page. `Home` in the tag of the page opens this text, `Agent` begins an agent, and `Back` goes to where you were before a jump.
+- `New`, `Sort` and `Delcol` are for a column, and `Newcol` for the page. `Back` in the tag of the page goes to where you were before a jump.
 
-Write a word of your own there, and it is a button too: `make` runs `make` in the folder of the window. A program or an agent does the same when it writes the tag. To delete a word, click beside the words and use the keys.
+Write a word of your own there, and it is a button too: `make` runs `make` in the folder of the window, and `Agent` in the tag of the page begins an agent. The line `win plumb home.md` opens this text. A program or an agent does the same when it writes the tag. To delete a word, click beside the words and use the keys.
 
 ## Programs
 
@@ -48,7 +48,7 @@ Any program or agent can read the notes, and empty the window as it does so: `wi
 
 ## Agents
 
-Run `Agent` in the tag of any window, or press it in the tag of the page. It begins in that folder, in the window `+Agent`. It asks which model it is to be, and for a key of the company, if these are not stored yet.
+Run `Agent` in any tag. It begins in that folder, in the window `+Agent`. It asks which model it is to be, and for a key of the company, if these are not stored yet.
 
 `Claude`, `Gemini`, `GPT` and `OpenRouter` do the same without the question about the model. `Claude haiku` names one, and `Claude opus high` says how hard it is to think too.
 

@@ -88,7 +88,7 @@ end
 
 local parts: mut {string: Part} = {}
 local columns: mut {Part} = {}
-local page_tag = "Newcol Home Agent Back | "
+local page_tag = "Newcol Back | "
 local count = 0
 local port = 0
 --- Whether something is to be kept.
@@ -125,7 +125,7 @@ local function after_bar(part: Part): string
   return String.trim(right)
 end
 
-local WORDS <const>: {string: boolean} = { Edit = true, View = true, Get = true, Put = true, Stop = true, Del = true, New = true, Sort = true, Delcol = true, Newcol = true, Home = true, Agent = true, Note = true, Undo = true, Redo = true }
+local WORDS <const>: {string: boolean} = { Edit = true, View = true, Get = true, Put = true, Stop = true, Del = true, New = true, Sort = true, Delcol = true, Newcol = true, Note = true, Undo = true, Redo = true }
 
 --- What a window is called: the first word of its tag, unless that is a command.
 local function name_of(part: Part): string
@@ -969,11 +969,6 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
       if rest == "Newcol" then return control(nil, "newcol") end
       -- What the page is asked for shows in its last column, or in a new one.
       local column = columns[#columns] or new_column()
-      if rest == "Home" then return open(column, "home.md") end
-      if rest == "Agent" then
-        shell(column, "Agent")
-        return true
-      end
       shell(column, rest)
       return true
     end
@@ -1281,8 +1276,8 @@ local function back(): boolean
   local kept = if text ~= nil then Json.decode_object(text) else nil end
   if kept == nil then return false end
   count, page_tag = Json.integer_of(kept["count"]) or 0, Json.string_of(kept["tag"]) or page_tag
-  local _, line = halves(page_tag)
-  page_tag = "Newcol Home Agent Back |" .. line
+  -- What it began with until 2026-12-27.
+  page_tag = page_tag:gsub("^Newcol Home Agent Back ", "Newcol Back ")
   for _, row in ipairs(Json.array_of(kept["parts"]) or {}) do
     local one = Json.object_of(row) or {}
     local column = one["column"] == true
