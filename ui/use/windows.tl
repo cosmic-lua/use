@@ -68,7 +68,7 @@ end
 
 local parts: mut {string: Part} = {}
 local columns: mut {Part} = {}
-local page_tag = "Newcol Home Key Back | "
+local page_tag = "Newcol Home Agent Back | "
 local count = 0
 local port = 0
 --- Whether something is to be kept.
@@ -105,7 +105,7 @@ local function after_bar(part: Part): string
   return String.trim(right)
 end
 
-local WORDS <const>: {string: boolean} = { Edit = true, View = true, Get = true, Put = true, Stop = true, Del = true, New = true, Sort = true, Delcol = true, Newcol = true, Home = true, Key = true, Note = true }
+local WORDS <const>: {string: boolean} = { Edit = true, View = true, Get = true, Put = true, Stop = true, Del = true, New = true, Sort = true, Delcol = true, Newcol = true, Home = true, Agent = true, Note = true }
 
 --- What a window is called: the first word of its tag, unless that is a command.
 local function name_of(part: Part): string
@@ -501,6 +501,10 @@ local function open(from: Part, address: string): (true) | (nil, Failure)
   return true
 end
 
+--- What each line of the shell has: `win`, until a program can serve files, and the agents. `Agent` asks which model it is to be, and the others are of one company.
+local COMMANDS <const> = 'win() { cosmic ' .. HERE .. '/win.tl "$@"; }\nAgent() { cosmic ' .. HERE .. '/agent.tl any "$@"; }\nClaude() { cosmic ' .. HERE .. '/agent.tl anthropic "$@"; }\nGemini() { cosmic ' .. HERE ..
+  '/agent.tl gemini "$@"; }\nGPT() { cosmic ' .. HERE .. '/agent.tl openai "$@"; }\nOpenRouter() { cosmic ' .. HERE .. '/agent.tl openrouter "$@"; }\n'
+
 --- Runs `line` by the shell. What it prints is shown in a window of its own, whose tag keeps the line, so that it can be run there again.
 local function shell(from: Part, line: string)
   local shown = from.output
@@ -513,8 +517,7 @@ local function shell(from: Part, line: string)
   local env = Env.all()
   local cwd = folder_of(from)
   env["PWD"], env["WINDOWID"], env["WINDOWS"] = cwd, window.id, tostring(port)
-  -- Each line has `win`, until a program can serve files, and short names for an agent and its settings.
-  local script = 'win() { cosmic ' .. HERE .. '/win.tl "$@"; }\nagent() { cosmic ' .. HERE .. '/agent.tl; }\nkey() { cosmic ' .. HERE .. '/key.tl; }\nmodel() { cosmic agent model "$@"; }\n' .. line
+  local script = COMMANDS .. line
   local handle, why = Child.start({ assert(Proc.executable()), "sh", "-c", script },
     { cwd = cwd, env = env, stdin = "null", stdout = "stream", stderr = "stdout", timeout_ns = Child.FOREVER })
   -- An agent that begins again goes on with its transcript.
@@ -681,7 +684,7 @@ local function to_agent(event: {string: Json.Value}, window: Part)
   local line = assert(Json.encode(event))
   waiting[#waiting + 1] = line
   window.waiting = waiting
-  if window.running == nil then shell(window, window.ran or "agent") end
+  if window.running == nil then shell(window, window.ran or "Agent") end
 end
 
 --- What the page needs to mark what was selected: its place in the text, where that is known, and the words.
@@ -811,8 +814,8 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
       -- What the page is asked for shows in its last column, or in a new one.
       local column = columns[#columns] or new_column()
       if rest == "Home" then return open(column, "home.md") end
-      if rest == "Key" then
-        shell(column, "key")
+      if rest == "Agent" then
+        shell(column, "Agent")
         return true
       end
       shell(column, rest)
@@ -1095,12 +1098,12 @@ local function back(): boolean
   if kept == nil then return false end
   count, page_tag = Json.integer_of(kept["count"]) or 0, Json.string_of(kept["tag"]) or page_tag
   local _, line = halves(page_tag)
-  page_tag = "Newcol Home Key Back |" .. line
+  page_tag = "Newcol Home Agent Back |" .. line
   for _, row in ipairs(Json.array_of(kept["parts"]) or {}) do
     local one = Json.object_of(row) or {}
     local column = one["column"] == true
     local part: Part = { id = Json.string_of(one["id"]) or "", tag = Json.string_of(one["tag"]) or "", size = Json.number_of(one["size"]) or 1, offered = "",
-      windows = if column then {} else nil end, body = Json.string_of(one["body"]) or "", rendered = one["rendered"] == true, changed = one["changed"] == true, noted = some(one["noted"]), asks = one["asks"] == true or (one["asks"] == nil and (Json.string_of(one["tag"]) or ""):match("^%+agent ") ~= nil), ran = some(one["ran"]), followers = {} }
+      windows = if column then {} else nil end, body = Json.string_of(one["body"]) or "", rendered = one["rendered"] == true, changed = one["changed"] == true, noted = some(one["noted"]), asks = one["asks"] == true or (one["asks"] == nil and (Json.string_of(one["tag"]) or ""):match("^%+agent ") ~= nil), ran = if one["ran"] == "agent" then "Agent" else some(one["ran"]) end, followers = {} }
     if not column and one["body"] == false then
       local data, why = got(name_of(part))
       part.body = data or tostring(why)

@@ -61,7 +61,7 @@ end
 function Script.serve()
   local events = assert(Link.follow(own))
   if assert(Link.read(own .. "/body")) == "" then
-    say("*A scripted agent. It shows how work with one looks. Press `Key` at the top of the page to give a key of a model, which then answers here.*\n\n")
+    say("*A scripted agent, for the demo.*\n\n")
   end
   assert(Link.write(own .. "/ctl", "asks\nview\nline"))
   for event in events do

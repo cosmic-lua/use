@@ -3,7 +3,7 @@ import {Host, PartedBytes, PrivateFiles} from './host.mjs';
 import {tls} from './net.js';
 
 // What a browser keeps for a site lies beside whatever could open it, so the key is no secret.
-const KEY = new Uint8Array(32), HOME = '/home', USE = ['windows.tl', 'win.tl', 'link.tl', 'fragment.tl', 'agent.tl', 'script.tl', 'key.tl', 'plumb.tl', 'demo.tl', 'home.md', 'counter.tl'];
+const KEY = new Uint8Array(32), HOME = '/home', USE = ['windows.tl', 'win.tl', 'link.tl', 'fragment.tl', 'agent.tl', 'script.tl', 'plumb.tl', 'demo.tl', 'home.md', 'counter.tl'];
 const encoder = new TextEncoder(), decoder = new TextDecoder(), early = [];
 let host, rest = '';
 const ask = call => host.stdin.push(encoder.encode(JSON.stringify(call) + '\n'));

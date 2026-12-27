@@ -233,7 +233,7 @@ assert(Link.write(assert(fresh[2]) .. "/ctl", "run cosmic /use/script.tl demo"))
 for _, column in ipairs(columns()) do
   if column.id == fresh[2] then agent = assert(column.windows[1]) end
 end
-assert(Link.write(agent .. "/tag", "demo/+agent | "))
+assert(Link.write(agent .. "/tag", "demo/+Agent | "))
 assert(Link.write(own .. "/ctl", "view\nline"))
 local total = tostring(#steps)
 show("# Work with an agent\n\nI show you " .. total .. " steps, with the windows here. Press Next for each.\n\nThe agent in it is a script, with fixed answers.", "[Next](!next) [Close](!close)")
@@ -252,7 +252,7 @@ for event in events do
     if at < #steps then
       show(said, "[Next](!next) [Close](!close)")
     else
-      show(said .. "\n\n**Now you.** Select something in `demo/plan.md`, type, and press Enter. Then type `read +Notes` in the tag of the agent.", "[Close the demo](!close)")
+      show(said .. "\n\n**Now you.** Select something in `demo/plan.md`, type, and press Enter. For an agent with a real model, run `Agent`.", "[Close the demo](!close)")
     end
   end
 end

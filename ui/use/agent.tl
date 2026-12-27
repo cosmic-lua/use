@@ -1,5 +1,9 @@
---- An agent in a window. A model answers, by the key that key.tl keeps, or else a script does (script.tl). The body of the window is the transcript.
---- It has the windows and the files that every program has: it reads, changes and opens them, and runs lines of the shell.
+--- An agent in a window. The body of the window is the transcript. It has the windows and the files that every program has: it reads, changes and opens them,
+--- and runs lines of the shell.
+---
+---     agent.tl COMPANY [MODEL]    `any`, `anthropic`, `gemini`, `openai` or `openrouter`: windows.tl has a short name for each, such as Claude
+---
+--- It asks for the model where none was chosen and the company does not say it, and for a key where none is kept. `model` and `key`, typed to it, ask again.
 
 local Agent = require("cosmic.agent")
 local Anthropic = require("cosmic.agent.anthropic")
@@ -20,7 +24,6 @@ local OpenRouter = require("cosmic.agent.openrouter")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local type Provider = require("cosmic.agent.provider")
-local Script = require("script")
 local String = require("cosmic.string")
 local Tools = require("cosmic.agent.tools")
 
@@ -51,46 +54,43 @@ A link of the form [Words](<!what you will be told>) is a button in your transcr
 
 --- What answers: a company, its key and its model.
 local record Backend
-  company: string
   provider: Provider
   sign: Auth.Sign
   base: string
   model: string
 end
 
---- What a key of a company is for, or nil where there is none.
-local function backend(): (Backend) | (nil, Failure)
-  local keys, why = Keys.read(assert(Keys.path(Env.get)))
-  if keys == nil then return nil, why end
-  local function env(name: string): string?
-    for company, variable in pairs(Keys.VARIABLES) do
-      if variable == name and keys[company] ~= nil then return keys[company] end
-    end
-    return Env.get(name)
-  end
+--- The company that this agent is of, or "any".
+local COMPANY <const> = arg[1] or "any"
+local CALLED <const>: {string: string} = { anthropic = "Anthropic", gemini = "Google", openai = "OpenAI", openrouter = "OpenRouter" }
+--- The model that a company answers with where none is named.
+local FIRST <const>: {string: string} = { anthropic = Agent.MODEL, gemini = Gemini.MODEL, openai = "sol", openrouter = OpenRouter.MODEL }
+--- The model of this window, by its short name, or "" where it is still to be chosen.
+local model = ""
+
+--- The model that was chosen last, in any window: "" where there is none.
+local function chosen(): string
   local found, _ = Choice.read(assert(Choice.path(Env.get)))
-  local chosen = if found is string then found else "" end
-  local wanted = if chosen ~= "" then Choice.provider(chosen) else nil end
-  local company: string? = nil
-  for _, name in ipairs(Keys.PROVIDERS) do
-    if (env(assert(Keys.VARIABLES[name])) or "") ~= "" and (company == nil or name == wanted) then
-      company = name
-    end
+  return if found is string then found else "" end
+end
+
+--- The model `model` with the key of its company, or nil where that is not kept.
+local function backend(): Backend?
+  local company = Choice.provider(model) or ""
+  local keys = assert(Keys.read(assert(Keys.path(Env.get))))
+  if keys[company] == nil then return nil end
+  local function env(name: string): string?
+    return if name == Keys.VARIABLES[company] then keys[company] else Env.get(name) end
   end
-  if company == nil then return nil, Failure.new("no key") end
-  local named = if company == wanted then chosen else "" end
   if company == "gemini" then
-    local model = if named == "" then Gemini.MODEL else named end
-    return { company = "Google", provider = Gemini.provider, sign = assert(Gemini.sign(env)), base = Gemini.base_url(env), model = Gemini.MODELS[model] or model }
+    return { provider = Gemini.provider, sign = assert(Gemini.sign(env)), base = Gemini.base_url(env), model = Gemini.MODELS[model] or model }
   elseif company == "openai" then
-    local model = if named == "" then "sol" else named end
-    return { company = "OpenAI", provider = OpenAI.provider, sign = assert(OpenAI.sign(env)), base = OpenAI.base_url(env), model = OpenAI.MODELS[model] or model }
+    return { provider = OpenAI.provider, sign = assert(OpenAI.sign(env)), base = OpenAI.base_url(env), model = OpenAI.MODELS[model] or model }
   elseif company == "openrouter" then
-    return { company = "OpenRouter", provider = OpenRouter.provider, sign = assert(OpenRouter.sign(env)), base = OpenRouter.base_url(env), model = if named == "" then OpenRouter.MODEL else named end }
+    return { provider = OpenRouter.provider, sign = assert(OpenRouter.sign(env)), base = OpenRouter.base_url(env), model = model }
   end
-  local model = if named == "" then Agent.MODEL else named end
   local whole = if model == "opus" then Agent.MODELS.opus elseif model == "sonnet" then Agent.MODELS.sonnet elseif model == "haiku" then Agent.MODELS.haiku else model end
-  return { company = "Anthropic", provider = Anthropic.provider, sign = assert(Auth.from(env, Anthropic.provider.base_url)), base = Anthropic.provider.base_url, model = whole }
+  return { provider = Anthropic.provider, sign = assert(Auth.from(env, Anthropic.provider.base_url)), base = Anthropic.provider.base_url, model = whole }
 end
 
 --- What was said last, so that what comes next stands apart from it.
@@ -327,7 +327,7 @@ local function keep(messages: {Json.Value})
   for name in pairs(watched) do
     names[#names + 1] = name
   end
-  assert(Fs.write(KEPT, assert(Json.encode({ messages = Json.array(messages), changes = Json.array(all), watched = Json.array(names) }))))
+  assert(Fs.write(KEPT, assert(Json.encode({ model = model, messages = Json.array(messages), changes = Json.array(all), watched = Json.array(names) }))))
 end
 
 --- Takes that back, and gives the conversation: nil where there was none.
@@ -335,6 +335,7 @@ local function back(): ({Json.Value})?
   local text = Fs.read(KEPT)
   local kept = if text ~= nil then Json.decode_object(text) else nil end
   if kept == nil then return nil end
+  model = word(kept, "model")
   for _, row in ipairs(Json.array_of(kept["changes"]) or {}) do
     local one = Json.object_of(row) or {}
     local change: Change = { name = word(one, "name"), was = word(one, "was"), now = word(one, "now"), whole = one["whole"] == true, undone = one["undone"] == true }
@@ -417,55 +418,133 @@ local function windows(): string
   return table.concat(out, ", ")
 end
 
---- Answers in this window, by the model that `first` names.
-local function serve(first: Backend)
-  local events, all = assert(Link.follow(own)), assert(Link.follow("page"))
-  local queue: Channel.Queue<{string: Json.Value}> = Channel.new({ capacity = 256, overflow = "close" })
-  local held = back()
-  if held == nil then
-    assert(Link.write(own .. "/add", "\n\n*" .. first.model .. " of " .. first.company .. " answers here.*\n\n"))
+--- What the person does here, one event after another.
+local type Events = Channel.Queue<{string: Json.Value}>
+--- What waits until the model has done what it does, or until there is one.
+local later: mut {{string: Json.Value}} = {}
+
+--- Says something of this program, and not of the model.
+local function tell(text: string)
+  flush()
+  assert(Link.write(own .. "/add", (if last == "none" then "" else "\n\n" end) .. text .. "\n\n"))
+  last = "none"
+end
+
+--- Buttons for the models of a company, by their short names.
+local function buttons(names: {string}): string
+  local out: mut {string} = {}
+  for _, name in ipairs(names) do
+    out[#out + 1] = "[" .. name .. "](<!model " .. name .. ">)"
   end
-  assert(Link.write(own .. "/ctl", "asks\nview\nline"))
-  local cwd = Env.get("PWD") or "/home"
-  local agent = Agent.new({ provider = first.provider, sign = first.sign, base_url = first.base, model = first.model, cwd = cwd, tools = TOOLS, system = SYSTEM,
-    where = "Your window is " .. own .. ". You work in the folder " .. cwd .. ", where names begin that have no / in front.", messages = held or {} })
-  local streamed = false
-  agent.on = function(event: Agent.Event)
-    if event.kind == "delta" then
-      streamed = true
-      speak(event.text)
-    elseif event.kind == "text" then
-      if not streamed then speak(event.text) end
-      streamed = false
-      flush()
-    elseif event.kind == "message" then
-      keep(agent.messages)
+  return table.concat(out, " ")
+end
+local MENU <const>: {string: string} = {
+  anthropic = "Claude: " .. buttons({ "opus", "sonnet", "haiku" }),
+  gemini = "Gemini: " .. buttons({ "helium", "neon", "carbon", "lite" }),
+  openai = "GPT: " .. buttons({ "sol", "astra", "terra", "luna" }),
+  openrouter = "OpenRouter: type a name in the tag, such as `model " .. OpenRouter.MODEL .. "`",
+}
+
+local function menu()
+  local out: mut {string} = {}
+  for _, company in ipairs({ "anthropic", "gemini", "openai", "openrouter" }) do
+    if COMPANY == "any" or COMPANY == company then out[#out + 1] = "- " .. (MENU[company] or "") end
+  end
+  tell("**Which model?**\n\n" .. table.concat(out, "\n"))
+end
+
+--- Takes `name` as the model, or says that it is none. What is picked here is what the next `Agent` begins with.
+local function pick(name: string)
+  if Choice.provider(name) == nil then
+    tell("I know no model " .. name .. ".")
+    return
+  end
+  model = name
+  if COMPANY == "any" then assert(Choice.keep(assert(Choice.path(Env.get)), name)) end
+end
+
+--- Takes a line that is for this program, `model`, `model NAME` or `key`: whether it was one. The key is asked for by `ready`.
+local function settings(event: {string: Json.Value}): boolean
+  local text = String.trim(word(event, "text"))
+  local name = text:match("^model%s+(%S+)$")
+  if event["kind"] ~= "run" then return false end
+  if name ~= nil then
+    pick(name)
+  elseif text == "model" then
+    menu()
+  elseif text == "key" then
+    assert(Keys.keep(assert(Keys.path(Env.get)), Choice.provider(model) or ""))
+  else
+    return false
+  end
+  return true
+end
+
+--- The model and its key, which it asks for until both are there: nil where this window goes.
+local function ready(events: Events): Backend?
+  if model == "" then menu() end
+  local asked = ""
+  while true do
+    local now = backend()
+    if model ~= "" and now ~= nil then
+      if asked ~= "" then assert(Link.write(own .. "/ctl", "hidden")) end
+      return now
     end
-  end
-  --- What the person types while the model works goes to it at once. Notes wait for the end of its turn.
-  local later: mut {{string: Json.Value}} = {}
-  agent.steering = function(): {string}
-    local out: mut {string} = {}
-    while true do
-      local event = queue:receive(0)
-      if event == nil or event == false then break end
-      if event["kind"] == "body" then
-        later[#later + 1] = event
+    local company = if model == "" then "" else Choice.provider(model) or "" end
+    if company ~= asked then
+      asked = company
+      tell("**" .. model .. "** needs a key of " .. (CALLED[company] or company) .. ". It stays in this browser, and goes to that company alone.")
+      assert(Link.write(own .. "/ctl", "hidden A key of " .. (CALLED[company] or company) .. ", then Enter"))
+    end
+    local event = events:receive()
+    if event == nil or event == false then return nil end
+    if event["kind"] == "typed" then
+      local key = String.trim(word(event, "text"))
+      local fault = Keys.fault(company, key)
+      if fault == nil then
+        assert(Keys.keep(assert(Keys.path(Env.get)), company, key))
       else
-        out[#out + 1] = heard(event)
+        tell("That is no key: " .. fault .. ".")
+        asked = ""
+      end
+    elseif not settings(event) then
+      -- A model by its name alone, or else words that wait for it.
+      local text = String.trim(word(event, "text"))
+      if event["kind"] == "run" and Choice.provider(text) ~= nil and not text:find("%s") then
+        pick(text)
+      else
+        later[#later + 1] = event
       end
     end
-    return out
   end
+end
+
+--- Answers in this window.
+local function serve()
+  local events, all = assert(Link.follow(own)), assert(Link.follow("page"))
+  local queue: Events = Channel.new({ capacity = 256, overflow = "close" })
+  local held = back()
+  if held == nil or model == "" then
+    local last_one = chosen()
+    local named = arg[2] or ""
+    if named ~= "" then
+      pick(named)
+    elseif COMPANY == "any" or Choice.provider(last_one) == COMPANY then
+      model = last_one
+    end
+    if model == "" and COMPANY ~= "any" then model = FIRST[COMPANY] or "" end
+  end
+  assert(Link.write(own .. "/ctl", "asks\nview\nline"))
+  local messages = held or {}
   Poll.spawn(function()
     for event in events do
       local n = undoing(event)
       local change = changes[n]
       if event["kind"] == "run" and change ~= nil then
         undo(change, n)
-        keep(agent.messages)
-      elseif event["kind"] == "run" then
-        assert(Link.write(own .. "/ctl", "line"))
+        keep(messages)
+      elseif event["kind"] == "run" or event["kind"] == "typed" then
+        if event["kind"] == "run" then assert(Link.write(own .. "/ctl", "line")) end
         local _, _ = queue:try_send(event)
       end
     end
@@ -481,36 +560,83 @@ local function serve(first: Backend)
   for name in pairs(watched) do
     later[#later + 1] = { kind = "body", name = name }
   end
+  local first = ready(queue)
+  if first == nil then return end
+  local function answers(name: string)
+    tell("*" .. name .. " answers here. Type `model` or `key` to change that.*")
+  end
+  if held == nil then answers(first.model) end
+  local cwd = Env.get("PWD") or "/home"
+  local agent = Agent.new({ provider = first.provider, sign = first.sign, base_url = first.base, model = first.model, cwd = cwd, tools = TOOLS, system = SYSTEM,
+    where = "Your window is " .. own .. ". You work in the folder " .. cwd .. ", where names begin that have no / in front.", messages = messages })
+  messages = agent.messages
+  keep(messages)
+  local streamed = false
+  agent.on = function(event: Agent.Event)
+    if event.kind == "delta" then
+      streamed = true
+      speak(event.text)
+    elseif event.kind == "text" then
+      if not streamed then speak(event.text) end
+      streamed = false
+      flush()
+    elseif event.kind == "message" then
+      keep(messages)
+    end
+  end
+  --- What the person types while the model works goes to it at once. Notes and settings wait for the end of its turn.
+  agent.steering = function(): {string}
+    local out: mut {string} = {}
+    while true do
+      local event = queue:receive(0)
+      if event == nil or event == false then break end
+      local text = word(event, "text")
+      if event["kind"] ~= "run" or text == "model" or text == "key" or text:match("^model%s+%S+$") ~= nil then
+        later[#later + 1] = event
+      else
+        out[#out + 1] = heard(event)
+      end
+    end
+    return out
+  end
   while true do
     local event: ({string: Json.Value} | false)? = if #later > 0 then table.remove(later, 1) else queue:receive() end
     if event == nil or event == false then break end
-    -- A person often makes several notes, one after another.
-    if event["kind"] == "body" then assert(Clock.sleep(Clock.seconds(2))) end
-    local now, _ = backend()
-    if now ~= nil then
-      agent.provider, agent.sign, agent.base_url = now.provider, now.sign, now.base
+    if settings(event) then
+      local now = ready(queue)
+      if now == nil then break end
       if now.model ~= agent.model then
         agent.model, agent.effort = now.model, Agent.effort(now.model)
+        answers(now.model)
       end
-    end
-    local words = heard(event)
-    if words ~= "" then
-      if #news > 0 then words = table.concat(news, "\n") .. "\n\n" .. words end
-      while #news > 0 do table.remove(news) end
-      local before: mut {string: boolean} = {}
-      for name in pairs(watched) do
-        before[name] = true
-      end
-      local ok, why = agent:prompt(words .. "\n\n(The windows now: " .. windows() .. ")")
-      if ok == nil then speak("**It stopped:** " .. tostring(why)) end
-      flush()
-      keep(agent.messages)
-      for name in pairs(watched) do
-        if before[name] == nil then later[#later + 1] = { kind = "body", name = name } end
+      agent.provider, agent.sign, agent.base_url = now.provider, now.sign, now.base
+      keep(messages)
+    elseif event["kind"] ~= "typed" then
+      -- A person often makes several notes, one after another.
+      if event["kind"] == "body" then assert(Clock.sleep(Clock.seconds(2))) end
+      local words = heard(event)
+      if words ~= "" then
+        if #news > 0 then words = table.concat(news, "\n") .. "\n\n" .. words end
+        while #news > 0 do table.remove(news) end
+        local before: mut {string: boolean} = {}
+        for name in pairs(watched) do
+          before[name] = true
+        end
+        -- The key may be another one since, by an agent in another window.
+        local now = backend()
+        if now ~= nil then agent.sign = now.sign end
+        local ok, why = agent:prompt(words .. "\n\n(The windows now: " .. windows() .. ")")
+        if ok == nil then
+          speak("**It stopped:** " .. tostring(why) .. "\n\nType `key` to give another key, or `model` to choose another model.")
+        end
+        flush()
+        keep(messages)
+        for name in pairs(watched) do
+          if before[name] == nil then later[#later + 1] = { kind = "body", name = name } end
+        end
       end
     end
   end
 end
 
-local first, _ = backend()
-if first == nil then Script.serve() else Poll.run(function() serve(first) end) end
+Poll.run(serve)

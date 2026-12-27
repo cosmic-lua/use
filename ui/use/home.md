@@ -13,7 +13,7 @@ A word in color is a command. Click it, or press Enter in it:
 - `Edit` and `View` show the body as text, or rendered.
 - `Get` loads the file. `Put` saves the body to it, and is there when you changed something.
 - `Del` closes the window. `Stop` ends what runs there.
-- `New`, `Sort` and `Delcol` are for a column, and `Newcol` for the page. `Home` in the tag of the page opens this text, `Key` takes the key of a model, and `Back` goes to where you were before a jump.
+- `New`, `Sort` and `Delcol` are for a column, and `Newcol` for the page. `Home` in the tag of the page opens this text, `Agent` begins an agent, and `Back` goes to where you were before a jump.
 
 ## Programs
 
@@ -43,18 +43,21 @@ Any program or agent can read the notes, and empty the window as it does so: `wi
 
 ## Agents
 
-Run `agent` in the tag of any window. It begins in that folder, in the window `+agent`. What you type in its tag goes to it:
+Run `Agent` in the tag of any window, or press it in the tag of the page. It begins in that folder, in the window `+Agent`. It asks which model it is to be, and for a key of the company, if these are not stored yet.
+
+`Claude`, `Gemini`, `GPT` and `OpenRouter` do the same without the question about the model. `Claude haiku` names one.
+
+What you type in the tag of an agent goes to it:
 
 - `read +Notes` has it work through your notes, and empties the window.
 - `watch +Notes` has each new note come to it by itself.
+- `model` chooses another model, and `key` takes another key.
 
 Every change that an agent makes has `Undo` in its transcript. You can make notes in the transcript too.
 
 [Show me, step by step](<!cosmic /use/demo.tl>)
 
-`Key` in the tag of the page asks for a key of Google, Anthropic, OpenAI or OpenRouter. The key stays in this browser. Until there is one, a script stands in for the agent.
-
-Run `model` to see which model answers, and `model haiku` or `model helium` to choose one. The agent is the program [agent.tl](/use/agent.tl).
+The keys stay in this browser. The agent is the program [agent.tl](/use/agent.tl).
 
 ## Jumps
 
