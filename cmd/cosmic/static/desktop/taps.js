@@ -56,6 +56,12 @@ export function follow(desk, go) {
     const spot = word_at(event) ?? (event.target.matches('textarea:not(.entry)') ? spot_at(event) : null);
     if (spot) go(event.target, {before: spot.before.slice(-LINE), after: spot.after.slice(0, LINE), at: spot.at});
   });
+  // So does the right button, as in Acme.
+  desk.addEventListener('contextmenu', event => {
+    if (event.defaultPrevented || event.shiftKey || event.target.closest('a, button, input, header')) return;
+    const spot = word_at(event) ?? (event.target.matches('textarea') ? spot_at(event) : null);
+    if (spot) { event.preventDefault(); go(event.target, {before: spot.before.slice(-LINE), after: spot.after.slice(0, LINE), at: spot.at}); }
+  });
 }
 
 /** Whether iOS runs this page. An iPad says that it is a Mac, and no Mac has a screen to touch. */

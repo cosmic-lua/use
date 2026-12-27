@@ -56,21 +56,21 @@ export function frames({events, opens, closes, loses, turned, dropped}) {
   const used = new Set(), expected = new Map();
   /** The windows that nobody has opened yet, whose programs run already. */
   const ahead = new Map();
-  /** Has the terminal `w` below the window in front, where what that ran says what it did, or, with none, no terminal there. */
+  /** Has `w`, what a window ran said, below the one in front, or, with none, nothing there. */
   function below(w) {
     for (const {node} of windows.values()) node.classList.toggle('out', node === w?.node);
     tells_all();
   }
-  /** Names the other windows in the tag of the one in front: a press brings one there. The terminal is its Output. */
+  /** Names the other windows in the tag of the one in front: a press brings one there. A shell is there by `win`. */
   function tells_all() {
     const now = in_front(); if (!now) return;
     const all = [...windows.values()], out = all.some(w => w.node.classList.contains('out')), more = now.node.querySelector('.output');
-const shell = all.find(w => w.terminal && !w.agent), others = all.filter(w => w !== now && w !== shell), names = others.map(w => w.label || w.name || w.heading()), row = now.node.querySelector('.others');
+const shell = all.find(w => w.terminal && !w.agent), others = all.filter(w => w !== now && w !== shell && !w.output), names = others.map(w => w.label || w.name || w.heading()), row = now.node.querySelector('.others');
     // A press on a name stays one: its button is not made anew under it.
     if (names.join('\n') !== [...row.children].map(one => one.textContent).join('\n') || others.some((w, i) => row.children[i].dataset.window !== w.id)) row.replaceChildren(...others.map((w, i) => {
       const button = el('button', names[i], {onclick: () => { front(w); w.terminal?.input.focus({preventScroll: true}); }}); button.dataset.window = w.id; return button;
     }));
-    more.hidden = !!now.terminal || !shell; more.setAttribute('aria-pressed', out);
+    more.hidden = !!now.terminal || !all.some(w => w.output); more.setAttribute('aria-pressed', out);
   }
   function front(w) {
     w.node.classList.remove('out');
@@ -119,7 +119,7 @@ const shell = all.find(w => w.terminal && !w.agent), others = all.filter(w => w 
       if (key === 'terminal 1' && desk.width > wide + 60) { node.style.left = Math.round((desk.width - wide) / 2) + 'px'; node.style.top = Math.round(Math.max(16, (desk.height - tall) * 0.4)) + 'px'; }
       if (right) { node.style.left = Math.max(8, room.width - wide - 20) + 'px'; node.style.top = '16px'; placed--; }
       node.addEventListener('pointerdown', () => { if (!PHONE.matches && !node.classList.contains('out')) front(w); });
-      head.querySelector('.output').onclick = () => below(node.parentNode.querySelector('.window.out') ? null : stack().find(w => w.terminal && !w.agent));
+      head.querySelector('.output').onclick = () => below(node.parentNode.querySelector('.window.out') ? null : stack().find(w => w.output));
       head.onclick = event => {
         if (event.target.closest('button, select, header > .scratch')) return;
         if (!PHONE.matches) w.terminal?.input.focus({preventScroll: true});

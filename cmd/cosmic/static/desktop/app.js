@@ -29,6 +29,7 @@ import {dropping, raster} from './drop.js';
 import {commenting, noted} from './comment.js';
 import {sizing} from './sizes.js';
 import {folders} from './folder.js';
+import {outputs} from './output.js';
 import {TAG, tagging} from './tags.js';
 import {lighting} from './light.js';
 import {finding} from './find.js';
@@ -534,6 +535,7 @@ const frame = frames({
   },
   closes(w) { seeks.gone(w); unwritten(w); puts_by(w); w.gone?.(); asker.forget(w.node); if (OWN[w.key]) ready_soon(300); },
 }), {windows, stack, in_front, front, below, placed_by, ahead, framed, show, marked, shown} = frame;
+const put_out = outputs({kernel, tab, show, below, windows});
 const folder = folders({show, windows, front, note, files: async () => (await cosmic('files')).files.map(file => file.path), opens: path => visit(path)});
 const layout = layouts({cosmic, note, stack, placed_by, size: () => desk.size(), begins: (...what) => begins(...what)});
 const {closed, closed_read, contents, reopened, removes, puts_by, keep_shape, reopen, leave_sites, free, comes, trying, placing, tries} = shapes({
@@ -1010,14 +1012,14 @@ const stands = ({terminal}) => { const at = (terminal.prompt.textContent || term
 /** Enters `words` as a line of the shell, in `folder`: in the terminal `like`, where it is one that is free, or another. What is not one short line
  *  stands at the prompt. */
 async function runs_line(words, folder, like) {
+  if (!PHONE.matches && like && !like.terminal) return put_out.runs(words, folder, like);
   const free = w => w?.terminal?.idle && !w.agent && !w.terminal.input.value, old = free(like) ? like : stack().find(free), w = old ?? shellWindow(true), {terminal} = w;
   // A new one stands at home, before its shell says so.
   const at = old ? stands(w) : '~', {line, runs} = await cosmic('line', {words, folder, at});
   if (!line) throw new Error('that is no line of the shell');
   // Another line, or the person, may have come first.
   if (old ? !(free(w) && stands(w) === at) : terminal.input.value) return runs_line(words, folder, like);
-  // What a window ran says what it did below that window.
-  if (!PHONE.matches && like && !like.terminal) { front(like); below(w); if (runs) return terminal.enter(line); } else front(w);
+  front(w);
   if (runs) { terminal.input.focus(); terminal.enter(line); } else { terminal.input.value = line; terminal.input.dispatchEvent(new Event('input', {bubbles: true})); terminal.input.focus(); }
 }
 /** The person's desktop.tl. A start that leaves things out leaves it out as well, so that one that spoils the desktop can be mended. */
@@ -1378,7 +1380,7 @@ async function goes(got, line, {why, about} = {}) {
 /** Opens the name that a person pressed with Cmd or Ctrl, in what `w` shows. `spot` is the text around that place. */
 async function follows(w, {before, after, at}) {
   await ruled();
-  const got = await cosmic('meant', {before, after, at: at ?? `~/${(w.path ?? w.file)?.replace(/[^/]*$/, '') ?? ''}`});
+  const got = await cosmic('meant', {before, after, at: at ?? (w.folder ? w.folder + '/' : null) ?? `~/${(w.path ?? w.file)?.replace(/[^/]*$/, '') ?? ''}`});
   // A program may have printed it: the address may tell the site what that program read.
   if (got.kind) await goes(got, before + after, {about: w.node, ...(got.ruled ? {} : {why: `${named(w)} shows this address.`})});
 }
