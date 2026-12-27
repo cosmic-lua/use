@@ -5,19 +5,20 @@ const server = spawn(path.resolve(process.argv[2]), [path.join(__dirname, 'serve
 const ready = new Promise((done, failed) => { server.on('exit', code => failed(new Error(`serve.tl ended with ${code}`))); let said = ''; server.stdout.on('data', more => { const found = /localhost:(\d+)/.exec(said += more); if (found) done(found[1]); }); });
 const main = async (browser, where) => {
   const page = await (await browser.newContext()).newPage(), PROMPT = /~ \$ $/;
-  let from = 0;
+  // The line that was typed last, or '' for the whole text: what is awaited comes after it.
+  let typed = '';
   page.on('pageerror', error => console.log(error.message));
   page.on('console', said => console.log(said.text()));
   const all = () => page.textContent('#text');
   const until = async what => {
   for (const end = Date.now() + 20000; ;) {
-    const found = what.exec((await all()).slice(from));
-    if (found) { from += found.index + found[0].length; return; }
+    const text = await all(), at = typed ? text.lastIndexOf(typed) : 0;
+    if (at >= 0 && what.test(text.slice(at + typed.length))) return;
     if (Date.now() > end) throw new Error(`no ${what} in:\n${(await all()).slice(-300)}`);
     await page.waitForTimeout(10);
   }
   };
-  const type = async line => { await page.fill('#typed', line); await page.press('#typed', 'Enter'); };
+  const type = async line => { typed = `$ ${line}\n`; await page.fill('#typed', line); await page.press('#typed', 'Enter'); };
   const run = async (line, ...wanted) => { await type(line); for (const one of [...wanted, PROMPT]) await until(one); };
   const url = `http://localhost:${await ready}/${where}`;
   console.log(url);
@@ -31,18 +32,18 @@ const main = async (browser, where) => {
   await run('cd p; cosmic build cmd/built -o . ; ./built word; cd ..', /built, word\n/);
   await type('sleep 100'); await page.waitForTimeout(200); await page.press('#typed', 'Control+c'); await until(PROMPT);
   await run('echo is $?', /is 130\n/);
-  from = 0; await type('yes'); await page.waitForTimeout(500); await page.press('#typed', 'Control+c'); await until(PROMPT);
-  from = 0; await run('echo is $?', /is 130\n/);
+  await type('yes'); typed = ''; await page.waitForTimeout(500); await page.press('#typed', 'Control+c'); await until(PROMPT);
+  await run('echo is $?', /is 130\n/);
   if (!where) {
     const other = await page.context().newPage();
     await other.goto(url); await other.waitForFunction(() => /are open in another tab/.test(document.querySelector('#text').textContent), null, {timeout: 10000}); await other.close();
   }
-  at = Date.now(); from = 0;
+  at = Date.now(); typed = '';
   await page.reload(); await until(PROMPT);
   console.log(`the prompt after a reload, ${Date.now() - at} ms`);
   await run('cosmic hello.tl', /hello 42\n/);
   await run('p/built again', /built, again\n/);
-  await page.press('#typed', 'Control+d'); await until(/ended with 0/);
+  await page.press('#typed', 'Control+d'); typed = ''; await until(/ended with 0/);
   await page.context().close();
 };
 (async () => {
