@@ -2,6 +2,7 @@
 // On a phone it is one line above the bar, and a press there opens it as a list, one piece in each row, as buttons of that size have no room.
 import {el, made as make} from './dom.js';
 import {PHONE, sheet} from './phone.js';
+import {lines} from './line.js';
 
 export const TAG = {name: 'tag', value: ''};
 /** A row that changed takes no press for this long: it may have been meant for what stood there before. */
@@ -18,7 +19,7 @@ export function tagging(desk, {cosmic, note, changed, row: made_for, chosen, run
     const mine = w.tagging = (w.tagging ?? 0) + 1, {names, chosen: set, ...about} = made_for(w), {changes} = await cosmic('settings', {list: [TAG], names, chosen: set}), tag = changes[0]?.value ?? '';
     const found = tag ? (await cosmic('row', {tag, ...about})).pieces : [];
     if (mine !== w.tagging) return;
-    w.tag = tag; draws(w, found);
+    w.tag = tag; line.shows(w, found); draws(w, found);
   }
   function draws(w, all) {
     pieces.set(w, all);
@@ -58,7 +59,9 @@ export function tagging(desk, {cosmic, note, changed, row: made_for, chosen, run
     row.replaceChildren(field); w.body.before(row); field.focus();
   }
   const list = listing(desk, {pieces, does, fails, chosen, gets, FIELD, HINT, keeps: async (w, text) => { await keeps(w, text); await reads(w); changed(w); }});
-  const opens = w => { const button = w.node.querySelector('.tag'); button.onpointerdown = () => { if (PHONE.matches) list.meets(); }; button.onclick = () => { if (PHONE.matches) list.opens(w); else types(w); }; };
+  const line = lines({does, fails, chosen, sets, pieces: async (w, text) => (await cosmic('row', {...made_for(w), names: undefined, chosen: undefined, tag: text})).pieces});
+  document.addEventListener('selectionchange', line.moved);
+  const opens = w => { line.opens(w); const button = w.node.querySelector('.tag'); button.onpointerdown = () => { if (PHONE.matches) list.meets(); }; button.onclick = () => { if (PHONE.matches) list.opens(w); else types(w); }; };
   return {opens, reads, sets};
 }
 

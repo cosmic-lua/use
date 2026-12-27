@@ -78,7 +78,7 @@ export function frames({events, opens, closes, loses, turned, dropped}) {
     const node = $('window').content.firstElementChild.cloneNode(true), head = node.firstElementChild;
     let says = '';
     const w = {key, node, body: node.lastElementChild, kind: () => key.split(' ')[0].replace(/^edit$/, 'editor'), heading: () => says,
-      says: async () => ({text: said(w.body)}), shut: () => head.lastElementChild.click(), title: text => { says = text; head.firstElementChild.textContent = w.label ? `${text} (${w.label})` : text; },
+      says: async () => ({text: said(w.body)}), shut: () => head.querySelector('.close').click(), title: text => { says = text; head.querySelector('h2').textContent = w.label ? `${text} (${w.label})` : text; },
       // What someone called it, by /dev/windows/ID/ctl. No question to the person names it so.
       labels: label => { w.label = label; w.title(says); },
       // What a program wrote in its bar, by /dev/windows/ID/bar.
@@ -101,19 +101,19 @@ export function frames({events, opens, closes, loses, turned, dropped}) {
       if (right) { node.style.left = Math.max(8, room.width - wide - 20) + 'px'; node.style.top = '16px'; placed--; }
       node.addEventListener('pointerdown', () => { if (!PHONE.matches) front(w); });
       head.onclick = event => {
-        if (event.target.closest('button, select')) return;
+        if (event.target.closest('button, select, header > .scratch')) return;
         if (!PHONE.matches) w.terminal?.input.focus({preventScroll: true});
       };
-      head.lastElementChild.onclick = event => {
+      head.querySelector('.close').onclick = event => {
         if (loses(w) && !w.sure) { w.sure = true; return w.title(title + ' is not saved. Close it again to drop the change.'); }
         closes(w); sizes.unobserve(node); node.remove(); windows.delete(key); events.tell('closed', {window: w.id, title: w.name ?? w.heading()});
         const next = stack()[0];
         if (!next) return;
         front(next); if ((event.isTrusted || shutting) && !PHONE.matches && !next.agent) next.terminal?.input.focus({preventScroll: true});
       };
-      head.ondblclick = event => { if (!event.target.closest('button, select') && !PHONE.matches) { node.classList.toggle('wide'); placed_by(w, 'person'); } };
+      head.ondblclick = event => { if (!event.target.closest('button, select, header > .scratch') && !PHONE.matches) { node.classList.toggle('wide'); placed_by(w, 'person'); } };
       head.onpointerdown = event => {
-        if (event.target.closest('button, select') || node.classList.contains('wide') || PHONE.matches) return;
+        if (event.target.closest('button, select, header > .scratch') || node.classList.contains('wide') || PHONE.matches) return;
         const x = event.clientX - node.offsetLeft, y = event.clientY - node.offsetTop, at = {left: node.offsetLeft, top: node.offsetTop};
         head.setPointerCapture(event.pointerId);
         head.onpointermove = e => { node.style.left = e.clientX - x + 'px'; node.style.top = Math.max(0, e.clientY - y) + 'px'; };
