@@ -35,7 +35,10 @@ class Tag {
   words = [];
   static all = new Set();
   /** Colors the words that are commands, in every tag. */
-  static mark() { button.follow(); CSS.highlights?.set('command', new Highlight(...[...Tag.all].flatMap(tag => tag.commands()))); }
+  static mark() {
+    button.follow(); const all = [...Tag.all], here = tag => tag.element.parentElement?.matches(':hover, :focus-within, .current > .line');
+    CSS.highlights?.set('command', new Highlight(...all.filter(here).flatMap(tag => tag.commands()))); CSS.highlights?.set('quiet', new Highlight(...all.filter(tag => !here(tag)).flatMap(tag => tag.commands())));
+  }
   constructor(owner) {
     const element = made('tag');
     Object.assign(element, {contentEditable: 'plaintext-only', role: 'textbox', ariaLabel: 'Tag', spellcheck: false});
@@ -47,7 +50,8 @@ class Tag {
       this.enter();
     });
     element.addEventListener('pointermove', event => { if (event.pointerType === 'mouse') button.follow(this, event); });
-    element.addEventListener('pointerleave', () => button.leave());
+    element.addEventListener('pointerleave', () => { button.leave(); Tag.mark(); });
+    for (const type of ['pointerenter', 'focus', 'blur']) element.addEventListener(type, () => Tag.mark());
     for (const [type, down] of [['pointerdown', true], ['pointerup', false], ['pointerleave', false]]) element.addEventListener(type, () => button.element.classList.toggle('down', down));
     element.addEventListener('click', event => {
       const range = getSelection().isCollapsed ? this.at() : undefined, box = range?.getBoundingClientRect();
@@ -218,6 +222,8 @@ let telling;
 function room() {
   clearTimeout(telling);
   telling = setTimeout(() => {
+    // What a program printed takes no more room than its text, with two lines at least.
+    for (const part of parts.values()) if (part.kind === 'window') part.element.style.maxHeight = part.fits ? `${part.element.firstChild.offsetHeight + Math.max(part.height, 76) + 2}px` : '';
     const all = [...parts.values()].map(part => part.kind === 'column' ? {id: part.id, height: part.windows.element.clientHeight} : {id: part.id, tag: part.element.firstChild.offsetHeight, text: part.height});
     write('page/room', JSON.stringify({width: columns.element.clientWidth, zone: Intl.DateTimeFormat().resolvedOptions().timeZone, parts: all}));
   }, 60);
@@ -474,7 +480,7 @@ class Window {
   /** Makes this the window where the person is, the one whose text can be selected. */
   choose() {
     if (current !== this) current?.element?.classList.remove('current');
-    current = this; this.element.classList.add('current');
+    const other = current !== this; current = this; this.element.classList.add('current'); if (other) Tag.mark();
   }
   /** Whether something is selected in the rendered text. A selection that began here ends here too, wherever the mouse is. */
   selected() {
@@ -729,7 +735,8 @@ class Window {
     });
     this.secret = field; this.element.firstChild.after(field); field.focus();
   }
-  state({rendered, hidden, free}) {
+  state({rendered, hidden, free, fits}) {
+    this.fits = fits;
     this.free = free;
     this.ask(hidden);
     this.rendered = rendered; this.body.hidden = !rendered; this.plain.hidden = rendered; this.mapped = null;
@@ -744,7 +751,7 @@ class Window {
   /** Goes to the end where that is to be followed. A selection there is being read, so it stays in place. */
   follow_end() {
     const {box} = this;
-    if (this.follows && prints(this.name) && !this.held?.text && document.activeElement !== this.typed) box.scrollTop = box.scrollHeight;
+    if (this.follows && !(this.fits && this.rendered) && prints(this.name) && !this.held?.text && document.activeElement !== this.typed) box.scrollTop = box.scrollHeight;
   }
   /** Has the element `is` be as `next`, where both have the same parts. What the person typed in a field and the program has not heard of yet stays. */
   grown(is, next) {

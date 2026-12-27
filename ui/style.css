@@ -26,9 +26,13 @@ body { user-select: none; -webkit-user-select: none; }
 .dragging, .dragging * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
 .page > .line > .tag { padding-left: var(--pad); }
 /* What a program writes at the right of a tag. */
-.status { flex: none; max-width: 50%; padding: 6px 12px 6px 0; color: var(--ink); font: var(--mono-size)/1.5 var(--mono); white-space: pre; overflow: hidden; text-overflow: ellipsis; } .status:empty { display: none; } .status code { padding: 0; background: none; font-size: 1em; }
+.status { flex: none; max-width: 50%; padding: 6px 12px 6px 0; color: var(--ink); font: var(--mono-size)/1.5 var(--mono); white-space: pre; overflow: hidden; text-overflow: ellipsis; } .status:empty { display: none; } /* A window that is hidden. */
+.status .away { margin-right: 14px; padding: 0; border: 0; background: none; color: var(--soft); } .status .away:hover { color: var(--link); }
+.status code { padding: 0; background: none; font-size: 1em; }
 /* The words of a tag that are commands (app.js). */
 ::highlight(command) { color: var(--link); }
+/* The same where the person is not, so that the names stand out. */
+::highlight(quiet) { color: var(--soft); }
 /* The command under the mouse looks like a button (app.js). */
 .button { position: fixed; z-index: 1; border: 1px solid var(--link); border-radius: var(--round); background: color-mix(in srgb, var(--link) 14%, transparent); pointer-events: none; }
 .button.down { background: color-mix(in srgb, var(--link) 34%, transparent); }

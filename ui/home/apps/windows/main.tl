@@ -104,6 +104,10 @@ local record Part
   mut output?: string
   --- The window that began this one, until this one has something to show and gets a place on the page.
   mut waits?: string
+  --- Whether it has no place on the page because somebody hid it, or because its program has printed nothing yet. The page names it at the right of its tag.
+  mut away?: boolean
+  --- Whether that is only until its program has something to show.
+  mut quiet?: boolean
   --- What `more` selected here, one in the other, for `less`.
   mut grown?: {Units.Unit}
   --- Whether the page is still to get what a rendered text shows, and the times in what it has.
@@ -126,7 +130,7 @@ end
 
 local parts: mut {string: Part} = {}
 local columns: mut {Part} = {}
-local page_tag = "Newcol Back | "
+local page_tag = "Back Newcol Tidy | "
 local page_status = ""
 local port = 0
 --- Whether something is to be kept.
@@ -163,7 +167,7 @@ local function after_bar(part: Part): string
   return String.trim(right)
 end
 
-local WORDS <const>: {string: boolean} = { Edit = true, View = true, Get = true, Put = true, Stop = true, Del = true, New = true, Sort = true, Delcol = true, Newcol = true, Note = true, Undo = true, Redo = true, Send = true, Now = true }
+local WORDS <const>: {string: boolean} = { Edit = true, View = true, Get = true, Put = true, Stop = true, Del = true, New = true, Sort = true, Delcol = true, Newcol = true, Note = true, Undo = true, Redo = true, Send = true, Now = true, Hide = true, Tidy = true }
 
 --- What a window is called: the first word of its tag, unless that is a command.
 local function name_of(part: Part): string
@@ -185,7 +189,7 @@ local function index_of(words: {string}, word: string): integer?
 end
 
 --- The words that a tag has from here, in their order.
-local OFFERED <const>: {string} = { "Edit", "View", "Stop", "Get", "Undo", "Redo", "Put", "Del", "Note", "Send", "Now" }
+local OFFERED <const>: {string} = { "Edit", "View", "Stop", "Hide", "Get", "Undo", "Redo", "Put", "Del", "Send", "Now" }
 
 --- The page counts a text in units of 16 bits, and a program in bytes: how many units the first `bytes` bytes are.
 local function units_of(text: string, bytes: integer): integer
@@ -234,8 +238,14 @@ end
 
 --- Has the tag of a window offer the commands that do something now. All other words in it stay, and what somebody took out does not come back while it would have stayed.
 local function offer(window: Part)
-  local out: mut {string} = { if window.rendered then "Edit" else "View" end }
-  if window.running ~= nil then out[#out + 1] = "Stop" end
+  local out: mut {string} = {}
+  if is_free(window) or String.ends_with(name_of(window), ".md") then
+    out[1] = if window.rendered then "Edit" else "View" end
+  end
+  if window.running ~= nil then
+    out[#out + 1] = "Stop"
+    if window.input ~= true then out[#out + 1] = "Hide" end
+  end
   if not prints(window) then
     out[#out + 1] = "Get"
   end
@@ -243,7 +253,6 @@ local function offer(window: Part)
   if #(window.undone or {}) > 0 then out[#out + 1] = "Redo" end
   if window.changed and not prints(window) then out[#out + 1] = "Put" end
   out[#out + 1] = "Del"
-  out[#out + 1] = "Note"
   if is_free(window) then
     out[#out + 1] = "Send"
     out[#out + 1] = "Now"
@@ -254,7 +263,8 @@ local function offer(window: Part)
   local left, right = halves(window.tag)
   local words: mut {string} = {}
   for word in left:gmatch("%S+") do
-    if index_of(OFFERED, word) == nil or index_of(out, word) ~= nil then
+    -- `Note` was one of them until 2026-12-27.
+    if (index_of(OFFERED, word) == nil and (word ~= "Note" or index_of(before, word) == nil)) or index_of(out, word) ~= nil then
       words[#words + 1] = word
     end
   end
@@ -276,7 +286,7 @@ local function offer(window: Part)
 end
 
 local function state(window: Part): string
-  return assert(Json.encode({ rendered = window.rendered, running = window.running ~= nil, changed = window.changed, input = window.input == true, free = is_free(window), hidden = window.hidden or "" }))
+  return assert(Json.encode({ rendered = window.rendered, running = window.running ~= nil, changed = window.changed, input = window.input == true, free = is_free(window), fits = window.ran ~= nil and window.input ~= true, hidden = window.hidden or "" }))
 end
 
 --- The most bytes of a text that gets colors.
@@ -325,7 +335,6 @@ local function colored(window: Part)
   end)
 end
 
---- Gives the page what a rendered text shows, or the colors of one that is not rendered.
 --- The views that there are, by name, and what they made of each text.
 local views: mut {string: boolean} = {}
 local drawings: mut {string: Drawn} = {}
@@ -350,6 +359,7 @@ local function block_of(window: Part, at: integer, name: string, text: string): 
   return if before ~= nil and #before.fields == 0 then before else nil end
 end
 
+--- Gives the page what a rendered text shows, or the colors of one that is not rendered.
 local function drawn(window: Part)
   window.stale = nil
   if not window.rendered then
@@ -699,11 +709,31 @@ local function new_window(column: Part, tag: string, from?: Part): Part
   return window
 end
 
+--- Tells what stands at the right of the tag of the page: the windows that are away, and what a program wrote there.
+local function barred()
+  local all: mut {string} = {}
+  for id, one in pairs(parts) do
+    if one.away ~= true or one.waits == nil then continue end
+    local called = String.trim(if one.ran ~= nil then one.ran or "" else name_of(one) end)
+    if called == "" then called = id end
+    if #called > 24 then called = String.as_utf8(called:sub(1, 22)) .. "…" end
+    all[#all + 1] = '<a class="away" href="!Show ' .. id .. '" title="Show this window">' .. Html.raw(Html.escape(called)) .. "</a>"
+  end
+  table.sort(all, function(a: string, b: string): boolean
+    return (a:gsub("^[^>]*>", "")) < (b:gsub("^[^>]*>", ""))
+  end)
+  tell({ status = "page", data = table.concat(all) .. Shown.line(page_status) })
+end
+
 --- Gives a window that waits its place on the page.
 local function appear(window: Part)
   if window.waits == nil or parts[window.id] ~= window then return end
   local from = parts[window.waits!]
   window.waits = nil
+  if window.away == true then
+    window.away = nil
+    barred()
+  end
   put_in(output_column(), window, from)
   laid()
   told(window)
@@ -754,6 +784,7 @@ local function trouble(from: Part, text: string)
   local folder = folder_of(from)
   local window = called_so("+Errors", folder) or
     new_window(output_column(), short(folder .. "/+Errors") .. " | ", from)
+  appear(window)
   add_output(window, text .. "\n")
 end
 
@@ -883,6 +914,23 @@ local function close(window: Part)
   if at ~= nil and parts[Json.string_of(at["id"]) or ""] ~= nil then
     tell({ place = Json.string_of(at["id"]) or "", at = at, as = "lost" })
   end
+end
+
+--- Takes a window from the page, and leaves what runs there and its text: the page names it at the right of its tag, and a press there brings it back.
+local function hide(window: Part, quiet?: boolean)
+  if window.waits == nil then
+    local column = column_of(window)
+    take(assert(column.windows), window)
+    window.waits = column.id
+    laid()
+  end
+  window.away, window.quiet, unkept = true, quiet == true, true
+  barred()
+end
+
+--- Whether a window has what a program printed, which has ended, and nobody changed that.
+local function is_over(window: Part): boolean
+  return window.windows == nil and prints(window) and window.running == nil and window.input ~= true and #(window.steps or {}) == 0 and (window.ran ~= nil or Fs.basename(name_of(window)) == "+Errors")
 end
 
 --- The window that `name` means, if one shows that: by its number, by its name, or by the file that it shows.
@@ -1078,6 +1126,7 @@ local function open(from: Part, address: string): (true) | (nil, Failure)
   local path = place(name, name_of(from))
   local shown = window_of(name, name_of(from))
   if shown ~= nil then
+    appear(shown)
     if not by_person and not prints(shown) and not shown.changed then
       local ok, unread = get(shown)
       if ok == nil then return nil, unread end
@@ -1130,12 +1179,26 @@ local begun = ""
 
 --- Runs `line` by the shell. What it prints is shown in a window of its own, whose tag keeps the line, so that it can be run there again.
 local function shell(from: Part, line: string, apart?: boolean, values?: {string: Json.Value})
-  local shown = from.output
-  local known = if shown ~= nil then parts[shown] else nil end
+  local called = short(folder_of(from) .. "/+" .. (line:match("^[%w_.-]+") or "sh"))
+  -- A window whose program has ended is used again: by the same line, or by one that begins with the same word.
+  local known: Part? = nil
+  for _, one in pairs(parts) do
+    if name_of(one) ~= called or not is_over(one) then continue end
+    if one.ran == line then
+      known = one
+      break
+    elseif apart ~= true then
+      known = one
+    end
+  end
   local window = if from.windows == nil and prints(from) and apart ~= true then from
-    elseif known ~= nil and known.running == nil and after_bar(known) == line then known
-    else made_window(free_name(short(folder_of(from) .. "/+" .. (line:match("^[%w_.-]+") or "sh"))) .. " | " .. line) end
+    elseif known ~= nil then known
+    else made_window(free_name(called) .. " | " .. line) end
   if window ~= from and window ~= known then window.waits = from.waits or from.id end
+  if window == known and window ~= from and after_bar(window) ~= line then
+    window.tag = halves(window.tag):gsub("%s*$", "") .. " | " .. line
+    tagged(window)
+  end
   if window ~= from then from.output = window.id end
   if window.running ~= nil then stop(window) end
   begun = window.id
@@ -1164,9 +1227,11 @@ local function shell(from: Part, line: string, apart?: boolean, values?: {string
   end
   window.running, window.rendered = handle, false
   stated(window)
-  -- A command that runs on has a window to stop it in.
+  -- The page names a command that runs on, so that it can be found and stopped. Only what it prints or draws needs a window.
   Poll.spawn(function()
-    if Clock.sleep(Clock.seconds(3)) ~= nil and window.running == handle then appear(window) end
+    if Clock.sleep(Clock.seconds(1)) ~= nil and window.running == handle and window.waits ~= nil and window.away ~= true then
+      hide(window, true)
+    end
   end)
   Poll.spawn(function()
     local out = assert(handle.stdout_stream)
@@ -1174,7 +1239,7 @@ local function shell(from: Part, line: string, apart?: boolean, values?: {string
       local data = out:read(65536)
       if data == nil or data == false then break end
       if parts[window.id] ~= nil and window.running == handle then
-        appear(window)
+        if window.away ~= true or window.quiet == true then appear(window) end
         add_output(window, data)
       end
     end
@@ -1195,6 +1260,12 @@ local function shell(from: Part, line: string, apart?: boolean, values?: {string
     if window.waits ~= nil then
       -- It said nothing, so nothing shows it.
       parts[window.id] = nil
+      if window.away == true then barred() end
+      return
+    end
+    if window ~= from and window.body == "" and status == 0 and window.input ~= true and #window.followers == 0 then
+      -- Its old text is gone, and there is no new one.
+      close(window)
       return
     end
     stated(window)
@@ -1657,6 +1728,17 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     close(window)
     return true
   end,
+  hide = function(window: Part): (true) | (nil, Failure)
+    hide(window)
+    return true
+  end,
+  show = function(window: Part): (true) | (nil, Failure)
+    appear(window)
+    grow(column_of(window), window)
+    laid()
+    focus(window)
+    return true
+  end,
   open = open,
   plumb = function(from: Part, rest: string): (true) | (nil, Failure)
     plumb(from, rest)
@@ -1738,6 +1820,7 @@ local function goes_to(word: string, from: Part): boolean
   end
   local folder = folder_of(from)
   local there = window_of(word, folder .. "/")
+  if there ~= nil then appear(there) end
   focus(if there ~= nil then there else new_window(output_column(), short(place(word, folder .. "/")) .. " | ") end)
   return true
 end
@@ -1890,6 +1973,20 @@ local function change(window: Part, rest: string): (true) | (nil, Failure)
   return true
 end
 
+--- All windows, those with a place on the page and those without.
+local function ordered(): {Part}
+  local out: mut {Part} = {}
+  for _, column in ipairs(columns) do
+    for _, one in ipairs(column.windows or {}) do
+      out[#out + 1] = one
+    end
+  end
+  for _, one in pairs(parts) do
+    if one.windows == nil and one.away == true then out[#out + 1] = one end
+  end
+  return out
+end
+
 --- Does one line of the `ctl` of `part`, the page where that is nil.
 local function control(part: Part?, line: string): (true) | (nil, Failure)
   local word, rest = line:match("^(%S+)%s*(.-)%s*$")
@@ -1904,6 +2001,11 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
   if word == "run" or word == "press" then
     if part == nil then
       if rest == "Newcol" then return control(nil, "newcol") end
+      if rest == "Tidy" then return control(nil, "tidy") end
+      local away = parts[rest:match("^Show (%w+)$") or ""]
+      if away ~= nil then
+        return control(away, "show")
+      end
       if goes_to(rest, active_column()) then return true end
       if is_file(rest, HOME .. "/") then return open(active_column(), rest) end
       -- What the page is asked for shows in its last column, or in a new one.
@@ -1971,6 +2073,20 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
       return true
     end
     if word == "go" then return went((math.tointeger(tonumber(rest)) or 0) + 1) end
+    if word == "tidy" then
+      -- What programs printed that have ended, and columns with nothing in them.
+      for _, one in ipairs(ordered()) do
+        if is_over(one) then close(one) end
+      end
+      for _, column in ipairs({ table.unpack(columns) }) do
+        if #columns > 1 and #(column.windows or {}) == 0 then
+          take(columns, column)
+          parts[column.id] = nil
+        end
+      end
+      laid()
+      return true
+    end
     if word ~= "newcol" then return nil, Failure.new(word .. ": the page has no such command") end
     new_column()
     return true
@@ -2048,11 +2164,9 @@ end
 local function read(path: string, asker?: string): (string) | (nil, Failure)
   if path == "" then
     local out: mut {string} = {}
-    for _, column in ipairs(columns) do
-      for _, window in ipairs(column.windows or {}) do
-        local status = String.split(window.status or (if window.running ~= nil then "running" else "" end), "\n")[1] or ""
-        out[#out + 1] = window.id .. (if name_of(window) == "" then "" else " " .. called_by(window, asker) .. (if status == "" then "" else " " .. status end) end) .. "\n"
-      end
+    for _, window in ipairs(ordered()) do
+      local status = (String.split(window.status or (if window.running ~= nil then "running" else "" end), "\n")[1] or "") .. (if window.away == true then " (hidden)" else "" end)
+      out[#out + 1] = window.id .. (if name_of(window) == "" then "" else " " .. called_by(window, asker) .. (if status == "" then "" else " " .. status end) end) .. "\n"
     end
     return table.concat(out)
   end
@@ -2114,7 +2228,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
   local new_at, new_bytes = 0, 0
   local part, file = find(path, asker)
   if part == nil then return nil, file end
-  if part ~= false and file ~= "say" and file ~= "status" and file ~= "answer" and (file ~= "ctl" or (not String.starts_with(data, "plumb ") and not String.starts_with(data, "start "))) then
+  if part ~= false and file ~= "say" and file ~= "status" and file ~= "answer" and (file ~= "ctl" or (not String.starts_with(data, "plumb ") and not String.starts_with(data, "start ") and data:find("^hide%s*$") == nil)) and (part.away ~= true or part.quiet == true or asker ~= part.id) then
     appear(part)
   end
   if person and part ~= false then
@@ -2133,7 +2247,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
     return true
   elseif file == "status" then
     if part == false then page_status = data else part.status = data end
-    tell({ status = if part == false then "page" else part.id end, data = Shown.line(data) })
+    if part == false then barred() else tell({ status = part.id, data = Shown.line(data) }) end
     if part ~= false then happened(part, { kind = "status", text = data }) end
     return true
   elseif file == "say" and part ~= false and part.windows == nil then
@@ -2324,8 +2438,11 @@ end
 local function keep()
   local all: mut {Json.Value} = {}
   for id, part in pairs(parts) do
-    if part.waits ~= nil then continue end
-    all[#all + 1] = { id = id, tag = part.tag, size = part.size, noted = part.noted or "", input = part.input == true, offered = part.offered, steps = steps_out(part.steps), undone = steps_out(part.undone), ran = part.ran or "", rendered = part.rendered, changed = part.changed, where = part.where or "",
+    -- A program ends with the page, so its window stays only where it says something.
+    if (part.waits ~= nil and part.away ~= true) or (part.away == true and part.ran ~= nil and part.input ~= true) then
+      continue
+    end
+    all[#all + 1] = { away = part.away == true, id = id, tag = part.tag, size = part.size, noted = part.noted or "", input = part.input == true, offered = part.offered, steps = steps_out(part.steps), undone = steps_out(part.undone), ran = part.ran or "", rendered = part.rendered, changed = part.changed, where = part.where or "",
       column = part.windows ~= nil, body = if part.changed or prints(part) or name_of(part) == "" then part.body else false end }
   end
   local _, _ = Fs.write(KEPT, assert(Json.encode({ tag = page_tag, layout = layout(), parts = Json.array(all), places = places_out(), trail = trail_out() })))
@@ -2344,7 +2461,7 @@ local function back(): boolean
   if kept == nil then return false end
   page_tag = Json.string_of(kept["tag"]) or page_tag
   -- What it began with until 2026-12-27.
-  page_tag = page_tag:gsub("^Newcol Home Agent Back ", "Newcol Back ")
+  page_tag = page_tag:gsub("^Newcol Home Agent Back ", "Newcol Back "):gsub("^Newcol Back ", "Back Newcol Tidy ")
   for _, row in ipairs(Json.array_of(kept["parts"]) or {}) do
     local one = Json.object_of(row) or {}
     local column = one["column"] == true
@@ -2355,6 +2472,7 @@ local function back(): boolean
       part.body = data or tostring(why)
     end
     if name_of(part) == "+notes" then part.tag = part.tag:gsub("%+notes", NOTES) end
+    if one["away"] == true then part.away, part.waits = true, "" end
     parts[part.id] = part
   end
   if kept["places"] ~= nil then
@@ -2373,6 +2491,13 @@ local function back(): boolean
       parts[id] = nil
     end
   end
+  for _, one in ipairs(ordered()) do
+    if is_over(one) and String.trim(one.body) == "" and one.waits == nil then
+      take(assert(column_of(one).windows), one)
+      parts[one.id] = nil
+    end
+  end
+  laid()
   -- A page that was left empty begins again.
   return ok ~= nil and #columns > 0
 end
@@ -2383,6 +2508,7 @@ Poll.run(function()
   port = assert(listener.address.port)
   if back() then
     for _, part in pairs(parts) do
+      if part.waits ~= nil then continue end
       told(part)
       if part.windows == nil then offer(part) end
     end
@@ -2393,6 +2519,7 @@ Poll.run(function()
   end
   changed("page/tag", page_tag)
   worded("page", page_tag, false)
+  barred()
   tell({ ready = true })
   local lines = Own.text("start.sh"):gsub("#[^\n]*", "")
   if String.trim(lines) ~= "" then shell(active_column(), ". " .. Own.path("start.sh")) end

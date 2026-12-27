@@ -15,12 +15,14 @@ After the name, each word before the bar is a command. Click it, or press Enter 
 - `Undo` takes the last change of the text back, whoever made it, and `Redo` makes it again. Cmd and Z do the same, with Shift for `Redo`.
 - `Del` closes the window. `Stop` ends what runs there.
 - `New`, `Sort` and `Delcol` are for a column, and `Newcol` for the page. `Back` in the tag of the page goes to where you were before a jump.
+- `Hide` takes a window from the page, and what runs there goes on. Its name then stands at the right of the tag of the page: press it to have the window back.
+- `Tidy` in the tag of the page closes each window of a program that has ended, and each empty column. Your texts, your notes and the agents stay.
 
 Write a word of your own there, and it is a button too. The name of a file opens it, also with a line as in `home.md:5`, so `home.md` in the tag of the page opens this text. Any other word is a line for the shell: `make` runs `make` in the folder of the window, and `Agent` in the tag of the page begins an agent. A program or an agent does the same when it writes the tag. To delete a word, click beside the words and use the keys.
 
 ## Programs
 
-What stands after the bar in a tag is a line for the shell. Press Enter there to run it. A new window shows what it prints.
+What stands after the bar in a tag is a line for the shell. Press Enter there to run it. A window shows what it prints, and the next line that begins with the same word uses that window again. A program that prints nothing has no window: while it runs, its name stands at the right of the tag of the page.
 
 In a body that you edit, Cmd and Enter runs the line at the cursor, or what is selected.
 
@@ -40,7 +42,7 @@ What comes of it is named there too: a line that begins with `ls` prints to `pro
 
 ## Notes
 
-Select some words in this text: the cursor goes to the tag, after the bar. Type what you think of them, and press Enter. That is a note. Cmd and C copies what you selected. In a text that you edit the cursor stays there, so click after the bar first. `Note` in the tag does the same, also with no words of yours.
+Select some words in this text: the cursor goes to the tag, after the bar. Type what you think of them, and press Enter. That is a note. Cmd and C copies what you selected. In a text that you edit the cursor stays there, so click after the bar first. A word `Note` that you write in the tag does the same, also with no words of yours.
 
 Notes collect in the window `+Notes` of the folder, which is text that you can change. Each has its address, such as `home.md:5`, then what you selected, then your words. The address finds those words again when the text has changed, as a link to a highlight does in Chrome: `home.md#:~:text=first words,last words`.
 
@@ -131,7 +133,7 @@ A program reads and changes the windows by `win`:
 - `win cat +Notes/body` does it by the name. `win take +Notes/body` leaves the window empty too.
 - `win cat k3f9a/values` prints what stands in the forms there, as JSON.
 - `win write k3f9a/body WORDS` changes it. Without words it takes the standard input.
-- `win write k3f9a/ctl del` does what `Del` does. The other lines are `view`, `edit`, `get`, `put`, `stop`, `undo`, `redo`, `open FILE`, `press WORD` and `run LINE`. The last two do what a press on that word does, and a line that you type.
+- `win write k3f9a/ctl del` does what `Del` does. The other lines are `hide`, `show`, `view`, `edit`, `get`, `put`, `stop`, `undo`, `redo`, `open FILE`, `press WORD` and `run LINE`. The last two do what a press on that word does, and a line that you type.
 - `win plumb home.md:5` shows line 5 of that text. A press on such an address does the same. In a text that you edit, hold Cmd or Ctrl.
 - `win run LINE` starts a line of the shell in a window of its own, such as a clock that goes on. `win run -i LINE` prints the id of that window.
 - `win say +Claude WORDS` says that to the program of a window, such as an agent. `win ask +Claude WORDS` waits for its answer and prints that.
@@ -143,7 +145,7 @@ A program reads and changes the windows by `win`:
 
 Without an id, `win write body` means the window that shows the program.
 
-The page has files too: `page/tag` is the tag at the top, and `page/status` stands at its right. `win write page/ctl newcol` makes a column.
+The page has files too: `page/tag` is the tag at the top, and `page/status` stands at its right. `win write page/ctl newcol` makes a column, and `tidy` does what `Tidy` does.
 
 A line that you run in the window of an agent is for its model: `win write +Agent/ctl "run ls"` tells the model `ls`. So start programs by `win run`.
 
