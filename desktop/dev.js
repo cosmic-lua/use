@@ -32,7 +32,7 @@ function stands(x, y) {
   box.style.left = Math.max(0, Math.min(x, innerWidth - 300)) + 'px'; box.style.top = Math.max(0, Math.min(y, innerHeight - 130)) + 'px';
 }
 const keeps = () => { sessionStorage['dev.note'] = JSON.stringify({...kept, selected, text: text.value, typing: document.activeElement === text}); };
-document.body.append(box); stands(kept.x ?? innerWidth - 320, kept.y ?? 40);
+document.body.append(box); stands(kept.x ?? 20, kept.y ?? innerHeight - 150);
 if (kept.typing) {
   // The page gives the focus to a window as it starts. Whoever was typing here goes on, until they press elsewhere.
   const back = () => setTimeout(() => text.focus()), over = () => text.removeEventListener('blur', back);
