@@ -1,4 +1,4 @@
-// What desktop/dev.tl adds to the page while a person edits it: a saved file loads the page again, a stylesheet alone takes the old one's place,
+// What dev.tl adds to the page while a person edits it: a saved file loads the page again, a stylesheet alone takes the old one's place,
 // and Teal that does not compile is shown until it does.
 const here = new URL(import.meta.url), wait = ms => new Promise(done => setTimeout(done, ms));
 let css = here.searchParams.get('css');

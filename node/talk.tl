@@ -1,5 +1,5 @@
 --- What a command of the terminal says to the person and asks of them while it runs, where it is the tab's own work. The page does each
---- (static/desktop/commands.js): in the terminal, or in the window that the command was begun in.
+--- (page/commands.js): in the terminal, or in the window that the command was begun in.
 
 local Codec = require("cosmic.codec")
 local Failure = require("cosmic.failure")

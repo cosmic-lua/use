@@ -479,7 +479,7 @@ end
 return function(_argv: {string}): integer
   -- The page says where the store is. Without it this makes none, wherever a person starts it.
   if DATA == "" then
-    local _, _ = Stream.to_fd(2):write("cosmic desktop --node runs the node of a desktop in a browser tab, which names its store in TAB_DATA; `cosmic desktop` serves the page\n")
+    local _, _ = Stream.to_fd(2):write("this is the program behind the page of a desktop, which names its store in TAB_DATA; `use serve` serves the page\n")
     return 2
   end
   local keys, files = Home.open(DATA)
