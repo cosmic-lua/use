@@ -1,9 +1,9 @@
 --- An agent in a window. The body of the window is the transcript. It has the windows and the files that every program has: it reads, changes and opens them,
 --- and runs lines of the shell.
 ---
----     agent.tl COMPANY [MODEL]    `any`, `anthropic`, `gemini`, `openai` or `openrouter`: windows.tl has a short name for each, such as Claude
+---     agent.tl COMPANY [MODEL] [EFFORT]    `any`, `anthropic`, `gemini`, `openai` or `openrouter`: windows.tl has a short name for each, such as Claude
 ---
---- It asks for the model where none was chosen and the company does not say it, and for a key where none is kept. `model` and `key`, typed to it, ask again.
+--- It asks for the model where none was chosen and the company does not say it, and for a key where none is kept. `model`, `effort` and `key`, typed to it, ask again.
 
 local Agent = require("cosmic.agent")
 local Anthropic = require("cosmic.agent.anthropic")
@@ -67,6 +67,9 @@ local CALLED <const>: {string: string} = { anthropic = "Anthropic", gemini = "Go
 local FIRST <const>: {string: string} = { anthropic = Agent.MODEL, gemini = Gemini.MODEL, openai = "sol", openrouter = OpenRouter.MODEL }
 --- The model of this window, by its short name, or "" where it is still to be chosen.
 local model = ""
+--- How hard the model thinks, or "" for what suits the model.
+local effort = ""
+local EFFORTS <const>: {string} = { "low", "medium", "high", "xhigh", "max" }
 
 --- The model that was chosen last, in any window: "" where there is none.
 local function chosen(): string
@@ -327,7 +330,7 @@ local function keep(messages: {Json.Value})
   for name in pairs(watched) do
     names[#names + 1] = name
   end
-  assert(Fs.write(KEPT, assert(Json.encode({ model = model, messages = Json.array(messages), changes = Json.array(all), watched = Json.array(names) }))))
+  assert(Fs.write(KEPT, assert(Json.encode({ model = model, effort = effort, messages = Json.array(messages), changes = Json.array(all), watched = Json.array(names) }))))
 end
 
 --- Takes that back, and gives the conversation: nil where there was none.
@@ -335,7 +338,7 @@ local function back(): ({Json.Value})?
   local text = Fs.read(KEPT)
   local kept = if text ~= nil then Json.decode_object(text) else nil end
   if kept == nil then return nil end
-  model = word(kept, "model")
+  model, effort = word(kept, "model"), word(kept, "effort")
   for _, row in ipairs(Json.array_of(kept["changes"]) or {}) do
     local one = Json.object_of(row) or {}
     local change: Change = { name = word(one, "name"), was = word(one, "was"), now = word(one, "now"), whole = one["whole"] == true, undone = one["undone"] == true }
@@ -430,18 +433,18 @@ local function tell(text: string)
   last = "none"
 end
 
---- Buttons for the models of a company, by their short names.
-local function buttons(names: {string}): string
+--- Buttons for the values `names` of the setting `what`.
+local function buttons(names: {string}, what: string): string
   local out: mut {string} = {}
   for _, name in ipairs(names) do
-    out[#out + 1] = "[" .. name .. "](<!model " .. name .. ">)"
+    out[#out + 1] = "[" .. name .. "](<!" .. what .. " " .. name .. ">)"
   end
   return table.concat(out, " ")
 end
 local MENU <const>: {string: string} = {
-  anthropic = "Claude: " .. buttons({ "opus", "sonnet", "haiku" }),
-  gemini = "Gemini: " .. buttons({ "helium", "neon", "carbon", "lite" }),
-  openai = "GPT: " .. buttons({ "sol", "astra", "terra", "luna" }),
+  anthropic = "Claude: " .. buttons({ "opus", "sonnet", "haiku" }, "model"),
+  gemini = "Gemini: " .. buttons({ "helium", "neon", "carbon", "lite" }, "model"),
+  openai = "GPT: " .. buttons({ "sol", "astra", "terra", "luna" }, "model"),
   openrouter = "OpenRouter: type a name in the tag, such as `model " .. OpenRouter.MODEL .. "`",
 }
 
@@ -463,19 +466,37 @@ local function pick(name: string)
   if COMPANY == "any" then assert(Choice.keep(assert(Choice.path(Env.get)), name)) end
 end
 
---- Takes a line that is for this program, `model`, `model NAME` or `key`: whether it was one. The key is asked for by `ready`.
+--- Takes `name` as the effort, or says that it is none.
+local function think(name: string)
+  for _, one in ipairs(EFFORTS) do
+    if one == name then
+      effort = name
+      return
+    end
+  end
+  tell("I know no effort " .. name .. ". " .. buttons(EFFORTS, "effort"))
+end
+
+--- Whether a line is for this program, and not for the model.
+local function is_setting(text: string): boolean
+  return text == "model" or text == "effort" or text == "key" or text:match("^model%s+%S+$") ~= nil or text:match("^effort%s+%S+$") ~= nil
+end
+
+--- Takes a line that is for this program ([`is_setting`]): whether it was one. The key is asked for by `ready`.
 local function settings(event: {string: Json.Value}): boolean
   local text = String.trim(word(event, "text"))
-  local name = text:match("^model%s+(%S+)$")
-  if event["kind"] ~= "run" then return false end
+  local name, level = text:match("^model%s+(%S+)$"), text:match("^effort%s+(%S+)$")
+  if event["kind"] ~= "run" or not is_setting(text) then return false end
   if name ~= nil then
     pick(name)
+  elseif level ~= nil then
+    think(level)
+  elseif text == "effort" then
+    tell("**How hard is it to think?** " .. buttons(EFFORTS, "effort"))
   elseif text == "model" then
     menu()
-  elseif text == "key" then
-    assert(Keys.keep(assert(Keys.path(Env.get)), Choice.provider(model) or ""))
   else
-    return false
+    assert(Keys.keep(assert(Keys.path(Env.get)), Choice.provider(model) or ""))
   end
   return true
 end
@@ -532,6 +553,7 @@ local function serve()
     elseif COMPANY == "any" or Choice.provider(last_one) == COMPANY then
       model = last_one
     end
+    if (arg[3] or "") ~= "" then think(arg[3] or "") end
     if model == "" and COMPANY ~= "any" then model = FIRST[COMPANY] or "" end
   end
   assert(Link.write(own .. "/ctl", "asks\nview\nline"))
@@ -562,12 +584,15 @@ local function serve()
   end
   local first = ready(queue)
   if first == nil then return end
+  local function level(name: string): string
+    return if effort ~= "" then effort else Agent.effort(name) end
+  end
   local function answers(name: string)
-    tell("*" .. name .. " answers here. Type `model` or `key` to change that.*")
+    tell("*" .. name .. " answers here, with " .. level(name) .. " effort. Type `model`, `effort` or `key` to change that.*")
   end
   if held == nil then answers(first.model) end
   local cwd = Env.get("PWD") or "/home"
-  local agent = Agent.new({ provider = first.provider, sign = first.sign, base_url = first.base, model = first.model, cwd = cwd, tools = TOOLS, system = SYSTEM,
+  local agent = Agent.new({ provider = first.provider, sign = first.sign, base_url = first.base, model = first.model, effort = level(first.model), cwd = cwd, tools = TOOLS, system = SYSTEM,
     where = "Your window is " .. own .. ". You work in the folder " .. cwd .. ", where names begin that have no / in front.", messages = messages })
   messages = agent.messages
   keep(messages)
@@ -591,7 +616,7 @@ local function serve()
       local event = queue:receive(0)
       if event == nil or event == false then break end
       local text = word(event, "text")
-      if event["kind"] ~= "run" or text == "model" or text == "key" or text:match("^model%s+%S+$") ~= nil then
+      if event["kind"] ~= "run" or is_setting(String.trim(text)) then
         later[#later + 1] = event
       else
         out[#out + 1] = heard(event)
@@ -605,8 +630,8 @@ local function serve()
     if settings(event) then
       local now = ready(queue)
       if now == nil then break end
-      if now.model ~= agent.model then
-        agent.model, agent.effort = now.model, Agent.effort(now.model)
+      if now.model ~= agent.model or level(now.model) ~= agent.effort then
+        agent.model, agent.effort = now.model, level(now.model)
         answers(now.model)
       end
       agent.provider, agent.sign, agent.base_url = now.provider, now.sign, now.base

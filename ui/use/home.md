@@ -45,13 +45,13 @@ Any program or agent can read the notes, and empty the window as it does so: `wi
 
 Run `Agent` in the tag of any window, or press it in the tag of the page. It begins in that folder, in the window `+Agent`. It asks which model it is to be, and for a key of the company, if these are not stored yet.
 
-`Claude`, `Gemini`, `GPT` and `OpenRouter` do the same without the question about the model. `Claude haiku` names one.
+`Claude`, `Gemini`, `GPT` and `OpenRouter` do the same without the question about the model. `Claude haiku` names one, and `Claude opus high` says how hard it is to think too.
 
 What you type in the tag of an agent goes to it:
 
 - `read +Notes` has it work through your notes, and empties the window.
 - `watch +Notes` has each new note come to it by itself.
-- `model` chooses another model, and `key` takes another key.
+- `model` chooses another model, `effort` says how hard it is to think, and `key` takes another key.
 
 Every change that an agent makes has `Undo` in its transcript. You can make notes in the transcript too.
 
