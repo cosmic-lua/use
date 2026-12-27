@@ -62,7 +62,7 @@ end
 
 --- Reads what a window holds, as `read NAME` asks. Notes are taken: they are gone from their window then, as they are here.
 local function take_in(name: string)
-  local notes = name:lower() == "+notes"
+  local notes = Fs.basename(name):lower() == "+notes"
   local from = if notes then Link.take else Link.read end
   local data, why = from(name .. "/body")
   if data == nil then
@@ -128,7 +128,8 @@ local function answer(event: {string: Json.Value})
   end
   if #heads > 0 then
     local short = (Fs.basename(shown):gsub("%.md$", "")) .. ".outline.md"
-    local path = (Env.get("HOME") or "/home") .. "/" .. short
+    -- An agent works in the folder of its window.
+    local path = (Env.get("PWD") or "/home") .. "/" .. short
     assert(Fs.write(path, "# Outline of " .. shown .. "\n\n" .. table.concat(heads, "\n") .. "\n"))
     assert(Link.write(id .. "/ctl", "open " .. path))
     say("- opened [" .. short .. "](<" .. path .. ">), " .. tostring(#heads) .. " headings\n")
@@ -139,7 +140,7 @@ local function answer(event: {string: Json.Value})
     speak("You selected nothing there, so I have the whole of " .. shown .. " to go by. I am a script, not a model: a real agent would answer here.")
     return
   end
-  if String.starts_with(name, "+") then
+  if String.starts_with(Fs.basename(name), "+") then
     speak("You selected " .. String.counted(count, "word") .. " and I marked them in " .. shown .. ". A real agent would answer here, with that output in view.")
     return
   end

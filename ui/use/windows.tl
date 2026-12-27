@@ -114,7 +114,9 @@ local function name_of(part: Part): string
 end
 
 --- Whether the window shows what a line prints, and no file.
-local function prints(window: Part): boolean return String.starts_with(name_of(window), "+") end
+local function prints(window: Part): boolean
+  return name_of(window):match("^%+") ~= nil or name_of(window):match("/%+[^/]*$") ~= nil
+end
 
 --- Has the tag of a window offer the commands that do something now. What the person wrote in it stays.
 local function offer(window: Part)
@@ -251,24 +253,51 @@ local function new_window(column: Part, tag: string, after?: Part): Part
   return window
 end
 
---- Says what went wrong in the window `+Errors` of a column.
-local function trouble(column: Part, text: string)
-  for _, window in ipairs(column.windows or {}) do
-    if name_of(window) == "+Errors" then
-      add_output(window, text .. "\n")
-      return
-    end
-  end
-  add_output(new_window(column, "+Errors | "), text .. "\n")
-end
-
 --- The file that `name` means in a window that shows the file `beside`.
 local function place(name: string, beside?: string): string
   if String.starts_with(name, "/") then return name end
   if name == "~" or String.starts_with(name, "~/") then return HOME .. name:sub(2) end
-  local folder = if beside == nil or beside == "" or String.starts_with(beside, "+") then HOME
+  local folder = if beside == nil or beside == "" then HOME
     elseif String.ends_with(beside, "/") then place(beside) else Fs.dirname(place(beside)) end
   return (folder:gsub("/$", "")) .. "/" .. (name:gsub("^%./", ""))
+end
+
+--- The folder that a window works in, as in Acme: that of its name. Its commands run there, names in it begin there, and what comes of it is named there.
+local function folder_of(part: Part): string
+  local name = name_of(part)
+  if name == "" then return HOME end
+  local path = place(name)
+  if String.ends_with(path, "/") and path ~= "/" then return (path:gsub("/+$", "")) end
+  return Fs.dirname(path)
+end
+
+--- The name of `path` in a tag, which begins at the home folder.
+local function short(path: string): string
+  return if String.starts_with(path, HOME .. "/") and path ~= HOME .. "/" then path:sub(#HOME + 2) else path end
+end
+
+--- What a window in the folder `from` calls the file or window `path`.
+local function seen_from(path: string, from: string): string
+  return if String.starts_with(path, from .. "/") and path ~= from .. "/" then path:sub(#from + 2) else path end
+end
+
+--- The window called `name`, such as `+ls`, of the folder `folder`, in small or large letters, if there is one.
+local function called_so(name: string, folder: string): Part?
+  local path = place(name, folder .. "/"):lower()
+  for _, one in pairs(parts) do
+    if one.windows == nil and prints(one) and place(name_of(one)):lower() == path then
+      return one
+    end
+  end
+  return nil
+end
+
+--- Says what went wrong in the window `+Errors` of the folder that `from` works in.
+local function trouble(from: Part, text: string)
+  local folder = folder_of(from)
+  local window = called_so("+Errors", folder) or
+    new_window(if from.windows ~= nil then from else column_of(from) end, short(folder .. "/+Errors") .. " | ")
+  add_output(window, text .. "\n")
 end
 
 --- What a file holds, or the list of a folder as links.
@@ -326,10 +355,15 @@ local function stop(window: Part)
   if handle ~= nil then local _, _ = sys.kill(-handle.pid, sys.SIGINT) end
 end
 
---- Shows no notes any more, since those are gone.
-local function forget()
+--- Whether the window collects notes.
+local function is_notes(window: Part): boolean
+  return Fs.basename(name_of(window)):lower() == NOTES:lower()
+end
+
+--- Shows no notes any more in the windows of `folder`, since those are gone.
+local function forget(folder: string)
   for _, one in pairs(parts) do
-    if one.noted ~= nil then
+    if one.noted ~= nil and folder_of(one) == folder then
       one.noted = nil
       marked(one)
     end
@@ -341,28 +375,21 @@ local function close(window: Part)
   local column = column_of(window)
   take(assert(column.windows), window)
   parts[window.id] = nil
-  if name_of(window) == NOTES then forget() end
+  if is_notes(window) then forget(folder_of(window)) end
   for _, one in ipairs(window.followers) do
     one:close()
   end
   laid()
 end
 
---- The window called `name`, in small or large letters, if there is one.
-local function called_so(name: string): Part?
-  for _, one in pairs(parts) do
-    if name_of(one):lower() == name:lower() then return one end
-  end
-  return nil
-end
-
 --- The window that `name` means, if one shows that: by its number, by its name, or by the file that it shows.
 local function window_of(name: string, beside_name?: string): Part?
-  local known = parts[name] or (if String.starts_with(name, "+") then called_so(name) else nil end)
+  local known = parts[name]
   if known ~= nil and known.windows == nil then return known end
   local path = place(name, beside_name)
+  if Fs.basename(path):sub(1, 1) == "+" then return called_so(path, HOME) end
   for _, one in pairs(parts) do
-    if one.windows == nil and name_of(one) ~= "" and not prints(one) and place(name_of(one)) == path then
+    if one.windows == nil and name_of(one) ~= "" and place(name_of(one)) == path then
       return one
     end
   end
@@ -454,7 +481,7 @@ local function locate(body: string, near: integer, quote: string): integer?, int
 end
 
 --- `text` with the address of each note as it is now: a note is its address, a quotation, and words, and the quotation says where the address belongs.
-local function fresh(text: string): string
+local function fresh(text: string, beside_name: string): string
   local lines = String.split(text, "\n")
   local out: mut {string} = {}
   for n, line in ipairs(lines) do
@@ -466,8 +493,8 @@ local function fresh(text: string): string
       at = at + 1
     end
     if name ~= nil and #quote > 0 then
-      local window = window_of(name)
-      local file, _ = got(name)
+      local window = window_of(name, beside_name)
+      local file, _ = got(place(name, beside_name))
       local body = if window ~= nil then window.body else file or "" end
       local from, to = locate(body, math.tointeger(tonumber(first or "")) or 1, table.concat(quote, "\n"))
       if from ~= nil and to ~= nil then
@@ -492,7 +519,7 @@ local function show(window: Part, lines?: string, quote?: string)
     if first ~= nil and last ~= nil then
       shown = tostring(first) .. "," .. tostring(last)
     elseif by_person then
-      trouble(column_of(window), name_of(window) .. ":" .. lines .. ": the words of that note are not there any more: " .. words)
+      trouble(window, name_of(window) .. ":" .. lines .. ": the words of that note are not there any more: " .. words)
     end
     if not whole then chosen = "" end
   end
@@ -504,7 +531,6 @@ local function open(from: Part, address: string, quote?: string): (true) | (nil,
   local head, lines = address:match("^(.+):(%d[%d,]*)$")
   local name = head or address
   local path = place(name, name_of(from))
-  local short = if String.starts_with(path, HOME .. "/") and path ~= HOME .. "/" then path:sub(#HOME + 2) else path end
   local shown = window_of(name, name_of(from))
   if shown ~= nil then
     if not by_person and not prints(shown) and not shown.changed then
@@ -514,10 +540,11 @@ local function open(from: Part, address: string, quote?: string): (true) | (nil,
     show(shown, lines, quote)
     return true
   end
-  local data, why = got(short)
+  local called = short(path)
+  local data, why = got(called)
   if data == nil then return nil, why end
-  local window = new_window(if from.windows ~= nil then from else column_of(from) end, short .. " | ", if from.windows == nil then from else nil end)
-  window.rendered = String.ends_with(short, ".md") or String.ends_with(short, "/")
+  local window = new_window(if from.windows ~= nil then from else column_of(from) end, called .. " | ", if from.windows == nil then from else nil end)
+  window.rendered = String.ends_with(called, ".md") or String.ends_with(called, "/")
   stated(window)
   set_body(window, data)
   show(window, lines, quote)
@@ -530,15 +557,14 @@ local function shell(from: Part, line: string)
   local known = if shown ~= nil then parts[shown] else nil end
   local window = if from.windows == nil and prints(from) then from
     elseif known ~= nil and known.running == nil and after_bar(known) == line then known
-    else new_window(if from.windows ~= nil then from else column_of(from) end, "+" .. (line:match("^[%w_.-]+") or "sh") .. " | " .. line, if from.windows == nil then from else nil end) end
+    else new_window(if from.windows ~= nil then from else column_of(from) end, short(folder_of(from) .. "/+" .. (line:match("^[%w_.-]+") or "sh")) .. " | " .. line, if from.windows == nil then from else nil end) end
   if window ~= from then from.output = window.id end
   if window.running ~= nil then stop(window) end
   local env = Env.all()
-  env["WINDOWID"], env["WINDOWS"] = window.id, tostring(port)
+  local cwd = folder_of(from)
+  env["PWD"], env["WINDOWID"], env["WINDOWS"] = cwd, window.id, tostring(port)
   -- Each script and each line has `win`, until a program can serve files.
   local script = 'win() { cosmic ' .. HERE .. '/win.tl "$@"; }\n' .. line
-  local name = name_of(from)
-  local cwd = if name == "" or prints(from) then HOME elseif String.ends_with(name, "/") then place(name) else Fs.dirname(place(name)) end
   local handle, why = Child.start({ assert(Proc.executable()), "sh", "-c", script },
     { cwd = cwd, env = env, stdin = "null", stdout = "stream", stderr = "stdout", timeout_ns = Child.FOREVER })
   -- An agent that begins again goes on with its transcript.
@@ -628,11 +654,11 @@ local function plumbing()
     local press = assert(presses):receive()
     if press == nil or press == false then break end
     local from = parts[press.window] or columns[#columns] or new_column()
-    local line = assert(Json.encode({ text = press.text, window = from.id, name = name_of(from) }))
+    local line = assert(Json.encode({ text = press.text, window = from.id, name = name_of(from), folder = folder_of(from) }))
     local mine = own()
     local answer, why = said(if mine ~= nil then OWN else FIRST end, mine or first, line)
     if answer == nil and mine ~= nil then
-      trouble(if from.windows ~= nil then from else column_of(from) end, "plumb.tl: " .. why .. "\nThe plumber that came with this does it in place of yours.")
+      trouble(from, "plumb.tl: " .. why .. "\nThe plumber that came with this does it in place of yours.")
       answer, why = said(FIRST, first, line)
     end
     by_person = press.person
@@ -646,7 +672,7 @@ local function plumbing()
       shell(from, what)
     end
     if ok == nil then
-      trouble(if from.windows ~= nil then from else column_of(from) end, tostring(unopened))
+      trouble(from, tostring(unopened))
     end
   end
 end
@@ -673,17 +699,27 @@ local function beside(name: string): Part
   return new_window(column, name .. " | ")
 end
 
---- Gives `event` to the agent in `at`, or else to the one last spoken to, or to a first one. It begins if it does not run.
-local function to_agent(event: {string: Json.Value}, at?: Part)
-  local known: Part? = if at ~= nil and at.asks == true then at else parts[last_agent] end
-  if known == nil or known.asks ~= true then
-    known = nil
+--- Gives `event`, which happened in `at`, to an agent: the one there, or the one nearest up the folders. Of several in a folder it is the one last spoken to.
+--- Where there is none, a first one begins in that folder. It begins again if it does not run.
+local function to_agent(event: mut {string: Json.Value}, at: Part)
+  local folder = folder_of(at)
+  local known: Part? = if at.asks == true then at else nil end
+  local longest = -1
+  if known == nil then
     for _, one in pairs(parts) do
-      if one.asks == true then known = one end
+      local its = folder_of(one)
+      if one.asks == true and (its == folder or its == "/" or String.starts_with(folder, its .. "/")) and (#its > longest or (#its == longest and one.id == last_agent)) then
+        known, longest = one, #its
+      end
     end
   end
-  local window = known or beside("+agent")
+  local window = known or beside(short(folder .. "/+agent"))
   window.asks, last_agent = true, window.id
+  if event["kind"] == "ask" then
+    -- The agent gets names as they are from its own folder.
+    local path = if name_of(at) == "" then at.id else seen_from(place(name_of(at)), folder_of(window)) end
+    event["name"], event["at"] = if name_of(at) == "" then "" else path end, path .. ":" .. (Json.string_of(event["lines"]) or "1")
+  end
   if happened(window, event) then return end
   local line = assert(Json.encode(event))
   local waiting = window.waiting or {}
@@ -699,13 +735,12 @@ local function mark_of(what: {string: Json.Value}): string
   return (if start ~= nil and last ~= nil and text ~= "" then "#" .. tostring(start) .. ",#" .. tostring(last) .. " " else "" end) .. text
 end
 
---- The address of what was selected in a window, as `home.md:5,7`, or of all of it.
-local function address(window: Part, what: {string: Json.Value}): string
+--- The lines of what was selected in a window, as `5,7`, or of all of it.
+local function lines_of(window: Part, what: {string: Json.Value}): string
   local _, lines = window.body:gsub("\n", "")
   local last = Json.integer_of(what["line"]) or math.max(lines, 1)
   local first = Json.integer_of(what["from"]) or (if what["line"] ~= nil then last else 1 end)
-  local name = name_of(window)
-  return (if name == "" then window.id else name end) .. ":" .. (if first < last then tostring(first) .. "," else "" end) .. tostring(last)
+  return (if first < last then tostring(first) .. "," else "" end) .. tostring(last)
 end
 
 --- What was selected as a quotation, with the words around it where the page sent those.
@@ -724,9 +759,9 @@ local function ask(window: Part, text: string): (true) | (nil, Failure)
   for name, value in pairs(what) do
     event[name] = value
   end
-  event["kind"], event["window"], event["name"] = "ask", window.id, name_of(window)
+  event["kind"], event["window"] = "ask", window.id
   event["quote"] = quote_of(what)
-  event["at"], event["mark"] = address(window, what), mark_of(what)
+  event["lines"], event["mark"] = lines_of(window, what), mark_of(what)
   to_agent(event, window)
   return true
 end
@@ -736,16 +771,17 @@ local function note(window: Part, text: string): (true) | (nil, Failure)
   local what, why = Json.decode_object(text)
   if what == nil then return nil, why end
   local words, chosen = Json.string_of(what["words"]) or "", String.trim(Json.string_of(what["text"]) or "")
-  local out = address(window, what) .. "\n"
+  local folder = folder_of(window)
+  local out = (if name_of(window) == "" then window.id else seen_from(place(name_of(window)), folder) end) .. ":" .. lines_of(window, what) .. "\n"
   if chosen ~= "" then
     out = out .. "> " .. quote_of(what):gsub("\n", "\n> ") .. "\n"
     window.noted = (window.noted or "") .. "\n\n" .. mark_of(what)
     marked(window)
   end
   if words ~= "" then out = out .. "\n" .. words .. "\n" end
-  local notes = called_so(NOTES)
+  local notes = called_so(NOTES, folder)
   if notes == nil then
-    notes = beside(NOTES)
+    notes = beside(short(folder .. "/" .. NOTES))
     notes.rendered = true
     stated(notes)
   end
@@ -836,7 +872,7 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     local command = if WORDS[rest] == true then does[rest:lower()] else nil end
     if command ~= nil then return command(part, "") end
     if part.windows == nil then
-      local event: {string: Json.Value} = { kind = "run", text = rest }
+      local event: mut {string: Json.Value} = { kind = "run", text = rest }
       if part.asks == true then
         to_agent(event, part)
         return true
@@ -915,15 +951,17 @@ local function lay(text: string): (true) | (nil, Failure)
   return true
 end
 
-local function find(path: string): (Part | false, string) | (nil, Failure)
+--- What the path of a file of a window means, for a program in the window `asker`.
+local function find(path: string, asker?: string): (Part | false, string) | (nil, Failure)
   local id, file = path:match("^(.+)/(%a+)$")
   if id == "page" and file ~= nil then return false, file end
-  local part = if id ~= nil then parts[id] or called_so(id) else nil end
+  local from = if asker ~= nil then parts[asker] else nil end
+  local part = if id ~= nil then parts[id] or window_of(id, if from ~= nil then folder_of(from) .. "/" else nil end) else nil end
   if part == nil or file == nil then return nil, Failure.new(path .. ": no such file") end
   return part, file
 end
 
-local function read(path: string): (string) | (nil, Failure)
+local function read(path: string, asker?: string): (string) | (nil, Failure)
   if path == "" then
     local out: mut {string} = {}
     for _, column in ipairs(columns) do
@@ -933,7 +971,7 @@ local function read(path: string): (string) | (nil, Failure)
     end
     return table.concat(out)
   end
-  local part, file = find(path)
+  local part, file = find(path, asker)
   if part == nil then return nil, file end
   if part == false then
     if file == "tag" then return page_tag elseif file == "layout" then return layout() end
@@ -948,16 +986,16 @@ local function read(path: string): (string) | (nil, Failure)
 end
 
 --- Writes `data`. `person` says that it is the page, which shows it already.
-local function write(path: string, data: string, person: boolean): (true) | (nil, Failure)
+local function write(path: string, data: string, person: boolean, asker?: string): (true) | (nil, Failure)
   by_person = person
-  local part, file = find(path)
+  local part, file = find(path, asker)
   if part == nil then return nil, file end
   if file == "ctl" then
     for line in String.lines(data) do
       local ok, why = control(if part == false then nil else part end, line)
       if ok == nil then
         if person then
-          trouble(if part == false then columns[#columns] or new_column() elseif part.windows ~= nil then part else column_of(part) end, tostring(why))
+          trouble(if part == false then columns[#columns] or new_column() else part end, tostring(why))
         end
         return nil, why
       end
@@ -986,7 +1024,7 @@ local function write(path: string, data: string, person: boolean): (true) | (nil
     if String.as_utf8(data) ~= data then return nil, Failure.new(path .. ": is no text") end
     if part.body == data then return true end
     part.body = data
-    if data == "" and name_of(part) == NOTES then forget() end
+    if data == "" and is_notes(part) then forget(folder_of(part)) end
     if not prints(part) then
       part.changed = true
       offer(part)
@@ -1015,18 +1053,21 @@ local function serve(conn: Net.Conn)
   end
   for line in Stream.lines(conn, 64 << 20):each() do
     local call = called(line)
-    local path = Json.string_of(call["read"])
+    local path, asker = Json.string_of(call["read"]), Json.string_of(call["from"])
     if path ~= nil then
-      local data, why = read(path)
+      local data, why = read(path, asker)
       -- Nothing comes between the two, so no note is lost.
       if data ~= nil and call["take"] == true then
-        local ok, unwritten = write(path, "", false)
+        local ok, unwritten = write(path, "", false, asker)
         if ok == nil then data, why = nil, unwritten end
-        if data ~= nil then data = fresh(data) end
+        if data ~= nil then
+          local taken = find(path, asker)
+          data = fresh(data, if taken ~= nil and taken ~= false then name_of(taken) else "" end)
+        end
       end
       reply(if data ~= nil then { data = data } else { error = tostring(why) } end)
     elseif Json.string_of(call["write"]) ~= nil then
-      local ok, why = write(Json.string_of(call["write"]) or "", Json.string_of(call["data"]) or "", false)
+      local ok, why = write(Json.string_of(call["write"]) or "", Json.string_of(call["data"]) or "", false, asker)
       reply(if ok ~= nil then { data = "" } else { error = tostring(why) } end)
     else
       local window = parts[Json.string_of(call["follow"]) or ""]

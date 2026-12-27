@@ -27,6 +27,12 @@ Press these to try it:
 
 The last one is a program that draws its window in Markdown. A press on its buttons goes to the program. Its text is [counter.tl](/use/counter.tl).
 
+## Folders
+
+A window works in the folder of its name, so one called `proj/plan.md` works in `proj`. A line that you run there runs in that folder, and a name in the text begins there.
+
+What comes of it is named there too: `proj/+ls`, `proj/+Errors`, `proj/+Notes`, `proj/+agent`. A question goes to the agent of that folder, or else to the nearest one above it. To work in a folder, open it: `win plumb proj/`.
+
 ## Work with an agent
 
 Select some words in this text, type what you want, and press Enter. What you type goes to the tag, and what you selected goes with it to the agent.

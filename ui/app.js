@@ -287,8 +287,10 @@ addEventListener('popstate', ({state}) => {
   const {at} = state ?? {}, to = parts.get(at?.id);
   if (to) { to.back(at); to.flash(); }
   // A window that was closed opens again at the same place.
-  else if (at?.name && !at.name.startsWith('+')) { returning = at; write('page/ctl', `plumb ${at.name}`); }
+  else if (at?.name && !prints(at.name)) { returning = at; write('page/ctl', `plumb ${at.name}`); }
 });
+/** Whether a window of that name shows what a program prints. */
+const prints = name => /(^|\/)\+[^/]*$/.test(name);
 /** Remembers the place in a window, for when it is shown again. */
 const remember = one => { if (one.kind === 'window') kept[one.name || one.id] = one.where(); };
 addEventListener('pagehide', () => { for (const one of parts.values()) remember(one); localStorage.setItem('where', JSON.stringify(Object.fromEntries(Object.entries(kept).slice(-200)))); });
@@ -472,7 +474,7 @@ class Window {
     for (const one of next.slice(from, next.length - end)) this.body.insertBefore(one, before);
     this.mapped = null;
     // What grows is followed, as long as its end was in sight.
-    if (last && this.tag.element.textContent.startsWith('+')) body.scrollTop = body.scrollHeight;
+    if (last && prints(this.name)) body.scrollTop = body.scrollHeight;
     lit();
   }
 }

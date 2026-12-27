@@ -25,7 +25,11 @@ local function call(what: {string: Json.Value}): (string, Net.Conn, Stream.Lines
   if port == nil then return nil, Failure.new("no windows here") end
   local conn, why = Net.connect(Net.tcp("127.0.0.1", port))
   if conn == nil then return nil, why end
-  local sent, unsent = conn:write(assert(Json.encode(what)) .. "\n")
+  local whole: mut {string: Json.Value} = { from = Link.own }
+  for name, value in pairs(what) do
+    whole[name] = value
+  end
+  local sent, unsent = conn:write(assert(Json.encode(whole)) .. "\n")
   if sent == nil then return nil, unsent end
   local lines = Stream.lines(conn, 64 << 20)
   local got, bad = Json.decode_object(lines:each()() or "")
