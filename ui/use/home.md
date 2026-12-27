@@ -13,7 +13,7 @@ A word in color is a command. Click it, or press Enter in it:
 - `Edit` and `View` show the body as text, or rendered.
 - `Get` loads the file. `Put` saves the body to it, and is there when you changed something.
 - `Del` closes the window. `Stop` ends what runs there.
-- `New`, `Sort` and `Delcol` are for a column, and `Newcol` for the page.
+- `New`, `Sort` and `Delcol` are for a column, and `Newcol` for the page. `Home` in the tag of the page opens this text.
 
 ## Programs
 

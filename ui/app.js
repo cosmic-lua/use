@@ -17,7 +17,7 @@ function write(path, data) {
 }
 
 /** The words that are commands, in the tags of each kind of part. */
-const WORDS = {page: ['Newcol'], column: ['New', 'Sort', 'Delcol'], window: ['Edit', 'View', 'Get', 'Put', 'Stop', 'Del']};
+const WORDS = {page: ['Newcol', 'Home'], column: ['New', 'Sort', 'Delcol'], window: ['Edit', 'View', 'Get', 'Put', 'Stop', 'Del']};
 
 /** The tag of `owner`, which has an `id` and a `kind`. */
 class Tag {
