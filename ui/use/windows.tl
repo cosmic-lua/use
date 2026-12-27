@@ -1180,7 +1180,7 @@ Poll.run(function()
   end)
   local pipes = Poll.spawn(plumbing)
   local keeping = Poll.spawn(function()
-    while Clock.sleep(Clock.ms(400)) ~= nil do
+    while Clock.sleep(Clock.ms(100)) ~= nil do
       if unkept then
         unkept = false
         keep()
