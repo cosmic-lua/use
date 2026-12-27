@@ -46,7 +46,7 @@ assert(packed.ok, "the page's cosmic was not written")
 --- Where each file of the page lies.
 local FILES <const>: {string: string} = {
   ["/"] = HERE .. "/index.html", ["/machine.js"] = HERE .. "/machine.js", ["/worker.js"] = HERE .. "/worker.js",
-  ["/host.mjs"] = made .. "/host.mjs", ["/core.wasm"] = made .. "/core.wasm", ["/program.db"] = made .. "/program.db",
+  ["/host.mjs"] = made .. "/host.mjs", ["/worker_http.mjs"] = made .. "/worker_http.mjs", ["/core.wasm"] = made .. "/core.wasm", ["/program.db"] = made .. "/program.db",
 }
 
 local disk <const> = arg[2] or "machine.db"
