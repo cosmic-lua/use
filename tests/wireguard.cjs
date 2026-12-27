@@ -7,8 +7,8 @@ const start=(...words)=>{const kid=spawn(cosmic,words,{cwd:tree});kid.said='';fo
 (async()=>{const base=process.env.URL??'http://localhost:8190/',origin=new URL(base).origin,token='relay-token-0123456789abcdef0123456789';
  fs.rmSync(d,{recursive:true,force:true});fs.mkdirSync(d,{recursive:true});fs.writeFileSync(d+'/token',token+'\n',{mode:0o600});
  const far=start(__dirname+'/wireguard.tl',d);await until(()=>fs.existsSync(d+'/full.conf')&&fs.existsSync(d+'/home.conf'),60000);
- const relay=(...more)=>start('wireguard','relay','--token-file',d+'/token','--listen','127.0.0.1:1099','--origin',...more);
- let r=relay(origin,'127.0.0.1:51899');await until(()=>/1099/.test(r.said),60000);console.log(r.said);
+ let port=1099;const door=L.door(1099,()=>port),relay=(...more)=>start('wireguard','relay','--token-file',d+'/token','--listen','127.0.0.1:'+ ++port,'--origin',...more);
+ let r=relay(origin,'127.0.0.1:51899');await until(()=>/clients connect/.test(r.said),60000);console.log(r.said);
  const URL_=`--relay=ws://127.0.0.1:1099/`,t=await L.open(d+'/browser'),{p}=t;await p.goto(base+'your/wireguard-client');await t.idle();assert.match(await t.text(),/can join a WireGuard network/);
  const put=name=>p.evaluate(([n,s])=>tab.kernel.write(n,new TextEncoder().encode(s)),[name,fs.readFileSync(`${d}/${name}`,'utf8')]);
  // Types `line`, and waits for the question of the token: what is typed before it may be shown.
@@ -65,7 +65,7 @@ end`)));
  // It comes up again with the page, and after the relay went away and came back.
  await p.reload();await t.idle();await until(()=>p.evaluate(async()=>(await tab.cosmic('hello')).tunnel.up));assert.match(await t.run('cosmic fetch http://nas.home.test/four'),/at \/four/);
  await until(()=>p.frames().some(f=>f.parentFrame()));assert.equal(await ways(['nas.home.test.',true]),'node');
- r.kill();await p.waitForTimeout(1500);r=relay(origin,'127.0.0.1:51899');await until(()=>/1099/.test(r.said),60000);
+ r.kill();await p.waitForTimeout(1500);r=relay(origin,'127.0.0.1:51899');await until(()=>/clients connect/.test(r.said),60000);
  await until(async()=>/at \/five/.test(await t.run('cosmic fetch http://10.77.0.1/five')),60000);
  // Down: nothing reaches the far side; up again with no words.
  await t.run('cosmic wireguard down');assert.match(await t.run('cosmic wireguard status'),/the tunnel is down/);assert.doesNotMatch(await t.run('cosmic fetch http://10.77.0.1/six'),/far side/);assert.match(await up('',null),/10\.77\.0\.2.*  ws:/);
@@ -83,6 +83,6 @@ end`)));
  await t.run('cosmic wireguard down --forget');assert(!p.frames().some(f=>f.parentFrame()));r.kill();await p.waitForTimeout(500);assert.match(await t.run('cosmic wireguard status'),/no tunnel/);assert.equal(await ways(['public.example.com',false]),'browser');
  // A page that the relay does not name.
  await lets();
- r=relay('https://other.example','127.0.0.1:51899');await until(()=>/1099/.test(r.said),60000);assert.match(await up('full.conf '+URL_),/--origin /);assert.match(r.said,/origin/);
+ r=relay('https://other.example','127.0.0.1:51899');await until(()=>/clients connect/.test(r.said),60000);assert.match(await up('full.conf '+URL_),/--origin /);assert.match(r.said,/origin/);
  console.log(r.said.slice(-300));assert(!(r.said+far.said).includes(token));console.log('PASS');
- await t.ctx.close();for(const kid of kids)kid.kill('SIGKILL')})().catch(e=>{console.log(e,kids.map(k=>k.said.slice(-600)));for(const kid of kids)kid.kill('SIGKILL');process.exit(1)});
+ await t.ctx.close();for(const kid of kids)kid.kill('SIGKILL');door.close()})().catch(e=>{console.log(e,kids.map(k=>k.said.slice(-600)));for(const kid of kids)kid.kill('SIGKILL');process.exit(1)});

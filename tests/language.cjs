@@ -13,10 +13,10 @@ await last().fill('-- 1\n-- 2\nprint(absent)\n');await says('`absent` is not');a
 assert.equal(await last().evaluate(e=>e.value.slice(e.selectionStart,e.selectionStart+6)),'absent');
 // The names that fit, and the help of one: in the list, and under the pointer.
 const names=()=>p.evaluate(()=>[...document.querySelectorAll('.names button')].map(one=>one.textContent));
-await last().fill('local Fs = require("cosmic.fs")\nlocal got = ');await says('2');await last().press('Control+End');await last().pressSequentially('Fs.',{delay:30});at=Date.now();
+await last().fill('local Fs = require("cosmic.fs")\nlocal got = ');await says('2');await last().press(L.END);await last().pressSequentially('Fs.',{delay:30});at=Date.now();
 await p.waitForSelector('.names button');console.log('the names after',Date.now()-at,'ms');assert.ok((await names()).includes('read'));
 await last().pressSequentially('rea',{delay:30});assert.deepEqual(await names(),['read','readlink']);await p.waitForFunction(()=>/Reads the whole/.test(document.querySelector('.about').innerText));await p.screenshot({path:L.dir+'/language.png'});
-await last().press('ArrowDown');await last().press('Enter');assert.match(await last().inputValue(),/= Fs\.readlink$/);await last().press('Control+z');assert.match(await last().inputValue(),/= Fs\.rea$/);
+await last().press('ArrowDown');await last().press('Enter');assert.match(await last().inputValue(),/= Fs\.readlink$/);await last().press('ControlOrMeta+z');assert.match(await last().inputValue(),/= Fs\.rea$/);
 await last().press('End');await last().press('Backspace');await p.waitForSelector('.names',{state:'detached'});await last().press('Enter');assert.match(await last().inputValue(),/= Fs\.re\n$/);
 await p.evaluate(()=>{const line=document.querySelector('.editor .colors > div'),all=new Range();all.selectNodeContents(line);window.place=all.getBoundingClientRect().toJSON();});const box=await p.evaluate(()=>window.place);
 await p.mouse.move(box.x+60,box.y+8);at=Date.now();await p.waitForFunction(()=>/Files and directories/.test(document.querySelector('.about')?.innerText??''));console.log('the help after',Date.now()-at,'ms');await p.screenshot({path:L.dir+'/help.png'});
@@ -26,7 +26,7 @@ await last().fill('');await last().pressSequentially('local Fs = require("cosmic
 while((await p.locator('.names [aria-current]').innerText())!=='cosmic.fs')await last().press('ArrowDown');await last().press('Tab');assert.equal(await last().inputValue(),'local Fs = require("cosmic.fs');
 await last().fill('');await last().press('p');await p.waitForSelector('.names button');await last().press('Backspace');await p.waitForSelector('.hints',{state:'detached'});
 // Another program mends the file.
-await last().fill('print(absent)\n');await last().press('Control+s');await says('`absent` is not');await t.run("printf 'print(1)\\n' > one.tl",5000);await says('');assert.equal(await last().inputValue(),'print(1)\n');
+await last().fill('print(absent)\n');await last().press('ControlOrMeta+s');await says('`absent` is not');await t.run("printf 'print(1)\\n' > one.tl",5000);await says('');assert.equal(await last().inputValue(),'print(1)\n');
 // In a project the modules are those of its files, as they are written.
 await t.run('mkdir -p app/lib; cd app; printf \'local record shapes\\n  sides: integer\\nend\\nshapes.sides = 3\\nreturn shapes\\n\' > lib/shapes.tl; cosmic build >/dev/null; cd ..; edit '+(name='app/main.tl'),60000);await last().waitFor();
 await last().fill('local shapes = require("lib.shapes")\nlocal s: string = shapes.sides\nprint(s)\n');await says('`shapes.sides` is `integer`');

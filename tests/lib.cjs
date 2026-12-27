@@ -1,7 +1,11 @@
 // run.mjs: no test
-const chromium=require('playwright')[process.env.BROWSER??'chromium']; const {execSync}=require('child_process'),fs=require('fs'),os=require('os');
+const chromium=require('playwright')[process.env.BROWSER??'chromium']; const {execSync}=require('child_process'),fs=require('fs'),os=require('os'),net=require('net');
 /** Where the tests keep browsers' profiles and pictures. */
 exports.dir=process.env.COSMIC_DESKTOP_WORK??os.tmpdir()+'/cosmic-desktop'; fs.mkdirSync(exports.dir,{recursive:true});
+/** The key that goes to the end of a text. */
+exports.END=process.platform==='darwin'?'Meta+ArrowDown':'Control+End';
+/** Listens at `at` and leads to the port that `to()` says: a Mac takes a port for no new server while someone has a connection to the old one. */
+exports.door=(at,to)=>net.createServer(from=>{const on=net.connect(to(),'127.0.0.1');for(const [one,other] of [[from,on],[on,from]]){one.pipe(other);one.on('error',()=>other.destroy());}}).listen(at,'127.0.0.1');
 exports.key=()=>JSON.parse(execSync('curl -s "http://127.0.0.1:8080/key?v=151"')).publicKey;
 exports.open=async(prof,{offer,...opt}={})=>{
  const ctx=await chromium.launchPersistentContext(prof,{viewport:{width:1200,height:760},deviceScaleFactor:1,ignoreHTTPSErrors:true,...opt});
