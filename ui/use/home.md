@@ -8,12 +8,14 @@ A program holds all of this. A click does what any program or agent can do too.
 
 A tag is text. Click in it and type. Its first word is the name of the file.
 
-A word in color is a command. Click it, or press Enter in it:
+After the name, each word before the bar is a command. Click it, or press Enter in it. These are there from the start:
 
 - `Edit` and `View` show the body as text, or rendered.
 - `Get` loads the file. `Put` saves the body to it, and is there when you changed something.
 - `Del` closes the window. `Stop` ends what runs there.
 - `New`, `Sort` and `Delcol` are for a column, and `Newcol` for the page. `Home` in the tag of the page opens this text, `Agent` begins an agent, and `Back` goes to where you were before a jump.
+
+Write a word of your own there, and it is a button too: `make` runs `make` in the folder of the window. A program or an agent does the same when it writes the tag. To delete a word, click beside the words and use the keys.
 
 ## Programs
 
@@ -27,7 +29,7 @@ Press these to try it:
 
 The last one is a program that draws its window in Markdown. A press on its buttons goes to the program. Its text is [counter.tl](/use/counter.tl).
 
-A program can put its own words in the tag of its window, and can take the lines that are typed there. In all other windows a line is for the shell.
+While a program follows its window, a press on a word that is not of the window goes to it. A program can also take the lines that are typed there. In all other windows both are for the shell.
 
 ## Folders
 
@@ -79,8 +81,8 @@ A program reads and changes the windows by `win`:
 - `win write 2/ctl del` does what `Del` does. The other lines are `view`, `edit`, `get`, `put`, `stop`, `open FILE`, `press WORD` and `run LINE`. The last two do what a press on that word does, and a line that you type.
 - `win plumb home.md:5` shows line 5 of that text. A press on such an address does the same. In a text that you edit, hold Cmd or Ctrl.
 - `win follow 2` prints each thing that happens there.
-- `win write ctl commands Start Reset`, from the program of a window, puts these words in its tag. A press on one is an event `press` for it.
-- `win write ctl input` has each line that is typed there come to it too, as an event `line`.
+- `win write 2/tag "plan.md Del Note make |"` sets the tag, whose words are then buttons. For the program of the window, a press on a word of its own is an event `press`.
+- `win write ctl input`, from the program of a window, has each line that is typed there come to it too, as an event `line`.
 
 Without a number, `win write body` means the window that shows the program.
 

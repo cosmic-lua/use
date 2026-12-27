@@ -10,11 +10,10 @@
 ---   body before it, as `#120,#140 `, for one that is there more than once.
 ---
 --- A line in `ctl` does something. A read of `ctl` says how the window is. Two of the lines are what a person does:
---- - `press WORDS` is a press on words in the tag or on a button in the body. `commands WORDS`, from the program of the window, puts its own commands in the tag. A press on
----   one of these is an event `press` for that program. Other words of a tag are done here. A button is for the program too, if it follows `event`, or else a line for the shell.
---- - `run LINE` is a line that was typed. It is for the shell, or an event `line` for the program of the window, once that wrote `input`.
----
---- A program that wrote one of these begins again when something comes for it and it does not run. Another line that is run in the window ends both.
+--- - `press WORDS` is a press on words in the tag or on a button in the body. In a tag, all that stands after the name and before the bar are commands, whoever wrote them.
+---   Those that a window has from the start are done here. Any other is an event `press` for the program of the window, if it follows `event`, or else a line for the shell.
+--- - `run LINE` is a line that was typed. It is for the shell, or an event `line` for the program of the window, once that wrote `input`. Such a program begins again when
+---   something comes for it and it does not run. Another line that is run in the window ends that.
 
 local Channel = require("cosmic.channel")
 local Child = require("cosmic.child")
@@ -60,8 +59,7 @@ local record Part
   mut marks?: string
   --- What the person marked, by notes that are not sent yet.
   mut noted?: string
-  --- The commands that its program has in the tag, whether typed lines are for it, and what waits until it runs.
-  mut commands?: {string}
+  --- Whether typed lines are for its program, and what waits until that runs.
   mut input?: boolean
   mut waiting?: mut {string}
   --- The line that was last run here.
@@ -129,17 +127,20 @@ local function prints(window: Part): boolean
   return name_of(window):match("^%+") ~= nil or name_of(window):match("/%+[^/]*$") ~= nil
 end
 
-local function has(words: {string}, word: string): boolean
-  for _, one in ipairs(words) do
-    if one == word then return true end
+--- Where a word is in `words`, or nil.
+local function index_of(words: {string}, word: string): integer?
+  for i, one in ipairs(words) do
+    if one == word then return i end
   end
-  return false
+  return nil
 end
 
---- Has the tag of a window offer the commands that do something now. What the person wrote in it stays.
+--- The words that a tag has from here, in their order.
+local OFFERED <const>: {string} = { "Edit", "View", "Stop", "Get", "Put", "Del", "Note" }
+
+--- Has the tag of a window offer the commands that do something now. All other words in it stay, and what somebody took out does not come back while it would have stayed.
 local function offer(window: Part)
   local out: mut {string} = { if window.rendered then "Edit" else "View" end }
-  local own = window.commands or {}
   if window.running ~= nil then out[#out + 1] = "Stop" end
   if not prints(window) then
     out[#out + 1] = "Get"
@@ -147,20 +148,35 @@ local function offer(window: Part)
   end
   out[#out + 1] = "Del"
   out[#out + 1] = "Note"
-  -- A program may do one of these in its own way.
-  for _, word in ipairs(own) do
-    if not has(out, word) then out[#out + 1] = word end
-  end
-  local now = table.concat(out, " ")
+  local now, before = table.concat(out, " "), String.split(window.offered, " ")
   if now == window.offered then return end
   window.offered = now
-  local _, right = halves(window.tag)
-  window.tag = name_of(window) .. " " .. now .. " |" .. right
-  changed(window.id .. "/tag", window.tag)
+  local left, right = halves(window.tag)
+  local words: mut {string} = {}
+  for word in left:gmatch("%S+") do
+    if index_of(OFFERED, word) == nil or index_of(out, word) ~= nil then
+      words[#words + 1] = word
+    end
+  end
+  for _, word in ipairs(out) do
+    if index_of(before, word) == nil and index_of(words, word) == nil then
+      -- After those that come before it, or else right after the name.
+      local place = if name_of(window) == "" then 0 else 1 end
+      for i, one in ipairs(words) do
+        local order = index_of(OFFERED, one)
+        if order ~= nil and order < assert(index_of(OFFERED, word)) then place = i end
+      end
+      table.insert(words, place + 1, word)
+    end
+  end
+  local tag = table.concat(words, " ") .. " |" .. right
+  if tag == window.tag then return end
+  window.tag = tag
+  changed(window.id .. "/tag", tag)
 end
 
 local function state(window: Part): string
-  return assert(Json.encode({ rendered = window.rendered, running = window.running ~= nil, changed = window.changed, input = window.input == true, commands = Json.array(window.commands or {}), hidden = window.hidden or "" }))
+  return assert(Json.encode({ rendered = window.rendered, running = window.running ~= nil, changed = window.changed, input = window.input == true, hidden = window.hidden or "" }))
 end
 
 --- Tells how a window is, once that is another.
@@ -544,7 +560,7 @@ local function shell(from: Part, line: string)
   local handle, why = Child.start({ assert(Proc.executable()), "sh", "-c", script },
     { cwd = cwd, env = env, stdin = "null", stdout = "stream", stderr = "stdout", timeout_ns = Child.FOREVER })
   -- What takes lines goes on with its text when it begins again, as an agent does with its transcript.
-  if window.ran ~= line then window.input, window.commands = nil, nil end
+  if window.ran ~= line then window.input = nil end
   window.ran = line
   if window.input ~= true then set_body(window, "") end
   if handle == nil then
@@ -797,17 +813,6 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     stated(window)
     return true
   end,
-  -- What it does itself, as words in the tag. Without words there are none.
-  commands = function(window: Part, rest: string): (true) | (nil, Failure)
-    local words: mut {string} = {}
-    for word in rest:gmatch("%S+") do
-      words[#words + 1] = word
-    end
-    window.commands = words
-    offer(window)
-    stated(window)
-    return true
-  end,
 }
 local COLUMN <const>: {string: function(column: Part, rest: string): (true) | (nil, Failure)} = {
   plumb = function(from: Part, rest: string): (true) | (nil, Failure)
@@ -857,16 +862,12 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     local does = if part.windows ~= nil then COLUMN else WINDOW end
     local command = if WORDS[rest] == true then does[rest:lower()] else nil end
     if part.windows == nil then
-      local pressed = word == "press"
-      local its = if pressed then has(part.commands or {}, rest) else part.input == true end
-      if its or command == nil then
+      local pressed, input = word == "press", part.input == true
+      if command == nil or (input and not pressed) then
         local event: {string: Json.Value} = { kind = if pressed then "press" else "line" end, text = rest }
         local heard = happened(part, event)
-        if not heard and (its or part.input == true) then
-          wake(part, event)
-          return true
-        end
-        if its or (heard and pressed) then return true end
+        if input and not heard then wake(part, event) end
+        if input or (heard and pressed) then return true end
       end
     end
     if command ~= nil then return command(part, "") end
@@ -998,8 +999,6 @@ local function write(path: string, data: string, person: boolean, asker?: string
       page_tag = tag
     else
       part.tag = tag
-      -- What the person took out or added stands until the commands are others.
-      if not String.contains(halves(tag), part.offered) then part.offered = "" end
     end
   elseif part == false then
     if file == "layout" then return lay(data) end
@@ -1117,7 +1116,7 @@ end
 local function keep()
   local all: mut {Json.Value} = {}
   for id, part in pairs(parts) do
-    all[#all + 1] = { id = id, tag = part.tag, size = part.size, noted = part.noted or "", input = part.input == true, commands = Json.array(part.commands or {}), ran = part.ran or "", rendered = part.rendered, changed = part.changed,
+    all[#all + 1] = { id = id, tag = part.tag, size = part.size, noted = part.noted or "", input = part.input == true, offered = part.offered, ran = part.ran or "", rendered = part.rendered, changed = part.changed,
       column = part.windows ~= nil, body = if part.changed or prints(part) or name_of(part) == "" then part.body else false end }
   end
   local _, _ = Fs.write(KEPT, assert(Json.encode({ count = count, tag = page_tag, layout = layout(), parts = Json.array(all) })))
@@ -1140,12 +1139,8 @@ local function back(): boolean
   for _, row in ipairs(Json.array_of(kept["parts"]) or {}) do
     local one = Json.object_of(row) or {}
     local column = one["column"] == true
-    local words: mut {string} = {}
-    for _, word in ipairs(Json.array_of(one["commands"]) or {}) do
-      words[#words + 1] = Json.string_of(word) or ""
-    end
-    local part: Part = { id = Json.string_of(one["id"]) or "", tag = Json.string_of(one["tag"]) or "", size = Json.number_of(one["size"]) or 1, offered = "",
-      windows = if column then {} else nil end, body = Json.string_of(one["body"]) or "", rendered = one["rendered"] == true, changed = one["changed"] == true, noted = some(one["noted"]), commands = words, input = one["input"] == true or one["asks"] == true, ran = if one["ran"] == "agent" then "Agent" else some(one["ran"]) end, followers = {} }
+    local part: Part = { id = Json.string_of(one["id"]) or "", tag = Json.string_of(one["tag"]) or "", size = Json.number_of(one["size"]) or 1, offered = Json.string_of(one["offered"]) or "",
+      windows = if column then {} else nil end, body = Json.string_of(one["body"]) or "", rendered = one["rendered"] == true, changed = one["changed"] == true, noted = some(one["noted"]), input = one["input"] == true or one["asks"] == true, ran = if one["ran"] == "agent" then "Agent" else some(one["ran"]) end, followers = {} }
     if not column and one["body"] == false then
       local data, why = got(name_of(part))
       part.body = data or tostring(why)

@@ -16,8 +16,8 @@ function write(path, data) {
   machine.postMessage({n: writes, path, data});
 }
 
-/** The words that are commands, in the tags of each kind of part. */
-const WORDS = {page: ['Newcol', 'Home', 'Agent', 'Back'], column: ['New', 'Sort', 'Delcol'], window: ['Edit', 'View', 'Get', 'Put', 'Stop', 'Del', 'Note']};
+/** The words that a window has from the start, so none of them is its name. */
+const WORDS = ['Edit', 'View', 'Get', 'Put', 'Stop', 'Del', 'Note'];
 
 /** Whether the mouse is on a word that has the place `box`. */
 const over = (box, {clientX: x, clientY: y}) => x >= box.left - 2 && x <= box.right + 2 && y >= box.top - 2 && y <= box.bottom + 2;
@@ -47,12 +47,12 @@ class Tag {
       if (event.key !== 'Enter' || event.isComposing) return;
       event.preventDefault();
       const chosen = getSelection().toString().trim(), {focusNode, focusOffset} = getSelection();
-      if (chosen) return this.words.includes(chosen) ? this.press(chosen) : this.run(chosen);
-      const at = this.at();
-      if (at) return this.press(at.toString());
-      // Past the bar stands one line for the shell.
-      const text = element.textContent, bar = text.indexOf('|'), before = new Range();
+      const text = element.textContent, bar = text.indexOf('|'), before = new Range(), at = this.at();
       before.setStart(element, 0); before.setEnd(focusNode, focusOffset);
+      if (chosen && before.toString().length <= bar) return this.press(chosen);
+      if (at) return this.press(at.toString());
+      if (chosen) return this.run(chosen);
+      // Past the bar stands one line for the shell.
       if (bar < 0 || before.toString().length <= bar || !text.slice(bar + 1).trim()) return;
       // With something that the person selected in the window, a line that was typed is a note about it. What is typed in the body is for the program, where that takes lines.
       const {asking, held} = owner;
@@ -68,13 +68,13 @@ class Tag {
       if (box && over(box, event)) this.press(range.toString());
     });
   }
-  /** The words that are commands here: those of each such part, and those of the program. */
-  get words() { return [...WORDS[this.owner.kind], ...this.owner.commands ?? []]; }
-  /** The places of the words that are commands: those before the bar. */
+  /** The places of the words that are commands: all before the bar, but for the name of a window. */
   commands() {
     const node = this.element.firstChild;
     if (node?.nodeType !== Node.TEXT_NODE) return [];
-    return [...node.data.split('|')[0].matchAll(/\S+/g)].filter(([word]) => this.words.includes(word)).map(found => {
+    const words = [...node.data.split('|')[0].matchAll(/\S+/g)];
+    if (this.owner.kind === 'window' && words.length && !WORDS.includes(words[0][0])) words.shift();
+    return words.map(found => {
       const range = new Range(); range.setStart(node, found.index); range.setEnd(node, found.index + found[0].length);
       return range;
     });
@@ -88,8 +88,8 @@ class Tag {
   run(line) { this.does('run', line); }
   /** Does what a word of the tag or a button in the body is for. */
   press(what) {
-    const {owner} = this, its = owner.commands?.includes(what);
-    if (what === 'Back' && owner.kind === 'page') back(); else if (what === 'Note' && owner.give && !its) owner.give(); else this.does('press', what);
+    const {owner} = this;
+    if (what === 'Back' && owner.kind === 'page') back(); else if (what === 'Note' && owner.give) owner.give(); else this.does('press', what);
   }
   does(how, words) { write(`${this.owner.id}/ctl`, `${how} ${words.replaceAll('\n', ' ')}`); }
   /** What stands after the bar. */
@@ -383,7 +383,7 @@ class Window {
   }
   /** Has the plumber decide what `text` means. */
   plumb(text) { if (text) write(`${this.id}/ctl`, `plumb ${text}`); }
-  get name() { const word = this.tag.element.textContent.match(/^\s*(\S+)/)?.[1] ?? ''; return WORDS.window.includes(word) ? '' : word; }
+  get name() { const word = this.tag.element.textContent.match(/^\s*(\S+)/)?.[1] ?? ''; return WORDS.includes(word) ? '' : word; }
   get box() { return this.rendered ? this.body : this.typed; }
   /** Where the person is in this window: what is selected, and what is in sight. */
   where() { const {held} = this; return {id: this.id, name: this.name, held: held && {text: held.text, start: held.start, end: held.end}, top: this.box.scrollTop}; }
@@ -456,8 +456,8 @@ class Window {
     field.addEventListener('keydown', event => { if (event.key === 'Enter' && field.value.trim()) write(`${this.id}/ctl`, `typed ${field.value.trim()}`); });
     this.secret = field; this.element.firstChild.after(field); field.focus();
   }
-  state({rendered, hidden, input, commands}) {
-    Object.assign(this, {input, commands}); Tag.mark();
+  state({rendered, hidden, input}) {
+    this.input = input;
     this.ask(hidden);
     this.rendered = rendered; this.body.hidden = !rendered; this.plain.hidden = rendered; this.mapped = null;
     this.set(this.text);

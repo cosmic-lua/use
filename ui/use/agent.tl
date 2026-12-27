@@ -545,6 +545,15 @@ local function ready(events: Events): Backend?
   end
 end
 
+--- Puts the words of this program in the tag, unless some of them are there: then a person may have taken out the others.
+local function words_in_tag()
+  local left, right = assert(Link.read(own .. "/tag")):match("^([^|]*)(.*)$")
+  for _, one in ipairs({ "Model", "Effort", "Key" }) do
+    if (" " .. (left or "") .. " "):find(" " .. one .. " ", 1, true) ~= nil then return end
+  end
+  assert(Link.write(own .. "/tag", String.trim(left or "") .. " Model Effort Key " .. (right or "")))
+end
+
 --- Answers in this window.
 local function serve()
   local events, all = assert(Link.follow(own)), assert(Link.follow("page"))
@@ -561,7 +570,8 @@ local function serve()
     if (arg[3] or "") ~= "" then think(arg[3] or "") end
     if model == "" and COMPANY ~= "any" then model = FIRST[COMPANY] or "" end
   end
-  assert(Link.write(own .. "/ctl", "input\ncommands Model Effort Key\nview\nline"))
+  assert(Link.write(own .. "/ctl", "input\nview\nline"))
+  words_in_tag()
   local messages = held or {}
   Poll.spawn(function()
     for event in events do
