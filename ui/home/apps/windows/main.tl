@@ -6,6 +6,8 @@
 --- - `ID` is the id of a window, such as `k3f9a`, or its name, such as `+Notes/body`, from the folder of the program that asks. A program that takes a file reads it and leaves it empty,
 ---   in one step. What happens in every window is at `page/event`.
 --- - `ID/status` and `page/status` are what stands at the right of a tag, in Markdown. It is no part of the line there, so a program can keep a clock in it, or a button.
+--- - What is written to `ID/say` goes to the program of that window as an event `line`, with the window that it comes `from`. With an `ask`, a word that the writer makes up, that
+---   program can write what it answers to its own `ID/answer`, with the same `ask`, and who follows the window gets an event `answer`.
 --- - `ID/tag` and `ID/ctl` of a column or a window, `ID/body` and `ID/event` of a window. What is written to `ID/add` goes to the end of the body, and
 ---   `ID/marks` has the texts that the window shows as marked, with an empty line between them. A text may have its place in the
 ---   body before it, as `#120,#140 `, for one that is there more than once.
@@ -759,8 +761,40 @@ local function forget(folder: string)
   end
 end
 
+--- Who follows all windows.
+local watchers: mut {Watcher} = {}
+
+--- What a program in the window `asker` calls the window `part`: its name from the folder of that program, or its number.
+local function called_by(part: Part, asker?: string): string
+  local from = if asker ~= nil then parts[asker] else nil end
+  if name_of(part) == "" then return part.id end
+  return seen_from(place(name_of(part)), if from ~= nil then folder_of(from) else HOME end)
+end
+
+--- Tells an event of a window to who follows it: whether the program of that window does. Who follows all windows gets it with the `window` and its `name`.
+local function happened(window: Part, event: {string: Json.Value}): boolean
+  local line = assert(Json.encode(event))
+  local own = false
+  for _, one in ipairs(window.followers) do
+    local _, _ = one.queue:try_send(line)
+    own = own or one.asker == window.id
+  end
+  -- What was typed hidden is for the program that asked.
+  if event["kind"] ~= "typed" then
+    for _, one in ipairs(watchers) do
+      local whole: mut {string: Json.Value} = { window = window.id, name = called_by(window, one.asker) }
+      for name, value in pairs(event) do
+        whole[name] = value
+      end
+      if one.asker ~= window.id then local _, _ = one.queue:try_send(assert(Json.encode(whole))) end
+    end
+  end
+  return own
+end
+
 local function close(window: Part)
   stop(window)
+  happened(window, { kind = "ended" })
   appear(window)
   local column = column_of(window)
   take(assert(column.windows), window)
@@ -1015,16 +1049,31 @@ local function shell_commands(): string
   return table.concat(out)
 end
 
+--- `name`, or with a number after it where a window has that name whose program takes lines, so that each agent has a name of its own.
+local function free_name(name: string): string
+  local free, count = name, 1
+  while true do
+    local there = called_so(free, HOME)
+    if there == nil or there.input ~= true then return free end
+    count = count + 1
+    free = name .. tostring(count)
+  end
+end
+
+--- The window where the last line of the shell began.
+local begun = ""
+
 --- Runs `line` by the shell. What it prints is shown in a window of its own, whose tag keeps the line, so that it can be run there again.
 local function shell(from: Part, line: string, apart?: boolean)
   local shown = from.output
   local known = if shown ~= nil then parts[shown] else nil end
   local window = if from.windows == nil and prints(from) and apart ~= true then from
     elseif known ~= nil and known.running == nil and after_bar(known) == line then known
-    else made_window(short(folder_of(from) .. "/+" .. (line:match("^[%w_.-]+") or "sh")) .. " | " .. line) end
+    else made_window(free_name(short(folder_of(from) .. "/+" .. (line:match("^[%w_.-]+") or "sh"))) .. " | " .. line) end
   if window ~= from and window ~= known then window.waits = from.waits or from.id end
   if window ~= from then from.output = window.id end
   if window.running ~= nil then stop(window) end
+  begun = window.id
   local env = Env.all()
   local cwd = folder_of(from)
   env["PWD"], env["WINDOWID"], env["WINDOWS"], env["COMMANDS"] = cwd, window.id, tostring(port), shell_commands()
@@ -1063,6 +1112,11 @@ local function shell(from: Part, line: string, apart?: boolean)
     if window.running ~= handle then return end
     window.running, window.hidden = nil, nil
     if parts[window.id] == nil then return end
+    if window.status ~= nil then
+      window.status = nil
+      tell({ status = window.id, data = "" })
+    end
+    happened(window, { kind = "ended" })
     local status = if result ~= nil then Child.shell_status(result) else 1 end
     if status ~= 0 and not (window.input == true and status == 130) then
       appear(window)
@@ -1159,37 +1213,6 @@ local function plumbing()
   end
 end
 
---- Who follows all windows.
-local watchers: mut {Watcher} = {}
-
---- What a program in the window `asker` calls the window `part`: its name from the folder of that program, or its number.
-local function called_by(part: Part, asker?: string): string
-  local from = if asker ~= nil then parts[asker] else nil end
-  if name_of(part) == "" then return part.id end
-  return seen_from(place(name_of(part)), if from ~= nil then folder_of(from) else HOME end)
-end
-
---- Tells an event of a window to who follows it: whether the program of that window does. Who follows all windows gets it with the `window` and its `name`.
-local function happened(window: Part, event: {string: Json.Value}): boolean
-  local line = assert(Json.encode(event))
-  local own = false
-  for _, one in ipairs(window.followers) do
-    local _, _ = one.queue:try_send(line)
-    own = own or one.asker == window.id
-  end
-  -- What was typed hidden is for the program that asked.
-  if event["kind"] ~= "typed" then
-    for _, one in ipairs(watchers) do
-      local whole: mut {string: Json.Value} = { window = window.id, name = called_by(window, one.asker) }
-      for name, value in pairs(event) do
-        whole[name] = value
-      end
-      if one.asker ~= window.id then local _, _ = one.queue:try_send(assert(Json.encode(whole))) end
-    end
-  end
-  return own
-end
-
 --- Sets what stands after the bar of a tag.
 local function set_line(window: Part, line: string)
   local left = halves(window.tag)
@@ -1246,7 +1269,9 @@ local function note(window: Part, text: string): (true) | (nil, Failure)
     notes.rendered = true
     stated(notes)
   end
-  add_output(notes, out .. "\n")
+  -- A note is a paragraph of its own, also after words that somebody wrote there.
+  local gap = if notes.body == "" or String.ends_with(notes.body, "\n\n") then "" elseif String.ends_with(notes.body, "\n") then "\n" else "\n\n" end
+  add_output(notes, gap .. out .. "\n")
   happened(notes, { kind = "body" })
   return true
 end
@@ -1596,7 +1621,8 @@ local function read(path: string, asker?: string): (string) | (nil, Failure)
     local out: mut {string} = {}
     for _, column in ipairs(columns) do
       for _, window in ipairs(column.windows or {}) do
-        out[#out + 1] = window.id .. (if name_of(window) == "" then "" else " " .. called_by(window, asker) end) .. "\n"
+        local status = String.split(window.status or (if window.running ~= nil then "running" else "" end), "\n")[1] or ""
+        out[#out + 1] = window.id .. (if name_of(window) == "" then "" else " " .. called_by(window, asker) .. (if status == "" then "" else " " .. status end) end) .. "\n"
       end
     end
     return table.concat(out)
@@ -1624,7 +1650,7 @@ local function read(path: string, asker?: string): (string) | (nil, Failure)
 end
 
 --- Writes `data`. `person` says that it is the page, which shows it already.
-local function write(path: string, data: string, person: boolean, asker?: string): (true) | (nil, Failure)
+local function write(path: string, data: string, person: boolean, asker?: string, ask?: string): (true) | (nil, Failure)
   if person and path == "page/room" then
     local said, why = Json.decode_object(data)
     if said == nil then return nil, why end
@@ -1652,7 +1678,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
   local new_at, new_bytes = 0, 0
   local part, file = find(path, asker)
   if part == nil then return nil, file end
-  if part ~= false and (file ~= "ctl" or (not String.starts_with(data, "plumb ") and not String.starts_with(data, "start "))) then
+  if part ~= false and file ~= "say" and file ~= "status" and file ~= "answer" and (file ~= "ctl" or (not String.starts_with(data, "plumb ") and not String.starts_with(data, "start "))) then
     appear(part)
   end
   if person and part ~= false then
@@ -1672,6 +1698,20 @@ local function write(path: string, data: string, person: boolean, asker?: string
   elseif file == "status" then
     if part == false then page_status = data else part.status = data end
     tell({ status = if part == false then "page" else part.id end, data = Shown.line(data) })
+    if part ~= false then happened(part, { kind = "status", text = data }) end
+    return true
+  elseif file == "say" and part ~= false and part.windows == nil then
+    if part.input ~= true and part.running == nil then
+      return nil, Failure.new(path .. ": no program there takes lines")
+    end
+    local event: mut {string: Json.Value} = { kind = "line", text = data }
+    local from = if asker ~= nil then parts[asker] else nil end
+    if from ~= nil and from ~= part then event["from"] = called_by(from, part.id) end
+    if ask ~= nil then event["ask"] = ask end
+    if not happened(part, event) then wake(part, event) end
+    return true
+  elseif file == "answer" and part ~= false then
+    happened(part, { kind = "answer", text = data, ask = ask or "" })
     return true
   elseif file == "tag" then
     local tag = data:gsub("\n.*$", "")
@@ -1757,8 +1797,9 @@ local function serve(conn: Net.Conn)
       end
       reply(if data ~= nil then { data = data } else { error = tostring(why) } end)
     elseif Json.string_of(call["write"]) ~= nil then
-      local ok, why = write(Json.string_of(call["write"]) or "", Json.string_of(call["data"]) or "", false, asker)
-      reply(if ok ~= nil then { data = "" } else { error = tostring(why) } end)
+      begun = ""
+      local ok, why = write(Json.string_of(call["write"]) or "", Json.string_of(call["data"]) or "", false, asker, Json.string_of(call["ask"]))
+      reply(if ok ~= nil then { data = "", began = begun } else { error = tostring(why) } end)
     else
       local name = Json.string_of(call["follow"]) or ""
       local found: (false | Part)? = if name ~= "page" then find(name .. "/event", asker) else false end

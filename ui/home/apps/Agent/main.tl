@@ -113,6 +113,16 @@ end
 --- The texts that the model changed, and what the person took back in them that it has not heard of yet.
 local touched: mut {string: boolean} = {}
 local news: mut {string} = {}
+--- The asks of other programs that this turn answers, and what the model said last.
+local asks: mut {string} = {}
+local said = ""
+--- What came for this agent and waits. `fresh` is whether something came since the model last heard of that.
+local inbox: Channel.Queue<{string: Json.Value}>? = nil
+local fresh = false
+
+--- Says at the right of the tag what the agent does, for the person and for other agents.
+local function doing(text: string) assert(Link.write(own .. "/status", text)) end
+
 --- The windows whose notes come here by themselves.
 local watched: mut {string: boolean} = {}
 --- The text called `name`: that of the window that shows it, or else that of the file. The second says whether it is a window's. With `opens` a file gets a window first.
@@ -215,7 +225,7 @@ end
 local TOOLS <const>: {Tools.Tool} = {
   tool("read", "Reads a window or a file, by its name. A window may hold changes that its file does not have yet, and you get those. Each line comes with its number and a tab. A read of +Notes leaves the notes there: `take` them if you are to work through them.", {
     name = "string: such as plan.md, sub/a.tl, /use/home.md, +ls or +Notes",
-    first = "integer: optional: the first line",
+    first = "integer: optional: the first line, or -40 for the last 40 lines",
     last = "integer: optional: the last line",
   }, function(input: Tools.Object): Tools.Result
     local name = word(input, "name")
@@ -223,7 +233,8 @@ local TOOLS <const>: {Tools.Tool} = {
     if whole == nil then return bad(why) end
     local lines = String.split(whole, "\n")
     local count = if lines[#lines] == "" then #lines - 1 else #lines end
-    local first = math.max(Json.integer_of(input["first"]) or 1, 1)
+    local wanted = Json.integer_of(input["first"]) or 1
+    local first = math.max(if wanted < 0 then count + 1 + wanted else wanted end, 1)
     local final = math.min(Json.integer_of(input["last"]) or (first + LINES_MOST - 1), count)
     local out: mut {string} = {}
     for n = first, final do
@@ -287,6 +298,48 @@ local TOOLS <const>: {Tools.Tool} = {
     local name = word(input, "name")
     if input["off"] == true then watched[name:lower()] = nil else watched[name:lower()] = true end
     step(if input["off"] == true then "watches " .. name .. " no more" else "watches " .. name end)
+    return good("Done.")
+  end),
+  tool("ask", "Says something to another agent, or to any program that takes lines, and waits for its answer: what it says at the end of its turn. If something comes for you meanwhile, you get that first, and the answer comes to you later by itself.", {
+    name = "string: its window, by the name or the id, such as +Claude or k3f9a",
+    words = "string: what you say. It sees nothing of your talk with the person, so say all that it needs",
+  }, function(input: Tools.Object): Tools.Result
+    local name, words = word(input, "name"), word(input, "words")
+    step("asked [" .. name .. "](<" .. name .. ">): " .. words:gsub("\n", " "))
+    local answer: string? = nil
+    local failed, left = false, false
+    Poll.spawn(function()
+      local text, why = Link.ask(name, words)
+      answer, failed = text or tostring(why), text == nil
+      if left then
+        local _, _ = assert(inbox):try_send({ kind = "answer", name = name, text = answer or "" })
+      end
+    end)
+    local count = 0
+    while answer == nil do
+      assert(Clock.sleep(Clock.ms(50)))
+      count = count + 1
+      local needs: string? = nil
+      if count % 20 == 0 then
+        local its, _ = Link.read(name .. "/status")
+        needs = (its or ""):match("^needs .*")
+      end
+      if answer == nil and (fresh or needs ~= nil) then
+        left = true
+        return good("No answer yet: " .. (if needs ~= nil then "it " .. needs .. ", which the person has to give it in its window" else "something came for you first" end) .. ". The answer comes to you by itself.")
+      end
+    end
+    if failed then return bad(answer or "") end
+    return good(answer or "")
+  end),
+  tool("say", "Says something to another agent, or to any program that takes lines, and does not wait. What it answers does not come to you, unless it writes to you.", {
+    name = "string: its window, by the name or the id",
+    words = "string: what you say",
+  }, function(input: Tools.Object): Tools.Result
+    local name, words = word(input, "name"), word(input, "words")
+    local ok, why = Link.say(name, words)
+    if ok == nil then return bad(why) end
+    step("said to [" .. name .. "](<" .. name .. ">): " .. words:gsub("\n", " "))
     return good("Done.")
   end),
   tool("run", "Runs a line of the shell in your folder, and gives what it prints. It ends after 120 seconds.", {
@@ -357,6 +410,18 @@ local function heard(event: {string: Json.Value}): string
     return "New notes from " .. name .. ", which is empty now:\n\n" .. notes
   end
   local words = word(event, "text")
+  local from = word(event, "from")
+  if event["kind"] == "answer" then
+    local name = word(event, "name")
+    quoted("[" .. name .. "](<" .. name .. ">) answers: " .. words)
+    return name .. " answers what you asked it:\n\n" .. words
+  end
+  local ask = word(event, "ask")
+  if ask ~= "" then asks[#asks + 1] = ask end
+  if from ~= "" then
+    quoted("[" .. from .. "](<" .. from .. ">): " .. words)
+    return "From the program or agent in the window " .. from .. ", not from the person" .. (if ask ~= "" then ". What you say at the end of this turn goes back to it by itself" else "" end) .. ":\n\n" .. words
+  end
   local how, named = words:match("^(%a+)%s*(%S*)$")
   if event["kind"] == "press" and (how == "Read" or how == "Take") then
     local name = if named == nil or named == "" then "+Notes" else named end
@@ -375,14 +440,14 @@ end
 local function windows(): string
   local out: mut {string} = {}
   for line in String.lines(assert(Link.read(""))) do
-    local id, name = line:match("^(%S+) (.+)$")
+    local id, name, does = line:match("^(%S+) (%S+) ?(.*)$")
     if id ~= nil and id ~= own and name ~= nil then
       if Fs.basename(name):lower() == "+notes" then
         local text, _ = Link.read(id .. "/body")
         local _, count = (text or ""):gsub("%]%(<%./", "")
         name = name .. " with " .. String.counted(count, "note")
       end
-      out[#out + 1] = name
+      out[#out + 1] = name .. (if (does or "") ~= "" then " (" .. (does or "") .. ")" else "" end)
     end
   end
   return table.concat(out, ", ")
@@ -482,17 +547,22 @@ end
 
 --- The model and its key, which it asks for until both are there: nil where this window goes.
 local function ready(events: Events): Backend?
-  if model == "" then menu() end
+  if model == "" then
+    menu()
+    doing("needs a model")
+  end
   local asked = ""
   while true do
     local now = backend()
     if model ~= "" and now ~= nil then
       if asked ~= "" then assert(Link.write(own .. "/ctl", "hidden")) end
+      doing("idle")
       return now
     end
     local company = if model == "" then "" else Choice.provider(model) or "" end
     if company ~= asked then
       asked = company
+      doing("needs a key")
       tell("**" .. model .. "** needs a key of " .. (CALLED[company] or company) .. ". The browser keeps it and sends it to " .. (Own.HOSTS[company] or "") .. " alone. No program or agent can read it.")
       assert(Link.write(own .. "/ctl", "hidden " .. (Own.HOSTS[company] or "") .. " " .. (Own.BEGINS[company] or "") .. " A key of " .. (CALLED[company] or company) .. ", then Enter"))
     end
@@ -528,6 +598,7 @@ end
 local function serve()
   local events, all = assert(Link.follow(own)), assert(Link.follow("page"))
   local queue: Events = Channel.new({ capacity = 256, overflow = "close" })
+  inbox = queue
   local held = back()
   if held == nil or model == "" then
     local last_one = chosen()
@@ -550,7 +621,11 @@ local function serve()
   Poll.spawn(function()
     for event in events do
       if event["kind"] == "press" or event["kind"] == "line" or event["kind"] == "typed" then
-        if event["kind"] == "line" then assert(Link.write(own .. "/ctl", "line")) end
+        -- Only what the person typed is in the tag.
+        if event["kind"] == "line" and event["from"] == nil then
+          assert(Link.write(own .. "/ctl", "line"))
+        end
+        fresh = true
         local _, _ = queue:try_send(event)
       end
     end
@@ -591,6 +666,7 @@ local function serve()
       streamed = true
       speak(event.text)
     elseif event.kind == "text" then
+      said = event.text
       if not streamed then speak(event.text) end
       streamed = false
       flush()
@@ -601,6 +677,7 @@ local function serve()
   --- What the person types while the model works goes to it at once. Notes and settings wait for the end of its turn.
   agent.steering = function(): {string}
     local out: mut {string} = {}
+    fresh = false
     while true do
       local event = queue:receive(0)
       if event == nil or event == false then break end
@@ -640,12 +717,20 @@ local function serve()
         -- The key may be another one since, by an agent in another window.
         local now = backend()
         if now ~= nil then agent.sign = now.sign end
+        said = ""
+        doing("working")
         local ok, why = agent:prompt(words .. "\n\n(The time: " .. now_text() .. ". The windows now: " .. windows() .. ")")
         if ok == nil then
+          said = "It stopped: " .. tostring(why)
           speak("**It stopped:** " .. tostring(why) .. "\n\n`Key` in the tag takes another key, and `Model` another model.")
         end
         tell(now_text())
         keep(messages)
+        for _, ask in ipairs(asks) do
+          assert(Link.answer(ask, said))
+        end
+        asks = {}
+        doing("idle")
         for name in pairs(watched) do
           if before[name] == nil then later[#later + 1] = { kind = "body", name = name } end
         end

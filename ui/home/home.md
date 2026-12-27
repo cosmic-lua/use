@@ -87,13 +87,15 @@ Hold Cmd or Ctrl and click any word to follow it. What a word means is decided b
 
 A program reads and changes the windows by `win`:
 
-- `win ls` lists them, each with its id, such as `k3f9a`, and its name.
+- `win ls` lists them, each with its id, such as `k3f9a`, its name and its status.
 - `win cat k3f9a/body` prints the body of that window, and `win cat k3f9a/tag` its tag.
 - `win cat +Notes/body` does it by the name. `win take +Notes/body` leaves the window empty too.
 - `win write k3f9a/body WORDS` changes it. Without words it takes the standard input.
 - `win write k3f9a/ctl del` does what `Del` does. The other lines are `view`, `edit`, `get`, `put`, `stop`, `undo`, `redo`, `open FILE`, `press WORD` and `run LINE`. The last two do what a press on that word does, and a line that you type.
 - `win plumb home.md:5` shows line 5 of that text. A press on such an address does the same. In a text that you edit, hold Cmd or Ctrl.
-- `win run LINE` starts a line of the shell in a window of its own, such as a clock that goes on.
+- `win run LINE` starts a line of the shell in a window of its own, such as a clock that goes on, and prints its id.
+- `win say +Claude WORDS` says that to the program of a window, such as an agent. `win ask +Claude WORDS` waits for its answer and prints that.
+- `win wait +Claude` waits until it does not work any more, or until the program there has ended.
 - `win follow k3f9a` prints each thing that happens there, and `win follow page` what happens in every window.
 - `win write k3f9a/tag "plan.md Del Note make |"` sets the tag, whose words are then buttons. For the program of the window, a press on a word of its own is an event `press`.
 - `win write k3f9a/status "14:46"` shows something at the right of the tag. It is Markdown, so it can have a button: `[Stop](!Stop)`.
