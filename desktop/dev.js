@@ -32,7 +32,7 @@ function stands(x, y) {
   box.style.left = Math.max(0, Math.min(x, innerWidth - 300)) + 'px'; box.style.top = Math.max(0, Math.min(y, innerHeight - 130)) + 'px';
 }
 const keeps = () => { sessionStorage['dev.note'] = JSON.stringify({...kept, selected, text: text.value, typing: document.activeElement === text}); };
-document.body.append(box); stands(kept.x ?? 20, kept.y ?? innerHeight - 150);
+document.body.append(box); stands(kept.x ?? innerWidth - 320, kept.y ?? innerHeight - 150);
 if (kept.typing) {
   // The page gives the focus to a window as it starts. Whoever was typing here goes on, until they press elsewhere.
   const back = () => setTimeout(() => text.focus()), over = () => text.removeEventListener('blur', back);
@@ -72,6 +72,19 @@ box.onsubmit = event => {
   const note = text.value.trim();
   if (note && !sending) sending = send(note).finally(() => { sending = null; });
 };
+
+// What the page shows, for whoever works on it from a note: desktop/dev.tl keeps the last one in desktop/view.json.
+let shown = '';
+setInterval(async () => {
+  // A test's browser is not the person's.
+  if (document.hidden || navigator.webdriver) return;
+  const text = node => node ? [...node.querySelectorAll('textarea')].map(one => one.value.split('\n').slice(0, 400).join('\n')).join('\n') || node.innerText.slice(0, 20000) : '';
+  const looks = one => ({name: one.querySelector('h2').textContent, tag: one.querySelector('header').innerText, front: one.classList.contains('front'), body: text(one.querySelector('.body')), scrolled: Math.max(0, ...[...one.querySelectorAll('.body, .body *')].slice(0, 500).map(part => part.scrollTop))});
+  const focus = document.activeElement, view = JSON.stringify({size: `${innerWidth}x${innerHeight}`, focus: `${focus.tagName} ${focus.className}`, selected: String(getSelection()).slice(0, 2000), windows: [...document.querySelectorAll('.window')].map(looks)});
+  if (view === shown) return;
+  shown = view;
+  fetch('/dev/view', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: view}).catch(() => { shown = ''; });
+}, 1000);
 
 for (let troubles = 0; ;) {
   try {

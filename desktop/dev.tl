@@ -268,6 +268,18 @@ local function noted(request: Server.Request): Server.Reply
   return { status = 204 }
 end
 
+--- Keeps what the page shows now, in `desktop/view.json`.
+local function viewed(request: Server.Request): Server.Reply
+  if request.headers["content-type"] ~= "application/json" then
+    return { status = 415, body = "a view is JSON\n" }
+  end
+  local body, cut = Stream.read_all(request.body)
+  if body == nil then return { status = 400, body = tostring(cut) .. "\n" } end
+  local kept, unkept = Fs.write("desktop/view.json", body)
+  if kept == nil then return { status = 500, body = tostring(unkept) .. "\n" } end
+  return { status = 204 }
+end
+
 local port = math.tointeger(tonumber(arg[1] or "8088"))
 if port == nil then error("dev.tl [PORT]", 0) end
 assert(Server.serve({
@@ -276,6 +288,7 @@ assert(Server.serve({
   grace_ns = 0,
   handle = function(request: Server.Request): Server.Reply
     if request.path == "/dev/changes" then return changes(request.query) end
+    if request.path == "/dev/view" and request.method == "POST" then return viewed(request) end
     if request.path == "/dev/notes" and request.method == "POST" then return noted(request) end
     -- What was saved while no page was open.
     look()

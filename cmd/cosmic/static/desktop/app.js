@@ -535,7 +535,7 @@ const frame = frames({
   },
   closes(w) { seeks.gone(w); unwritten(w); puts_by(w); w.gone?.(); asker.forget(w.node); if (OWN[w.key]) ready_soon(300); },
 }), {windows, stack, in_front, front, below, placed_by, ahead, framed, show, marked, shown} = frame;
-const put_out = outputs({kernel, tab, show, below, windows});
+const put_out = outputs({kernel, tab, show, front, below, windows, chats: async () => new_chat(), types: (w, line) => tags.acts(in_front(), line, null, true).catch(error => note(error.message))});
 const folder = folders({show, windows, front, note, files: async () => (await cosmic('files')).files.map(file => file.path), opens: path => visit(path)});
 const layout = layouts({cosmic, note, stack, placed_by, size: () => desk.size(), begins: (...what) => begins(...what)});
 const {closed, closed_read, contents, reopened, removes, puts_by, keep_shape, reopen, leave_sites, free, comes, trying, placing, tries} = shapes({
@@ -1132,6 +1132,7 @@ const tags = tagging($('desk'), {cosmic, note, changed: reread, row: w => ({name
   wins: () => shellWindow(), gets: () => { const to = wrote_last(); return {to, name: to ? named(to) : 'A new chat', notes: to?.chat.notes.length ?? 0}; }, says: (w, words, about, to) => {
     if (to && !to.node.isConnected) throw new Error('That chat is closed.');
     offered_at(null);
+    if (!PHONE.matches && !w.chat) return void put_out.asks(words, about ? remark_on(about, words) : `${words}\n\n(From window ${w.id}, ${named(w)}, in the folder ${folder_of({w})}.)`, folder_of({w}), w).catch(error => note(error.message));
     // "Make this shorter" is about the window, where nothing in it is meant.
     says_in(to ?? new_chat(), about ? remark_on(about, words) : w === to ? words : `${words}\n\n(From the tag of window ${w.id}, ${named(w)}.)`);
   }});
