@@ -13,7 +13,7 @@ A word in color is a command. Click it, or press Enter in it:
 - `Edit` and `View` show the body as text, or rendered.
 - `Get` loads the file. `Put` saves the body to it, and is there when you changed something.
 - `Del` closes the window. `Stop` ends what runs there.
-- `New`, `Sort` and `Delcol` are for a column, and `Newcol` for the page. `Home` in the tag of the page opens this text.
+- `New`, `Sort` and `Delcol` are for a column, and `Newcol` for the page. `Home` in the tag of the page opens this text, and `Back` there goes to where you were before a jump.
 
 ## Programs
 
@@ -38,6 +38,12 @@ Select some words in this text, type what you want, and press Enter. What you ty
 To give the notes to an agent, type `read +notes` in its tag. It reads them and empties the window.
 
 [Show me, step by step](<!cosmic /use/demo.tl>). The agent here is a script for now.
+
+## Jumps
+
+A press on a link or an address jumps to it, and you can type at once. `Back` in the tag of the page returns you, and so does Back of the browser. When you close a window, you are again where you came from.
+
+Hold Cmd or Ctrl and click any word to follow it. What a word means is decided by a program, [plumb.tl](plumb.tl). Change it and press `Put`, and the next press goes by your version.
 
 ## Windows as files
 

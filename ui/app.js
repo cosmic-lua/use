@@ -17,7 +17,7 @@ function write(path, data) {
 }
 
 /** The words that are commands, in the tags of each kind of part. */
-const WORDS = {page: ['Newcol', 'Home'], column: ['New', 'Sort', 'Delcol'], window: ['Edit', 'View', 'Get', 'Put', 'Stop', 'Del', 'Ask', 'Note']};
+const WORDS = {page: ['Newcol', 'Home', 'Back'], column: ['New', 'Sort', 'Delcol'], window: ['Edit', 'View', 'Get', 'Put', 'Stop', 'Del', 'Ask', 'Note']};
 
 /** The tag of `owner`, which has an `id` and a `kind`. */
 class Tag {
@@ -64,7 +64,7 @@ class Tag {
     const {focusNode, focusOffset} = getSelection();
     return focusNode ? this.commands().find(range => range.isPointInRange(focusNode, focusOffset)) : undefined;
   }
-  run(what) { if (['Ask', 'Note'].includes(what) && this.owner.give) this.owner.give(what.toLowerCase()); else write(`${this.owner.id}/ctl`, `run ${what.replaceAll('\n', ' ')}`); }
+  run(what) { if (what === 'Back' && this.owner.kind === 'page') back(); else if (['Ask', 'Note'].includes(what) && this.owner.give) this.owner.give(what.toLowerCase()); else write(`${this.owner.id}/ctl`, `run ${what.replaceAll('\n', ' ')}`); }
   /** What stands after the bar. */
   get line() { return this.element.textContent.split('|').slice(1).join('|').trim(); }
   /** Puts `line` after the bar, with the cursor at its end if it is to come here. */
@@ -242,6 +242,33 @@ class Places {
     return at < 0 ? undefined : this.range((_, shown) => shown >= at && shown < at + bare.length);
   }
 }
+/** The words that a note has below its address, the link `link`. */
+function quoted(link) { const line = link.closest('p'), next = line?.nextElementSibling; return line?.textContent.trim() === link.textContent && next?.tagName === 'BLOCKQUOTE' ? next.textContent : ''; }
+/** The word of `text` at `at`, without the marks around it. */
+const wordAt = (text, at) => (text.slice(0, at).match(/\S*$/)[0] + text.slice(at).match(/^\S*/)[0]).replace(/^[(<\["'`*]+|[)>\]"'`*.,:;]+$/g, '');
+
+// Where the person is, and where they were. A jump is a step in the history of the browser, so its Back and Forward go along them.
+let current, returning, trail = [];
+const kept = JSON.parse(localStorage.getItem('where') ?? '{}'), steps = () => history.state?.steps ?? 0;
+/** Goes to the window `to`: `go` does that. */
+function jump(to, go) {
+  const from = parts.has(current?.id) ? current.where() : undefined;
+  if (returning) { const at = returning; returning = undefined; to.back(at); to.flash(); return; }
+  if (from) { trail.push({from, to: to.id}); history.replaceState({steps: steps(), at: from}, ''); }
+  go(); to.box.focus(); current = to; to.flash();
+  if (from) history.pushState({steps: steps() + 1, at: to.where()}, '');
+}
+function back() { if (steps() > 0) history.back(); }
+addEventListener('popstate', ({state}) => {
+  const {at} = state ?? {}, to = parts.get(at?.id);
+  if (to) { to.back(at); to.flash(); }
+  // A window that was closed opens again at the same place.
+  else if (at?.name && !at.name.startsWith('+')) { returning = at; write('page/ctl', `plumb ${at.name}`); }
+});
+/** Remembers the place in a window, for when it is shown again. */
+const remember = one => { if (one.kind === 'window') kept[one.name || one.id] = one.where(); };
+addEventListener('pagehide', () => { for (const one of parts.values()) remember(one); localStorage.setItem('where', JSON.stringify(Object.fromEntries(Object.entries(kept).slice(-200)))); });
+
 /** Makes a link of each address in `root`, such as `home.md:5` or `+ls:2,4`. */
 function linked(root) {
   const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), nodes = [];
@@ -288,6 +315,7 @@ class Window {
       const line = from === to ? value.slice(value.lastIndexOf('\n', from - 1) + 1).split('\n')[0] : value.slice(from, to);
       if (line.trim()) this.tag.run(line.trim());
     });
+    for (const type of ['focusin', 'pointerdown']) this.element.addEventListener(type, () => { current = this; });
     this.body.addEventListener('pointerdown', () => { this.held = null; lit(); });
     document.addEventListener('selectionchange', () => {
       const at = getSelection();
@@ -302,8 +330,8 @@ class Window {
     // In a text that is not rendered, Cmd or Ctrl and a click follows the word there.
     this.typed.addEventListener('click', event => {
       if (!(event.metaKey || event.ctrlKey)) return;
-      const {value, selectionStart: at} = this.typed, word = value.slice(0, at).match(/\S*$/)[0] + value.slice(at).match(/^\S*/)[0], to = word.replace(/^[(<\["'`]+|[)>\]"'`.,:;]+$/g, '');
-      if (/^https?:/.test(to)) open(to, '_blank', 'noopener'); else if (to) write(`${id}/ctl`, `plumb ${to}`);
+      const {value, selectionStart: at} = this.typed, lines = value.slice(at).split('\n').slice(1), end = lines.findIndex(line => !line.startsWith('> '));
+      this.plumb(wordAt(value, at), lines.slice(0, end < 0 ? undefined : end).map(line => line.slice(2)).join(' '));
     });
     this.typed.addEventListener('pointerdown', () => { this.held = null; lit(); });
     // A rendered body takes no text, so what is typed there goes to the tag: point, then talk.
@@ -315,12 +343,31 @@ class Window {
       const link = event.target.closest('a'), to = link?.getAttribute('href');
       if (!to) return;
       event.preventDefault();
-      if (link.dataset.open) write(`${id}/ctl`, `plumb ${link.dataset.open}`);
-      else if (to.startsWith('!')) this.tag.run(decodeURIComponent(to.slice(1)));
-      else if (/^(https?|mailto):/.test(to)) open(to, '_blank', 'noopener');
-      else write(`${id}/ctl`, `plumb ${decodeURIComponent(to)}`);
+      if (to.startsWith('!')) this.tag.run(decodeURIComponent(to.slice(1)));
+      else this.plumb(link.dataset.open ?? (/^(https?|mailto):/.test(to) ? to : decodeURIComponent(to)), quoted(link));
+    });
+    // Cmd or Ctrl and a click follows any word, or what is selected there.
+    this.body.addEventListener('pointerdown', event => {
+      if (!(event.metaKey || event.ctrlKey) || event.target.closest('a')) return;
+      const {offsetNode: node, offset: at} = document.caretPositionFromPoint(event.clientX, event.clientY) ?? {};
+      if (node?.nodeType !== Node.TEXT_NODE) return;
+      event.preventDefault(); this.plumb(wordAt(node.data, at));
     });
   }
+  /** Has the plumber decide what `text` means. `quote` has the words that were there when somebody wrote that address. */
+  plumb(text, quote = '') { if (text) write(`${this.id}/ctl`, `plumb ${text}${quote.trim() ? ` > ${quote.trim().replace(/\s+/g, ' ')}` : ''}`); }
+  get name() { const word = this.tag.element.textContent.match(/^\s*(\S+)/)?.[1] ?? ''; return WORDS.window.includes(word) ? '' : word; }
+  get box() { return this.rendered ? this.body : this.typed; }
+  /** Where the person is in this window: what is selected, and what is in sight. */
+  where() { const {held} = this; return {id: this.id, name: this.name, held: held && {text: held.text, start: held.start, end: held.end}, top: this.box.scrollTop}; }
+  /** Goes to such a place. */
+  back({held, top}, cursor = true) {
+    if (cursor) { this.box.focus(); current = this; }
+    if (held && !this.rendered && this.text.slice(held.start, held.end) === held.text) this.typed.setSelectionRange(held.start, held.end);
+    this.held = held; this.box.scrollTop = top; lit();
+  }
+  /** Draws the eye here. */
+  flash() { this.element.firstChild.animate?.([{background: 'var(--link)'}, {}], {duration: 500}); }
   /** Has the tag take words for the agent, which begin with `text`. The line that stood there comes back after them. */
   begin(text = '') { this.asking ??= {line: this.tag.line}; this.tag.put(text); }
   /** Sends the words in the tag to the agent, with what is selected here (`ask`), or keeps them until all notes are sent (`note`, which needs no words). */
@@ -349,19 +396,25 @@ class Window {
   }
   /** The first and the last line of a part of the text. */
   lines(start, end) { return start === undefined ? [] : [start, end].map(at => this.text.slice(0, at).trimEnd().split('\n').length).map((line, n, [, last]) => (n ? line : Math.min(this.text.slice(0, start).split('\n').length, last))); }
-  /** Selects the lines `first` to `last` of the text, and brings them in sight. */
-  show(first, last = first) {
+  mark(marks) { this.marks = marks; lit(); }
+  /** Selects the lines `first` to `last` of the text, or the words `quote` near them, and brings them in sight. */
+  show(first, last = first, quote = '') {
     const lines = this.text.split('\n'), start = lines.slice(0, first - 1).join('\n').length + (first > 1 ? 1 : 0), text = lines.slice(first - 1, last).join('\n');
-    const part = {start, end: start + text.length}, at = this.find(this.rendered ? part : {...part, text});
+    const part = {start, end: start + text.length}, exact = quote && this.places().find({text: quote, start}), at = exact || this.find(this.rendered ? part : {...part, text});
     if (!at) return;
-    this.held = {...part, text: this.rendered ? at.toString() : text}; lit();
-    const box = this.rendered ? this.body : this.typed, {top, bottom} = box.getBoundingClientRect(), its = at.getBoundingClientRect();
+    this.held = exact ? {text: at.toString(), ...this.places().source(at)} : {...part, text: this.rendered ? at.toString() : text};
+    if (!this.rendered) this.typed.setSelectionRange(this.held.start, this.held.end);
+    lit();
+    const {box} = this, {top, bottom} = box.getBoundingClientRect(), its = at.getBoundingClientRect();
     if (its.top < top || its.bottom > bottom) box.scrollTop += its.top - top - 60;
   }
-  mark(marks) { this.marks = marks; lit(); }
   set(text) {
     this.text = text; this.mapped = null;
-    if (this.rendered) return this.draw();
+    if (this.rendered) this.draw(); else this.fill(text);
+    // The first text of a window that was here before is shown at the same place.
+    if (text && !this.shown) { this.shown = true; const at = kept[this.name || this.id]; if (at) this.back(at, false); }
+  }
+  fill(text) {
     const {typed} = this, end = typed.scrollTop + typed.clientHeight >= typed.scrollHeight - 4, {selectionStart, selectionEnd, scrollTop} = typed, whole = selectionStart === typed.value.length;
     if (typed.value === text) return;
     typed.value = text;
@@ -398,18 +451,25 @@ function lay(rows) {
   const part = ({id, size}, Kind) => { if (!parts.has(id)) parts.set(id, new Kind(id)); const it = parts.get(id); it.size = size; seen.add(id); return it; };
   columns.all = rows.map(row => { const column = part(row, Column); column.windows.all = row.windows.map(one => part(one, Window)); return column; });
   columns.lay(); for (const column of columns.all) column.windows.lay();
-  for (const [id, one] of parts) if (!seen.has(id)) { one.element.remove(); one.tag.gone(); parts.delete(id); }
+  const last = current;
+  for (const [id, one] of parts) if (!seen.has(id)) { remember(one); one.element.remove(); one.tag.gone(); parts.delete(id); }
+  if (!last || parts.has(last.id)) return;
+  // Whoever closes a window is again where they were when they came to it.
+  trail = trail.filter(({from}) => parts.has(from.id));
+  const {from} = trail.findLast(({to}) => to === last.id) ?? trail.at(-1) ?? {}; current = undefined;
+  if (from) { parts.get(from.id).back(from); parts.get(from.id).flash(); }
 }
 
 const page = {id: 'page', kind: 'page'};
 page.tag = new Tag(page); page.tag.set('Loading cosmic');
 document.querySelector('.page').append(made('line', page.tag.element), columns.element);
 
-machine.onmessage = ({data: {path, data, add, focus, show, lines, did, error, failed}}) => {
+machine.onmessage = ({data: {path, data, add, focus, show, lines, quote, jump: jumps, browse, did, error, failed}}) => {
   if (failed) { page.tag.set(failed); return; }
   if (did !== undefined) { for (const [one, n] of writing) if (n <= did) writing.delete(one); if (error) console.warn(error); return; }
-  if (show !== undefined) { parts.get(show)?.show(...lines.split(',').map(Number)); return; }
-  if (focus !== undefined) { const one = parts.get(focus); if (one) (one.rendered ? one.body : one.typed).focus(); return; }
+  if (browse !== undefined) { open(browse, '_blank', 'noopener'); return; }
+  if (show !== undefined) { const one = parts.get(show), [first, last] = lines.split(',').map(Number), go = () => one.show(first, last, quote); if (one) (jumps ? jump(one, go) : go()); return; }
+  if (focus !== undefined) { const one = parts.get(focus); if (one) jump(one, () => {}); return; }
   if (path === undefined || writing.has(path)) return;
   if (path === 'page/layout') return lay(JSON.parse(data));
   const [id, file] = path.split('/'), one = id === 'page' ? page : parts.get(id);

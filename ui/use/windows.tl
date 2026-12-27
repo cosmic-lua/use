@@ -64,7 +64,7 @@ end
 
 local parts: mut {string: Part} = {}
 local columns: mut {Part} = {}
-local page_tag = "Newcol Home | "
+local page_tag = "Newcol Home Back | "
 local count = 0
 local port = 0
 --- Whether something is to be kept.
@@ -288,7 +288,9 @@ local function got(name: string): (string) | (nil, Failure)
     end
     return table.concat(out, "\n") .. "\n"
   end
-  if not there.exists and name == "home.md" then return Fs.read(HERE .. "/home.md") end
+  if not there.exists and (name == "home.md" or name == "plumb.tl") then
+    return Fs.read(HERE .. "/" .. name)
+  end
   local data, unread = Fs.read(path)
   if data == nil then return nil, unread end
   if String.as_utf8(data) ~= data then return nil, Failure.new(name .. ": is no text") end
@@ -354,34 +356,140 @@ local function called_so(name: string): Part?
   return nil
 end
 
---- Has the page show a window, and `lines` of it, such as `5` or `5,7`.
-local function show(window: Part, lines?: string)
-  if lines ~= nil then tell({ show = window.id, lines = lines }) end
-  focus(window)
+--- The window that `name` means, if one shows that: by its number, by its name, or by the file that it shows.
+local function window_of(name: string, beside_name?: string): Part?
+  local known = parts[name] or (if String.starts_with(name, "+") then called_so(name) else nil end)
+  if known ~= nil and known.windows == nil then return known end
+  local path = place(name, beside_name)
+  for _, one in pairs(parts) do
+    if one.windows == nil and name_of(one) ~= "" and not prints(one) and place(name_of(one)) == path then
+      return one
+    end
+  end
+  return nil
 end
 
---- The plumber: what an address means is decided here alone, for a press, a program and an agent alike. A line is always one of the text, and the page finds what
---- shows it, rendered or not.
---- Opens `address`, a name or a name and its lines as `home.md:5,7`, in a window beside `from`, or finds the one that shows it.
-local function open(from: Part, address: string): (true) | (nil, Failure)
-  local head, lines = address:match("^(.+):(%d[%d,]*)$")
-  local name = head or address
-  -- What prints has no file, so its name means the window, as a number does.
-  local known = parts[name] or (if String.starts_with(name, "+") then called_so(name) else nil end)
-  if known ~= nil and known.windows == nil then
-    show(known, lines)
-    return true
+--- The letters and digits of a line of Markdown, without where its links go: what a quotation of it has too.
+local function letters(text: string): string
+  return (text:gsub("%]%b()", "]"):gsub("[^%w\128-\255]", ""))
+end
+
+--- The lines of `body` that have the words `quote`: those nearest to the line `near`, where there are several. When the words were changed, it is the line that still
+--- has most of them, and nil where none has half.
+local function locate(body: string, near: integer, quote: string): integer?, integer?
+  local wanted = letters(quote)
+  if wanted == "" then return nil, nil end
+  local pieces: mut {string} = {}
+  local ends: mut {integer} = {}
+  local total = 0
+  local lines = String.split(body, "\n")
+  for _, line in ipairs(lines) do
+    local piece = letters(line)
+    total = total + #piece
+    pieces[#pieces + 1] = piece
+    ends[#ends + 1] = total
   end
-  local path = place(name, name_of(from))
-  local short = if String.starts_with(path, HOME .. "/") and path ~= HOME .. "/" then path:sub(#HOME + 2) else path end
-  for _, column in ipairs(columns) do
-    for _, window in ipairs(column.windows or {}) do
-      if name_of(window) ~= "" and not prints(window) and place(name_of(window)) == path then
-        if not by_person and not window.changed then return get(window) end
-        show(window, lines)
-        return true
+  local function line_at(byte: integer): integer
+    for n, last in ipairs(ends) do
+      if byte <= last then return n end
+    end
+    return #ends
+  end
+  local all = table.concat(pieces)
+  local first, last = 0, 0
+  local from, to = all:find(wanted, 1, true)
+  while from ~= nil and to ~= nil do
+    local a, b = line_at(from), line_at(to)
+    if first == 0 or math.abs(a - near) < math.abs(first - near) then
+      first, last = a, b
+    end
+    from, to = all:find(wanted, from + 1, true)
+  end
+  if first > 0 then return first, last end
+  local words: mut {string: boolean} = {}
+  local of_all = 0
+  for word in quote:gmatch("[%w\128-\255]+") do
+    if words[word] == nil then
+      words[word] = true
+      of_all = of_all + 1
+    end
+  end
+  local best, most = 0, 0
+  for n, line in ipairs(lines) do
+    local seen: mut {string: boolean} = {}
+    local has = 0
+    for word in line:gmatch("[%w\128-\255]+") do
+      if words[word] == true and seen[word] == nil then
+        seen[word] = true
+        has = has + 1
       end
     end
+    if has > most or (has == most and has > 0 and math.abs(n - near) < math.abs(best - near)) then
+      best, most = n, has
+    end
+  end
+  if most * 2 < of_all or of_all < 2 then return nil, nil end
+  return best, best
+end
+
+--- `text` with the address of each note as it is now: a note is its address, a quotation, and words, and the quotation says where the address belongs.
+local function fresh(text: string): string
+  local lines = String.split(text, "\n")
+  local out: mut {string} = {}
+  for n, line in ipairs(lines) do
+    local name, first = line:match("^(%S+):(%d+)[%d,]*$")
+    local quote: mut {string} = {}
+    local at = n + 1
+    while (lines[at] or ""):sub(1, 2) == "> " do
+      quote[#quote + 1] = (lines[at] or ""):sub(3)
+      at = at + 1
+    end
+    if name ~= nil and #quote > 0 then
+      local window = window_of(name)
+      local file, _ = got(name)
+      local body = if window ~= nil then window.body else file or "" end
+      local from, to = locate(body, math.tointeger(tonumber(first or "")) or 1, table.concat(quote, "\n"))
+      if from ~= nil and to ~= nil then
+        line = name .. ":" .. tostring(from) .. (if to > from then "," .. tostring(to) else "" end)
+      end
+    end
+    out[#out + 1] = line
+  end
+  return table.concat(out, "\n")
+end
+
+--- Has the page show a window, and `lines` of it, such as `5` or `5,7`, where the words `quote` may have moved from there.
+local function show(window: Part, lines?: string, quote?: string)
+  if lines == nil then
+    focus(window)
+    return
+  end
+  local shown, words = lines, quote or ""
+  if words ~= "" then
+    local first, last = locate(window.body, math.tointeger(tonumber(lines:match("^%d+") or "")) or 1, words)
+    if first ~= nil and last ~= nil then
+      shown = tostring(first) .. "," .. tostring(last)
+    elseif by_person then
+      trouble(column_of(window), name_of(window) .. ":" .. lines .. ": the words of that note are not there any more: " .. words)
+    end
+  end
+  tell({ show = window.id, lines = shown, quote = words, jump = by_person })
+end
+
+--- Opens `address`, a name or a name and its lines as `home.md:5,7`, in a window beside `from`, or finds the one that shows it.
+local function open(from: Part, address: string, quote?: string): (true) | (nil, Failure)
+  local head, lines = address:match("^(.+):(%d[%d,]*)$")
+  local name = head or address
+  local path = place(name, name_of(from))
+  local short = if String.starts_with(path, HOME .. "/") and path ~= HOME .. "/" then path:sub(#HOME + 2) else path end
+  local shown = window_of(name, name_of(from))
+  if shown ~= nil then
+    if not by_person and not prints(shown) and not shown.changed then
+      local ok, unread = get(shown)
+      if ok == nil then return nil, unread end
+    end
+    show(shown, lines, quote)
+    return true
   end
   local data, why = got(short)
   if data == nil then return nil, why end
@@ -389,7 +497,7 @@ local function open(from: Part, address: string): (true) | (nil, Failure)
   window.rendered = String.ends_with(short, ".md") or String.ends_with(short, "/")
   stated(window)
   set_body(window, data)
-  show(window, lines)
+  show(window, lines, quote)
   return true
 end
 
@@ -434,6 +542,90 @@ local function shell(from: Part, line: string)
     if status ~= 0 then add_output(window, "exit " .. tostring(status) .. "\n") end
     stated(window)
   end)
+end
+
+--- A press that waits for the plumber.
+local record Press
+  text: string
+  quote: string
+  window: string
+  person: boolean
+end
+local presses: Channel.Queue<Press>? = nil
+
+local function plumb(from: Part, rest: string)
+  local text, quote = rest:match("^(.-) > (.+)$")
+  local _, _ = assert(presses):try_send({ text = text or rest, quote = quote or "", window = from.id, person = by_person })
+end
+
+--- Runs the plumber, a program that says what each press means: the person's own, or else the one that came with this.
+local function plumbing()
+  local OWN <const>, FIRST <const> = HOME .. "/plumb.tl", HERE .. "/plumb.tl"
+  local running: Child.Handle? = nil
+  local lines: (function(): string?)? = nil
+  local source = ""
+  --- What the plumber at `path`, whose text is `now`, says to `line`, or nil and what it printed.
+  local function said(path: string, now: string, line: string): (string) | (nil, string)
+    if running == nil or source ~= now then
+      if running ~= nil then local _, _ = sys.kill(running!.pid, sys.SIGKILL) end
+      local handle, why = Child.start({ assert(Proc.executable()), path }, { cwd = HOME, stdin = "stream", stdout = "stream", stderr = "stdout", timeout_ns = Child.FOREVER })
+      if handle == nil then return nil, tostring(why) end
+      running, source, lines = handle, now, Stream.lines(assert(handle.stdout_stream)):each()
+    end
+    local handle, each = assert(running), assert(lines)
+    if line == "" then return "" end
+    local _, _ = assert(handle.stdin_stream):write(line .. "\n")
+    local late = Poll.spawn(function()
+      if Clock.sleep(Clock.seconds(10)) ~= nil then
+        local _, _ = sys.kill(handle.pid, sys.SIGKILL)
+      end
+    end)
+    local printed: mut {string} = {}
+    while true do
+      local one = each()
+      if one == nil then break end
+      if one:match("^open ") ~= nil or one:match("^browse ") ~= nil or one:match("^run ") ~= nil or one == "" then
+        late:cancel()
+        return one
+      end
+      printed[#printed + 1] = one
+    end
+    late:cancel()
+    running, lines = nil, nil
+    return nil, table.concat(printed, "\n")
+  end
+  local function own(): string?
+    local text, _ = Fs.read(OWN)
+    return text
+  end
+  local first = assert(Fs.read(FIRST))
+  -- It starts before the first press, which then does not wait for that.
+  local _, _ = said(if own() ~= nil then OWN else FIRST end, own() or first, "")
+  while true do
+    local press = assert(presses):receive()
+    if press == nil or press == false then break end
+    local from = parts[press.window] or columns[#columns] or new_column()
+    local line = assert(Json.encode({ text = press.text, window = from.id, name = name_of(from) }))
+    local mine = own()
+    local answer, why = said(if mine ~= nil then OWN else FIRST end, mine or first, line)
+    if answer == nil and mine ~= nil then
+      trouble(if from.windows ~= nil then from else column_of(from) end, "plumb.tl: " .. why .. "\nThe plumber that came with this does it in place of yours.")
+      answer, why = said(FIRST, first, line)
+    end
+    by_person = press.person
+    local verb, what = (answer or ("open " .. press.text)):match("^(%a+) (.+)$")
+    local ok, unopened: true?, Failure? = true, nil
+    if verb == "open" and what ~= nil then
+      ok, unopened = open(from, what, press.quote)
+    elseif verb == "browse" and what ~= nil then
+      tell({ browse = what })
+    elseif verb == "run" and what ~= nil then
+      shell(from, what)
+    end
+    if ok == nil then
+      trouble(if from.windows ~= nil then from else column_of(from) end, tostring(unopened))
+    end
+  end
 end
 
 --- Tells an event of a window to who follows it: whether somebody does.
@@ -552,7 +744,10 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     return true
   end,
   open = open,
-  plumb = open,
+  plumb = function(from: Part, rest: string): (true) | (nil, Failure)
+    plumb(from, rest)
+    return true
+  end,
   line = function(window: Part, rest: string): (true) | (nil, Failure)
     set_line(window, rest)
     return true
@@ -565,6 +760,10 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
   end,
 }
 local COLUMN <const>: {string: function(column: Part, rest: string): (true) | (nil, Failure)} = {
+  plumb = function(from: Part, rest: string): (true) | (nil, Failure)
+    plumb(from, rest)
+    return true
+  end,
   new = function(column: Part): (true) | (nil, Failure)
     focus(new_window(column, " | "))
     return true
@@ -616,6 +815,10 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     return true
   end
   if part == nil then
+    if word == "plumb" then
+      plumb(columns[#columns] or new_column(), rest)
+      return true
+    end
     if word ~= "newcol" then return nil, Failure.new(word .. ": the page has no such command") end
     new_column()
     return true
@@ -787,6 +990,7 @@ local function serve(conn: Net.Conn)
       if data ~= nil and call["take"] == true then
         local ok, unwritten = write(path, "", false)
         if ok == nil then data, why = nil, unwritten end
+        if data ~= nil then data = fresh(data) end
       end
       reply(if data ~= nil then { data = data } else { error = tostring(why) } end)
     elseif Json.string_of(call["write"]) ~= nil then
@@ -851,7 +1055,7 @@ local function back(): boolean
   if kept == nil then return false end
   count, page_tag = Json.integer_of(kept["count"]) or 0, Json.string_of(kept["tag"]) or page_tag
   local _, line = halves(page_tag)
-  page_tag = "Newcol Home |" .. line
+  page_tag = "Newcol Home Back |" .. line
   for _, row in ipairs(Json.array_of(kept["parts"]) or {}) do
     local one = Json.object_of(row) or {}
     local column = one["column"] == true
@@ -875,6 +1079,7 @@ local function back(): boolean
 end
 
 Poll.run(function()
+  presses = Channel.new({ capacity = 64, overflow = "close" })
   local listener = assert(Net.listen(Net.tcp("127.0.0.1", 0)))
   port = assert(listener.address.port)
   if back() then
@@ -899,6 +1104,7 @@ Poll.run(function()
       end)
     end
   end)
+  local pipes = Poll.spawn(plumbing)
   local keeping = Poll.spawn(function()
     while Clock.sleep(Clock.ms(400)) ~= nil do
       if unkept then
@@ -914,6 +1120,7 @@ Poll.run(function()
     tell({ did = Json.integer_of(call["n"]) or 0, error = if ok == nil then tostring(why) else Json.null end })
   end
   serving:cancel()
+  pipes:cancel()
   keeping:cancel()
   keep()
 end)
