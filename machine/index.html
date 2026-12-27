@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<meta charset="utf-8"><title>machine</title>
+<pre id="text"></pre><form id="line"><input id="typed" size="80" autofocus autocomplete="off" autocapitalize="off" spellcheck="false"></form>
+<p>Ctrl-C ends what runs, Ctrl-D the shell.</p>
+<script type="module">
+import {Machine} from './machine.js';
+const machine = new Machine(new Worker('worker.js', {type: 'module'})), decoder = new TextDecoder();
+const show = words => { text.textContent += words; scrollTo(0, document.body.scrollHeight); };
+const shell = machine.start(['sh', '-i'], {terminal: true, said: bytes => show(decoder.decode(bytes, {stream: true}))});
+line.onsubmit = event => { event.preventDefault(); show(typed.value + '\n'); shell.input(typed.value + '\n'); typed.value = ''; };
+typed.onkeydown = event => {
+  if (!event.ctrlKey || !['c', 'd'].includes(event.key) || typed.selectionStart !== typed.selectionEnd) return;
+  event.preventDefault();
+  if (event.key === 'c') { show('^C'); shell.signal(2); } else shell.end();
+};
+shell.done.then(status => show(`\nthe shell ended with ${status}`), why => show(why.message));
+</script>
