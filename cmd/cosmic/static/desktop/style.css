@@ -276,7 +276,7 @@ body { counter-reset: windows; } .window { counter-increment: windows; }
 @media (hover: none) { button:not(.main):hover { background: none; } }
 /* The tag of a window: line.js. On a phone it is a list: tags.js. */
 #sky, .heaven, #draw { display: none; }
-.word, .window > header > :is(.box, .scratch, .save, .output, .others) { display: none; }
+.word, .window > header > :is(.box, .scratch, .save, .run, .output, .others) { display: none; }
 ::highlight(piece) { background: #2b3440; } ::highlight(asks) { color: #c9a6ff; } ::highlight(ran) { text-decoration: underline 2px var(--blue); }
 @media (min-width: 700.02px) and (min-height: 500.02px), (min-width: 700.02px) and (pointer: fine) {
   /* One window has the page. What it ran is below it. */
@@ -290,8 +290,8 @@ body { counter-reset: windows; } .window { counter-increment: windows; }
   .window h2 { flex: 0 1 auto; font: inherit; }
   .window > header > button:not(.tag) { display: inline; flex: none; margin: 0; padding: 0; border: 0; font: inherit; color: var(--soft); visibility: visible; } .window > header > button[hidden] { display: none; }
   .window:is(.front, :not(.front)):not(:has(> .body .picture)) > header > :is(.seek, .pencil) { visibility: visible; }
-  /* Save is in the tag. */
-  .app:has(.ui-editor) .ui-row:has(> button:only-child) { display: none; }
+  /* Save and Run are in the tag. */
+  .app:has(.ui-editor) .ui-row:not(:has(> :not(button))) { display: none; }
   .window > header > button:hover { background: none; color: var(--ink); text-decoration: underline; } .window > header > .stop:not([hidden]) { color: var(--bad); } .window > header > .save:not([hidden]) { color: var(--ember); } .window > header > .output[aria-pressed=true] { color: var(--link); }
   .window > header > .others { display: flex; flex-wrap: wrap; gap: 0 12px; } .others button { padding: 0; font: inherit; color: var(--faint); } .others button:hover { background: none; color: var(--ink); text-decoration: underline; }
   .window > header > button > :is(svg, [aria-hidden]) { display: none; } .word { display: inline; } .window > header > .tag, .tags { display: none; }

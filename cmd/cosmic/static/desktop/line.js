@@ -56,7 +56,7 @@ export function lines({wins, does, fails, chosen, sets, pieces}) {
   /** Does `words` for `w`, from its tag or its body: `whole` where they are no lone word, which may be meant for the agent. */
   async function acts(w, words, about, whole) {
     // A word that the desktop has for the window does the same wherever it stands.
-    const own = [...w.node.querySelectorAll('header > button:not([hidden]):has(.word), header > :is(.save, .stop, .output):not([hidden])')].find(one => (one.querySelector('.word') ?? one).textContent === words);
+    const own = [...w.node.querySelectorAll('header > button:not([hidden]):has(.word), header > :is(.save, .run, .stop, .output):not([hidden])')].find(one => (one.querySelector('.word') ?? one).textContent === words);
     if (own) return own.click();
     // A shell to type in has a window, as Acme's program `win` gives it.
     if (words === 'win') return void wins();

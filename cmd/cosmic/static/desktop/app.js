@@ -336,7 +336,7 @@ const kernel = new Kernel(cosmic, COSMIC);
 let language;
 const languages = () => language ??= import('./language.js').then(({Language}) => languages.made = new Language((words, how) => kernel.start(words, how), () => [...kernel.files.keys()], async text => { const page = new DOMParser().parseFromString(await rendered(text), 'text/html').body; for (const link of page.querySelectorAll('a')) link.replaceWith(...link.childNodes); return [...page.childNodes]; }, text => note(text)));
 kernel.hand = () => tab.hand();
-kernel.changed = (path, from) => { for (const w of windows.values()) if (w.folder) w.draws().catch(error => note(error.message)); languages.made?.touched(path); if (path === RULES) rules = rule(); if (path === STARTUP) own_start.changed(from); if (path === DEFAULTS) { offered = null; layout.reads(); for (const w of windows.values()) { w.lists?.(); tags.reads(w).catch(error => note(error.message)); } } for (const w of [...running(), ...ahead.values()]) if (!path.startsWith('.') || w.path === path) w.follows?.(path, from); if (!path.startsWith('.')) { events.tell('file', {path}); if (own_name(path)) unready(); ready_soon(); } if (path === MARKS) pen.fresh(); if (path === LOOK) dressed().then(({problems}) => problems.forEach(one => note(`${LOOK}: ${one}`)), error => note(error.message)); changed(path).catch(error => note(error.message)); };
+kernel.changed = (path, from) => { for (const w of windows.values()) if (w.folder) w.draws?.().catch(error => note(error.message)); languages.made?.touched(path); if (path === RULES) rules = rule(); if (path === STARTUP) own_start.changed(from); if (path === DEFAULTS) { offered = null; layout.reads(); for (const w of windows.values()) { w.lists?.(); tags.reads(w).catch(error => note(error.message)); } } for (const w of [...running(), ...ahead.values()]) if (!path.startsWith('.') || w.path === path) w.follows?.(path, from); if (!path.startsWith('.')) { events.tell('file', {path}); if (own_name(path)) unready(); ready_soon(); } if (path === MARKS) pen.fresh(); if (path === LOOK) dressed().then(({problems}) => problems.forEach(one => note(`${LOOK}: ${one}`)), error => note(error.message)); changed(path).catch(error => note(error.message)); };
 
 
 // --- the store, and another desktop that may take its place ------------------------------------------------
@@ -803,6 +803,8 @@ async function does_command(w, line) {
   if (app && !app.ruled && is_app(app.to)) return void await opened(app.to);
   await runs_line(line, folder, w);
 }
+/** The line that runs the file `path`, in the folder that holds it. */
+const runs_file = path => { const name = PHONE.matches ? path : path.replace(/^.*\//, ''); return `cosmic ${/^[\w./-]+$/.test(name) ? name : `'${name.replaceAll("'", `'\\''`)}'`}`; };
 const DEFAULTS = '.config/cosmic/settings';
 /** Brings the file `path` to the front: the editor where it is a plain text that is edited already, or else what shows it. */
 async function visit(path, agent, at) {
@@ -866,6 +868,7 @@ async function edit(path, draft, typing = false, at = null) {
       if (count === writes) { wrote = null; if (area()?.value === of?.text) typed = false; }
       goes_on(path).catch(() => {});
     };
+    const run = w.node.querySelector('.run'); run.hidden = !/\.tl$/.test(path); run.onclick = () => does_command(w, runs_file(path)).catch(error => note(error.message));
     w.saves = async () => {
       failed = ''; field().dispatchEvent(new KeyboardEvent('keydown', {key: 's', ctrlKey: true, cancelable: true})); await w.settles();
       if (failed || w.unsaved) throw new Error(failed || `${path} is not saved`);
@@ -1354,7 +1357,7 @@ async function opens(hand, what, typing) {
   // It runs the file of its window, or what the window of machines has it run.
   if (what === 'run:') {
     if (page.path === undefined || page.chat) throw new Error('this window has no file to run');
-    return run_here(`cosmic ${/^[\w./-]+$/.test(page.path) ? page.path : `'${page.path.replaceAll("'", `'\\''`)}'`}`);
+    return PHONE.matches ? run_here(runs_file(page.path)) : does_command([...windows.values()].find(w => w.id === page.id) ?? page, runs_file(page.path));
   }
   if (/^cosmic tailscale up( --exit-node=[\w.:-]*)?$/.test(what)) return void type(what);
   if (what === 'exit:') { await cosmic('exit', {name: ''}); return looks(); }
