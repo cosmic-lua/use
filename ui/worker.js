@@ -26,7 +26,7 @@ const request = what => host.stdin.push(encoder.encode(JSON.stringify({id: WINDO
 const ask = call => request({input: encoder.encode(JSON.stringify(call) + '\n').toBase64()});
 /** The file with the measurements. It is not in the volume, where each write costs more. */
 const MEASURES = `${DISK}/measures.db`;
-const measures = new Measures(records => { if (host) ask({path: 'page/measure', data: JSON.stringify(records)}); }, 'commit');
+const measures = new Measures(records => { if (host) ask({path: 'page/measure', data: JSON.stringify(records)}); }, ['commit']);
 /** The time at which the start of the machine reached each step, in ms. */
 const steps = {}, reached = step => { steps[step] ??= performance.now(); };
 /**
@@ -36,7 +36,7 @@ const steps = {}, reached = step => { steps[step] ??= performance.now(); };
 function called(args, env) {
   const word = args[args[1] === '--database' ? 3 : 1] ?? 'cosmic';
   if (!word.endsWith('.tl')) return word;
-  const [, size, rest] = /^;(\d+):(.*)$/s.exec(env.COSMIC_VOLUMES ?? '') ?? [], folder = size ? rest.slice(0, size) : '';
+  const [, size, rest] = /^;(\d+):(.*)$/s.exec(env.COSMIC_VOLUMES ?? '') ?? [], folder = size ? new TextDecoder().decode(encoder.encode(rest).subarray(0, size)) : '';
   return (word.startsWith('/') ? word : `${folder}/${word}`).replace(/^\/(machine|home)\//, '');
 }
 /** Records what the host of the programs reports: the start and the end of each program, and each write to the storage of the browser. */
@@ -47,7 +47,7 @@ function hosted({kind, at, ms, args, env, code, idle, calls, bytes}) {
   else measures.add(kind, called(args, env), ms, {at, idle, calls, failed: code !== undefined && code !== 0});
 }
 const fault = text => { faults = (faults + text + '\n').slice(-8000); console.error(text); };
-const said = lines(line => { const what = JSON.parse(line); if (what.ready) { reached('ready'); measures.add('machine', 'start', steps.ready, {at: performance.timeOrigin, ...steps}); } if (what.keep) keep(what.keep.host, what.keep.key).catch(error => fault(error.message)); else postMessage(what); }), troubled = lines(fault);
+const said = lines(line => { const what = JSON.parse(line); if (what.ready) { reached('ready'); measures.add('machine', 'start', steps.ready - (steps.key - steps.files), {at: performance.timeOrigin, ...steps}); } if (what.keep) keep(what.keep.host, what.keep.key).catch(error => fault(error.message)); else postMessage(what); }), troubled = lines(fault);
 const happened = lines(line => {
   const {output, fd, exit, error} = JSON.parse(line);
   if (output !== undefined) (fd === 1 ? said : troubled)(Uint8Array.fromBase64(output));
@@ -58,7 +58,7 @@ const happened = lines(line => {
 onmessage = async ({data}) => {
   if (data.key) return given.resolve(data.key);
   // The window program stores its state when its input ends, and then the machine ends.
-  if (data.lock) { locking = data.lock; return request({eof: true}); }
+  if (data.lock) { locking = data.lock; measures.flush(); return request({eof: true}); }
   // The key stays here. The program receives only its name.
   if (data.keep) { const {id, host: site, key} = data.keep; try { await keep(site, key); } catch { return postMessage({status: id, data: 'The browser could not store this key'}); } data = {n: 0, path: `${id}/ctl`, data: `typed key:${site}`}; }
   if (host) ask(data); else early.push(data);

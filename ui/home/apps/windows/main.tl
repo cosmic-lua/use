@@ -1376,11 +1376,18 @@ local function measured(data: string)
     Measure.add({ kind = Json.string_of(one["kind"]) or "", name = Json.string_of(one["name"]) or "", ms = Json.number_of(one["ms"]), at = Json.integer_of(one["at"]),
       failed = one["failed"] == true, more = if next(more) ~= nil then more else nil end })
   end
+  -- The page can close before anything else is recorded.
+  Measure.flush()
 end
 
 --- Records that a command took from `began` until now. `name` is its first word, so that all runs of a command are counted together.
 local function took(kind: string, line: string, began: integer, failed: boolean)
-  Measure.add({ kind = kind, name = line:match("^%s*([^%s;|&<>()]+)") or "sh", ms = (Clock.monotonic_ns() - began) / 1000000, failed = failed })
+  -- Without the variables that are set for it.
+  local rest, count = line, 1
+  while count > 0 do
+    rest, count = rest:gsub("^%s*[%a_][%w_]*=%S*%s+", "")
+  end
+  Measure.add({ kind = kind, name = rest:match("^%s*([^%s;|&<>()]+)") or "sh", ms = (Clock.monotonic_ns() - began) / 1000000, failed = failed })
 end
 
 --- Runs `line` in the shell. The output gets its own window. The tag of that window contains the line, so that the person can run it again.

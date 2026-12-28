@@ -9,13 +9,16 @@ const short = value => typeof value === 'number' ? Math.round(value * 100) / 100
 
 export class Measures {
   waiting = []; lost = 0; timer = null;
-  /** `send(records)` takes them. A record of the kind `quiet` waits for others, because the write of the records itself makes more of that kind. */
+  /**
+   * `send(records)` takes them. Records of the kinds `quiet` wait for others: an idle page makes some of them, and the write of the records itself
+   * makes some.
+   */
   constructor(send, quiet) { Object.assign(this, {send, quiet}); }
   /** Records that `name` took `ms`, or that it happened if `ms` is undefined. `more` has numbers and words to keep with it, and `failed`. */
   add(kind, name, ms, {failed, at = Date.now(), ...more} = {}) {
     if (this.waiting.length < MOST) this.waiting.push({kind, name, ms: short(ms), at: Math.round(at), failed, more: Object.keys(more).length ? Object.fromEntries(Object.entries(more).map(([key, value]) => [key, short(value)])) : undefined});
     else this.lost++;
-    if (kind !== this.quiet) this.timer ??= setTimeout(() => this.flush(), EVERY);
+    if (!this.quiet.includes(kind)) this.timer ??= setTimeout(() => this.flush(), EVERY);
   }
   flush() {
     clearTimeout(this.timer); this.timer = null;

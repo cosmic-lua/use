@@ -1,7 +1,7 @@
 --- Shows how long the page, the machine and its programs take: run `Measure` in any tag. `Measure report` prints the same text, for an agent or a
 --- pipe. `Measure SQL` runs a query, and prints one row on each line. The records are in the SQLite file that `COSMIC_MEASURE` names. `cosmic docs cosmic.measure` explains its tables:
 ---
---- - `event` has each start of a program, each slow piece of work and each thing that happened, with its time `at` in ms since 1970.
+--- - `event` has a `start` for each run of a program that recorded something, each slow piece of work and each thing that happened, with its time `at` in ms since 1970.
 --- - `time` counts all work, for each hour.
 --- - `summary` adds `time` up.
 ---
@@ -42,6 +42,9 @@ local KINDS <const>: {Kind} = {
   { kind = "serve", means = "a request that a program answers" },
   { kind = "sql", means = "an SQL statement of a program" },
   { kind = "child", means = "a program that another one runs and waits for" },
+  { kind = "size", means = "the size of the page at its start and every 5 minutes: memory and storage in bytes, elements, windows. It has no time" },
+  { kind = "error", means = "an error of the page. It has no time" },
+  { kind = "lost", means = "records that did not fit. It has no time" },
 }
 
 --- Prints `text` as an error, and ends the program.

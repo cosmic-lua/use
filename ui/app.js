@@ -14,7 +14,7 @@ import {askPasskey, makePasskey} from './passkey.mjs';
 const scripted = performance.now();
 const begin = () => new Worker('worker.js', {type: 'module', name: location.search});
 let machine = begin();
-const measures = new Measures(records => machine.postMessage({path: 'page/measure', data: JSON.stringify(records)}));
+const measures = new Measures(records => machine.postMessage({path: 'page/measure', data: JSON.stringify(records)}), ['draw', 'size']);
 watch(measures);
 // An app on a home screen starts without a network, and the browser keeps its files until the person deletes them.
 if (new URLSearchParams(location.search).has('app')) {
@@ -1213,14 +1213,16 @@ document.querySelector('.page').append(made('line', page.tag.element, page.statu
 let locked = false, locking = false;
 /** The key from the passkey that has just locked the machine. The next start uses it, so that the person is not asked again. */
 let fresh = null;
+/** How long the page waited for the passkey, in ms. */
+let waited = 0;
 /** Asks for the passkey `id`, whose key opens the machine. Some browsers require a press first, and the person can cancel the question. */
 async function unlock(id) {
   locked = true;
   if (fresh) { machine.postMessage({key: fresh}); fresh = null; return; }
   page.tag.set('Locked');
-  const again = document.createElement('button'), why = made('why');
+  const again = document.createElement('button'), why = made('why'), asked = performance.now();
   const ask = async () => {
-    try { const {key} = await askPasskey({id}); columns.element.replaceChildren(); page.tag.set('Loading cosmic'); machine.postMessage({key}); }
+    try { const {key} = await askPasskey({id}); waited = performance.now() - asked; columns.element.replaceChildren(); page.tag.set('Loading cosmic'); machine.postMessage({key}); }
     catch (error) { why.textContent = error.message; columns.element.replaceChildren(made('body', again, why)); }
   };
   again.textContent = 'Unlock'; again.addEventListener('click', ask); await ask();
@@ -1253,7 +1255,7 @@ function started() {
     const {usage = 0} = await navigator.storage?.estimate?.() ?? {};
     measures.add('size', 'page', undefined, {memory: performance.memory?.usedJSHeapSize ?? 0, stored: usage, elements: document.getElementsByTagName('*').length, windows: parts.size});
   };
-  measures.add('page', loaded?.type ?? 'navigate', performance.now(), {at: performance.timeOrigin, html: loaded?.responseEnd ?? 0, script: scripted, locked, ...browser()});
+  measures.add('page', loaded?.type ?? 'navigate', performance.now() - waited, {at: performance.timeOrigin, html: loaded?.responseEnd ?? 0, script: scripted, passkey: waited, ...browser()});
   sizes(); setInterval(() => { if (!document.hidden) sizes(); }, 300_000);
 }
 /** The messages whose drawing is recorded by kind. */
