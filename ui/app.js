@@ -1028,7 +1028,7 @@ page.status = made('status'); page.status.addEventListener('click', event => Win
 document.querySelector('.page').append(made('line', page.tag.element, page.status), columns.element);
 
 /** Whether a passkey opens the machine. */
-let locked = false;
+let locked = false, locking = false;
 /** Asks for the passkey `id`, whose key opens the machine. A browser may want a press before it asks, and the person may have ended the ask. */
 async function unlock(id) {
   locked = true; page.tag.set('Locked');
@@ -1042,16 +1042,21 @@ async function unlock(id) {
 /** Locks the machine with a new passkey, or where it has one, until that is given again. */
 async function lock_up() {
   if (locked) return location.reload();
-  try { const lock = await makePasskey('cosmic'); page.tag.set('Locking'); machine.postMessage({lock}); } catch (error) { write('page/status', `Not locked: ${error.message}`); }
+  if (locking) return;
+  locking = true;
+  try {
+    const lock = await makePasskey(`cosmic ${new Date().toLocaleString()}`);
+    columns.element.replaceChildren(); page.tag.set('Locking'); machine.postMessage({lock});
+  } catch (error) { locking = false; write('page/status', `Not locked: ${error.message}`); }
 }
 
-machine.onmessage = ({data: {path, data, add, html, words, name, at, times, entered, as, line, place, focus, show, select, mine, light, latest, came, map: maps, start, end, jump: jumps, browse, style, shortcuts: keys, status, colors, units, did, error, failed, faults, lock, locked: opens, again}}) => {
+machine.onmessage = ({data: {path, data, add, html, words, name, at, times, entered, as, line, place, focus, show, select, mine, light, latest, came, map: maps, start, end, jump: jumps, browse, style, shortcuts: keys, status, colors, units, did, error, failed, faults, lock, locked: opens, again, whole}}) => {
   if (again) return location.reload();
-  if (opens) return unlock(opens);
+  if (opens) return unlock(opens.id);
   if (lock) return lock_up();
   if (failed) {
     // The person may have changed that program, and then mends it in the one that came.
-    const text = document.createElement('pre'), link = document.createElement('a'); text.textContent = faults ?? ''; Object.assign(link, {href: '?plain', textContent: 'Start with the files as they came. Yours stay in ~/'});
+    const text = document.createElement('pre'), link = document.createElement('a'); text.textContent = faults ?? ''; Object.assign(link, whole ? {href: location.search || '/', textContent: 'Load the page again'} : {href: '?plain', textContent: 'Start with the files as they came. Yours stay in ~/'});
     page.tag.set(failed); columns.element.replaceChildren(made('body', link, text)); return;
   }
   if (did !== undefined) { seen = did; for (const [one, n] of writing) if (n <= did) writing.delete(one); if (error) console.warn(error); return; }

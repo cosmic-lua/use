@@ -4,7 +4,7 @@
 import {PrivateFiles} from './host.mjs';
 
 export const OPEN = new Uint8Array(32);
-const MARK = 'locked.json', PIECE = 2 ** 20, COMMIT = 2 ** 23, root = () => navigator.storage.getDirectory();
+const MARK = 'locked.json', PIECE = 2 ** 20, root = () => navigator.storage.getDirectory();
 
 /** What a look for a file gives, or null where there is none. */
 const there = async look => { try { return await look(); } catch (error) { if (error.name === 'NotFoundError') return null; throw error; } };
@@ -17,11 +17,22 @@ async function gone(names) {
   }
 }
 
-/** The name of the passkey that opens the machine, or null for a machine that is not locked. A lock that was cut short is finished or taken back. */
+/** Has the files for this tab alone, as long as this worker lives. */
+export function alone() {
+  return new Promise((has, fails) => {
+    const waits = setTimeout(() => fails(new Error('it is open in another tab: close that, then load this page again')), 5000);
+    navigator.locks.request('machine', () => { clearTimeout(waits); has(); return new Promise(() => {}); });
+  });
+}
+
+/** The passkey that opens the machine, `{id}`, or null for a machine that is not locked. A lock that was cut short is finished or taken back. */
 export async function passkey() {
-  const mark = await there(async () => (await root()).getFileHandle(MARK)), text = mark && await (await mark.getFile()).text();
-  await gone(text ? ['machine', 'ui'] : ['locked']);
-  return text ? Uint8Array.fromBase64(JSON.parse(text).id) : null;
+  const all = await root(), mark = await there(() => all.getFileHandle(MARK)), text = mark && await (await mark.getFile()).text();
+  const [open, sealed] = await Promise.all(['machine', 'locked'].map(name => there(() => all.getDirectoryHandle(name))));
+  // The mark may be lost with the power. A store that is there alone is never deleted.
+  if (!text && (open || !sealed)) { await gone(['locked']); return null; }
+  await gone(['machine', 'ui']);
+  return {id: text ? Uint8Array.fromBase64(JSON.parse(text).id) : undefined};
 }
 
 /** Whether each file of `one` is in `other`, byte for byte, and no other is there. */
@@ -39,25 +50,26 @@ function same(one, other) {
   });
 }
 
-/** Locks the machine, which nobody has open now, with the passkey `id` and its `key`: copies the files, reads the copy again, and only then lets it hold. */
-export async function lock({id, key}, module) {
-  const old = await PrivateFiles.open('machine', {key: OPEN, module, spare: 0}), files = old.list(), piece = new Uint8Array(PIECE);
+/** Locks the machine, whose programs have ended and whose store is `old`, with the passkey `id` and its `key`: copies the files, reads the copy again, and only then lets it hold. */
+export async function lock(old, {id, key}, module) {
+  if (old.damaged.length) throw new Error('a file of its store is damaged, and would be lost');
+  const files = old.list(), piece = new Uint8Array(PIECE);
   let made;
   try {
     made = await PrivateFiles.open('locked', {key, module, spare: files.length});
-    let waiting = 0;
     for (const {path, kind, mode, bytes} of files) {
       const copy = made.create(path, kind, mode);
-      for (let at = 0; at < bytes.size; at += PIECE) {
-        copy.write(piece.subarray(0, bytes.read(piece, at)), at);
-        if ((waiting += PIECE) >= COMMIT) { made.commit(); waiting = 0; }
-      }
+      for (let at = 0; at < bytes.size; at += PIECE) copy.write(piece.subarray(0, bytes.read(piece, at)), at);
     }
     made.close();
-    made = await PrivateFiles.open('locked', {key, module, spare: 0});
+    made = await PrivateFiles.open('locked', {key, module, spare: 0, wait: 5000});
     if (!same(old, made)) throw new Error('the copy is not the same');
-  } finally { made?.close(); old.close(); }
+  } catch (error) {
+    // What the store refuses has the number that a program gets.
+    throw error.errno || error.name === 'QuotaExceededError' ? new Error('the browser has no room for the copy') : error;
+  } finally { made?.close(); }
   const out = await (await (await root()).getFileHandle(MARK, {create: true})).createWritable();
   await out.write(JSON.stringify({id: id.toBase64()})); await out.close();
-  await gone(['machine', 'ui']);
+  // Else the next load deletes them.
+  old.close(); await gone(['machine', 'ui']).catch(error => console.warn(error));
 }

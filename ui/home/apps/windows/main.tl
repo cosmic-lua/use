@@ -2644,4 +2644,6 @@ Poll.run(function()
   ticking:cancel()
   dressing:cancel()
   keep()
+  -- What runs in a window goes on until the machine ends it, and this does not wait for that.
+  Proc.exit(0)
 end)

@@ -3,7 +3,7 @@
 import {Host, PartedBytes, PrivateFiles, loadProgram} from './host.mjs';
 import {tls} from './net.js';
 import * as vault from './vault.js';
-import {OPEN, lock, passkey} from './lock.js';
+import {OPEN, alone, lock, passkey} from './lock.js';
 
 const DISK = '/disk', HOME_FILES = ['agent.md', 'apps/Agent/main.tl', 'apps/Claude/main.tl', 'apps/Clock/main.tl', 'apps/Counter/main.tl', 'apps/Demo/main.tl', 'apps/GPT/main.tl', 'apps/Gemini/main.tl', 'apps/List/main.tl', 'apps/OpenRouter/main.tl', 'apps/Script/main.tl', 'apps/plumb/main.tl', 'apps/win/main.tl', 'apps/windows/main.tl', 'home.md', 'lib/app.tl', 'lib/fragment.tl', 'lib/link.tl', 'lib/own.tl', 'lib/parts.tl', 'lib/shortcuts.tl', 'lib/shown.tl', 'lib/units.tl', 'lib/views.tl', 'settings', 'shortcuts', 'start.sh', 'style.css', 'themes/acme.css', 'themes/night.css', 'views/chart.tl', 'views/form.tl', 'views/meter.tl', 'views/steps.tl'];
 // The name of this worker is the query of the page: a copy that offline.js kept has the address of its file alone.
@@ -75,9 +75,10 @@ async function cosmic() {
 
 /** Opens the disk of the machine, which waits for the key where it is locked. */
 async function opened(module) {
-  const id = await passkey();
-  if (id) postMessage({locked: id});
-  return PrivateFiles.open(id ? 'locked' : 'machine', {key: id ? await given.promise : OPEN, module, wait: 5000});
+  await alone();
+  const locked = await passkey();
+  if (locked) postMessage({locked});
+  return PrivateFiles.open(locked ? 'locked' : 'machine', {key: locked ? await given.promise : OPEN, module, wait: 5000});
 }
 
 try {
@@ -94,7 +95,7 @@ try {
   const code = await host.run(module);
   if (!locking) postMessage({failed: `the machine ended with ${code}`, faults});
   else {
-    disk.close(); old?.close();
-    try { await lock(locking, module); postMessage({again: true}); } catch (error) { postMessage({failed: `the machine is not locked, and its files are as they were: ${error.message}`}); }
+    old?.close();
+    try { await lock(disk, locking, module); postMessage({again: true}); } catch (error) { postMessage({failed: `the machine is not locked, and its files are as they were: ${error.message}`, whole: true}); }
   }
 } catch (error) { postMessage({failed: `the machine did not start: ${error.message}`}); }
