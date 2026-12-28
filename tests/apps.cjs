@@ -9,7 +9,7 @@ require('./try.cjs')(async (page, url) => {
   const file = text => `echo ${Buffer.from(text).toString('base64')} | base64 -d`;
   const CLOCK = `local Clock = require("cosmic.clock")\nlocal Link = require("lib.link")\nprint(Clock.ms(1), arg[1] or "")\nassert(Link.write("page/status", "14:46 · **b** [Stop](<!echo pressed>)"))\n`;
   same('a new app', await said(`mkdir -p apps/Clock2 proj; ${file(CLOCK)} > apps/Clock2/main.tl; echo made`, '+mkdir'), 'made\n');
-  same('it runs from another folder', await said('cd proj; Clock2 x; pwd', '+cd', 1800), '1000000\tx\n/machine/proj\n');
+  same('it runs from another folder', await said('cd proj; Clock2 x; pwd', 'proj/+Clock2', 1800), '1000000\tx\n/machine/proj\n');
   same('the status', await page.locator('.page > .line .status').innerText(), '14:46 · b Stop');
   await page.locator('.page > .line .status a').click(); await win('+echo').first().waitFor(); await wait(300); same('a button there', await win('+echo').first().locator('textarea').inputValue(), 'pressed\n');
   same('in a script', await said(`printf 'win ls | head -1; Clock2 y' > proj/s.sh; cd proj; sh s.sh | tail -1`, '+printf', 3000), '1000000\ty\n');

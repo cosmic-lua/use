@@ -8,6 +8,8 @@ A line after the bar of a tag runs in a shell. `ls`, `grep`, `sed` and many othe
 2. The window `practice/+grep` shows the output. The line runs in the folder of the window, so `*` means the files in `practice`.
 3. Change the line to `grep -n snacks *` and press Enter. The same window shows the new output.
 
+A command runs in the folder of its window. `cd practice && ls` runs `ls` in `practice`, and its window is `practice/+ls`.
+
 If the output is long, scroll in its window: an error can begin above the part that you see. A line that prints nothing opens no window. If the page cannot do something, a window whose name ends with `+Errors` says why.
 
 A button in a text can run a line too: [Count slowly](<!for i in 1 2 3 4 5; do echo $i; sleep 1; done>). In Markdown, write it as `[Count slowly](<!sleep 5; echo done>)`.

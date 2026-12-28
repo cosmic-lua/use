@@ -18,7 +18,7 @@ Click a command in a tag, or type it after the bar and press Enter.
 
 ## in the tag of a column
 
-- `New`: open an empty window.
+- `New`: open an empty window in the same folder.
 - `Sort`: sort the windows by name.
 - `Delcol`: close the column. Its windows move to the column beside it.
 

@@ -13,11 +13,11 @@ local CLOCK <const> = 'local Clock = require("cosmic.clock")\nlocal Link = requi
 local function test_an_app_runs_in_any_folder_and_in_a_script()
   Desk.run(function(desk)
     desk:line("home.md", "cd proj; Clock2 x; pwd")
-    desk:text("+cd", "1000000\tx\n" .. desk.home .. "/proj\n")
+    desk:text("proj/+Clock2", "1000000\tx\n" .. desk.home .. "/proj\n")
     assert(desk.page_status:find("14:46 · <strong>b</strong>", 1, true) ~= nil, desk.page_status)
-    desk:over("+cd")
+    desk:over("proj/+Clock2")
     desk:line("home.md", "cd proj; sh s.sh | tail -1")
-    desk:text("+cd", "1000000\ty\n")
+    desk:text("proj/+sh", "1000000\ty\n")
   end, { files = { ["apps/Clock2/main.tl"] = CLOCK, ["proj/s.sh"] = "win ls | head -1; Clock2 y\n" } })
 end
 
