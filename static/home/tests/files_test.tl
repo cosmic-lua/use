@@ -63,6 +63,19 @@ local function test_a_folder_is_shown_as_links()
     desk:drawn("proj/", ">sub/</a>")
     desk:line("home.md", "win plumb proj/")
     assert(#desk:ids() == 2, desk:picture())
+    -- Folders are first. A name can contain signs of Markdown.
+    local body = desk:window("proj/").body:gsub("%d+%-%d+%-%d+T%d+:%d+:%d+Z", "TIME"):gsub("%(<.-/proj/", "(<")
+    assert(body == [[
+| size | changed | name |
+| ---: | --- | --- |
+| 1 item | TIME | [sub/](<sub/>) |
+| 1.5K | TIME | [a\_b\*.txt](<a_b*.txt>) |
+| 5 | TIME | [b.sh](<b.sh>) |
+]], body)
+    desk:drawn("proj/", '<td align="right">1.5K</td>')
+    desk:drawn("proj/", 'data-short="now"')
+    desk:follow("proj/", "a_b*.txt")
+    desk:text("proj/a_b*.txt", "xxx")
     -- A line that is only `ls` marks folders, but not links and programs.
     desk:line("home.md", "ln -s sub proj/link; chmod +x proj/b.sh; echo made")
     desk:text("+ln", "made")
@@ -74,7 +87,7 @@ local function test_a_folder_is_shown_as_links()
     desk:over("proj/+ls")
     desk:line("proj/", "ls | cat")
     desk:text("proj/+ls", "b.sh\nlink\nsub\n")
-  end, { files = { ["proj/b.sh"] = "echo\n", ["proj/sub/c.md"] = "one\n" } })
+  end, { files = { ["proj/b.sh"] = "echo\n", ["proj/sub/c.md"] = "one\n", ["proj/a_b*.txt"] = ("x"):rep(1536) } })
 end
 
 local function test_a_program_waits_for_a_note_and_takes_it()
