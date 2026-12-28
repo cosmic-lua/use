@@ -65,6 +65,8 @@ const happened = lines(line => {
 }), broken = lines(fault);
 /** Saves the machine when the page closes. It is undefined until the worker starts or resumes the machine. */
 let leaves, left = false;
+/** Whether the dev server sent newer files than those that this worker loaded. The next page then starts a new machine. */
+let newer = false;
 onmessage = async ({data}) => {
   if (data.leaves) {
     left = true; leave();
@@ -72,6 +74,7 @@ onmessage = async ({data}) => {
     return Atomics.store(data.leaves, 0, 1);
   }
   if (data.key) return given.resolve(data.key);
+  if (data.path === 'page/came') newer = true;
   // The window program stores its state when its input ends, and then the machine ends.
   if (data.lock) { locking = data.lock; measures.flush(); return request({eof: true}); }
   // The key stays here. The program receives only its name.
@@ -194,7 +197,7 @@ try {
   if (left) await new Promise(() => {});
   const begun = Promise.withResolvers();
   // A machine that is not ready is not worth saving, and the next page starts anew.
-  leaves = async () => { await begun.promise; if (!locking && (woken || steps.ready)) await made.save(disk, () => ({sum, hangs: waits_since !== null && performance.now() - waits_since > 5000, rests: streams.map(one => one.rest())}));
+  leaves = async () => { await begun.promise; if (!locking && (woken || steps.ready)) await made.save(disk, () => ({sum: newer ? null : sum, hangs: waits_since !== null && performance.now() - waits_since > 5000, rests: streams.map(one => one.rest())}));
     // A token for renewal works once, so what GitHub answers must be stored.
     await github.renewing?.catch(() => {}); };
   // If the window program did not answer the last page in 5 seconds, it hangs, and the machine starts again.

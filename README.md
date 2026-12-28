@@ -3,35 +3,42 @@
 The page at https://use.cosmic.as: a place to read, write and run things, in one browser tab. It shows windows of text in columns, in the
 way of the editor Acme. The machine behind it is [cosmic](https://github.com/cosmic-lua/cosmic), compiled to WebAssembly, and its programs are in Teal.
 
-- `ui/` is the page. `app.js` draws the windows and reports what a person does. `worker.js` starts the machine. `github.js` signs in to GitHub.
+- `static/` is the page. `app.js` draws the windows and reports what a person does. `worker.js` starts the machine. `github.js` signs in to GitHub.
   `tailnet.js` starts the node of a tailnet (`tailnet.tl`) beside the machine, and leads the connections of programs to it.
-- `ui/home/` has the files that a person finds in their home folder, among them all programs of the page: `apps/windows` holds the windows, and
-  each other folder of `apps` is an app. `home.md` is the first text that a person sees. A person can change each file in the page.
-- `site/` makes what is published, with the pages of the documentation: `/docs`, `/errors`, `/guides` and `/help`. `main.tl` says what each command does.
+- `static/home/` has the files that a person finds in their home folder, among them all programs of the page: `apps/windows` holds the windows,
+  and each other folder of `apps` is an app. `home.md` is the first text that a person sees. A person can change each file in the page.
+- `static/home/tests/` has the tests of these programs. `tests/` has the tests that need a browser.
+- `cmd/` has the programs of this repository. `cmd/dev` serves the page while you edit it. `cmd/site` makes what is published, with the pages of
+  the documentation: `/docs`, `/errors`, `/guides` and `/help`. `cmd/deploy` publishes it. `cmd/sign_in` is the Worker that passes the sign-in to
+  GitHub on, because a page cannot read the answers of github.com. It stores nothing. `site/` has the modules of these programs.
 - `cmd/bridge/` lets the Claude Code or the Antigravity of a computer be the agent in a window (cmd/bridge/README.md).
-- `site/sign_in/` and `site/cmd/sign_in/` are the Worker that passes the sign-in to GitHub on, because a page cannot read the answers of github.com. It stores nothing.
-- `ui/home/tests/` has the tests of these programs. `tests/` has the tests that need a browser.
-- `bin/cosmic` is the cosmic that makes and runs all of this. The file `cosmic.pin` beside it names the release.
+- [`bin/cosmic`] is the cosmic that makes and runs all of this. The file `cosmic.pin` beside it names the release.
 
-## Make it and look at it
+## Change it and look at it
 
 ```sh
-cd site
-../bin/cosmic main.tl make
-../bin/cosmic main.tl lay ../site-out
-cd ..
-node tests/serve.cjs 8190
+bin/cosmic cmd/dev/main.tl
 ```
 
-The page is then at http://localhost:8190. After a change in `ui/` or `site/`, `lay` is enough. After a new pin, run `make` first.
+The page is then at http://localhost:8190. The first start makes the parts that the page needs from cosmic. After you save a file in `static/`, the
+page shows the change. A stylesheet takes effect at once. An app, a view or a text in `static/home/` goes to the running page: a window that runs the
+app by its name runs it again. Any other file loads the page again, such as a module in `lib/` or the app `windows`. The page also shows the faults of its Teal programs.
 
-`lay` also compiles the programs that each start runs (`site/builds.tl`), so that a browser does not have to.
+To change cosmic too, name the cosmic of a checkout. Build it once for all systems, because the page needs its WebAssembly core:
+
+```sh
+(cd ../cosmic && bin/zig build boot -Dboot-cores=all)
+COSMIC_TOOL=../cosmic/bin/cosmic bin/cosmic cmd/dev/main.tl
+```
+
+A saved Teal file of cosmic then builds that cosmic, makes the parts again and loads the page. After a change of its C code or of
+`js/core.js`, run `bin/zig build` as above.
 
 ## Check it
 
 ```sh
-(cd site && ../bin/cosmic check && ../bin/cosmic test sign_in && ../bin/cosmic main.tl check)
-(cd ui/home && ../../bin/cosmic test tests)
+bin/cosmic check && bin/cosmic test cmd && bin/cosmic cmd/site/main.tl check
+(cd static/home && COSMIC_TREE=. ../../bin/cosmic test tests)
 ```
 
 `apps/windows` holds all state of the page and decides everything, so its tests need no browser. `tests/desk.tl` starts it and plays the page: it
@@ -39,15 +46,23 @@ sends the presses and lines of a person, and reads what the page would show. Mos
 the model. Write a test in this way unless it is about the browser itself: the selection, focus, sizes, storage or keys at the network.
 
 ```sh
+bin/cosmic cmd/site/main.tl make && bin/cosmic cmd/site/main.tl lay
 node tests/run.mjs
 ```
 
-The few tests of the browser need Node and the Playwright that `tests/package.json` names. `node tests/run.mjs NAME` runs one test.
+The few tests of the browser need Node and the Playwright that [`tests/package.json`] names. `node tests/run.mjs NAME` runs one test.
 
 ## Publish it
+
+`cmd/site/main.tl lay` also compiles the programs that each start runs ([`site/builds.tl`]), so that a browser does not have to. The page of `cmd/dev`
+compiles them itself.
 
 A push to `main` runs the workflow `site`. It runs the checks and the tests without a browser, and publishes the site if they pass. A pull
 request also runs the browser tests. https://use.cosmic.as/commit.txt
 names the commit that is published. A person who has the page open keeps the version that they have until they load the page again.
 
 A commit message that says "cosmic PR N" means pull request N of cosmic.
+
+[`bin/cosmic`]: bin/cosmic
+[`site/builds.tl`]: site/builds.tl
+[`tests/package.json`]: tests/package.json
