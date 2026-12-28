@@ -233,11 +233,15 @@ local record Going
   mut reported: function(window: Part, reports: {string})
   --- Tells the page and the followers of a window that its state changed.
   mut stated: function(window: Part)
+  --- The programs of the shell that run, by process id. A window can have none of them, or be gone.
+  children: mut {integer: boolean}
+  --- Whether the input has ended, so that this program ends too.
+  mut over: boolean
   --- Takes new versions of files that came with the page: a JSON object with the text of each, by its name.
   mut came: function(text: string): (true) | (nil, Failure)
 end
 local going: Going = {
-  fresh = {}, asker = "",
+  fresh = {}, asker = "", children = {}, over = false,
   unkept = false, full = false, source = Own.source("windows"), port = 0, status = "", undressed = false, first = "", fits = 1, shares = "{}", count = 0,
   keep = function() end, strip = function() end, reported = function(_: Part, _: {string}) end, stated = function(_: Part)
   end,
@@ -245,6 +249,8 @@ local going: Going = {
 }
 
 local function tell(what: Host.Message)
+  -- The page can have closed its windows already, and a message would show them again.
+  if going.over then return end
   assert(Fs.stdout:write(assert(Json.encode_any(what)) .. "\n"))
 end
 
@@ -1333,12 +1339,14 @@ local function smaller(window: Part)
   selects(window, unit)
 end
 
---- Returns the window in which the next page of the documentation opens: `from`, or another window that shows the documentation.
-local function reader_of(from: Part): Part?
-  if from.windows == nil and Docs.holds(name_of(from)) and not from.changed then return from end
+--- Returns the window in which the next page of `book` (lib/docs.tl) opens: `from`, or another window that shows one of its pages.
+local function reader_of(from: Part, book: string): Part?
+  if from.windows == nil and Docs.book(place(name_of(from))) == book and not from.changed then
+    return from
+  end
   for _, column in ipairs(columns) do
     for _, one in ipairs(column.windows or {}) do
-      if Docs.holds(name_of(one)) and not one.changed then return one end
+      if Docs.book(place(name_of(one))) == book and not one.changed then return one end
     end
   end
   return nil
@@ -1391,13 +1399,15 @@ local function open(from: Part, address: string, begin?: boolean, apart?: boolea
     return nil, Failure.new(called .. ": there is no such file. To create it, run the line: New " .. called)
   end
   if data == nil and not begins then return nil, why end
-  local reader = if Docs.holds(path) and apart ~= true then reader_of(from) else nil end
+  local book = Docs.book(path)
+  local reader = if book ~= nil and apart ~= true and not begins then reader_of(from, book) else nil end
   if reader ~= nil then
     -- The page stores the position in the old text first, for `Back`.
     tell({ kind = "leaves", id = reader.id })
     local _, rest = reader.tag:match("^%s*(%S+)(.*)$")
     reader.tag = called .. (rest or " | ")
     reader.steps, reader.undone, reader.where = nil, nil, nil
+    reader.hidden = nil
     tagged(reader)
   end
   local window = reader or new_window(if from.windows ~= nil then from else column_of(from) end, called .. " | ", if from.windows == nil then from else nil end)
@@ -1576,6 +1586,7 @@ local function shell(from: Part, line: string, apart?: boolean, values?: {string
     add_output(window, tostring(why) .. "\n")
     return
   end
+  going.children[handle.pid] = true
   window.running, window.rendered = handle, false
   if window.records ~= nil then
     window.records = nil
@@ -1612,6 +1623,7 @@ local function shell(from: Part, line: string, apart?: boolean, values?: {string
       end
     end
     local result = handle:wait()
+    going.children[handle.pid] = nil
     Speed.took("command", line, started, result == nil or Child.shell_status(result) ~= 0)
     if window.running ~= handle then return end
     window.running, window.hidden, window.stops = nil, nil, nil
@@ -1774,11 +1786,13 @@ local function piped(window: Part, line: string, at: Edit.Range): (true) | (nil,
   local handle, why = Child.start({ assert(Proc.executable()), "sh", "-c", assert(env["COMMANDS"]) .. rest },
     { cwd = cwd, env = env, input = if how == "|" then old else "" end, stdout = "capture", stderr = "capture", timeout_ns = Child.FOREVER })
   if handle == nil then return nil, why end
+  going.children[handle.pid] = true
   if window.running == nil then window.running = handle end
   stated(window)
   local person = by_person
   Poll.spawn(function()
     local result, lost = handle:wait()
+    going.children[handle.pid] = nil
     if window.running == handle then window.running = nil end
     if parts[window.id] == nil then return end
     stated(window)
@@ -2742,8 +2756,8 @@ local function went(n: integer): (true) | (nil, Failure)
   if at == nil then return true end
   local id, name = Json.string_of(at["id"]) or "", Json.string_of(at["name"]) or ""
   local window = parts[id]
-  -- The window of the documentation can show another page now.
-  if window ~= nil and Docs.holds(name) and name_of(window) ~= name then
+  -- The window of a book can show another page now.
+  if window ~= nil and Docs.book(place(name)) ~= nil and name_of(window) ~= name then
     by_person = false
     local ok, why = open(window, name)
     if ok == nil then return nil, why end
@@ -3824,7 +3838,9 @@ Poll.run(function()
       told_times()
     end
   end)
-  for line in Stream.lines(Stream.from_fd(0), 64 << 20):each() do
+  -- Outside of a page, a read that waits would stop all other tasks.
+  assert(sys.set_nonblocking(0, true))
+  for line in Stream.lines(Stream.from_fd(0, { nonblocking = true }), 64 << 20):each() do
     local call = called(line)
     local path, data = Json.string_of(call["path"]) or "", Json.string_of(call["data"]) or ""
     if path == "page/measure" then
@@ -3843,6 +3859,19 @@ Poll.run(function()
   ticking:cancel()
   dressing:cancel()
   keep()
-  -- The programs in the windows run until the machine ends them, and this program does not wait for them.
+  going.over = true
+  -- The programs end with this one. Each has a moment to end by itself.
+  --- Sends `signal` to all programs of the shell and what they started. Returns whether there were any.
+  local function told_all(signal: integer): boolean
+    for pid in pairs(going.children) do
+      local _, _ = sys.kill(-pid, signal)
+    end
+    return next(going.children) ~= nil
+  end
+  for n = 1, 50 do
+    if not told_all(if n == 1 then sys.SIGTERM else 0 end) then break end
+    assert(Clock.sleep(Clock.ms(10)))
+  end
+  told_all(sys.SIGKILL)
   Proc.exit(0)
 end)
