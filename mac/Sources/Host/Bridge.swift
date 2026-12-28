@@ -3,15 +3,16 @@ import Foundation
 /// The bridge (cmd/bridge), a child process beside the machine. It runs the Claude Code and the Antigravity of this computer as the agents of windows. It listens
 /// at a free port of this computer, and answers only who has the secret, which the programs of the machine get in their variables.
 public final class Bridge {
-  private let port: Int, secret: String, process = Process(), input = Pipe()
+  private let port: Int, secret: String, process = Process(), input = Pipe(), asks: Bool
   /// The variables that tell the machine about this bridge.
   var environment: [String: String] { ["BRIDGE": "http://localhost:\(port)", "BRIDGE_SESSION": secret] }
 
-  public init?(_ places: Places) {
+  /// `variables` are for the agents, in place of the question to the shell where their programs are.
+  public init?(_ places: Places, variables: [String: String]? = nil) {
     guard let port = Self.free() else { return nil }
-    self.port = port; secret = (0..<32).map { _ in String(format: "%02x", UInt8.random(in: 0...255)) }.joined()
+    asks = variables == nil; self.port = port; secret = (0..<32).map { _ in String(format: "%02x", UInt8.random(in: 0...255)) }.joined()
     process.executableURL = URL(fileURLWithPath: "/bin/sh"); process.arguments = ["-c", "exec \"$0\" \"$@\"", places.cosmic.path, places.bridge.path, String(port)]
-    var its = ProcessInfo.processInfo.environment; its["COSMIC_BUILD_HOME"] = "\(places.disk.path)/builds"; its["BRIDGE_SESSION"] = secret
+    var its = ProcessInfo.processInfo.environment.merging(variables ?? [:]) { $1 }; its["COSMIC_BUILD_HOME"] = "\(places.disk.path)/builds"; its["BRIDGE_SESSION"] = secret
     // The bridge and its agents end when this input ends, so also when the app ends without a word.
     (process.environment, process.currentDirectoryURL, process.standardInput, process.standardOutput) = (its, places.disk, input, FileHandle.nullDevice)
   }
@@ -20,7 +21,7 @@ public final class Bridge {
   /// it happens on another thread. Until then a program of the machine tries again.
   public func start() {
     DispatchQueue.global().async { [self] in
-      if let path = Self.path() { process.environment!["PATH"] = path }
+      if asks, let path = Self.path() { process.environment!["PATH"] = path }
       do { try process.run() } catch { NSLog("the bridge did not start: %@", error.localizedDescription) }
     }
   }

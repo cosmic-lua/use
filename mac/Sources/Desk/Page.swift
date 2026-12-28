@@ -53,8 +53,8 @@ public final class Page: NSView, Owner {
   /// Counts the layouts of the program. A drag ends when a new one comes, because it can name other windows.
   private var layouts = 0
 
-  public init(_ places: Places, keys: Keys, seal: Seal) {
-    self.places = places; self.keys = keys; self.seal = seal; vault = Vault(places); bridge = Bridge(places)
+  public init(_ places: Places, keys: Keys, seal: Seal, bridge: Bridge?) {
+    self.places = places; self.keys = keys; self.seal = seal; vault = Vault(places); self.bridge = bridge
     style = Style((try? String(contentsOf: places.files.appendingPathComponent("style.css"), encoding: .utf8)) ?? "")
     look = Look(style, dark: true); numbers = Numbers(look: look); status = Status(look: look)
     super.init(frame: .zero)
