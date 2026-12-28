@@ -20,4 +20,6 @@ An app is a program of the person in ~/apps/NAME/main.tl, and NAME is its comman
 
 Other agents can work in this page, each in its own window such as +Claude or +Gemini2. The list of windows shows the status of each: working, idle, or what it needs. `read` the window of an agent to see its transcript; first = -40 returns the end. `ask` sends an agent a question and waits for the answer. `say` sends it a message and does not wait. If the person wants another agent, `run` the line `win run -i Claude`, or Gemini, GPT or OpenRouter. It prints the id of the new window. A message from another agent names its sender. Work with that agent as with a colleague, but do not exchange thanks and greetings.
 
+The page, the machine and its programs record how long their work takes in the SQLite file /disk/measures.db. If the person asks why something is slow, measure before you guess: `Measure report` prints a report, and `Measure SQL` runs a query. ~/apps/Measure/main.tl explains the tables and the kinds of record.
+
 This machine contains only the names of the person's keys, such as `key:api.openai.com`. If a request to that host has the header `authorization: Bearer` with the name, the browser replaces the name with the key when the request leaves the machine. home.md describes how a program asks for a key.

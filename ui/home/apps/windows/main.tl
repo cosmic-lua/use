@@ -41,6 +41,7 @@ local Shown = require("lib.shown")
 local Units = require("lib.units")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
+local Measure = require("cosmic.measure")
 local Net = require("cosmic.net")
 local Own = require("lib.own")
 local Shortcuts = require("lib.shortcuts")
@@ -343,6 +344,7 @@ local function colored(window: Part)
       window.colored = nil
       return
     end
+    local _ <close> = Measure.span("color")
     local at: mut {string: mut {Json.Value}} = {}
     local last: mut {string: integer} = {}
     local plain, byte, unit = text:find("[\128-\255]") == nil, 1, 0
@@ -417,6 +419,7 @@ local function drawn(window: Part)
     colored(window)
     return
   end
+  local _ <close> = Measure.span("render")
   local blocks: mut {Drawn} = {}
   local at, missing = 0, false
   local whole = if String.starts_with(window.status or "", "working") then Shown.settled(window.body) else window.body end
@@ -1361,6 +1364,25 @@ end
 --- The window that the last line of the shell started.
 local begun = ""
 
+--- Stores the records of the page and its worker (measure.js), as this program stores its own.
+local function measured(data: string)
+  local all, _ = Json.decode(data)
+  for _, value in ipairs(Json.array_of(all) or {}) do
+    local one = Json.object_of(value) or {}
+    local more: mut {string: string | number | boolean} = {}
+    for key, held in pairs(Json.object_of(one["more"]) or {}) do
+      if held is string or held is number or held is boolean then more[key] = held end
+    end
+    Measure.add({ kind = Json.string_of(one["kind"]) or "", name = Json.string_of(one["name"]) or "", ms = Json.number_of(one["ms"]), at = Json.integer_of(one["at"]),
+      failed = one["failed"] == true, more = if next(more) ~= nil then more else nil end })
+  end
+end
+
+--- Records that a command took from `began` until now. `name` is its first word, so that all runs of a command are counted together.
+local function took(kind: string, line: string, began: integer, failed: boolean)
+  Measure.add({ kind = kind, name = line:match("^%s*([^%s;|&<>()]+)") or "sh", ms = (Clock.monotonic_ns() - began) / 1000000, failed = failed })
+end
+
 --- Runs `line` in the shell. The output gets its own window. The tag of that window contains the line, so that the person can run it again.
 local function shell(from: Part, line: string, apart?: boolean, values?: {string: Json.Value}, input?: string)
   local called = short(folder_of(from) .. "/+" .. (line:match("^[%w_.-]+") or "sh"))
@@ -1399,6 +1421,7 @@ local function shell(from: Part, line: string, apart?: boolean, values?: {string
     if word:find("^[%a_]") ~= nil then env[word] = tostring(value) end
   end
   local script = assert(env["COMMANDS"]) .. line
+  local started = Clock.monotonic_ns()
   local handle, why = Child.start({ assert(Proc.executable()), "sh", "-c", script },
     { cwd = cwd, env = env, stdin = if input == nil then "null" else nil end, input = input, stdout = "stream", stderr = "stdout", timeout_ns = Child.FOREVER })
   -- A program that takes lines keeps its text when it restarts, as an agent keeps its transcript.
@@ -1425,15 +1448,21 @@ local function shell(from: Part, line: string, apart?: boolean, values?: {string
   end)
   Poll.spawn(function()
     local out = assert(handle.stdout_stream)
+    local first = true
     while true do
       local data = out:read(65536)
       if data == nil or data == false then break end
+      if first then
+        first = false
+        took("output", line, started, false)
+      end
       if parts[window.id] ~= nil and window.running == handle then
         if window.away ~= true or window.quiet == true then appear(window) end
         add_output(window, data)
       end
     end
     local result = handle:wait()
+    took("command", line, started, result == nil or Child.shell_status(result) ~= 0)
     if window.running ~= handle then return end
     window.running, window.hidden, window.stops = nil, nil, nil
     if parts[window.id] == nil then return end
@@ -3136,6 +3165,7 @@ local function trail_out(): Json.Value
 end
 
 local function keep()
+  local _ <close> = Measure.span("keep")
   local all: mut {Json.Value} = {}
   for id, part in pairs(parts) do
     -- A program ends when the page closes, so store its window only if it contains text.
@@ -3274,9 +3304,15 @@ Poll.run(function()
   end)
   for line in Stream.lines(Stream.from_fd(0), 64 << 20):each() do
     local call = called(line)
-    local ok, why = write(Json.string_of(call["path"]) or "", Json.string_of(call["data"]) or "", true)
+    local path, data = Json.string_of(call["path"]) or "", Json.string_of(call["data"]) or ""
+    if path == "page/measure" then
+      measured(data)
+      continue
+    end
+    local began = Clock.monotonic_ns()
+    local ok, why = write(path, data, true)
     -- The page can have made changes since it sent this line. The number tells it which updates are older than those changes.
-    tell({ did = Json.integer_of(call["n"]) or 0, error = if ok == nil then tostring(why) else Json.null end })
+    tell({ did = Json.integer_of(call["n"]) or 0, took = (Clock.monotonic_ns() - began) / 1000000, error = if ok == nil then tostring(why) else Json.null end })
   end
   serving:cancel()
   pipes:cancel()

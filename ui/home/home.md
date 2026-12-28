@@ -254,6 +254,7 @@ An app is a folder in [apps/](apps/) with a Teal program, `main.tl`. The name of
 - [win](apps/win/main.tl) is the command `win`.
 - [Clock](apps/Clock/main.tl) shows the time at the top of the page. Start it with `win run Clock`. Its window has a form for the time zone and the format.
 - [List](apps/List/main.tl) lists the windows.
+- [Measure](apps/Measure/main.tl) shows what is slow.
 - [Counter](apps/Counter/main.tl) and [Demo](apps/Demo/main.tl) are examples.
 
 To make an app, write `apps/Seattle/main.tl`:
@@ -274,6 +275,14 @@ end
 Start it with `win run Seattle`. `Stop` in its window ends it. To start it with the page, add that line to [start.sh](start.sh).
 
 Each app, and each program in the home folder, can use the modules in [lib/](lib/). `require("lib.link")` reads and writes the windows as `win` does. An app starts in the folder where you ran it. A background program that you start with `&` ends when its line ends, so use `win run`.
+
+## speed
+
+The page, the machine and its programs record how long their work takes. The records are in `/disk/measures.db`, an SQLite file that stays in this browser. [Measure](<!Measure>) shows a report: the last start, the time for each kind of work, and the slowest single events. An agent can read the same records, so you can ask it why something is slow.
+
+`Measure SQL` runs a query, such as `Measure "SELECT * FROM summary ORDER BY total DESC LIMIT 20"`. The tables are `event`, `time` and `summary`. The report explains the kinds of record.
+
+A program records its own work with `Measure.span("name")` of `cosmic.measure`. Its requests and its SQL are recorded automatically. To stop the records of a program, start it with `COSMIC_MEASURE=`. To delete all records, run `rm /disk/measures.db` and load the page again.
 
 ## your files
 
