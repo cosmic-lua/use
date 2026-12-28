@@ -119,9 +119,9 @@ local function test_a_quote_moves_to_the_notes_and_back()
     assert(notes.body:sub(-10) == "> Two b.\n\n" and notes.status:find("back", 1, true) ~= nil, desk:picture())
     desk:type("+Notes", notes.body .. "why b?")
     desk:ctl("+Notes", 'key Run {"here":false,"asking":false,"words":false}')
-    desk:heard("act", function(said): boolean return said["as"] == "back" end)
+    desk:heard("act", function(said): boolean return said.how == "back" end)
     desk:ctl("+Notes", "noted")
-    assert(notes.status == "" and notes.state["rendered"] == true, desk:picture())
+    assert(notes.status == "" and notes.state!.rendered, desk:picture())
   end, { files = { ["s.md"] = "One a. Two b. Three c.\n" } })
 end
 
@@ -161,7 +161,7 @@ local function test_back_goes_to_where_the_person_was()
     local before = #desk.said
     desk:write("page/ctl", "go 0")
     desk:heard("place", function(said): boolean
-      return said["place"] == from or said["focus"] == from
+      return said.id == from
     end, before)
   end, { files = { ["s.md"] = "one\ntwo\n" } })
 end

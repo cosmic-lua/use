@@ -7,6 +7,7 @@ way of the editor Acme. The machine behind it is [cosmic](https://github.com/cos
   `tailnet.js` starts the node of a tailnet (`tailnet.tl`) beside the machine, and leads the connections of programs to it.
 - `static/home/` has the files that a person finds in their home folder, among them all programs of the page: `apps/windows` holds the windows,
   and each other folder of `apps` is an app. `home.md` is the first text that a person sees. A person can change each file in the page.
+- [`static/home/lib/host.tl`] names each message between the program of the windows and the page, for another host or a test.
 - `static/home/tests/` has the tests of these programs. `tests/` has the tests that need a browser.
 - `cmd/` has the programs of this repository. `cmd/dev` serves the page while you edit it. `cmd/site` makes what is published, with the pages of
   the documentation: `/docs`, `/errors`, `/guides` and `/help`. `cmd/deploy` publishes it. `cmd/sign_in` is the Worker that passes the sign-in to
@@ -86,4 +87,5 @@ A commit message that says "cosmic PR N" means pull request N of cosmic.
 [`static/cosmic-glyph.svg`]: static/cosmic-glyph.svg
 [`static/cosmic-square-512.png`]: static/cosmic-square-512.png
 [`static/cosmic.svg`]: static/cosmic.svg
+[`static/home/lib/host.tl`]: static/home/lib/host.tl
 [`tests/package.json`]: tests/package.json
