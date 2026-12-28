@@ -1,4 +1,4 @@
-// The service worker of an app on a home screen: the app starts without a network. It lies at the root of the site (cmd/site/main.tl).
+// The service worker of an app on a home screen: the app starts without a network. It lies at the root of the site (cmd/site).
 //
 // The files of a version lie in a folder with the name of that version and never change, so the stored copies answer. The page itself comes from the
 // network first, so a new version always arrives. Its stored copy answers only without a network. The page is stored last, after all files of its
