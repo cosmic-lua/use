@@ -54,6 +54,8 @@ final class WindowView: Plain, Owner {
     NotificationCenter.default.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification, object: scroll.contentView)
     for one in [bar, handle, tag_, wave, says, status, scroll, under] { addSubview(one) }
     wave.isHidden = true
+    // A tag with several rows can be higher than a small window.
+    clipsToBounds = true
     status.follow = { [weak self] piece, event in self?.follow(piece.link!, open: piece.open, event) }
     handle.pressed = { [weak self] event in if let self { self.page?.drag(self.id, event) } }
     registerForDraggedTypes([.fileURL, .png, .tiff]); dress()

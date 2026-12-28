@@ -45,8 +45,10 @@ final class Stand: Seal {
 }
 let seal = Stand(), root = URL(fileURLWithPath: CommandLine.arguments[1]), out = URL(fileURLWithPath: CommandLine.arguments[2]), disk = out.appendingPathComponent("disk"), keys = Held()
 NSApplication.shared.setActivationPolicy(.prohibited)
-let places = Places(disk: disk, cosmic: root.appendingPathComponent("cosmic"), boot: root.appendingPathComponent("boot"), files: root.appendingPathComponent("home"), lock: root.appendingPathComponent("lock.tl"))
-let desk = Desk(places, keys: keys, seal: seal, fonts: root.appendingPathComponent("fonts")), page = desk.page
+let places = Places(disk: disk, cosmic: root.appendingPathComponent("cosmic"), boot: root.appendingPathComponent("boot"), files: root.appendingPathComponent("home"), lock: root.appendingPathComponent("lock.tl"), bridge: root.appendingPathComponent("bridge.tl"))
+/// Stand-ins for Claude Code and Antigravity, which need Node (tests/data). They keep their files in a home folder of this test.
+let stand = URL(fileURLWithPath: CommandLine.arguments[3]).path, person = out.appendingPathComponent("person"), agents = ["HOME": person.path, "PATH": out.path + "/programs:" + stand + ":" + (ProcessInfo.processInfo.environment["PATH"] ?? "")]
+let desk = Desk(places, keys: keys, seal: seal, bridge: Bridge(places, variables: agents), fonts: root.appendingPathComponent("fonts")), page = desk.page
 
 /// Waits until `right` is true, for 30 seconds at most.
 @discardableResult func until(_ what: String, _ is_: @autoclosure () -> Any = "", within limit: Double = 30, _ right: () -> Bool) -> Bool {
@@ -56,6 +58,14 @@ let desk = Desk(places, keys: keys, seal: seal, fonts: root.appendingPathCompone
 }
 func settle(_ seconds: Double = 0.3) { RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)); let end = Date(timeIntervalSinceNow: 10); while !page.settled && Date() < end { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01)) } }
 func picture(_ name: String) { settle(); page.picture(out.appendingPathComponent("\(name).png")) }
+
+// Another run of this program is an app that ends while its agent works, or that something kills.
+if CommandLine.arguments.count > 4 {
+  page.start(); until("the machine starts") { page.ready && page.tag("home.md") != nil }
+  page.ask("home.md", "Claude sonnet low"); until("an agent answers") { page.text("+Claude")?.contains("answers here by Claude Code") == true }; settle()
+  page.ask("+Claude", "wait"); until("it works") { page.tag("+Claude")?.contains("Stop") == true }; settle(1)
+  print("works"); fflush(stdout); _ = readLine(); page.stop(); exit(0)
+}
 
 let began = Date()
 page.start()
@@ -131,22 +141,25 @@ until("after a new start the windows are there again", page.names) { page.ready 
 picture("5-again")
 
 // The links of a rendered text.
-expect("a rendered text shows no Markdown", page.shown("home.md")?.contains("](shortcuts.txt)") == false && page.shown("home.md")?.contains("## ") == false)
-expect("a link has the color of links", page.draws("shortcuts", in: "home.md", as: "link") && !page.draws("from shortcuts", in: "home.md", as: "link"))
-page.click("shortcuts", in: "home.md"); until("a click on a link follows it", page.names) { page.tag("shortcuts.txt") != nil }
+open("own.md"); page.insert("# Own\n\n## Links\n\nThe keys come from [shortcuts](shortcuts.txt), and each window has tags.\n", in: "own.md"); settle(); page.press("Put", in: "own.md"); page.press("View", in: "own.md")
+until("a text of its own is rendered", page.tag("own.md") ?? "") { page.tag("own.md")?.contains("Edit") == true && page.shown("own.md")?.contains("Links") == true }; settle()
+expect("a rendered text shows no Markdown", page.shown("own.md")?.contains("](shortcuts.txt)") == false && page.shown("own.md")?.contains("## ") == false)
+expect("a link has the color of links", page.draws("shortcuts", in: "own.md", as: "link") && !page.draws("from", in: "own.md", as: "link"))
+page.click("shortcuts", in: "own.md"); until("a click on a link follows it", page.names) { page.tag("shortcuts.txt") != nil }
 picture("6-links")
-page.select("tags", in: "home.md"); map(); expect("the map takes the keyboard from a rendered text", !page.types(in: "home.md"))
-page.leave(); until("after the map the keyboard goes back to the rendered text") { !page.maps && page.types(in: "home.md") }
+page.select("tags", in: "own.md"); map(); expect("the map takes the keyboard from a rendered text", !page.types(in: "own.md"))
+page.leave(); until("after the map the keyboard goes back to the rendered text") { !page.maps && page.types(in: "own.md") }
 
-expect("a part of the rendered text is selected", page.selection("home.md") == "tags", page.selection("home.md") ?? "")
-page.press("Back", in: nil); until("Back to a place without a selection clears the selection", page.selection("home.md") ?? "") { page.selection("home.md") == nil }; settle()
+expect("a part of the rendered text is selected", page.selection("own.md") == "tags", page.selection("own.md") ?? "")
+page.press("Back", in: nil); until("Back to a place without a selection clears the selection", page.selection("own.md") ?? "") { page.selection("own.md") == nil }; settle(); page.press("Del", in: "own.md"); until("the window closes", page.names) { page.tag("own.md") == nil }; settle()
 
 // The lock.
 /// Runs the program that locks the disk, with a key and without a record.
-func locks(_ copy: String) -> Int32 {
-  let one = Process(), input = Pipe(); one.executableURL = URL(fileURLWithPath: "/bin/sh"); one.arguments = ["-c", "exec \"$0\" \"$@\"", places.cosmic.path, places.lock.path, disk.path, copy]
-  one.environment = ProcessInfo.processInfo.environment.merging(["COSMIC_BUILD_HOME": disk.path + "/builds", "COSMIC_MEASURE": ""]) { $1 }; one.standardInput = input; one.standardOutput = Pipe(); one.standardError = Pipe()
-  try! one.run(); try! input.fileHandleForWriting.write(contentsOf: seal.key); try! input.fileHandleForWriting.close(); one.waitUntilExit(); return one.terminationStatus
+func locks(_ copy: String) -> (status: Int32, output: String, errors: String) {
+  let one = Process(), input = Pipe(), output = Pipe(), errors = Pipe(); one.executableURL = URL(fileURLWithPath: "/bin/sh"); one.arguments = ["-c", "exec \"$0\" \"$@\"", places.cosmic.path, places.lock.path, disk.path, copy]
+  one.environment = ProcessInfo.processInfo.environment.merging(["COSMIC_BUILD_HOME": disk.path + "/builds", "COSMIC_MEASURE": ""]) { $1 }; one.standardInput = input; one.standardOutput = output; one.standardError = errors
+  try! one.run(); try! input.fileHandleForWriting.write(contentsOf: seal.key); try! input.fileHandleForWriting.close(); one.waitUntilExit()
+  let said = [output, errors].map { String(decoding: $0.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self) }; return (one.terminationStatus, said[0], said[1])
 }
 /// All rows of the open disk. Its file alone is not enough, because the last changes can still be in the log beside it.
 func rows() -> Data {
@@ -154,7 +167,7 @@ func rows() -> Data {
   try! one.run(); let all = output.fileHandleForReading.readDataToEndOfFile(); one.waitUntilExit(); return all
 }
 page.stop(); let rows_ = rows(), files = page.names
-expect("a lock whose app ended fails", locks("locking-a") != 0); expect("and it leaves the disk as it was", rows_.count > 1000 && rows() == rows_ && !has("locked.json") && !has("locked.db") && !has("locking-a"))
+let locked = locks("locking-a"); expect("a lock whose app ended fails after the copy", locked.status != 0 && locked.output == "ready\n" && locked.errors.contains("the app ended before"), locked); expect("and it leaves the disk as it was", rows_.count > 1000 && rows() == rows_ && !has("locked.json") && !has("locked.db") && !has("locking-a"))
 try! Data("rest".utf8).write(to: disk.appendingPathComponent("locking-x")); page.start(); until("a start deletes the rest of a copy", page.names) { page.ready && page.names == files && !has("locking-x") }
 
 func has(_ file: String) -> Bool { FileManager.default.fileExists(atPath: disk.appendingPathComponent(file).path) }
@@ -175,6 +188,9 @@ seal.refuses = true; page.start(); settle(0.5); expect("the machine stays locked
 seal.refuses = false; page.start(); until("the person opens it", page.names) { page.ready && page.names == open_ }
 
 // The program changes the windows while the button of the mouse is down.
+func column(_ name: String) -> Int? { page.names.firstIndex { $0.split(separator: " ").contains(Substring(name)) } }
+/// Brings the column of a window into view.
+func view(_ name: String) { page.keys("cmd+\(column(name)! + 1)"); settle() }
 func open(_ name: String) { page.press("New \(name)", in: nil); until("\(name) opens", page.names) { page.tag(name) != nil }; settle() }
 open("link.md"); page.type("[words](words)", in: "link.md"); settle(); page.press("View", in: "link.md"); until("the text is rendered") { page.tag("link.md")?.contains("Edit") == true }
 settle(); page.click("words", in: "link.md", beside: true); settle(0.5); expect("a click beside a link does not follow it", page.tag("words") == nil, page.names)
@@ -227,7 +243,7 @@ The end.
 """
 open("rich.md"); page.insert(rendered, in: "rich.md"); settle(); page.press("View", in: "rich.md")
 until("a text with all kinds of elements is rendered", page.shown("rich.md") ?? "") { page.shown("rich.md")?.contains("ran 2 commands") == true && page.fields("rich.md").count == 4 }
-page.keys("cmd+1"); page.box("rich.md"); picture("7-rendered")
+view("rich.md"); page.box("rich.md"); picture("7-rendered")
 let ground = { (words: String) in [1.0, 6].map { page.behind(words, in: "rich.md", off: $0) } }
 expect("code in a line has a background", ground("code")[0] != ground("code")[1], ground("code")); expect("and the lines of a code block have none of their own", ground("local")[0] == ground("local")[1] && !ground("local")[0].isEmpty, ground("local"))
 expect("code in a heading has the font of code, in bold", page.font("code", in: "rich.md") == "IBMPlexMono-SmBld", page.font("code", in: "rich.md") ?? "")
@@ -256,9 +272,8 @@ page.show("address", in: "folds.md"); expect("the address of a link, which is no
 page.press("Look hidden", in: "folds.md"); until("a search opens the folds around its match", page.shown("folds.md") ?? "") { page.selection("folds.md") == "hidden" }
 expect("and no others", page.opened("folds.md") == [1, 2], page.opened("folds.md"))
 
-func column(_ name: String) -> Int? { page.names.firstIndex { $0.split(separator: " ").contains(Substring(name)) } }
 for name in ["a.txt", "b.txt", "c.txt", "d.txt"] { open(name) }
-page.keys("cmd+1"); settle()
+view("trial.tl")
 page.drag("a.txt", onto: "trial.tl"); settle(); expect("a drag of the box moves a window", column("a.txt") == column("trial.tl"), page.names)
 let before = page.names
 page.drag("a.txt", onto: "b.txt") { page.press("Del", in: "c.txt") }; settle()
@@ -285,16 +300,17 @@ page.keys("cmd+z"); expect("and nothing after the program changed the tag", page
 
 // Speech. The sound comes from a file, which `say` writes.
 final class Spoken: Sound {
-  nonisolated(unsafe) var words = "", stopped = false, started = 0, waits = false, waiting: CheckedContinuation<Void, Never>?
+  nonisolated(unsafe) var words = "", stopped = false, started = 0, waits = false, waiting: CheckedContinuation<Void, Never>?, fault: String?, lost: @MainActor () -> Void = {}
   nonisolated init() {}
   private let file = out.appendingPathComponent("said.aiff")
   func ready() async throws {
+    if let fault { throw Fault(fault) }
     if waits { await withCheckedContinuation { waiting = $0 }; return }
     let say = Process(); say.executableURL = URL(fileURLWithPath: "/usr/bin/say"); say.arguments = ["-v", "Samantha", "-o", file.path, words]
     try say.run(); say.waitUntilExit()
   }
-  func start(_ take: @escaping @Sendable (AVAudioPCMBuffer) -> Void) throws {
-    started += 1; stopped = false
+  func start(_ take: @escaping @Sendable (AVAudioPCMBuffer) -> Void, lost: @escaping @MainActor () -> Void) throws {
+    started += 1; stopped = false; self.lost = lost
     let sound = try AVAudioFile(forReading: file)
     while sound.framePosition < sound.length, let piece = AVAudioPCMBuffer(pcmFormat: sound.processingFormat, frameCapacity: 4096) { try sound.read(into: piece); take(piece) }
   }
@@ -315,6 +331,12 @@ expect("and the words and the letter stay", page.text("said.md")?.lowercased().c
 page.press("Undo", in: "said.md"); settle(); page.select(page.text("said.md")!, in: "said.md"); page.insert("Hear: ", in: "said.md"); settle()
 speak(); page.keys("escape"); expect("Escape stops the microphone", spoken.stopped); until("and the words stay", page.text("said.md") ?? "") { !page.listens && page.text("said.md")?.lowercased().contains("lazy dog") == true }
 settle(); page.select(page.text("said.md")!, in: "said.md"); page.insert("Hear: ", in: "said.md"); settle()
+speak(); MainActor.assumeIsolated { spoken.lost() }; until("a microphone that goes away ends the speech") { !page.listens && spoken.stopped }; settle()
+expect("and the words so far stay", page.text("said.md")?.lowercased().contains("quick brown") == true, page.text("said.md") ?? ""); page.select(page.text("said.md")!, in: "said.md"); page.insert("Hear: ", in: "said.md"); settle()
+spoken.fault = "allow the microphone"; let began_ = spoken.started; page.put(cursor: 6, in: "said.md"); page.press("Talk", in: "said.md"); until("a fault before the sound shows its reason", page.status("said.md")) { page.status("said.md").contains("allow the microphone") }
+settle(1); expect("and the reason stays", page.status("said.md").contains("allow the microphone") && !page.listens && spoken.started == began_, page.status("said.md"))
+spoken.fault = nil; speak(); page.press("Talk", in: "said.md"); until("a later Talk works", page.text("said.md") ?? "") { !page.listens && page.text("said.md")?.lowercased().contains("lazy dog") == true }
+settle(); expect("and no reason is left", !page.status("said.md").contains("allow"), page.status("said.md")); page.select(page.text("said.md")!, in: "said.md"); page.insert("Hear: ", in: "said.md"); settle()
 spoken.words = "A purple elephant."
 let before_ = spoken.started; page.press("Talk", in: "home.md"); until("the microphone starts") { spoken.started > before_ }; expect("no words are there yet", page.tag("home.md")?.lowercased().contains("purple") == false)
 page.enter(in: "home.md"); expect("Enter during speech stops the microphone", spoken.stopped)
@@ -330,6 +352,51 @@ page.press("Talk", in: "+Plan"); until("the speech ends") { !page.listens }; set
 let all = page.names; page.put(cursor: 6, in: "said.md"); page.press("Talk", in: "said.md"); until("a person speaks again", page.text("said.md") ?? "") { page.listens && page.text("said.md")?.lowercased().contains("quick brown") == true }
 map(); page.press("Lock", in: nil); until("Lock ends the machine, the map and the speech", [page.maps, page.listens]) { page.names.isEmpty && !page.maps && !page.listens }; expect("and the microphone", spoken.stopped)
 page.start(); until("the person opens the machine again", page.names) { page.ready && page.names == all }; settle()
+
+// The agents of this computer.
+for (words, name, by) in [("Claude sonnet low", "+Claude", "Claude Code"), ("Antigravity helium low", "+Antigravity", "Antigravity")] {
+  page.ask("home.md", words); until("\(by) answers in a window", [page.text(name) ?? "", page.tag("home.md") ?? ""] + page.names) { page.text(name)?.contains("answers here by \(by)") == true }; settle(0.5)
+  page.ask(name, "run echo $((6*7))"); until("and runs a line in the machine", page.text(name) ?? "") { page.text(name)?.contains("It printed 42.") == true }
+}
+page.box("+Claude"); picture("agent")
+/// The numbers of all processes that began from the process `of`, with their lines.
+func children(_ of: Int32) -> [(Int32, String)] {
+  let ps = Process(), output = Pipe(); ps.executableURL = URL(fileURLWithPath: "/bin/ps"); ps.arguments = ["-axo", "pid=,ppid=,command="]; ps.standardOutput = output; try! ps.run()
+  let all = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).split(separator: "\n").map { $0.split(separator: " ", maxSplits: 2).map(String.init) }.filter { $0.count == 3 }
+  var those: [(Int32, String)] = [], next = [of]
+  while let one = next.popLast() { for row in all where Int32(row[1]) == one { those.append((Int32(row[0])!, row[2])); next.append(Int32(row[0])!) } }
+  return those
+}
+for kill_ in [false, true] {
+  let app = Process(), input = Pipe(), output = Pipe(), folder = out.appendingPathComponent(kill_ ? "killed" : "ended"); try! FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+  app.executableURL = Bundle.main.executableURL; app.arguments = [root.path, folder.path, stand, "app"]; (app.standardInput, app.standardOutput) = (input, output); try! app.run()
+  var said = ""; while !said.contains("works\n") { let more = output.fileHandleForReading.availableData; if more.isEmpty { break }; said += String(decoding: more, as: UTF8.self) }
+  var its: [(Int32, String)] = []; until("another app has a bridge and an agent", its.map(\.1)) { its = children(app.processIdentifier); return its.contains { $0.1.contains("bridge.tl") } && its.contains { $0.1.contains(stand + "/claude") } }
+  if kill_ { kill(app.processIdentifier, SIGKILL) } else { input.fileHandleForWriting.write(Data("\n".utf8)) }
+  let left = { its.filter { kill($0.0, 0) == 0 } }
+  until(kill_ ? "nothing is left of an app that something killed" : "nothing is left of an app that ended", left(), within: 10) { left().isEmpty }
+}
+
+/// Writes a program for the shell and returns its path.
+func script(_ name: String, _ lines: String) -> String {
+  let file = out.appendingPathComponent("programs/\(name)"); try! FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+  try! Data("#!/bin/sh\n\(lines)\n".utf8).write(to: file); chmod(file.path, 0o755); return file.path
+}
+page.press("Del", in: "+Claude"); until("the window of the agent goes") { page.tag("+Claude") == nil }
+let broken = script("claude", "echo 'no model' >&2; exit 3"); page.ask("home.md", "Claude sonnet low"); until("a window for another agent opens") { page.tag("+Claude") != nil }; settle(0.5)
+page.ask("+Claude", "hello"); until("an agent that ends says why", page.text("+Claude") ?? "") { page.text("+Claude")?.contains("Claude Code ended: no model") == true }; try! FileManager.default.removeItem(atPath: broken)
+
+// The shell of the person says where their programs are.
+let says = "PATH=/one:/two /bin/sh -c \"$2\"", pid = { (name: String) in (try? String(contentsOfFile: out.path + "/programs/" + name, encoding: .utf8)).flatMap { Int32($0.trimmingCharacters(in: .whitespacesAndNewlines)) } ?? 0 }
+let shells = [("a shell that prints more says the PATH", script("prints", "echo $$ > \"$0.pid\"; echo before; \(says); echo after"), "/one:/two"),
+  ("a shell whose program holds the output says the PATH", script("holds", "echo $$ > \"$0.pid\"; /bin/sleep 60 & echo $! > \"$0.sleep\"; \(says); wait"), "/one:/two"),
+  ("a shell that hangs says nothing", script("hangs", "trap '' TERM; echo $$ > \"$0.pid\"; echo before; exec /bin/sleep 60"), nil)]
+for (what, shell, path) in shells {
+  let start = Date(), found = Bridge.path(shell, within: 1), took = -start.timeIntervalSinceNow
+  expect(what, found == path && took < 1.5, [found ?? "nothing", took]); let one = pid(shell.split(separator: "/").last! + ".pid")
+  until("and it is gone", one, within: 2) { one > 0 && kill(one, 0) != 0 }
+}
+kill(pid("holds.sleep"), SIGKILL)
 
 page.press("GitHub", in: nil); until("GitHub says that it does not work here yet", page.text("+GitHub") ?? "\(page.names)") { page.text("+GitHub")?.contains("cannot sign in to GitHub yet") == true }
 page.press("Docs", in: nil); until("Docs shows the documentation", page.text("+Docs") ?? "") { page.text("+Docs")?.contains("[Modules]") == true }
