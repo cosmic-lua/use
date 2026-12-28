@@ -185,13 +185,17 @@ local function handle(request: Server.Request): Server.Reply
     return json({ id = made })
   end
   local agent = agents[id or ""]
-  if agent == nil then return reply(404, "Claude Code ended. The terminal of the bridge shows why") end
+  if agent == nil then
+    return reply(404, "Claude Code ended. The terminal of the bridge shows why")
+  end
   if method == "DELETE" then
     agents[id or ""] = nil
     local _, _ = agent.process:stop()
   else
     local ok, _ = assert(agent.process.stdin_stream):write(body .. "\n")
-    if ok == nil then return reply(404, "Claude Code ended. The terminal of the bridge shows why") end
+    if ok == nil then
+      return reply(404, "Claude Code ended. The terminal of the bridge shows why")
+    end
   end
   return reply(204)
 end
