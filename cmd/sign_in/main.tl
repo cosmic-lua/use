@@ -1,9 +1,9 @@
---- Runs the Worker `cosmic-sign-in` ([`sign_in.relay`]). It listens on PORT of the loopback, or on 8793.
+--- Runs the Worker `cosmic-sign-in` ([`cmd.sign_in.relay`]). It listens on PORT of the loopback, or on 8793.
 
 local Env = require("cosmic.env")
 local Log = require("cosmic.log")
 local Net = require("cosmic.net")
-local Relay = require("sign_in.relay")
+local Relay = require("cmd.sign_in.relay")
 local Web = require("cosmic.web")
 
 return function(): integer

@@ -4,7 +4,7 @@ require('./try.cjs')(async (page, url) => {
   const same = (what, is, wanted) => { const ok = JSON.stringify(is) === JSON.stringify(wanted); if (!ok) bad++; console.log(ok ? 'ok' : 'NOT', what, ok ? '' : `\n   is     ${JSON.stringify(is)}\n   wanted ${JSON.stringify(wanted)}`); };
   const cors = {'access-control-allow-origin': '*', 'access-control-allow-headers': '*, authorization', 'access-control-allow-methods': '*'};
   const answer = (route, json, status = 200) => route.fulfill({status, headers: cors, contentType: 'application/json', body: JSON.stringify(json)});
-  // The Worker site/sign_in, and GitHub behind it. A token that ends in 200 s is renewed at its first use.
+  // The Worker cmd/sign_in, and GitHub behind it. A token that ends in 200 s is renewed at its first use.
   await page.context().route(/^https:\/\/cosmic-sign-in\./, route => {
     if (route.request().method() === 'OPTIONS') return route.fulfill({status: 204, headers: cors});
     const body = route.request().postDataJSON(); asked.push(body.grant_type ?? 'code');
