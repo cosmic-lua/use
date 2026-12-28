@@ -12,11 +12,13 @@ body { user-select: none; -webkit-user-select: none; }
 .tag, .secret, .current .typed, .current > .body { user-select: text; -webkit-user-select: text; }
 ::selection { background: var(--pick); }
 .page, .column, .window { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
-.page { height: 100%; }
+.page { height: var(--high, 100%); }
 /* What holds the columns or the windows. Their sizes are shares (app.js). */
 .parts { flex: 1; min-height: 0; display: flex; }
 .column > .parts { flex-direction: column; }
-.column { min-width: 120px; } .column + .column { border-left: 1px solid var(--line); }
+/* Where the columns do not fit, the page shows some of them, and scrolls to the side. The tag of a column shows above them, over that of the page. */
+.page > .parts { overflow: auto hidden; scrollbar-width: none; overscroll-behavior: none; margin-top: -80px; padding-top: 80px; pointer-events: none; } .page > .parts::-webkit-scrollbar { display: none; } .page > .parts > * { pointer-events: auto; }
+.column { min-width: min(var(--column, 20em), 100%); } .column + .column { border-left: 1px solid var(--line); }
 .window { min-height: 34px; }
 .line { flex: none; display: flex; background: var(--tag); border-bottom: 1px solid var(--line); }
 .column > .line { background: var(--column); } .page > .line { background: var(--top); }
@@ -86,7 +88,9 @@ hr { margin: 1.8em 0 1em; border: 0; border-top: 1px solid var(--line); }
 time { font-size: 0; cursor: default; } time::after { content: attr(data-short); font-size: calc(var(--size)*.82); color: var(--soft); }
 blockquote { margin: 1em 0; padding: 1px 0 1px 14px; border-left: 3px solid var(--line); color: var(--soft); } blockquote > :first-child { margin-top: .3em; } blockquote > :last-child { margin-bottom: .3em; }
 /* In the transcript of an agent a quote is what the person said. */
-.body > blockquote { border-color: var(--link); color: var(--ink); }
+.body > blockquote { border-color: var(--link); color: var(--ink); } .body > blockquote:not(:first-child) { margin-top: 1.8em; }
+/* Its time stands at the right of its first line. */
+.body > p:has(> time:only-child):has(+ blockquote) { float: right; margin: 1.05em 0 0 16px; }
 th, td { padding: 3px 14px 3px 0; text-align: left; border-bottom: 1px solid var(--line); }
 /* What a view draws in place of a block (lib/parts.tl). */
 .block { margin: 0 0 .9em; } .block .stack { display: grid; gap: 8px; } .block .row { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
@@ -104,7 +108,24 @@ details > summary, div.fold { position: relative; padding-left: 16px; } details 
 .fold > summary, div.fold { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .fold > summary:hover { color: var(--ink); } .fold > .stack { gap: 2px; margin: 4px 0 0 5px; padding-left: 11px; border-left: 1px solid var(--line); }
 /* While the program works, the last such line says what it does now. */
 .fold .now, .works > .body > .block:last-child .fold .all { display: none; } .works > .body > .block:last-child .fold .now { display: inline; }
-/* A program that works turns a ring, in its tag and where its next words come. */
-.works > .line > .status::before, .works > .body::after { content: ''; box-sizing: border-box; display: inline-block; width: 10px; height: 10px; border: 2px solid var(--line); border-top-color: var(--link); border-radius: 50%; animation: turn .9s linear infinite; } .works > .line > .status::before { margin-right: 7px; vertical-align: -1px; } .works > .body::after { display: block; margin: 4px 0 6px 1px; }
-@keyframes turn { to { rotate: 1turn; } } @media (prefers-reduced-motion: reduce) { .works > .line > .status::before, .works > .body::after { animation-duration: 4s; } }
+/* Where the next words of a program that works come. */
+.works > .body::after { content: '…'; display: block; color: var(--soft); }
 .fault { color: var(--gone); white-space: pre-wrap; }
+/* The map: all windows, small, each with its name (app.js). */
+.map .page > .parts, .map .column > .parts { overflow: visible; scroll-snap-type: none; } .map .page > .parts { transform-origin: 0 0; pointer-events: auto; background: none; }
+.map .page { background: var(--column); } .map .page > .line { position: relative; z-index: 3; } .map .edge { display: none; }
+.map .window { cursor: pointer; background: var(--paper); outline: calc(1px/var(--zoom)) solid var(--line); } .map .window > * { pointer-events: none; } .map .window:hover, .map .window.current { outline: calc(2px/var(--zoom)) solid var(--link); z-index: 1; }
+.map .window::after { content: attr(data-name); position: absolute; z-index: 2; left: 50%; top: 50%; translate: -50% -50%; max-width: 96%; padding: .3em .7em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: var(--round); background: var(--tag); color: var(--ink); font: calc(13px/var(--zoom))/1.4 var(--mono); pointer-events: none; }
+/* On a phone one window fills the page. A swipe to the side goes to the next column, and one up or down, beyond the end of a text or on a tag, to the next window. */
+@media (max-width: 600px) {
+  html, body { overflow: hidden; overscroll-behavior: none; }
+  .parts { scrollbar-width: none; overscroll-behavior: none; } .parts::-webkit-scrollbar { display: none; }
+  .page > .parts { margin-top: 0; padding-top: 0; scroll-snap-type: x mandatory; } .column > .parts { overflow: hidden auto; overscroll-behavior: auto none; scroll-snap-type: y mandatory; }
+  .column, .window { flex: 0 0 100% !important; min-width: 0; max-height: none !important; scroll-snap-align: start; scroll-snap-stop: always; }
+  .column { padding: 0 !important; border: 0 !important; } .column > .line, .handle, .edge { display: none; }
+  /* The tag is where the thumb and the keyboard are. */
+  .window > .line { order: 2; border: 0; border-top: 1px solid var(--line); } .window > .secret { order: 1; margin-bottom: 14px; }
+  .tag { padding: 9px 12px 9px var(--pad); line-height: 1.7; } .status { padding: 9px 12px 9px 0; line-height: 1.7; }
+  .page > .line > .tag, .page > .line > .status { padding-block: 6px; }
+  .map .page > .parts, .map .column > .parts { gap: 28px; }
+}

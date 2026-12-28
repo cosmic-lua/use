@@ -56,5 +56,7 @@
   /* The room beside a text, its widest line, and how round a corner is. */
   --pad: 16px;
   --width: 40em;
+  /* The least width of a column. Where all of them do not fit, the page shows some, and `Map` shows all. */
+  --column: 20em;
   --round: 3px;
 }

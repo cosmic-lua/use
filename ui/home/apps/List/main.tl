@@ -39,7 +39,9 @@ local function draw()
   local hidden: mut {string} = {}
   local there: mut {string} = {}
   for _, row in ipairs(rows()) do
-    local text = "- `" .. called(row):gsub("`", "'") .. "` " .. (if row.status ~= "" then "*" .. row.status .. "* " else "" end)
+    -- The name of a window that is there leads to it.
+    local name = "`" .. called(row):gsub("`", "'") .. "`"
+    local text = "- " .. (if row.hidden or row.name == "" then name else "[" .. name .. "](<" .. row.name .. ">)" end) .. " " .. (if row.status ~= "" then "*" .. row.status .. "* " else "" end)
     if row.hidden then
       hidden[#hidden + 1] = text .. "[Show](<!show " .. row.id .. ">) [Del](<!del " .. row.id .. ">)\n"
     else

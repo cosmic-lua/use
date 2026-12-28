@@ -429,9 +429,16 @@ local function now_text(): string
   return Time.format_rfc3339((Clock.now_ns() // 1000000000) * 1000000000)
 end
 
---- What the person says or gives, as a quotation below a line and the time.
+--- When a time was written into the transcript last.
+local timed = 0
+
+--- What the person says or gives, as a quotation. The time comes before it, unless there is one from the same minute.
 local function quoted(text: string)
-  assert(Link.write(own .. "/add", apart() .. "---\n\n" .. now_text() .. "\n\n> " .. String.trim(text):gsub("\n", "\n> ") .. "\n\n"))
+  local time = ""
+  if timed == 0 or Clock.now_ns() - timed > Clock.seconds(60) then
+    time, timed = now_text() .. "\n\n", Clock.now_ns()
+  end
+  assert(Link.write(own .. "/add", apart() .. time .. "> " .. String.trim(text):gsub("\n", "\n> ") .. "\n\n"))
   last = "none"
 end
 
@@ -790,7 +797,8 @@ local function serve()
           said = "It stopped: " .. tostring(why)
           speak("**It stopped:** " .. tostring(why) .. "\n\n`Key` in the tag takes another key, and `Model` another model.")
         end
-        tell(now_text())
+        waiting, last = waiting .. apart(), "none"
+        flush()
         keep(messages)
         for _, ask in ipairs(asks) do
           assert(Link.answer(ask, said))
