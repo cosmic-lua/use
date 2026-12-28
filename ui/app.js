@@ -164,13 +164,12 @@ class Tag {
     if (what === 'Find') return window && owner.seek();
     if (what === 'Look' && here && owner.seeking) return owner.seeks('next');
     if (what === 'More' || what === 'Less') return window && owner.grow(what === 'More');
-    if (what === 'Run' || what === 'Now' || what === 'Shell') { if (!window) return false; owner.sent = owner.typed.value; return this.does('key', `${what} ${JSON.stringify({here, asking: !!owner.asking, words: !!this.line})}`); }
+    if (what === 'Run' || what === 'Now' || what === 'Shell') { if (!window) return false; if (talk.hears(owner)) return talk.stop(() => this.key(what, here)); owner.sent = owner.typed.value; return this.does('key', `${what} ${JSON.stringify({here, asking: !!owner.asking, words: !!this.line})}`); }
     this.press(what);
   }
   /** Does what the program answers to the shortcuts Run, Now and Shell. */
   act(as) {
     const {owner} = this;
-    if (talk.hears(owner)) return talk.stop(() => { owner.sent = owner.typed.value; this.act(as); });
     if (as === 'run') owner.run(); else if (as === 'quote') owner.quote(); else if (as === 'send' || as === 'now') owner.send(as, owner.sent);
     else if (as.startsWith('note ')) { this.enter(true); write(`${owner.id}/ctl`, `${as.slice(5)} notes`); }
     else { if (as === 'now back') owner.send('now', owner.sent); owner.noted(); back(); }
@@ -1049,7 +1048,8 @@ class Window {
   said(body, at) {
     if (body) { if (document.activeElement === this.typed) this.typed.setSelectionRange(at, at); return; }
     const {element} = this.tag; this.tag.fresh = true;
-    if (!finger) { element.focus(); getSelection().collapse(element.firstChild, element.firstChild.data.length); }
+    // By now the person can work in another window.
+    if (!finger && current === this) { element.focus(); getSelection().collapse(element.firstChild, element.firstChild.data.length); }
   }
   /** Adds the selection to the notes and moves there for a comment. If nothing is selected, only moves there. */
   quote() {

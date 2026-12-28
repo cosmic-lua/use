@@ -1134,6 +1134,8 @@ local function hide(window: Part, quiet?: boolean)
     laid()
   end
   window.away, window.quiet, going.unkept = true, quiet == true, true
+  -- The page has stopped the microphone with the window.
+  window.talks, window.listens = nil, nil
   listed()
 end
 
@@ -2178,7 +2180,15 @@ end
 --- Ends the speech in a window.
 local function unheard(window: Part)
   local one = going.saying
-  if one ~= nil and one.window == window then going.saying = nil end
+  if one ~= nil and one.window == window then
+    going.saying = nil
+    if one.in_body and window.body == one.now and one.now ~= one.was then
+      -- The speech so far is one change for `Undo`.
+      window.body = one.was
+      remember(window, one.now, false)
+      window.body = one.now
+    end
+  end
   window.talks, window.listens = nil, nil
 end
 
@@ -2201,7 +2211,7 @@ local function words_came(window: Part, rest: string): (true) | (nil, Failure)
   local text = Heard.mend(String.trim(String.as_utf8(Json.string_of(what["text"]) or "")), one.names, one.prose)
   local gap = if text ~= "" and one.before ~= "" and one.before:find("%s$") == nil then " " else "" end
   local tail = if text ~= "" and one.after:find("^[%w\128-\255]") ~= nil then " " else "" end
-  local whole = if text == "" and not one.in_body then one.now else one.before .. gap .. text .. tail .. one.after end
+  local whole = if text == "" then (if one.in_body then one.was else one.now end) else one.before .. gap .. text .. tail .. one.after end
   one.now = whole
   if one.in_body then
     if last then
