@@ -18,7 +18,7 @@ async function one(name) {
     child.stdout.on('data', part => out.push(part)); child.stderr.on('data', part => out.push(part)); child.on('close', (code, signal) => done(signal ?? code));
   });
   const said = Buffer.concat(out).toString(), wrong = said.split('\n').filter(line => /^NOT|FAILED|^PAGE/.test(line)), ok = status === 0 && !wrong.length;
-  if (!ok) { failed.push(name); console.log(wrong.join('\n').slice(0, 3000) || said.slice(-3000)); }
+  if (!ok) { failed.push(name); console.log(wrong.join('\n').slice(0, 3000) || said.slice(-3000)); const at = said.indexOf('FAILED '); if (at >= 0) console.log(said.slice(at, at + 1800)); }
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}, ${Math.round((Date.now() - began) / 1000)} s${status === 0 ? '' : `: ${status}`}`);
 }
 const left = [...names];
