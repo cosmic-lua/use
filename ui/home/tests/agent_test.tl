@@ -141,6 +141,49 @@ local function test_an_agent_shows_the_steps_of_its_task()
   end)
 end
 
+local function test_an_agent_hears_of_each_change_of_its_list()
+  local goes = false
+  Model.run(function(said, role)
+    -- The model hears of a change in the result of the tool or in the next message.
+    if said:find("The person changed", 1, true) ~= nil then return "I keep it." end
+    if role == "tool" then return "Done." end
+    if said:find("Do it", 1, true) ~= nil then
+      return { name = "todo", input = { steps = "[x] Test\n[ ] Fix\n[~] Test" } }
+    end
+    if said:find("go on", 1, true) ~= nil then
+      while not goes do
+        assert(Clock.sleep(Clock.ms(5)))
+      end
+      return { name = "todo", input = { steps = "[ ] Fix" } }
+    end
+    return "ok"
+  end, function(desk, model)
+    desk:line("+OpenRouter", "Do it")
+    desk:text("+OpenRouter", "```todo 1\n[x] Test\n[ ] Fix\n[ ] Test\n```")
+    desk:status("+OpenRouter", "done")
+    desk:drawn("+OpenRouter", 'aria-label="waiting: Test"')
+    -- A late click on the first of two equal steps does not change the other one.
+    desk:ctl("+OpenRouter", "change " .. assert(Json.encode({ block = 1, from = 1, was = "[~] Test", now = "[x] Test", name = "Test" })))
+    -- A click at the start of a turn, before the agent writes its next list.
+    desk:line("+OpenRouter", "go on")
+    desk:status("+OpenRouter", "working")
+    marks(desk, "+OpenRouter", "[ ] Fix", "[x] Fix")
+    desk:text("+OpenRouter", "[x] Test\n[x] Fix\n[ ] Test\n")
+    goes = true
+    desk:text("+OpenRouter", "I keep it.")
+    desk:status("+OpenRouter", "done")
+    -- A click while nothing runs, and then the program starts again.
+    desk:drawn("+OpenRouter", 'aria-label="done: Fix"')
+    marks(desk, "+OpenRouter", "[ ] Test", "[x] Test")
+    desk:press("+OpenRouter", "Stop")
+    desk:over("+OpenRouter")
+    desk:line("+OpenRouter", "hello")
+    desk:wait("the news of the list", function(): true?
+      return if model.told[#model.told]!:find("It is now:\n\n[x] Test\n[x] Fix\n[x] Test", 1, true) ~= nil then true else nil end
+    end)
+  end)
+end
+
 local function test_a_script_shows_a_list()
   Model.run(function() return "ok" end, function(desk)
     desk:line("home.md", "printf begins; for n in 1 2; do win todo '[x] Build' \"[~] Push $n\" Test; done")

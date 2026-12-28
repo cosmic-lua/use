@@ -204,6 +204,9 @@ local function relisted(): string?
   return "The person changed your todo list. It is now:\n\n" .. listed
 end
 
+--- Returns the number that is the name of a list, or 0.
+local function number(name: string): integer return math.tointeger(tonumber(name)) or 0 end
+
 --- Shows `block` as the list of this turn: in the place of the list, or as a new one at the end.
 local function list(block: string)
   flush()
@@ -212,9 +215,9 @@ local function list(block: string)
   if change ~= nil then
     assert(Link.write(own .. "/ctl", change))
   else
-    local before = Todo.last(body)
-    list_name = tostring((math.tointeger(tonumber(if listed ~= "" then list_name elseif before ~= nil then before.name else "" end)) or 0) + 1)
-    waiting, last = apart() .. "```todo " .. list_name .. "\n" .. block .. "\n```\n\n", "none"
+    local before = Todo.last(body, "%d+")
+    list_name = tostring(math.max(number(list_name), if before ~= nil then number(before.name) else 0 end) + 1)
+    waiting, last = waiting .. apart() .. "```todo " .. list_name .. "\n" .. block .. "\n```\n\n", "none"
     flush()
   end
   listed, lists = block, true
@@ -458,7 +461,7 @@ local TOOLS <const>: {Tools.Tool} = {
     if block == "" then
       return bad("`steps` is empty. Write one step on each line, such as [ ] Read the file")
     end
-    local changed = if lists then relisted() else nil end
+    local changed = relisted()
     if changed ~= nil then
       return bad(changed .. "\n\nCall `todo` again if the task still needs a list, and keep their changes")
     end
@@ -525,7 +528,7 @@ local function keep(messages: {Json.Value})
   for name in pairs(watched) do
     names[#names + 1] = name
   end
-  assert(Fs.write(KEPT, assert(Json.encode({ model = model, effort = effort, session = session, session_by = session_by, messages = Json.array(messages), words = Json.array(WORDS), watched = Json.array(names) }))))
+  assert(Fs.write(KEPT, assert(Json.encode({ model = model, effort = effort, session = session, session_by = session_by, messages = Json.array(messages), words = Json.array(WORDS), watched = Json.array(names), listed = listed, list_name = list_name, owed = owed }))))
 end
 
 --- Restores the stored state and returns the conversation, or nil if nothing is stored.
@@ -534,6 +537,7 @@ local function back(): ({Json.Value})?
   local kept = if text ~= nil then Json.decode_object(text) else nil end
   if kept == nil then return nil end
   model, effort, session, session_by = word(kept, "model"), word(kept, "effort"), word(kept, "session"), word(kept, "session_by")
+  listed, list_name, owed = word(kept, "listed"), word(kept, "list_name"), word(kept, "owed")
   for _, one in ipairs(Json.array_of(kept["words"]) or {}) do
     offered[Json.string_of(one) or ""] = true
   end
@@ -776,10 +780,14 @@ local function serve()
   local queue: Events = Channel.new({ capacity = 256, overflow = "close" })
   inbox = queue
   local held = back()
-  -- A list of an earlier start of this program, which ended in the middle of a turn.
-  local left = Todo.last(assert(Link.read(own .. "/body")))
-  if left ~= nil and left.name ~= "" then
-    listed, list_name, lists = left.text, left.name, true
+  owed = relisted() or owed
+  -- If this program ended in the middle of a turn, the list of that turn is newer than the stored one.
+  local left = Todo.last(assert(Link.read(own .. "/body")), "%d+")
+  if left ~= nil and number(left.name) > number(list_name) then
+    listed, list_name = left.text, left.name
+  end
+  if listed ~= "" then
+    lists = true
     rest()
     lists = false
   end
@@ -886,7 +894,7 @@ local function serve()
       waits = 0
       busy()
     end
-    local changed = if lists then relisted() else nil end
+    local changed = relisted()
     if changed ~= nil then
       out[#out + 1] = changed
       busy()

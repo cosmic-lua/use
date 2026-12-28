@@ -113,7 +113,8 @@ function Parts.values(node: Parts.Node): {string: string | boolean}
   local out: mut {string: string | boolean} = {}
   local function walk(one: Parts.Node)
     local name = one.name
-    if name ~= nil then
+    -- A step has a name only to find it again.
+    if name ~= nil and one.kind ~= "step" then
       if one.kind == "check" then
         out[name] = one.on == true
       else

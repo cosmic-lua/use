@@ -2869,10 +2869,12 @@ local function change(window: Part, rest: string): (true) | (nil, Failure)
   if window.body:sub(start + from - 1, start + from + #was - 2) ~= was then
     local its = (window.blocks or {})[at]
     local none: {{string: Json.Value}} = {}
+    local wanted = from
     local found = false
+    -- Of several parts with this name, take the nearest one.
     for _, field in ipairs(if its ~= nil then its.fields else none end) do
       local first, old = Json.integer_of(field["from"]) or 1, Json.string_of(field["was"]) or ""
-      if field["name"] == what["name"] and window.body:sub(start + first - 1, start + first + #old - 2) == old then
+      if field["name"] == what["name"] and (not found or math.abs(first - wanted) < math.abs(from - wanted)) and window.body:sub(start + first - 1, start + first + #old - 2) == old then
         from, was, found = first, old, true
       end
     end
@@ -2976,7 +2978,7 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
           if part.awaits ~= true or Clock.sleep(Clock.ms(5)) == nil then break end
         end
         part.awaits = false
-        by_person = person
+        by_person, going.asker = person, ""
         local ok, why = control(part, line)
         if ok == nil then trouble(part, tostring(why)) end
       end)

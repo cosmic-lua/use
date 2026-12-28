@@ -73,7 +73,8 @@ function Todo.percent(text: string): integer
   return if #all > 0 then (done * 100) // #all else 0 end
 end
 
---- Returns the last list in the text `body` of a window, or nil if there is none. With `name`, only a list with that name counts.
+--- Returns the last list in the text `body` of a window, or nil if there is none. `name` is a pattern: only a list with
+--- such a name counts.
 function Todo.last(body: string, name?: string): Todo.List?
   local found: Todo.List? = nil
   local open: mut {string}? = nil
@@ -83,7 +84,7 @@ function Todo.last(body: string, name?: string): Todo.List?
     n = n + 1
     if open ~= nil then
       if line:find("^```%s*$") ~= nil then
-        if #open > 0 and (name == nil or its == name) then
+        if #open > 0 and (name == nil or its:find("^" .. name .. "$") ~= nil) then
           found = { name = its, text = table.concat(open, "\n"), first = n - #open, final = n - 1 }
         end
         open = nil
