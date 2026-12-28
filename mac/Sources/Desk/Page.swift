@@ -451,15 +451,15 @@ public final class Page: NSView, Owner {
   }
   /// Stores files from outside, and opens each in a new window beside `one`. Returns false if there are none.
   func bring(_ board: NSPasteboard, beside one: WindowView?) -> Bool {
-    let near = one?.id ?? current?.id
-    func send(_ name: String, _ read: () throws -> Data) {
-      var its: [String: Any] = ["name": name]; its["window"] = near
-      do { its["data"] = try read().base64EncodedString() } catch { its["fault"] = error.localizedDescription }
-      write("page/drop", json(its))
-    }
-    if let files = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !files.isEmpty { files.forEach { file in send(file.lastPathComponent) { try Data(contentsOf: file) } }; return true }
+    if let files = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !files.isEmpty { bring(files, beside: one); return true }
     guard let image = board.data(forType: .png) ?? board.data(forType: .tiff).flatMap({ NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:]) }) else { return false }
-    send("image.png") { image }; return true
+    send("image.png", beside: one) { image }; return true
+  }
+  func bring(_ files: [URL], beside one: WindowView?) { for file in files { send(file.lastPathComponent, beside: one) { try Data(contentsOf: file) } } }
+  private func send(_ name: String, beside one: WindowView?, _ read: () throws -> Data) {
+    var its: [String: Any] = ["name": name]; its["window"] = one?.id ?? current?.id
+    do { its["data"] = try read().base64EncodedString() } catch { its["fault"] = error.localizedDescription }
+    write("page/drop", json(its))
   }
 }
 

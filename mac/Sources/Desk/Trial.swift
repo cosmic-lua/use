@@ -26,11 +26,10 @@ extension Page {
   /// Whether the tag of a window is below its text.
   public func below(_ name: String) -> Bool? { layoutSubtreeIfNeeded(); return named(name).map { $0.convert($0.tag_.bounds, from: $0.tag_).minY >= $0.scroll.frame.maxY } }
   public func status(_ name: String) -> String { named(name)?.status.pieces.map(\.text).joined() ?? "" }
-  /// Drops files on a window. Returns what the clipboard of the drop held.
-  public func drop(_ files: [URL], on name: String) -> String {
-    let board = NSPasteboard.withUniqueName(), wrote = board.writeObjects(files as [NSURL]), its = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])?.count
-    let took = bring(board, beside: named(name)); defer { board.releaseGlobally() }
-    return "wrote \(wrote), read \(its ?? -1), took \(took), \(board.types?.map(\.rawValue) ?? [])"
+  /// Drops files on a window. The clipboard of a virtual Mac can hold no files: then the window gets them without it.
+  public func drop(_ files: [URL], on name: String) {
+    let board = NSPasteboard.withUniqueName(); defer { board.releaseGlobally() }
+    board.writeObjects(files as [NSURL]); if !bring(board, beside: named(name)) { bring(files, beside: named(name)) }
   }
   private func gaps(_ name: String) -> [(at: Int, gap: Gap)] {
     guard let view = named(name)?.sheet else { return [] }; var all: [(Int, Gap)] = []
