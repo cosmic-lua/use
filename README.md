@@ -16,6 +16,7 @@ way of the editor Acme. The machine behind it is [cosmic](https://github.com/cos
 - `icon/` has the drawings of the app's icon. `app.svg` has round corners, for [`static/cosmic-192.png`] and [`static/cosmic-512.png`]. `square.svg` is
   for [`static/cosmic-square-512.png`]: iPhone and Android cut the corners themselves. A browser tab shows [`static/cosmic.svg`], a simpler drawing
   for small sizes, or the PNG if it cannot read SVG.
+  [`static/cosmic-glyph.svg`] is the icon in one color: that of the text around it if the SVG stands in the HTML itself, and black in an `<img>`. `glyph-small.svg` is the same without the sun, for less than 16 pixels.
 - [`bin/cosmic`] is the cosmic that makes and runs all of this. The file `cosmic.pin` beside it names the release.
 
 ## Change it and look at it
@@ -71,6 +72,7 @@ A commit message that says "cosmic PR N" means pull request N of cosmic.
 [`site/builds.tl`]: site/builds.tl
 [`static/cosmic-192.png`]: static/cosmic-192.png
 [`static/cosmic-512.png`]: static/cosmic-512.png
+[`static/cosmic-glyph.svg`]: static/cosmic-glyph.svg
 [`static/cosmic-square-512.png`]: static/cosmic-square-512.png
 [`static/cosmic.svg`]: static/cosmic.svg
 [`static/home/lib/host.tl`]: static/home/lib/host.tl
