@@ -19,7 +19,7 @@ const begin = () => new Worker(new URL('worker.js', import.meta.url), {type: 'mo
 let machine = begin();
 const measures = new Measures(records => machine.postMessage({path: 'page/measure', data: JSON.stringify(records)}), ['draw', 'size']);
 watch(measures);
-/** The version of the page: the folder with its files (cmd/site/main.tl), or undefined on a server without versions. */
+/** The version of the page: the folder with its files (cmd/site), or undefined on a server without versions. */
 const version = new URL(import.meta.url).pathname.match(/^\/([0-9a-f]{10})\//)?.[1];
 // While this page is open, sw.js keeps the files of its version.
 if (version) navigator.locks?.request(`version ${version}`, {mode: 'shared'}, () => new Promise(() => {}));

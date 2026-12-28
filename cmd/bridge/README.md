@@ -6,7 +6,7 @@ gives the page, starts a process of one of them for each turn of an agent, and p
 `main.tl` is the reference, in cosmic:
 
 ```sh
-bin/cosmic cmd/bridge/main.tl [PORT] [SITE]
+bin/cosmic cmd/bridge [PORT] [SITE]
 ```
 
 It prints the address where you sign in. The first time, you create a passkey there. Then type `Claude` or `Antigravity` in the tag of a window. PORT is 8100 and

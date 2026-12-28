@@ -8,7 +8,7 @@ local record Files
   UI: string
   --- What [`site.made`] makes: the parts of cosmic in `page`, and the pages of the documentation in `pages`.
   OUT: string
-  --- The site as `cmd/site/main.tl lay` lays it out.
+  --- The site as `cmd/site lay` lays it out.
   SITE: string
   --- Cloudflare's rules for addresses.
   REDIRECTS: string
