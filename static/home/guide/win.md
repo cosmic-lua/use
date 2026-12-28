@@ -1,0 +1,63 @@
+# windows as files
+
+A program or an agent can do what you do with a click. The command `win` reads and changes the windows as if they were files. A Teal program uses [lib/link.tl](~/lib/link.tl), with the same paths.
+
+Each window has an id, such as `k3f9a`. You can use its name in place of the id. A name can change, and an id does not. The variable `WINDOWID` has the id of the program's own window. A program can also leave out this id: `win write body WORDS`.
+
+## read
+
+- `win ls` lists the windows, each with its id, name and state.
+- `win cat k3f9a/body` prints the text, and `win cat k3f9a/tag` prints the tag.
+- `win take +Notes/body` prints the text and empties the window.
+- `win cat k3f9a/state` prints what its program reported, as JSON.
+- `win cat k3f9a/values` prints the values of its forms, as JSON.
+- `win follow k3f9a` prints each event of the window. `win follow page` prints the events of all windows, with each new note.
+
+## change
+
+- `win write k3f9a/body WORDS` replaces the text. Without words, it reads the standard input. A write to `k3f9a/add` adds to the end.
+- `win write k3f9a/tag "plan.md Del make |"` sets the tag. The words become commands.
+- `win write k3f9a/status "14:46"` shows a short text at the right of the tag. It is Markdown, so it can contain a button: `[Stop](!Stop)`.
+- `win plumb ~/practice/plan.md:5` shows line 5 of that file, as a click on the address does.
+- `win write k3f9a/ctl COMMAND` runs one of these commands:
+  - `del`, `get`, `put`, `undo`, `redo`, `stop`, `view` and `edit` do what the words in a tag do.
+  - `edit ,s/old/new/g` changes the text. It ignores what the person selected.
+  - `open FILE`, `new FILE` and `move 3` do what the lines in a tag do.
+  - `press WORD` does what a click on that word does. `run LINE` runs a line as if the person typed it.
+  - `hide` takes the window of a running program off the page, and `show` returns it.
+  - `input` lets the program receive each line that the person types after the bar, as an event `line`.
+  - `console` lets the program receive the lines that the person types in the text of the window, as [Shell](~/apps/Shell/main.tl) does. Output goes in before the text that is typed.
+  - `talk` starts to listen, and `hush` stops.
+  - `level 0.2 0.7` adds two bars to a sound wave in the tag. A level is between 0 and 1.
+
+## run programs and talk to them
+
+- `win run LINE` runs a line in its own window and does not wait. `win run -i LINE` also prints the id of the window. `win run --column 3 LINE` opens the window in column 3.
+- `win say +Claude WORDS` sends words to the program of a window, such as an agent.
+- `win ask +Claude WORDS` also waits for the answer and prints it.
+- `win wait +Claude` waits until the program does not work any more, and prints its state.
+
+In the window of an agent, `ctl run` sends the line to the model. To start a program, use `win run`. A program that you start with `&` ends when its line ends.
+
+## report a state
+
+A program can report `working`, `blocked`, `done`, `error` or `idle`. The tag shows the state, and other programs can wait for it.
+
+```sh
+win state working 40% Pushing image
+win state done Image pushed
+```
+
+To show steps in the window of a script, run `win todo '[x] Build' '[~] Push' '[ ] Test'`. The next `win todo` replaces the list.
+
+In Teal, call `State.working("Pushing image", 40)`, `State.blocked`, `State.done`, `State.failed` or `State.idle` of [lib/state.tl](~/lib/state.tl). They follow the [Program Status Protocol](https://www.superlogical.com/rex/docs/build/program-status), so other programs that follow it work here too.
+
+## the page
+
+- `page/tag` is the tag at the top, and `page/status` is the text at its right.
+- `page/layout` lists the columns and their windows, as JSON.
+- `win write page/ctl newcol` makes a column. `column 3`, `left` and `right` bring columns into view. `tidy`, `map`, `lock` and `restart` do what the words in the tag do.
+
+The start of [apps/windows/main.tl](~/apps/windows/main.tl) lists all paths.
+
+[All parts of the guide](~/home.md)
