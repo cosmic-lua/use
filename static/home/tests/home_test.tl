@@ -51,13 +51,13 @@ local function test_the_page_takes_a_changed_style_at_once()
     desk:follow("home.md", "Your page")
     desk:follow("guide/11-your-page.md", "Acme")
     desk:heard("style", function(said): boolean
-      return tostring(said["style"]):find("ffffea", 1, true) ~= nil
+      return said.text!:find("ffffea", 1, true) ~= nil
     end)
     desk:line("home.md", "win plumb style.css")
     desk:type("style.css", ":root { --paper: #123456; }")
     desk:press("style.css", "Put")
     desk:heard("style", function(said): boolean
-      return said["style"] == ":root { --paper: #123456; }"
+      return said.text == ":root { --paper: #123456; }"
     end)
   end)
 end
@@ -75,7 +75,7 @@ local function test_a_line_of_shortcuts_that_says_nothing_is_told()
     desk:line("home.md", "printf 'Cmd+S Put\\nfoo\\n' > shortcuts.txt")
     desk:text("+Errors", "shortcuts.txt:2:")
     desk:heard("shortcuts", function(said): boolean
-      return assert(Json.encode(said["shortcuts"]!)):find("Put", 1, true) ~= nil
+      return said.shortcuts!["cmd+s"] == "Put"
     end)
   end)
 end
@@ -119,6 +119,6 @@ local function test_find_goes_from_match_to_match_in_a_window()
     find("0 Cat", "1 of 1", "Cat")
     find("0 Catzz", "no match", "")
     find("end", "", "")
-    assert(desk:heard("finds", function(said): boolean return said["finds"] == id end)["at"] ~= nil)
+    assert(desk:heard("finds", function(said): boolean return said.id == id end).ranges ~= nil)
   end, { files = { ["c.md"] = "One **cat** here.\n\nTwo Cats there.\n\nA cat\nagain, a [dog](cat.md).\n" } })
 end

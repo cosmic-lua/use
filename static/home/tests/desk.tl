@@ -18,14 +18,18 @@ local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
 local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
+local Host = require("lib.host")
 local Json = require("cosmic.json")
 local Poll = require("cosmic.poll")
+local Shape = require("cosmic.shape")
 local Stream = require("cosmic.stream")
 local String = require("cosmic.string")
 local sys = require("cosmic.sys")
 local Test = require("cosmic.test")
 
-local type Message = {string: Json.Value}
+--- A selection, as the page sends it.
+local type Held = {string: Json.Value}
+local MESSAGE <const> = Shape.record_of("lib.host.Message"):strict()
 
 --- The time that a test waits for a result before it fails.
 local PATIENCE <const> = Clock.seconds(40)
@@ -45,13 +49,13 @@ local record Part
   mut status: string
   --- The state that its program reports, such as `working`.
   mut says: string
-  --- The last `state` of a window: `rendered`, `running`, `changed`, `input`, `free` and others.
-  mut state: Message
+  --- The last state of a window.
+  mut state?: Host.State
   mut marks: string
   --- The words of the tag that are commands.
   mut words: {string}
   --- The selection, which goes with each action.
-  mut held?: Message
+  mut held?: Held
 end
 
 --- Returns the text between UTF-16 positions, for text that is ASCII, or by a walk over its characters.
@@ -82,7 +86,7 @@ end
 local function part_of(parts: mut {string: Part}, id: string): Part
   local part = parts[id]
   if part == nil then
-    part = { id = id, tag = "", body = "", full = false, html = "", status = "", says = "", state = {}, marks = "", words = {} }
+    part = { id = id, tag = "", body = "", full = false, html = "", status = "", says = "", marks = "", words = {} }
     parts[id] = part
   end
   return part
@@ -108,7 +112,7 @@ local class Desk
   mut page_tag: string
   mut page_status: string
   --- All lines of the program, in order.
-  said: mut {Message}
+  said: mut {Host.Message}
   --- Whether the program asked the page to load again.
   mut restart: boolean
   child: Child.Handle
@@ -130,79 +134,64 @@ local class Desk
   mut focused: string
 
   --- Applies one line of the program, as app.js does.
-  function take(self, said: Message)
+  function take(self, said: Host.Message)
     self.said[#self.said + 1] = said
-    local path, data = Json.string_of(said["path"]), Json.string_of(said["data"]) or ""
-    if path == "page/tag" then
-      self.page_tag = data
-    elseif path == "page/layout" then
+    local kind, id = said.kind, said.id or ""
+    local text, html = said.text or "", said.html or ""
+    if id == "page" then
+      if kind == "tag" then self.page_tag = text end
+      if kind == "status" then self.page_status = html end
+      return
+    end
+    if id ~= "" then
+      local part = part_of(self.parts, id)
+      if kind == "tag" then
+        part.tag = text
+      elseif kind == "body" then
+        part.full, part.body = true, text
+      elseif kind == "more" then
+        part.full, part.body = true, part.body .. text
+      elseif kind == "state" then
+        part.state = said.state
+      elseif kind == "marks" then
+        part.marks = text
+      elseif kind == "html" then
+        part.html = html
+      elseif kind == "status" then
+        part.status, part.says = html, said.says or ""
+      elseif kind == "words" then
+        local all: mut {string} = {}
+        for _, range in ipairs(assert(said.ranges)) do
+          all[#all + 1] = units(part.tag, range[1]!, range[2]!)
+        end
+        part.words = all
+      elseif kind == "select" or kind == "show" then
+        -- A place that the program shows is not a selection of the person.
+        local from, to = assert(said.from), assert(said.to)
+        part.held = { start = from, ["end"] = to, text = units(part.body, from, to), jumped = kind == "show" }
+      elseif kind == "focus" then
+        self.focused = id
+      end
+    elseif kind == "layout" then
       while #self.columns > 0 do
         table.remove(self.columns)
         table.remove(self.column_ids)
       end
-      for _, row in ipairs(assert(Json.decode_array(data))) do
-        local column = Json.object_of(row) or {}
+      for _, column in ipairs(assert(said.columns)) do
         local ids: mut {string} = {}
-        for _, one in ipairs(Json.array_of(column["windows"]) or {}) do
-          ids[#ids + 1] = Json.string_of((Json.object_of(one) or {})["id"]) or ""
+        for _, one in ipairs(column.windows) do
+          ids[#ids + 1] = one.id
         end
         self.columns[#self.columns + 1] = ids
-        local column_id = Json.string_of(column["id"]) or ""
-        self.column_ids[#self.column_ids + 1] = column_id
+        self.column_ids[#self.column_ids + 1] = column.id
       end
-    elseif path ~= nil then
-      local id, file = path:match("^(.+)/(%a+)$")
-      local part = part_of(self.parts, assert(id))
-      if file == "tag" then
-        part.tag = data
-      elseif file == "body" then
-        local add = Json.string_of(said["add"])
-        part.full = true
-        part.body = if add ~= nil then part.body .. add else data end
-      elseif file == "state" then
-        part.state = assert(Json.decode_object(data))
-      elseif file == "marks" then
-        part.marks = data
-      end
-    end
-    local html, status, words = Json.string_of(said["html"]), Json.string_of(said["status"]), Json.string_of(said["words"])
-    if html ~= nil then part_of(self.parts, html).html = data end
-    if status == "page" then
-      self.page_status = data
-    elseif status ~= nil then
-      part_of(self.parts, status).status = data
-      part_of(self.parts, status).says = Json.string_of(said["says"]) or ""
-    end
-    if words ~= nil and words ~= "page" then
-      local part = part_of(self.parts, words)
-      local all: mut {string} = {}
-      for _, pair in ipairs(Json.array_of(said["at"]) or {}) do
-        local range = Json.array_of(pair) or {}
-        all[#all + 1] = units(part.tag, Json.integer_of(range[1]) or 0, Json.integer_of(range[2]) or 0)
-      end
-      part.words = all
-    end
-    -- The program selects a part of a text.
-    local chosen = Json.string_of(said["select"])
-    if chosen ~= nil then
-      local part = part_of(self.parts, chosen)
-      local start, last = Json.integer_of(said["start"]) or 0, Json.integer_of(said["end"]) or 0
-      part.held = { start = start, ["end"] = last, text = units(part.body, start, last) }
-    end
-    -- It shows a place, which is not a selection of the person.
-    local shown = Json.string_of(said["show"])
-    if shown ~= nil then
-      local part = part_of(self.parts, shown)
-      local start, last = Json.integer_of(said["start"]) or 0, Json.integer_of(said["end"]) or 0
-      part.held = { start = start, ["end"] = last, text = units(part.body, start, last), jumped = true }
-    end
-    self.focused = Json.string_of(said["focus"]) or self.focused
-    if said["restart"] == true then self.restart = true end
-    if said["ready"] == true then self.ready = true end
-    local did = Json.integer_of(said["did"])
-    if did ~= nil then
-      self.did = did
-      if did == self.asked then self.refused = Json.string_of(said["error"]) end
+    elseif kind == "restart" then
+      self.restart = true
+    elseif kind == "ready" then
+      self.ready = true
+    elseif kind == "did" then
+      self.did = assert(said.n)
+      if self.did == self.asked then self.refused = said.error end
     end
   end
 
@@ -310,11 +299,11 @@ local class Desk
   end
 
   --- Waits until a line of the program after the first `after` lines has a `key` that `is` accepts, and returns that line.
-  function heard(self, key: string, is: function(said: Message): boolean, after?: integer): Message
-    return self:wait("a line of the program with " .. key, function(): Message?
+  function heard(self, kind: Host.Kind, is: function(said: Host.Message): boolean, after?: integer): Host.Message
+    return self:wait("the message " .. kind .. " of the program", function(): Host.Message?
       for i = #self.said, (after or 0) + 1, -1 do
         local said = self.said[i]!
-        if said[key] ~= nil and is(said) then return said end
+        if said.kind == kind and is(said) then return said end
       end
       return nil
     end)
@@ -332,7 +321,7 @@ local class Desk
   function over(self, name: string): Part
     return self:wait("the end of the program in " .. name, function(): Part?
       local part = self:has(name)
-      return if part ~= nil and part.state["running"] == false then part else nil end
+      return if part ~= nil and part.state ~= nil and not part.state!.running then part else nil end
     end)
   end
 
@@ -523,9 +512,9 @@ local function start(home: string, options: Desk.Options): Desk
   local desk: Desk = { home = home, parts = {}, columns = {}, column_ids = {}, page_tag = "", page_status = "", said = {}, restart = false, child = child, input = pipe.writer, writer = Stream.to_fd(pipe.writer), ready = false, ended = false, sent = 0, did = 0, asked = 0, width = options.width or 1000, height = options.height or 700, refused = nil, focused = "" }
   Poll.spawn(function()
     for line in Stream.lines(assert(child.stdout_stream), 64 << 20):each() do
-      local said = assert(Json.decode_object(line))
+      local said = assert(MESSAGE:decode_into(line))
       desk:take(said)
-      if said["path"] == "page/layout" then desk:room() end
+      if said.kind == "layout" then desk:room() end
     end
     desk.ended = true
   end)

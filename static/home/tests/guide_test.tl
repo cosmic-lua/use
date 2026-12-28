@@ -67,11 +67,11 @@ local function test_a_field_for_a_key_goes_with_its_page()
     desk:follow("home.md", "Connections")
     desk:follow("guide/12-connections.md", "Add a key for api.example.com")
     desk:wait("the field for the key", function(): true?
-      return if desk:window("guide/12-connections.md").state["hidden"] ~= "" then true else nil end
+      return if desk:window("guide/12-connections.md").state!.hidden ~= "" then true else nil end
     end)
     desk:follow("guide/12-connections.md", "all commands and keys")
     desk:wait("the page without the field", function(): true?
-      return if desk:window("guide/commands.md").state["hidden"] == "" then true else nil end
+      return if desk:window("guide/commands.md").state!.hidden == "" then true else nil end
     end)
   end)
 end
