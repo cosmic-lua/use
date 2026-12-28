@@ -1,6 +1,6 @@
 --- Makes and tests the Mac app (mac/), from the root of this repository, on a Mac with the command line tools of Xcode:
 ---
---- - `bin/cosmic cmd/mac/main.tl make` makes the app, o/mac/use.app;
+--- - `bin/cosmic cmd/mac/main.tl make` makes the app, o/mac/cosmic.app;
 --- - `bin/cosmic cmd/mac/main.tl check` makes it and tests its windows. The pictures of the tests are in o/mac/check.
 ---
 --- The app has its own cosmic, the one that runs this program, and the files of the page that its machine needs.
@@ -11,14 +11,14 @@ local Fs = require("cosmic.fs")
 local Proc = require("cosmic.proc")
 
 local OUT <const> = "o/mac"
-local APP <const> = OUT .. "/use.app"
+local APP <const> = OUT .. "/cosmic.app"
 local INFO <const> = [[
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleExecutable</key><string>use</string>
+<key>CFBundleExecutable</key><string>cosmic</string>
 <key>CFBundleIdentifier</key><string>as.cosmic.use</string>
-<key>CFBundleName</key><string>use</string>
+<key>CFBundleName</key><string>cosmic</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>0.1</string>
 <key>CFBundleVersion</key><string>1</string>
@@ -50,10 +50,14 @@ local function lay(to: string)
   assert(Fs.remove_tree(to))
   assert(Fs.mkdirs(to .. "/boot/lib"))
   assert(Fs.copy_tree("static/home", to .. "/home"))
+  -- The page has no tests either (site/files.tl).
+  assert(Fs.remove_tree(to .. "/home/tests"))
+  assert(Fs.remove_tree(to .. "/home/o"))
   assert(Fs.copy_tree("static/fonts", to .. "/fonts"))
   copy("static/boot.tl", to .. "/boot/main.tl")
   -- The first program runs before the files are in the machine, so it has its own copy of this module.
   copy("static/home/lib/own.tl", to .. "/boot/lib/own.tl")
+  copy("mac/lock.tl", to .. "/lock.tl")
   copy(assert(Proc.executable()), to .. "/cosmic")
   assert(Fs.chmod(to .. "/cosmic", 0x1ed))
 end
@@ -63,8 +67,8 @@ local function make()
   assert(Fs.remove_tree(APP))
   lay(APP .. "/Contents/Resources")
   assert(Fs.mkdirs(APP .. "/Contents/MacOS"))
-  copy(program, APP .. "/Contents/MacOS/use")
-  assert(Fs.chmod(APP .. "/Contents/MacOS/use", 0x1ed))
+  copy(program, APP .. "/Contents/MacOS/cosmic")
+  assert(Fs.chmod(APP .. "/Contents/MacOS/cosmic", 0x1ed))
   assert(Fs.write(APP .. "/Contents/Info.plist", INFO))
   -- A Mac with Apple silicon starts only signed programs. This signature names nobody.
   run({ "/usr/bin/codesign", "--force", "--sign", "-", APP }, 1)

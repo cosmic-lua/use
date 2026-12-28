@@ -155,7 +155,16 @@ Text that an agent changes is highlighted for a moment. To reverse the change, p
 
 The browser stores each key outside the machine in this page, so no program or agent can read it. A program has only the name of the key, such as `key:api.openai.com`. When a program sends that name to that host, the browser replaces it with the key. An agent can use the key at that company, but it cannot show the key or send it to another host.
 
-This works for any host and any program. Run `win write ctl "hidden api.example.com sk- Type a key of Example"` to type a key. Then `curl -H "authorization: Bearer key:api.example.com"` uses it. If you write a key into `keys.json`, the page moves it to the browser at the next load.
+This works for any host and any program. Run `win write ctl "hidden api.example.com sk- Type a key of Example"` to type a key. A program then sends the header `authorization: Bearer key:api.example.com`. If you write a key into `keys.json`, the page moves it to the browser at the next load.
+
+## GitHub
+
+Run [GitHub](<!GitHub>) in any tag to sign in. It shows a code, which you enter at github.com. Then choose the repositories that this page can use.
+
+- `cosmic git clone https://github.com/OWNER/NAME` copies a repository. `cosmic git push` and `cosmic git pr` push a branch and open a pull request as you. `cosmic git --help` lists all commands.
+- A program or an agent can use the API of GitHub too, such as with `cosmic.github`: the variable `GITHUB_TOKEN` is the token to send. It contains only the name of the token, `key:api.github.com`.
+
+The browser keeps the token as it keeps your other keys, and renews it. You can clone a public repository without a sign-in.
 
 ## forms, meters and charts
 
@@ -269,9 +278,11 @@ An app is a folder in [apps/](apps/) with a Teal program, `main.tl`. The name of
 - [windows](apps/windows/main.tl) holds the windows. After you change it, load the page again. If it does not start, the page shows the error and offers to start the original.
 - [plumb](apps/plumb/main.tl) decides what a press on a text means.
 - [win](apps/win/main.tl) is the command `win`.
+- [GitHub](apps/GitHub/main.tl) signs in to GitHub.
 - [Clock](apps/Clock/main.tl) shows the time at the top of the page. Start it with `win run Clock`. Its window has a form for the time zone and the format.
 - [List](apps/List/main.tl) lists the windows.
 - [Measure](apps/Measure/main.tl) shows what is slow.
+- [Tailnet](apps/Tailnet/main.tl) makes this page a machine of your tailnet.
 - [Counter](apps/Counter/main.tl) and [Demo](apps/Demo/main.tl) are examples.
 
 To make an app, write `apps/Seattle/main.tl`:
@@ -292,6 +303,16 @@ end
 Start it with `win run Seattle`. `Stop` in its window ends it. To start it with the page, add that line to [start.sh](start.sh).
 
 Each app, and each program in the home folder, can use the modules in [lib/](lib/). `require("lib.link")` reads and writes the windows as `win` does. An app starts in the folder where you ran it. A background program that you start with `&` ends when its line ends, so use `win run`.
+
+## tailnet
+
+[Tailnet](<!win run Tailnet>) makes this page a machine of your [Tailscale](https://tailscale.com) network. Press `Join`, and approve the machine at the address that appears. All programs and agents here then reach your other machines by name:
+
+- `cosmic fetch http://NAME` gets a page from a machine. A program uses the same names, with http, https or any TCP port.
+- `cosmic tailscale status` lists the machines, and `cosmic tailscale ping NAME` shows the way to one.
+- A machine that offers to be an exit node can carry all other connections too. A page reaches most sites only if they allow it, and an exit node has no such limit. A site for which you gave a key is still reached by the browser.
+
+The page joins again each time it loads, until you press `Leave`. The browser stores the keys of this machine beside your other keys, where no program can read them. `Tailnet join --help` tells how to join with a key, or at another control server such as Headscale.
 
 ## speed
 
@@ -408,3 +429,4 @@ This browser stores your files and windows. To lock them with a passkey, write `
 - Only the page's own copy of `style.css` stays readable.
 - Without the passkey, nobody can open the files, and there is no recovery. Keep the passkey safe.
 - After the first lock, `Lock` ends all programs and locks the page again.
+- In the app for the Mac, Touch ID or the password of the Mac takes the place of the passkey. Only that Mac can open the files: a backup on another Mac does not help. Compiled copies of your programs stay readable outside of the lock.

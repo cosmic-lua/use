@@ -100,6 +100,26 @@ public struct Strip {
     columns[to].windows = all
   }
 
+  /// The width of the column with the number `n`: that of its place, or for a column out of view, of the place where it would be.
+  public func width(of n: Int) -> Double { widths[mod(mod(n - at, columns.count), fits)] }
+
+  /// Moves the window `id` to the place `at` among the other windows of the column with the number `to`. In another column it takes half of the space of the window beside it.
+  public mutating func move(window id: String, into to: Int, at: Int) {
+    guard columns.indices.contains(to), let from = column(of: id), let was = columns[from].windows.firstIndex(where: { $0.id == id }) else { return }
+    var part = columns[from].windows.remove(at: was)
+    if from != to {
+      if !columns[from].windows.isEmpty { columns[from].windows[max(was - 1, 0)].size += part.size }
+      let beside = columns[to].windows.indices.contains(at - 1) ? at - 1 : at
+      if columns[to].windows.indices.contains(beside) { columns[to].windows[beside].size /= 2; part.size = columns[to].windows[beside].size } else { part.size = 1 }
+    }
+    columns[to].windows.insert(part, at: min(at, columns[to].windows.count))
+  }
+  /// Moves the column `id` to the number `to` among the others.
+  public mutating func move(column id: String, to: Int) {
+    guard let from = columns.firstIndex(where: { $0.id == id }) else { return }
+    let part = columns.remove(at: from); columns.insert(part, at: min(to, columns.count)); settle()
+  }
+
   /// Gives the window or the column in view `id` all the space that the others can spare. If it already has that space, makes all equal. The sizes must be in points.
   public mutating func most(_ id: String) {
     func grown(_ sizes: [Double], _ n: Int, _ least: Double, _ room: Double) -> [Double] {

@@ -30,7 +30,7 @@ require('./try.cjs')(async (page, url) => {
     const said = await page.evaluate(() => [...document.querySelectorAll('textarea')].map(one => one.value).find(one => /^\[.*\]\nread/.test(one)).split('\n')[0]);
     const its = await page.evaluate(() => [...document.querySelectorAll('.window')].filter(it => /^\+sh\d* /.test(it.querySelector('.tag').textContent)).map(it => it.querySelector('textarea')?.value ?? ''));
     same(what, [JSON.parse(said).map(plain), shown === '' || its.includes(shown)], [wanted.map(plain), true]);
-    for (const one of await page.locator('.window').filter({has: page.locator('.tag', {hasText: /^\+(sh|rm)\d* /})}).all().then(all => all.reverse())) { await one.locator('.tag').evaluate(it => { it.textContent = it.textContent.split('|')[0] + '| Del!'; it.dispatchEvent(new Event('input')); it.focus(); getSelection().collapse(it.firstChild, it.firstChild.length); }); await page.keyboard.press('Enter'); await wait(150); }
+    for (const one of await page.locator('.window').filter({has: page.locator('.tag', {hasText: /^\+(sh|rm)\d* /})}).all().then(all => all.reverse())) { await one.locator('.tag').evaluate(it => { it.textContent = it.textContent.split('|')[0] + '| Del'; it.dispatchEvent(new Event('input')); it.focus(); getSelection().collapse(it.firstChild, it.firstChild.length); }); await page.keyboard.press('Enter'); await wait(150); }
   };
   await state('a report in three parts', ['one\\033', ']7501;state=wor', `king:msg=${b64('é')}\\033`, '\\\\two'], [{state: 'working', msg: 'é'}], 'onetwo');
   await state('BEL ends it, and spaces and unknown keys do not matter', [osc(' state = working : new=1 : progress=101', '\\007')], [{state: 'working'}]);

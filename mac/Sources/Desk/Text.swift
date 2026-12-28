@@ -50,10 +50,11 @@ class Text: NSTextView, NSLayoutManagerDelegate {
     replace(NSRange(location: from, length: a.count - from - end), with: new.substring(with: NSRange(location: from, length: b.count - from - end)))
   }
   /// Replaces a part of the text for the program. The cursor stays beside the same words, and at the end of the text if it was there.
-  func replace(_ range: NSRange, with text: String) {
-    let was = selectedRange(), last = was.length == 0 && was.location == storage.length, now = (text as NSString).length
+  func replace(_ range: NSRange, with text: String) { replace(range, with: NSAttributedString(string: text, attributes: attributes)) }
+  final func replace(_ range: NSRange, with text: NSAttributedString) {
+    let was = selectedRange(), last = was.length == 0 && was.location == storage.length, now = text.length
     changes(range, now)
-    storage.replaceCharacters(in: range, with: NSAttributedString(string: text, attributes: attributes))
+    storage.replaceCharacters(in: range, with: text)
     let place = { (n: Int) in n <= range.location ? n : n >= NSMaxRange(range) ? n + now - range.length : min(n, range.location + now) }
     let from = last ? storage.length : place(was.location)
     setSelectedRange(NSRange(location: from, length: last ? 0 : max(place(NSMaxRange(was)) - from, 0)))
@@ -114,7 +115,9 @@ class Text: NSTextView, NSLayoutManagerDelegate {
 /// Draws the selection in the color of the style. AppKit makes it gray in a text without the cursor, but here it stays in sight.
 private final class Manager: NSLayoutManager {
   override func fillBackgroundRectArray(_ boxes: UnsafePointer<NSRect>, count: Int, forCharacterRange range: NSRange, color: NSColor) {
-    ((firstTextView as? Text)?.look.pick ?? color).setFill()
+    // This also draws the lines of tables and quotes, which keep their color.
+    guard let pick = (firstTextView as? Text)?.look.pick, [pick, .selectedTextBackgroundColor, .unemphasizedSelectedTextBackgroundColor].contains(color) else { return super.fillBackgroundRectArray(boxes, count: count, forCharacterRange: range, color: color) }
+    pick.setFill()
     for n in 0..<count { boxes[n].fill(using: .sourceOver) }
   }
 }

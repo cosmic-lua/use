@@ -28,7 +28,7 @@ final class App: NSObject, NSApplicationDelegate {
   private var desk: Desk?
   func applicationDidFinishLaunching(_: Notification) {
     let bundle = Bundle.main.resourceURL!, disk = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("use")
-    let desk = Desk(Places(disk: disk, cosmic: bundle.appendingPathComponent("cosmic"), boot: bundle.appendingPathComponent("boot"), files: bundle.appendingPathComponent("home")), keys: Keychain(), fonts: bundle.appendingPathComponent("fonts"))
+    let desk = Desk(Places(disk: disk, cosmic: bundle.appendingPathComponent("cosmic"), boot: bundle.appendingPathComponent("boot"), files: bundle.appendingPathComponent("home"), lock: bundle.appendingPathComponent("lock.tl")), keys: Keychain(), seal: Enclave(), fonts: bundle.appendingPathComponent("fonts"))
     self.desk = desk
     desk.window.setFrameAutosaveName("page"); desk.window.makeKeyAndOrderFront(nil); NSApp.activate(); desk.page.start()
   }
@@ -43,7 +43,7 @@ func menus() -> NSMenu {
     let one = NSMenuItem(), its = NSMenu(title: title); one.submenu = its; all.addItem(one)
     for (name, action, key) in items { its.addItem(withTitle: name, action: action, keyEquivalent: key) }
   }
-  menu("use", [("Hide use", #selector(NSApplication.hide(_:)), "h"), ("Quit use", #selector(NSApplication.terminate(_:)), "q")])
+  menu("cosmic", [("Hide cosmic", #selector(NSApplication.hide(_:)), "h"), ("Quit cosmic", #selector(NSApplication.terminate(_:)), "q")])
   menu("Edit", [("Cut", #selector(NSText.cut(_:)), "x"), ("Copy", #selector(NSText.copy(_:)), "c"), ("Paste", #selector(NSText.paste(_:)), "v"), ("Select All", #selector(NSText.selectAll(_:)), "a")])
   menu("Window", [("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"), ("Zoom", #selector(NSWindow.performZoom(_:)), "")])
   return all

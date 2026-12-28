@@ -21,16 +21,32 @@ ring.show(2); expect("the way back is short", ring.seen == [2, 3] || ring.seen =
 ring.width = 400; ring.settle(); expect("a narrow page shows one column", ring.fits == 1)
 var colors = Colors(["string": [4, 3, 10, 2], "keyword": [0, 3]]); colors.edited(at: 5, was: 0, now: 2)
 expect("a color grows with its word, and the next ones move", colors.from == [0, 4, 16] && colors.to == [3, 9, 18], (colors.from, colors.to))
-expect("a link is found by position", link(in: "see [a b](!Send) now" as NSString, at: 1) == nil && link(in: "see [a b](!Send) now" as NSString, at: 6)?.address == "!Send")
+
+// A rendered text and its source.
+let html = "<h1>One <em>two</em></h1>\n\n<p>Some <strong>bold</strong> &amp; <a href=\"./a.md:3\" data-open=\"a.md:3\">a.md:3</a>\nwords</p>\n\n<ul>\n<li>first</li>\n<li>second\n<ul>\n<li>inner</li>\n</ul></li>\n</ul>"
+let its = tree(html).filter { !$0.name.isEmpty }.map { Paper($0, Paper.Place()) }
+expect("a rendered text has the words of its elements", its.map { String($0.text) } == ["One two\n", "Some bold & a.md:3 words\n", "•\tfirst\n•\tsecond\n•\tinner\n"], its.map { String($0.text) })
+expect("words keep their look", its[1].runs.first { $0.face.link != nil }?.face.open == "a.md:3" && its[1].runs.contains { $0.face.bold && $0.range == NSRange(location: 5, length: 4) }, its[1].runs)
+expect("a list in a list stands further to the right", its[2].lines.map(\.left) == [1.5, 1.5, 3], its[2].lines.map(\.left))
+let letters = Letters(its[1].text, known: its[1].known, made: its[1].made, source: "# One *two*\n\nSome **bold** & a.md:3\nwords\n")
+expect("a rendered place has its place in the source", letters.from(5) == 20 && letters.source(NSRange(location: 5, length: 4)) == NSRange(location: 20, length: 4), letters.from(5))
+expect("a part of the source is found with its signs", letters.find(NSRange(location: 27, length: 8)).map { its[1].text.substring(with: $0) } == "& a.md:3", letters.find(NSRange(location: 27, length: 8)) ?? "none")
+expect("a text is found without its place", letters.find(nil, "**bold** &") == NSRange(location: 5, length: 4), letters.find(nil, "**bold** &") ?? "none")
 expect("the status has links", pieces("<a href=\"!Do%20it\">Do &amp; it</a> x") == [Piece(text: "Do & it", link: "!Do%20it"), Piece(text: " x")])
 let style = Style(":root { --a: light-dark(#fff, #00000080); /* --a: red; */ --size: 20px; --w: 2em }")
 expect("the style has colors and sizes", style.color("a", dark: false) == [1, 1, 1, 1] && style.color("a", dark: true)?.last.map { abs($0 - 0.5) < 0.01 } == true && style.number("w", 0) == 40)
 
 final class Held: Keys { var its: [String: String] = [:]; func all() -> [String: String] { its }; func keep(_ key: String, for host: String) { its[host] = key } }
-let root = URL(fileURLWithPath: CommandLine.arguments[1]), out = URL(fileURLWithPath: CommandLine.arguments[2]), disk = out.appendingPathComponent("disk"), keys = Held()
+/// Stands for the Secure Enclave, which needs a person.
+final class Stand: Seal {
+  let key = Data((0..<32).map { _ in UInt8.random(in: 0...255) }); var refuses = false, asked = 0
+  func make() async throws -> (key: Data, record: Data) { let record = Data("{\"stand\": 1}".utf8); return (try await open(record), record) }
+  func open(_ record: Data) async throws -> Data { asked += 1; if refuses { throw Fault("nobody confirmed") }; return key }
+}
+let seal = Stand(), root = URL(fileURLWithPath: CommandLine.arguments[1]), out = URL(fileURLWithPath: CommandLine.arguments[2]), disk = out.appendingPathComponent("disk"), keys = Held()
 NSApplication.shared.setActivationPolicy(.prohibited)
-let places = Places(disk: disk, cosmic: root.appendingPathComponent("cosmic"), boot: root.appendingPathComponent("boot"), files: root.appendingPathComponent("home"))
-let desk = Desk(places, keys: keys, fonts: root.appendingPathComponent("fonts")), page = desk.page
+let places = Places(disk: disk, cosmic: root.appendingPathComponent("cosmic"), boot: root.appendingPathComponent("boot"), files: root.appendingPathComponent("home"), lock: root.appendingPathComponent("lock.tl"))
+let desk = Desk(places, keys: keys, seal: seal, fonts: root.appendingPathComponent("fonts")), page = desk.page
 
 /// Waits until `right` is true, for 30 seconds at most.
 @discardableResult func until(_ what: String, _ is_: @autoclosure () -> Any = "", within limit: Double = 30, _ right: () -> Bool) -> Bool {
@@ -77,6 +93,26 @@ page.keys("cmd+1"); settle(); expect("Cmd+1 goes to the first column", page.numb
 page.move("home.md", x: 0.9, y: 0.5); settle(); expect("a window moves to another column", page.names[0].contains("home.md") == false, page.names)
 page.keys("cmd+."); settle(); picture("4-columns")
 
+// The map. It shows the windows of all columns, also of those out of view.
+func map() { page.press("Map", in: nil); until("the map opens") { page.mapped }; settle(0.1) }
+func number(_ name: String) -> Int? { page.names.firstIndex { $0.split(separator: " ").contains(Substring(name)) } }
+page.go(3); page.go(4); settle(); let views = page.numbersInView
+map(); picture("map")
+page.leave(); until("Escape closes the map") { !page.maps }; settle(); expect("and the page is as before", page.numbersInView == views && page.names.count == 4, [views, page.numbersInView])
+let far = number("home.md")!, order = page.names, last = order[far]
+expect("a window is out of view", !page.numbersInView.contains(far + 1), page.numbersInView)
+map(); page.pick("home.md"); until("a click in the map opens a window") { !page.maps && page.active_ == "home.md" }; settle(); expect("and brings it into view", page.numbersInView.contains(far + 1) && page.names == order, [page.numbersInView, page.names])
+map(); page.pick("trial.tl", to: "home.md"); settle(); expect("a drag in the map moves a window below another one", page.mapped && page.names[far] == last.replacingOccurrences(of: "home.md", with: "home.md trial.tl"), page.names)
+let left = page.names
+page.pick("trial.tl", to: "+seq") { page.escapes() }; settle(); expect("Escape ends a drag, and the map stays", page.mapped && page.names == left, page.names)
+page.pick("1", to: "2"); settle(); expect("a drag of the bar moves a column", page.names == [left[1], left[0]] + left[2...], page.names)
+page.pick("2", to: "1"); settle(); page.pick("1", to: "2"); settle()
+picture("moved")
+page.press("Map", in: nil); until("Map closes the map") { !page.maps }; settle()
+let stands = page.names
+page.stop(); page.start(); until("the program has the layout of the map", page.names) { page.ready && page.names == stands }
+page.keys("cmd+."); settle()
+
 /// Returns whether a process whose command has `words` runs.
 func runs(_ words: String) -> Bool {
   let ps = Process(), out = Pipe(); ps.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep"); ps.arguments = ["-f", words]; ps.standardOutput = out
@@ -84,25 +120,100 @@ func runs(_ words: String) -> Bool {
 }
 page.press("sleep 98765", in: "home.md")
 until("a program runs in a window") { runs("sleep 98765") }
-let start = Date()
-page.press("Restart", in: nil); until("Restart ends the machine and starts another one", page.names) { page.starts == 2 && page.ready }
+let names = page.names, start = Date()
+page.press("Restart", in: nil); until("Restart ends the machine and starts another one", page.names) { page.starts == 2 && page.ready && !page.names.isEmpty }
 expect("and it does not wait", -start.timeIntervalSinceNow < 4, -start.timeIntervalSinceNow)
 until("a program in a window ends with its machine", within: 1) { !runs("sleep 98765") }
 
-let names = page.names
 page.stop(); page.start()
 until("after a new start the windows are there again", page.names) { page.ready && page.names == names }
 picture("5-again")
 
 // The links of a rendered text.
-expect("a link has the color of links", page.draws("[shortcuts](shortcuts)", in: "home.md", as: "link") && !page.draws("from [shortcuts](shortcuts)", in: "home.md", as: "link"))
-page.click("[shortcuts](shortcuts)", in: "home.md"); until("a click on a link follows it", page.names) { page.tag("shortcuts") != nil }
+expect("a rendered text shows no Markdown", page.shown("home.md")?.contains("](shortcuts)") == false && page.shown("home.md")?.contains("## ") == false)
+expect("a link has the color of links", page.draws("shortcuts", in: "home.md", as: "link") && !page.draws("from shortcuts", in: "home.md", as: "link"))
+page.click("shortcuts", in: "home.md"); until("a click on a link follows it", page.names) { page.tag("shortcuts") != nil }
 picture("6-links")
+
+// The lock.
+func has(_ file: String) -> Bool { FileManager.default.fileExists(atPath: disk.appendingPathComponent(file).path) }
+seal.refuses = true; page.press("Lock", in: nil); settle(0.5); expect("without the person nothing is locked", page.ready && !has("locked.json") && page.starts == 3, page.starts)
+let open_ = page.names; seal.refuses = false; page.press("Lock", in: nil)
+until("Lock encrypts the disk, and the windows come back", page.names) { page.starts == 5 && page.ready && page.names == open_ }
+expect("the open disk is gone", has("locked.db") && has("locked.json") && !has("machine.db"))
+expect("nobody can read the locked disk", (try? Data(contentsOf: disk.appendingPathComponent("locked.db")))?.range(of: Data("local function two".utf8)) == nil)
+let asked = seal.asked; page.press("Restart", in: nil); until("Restart does not ask again") { page.starts == 6 && page.ready && seal.asked == asked }
+page.press("Lock", in: nil); until("Lock ends the machine", page.names) { page.names.isEmpty }; picture("7-locked")
+seal.refuses = true; page.start(); settle(0.5); expect("the machine stays locked without the person", !page.ready)
+seal.refuses = false; page.start(); until("the person opens it", page.names) { page.ready && page.names == open_ }
 
 // The program changes the windows while the button of the mouse is down.
 func open(_ name: String) { page.press("New \(name)", in: nil); until("\(name) opens", page.names) { page.tag(name) != nil }; settle() }
 open("link.md"); page.type("[words](words)", in: "link.md"); settle(); page.press("View", in: "link.md"); until("the text is rendered") { page.tag("link.md")?.contains("Edit") == true }
-settle(); page.click("[words](words)", in: "link.md", beside: true); settle(0.5); expect("a click beside a link does not follow it", page.tag("words") == nil, page.names)
+settle(); page.click("words", in: "link.md", beside: true); settle(0.5); expect("a click beside a link does not follow it", page.tag("words") == nil, page.names)
+// Rendered texts: every kind of element, forms, folds, selections.
+let rendered = """
+# A *title* with `code`
+
+Words, **bold words** and a [link](words) with [a button](!New%20pressed.md). A time: 2026-12-01T10:00:00Z.
+
+- one
+- two
+  1. inner
+
+| Name | Size |
+|---|--:|
+| a long name in a cell | 12 |
+| b | 3 |
+
+> A quote with several words
+
+```lua
+local word = "text" -- a comment
+return word
+```
+
+```form
+Name: Will
+On: [ ]
+Pick: (x) one ( ) two
+```
+
+```meter
+Upload 40%
+```
+
+```chart
+Monday 12
+Tuesday 7
+```
+
+```steps
+ran one command with so many words that they do not all fit in a line of this window, however wide it is
+ran another command
+```
+
+---
+
+The end.
+
+"""
+open("rich.md"); page.insert(rendered, in: "rich.md"); settle(); page.press("View", in: "rich.md")
+until("a text with all kinds of elements is rendered", page.shown("rich.md") ?? "") { page.shown("rich.md")?.contains("ran 2 commands") == true && page.fields("rich.md").count == 4 }
+page.keys("cmd+1"); page.box("rich.md"); picture("7-rendered")
+page.click("bold", in: "rich.md", times: 2); until("two clicks select a word of a rendered text", page.selection("rich.md") ?? "") { page.selection("rich.md") == "bold" }
+expect("and its place is that in the source", page.held("rich.md").map { (rendered as NSString).substring(with: NSRange(location: $0[0], length: $0[1] - $0[0])) } == "bold", page.held("rich.md") ?? [])
+page.keys("alt+arrowup"); until("More selects more of it", page.selection("rich.md") ?? "") { (page.selection("rich.md") ?? "").count > 4 }; picture("8-selected")
+page.line("rich.md", ""); page.press("Look inner", in: "rich.md"); until("Look finds words in it", page.selection("rich.md") ?? "") { page.selection("rich.md") == "inner" }
+page.click("ran 2", in: "rich.md"); until("a click opens a fold") { page.shown("rich.md")?.contains("ran another command") == true }
+page.fill("Name", in: "rich.md", "Ada"); until("a field changes the text", page.text("rich.md") ?? "") { page.text("rich.md")?.contains("Name: Ada") == true }
+page.fill("On", in: "rich.md", nil); until("a box changes the text") { page.text("rich.md")?.contains("On: [x]") == true }
+page.fill("Pick", in: "rich.md", nil, n: 1); until("a choice changes the text") { page.text("rich.md")?.contains("Pick: ( ) one (x) two") == true }
+settle(); expect("the fields show the text", page.fields("rich.md") == ["Name Ada", "On true", "Pick false", "Pick true"], page.fields("rich.md")); expect("and the fold is still open", page.shown("rich.md")?.contains("ran another command") == true)
+page.click("a button", in: "rich.md"); until("a button runs its command", page.names) { page.tag("pressed.md") != nil }
+page.scroll("rich.md", to: 10_000); picture("9-end")
+page.press("Edit", in: "rich.md"); until("Edit shows the source") { page.shown("rich.md")?.hasPrefix("# A *title*") == true }; settle()
+
 func column(_ name: String) -> Int? { page.names.firstIndex { $0.split(separator: " ").contains(Substring(name)) } }
 for name in ["a.txt", "b.txt", "c.txt", "d.txt"] { open(name) }
 page.keys("cmd+1"); settle()
@@ -151,6 +262,9 @@ page.keys("cmd+z"); until("Undo takes back the whole speech", page.text("said.md
 spoken.words = "A purple elephant."
 page.press("Talk", in: "home.md"); until("words for a rendered text go to its tag", page.tag("home.md") ?? "") { page.tag("home.md")?.lowercased().contains("purple") == true }
 page.enter(in: "home.md"); expect("Enter ends the speech at once", !page.listens && spoken.stopped)
+
+page.press("Docs", in: nil); until("Docs shows the documentation", page.text("+Docs") ?? "") { page.text("+Docs")?.contains("[Modules]") == true }
+expect("no program reports an error", page.text("+Errors") == nil, page.text("+Errors") ?? "")
 
 // The time from a letter to its text on the screen, in a text of 1 MB.
 let long = String(repeating: "local number = 1 -- a line of a long text\n", count: 24_000)

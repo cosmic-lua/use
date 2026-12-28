@@ -1,9 +1,8 @@
 // One agent starts three others in column 3, which is out of view, and works through them. The model is a script here, everything else is real.
-const fs = require('fs');
 require('./try.cjs')(async (page, url, {hit, tags}) => {
   const wait = ms => page.waitForTimeout(ms), MODEL = process.env.MODEL ?? 'google/gemini-helium';
   const cors = {'access-control-allow-origin': '*', 'access-control-allow-headers': '*'};
-  const ends = fs.readFileSync(__dirname + '/data/endpoints.got', 'utf8').replace(/\n200 .*$/s, '');
+  const ends = '{"data":{"endpoints":[{"context_length":200000}]}}';
   const say = text => ({content: text}), call = (name, args) => ({content: null, tool_calls: [{index: 0, id: 'c' + Math.random().toString(36).slice(2), type: 'function', function: {name, arguments: JSON.stringify(args)}}]});
   /** What the script says: the coordinator starts three agents, asks each of them, and then reports. */
   const calls = all => ({content: null, tool_calls: all.map(([name, args], index) => ({index, id: 'c' + Math.random().toString(36).slice(2), type: 'function', function: {name, arguments: JSON.stringify(args)}}))});
