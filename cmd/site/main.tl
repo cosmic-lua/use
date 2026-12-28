@@ -1,9 +1,9 @@
 --- Makes and checks the site https://use.cosmic.as, from the root of this repository:
 ---
---- - `bin/cosmic cmd/site/main.tl make` puts in o/parts the parts of cosmic that the page runs, and the pages of the documentation;
---- - `bin/cosmic cmd/site/main.tl lay` lays out in o/site the files of the site, with Cloudflare's rules for them, and prints the version;
---- - `bin/cosmic cmd/site/main.tl keep SITE` adds the version that the page at SITE has now, for people who have it open;
---- - `bin/cosmic cmd/site/main.tl check` checks the Teal programs of the page.
+--- - `bin/cosmic cmd/site make` puts in o/parts the parts of cosmic that the page runs, and the pages of the documentation;
+--- - `bin/cosmic cmd/site lay` lays out in o/site the files of the site, with Cloudflare's rules for them, and prints the version;
+--- - `bin/cosmic cmd/site keep SITE` adds the version that the page at SITE has now, for people who have it open;
+--- - `bin/cosmic cmd/site check` checks the Teal programs of the page.
 ---
 --- The page and all that it loads lie in a folder named by a hash of their content, their version. So a browser never mixes the files of two
 --- versions, and can keep each file. `files.json` in that folder lists the files with their sizes.
@@ -173,7 +173,7 @@ return function(argv: {string}): integer
       return 1
     end
   else
-    local _, _ = Fs.stderr:write("usage: cmd/site/main.tl make | lay | keep SITE | check\n")
+    local _, _ = Fs.stderr:write("usage: cmd/site make | lay | keep SITE | check\n")
     return 2
   end
   return 0
