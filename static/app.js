@@ -274,6 +274,7 @@ class Parts {
   }
   /** Gives `part` half of the space if it has less. Each of the others gives in proportion to what it can spare. */
   raise(part) {
+    if (small.matches) return;
     this.measure();
     const {least, seen} = this, most = Math.min(this.box.room / 2, parseFloat(part.element.style.maxHeight) || Infinity), more = most - part.size, spare = seen.reduce((sum, one) => sum + (one === part ? 0 : Math.max(one.size - least, 0)), 0);
     if (more < 1 || !spare) return;
@@ -487,7 +488,7 @@ const view = {
     if (Math.abs(its.off) < 30) return;
     its.turned = true;
     // The first scroll over a column that is not active goes to the window where the person was last.
-    const last = small.matches ? shown() : this.last(column), one = current?.within === column.windows || small.matches ? all[all.indexOf(last) + its.way] : last;
+    const here = current?.within === column.windows, last = here ? current : small.matches ? shown() : this.last(column), one = here || small.matches ? all[all.indexOf(last) + its.way] : last;
     if (!one) return;
     column.windows.raise(one); sees(one, 'smooth'); one.box.focus({preventScroll: true}); one.choose(); write(`${one.id}/where`, JSON.stringify(one.where()));
   },
@@ -1605,17 +1606,19 @@ function settles() {
 columns.element.addEventListener('scroll', event => { if (!map.on && event.target.matches?.('.parts') && (small.matches || event.target === columns.element)) settles(); }, true);
 // A finger takes over from a move that still goes on.
 columns.element.addEventListener('touchstart', () => { if (view.goal) { view.goal = undefined; columns.element.style.scrollSnapType = ''; } }, {passive: true});
-/** The time of the last event of a wheel or a trackpad, and whether its scroll began with Cmd or Option. A scroll goes on as it began. */
-const wheel = {at: 0, held: false};
+/** The scroll of a wheel or a trackpad that goes on now, and whether it began with Cmd or Option (`held`). It goes on as it began. As in `spent`, one that became much slower and then faster is a new one. */
+const wheel = {at: 0, held: false, last: 0, most: 0, slows: false};
 columns.element.addEventListener('wheel', event => {
   const {deltaX, deltaY, deltaMode, target} = event, unit = deltaMode ? 16 : 1, x = deltaX * unit, column = columns.all.find(({element}) => element.contains(target));
   // With Cmd or Option, the scroll moves between windows and columns, and never the text below the pointer.
-  const now = performance.now(); if (now - wheel.at > 120) wheel.held = (event.metaKey || event.altKey) && !event.ctrlKey; wheel.at = now;
-  if (wheel.held && column && !document.documentElement.classList.contains('map')) {
+  const now = performance.now(), far = Math.max(Math.abs(deltaX), Math.abs(deltaY)) * unit;
+  if (now - wheel.at > 120 || (wheel.slows && far >= wheel.last * 1.5 + 20)) Object.assign(wheel, {held: event.metaKey || event.altKey, most: 0, slows: false});
+  wheel.most = Math.max(wheel.most, far); wheel.slows ||= far < wheel.most / 2; wheel.last = far; wheel.at = now;
+  if (wheel.held && !event.ctrlKey && column && !document.documentElement.classList.contains('map')) {
     event.preventDefault(); if (Math.abs(deltaX) <= Math.abs(deltaY)) view.step(column, deltaY * unit); else if (view.more) view.drag(x);
     return;
   }
-  if (Math.abs(deltaX) <= Math.abs(deltaY) || map.on || !view.more || event.ctrlKey) return;
+  if (Math.abs(deltaX) <= Math.abs(deltaY) || document.documentElement.classList.contains('map') || !view.more || event.ctrlKey) return;
   // Code that is wider than its window scrolls first.
   for (let one = target; one !== columns.element && !(view.pull && performance.now() - view.pull.at < 120); one = one.parentElement) if (one.scrollWidth > one.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(one).overflowX) && (x < 0 ? one.scrollLeft > 0 : one.scrollLeft + one.clientWidth < one.scrollWidth - 1)) return;
   event.preventDefault(); view.drag(x);

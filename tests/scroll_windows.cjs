@@ -19,6 +19,9 @@ require('./try.cjs')(async (page, url) => {
   const was = await active(); await page.mouse.wheel(0, 30); await page.keyboard.down('Meta'); for (const y of [-60, -50, -40]) await page.mouse.wheel(0, y); await wait(300); same('a key during a plain scroll', await active(), was);
   const tops = () => page.evaluate(() => [...document.querySelectorAll('.body')].map(it => it.scrollTop)), before = await tops();
   await page.mouse.wheel(0, -60); await page.keyboard.up('Meta'); for (const y of [-50, -40, -20]) await page.mouse.wheel(0, y); await until('no key during one with a key', active, order[1]); same('and the text stays', await tops(), before);
+  // A new swipe in the tail of another one has a mode of its own.
+  const at_now = await active(); for (const y of [60, 90, 50, 20, 8]) await page.mouse.wheel(0, y); await page.keyboard.down('Meta'); await page.mouse.wheel(0, 80); await until('a swipe with a key after one without', active, order[order.indexOf(at_now) + 1]);
+  for (const y of [40, 20, 8]) await page.mouse.wheel(0, y); await page.keyboard.up('Meta'); await page.mouse.wheel(0, 80); await wait(300); same('and one without after it', await active(), order[order.indexOf(at_now) + 1]);
   // On a narrow page, the next window comes into view.
   await page.setViewportSize({width: 500, height: 700}); await wait(500); await page.keyboard.down('Meta'); await page.mouse.move(200, 400); const from = await page.evaluate(() => Math.round(document.querySelector('.column > .parts').scrollTop / document.querySelector('.column > .parts').clientHeight));
   await page.mouse.wheel(0, from ? -100 : 100); await until('on a narrow page', active, order[from ? from - 1 : 1]); await wait(800); same('it is in view', await page.evaluate(() => Math.abs(document.querySelector('.current').getBoundingClientRect().top - document.querySelector('.column > .parts').getBoundingClientRect().top) < 3), true); await page.keyboard.up('Meta');
