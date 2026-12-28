@@ -1,0 +1,140 @@
+--- Changes of a text: commands, Undo and Redo, selections by clicks, and searches.
+
+local Desk = require("tests.desk")
+local Test = require("cosmic.test")
+
+Test.policy{ timeout = 60, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds", letters = "r" }, { path = "lib", letters = "r" }, { path = "settings", letters = "r" }, { path = "shortcuts", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "style.css", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words", letters = "r" } }, loopback = { "127.0.0.1" } }
+
+local LIST <const> = "pear\napple\nfig two\napple pie\n"
+
+--- Waits until the window `name` has exactly `text`.
+local function is(desk: Desk, name: string, text: string)
+  desk:wait(name .. " as: " .. text, function(): true?
+    return if desk:window(name).body == text then true else nil end
+  end)
+end
+
+local function test_a_command_of_the_shell_changes_a_text()
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb l.txt")
+    desk:line("l.txt", "|sort")
+    is(desk, "l.txt", "apple\napple pie\nfig two\npear\n")
+    desk:commands("l.txt", "Get Undo Put Del")
+    desk:press("l.txt", "Undo")
+    is(desk, "l.txt", LIST)
+    desk:select("l.txt", "two")
+    desk:line("l.txt", "|tr a-z A-Z")
+    is(desk, "l.txt", "pear\napple\nfig TWO\napple pie\n")
+    desk:selected("l.txt", "TWO")
+    desk:line("l.txt", "<echo 2")
+    is(desk, "l.txt", "pear\napple\nfig 2\napple pie\n")
+    desk:select("l.txt", "apple\n")
+    desk:line("l.txt", ">wc -l")
+    desk:text("+wc", "1\n")
+    desk:select("l.txt", "")
+    desk:line("l.txt", "|false")
+    desk:text("+Errors", "|false: exit 1")
+    is(desk, "l.txt", "pear\napple\nfig 2\napple pie\n")
+  end, { files = { ["l.txt"] = LIST } })
+end
+
+local function test_edit_changes_a_text()
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb l.txt")
+    desk:line("l.txt", "Edit s/apple/kiwi/g")
+    is(desk, "l.txt", "pear\nkiwi\nfig two\nkiwi pie\n")
+    desk:select("l.txt", "")
+    desk:line("l.txt", "Edit 2d")
+    is(desk, "l.txt", "pear\nfig two\nkiwi pie\n")
+    desk:select("l.txt", "")
+    desk:line("l.txt", "Edit x/^./ s/./[&]/")
+    is(desk, "l.txt", "[p]ear\n[f]ig two\n[k]iwi pie\n")
+    desk:line("l.txt", "Edit /ig/")
+    desk:selected("l.txt", "ig")
+    desk:line("l.txt", "Edit nonsense")
+    desk:text("+Errors", "Edit: there is no command `nonsense`")
+    -- A program does not use the selection of the person.
+    desk:line("home.md", "win write l.txt/ctl 'edit ,s/[][]//g'")
+    is(desk, "l.txt", "pear\nfig two\nkiwi pie\n")
+    desk:select("l.txt", "fig")
+    desk:line("home.md", "win write l.txt/ctl 'edit s/^/- /g'")
+    is(desk, "l.txt", "- pear\n- fig two\n- kiwi pie\n- ")
+  end, { files = { ["l.txt"] = LIST } })
+end
+
+local CATS <const> = "One cat here.\n\nTwo cats there.\n\nA cat again.\n"
+
+local function test_a_typed_line_about_a_selection_is_a_command_or_a_note()
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb c.md")
+    desk:click("c.md", "here", 2)
+    desk:selected("c.md", "here")
+    desk:line("c.md", "|tr a-z A-Z")
+    desk:text("c.md", "One cat HERE.")
+    assert(desk:has("+Notes") == nil, desk:picture())
+    desk:click("c.md", "there", 2)
+    desk:line("c.md", "Edit the second")
+    desk:text("+Notes", "Edit the second")
+  end, { files = { ["c.md"] = CATS } })
+end
+
+local function test_look_goes_from_match_to_match()
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb c.md")
+    local first, second, third = desk:place("c.md", "cat here"), desk:place("c.md", "cats"), desk:place("c.md", "cat again")
+    --- Follows the word at `at`, and checks where the next one is.
+    local function look(at: integer, goal: integer, again: string)
+      desk:ctl("c.md", "look " .. tostring(at) .. again)
+      desk:wait("the match at " .. tostring(goal), function(): true?
+        local held = desk:window("c.md").held
+        return if held ~= nil and held["start"] == goal and held["text"] == "cat" then true else nil end
+      end)
+    end
+    look(first, second, "")
+    look(first, third, " again")
+    look(first, first, " again")
+    look(first, second, " again")
+    desk:line("c.md", "Look again")
+    desk:selected("c.md", "again")
+    desk:select("c.md", "")
+    desk:line("c.md", "Look zebra")
+    desk:text("+Errors", "no match for zebra")
+  end, { files = { ["c.md"] = CATS } })
+end
+
+local function test_undo_takes_back_changes_of_anybody()
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb a.txt")
+    desk:commands("a.txt", "Get Del")
+    -- What is typed without a pause is one change.
+    desk:type("a.txt", "one éa two\nthree\n")
+    desk:type("a.txt", "one éab two\nthree\n")
+    desk:commands("a.txt", "Get Undo Put Del")
+    desk:press("a.txt", "Undo")
+    is(desk, "a.txt", "one é two\nthree\n")
+    desk:commands("a.txt", "Get Redo Del")
+    desk:press("a.txt", "Redo")
+    is(desk, "a.txt", "one éab two\nthree\n")
+    desk:line("home.md", "win write a.txt/ctl 'edit s/three/four/'")
+    is(desk, "a.txt", "one éab two\nfour\n")
+    desk:press("a.txt", "Undo")
+    is(desk, "a.txt", "one éab two\nthree\n")
+    -- Get loses what is not saved, and Undo brings it back.
+    desk:press("a.txt", "Get")
+    is(desk, "a.txt", "one é two\nthree\n")
+    desk:press("a.txt", "Undo")
+    is(desk, "a.txt", "one éab two\nthree\n")
+  end, { files = { ["a.txt"] = "one é two\nthree\n" } })
+end
+
+local function test_places_count_in_letters_of_several_bytes()
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb a.txt")
+    desk:click("a.txt", "echo", 2)
+    desk:selected("a.txt", "echo")
+    desk:select("a.txt", "né")
+    desk:line("a.txt", "nice")
+    local notes = desk:text("+Notes", "nice")
+    assert(notes.body:find("> né\n", 1, true) ~= nil, notes.body)
+  end, { files = { ["a.txt"] = "né 😀 echo done\n" } })
+end
