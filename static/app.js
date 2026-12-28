@@ -1512,6 +1512,8 @@ machine.onmessage = event => {
   }
   // A text that the person has changed since is outdated.
   if (!(kind in TEXTS && writing.has(`${data.id ?? 'page'}/${TEXTS[kind]}`))) heard[kind]?.(data, data.id === 'page' ? page : parts.get(data.id));
+  // The person has changed that program, so an update did not replace it.
+  if (!kind) heard.failed({text: '~/apps/windows/main.tl is of an older version, whose messages this page does not know'});
   const ms = performance.now() - start;
   // Most messages take less, and say nothing about speed.
   if (ms >= 1) measures.add('draw', kind, ms);

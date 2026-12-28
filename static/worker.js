@@ -51,7 +51,7 @@ function hosted({kind, at, ms, args, env, code, idle, calls, bytes}) {
 const fault = text => { faults = (faults + text + '\n').slice(-8000); console.error(text); };
 /** When this page resumed the machine, until the window program answers, and whether it resumed one. */
 let waits_since = null, woken = false;
-const said = lines(line => { const what = JSON.parse(line); if (waits_since !== null && what.kind === 'did' && what.n === 0) { waits_since = null; if (what.error) postMessage({kind: 'restart'}); } if (what.kind === 'ready') { reached('ready'); measures.add('machine', woken ? 'resume' : 'start', steps.ready - passkey_ms, {at: performance.timeOrigin, passkey: passkey_ms, ...steps}); } postMessage(what); }), troubled = lines(fault);
+const said = lines(line => { const what = JSON.parse(line); if (waits_since !== null && what.kind === 'did' && what.n === 0) { waits_since = null; if (what.error) postMessage({kind: 'restart'}); } if (what.kind === 'ready') { reached('ready'); measures.add('machine', woken ? 'resume' : 'start', steps.ready - passkey_ms, {at: performance.timeOrigin, passkey: passkey_ms, ...steps}); } if (what.kind === 'keep') keep(what.host, what.key).catch(error => fault(error.message)); else postMessage(what); }), troubled = lines(fault);
 const happened = lines(line => {
   const {output, fd, exit, error} = JSON.parse(line);
   if (output !== undefined) (fd === 1 ? said : troubled)(Uint8Array.fromBase64(output));

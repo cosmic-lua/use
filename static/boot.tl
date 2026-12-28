@@ -113,7 +113,7 @@ local function keys()
       if key:find("^%s*[!-~]+%s*$") == nil then
         error("the stored key of " .. company .. " contains a character that is not allowed in a key")
       end
-      assert(Fs.stdout:write(assert(Json.encode({ keep = { host = host, key = key } })) .. "\n"))
+      assert(Fs.stdout:write(assert(Json.encode({ kind = "keep", host = host, key = key })) .. "\n"))
       assert(Keys.keep(Own.KEYS, company, "key:" .. host))
     end
   end

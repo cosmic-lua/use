@@ -4,14 +4,15 @@
 ---     {"kind":"show","id":"k3f9a","from":120,"to":140,"jump":true}
 ---     {"n":7,"path":"k3f9a/ctl","data":"press Put"}
 ---
---- The program sends `ready` after its first state. It answers each call that has a number with `did`, which has that number.
+--- The program sends `ready` after its first state. It answers each call with `did`, which has the number of the call, or 0.
 ---
 --- A position in a text is a number of UTF-16 units, from 0. A range has `from` and `to`, the position after its end. An `id` is that of a window or of
 --- a column, or `page`.
 
 local record Host
   enum Kind
-    -- Messages that say how something is now. A newer one replaces an older one of the same kind and id, except `more`, which adds to a text.
+    -- Messages that say how something is now. A newer one replaces an older one of the same kind and id.
+    -- Three are different: `more` adds to a text, `times` changes only the times that it names, and `strip` changes only the fields that it has.
 
     --- The columns and their windows, in `columns`. What is not in it is gone.
     "layout"
@@ -46,6 +47,9 @@ local record Host
     "shortcuts"
 
     -- Messages that ask for one action, in their order.
+
+    --- Keep the `key` for the server `host` outside of the machine. Only boot.tl sends this, before it becomes the program of the windows.
+    "keep"
 
     --- The program has sent its first state.
     "ready"
@@ -161,6 +165,8 @@ local record Host
     took?: number
     error?: string
     data?: string
+    host?: string
+    key?: string
   end
 
   --- A line of the host: the person wrote `data` to `path`. The paths are those of apps/windows/main.tl.
