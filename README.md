@@ -51,7 +51,7 @@ sends the presses and lines of a person, and reads what the page would show. Mos
 the model. Write a test in this way unless it is about the browser itself: the selection, focus, sizes, storage or keys at the network.
 
 ```sh
-bin/cosmic cmd/site make && bin/cosmic cmd/site lay
+bin/cosmic cmd/site make
 node tests/run.mjs
 ```
 
@@ -59,15 +59,16 @@ The few tests of the browser need Node and the Playwright that [`tests/package.j
 
 ## Publish it
 
-`cmd/site lay` also compiles the programs that each start runs ([`site/builds.tl`]), so that a browser does not have to. The page of `cmd/dev`
+`cmd/site make` also compiles the programs that each start runs ([`site/builds.tl`]), so that a browser does not have to. The page of `cmd/dev`
 compiles them itself.
 
 A push to `main` runs the workflow `site`. It runs the checks and the tests without a browser, and publishes the site if they pass. A pull
 request also runs the browser tests. https://use.cosmic.as/commit.txt
-names the commit that is published. A person who has the page open keeps the version that they have until they load the page again.
+names the commit that is published. After that, a page that is open can need a new load.
+The browser of each visitor keeps the files of the page (`cosmic pack --page --app`), so the page also starts without a network.
 
 The workflow `ios` sends the app to TestFlight when a person or an agent starts it, not at a push. App Store Connect must have the app first, with the
-bundle ID that the Xcode project names, and an internal group in its TestFlight tab, which then gets each build. The environment `testflight` holds its key
+bundle ID that the Xcode project names, and an internal group in its TestFlight tab, which then gets each build. The environment `apple` holds its key
 of App Store Connect ([`cmd/ios/main.tl`] names the variables):
 
 ```sh
