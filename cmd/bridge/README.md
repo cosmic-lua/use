@@ -53,7 +53,7 @@ An app outside of a browser, such as the Mac app, starts its own bridge beside `
   `Authorization: Bearer SECRET`, which the bridge accepts in place of the cookie.
 - An agent ends when no program has asked for its lines for a minute.
 
-A program of such a machine can read the files of the computer, so the tools of the agent can too.
+The tools of the agent reach what the programs of that machine reach. `cosmic machine` as a process of the computer gives them its files.
 
 ## The lines
 
