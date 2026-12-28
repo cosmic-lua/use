@@ -2187,6 +2187,8 @@ local function unheard(window: Part)
       window.body = one.was
       remember(window, one.now, false)
       window.body = one.now
+      if not prints(window) then window.changed = true end
+      stated(window)
     end
   end
   window.talks, window.listens = nil, nil
