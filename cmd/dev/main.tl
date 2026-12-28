@@ -29,7 +29,7 @@ local COSMIC <const>: {string} = { "cmd", "cosmic", "internal", "js", "lang" }
 --- What the server adds to each page.
 local SCRIPT <const> = "cmd/dev/static/dev.js"
 --- The stylesheets that a page of the site links.
-local STYLES <const>: {string: boolean} = { [Files.UI .. "/style.css"] = true, [Files.UI .. "/home/style.css"] = true, [Files.UI .. "/pages.css"] = true }
+local STYLES <const>: {string: boolean} = { [Files.UI .. "/style.css"] = true, [Files.UI .. "/pages.css"] = true }
 --- An editor writes a file in more than one step. This is how long the server waits for the rest.
 local SETTLE_NS <const> = Clock.ms(10)
 
@@ -274,7 +274,7 @@ local function serve(port: integer)
             page = true
           else
             own = true
-            if path == "site/made.tl" or path == "site/pages.tl" or not ours(path) then
+            if path == "site/made.tl" or path == "site/pages.tl" or path == "site/theme.tl" or not ours(path) then
               cosmic = true
             end
           end

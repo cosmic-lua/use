@@ -53,6 +53,7 @@ local Lines = require("lib.lines")
 local Net = require("cosmic.net")
 local Own = require("lib.own")
 local Shortcuts = require("lib.shortcuts")
+local Theme = require("lib.theme")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local Rand = require("cosmic.rand")
@@ -63,8 +64,23 @@ local sys = require("cosmic.sys")
 
 local HOME <const> = Env.get("HOME") or "/home"
 local KEPT <const> = HOME .. "/.windows.json"
---- The maximum size in bytes of the program output that a window keeps.
-local BODY_MOST <const> = 1 << 20
+--- The limits of this program, in one record because a Lua function can have only 200 locals.
+local record Most
+  --- The size in bytes of the program output that a window keeps, of a text that gets colors, and of the part of a text that is searched for names that
+  --- a person can say.
+  body: integer
+  colors: integer
+  said: integer
+  --- The changes of a text that `Undo` can take back, and their size in bytes.
+  steps: integer
+  steps_bytes: integer
+  --- The matches of a search that the page highlights.
+  matches: integer
+  --- The height in pixels of a line of text, and of a tag of one line.
+  line: number
+  tag: number
+end
+local MOST <const>: Most = { line = 24.0, tag = 34.0, body = 1 << 20, colors = 400 << 10, said = 100 << 10, steps = 200, steps_bytes = 256 << 10, matches = 2000 }
 
 --- A connection that receives the events of one window or of all windows, and the window that its program runs in.
 local record Watcher
@@ -185,8 +201,6 @@ end
 local parts: mut {string: Part} = {}
 local columns: mut {Part} = {}
 local page_tag = "Back Newcol Tidy List Map Talk | "
---- The maximum number of bytes of each text that are searched for names that a person can say.
-local SAID_MOST <const> = 100 << 10
 --- Speech in progress, and its destination: the body, or the line after the bar.
 local record Saying
   window: Part
@@ -216,8 +230,12 @@ local record Going
   mut port: integer
   --- The Markdown at the right of the page's tag.
   mut status: string
-  --- Whether the page needs the style and the shortcuts again.
-  mut undressed: boolean
+  --- Whether the page needs the shortcuts again.
+  mut unkeyed: boolean
+  --- The last theme without an error.
+  mut theme?: Host.Theme
+  --- Sends the theme that `text` sets, or the last one if `text` has an error. Returns the errors.
+  mut dress: function(text: string): {string}
   --- The id of the first column in view, the number of columns in view, and the number that the person wants to see.
   mut first: string
   mut fits: integer
@@ -249,8 +267,9 @@ local record Going
 end
 local going: Going = {
   fresh = {}, asker = "", children = {}, over = false,
-  unkept = false, full = false, source = Own.source("windows"), port = 0, status = "", undressed = false, first = "", fits = 1, shares = "{}", count = 0,
-  keep = function() end, strip = function() end, reported = function(_: Part, _: {string}) end, stated = function(_: Part)
+  unkept = false, full = false, source = Own.source("windows"), port = 0, status = "", unkeyed = false, first = "", fits = 1, shares = "{}", count = 0,
+  dress = function(_: string): {string} return {} end, keep = function() end, strip = function() end, reported = function(_: Part, _: {string})
+  end, stated = function(_: Part)
   end,
   came = function(_: string): (true) | (nil, Failure) return true end,
   completed = function() end,
@@ -424,9 +443,6 @@ local function state(window: Part): Host.State
   return { rendered = window.rendered, running = window.running ~= nil, changed = window.changed, input = window.input == true, free = is_free(window), fits = window.ran ~= nil and window.input ~= true, quoting = window.quoting == true, hidden = window.hidden or "", markdown = is_free(window) or kind_of(name_of(window)) == "markdown" }
 end
 
---- The maximum size in bytes of a text that gets colors.
-local COLORS_MOST <const> = 400 << 10
-
 --- Sends the page the syntax colors of a source text, if its name implies a known language. The colors follow after a short delay, so that several
 --- quick changes are colored once. Each position is relative to the previous one, in UTF-16 units. `units` is the length of the text, by which the
 --- page recognizes outdated colors.
@@ -439,7 +455,7 @@ local function colored(window: Part)
     local language = Highlight.language(name_of(window))
     local text = window.body
     if window.rendered or parts[window.id] ~= window then return end
-    if language == nil or #text > COLORS_MOST then
+    if language == nil or #text > MOST.colors then
       if window.colored == true then tell({ kind = "colors", id = window.id }) end
       window.colored = nil
       return
@@ -610,9 +626,6 @@ local function stated(window: Part)
   offer(window)
 end
 
---- The maximum number of changes that a window can undo, and their maximum size in bytes.
-local STEPS_MOST <const>, STEPS_BYTES <const> = 200, 256 << 10
-
 --- Compares two texts. Returns the first byte that differs, and the differing part of each text.
 local function difference(was: string, now: string): (integer, string, string)
   local most = math.min(#was, #now)
@@ -670,7 +683,7 @@ local function remember(window: Part, body: string, person: boolean)
   for _, one in ipairs(steps) do
     bytes = bytes + #one.was + #one.now
   end
-  while #steps > 1 and (#steps > STEPS_MOST or bytes > STEPS_BYTES) do
+  while #steps > 1 and (#steps > MOST.steps or bytes > MOST.steps_bytes) do
     local first = table.remove(steps, 1)!
     bytes = bytes - #first.was - #first.now
   end
@@ -690,8 +703,8 @@ end
 local function add_output(window: Part, text: string)
   local first = window.body == ""
   local said = String.as_utf8(text)
-  if #window.body + #said > BODY_MOST then
-    set_body(window, String.as_utf8((window.body .. said):sub(-BODY_MOST // 2)))
+  if #window.body + #said > MOST.body then
+    set_body(window, String.as_utf8((window.body .. said):sub(-MOST.body // 2)))
   else
     window.body = window.body .. said
     going.unkept = true
@@ -753,12 +766,10 @@ end
 local page_width = 0.0
 local heights: mut {string: number} = {}
 local rooms: mut {string: Room} = {}
---- The approximate height of a line and of a tag.
-local LINE <const>, TAG <const> = 24.0, 34.0
 
 local function tag_height(window: Part): number
   local room = rooms[window.id]
-  return if room ~= nil then math.max(room.tag, TAG) else TAG end
+  return if room ~= nil then math.max(room.tag, MOST.tag) else MOST.tag end
 end
 
 --- Returns the index of `part` in `all`, or 0.
@@ -787,8 +798,8 @@ local function grow(column: Part, window: Part)
   for i, one in ipairs(windows) do
     if one == window then at = i end
   end
-  local lines = math.max(window.size - tag_height(window), 0) / LINE
-  local wanted = math.max(5, lines / 2) * LINE
+  local lines = math.max(window.size - tag_height(window), 0) / MOST.line
+  local wanted = math.max(5, lines / 2) * MOST.line
   for k = 1, #windows do
     for _, i in ipairs({ at + k, at - k }) do
       local other = windows[i]
@@ -823,22 +834,22 @@ local function put_in(column: Part, window: Part, from?: Part)
   end
   local largest, free = assert(windows[big]), blank(assert(windows[empty]))
   local at, share = big, 0.0
-  if free > 15 * LINE or (free > 3 * LINE and free > body(largest) / 2) then
+  if free > 15 * MOST.line or (free > 3 * MOST.line and free > body(largest) / 2) then
     at, share = empty, assert(windows[empty]).size - free
   else
     local here = windows[own]
     if here ~= nil and here.size > (largest.size * 2) / 3 then at = own end
   end
   local before = assert(windows[at])
-  if body(before) <= 3 * LINE then grow(column, before) end
+  if body(before) <= 3 * MOST.line then grow(column, before) end
   if share == 0 then share = before.size / 2 end
   -- The window above keeps no more space than its text needs, and the new window has at least two lines.
   local room = rooms[before.id]
   if room ~= nil then share = math.min(share, tag_height(before) + room.text) end
-  share = math.max(math.min(share, before.size - TAG - 2 * LINE), math.min(tag_height(before), before.size / 2))
+  share = math.max(math.min(share, before.size - MOST.tag - 2 * MOST.line), math.min(tag_height(before), before.size / 2))
   window.size, before.size = before.size - share, share
   table.insert(windows, at + 1, window)
-  if window.size < TAG + 2 * LINE then grow(column, window) end
+  if window.size < MOST.tag + 2 * MOST.line then grow(column, window) end
 end
 
 --- Removes `part` from `all`. The next part gets its space, or the previous one if there is no next part.
@@ -1409,7 +1420,7 @@ local function open(from: Part, address: string, begin?: boolean, apart?: boolea
     end
     local column = column_of(shown)
     in_pixels(column)
-    if shown.size - tag_height(shown) < 2 * LINE then
+    if shown.size - tag_height(shown) < 2 * MOST.line then
       grow(column, shown)
       laid()
     end
@@ -1735,9 +1746,6 @@ local function shows(window: Part, at: Edit.Range)
   caught_up(window)
   tell({ kind = "show", id = window.id, from = Lines.units(window.body, at.from - 1), to = Lines.units(window.body, at.past - 1), jump = by_person })
 end
-
---- The maximum number of matches that the page highlights.
-local MATCHES_MOST <const> = 2000
 
 --- Returns a pattern for the words of `text`. Between two words it allows any space, and also the signs of Markdown if `rendered` is true. Returns nil
 --- if there are too many words for a pattern.
@@ -2216,9 +2224,9 @@ local function said_names(window: Part): Heard.Names
   for _, name in ipairs(files or {}) do
     Heard.add(names, name)
   end
-  Heard.add(names, window.body:sub(-SAID_MOST))
+  Heard.add(names, window.body:sub(-MOST.said))
   for _, one in pairs(parts) do
-    if one ~= window and one.windows == nil then Heard.add(names, one.body:sub(-SAID_MOST)) end
+    if one ~= window and one.windows == nil then Heard.add(names, one.body:sub(-MOST.said)) end
   end
   return names
 end
@@ -2512,7 +2520,7 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     local ranges: mut {{integer}} = {}
     local byte, unit = 1, 0
     for i, one in ipairs(all) do
-      if i > MATCHES_MOST then break end
+      if i > MOST.matches then break end
       local range: mut {integer} = {}
       for _, at in ipairs({ one.from, one.past }) do
         local gap = body:sub(byte, at - 1)
@@ -3529,6 +3537,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
       tell({ kind = "restart" })
       return true
     end
+    local _ = going.dress(Own.text("theme.tl"))
     going.strip()
     laid()
     going.completing = nil
@@ -3546,7 +3555,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
     changed({ kind = "tag", id = "page", text = page_tag })
     worded("page", page_tag, false)
     tell({ kind = "status", id = "page", html = Shown.line(going.status) })
-    going.undressed = true
+    going.unkeyed = true
     tell({ kind = "ready" })
     return true
   end
@@ -3568,7 +3577,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
         -- A page that is very low has no room for a column.
         if height > 0 then heights[id] = height end
       else
-        rooms[id] = { tag = Json.number_of(one["tag"]) or TAG, text = Json.number_of(one["text"]) or 0 }
+        rooms[id] = { tag = Json.number_of(one["tag"]) or MOST.tag, text = Json.number_of(one["text"]) or 0 }
       end
     end
     return true
@@ -3844,6 +3853,14 @@ local function keep()
 end
 going.keep = keep
 
+going.dress = function(text: string): {string}
+  local came = assert(Fs.read(Own.CAME .. "/theme.tl"))
+  local its = Theme.read(came, text)
+  going.theme = its.theme or going.theme or Theme.read(came, came).theme
+  tell({ kind = "theme", theme = going.theme })
+  return its.faults
+end
+
 --- Tells the page how many columns to show, the first one, and their widths.
 going.strip = function()
   tell({ kind = "strip", count = going.count, first = going.first, shares = going.shares })
@@ -3936,6 +3953,9 @@ Poll.run(function()
     return math.max(math.tointeger(tonumber(Own.setting("page", "columns"))) or 2, 1)
   end
   going.count = wanted()
+  -- The first layout already needs the sizes. The loop below reports the errors, because no column is there yet.
+  local themed = Own.text("theme.tl")
+  local theme_faults = going.dress(themed)
   local was = back()
   if was then
     for _, part in pairs(parts) do
@@ -3997,16 +4017,21 @@ Poll.run(function()
       end
     end
   end)
-  -- The page applies the style and the shortcuts whenever a window, a program or an agent changes them.
+  -- The page gets the theme and the shortcuts whenever a window, a program or an agent changes them.
   local dressing = Poll.spawn(function()
-    local style: string? = nil
     local short_ones: string? = nil
     local kinds_text, checked = Own.text("kinds.txt"), ""
     repeat
       addressed()
-      if going.undressed then style, short_ones, going.undressed = nil, nil, false end
-      local now, keys = Own.text("style.css"), Own.text("shortcuts.txt")
-      if now ~= style then tell({ kind = "style", text = now }) end
+      if going.unkeyed then short_ones, going.unkeyed = nil, false end
+      local now, keys = Own.text("theme.tl"), Own.text("shortcuts.txt")
+      if now ~= themed then
+        themed, theme_faults = now, going.dress(now)
+      end
+      if #theme_faults > 0 then
+        trouble(active_column(), table.concat(theme_faults, "\n"))
+        theme_faults = {}
+      end
       if keys ~= short_ones then
         local got_ones = Shortcuts.read(keys)
         tell({ kind = "shortcuts", shortcuts = got_ones.does })
@@ -4014,7 +4039,7 @@ Poll.run(function()
           trouble(active_column(), table.concat(got_ones.faults, "\n"))
         end
       end
-      style, short_ones = now, keys
+      short_ones = keys
       if wanted() ~= going.count then
         going.count = wanted()
         tell({ kind = "strip", count = going.count })

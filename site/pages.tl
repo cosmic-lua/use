@@ -125,7 +125,7 @@ local function document(book: Pages.Book, address: string, page: Pages.Page): st
 <link rel="icon" href="/cosmic-192.png" sizes="192x192">
 <link rel="icon" href="/cosmic.svg" sizes="any" type="image/svg+xml">
 <link rel="alternate" type="text/markdown" href="/]] .. safe(address) .. [[.md">
-<link rel="stylesheet" href="/home/style.css">
+<link rel="stylesheet" href="/theme.css">
 <link rel="stylesheet" href="/pages.css">
 <header><a class="home" href="/">cosmic</a><nav>]] .. table.concat(tops) .. [[</nav><input id="search" type="search" placeholder="Search" aria-label="Search all names" autocomplete="off" spellcheck="false" hidden><a class="open" href="/">Open cosmic</a>
 <ul id="found" hidden></ul></header>
