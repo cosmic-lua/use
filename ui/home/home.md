@@ -219,7 +219,7 @@ The file [kinds](kinds) sets which files open as an image, as Markdown or as a v
 
 ## windows as files
 
-A program reads and changes the windows with the command `win`. Each window has an id, such as `k3f9a`. You can use its name in place of the id.
+A program reads and changes the windows with the command `win`. Each window has an id, such as `k3f9a`. You can use its name in place of the id. An agent, as any program, has the id of its window. It is also in the variable `WINDOWID`.
 
 To read:
 
@@ -251,7 +251,7 @@ win state working 40% Pushing image
 win state done Image pushed
 ```
 
-A program in Teal calls `State.working("Pushing image", 40)`, `State.blocked`, `State.done`, `State.failed` or `State.idle` of [lib/state.tl](lib/state.tl). Both print a line that the window does not show, by the [Program Status Protocol](https://www.superlogical.com/rex/docs/build/program-status), so other programs that follow the protocol work here too.
+A program in Teal calls `State.working("Pushing image", 40)`, `State.blocked`, `State.done`, `State.failed` or `State.idle` of [lib/state.tl](lib/state.tl). Both print a line that the window does not show, by the [Program Status Protocol](https://www.superlogical.com/rex/docs/build/program-status), so other programs that follow the protocol work here too. They get no answer when they ask whether the protocol is there. In a pipe or a file, only `win state` reaches the window. The text of `k3f9a/status` is not a state.
 
 The state is `working`, `blocked`, `done`, `error` or `idle`. The tag shows it with the message. The number of a column out of view shows it too: `…` for working, `?` for blocked, `✓` for done and `!` for an error. `done` and `error` stay until you go to the window. This is how agents and other programs in the page know when a program is ready.
 

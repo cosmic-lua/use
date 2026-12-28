@@ -10,10 +10,12 @@
 --- - `ID/body` is the text of a window. A write to `ID/add` appends to it. A read with `take` also empties the body, in one step.
 --- - `ID/event` has the events of a window, for the program that follows it.
 --- - `ID/status` is Markdown that shows at the right of the tag, such as a clock or a button. It is not part of the text of the tag.
+--- - `ID/state` is what the program reported about its work (lib/state.tl): a JSON array of records, of which the window shows the first one. A write is
+---   one report, such as `state=done`. The followers receive an event `state` after each change.
 --- - `ID/marks` has the marked texts, with an empty line between them. A prefix such as `#120,#140 ` gives the position of a text that occurs more
 ---   than once.
 --- - `ID/values` is a JSON object with the values of the forms in the body. A press on a button in the body has the same `values`.
---- - `ID/say` sends an event `line` to the program of the window, with the sender in `from`. A sender that expects an answer adds a unique word as
+--- - `ID/say` sends an event `line` to the program of the window, with the id of the sender in `from` and its name in `name`. An agent has no other id than that of its window. A sender that expects an answer adds a unique word as
 ---   `ask`. The program then writes the answer to its own `ID/answer` with the same `ask`, and the followers of the window receive an event `answer`.
 ---
 --- In a rendered body, the view of the same name draws a code block `form`, `meter` or `chart` (lib/views.tl). A change in a form changes the text of
@@ -23,7 +25,7 @@
 --- - `press WORDS` is a press on words in the tag or on a button in the body. Every word between the name and the bar of a tag is a command. This
 ---   program handles the built-in commands. The program of the window receives any other command as an event `press` if it follows `event`. Otherwise
 ---   the shell runs it.
---- - `run LINE` is a typed line. The shell runs it, unless the program of the window wrote `input`: that program then receives an event `line`, and
+--- - `run LINE` is a typed line. `start LINE` runs a line in a window of its own, and `start-in N LINE` puts that window in column N. The shell runs a typed line, unless the program of the window wrote `input`: that program then receives an event `line`, and
 ---   is restarted for it if it has ended. When the shell runs another line in the window, it replaces that program.
 
 local Channel = require("cosmic.channel")
@@ -126,7 +128,7 @@ local record Part
   --- The window that started this one, until this one has output and gets a place on the page.
   mut waits?: string
   --- The id of the column in which the window of a program appears, if the program that started it named one.
-  mut into?: string
+  mut into?: integer
   --- The time when the person ran the line, if the page must then show this window.
   mut goes?: integer
   --- Whether the window has no place on the page, because its program works without a window or has not printed anything yet. The app List shows such
@@ -201,10 +203,13 @@ local record Going
   mut strip: function()
   --- Applies the reports of a program to its window.
   mut reported: function(window: Part, reports: {string})
+  --- Tells the page and the followers of a window that its state changed.
+  mut stated: function(window: Part)
 end
 local going: Going = {
   unkept = false, full = false, source = Own.source("windows"), undressed = false, first = "", fits = 1, shares = "{}", count = 0,
-  keep = function() end, strip = function() end, reported = function(_: Part, _: {string}) end,
+  keep = function() end, strip = function() end, reported = function(_: Part, _: {string}) end, stated = function(_: Part)
+  end,
 }
 
 local function tell(what: {string: Json.Value})
@@ -876,11 +881,13 @@ local function appear(window: Part)
     window.away = nil
     listed()
   end
-  local named = if window.into ~= nil then parts[window.into!] else nil end
+  local named = if window.into ~= nil then columns[window.into!] or new_column() else nil end
   window.into = nil
   put_in(named or output_column(), window, from)
   laid()
   told(window)
+  -- The program can have reported something before.
+  told_status(window)
   offer(window)
   if Clock.monotonic_ns() - (window.goes or 0) < Clock.seconds(5) then
     tell({ came = window.id })
@@ -1426,6 +1433,12 @@ local spoke: integer? = nil
 --- The window that the last line of the shell started.
 local begun = ""
 
+going.stated = function(window: Part)
+  local first = State.first(window.records or {})
+  told_status(window)
+  happened(window, { kind = "state", state = if first ~= nil then first.state else "" end, text = if first ~= nil then State.words(first) else "" end })
+end
+
 going.reported = function(window: Part, reports: {string})
   local records: State.Records = window.records or {}
   local moved = false
@@ -1437,8 +1450,7 @@ going.reported = function(window: Part, reports: {string})
   local first = State.first(records)
   -- A program that waits for the person needs a place on the page.
   if first ~= nil and first.state == "blocked" then appear(window) end
-  told_status(window)
-  happened(window, { kind = "state", state = if first ~= nil then first.state else "" end, text = if first ~= nil then State.words(first) else "" end })
+  going.stated(window)
 end
 
 --- Runs `line` in the shell. The output gets its own window. The tag of that window contains the line, so that the person can run it again.
@@ -2447,7 +2459,7 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
   end,
   -- `seen` reports that the person went to the window, which showed a result.
   seen = function(window: Part): (true) | (nil, Failure)
-    if State.seen(window.records or {}, window.running ~= nil) then told_status(window) end
+    if State.seen(window.records or {}, window.running ~= nil) then going.stated(window) end
     return true
   end,
   hide = function(window: Part): (true) | (nil, Failure)
@@ -2807,18 +2819,14 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     if at == nil or at < 1 or what == nil then
       return nil, Failure.new("run: write the number of a column and a line, such as --column 3 Claude")
     end
-    local column = columns[at] or new_column()
     shell(part, what, true)
     local window = assert(parts[begun])
     if window.waits ~= nil then
-      window.into = column.id
+      window.into = at
       return true
     end
     -- The window of an earlier run of this line is on the page already.
-    for i, one in ipairs(columns) do
-      if one == column then return control(window, "move " .. tostring(i)) end
-    end
-    return true
+    return control(window, "move " .. tostring(at))
   end
   if word == "enter" then return enter(part, rest, control) end
   if word == "run" or word == "press" then
@@ -3174,7 +3182,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
   local new_at, new_bytes = 0, 0
   local part, file = find(path, asker)
   if part == nil then return nil, file end
-  if part ~= false and file ~= "say" and file ~= "status" and file ~= "answer" and (file ~= "ctl" or (not String.starts_with(data, "plumb ") and not String.starts_with(data, "start ") and data:find("^hide%s*$") == nil and data:find("^del%s*$") == nil)) and (part.away ~= true or part.quiet == true or asker ~= part.id) then
+  if part ~= false and file ~= "say" and file ~= "status" and file ~= "state" and file ~= "answer" and (file ~= "ctl" or (not String.starts_with(data, "plumb ") and data:find("^start%S* ") == nil and data:find("^hide%s*$") == nil and data:find("^del%s*$") == nil)) and (part.away ~= true or part.quiet == true or asker ~= part.id) then
     appear(part)
   end
   -- The same applies to the window that a program shows after a press.
@@ -3206,13 +3214,21 @@ local function write(path: string, data: string, person: boolean, asker?: string
       happened(part, { kind = "status", text = data })
     end
     return true
+  elseif file == "state" and part ~= false and part.windows == nil then
+    if not State.right(data) then
+      return nil, Failure.new(path .. ": write a report, such as state=done")
+    end
+    going.reported(part, { data })
+    return true
   elseif file == "say" and part ~= false and part.windows == nil then
     if part.input ~= true and part.running == nil then
       return nil, Failure.new(path .. ": the program of that window does not take lines")
     end
     local event: mut {string: Json.Value} = { kind = "line", text = data }
     local from = if asker ~= nil then parts[asker] else nil end
-    if from ~= nil and from ~= part then event["from"] = called_by(from, part.id) end
+    if from ~= nil and from ~= part then
+      event["from"], event["name"] = from.id, called_by(from, part.id)
+    end
     if ask ~= nil then event["ask"] = ask end
     if not happened(part, event) then wake(part, event) end
     return true

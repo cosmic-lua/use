@@ -78,7 +78,9 @@ elseif verb == "wait" and path ~= "" then
 elseif verb == "state" and STATES[path] == true then
   local percent = (arg[3] or ""):match("^(%d+)%%$")
   local words = table.concat(arg, " ", if percent ~= nil then 4 else 3 end)
-  State.tell(path, { msg = words, progress = if percent ~= nil then math.tointeger(tonumber(percent)) else nil end })
+  -- This works in a pipe too, where a report in the output would not reach the window.
+  local ok, why = Link.write(Link.own .. "/state", State.report(path, { msg = words, progress = if percent ~= nil then math.tointeger(tonumber(percent)) else nil end }))
+  if ok == nil then fail(tostring(why)) end
 elseif verb == "follow" then
   local events, why = Link.follow(if path == "" then Link.own else path end)
   if events == nil then
