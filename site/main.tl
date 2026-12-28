@@ -26,11 +26,11 @@ local String = require("cosmic.string")
 --- all at once. It loads any other part of cosmic when a program reads it, and the program waits for it. tests/first_load.cjs counts those waits.
 local FIRST <const>: {string} = {
   "cmd.cosmic.machine", "cmd.cosmic.verb_list", "cosmic.agent.keys", "cosmic.highlight", "cosmic.markdown", "cosmic.measure", "cosmic.net", "cosmic.regex",
-  "cosmic.removed", "cosmic.settings", "cosmic.time", "internal.build.clock", "internal.build.code_identity", "internal.build.link_index", "internal.build.page_tool", "internal.build.run_stamp",
+  "cosmic.removed", "cosmic.time", "internal.build.clock", "internal.build.code_identity", "internal.build.link_index", "internal.build.page_tool", "internal.build.run_stamp",
   "internal.build.standalone", "internal.build.work", "internal.cosmic.measure_tables",
 }
 --- The scripts that the page and its worker load at each start.
-local SCRIPTS <const>: {string} = { "app.js", "measure.js", "talk.js", "voice.js", "passkey.mjs", "worker.js", "host.mjs", "keys.mjs", "worker_http.mjs", "lock.js" }
+local SCRIPTS <const>: {string} = { "app.js", "measure.js", "talk.js", "voice.js", "passkey.mjs", "worker.js", "host.mjs", "keys.mjs", "worker_http.mjs", "lock.js", "github.js", "tailnet.js" }
 --- The page, and the folder for the parts of cosmic and the pages of the documentation.
 local UI <const>, OUT <const> = "../ui", "../out"
 --- The maximum size of a file at Cloudflare.
