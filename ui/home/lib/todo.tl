@@ -1,0 +1,102 @@
+--- The list of the steps of a task, in a code block `todo` that views/todo.tl draws. Each line is one step, after its mark:
+---
+---     [x] Read the window program
+---     [~] Add the view
+---     [ ] Test it in the page
+---     [!] Publish: needs your passkey
+
+local String = require("cosmic.string")
+
+local record Todo
+  --- One step. `from` is the first byte of its mark in the text of the block.
+  record Step
+    state: string
+    text: string
+    from: integer
+    mark: string
+  end
+  --- A list in a window: its text, and the numbers of its first and its last line.
+  record List
+    text: string
+    first: integer
+    final: integer
+  end
+end
+
+--- The state that each mark stands for.
+local STATES <const>: {string: string} = { [" "] = "waiting", ["~"] = "working", ["x"] = "done", ["X"] = "done", ["!"] = "blocked" }
+
+--- Returns the steps in the text of a block. A line without a mark is a step that waits.
+function Todo.steps(text: string): {Todo.Step}
+  local out: mut {Todo.Step} = {}
+  local at = 1
+  for line in String.lines(text) do
+    local space, mark, rest = line:match("^(%s*[-*]?%s*)%[([ ~xX!])%]%s*(.*)$")
+    if space ~= nil and mark ~= nil and rest ~= nil then
+      out[#out + 1] = { state = STATES[mark] or "waiting", text = String.trim(rest), from = at + #space, mark = "[" .. mark .. "]" }
+    elseif String.trim(line) ~= "" then
+      out[#out + 1] = { state = "waiting", text = (String.trim(line):gsub("^[-*]%s+", "")), from = at, mark = "" }
+    end
+    at = at + #line + 1
+  end
+  return out
+end
+
+--- Returns `text` in the form of a block, with one line and one mark for each step.
+function Todo.block(text: string): string
+  local out: mut {string} = {}
+  for _, one in ipairs(Todo.steps(text)) do
+    out[#out + 1] = (if one.mark ~= "" then one.mark:lower() else "[ ]" end) .. " " .. one.text
+  end
+  return table.concat(out, "\n")
+end
+
+--- Returns the text of the first step that is in progress.
+function Todo.current(text: string): string?
+  for _, one in ipairs(Todo.steps(text)) do
+    if one.state == "working" then return one.text end
+  end
+  return nil
+end
+
+--- Returns the percentage of the steps that are done.
+function Todo.percent(text: string): integer
+  local all, done = Todo.steps(text), 0
+  for _, one in ipairs(all) do
+    if one.state == "done" then done = done + 1 end
+  end
+  return if #all > 0 then (done * 100) // #all else 0 end
+end
+
+--- Returns the last list in the text `body` of a window, or nil if there is none.
+function Todo.last(body: string): Todo.List?
+  local found: Todo.List? = nil
+  local open: mut {string}? = nil
+  local n = 0
+  for line in String.lines(body) do
+    n = n + 1
+    if open ~= nil then
+      if line:find("^```%s*$") ~= nil then
+        if #open > 0 then
+          found = { text = table.concat(open, "\n"), first = n - #open, final = n - 1 }
+        end
+        open = nil
+      else
+        open[#open + 1] = line
+      end
+    elseif line:find("^```todo%s*$") ~= nil then
+      open = {}
+    end
+  end
+  return found
+end
+
+--- Returns the line of `ctl` that replaces the last list in `body` with `block`, or nil if there is no list.
+function Todo.change(body: string, block: string): string?
+  local found = Todo.last(body)
+  if found == nil then return nil end
+  local safe = (block:gsub("[\\/]", "\\%0"):gsub("\n", "\\n"))
+  return ("edit %d,%dc/%s\\n/"):format(found.first, found.final, safe)
+end
+
+return Todo

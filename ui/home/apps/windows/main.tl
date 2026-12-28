@@ -201,6 +201,8 @@ local record Going
   mut shares: string
   --- Tells the page the columns to show.
   mut strip: function()
+  --- The id of the window whose program makes the present call, or "".
+  mut asker: string
   --- The ids of the columns that `win run --column N` made, by N.
   mut fresh: mut {string: string}
   --- Applies the reports of a program to its window.
@@ -209,7 +211,7 @@ local record Going
   mut stated: function(window: Part)
 end
 local going: Going = {
-  fresh = {},
+  fresh = {}, asker = "",
   unkept = false, full = false, source = Own.source("windows"), undressed = false, first = "", fits = 1, shares = "{}", count = 0,
   keep = function() end, strip = function() end, reported = function(_: Part, _: {string}) end, stated = function(_: Part)
   end,
@@ -1692,16 +1694,16 @@ local function search(window: Part, text: string, at: integer): boolean
   return its.from > at or its.past - 1 <= at
 end
 
---- Replaces the bytes `at` of a window with `text`. The person can undo it.
+--- Replaces the bytes `at` of a window with `text`. The person can undo it, and sees where it is. A program that changes its own window only draws.
 local function put_text(window: Part, body: string, at: Edit.Range)
-  remember(window, body, false)
+  if going.asker ~= window.id then remember(window, body, false) end
   if not prints(window) then window.changed = true end
   set_body(window, body)
   offer(window)
   happened(window, { kind = "body", typed = by_person })
   if by_person and at.past > at.from then
     shows(window, at)
-  else
+  elseif going.asker ~= window.id then
     light(window, at.from, at.past - at.from)
   end
 end
@@ -1731,7 +1733,7 @@ local function piped(window: Part, line: string, at: Edit.Range): (true) | (nil,
     if window.running == handle then window.running = nil end
     if parts[window.id] == nil then return end
     stated(window)
-    by_person = person
+    by_person, going.asker = person, ""
     local status = if result ~= nil then Child.shell_status(result) else 1 end
     if result == nil or status ~= 0 then
       trouble(window, line .. ": " .. (if result == nil then tostring(lost) else String.as_utf8(result.stderr or "") .. "exit " .. tostring(status) end))
@@ -3208,7 +3210,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
     going.first, going.fits, going.shares, going.unkept = Json.string_of(said["first"]) or "", Json.integer_of(said["fits"]) or 1, Json.string_of(said["shares"]) or "{}", true
     return true
   end
-  by_person = person
+  by_person, going.asker = person, asker or ""
   if path == "page/drop" then return dropped(data) end
   --- The first byte and the length of new text in a body that someone other than the person changed.
   local new_at, new_bytes = 0, 0

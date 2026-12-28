@@ -145,7 +145,7 @@ The tag of an agent has these commands:
 - `Read` gives the notes to the model. `Take` does the same and empties `+Notes`.
 - `Model`, `Effort` and `Key` change the model, its effort and the key.
 
-The transcript shows the actions of an agent as one line. Click the line to see each action. The line is a `steps` block, which [a view](views/steps.tl) draws. The tag shows the state of the agent: "working", "done" when your answer is ready, "blocked" when it needs you, or "idle".
+The transcript shows the actions of an agent as one line. Click the line to see each action. The line is a `steps` block, which [a view](views/steps.tl) draws. For a longer task, the agent also shows a list of its steps: `○` waits, `▸` is in progress, `✓` is done and `?` needs you. Click a mark to set a step to done, or back. The agent gets your change with its next step. The tag shows the state of the agent: "working", "done" when your answer is ready, "blocked" when it needs you, or "idle".
 
 Text that an agent changes is highlighted for a moment. To reverse the change, press `Undo` in the tag of that window. You can write notes about the transcript too.
 
@@ -187,7 +187,7 @@ A form changes the text itself. `Edit` therefore shows your values, `Undo` rever
 
 A link that contains a space needs `<` and `>`.
 
-A program in [views/](views/) draws each kind of block: [form](views/form.tl), [meter](views/meter.tl) and [chart](views/chart.tl). A view is a function. It takes the text of the block and returns the parts to draw, which [lib/parts.tl](lib/parts.tl) lists. To add a kind of block, write `views/NAME.tl`. The page uses it at once.
+A program in [views/](views/) draws each kind of block: [form](views/form.tl), [meter](views/meter.tl), [chart](views/chart.tl) and [todo](views/todo.tl). A view is a function. It takes the text of the block and returns the parts to draw, which [lib/parts.tl](lib/parts.tl) lists. To add a kind of block, write `views/NAME.tl`. The page uses it at once.
 
 ## times
 
@@ -250,6 +250,14 @@ Any program can report what it does. In a script, `win state` does this:
 win state working 40% Pushing image
 win state done Image pushed
 ```
+
+A script can also show its steps in its window:
+
+```sh
+win todo '[x] Build' '[~] Push' '[ ] Test'
+```
+
+The next `win todo` replaces the list.
 
 A program in Teal calls `State.working("Pushing image", 40)`, `State.blocked`, `State.done`, `State.failed` or `State.idle` of [lib/state.tl](lib/state.tl). These print a line that the window does not show, by the [Program Status Protocol](https://www.superlogical.com/rex/docs/build/program-status), so other programs that follow the protocol work here too. They get no answer when they ask whether the protocol is there. `win state` writes to `k3f9a/state` of its own window, so it also works in a pipe. The text of `k3f9a/status` is not a state.
 
