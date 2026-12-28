@@ -301,6 +301,16 @@ A new version of this page replaces only the files that you did not change. If y
 - To restore an original, delete your file and load the page again.
 - If you cannot see or use the page, add `?plain` to its address. The page then runs the originals and keeps your files.
 
+## docs
+
+[Docs](!Docs) shows the guides of cosmic, and searches all documentation while you type. Type a few words, such as `read a file`, or a name, such as `Fs.read`. Enter opens the first result. You can also run `Docs Fs.read` in any tag.
+
+The pages are files in the folder `/docs`, so you can link, search and quote them like your own files. They all open in one window, and `Back` returns to the page before. To keep a page open beside it, hold Cmd and click the link.
+
+Hold Cmd and click a name such as `Fs.read` in any text, also in a program, to open its page.
+
+`Try it` below an example copies it to the folder `try` and runs it. Change it and run it again.
+
 ## selecting
 
 Each extra click selects more:
@@ -309,6 +319,13 @@ Each extra click selects more:
 - Three clicks select a sentence. In code they select a line, in JSON an item, in a table a field.
 - Four clicks select a paragraph. In code they select a whole statement, such as an `if` or a function.
 - Each further click selects the next larger part: a list, a section, the whole text.
+
+Hold a key to select a larger part with one click:
+
+- Option and a click select a sentence, or a line of code.
+- Cmd, Option and a click select a paragraph, or a statement of code.
+
+Each further click then selects the next larger part. On other computers, Option is Alt and Cmd is Ctrl.
 
 Hold Shift and click to extend the selection. It extends to the whole word, sentence or paragraph that you click, before or after the first one.
 
