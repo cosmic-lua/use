@@ -50,21 +50,20 @@ body { user-select: none; -webkit-user-select: none; }
 /* The state that a program reports, and the mark of a column out of view with such a window. */
 .says { flex: 0 1 auto; min-width: 5em; max-width: 45%; padding: 6px 12px 6px 0; color: var(--ink); font: var(--mono-size)/1.5 var(--mono); white-space: pre; overflow: hidden; text-overflow: ellipsis; } .says:empty { display: none; }
 .numbers > [data-state]::after { margin-left: 1px; color: var(--ink); } .numbers > [data-state=blocked]::after { content: '?'; } .numbers > [data-state=error]::after { content: '!'; } .numbers > [data-state=done]::after { content: '✓'; }
-/* The sign of work: the icon in motion. The planet (`::after`) travels around the c (`::before`), and the sun (`b`) pulses. Only `transform` and
-   `opacity` change, so the browser moves them without drawing the page again. */
-.orbit { --side: calc(var(--mono-size)*1.15); display: none; flex: none; position: relative; width: var(--side); height: var(--side); }
+/* The sign of work: the icon in one color. The planet (`::after`) travels around the c (`::before`), and the sun (`b`) stands still. A gap in the color
+   behind the sign keeps the planet apart from the c. Only `transform` changes, so the browser moves the planet without drawing the page again. */
+.orbit { --one: color-mix(in srgb, var(--link) 50%, var(--paper)); --behind: var(--tag); --side: calc(var(--mono-size)*1.15); display: none; flex: none; position: relative; width: var(--side); height: var(--side); }
 .orbit::before, .orbit::after, .orbit > b { content: ''; position: absolute; inset: 0; }
-.orbit::before { inset: 7%; background: conic-gradient(var(--link) 21deg, #0000 22deg 119deg, var(--link) 120deg); mask: radial-gradient(farthest-side, #0000 60%, #000 calc(60% + .7px) calc(100% - .7px), #0000); }
-.orbit::after { background: radial-gradient(circle closest-side at 79% 28.5%, var(--gone) 54%, #0000 calc(54% + .7px)); animation: orbit 2s linear infinite; }
-.orbit > b { inset: 27%; background: var(--c-constant); clip-path: polygon(50% 0%, 57% 32%, 78% 22%, 68% 43%, 100% 50%, 68% 57%, 78% 78%, 57% 68%, 50% 100%, 43% 68%, 22% 78%, 32% 57%, 0% 50%, 32% 43%, 22% 22%, 43% 32%); animation: sun 1s ease-in-out infinite alternate; }
+.orbit::before { inset: 7%; background: conic-gradient(var(--one) 21deg, #0000 22deg 119deg, var(--one) 120deg); mask: radial-gradient(farthest-side, #0000 60%, #000 calc(60% + .7px) calc(100% - .7px), #0000); }
+.orbit::after { background: radial-gradient(circle closest-side at 79% 28.5%, var(--one) 54%, var(--behind) calc(54% + .7px) 80%, #0000 calc(80% + .7px)); animation: orbit 2s linear infinite; }
+.orbit > b { inset: 27%; background: var(--one); clip-path: polygon(50% 0%, 57% 32%, 78% 22%, 68% 43%, 100% 50%, 68% 57%, 78% 78%, 57% 68%, 50% 100%, 43% 68%, 22% 78%, 32% 57%, 0% 50%, 32% 43%, 22% 22%, 43% 32%); }
 @keyframes orbit { to { transform: rotate(1turn); } }
-@keyframes sun { from { opacity: .75; transform: scale(.8); } }
-@media (prefers-reduced-motion: reduce) { .orbit::after, .orbit > b { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .orbit::after { animation: none; } }
 .works > .line > .orbit { display: block; margin: calc(6px + var(--mono-size)*.175) 7px 0 0; }
-.numbers > [data-state=working] > .orbit { display: inline-block; --side: var(--mono-size); margin-left: 5px; vertical-align: -.12em; } .numbers > :is(:hover, .onto) > .orbit { --link: var(--paper); }
-/* The page before its first window, and only if that takes longer than a moment. It is large, so its colors are muted. */
-.page > .orbit { --side: 96px; position: absolute; left: calc(50% - 48px); top: calc(50% - 48px); opacity: 0; animation: shows .3s .4s forwards; } .page.loads > .orbit { display: block; }
-@keyframes shows { to { opacity: .45; } }
+.numbers > [data-state=working] > .orbit { display: inline-block; --behind: var(--top); --side: var(--mono-size); margin-left: 5px; vertical-align: -.12em; } .numbers > :is(:hover, .onto) > .orbit { --one: var(--paper); --behind: var(--link); }
+/* The page before its first window, and only if that takes longer than a moment. */
+.page > .orbit { --behind: var(--paper); --side: 96px; position: absolute; left: calc(50% - 48px); top: calc(50% - 48px); opacity: 0; animation: shows .3s .4s forwards; } .page.loads > .orbit { display: block; }
+@keyframes shows { to { opacity: 1; } }
 /* The commands in a tag (app.js). */
 ::highlight(command) { color: var(--link); }
 /* The commands in inactive windows are paler, so that the names stand out. */
