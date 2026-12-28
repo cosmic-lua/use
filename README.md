@@ -31,7 +31,7 @@ bin/cosmic cmd/mac/main.tl make && open o/mac/cosmic.app
 ```
 
 It keeps its files in `~/Library/Application Support/use`, and the keys of a person in the keychain. `Lock` encrypts its files with a key
-that only Touch ID or the password of this Mac gives.
+that only Touch ID or the password of this Mac gives. It cannot sign in to GitHub yet.
 
 ## Check it
 

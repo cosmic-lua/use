@@ -3,9 +3,11 @@ import Host
 import Speech
 
 /// Where the sound of a person comes from.
-public protocol Sound: AnyObject {
+@MainActor public protocol Sound: AnyObject {
+  /// Waits until the sound can start, such as for the person's permission.
+  func ready() async throws
   /// Gives each piece of sound to `take`, on any thread, until `stop`.
-  func start(_ take: @escaping @Sendable (AVAudioPCMBuffer) -> Void) async throws
+  func start(_ take: @escaping @Sendable (AVAudioPCMBuffer) -> Void) throws
   func stop()
 }
 
@@ -16,8 +18,8 @@ struct Fault: LocalizedError { let errorDescription: String?; init(_ why: String
 public final class Microphone: Sound {
   private var engine: AVAudioEngine?
   public init() {}
-  public func start(_ take: @escaping @Sendable (AVAudioPCMBuffer) -> Void) async throws {
-    guard await AVCaptureDevice.requestAccess(for: .audio) else { throw Fault("allow the microphone for this app in System Settings, Privacy & Security") }
+  public func ready() async throws { if !(await AVCaptureDevice.requestAccess(for: .audio)) { throw Fault("allow the microphone for this app in System Settings, Privacy & Security") } }
+  public func start(_ take: @escaping @Sendable (AVAudioPCMBuffer) -> Void) throws {
     let engine = AVAudioEngine(), format = engine.inputNode.outputFormat(forBus: 0)
     guard format.channelCount > 0, format.sampleRate > 0 else { throw Fault("this computer has no microphone") }
     engine.inputNode.installTap(onBus: 0, bufferSize: 4096, format: format) { sound, _ in take(sound) }
@@ -83,13 +85,12 @@ public final class Microphone: Sound {
     if try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) != nil { return "[Load the model for speech](!Load_speech)" }
     let analyzer = SpeechAnalyzer(modules: [transcriber]), (inputs, input) = AsyncStream<AnalyzerInput>.makeStream()
     guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else { return "the speech model takes no sound" }
+    try await sound.ready()
+    // The person can have stopped meanwhile, such as while macOS asked about the microphone.
     guard mine == count, !stopping else { return "" }
     finish = { input.finish() }
     let turn = Turn(to: format)
-    try await sound.start { if let sound = turn.convert($0) { input.yield(AnalyzerInput(buffer: sound)) } }
-    guard mine == count else { return "" }
-    // The person stopped while macOS asked about the microphone.
-    if stopping { sound.stop(); input.finish(); return "" }
+    try sound.start { if let sound = turn.convert($0) { input.yield(AnalyzerInput(buffer: sound)) } }
     tell(one, "talk \(json(one.hears()))")
     after(Self.most) { [weak self] in if self?.count == mine { self?.stop() } }
     // The results end when the analyzer has read all sound, or when it fails.
@@ -150,7 +151,7 @@ extension WindowView {
   func hears() -> [String: Any] {
     let inside = window?.firstResponder === body && !rendered, end = body.content.length
     if inside { let at = body.selectedRange(); return ["body": true, "start": at.location, "end": NSMaxRange(at)] }
-    if state.free && !rendered && end > 0 && asking == nil && held == nil { return ["body": true, "start": end, "end": end] }
+    if state.free && asking == nil && held == nil { return ["body": true, "start": end, "end": end] }
     // The words are a comment on the selection.
     if let held, !held.jumped, asking == nil { asking = (tag_.line, false); tag_.enters("") }
     defer { tag_.fresh = true }
