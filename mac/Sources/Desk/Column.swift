@@ -55,7 +55,11 @@ final class Edge: NSView {
   }
   override func mouseDown(with event: NSEvent) { start = event.locationInWindow; move = begin(); needsDisplay = true }
   override func mouseDragged(with event: NSEvent) { move?(across ? event.locationInWindow.x - start.x : start.y - event.locationInWindow.y) }
-  override func mouseUp(with event: NSEvent) { move = nil; needsDisplay = true; end() }
+  override func mouseUp(with event: NSEvent) { if held { cancel(); end() } }
+  /// Whether a drag goes on.
+  var held: Bool { move != nil }
+  /// Ends a drag, because the parts beside the line have changed.
+  func cancel() { move = nil; needsDisplay = true }
   override func resetCursorRects() { addCursorRect(bounds, cursor: across ? .resizeLeftRight : .resizeUpDown) }
 }
 

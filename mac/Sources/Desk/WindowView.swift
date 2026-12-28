@@ -8,13 +8,13 @@ struct Held: Equatable {
   var json: [String: Any] { ["text": text, "start": start, "end": end].merging(jumped ? ["jumped": true] : [:]) { $1 } }
 }
 /// A position in a window: the selection and the visible part. The program stores it, and does not read it.
-struct Where: Codable {
-  struct Part: Codable { var text: String?, start: Int?, end: Int? }
-  var id: String?, name: String?, held: Part?, top: Double?, follows: Bool?
+struct Where: Decodable {
+  struct Part: Decodable { var text: String?, start: Int?, end: Int? }
+  var held: Part?, top: Double?, follows: Bool?
 }
 
 /// A window: a tag and a body.
-final class WindowView: Plain, Owner, NSTextFieldDelegate {
+final class WindowView: Plain, Owner {
   let id: String
   weak var page: Page?
   let body: Body, scroll = NSScrollView(), says: Status, status: Status, handle: Handle
@@ -35,7 +35,9 @@ final class WindowView: Plain, Owner, NSTextFieldDelegate {
   private var letters: String?
   /// Whether the person set the height of the window, whether it follows the end of its text, and the position for a text that has not come yet.
   var sized = false, follows = true, before: Where?
-  private var leaving: Where?, shown = false, last = 0.0, growing = false, pressing = false, looked: NSPoint?, telling: Timer?, dark: Timer?, selecting = false, placing = false, linking = false
+  /// The position in the text that another text has replaced, for a jump from here.
+  var leaving: [String: Any]?
+  private var shown = false, last = 0.0, growing = false, pressing = false, looked: NSPoint?, telling: Timer?, dark: Timer?, selecting = false, placing = false, linking = false
 
   init(id: String, page: Page) {
     self.id = id; self.page = page
@@ -72,6 +74,8 @@ final class WindowView: Plain, Owner, NSTextFieldDelegate {
   var textHeight: CGFloat { body.textHeight + 28 }
   /// The height that the window has at most: one with the output of a program is not higher than its text.
   var most: CGFloat { state.fits && !sized ? barHeight + max(textHeight, 76) + 1 : .infinity }
+  /// Takes the width that the window will have, so that the heights are right before the window has its place.
+  func widen(_ width: CGFloat) { if bounds.width != width { setFrameSize(NSSize(width: width, height: max(bounds.height, Strip.lowest))); layout() } }
   override func layout() {
     super.layout()
     guard let look = page?.look else { return }
@@ -209,14 +213,22 @@ final class WindowView: Plain, Owner, NSTextFieldDelegate {
     page?.write("\(id)/ctl", "held \(json(held?.json ?? [:]))\nlook \(at)\(again ? " again" : "")")
   }
   /// Follows the link of a rendered text at a position.
-  func follow(_ at: Int, _ event: NSEvent) { if let one = link(in: body.content, at: at) { follow(one.address, open: nil, event) } }
+  func follow(_ at: Int, _ event: NSEvent) {
+    // The position is that of the nearest letter, which a click beside a line does not mean.
+    let point = body.convert(event.locationInWindow, from: nil)
+    if let one = link(in: body.content, at: at), body.boxes(one.range).contains(where: { $0.contains(point) }) { follow(one.address, open: nil, event) }
+  }
+  /// Returns the address of a link without its escapes, as one line. A web address stays as it is.
+  static func address(_ to: String) -> String {
+    if to.firstMatch(of: /^(https?|mailto):/) != nil { return to }
+    let part = to.firstIndex(of: "#") ?? to.endIndex, path = to[..<part]
+    return plain(path.hasPrefix("./") ? String(path.dropFirst(2)) : String(path)) + to[part...]
+  }
+  private static func plain(_ text: String) -> String { (text.removingPercentEncoding ?? text).replacing(/\s*\n\s*/, with: " ") }
   /// Follows a link, or runs its command.
   func follow(_ to: String, open: String?, _ event: NSEvent) {
-    let plain = { (text: String) in (text.removingPercentEncoding ?? text).replacing(/\s*\n\s*/, with: " ") }
-    if to.hasPrefix("!") { return tag_.press(plain(String(to.dropFirst()))) }
-    let part = to.firstIndex(of: "#") ?? to.endIndex, path = to[..<part]
-    let place = open ?? (to.firstMatch(of: /^(https?|mailto):/) != nil ? to : plain(path.hasPrefix("./") ? String(path.dropFirst(2)) : String(path)) + to[part...])
-    page?.write("\(id)/ctl", "\(event.modifierFlags.contains(.command) ? "apart" : "plumb") \(place)")
+    if to.hasPrefix("!") { return tag_.press(Self.plain(String(to.dropFirst()))) }
+    page?.write("\(id)/ctl", "\(event.modifierFlags.contains(.command) ? "apart" : "plumb") \(open ?? Self.address(to))")
   }
   /// Requests the next larger unit, or the previous one.
   func grow(_ more: Bool) {
@@ -330,11 +342,9 @@ final class WindowView: Plain, Owner, NSTextFieldDelegate {
     if let held { out["held"] = ["text": held.text, "start": held.start, "end": held.end] }
     return out
   }
-  /// The position for a jump from here. After `leaves` it is that in the text before.
-  var origin: [String: Any] { defer { leaving = nil }; guard let leaving, let data = try? JSONEncoder().encode(leaving), let all = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return position }; return all }
   /// Remembers the position in this text, because another text replaces it.
   func leave() {
-    leaving = (try? JSONSerialization.data(withJSONObject: position)).flatMap { try? JSONDecoder().decode(Where.self, from: $0) }
+    leaving = position
     hold(NSRange(location: 0, length: 0)); follows = false; top = 0
   }
   /// Goes to such a position.
@@ -355,7 +365,7 @@ final class WindowView: Plain, Owner, NSTextFieldDelegate {
   private func ask(_ hidden: String) {
     secret?.removeFromSuperview(); secret = nil; needsLayout = true
     guard let found = hidden.wholeMatch(of: /(\S+) (\S+) (.*)/), let look = page?.look else { return }
-    let field = NSSecureTextField(); field.font = look.mono; field.delegate = self; field.textColor = look.text; field.backgroundColor = look.field
+    let field = NSSecureTextField(); field.font = look.mono; field.textColor = look.text; field.backgroundColor = look.field
     field.placeholderString = "\(found.3). The key goes only to \(found.1)"; field.target = self; field.action = #selector(given)
     addSubview(field); secret = field; window?.makeFirstResponder(field)
   }

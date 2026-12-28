@@ -5,7 +5,7 @@
 --- none of them is replaced.
 ---
 --- The host can set two variables. `USE_DISK` is the folder with the disk of the machine, `/disk` in the page. `USE_FILES` is a folder with the files
---- that came with the host. The machine then has them in /use, and no program can change that folder. In the page they are in /use from the start.
+--- that came with the host. Each start puts them in /use as they are there. In the page they are in /use from the start.
 
 local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")

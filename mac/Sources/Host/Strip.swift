@@ -42,7 +42,7 @@ public struct Strip {
   public func column(of id: String) -> Int? { columns.firstIndex { $0.id == id || $0.windows.contains { $0.id == id } } }
 
   /// Puts the first column in view right after a change: if all columns fit, they are in the order of their numbers.
-  public mutating func settle() { first = columns.isEmpty ? nil : columns[more > 0 ? at : 0].id }
+  public mutating func settle() { if !columns.isEmpty { first = columns[more > 0 ? at : 0].id } }
 
   /// Moves the view by `by` columns, around the ring. The widths go along.
   public mutating func turn(by: Int) {
@@ -114,7 +114,8 @@ public struct Strip {
 
   /// Divides the space of two places beside each other: the first of them gets `size` points.
   public mutating func divide(place n: Int, size: Double) {
-    var wide = widths; let both = wide[n] + wide[n + 1]
+    var wide = widths; guard n + 1 < wide.count else { return }
+    let both = wide[n] + wide[n + 1]
     wide[n] = max(least, min(both - least, size)); wide[n + 1] = both - wide[n]; shares = wide
   }
 }

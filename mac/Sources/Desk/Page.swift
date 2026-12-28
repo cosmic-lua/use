@@ -28,13 +28,17 @@ public final class Page: NSView, Owner {
   private var shortcuts: [String: String] = [:]
   /// Whether the program has sent its first state.
   public private(set) var ready = false
+  /// How many machines this page has started.
+  public private(set) var starts = 0
 
   /// The number of the last call, the last call of each path that the program has not processed, and the last one that it has.
   private var calls = 0, writing: [String: Int] = [:]
   private(set) var seen = 0
   /// The number of jumps before this position.
   private var step = 0
-  private var told = "", rooming: Timer?, swipe = (way: 0.0, done: false)
+  private var told = "", rooming: Timer?, swipe = (way: 0.0, done: false, at: 0.0)
+  /// Counts the layouts of the program. A drag ends when a new one comes, because it can name other windows.
+  private var layouts = 0
 
   public init(_ places: Places, keys: Keys) {
     self.places = places; self.keys = keys
@@ -44,7 +48,7 @@ public final class Page: NSView, Owner {
     for one in [bar, tag_, numbers, status, under, area] { addSubview(one) }
     status.follow = { [weak self] piece, _ in
       guard let self, let to = piece.link else { return }
-      if to.hasPrefix("!") { self.tag_.press(to.dropFirst().removingPercentEncoding ?? String(to.dropFirst())) } else { self.write("page/ctl", "plumb \(piece.open ?? to)") }
+      if to.hasPrefix("!") { self.tag_.press(to.dropFirst().removingPercentEncoding ?? String(to.dropFirst())) } else { self.write("page/ctl", "plumb \(piece.open ?? WindowView.address(to))") }
     }
     numbers.go = { [weak self] in self?.go(column: $0) }
     dress()
@@ -56,10 +60,14 @@ public final class Page: NSView, Owner {
 
   /// Starts the machine. With `plain` it runs the original of each program.
   public func start(plain: Bool = false) {
-    failure?.removeFromSuperview(); failure = nil
-    lay([]); (writing, calls, seen, step, told, ready) = ([:], 0, 0, 0, "", false); status.pieces = []; tag_.put("Loading cosmic"); tag_.words = []
+    failure?.removeFromSuperview(); failure = nil; starts += 1
+    lay([]); strip.first = nil; (writing, calls, seen, step, told, ready) = ([:], 0, 0, 0, "", false); status.pieces = []; tag_.put("Loading cosmic"); tag_.words = []
     let machine = Machine(places, plain: plain); self.machine = machine
-    machine.heard = { [weak self, weak machine] all in guard let self, machine === self.machine else { return }; all.forEach { self.heard($0) }; self.needsLayout = true }
+    machine.heard = { [weak self, weak machine] all in guard let self else { return }
+      // A message can end this machine.
+      for one in all where machine === self.machine { self.heard(one) }
+      self.needsLayout = true
+    }
     machine.failed = { [weak self, weak machine] why, faults in if let self, machine === self.machine { self.failed(why, faults) } }
     do {
       try FileManager.default.createDirectory(at: places.disk, withIntermediateDirectories: true)
@@ -159,7 +167,7 @@ public final class Page: NSView, Owner {
 
   /// Shows exactly the columns and windows that `rows` lists.
   private func lay(_ rows: [Message.Column]) {
-    strip.lay(rows)
+    strip.lay(rows); layouts += 1; edges.forEach { $0.cancel() }
     var left = Set(windows.keys).union(columns.keys)
     for row in rows {
       if columns[row.id] == nil { let one = ColumnView(id: row.id, page: self); columns[row.id] = one; addSubview(one) }
@@ -189,14 +197,19 @@ public final class Page: NSView, Owner {
     area.frame = NSRect(x: 0, y: high, width: wide, height: max(bounds.height - high, 0)); failure?.frame = area.frame
     strip.settle()
     let shown = strip.seen, widths = strip.widths; var x = 0.0, lines: [(NSRect, () -> ((CGFloat) -> Void), Bool)] = []
-    for (n, column) in strip.columns.enumerated() where !shown.contains(n) { columns[column.id]?.isHidden = true; column.windows.forEach { windows[$0.id]?.isHidden = true } }
+    for (n, column) in strip.columns.enumerated() where !shown.contains(n) {
+      columns[column.id]?.isHidden = true
+      // The windows out of view have the width of the place where they would be, so that the program knows their heights.
+      let place = ((n - strip.at) % widths.count + widths.count) % widths.count
+      for one in column.windows.compactMap({ windows[$0.id] }) { one.isHidden = true; one.widen(widths[place].rounded()) }
+    }
     for (place, n) in shown.enumerated() {
       let column = strip.columns[n], width = place == shown.count - 1 ? wide - x : widths[place].rounded(), view = columns[column.id]!
       view.isHidden = false; view.handle.label = String(n + 1); view.full = !column.windows.isEmpty
       let left = place == 0 ? 0 : 1.0
       view.place = NSRect(x: x + left, y: high, width: width - left, height: area.frame.height); view.stand()
       let all = column.windows.map { windows[$0.id]! }, room = area.frame.height - ColumnView.strip
-      for one in all where one.bounds.width != width - left { one.setFrameSize(NSSize(width: width - left, height: one.frame.height)) }
+      all.forEach { $0.widen(width - left) }
       let sizes = divided(room, shares: column.windows.map(\.size), least: Strip.lowest, most: all.map { $0.most })
       var y = ColumnView.strip
       for (k, one) in all.enumerated() {
@@ -226,7 +239,7 @@ public final class Page: NSView, Owner {
     measured(); a.sized = true; b.sized = true
     let was = a.frame.height, both = was + b.frame.height
     return { [weak self] by in
-      guard let self, let n = self.strip.column(of: a.id), let k = self.strip.columns[n].windows.firstIndex(where: { $0.id == a.id }) else { return }
+      guard let self, let n = self.strip.column(of: a.id), let k = self.strip.columns[n].windows.firstIndex(where: { $0.id == a.id }), k + 1 < self.strip.columns[n].windows.count else { return }
       let size = max(Strip.lowest, min(both - Strip.lowest, was + by))
       self.strip.columns[n].windows[k].size = size; self.strip.columns[n].windows[k + 1].size = both - size; self.needsLayout = true
     }
@@ -235,9 +248,10 @@ public final class Page: NSView, Owner {
   func drag(_ id: String, _ down: NSEvent) {
     measured()
     // Each move starts from the layout before the drag, so the path of the mouse has no effect on the result.
-    let was = strip, one = windows[id]; var moved = false
+    let was = strip, one = windows[id], layouts = layouts; var moved = false
     while let event = window?.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) {
       let at = event.locationInWindow
+      if self.layouts != layouts { numbers.dragging = false; numbers.onto = nil; return }
       if event.type == .leftMouseUp { break }
       if !moved && hypot(at.x - down.locationInWindow.x, at.y - down.locationInWindow.y) < 4 { continue }
       moved = true; NSCursor.closedHand.set(); numbers.dragging = one != nil; drop(id, at: area.convert(at, from: nil), from: was)
@@ -266,7 +280,7 @@ public final class Page: NSView, Owner {
   }
   /// Reports the columns in view, which the program uses to place a new window, and the widths, which it stores.
   private func tell() {
-    guard ready || !strip.columns.isEmpty, let first = strip.first, machine != nil else { return }
+    guard ready || !strip.columns.isEmpty, let first = strip.first, machine != nil, !edges.contains(where: { $0.held && $0.across }) else { return }
     let known = Dictionary(uniqueKeysWithValues: strip.known.map { (String($0), $1) }), now = json(["first": first, "fits": strip.fits, "shares": json(known)])
     if now != told { told = now; write("page/view", now) }
   }
@@ -313,7 +327,8 @@ public final class Page: NSView, Owner {
   }
   /// Jumps to a window, which `go` shows. `Back` returns from there.
   func jump(_ to: WindowView, _ go: () -> Void = {}) {
-    let from = current.flatMap { windows[$0.id] != nil ? $0.origin : nil }
+    let from = current.flatMap { windows[$0.id] == nil ? nil : $0 === to ? $0.leaving ?? $0.position : $0.position }
+    to.leaving = nil
     sees(to); go(); window?.makeFirstResponder(to.body); choose(to)
     guard let from else { return }
     write("page/ctl", "jumped \(json(["n": step, "from": from, "to": to.position]))"); step += 1
@@ -343,8 +358,9 @@ public final class Page: NSView, Owner {
   /// Moves the view with a scroll to the side, by at most one column. Returns false if the scroll is not for the columns.
   public func swiped(_ event: NSEvent) -> Bool {
     guard strip.more > 0, abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) else { return false }
-    if event.phase == .began || event.phase == .mayBegin { swipe = (0, false) }
-    swipe.way += event.scrollingDeltaX
+    // A mouse does not say when a scroll begins, so a pause ends one.
+    if event.phase == .began || event.phase == .mayBegin || event.timestamp - swipe.at > 0.12 { swipe = (0, false, 0) }
+    swipe.way += event.scrollingDeltaX * (event.hasPreciseScrollingDeltas ? 1 : 16); swipe.at = event.timestamp
     if !swipe.done && abs(swipe.way) > 80 { swipe.done = true; turn(by: swipe.way < 0 ? 1 : -1) }
     return true
   }

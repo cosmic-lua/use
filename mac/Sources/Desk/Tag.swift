@@ -17,6 +17,10 @@ final class Tag: Text {
   /// Whether the person typed in the tag since the last line of it ran.
   var fresh = false
   private var under: NSRange?, down = false
+  // Each tag takes back its own changes. After a change by the program, the places of the earlier ones are not right any more.
+  private let undoes = UndoManager()
+  override var undoManager: UndoManager? { undoes }
+  override func replace(_ range: NSRange, with text: String) { super.replace(range, with: text); undoes.removeAllActions() }
   override var lineHeight: CGFloat { look.tall }
   var window_: WindowView? { owner as? WindowView }
 
@@ -93,7 +97,7 @@ final class Tag: Text {
     window_?.choose()
     guard let word = command(at: event), event.clickCount == 1, event.modifierFlags.intersection([.shift, .option]).isEmpty else { return super.mouseDown(with: event) }
     // A press runs the command when the button goes up on it. A drag from it selects text.
-    let start = event.locationInWindow
+    let start = event.locationInWindow, name = content.substring(with: word)
     down = true; point(word); needsDisplay = true
     while let next = window?.nextEvent(matching: [.leftMouseUp, .leftMouseDragged]) {
       if next.type == .leftMouseDragged {
@@ -103,7 +107,8 @@ final class Tag: Text {
       break
     }
     down = false; needsDisplay = true
-    press(content.substring(with: word))
+    // The program can change the tag while the button is down.
+    if words.contains(where: { content.substring(with: $0) == name }) { press(name) }
   }
 
   override func becomeFirstResponder() -> Bool { let did = super.becomeFirstResponder(); if did { window_?.choose() }; return did }

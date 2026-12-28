@@ -76,6 +76,18 @@ page.keys("cmd+1"); settle(); expect("Cmd+1 goes to the first column", page.numb
 page.move("home.md", x: 0.9, y: 0.5); settle(); expect("a window moves to another column", page.names[0].contains("home.md") == false, page.names)
 page.keys("cmd+."); settle(); picture("4-columns")
 
+/// Returns whether a process whose command has `words` runs.
+func runs(_ words: String) -> Bool {
+  let ps = Process(), out = Pipe(); ps.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep"); ps.arguments = ["-f", words]; ps.standardOutput = out
+  try! ps.run(); ps.waitUntilExit(); return ps.terminationStatus == 0
+}
+page.press("sleep 98765", in: "home.md")
+until("a program runs in a window") { runs("^/?[a-z/]*sleep 98765") }
+let start = Date()
+page.press("Restart", in: nil); until("Restart ends the machine and starts another one", page.names) { page.starts == 2 && page.ready }
+expect("and it does not wait", -start.timeIntervalSinceNow < 4, -start.timeIntervalSinceNow)
+expect("a program in a window ends with its machine", !runs("sleep 98765"))
+
 let names = page.names
 page.stop(); page.start()
 until("after a new start the windows are there again", page.names) { page.ready && page.names == names }

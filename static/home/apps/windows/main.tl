@@ -3697,6 +3697,23 @@ Poll.run(function()
   ticking:cancel()
   dressing:cancel()
   keep()
-  -- The programs in the windows run until the machine ends them, and this program does not wait for them.
+  -- The programs in the windows end with this one. Each has a moment to end by itself.
+  --- Sends `signal` to all programs in the windows and what they started. Returns whether there were any.
+  local function told_all(signal: integer): boolean
+    local found = false
+    for _, one in pairs(parts) do
+      local handle = one.running
+      if handle ~= nil then
+        local _, _ = sys.kill(-handle.pid, signal)
+        found = true
+      end
+    end
+    return found
+  end
+  for n = 1, 50 do
+    if not told_all(if n == 1 then sys.SIGTERM else 0 end) then break end
+    assert(Clock.sleep(Clock.ms(10)))
+  end
+  told_all(sys.SIGKILL)
   Proc.exit(0)
 end)

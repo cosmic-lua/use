@@ -42,7 +42,9 @@ public final class Machine {
   private let process = Process(), input = Pipe(), output = Pipe(), errors = Pipe()
   private let reading = DispatchQueue(label: "machine.read"), writing = DispatchQueue(label: "machine.write")
   private var events = Lines(), lines = Lines()
-  private var stopping = false, over = false
+  private var stopping = false
+  /// Is signalled when the process has ended.
+  private let gone = DispatchSemaphore(value: 0)
 
   /// Prepares a machine. With `plain` it runs the original of each program, and not the person's version.
   public init(_ places: Places, plain: Bool = false) {
@@ -72,7 +74,8 @@ public final class Machine {
       let bytes = file.availableData
       if bytes.isEmpty { file.readabilityHandler = nil } else { DispatchQueue.main.async { self?.fault(String(decoding: bytes, as: UTF8.self)) } }
     }
-    process.terminationHandler = { [weak self] process in
+    process.terminationHandler = { [weak self, gone] process in
+      gone.signal()
       // What the machine wrote last can still wait in its pipe.
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { self?.ended("the machine ended with status \(process.terminationStatus)") }
     }
@@ -95,12 +98,9 @@ public final class Machine {
     stopping = true
     guard process.isRunning else { return }
     ask(["id": Self.windows, "eof": true])
-    let until = Date(timeIntervalSinceNow: seconds)
-    while !over && process.isRunning && Date() < until { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.01)) }
-    let input = input
-    writing.async { try? input.fileHandleForWriting.close() }
-    while process.isRunning && Date() < until { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.01)) }
-    if process.isRunning { process.terminate() }
+    if gone.wait(timeout: .now() + seconds) == .success { return }
+    process.terminate()
+    if gone.wait(timeout: .now() + 1) == .timedOut { kill(process.processIdentifier, SIGKILL) }
   }
 
   /// Sends a request. A pipe that is full would stop the windows, so another thread writes.
@@ -112,7 +112,7 @@ public final class Machine {
   private func take(_ bytes: Data) {
     var all: [Message] = [], wrong: [String] = [], exit: Int?
     for line in events.take(bytes) {
-      guard let event = try? JSONDecoder().decode(Event.self, from: line) else { wrong.append(String(decoding: line, as: UTF8.self)); continue }
+      guard let event = try? JSONDecoder().decode(Event.self, from: line) else { wrong.append("the app cannot read an event of the machine"); continue }
       if let error = event.error { wrong.append(error) }
       if let code = event.exit { exit = code }
       guard let text = event.output, let bytes = Data(base64Encoded: text) else { continue }
@@ -122,10 +122,12 @@ public final class Machine {
         do { all.append(try JSONDecoder().decode(Message.self, from: line)) } catch { wrong.append("the app cannot read a message of the window program: \(error)") }
       }
     }
+    // Without the window program the machine has nothing to do. It ends when its input ends.
+    if exit != nil { let input = input; writing.async { try? input.fileHandleForWriting.close() } }
     DispatchQueue.main.async { [all, wrong, exit] in
       wrong.forEach { self.fault($0) }
       if !all.isEmpty { self.heard(all) }
-      if let exit { self.over = true; self.ended("the window program ended with status \(exit)") }
+      if let exit { self.ended("the window program ended with status \(exit)") }
     }
   }
   private func fault(_ text: String) {
