@@ -1,10 +1,10 @@
---- Tests [`sign_in.relay`] with a GitHub that the test plays.
+--- Tests [`cmd.sign_in.relay`] with a GitHub that the test plays.
 local Failure = require("cosmic.failure")
 local GithubDevice = require("cosmic.github_device")
 local GithubSignIn = require("cosmic.agent.github_sign_in")
 local type Http = require("cosmic.http")
 local Json = require("cosmic.json")
-local Relay = require("sign_in.relay")
+local Relay = require("cmd.sign_in.relay")
 local Web = require("cosmic.web")
 
 local DEVICE <const>, TOKEN <const> = "/login/device/code", "/login/oauth/access_token"

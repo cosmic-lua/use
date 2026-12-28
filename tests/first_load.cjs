@@ -1,5 +1,5 @@
 // What a first visit waits for. The programs of a start come compiled (site/builds.tl), and the parts of cosmic that they use come first and all at
-// once (`FIRST` in site/main.tl). A program waits for each other part that it reads, for one after the other. This counts those.
+// once (`FIRST` in site/made.tl). A program waits for each other part that it reads, for one after the other. This counts those.
 require('./try.cjs')(async (page, url) => {
   let bad = 0; const same = (what, is, wanted) => { const ok = JSON.stringify(is) === JSON.stringify(wanted); if (!ok) bad++; console.log(ok ? 'ok' : 'NOT', what, ok ? '' : JSON.stringify(is)); };
   const context = page.context(), late = [], warnings = []; let start = 0, drawn = false;
