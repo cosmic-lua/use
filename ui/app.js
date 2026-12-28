@@ -45,6 +45,7 @@ class Tag {
     Object.assign(this, {element, owner}); Tag.all.add(this);
     element.addEventListener('input', () => { this.fresh = true; Tag.mark(); write(`${owner.id}/tag`, element.textContent.replaceAll('\n', ' ')); });
     element.addEventListener('keydown', event => {
+      if (mac && event.key === 'a' && event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && !event.defaultPrevented) { event.preventDefault(); this.begin(); return; }
       if (event.key !== 'Enter' || event.isComposing || event.defaultPrevented) return;
       event.preventDefault();
       this.enter();
@@ -106,6 +107,11 @@ class Tag {
     this.press(what);
   }
   does(how, words) { write(`${this.owner.id}/ctl`, `${how} ${words.replaceAll('\n', ' ')}`); }
+  /** Puts the cursor where the line after the bar begins, or from there where the tag does. */
+  begin() {
+    const node = this.element.firstChild, bar = /^[^|]*\| ?/.exec(this.element.textContent)?.[0].length ?? 0, at = getSelection();
+    if (node) at.collapse(node, at.focusNode === node && at.focusOffset > bar ? bar : 0);
+  }
   /** What stands after the bar. */
   get line() { return this.element.textContent.split('|').slice(1).join('|').trim(); }
   /** Puts `line` after the bar, with the cursor at its end if it is to come here. */
@@ -378,12 +384,14 @@ function lit() {
 
 /** What keys do, by their names such as `cmd+shift+z`: the person's file `shortcuts`, as shortcuts.tl reads it. */
 let shortcuts = {};
-/** What the keys of `event` do. Cmd in the file is also Ctrl. */
+/** A Mac has the keys of readline with Ctrl in each text, such as Ctrl+E and Ctrl+K, so there Ctrl is not Cmd. */
+const mac = /^(Mac|iP)/.test(navigator.platform);
+/** What the keys of `event` do. Cmd in the file is also Ctrl, but on a Mac. */
 function shortcut({key, code, metaKey, ctrlKey, altKey, shiftKey}) {
   // With Option a letter types a sign, and with Shift a digit.
   const plain = code.match(/^Key(.)$|^Digit(.)$/), name = ((altKey || /^D/.test(code)) && plain ? plain[1] ?? plain[2] : key).toLowerCase();
   const held = first => [first, altKey && 'alt', shiftKey && 'shift', name].filter(Boolean).join('+');
-  return (ctrlKey && !metaKey ? shortcuts[held('ctrl')] : undefined) ?? shortcuts[held((metaKey || ctrlKey) && 'cmd')];
+  return (ctrlKey && !metaKey ? shortcuts[held('ctrl')] : undefined) ?? (mac && ctrlKey ? undefined : shortcuts[held((metaKey || ctrlKey) && 'cmd')]);
 }
 // Shortcuts are for the tag or the window where the cursor is, or with the cursor nowhere for the window where the person was.
 addEventListener('keydown', event => {
