@@ -34,9 +34,9 @@ local AGENTS <const> = FOLDER .. "/antigravity"
 --- The code that lets the first sign-in choose the passkey.
 local CODE <const> = assert(Oauth.random(16))
 
---- Claude Code without its own tools. It would still read a file that a message names as `@/path`, so `Read` is denied too. The server `machine` of MCP is the page: its messages are lines like all others.
+--- Claude Code without its own tools and commands. Such a command, for example `/config`, can change the settings of this computer. It would still read a file that a message names as `@/path`, so `Read` is denied too. The server `machine` of MCP is the page: its messages are lines like all others.
 local CLAUDE <const>: {string} = { "-p", "--input-format=stream-json", "--output-format=stream-json", "--verbose", "--include-partial-messages",
-  "--setting-sources=user", "--tools=", "--strict-mcp-config", '--settings={"permissions":{"deny":["Read"]}}', "--allowedTools=mcp__machine__*",
+  "--setting-sources=user", "--tools=", "--disable-slash-commands", "--strict-mcp-config", '--settings={"permissions":{"deny":["Read"]}}', "--allowedTools=mcp__machine__*",
   '--mcp-config={"mcpServers":{"machine":{"type":"sdk","name":"machine"}}}' }
 --- The fields of a request for an agent, and the options that they become.
 local OPTIONS <const>: {string: string} = { model = "model", effort = "effort", resume = "resume", system = "system-prompt" }
@@ -78,13 +78,18 @@ local function json(value: Json.Value): Server.Reply
   return { status = 200, body = assert(Json.encode(value)), headers = { ["Content-Type"] = "application/json" } }
 end
 
+--- Returns the id of a conversation that the page gave, or "" if it is not one. Claude Code would also take the path of a file.
+local function conversation(value: Json.Value?): string
+  return (Json.string_of(value) or ""):match("^[%x-]+$") or ""
+end
+
 --- Returns the words that start Claude Code.
 local function claude(options: {string: Json.Value}): ({string}) | (nil, Failure)
   local program, missing = Proc.find("claude")
   if program == nil then return nil, missing end
   local words: mut {string} = { program, table.unpack(CLAUDE) }
   for field, option in pairs(OPTIONS) do
-    local value = Json.string_of(options[field]) or ""
+    local value = if field == "resume" then conversation(options[field]) else Json.string_of(options[field]) or "" end
     if value ~= "" then words[#words + 1] = "--" .. option .. "=" .. value end
   end
   return words
@@ -138,7 +143,7 @@ local function for_antigravity(agent: Agent, line: {string: Json.Value}): string
     local params: mut {string: Json.Value} = { cwd = AGENTS,
       mcpServers = Json.array({ { type = "http", name = "machine", url = ORIGIN .. "/tools/" .. agent.secret, headers = Json.array({}) } }) }
     if method == "session/resume" then
-      params["sessionId"] = Json.string_of(given["sessionId"]) or ""
+      params["sessionId"] = conversation(given["sessionId"])
     end
     out["params"] = params
   elseif method == "session/prompt" then
@@ -146,7 +151,7 @@ local function for_antigravity(agent: Agent, line: {string: Json.Value}): string
     for _, part in ipairs(Json.array_of(given["prompt"]) or {}) do
       parts[#parts + 1] = { type = "text", text = Json.string_of((Json.object_of(part) or {})["text"]) or "" }
     end
-    out["params"] = { sessionId = Json.string_of(given["sessionId"]) or "", prompt = Json.array(parts) }
+    out["params"] = { sessionId = conversation(given["sessionId"]), prompt = Json.array(parts) }
   end
   return assert(Json.encode(out))
 end
