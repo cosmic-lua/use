@@ -3246,6 +3246,7 @@ end
 
 --- `complete WHAT` completes the word at the cursor in a tag. WHAT is JSON:
 --- - `at`: the position of the cursor
+--- - `tag`: the text of the tag that the person sees
 --- - `how`: `next` for `Tab`, `last` for `Shift+Tab`, `back` to return to the typed word, or `end` to keep the tag as it is
 --- - `asking`: whether the tag waits for the words of a note
 --- - `match`: the number of a match, instead of `how`
@@ -3306,7 +3307,10 @@ going.complete = function(part: Part?, text: string): (true) | (nil, Failure)
     going.completed()
     return true
   end
-  if was ~= nil and Json.integer_of(what["at"]) ~= was.cursor then
+  -- A second quick Tab can come before the page shows the answer to the first one.
+  local late = Json.string_of(what["tag"]) ~= tag
+  if late and was == nil then return true end
+  if was ~= nil and not late and Json.integer_of(what["at"]) ~= was.cursor then
     going.completed()
   elseif was ~= nil then
     local count = #was.matches

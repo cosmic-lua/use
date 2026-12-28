@@ -159,10 +159,13 @@ class Tag {
   get completes() { return Boolean(this.owner.status?.querySelector('a[href^="!Complete"]')); }
   /** Asks the program to complete the word at the cursor: the `next` or the `last` match, `back` to the typed word, or `end`. */
   complete(how) {
-    const {owner, element} = this, {anchorNode, anchorOffset} = getSelection();
+    const {owner, element} = this;
+    // As with typing, the completion replaces selected text, such as the line after Cmd+K.
+    if ((how === 'next' || how === 'last') && !getSelection().isCollapsed) document.execCommand('delete');
+    const {anchorNode, anchorOffset} = getSelection();
     // The answer can come after the cursor has left the tag.
     this.completing = how === 'next' || how === 'last'; if (this.completing) this.fresh = true;
-    this.does('complete', JSON.stringify({at: anchorNode === element.firstChild ? anchorOffset : element.textContent.length, how, asking: !!owner.asking}));
+    this.does('complete', JSON.stringify({at: anchorNode === element.firstChild ? anchorOffset : element.textContent.length, how, tag: element.textContent.replaceAll('\n', ' '), asking: !!owner.asking}));
   }
   /** Runs a typed line. */
   run(line) { this.does('run', line); }

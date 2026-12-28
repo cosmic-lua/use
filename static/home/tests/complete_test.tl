@@ -5,7 +5,7 @@ local Json = require("cosmic.json")
 local String = require("cosmic.string")
 local Test = require("cosmic.test")
 
-Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.txt", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "settings.txt", letters = "r" }, { path = "shortcuts.txt", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "style.css", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.txt", letters = "r" } }, loopback = { "127.0.0.1" } }
+Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.txt", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "settings.txt", letters = "r" }, { path = "shortcuts.txt", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.txt", letters = "r" } }, loopback = { "127.0.0.1" } }
 
 --- Types `text` as the tag of `name`, with the cursor at the `^` in it. An empty `text` leaves the tag as it is.
 local function types(desk: Desk, name: string, text: string)
@@ -16,7 +16,7 @@ local function types(desk: Desk, name: string, text: string)
 end
 
 --- Presses Tab (`next`) or another key of the completion, and returns the tag with a `^` at the cursor, and the matches at its right.
-local function key(desk: Desk, name: string, how: string, at?: integer, asking?: boolean): string
+local function key(desk: Desk, name: string, how: string, at?: integer, asking?: boolean, seen?: string): string
   local id = desk:id_of(name)
   -- Without `at`, the cursor is where the program put it.
   local before = #desk.said
@@ -24,7 +24,8 @@ local function key(desk: Desk, name: string, how: string, at?: integer, asking?:
   for i = before, 1, -1 do
     if from == nil and desk.said[i]!.kind == "cursor" then from = desk.said[i]!.to end
   end
-  desk:ctl(id, "complete " .. assert(Json.encode({ at = from or 0, how = how, asking = asking == true })))
+  local now = if id == "page" then desk.page_tag else desk.parts[id]!.tag end
+  desk:ctl(id, "complete " .. assert(Json.encode({ at = from or 0, tag = seen or now, how = how, asking = asking == true })))
   local tag = if id == "page" then desk.page_tag else desk.parts[id]!.tag end
   local cursor = from or 0
   for i = before + 1, #desk.said do
@@ -103,6 +104,12 @@ local function test_tab_goes_through_several_matches()
     is(key(desk, id, "next"), "sub/zeta.txt Del | cat plan.md^ x [1:<b>plan.md</b> 2:plane.md]")
     is(key(desk, id, "last"), "sub/zeta.txt Del | cat plane.md^ x [2:<b>plane.md</b> 1:plan.md]")
     is(key(desk, id, "back"), "sub/zeta.txt Del | cat p^ x []")
+    -- A quick second Tab, sent before the page showed the answer to the first one.
+    tab(desk, id, "sub/zeta.txt Del | cat p^", "sub/zeta.txt Del | cat plan^ [1:plan.md 2:plane.md]")
+    is(key(desk, id, "next", 24, false, "sub/zeta.txt Del | cat p"), "sub/zeta.txt Del | cat plan.md^ [1:<b>plan.md</b> 2:plane.md]")
+    tab(desk, id, "sub/zeta.txt Del | cat de^", "sub/zeta.txt Del | cat deep/^ []")
+    key(desk, id, "next", 25, false, "sub/zeta.txt Del | cat de")
+    assert(desk:window(id).tag == "sub/zeta.txt Del | cat deep/", desk:picture())
     -- With the cursor at another word, Tab completes that one.
     tab(desk, id, "sub/zeta.txt Del | cat p^ de", "sub/zeta.txt Del | cat plan^ de [1:plan.md 2:plane.md]")
     is(key(desk, id, "next", 30), "sub/zeta.txt Del | cat plan deep/^ []")
