@@ -122,8 +122,11 @@ local record Part
   --- The changes of the body, oldest first, and the changes that were undone.
   mut steps?: mut {Updates.Step}
   mut undone?: mut {Updates.Step}
-  --- The line that was last run here.
+  --- The name of the file whose text the body was last. The name in the tag can be another one, until `Get` or `Put`.
+  mut holds?: string
+  --- The line that was last run here, and the id of the window where it was run.
   mut ran?: string
+  mut asker?: string
   --- Whether `New` made the window without a file. Its tag can have the name of a folder, but it does not show that folder.
   mut blank?: boolean
   --- Whether the body has unsaved changes.
@@ -252,6 +255,8 @@ local record Going
   mut over: boolean
   --- Takes new versions of files that came with the page: a JSON object with the text of each, by its name.
   mut came: function(text: string): (true) | (nil, Failure)
+  --- Prepares a window for the text of another file, `name`.
+  mut holds: function(window: Part, name: string)
 end
 local going: Going = {
   fresh = {}, asker = "", children = {}, over = false,
@@ -259,7 +264,8 @@ local going: Going = {
   dress = function(_: string): {string} return {} end, keep = function() end, strip = function() end, reported = function(_: Part, _: {string})
   end, stated = function(_: Part)
   end,
-  came = function(_: string): (true) | (nil, Failure) return true end,
+  came = function(_: string): (true) | (nil, Failure) return true end, holds = function(_: Part, _: string)
+  end,
 }
 
 local function tell(what: Host.Message)
@@ -1097,6 +1103,10 @@ local function got(name: string): (string) | (nil, Failure)
   return data
 end
 
+function going.holds(window: Part, name: string)
+  window.holds, window.rendered, window.hidden = name, kind_of(name) ~= "", nil
+end
+
 local function get(window: Part): (true) | (nil, Failure)
   local name = name_of(window)
   if name == "" then
@@ -1107,10 +1117,22 @@ local function get(window: Part): (true) | (nil, Failure)
   window.changed, window.blank = false, nil
   -- Record the old text, so that the person can undo the loss of unsaved changes.
   remember(window, data, false)
+  local was = window.holds or name
+  local other = place(was) ~= place(name)
+  if other then
+    local step = (window.steps or {})[#(window.steps or {})]
+    if step ~= nil and data ~= window.body then step.from, step.to = was, name end
+    going.holds(window, name)
+  end
+  window.holds = name
   if data ~= window.body then
     set_body(window, data)
   elseif is_picture(window) then
     drawn(window)
+  end
+  if other then
+    stated(window)
+    tell({ kind = "top", id = window.id })
   end
   offer(window)
   return true
@@ -1132,7 +1154,7 @@ local function put(window: Part): (true) | (nil, Failure)
   if made == nil then return nil, why end
   local ok, unwritten = Fs.write(path, window.body)
   if ok == nil then return nil, unwritten end
-  window.changed, window.blank = false, nil
+  window.changed, window.blank, window.holds = false, nil, name
   stated(window)
   return true
 end
@@ -1458,7 +1480,7 @@ local function open(from: Part, address: string, begin?: boolean): (true) | (nil
   local window = new_window(if from.windows ~= nil then from else column_of(from) end, called .. " | ", if from.windows == nil then from else nil end)
   window.rendered = not begins and kind_of(called) ~= ""
   -- The file does not exist until the first `Put`.
-  window.changed = begins
+  window.changed, window.holds = begins, called
   stated(window)
   set_body(window, data or "")
   show(window, lines, fragment)
@@ -1551,9 +1573,9 @@ local function free_name(name: string): string
 end
 
 --- Returns the variables of a line of the shell in the folder `cwd`, for the window `id`.
-local function shell_env(cwd: string, id: string): mut {string: string}
+local function shell_env(cwd: string, id: string, from: string): mut {string: string}
   local env = Env.all()
-  env["PWD"], env["WINDOWID"], env["WINDOWS"], env["COMMANDS"] = cwd, id, tostring(going.port), shell_commands()
+  env["PWD"], env["WINDOWID"], env["FROMID"], env["WINDOWS"], env["COMMANDS"] = cwd, id, from, tostring(going.port), shell_commands()
   return env
 end
 
@@ -1627,7 +1649,9 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
     window.goes = Clock.monotonic_ns()
     if window.waits == nil then tell({ kind = "came", id = window.id }) end
   end
-  local env = shell_env(cwd, window.id)
+  -- A line that starts again keeps the window where the person ran it.
+  window.asker = if again == true then window.asker or from.id else from.id end
+  local env = shell_env(cwd, window.id, window.asker!)
   if line ~= typed then env["OLDPWD"] = cwd_before end
   -- The values of the window's forms are variables of the shell.
   for name, value in pairs(values or {}) do
@@ -1845,7 +1869,7 @@ local function piped(window: Part, line: string, at: Edit.Range): (true) | (nil,
     return true
   end
   local cwd = folder_of(window)
-  local env = shell_env(cwd, window.id)
+  local env = shell_env(cwd, window.id, window.id)
   local handle, why = Child.start({ assert(Proc.executable()), "sh", "-c", assert(env["COMMANDS"]) .. rest },
     { cwd = cwd, env = env, input = if how == "|" then old else "" end, stdout = "capture", stderr = "capture", timeout_ns = Child.FOREVER })
   if handle == nil then return nil, why end
@@ -2388,8 +2412,14 @@ local function undo(window: Part, again: boolean): (true) | (nil, Failure)
     offer(window)
     return nil, Failure.new((if again then "Redo" else "Undo" end) .. ": a program has changed that text since")
   end
-  to[#to + 1] = { at = step.at, was = step.was, now = step.now, typed = 0 }
+  to[#to + 1] = { at = step.at, was = step.was, now = step.now, typed = 0, from = step.from, to = step.to }
   window.steps, window.undone = if again then to else from end, if again then from else to end
+  local name = if again then step.to else step.from end
+  if name ~= nil then
+    window.tag = name .. (window.tag:match("^%s*%S+(.*)$") or " | ")
+    tagged(window)
+    going.holds(window, name)
+  end
   set_body(window, window.body:sub(1, step.at - 1) .. new .. window.body:sub(step.at + #old))
   if not prints(window) then
     local saved = if name_of(window) ~= "" then got(name_of(window)) else nil end
@@ -3300,7 +3330,7 @@ going.came = function(text: string): (true) | (nil, Failure)
     if one.windows ~= nil then
       continue
     elseif apps[(one.ran or ""):match("^[%w_-]+") or ""] == true then
-      shell(one, one.ran!)
+      shell(one, one.ran!, nil, nil, nil, true)
     elseif not one.changed and not prints(one) and paths[place(name_of(one))] == true then
       local ok, unread = get(one)
       if ok == nil then return nil, unread end
@@ -3722,7 +3752,7 @@ local function keep()
     if (part.waits ~= nil and part.away ~= true) or (part.away == true and part.ran ~= nil and part.input ~= true and part.console == nil) then
       continue
     end
-    all[#all + 1] = { away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, noted = part.noted or "", input = part.input == true, console = part.console or Json.null, offered = part.offered, steps = Updates.stored(part.steps), undone = Updates.stored(part.undone), ran = part.ran or "", rendered = part.rendered, changed = part.changed, blank = part.blank == true, where = part.where or "",
+    all[#all + 1] = { away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, noted = part.noted or "", input = part.input == true, console = part.console or Json.null, offered = part.offered, steps = Updates.stored(part.steps), undone = Updates.stored(part.undone), ran = part.ran or "", asker = part.asker or "", holds = part.holds or "", rendered = part.rendered, changed = part.changed, blank = part.blank == true, where = part.where or "",
       column = part.windows ~= nil, body = if part.changed or part.blank == true or prints(part) or name_of(part) == "" then part.body else false end }
   end
   local ok, why = Fs.write(KEPT, assert(Json.encode({ began = "with Talk", tag = page_tag, first = going.first, shares = going.shares, layout = assert(Json.encode_any(layout())), parts = Json.array(all), places = places_out(), trail = trail_out() })))
@@ -3780,7 +3810,7 @@ local function back(): boolean
     local column = one["column"] == true
     local part: Part = { id = Json.string_of(one["id"]) or "", tag = Json.string_of(one["tag"]) or "", size = Json.number_of(one["size"]) or 1, offered = Json.string_of(one["offered"]) or "",
       windows = if column then {} else nil end, body = Json.string_of(one["body"]) or "", rendered = one["rendered"] == true, changed = one["changed"] == true, blank = one["blank"] == true, noted = some(one["noted"]), input = one["input"] == true or one["asks"] == true, where = some(one["where"]), ran = if one["ran"] == "agent" then "Agent" else some(one["ran"]) end, steps = Updates.restored(one["steps"]), undone = Updates.restored(one["undone"]), followers = {} }
-    part.console = Json.integer_of(one["console"])
+    part.console, part.asker, part.holds = Json.integer_of(one["console"]), some(one["asker"]), some(one["holds"])
     if not column and one["body"] == false then
       local data, why = got(name_of(part))
       -- The pages of the documentation are not written yet.
