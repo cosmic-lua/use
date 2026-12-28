@@ -13,6 +13,9 @@ way of the editor Acme. The machine behind it is [cosmic](https://github.com/cos
   GitHub on, because a page cannot read the answers of github.com. It stores nothing. `site/` has the modules of these programs.
 - `cmd/bridge/` lets the Claude Code or the Antigravity of a computer be the agent in a window (cmd/bridge/README.md).
 - `ios/` is the app for the iPhone and the iPad, for now one screen. `cmd/ios` compiles it and sends it to TestFlight.
+- `icon/` has the drawings of the app's icon. `app.svg` has round corners, for [`static/cosmic-192.png`] and [`static/cosmic-512.png`]. `square.svg` is
+  for [`static/cosmic-square-512.png`]: iPhone and Android cut the corners themselves. A browser tab shows [`static/cosmic.svg`], a simpler drawing
+  for small sizes, or the PNG if it cannot read SVG.
 - [`bin/cosmic`] is the cosmic that makes and runs all of this. The file `cosmic.pin` beside it names the release.
 
 ## Change it and look at it
@@ -76,4 +79,8 @@ A commit message that says "cosmic PR N" means pull request N of cosmic.
 [`bin/cosmic`]: bin/cosmic
 [`cmd/ios/main.tl`]: cmd/ios/main.tl
 [`site/builds.tl`]: site/builds.tl
+[`static/cosmic-192.png`]: static/cosmic-192.png
+[`static/cosmic-512.png`]: static/cosmic-512.png
+[`static/cosmic-square-512.png`]: static/cosmic-square-512.png
+[`static/cosmic.svg`]: static/cosmic.svg
 [`tests/package.json`]: tests/package.json
