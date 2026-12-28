@@ -68,6 +68,11 @@ extension Page {
     RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.6))
     while NSApp.nextEvent(matching: [.leftMouseUp, .leftMouseDragged], until: nil, inMode: .eventTracking, dequeue: true) != nil {}
   }
+  /// Clicks on the box of a window.
+  public func box(_ name: String, during: @escaping () -> Void = {}) {
+    guard let handle = named(name)?.handle else { return }
+    let at = handle.convert(NSPoint(x: handle.bounds.midX, y: handle.bounds.midY), to: nil); hold(handle, from: at, to: at, during: during)
+  }
   /// Drags the box of a window to the middle of another one.
   public func drag(_ name: String, onto other: String, during: @escaping () -> Void = {}) {
     guard let one = named(name), let other = named(other) else { return }
