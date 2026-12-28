@@ -127,8 +127,8 @@ local record Part
   mut output?: string
   --- The window that started this one, until this one has output and gets a place on the page.
   mut waits?: string
-  --- The id of the column in which the window of a program appears, if the program that started it named one.
-  mut into?: integer
+  --- The id of the column in which the window appears, if `win run --column N` named one, or N if the column was not there yet.
+  mut into?: string
   --- The time when the person ran the line, if the page must then show this window.
   mut goes?: integer
   --- Whether the window has no place on the page, because its program works without a window or has not printed anything yet. The app List shows such
@@ -201,12 +201,15 @@ local record Going
   mut shares: string
   --- Tells the page the columns to show.
   mut strip: function()
+  --- The ids of the columns that `win run --column N` made, by N.
+  mut fresh: mut {string: string}
   --- Applies the reports of a program to its window.
   mut reported: function(window: Part, reports: {string})
   --- Tells the page and the followers of a window that its state changed.
   mut stated: function(window: Part)
 end
 local going: Going = {
+  fresh = {},
   unkept = false, full = false, source = Own.source("windows"), undressed = false, first = "", fits = 1, shares = "{}", count = 0,
   keep = function() end, strip = function() end, reported = function(_: Part, _: {string}) end, stated = function(_: Part)
   end,
@@ -881,9 +884,26 @@ local function appear(window: Part)
     window.away = nil
     listed()
   end
-  local named = if window.into ~= nil then columns[window.into!] or new_column() else nil end
+  local named: Part? = nil
+  if window.into ~= nil then
+    named = parts[window.into!] or parts[going.fresh[window.into!] or ""]
+    if named == nil and tonumber(window.into!) ~= nil then
+      named = new_column()
+      going.fresh[window.into!] = named.id
+    end
+  end
   window.into = nil
-  put_in(named or output_column(), window, from)
+  if named ~= nil and #named.windows! > 0 then
+    -- A stack of programs, such as agents: the new one gets the same share as the others on average, and they keep their proportions.
+    local windows, sum = named.windows!, 0.0
+    for _, one in ipairs(windows) do
+      sum = sum + one.size
+    end
+    window.size = sum / #windows
+    windows[#windows + 1] = window
+  else
+    put_in(named or output_column(), window, from)
+  end
   laid()
   told(window)
   -- The program can have reported something before.
@@ -914,15 +934,18 @@ local function seen_from(path: string, from: string): string
   return if String.starts_with(path, from .. "/") and path ~= from .. "/" then path:sub(#from + 2) else path end
 end
 
---- Finds the window `name`, such as `+ls`, of the folder `folder`. The search ignores case.
+--- Finds the window `name`, such as `+ls`, of the folder `folder`. The search ignores case. If several windows have the name, the one whose program
+--- runs or takes lines is first.
 local function called_so(name: string, folder: string): Part?
   local path = place(name, folder .. "/"):lower()
+  local found: Part? = nil
   for _, one in pairs(parts) do
     if one.windows == nil and prints(one) and place(name_of(one)):lower() == path then
-      return one
+      if one.input == true or one.running ~= nil then return one end
+      found = one
     end
   end
-  return nil
+  return found
 end
 
 --- Adds an error message to the window `+Errors` of the folder that `from` works in.
@@ -2822,7 +2845,16 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     shell(part, what, true)
     local window = assert(parts[begun])
     if window.waits ~= nil then
-      window.into = at
+      -- The column of a number that is not there yet is made for the first window that needs it.
+      local column, wanted = columns[at], tostring(at)
+      if column == nil then
+        local shared = false
+        for _, one in pairs(parts) do
+          shared = shared or (one ~= window and one.waits ~= nil and one.into == wanted)
+        end
+        if not shared then going.fresh[wanted] = nil end
+      end
+      window.into = if column ~= nil then column.id else wanted end
       return true
     end
     -- The window of an earlier run of this line is on the page already.
@@ -3087,7 +3119,7 @@ local function read(path: string, asker?: string): (string) | (nil, Failure)
     if file == "tag" then
       return page_tag
     elseif file == "layout" then
-      return layout()
+      return layout() .. "\n"
     elseif file == "status" then
       return page_status
     end
