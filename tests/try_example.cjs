@@ -7,8 +7,9 @@ require('./try.cjs')(async (page, url) => {
   await page.goto(url + 'your/desk'); await page.waitForSelector('.body h1'); same('an address of the earlier desktop', new URL(page.url()).pathname, '/');
   for (const old of ['your/desk', 'invite']) same(`${old} is no redirect`, (await page.request.get(url + old, {maxRedirects: 0})).status(), 200);
   same('a name that is not there', (await page.request.get(url + 'nothing')).status(), 404);
-  // The service worker of an app replaces the one of the earlier desktop, which had the same address, and its caches go.
-  await page.evaluate(async () => { await (await caches.open('desk-0123456789')).put('/', new Response('the earlier desktop')); });
-  await page.goto(url + '?app'); await page.waitForSelector('.body h1');
-  await page.waitForFunction(async () => (await caches.keys()).join().startsWith('use-'), null, {timeout: 40000}); same('caches', (await page.evaluate(() => caches.keys())).length, 1);
-});
+  // What the earlier service workers kept goes.
+  await page.evaluate(async () => { for (const name of ['desk-0123456789', 'use-0123456789']) await (await caches.open(name)).put('/', new Response('an earlier page')); });
+  await page.reload(); await page.waitForSelector('.body h1'); let names, until = Date.now() + 40000;
+  do { await page.waitForTimeout(200); names = await page.evaluate(() => caches.keys()); } while (names.some(name => !name.startsWith('offline ')) && Date.now() < until);
+  same('caches', names.map(name => name.split(' ')[0]), ['offline']);
+}, {app: true});

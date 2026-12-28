@@ -17,6 +17,9 @@ require('./try.cjs')(async (page, url) => {
   same('chosen', [await f.locator('input[type=radio]').nth(1).isChecked(), await f.locator('input[type=radio]').nth(0).isChecked(), await f.locator('input[type=checkbox]').isChecked()], [true, false, true]);
   await field.click(); await page.keyboard.press('End'); await page.keyboard.type('!'); await f.locator('a', {hasText: 'Go'}).click(); await wait(900);
   same('a line has the values', (await page.locator('.window').allInnerTexts()).some(one => one.includes('fix flakes and more words here!/haiku/true')), true);
+  // There and back again, faster than the program draws, and then once more with a text that it has drawn before.
+  const radio = n => f.locator('input[type=radio]').nth(n); await radio(0).click(); await radio(1).click(); await wait(900); await radio(0).click(); await wait(900); await radio(1).click(); await wait(300); await f.locator('a', {hasText: 'Go'}).click(); await wait(900);
+  same('the last choice counts', [await radio(1).isChecked(), (await win('+echo').first().innerText()).includes('/haiku/')], [true, true]);
   await line('f.md', 'Edit'); await wait(400);
   same('the text has it', await f.locator('textarea').inputValue().catch(() => ''), source.replace('fix flakes', 'fix flakes and more words here!').replace('(x) opus ( ) haiku', '( ) opus (x) haiku').replace('[ ]', '[x]'));
   await f.locator('textarea').evaluate(it => it.focus()); await line('f.md', 'Undo'); await wait(300); console.log('   after an undo:', JSON.stringify((await f.locator('textarea').inputValue()).split('\n')[3])); await line('f.md', 'View'); await wait(500);
@@ -25,7 +28,7 @@ require('./try.cjs')(async (page, url) => {
   await c.locator('input[type=radio]').nth(2).click(); await wait(150); await c.locator('a', {hasText: 'More'}).click(); await wait(500); await c.locator('a', {hasText: 'More'}).click(); await wait(500);
   same('Counter', [await c.locator('h1').innerText(), await c.locator('progress').getAttribute('value')], ['Count: 10', '0.5']);
   // A program that writes fast.
-  await put('fast.sh', "win write ctl view\nfor i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do printf '```meter\\nn %s/20\\n```\\n' $i | win write body; done\nsleep 30\n"); await wait(400); await line('home.md', 'win run sh fast.sh'); await wait(5000);
+  await put('fast.sh', "win write ctl view\nfor i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do printf '```meter\\nn %s/20\\n```\\n' $i | win write body; done\nsleep 30\n"); await wait(400); await line('home.md', 'win run sh fast.sh'); await win('+sh').locator('progress[value="1"]').waitFor({timeout: 30_000}).catch(() => {});
   same('the last one shows', await win('+sh').locator('progress').getAttribute('value').catch(() => null), '1');
   // A view of the person, with a fault and then without.
   await put('views/big.tl', 'local Parts = require("lib.parts")\nreturn function(text: string): Parts.Node\n  return { kind = "text", text = text + 1 }\nend\n'); await put('g.md', '```big\nhello\n```\n\n```meter\nx 1/2\n```\n'); await wait(900); await line('home.md', 'g.md'); await wait(1800);
