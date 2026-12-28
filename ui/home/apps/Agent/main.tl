@@ -96,17 +96,22 @@ local function flush()
   waiting, flushed = "", Clock.monotonic_ns()
 end
 
+--- What ends the thing that was said last, before another one.
+local function apart(): string
+  return if last == "step" then "```\n\n" elseif last == "words" then "\n\n" else "" end
+end
+
 --- Says words of the model, as they come.
 local function speak(text: string)
-  if last == "step" then waiting = waiting .. "\n" end
+  if last == "step" then waiting = waiting .. apart() end
   last, waiting = "words", waiting .. text
   if Clock.monotonic_ns() - flushed > Clock.ms(60) then flush() end
 end
 
---- Says what the agent did, a line each.
+--- Says what the agent did, a line each, in a block that views/steps.tl draws. The block stays open for the next one.
 local function step(text: string)
-  if last == "words" then waiting = waiting .. "\n\n" end
-  last, waiting = "step", waiting .. "- " .. text .. "\n"
+  if last ~= "step" then waiting = waiting .. apart() .. "```steps\n" end
+  last, waiting = "step", waiting .. text:gsub("\n", " ") .. "\n"
   flush()
 end
 
@@ -422,7 +427,7 @@ end
 
 --- What the person says or gives, as a quotation below a line and the time.
 local function quoted(text: string)
-  assert(Link.write(own .. "/add", (if last == "none" then "" else "\n\n" end) .. "---\n\n" .. now_text() .. "\n\n> " .. String.trim(text):gsub("\n", "\n> ") .. "\n\n"))
+  assert(Link.write(own .. "/add", apart() .. "---\n\n" .. now_text() .. "\n\n> " .. String.trim(text):gsub("\n", "\n> ") .. "\n\n"))
   last = "none"
 end
 
@@ -493,7 +498,7 @@ local later: mut {{string: Json.Value}} = {}
 --- Says something of this program, and not of the model.
 local function tell(text: string)
   flush()
-  assert(Link.write(own .. "/add", (if last == "none" then "" else "\n\n" end) .. text .. "\n\n"))
+  assert(Link.write(own .. "/add", apart() .. text .. "\n\n"))
   last = "none"
 end
 
@@ -650,6 +655,9 @@ local function serve()
   assert(Link.write(own .. "/ctl", "input\nstops\nview\nline"))
   words_in_tag()
   local messages = held or {}
+  -- This program may have ended in the middle of its steps.
+  local steps = if held ~= nil then assert(Link.read(own .. "/body")):match(".*```steps\n(.*)$") else nil end
+  if steps ~= nil and steps:find("```", 1, true) == nil then last = "step" end
   Poll.spawn(function()
     for event in events do
       if event["kind"] == "stop" then
@@ -773,7 +781,7 @@ local function serve()
         flush()
         if halted then
           said = "The person stopped it."
-          step("stopped")
+          speak((if last == "words" then "\n\n" else "" end) .. "*stopped*")
         elseif ok == nil then
           said = "It stopped: " .. tostring(why)
           speak("**It stopped:** " .. tostring(why) .. "\n\n`Key` in the tag takes another key, and `Model` another model.")

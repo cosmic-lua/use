@@ -45,7 +45,6 @@ class Tag {
     Object.assign(this, {element, owner}); Tag.all.add(this);
     element.addEventListener('input', () => { this.fresh = true; Tag.mark(); write(`${owner.id}/tag`, element.textContent.replaceAll('\n', ' ')); });
     element.addEventListener('keydown', event => {
-      if (mac && event.key === 'a' && event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && !event.defaultPrevented) { event.preventDefault(); this.begin(); return; }
       if (event.key !== 'Enter' || event.isComposing || event.defaultPrevented) return;
       event.preventDefault();
       this.enter();
@@ -107,10 +106,14 @@ class Tag {
     this.press(what);
   }
   does(how, words) { write(`${this.owner.id}/ctl`, `${how} ${words.replaceAll('\n', ' ')}`); }
-  /** Puts the cursor where the line after the bar begins, or from there where the tag does. */
+  /** Puts the cursor where its row begins, but not before the bar. From there it goes to the bar, and then to where the tag begins. */
   begin() {
     const node = this.element.firstChild, bar = /^[^|]*\| ?/.exec(this.element.textContent)?.[0].length ?? 0, at = getSelection();
-    if (node) at.collapse(node, at.focusNode === node && at.focusOffset > bar ? bar : 0);
+    if (at.focusNode !== node) return;
+    const was = at.focusOffset; at.modify('move', 'backward', 'lineboundary');
+    const row = at.focusNode === node ? at.focusOffset : 0;
+    if (was > bar && row < bar) at.collapse(node, bar);
+    else if (row === was) at.collapse(node, was > bar ? bar : 0);
   }
   /** What stands after the bar. */
   get line() { return this.element.textContent.split('|').slice(1).join('|').trim(); }
@@ -280,7 +283,7 @@ class Places {
   pieces = []; shown = '';
   constructor(root, source) {
     this.of = source;
-    const {bare, at} = letters(source), walk = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, node => node.nodeType === Node.TEXT_NODE ? NodeFilter.FILTER_ACCEPT : node.localName === 'svg' ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP);
+    const {bare, at} = letters(source), walk = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, node => node.nodeType === Node.TEXT_NODE ? NodeFilter.FILTER_ACCEPT : node.localName === 'svg' || node.matches('.block summary') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP);
     let from = 0;
     for (let node; (node = walk.nextNode());) {
       const its = letters(node.data), found = its.bare ? bare.indexOf(its.bare, from) : -1;
@@ -386,6 +389,14 @@ function lit() {
 let shortcuts = {};
 /** A Mac has the keys of readline with Ctrl in each text, such as Ctrl+E and Ctrl+K, so there Ctrl is not Cmd. */
 const mac = /^(Mac|iP)/.test(navigator.platform);
+/** On a Mac Ctrl+A and Ctrl+E go to where the row begins and ends, also where a long line only wraps there. The Mac itself would go to the ends of the line. */
+if (mac) document.addEventListener('keydown', event => {
+  const {key, target} = event;
+  if (event.defaultPrevented || !event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || (key !== 'a' && key !== 'e') || !(target.isContentEditable || target.matches?.('textarea, input'))) return;
+  event.preventDefault();
+  const tag = key === 'a' && (target === page.tag.element ? page : [...parts.values()].find(one => one.tag.element === target))?.tag;
+  if (tag) tag.begin(); else getSelection().modify('move', key === 'a' ? 'backward' : 'forward', 'lineboundary');
+});
 /** What the keys of `event` do. Cmd in the file is also Ctrl, but on a Mac. */
 function shortcut({key, code, metaKey, ctrlKey, altKey, shiftKey}) {
   // With Option a letter types a sign, and with Shift a digit.
@@ -671,6 +682,7 @@ class Window {
   }
   /** Scrolls to what `range` shows, unless it is in sight. */
   sight(range) {
+    const fold = range.startContainer.parentElement?.closest('details'); if (fold) fold.open = true;
     const {box} = this, {top, bottom} = box.getBoundingClientRect(), its = range.getBoundingClientRect();
     if (its.top < top || its.bottom > bottom) box.scrollTop += its.top - top - 60;
   }
@@ -788,7 +800,7 @@ class Window {
     const same = (a, b) => a.nodeName === b.nodeName && a.childNodes.length === b.childNodes.length && [...a.childNodes].every((one, n) => same(one, b.childNodes[n]));
     if (!same(is, next)) return false;
     const take = (a, b) => {
-      if (a.nodeType === Node.TEXT_NODE) { if (a.data !== b.data) a.data = b.data; return; }
+      if (a.nodeType === Node.TEXT_NODE) { if (b.data.startsWith(a.data)) a.appendData(b.data.slice(a.length)); else a.data = b.data; return; }
       if (a.nodeType !== Node.ELEMENT_NODE) return;
       const typing = a.localName === 'input' && a === document.activeElement && this.telling > seen;
       if (!typing) {
@@ -806,10 +818,14 @@ class Window {
     this.text = this.latest;
     const old = [...this.body.children], next = [...coming.content.children];
     let from = 0, end = 0;
+    // What the person opened stays open.
+    const folds = this.body.querySelectorAll('details'); coming.content.querySelectorAll('details').forEach((one, n) => { if (folds[n]) one.open = folds[n].open; });
     // A block stays the same element, so a field keeps its cursor and a bar moves.
     if (old.length === next.length) for (const [n, one] of old.entries()) if (one.matches('.block') && next[n].matches('.block') && this.grown(one, next[n])) next[n].replaceWith(next[n] = one.cloneNode(true));
     while (from < Math.min(old.length, next.length) && old[from].isEqualNode(next[from])) from++;
     while (end < Math.min(old.length, next.length) - from && old.at(-1 - end).isEqualNode(next.at(-1 - end))) end++;
+    // Words that come at the end of a paragraph go into that paragraph.
+    if (old.length - end > from && next.length - end > from && next[from].textContent.startsWith(old[from].textContent) && this.grown(old[from], next[from])) from++;
     for (const one of old.slice(from, old.length - end)) one.remove();
     const before = old[old.length - end] ?? null;
     for (const one of next.slice(from, next.length - end)) this.body.insertBefore(one, before);

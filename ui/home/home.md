@@ -73,7 +73,9 @@ What you type in the tag of an agent goes to the model:
 
 Its tag has three more words. `Model` chooses another model, `Effort` says how hard it is to think, and `Key` takes another key.
 
-Two more words are for your notes. `Take` gives them to the model and empties `+Notes`, and `Read` leaves them there.
+Three more words are for your notes. `+Notes` opens that window, or goes to it where it is open. `Take` gives them to the model and empties `+Notes`, and `Read` leaves them there.
+
+What an agent did, such as the files that it read, is one line. Click it for all of them. It is a block `steps`, which [a view](views/steps.tl) draws. While the agent works a ring turns.
 
 What an agent changes lights up for a moment. `Undo` in the tag of that window takes it back. You can make notes in the transcript too.
 

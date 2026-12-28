@@ -1,4 +1,4 @@
 # What a new column and a new agent begin with. A line says for what, then a name, then the value.
 column: tag New Sort Delcol
-agent: tag Read Take Model Effort Key
+agent: tag +Notes Read Take Model Effort Key
 # `Model` and `Effort` in the tag of an agent write these two: agent: model opus, agent: effort high

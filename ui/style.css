@@ -97,4 +97,14 @@ th, td { padding: 3px 14px 3px 0; text-align: left; border-bottom: 1px solid var
 .block input[type] { width: 16px; height: 16px; margin: 0; accent-color: var(--link); }
 progress { appearance: none; flex: 1; min-width: 6em; max-width: 24em; height: 10px; border: 0; border-radius: var(--round); background: var(--field); overflow: hidden; } progress::-webkit-progress-bar { background: var(--field); } progress::-webkit-progress-value { background: var(--link); transition: width .2s; } progress::-moz-progress-bar { background: var(--link); }
 .chart { display: block; max-width: 100%; height: auto; } .chart .bar { fill: var(--link); } .chart .at { fill: var(--soft); font: 11px var(--sans); text-anchor: middle; } .chart .axis { stroke: var(--line); }
+/* A line that opens. What an agent did is one, so that its words stand out. */
+.fold { color: var(--soft); font-size: .88em; line-height: 1.5; } .fold code { color: inherit; } .fold a:not(:hover) { color: inherit; text-decoration-color: var(--line); }
+summary { cursor: pointer; } details > summary { list-style: none; } details > summary::-webkit-details-marker { display: none; }
+details > summary, div.fold { position: relative; padding-left: 16px; } details > summary::before, div.fold::before { position: absolute; left: 0; content: '▸'; color: var(--soft); } div.fold::before { content: '·'; left: 4px; } details[open] > summary::before { content: '▾'; }
+.fold > summary, div.fold { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .fold > summary:hover { color: var(--ink); } .fold > .stack { gap: 2px; margin: 4px 0 0 5px; padding-left: 11px; border-left: 1px solid var(--line); }
+/* While the program works, the last such line says what it does now. */
+.fold .now, .works > .body > .block:last-child .fold .all { display: none; } .works > .body > .block:last-child .fold .now { display: inline; }
+/* A program that works turns a ring, in its tag and where its next words come. */
+.works > .line > .status::before, .works > .body::after { content: ''; box-sizing: border-box; display: inline-block; width: 10px; height: 10px; border: 2px solid var(--line); border-top-color: var(--link); border-radius: 50%; animation: turn .9s linear infinite; } .works > .line > .status::before { margin-right: 7px; vertical-align: -1px; } .works > .body::after { display: block; margin: 4px 0 6px 1px; }
+@keyframes turn { to { rotate: 1turn; } } @media (prefers-reduced-motion: reduce) { .works > .line > .status::before, .works > .body::after { animation-duration: 4s; } }
 .fault { color: var(--gone); white-space: pre-wrap; }

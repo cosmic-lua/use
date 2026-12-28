@@ -368,7 +368,8 @@ local function drawn(window: Part)
   end
   local blocks: mut {Drawn} = {}
   local at, missing = 0, false
-  local its = Shown.page(window.body, function(name: string, text: string): string?
+  local whole = if String.starts_with(window.status or "", "working") then Shown.settled(window.body) else window.body end
+  local its = Shown.page(whole, function(name: string, text: string): string?
     if views[name] ~= true then return nil end
     at = at + 1
     local one = block_of(window, at, name, text)
@@ -2047,6 +2048,8 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     local command = if WORDS[rest] == true then does[rest:lower()] else nil end
     if part.windows == nil then
       local pressed, input = word == "press", part.input == true
+      -- The name of a window in a tag is a way there, also where a program takes what is pressed.
+      if pressed and goes_to(rest, part) then return true end
       if command == nil or (input and not pressed) then
         local event: mut {string: Json.Value} = { kind = if pressed then "press" else "line" end, text = rest }
         if pressed and next(values) ~= nil then event["values"] = values end
