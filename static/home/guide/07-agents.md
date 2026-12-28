@@ -30,7 +30,9 @@ Now write two notes about the plan, as in [Notes](06-notes.md). Then type `work 
 
 ## see what it does
 
-The body of its window is the transcript. The actions of the agent are one line there. Click the line to see each action. You can select words in the transcript and write notes about them too.
+The body of its window is the transcript. The actions of the agent are one line there. Click the line to see each action. For a longer task, the agent also shows a list of its steps: `○` waits, `▸` is in progress, `✓` is done and `?` needs you. Click a sign to set a step to done, or back. The agent sees your change.
+
+You can select words in the transcript and write notes about them too.
 
 The right side of the tag shows the state: `working`, `done` when an answer is ready, `blocked` when the agent needs you, or `idle`.
 

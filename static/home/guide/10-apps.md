@@ -53,7 +53,7 @@ Monday 12
 Tuesday 30
 ```
 
-[Counter](<!Counter>) is an app with a form and a meter. Its program is [apps/Counter/main.tl](~/apps/Counter/main.tl). To add a kind of block, write a program in [~/views/](~/views/), such as [meter.tl](~/views/meter.tl).
+[Counter](<!Counter>) is an app with a form and a meter. Its program is [apps/Counter/main.tl](~/apps/Counter/main.tl). A block `todo` shows a list of steps, as an agent does: write each step on a line such as `[x] Build` or `[ ] Test`. To add a kind of block, write a program in [~/views/](~/views/), such as [meter.tl](~/views/meter.tl).
 
 ## apps that keep running
 

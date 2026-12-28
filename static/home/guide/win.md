@@ -47,6 +47,8 @@ win state working 40% Pushing image
 win state done Image pushed
 ```
 
+To show steps in the window of a script, run `win todo '[x] Build' '[~] Push' '[ ] Test'`. The next `win todo` replaces the list.
+
 In Teal, call `State.working("Pushing image", 40)`, `State.blocked`, `State.done`, `State.failed` or `State.idle` of [lib/state.tl](~/lib/state.tl). They follow the [Program Status Protocol](https://www.superlogical.com/rex/docs/build/program-status), so other programs that follow it work here too.
 
 ## the page
