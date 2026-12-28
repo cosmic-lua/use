@@ -8,7 +8,7 @@ Your files are in the home folder, [~/](~/). They stay in this browser. A window
 2. Click `Edit` in its tag. A Markdown file opens as rendered text, and `Edit` shows its source.
 3. Correct the word `teh` near the end. `Put` and `Undo` appear in the tag.
 4. Click `Put` to save the file, then `View` to see it rendered.
-5. Move the pointer over the text, and click the sign at the left of a heading. The section collapses, and a second click opens it. The file does not change. With Option, the click is for all headings of that level.
+5. Move the pointer over the text, and click the sign after the words of a heading. The section collapses, and a second click opens it. The file does not change. With Option, the click is for all headings of that level.
 
 ## open and make files
 

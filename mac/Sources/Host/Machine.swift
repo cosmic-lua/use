@@ -10,7 +10,13 @@ public struct Places: Sendable {
   public var boot: URL
   /// The folder with the files that a person finds in their home folder at first (static/home).
   public var files: URL
-  public init(disk: URL, cosmic: URL, boot: URL, files: URL) { self.disk = disk; self.cosmic = cosmic; self.boot = boot; self.files = files }
+  /// The program that locks the disk (mac/lock.tl).
+  public var lock: URL
+  public init(disk: URL, cosmic: URL, boot: URL, files: URL, lock: URL) { self.disk = disk; self.cosmic = cosmic; self.boot = boot; self.files = files; self.lock = lock }
+  /// The variables for `cosmic`.
+  var environment: [String: String] {
+    ProcessInfo.processInfo.environment.merging(["DISK": disk.path, "USE_FILES": files.path, "COSMIC_BUILD_HOME": "\(disk.path)/builds", "XDG_CACHE_HOME": "\(disk.path)/cache", "COSMIC_MEASURE": "\(disk.path)/measures.db", "TERM": "dumb"]) { $1 }
+  }
 }
 
 /// Collects bytes, and returns each complete line of them.
@@ -46,22 +52,22 @@ public final class Machine {
   /// Is signalled when the process has ended.
   private let gone = DispatchSemaphore(value: 0)
 
-  /// Prepares a machine. With `plain` it runs the original of each program, and not the person's version.
-  public init(_ places: Places, plain: Bool = false) {
+  /// Prepares a machine. With `plain` it runs the original of each program, and not the person's version. `key` opens a locked disk.
+  public init(_ places: Places, plain: Bool = false, key: Data? = nil) {
+    self.key = key
     signal(SIGPIPE, SIG_IGN)
     let disk = places.disk.path
     // The release of cosmic for all systems is also a shell script, which only a shell can start.
     process.executableURL = URL(fileURLWithPath: "/bin/sh")
-    process.arguments = ["-c", "exec \"$0\" machine \"$1\"", places.cosmic.path, "\(disk)/machine.db"]
-    var env = ProcessInfo.processInfo.environment
-    env.merge(["DISK": disk, "USE_FILES": places.files.path, "COSMIC_BUILD_HOME": "\(disk)/builds", "XDG_CACHE_HOME": "\(disk)/cache", "COSMIC_MEASURE": "\(disk)/measures.db", "TERM": "dumb"]) { $1 }
+    process.arguments = ["-c", "exec \"$0\" machine \"$@\"", places.cosmic.path] + (key == nil ? ["\(disk)/machine.db"] : ["--encrypted", "\(disk)/locked.db"])
+    var env = places.environment
     env["PLAIN"] = plain ? "1" : nil
     process.environment = env
     process.currentDirectoryURL = places.disk
     (process.standardInput, process.standardOutput, process.standardError) = (input, output, errors)
     first = places.boot.appendingPathComponent("main.tl").path
   }
-  private let first: String
+  private let first: String, key: Data?
 
   /// Starts the machine. `keys` are the person's keys by host, which its programs can use and cannot read.
   public func start(keys: [String: String]) throws {
@@ -80,6 +86,8 @@ public final class Machine {
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { self?.ended("the machine ended with status \(process.terminationStatus)") }
     }
     try process.run()
+    // The key of the disk comes before the first request.
+    if let key { let input = input; writing.async { try? input.fileHandleForWriting.write(contentsOf: key) } }
     for (host, key) in keys { keep(key, for: host) }
     ask(["id": Self.windows, "start": ["words": [first]]])
   }

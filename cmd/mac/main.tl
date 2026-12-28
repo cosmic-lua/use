@@ -17,6 +17,7 @@ local INFO <const> = [[
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>CFBundleExecutable</key><string>cosmic</string>
+<key>CFBundleIconFile</key><string>cosmic</string>
 <key>CFBundleIdentifier</key><string>as.cosmic.use</string>
 <key>CFBundleName</key><string>cosmic</string>
 <key>CFBundlePackageType</key><string>APPL</string>
@@ -24,6 +25,8 @@ local INFO <const> = [[
 <key>CFBundleVersion</key><string>1</string>
 <key>LSMinimumSystemVersion</key><string>15.0</string>
 <key>NSHighResolutionCapable</key><true/>
+<key>NSMicrophoneUsageDescription</key><string>Talk writes down what you say. The sound does not leave this Mac.</string>
+<key>NSSpeechRecognitionUsageDescription</key><string>Talk writes down what you say. The sound does not leave this Mac.</string>
 </dict></plist>
 ]]
 
@@ -48,10 +51,14 @@ local function lay(to: string)
   assert(Fs.remove_tree(to))
   assert(Fs.mkdirs(to .. "/boot/lib"))
   assert(Fs.copy_tree("static/home", to .. "/home"))
+  -- The page has no tests either (site/files.tl).
+  assert(Fs.remove_tree(to .. "/home/tests"))
+  assert(Fs.remove_tree(to .. "/home/o"))
   assert(Fs.copy_tree("static/fonts", to .. "/fonts"))
   copy("static/boot.tl", to .. "/boot/main.tl")
   -- The first program runs before the files are in the machine, so it has its own copy of this module.
   copy("static/home/lib/own.tl", to .. "/boot/lib/own.tl")
+  copy("mac/lock.tl", to .. "/lock.tl")
   copy(assert(Proc.executable()), to .. "/cosmic")
   assert(Fs.chmod(to .. "/cosmic", 0x1ed))
 end
@@ -60,6 +67,8 @@ local function make()
   local program = build("use")
   assert(Fs.remove_tree(APP))
   lay(APP .. "/Contents/Resources")
+  -- The drawings of the icon are in icon/. A Mac draws an icon with a border of a tenth around it.
+  copy("mac/cosmic.icns", APP .. "/Contents/Resources/cosmic.icns")
   assert(Fs.mkdirs(APP .. "/Contents/MacOS"))
   copy(program, APP .. "/Contents/MacOS/cosmic")
   assert(Fs.chmod(APP .. "/Contents/MacOS/cosmic", 0x1ed))
