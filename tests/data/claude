@@ -1,0 +1,40 @@
+#!/usr/bin/env node
+// Stands in for Claude Code in bridge.cjs. It speaks the lines of its version 2.1.358 with `--output-format=stream-json`, without a model. The
+// words `run LINE` call the tool `run` of the page, `wait` does not answer until the interrupt, and all other words are repeated. It keeps the
+// words of a conversation in a file of its folder, and `recall` answers with them.
+const fs = require('fs'), option = name => process.argv.find(word => word.startsWith(`--${name}=`))?.slice(name.length + 3);
+const session = option('resume') ?? crypto.randomUUID(), file = `${session}.json`, say = line => process.stdout.write(JSON.stringify({...line, session_id: session}) + '\n');
+if (option('tools') !== '' || !process.argv.includes('--disable-slash-commands') || !JSON.parse(option('settings')).permissions.deny.includes('Read')) throw new Error('this Claude Code has tools of the computer');
+if (option('resume')?.includes('/')) throw new Error('this Claude Code reads a file of the computer');
+if (option('resume') && !fs.existsSync(file)) { say({type: 'result', subtype: 'error_during_execution', is_error: true, num_turns: 0, errors: [`No conversation found with session ID: ${session}`]}); process.exit(1); }
+const kept = option('resume') ? JSON.parse(fs.readFileSync(file)) : [], answers = new Map(), waiting = [];
+let count = 0, works = false, interrupted = null;
+const ask = message => { const id = `r${++count}`; say({type: 'control_request', request_id: id, request: {subtype: 'mcp_message', server_name: 'machine', message: {jsonrpc: '2.0', ...message.method.startsWith('notifications') ? {} : {id: count}, ...message}}}); return new Promise(done => answers.set(id, done)); };
+const speak = async text => { for (const part of text.match(/.{1,8}/gs)) { say({type: 'stream_event', event: {type: 'content_block_delta', delta: {type: 'text_delta', text: part}}}); await new Promise(done => setTimeout(done, 5)); } say({type: 'assistant', message: {role: 'assistant', content: [{type: 'text', text}]}}); };
+let ready = Promise.resolve();
+async function turn(words) {
+  works = true; kept.push(words); fs.writeFileSync(file, JSON.stringify(kept)); await ready;
+  say({type: 'system', subtype: 'init', tools: ['mcp__machine__run'], model: option('model')});
+  const stop = new Promise(done => { interrupted = () => done('stop'); }), [, line, too] = /^run (.*?)(?: beside (.*))?$/m.exec(words) ?? [];
+  let failed = false;
+  if (line) {
+    const run = line => ask({method: 'tools/call', params: {name: 'run', arguments: {line}}});
+    const result = await Promise.race([stop, Promise.all([run(line), too && run(too)]).then(([one]) => one)]);
+    // Words that came meanwhile go to the model with the result.
+    const more = waiting.splice(0); kept.push(...more); fs.writeFileSync(file, JSON.stringify(kept));
+    if (result !== 'stop') await speak(`It printed ${result.content[0].text.trim()}.${more.length ? ` Also heard: ${more.join(', ').split('\n')[0]}.` : ''}`); else failed = true;
+  } else if (words.startsWith('ask ')) { const [, name, what] = words.split('\n')[0].split(' '); await speak(`It says: ${(await ask({method: 'tools/call', params: {name: 'ask', arguments: {name, words: what}}})).content[0].text}`); }
+  else if (words.startsWith('wait')) { await stop; failed = true; }
+  else if (words.startsWith('recall')) await speak(`I know ${kept.map(one => one.split('\n')[0]).join(', ')}.`);
+  else if (words.startsWith('who')) await speak(`${option('model')} with ${option('effort')}, told ${option('system-prompt').length > 1000 ? 'agent.md' : 'nothing'}.`);
+  else await speak(`You said ${words.split('\n')[0]}.`);
+  say({type: 'result', subtype: failed ? 'error_during_execution' : 'success', is_error: failed}); works = false;
+  if (waiting.length) turn(waiting.shift());
+}
+require('readline').createInterface({input: process.stdin}).on('line', text => {
+  const line = JSON.parse(text);
+  if (line.type === 'user') { if (works) waiting.push(line.message.content); else turn(line.message.content); }
+  else if (line.type === 'control_response') answers.get(line.response.request_id)?.(line.response.response.mcp_response.result);
+  else if (line.request.subtype === 'interrupt') interrupted?.();
+  else ready = ask({method: 'initialize', params: {protocolVersion: '2025-11-25', capabilities: {}}}).then(() => ask({method: 'notifications/initialized'})).then(() => ask({method: 'tools/list'})).then(({tools}) => { if (!tools.some(({name}) => name === 'run')) throw new Error('the page has no tool `run`'); });
+}).on('close', () => process.exit());

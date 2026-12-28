@@ -50,7 +50,7 @@ local HEADERS <const> = [[
 https://cosmic-desktop.cosmic-as.workers.dev/*
   X-Robots-Tag: noindex
 ]]
-local PAGES <const>: {string} = { "/", "/index.html", "/invite", "/your*", "/try/*", "/docs*", "/errors*", "/guides*", "/help*" }
+local PAGES <const>: {string} = { "/", "/index.html", "/invite", "/your*", "/try/*", "/docs*", "/errors*", "/guides*", "/help*", "/sign-in*" }
 
 --- Runs this cosmic with `words` and returns its output.
 local function ran(words: {string}): string
@@ -110,7 +110,9 @@ local function version_in(dir: string): string
     add(as, assert(Fs.read(root .. "/" .. name)))
   end
   for _, name in ipairs(ours) do
-    if AT_ROOT[name] == nil and name ~= "index.html" then take(UI, name, name) end
+    if AT_ROOT[name] == nil and name ~= "index.html" and name ~= "sign-in.html" then
+      take(UI, name, name)
+    end
   end
   for _, name in ipairs(BESIDE) do
     take(".", name, name)
@@ -170,6 +172,7 @@ local function lay(dir: string): string
   put(dir .. "/index.html", index)
   -- An address without a page shows this page too.
   put(dir .. "/404.html", index)
+  put(dir .. "/sign-in.html", placed(assert(Fs.read(UI .. "/sign-in.html"))))
   for _, name in ipairs((assert(Fs.walk(OUT .. "/pages")))) do
     local data = assert(Fs.read(OUT .. "/pages/" .. name))
     put(dir .. "/" .. name, if String.ends_with(name, ".html") then placed(data) else data end)
