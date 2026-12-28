@@ -118,7 +118,7 @@ public final class Microphone: Sound {
       do {
         guard let transcriber = await Self.transcriber() else { return says(one, "this computer has no speech recognition for \(Locale.current.identifier)") }
         if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
-          let watch = request.progress.observe(\.fractionCompleted) { [weak self] progress, _ in let part = Int(progress.fractionCompleted * 100); Task { @MainActor in if self?.loading == true { self?.says(one, "loading \(part)%") } } }
+          let watch = request.progress.observe(\.fractionCompleted) { progress, _ in let part = Int(progress.fractionCompleted * 100); Task { @MainActor in if self.loading { self.says(one, "loading \(part)%") } } }
           defer { watch.invalidate() }
           try await request.downloadAndInstall()
         }
