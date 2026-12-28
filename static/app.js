@@ -45,7 +45,7 @@ let seen = 0;
 let writes = 0;
 /** The name and the time of each write that the program has not processed yet, by number. */
 const sent = new Map();
-function write(path, data) {
+export function write(path, data) {
   // A line of `ctl` does not change a text here, so it needs no confirmation.
   if (!path.endsWith('/ctl')) writing.set(path, ++writes); else ++writes;
   sent.set(writes, {name: named(path, data), at: performance.now()});
