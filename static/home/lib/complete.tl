@@ -31,6 +31,8 @@ local record Complete
     before: string
     --- Whether the text after the bar is for a person or an agent, and no command.
     prose: boolean
+    --- Whether that text is a note, so that not even `Move` is a command.
+    note: boolean
     --- Whether the first word of the tag is a name.
     named: boolean
     --- The commands of this tag, and the names of the windows, as this window can write them.
@@ -53,6 +55,8 @@ local record Complete
     typed: string
     after: string
     matches: {Match}
+    --- The position of the cursor after the word, as the host counts it.
+    mut cursor: integer
     --- The number of the match in the tag, or 0.
     mut at: integer
     --- The tag as the completion left it.
@@ -132,7 +136,9 @@ local function files(asked: Complete.Asked, word: string, quoted: boolean, first
     if name:sub(1, 1) ~= "." or start:sub(1, 1) == "." then seen[#seen + 1] = name end
   end
   for _, name in ipairs(begin_with(seen, start)) do
-    if name:find("%c") ~= nil or (not quoted and name:find("[%s|]") ~= nil) then continue end
+    if utf8.len(name) == nil or name:find("%c") ~= nil or (not quoted and name:find("[%s|]") ~= nil) then
+      continue
+    end
     local there, _ = Fs.status((path:gsub("/*$", "/")) .. name)
     local shown = name .. (if there ~= nil and there.is_dir then "/" else "" end)
     local text = folder .. shown
@@ -191,7 +197,7 @@ function Complete.find(asked: Complete.Asked): Complete.Found
   for _, one in ipairs(asked.commands) do
     takes = takes or one == command
   end
-  if bar ~= nil and values ~= nil and takes then
+  if bar ~= nil and values ~= nil and takes and not asked.note then
     return { word = word, matches = plain(begin_with(values, word)) }
   end
   if bar ~= nil and asked.prose then
@@ -213,7 +219,7 @@ function Complete.find(asked: Complete.Asked): Complete.Found
       local found = begin_with(all, word)
       if #found > 0 then return { word = word, matches = plain(found) } end
     end
-    return { word = word, matches = files(asked, word, later) }
+    return { word = word, matches = files(asked, word, later or String.starts_with(word, "./")) }
   end
   -- `Edit` and `Look` take a pattern.
   if command == "Look" or lead:find("^%s*Edit%s") ~= nil then

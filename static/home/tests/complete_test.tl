@@ -18,10 +18,15 @@ end
 --- Presses Tab (`next`) or another key of the completion, and returns the tag with a `^` at the cursor, and the matches at its right.
 local function key(desk: Desk, name: string, how: string, at?: integer, asking?: boolean): string
   local id = desk:id_of(name)
+  -- Without `at`, the cursor is where the program put it.
   local before = #desk.said
-  desk:ctl(id, "complete " .. assert(Json.encode({ at = at or 0, how = how, asking = asking == true })))
+  local from = at
+  for i = before, 1, -1 do
+    if from == nil and desk.said[i]!.kind == "cursor" then from = desk.said[i]!.to end
+  end
+  desk:ctl(id, "complete " .. assert(Json.encode({ at = from or 0, how = how, asking = asking == true })))
   local tag = if id == "page" then desk.page_tag else desk.parts[id]!.tag end
-  local cursor = at or 0
+  local cursor = from or 0
   for i = before + 1, #desk.said do
     if desk.said[i]!.kind == "cursor" then cursor = assert(desk.said[i]!.to) end
   end
@@ -41,7 +46,7 @@ local function tab(desk: Desk, name: string, text: string, wanted: string, askin
   assert(is == wanted, text .. "\n is     " .. is .. "\n wanted " .. wanted)
 end
 
-local FILES <const>: {string: string | false} = { ["sub/plan.md"] = "", ["sub/plane.md"] = "", ["sub/deep/x.txt"] = "", ["sub/my file.txt"] = "", ["sub/zeta.txt"] = "zeta", ["sub/.hidden"] = "" }
+local FILES <const>: {string: string | false} = { ["sub/plan.md"] = "", ["sub/plane.md"] = "", ["sub/deep/x.txt"] = "", ["sub/my file.txt"] = "", ["sub/zeta.txt"] = "zeta", ["sub/.hidden"] = "", ["sub/it's"] = "", ["sub/bad\xffa"] = "" }
 
 local function test_a_word_becomes_a_command_a_file_or_a_window()
   Desk.run(function(desk)
@@ -57,6 +62,7 @@ local function test_a_word_becomes_a_command_a_file_or_a_window()
     tab(desk, id, "sub/zeta.txt Del | cat my\\ f^", "sub/zeta.txt Del | cat my\\ file.txt ^ []")
     tab(desk, id, "sub/zeta.txt Del | New m^", "sub/zeta.txt Del | New m^ []")
     tab(desk, id, "sub/zeta.txt Del | cat .h^", "sub/zeta.txt Del | cat .hidden ^ []")
+    tab(desk, id, "sub/zeta.txt Del | ./it^", "sub/zeta.txt Del | ./it\\'s ^ []")
     -- Upper and lower case count only if there is a choice.
     tab(desk, id, "sub/zeta.txt Del | cat Z^", "sub/zeta.txt Del | cat zeta.txt ^ []")
     -- The first word is a command: of the window, a program, or one of the shell. After a pipe there is another one.
@@ -77,6 +83,7 @@ local function test_a_word_becomes_a_command_a_file_or_a_window()
     -- A note about a selection is text: no commands.
     tab(desk, "home.md", "home.md Del | sha25^", "home.md Del | sha25^ []", true)
     tab(desk, "home.md", "home.md Del | see sub/zet^", "home.md Del | see sub/zeta.txt ^ []", true)
+    tab(desk, "home.md", "home.md Del | Move ^", "home.md Del | Move ^ []", true)
     -- The page and a column.
     tab(desk, "page", "Back | New sub/zet^", "Back | New sub/zeta.txt ^ []")
     tab(desk, desk.column_ids[1]!, "New | Delc^", "New | Delcol ^ []")
@@ -96,6 +103,9 @@ local function test_tab_goes_through_several_matches()
     is(key(desk, id, "next"), "sub/zeta.txt Del | cat plan.md^ x [1:<b>plan.md</b> 2:plane.md]")
     is(key(desk, id, "last"), "sub/zeta.txt Del | cat plane.md^ x [2:<b>plane.md</b> 1:plan.md]")
     is(key(desk, id, "back"), "sub/zeta.txt Del | cat p^ x []")
+    -- With the cursor at another word, Tab completes that one.
+    tab(desk, id, "sub/zeta.txt Del | cat p^ de", "sub/zeta.txt Del | cat plan^ de [1:plan.md 2:plane.md]")
+    is(key(desk, id, "next", 30), "sub/zeta.txt Del | cat plan deep/^ []")
     -- A press on a match takes it.
     tab(desk, id, "sub/zeta.txt Del | cat p^", "sub/zeta.txt Del | cat plan^ [1:plan.md 2:plane.md]")
     desk:follow(id, "plane.md")

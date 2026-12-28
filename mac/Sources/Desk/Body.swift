@@ -9,6 +9,7 @@ final class Body: Reader {
     super.changes(range, length)
     if !colors.isEmpty { colors.edited(at: range.location, was: range.length, now: length) }
   }
+  override func shouldChangeText(in range: NSRange, replacementString text: String?) -> Bool { owner?.types(); return super.shouldChangeText(in: range, replacementString: text) }
   override func didChangeText() { super.didChangeText(); owner?.typed() }
 
   // The colors of the text in sight are looked up while it is drawn.

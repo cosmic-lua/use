@@ -13,7 +13,9 @@ public final class Page: NSView, Owner {
   public let id = "page"
   var page: Page? { self }
   var active: Bool { true }
-  private let places: Places, keys: Keys
+  private let places: Places, keys: Keys, seal: Seal, vault: Vault
+  /// The key of a locked disk, from its first use until the person locks the machine again.
+  private var key: Data?
   private var machine: Machine?
   private(set) var look: Look
   private var style: Style
@@ -23,10 +25,12 @@ public final class Page: NSView, Owner {
   /// The active window.
   private(set) weak var current: WindowView?
   private(set) lazy var tag_ = Tag(look: look, owner: self)
+  private(set) lazy var talk = Talk { [weak self] one, line in self?.write("\(one.id)/ctl", line) }
   let area = Plain()
   /// The map of all windows, while it is open.
   var map: Map?
-  private let bar = Plain(), under = Plain(), numbers: Numbers, status: Status
+  private let bar = Plain(), under = Plain(), numbers: Numbers
+  let status: Status
   private var failure: Failure?
   /// The lines between the columns and between the windows.
   private(set) var edges: [Edge] = []
@@ -46,8 +50,8 @@ public final class Page: NSView, Owner {
   /// Counts the layouts of the program. A drag ends when a new one comes, because it can name other windows.
   private var layouts = 0
 
-  public init(_ places: Places, keys: Keys) {
-    self.places = places; self.keys = keys
+  public init(_ places: Places, keys: Keys, seal: Seal) {
+    self.places = places; self.keys = keys; self.seal = seal; vault = Vault(places)
     style = Style((try? String(contentsOf: places.files.appendingPathComponent("style.css"), encoding: .utf8)) ?? "")
     look = Look(style, dark: true); numbers = Numbers(look: look); status = Status(look: look)
     super.init(frame: .zero)
@@ -64,11 +68,27 @@ public final class Page: NSView, Owner {
 
   // MARK: The machine
 
-  /// Starts the machine. With `plain` it runs the original of each program.
+  /// Starts the machine. With `plain` it runs the original of each program. A locked machine first asks the person.
   public func start(plain: Bool = false) {
-    map?.removeFromSuperview(); map = nil; failure?.removeFromSuperview(); failure = nil; starts += 1
-    lay([]); strip.first = nil; (writing, calls, seen, step, told, ready) = ([:], 0, 0, 0, "", false); status.pieces = []; tag_.put("Loading cosmic"); tag_.words = []
-    let machine = Machine(places, plain: plain); self.machine = machine
+    failure?.removeFromSuperview(); failure = nil; starts += 1; empty(); pictures = pictures.mapValues { ("", $0.image) }
+    strip.first = nil; (writing, calls, seen, step, told, ready) = ([:], 0, 0, 0, "", false); status.pieces = []; tag_.put("Loading cosmic"); tag_.words = []
+    let start = starts, found = Result { try vault.record }
+    if case .failure(let error) = found { return failed("The app cannot read locked.json", error.localizedDescription) }
+    guard case .success(let record?) = found, key == nil else { return run(plain) }
+    tag_.put("The machine is locked")
+    Task { @MainActor [weak self, seal] in
+      let key = await Result { try await seal.open(record) }
+      guard let self, start == self.starts else { return }
+      switch key {
+      case .success(let key): self.key = key; self.run(plain)
+      case .failure(let error): self.closed("The machine is locked: \(error.localizedDescription)")
+      }
+    }
+  }
+  /// Takes away all windows and the map, and ends the speech.
+  private func empty() { talk.quit(there: false); map?.removeFromSuperview(); map = nil; lay([]) }
+  private func run(_ plain: Bool) {
+    let machine = Machine(places, plain: plain, key: key); self.machine = machine
     machine.heard = { [weak self, weak machine] all in guard let self else { return }
       // A message can end this machine.
       for one in all where machine === self.machine { self.heard(one) }
@@ -77,16 +97,40 @@ public final class Page: NSView, Owner {
     machine.failed = { [weak self, weak machine] why, faults in if let self, machine === self.machine { self.failed(why, faults) } }
     do {
       try FileManager.default.createDirectory(at: places.disk, withIntermediateDirectories: true)
-      try machine.start(keys: keys.all())
+      try vault.clean(); try machine.start(keys: keys.all())
       room()
     } catch { failed("the machine did not start: \(error.localizedDescription)", "") }
   }
   /// Ends the machine, after its programs have stored their state.
   public func stop() { let machine = machine; self.machine = nil; machine?.stop() }
   private func failed(_ why: String, _ faults: String) {
-    machine = nil; tag_.put(why); lay([]); needsLayout = true
-    let view = Failure(look: look, faults: faults); failure = view; addSubview(view)
+    // A change of the person in one of the programs can be the reason. The original programs can repair it.
+    ended(why, faults, [Piece(text: "Start again", link: "!again"), Piece(text: " "), Piece(text: "Start with the original files", link: "!plain"), Piece(text: " Your files stay in ~/")])
+  }
+  /// Says why there is no machine, and gives the ways to start it.
+  private func ended(_ why: String, _ faults: String, _ ways: [Piece]) {
+    machine = nil; tag_.put(why); status.pieces = []; empty(); needsLayout = true; failure?.removeFromSuperview()
+    let view = Failure(look: look, faults: faults, ways); failure = view; addSubview(view)
     view.start = { [weak self] plain in self?.start(plain: plain) }
+  }
+  private func closed(_ why: String) { ended(why, "", [Piece(text: "Unlock", link: "!unlock")]) }
+  /// Locks the machine and ends its programs. The first time, this encrypts the disk.
+  func lock() {
+    if key != nil { key = nil; stop(); starts += 1; return closed("The machine is locked") }
+    let start = starts
+    Task { @MainActor [weak self, seal] in
+      let made = await Result { try await seal.make() }
+      guard let self, start == self.starts else { return }
+      switch made {
+      case .failure(let error): self.write("page/status", "The machine is not locked: \(error.localizedDescription)")
+      case .success(let made):
+        self.stop(); self.starts += 1; self.empty(); self.status.pieces = []; self.tag_.put("Locking your files"); self.tag_.words = []
+        let vault = self.vault, now = self.starts, done = await Task.detached { Result { try vault.lock(key: made.key, record: made.record) } }.value
+        guard now == self.starts else { return }
+        if case .failure(let error) = done, (try? vault.record) == nil { return self.failed("The machine is not locked, and its files are unchanged", error.localizedDescription) }
+        self.key = made.key; self.start()
+      }
+    }
   }
 
   /// Writes `data` to `path`, as a program does.
@@ -115,8 +159,6 @@ public final class Page: NSView, Owner {
     let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
     do { try keys.keep(key, for: host); machine?.keep(key, for: host); then() } catch { write("page/status", "This computer could not store the key: \(error.localizedDescription)") }
   }
-  /// Says that this app cannot do what the page can.
-  func lacks(_ what: String) { write("page/status", "This app cannot \(what) yet") }
 
   private func heard(_ it: Message) {
     // A text that the person has changed since is outdated.
@@ -129,9 +171,15 @@ public final class Page: NSView, Owner {
     case "ready": ready = true
     case "keep": if let host = it.host, let key = it.key { keep(key, for: host) }
     case "restart": stop(); start()
-    case "lock": lacks("lock the machine")
+    case "lock": lock()
     case "map": show_map()
-    case "talk": lacks("listen")
+    case "talk": speak(one)
+    case "hush": if it.how == "now" { talk.hush() } else { talk.stop() }
+    case "spoken": if let one, talk.live, talk.one === one { one.spoken(it.body == true, it.from ?? 0, it.to ?? 0) }
+    case "level": one?.wave.add(it.levels ?? [])
+    // Without the answer, the program waits for ever.
+    case "github": if let id = it.id { write("\(id)/ctl", "github failed This app cannot sign in to GitHub yet") }
+    case "said": one?.said(it.body == true, it.to ?? 0); talk.done()
 
     case "layout": lay(it.columns ?? [])
     case "strip":
@@ -145,7 +193,7 @@ public final class Page: NSView, Owner {
       one?.name = it.name ?? ""
     case "status":
       if it.id == "page" { status.pieces = pieces(it.html ?? "") }
-      if let one { one.status.pieces = pieces(it.html ?? ""); one.work = it.work ?? ""; one.says.pieces = (it.says ?? "").isEmpty ? [] : [Piece(text: it.says!)]; one.needsLayout = true }
+      if let one { one.status.pieces = pieces(it.html ?? ""); one.work = it.work ?? ""; one.listens = it.listens == true; one.says.pieces = (it.says ?? "").isEmpty ? [] : [Piece(text: it.says!)]; one.needsLayout = true }
     case "state": if let state = it.state { one?.take(state) }
     case "body": one?.set(it.text ?? ""); room()
     case "more": one?.add(it.text ?? ""); room()
@@ -176,8 +224,6 @@ public final class Page: NSView, Owner {
     case "turn": turn(by: it.by ?? 0)
     case "column": go(column: it.n ?? 0)
     case "browse": if let url = it.text.flatMap(URL.init(string:)) { NSWorkspace.shared.open(url) }
-    // Speech is not there yet, so nothing was said.
-    case "said", "hush": break
     default: NSLog("the app does not know the message %@", it.kind)
     }
   }
@@ -193,6 +239,7 @@ public final class Page: NSView, Owner {
       left.remove(row.id)
       for its in row.windows { if windows[its.id] == nil { let one = WindowView(id: its.id, page: self); windows[its.id] = one; area.addSubview(one) }; left.remove(its.id) }
     }
+    if let one = talk.one, left.contains(one.id) { talk.quit(there: false) }
     for id in left { windows.removeValue(forKey: id)?.removeFromSuperview(); columns.removeValue(forKey: id)?.removeFromSuperview() }
     room(); needsLayout = true; meet()
   }
@@ -223,13 +270,13 @@ public final class Page: NSView, Owner {
     }
     for (place, n) in shown.enumerated() {
       let column = strip.columns[n], width = place == shown.count - 1 ? wide - x : widths[place].rounded(), view = columns[column.id]!
-      view.isHidden = false; view.handle.label = String(n + 1); view.full = !column.windows.isEmpty
+      view.isHidden = false; view.handle.label = String(n + 1)
       let left = place == 0 ? 0 : 1.0
       view.place = NSRect(x: x + left, y: high, width: width - left, height: area.frame.height); view.stand()
-      let all = column.windows.map { windows[$0.id]! }, room = area.frame.height - ColumnView.strip
+      let all = column.windows.map { windows[$0.id]! }, above = view.barHeight, room = area.frame.height - above
       all.forEach { $0.widen(width - left) }
       let sizes = divided(room, shares: column.windows.map(\.size), least: Strip.lowest, most: all.map { $0.most })
-      var y = ColumnView.strip
+      var y = above
       for (k, one) in all.enumerated() {
         one.isHidden = false; one.frame = NSRect(x: x + left, y: y.rounded(), width: width - left, height: (y + sizes[k]).rounded() - y.rounded())
         if k > 0 { lines.append((NSRect(x: x, y: high + y.rounded() - 3, width: width, height: 6), { [weak self] in self?.dividing(all[k - 1], one) ?? { _ in } }, false)) }
@@ -288,7 +335,8 @@ public final class Page: NSView, Owner {
     guard windows[id] != nil else { strip.put(column: id, x: point.x); return }
     var side = 0.0, place = 0; let widths = strip.widths
     while place < widths.count - 1 && point.x >= side + widths[place] { side += widths[place]; place += 1 }
-    strip.put(window: id, into: strip.seen[place], y: point.y - ColumnView.strip, room: area.frame.height - ColumnView.strip)
+    let n = strip.seen[place], above = columns[strip.columns[n].id]!.barHeight
+    strip.put(window: id, into: n, y: point.y - above, room: area.frame.height - above)
   }
   /// Reports the present layout.
   func keep() {
@@ -312,9 +360,10 @@ public final class Page: NSView, Owner {
       let shown = self.strip.seen, widths = self.strip.widths
       for (n, column) in self.strip.columns.enumerated() where !shown.contains(n) {
         let place = ((n - self.strip.at) % widths.count + widths.count) % widths.count
+        let left = place == 0 ? 0.0 : 1; self.columns[column.id]!.place.size.width = widths[place].rounded() - left
         column.windows.forEach { self.windows[$0.id]?.widen(widths[place].rounded() - (place == 0 ? 0 : 1)) }
       }
-      let all = self.columns.keys.map { ["id": $0, "height": max(self.area.frame.height - ColumnView.strip, 0)] as [String: Any] } + self.windows.values.map { ["id": $0.id, "tag": $0.barHeight, "text": $0.textHeight] }
+      let all = self.columns.values.map { ["id": $0.id, "height": max(self.area.frame.height - $0.barHeight, 0)] as [String: Any] } + self.windows.values.map { ["id": $0.id, "tag": $0.barHeight, "text": $0.textHeight] }
       self.write("page/room", json(["width": self.bounds.width, "zone": TimeZone.current.identifier, "parts": all]))
     }
   }
@@ -371,11 +420,13 @@ public final class Page: NSView, Owner {
     let name = names[key] ?? ((0xF704...0xF70F).contains(sign.value) ? "f\(sign.value - 0xF703)" : key), flags = event.modifierFlags
     return [(NSEvent.ModifierFlags.command, "cmd"), (.control, "ctrl"), (.option, "alt"), (.shift, "shift")].filter { flags.contains($0.0) }.map(\.1).joined(separator: "+") + (flags.intersection([.command, .control, .option, .shift]).isEmpty ? "" : "+") + name
   }
-  /// Does what the person's file `shortcuts` says about these keys: for the tag or window with the cursor, or else for the active window. Returns false if
+  /// Does what the person's file `shortcuts.txt` says about these keys: for the tag or window with the cursor, or else for the active window. Returns false if
   /// it says nothing about them.
   public func shortcut(_ event: NSEvent) -> Bool {
-    guard let does = Self.name(event).flatMap({ shortcuts[$0] }) else { return false }
     let at = window?.firstResponder
+    // Escape stops the microphone, unless it ends something else first.
+    if event.keyCode == 53, talk.live, map == nil, (at as? Tag)?.window_?.seeking == nil, (at as? NSTextView)?.hasMarkedText() != true { talk.stop(); return true }
+    guard let does = Self.name(event).flatMap({ shortcuts[$0] }) else { return false }
     if let text = at as? NSTextView, text.hasMarkedText() || text.isFieldEditor { return false }
     let tag = at as? Tag
     return (tag ?? current?.tag_ ?? tag_).key(does, here: tag != nil)
@@ -408,19 +459,22 @@ public final class Page: NSView, Owner {
   }
 }
 
-/// What the page shows when the machine has ended: two ways to start it again, and what its programs wrote.
+/// What the page shows when there is no machine: the ways to start it, and what its programs wrote.
 private final class Failure: Plain {
   var start: (_ plain: Bool) -> Void = { _ in }
   private let line: Status, text: Text, scroll = NSScrollView()
-  init(look: Look, faults: String) {
+  init(look: Look, faults: String, _ ways: [Piece]) {
     line = Status(look: look); text = Text(look: look)
     super.init(frame: .zero)
     color = look.paper; scroll.documentView = text; scroll.hasVerticalScroller = true; scroll.drawsBackground = false; text.autoresizingMask = .width; text.isEditable = false; text.put(faults)
-    // A change of the person in one of the programs can be the reason. The original programs can repair it.
-    line.pieces = [Piece(text: "Start again", link: "!again"), Piece(text: " "), Piece(text: "Start with the original files", link: "!plain"), Piece(text: " Your files stay in ~/")]
+    line.pieces = ways
     line.follow = { [weak self] piece, _ in self?.start(piece.link == "!plain") }
     addSubview(line); addSubview(scroll)
   }
   required init?(coder: NSCoder) { fatalError() }
   override func layout() { super.layout(); line.frame = NSRect(x: 16, y: 8, width: bounds.width - 32, height: 36); scroll.frame = NSRect(x: 16, y: 52, width: max(bounds.width - 32, 0), height: max(bounds.height - 60, 0)) }
+}
+
+private extension Result where Failure == Error {
+  init(_ value: () async throws -> Success) async { do { self = .success(try await value()) } catch { self = .failure(error) } }
 }

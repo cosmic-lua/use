@@ -702,7 +702,7 @@ local function setting(event: {string: Json.Value}): (string, string) | (nil)
   elseif event["kind"] == "line" and (choosing or model == "") and company_of(full(text)) ~= nil and not text:find("%s") then
     return "model", text
   elseif event["kind"] == "line" then
-    -- `Model NAME` and `Effort NAME` are commands if the name is known. Any other line is for the model.
+    -- `Model NAME` and `Effort NAME` are commands if a company has such a model: OpenRouter has each name with a slash. Any other line is for the model.
     local what, value = text:match("^(%u%l+)%s+(%S+)$")
     if what == "Model" and value ~= nil and company_of(full(value)) ~= nil then
       return "model", value
