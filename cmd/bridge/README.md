@@ -21,7 +21,7 @@ The guide `bridge` of cosmic has the same server in Python, for a computer witho
 The page and the bridge have the same origin, `http://localhost:PORT`. The browser gives a passkey only to `localhost`, not to `127.0.0.1`.
 
 - `GET` of any path but `/agents` returns the file of SITE.
-- `POST /sign-in` with `{"key", "code"}` returns 204 and the cookie of a session, or 403. `key` comes from the passkey (`ui/sign-in.js`). The
+- `POST /sign-in` with `{"key", "code"}` returns 204 and the cookie of a session, or 403. `key` comes from the passkey ([`static/sign-in.js`]). The
   bridge stores its hash. If it has none, it accepts the first key that comes with the code that it printed.
 - All other requests need the cookie and the header `Sec-Fetch-Site: same-origin`, which the browser sends for the page. Without them, the answer is
   401, and its text says where to sign in.
@@ -58,11 +58,15 @@ The tools of the agent reach what the programs of that machine reach. `cosmic ma
 ## The lines
 
 Claude Code runs with `--input-format=stream-json --output-format=stream-json`. The bridge sends the first
-line, `initialize`. It passes the lines of Claude Code on without reading them, and `ui/home/lib/claude_code.tl` reads them. The server `machine` in `--mcp-config` has the type `sdk`, so its MCP messages are lines too: a
+line, `initialize`. It passes the lines of Claude Code on without reading them, and [`static/home/lib/claude_code.tl`] reads them. The server `machine` in `--mcp-config` has the type `sdk`, so its MCP messages are lines too: a
 `control_request` with the subtype `mcp_message`, and a `control_response`. Anthropic uses these lines in its Agent SDK but does not
 document them. They were tested with Claude Code 2.1.358. A new version can change them.
 
-Antigravity runs as `agy acp --agent NAME`, and `ui/home/lib/antigravity.tl` reads its lines, which are those of the
+Antigravity runs as `agy acp --agent NAME`, and [`static/home/lib/antigravity.tl`] reads its lines, which are those of the
 [Agent Client Protocol](https://agentclientprotocol.com). The bridge writes the file of the agent NAME, which has the system prompt and
 `excludeDefaultComponents: true`, so that Antigravity has no tools for files, commands and the web. If Antigravity finds no such file, it uses its
 default agent and says nothing. The page allows only calls of its own tools. This was tested with Antigravity 1.6.4.
+
+[`static/home/lib/antigravity.tl`]: ../../static/home/lib/antigravity.tl
+[`static/home/lib/claude_code.tl`]: ../../static/home/lib/claude_code.tl
+[`static/sign-in.js`]: ../../static/sign-in.js

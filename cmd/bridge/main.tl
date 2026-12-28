@@ -262,7 +262,7 @@ local function wait(seen: {string: integer}): Json.Value
   end
 end
 
---- Signs the page in with `key`, which comes from the passkey (ui/sign-in.js). The first key needs `CODE`, and is then the only one.
+--- Signs the page in with `key`, which comes from the passkey (static/sign-in.js). The first key needs `CODE`, and is then the only one.
 local function sign_in(key: string, code: string): Server.Reply
   local hash = Hash.hex_sha256(key)
   if Fs.stat(KEY) == nil and Hash.equal(code, CODE) then
