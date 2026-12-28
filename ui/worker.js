@@ -17,7 +17,7 @@ const WINDOWS = 'windows';
  * The person's keys. They stay outside the machine, so that no program or agent in it can read them. A program uses `key:HOST` in place of the key
  * for HOST.
  */
-const open_keys = key => Keys.open('keys.json', {key}), keep = async (site, key) => { if (site === KEPT) throw new Error('this name is that of the tailnet'); await keys.keep(site, key.trim()); };
+const open_keys = key => Keys.open('keys.json', {key}), keep = async (site, key) => { if (new URL(`https://${site}`).host === KEPT) throw new Error('this name is that of the tailnet'); await keys.keep(site, key.trim()); };
 let host, keys, tailnet, faults = '', locking = null;
 /** The key of a locked machine, once the passkey in the page has given it. */
 const given = Promise.withResolvers();

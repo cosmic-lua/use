@@ -200,7 +200,7 @@ local function reach(scheme: string, host: string, port: integer, any: boolean):
   taken, own = led()
   if not taken then
     -- Such a name is meant for the tailnet, and nobody else should hear it.
-    if HostName.is_local(host) and Ip.address(host) == nil and not HostName.under(host, "localhost") then
+    if host:find("[.:]") == nil and not HostName.under(host, "localhost") then
       return nil, Failure.new("no machine of the tailnet is named " .. host)
     end
     return false
@@ -258,6 +258,7 @@ local function lead(near: Net.Conn, line: string)
   -- Without this line, tailnet.js tells the program that the connection was cut.
   if carry(open, near) then assert(Fs.stdout:write('{"whole":' .. id .. "}\n")) end
   local _, _ = near:close()
+  local _, _ = open:close()
   local _, _ = out:join()
 end
 
