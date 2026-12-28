@@ -869,7 +869,7 @@ local function in_view(n: integer): Part
     if one.id == going.first then first = i - 1 end
   end
   if #columns == 0 then return new_column() end
-  return assert(columns[math.min(first + math.min(n, going.fits), #columns)])
+  return assert(columns[math.max(1, math.min(first + math.min(n, going.fits), #columns))])
 end
 
 --- The column where the person last did something, or the first one in view if that one is out of view.
