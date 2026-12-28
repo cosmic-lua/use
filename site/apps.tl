@@ -18,7 +18,7 @@ local function copied(from: string, to: string)
   end
 end
 
---- Checks each app in `ui`/home/apps, the views, boot.tl and tailnet.tl. The faults go to the standard output.
+--- Checks each app in `ui`/home/apps, the views, boot.tl, tailnet.tl and the bridge. The faults go to the standard output.
 function Apps.check(ui: string): (true) | (nil, Failure)
   local work, why = Fs.mkdtemp("use-check-")
   if work == nil then return nil, why end
@@ -42,6 +42,8 @@ function Apps.check(ui: string): (true) | (nil, Failure)
   assert(Fs.mkdirs(work .. "/tailnet"))
   assert(Fs.write(work .. "/tailnet/main.tl", assert(Fs.read(ui .. "/tailnet.tl"))))
   checked("tailnet")
+  copied("../cmd/bridge", work .. "/bridge")
+  checked("bridge")
   -- The page makes a program of the views, one for each file.
   copied(home .. "/views", work .. "/all_views/views")
   local lines: mut {string} = { 'local Views = require("lib.views")\n', "Views.serve({" }

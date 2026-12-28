@@ -103,15 +103,20 @@ Any program or agent can read the notes. `win take +Notes/body` reads them and e
 
 ## talk
 
-Press `Talk`, or Alt+Space, and speak. Press it again to stop. The words go to the place where typed words would go:
+Press `Talk`, or Alt+Space, and speak. The window that listens shows a sound wave below its tag, with two buttons:
+
+- `Stop` ends the speech, and you can change the words. Alt+Space and Escape do the same.
+- `Run`, `Note` or `Send` ends the speech, waits for the last words, and uses them at once. Its name says what happens. Enter in the tag does the same.
+
+The words go to the place where typed words would go:
 
 - If the cursor is in a text that you edit, they go to the cursor.
 - If something is selected, they become a note about it.
 - In all other cases, they go after the bar of the current window, for the shell or for its agent.
 
-Nothing runs before you press Enter, in the tag or with the button at its right. If you type, the page stops listening.
+The page marks the words until you stop, because they can still change. Nothing runs before you press Enter or that button. If you type, the page stops listening.
 
-An iPhone uses the speech recognition of iOS. A computer needs a graphics chip, and downloads a model of about 300 MB once. The sound does not leave the computer.
+An iPhone uses the speech recognition of iOS, and shows the word `listening` in place of the sound wave. A computer needs a graphics chip, and downloads a model of about 300 MB once. The sound does not leave the computer.
 
 The page corrects the names of files, windows and commands: "home dot md" becomes `home.md`. Add other words to the file [words.txt](words.txt). A program starts to listen with `win write ID/ctl talk` and stops with `hush`.
 
@@ -132,7 +137,7 @@ The right side of the tag shows which agent receives the text: the agent that yo
 
 Run `Agent` in any tag. The agent works in the folder of that window, and its own window is `+Agent`. The first time, it asks for a model and for the key of a company.
 
-`Claude`, `Gemini`, `GPT` and `OpenRouter` start an agent of that company and do not ask for a model. To choose a model, run `Claude haiku`. To choose the effort too, run `Claude opus high`.
+`Claude`, `Gemini`, `GPT` and `OpenRouter` start an agent of that company and do not ask for a model. On a page that comes from a bridge, `Antigravity` starts the Antigravity of your computer. To choose a model, run `Claude haiku`. To choose the effort too, run `Claude opus high`.
 
 The model receives what you type in the tag of the agent:
 
@@ -244,6 +249,7 @@ To change a window:
 - `win write k3f9a/body WORDS` replaces the body. Without words, it reads the standard input.
 - `win write k3f9a/tag "plan.md Del Note make |"` sets the tag. The words become commands.
 - `win write k3f9a/status "14:46"` shows a short text at the right of the tag. It is Markdown, so it can contain a button: `[Stop](!Stop)`.
+- `win write k3f9a/ctl "level 0.2 0.7"` adds two bars to a sound wave in the tag. A level is between 0 and 1. The wave goes away one second after the last level.
 - `win write k3f9a/ctl del` closes the window, as `Del` does. Other lines for `ctl` are `move 3`, `hide`, `show`, `view`, `edit`, `get`, `put`, `stop`, `undo`, `redo`, `open FILE`, `new FILE`, `press WORD` and `run LINE`. `press` does what a press on that word does. `run` runs a line as if you typed it. `hide` takes the window of a running program off the page, and `List` can show it again.
 - `win plumb home.md:5` shows line 5 of that text, as a press on the address does.
 
@@ -274,7 +280,7 @@ In the window of an agent, `run` sends the line to the model: `win write +Agent/
 
 An app is a folder in [apps/](apps/) with a Teal program, `main.tl`. The name of the folder is a command in the shell and in each tag. This page itself consists of apps. You can change them, and the next run uses your version:
 
-- [Agent](apps/Agent/main.tl) is the agent. [Claude](apps/Claude/main.tl), [Gemini](apps/Gemini/main.tl), [GPT](apps/GPT/main.tl) and [OpenRouter](apps/OpenRouter/main.tl) start it for one company.
+- [Agent](apps/Agent/main.tl) is the agent. [Claude](apps/Claude/main.tl), [Antigravity](apps/Antigravity/main.tl), [Gemini](apps/Gemini/main.tl), [GPT](apps/GPT/main.tl) and [OpenRouter](apps/OpenRouter/main.tl) start it for one company.
 - [windows](apps/windows/main.tl) holds the windows. After you change it, load the page again. If it does not start, the page shows the error and offers to start the original.
 - [plumb](apps/plumb/main.tl) decides what a press on a text means.
 - [win](apps/win/main.tl) is the command `win`.
