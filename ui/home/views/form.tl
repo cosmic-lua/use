@@ -1,9 +1,9 @@
---- A form: a line for each value, `name: value`. `[x]` and `[ ]` are a box, and `(x) one ( ) two` is a choice.
+--- Draws a form with one row for each line `name: value`. `[x]` and `[ ]` are checkboxes, and `(x) one ( ) two` is a choice.
 
 local Parts = require("lib.parts")
 local String = require("cosmic.string")
 
---- A choice, `written` in the text from the byte `from`.
+--- Returns the choice that is `written` in the text at byte `from`.
 local function choice(name: string, written: string, from: integer): Parts.Node
   local options: mut {string} = {}
   local value = ""

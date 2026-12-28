@@ -1,4 +1,4 @@
---- A bar for each line: words, and then how much is done, as `Upload 0.4`, `Upload 40%` or `Upload 2/5`.
+--- Draws a meter for each line that has a label and an amount, such as `Upload 0.4`, `Upload 40%` or `Upload 2/5`.
 
 local Parts = require("lib.parts")
 local String = require("cosmic.string")

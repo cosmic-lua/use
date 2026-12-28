@@ -1,4 +1,4 @@
---- Reads and changes the windows from a program, by the port of windows.tl that `WINDOWS` names.
+--- Reads and changes the windows from a program. It connects to the port of apps/windows/main.tl, which the variable `WINDOWS` holds.
 
 local Clock = require("cosmic.clock")
 local Env = require("cosmic.env")
@@ -9,42 +9,44 @@ local Stream = require("cosmic.stream")
 local sys = require("cosmic.sys")
 
 local record Link
-  --- The window that shows this program, or "".
+  --- The id of the window that shows this program, or "".
   own: string
   read: function(path: string): (string) | (nil, Failure)
-  --- Reads a file and leaves it empty, in one step.
+  --- Reads a file and empties it in one step.
   take: function(path: string): (string) | (nil, Failure)
   write: function(path: string, data: string): (true) | (nil, Failure)
-  --- Runs a line of the shell in a window of its own: the id of that.
+  --- Runs a line of the shell in a new window and returns the id of that window.
   run: function(line: string): (string) | (nil, Failure)
-  --- Says `words` to the program of the window `name`, such as an agent, and does not wait.
+  --- Sends `words` to the program of the window `name`, such as an agent, and does not wait for an answer.
   say: function(name: string, words: string): (true) | (nil, Failure)
-  --- Says `words` there and waits for what that program answers.
+  --- Sends `words` to the program of the window `name` and returns its answer.
   ask: function(name: string, words: string): (string) | (nil, Failure)
-  --- Answers the event `ask` that came with a line for this window.
+  --- Answers the request `ask`, which came with a line for this window.
   answer: function(ask: string, words: string): (true) | (nil, Failure)
-  --- Waits until the program there ends, or until its status is another one than `working`: that status.
+  --- Waits until the program of the window `name` ends or its status is not `working`, and returns the status.
   wait: function(name: string): (string) | (nil, Failure)
-  --- Each thing that happens in the window `id`.
+  --- Returns an iterator over the events of the window `id`.
   follow: function(id: string): (function(): {string: Json.Value}?) | (nil, Failure)
 end
 
 Link.own = Env.get("WINDOWID") or ""
 
--- An app starts in its own folder, where its modules are, and works in the folder where the person ran it.
+-- An app starts in its own folder, because its modules are there. It then changes to the folder where the person ran it.
 local from = Env.get("FROM") or ""
 if arg[0] == "main.tl" and from ~= "" then assert(sys.chdir(from)) end
 
---- The object in a line, empty where it is none.
+--- Decodes a line of JSON. Returns an empty object if the line is not an object.
 local function object(line: string): {string: Json.Value}
   local got, _ = Json.decode_object(line)
   return got or {}
 end
 
---- Sends one call: what it gave, and the lines that come after.
+--- Sends one request. Returns the answer, the connection and the lines that follow, and the id of a window that the request started.
 local function call(what: {string: Json.Value}): (string, Net.Conn, Stream.Lines, string) | (nil, Failure)
   local port = math.tointeger(tonumber(Env.get("WINDOWS") or ""))
-  if port == nil then return nil, Failure.new("no windows here") end
+  if port == nil then
+    return nil, Failure.new("there are no windows here: run this program from a window of the page")
+  end
   local conn, why = Net.connect(Net.tcp("127.0.0.1", port))
   if conn == nil then return nil, why end
   local whole: mut {string: Json.Value} = { from = Link.own }
@@ -114,7 +116,7 @@ end
 
 function Link.ask(name: string, words: string): (string) | (nil, Failure)
   local ask <const> = Link.own .. "-" .. tostring(Clock.now_ns())
-  -- It follows first, so the answer cannot come too early.
+  -- Follow the window before the question is sent, so that the answer cannot be missed.
   local followed, conn, lines = call({ follow = name })
   if followed == nil then return nil, conn end
   local done, other = call({ write = name .. "/say", data = words, ask = ask })
@@ -130,7 +132,7 @@ function Link.ask(name: string, words: string): (string) | (nil, Failure)
     end
   end
   local _, _ = conn:close()
-  return nil, Failure.new(name .. ": its program ended and gave no answer")
+  return nil, Failure.new(name .. ": the program ended without an answer")
 end
 
 function Link.wait(name: string): (string) | (nil, Failure)

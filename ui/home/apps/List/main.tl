@@ -1,4 +1,4 @@
---- The list of all windows, with a button for each thing to do: `List` in any tag.
+--- Lists all windows, with buttons to show, hide and close each one: run `List` in any tag.
 
 local Json = require("cosmic.json")
 local Link = require("lib.link")
@@ -11,7 +11,7 @@ local record Row
   id: string
   name: string
   hidden: boolean
-  --- What its program says of itself, such as `running`.
+  --- The status that the program reports, such as `running`.
   status: string
 end
 
@@ -26,12 +26,12 @@ local function rows(): {Row}
   return out
 end
 
---- What a window is called here. For one of a program that is the line that began it.
+--- Returns the label of a window. For a running program, this is the line that started it.
 local function called(row: Row): string
   local tag, _ = Link.read(row.id .. "/tag")
   local line = String.trim((tag or ""):match("|(.*)$") or "")
   if row.name:find("^%+") ~= nil and row.status == "running" and line ~= "" then return line end
-  return if row.name ~= "" then row.name else "no name" end
+  return if row.name ~= "" then row.name else "unnamed" end
 end
 
 local shown = ""
@@ -39,7 +39,7 @@ local function draw()
   local hidden: mut {string} = {}
   local there: mut {string} = {}
   for _, row in ipairs(rows()) do
-    -- The name of a window that is there leads to it.
+    -- The name of a visible window links to it.
     local name = "`" .. called(row):gsub("`", "'") .. "`"
     local text = "- " .. (if row.hidden or row.name == "" then name else "[" .. name .. "](<" .. row.name .. ">)" end) .. " " .. (if row.status ~= "" then "*" .. row.status .. "* " else "" end)
     if row.hidden then
@@ -48,13 +48,13 @@ local function draw()
       there[#there + 1] = text .. "[Hide](<!hide " .. row.id .. ">) [Del](<!del " .. row.id .. ">)\n"
     end
   end
-  local text = "**Hidden**\n\n" .. (if #hidden > 0 then table.concat(hidden) else "None. `Hide` puts a window here, and what runs in it goes on.\n" end) .. "\n**On the page**\n\n" .. table.concat(there)
+  local text = "**Hidden**\n\n" .. (if #hidden > 0 then table.concat(hidden) else "None. `Hide` moves a window here, and its program continues to run.\n" end) .. "\n**On the page**\n\n" .. table.concat(there)
   if text == shown then return end
   shown = text
   assert(Link.write(own .. "/body", text))
 end
 
--- One list is enough: where there is one, that shows.
+-- If a list is already open, show it instead of a second one.
 for _, row in ipairs(rows()) do
   if row.name == "+List" and row.status == "running" then
     assert(Link.write(row.id .. "/ctl", "show"))
@@ -76,7 +76,7 @@ Poll.run(function()
   for event in presses do
     if event["kind"] == "press" then
       local what, id = (Json.string_of(event["text"]) or ""):match("^(%l+) (%w+)$")
-      -- A window that is gone meanwhile is in the list no more.
+      -- The window can have closed since the list was drawn.
       if what ~= nil and id ~= nil then local _, _ = Link.write(id .. "/ctl", what) end
       draw()
     end

@@ -1,4 +1,4 @@
---- What the person can change: the files in the home folder. Each came with the page, and lies in /use as it came.
+--- The files in the home folder, which the person can change. The original of each file is in /use.
 
 local Env = require("cosmic.env")
 local type Failure = require("cosmic.failure")
@@ -8,9 +8,10 @@ local Settings = require("cosmic.settings")
 local record Own
   HOME: string
   CAME: string
-  --- The keys of the agents, by company: of each only the name `key:HOST`, which a program can send to HOST, and the browser puts the key in its place (vault.js).
+  --- The file with the keys of the agents, by company. It holds only names, `key:HOST`. A program sends the name to HOST, and the browser replaces it
+  --- with the key (keys.mjs).
   KEYS: string
-  --- The host of each company, and how its keys begin.
+  --- The host of each company, and a pattern for the start of its keys.
   HOSTS: {string: string}
   BEGINS: {string: string}
 end
@@ -21,41 +22,41 @@ Own.KEYS = Own.HOME .. "/keys.json"
 Own.HOSTS = { anthropic = "api.anthropic.com", gemini = "generativelanguage.googleapis.com", openai = "api.openai.com", openrouter = "openrouter.ai" }
 Own.BEGINS = { anthropic = "sk-ant-", gemini = "(AIza|AQ\\.)", openai = "sk-(?!ant-|or-)", openrouter = "sk-or-" }
 
---- Where the file `name` is: the person's own, or the one that came where they removed theirs, and with `PLAIN=1`.
+--- Returns the path of the file `name`: the person's version, or the original if the person deleted theirs or `PLAIN=1` is set.
 function Own.path(name: string): string
   local mine = Own.HOME .. "/" .. name
   return if Env.get("PLAIN") ~= "1" and Fs.stat(mine) ~= nil then mine else Own.CAME .. "/" .. name end
 end
 
---- What the file `name` holds.
+--- Returns the contents of the file `name`.
 function Own.text(name: string): string
   local text, _ = Fs.read(Own.path(name))
   return text or ""
 end
 
---- The value that the person's `settings` give to `name` of `whose`, or "".
+--- Returns the value of `name` for `whose` in the person's `settings`, or "" if it is not set.
 function Own.setting(whose: string, name: string): string
   return Settings.kept(Own.text("settings"), whose, name) or ""
 end
 
---- Writes a value into `settings`.
+--- Writes a value to `settings`.
 function Own.set(whose: string, name: string, value: string): (true) | (nil, Failure)
   return Fs.write(Own.HOME .. "/settings", Settings.keep(Own.text("settings"), whose, name, value))
 end
 
---- The folder of the app `name`, whose program is `main.tl` there.
+--- Returns the folder of the app `name`, which contains its `main.tl`.
 function Own.app(name: string): string
   return Fs.dirname(Own.path("apps/" .. name .. "/main.tl"))
 end
 
---- Gives the app in `folder` the shared modules, as `lib` there. So a fault in one app is not one of another.
+--- Links the shared modules into the app in `folder` as `lib`. Each app is a separate project, so an error in one app does not affect another.
 function Own.link(folder: string)
   if Fs.lstat(folder .. "/lib") == nil then
     local _, _ = Fs.symlink("../../lib", folder .. "/lib")
   end
 end
 
---- The names of all apps.
+--- Returns the names of all apps.
 function Own.apps(): {string}
   local out: mut {string} = {}
   local seen: mut {string: boolean} = {}

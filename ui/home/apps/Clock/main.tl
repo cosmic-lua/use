@@ -1,5 +1,6 @@
---- The time at the right of the tag of the page: `win run Clock`. Its window is hidden: `List` shows it. It is a form that says how the time looks, and `Stop` there ends it.
---- To have it each time the page loads, put `win run Clock` in ~/start.sh. The form is kept in ~/clock.md.
+--- Shows the time at the right of the page's tag: `win run Clock`. Its window stays hidden until you open it from `List`. The window has a form for
+--- the time zone and the format, and `Stop` there ends the clock. To start the clock with the page, add `win run Clock` to ~/start.sh. The form is
+--- stored in ~/clock.md.
 
 local Clock = require("cosmic.clock")
 local Env = require("cosmic.env")
@@ -13,14 +14,14 @@ local own = Link.own
 local KEPT <const> = (Env.get("HOME") or "/home") .. "/clock.md"
 local FIRST <const> = "```form\nzone: America/Los_Angeles\nhours: (x) 12 ( ) 24\nseconds: [ ]\nminutes fast: 0\n```\n"
 
---- What stands in the form.
+--- Returns the values of the form.
 local function values(): {string: Json.Value}
   local text, _ = Link.read(own .. "/values")
   local out, _ = Json.decode_object(text or "")
   return out or {}
 end
 
---- The time now, as the form says.
+--- Formats the current time according to the form.
 local function now(form: {string: Json.Value}): string
   local zone, why = Time.zone(Json.string_of(form["zone"]) or "UTC")
   if zone == nil then return "**" .. tostring(why) .. "**" end

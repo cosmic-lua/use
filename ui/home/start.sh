@@ -1,4 +1,4 @@
-# The lines here run each time the page loads, as if you typed them in the tag of the page.
-# A program that goes on needs `win run`, which gives it a window, hidden until it prints something:
+# These lines run each time the machine starts (`Restart`), as if you typed them in the tag of the page.
+# Start a program that continues to run with `win run`. Its window stays hidden until it prints something:
 #
 # win run Clock

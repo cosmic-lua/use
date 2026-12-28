@@ -1,4 +1,4 @@
---- A stand-in for an agent, to see how work with one looks: no model answers here, this script does. What it does to windows and files is real.
+--- A scripted stand-in for an agent, used by the demo. No model answers here, but the changes to windows and files are real.
 
 local Clock = require("cosmic.clock")
 local Fs = require("cosmic.fs")
@@ -11,7 +11,7 @@ local own = Link.own
 local function say(text: string) assert(Link.write(own .. "/add", text)) end
 local function rest(ms: integer) assert(Clock.sleep(Clock.ms(ms))) end
 
---- Says `text` word by word, as an answer comes.
+--- Adds `text` word by word, as the answer of a model arrives.
 local function speak(text: string)
   for word in text:gmatch("%S+%s*") do
     say(word)
@@ -20,7 +20,7 @@ local function speak(text: string)
   say("\n\n")
 end
 
---- Reads what a window holds, as `read NAME` asks. Notes are taken: they are gone from their window then, as they are here.
+--- Reads the window that the line `read NAME` gives. Notes are taken, so their window is empty afterwards.
 local function take_in(name: string)
   local notes = Fs.basename(name):lower() == "+notes"
   local from = if notes then Link.take else Link.read end
@@ -36,10 +36,10 @@ local function take_in(name: string)
     end
     say("- read and emptied [" .. name .. "](<" .. name .. ">), " .. String.counted(count, "note") .. "\n\n" .. data .. "\n")
     rest(400)
-    speak("Each note has its address, so a real agent would go to those lines and work through them here.")
+    speak("Each note has its address, so a real agent would open those lines and work through the notes here.")
   else
     say("- read [" .. name .. "](<" .. name .. ">), " .. String.counted(#String.split(data, "\n"), "line") .. "\n\n")
-    speak("I am a script, not a model. A real agent would go on with that text in view.")
+    speak("I am a script, not a model. A real agent would continue with that text.")
   end
 end
 
@@ -51,10 +51,10 @@ local function answer(words: string)
     take_in(source)
     return
   end
-  speak("I am a script, not a model, so I cannot answer that. I can read a window: type `read +Notes`.")
+  speak("I am a script, not a model, so I cannot answer that. I can only read a window: type `read +Notes`.")
 end
 
---- Answers in this window until it is stopped.
+--- Answers lines in this window until the program is stopped.
 local function serve()
   local events = assert(Link.follow(own))
   if assert(Link.read(own .. "/body")) == "" then

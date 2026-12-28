@@ -1,18 +1,18 @@
---- `win`: reads and changes the windows, for any program (apps/windows/main.tl has the paths).
+--- `win` reads and changes the windows. apps/windows/main.tl lists the paths.
 ---
----     win ls                    each window: its id, its name and its status, such as `working`
----     win cat PATH              what k3f9a/body, +ls/tag or page/tag holds
----     win take PATH             the same, and leaves it empty
----     win write PATH [WORDS]    writes the words, or else the standard input
+---     win ls                    lists the windows: id, name and status, such as `working`
+---     win cat PATH              prints a file, such as k3f9a/body, +ls/tag or page/tag
+---     win take PATH             prints a file and empties it
+---     win write PATH [WORDS]    writes the words, or the standard input if there are none
 ---     win plumb ADDRESS         shows home.md, home.md:5 or +ls:2,4
----     win run LINE              runs a line of the shell in a window of its own, and does not wait for it
----     win run -i LINE           the same, and prints the id of that window
----     win say NAME WORDS        says that to the program of a window, such as an agent
----     win ask NAME WORDS        the same, and prints what that answers
----     win wait NAME             waits until the program there ends or does not work any more, and prints its status
----     win follow [ID]           each thing that happens in a window, a line of JSON each, or in every one with `page`
+---     win run LINE              runs a line of the shell in its own window, and does not wait
+---     win run -i LINE           does the same and prints the id of the window
+---     win say NAME WORDS        sends words to the program of a window, such as an agent
+---     win ask NAME WORDS        does the same, waits for the answer and prints it
+---     win wait NAME             waits until the program ends or is idle, and prints its status
+---     win follow [ID]           prints each event of a window as a line of JSON; `page` means all windows
 ---
---- A path with no id, such as `body`, is that of the window that shows this program.
+--- A path without an id, such as `body`, is a file of the window that shows this program.
 
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
