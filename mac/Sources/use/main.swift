@@ -28,7 +28,7 @@ final class App: NSObject, NSApplicationDelegate {
   private var desk: Desk?
   func applicationDidFinishLaunching(_: Notification) {
     let bundle = Bundle.main.resourceURL!, disk = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("use")
-    let desk = Desk(Places(disk: disk, cosmic: bundle.appendingPathComponent("cosmic"), boot: bundle.appendingPathComponent("boot"), files: bundle.appendingPathComponent("home"), lock: bundle.appendingPathComponent("lock.tl")), keys: Keychain(), seal: Enclave(), fonts: bundle.appendingPathComponent("fonts"))
+    let desk = Desk(Places(disk: disk, cosmic: bundle.appendingPathComponent("cosmic"), boot: bundle.appendingPathComponent("boot"), files: bundle.appendingPathComponent("home"), lock: bundle.appendingPathComponent("lock.tl"), bridge: bundle.appendingPathComponent("bridge.tl")), keys: Keychain(), seal: Enclave(), fonts: bundle.appendingPathComponent("fonts"))
     self.desk = desk
     desk.window.setFrameAutosaveName("page"); desk.window.makeKeyAndOrderFront(nil); NSApp.activate(); desk.page.start()
   }

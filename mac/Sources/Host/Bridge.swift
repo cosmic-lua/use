@@ -1,0 +1,48 @@
+import Foundation
+
+/// The bridge (cmd/bridge), a child process beside the machine. It runs the Claude Code and the Antigravity of this computer as the agents of windows. It listens
+/// at a free port of this computer, and answers only who has the secret, which the programs of the machine get in their variables.
+public final class Bridge {
+  private let port: Int, secret: String, process = Process(), input = Pipe()
+  /// The variables that tell the machine about this bridge.
+  var environment: [String: String] { ["BRIDGE": "http://localhost:\(port)", "BRIDGE_SESSION": secret] }
+
+  public init?(_ places: Places) {
+    guard let port = Self.free() else { return nil }
+    self.port = port; secret = (0..<32).map { _ in String(format: "%02x", UInt8.random(in: 0...255)) }.joined()
+    process.executableURL = URL(fileURLWithPath: "/bin/sh"); process.arguments = ["-c", "exec \"$0\" \"$@\"", places.cosmic.path, places.bridge.path, String(port)]
+    var its = ProcessInfo.processInfo.environment; its["COSMIC_BUILD_HOME"] = "\(places.disk.path)/builds"; its["BRIDGE_SESSION"] = secret
+    // The bridge and its agents end when this input ends, so also when the app ends without a word.
+    (process.environment, process.currentDirectoryURL, process.standardInput, process.standardOutput) = (its, places.disk, input, FileHandle.nullDevice)
+  }
+
+  /// Starts the bridge. The shell of the person says where their programs are, because an app that Finder starts does not know it. That can take a second, so
+  /// it happens on another thread. Until then a program of the machine tries again.
+  public func start() {
+    DispatchQueue.global().async { [self] in
+      if let path = Self.path() { process.environment!["PATH"] = path }
+      do { try process.run() } catch { NSLog("the bridge did not start: %@", error.localizedDescription) }
+    }
+  }
+
+  /// Returns a port that nothing uses.
+  private static func free() -> Int? {
+    let one = socket(AF_INET, SOCK_STREAM, 0); if one < 0 { return nil }
+    defer { close(one) }
+    var at = sockaddr_in(), size = socklen_t(MemoryLayout<sockaddr_in>.size)
+    at.sin_len = UInt8(size); at.sin_family = sa_family_t(AF_INET); at.sin_addr.s_addr = inet_addr("127.0.0.1")
+    return withUnsafeMutablePointer(to: &at) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(one, $0, size) == 0 && getsockname(one, $0, &size) == 0 } } ? Int(UInt16(bigEndian: at.sin_port)) : nil
+  }
+  /// Returns the PATH that the person has in a terminal.
+  private static func path() -> String? {
+    let shell = Process(), output = Pipe()
+    shell.executableURL = URL(fileURLWithPath: ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"); shell.arguments = ["-ilc", "printf '\\n%s' \"$PATH\""]
+    (shell.standardInput, shell.standardOutput, shell.standardError) = (FileHandle.nullDevice, output, FileHandle.nullDevice)
+    guard (try? shell.run()) != nil else { return nil }
+    // A file of the person's shell can wait for something that never comes.
+    DispatchQueue.global().asyncAfter(deadline: .now() + 10) { if shell.isRunning { shell.terminate() } }
+    // The files of the shell can print something before.
+    let all = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+    return all.split(separator: "\n").last.map(String.init).flatMap { $0.contains("/") ? $0 : nil }
+  }
+}
