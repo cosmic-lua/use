@@ -1,0 +1,27 @@
+# Which file answers an address, as Cloudflare reads it: `:name` is the rest of a part of a path. The first line that fits counts.
+/ /index.html 200
+# Addresses of the earlier desktop. The page changes them to `/`. They are no redirects, because the service worker of that desktop cannot pass one on.
+/invite /index.html 200
+/your /index.html 200
+/your/:name /index.html 200
+# An example of the documentation opens in the page and runs (`tried` in app.js).
+/try/:a.txt /text/try/:a.txt 200
+/try/:name /index.html 200
+# The pages of the documentation (pages.tl). A name without a page gets 404.html of its folder. The texts lie in text/, and `:a` comes first in
+# any order of the rules, because Cloudflare can sort them.
+/docs /docs.html 200
+/docs/ /docs 301
+/docs/:a.md /text/docs/:a.md 200
+/docs/:name /docs/:name.html 200
+/errors /errors.html 200
+/errors/ /errors 301
+/errors/:a.md /text/errors/:a.md 200
+/errors/:name /errors/:name.html 200
+/guides /guides.html 200
+/guides/ /guides 301
+/guides/:a.md /text/guides/:a.md 200
+/guides/:name /guides/:name.html 200
+/help /help.html 200
+/help/ /help 301
+/help/:a.md /text/help/:a.md 200
+/help/:name /help/:name.html 200

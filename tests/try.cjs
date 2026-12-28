@@ -1,26 +1,36 @@
-// run.mjs: parts 2
-// The examples of the pages to read: each runs in the desktop, "Try it" opens one in an editor, and a second tab hands it to the desktop that is open.
-const L=require('./lib.cjs'),fs=require('fs'),assert=require('assert'),URL0=(process.env.URL??'http://localhost:8190/').replace(/\/$/,'');(async()=>{const part=Number(process.env.PART??0),d=process.env.PROF??L.dir+'/try';fs.rmSync(d,{recursive:true,force:true});
-const t=await L.open(d),there=()=>t.p.evaluate(()=>[...document.querySelectorAll('.window h2')].map(one=>one.textContent)),files=()=>t.p.evaluate(()=>tab.cosmic('files').then(({files})=>files.map(file=>file.path)));await t.idle();
-const opens=async name=>{await t.p.waitForFunction(name=>[...document.querySelectorAll('.window')].some(one=>one.querySelector('h2')?.textContent.includes(name)&&one.querySelector('textarea')?.value.includes('require("cosmic.')),name,{timeout:9000}).catch(async error=>{throw new Error(`${name} did not open: ${await there()}\n${error.message}`);});};
-if(part!==2){
-// From the page, in this tab: the address is the desktop's own again, and nothing is a file until the person runs it.
-await t.p.goto(URL0+'/docs/cosmic.csv');await t.p.locator('a[href="/try/cosmic.csv.table"]').click();await t.idle();await opens('csv_table.tl');assert.equal(t.p.url(),URL0+'/');assert(!(await files()).includes('csv_table.tl'));
-await t.p.getByRole('button',{name:'Run'}).dispatchEvent('click');await t.p.waitForFunction(()=>document.querySelector('.term').innerText.includes('csv: the record has 1 field, the header 2'));assert((await files()).includes('csv_table.tl'));
-// Another tab has no desktop: the one that is open takes it, and what the person has under that name stays.
-await t.p.evaluate(()=>tab.kernel.write('csv_tsv.tl',new TextEncoder().encode('local mine = require("cosmic.csv") -- mine\n')));
-const p=await t.ctx.newPage();await p.goto(URL0+'/docs/cosmic.csv');
-for(const name of ['decode','tsv']){await p.locator(`a[href="/try/cosmic.csv.${name}"]`).click();await p.getByText('It is in your other tab').waitFor();await opens(`csv_${name}.tl`);await p.locator('#act').click();await p.waitForURL('**/docs/cosmic.csv');}
-assert((await t.p.evaluate(()=>[...document.querySelectorAll('textarea')].map(one=>one.value))).some(text=>text.endsWith('-- mine\n')));
-await p.goto(URL0+'/try/none.such');await p.getByText('there is no example none.such').waitFor();
-// What a link brings comes before the example, and a second tab does not lose it.
-const code='#invite='+'a'.repeat(25);await p.goto(URL0+'/try/cosmic.csv.lines'+code);await p.getByText('Open in another tab').first().waitFor();await p.close();assert(!(await there()).some(one=>one.includes('csv_lines')));
-await t.p.goto(URL0+'/try/cosmic.csv.lines'+code);await t.idle();await t.p.locator('.window h2',{hasText:'Keep your desktop'}).waitFor();assert(!(await there()).some(one=>one.includes('csv_lines')));
-await t.p.goto(URL0+'/try/none.such');await t.p.getByText('there is no example none.such').first().waitFor();await t.idle();
+// run.mjs: no test
+// Gives a test the page of the laid site in Chromium: require('./try.cjs')(async (page, url, tools) => {...}). A line of output that begins with `NOT`,
+// `FAILED` or `PAGE` fails the test (run.mjs).
+const {chromium} = require('playwright'), os = require('os'), path = require('path');
+const {serve} = require('./serve.cjs');
+/** How much longer the times are than a test gives them. A test gives those of a fast computer. */
+const SLOW = Number(process.env.SLOW ?? 1);
+/** Makes the times that a test gives to `page` and its locators longer, except the short ones, which give the speed of a finger or of the mouse. */
+function slower(page) {
+  const longer = how => how?.timeout ? {...how, timeout: how.timeout * SLOW} : how, its = Object.getPrototypeOf(page), locator = Object.getPrototypeOf(page.locator('html'));
+  if (its.slower) return;
+  its.slower = true;
+  const change = (it, name, given) => { const real = it[name]; it[name] = function (...all) { return real.apply(this, given(all)); }; };
+  change(its, 'waitForTimeout', ([ms]) => [ms < 40 ? ms : ms * SLOW]); change(its, 'setDefaultTimeout', ([ms]) => [ms * SLOW]);
+  change(its, 'waitForFunction', ([does, arg, how]) => [does, arg, longer(how)]); change(its, 'waitForSelector', ([what, how]) => [what, longer(how)]);
+  change(locator, 'waitFor', ([how]) => [longer(how)]);
 }
-// All of them, in two parts of about 90 s, or in one with no PART. A new one that a browser cannot run belongs in HOST of cosmic's cmd/cosmic/docs_book.tl.
-const lies=__dirname+'/../out/pages/text/try/',all=fs.readdirSync(lies);assert(all.length>400,`${all.length} examples`);
-const mine=all.filter((name,i)=>!part||i%2===part-1);
-await t.p.evaluate(async all=>{for(const[name,text]of all)await tab.kernel.write('all/'+name,new TextEncoder().encode(text));},mine.map(name=>[name.replace(/\.txt$/,'.tl'),fs.readFileSync(lies+name,'utf8')]));
-const said=await t.run('cd all; for one in *.tl; do cosmic $one > out 2>&1 < /dev/null || { echo "BAD $one"; tail -n 3 out; }; done; echo ran $(ls *.tl | wc -l)',240000);
-assert(said.includes(`\nran ${mine.length}\n`)&&!said.includes('\nBAD '),said);await t.ctx.close();process.exit(0);})().catch(error=>{console.error(error);process.exit(1);});
+module.exports = async does => {
+  const server = serve();
+  await new Promise(done => server.listen(0, '127.0.0.1', done));
+  const browser = await chromium.launch(), page = await browser.newPage({viewport: {width: 1000, height: 700}});
+  slower(page); page.setDefaultTimeout(20000); page.on('pageerror', error => console.log('PAGE', error.message)); page.on('console', said => console.log('SAID', said.text()));
+  const url = `http://localhost:${server.address().port}/`;
+  /** Presses the command `word` in the tag number `n` that has it. */
+  const hit = async (word, n = 0) => {
+    const at = await page.evaluate(([word, n]) => { const box = [...CSS.highlights.get('command'), ...CSS.highlights.get('quiet')].sort((a, b) => a.compareBoundaryPoints(Range.START_TO_START, b)).filter(one => one.toString() === word)[n].getBoundingClientRect(); return [box.left + box.width / 2, box.top + box.height / 2]; }, [word, n]);
+    // The tag of a column appears while the mouse is on its strip.
+    const strip = await page.evaluate(([word, n]) => { const range = [...CSS.highlights.get('command'), ...CSS.highlights.get('quiet')].sort((a, b) => a.compareBoundaryPoints(Range.START_TO_START, b)).filter(one => one.toString() === word)[n], line = range.startContainer.parentElement.closest('.column > .line'); return line && getComputedStyle(line).position === 'absolute' ? [range.getBoundingClientRect().x + 5, line.getBoundingClientRect().bottom - 3] : null; }, [word, n]);
+    if (strip) { await page.mouse.move(...strip); await page.waitForTimeout(250); await page.mouse.move(...at); }
+    await page.mouse.click(...at);
+  };
+  const port = server.address().port, down = () => new Promise(done => { server.close(done); server.closeAllConnections(); }), up = () => new Promise(done => server.listen(port, '127.0.0.1', done));
+  const tags = () => page.evaluate(() => [...document.querySelectorAll('.tag')].map(one => one.textContent));
+  try { await does(page, url, {hit, tags, down, up}); } catch (error) { console.log('FAILED', error.message.slice(0, 1500)); await page.screenshot({path: path.join(process.env.PICTURES ?? os.tmpdir(), path.basename(require.main.filename, '.cjs') + '.png')}); process.exitCode = 1; }
+  await browser.close(); server.close();
+};

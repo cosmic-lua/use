@@ -1,0 +1,146 @@
+/* The page has a tag, and columns side by side. A column has a tag, and windows below each other. A window has a tag and a body. */
+@font-face { font-family: Plex; src: url(fonts/IBMPlexSans-Regular.woff2) format("woff2"); font-weight: 400; }
+@font-face { font-family: Plex; src: url(fonts/IBMPlexSans-SemiBold.woff2) format("woff2"); font-weight: 600; }
+@font-face { font-family: "Plex Mono"; src: url(fonts/IBMPlexMono-Regular.woff2) format("woff2"); }
+@font-face { font-family: "Plex Mono"; src: url(fonts/IBMPlexMono-SemiBold.woff2) format("woff2"); font-weight: 600; }
+/* The colors, fonts and sizes are in home/style.css. Each person has a copy that they can change. */
+:root { font: var(--size)/var(--spacing) var(--sans); color: var(--text); background: var(--paper); font-kerning: normal; -webkit-font-smoothing: antialiased; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+/* Only the text of the active window can be selected, so a selection never covers several windows (app.js). */
+body { user-select: none; -webkit-user-select: none; }
+.tag, .secret, .current .typed, .current > .body { user-select: text; -webkit-user-select: text; }
+::selection { background: var(--pick); }
+.page, .column, .window { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
+.page { height: var(--high, 100%); }
+/* The container of the columns or of the windows. Their sizes are shares (app.js). */
+.parts { flex: 1; min-height: 0; display: flex; }
+.column > .parts { flex-direction: column; }
+/* If the columns do not all fit, the page shows some of them and scrolls sideways. The tag of a column appears above the columns, over the tag of the page. */
+.page > .parts { overflow: auto hidden; scrollbar-width: none; overscroll-behavior: none; margin-top: -80px; padding-top: 80px; pointer-events: none; } .page > .parts::-webkit-scrollbar { display: none; } .page > .parts > * { pointer-events: auto; }
+.column { min-width: min(var(--column-width, 20em), 100%); } .column + .column { border-left: 1px solid var(--line); }
+.window { min-height: 34px; }
+.line { flex: none; display: flex; background: var(--tag); border-bottom: 1px solid var(--line); }
+.column > .line { background: var(--column); } .page > .line { background: var(--top); }
+.tag { flex: 1; min-width: 0; padding: 6px 12px 6px 8px; color: var(--ink); font: var(--mono-size)/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; outline: 0; }
+/* The box at the left of a tag, which drags its window or column. */
+.handle { flex: none; width: 14px; height: 14px; margin: calc(6px + (var(--mono-size)*1.5 - 14px)/2) 0 0 12px; padding: 0; border: 2px solid var(--line); border-radius: 0; background: var(--paper); cursor: grab; touch-action: none; }
+.handle:hover, .held { border-color: var(--link); }
+.dragging, .dragging * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
+.page > .line > .tag { padding-left: var(--pad); }
+/* The line between two columns or two windows. A drag of it changes their sizes. */
+.column { position: relative; overflow: visible; } .window { position: relative; }
+.edge { position: absolute; z-index: 2; touch-action: none; } .column > .edge { top: 0; bottom: 0; left: -4px; width: 8px; cursor: col-resize; } .window > .edge { top: 0; left: 0; right: 0; height: 5px; cursor: row-resize; }
+.column:first-child > .edge, .window:first-child > .edge { display: none; }
+.edge:hover, .edge.held { background: color-mix(in srgb, var(--link) 45%, transparent); transition: background 0s .1s; }
+/* Only a strip of a column's tag is visible. The full tag appears while the mouse is on the strip or the cursor is in the tag. It covers the tag of the page, so that no window moves. */
+@media (hover: hover) {
+  .column:has(.window) { padding-top: 8px; }
+  .column:has(.window) > .line { position: absolute; z-index: 1; left: 0; right: 0; bottom: calc(100% - 8px); clip-path: inset(calc(100% - 8px) 0 0 0); }
+  .column:has(.window) > .line > * { opacity: 0; }
+  .column:has(.window) > .line:is(:hover, :focus-within, :has(.held)) { clip-path: inset(0); transition: clip-path 0s .15s; } .column:has(.window) > .line:is(:hover, :focus-within, :has(.held)) > * { opacity: 1; transition: opacity 0s .15s; }
+}
+/* The status that a program writes at the right of a tag. */
+.status { flex: none; max-width: 50%; padding: 6px 12px 6px 0; color: var(--ink); font: var(--mono-size)/1.5 var(--mono); white-space: pre; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; } .status:empty { display: none; } 
+/* The commands in a tag (app.js). */
+::highlight(command) { color: var(--link); }
+/* The commands in inactive windows are paler, so that the names stand out. */
+::highlight(quiet) { color: var(--soft); }
+/* The command under the mouse looks like a button (app.js). */
+.button { position: fixed; z-index: 1; border: 1px solid var(--link); border-radius: var(--round); background: color-mix(in srgb, var(--link) 14%, transparent); pointer-events: none; }
+.button.down { background: color-mix(in srgb, var(--link) 34%, transparent); }
+/* The selection while the cursor is in a tag, and the marks of a program. */
+::highlight(held) { background: var(--pick); }
+::highlight(marked) { background: var(--marked); }
+/* All matches of the words after `Look`. The current one is the selection. */
+::highlight(found) { background: var(--marked); }
+/* A brief highlight of a change by someone else: the new words, or the position of a deletion. */
+::highlight(new) { background: var(--new); }
+.gone { position: fixed; z-index: 1; background: var(--gone); pointer-events: none; }
+/* The field for a hidden text (app.js). */
+.secret { flex: none; margin: 14px var(--pad) 0; padding: 7px 10px; border: 1px solid var(--link); border-radius: var(--round); background: var(--field); color: inherit; font: var(--mono-size)/1.5 var(--mono); outline: 0; }
+.body { flex: 1; min-height: 0; overflow: auto; padding: 14px var(--pad) 40px; outline: 0; overflow-wrap: anywhere; }
+.body > * { max-width: var(--width); }
+/* The browser avoids a short last line in a paragraph. The last paragraph of a running program is excluded, because its words would move when more text arrives. */
+.body :is(p, li, h2, h3, blockquote) { text-wrap: pretty; } h1 { text-wrap: balance; } .works > .body > :last-child, .works > .body > :last-child * { text-wrap: wrap; }
+/* An image in a text, and one that fills its own paragraph. */
+.body img { max-width: 100%; height: auto; vertical-align: top; } .body > p:has(> img:only-child) { max-width: none; }
+.plain { position: relative; flex: 1; min-height: 0; background: var(--paper); }
+.typed, .under { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 14px var(--pad); border: 0; outline: 0; resize: none; background: none; color: inherit; font: var(--mono-size)/var(--spacing) var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; overflow-y: auto; scrollbar-gutter: stable; }
+/* A line break at the end of the colored text begins a last line, as it does in the field. Both are then equally high. */
+.under::after { content: '\200b'; }
+.under { color: transparent; }
+/* With syntax colors, the layer behind the field shows the text. The field shows only its cursor and the selection. */
+.colored > .under { color: inherit; } .colored > .typed { color: transparent; caret-color: var(--text); } .colored > .typed::selection { color: var(--text); }
+::highlight(c-comment), .c-comment { color: var(--c-comment); } ::highlight(c-constant), .c-constant { color: var(--c-constant); } ::highlight(c-function), .c-function { color: var(--c-function); } ::highlight(c-keyword), .c-keyword { color: var(--c-keyword); } ::highlight(c-number), .c-number { color: var(--c-number); }
+::highlight(c-operator), .c-operator { color: var(--c-operator); } ::highlight(c-property), .c-property { color: var(--c-property); } ::highlight(c-string), .c-string { color: var(--c-string); } ::highlight(c-type), .c-type { color: var(--c-type); } ::highlight(c-emphasis), .c-emphasis { color: var(--c-emphasis); }
+::highlight(c-heading), .c-heading { color: var(--c-heading); } ::highlight(c-link), .c-link { color: var(--c-link); } ::highlight(c-mark), .c-mark { color: var(--c-mark); } ::highlight(c-quote), .c-quote { color: var(--c-quote); } ::highlight(c-strong), .c-strong { color: var(--c-strong); }
+[hidden] { display: none !important; }
+/* A link that runs a command. */
+a[href^="!"] { display: inline-block; margin: 1px 0; padding: 1px 9px; border: 1px solid var(--line); background: var(--tag); color: var(--ink); text-decoration: none; cursor: pointer; }
+/* In a tag, the button has the height of the line, because the padding of an inline box takes no space. */
+.status a[href^="!"] { display: inline; margin: 0; padding: 1px 6px; }
+a[href^="!"]:hover { border-color: var(--link); }
+.body > :first-child { margin-top: 0; }
+b, strong, th { color: var(--ink); font-weight: 600; }
+h1, h2, h3 { color: var(--ink); font-weight: 600; line-height: 1.3; margin: 1.2em 0 .3em; }
+h1 { font-size: 1.5em; line-height: 1.2; } h2 { font-size: 1.19em; } h3 { font-size: 1.06em; }
+p, ul, ol, pre, table { margin: 0 0 1em; }
+ul, ol { padding-left: 1.5em; }
+a { color: var(--link); }
+code { font-family: var(--mono); font-size: 1em; }
+pre { background: var(--field); padding: 10px 14px; border-radius: var(--round); overflow: auto; }
+pre code { font-size: .9em; }
+hr { margin: 1.8em 0 1em; border: 0; border-top: 1px solid var(--line); }
+/* The element contains the full time, for a selection. The page shows the time since then (app.js). */
+time { font-size: 0; cursor: default; } time::after { content: attr(data-short); font-size: calc(var(--size)*.82); color: var(--soft); }
+blockquote { margin: 1em 0; padding: 1px 0 1px 14px; border-left: 3px solid var(--line); color: var(--soft); } blockquote > :first-child { margin-top: .3em; } blockquote > :last-child { margin-bottom: .3em; }
+/* In the transcript of an agent, a quote contains the words of the person. */
+.body > blockquote { border-color: var(--link); color: var(--ink); } .body > blockquote:not(:first-child) { margin-top: 1.8em; }
+/* The time is at the right of the first line of the quote. */
+.body > p:has(> time:only-child):has(+ blockquote) { float: right; margin: 1.05em 0 0 16px; }
+th, td { padding: 3px 14px 3px 0; text-align: left; border-bottom: 1px solid var(--line); }
+/* The result of a view in place of a block (lib/parts.tl). */
+.block { margin: 0 0 .9em; } .block .stack { display: grid; gap: 8px; } .block .row { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+.block label, .choice { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; } .block .stack > label > span:first-child, .block .stack > .choice > span:first-child { flex: none; min-width: 7em; color: var(--soft); }
+.block .amount { color: var(--soft); font: var(--mono-size)/1.5 var(--mono); }
+.block .pick { gap: 5px; }
+.block input:not([type]) { flex: 1; min-width: 6em; max-width: 24em; padding: 4px 8px; border: 1px solid var(--line); border-radius: var(--round); background: var(--field); color: inherit; font: var(--mono-size)/1.5 var(--mono); outline: 0; } .block input:not([type]):focus { border-color: var(--link); }
+.block input[type] { width: 16px; height: 16px; margin: 0; accent-color: var(--link); }
+progress { appearance: none; flex: 1; min-width: 6em; max-width: 24em; height: 10px; border: 0; border-radius: var(--round); background: var(--field); overflow: hidden; } progress::-webkit-progress-bar { background: var(--field); } progress::-webkit-progress-value { background: var(--link); transition: width .2s; } progress::-moz-progress-bar { background: var(--link); }
+.chart { display: block; max-width: 100%; height: auto; } .chart .bar { fill: var(--link); } .chart .at { fill: var(--soft); font: 11px var(--sans); text-anchor: middle; } .chart .axis { stroke: var(--line); }
+/* A line that opens. The actions of an agent are such lines, so that its words stand out. */
+.fold { color: var(--soft); font-size: .88em; line-height: 1.5; } .fold code { color: inherit; } .fold a:not(:hover) { color: inherit; text-decoration-color: var(--line); }
+summary { cursor: pointer; } details > summary { list-style: none; } details > summary::-webkit-details-marker { display: none; }
+details > summary, div.fold { position: relative; padding-left: 16px; } details > summary::before, div.fold::before { position: absolute; left: 0; content: '▸'; color: var(--soft); } div.fold::before { content: '·'; left: 4px; } details[open] > summary::before { content: '▾'; }
+.fold > summary, div.fold { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .fold > summary:hover { color: var(--ink); } .fold > .stack { gap: 2px; margin: 4px 0 0 5px; padding-left: 11px; border-left: 1px solid var(--line); }
+/* While the program works, the last such line shows its current action. */
+.fold .now, .works > .body > .block:last-child .fold .all { display: none; } .works > .body > .block:last-child .fold .now { display: inline; }
+/* The position where the next words of a working program appear. */
+.works > .body::after { content: '…'; display: block; color: var(--soft); }
+.fault { color: var(--gone); white-space: pre-wrap; }
+/* The map: all windows, small, each with its name (app.js). */
+.map .page > .parts, .map .column > .parts { overflow: visible; scroll-snap-type: none; } .map .page > .parts { transform-origin: 0 0; pointer-events: auto; background: none; }
+.map .page { background: var(--column); } .map .page > .line { position: relative; z-index: 3; } .map .edge { display: none; }
+.map .window { cursor: pointer; background: var(--paper); outline: calc(1px/var(--zoom)) solid var(--line); } .map .window > * { pointer-events: none; } .map .window:hover, .map .window.current { outline: calc(2px/var(--zoom)) solid var(--link); z-index: 1; }
+.map .page > .parts { touch-action: none; user-select: none; -webkit-user-select: none; } .map .column { cursor: grab; } .map .column > * { cursor: inherit; }
+.map .column::before { content: ''; position: absolute; left: 0; right: 0; bottom: calc(100% + 3px/var(--zoom)); height: calc(16px/var(--zoom)); border-radius: calc(3px/var(--zoom)); background: var(--tag); outline: calc(1px/var(--zoom)) solid var(--line); outline-offset: calc(-1px/var(--zoom)); } .map .column:hover:not(:has(.window:hover))::before { background: var(--top); }
+.map .dragged { z-index: 5 !important; opacity: .8; cursor: grabbing; } .drop { position: fixed; z-index: 9; border-radius: 2px; background: var(--link); pointer-events: none; }
+.map .window::after { content: attr(data-name); position: absolute; z-index: 2; left: 50%; top: 50%; translate: -50% -50%; max-width: 96%; padding: .3em .7em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: var(--round); background: var(--tag); color: var(--ink); font: calc(13px/var(--zoom))/1.4 var(--mono); pointer-events: none; }
+/* On a phone, one window fills the page. A sideways swipe moves to the next column. A vertical swipe on a tag, or past the end of a text, moves to the next window. */
+@media (max-width: 600px) {
+  html, body { overflow: hidden; overscroll-behavior: none; }
+  .parts { scrollbar-width: none; overscroll-behavior: none; } .parts::-webkit-scrollbar { display: none; }
+  .page > .parts { margin-top: 0; padding-top: 0; scroll-snap-type: x mandatory; } .column > .parts { overflow: hidden auto; overscroll-behavior: auto none; scroll-snap-type: y mandatory; }
+  .column, .window { flex: 0 0 100% !important; min-width: 0; max-height: none !important; scroll-snap-align: start; scroll-snap-stop: always; }
+  .column { padding: 0 !important; border: 0 !important; } .column > .line, .handle, .edge { display: none; }
+  /* The tag is at the bottom, near the thumb and the keyboard. */
+  .window > .line { order: 2; border: 0; border-top: 1px solid var(--line); } .window > .secret { order: 1; margin-bottom: 14px; }
+  .tag { padding: 9px 12px 9px var(--pad); line-height: 1.7; } .status { padding: 9px 12px 9px 0; line-height: 1.7; }
+  .page > .line > .tag, .page > .line > .status { padding-block: 6px; }
+  .map .page > .parts, .map .column > .parts { gap: 28px; }
+}
+/* In an app on a phone, the edges of the screen that the phone uses stay free. */
+.page { padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); box-sizing: border-box; } .page > .line { padding-top: env(safe-area-inset-top); }
+@media (max-width: 600px) { :root:not(.typing, .map) .window > .line { padding-bottom: env(safe-area-inset-bottom); } }
+.body > button { font: inherit; padding: 2px 12px; margin-bottom: 8px; }

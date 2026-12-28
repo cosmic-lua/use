@@ -1,0 +1,132 @@
+// Hosts the machine of the page. `cosmic machine` runs here with its disk, one SQLite database in the browser's storage. It runs boot.tl, which
+// becomes the program that holds the windows (home/apps/windows/main.tl). The JSON lines of that program are the messages of this worker. Each
+// program runs in its own worker.
+import {Host, PrivateFiles, loadProgram} from './host.mjs';
+import {Keys} from './keys.mjs';
+import {fetching} from './worker_http.mjs';
+import {Measures} from './measure.js';
+import {OPEN, alone, lock, passkey} from './lock.js';
+
+const DISK = '/disk', HOME_FILES = ['agent.md', 'apps/Agent/main.tl', 'apps/Claude/main.tl', 'apps/Clock/main.tl', 'apps/Counter/main.tl', 'apps/Demo/main.tl', 'apps/Docs/main.tl', 'apps/GPT/main.tl', 'apps/Gemini/main.tl', 'apps/List/main.tl', 'apps/Measure/main.tl', 'apps/OpenRouter/main.tl', 'apps/Script/main.tl', 'apps/plumb/main.tl', 'apps/win/main.tl', 'apps/windows/main.tl', 'home.md', 'kinds', 'lib/app.tl', 'lib/docs.tl', 'lib/edit.tl', 'lib/fragment.tl', 'lib/heard.tl', 'lib/kinds.tl', 'lib/lines.tl', 'lib/link.tl', 'lib/own.tl', 'lib/parts.tl', 'lib/shortcuts.tl', 'lib/shown.tl', 'lib/speed.tl', 'lib/units.tl', 'lib/views.tl', 'settings', 'shortcuts', 'start.sh', 'style.css', 'themes/acme.css', 'themes/night.css', 'views/chart.tl', 'views/form.tl', 'views/meter.tl', 'views/steps.tl', 'words'];
+// The name of this worker is the query of the page.
+const encoder = new TextEncoder(), early = [], PLAIN = new URLSearchParams(name).has('plain');
+/** The id of the window program in the machine. */
+const WINDOWS = 'windows';
+/**
+ * The person's keys. They stay outside the machine, so that no program or agent in it can read them. A program uses `key:HOST` in place of the key
+ * for HOST.
+ */
+const open_keys = key => Keys.open('keys.json', {key}), keep = (site, key) => keys.keep(site, key.trim());
+let host, keys, faults = '', locking = null;
+/** The key of a locked machine, once the passkey in the page has given it. */
+const given = Promise.withResolvers();
+/** Calls `take` with each complete line of the incoming bytes. `rest()` returns the incomplete line, and `back` restores it. */
+const lines = take => { const decoder = new TextDecoder(); let rest = ''; return Object.assign(bytes => { const all = (rest + decoder.decode(bytes, {stream: true})).split('\n'); rest = all.pop(); all.forEach(take); }, {rest: () => rest, back: text => { rest = text; }}); };
+const request = what => host.stdin.push(encoder.encode(JSON.stringify({id: WINDOWS, ...what}) + '\n'));
+const ask = call => request({input: encoder.encode(JSON.stringify(call) + '\n').toBase64()});
+/** The file with the measurements. It is not in the volume, where each write costs more. */
+const MEASURES = `${DISK}/measures.db`;
+const measures = new Measures(records => { if (host) ask({path: 'page/measure', data: JSON.stringify(records)}); }, ['commit']);
+/** The time at which the start of the machine reached each step, and how long it waited for the passkey, in ms. */
+let passkey_ms = 0;
+const steps = {}, reached = step => { steps[step] ??= performance.now(); };
+/**
+ * Returns the name of a program: the path of a Teal file, or else the verb of cosmic. The first field of COSMIC_VOLUMES is the folder of a program
+ * that starts in the volume.
+ */
+function called(args, env) {
+  const word = args[args[1] === '--database' ? 3 : 1] ?? 'cosmic';
+  if (!word.endsWith('.tl')) return word;
+  const [, size, rest] = /^;(\d+):(.*)$/s.exec(env.COSMIC_VOLUMES ?? '') ?? [], folder = size ? new TextDecoder().decode(encoder.encode(rest).subarray(0, size)) : '';
+  return (word.startsWith('/') ? word : `${folder}/${word}`).replace(/^\/(machine|home)\//, '');
+}
+/** Records what the host of the programs reports: the start and the end of each program, and each write to the storage of the browser. */
+function hosted({kind, at, ms, args, env, code, idle, calls, bytes}) {
+  if (kind === 'commit') measures.add(kind, 'disk', ms, {at, ...ms >= 50 && {bytes}});
+  else if (kind === 'load') measures.add(kind, called(args, env), ms, {at});
+  // A program without a code became another one.
+  else measures.add(kind, called(args, env), ms, {at, idle, calls, failed: code !== undefined && code !== 0});
+}
+const fault = text => { faults = (faults + text + '\n').slice(-8000); console.error(text); };
+/** When this page resumed the machine, until the window program answers, and whether it resumed one. */
+let waits_since = null, woken = false;
+const said = lines(line => { const what = JSON.parse(line); if (waits_since !== null && what.did === 0) { waits_since = null; if (what.error) postMessage({restart: true}); } if (what.ready) { reached('ready'); measures.add('machine', woken ? 'resume' : 'start', steps.ready - passkey_ms, {at: performance.timeOrigin, passkey: passkey_ms, ...steps}); } if (what.keep) keep(what.keep.host, what.keep.key).catch(error => fault(error.message)); else postMessage(what); }), troubled = lines(fault);
+const happened = lines(line => {
+  const {output, fd, exit, error} = JSON.parse(line);
+  if (output !== undefined) (fd === 1 ? said : troubled)(Uint8Array.fromBase64(output));
+  else if (error !== undefined) fault(error);
+  else if (locking) host.stdin.end();
+  // A saved machine whose window program does not answer is of no use, so the page starts a new one.
+  else if (waits_since !== null) postMessage({restart: true});
+  else { troubled(encoder.encode('\n')); postMessage({failed: `the window program ended with status ${exit}`, faults}); }
+}), broken = lines(fault);
+/** Saves the machine when the page closes. It is undefined until the worker starts or resumes the machine. */
+let leaves, left = false;
+onmessage = async ({data}) => {
+  if (data.leaves) {
+    left = true;
+    try { await leaves?.(); } catch (error) { console.error(error); }
+    return Atomics.store(data.leaves, 0, 1);
+  }
+  if (data.key) return given.resolve(data.key);
+  // The window program stores its state when its input ends, and then the machine ends.
+  if (data.lock) { locking = data.lock; measures.flush(); return request({eof: true}); }
+  // The key stays here. The program receives only its name.
+  if (data.keep) { const {id, host: site, key} = data.keep; try { await keep(site, key); } catch { return postMessage({status: id, data: 'The browser could not store this key'}); } data = {n: 0, path: `${id}/ctl`, data: `typed key:${site}`}; }
+  if (host) ask(data); else early.push(data);
+};
+
+/**
+ * Returns the person's files from the earlier layout, in which each was a separate file of the browser, or null if there are none. boot.tl copies
+ * them and then creates `/carried` on `disk`.
+ */
+async function before(disk, module) {
+  if (disk.list().some(({path}) => path === '/carried')) return null;
+  try { await (await navigator.storage.getDirectory()).getDirectoryHandle('ui'); } catch (error) { if (error.name === 'NotFoundError') return null; throw error; }
+  return PrivateFiles.open('ui', {key: OPEN, module, wait: 5000, spare: 0});
+}
+
+/** Opens the disk of the machine and the keys. If the machine is locked, first waits for the key. */
+async function opened(module) {
+  await alone();
+  const locked = await passkey();
+  if (locked) postMessage({locked});
+  const asked = performance.now(), key = locked ? await given.promise : null; passkey_ms = performance.now() - asked;
+  const disk = await PrivateFiles.open(locked ? 'locked' : 'machine', {key: key ?? OPEN, module, wait: 5000, measure: hosted});
+  keys = await open_keys(key);
+  return disk;
+}
+
+try {
+  const [{module, bytes}, boot, ...came] = await Promise.all([loadProgram(new URL('cosmic', location.href).href),
+    ...['boot.tl', ...HOME_FILES.map(name => `home/${name}`)].map(name => fetch(name).then(async got => { if (!got.ok) throw new Error(`${name} did not load (${got.status})`); return new Uint8Array(await got.arrayBuffer()); }))]);
+  reached('files'); const disk = await opened(module), old = await before(disk, module);
+  reached('disk');
+  const made = new Host({measure: hosted, args: ['cosmic', '--database', '/cosmic.db', 'machine', `${DISK}/machine.db`], workers: crossOriginIsolated,
+    files: {'/cosmic.db': bytes, '/boot/main.tl': boot, '/boot/lib/own.tl': came[HOME_FILES.indexOf('lib/own.tl')], ...Object.fromEntries(HOME_FILES.map((name, n) => [`/use/${name}`, came[n]]))},
+    env: {PATH: '/bin', TERM: 'dumb', COSMIC_BUILD_HOME: `${DISK}/builds`, XDG_CACHE_HOME: `${DISK}/cache`, COSMIC_MEASURE: MEASURES, ...PLAIN && {PLAIN: '1'}}, schemes: {tls: fetching(keys.signed(fetch))}, out: (fd, bytes) => (fd === 1 ? happened : broken)(bytes)});
+  made.mount(DISK, disk);
+  if (old) made.mount('/before', old);
+  made.stdin.opened();
+  // A new version of these files starts the machine again.
+  const sum = new Uint8Array(await crypto.subtle.digest('SHA-256', await new Blob([String(PLAIN), boot, ...came]).arrayBuffer())).toHex(), streams = [happened, said];
+  // If the page has closed already, the saved machine stays for the next page.
+  if (left) await new Promise(() => {});
+  const begun = Promise.withResolvers();
+  // A machine that is not ready is not worth saving, and the next page starts anew.
+  leaves = async () => { await begun.promise; if (!locking && (woken || steps.ready)) await made.save(disk, () => ({sum, hangs: waits_since !== null && performance.now() - waits_since > 5000, rests: streams.map(one => one.rest())})); };
+  // If the window program did not answer the last page in 5 seconds, it hangs, and the machine starts again.
+  const resumed = await made.resume(disk, module, note => note.sum === sum && !note.hangs);
+  host = made;
+  if (resumed) { woken = true; waits_since = performance.now(); resumed.note.rests.forEach((rest, n) => streams[n].back(rest)); ask({n: 0, path: 'page/again', data: ''}); } else request({start: {words: ['/boot/main.tl']}});
+  early.splice(0).forEach(ask);
+  const ends = made.run(module);
+  begun.resolve();
+  const code = await ends;
+  if (left) await new Promise(() => {});
+  if (!locking) postMessage({failed: `the machine ended with status ${code}`, faults});
+  else {
+    old?.close();
+    try { await lock(disk, locking, module, () => open_keys(locking.key)); postMessage({again: true}); } catch (error) { postMessage({failed: `the machine is not locked, and its files are unchanged: ${error.message}`, whole: true}); }
+  }
+} catch (error) { postMessage({failed: `the machine ${locking ? 'is not locked' : 'did not start'}: ${error.message}`, whole: error.whole || locking !== null}); }
