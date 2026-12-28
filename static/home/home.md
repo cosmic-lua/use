@@ -150,7 +150,7 @@ The tag of an agent has these commands:
 - `Read` gives the notes to the model. `Take` does the same and empties `+Notes`.
 - `Model`, `Effort` and `Key` change the model, its effort and the key.
 
-The transcript shows the actions of an agent as one line. Click the line to see each action. The line is a `steps` block, which [a view](views/steps.tl) draws. The tag shows the state of the agent: "working", "done" when your answer is ready, "blocked" when it needs you, or "idle".
+The transcript shows the actions of an agent as one line. Click the line to see each action. The line is a `steps` block, which [a view](views/steps.tl) draws. For a longer task, the agent also shows a list of its steps: `○` waits, `▸` is in progress, `✓` is done and `?` needs you. Click a mark to set a step to done, or back. The agent gets your change with its next step. The tag shows the state of the agent: "working", "done" when your answer is ready, "blocked" when it needs you, or "idle".
 
 Text that an agent changes is highlighted for a moment. To reverse the change, press `Undo` in the tag of that window. You can write notes about the transcript too.
 
@@ -201,7 +201,7 @@ A form changes the text itself. `Edit` therefore shows your values, `Undo` rever
 
 A link that contains a space needs `<` and `>`.
 
-A program in [views/](views/) draws each kind of block: [form](views/form.tl), [meter](views/meter.tl) and [chart](views/chart.tl). A view is a function. It takes the text of the block and returns the parts to draw, which [lib/parts.tl](lib/parts.tl) lists. To add a kind of block, write `views/NAME.tl`. The page uses it at once.
+A program in [views/](views/) draws each kind of block: [form](views/form.tl), [meter](views/meter.tl), [chart](views/chart.tl) and [todo](views/todo.tl). A view is a function. It takes the text of the block and returns the parts to draw, which [lib/parts.tl](lib/parts.tl) lists. To add a kind of block, write `views/NAME.tl`. The page uses it at once.
 
 ## times
 
@@ -228,6 +228,8 @@ To use the search of the browser instead, delete the line `Cmd+F` from [shortcut
 Paste an image, or drop a file on a window. The page stores it in the folder of that window and opens it in a new window. To show an image in a Markdown text, write `![a plan](plan.png)`. If the file changes, press `Get` to see the new version.
 
 An SVG is text too: `Edit` shows its source, and `View` shows the image, including changes that you have not saved.
+
+To collapse a section of Markdown, press the sign at the left of its heading. The sign appears when the pointer is on the text. Press it again to open the section. With Option or Alt, the press is for all headings of that level. This works in `View` and in `Edit`. The text in the file does not change. A search opens the section of its match. A copy in `Edit` includes the collapsed sections, and a copy in `View` has only what you see.
 
 The file [kinds.txt](kinds.txt) sets which files open as an image, as Markdown or as a view of [views/](views/). To show each file `NAME.meter` as meters, add the line `.meter meter`.
 
@@ -265,6 +267,14 @@ Any program can report what it does. In a script, `win state` does this:
 win state working 40% Pushing image
 win state done Image pushed
 ```
+
+A script can also show its steps in its window:
+
+```sh
+win todo '[x] Build' '[~] Push' '[ ] Test'
+```
+
+The next `win todo` replaces the list.
 
 A program in Teal calls `State.working("Pushing image", 40)`, `State.blocked`, `State.done`, `State.failed` or `State.idle` of [lib/state.tl](lib/state.tl). These print a line that the window does not show, by the [Program Status Protocol](https://www.superlogical.com/rex/docs/build/program-status), so other programs that follow the protocol work here too. They get no answer when they ask whether the protocol is there. `win state` writes to `k3f9a/state` of its own window, so it also works in a pipe. The text of `k3f9a/status` is not a state.
 
@@ -399,6 +409,8 @@ The box at the left of a tag moves the window or the column:
 - Drag it to change the size or the place.
 - Click it to give that window or column the most space. Click it again to share the space equally.
 
+To go through the windows of a column, hold Cmd or Option and scroll up or down over it. Each scroll makes the next window active, and gives it half of the column if it has less.
+
 `Map` shows all windows at once:
 
 - Press a window to go to it, or press `Map` or Escape to go back.
@@ -417,10 +429,10 @@ You can install this page as an app. On an iPhone, press Share, then Add to Home
 
 You can have as many columns as you want. The page shows two of them, and the others wait at the left and the right. To put a window out of the way, move it to a column that waits. Its program continues to run.
 
-Each column has a number. The numbers are at the top right, and those in view stand out. The columns are a ring: after the last one comes the first one.
+Each column has a number. The numbers are at the top right, and those in view stand out. The columns in view follow one another: with four columns, the page shows 1 and 2, 2 and 3, or 3 and 4.
 
 - Press a number, or Cmd and the number, to go to that column.
-- Cmd+. shows the next column at the right, and Cmd+, the next one at the left. You can also scroll sideways.
+- Cmd+. shows the next column at the right, and Cmd+, the next one at the left. You can also scroll or swipe sideways, one column at a time. With Cmd or Option, this also works over wide code, which otherwise scrolls first.
 - Drag the box of a window onto a number to move the window there. The last number, which appears during the drag, makes a new column. You can also write `Move 3` in the tag.
 - `Columns 3` in any tag shows three columns. If they do not fit, the page shows fewer. `--column-width` in `style.css` sets the minimum width of a column.
 

@@ -140,6 +140,8 @@ local record Host
     quoting: boolean
     --- The key that a program asks for: its host, the start of the key, and a prompt. Or "".
     hidden: string
+    --- Whether its text is Markdown, so that a host can fold its headings.
+    markdown: boolean
   end
 
   --- A line of the program. The fields that go with each `kind` are above.
