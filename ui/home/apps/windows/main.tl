@@ -177,6 +177,8 @@ local SAID_MOST <const> = 100 << 10
 local record Going
   --- Set when the state has changed since the last time it was stored.
   mut unkept: boolean
+  --- Whether the last try to store the state failed.
+  mut full: boolean
   --- Stores the state.
   mut keep: function()
   --- The source when this program started.
@@ -184,7 +186,7 @@ local record Going
   --- Whether the page needs the style and the shortcuts again.
   mut undressed: boolean
 end
-local going: Going = { unkept = false, keep = function() end, source = Own.source("windows"), undressed = false }
+local going: Going = { unkept = false, full = false, keep = function() end, source = Own.source("windows"), undressed = false }
 
 local function tell(what: {string: Json.Value})
   assert(Fs.stdout:write(assert(Json.encode(what)) .. "\n"))
@@ -685,7 +687,7 @@ local function in_pixels(column: Part)
     sum = sum + one.size
   end
   for _, one in ipairs(windows) do
-    one.size = (one.size / sum) * (heights[column.id] or 800)
+    one.size = (if sum > 0 then one.size / sum else 1 / #windows end) * (heights[column.id] or 800)
   end
 end
 
@@ -907,7 +909,9 @@ local function got(name: string): (string) | (nil, Failure)
     for _, one in ipairs(names) do
       if one:sub(1, 1) ~= "." then
         local shown = if assert(Fs.status(path .. "/" .. one)).is_dir then one .. "/" else one end
-        out[#out + 1] = "- [" .. shown .. "](<" .. path:gsub("/$", "") .. "/" .. shown .. ">)"
+        -- The page decodes the address of a link.
+        local address = (path:gsub("/$", "") .. "/" .. shown):gsub("%%", "%%%%25")
+        out[#out + 1] = "- [" .. shown .. "](<" .. address .. ">)"
       end
     end
     return table.concat(out, "\n") .. "\n"
@@ -3016,7 +3020,8 @@ local function write(path: string, data: string, person: boolean, asker?: string
       local one = Json.object_of(row) or {}
       local id, height = Json.string_of(one["id"]) or "", Json.number_of(one["height"])
       if height ~= nil then
-        heights[id] = height
+        -- A page that is very low has no room for a column.
+        if height > 0 then heights[id] = height end
       else
         rooms[id] = { tag = Json.number_of(one["tag"]) or TAG, text = Json.number_of(one["text"]) or 0 }
       end
@@ -3259,7 +3264,16 @@ local function keep()
     all[#all + 1] = { away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, noted = part.noted or "", input = part.input == true, offered = part.offered, steps = steps_out(part.steps), undone = steps_out(part.undone), ran = part.ran or "", rendered = part.rendered, changed = part.changed, where = part.where or "",
       column = part.windows ~= nil, body = if part.changed or prints(part) or name_of(part) == "" then part.body else false end }
   end
-  local _, _ = Fs.write(KEPT, assert(Json.encode({ began = "with Talk", tag = page_tag, layout = layout(), parts = Json.array(all), places = places_out(), trail = trail_out() })))
+  local ok, why = Fs.write(KEPT, assert(Json.encode({ began = "with Talk", tag = page_tag, layout = layout(), parts = Json.array(all), places = places_out(), trail = trail_out() })))
+  if ok ~= nil then
+    going.full = false
+    return
+  end
+  going.unkept = true
+  if not going.full then
+    going.full = true
+    trouble(active_column(), "The page is not stored, and its next start will show an older state: " .. tostring(why))
+  end
 end
 going.keep = keep
 
@@ -3337,6 +3351,8 @@ Poll.run(function()
       if part.windows == nil then offer(part) end
     end
   else
+    -- If the stored state was refused, its texts stay in a file.
+    if Fs.stat(KEPT) ~= nil then assert(Fs.rename(KEPT, KEPT .. ".old")) end
     local column = new_column()
     local ok, why = open(column, "home.md")
     if ok == nil then trouble(column, tostring(why)) end
@@ -3378,6 +3394,8 @@ Poll.run(function()
       if going.unkept then
         going.unkept = false
         keep()
+        -- After a failure, wait before the next try.
+        if going.full then assert(Clock.sleep(Clock.seconds(5))) end
       end
     end
   end)

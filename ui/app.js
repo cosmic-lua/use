@@ -8,6 +8,9 @@ import {Talk} from './talk.js';
 /** Returns an element with a class and its children. */
 const made = (name, ...inside) => { const it = document.createElement('div'); it.className = name; it.append(...inside); return it; };
 
+/** Returns the address of a link without its escapes, as one line. An address that is not escaped correctly stays as it is. */
+const decoded = to => { try { to = decodeURIComponent(to); } catch { /* For example `100%.md`. */ } return to.replace(/\s*\n\s*/g, ' '); };
+
 import {askPasskey, makePasskey} from './passkey.mjs';
 
 /** The time at which this script started. */
@@ -20,17 +23,19 @@ watch(measures);
 const version = new URL(import.meta.url).pathname.match(/^\/([0-9a-f]{10})\//)?.[1];
 // While this page is open, sw.js keeps the files of its version.
 if (version) navigator.locks?.request(`version ${version}`, {mode: 'shared'}, () => new Promise(() => {}));
+// A tab that still shows the earlier desktop deletes all files of the browser's storage that it does not know, except those that such a lock names.
+for (const name of ['machine', 'locked', 'locked.json', 'keys.json']) navigator.locks?.request(`desk ${name}`, {mode: 'shared'}, () => new Promise(() => {}));
 /** Prepares an app on a home screen to start without a network. The browser keeps the person's files until they delete them. */
 async function installed() {
   navigator.storage?.persist?.();
   if (!version || !navigator.serviceWorker) return;
   await navigator.serviceWorker.register('/sw.js'); (await navigator.serviceWorker.ready).active.postMessage({keep: version});
 }
-/** Runs an example of the documentation if the address names one: `?try=cosmic.csv.decode`. */
+/** Runs an example of the documentation if the address names one: `/try/cosmic.csv.decode`. The address becomes that of the page. */
 function tried() {
-  const name = new URLSearchParams(location.search).get('try');
+  const name = /^\/try\/(.+)/.exec(location.pathname)?.[1];
+  if (location.pathname !== '/') history.replaceState(history.state, '', '/' + location.search);
   if (!name) return;
-  history.replaceState(history.state, '', '/');
   if (/^[\w.]+$/.test(name)) write('page/ctl', `run Docs --try ${name}`);
 }
 /** The writes that are not confirmed yet, by path. An update that arrives for such a path is outdated. */
@@ -656,8 +661,8 @@ class Window {
     const link = event.target.closest('a'), to = link?.getAttribute('href');
     if (!to) return;
     event.preventDefault();
-    if (to.startsWith('!')) this.tag.press(decodeURIComponent(to.slice(1)));
-    else write(`${this.id}/ctl`, `${event.metaKey || event.ctrlKey ? 'apart' : 'plumb'} ${link.dataset.open ?? (/^(https?|mailto):/.test(to) ? to : to.replace(/^\.\//, '').replace(/^[^#]*/, decodeURIComponent))}`);
+    if (to.startsWith('!')) this.tag.press(decoded(to.slice(1)));
+    else write(`${this.id}/ctl`, `${event.metaKey || event.ctrlKey ? 'apart' : 'plumb'} ${link.dataset.open ?? (/^(https?|mailto):/.test(to) ? to : to.replace(/^\.\//, '').replace(/^[^#]*/, decoded))}`);
   }
   /** Makes this window active. Only the active window has a selection. */
   choose() {
@@ -747,7 +752,6 @@ class Window {
   }
   /** Returns the visible range of a selection. */
   shows(held) { return held.range?.startContainer.isConnected && !held.range.collapsed ? held.range : this.find(held); }
-  /** Selects the whole text. */
   /** Runs the line at the cursor, or the selection. */
   run() {
     const {value, selectionStart: from, selectionEnd: to} = this.typed;
@@ -1283,7 +1287,7 @@ const KINDS = ['html', 'colors', 'words', 'status', 'times', 'show', 'select'];
 let ready = false;
 machine.onmessage = event => {
   const {data} = event, start = performance.now();
-  if (data.ready && !ready) { ready = true; requestAnimationFrame(() => setTimeout(started)); tried(); if (new URLSearchParams(location.search).has('app')) installed(); }
+  if (data.ready && !ready) { ready = true; requestAnimationFrame(() => setTimeout(started)); tried(); if (new URLSearchParams(location.search).has('app') || matchMedia('(display-mode: standalone)').matches) installed(); }
   if (data.did !== undefined && sent.has(data.did)) {
     const {name, at} = sent.get(data.did); sent.delete(data.did);
     measures.add('round', name, start - at); measures.add('act', name, data.took);

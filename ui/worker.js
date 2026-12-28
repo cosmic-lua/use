@@ -56,6 +56,8 @@ const happened = lines(line => {
   if (output !== undefined) (fd === 1 ? said : troubled)(Uint8Array.fromBase64(output));
   else if (error !== undefined) fault(error);
   else if (locking) host.stdin.end();
+  // A saved machine whose window program does not answer is of no use, so the page starts a new one.
+  else if (waits_since !== null) postMessage({restart: true});
   else { troubled(encoder.encode('\n')); postMessage({failed: `the window program ended with status ${exit}`, faults}); }
 }), broken = lines(fault);
 /** Saves the machine when the page closes. It is undefined until the worker starts or resumes the machine. */
@@ -97,7 +99,7 @@ async function opened(module) {
 
 try {
   const [{module, bytes}, boot, ...came] = await Promise.all([loadProgram(new URL('cosmic', location.href).href),
-    ...['boot.tl', ...HOME_FILES.map(name => `home/${name}`)].map(name => fetch(name).then(async got => new Uint8Array(await got.arrayBuffer())))]);
+    ...['boot.tl', ...HOME_FILES.map(name => `home/${name}`)].map(name => fetch(name).then(async got => { if (!got.ok) throw new Error(`${name} did not load (${got.status})`); return new Uint8Array(await got.arrayBuffer()); }))]);
   reached('files'); const disk = await opened(module), old = await before(disk, module);
   reached('disk');
   const made = new Host({measure: hosted, args: ['cosmic', '--database', '/cosmic.db', 'machine', `${DISK}/machine.db`], workers: crossOriginIsolated,
@@ -111,7 +113,8 @@ try {
   // If the page has closed already, the saved machine stays for the next page.
   if (left) await new Promise(() => {});
   const begun = Promise.withResolvers();
-  leaves = async () => { await begun.promise; if (!locking) await made.save(disk, () => ({sum, hangs: waits_since !== null && performance.now() - waits_since > 5000, rests: streams.map(one => one.rest())})); };
+  // A machine that is not ready is not worth saving, and the next page starts anew.
+  leaves = async () => { await begun.promise; if (!locking && (woken || steps.ready)) await made.save(disk, () => ({sum, hangs: waits_since !== null && performance.now() - waits_since > 5000, rests: streams.map(one => one.rest())})); };
   // If the window program did not answer the last page in 5 seconds, it hangs, and the machine starts again.
   const resumed = await made.resume(disk, module, note => note.sum === sum && !note.hangs);
   host = made;

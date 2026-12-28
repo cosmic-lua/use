@@ -3,11 +3,23 @@
 // `FAILED` or `PAGE` fails the test (run.mjs).
 const {chromium} = require('playwright'), os = require('os'), path = require('path');
 const {serve} = require('./serve.cjs');
+/** How much longer the times are than a test gives them. A test gives those of a fast computer. */
+const SLOW = Number(process.env.SLOW ?? 1);
+/** Makes the times that a test gives to `page` and its locators longer. */
+function slower(page) {
+  const longer = how => how?.timeout ? {...how, timeout: how.timeout * SLOW} : how, its = Object.getPrototypeOf(page), locator = Object.getPrototypeOf(page.locator('html'));
+  if (its.slower) return;
+  its.slower = true;
+  const change = (it, name, given) => { const real = it[name]; it[name] = function (...all) { return real.apply(this, given(all)); }; };
+  change(its, 'waitForTimeout', ([ms]) => [ms * SLOW]); change(its, 'setDefaultTimeout', ([ms]) => [ms * SLOW]);
+  change(its, 'waitForFunction', ([does, arg, how]) => [does, arg, longer(how)]); change(its, 'waitForSelector', ([what, how]) => [what, longer(how)]);
+  change(locator, 'waitFor', ([how]) => [longer(how)]);
+}
 module.exports = async does => {
   const server = serve();
   await new Promise(done => server.listen(0, '127.0.0.1', done));
   const browser = await chromium.launch(), page = await browser.newPage({viewport: {width: 1000, height: 700}});
-  page.setDefaultTimeout(20000); page.on('pageerror', error => console.log('PAGE', error.message)); page.on('console', said => console.log('SAID', said.text()));
+  slower(page); page.setDefaultTimeout(20000); page.on('pageerror', error => console.log('PAGE', error.message)); page.on('console', said => console.log('SAID', said.text()));
   const url = `http://localhost:${server.address().port}/`;
   /** Presses the command `word` in the tag number `n` that has it. */
   const hit = async (word, n = 0) => {
