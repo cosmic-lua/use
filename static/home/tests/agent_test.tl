@@ -116,6 +116,10 @@ local function test_an_agent_shows_the_steps_of_its_task()
     -- A list of a line that the agent runs goes to the agent.
     assert(model.told[3]!:find("[x] Mine", 1, true) ~= nil, model.told[3]!)
     desk:drawn("+OpenRouter", 'aria-label="working: Add"')
+    -- The model must wait already. Else the request that it gets now has the change, and it ends its turn before `Stop`.
+    desk:wait("the next request to the model", function(): true?
+      return if results == 3 then true else nil end
+    end)
     -- A click changes the step that it names, also if that step has moved.
     desk:ctl("+OpenRouter", "change " .. assert(Json.encode({ block = 1, from = 1, was = "[ ] Test", now = "[x] Test", name = "Test" })))
     desk:text("+OpenRouter", "[x] Read `a/b\\c`\n[~] Add\n[x] Test\n")

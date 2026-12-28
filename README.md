@@ -33,6 +33,9 @@ The page is then at http://localhost:8190. The first start makes the parts that 
 page shows the change. A stylesheet takes effect at once. An app, a view or a text in `static/home/` goes to the running page: a window that runs the
 app by its name runs it again. Any other file loads the page again, such as a module in `lib/` or the app `windows`. The page also shows the faults of its Teal programs.
 
+With `?new` at the end of the address (http://localhost:8190/?new, https://use.cosmic.as/?new), each load starts a new machine. It has only the files that come
+with the page, and the browser does not store its disk or its keys.
+
 To change cosmic too, name the cosmic of a checkout. Build it once for all systems, because the page needs its WebAssembly core:
 
 ```sh
