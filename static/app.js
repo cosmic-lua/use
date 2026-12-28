@@ -449,12 +449,12 @@ const view = {
   drag(x) {
     const wide = this.widths(), now = performance.now(), {at, more, pull} = this, strip = columns.element;
     // After the view has moved, the rest of the scroll does nothing: what the fingers still do, and what a trackpad sends after they have left. A scroll that
-    // became slower and then faster is a new one.
-    if (pull?.turned && now - pull.at < 120 && Math.sign(x) === pull.way && (!pull.slows || Math.abs(x) < Math.abs(pull.last) * 1.5 + 20)) { pull.slows ||= Math.abs(x) < Math.abs(pull.last); pull.at = now; pull.last = x; return; }
-    if (!pull || pull.done || now - pull.at > 120) { if (this.goal) this.rest(); this.pull = {off: 0}; }
+    // became much slower and then faster is a new one.
+    if (pull?.turned && now - pull.at < 120 && (Math.sign(x) === pull.way || Math.abs(x) < 4) && (!pull.slows || Math.abs(x) < Math.abs(pull.last) * 1.5 + 20)) { pull.most = Math.max(pull.most, Math.abs(x)); pull.slows ||= Math.abs(x) < pull.most / 2; pull.at = now; pull.last = x; return; }
+    if (!pull || pull.done || now - pull.at > 120) { if (this.goal) this.rest(); clearTimeout(pull?.timer); this.pull = {off: 0, most: 0}; }
     // Nothing is at the left of the first column and at the right of the last one.
     const its = this.pull, least = at ? -wide.at(-1) : 0, most = at < more ? wide[0] : 0;
-    its.at = now; its.last = x; its.off = Math.max(least, Math.min(its.off + x, most)); its.way = Math.sign(its.off);
+    its.at = now; its.last = x; its.most = Math.max(its.most, Math.abs(x)); its.off = Math.max(least, Math.min(its.off + x, most)); its.way = Math.sign(its.off);
     strip.style.scrollSnapType = 'none'; strip.scrollLeft = this.start + its.off;
     clearTimeout(its.timer);
     if (its.off && Math.abs(its.off) >= (its.off < 0 ? -least : most) / 3) { its.done = its.turned = true; this.turn(its.way); } else its.timer = setTimeout(() => { its.done = true; this.slide(); }, 120);
@@ -1571,6 +1571,8 @@ function settles() {
   }, 120);
 }
 columns.element.addEventListener('scroll', event => { if (!map.on && event.target.matches?.('.parts') && (small.matches || event.target === columns.element)) settles(); }, true);
+// A finger takes over from a move that still goes on.
+columns.element.addEventListener('touchstart', () => { if (view.goal) { view.goal = undefined; columns.element.style.scrollSnapType = ''; } }, {passive: true});
 columns.element.addEventListener('wheel', event => {
   const {deltaX, deltaY, deltaMode, target} = event, x = deltaX * (deltaMode ? 16 : 1);
   if (Math.abs(deltaX) <= Math.abs(deltaY) || map.on || !view.more || event.ctrlKey) return;

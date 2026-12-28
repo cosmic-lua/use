@@ -19,7 +19,7 @@ body { user-select: none; -webkit-user-select: none; }
 .column > .parts { flex-direction: column; }
 /* If the columns do not all fit, the page shows some of them and scrolls sideways. */
 .page > .parts { overflow: auto hidden; scrollbar-width: none; overscroll-behavior: none; } .page > .parts::-webkit-scrollbar { display: none; }
-.page > .parts { scroll-snap-type: x mandatory; } .column { border-left: 1px solid var(--line); scroll-snap-align: start; } .column.leads { border-left-color: transparent; }
+.page > .parts { scroll-snap-type: x mandatory; } .column { border-left: 1px solid var(--line); scroll-snap-align: start; scroll-snap-stop: always; } .column.leads { border-left-color: transparent; }
 /* The numbers of the columns. Those in view stand out. The last one is a new column, and appears during a drag. */
 .numbers { flex: 0 1 auto; position: relative; min-width: 0; overflow-x: auto; overscroll-behavior: none; scrollbar-width: none; display: none; padding: 6px 8px 6px 0; } .numbers.some, .dragging .numbers { display: flex; }
 .numbers > button { flex: none; min-width: 22px; margin: 0; padding: 0 6px; border: 0; border-radius: var(--round); background: none; color: var(--soft); font: var(--mono-size)/1.5 var(--mono); cursor: pointer; }
