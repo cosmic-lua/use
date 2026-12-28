@@ -55,7 +55,7 @@ that only Touch ID or the password of this Mac gives. It cannot sign in to GitHu
 ## Check it
 
 ```sh
-bin/cosmic check && bin/cosmic test cmd && bin/cosmic cmd/site check
+bin/cosmic check && bin/cosmic test cmd site && bin/cosmic cmd/site check
 (cd static/home && COSMIC_TREE=. ../../bin/cosmic test tests)
 (cd static/home && COSMIC_TREE=. COSMIC_TEST_SANDBOX=0 USE_ROOT=../.. ../../bin/cosmic test tests/bridge_test.tl)
 ```
