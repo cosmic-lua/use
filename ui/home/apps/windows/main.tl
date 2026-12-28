@@ -104,6 +104,8 @@ local record Part
   mut output?: string
   --- The window that began this one, until this one has something to show and gets a place on the page.
   mut waits?: string
+  --- When the person ran its line, where they are to go to it.
+  mut goes?: integer
   --- Whether it has no place on the page because somebody hid it, or because its program has printed nothing yet. The app List shows it.
   mut away?: boolean
   --- Whether that is only until its program has something to show.
@@ -712,7 +714,8 @@ end
 
 --- The column for what programs print, and for notes: the last one. The only one is not it, unless the page is narrow.
 local function output_column(): Part
-  if #columns == 1 and (page_width == 0 or page_width >= 700) then return new_column() end
+  -- On a phone one window fills the page, so another column takes no room there.
+  if #columns == 1 and (page_width <= 600 or page_width >= 700) then return new_column() end
   return columns[#columns] or new_column()
 end
 
@@ -744,6 +747,10 @@ local function appear(window: Part)
   laid()
   told(window)
   offer(window)
+  if Clock.monotonic_ns() - (window.goes or 0) < Clock.seconds(5) then
+    tell({ focus = window.id })
+  end
+  window.goes = nil
 end
 
 --- The file that `name` means in a window that shows the file `beside`.
@@ -1204,6 +1211,11 @@ local function shell(from: Part, line: string, apart?: boolean, values?: {string
   if window ~= from then from.output = window.id end
   if window.running ~= nil then stop(window) end
   begun = window.id
+  -- On a phone one window fills the page, so the person goes to what their line prints, where that comes soon.
+  if by_person and window ~= from and page_width > 0 and page_width <= 600 then
+    window.goes = Clock.monotonic_ns()
+    if window.waits == nil then tell({ focus = window.id }) end
+  end
   local env = Env.all()
   local cwd = folder_of(from)
   env["PWD"], env["WINDOWID"], env["WINDOWS"], env["COMMANDS"] = cwd, window.id, tostring(port), shell_commands()
@@ -2050,6 +2062,9 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
       local pressed, input = word == "press", part.input == true
       -- The name of a window in a tag is a way there, also where a program takes what is pressed.
       if pressed and goes_to(rest, part) then return true end
+      if pressed and by_person and page_width > 0 and page_width <= 600 then
+        part.goes = Clock.monotonic_ns()
+      end
       if command == nil or (input and not pressed) then
         local event: mut {string: Json.Value} = { kind = if pressed then "press" else "line" end, text = rest }
         if pressed and next(values) ~= nil then event["values"] = values end
@@ -2247,6 +2262,12 @@ local function write(path: string, data: string, person: boolean, asker?: string
   if part == nil then return nil, file end
   if part ~= false and file ~= "say" and file ~= "status" and file ~= "answer" and (file ~= "ctl" or (not String.starts_with(data, "plumb ") and not String.starts_with(data, "start ") and data:find("^hide%s*$") == nil and data:find("^del%s*$") == nil)) and (part.away ~= true or part.quiet == true or asker ~= part.id) then
     appear(part)
+  end
+  -- On a phone the person goes to the window that a program shows for what they pressed.
+  local shower = if asker ~= nil then parts[asker] else nil end
+  if part ~= false and file == "ctl" and String.trim(data) == "show" and shower ~= nil and shower ~= part and Clock.monotonic_ns() - (shower.goes or 0) < Clock.seconds(5) then
+    shower.goes = nil
+    tell({ focus = part.id })
   end
   if person and part ~= false then
     active = if part.windows ~= nil then part.id else column_of(part).id end

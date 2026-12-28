@@ -223,4 +223,11 @@ The box at the left of a tag moves its window or column:
 - Drag it to change the size, or to put it in another place.
 - Click it to give the most room to that window or column. Click it again to share the room equally.
 
+On a phone, or in a narrow window of the browser, one window fills the page, and its tag is at the bottom.
+
+- Swipe to the side for the next column.
+- Swipe up or down on the tag for the next window of the column. At the end of a text a swipe in the text does that too.
+- The small picture at the top shows where you are. Press it for the list of all windows, and press a name there to go to that window.
+- Hold a word to select it, then press beside the words in the tag to type a note about it.
+
 Your files and windows are kept in this browser.

@@ -18,6 +18,12 @@ function write(path, data) {
 
 /** Whether the mouse is on a word that has the place `box`. */
 const over = (box, {clientX: x, clientY: y}) => x >= box.left - 2 && x <= box.right + 2 && y >= box.top - 2 && y <= box.bottom + 2;
+/** Whether one window fills the page, as on a phone (style.css has the same width). */
+const small = matchMedia('(max-width: 600px)');
+/** Whether the last press was by a finger. */
+let finger = false;
+addEventListener('pointerdown', event => { finger = event.pointerType === 'touch'; }, true);
+
 /** A word stays a word, so what makes the one under the mouse look like a button lies over it, and lets each press through. */
 const button = {
   element: made('button'), tag: null, mouse: null,
@@ -41,7 +47,7 @@ class Tag {
   }
   constructor(owner) {
     const element = made('tag');
-    Object.assign(element, {contentEditable: 'plaintext-only', role: 'textbox', ariaLabel: 'Tag', spellcheck: false});
+    Object.assign(element, {contentEditable: 'plaintext-only', role: 'textbox', ariaLabel: 'Tag', spellcheck: false, autocapitalize: 'off', enterKeyHint: 'go'});
     Object.assign(this, {element, owner}); Tag.all.add(this);
     element.addEventListener('input', () => { this.fresh = true; Tag.mark(); write(`${owner.id}/tag`, element.textContent.replaceAll('\n', ' ')); });
     element.addEventListener('keydown', event => {
@@ -53,7 +59,16 @@ class Tag {
     element.addEventListener('pointerleave', () => { button.leave(); Tag.mark(); });
     for (const type of ['pointerenter', 'focus', 'blur']) element.addEventListener(type, () => Tag.mark());
     for (const [type, down] of [['pointerdown', true], ['pointerup', false], ['pointerleave', false]]) element.addEventListener(type, () => button.element.classList.toggle('down', down));
+    // A finger on a command leaves the cursor where it is, so no keyboard comes for that.
+    element.addEventListener('mousedown', event => { if (finger && this.under(event)) event.preventDefault(); });
     element.addEventListener('click', event => {
+      if (finger) {
+        const word = this.under(event);
+        if (word) this.press(word.toString());
+        // What is selected in the window is what the words are about, as after a selection by mouse.
+        else if (owner.rendered && owner.held?.text && !owner.asking) owner.begin();
+        return;
+      }
       const range = getSelection().isCollapsed ? this.at() : undefined, box = range?.getBoundingClientRect();
       // The cursor goes to the nearest word also for a click beside it, which runs nothing.
       if (box && over(box, event)) this.press(range.toString());
@@ -68,6 +83,8 @@ class Tag {
       return range;
     });
   }
+  /** The command under a finger, which covers more than a mouse does. */
+  under({clientX: x, clientY: y}) { return this.commands().find(range => [...range.getClientRects()].some(({left, right, top, bottom}) => x >= left - 4 && x <= right + 4 && y >= top - 6 && y <= bottom + 6)); }
   /** The place of the command that the cursor is in. */
   at() {
     const {focusNode, focusOffset} = getSelection();
@@ -363,7 +380,7 @@ const step = () => history.state?.step ?? 0;
 /** Goes to the window `to`: `go` does that. */
 function jump(to, go) {
   const from = parts.has(current?.id) ? current.where() : undefined, n = step();
-  go(); to.box.focus(); to.choose();
+  go(); to.box.focus(); to.choose(); if (small.matches) to.element.scrollIntoView();
   if (!from) return;
   history.pushState({step: n + 1}, '');
   write('page/ctl', `jumped ${JSON.stringify({n, from, to: to.where()})}`);
@@ -523,7 +540,7 @@ class Window {
   /** Makes this the window where the person is, the one whose text can be selected. */
   choose() {
     if (current !== this) current?.element?.classList.remove('current');
-    const other = current !== this; current = this; this.element.classList.add('current'); if (other) Tag.mark();
+    const other = current !== this; current = this; this.element.classList.add('current'); if (other) { Tag.mark(); chart(); }
   }
   /** Whether something is selected in the rendered text. A selection that began here ends here too, wherever the mouse is. */
   selected() {
@@ -844,6 +861,7 @@ function lay(rows) {
   for (const [id, one] of parts) if (!seen.has(id)) { one.element.remove(); one.uncolor?.(); one.tag.gone(); parts.delete(id); }
   // The program says where the person is again.
   if (current && !parts.has(current.id)) current = undefined;
+  chart();
 }
 
 /** The person's own style.css, over the one that came with the page. The browser keeps it, so that the page has it before the program runs. `?plain` leaves it out. */
@@ -852,10 +870,43 @@ document.adoptedStyleSheets = [own];
 function dress(text) { if (new URLSearchParams(location.search).has('plain')) return; localStorage.setItem('style', text); own.replaceSync(text); room(); }
 dress(localStorage.getItem('style') ?? '');
 
+/** A small picture of the columns and their windows, for a page that shows one window at a time. A press on it lists them all. */
+const map = made('map');
+Object.assign(map, {role: 'button', ariaLabel: 'List the windows', tabIndex: 0});
+map.addEventListener('click', () => page.tag.press('List'));
+function chart() {
+  map.replaceChildren(...columns.all.map(column => made('', ...column.windows.all.map(one => made(one === current ? 'here' : '')))));
+}
+/** The window that fills the page. */
+function shown() {
+  const at = ({element}, across) => across ? Math.round(element.scrollLeft / element.clientWidth) : Math.round(element.scrollTop / element.clientHeight), windows = columns.all[at(columns, true)]?.windows;
+  return windows?.all[at(windows, false)];
+}
+/** After a swipe the person is in the window that shows now. */
+let settling;
+columns.element.addEventListener('scroll', event => {
+  if (!small.matches || !event.target.matches?.('.parts')) return;
+  clearTimeout(settling);
+  settling = setTimeout(() => {
+    const one = shown();
+    if (!one || one === current) return;
+    if (!one.element.contains(document.activeElement)) document.activeElement?.blur?.();
+    one.choose(); write(`${one.id}/where`, JSON.stringify(one.where()));
+  }, 120);
+}, true);
+/** The keyboard of a phone lies over the page, which is as high as what is left. */
+function fit() {
+  document.documentElement.style.setProperty('--high', small.matches ? `${visualViewport.height}px` : '100%');
+  if (small.matches) scrollTo(0, 0);
+}
+visualViewport.addEventListener('resize', fit); small.addEventListener('change', () => { fit(); room(); }); fit();
+// An iPhone makes the page larger once the cursor is in small text.
+if (/iP(hone|ad|od)/.test(navigator.userAgent)) document.querySelector('meta[name=viewport]').content += ', maximum-scale=1';
+
 const page = {id: 'page', kind: 'page'};
 page.tag = new Tag(page); page.tag.set('Loading cosmic');
 page.status = made('status'); page.status.addEventListener('click', event => Window.prototype.follow.call(page, event));
-document.querySelector('.page').append(made('line', page.tag.element, page.status), columns.element);
+document.querySelector('.page').append(made('line', page.tag.element, map, page.status), columns.element);
 
 machine.onmessage = ({data: {path, data, add, html, words, name, at, times, entered, as, line, place, focus, show, select, mine, light, latest, start, end, jump: jumps, browse, style, shortcuts: keys, status, colors, units, did, error, failed, faults}}) => {
   if (failed) {
