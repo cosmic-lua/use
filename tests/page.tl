@@ -127,7 +127,7 @@ local class Page
     local came, why = self.page:wait("async wanted => JSON.stringify(" .. script .. ") === JSON.stringify(wanted)", wanted)
     if came == nil then
       local is = self.page:run("async () => JSON.stringify(" .. script .. ")")
-      local shows = self.page:run("[...document.querySelectorAll('.tag')].map(it => it.textContent).join('\\n')")
+      local shows = self.page:run("its.all('.tag').map(it => it.textContent).join('\\n') + (its.field('+Errors')?.value ?? '')")
       error(what .. ": " .. (if is ~= nil then tostring(is) else tostring(why) end) .. "\nwanted: " .. assert(Json.encode(wanted)) .. "\nthe tags:\n" .. tostring(shows), 2)
     end
   end

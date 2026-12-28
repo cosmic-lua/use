@@ -4,6 +4,7 @@ local Clock = require("cosmic.clock")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Link = require("lib.link")
+local State = require("lib.state")
 local String = require("cosmic.string")
 
 local own = Link.own
@@ -64,7 +65,9 @@ local function serve()
   for event in events do
     if event["kind"] == "line" then
       assert(Link.write(own .. "/ctl", "line"))
+      State.working()
       answer(Json.string_of(event["text"]) or "")
+      State.done()
     end
   end
 end

@@ -43,6 +43,8 @@ local record Part
   --- The rendered text, and the status at the right of the tag, as HTML.
   mut html: string
   mut status: string
+  --- The state that its program reports, such as `working`.
+  mut says: string
   --- The last `state` of a window: `rendered`, `running`, `changed`, `input`, `free` and others.
   mut state: Message
   mut marks: string
@@ -80,7 +82,7 @@ end
 local function part_of(parts: mut {string: Part}, id: string): Part
   local part = parts[id]
   if part == nil then
-    part = { id = id, tag = "", body = "", full = false, html = "", status = "", state = {}, marks = "", words = {} }
+    part = { id = id, tag = "", body = "", full = false, html = "", status = "", says = "", state = {}, marks = "", words = {} }
     parts[id] = part
   end
   return part
@@ -169,6 +171,7 @@ local class Desk
       self.page_status = data
     elseif status ~= nil then
       part_of(self.parts, status).status = data
+      part_of(self.parts, status).says = Json.string_of(said["says"]) or ""
     end
     if words ~= nil and words ~= "page" then
       local part = part_of(self.parts, words)
@@ -210,7 +213,7 @@ local class Desk
       out[#out + 1] = "column " .. tostring(at) .. "\n"
       for _, id in ipairs(ids) do
         local part = part_of(self.parts, id)
-        out[#out + 1] = "  [" .. part.tag .. "] " .. part.status .. "\n    " .. part.body:sub(1, 400):gsub("\n", "\n    ") .. "\n"
+        out[#out + 1] = "  [" .. part.tag .. "] " .. part.status .. " " .. part.says .. "\n    " .. part.body:sub(1, 400):gsub("\n", "\n    ") .. "\n"
       end
     end
     return table.concat(out)
@@ -317,11 +320,11 @@ local class Desk
     end)
   end
 
-  --- Waits until the status of a window reads `text`.
+  --- Waits until the status of a window, or the state that its program reports, reads `text`.
   function status(self, name: string, text: string)
     self:wait("the status " .. text .. " of " .. name, function(): true?
       local part = self:has(name)
-      return if part ~= nil and plain(part.status) == text then true else nil end
+      return if part ~= nil and (part.says == text or plain(part.status) == text) then true else nil end
     end)
   end
 
@@ -478,6 +481,10 @@ local class Desk
     end
     self.sent = self.sent + 1
     assert(self.writer:write(assert(Json.encode({ n = self.sent, path = "page/room", data = assert(Json.encode({ width = self.width, zone = "UTC", parts = Json.array(rows) })) })) .. "\n"))
+    -- The page shows two columns. A new column comes into view, and it is the last one.
+    self.sent = self.sent + 1
+    local view = assert(Json.encode({ first = self.column_ids[math.max(1, #self.column_ids - 1)] or "", fits = math.min(2, #self.column_ids), shares = "{}" }))
+    assert(self.writer:write(assert(Json.encode({ n = self.sent, path = "page/view", data = view })) .. "\n"))
   end
 
   --- Ends the program as a person who closes the page, which keeps the state of the windows.

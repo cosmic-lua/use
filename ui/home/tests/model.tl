@@ -21,6 +21,8 @@ local record Model
   record Call
     name: string
     input: {string: Json.Value}
+    --- Calls that the model makes at the same time.
+    beside?: {Call}
   end
   --- What the model received last in each request: the words of the person, or the result of a tool.
   told: mut {string}
@@ -50,7 +52,16 @@ local function streamed(answer: string | Model.Call): string
     delta["content"] = answer
   else
     reason = "tool_calls"
-    delta["tool_calls"] = Json.array({ { index = 0, id = "c" .. tostring(Clock.monotonic_ns()), type = "function", ["function"] = { name = answer.name, arguments = assert(Json.encode(answer.input)) } } })
+    local calls: mut {Json.Value} = {}
+    local function add(call: Model.Call)
+      local one: Json.Value = { index = #calls, id = "c" .. tostring(Clock.monotonic_ns()) .. "." .. tostring(#calls), type = "function", ["function"] = { name = call.name, arguments = assert(Json.encode(call.input)) } }
+      calls[#calls + 1] = one
+    end
+    add(answer)
+    for _, call in ipairs(answer.beside or {}) do
+      add(call)
+    end
+    delta["tool_calls"] = Json.array(calls)
   end
   local first = assert(Json.encode({ id = "g", model = NAME, choices = Json.array({ { index = 0, delta = delta } }) }))
   local none: {string: Json.Value} = {}

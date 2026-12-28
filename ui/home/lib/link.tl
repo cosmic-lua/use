@@ -15,15 +15,18 @@ local record Link
   --- Reads a file and empties it in one step.
   take: function(path: string): (string) | (nil, Failure)
   write: function(path: string, data: string): (true) | (nil, Failure)
-  --- Runs a line of the shell in a new window and returns the id of that window.
-  run: function(line: string): (string) | (nil, Failure)
+  --- Runs a line of the shell in a new window and returns the id of that window. The window appears in the column with the number `column`, if given.
+  run: function(line: string, column?: integer): (string) | (nil, Failure)
   --- Sends `words` to the program of the window `name`, such as an agent, and does not wait for an answer.
   say: function(name: string, words: string): (true) | (nil, Failure)
   --- Sends `words` to the program of the window `name` and returns its answer.
   ask: function(name: string, words: string): (string) | (nil, Failure)
   --- Answers the request `ask`, which came with a line for this window.
   answer: function(ask: string, words: string): (true) | (nil, Failure)
-  --- Waits until the program of the window `name` ends or its status is not `working`, and returns the status.
+  --- Returns what the program of the window `name` reported last (lib/state.tl). The state is "" if it reported nothing.
+  state: function(name: string): ({state: string, msg: string}) | (nil, Failure)
+  --- Waits until the program of the window `name` ends or reports another state than `working`. Returns the state, such as `idle` or
+  --- `blocked: needs a key`, or "" if there is none.
   wait: function(name: string): (string) | (nil, Failure)
   --- Returns an iterator over the events of the window `id`.
   follow: function(id: string): (function(): {string: Json.Value}?) | (nil, Failure)
@@ -84,8 +87,8 @@ function Link.write(path: string, data: string): (true) | (nil, Failure)
   return true
 end
 
-function Link.run(line: string): (string) | (nil, Failure)
-  local done, conn, _, began = call({ write = Link.own .. "/ctl", data = "start " .. line })
+function Link.run(line: string, column?: integer): (string) | (nil, Failure)
+  local done, conn, _, began = call({ write = Link.own .. "/ctl", data = (if column ~= nil then "start-in " .. tostring(column) .. " " else "start " end) .. line })
   if done == nil then return nil, conn end
   local _, _ = conn:close()
   return began
@@ -135,15 +138,26 @@ function Link.ask(name: string, words: string): (string) | (nil, Failure)
   return nil, Failure.new(name .. ": the program ended without an answer")
 end
 
+function Link.state(name: string): ({state: string, msg: string}) | (nil, Failure)
+  local all, why = Link.read(name .. "/state")
+  if all == nil then return nil, why end
+  local records = assert(Json.decode_array(all))
+  if #records == 0 then return { state = "", msg = "" } end
+  local first = Json.object_of(records[1]!) or {}
+  return { state = Json.string_of(first["state"]) or "", msg = Json.string_of(first["msg"]) or "" }
+end
+
 function Link.wait(name: string): (string) | (nil, Failure)
   local followed, conn, lines = call({ follow = name })
   if followed == nil then return nil, conn end
   local each = lines:each()
   while true do
-    local status, why = Link.read(name .. "/status")
-    if status == nil then return nil, why end
+    local now, why = Link.state(name)
+    if now == nil then return nil, why end
+    local state = now.state
+    local status = state .. (if now.msg ~= "" then ": " .. now.msg else "" end)
     local ctl, _ = Link.read(name .. "/ctl")
-    if object(ctl or "")["running"] ~= true or (status ~= "" and status:match("^working") == nil) then
+    if object(ctl or "")["running"] ~= true or (state ~= "" and state ~= "working") then
       local _, _ = conn:close()
       return status
     end
@@ -152,7 +166,7 @@ function Link.wait(name: string): (string) | (nil, Failure)
       local line = each()
       if line == nil then return status end
       kind = Json.string_of(object(line)["kind"]) or ""
-    until kind == "status" or kind == "ended"
+    until kind == "state" or kind == "ended"
   end
 end
 

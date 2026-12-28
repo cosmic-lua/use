@@ -19,7 +19,7 @@ local function test_an_agent_calls_a_tool_and_answers()
     assert(window.body:find("> try it", 1, true) ~= nil and window.body:find("```steps\n", 1, true) ~= nil, window.body)
     local result = model.told[2]!
     assert(result:find("out", 1, true) ~= nil and result:find("err", 1, true) ~= nil and result:find("3", 1, true) ~= nil, result)
-    desk:status("+OpenRouter", "idle")
+    desk:status("+OpenRouter", "done")
   end)
 end
 
@@ -55,8 +55,41 @@ local function test_two_agents_ask_one_another()
     -- Each asks the other: nothing hangs, and the answer comes later.
     desk:line("+OpenRouter", "cross")
     desk:text("+OpenRouter", "Late: It says: I am the first.")
-    desk:status("+OpenRouter", "idle")
+    desk:status("+OpenRouter", "done")
     desk:status("+OpenRouter2", "idle")
+  end)
+end
+
+local function test_an_agent_works_through_three_others()
+  Model.run(function(said, role)
+    if role == "tool" then
+      local ids: mut {string} = {}
+      for id in ("\n" .. said):gmatch("\n(%w%w%w%w%w)%f[\n\0]") do
+        ids[#ids + 1] = id
+      end
+      if #ids == 3 then
+        return { name = "ask", input = { name = ids[1]!, words = "Subtask 1" }, beside = { { name = "ask", input = { name = ids[2]!, words = "Subtask 2" } }, { name = "ask", input = { name = ids[3]!, words = "Subtask 3" } } } }
+      end
+      return "Summary: " .. said
+    end
+    local n = said:match("Subtask (%d)")
+    if n ~= nil then return "Result " .. n end
+    if said:find("three agents", 1, true) ~= nil then
+      return { name = "run", input = { line = "for n in 1 2 3; do win run -i --column 3 OpenRouter maker/played; done; for n in 2 3 4; do win wait +OpenRouter$n; done > /dev/null" } }
+    end
+    return "Understood."
+  end, function(desk, model)
+    desk:line("+OpenRouter", "Use three agents for this.")
+    desk:text("+OpenRouter", "Summary: Result 3")
+    assert(table.concat(model.told, "\n"):find("Result 1\nResult 2\nResult 3", 1, true) ~= nil, table.concat(model.told, "\n"))
+    desk:status("+OpenRouter", "done")
+    for _, name in ipairs({ "+OpenRouter2", "+OpenRouter3", "+OpenRouter4" }) do
+      desk:status(name, "idle")
+    end
+    local names = table.concat(desk:names(), " ")
+    assert(#desk.columns == 3 and #desk.columns[3]! == 3 and names == "home.md +OpenRouter +OpenRouter2 +OpenRouter3 +OpenRouter4", desk:picture())
+    desk:line("+OpenRouter3", "Do it another way.")
+    desk:text("+OpenRouter3", "Understood.")
   end)
 end
 
@@ -108,7 +141,7 @@ local function test_now_interrupts_a_command_and_a_request()
     desk:type("+Plan", "do this now")
     desk:ctl("+Plan", "now")
     hears("do this now")
-    desk:status("+OpenRouter", "idle")
+    desk:status("+OpenRouter", "done")
     desk:type("+Plan", "hang")
     desk:ctl("+Plan", "send")
     hears("hang")
@@ -116,7 +149,7 @@ local function test_now_interrupts_a_command_and_a_request()
     desk:ctl("+Plan", "now")
     hears("and now this")
     over = true
-    desk:status("+OpenRouter", "idle")
+    desk:status("+OpenRouter", "done")
     -- Stop ends the turn, and then the program, which begins again for a line.
     desk:line("+OpenRouter", "sleep again")
     desk:status("+OpenRouter", "working")
@@ -141,7 +174,7 @@ local function test_lines_wait_while_an_agent_works()
     desk:line("+OpenRouter", "slow")
     desk:status("+OpenRouter", "working")
     desk:line("+OpenRouter", "third")
-    desk:status("+OpenRouter", "working, 1 waiting")
+    desk:status("+OpenRouter", "working: 1 waiting")
     go = true
     desk:text("+OpenRouter", "I heard third")
     assert(model.told[#model.told]!:sub(-5) == "third", model.told[#model.told]!)

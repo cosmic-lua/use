@@ -10,20 +10,21 @@ local ECHO <const> = [[
 local Clock = require("cosmic.clock")
 local Json = require("cosmic.json")
 local Link = require("lib.link")
+local State = require("lib.state")
 local own = Link.own
 local events = assert(Link.follow(own))
 assert(Link.write(own .. "/ctl", "input"))
-assert(Link.write(own .. "/status", "idle"))
+State.idle()
 for event in events do
   if event["kind"] == "line" then
-    assert(Link.write(own .. "/status", "working"))
+    State.working()
     local text = Json.string_of(event["text"]) or ""
     assert(Clock.sleep(Clock.ms(100)))
     if text == "die" then require("cosmic.proc").exit(3) end
-    assert(Link.write(own .. "/add", (Json.string_of(event["from"]) or "you") .. ": " .. text .. "\n"))
+    assert(Link.write(own .. "/add", (Json.string_of(event["name"]) or "you") .. ": " .. text .. "\n"))
     local ask = Json.string_of(event["ask"])
     if ask ~= nil then assert(Link.answer(ask, "you said " .. text)) end
-    assert(Link.write(own .. "/status", "idle"))
+    State.idle()
   end
 end
 ]]
@@ -40,7 +41,7 @@ local function test_programs_ask_and_answer_one_another()
     desk:line("home.md", "win run -i Echo")
     desk:wait("both programs", function(): true?
       local one, two = desk:has("+Echo"), desk:has("+Echo2")
-      return if one ~= nil and two ~= nil and one.status:find("idle", 1, true) ~= nil and two.status:find("idle", 1, true) ~= nil then true else nil end
+      return if one ~= nil and two ~= nil and one.says == "idle" and two.says == "idle" then true else nil end
     end)
     local list = said(desk, "win ls | cut -c7-")
     assert(list:find("+Echo idle\n", 1, true) ~= nil and list:find("+Echo2 idle\n", 1, true) ~= nil, list)
@@ -159,7 +160,7 @@ local function test_the_counter_counts()
     end
     desk:drawn("+Counter", "Count: 3")
     -- The program draws this text, so there is nothing to take back.
-    desk:commands("+Counter", "Stop Hide Del")
+    desk:commands("+Counter", "Stop Del")
     desk:press("+Counter", "Stop")
     desk:over("+Counter")
   end)

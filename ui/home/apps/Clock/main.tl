@@ -1,4 +1,4 @@
---- Shows the time at the right of the page's tag: `win run Clock`. Its window stays hidden until you open it from `List`. The window has a form for
+--- Shows the time at the right of the page's tag: `win run Clock`. It needs no window, so press `Show` in `List` to see its window. The window has a form for
 --- the time zone and the format, and `Stop` there ends the clock. To start the clock with the page, add `win run Clock` to ~/start.sh. The form is
 --- stored in ~/clock.md.
 
