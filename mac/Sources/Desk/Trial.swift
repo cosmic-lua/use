@@ -23,6 +23,7 @@ extension Page {
   /// The words of the status of the page, and those of its tag.
   public var says: String { status.pieces.map(\.text).joined() }
   public var says_: String { tag_.text }
+  public func status(_ name: String) -> String { named(name)?.status.pieces.map(\.text).joined() ?? "" }
   /// Shows the first place of `words` in the source, as the program does.
   public func show(_ words: String, in name: String) { if let one = named(name) { let at = (one.text as NSString).range(of: words); one.show(at.location, NSMaxRange(at)) } }
   /// The numbers of the open folds of a rendered text.

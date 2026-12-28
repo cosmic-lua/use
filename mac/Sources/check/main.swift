@@ -47,7 +47,7 @@ let seal = Stand(), root = URL(fileURLWithPath: CommandLine.arguments[1]), out =
 NSApplication.shared.setActivationPolicy(.prohibited)
 let places = Places(disk: disk, cosmic: root.appendingPathComponent("cosmic"), boot: root.appendingPathComponent("boot"), files: root.appendingPathComponent("home"), lock: root.appendingPathComponent("lock.tl"), bridge: root.appendingPathComponent("bridge.tl"))
 /// Stand-ins for Claude Code and Antigravity, which need Node (tests/data). They keep their files in a home folder of this test.
-let stand = URL(fileURLWithPath: CommandLine.arguments[3]).path, person = out.appendingPathComponent("person"), agents = ["HOME": person.path, "PATH": stand + ":" + (ProcessInfo.processInfo.environment["PATH"] ?? "")]
+let stand = URL(fileURLWithPath: CommandLine.arguments[3]).path, person = out.appendingPathComponent("person"), agents = ["HOME": person.path, "PATH": out.path + "/programs:" + stand + ":" + (ProcessInfo.processInfo.environment["PATH"] ?? "")]
 let desk = Desk(places, keys: keys, seal: seal, bridge: Bridge(places, variables: agents), fonts: root.appendingPathComponent("fonts")), page = desk.page
 
 /// Waits until `right` is true, for 30 seconds at most.
@@ -153,10 +153,11 @@ page.press("Back", in: nil); until("Back to a place without a selection clears t
 
 // The lock.
 /// Runs the program that locks the disk, with a key and without a record.
-func locks(_ copy: String) -> Int32 {
-  let one = Process(), input = Pipe(); one.executableURL = URL(fileURLWithPath: "/bin/sh"); one.arguments = ["-c", "exec \"$0\" \"$@\"", places.cosmic.path, places.lock.path, disk.path, copy]
-  one.environment = ProcessInfo.processInfo.environment.merging(["COSMIC_BUILD_HOME": disk.path + "/builds", "COSMIC_MEASURE": ""]) { $1 }; one.standardInput = input; one.standardOutput = Pipe(); one.standardError = Pipe()
-  try! one.run(); try! input.fileHandleForWriting.write(contentsOf: seal.key); try! input.fileHandleForWriting.close(); one.waitUntilExit(); return one.terminationStatus
+func locks(_ copy: String) -> (status: Int32, output: String, errors: String) {
+  let one = Process(), input = Pipe(), output = Pipe(), errors = Pipe(); one.executableURL = URL(fileURLWithPath: "/bin/sh"); one.arguments = ["-c", "exec \"$0\" \"$@\"", places.cosmic.path, places.lock.path, disk.path, copy]
+  one.environment = ProcessInfo.processInfo.environment.merging(["COSMIC_BUILD_HOME": disk.path + "/builds", "COSMIC_MEASURE": ""]) { $1 }; one.standardInput = input; one.standardOutput = output; one.standardError = errors
+  try! one.run(); try! input.fileHandleForWriting.write(contentsOf: seal.key); try! input.fileHandleForWriting.close(); one.waitUntilExit()
+  let said = [output, errors].map { String(decoding: $0.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self) }; return (one.terminationStatus, said[0], said[1])
 }
 /// All rows of the open disk. Its file alone is not enough, because the last changes can still be in the log beside it.
 func rows() -> Data {
@@ -164,7 +165,7 @@ func rows() -> Data {
   try! one.run(); let all = output.fileHandleForReading.readDataToEndOfFile(); one.waitUntilExit(); return all
 }
 page.stop(); let rows_ = rows(), files = page.names
-expect("a lock whose app ended fails", locks("locking-a") != 0); expect("and it leaves the disk as it was", rows_.count > 1000 && rows() == rows_ && !has("locked.json") && !has("locked.db") && !has("locking-a"))
+let locked = locks("locking-a"); expect("a lock whose app ended fails after the copy", locked.status != 0 && locked.output == "ready\n" && locked.errors.contains("the app ended before"), locked); expect("and it leaves the disk as it was", rows_.count > 1000 && rows() == rows_ && !has("locked.json") && !has("locked.db") && !has("locking-a"))
 try! Data("rest".utf8).write(to: disk.appendingPathComponent("locking-x")); page.start(); until("a start deletes the rest of a copy", page.names) { page.ready && page.names == files && !has("locking-x") }
 
 func has(_ file: String) -> Bool { FileManager.default.fileExists(atPath: disk.appendingPathComponent(file).path) }
@@ -295,16 +296,17 @@ page.keys("cmd+z"); expect("and nothing after the program changed the tag", page
 
 // Speech. The sound comes from a file, which `say` writes.
 final class Spoken: Sound {
-  nonisolated(unsafe) var words = "", stopped = false, started = 0, waits = false, waiting: CheckedContinuation<Void, Never>?
+  nonisolated(unsafe) var words = "", stopped = false, started = 0, waits = false, waiting: CheckedContinuation<Void, Never>?, fault: String?, lost: @MainActor () -> Void = {}
   nonisolated init() {}
   private let file = out.appendingPathComponent("said.aiff")
   func ready() async throws {
+    if let fault { throw Fault(fault) }
     if waits { await withCheckedContinuation { waiting = $0 }; return }
     let say = Process(); say.executableURL = URL(fileURLWithPath: "/usr/bin/say"); say.arguments = ["-v", "Samantha", "-o", file.path, words]
     try say.run(); say.waitUntilExit()
   }
   func start(_ take: @escaping @Sendable (AVAudioPCMBuffer) -> Void, lost: @escaping @MainActor () -> Void) throws {
-    started += 1; stopped = false
+    started += 1; stopped = false; self.lost = lost
     let sound = try AVAudioFile(forReading: file)
     while sound.framePosition < sound.length, let piece = AVAudioPCMBuffer(pcmFormat: sound.processingFormat, frameCapacity: 4096) { try sound.read(into: piece); take(piece) }
   }
@@ -325,6 +327,12 @@ expect("and the words and the letter stay", page.text("said.md")?.lowercased().c
 page.press("Undo", in: "said.md"); settle(); page.select(page.text("said.md")!, in: "said.md"); page.insert("Hear: ", in: "said.md"); settle()
 speak(); page.keys("escape"); expect("Escape stops the microphone", spoken.stopped); until("and the words stay", page.text("said.md") ?? "") { !page.listens && page.text("said.md")?.lowercased().contains("lazy dog") == true }
 settle(); page.select(page.text("said.md")!, in: "said.md"); page.insert("Hear: ", in: "said.md"); settle()
+speak(); MainActor.assumeIsolated { spoken.lost() }; until("a microphone that goes away ends the speech") { !page.listens && spoken.stopped }; settle()
+expect("and the words so far stay", page.text("said.md")?.lowercased().contains("quick brown") == true, page.text("said.md") ?? ""); page.select(page.text("said.md")!, in: "said.md"); page.insert("Hear: ", in: "said.md"); settle()
+spoken.fault = "allow the microphone"; let began_ = spoken.started; page.put(cursor: 6, in: "said.md"); page.press("Talk", in: "said.md"); until("a fault before the sound shows its reason", page.status("said.md")) { page.status("said.md").contains("allow the microphone") }
+settle(1); expect("and the reason stays", page.status("said.md").contains("allow the microphone") && !page.listens && spoken.started == began_, page.status("said.md"))
+spoken.fault = nil; speak(); page.press("Talk", in: "said.md"); until("a later Talk works", page.text("said.md") ?? "") { !page.listens && page.text("said.md")?.lowercased().contains("lazy dog") == true }
+settle(); expect("and no reason is left", !page.status("said.md").contains("allow"), page.status("said.md")); page.select(page.text("said.md")!, in: "said.md"); page.insert("Hear: ", in: "said.md"); settle()
 spoken.words = "A purple elephant."
 let before_ = spoken.started; page.press("Talk", in: "home.md"); until("the microphone starts") { spoken.started > before_ }; expect("no words are there yet", page.tag("home.md")?.lowercased().contains("purple") == false)
 page.enter(in: "home.md"); expect("Enter during speech stops the microphone", spoken.stopped)
@@ -364,6 +372,27 @@ for kill_ in [false, true] {
   let left = { its.filter { kill($0.0, 0) == 0 } }
   until(kill_ ? "nothing is left of an app that something killed" : "nothing is left of an app that ended", left(), within: 10) { left().isEmpty }
 }
+
+/// Writes a program for the shell and returns its path.
+func script(_ name: String, _ lines: String) -> String {
+  let file = out.appendingPathComponent("programs/\(name)"); try! FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+  try! Data("#!/bin/sh\n\(lines)\n".utf8).write(to: file); chmod(file.path, 0o755); return file.path
+}
+page.press("Del", in: "+Claude"); until("the window of the agent goes") { page.tag("+Claude") == nil }
+let broken = script("claude", "echo 'no model' >&2; exit 3"); page.ask("home.md", "Claude sonnet low"); until("a window for another agent opens") { page.tag("+Claude") != nil }; settle(0.5)
+page.ask("+Claude", "hello"); until("an agent that ends says why", page.text("+Claude") ?? "") { page.text("+Claude")?.contains("Claude Code ended: no model") == true }; try! FileManager.default.removeItem(atPath: broken)
+
+// The shell of the person says where their programs are.
+let says = "PATH=/one:/two /bin/sh -c \"$2\"", pid = { (name: String) in (try? String(contentsOfFile: out.path + "/programs/" + name, encoding: .utf8)).flatMap { Int32($0.trimmingCharacters(in: .whitespacesAndNewlines)) } ?? 0 }
+let shells = [("a shell that prints more says the PATH", script("prints", "echo $$ > \"$0.pid\"; echo before; \(says); echo after"), "/one:/two"),
+  ("a shell whose program holds the output says the PATH", script("holds", "echo $$ > \"$0.pid\"; /bin/sleep 60 & echo $! > \"$0.sleep\"; \(says); wait"), "/one:/two"),
+  ("a shell that hangs says nothing", script("hangs", "trap '' TERM; echo $$ > \"$0.pid\"; echo before; exec /bin/sleep 60"), nil)]
+for (what, shell, path) in shells {
+  let start = Date(), found = Bridge.path(shell, within: 1), took = -start.timeIntervalSinceNow
+  expect(what, found == path && took < 1.5, [found ?? "nothing", took]); let one = pid(shell.split(separator: "/").last! + ".pid")
+  until("and it is gone", one, within: 2) { one > 0 && kill(one, 0) != 0 }
+}
+kill(pid("holds.sleep"), SIGKILL)
 
 page.press("GitHub", in: nil); until("GitHub says that it does not work here yet", page.text("+GitHub") ?? "\(page.names)") { page.text("+GitHub")?.contains("cannot sign in to GitHub yet") == true }
 page.press("Docs", in: nil); until("Docs shows the documentation", page.text("+Docs") ?? "") { page.text("+Docs")?.contains("[Modules]") == true }
