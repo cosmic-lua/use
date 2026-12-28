@@ -65,6 +65,15 @@ local function test_a_choice_right_after_typing_keeps_its_place()
     { before = "a: ", was = "x", now = "x0123456789", name = "a" },
     { before = "a: x\nb: ", was = "", now = "Q", name = "b" },
   })
+  -- A program adds a line above the parts. Their places are not known until the view has drawn it, so nothing changes.
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb f.md")
+    desk:drawn("f.md", "<input")
+    desk:ctl("f.md", "edit 1s/$/\\nnew: 0123456789/")
+    desk:text("f.md", "new: 0123456789")
+    fill(desk, "f.md", 1, #"a: x\nb: " + 1, "", "Q", "b")
+    desk:text("f.md", "```form\nnew: 0123456789\na: x\nb: \n```")
+  end, { files = { ["views/form.tl"] = slow, ["f.md"] = "```form\na: x\nb: \n```\n" } })
 end
 
 local function test_a_fault_in_a_view_shows_in_its_block()

@@ -78,8 +78,10 @@ local record Step
   typed: integer
 end
 
---- The result of a view for one block (lib/views.tl): the HTML, the values of its buttons, and the parts of the text that the person can change.
+--- The result of a view for one block (lib/views.tl): the text that it drew, the HTML, the values of its buttons, and the parts of the text that the
+--- person can change.
 local record Drawn
+  text: string
   html: string
   values: {string: Json.Value}
   fields: {{string: Json.Value}}
@@ -1929,15 +1931,15 @@ local function viewing()
     asked_for[key] = nil
     local got_it, why = answer(one.name, one.text)
     local fault = if got_it == nil then why elseif got_it["error"] ~= nil then Json.string_of(got_it["error"]) or "" else nil end
-    local its: Drawn = { html = "", values = {}, fields = {} }
+    local its: Drawn = { text = one.text, html = "", values = {}, fields = {} }
     if fault ~= nil or got_it == nil then
-      its = { html = '<pre class="fault">' .. Html.raw(Html.escape(tostring(fault))) .. "</pre><pre>" .. Html.raw(Html.escape(one.text)) .. "</pre>", values = {}, fields = {} }
+      its = { text = one.text, html = '<pre class="fault">' .. Html.raw(Html.escape(tostring(fault))) .. "</pre><pre>" .. Html.raw(Html.escape(one.text)) .. "</pre>", values = {}, fields = {} }
     else
       local fields: mut {{string: Json.Value}} = {}
       for i, field in ipairs(Json.array_of(got_it["fields"]) or {}) do
         fields[i] = Json.object_of(field) or {}
       end
-      its = { html = Json.string_of(got_it["html"]) or "", values = Json.object_of(got_it["values"]) or {}, fields = fields }
+      its = { text = one.text, html = Json.string_of(got_it["html"]) or "", values = Json.object_of(got_it["values"]) or {}, fields = fields }
     end
     made_count = made_count + 1
     if made_count > 1000 then drawings, made_count = {}, 1 end
@@ -2875,7 +2877,8 @@ local function change(window: Part, rest: string): (true) | (nil, Failure)
       end
     end
     local part = exact[1] or if #same == 1 then same[1] else nil end
-    if part == nil then
+    -- A program may have changed the block since the drawing. Then the places are wrong until the view has drawn it again.
+    if part == nil or window.body:sub(start, start + #its.text - 1) ~= its.text then
       drawn(window)
       return true
     end
@@ -2901,7 +2904,8 @@ local function change(window: Part, rest: string): (true) | (nil, Failure)
         was = if first == from then now else old end,
       } end
     end
-    blocks[i] = { html = one.html, values = one.values, fields = fields }
+    local text = if i == at then one.text:sub(1, from - 1) .. now .. one.text:sub(from + #was) else one.text end
+    blocks[i] = { text = text, html = one.html, values = one.values, fields = fields }
   end
   window.blocks = blocks
   remember(window, body, true)
