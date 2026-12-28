@@ -8,6 +8,8 @@ import ImageIO
   /// The bytes of a moving picture, whether it moves, and the number of its frames that nobody has drawn.
   private let film: Data?
   private var moves = false, unseen = 0
+  /// How often it plays, or 0 for ever.
+  private let plays: Int
   /// The number of frames so far.
   private(set) var frames = 0
   private let next: (Picture) -> Void
@@ -21,7 +23,11 @@ import ImageIO
       image.size = NSSize(width: Double(one.pixelsWide) / (dense ? whole : 1), height: Double(one.pixelsHigh) / (dense ? whole : 1))
     }
     self.image = image; size = image.size; self.next = next
-    film = CGImageSourceCreateWithData(data as CFData, nil).map(CGImageSourceGetCount) ?? 0 > 1 ? data : nil
+    let source = CGImageSourceCreateWithData(data as CFData, nil)
+    film = source.map(CGImageSourceGetCount) ?? 0 > 1 ? data : nil
+    // The part for the format has the number: GIF, PNG or WebP.
+    let parts = source.flatMap { CGImageSourceCopyProperties($0, nil) as? [String: Any] }?.values.compactMap { $0 as? [String: Any] } ?? []
+    plays = parts.compactMap { $0["LoopCount"] as? Int }.first ?? 0
   }
 
   func draw(in frame: NSRect) {
@@ -30,10 +36,18 @@ import ImageIO
   }
   /// Shows the frames at their times, until nobody has drawn the last ones, as after a scroll. The next drawing starts it again.
   private func run(_ film: Data) {
-    CGAnimateImageDataWithBlock(film as CFData, nil) { [weak self] _, frame, stop in
+    guard let source = CGImageSourceCreateWithData(film as CFData, nil) else { return }
+    var left = plays * CGImageSourceGetCount(source)
+    // macOS plays it for ever if it does not get the number.
+    CGAnimateImageDataWithBlock(film as CFData, plays > 0 ? [kCGImageAnimationLoopCount: plays] as CFDictionary : nil) { [weak self] index, frame, stop in
       MainActor.assumeIsolated {
-        guard let self, self.unseen < 20 else { self?.moves = false; stop.pointee = true; return }
-        self.unseen += 1; self.frames += 1; self.image = NSImage(cgImage: frame, size: self.size); self.next(self)
+        guard let self else { stop.pointee = true; return }
+        left -= 1; let rests = self.unseen >= 20
+        // The frames of macOS are empty after its last call, so the one that stays comes from the file.
+        let its = rests || left == 0 ? CGImageSourceCreateImageAtIndex(source, index, nil) ?? frame : frame
+        self.image = NSImage(cgImage: its, size: self.size)
+        if rests { self.moves = false; stop.pointee = true; return }
+        self.unseen += 1; self.frames += 1; self.next(self)
       }
     }
   }

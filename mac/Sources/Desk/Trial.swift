@@ -24,6 +24,22 @@ extension Page {
   public var says: String { status.pieces.map(\.text).joined() }
   public var says_: String { tag_.text }
   public func status(_ name: String) -> String { named(name)?.status.pieces.map(\.text).joined() ?? "" }
+  /// Drops files on a window.
+  public func drop(_ files: [URL], on name: String) { let board = NSPasteboard.withUniqueName(); board.writeObjects(files as [NSURL]); _ = bring(board, beside: named(name)); board.releaseGlobally() }
+  private func gaps(_ name: String) -> [(at: Int, gap: Gap)] {
+    guard let view = named(name)?.sheet else { return [] }; var all: [(Int, Gap)] = []
+    view.textStorage!.enumerateAttribute(.attachment, in: NSRange(location: 0, length: view.content.length)) { one, range, _ in if let gap = (one as? NSTextAttachment)?.attachmentCell as? Gap, gap.picture != nil { all.append((range.location, gap)) } }
+    return all
+  }
+  /// The size of each picture in a rendered text, and the number of its frames so far.
+  public func pictures(_ name: String) -> [(size: NSSize, frames: Int)] { gaps(name).map { ($0.gap.size, $0.gap.picture!.frames) } }
+  /// Draws the page, and returns the color in the middle of the picture `n` of a text, or nil if it is out of sight.
+  public func middle(_ n: Int, in name: String) -> [Double]? {
+    guard let view = named(name)?.sheet, case let all = gaps(name), n < all.count, let box = view.boxes(NSRange(location: all[n].at, length: 1)).first, let rep = bitmapImageRepForCachingDisplay(in: bounds) else { return nil }
+    cacheDisplay(in: bounds, to: rep); let point = NSPoint(x: box.midX, y: box.midY), at = convert(point, from: view), scale = Double(rep.pixelsWide) / bounds.width
+    guard view.visibleRect.contains(point), let color = rep.colorAt(x: Int(at.x * scale), y: Int(at.y * scale))?.usingColorSpace(.sRGB) else { return nil }
+    return [color.redComponent, color.greenComponent, color.blueComponent].map { Double($0) }
+  }
   /// Shows the first place of `words` in the source, as the program does.
   public func show(_ words: String, in name: String) { if let one = named(name) { let at = (one.text as NSString).range(of: words); one.show(at.location, NSMaxRange(at)) } }
   /// The numbers of the open folds of a rendered text.

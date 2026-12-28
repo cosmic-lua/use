@@ -1,6 +1,7 @@
 // Tests the windows of the app without a person: `check ROOT OUT`. ROOT is the folder that `cmd/mac/main.tl` lays out, and OUT gets a disk and pictures.
 // It shows no window on the screen, so it also works while the screen is locked.
 import AppKit
+import ImageIO
 import AVFoundation
 import Desk
 import Host
@@ -165,7 +166,9 @@ func rows() -> Data {
   try! one.run(); let all = output.fileHandleForReading.readDataToEndOfFile(); one.waitUntilExit(); return all
 }
 page.stop(); let rows_ = rows(), files = page.names
-let locked = locks("locking-a"); expect("a lock whose app ended fails after the copy", locked.status != 0 && locked.output == "ready\n" && locked.errors.contains("the app ended before"), locked); expect("and it leaves the disk as it was", rows_.count > 1000 && rows() == rows_ && !has("locked.json") && !has("locked.db") && !has("locking-a"))
+let locked = locks("locking-a"); expect("a lock whose app ended fails after the copy", locked.status != 0 && locked.output == "ready\n" && locked.errors.contains("the app ended before"), locked); let now = rows(), rest = ["locked.json", "locked.db", "locking-a"].filter(has)
+let differs = Set(now.split(separator: 10)).symmetricDifference(rows_.split(separator: 10)).prefix(4).map { String(decoding: $0.prefix(160), as: UTF8.self) }
+expect("and it leaves the disk as it was", rows_.count > 1000 && now == rows_ && rest.isEmpty, [rows_.count, now.count, rest, differs] as [Any])
 try! Data("rest".utf8).write(to: disk.appendingPathComponent("locking-x")); page.start(); until("a start deletes the rest of a copy", page.names) { page.ready && page.names == files && !has("locking-x") }
 
 func has(_ file: String) -> Bool { FileManager.default.fileExists(atPath: disk.appendingPathComponent(file).path) }
@@ -348,6 +351,38 @@ page.press("Talk", in: "+Plan"); until("the speech ends") { !page.listens }; set
 let all = page.names; page.put(cursor: 6, in: "said.md"); page.press("Talk", in: "said.md"); until("a person speaks again", page.text("said.md") ?? "") { page.listens && page.text("said.md")?.lowercased().contains("quick brown") == true }
 map(); page.press("Lock", in: nil); until("Lock ends the machine, the map and the speech", [page.maps, page.listens]) { page.names.isEmpty && !page.maps && !page.listens }; expect("and the microphone", spoken.stopped)
 page.start(); until("the person opens the machine again", page.names) { page.ready && page.names == all }; settle()
+
+// Pictures. Each frame has a color of its own.
+func image(_ name: String, _ wide: Int, _ high: Int, _ colors: [[Double]], _ frame: [CFString: Any], _ whole: [CFString: Any] = [:]) -> URL {
+  let file = out.appendingPathComponent(name), to = CGImageDestinationCreateWithURL(file as CFURL, (name.hasSuffix("gif") ? "com.compuserve.gif" : "public.png") as CFString, colors.count, nil)!
+  CGImageDestinationSetProperties(to, whole as CFDictionary)
+  for color in colors {
+    let one = CGContext(data: nil, width: wide, height: high, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    one.setFillColor(red: color[0], green: color[1], blue: color[2], alpha: 1); one.fill(CGRect(x: 0, y: 0, width: wide, height: high)); CGImageDestinationAddImage(to, one.makeImage()!, frame as CFDictionary)
+  }
+  CGImageDestinationFinalize(to); return file
+}
+let dots = { (n: Int) in [kCGImagePropertyDPIWidth: n, kCGImagePropertyDPIHeight: n] as [CFString: Any] }, hues = [[1.0, 0, 0], [0, 1, 0], [0, 0, 1]]
+let gif = { (loops: Int) in [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: loops]] as [CFString: Any] }, short = [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: 0.05]] as [CFString: Any]
+let shots = [image("dense.png", 400, 200, [hues[0]], dots(144)), image("plain.png", 400, 200, [hues[1]], [:]), image("print.png", 400, 200, [hues[2]], dots(300)), image("ever.gif", 120, 60, hues, short, gif(0)), image("once.gif", 120, 60, hues, short, gif(1))]
+page.drop(shots, on: "home.md"); until("dropped files open", page.names) { shots.allSatisfy { page.tag($0.lastPathComponent) != nil } }
+for one in shots { page.press("Del", in: one.lastPathComponent) }; settle()
+open("shots.md"); page.insert("Pictures\n\n" + shots.map { "![](\($0.lastPathComponent))\n\n" }.joined() + String(repeating: "words\n\n", count: 80), in: "shots.md"); settle(); page.box("shots.md"); page.press("View", in: "shots.md")
+let sizes = { page.pictures("shots.md").map { [Double($0.size.width), Double($0.size.height)] } }, full = [400.0, 200], small = [120.0, 60]
+until("a screenshot has two pixels for each point, and other pictures one", sizes()) { sizes() == [[200, 100], full, full, small, small] }
+/// Draws the page for some seconds, as a screen does, and returns the colors of a picture.
+func watch(_ n: Int, _ seconds: Double) -> [[Double]] {
+  var seen: [[Double]] = []; let end = Date(timeIntervalSinceNow: seconds)
+  while Date() < end { if let one = page.middle(n, in: "shots.md")?.map({ $0.rounded() }), !seen.contains(one) { seen.append(one) }; RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01)) }
+  return seen
+}
+let frames = { (n: Int) in page.pictures("shots.md")[n].frames }
+expect("a picture that nobody sees does not move", page.middle(3, in: "shots.md") == nil && frames(3) == 0, frames(3)); picture("sizes")
+page.scroll("shots.md", to: 560); let moving = watch(3, 1); expect("a moving picture shows all its frames", Set(moving) == Set(hues) && frames(3) > 8, [moving, frames(3)] as [Any]); picture("moving")
+let blue = page.middle(4, in: "shots.md")?.map { $0.rounded() }, played = frames(4); _ = watch(4, 0.5)
+expect("a picture that plays once stays at its last frame", blue == hues[2] && page.middle(4, in: "shots.md")?.map { $0.rounded() } == hues[2] && frames(4) == played, [blue ?? [], played, frames(4)] as [Any])
+page.scroll("shots.md", to: 3000); _ = watch(3, 2); let still = frames(3); _ = watch(3, 0.5); expect("it stops after a scroll away from it", frames(3) == still, [still, frames(3)])
+page.scroll("shots.md", to: 560); let more = watch(3, 0.5); expect("and moves again after a scroll back", frames(3) > still + 3 && more.count == 3, [still, frames(3), more] as [Any])
 
 // The agents of this computer.
 for (words, name, by) in [("Claude sonnet low", "+Claude", "Claude Code"), ("Antigravity helium low", "+Antigravity", "Antigravity")] {
