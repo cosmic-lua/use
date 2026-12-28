@@ -31,6 +31,11 @@ local KEY <const>, WORK <const> = FOLDER .. "/key", FOLDER .. "/work"
 --- The folder that Antigravity runs in. It holds only the files that describe its agents.
 local AGENTS <const> = FOLDER .. "/antigravity"
 
+--- The secret of the app that started this bridge for itself (README.md), or nil. The app then needs no sign-in, and the bridge ends with it.
+local APP <const> = Env.get("BRIDGE_SESSION")
+-- The agents do not need it.
+assert(Env.set("BRIDGE_SESSION", nil))
+
 --- The code that lets the first sign-in choose the passkey.
 local CODE <const> = assert(Oauth.random(16))
 
@@ -317,7 +322,8 @@ local function handle(request: Server.Request): Server.Reply
     return sign_in(Json.string_of(given["key"]) or "", Json.string_of(given["code"]) or "")
   end
   -- The browser also sends the cookie for a page of another port of localhost, and says so in this header.
-  if request.headers["sec-fetch-site"] ~= "same-origin" or sessions[Cookies.parse(request.headers["cookie"])[COOKIE] or ""] ~= true then
+  local from_page = request.headers["sec-fetch-site"] == "same-origin" and sessions[Cookies.parse(request.headers["cookie"])[COOKIE] or ""] == true
+  if not from_page and (APP == nil or not Hash.equal(request.headers["authorization"] or "", "Bearer " .. APP)) then
     return reply(401, "Sign in at " .. ORIGIN .. "/sign-in")
   end
   if method == "GET" then
@@ -359,7 +365,29 @@ local function handle(request: Server.Request): Server.Reply
   return reply(204)
 end
 
+--- Waits until the app ends, and then ends the agents. The app writes nothing to the standard input, and holds its other end until it ends or
+--- crashes. An agent that no program has asked about for a minute ends before. A page does this itself (static/bridge.js), and keeps those that a saved page
+--- asks for again.
+local function attend()
+  local over = false
+  while not over do
+    local began = Clock.monotonic_ns()
+    over = Poll.readable(0, Clock.seconds(10)) ~= nil
+    local slept = Clock.monotonic_ns() - began > Clock.seconds(20)
+    for id, agent in pairs(agents) do
+      -- The computer slept, and so did the program that asks.
+      if slept then agent.asked = Clock.monotonic_ns() end
+      if over or Clock.monotonic_ns() - agent.asked > Clock.seconds(60) then
+        agents[id] = nil
+        local _, _ = agent.process:stop()
+      end
+    end
+    assert(news):notify_all()
+  end
+end
+
 return function(_: {string}): integer
+  local attending: Poll.Task? = nil
   assert(Server.serve({
     listeners = { Net.tcp("127.0.0.1", PORT) },
     limits = { body_bytes = 1 << 30 },
@@ -369,7 +397,19 @@ return function(_: {string}): integer
       return true
     end,
     on_ready = function(_: {Net.Address}, _: Net.Server)
+      if APP ~= nil then
+        attending = Poll.spawn(function()
+          attend()
+          -- An agent that has not ended after this time is killed as this process exits (`ends_with_parent`).
+          assert(Clock.sleep(Clock.seconds(1)))
+          Proc.exit(0)
+        end)
+      end
       print(ORIGIN .. "/sign-in" .. (if Fs.stat(KEY) == nil then "#" .. CODE else "" end))
+    end,
+    on_stop = function(_: Net.Server)
+      -- A signal ends the bridge while the app is there.
+      if attending ~= nil then attending!:kill() end
     end,
     handle = handle,
   }))

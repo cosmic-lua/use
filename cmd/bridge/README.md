@@ -44,6 +44,18 @@ Antigravity asks for the tools by MCP over HTTP, so the bridge passes these requ
   agent and waits.
 - `POST /agents/ID/NUMBER` comes from the page. Its body is the answer. If it is empty, Antigravity receives the status 202.
 
+## An app in place of the page
+
+An app outside of a browser, such as the Mac app, starts its own bridge beside `cosmic machine`, so nobody signs in:
+
+- It starts `cosmic cmd/bridge/main.tl PORT` with a new secret in the variable `BRIDGE_SESSION`, and keeps the standard input open. The bridge
+  ends with its agents when that input ends. A line on the standard output says that it is ready.
+- It gives the machine the variables `BRIDGE`, which is `http://localhost:PORT`, and `BRIDGE_SESSION`. [`static/home/lib/bridge.tl`] then sends
+  `Authorization: Bearer SECRET`, which the bridge accepts in place of the cookie.
+- An agent ends when no program has asked for its lines for a minute.
+
+The tools of the agent reach what the programs of that machine reach. `cosmic machine` as a process of the computer gives them its files.
+
 ## The lines
 
 Claude Code runs with `--input-format=stream-json --output-format=stream-json`. The bridge sends the first
@@ -57,5 +69,6 @@ Antigravity runs as `agy acp --agent NAME`, and [`static/home/lib/antigravity.tl
 default agent and says nothing. The page allows only calls of its own tools. This was tested with Antigravity 1.6.4.
 
 [`static/home/lib/antigravity.tl`]: ../../static/home/lib/antigravity.tl
+[`static/home/lib/bridge.tl`]: ../../static/home/lib/bridge.tl
 [`static/home/lib/claude_code.tl`]: ../../static/home/lib/claude_code.tl
 [`static/sign-in.js`]: ../../static/sign-in.js
