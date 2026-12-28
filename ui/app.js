@@ -440,7 +440,7 @@ let current;
 const step = () => history.state?.step ?? 0;
 /** Jumps to the window `to`, which `go` shows. */
 function jump(to, go) {
-  const from = parts.has(current?.id) ? current.where() : undefined, n = step();
+  const from = parts.has(current?.id) ? (current === to && to.leaving) || current.where() : undefined, n = step(); to.leaving = undefined;
   go(); to.box.focus(); to.choose(); sees(to);
   if (!from) return;
   history.pushState({step: n + 1}, '');
@@ -590,7 +590,7 @@ class Window {
     for (const type of ['select', 'keyup', 'pointerup']) this.typed.addEventListener(type, hold);
     // In a plain window, a Cmd-click or Ctrl-click follows the word.
     this.typed.addEventListener('click', event => {
-      if (!(event.metaKey || event.ctrlKey)) return;
+      if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
       this.look(this.typed.selectionStart, event);
     });
     this.typed.addEventListener('pointerdown', () => { this.before = this.held; this.held = null; lit(); });
@@ -603,6 +603,8 @@ class Window {
       if (this.free && !this.held) this.compose(event.key); else this.begin(event.key);
     });
     this.body.addEventListener('click', event => {
+      // With Option, a press on a link selects its text (see count).
+      if (event.altKey) { event.preventDefault(); return; }
       const time = event.target.closest('time');
       if (time && getSelection().isCollapsed) write(`${id}/ctl`, `whole ${time.dateTime}`);
       this.follow(event);
@@ -614,7 +616,7 @@ class Window {
     this.body.addEventListener('submit', event => event.preventDefault());
     // A Cmd-click or Ctrl-click follows any word, or the selection.
     this.body.addEventListener('pointerdown', event => {
-      if (!(event.metaKey || event.ctrlKey) || event.target.closest('a')) return;
+      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.target.closest('a')) return;
       const at = this.under_mouse(event);
       if (at !== undefined) { event.preventDefault(); this.look(at, event); }
     });
@@ -635,7 +637,7 @@ class Window {
     if (!to) return;
     event.preventDefault();
     if (to.startsWith('!')) this.tag.press(decodeURIComponent(to.slice(1)));
-    else write(`${this.id}/ctl`, `plumb ${link.dataset.open ?? (/^(https?|mailto):/.test(to) ? to : to.replace(/^\.\//, '').replace(/^[^#]*/, decodeURIComponent))}`);
+    else write(`${this.id}/ctl`, `${event.metaKey || event.ctrlKey ? 'apart' : 'plumb'} ${link.dataset.open ?? (/^(https?|mailto):/.test(to) ? to : to.replace(/^\.\//, '').replace(/^[^#]*/, decodeURIComponent))}`);
   }
   /** Makes this window active. Only the active window has a selection. */
   choose() {
@@ -671,26 +673,28 @@ class Window {
     return this.rendered ? places.from(node, at, text) : at;
   }
   /**
-   * Handles the second and later clicks at one position. A drag extends the selection by whole units. units.tl defines the units, such as a word or
+   * Handles the second and later clicks at one position. While Option is held, the first click selects what three clicks select, and with Cmd or Ctrl
+   * too, what four clicks select. A drag extends the selection by whole units. units.tl defines the units, such as a word or
    * a sentence.
    */
   count(event) {
     if (event.button !== 0) return;
     // Quick Cmd-clicks each follow the word, so they select nothing.
-    if (event.metaKey || event.ctrlKey) { if (event.detail > 1) event.preventDefault(); return; }
+    const {altKey, metaKey, ctrlKey} = event, times = event.detail + (altKey ? metaKey || ctrlKey ? 3 : 2 : 0);
+    if ((metaKey || ctrlKey) && !altKey) { if (event.detail > 1) event.preventDefault(); return; }
     this.clicked = null;
     // A Shift-click after a whole unit, such as a sentence, extends the selection to the end of another unit of that kind. If the selection is not a
     // unit, the browser extends it by letters.
     const {before, whole} = this, reach = event.shiftKey && before && whole && before.start === whole.start && before.end === whole.end;
-    const at = event.detail < 2 && !reach ? undefined : this.under_mouse(event);
+    const at = times < 2 && !reach ? undefined : this.under_mouse(event);
     if (at === undefined) return;
     event.preventDefault();
     const its = this.clicked = {down: true, to: at};
-    write(`${this.id}/ctl`, reach ? `reach ${at}` : `select ${at} ${event.detail}`);
+    write(`${this.id}/ctl`, reach ? `reach ${at}` : `select ${at} ${times}`);
     const move = moved => {
       const to = this.under_mouse(moved);
       if (to === undefined || to === its.to) return;
-      its.to = to; write(`${this.id}/ctl`, reach ? `reach ${to}` : `select ${at} ${event.detail} ${to}`);
+      its.to = to; write(`${this.id}/ctl`, reach ? `reach ${to}` : `select ${at} ${times} ${to}`);
     };
     addEventListener('mousemove', move); addEventListener('mouseup', () => {
       removeEventListener('mousemove', move); its.down = false;
@@ -827,6 +831,8 @@ class Window {
   }
   /** Returns the position in this window: the selection and the visible part. */
   where() { const {held} = this; return {id: this.id, name: this.name, held: held && {text: held.text, start: held.start, end: held.end}, top: this.box.scrollTop}; }
+  /** Stores the position in this text, because another text replaces it. */
+  leave() { this.leaving = this.where(); this.held = null; this.follows = false; this.box.scrollTop = 0; lit(); }
   /** Restores such a position. */
   back({held, top}, cursor = true) {
     if (cursor) { this.box.focus(); this.choose(); }
@@ -1240,7 +1246,7 @@ function restart() {
 function locks({data: {lock, locked: opens, again}}) { if (again) restart(); else if (opens) unlock(opens.id); else if (lock) lock_up(); }
 machine.addEventListener('message', locks);
 
-machine.onmessage = ({data: {path, data, add, html, words, name, at, times, entered, act, as, line, place, focus, write: writes_in, show, select, mine, light, latest, came, talk: talks, hush, said, body, map: maps, finds, picture: shot, restart, start, end, jump: jumps, browse, style, shortcuts: keys, status, colors, units, did, error, failed, faults, whole}}) => {
+machine.onmessage = ({data: {path, data, add, html, words, name, at, times, entered, act, as, line, place, focus, write: writes_in, show, select, mine, light, latest, came, talk: talks, hush, said, body, map: maps, finds, leaves, cursor, top, picture: shot, restart, start, end, jump: jumps, browse, style, shortcuts: keys, status, colors, units, did, error, failed, faults, whole}}) => {
   if (restart) { goes_on = false; location.reload(); return; }
   if (failed) {
     goes_on = false;
@@ -1259,6 +1265,9 @@ machine.onmessage = ({data: {path, data, add, html, words, name, at, times, ente
   if (latest !== undefined) { const one = parts.get(latest); if (one) { one.follows = true; one.follow_end(); } return; }
   if (maps) { map.open(); return; }
   if (finds !== undefined) { parts.get(finds)?.matched(at); return; }
+  if (leaves !== undefined) { parts.get(leaves)?.leave(); return; }
+  if (top !== undefined) { const it = parts.get(top); if (it?.box) { it.follows = false; it.box.scrollTop = 0; } return; }
+  if (cursor !== undefined) { const {tag, element} = parts.get(cursor) ?? {}; if (element && !finger) { tag.element.focus(); getSelection().collapse(tag.element.firstChild, tag.element.firstChild.length); } return; }
   if (shot !== undefined) { picture(shot, data); return; }
   if (talks !== undefined) { speak(talks === 'page' ? page : parts.get(talks)); return; }
   if (hush) { if (talk.live) talk.stop(); return; }
