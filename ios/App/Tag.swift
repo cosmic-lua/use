@@ -23,7 +23,7 @@ final class Tag: Text, UITextViewDelegate {
   init(look: Look, owner: Owner) {
     self.owner = owner; super.init(look: look); delegate = self; isScrollEnabled = false; returnKeyType = .go
     accessibilityIdentifier = "tag \(owner.id)"
-    inputAccessoryView = Row(look, [("Hide", { [weak self] in self?.resignFirstResponder() }), ("|", { [weak self] in self?.insertText("|") }), ("/", { [weak self] in self?.insertText("/") }), ("~", { [weak self] in self?.insertText("~") }), ("-", { [weak self] in self?.insertText("-") }), ("$", { [weak self] in self?.insertText("$") })])
+    inputAccessoryView = Row([("Hide", { [weak self] in self?.resignFirstResponder() }), ("|", { [weak self] in self?.insertText("|") }), ("/", { [weak self] in self?.insertText("/") }), ("~", { [weak self] in self?.insertText("~") }), ("-", { [weak self] in self?.insertText("-") }), ("$", { [weak self] in self?.insertText("$") })])
   }
   override init(look: Look) { fatalError("use init(look:owner:)") }
   required init?(coder: NSCoder) { fatalError("use init(look:owner:)") }
@@ -79,14 +79,14 @@ final class Tag: Text, UITextViewDelegate {
   @objc private func pressed(_ one: Press) { press(one.name) }
 
   func textView(_: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
-    if text == "\n" { enter(); return false }
+    if text == "\n" { if let one = window_, one.seeking != nil { one.seeks("next") } else { enter() }; return false }
     // A tag is one line of text, which can have several rows.
     if text.contains(where: \.isNewline) { insertText(text.split(whereSeparator: \.isNewline).joined(separator: " ")); return false }
     changes(range, text.utf16.count); return true
   }
-  func textViewDidChange(_: UITextView) { fresh = true; if markedTextRange == nil { color() }; wrote() }
+  func textViewDidChange(_: UITextView) { fresh = true; if markedTextRange == nil { color() }; wrote(); if window_?.seeking != nil { window_?.seeks() } }
   func textViewDidBeginEditing(_: UITextView) { window_?.choose() }
-  func textViewDidEndEditing(_: UITextView) { window_?.leftTag() }
+  func textViewDidEndEditing(_: UITextView) { window_?.leftTag(); owner?.page?.rests() }
 
   /// Reports Enter with everything that decides its meaning: the selection in the tag, whether the person typed there, and the selection in the window.
   func enter(note: Bool = false) {
@@ -104,6 +104,7 @@ final class Tag: Text, UITextViewDelegate {
     window_?.choose()
     switch (what, window_) {
     case ("Back", nil): page.back()
+    case ("Look", let one?) where one.seeking != nil: one.seeks("next")
     case ("Enter", .some): enter()
     case ("Note", .some): enter(note: true)
     case ("Send", let one?), ("Now", let one?): one.send(what.lowercased())
@@ -120,6 +121,8 @@ final class Tag: Text, UITextViewDelegate {
     case "All": if isFirstResponder { selectAll(nil) } else { window_?.view.selectAll(nil) }
     case "Undo" where isFirstResponder: undoManager?.undo()
     case "Redo" where isFirstResponder: undoManager?.redo()
+    case "Find" where window_ != nil: window_?.seek()
+    case "Look" where isFirstResponder && window_?.seeking != nil: window_?.seeks("next")
     case "More", "Less": window_?.grow(what == "More")
     case "Run", "Now", "Shell":
       guard let one = window_ else { return }

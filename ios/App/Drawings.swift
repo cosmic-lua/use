@@ -6,7 +6,9 @@ import WebKit
 final class Drawings: NSObject, WKNavigationDelegate {
   /// Is called when a new picture is there.
   var came: () -> Void = {}
-  private var made: [String: UIImage] = [:], waits: [String] = [], now: String?
+  private var made: [String: UIImage] = [:], order: [String] = [], waits: [(place: String, xml: String)] = [], now: (place: String, xml: String)?
+  /// The last picture at each place, which stays until the next one is there.
+  private var last: [String: UIImage] = [:]
   private lazy var view: WKWebView = {
     let its = WKWebViewConfiguration(); its.defaultWebpagePreferences.allowsContentJavaScript = false
     let view = WKWebView(frame: .zero, configuration: its); view.navigationDelegate = self; view.isOpaque = false; view.backgroundColor = .clear; view.scrollView.backgroundColor = .clear; view.isUserInteractionEnabled = false; view.isAccessibilityElement = false
@@ -15,15 +17,15 @@ final class Drawings: NSObject, WKNavigationDelegate {
   /// The view must be in a window, or it draws nothing. It stands behind all others.
   func stand(in page: UIView) { page.insertSubview(view, at: 0) }
 
-  /// Returns the picture of `xml`, or nil until it is made.
-  func picture(_ xml: String) -> UIImage? {
-    if let one = made[xml] { return one }
-    if now != xml && !waits.contains(xml) { waits.append(xml); next() }
-    return nil
+  /// Returns the picture of `xml`, or until it is made, the last one at `place`.
+  func picture(_ xml: String, for place: String) -> UIImage? {
+    if let one = made[xml] { last[place] = one; return one }
+    if now?.xml != xml { waits.removeAll { $0.place == place }; waits.append((place, xml)); next() }
+    return last[place]
   }
   private func next() {
     guard now == nil, !waits.isEmpty else { return }
-    let xml = waits.removeFirst(), size = Self.size(xml); now = xml
+    let one = waits.removeFirst(), xml = one.xml, size = Self.size(xml); now = one
     view.frame = CGRect(origin: .zero, size: size)
     view.loadHTMLString("<meta name=viewport content='width=device-width, initial-scale=1'><style>html, body { margin: 0; background: transparent } img { display: block; width: \(size.width)px; height: \(size.height)px }</style><img src='data:image/svg+xml;base64,\(Data(xml.utf8).base64EncodedString())'>", baseURL: nil)
   }
@@ -35,8 +37,10 @@ final class Drawings: NSObject, WKNavigationDelegate {
   func webView(_: WKWebView, didFailProvisionalNavigation _: WKNavigation!, withError _: Error) { done(nil) }
   func webViewWebContentProcessDidTerminate(_: WKWebView) { done(nil) }
   private func done(_ image: UIImage?) {
-    guard let xml = now else { return }
-    now = nil; made[xml] = image ?? UIImage(); if image != nil { came() }; next()
+    guard let one = now else { return }
+    now = nil
+    if let image { made[one.xml] = image; order.append(one.xml); if order.count > 100 { made[order.removeFirst()] = nil }; came() }
+    next()
   }
 
   /// Returns the size that a browser gives an SVG: its width and height, or else its view box.

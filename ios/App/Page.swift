@@ -21,6 +21,8 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   private(set) lazy var tag_ = Tag(look: look, owner: self)
   private let bar = UIView(), under = UIView(), numbers: Numbers, status: Status, across = Pages()
   let drawings = Drawings()
+  /// Covers the view that draws the pictures.
+  private let back = UIView()
   private var failure: Failure?
   private var shortcuts: [String: String] = [:]
   /// The height of the part that the keyboard covers.
@@ -46,7 +48,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
       if to.hasPrefix("!") { self.tag_.press(to.dropFirst().removingPercentEncoding ?? String(to.dropFirst())) } else { self.write("page/ctl", "plumb \(piece.open ?? WindowView.address(to))") }
     }
     numbers.go = { [weak self] in self?.go(column: $0) }
-    drawings.stand(in: self); drawings.came = { [weak self] in self?.windows.values.forEach { $0.sheet.pictured() } }
+    drawings.stand(in: self); insertSubview(back, at: 1); drawings.came = { [weak self] in self?.windows.values.forEach { $0.sheet.pictured() } }
   }
   required init?(coder: NSCoder) { fatalError() }
   private static func css(_ parts: URL) -> String { (try? String(contentsOf: parts.appendingPathComponent("home/style.css"), encoding: .utf8)) ?? "" }
@@ -92,7 +94,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   func picture(_ file: String, _ stamp: String) -> UIImage? {
     let known = pictures[file]
     if known?.stamp != stamp { pictures[file] = (stamp, known?.image, known?.xml); write("page/ctl", "picture \(file)") }
-    return known?.image ?? known?.xml.flatMap(drawings.picture)
+    return known?.image ?? known?.xml.flatMap { drawings.picture($0, for: file) }
   }
   /// Stores a key of the person outside of the machine, and lets the programs of the machine use it.
   func keep(_ key: String, for host: String, then: () -> Void = {}) {
@@ -186,11 +188,12 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
       }
     }
     for id in left { windows.removeValue(forKey: id)?.removeFromSuperview(); columns.removeValue(forKey: id)?.removeFromSuperview() }
+    if let one = current, windows[one.id] !== one { current = nil }
     room(); setNeedsLayout(); layoutIfNeeded(); meet()
   }
   func dress() {
     look = Look(style, dark: style.scheme == "dark" || (style.scheme != "light" && traitCollection.userInterfaceStyle == .dark))
-    backgroundColor = look.top; bar.backgroundColor = look.top; under.backgroundColor = look.line; across.backgroundColor = look.paper; tag_.look = look; numbers.look = look; status.look = look
+    backgroundColor = look.top; back.backgroundColor = look.top; bar.backgroundColor = look.top; under.backgroundColor = look.line; across.backgroundColor = look.paper; tag_.look = look; numbers.look = look; status.look = look
     strip.narrowest = look.style.number("column-width", 320)
     windows.values.forEach { $0.dress() }; columns.values.forEach { $0.dress() }; setNeedsLayout()
     window?.rootViewController?.setNeedsStatusBarAppearanceUpdate()
@@ -202,14 +205,14 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     super.layoutSubviews()
     let safe = safeAreaInsets, left = safe.left, wide = max(bounds.width - safe.left - safe.right, 1), right = min(status.wide, wide * 0.5), middle = min(numbers.wide, wide * 0.5)
     let high = tag_.height(in: max(wide - right - middle, 60)) + 1, top = safe.top + high
-    bar.frame = CGRect(x: 0, y: 0, width: bounds.width, height: top); under.frame = CGRect(x: 0, y: top - 1, width: bounds.width, height: 1)
+    back.frame = bounds; bar.frame = CGRect(x: 0, y: 0, width: bounds.width, height: top); under.frame = CGRect(x: 0, y: top - 1, width: bounds.width, height: 1)
     tag_.frame = CGRect(x: left, y: safe.top, width: max(wide - right - middle, 60), height: high - 1)
     numbers.frame = CGRect(x: left + wide - right - middle, y: safe.top, width: max(middle - 8, 0), height: high - 1); status.frame = CGRect(x: left + wide - right, y: safe.top, width: max(right - 8, 0), height: high - 1)
     let room = CGSize(width: wide, height: max(bounds.height - top - covered, 0)), floor = covered > 0 ? 0 : safe.bottom
     across.stands { across.frame = CGRect(origin: CGPoint(x: left, y: top), size: room) }
     failure?.frame = across.frame
     if laid != room { laid = room; self.room() }
-    strip.width = wide; strip.settle()
+    strip.width = wide; strip.single = small; strip.settle()
     small ? alone(room, floor) : beside(room, floor)
     let shown = strip.seen
     numbers.all = strip.columns.enumerated().map { n, column in
@@ -257,7 +260,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
       // The windows out of view get the width of the place where they would be, so that their heights are right.
       let shown = self.strip.seen
       for (n, column) in self.strip.columns.enumerated() where !self.small && !shown.contains(n) { column.windows.forEach { self.windows[$0.id]?.widen(self.strip.width(of: n).rounded()) } }
-      let all = self.columns.values.map { ["id": $0.id, "height": max(self.across.bounds.height - $0.barHeight(in: $0.bounds.width), 0)] as [String: Any] } + self.windows.values.map { ["id": $0.id, "tag": $0.barHeight, "text": $0.textHeight] }
+      let all = self.columns.values.map { ["id": $0.id, "height": max(self.across.bounds.height - $0.barHeight(in: self.small ? self.strip.width : self.strip.width(of: self.strip.column(of: $0.id) ?? 0)), 0)] as [String: Any] } + self.windows.values.map { ["id": $0.id, "tag": $0.barHeight, "text": $0.textHeight] }
       self.write("page/room", json(["width": self.across.bounds.width, "zone": TimeZone.current.identifier, "parts": all]))
     }
   }
@@ -281,7 +284,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   func sees(_ one: WindowView) { if let n = strip.column(of: one.id) { columns[strip.columns[n].id]!.last = one; strip.show(n); glide() } }
   /// If the active window left the view, makes a window in view active.
   private func meet() {
-    if let current, windows[current.id] === current, let n = strip.column(of: current.id), strip.seen.contains(n) { return }
+    guard let current, let n = strip.column(of: current.id), !strip.seen.contains(n) else { return }
     if let one = strip.seen.compactMap({ last(strip.columns[$0]) }).first { choose(one); one.place() }
   }
   /// Makes a window active.
@@ -331,9 +334,22 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
 
   // MARK: Keys
 
+  /// Returns the view in `view` that has the keys.
+  private func holder(_ view: UIView) -> UIView? {
+    if view.isFirstResponder { return view }
+    for one in view.subviews { if let found = holder(one) { return found } }
+    return nil
+  }
+  /// Takes the keys if no text has them, so that the shortcuts of a keyboard still work.
+  func rests() { DispatchQueue.main.async { if self.window != nil, self.holder(self) == nil { self.becomeFirstResponder() } } }
+  /// Scrolls the cursor into view, above the keyboard.
+  func shows() {
+    if let text = holder(self) as? Reader { text.scrollRangeToVisible(text.selectedRange) } else if let field = holder(self) as? UITextField, let text = field.superview as? UIScrollView { text.scrollRectToVisible(field.frame.insetBy(dx: 0, dy: -16), animated: false) }
+  }
   override var canBecomeFirstResponder: Bool { true }
   /// The person's file `shortcuts`, for a keyboard.
   override var keyCommands: [UIKeyCommand]? {
+    if holder(self) is UITextField { return nil }
     let names = ["enter": "\r", "escape": UIKeyCommand.inputEscape, "tab": "\t", "backspace": "\u{8}", "arrowup": UIKeyCommand.inputUpArrow, "arrowdown": UIKeyCommand.inputDownArrow, "arrowleft": UIKeyCommand.inputLeftArrow, "arrowright": UIKeyCommand.inputRightArrow]
     let more: [String: UIKeyModifierFlags] = ["cmd": .command, "ctrl": .control, "alt": .alternate, "shift": .shift]
     return shortcuts.keys.map { name in

@@ -9,13 +9,14 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
   private var parts: [Part] = [], nodes: [Node] = [], source = "", works = false
   /// The folds that are open, by their number, and the present short forms of times.
   private var open: Set<Int> = [], short: [String: String] = [:]
+  private let tap = UITapGestureRecognizer()
   private var fields: [Field] = [], mapped: Letters?, wide = 0.0
 
   static let face = NSAttributedString.Key("cosmic.face"), frames = NSAttributedString.Key("cosmic.frames"), thing = NSAttributedString.Key("cosmic.thing")
 
   override init(look: Look) {
     super.init(look: look); isEditable = false
-    let tap = UITapGestureRecognizer(target: self, action: #selector(tapped)); tap.delegate = self; addGestureRecognizer(tap)
+    let tap = tap; tap.addTarget(self, action: #selector(tapped)); tap.delegate = self; addGestureRecognizer(tap)
   }
   required init?(coder: NSCoder) { fatalError("use init(look:)") }
 
@@ -46,10 +47,12 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
   func working(_ now: Bool) { if works != now { works = now; make() } }
   /// Draws the parts with pictures again, because one came.
   func pictured() { make(again: { $0.paper.items.contains { switch $0.what { case .image, .drawing: true; default: false } } }) }
-  override func dressed() { super.dressed(); make(again: { _ in true }) }
+  override func dressed() { super.dressed(); inset(); make(again: { _ in true }) }
+  /// Ends the lines at the width of the style.
+  private func inset() { textContainerInset.right = max(bounds.width - look.pad - room, look.pad) }
   override var lineHeight: CGFloat { (look.size * 1.4).rounded() }
   override var attributes: [NSAttributedString.Key: Any] { [.font: look.sans, .foregroundColor: look.text] }
-  override func widened() { if room != wide { wide = room; make(again: { !$0.paper.items.isEmpty || $0.paper.lines.contains { $0.boxes.contains { if case .cell = $0.kind { true } else { false } } } }) }; place() }
+  override func widened() { inset(); if room != wide { wide = room; make(again: { !$0.paper.items.isEmpty || $0.paper.lines.contains { $0.boxes.contains { if case .cell = $0.kind { true } else { false } } } }) }; place() }
 
   private func make(again: (Part) -> Bool = { _ in false }) {
     let all = works && !nodes.isEmpty ? nodes + [Node("works")] : nodes, last = nodes.count - 1
@@ -98,7 +101,7 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
       out.addAttributes(its, range: run.range)
     }
     for item in paper.items {
-      let its = NSTextAttachment(), (picture, box) = drawn(item.what); its.image = picture; its.bounds = box
+      let its = NSTextAttachment(), (picture, box) = drawn(item.what, item.at); its.image = picture; its.bounds = box
       out.addAttributes([.attachment: its, Self.thing: Thing(item.what)], range: NSRange(location: item.at, length: 1))
     }
     var known: [ObjectIdentifier: Frame] = [:], n = 0; let lines = paper.lines
@@ -163,7 +166,7 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
     var at = 0.0; return wide.dropLast().map { at += $0; return at }
   }
   /// Returns how a picture, a field or an amount looks, and its place on the line.
-  private func drawn(_ what: Paper.Thing) -> (UIImage?, CGRect) {
+  private func drawn(_ what: Paper.Thing, _ at: Int) -> (UIImage?, CGRect) {
     let wide = room, em = look.size, long = min(max(wide - 8 * em, 6 * em), 24 * em)
     func fit(_ picture: UIImage?, _ size: CGSize?) -> (UIImage?, CGRect) {
       guard let size = size ?? picture?.size, size.width > 0 else { return (UIImage(), CGRect(x: 0, y: 0, width: 1, height: 1)) }
@@ -172,7 +175,7 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
     switch what {
     case .image(let file, let stamp, _): return fit(owner?.page?.picture(file, stamp), nil)
     case .drawing(let node):
-      let xml = node.xml(look.drawn); return fit(owner?.page?.drawings.picture(xml), Drawings.size(xml))
+      let xml = node.xml(look.drawn); return fit(owner?.page?.drawings.picture(xml, for: "\(owner?.id ?? "") \(at)"), Drawings.size(xml))
     case .input(let input) where input.kind == .text: return (UIImage(), CGRect(x: 0, y: -10, width: long, height: 34))
     case .input(let input):
       let sign = input.kind == .check ? (input.on ? "checkmark.square.fill" : "square") : (input.on ? "largecircle.fill.circle" : "circle")
@@ -249,8 +252,13 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
   /// Returns what a tap at `point` does, or nil if it is only a tap on a text.
   private func does(_ point: CGPoint) -> (() -> Void)? {
     guard let at = letter(at: point) ?? letter(at: CGPoint(x: point.x, y: point.y - 6)) ?? letter(at: CGPoint(x: point.x, y: point.y + 6)), let owner else { return nil }
-    if case .input(let input)? = (textStorage.attribute(Self.thing, at: at, effectiveRange: nil) as? Thing)?.what, input.kind != .text, input.from != nil {
-      return { [weak self] in self?.changed(input, to: input.kind == .radio ? input.now : input.on ? input.off : input.yes) }
+    if let thing = textStorage.attribute(Self.thing, at: at, effectiveRange: nil) as? Thing, case .input(var input) = thing.what, input.kind != .text, input.from != nil {
+      return { [weak self] in
+        let now = input.kind == .radio ? input.now : input.on ? input.off : input.yes
+        self?.changed(input, to: now)
+        // The next tap can come before the answer of the program.
+        if input.kind == .check { input.on.toggle(); input.was = now; thing.what = .input(input) }
+      }
     }
     guard let face = textStorage.attribute(Self.face, at: at, effectiveRange: nil) as? Paper.Face else { return nil }
     if let link = face.link { return { owner.follow(link, open: face.open) } }
@@ -259,15 +267,23 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
     return nil
   }
   @objc private func tapped(_ tap: UITapGestureRecognizer) { owner?.choose(); does(tap.location(in: self))?() }
-  func gestureRecognizer(_: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith _: UIGestureRecognizer) -> Bool { true }
+  // Only the tap runs beside the taps of the text. This view also answers for its own scroll, which must not move the page too.
+  func gestureRecognizer(_ one: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith _: UIGestureRecognizer) -> Bool { one === tap }
   override func copy(_ sender: Any?) { if selectedRange.length > 0 { UIPasteboard.general.string = letters.words(selectedRange) } }
 
   /// Opens the folds that hide a part of the source, and returns where the text shows that part.
   func reveal(_ part: NSRange) -> NSRange? {
     if let found = letters.find(part) { return found }
-    let count = nodes.reduce(0) { $0 + $1.count("details") }, all = Set(0..<count)
-    guard !all.isSubset(of: open) else { return nil }
-    open = all; make(); return letters.find(part)
+    // This looks at the text with all folds open, without drawing it.
+    var papers: [Paper] = [], count = 0, folds: [(fold: Int, range: NSRange)] = [], at = 0; let shown = NSMutableString()
+    for node in nodes {
+      var its = Paper.Place(); its.fold = count; its.open = Array(repeating: true, count: node.count("details")); count += its.open.count
+      let paper = Paper(node, its); papers.append(paper); shown.append(paper.text as String)
+      folds += paper.folds.map { ($0.fold, NSRange(location: $0.range.location + at, length: $0.range.length)) }; at += paper.text.length
+    }
+    guard !Set(0..<count).isSubset(of: open), let found = letters(of: papers, shown).find(part) else { return nil }
+    open.formUnion(folds.filter { NSIntersectionRange($0.range, found).length > 0 }.map(\.fold)); make()
+    return letters.find(part)
   }
 
   // MARK: Fields
@@ -291,16 +307,21 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
 }
 
 /// What stands in a text beside words, as the value of an attribute.
-private final class Thing: NSObject { let what: Paper.Thing; init(_ what: Paper.Thing) { self.what = what } }
+private final class Thing: NSObject { var what: Paper.Thing; init(_ what: Paper.Thing) { self.what = what } }
 
-/// A field for words in a form. The program gets them when the person has finished.
+/// A field for words in a form. The program gets each letter.
 private final class Field: UITextField {
   private(set) var input: Paper.Input
   init(_ input: Paper.Input, _ sheet: Sheet) {
     self.input = input; super.init(frame: .zero); borderStyle = .roundedRect; autocorrectionType = .no; autocapitalizationType = .none; returnKeyType = .done; text = input.value
-    addAction(UIAction { [weak self, weak sheet] _ in if let self { sheet?.changed(self.input, to: self.text ?? "") } }, for: .editingDidEnd)
+    addAction(UIAction { [weak self, weak sheet] _ in if let self { let now = self.text ?? ""; sheet?.changed(self.input, to: now); self.input.was = now } }, for: .editingChanged)
+    addAction(UIAction { [weak sheet] _ in sheet?.owner?.page?.rests() }, for: .editingDidEnd)
     addAction(UIAction { _ in }, for: .editingDidEndOnExit)
   }
   required init?(coder: NSCoder) { fatalError() }
-  func take(_ new: Paper.Input, _ look: Look) { input = new; font = look.mono; textColor = look.text; backgroundColor = look.field; isEnabled = new.from != nil; if !isFirstResponder { text = new.value } }
+  func take(_ new: Paper.Input, _ look: Look) {
+    // An answer to an earlier letter does not have the newest words.
+    let was = input.was; input = new; if isFirstResponder { input.was = was }
+    font = look.mono; textColor = look.text; backgroundColor = look.field; isEnabled = new.from != nil; if !isFirstResponder { text = new.value }
+  }
 }

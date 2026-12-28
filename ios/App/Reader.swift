@@ -5,9 +5,9 @@ import UIKit
 class Reader: Text, UITextViewDelegate {
   weak var owner: WindowView?
   /// The marks of programs, the matches of a search, and what lights up: a selection of the program, or a change by someone else.
-  var marks: [NSRange] = [] { didSet { setNeedsDisplay() } }
-  var finds: [NSRange] = [] { didSet { setNeedsDisplay() } }
-  var lighted: NSRange? { didSet { if lighted != oldValue { setNeedsDisplay() } } }
+  var marks: [NSRange] = [] { didSet { redraw() } }
+  var finds: [NSRange] = [] { didSet { redraw() } }
+  var lighted: NSRange? { didSet { if lighted != oldValue { redraw() } } }
 
   override init(look: Look) {
     super.init(look: look); delegate = self; alwaysBounceVertical = false; keyboardDismissMode = .interactive
@@ -15,6 +15,8 @@ class Reader: Text, UITextViewDelegate {
   }
   required init?(coder: NSCoder) { fatalError("use init(look:)") }
   override func dressed() { super.dressed(); textContainerInset = UIEdgeInsets(top: 14, left: look.pad, bottom: 14, right: look.pad) }
+  // An inner view of iOS draws the text.
+  private func redraw() { layoutManager.invalidateDisplay(forCharacterRange: NSRange(location: 0, length: content.length)) }
   /// Is called when the view has another size.
   func widened() {}
 
@@ -33,6 +35,7 @@ class Reader: Text, UITextViewDelegate {
   }
 
   func textViewDidBeginEditing(_: UITextView) { owner?.choose() }
+  func textViewDidEndEditing(_: UITextView) { owner?.page?.rests() }
   func textViewDidChangeSelection(_: UITextView) { owner?.selected(self) }
   func scrollViewDidScroll(_: UIScrollView) { owner?.scrolled() }
   func textView(_: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool { changes(range, text.utf16.count); return true }
@@ -52,7 +55,7 @@ final class Body: Reader {
     super.init(look: look)
     func key(_ name: String) -> () -> Void { { [weak self] in self?.owner?.tag_.key(name) } }
     func types(_ sign: String) -> () -> Void { { [weak self] in self?.insertText(sign) } }
-    inputAccessoryView = Row(look, [("Hide", { [weak self] in self?.resignFirstResponder() }), ("Run", key("Run")), ("Shell", key("Shell")), ("tab", types("  ")), ("|", types("|")), ("/", types("/")), ("`", types("`")), ("-", types("-"))])
+    inputAccessoryView = Row([("Hide", { [weak self] in self?.resignFirstResponder() }), ("Run", key("Run")), ("Shell", key("Shell")), ("tab", types("  ")), ("|", types("|")), ("/", types("/")), ("`", types("`")), ("-", types("-"))])
   }
   required init?(coder: NSCoder) { fatalError("use init(look:)") }
   override func dressed() { super.dressed(); paint() }

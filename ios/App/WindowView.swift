@@ -29,6 +29,8 @@ final class WindowView: UIView, Owner {
   private(set) var held: Held?
   /// The line of the tag before it asked for words, and whether the words are a note.
   var asking: (line: String, note: Bool)?
+  /// The line of the tag before a search, and where the search began.
+  var seeking: (line: String, from: Int)?
   /// The text when the person pressed the keys that can send it.
   var sent = ""
   /// Whether the person set the height of the window, whether it follows the end of its text, and the position for a text that has not come yet.
@@ -131,11 +133,18 @@ final class WindowView: UIView, Owner {
     marking = marks; var all: [NSRange] = []
     for mark in marks.replacing(/\n{2,}/, with: "\u{0}").split(separator: "\u{0}") {
       let found = mark.firstMatch(of: /^#(\d+),#(\d+) ([\s\S]*)$/), words = found.map { String($0.3) } ?? String(mark), part = found.flatMap { found in Int(found.1).flatMap { from in Int(found.2).flatMap { range(from, $0) } } }
-      if rendered { if let one = sheet.letters.find(part, words) { all.append(one) }; continue }
-      if let part, body.content.substring(with: part) == words { all.append(part); continue }
-      let one = body.content.range(of: words); if one.location != NSNotFound { all.append(one) }
+      if let one = rendered ? sheet.letters.find(part, words) : find(words, part) { all.append(one) }
     }
     view.marks = all.sorted { $0.location < $1.location }
+  }
+  /// Returns the place of `text` in the source: `part` if it has it, or else the nearest one.
+  private func find(_ text: String, _ part: NSRange?) -> NSRange? {
+    let all = body.content, near = part?.location ?? 0
+    if let part, all.substring(with: part) == text { return part }
+    guard !text.isEmpty else { return nil }
+    let after = all.range(of: text, range: NSRange(location: near, length: all.length - near)), before = all.range(of: text, options: .backwards, range: NSRange(location: 0, length: near))
+    if after.location == NSNotFound || before.location == NSNotFound { let one = after.location == NSNotFound ? before : after; return one.location == NSNotFound ? nil : one }
+    return near - before.location < after.location - near ? before : after
   }
   func found(_ ranges: [[Int]]) { matches = ranges; let all = ranges.compactMap { range($0[0], $0[1]) }; view.finds = rendered ? all.compactMap { sheet.letters.shows($0) } : all }
   /// Returns the part of the text from `start` to `end`, if the text has it.
@@ -149,6 +158,7 @@ final class WindowView: UIView, Owner {
   }
   /// Selects a part of the source, or nothing if it is empty.
   func hold(_ range: NSRange, jumped: Bool = false) {
+    if range.length == 0 { view.lighted = nil }
     quietly {
       if rendered {
         guard range.length > 0, let its = sheet.letters.find(range) else { if range.length == 0 { held = nil; sheet.selectedRange = NSRange(location: NSMaxRange(sheet.selectedRange), length: 0) }; return }
@@ -229,11 +239,34 @@ final class WindowView: UIView, Owner {
     hold(NSRange(location: held?.end ?? body.selectedRange.location, length: 0)); tag_.enters(line, cursor: false); tag_.resignFirstResponder()
   }
   /// The cursor has left the tag. If the person typed no words, the previous line returns.
-  func leftTag() { if let line = asking?.line, tag_.line.isEmpty { asking = nil; tag_.enters(line, cursor: false) } }
+  func leftTag() {
+    if seeking != nil { tag_.does("find", "end") }
+    if let line = asking?.line, tag_.line.isEmpty { asking = nil; tag_.enters(line, cursor: false) }
+  }
   /// Adds the selection to the notes and moves there for a comment. If nothing is selected, only moves there.
   func quote() {
     let one = held?.jumped == true ? nil : held
     page?.write("\(id)/ctl", "quote \(json(one?.json ?? [:]))"); if let one { hold(NSRange(location: one.end, length: 0)) }
+  }
+  /// Writes `Look` in the tag, with the selected words. The window then shows the matches while the person types.
+  func seek() {
+    let here = tag_.isFirstResponder, words: String
+    if !here, let one = held, one.text.count < 200, !one.text.contains("\n") { words = one.text.trimmingCharacters(in: .whitespaces) }
+    else { words = tag_.line.firstMatch(of: /^Look\s+(.*)$/).map { String($0.1) } ?? "" }
+    if !here || seeking == nil { seeking = (seeking?.line ?? asking?.line ?? tag_.line, held?.start ?? (rendered ? sheet.letters.from(sheet.selectedRange.location) : body.selectedRange.location)) }
+    asking = nil; tag_.enters("Look \(words)"); seeks()
+    tag_.selectedRange = NSRange(location: tag_.content.length - words.utf16.count, length: words.utf16.count)
+  }
+  /// Searches for the words after `Look`: from the start of the search, or for the `next` match.
+  func seeks(_ how: String? = nil) {
+    guard let from = seeking?.from else { return }
+    guard let words = tag_.line.wholeMatch(of: /Look(?:\s+(.*))?/) else { seeking = nil; return tag_.does("find", "end") }
+    tag_.does("find", "\(how ?? String(from)) \(words.1 ?? "")")
+  }
+  /// Ends the search. The match stays selected.
+  func unseek() {
+    guard let line = seeking?.line else { return }
+    seeking = nil; tag_.enters(line, cursor: false); tag_.does("find", "end"); tag_.resignFirstResponder()
   }
   /// Ends the comment below a quote.
   func noted() { state.quoting = false; page?.write("\(id)/ctl", "noted") }

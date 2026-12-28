@@ -40,6 +40,8 @@ class Text: UITextView, NSLayoutManagerDelegate {
     // The cursor of a word that is not finished yet, such as in Japanese, would be at a wrong place.
     if markedTextRange != nil { unmarkText() }
     storage.replaceCharacters(in: range, with: text)
+    // The positions in the undo steps of iOS would be wrong now.
+    undoManager?.removeAllActions()
     let place = { (n: Int) in n <= range.location ? n : n >= NSMaxRange(range) ? n + now - range.length : min(n, range.location + now) }
     let from = last ? storage.length : place(was.location)
     selectedRange = NSRange(location: from, length: last ? 0 : max(place(NSMaxRange(was)) - from, 0))
@@ -92,12 +94,12 @@ private final class Manager: NSLayoutManager {
 /// A row of keys above the keyboard, for what a phone's keyboard does not have.
 final class Row: UIInputView {
   private let all = UIStackView()
-  init(_ look: Look, _ keys: [(name: String, does: () -> Void)]) {
+  init(_ keys: [(name: String, does: () -> Void)]) {
     super.init(frame: CGRect(x: 0, y: 0, width: 320, height: 44), inputViewStyle: .keyboard)
     all.distribution = .fillProportionally; all.spacing = 4; all.translatesAutoresizingMaskIntoConstraints = false; addSubview(all)
     NSLayoutConstraint.activate([all.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor, constant: 6), all.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor, constant: -6), all.topAnchor.constraint(equalTo: topAnchor, constant: 4), all.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -4)])
     for (name, does) in keys {
-      var its = UIButton.Configuration.gray(); its.title = name; its.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 6, bottom: 4, trailing: 6); its.baseForegroundColor = look.ink
+      var its = UIButton.Configuration.gray(); its.title = name; its.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 6, bottom: 4, trailing: 6); its.baseForegroundColor = .label
       all.addArrangedSubview(UIButton(configuration: its, primaryAction: UIAction { _ in does() }))
     }
   }
