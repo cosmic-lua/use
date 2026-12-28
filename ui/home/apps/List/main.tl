@@ -1,4 +1,4 @@
---- The list of all windows, with a button for each thing to do: `List` in any tag, or a press on `2 hidden` at the right of the tag of the page.
+--- The list of all windows, with a button for each thing to do: `List` in any tag.
 
 local Json = require("cosmic.json")
 local Link = require("lib.link")

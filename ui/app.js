@@ -858,7 +858,7 @@ machine.onmessage = ({data: {path, data, add, html, words, name, at, times, ente
   if (html !== undefined) { parts.get(html)?.draw(data); return; }
   if (words !== undefined) { const one = words === 'page' ? page : parts.get(words); if (one) { one.name = name; one.tag.words = at; Tag.mark(); } return; }
   if (colors !== undefined) { parts.get(colors)?.color(at, units); return; }
-  if (status !== undefined) { const one = status === 'page' ? page : parts.get(status); if (one) { one.status.innerHTML = data; Tag.mark(); } return; }
+  if (status !== undefined) { const one = status === 'page' ? page : parts.get(status); if (one) { one.status.innerHTML = data; one.element?.classList.toggle('works', /^working/.test(one.status.textContent)); Tag.mark(); } return; }
   if (times !== undefined) { for (const time of document.querySelectorAll('time')) time.dataset.short = times[time.dateTime] ?? time.dataset.short; return; }
   if (path === undefined || writing.has(path)) return;
   if (path === 'page/layout') return lay(JSON.parse(data));

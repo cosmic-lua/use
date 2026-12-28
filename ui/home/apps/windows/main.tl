@@ -104,7 +104,7 @@ local record Part
   mut output?: string
   --- The window that began this one, until this one has something to show and gets a place on the page.
   mut waits?: string
-  --- Whether it has no place on the page because somebody hid it, or because its program has printed nothing yet. The page names it at the right of its tag.
+  --- Whether it has no place on the page because somebody hid it, or because its program has printed nothing yet. The app List shows it.
   mut away?: boolean
   --- Whether that is only until its program has something to show.
   mut quiet?: boolean
@@ -130,7 +130,7 @@ end
 
 local parts: mut {string: Part} = {}
 local columns: mut {Part} = {}
-local page_tag = "Back Newcol Tidy | "
+local page_tag = "Back Newcol Tidy List | "
 local page_status = ""
 local port = 0
 --- Whether something is to be kept.
@@ -730,16 +730,6 @@ local function new_window(column: Part, tag: string, from?: Part): Part
   return window
 end
 
---- Tells what stands at the right of the tag of the page: how many windows are hidden, and what a program wrote there.
-local function barred()
-  local count = 0
-  for _, one in pairs(parts) do
-    if one.away == true and one.waits ~= nil then count = count + 1 end
-  end
-  tell({ status = "page", data = (if count > 0 then '<a class="away" href="!List" title="Show the list of windows">' .. tostring(count) .. " hidden</a>" else "" end) .. Shown.line(page_status) })
-  listed()
-end
-
 --- Gives a window that waits its place on the page.
 local function appear(window: Part)
   if window.waits == nil or parts[window.id] ~= window then return end
@@ -747,7 +737,7 @@ local function appear(window: Part)
   window.waits = nil
   if window.away == true then
     window.away = nil
-    barred()
+    listed()
   end
   put_in(output_column(), window, from)
   laid()
@@ -905,7 +895,7 @@ local function close(window: Part)
   happened(window, { kind = "ended" })
   if window.waits == nil then take(assert(column_of(window).windows), window) end
   parts[window.id], rooms[window.id] = nil, nil
-  if window.away == true then barred() end
+  if window.away == true then listed() end
   if is_notes(window) then forget(folder_of(window)) end
   for _, one in ipairs(window.followers) do
     one.queue:close()
@@ -927,7 +917,7 @@ local function close(window: Part)
   end
 end
 
---- Takes a window from the page, and leaves what runs there and its text: the page names it at the right of its tag, and a press there brings it back.
+--- Takes a window from the page, and leaves what runs there and its text: the app List shows it with a button that brings it back.
 local function hide(window: Part, quiet?: boolean)
   if window.waits == nil then
     local column = column_of(window)
@@ -936,7 +926,7 @@ local function hide(window: Part, quiet?: boolean)
     laid()
   end
   window.away, window.quiet, unkept = true, quiet == true, true
-  barred()
+  listed()
 end
 
 --- Whether a window has what a program printed, which has ended, and nobody changed that.
@@ -1239,7 +1229,7 @@ local function shell(from: Part, line: string, apart?: boolean, values?: {string
   window.running, window.rendered = handle, false
   stated(window)
   listed()
-  -- The page names a command that runs on, so that it can be found and stopped. Only what it prints or draws needs a window.
+  -- A command that runs on is a hidden window, so that it can be found and stopped. Only what it prints or draws needs a window.
   Poll.spawn(function()
     if Clock.sleep(Clock.seconds(1)) ~= nil and window.running == handle and window.waits ~= nil and window.away ~= true then
       hide(window, true)
@@ -1272,7 +1262,7 @@ local function shell(from: Part, line: string, apart?: boolean, values?: {string
     if window.waits ~= nil then
       -- It said nothing, so nothing shows it.
       parts[window.id] = nil
-      if window.away == true then barred() end
+      if window.away == true then listed() end
       return
     end
     if window ~= from and window.body == "" and status == 0 and window.input ~= true and #window.followers == 0 then
@@ -2271,7 +2261,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
     return true
   elseif file == "status" then
     if part == false then page_status = data else part.status = data end
-    if part == false then barred() else tell({ status = part.id, data = Shown.line(data) }) end
+    tell({ status = if part == false then "page" else part.id end, data = Shown.line(data) })
     if part ~= false then happened(part, { kind = "status", text = data }) end
     return true
   elseif file == "say" and part ~= false and part.windows == nil then
@@ -2469,7 +2459,7 @@ local function keep()
     all[#all + 1] = { away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, noted = part.noted or "", input = part.input == true, offered = part.offered, steps = steps_out(part.steps), undone = steps_out(part.undone), ran = part.ran or "", rendered = part.rendered, changed = part.changed, where = part.where or "",
       column = part.windows ~= nil, body = if part.changed or prints(part) or name_of(part) == "" then part.body else false end }
   end
-  local _, _ = Fs.write(KEPT, assert(Json.encode({ tag = page_tag, layout = layout(), parts = Json.array(all), places = places_out(), trail = trail_out() })))
+  local _, _ = Fs.write(KEPT, assert(Json.encode({ began = "with List", tag = page_tag, layout = layout(), parts = Json.array(all), places = places_out(), trail = trail_out() })))
 end
 
 --- The text in `value`, or nil where that is empty.
@@ -2486,6 +2476,9 @@ local function back(): boolean
   page_tag = Json.string_of(kept["tag"]) or page_tag
   -- What it began with until 2026-12-27.
   page_tag = page_tag:gsub("^Newcol Home Agent Back ", "Newcol Back "):gsub("^Newcol Back ", "Back Newcol Tidy ")
+  if kept["began"] ~= "with List" then
+    page_tag = page_tag:gsub("^Back Newcol Tidy ", "Back Newcol Tidy List ")
+  end
   for _, row in ipairs(Json.array_of(kept["parts"]) or {}) do
     local one = Json.object_of(row) or {}
     local column = one["column"] == true
@@ -2545,7 +2538,6 @@ Poll.run(function()
   end
   changed("page/tag", page_tag)
   worded("page", page_tag, false)
-  barred()
   tell({ ready = true })
   local lines = Own.text("start.sh"):gsub("#[^\n]*", "")
   if String.trim(lines) ~= "" then shell(active_column(), ". " .. Own.path("start.sh")) end

@@ -15,7 +15,7 @@ After the name, each word before the bar is a command. Click it, or press Enter 
 - `Undo` takes the last change of the text back, whoever made it, and `Redo` makes it again. Cmd and Z do the same, with Shift for `Redo`.
 - `Del` closes the window. `Stop` ends what runs there.
 - `New`, `Sort` and `Delcol` are for a column, and `Newcol` for the page. `Delcol` moves the windows of the column to the one beside it. The tag of a column is a thin strip: rest the pointer on it to see the words. `Back` in the tag of the page goes to where you were before a jump.
-- `Hide` takes a window from the page, and what runs there goes on. The page says at its upper right how many are hidden. Press that, or write `List` in a tag, for the list of all windows, with buttons to show, hide and close each.
+- `Hide` takes a window from the page, and what runs there goes on. Press `List` in the tag of the page for the list of all windows, with buttons to show, hide and close each.
 - `Tidy` in the tag of the page closes each window of a program that has ended, and each empty column. Your texts, your notes and the agents stay.
 
 Write a word of your own there, and it is a button too. The name of a file opens it, also with a line as in `home.md:5`, so `home.md` in the tag of the page opens this text. Any other word is a line for the shell: `make` runs `make` in the folder of the window, and `Agent` in the tag of the page begins an agent. A program or an agent does the same when it writes the tag. To delete a word, click beside the words and use the keys.

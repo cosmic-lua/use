@@ -51,10 +51,10 @@
   --mono: "Plex Mono", ui-monospace, Menlo, monospace;
   --size: 16px;
   --mono-size: 14px;
-  --spacing: 1.6;
+  --spacing: 1.4;
 
   /* The room beside a text, its widest line, and how round a corner is. */
   --pad: 16px;
-  --width: 72ch;
+  --width: 40em;
   --round: 3px;
 }
