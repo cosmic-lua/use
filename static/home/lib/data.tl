@@ -1,0 +1,184 @@
+--- Reads a Teal file that holds only values. Nothing of the file runs, because this reader knows no calls and no operators. The file has one form:
+---
+---     local Host = require("lib.host")
+---
+---     local theme: Host.Theme = { scheme = "dark", sans = { "Plex", "system-ui" } }
+---
+---     return theme
+---
+--- The type is for `cosmic check` and for editors, and this reader does not use it. To get a record from the value, check it with [`cosmic.shape`].
+
+local Json = require("cosmic.json")
+
+local record Data
+  --- What a file holds, or why it was refused.
+  record Read
+    value?: Json.Value
+    --- The line of each value, by its path, such as `colors.paper` or `sans.2`.
+    lines: {string: integer}
+    --- The error, with its line.
+    fault?: string
+  end
+end
+
+--- How deep tables can be in one another.
+local DEEPEST <const> = 100
+local ESCAPES <const>: {string: string} = { n = "\n", t = "\t", r = "\r", ["\\"] = "\\", ['"'] = '"', ["'"] = "'" }
+
+--- Reads `text`, the content of the file.
+function Data.read(text: string): Data.Read
+  local at = 1
+  local lines: mut {string: integer} = {}
+  local fault: string? = nil
+
+  --- Returns the number of the line at `place`.
+  local function line_of(place: integer): integer
+    local _, count = text:sub(1, place - 1):gsub("\n", "")
+    return count + 1
+  end
+  local function refused(why: string)
+    if fault == nil then fault = tostring(line_of(at)) .. ": " .. why end
+  end
+  --- Goes to the next word or sign, after spaces and comments.
+  local function skip()
+    while true do
+      at = text:find("%S", at) or (#text + 1)
+      if text:sub(at, at + 1) ~= "--" then return end
+      local level = text:match("^%-%-%[(=*)%[", at)
+      if level ~= nil then
+        local _, last = text:find("]" .. level .. "]", at, true)
+        if last == nil then return refused("this comment has no end") end
+        at = last + 1
+      else
+        at = (text:find("\n", at, true) or #text) + 1
+      end
+    end
+  end
+  --- Goes past `sign` and returns true, if it is next.
+  local function took(sign: string): boolean
+    if text:sub(at, at + #sign - 1) ~= sign then return false end
+    at = at + #sign
+    return true
+  end
+  --- Reads a string in quotes.
+  local function quoted(): string?
+    local quote = text:sub(at, at)
+    local from = at + 1
+    local out: mut {string} = {}
+    while true do
+      local stop = text:find("[\\\n" .. quote .. "]", from)
+      if stop == nil or text:sub(stop, stop) == "\n" then
+        refused("this string has no end")
+        return nil
+      end
+      out[#out + 1] = text:sub(from, stop - 1)
+      if text:sub(stop, stop) == quote then
+        at = stop + 1
+        return table.concat(out)
+      end
+      local plain = ESCAPES[text:sub(stop + 1, stop + 1)]
+      if plain == nil then
+        refused("a string can have only the escapes \\n, \\t, \\r, \\\\, \\\" and \\'")
+        return nil
+      end
+      out[#out + 1] = plain
+      from = stop + 2
+    end
+  end
+
+  -- The two functions below call each other.
+  local record Walk
+    fields: function(path: string, depth: integer): Json.Value?
+    value: function(path: string, depth: integer): Json.Value?
+  end
+  function Walk.fields(path: string, depth: integer): Json.Value?
+    local named: mut {string: Json.Value} = {}
+    local listed: mut {Json.Value} = {}
+    while true do
+      skip()
+      if took("}") then break end
+      local name = text:match("^([%a_][%w_]*)%s*=", at)
+      local begins = at
+      if name ~= nil then
+        at = text:find("=", at, true)! + 1
+      elseif took("[") then
+        skip()
+        if text:find("^[\"']", at) == nil then
+          refused("write the name of a value in quotes, as in [\"name\"]")
+          return nil
+        end
+        name = quoted()
+        skip()
+        if name ~= nil and not took("]") then refused("a ] is missing") end
+        skip()
+        if fault == nil and not took("=") then refused("a = is missing") end
+      end
+      if fault ~= nil then return nil end
+      local its = (if path == "" then "" else path .. "." end) .. (name or tostring(#listed + 1))
+      lines[its] = line_of(begins)
+      if name ~= nil and named[name] ~= nil then
+        refused("`" .. its .. "` is there twice")
+        return nil
+      end
+      skip()
+      local one = Walk.value(its, depth + 1)
+      if one == nil then return nil end
+      if name ~= nil then named[name] = one else listed[#listed + 1] = one end
+      if next(named) ~= nil and #listed > 0 then
+        refused("this table has values with a name and values without one")
+        return nil
+      end
+      skip()
+      if not took(",") and not took(";") and text:sub(at, at) ~= "}" then
+        refused("write a comma after the value of `" .. its .. "`")
+        return nil
+      end
+    end
+    return if #listed > 0 then Json.array(listed) else named end
+  end
+  function Walk.value(path: string, depth: integer): Json.Value?
+    if depth > DEEPEST then
+      refused("the tables are too deep in one another")
+      return nil
+    end
+    if text:find("^[\"']", at) ~= nil then return quoted() end
+    if took("{") then return Walk.fields(path, depth) end
+    local word = text:match("^%-?[%w_.]+", at) or text:sub(at, at)
+    local number = if word:find("^%-?%.?%d") ~= nil then tonumber(word) else nil end
+    if number == nil and word ~= "true" and word ~= "false" then
+      refused((if word == "" then "a value is missing" else "`" .. word .. "` is no value" end) .. ". This file can hold only strings, numbers, true, false and tables")
+      return nil
+    end
+    at = at + #word
+    if number ~= nil then return number end
+    return word == "true"
+  end
+
+  --- Goes past the words that `pattern` finds here, and returns its capture.
+  local function words(pattern: string): string?
+    skip()
+    local _, last = text:find("^" .. pattern, at)
+    if last == nil then return nil end
+    local found = text:sub(at, last):match(pattern)
+    at = last + 1
+    return found
+  end
+  while words("(local)%s+[%a_][%w_]*%s*=%s*require%s*%(%s*[\"'][%w_.]+[\"']%s*%)") ~= nil do end
+  local name = words("local%s+([%a_][%w_]*)%s*:%s*[%a_][%w_.]*%s*=")
+  local out: Json.Value? = nil
+  if name == nil then
+    refused("write `local NAME: TYPE = {` and the values. This file can hold only one table of values")
+  else
+    skip()
+    if text:sub(at, at) ~= "{" then refused("write a table, which begins with {") end
+    if fault == nil then out = Walk.value("", 1) end
+    if out ~= nil and words("return%s+([%a_][%w_]*)") ~= name then
+      refused("end with `return " .. name .. "`, and nothing else after the table")
+    end
+    skip()
+    if at <= #text then refused("nothing can come after `return " .. name .. "`") end
+  end
+  return { value = if fault == nil then out else nil end, lines = lines, fault = fault }
+end
+
+return Data

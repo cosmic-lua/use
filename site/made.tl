@@ -7,6 +7,7 @@ local Fs = require("cosmic.fs")
 local Hash = require("cosmic.hash")
 local Pages = require("site.pages")
 local Proc = require("cosmic.proc")
+local Theme = require("site.theme")
 
 local record Made
 end
@@ -21,9 +22,13 @@ local function ran(words: {string}): string
   return result.stdout or ""
 end
 
---- Returns what [`Files.OUT`] depends on: this cosmic, and the modules that write it.
+--- Returns what [`Files.OUT`] depends on: this cosmic, the modules that write it, and the theme.
 local function from(): string
-  return ran({ "--version" }) .. Hash.hex_sha256(assert(Fs.read("site/made.tl")) .. assert(Fs.read("site/pages.tl"))) .. "\n"
+  local all: mut {string} = { assert(Fs.read("site/made.tl")), assert(Fs.read("site/pages.tl")) }
+  for _, path in ipairs(Theme.FROM) do
+    all[#all + 1] = assert(Fs.read(path))
+  end
+  return ran({ "--version" }) .. Hash.hex_sha256(table.concat(all)) .. "\n"
 end
 
 --- Makes all of it in [`Files.OUT`].
@@ -37,6 +42,7 @@ function Made.make()
   ran({ "pack", "--page", making .. "/page" })
   -- Only a page that offers itself as a download needs the launcher.
   assert(Fs.remove(making .. "/page/launcher.bin"))
+  assert(Fs.write(making .. "/page/theme.css", Theme.css(Theme.came())))
   local book = assert(Pages.read(ran({ "docs", "--book" })))
   print(assert(Pages.write(book, making .. "/pages")), "pages of documentation")
   assert(Fs.write(making .. "/from", made_from))

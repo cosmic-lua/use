@@ -52,6 +52,7 @@ local Lines = require("lib.lines")
 local Net = require("cosmic.net")
 local Own = require("lib.own")
 local Shortcuts = require("lib.shortcuts")
+local Theme = require("lib.theme")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local Rand = require("cosmic.rand")
@@ -194,7 +195,7 @@ local record Going
   mut port: integer
   --- The Markdown at the right of the page's tag.
   mut status: string
-  --- Whether the page needs the style and the shortcuts again.
+  --- Whether the page needs the theme and the shortcuts again.
   mut undressed: boolean
   --- The id of the first column in view, the number of columns in view, and the number that the person wants to see.
   mut first: string
@@ -3576,6 +3577,16 @@ Poll.run(function()
     return math.max(math.tointeger(tonumber(Own.setting("page", "columns"))) or 2, 1)
   end
   going.count = wanted()
+  --- Sends the theme that `text` sets. Returns the errors in it: then the theme stays as it was.
+  local function dressed(text: string): {string}
+    local its = Theme.read(assert(Fs.read(Own.CAME .. "/theme.tl")), text)
+    if its.theme ~= nil then tell({ kind = "theme", theme = its.theme }) end
+    return its.faults
+  end
+  -- The first layout already needs the sizes. The loop below reports the errors, because no column is there yet.
+  if #dressed(Own.text("theme.tl")) > 0 then
+    local _ = dressed(assert(Fs.read(Own.CAME .. "/theme.tl")))
+  end
   local was = back()
   if was then
     for _, part in pairs(parts) do
@@ -3637,16 +3648,19 @@ Poll.run(function()
       end
     end
   end)
-  -- The page applies the style and the shortcuts whenever a window, a program or an agent changes them.
+  -- The page gets the theme and the shortcuts whenever a window, a program or an agent changes them.
   local dressing = Poll.spawn(function()
-    local style: string? = nil
+    local theme: string? = nil
     local short_ones: string? = nil
     local kinds_text, checked = Own.text("kinds"), ""
     repeat
       addressed()
-      if going.undressed then style, short_ones, going.undressed = nil, nil, false end
-      local now, keys = Own.text("style.css"), Own.text("shortcuts")
-      if now ~= style then tell({ kind = "style", text = now }) end
+      if going.undressed then theme, short_ones, going.undressed = nil, nil, false end
+      local now, keys = Own.text("theme.tl"), Own.text("shortcuts")
+      if now ~= theme then
+        local faults = dressed(now)
+        if #faults > 0 then trouble(active_column(), table.concat(faults, "\n")) end
+      end
       if keys ~= short_ones then
         local got_ones = Shortcuts.read(keys)
         tell({ kind = "shortcuts", shortcuts = got_ones.does })
@@ -3654,7 +3668,7 @@ Poll.run(function()
           trouble(active_column(), table.concat(got_ones.faults, "\n"))
         end
       end
-      style, short_ones = now, keys
+      theme, short_ones = now, keys
       if wanted() ~= going.count then
         going.count = wanted()
         tell({ kind = "strip", count = going.count })

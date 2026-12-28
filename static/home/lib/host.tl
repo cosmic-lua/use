@@ -41,8 +41,8 @@ local record Host
     "finds"
     --- The short forms of the times in the rendered texts, in `times`.
     "times"
-    --- The style of the page, in `text`.
-    "style"
+    --- The colors, fonts and sizes, in `theme`. The first one comes before the first `layout`.
+    "theme"
     --- The commands of the shortcuts, by key, in `shortcuts`.
     "shortcuts"
 
@@ -137,6 +137,95 @@ local record Host
     hidden: string
   end
 
+  enum Scheme
+    "dark"
+    "light"
+    --- As the computer of the person says.
+    "both"
+  end
+  enum Side
+    "top"
+    "bottom"
+  end
+  --- The colors, each as #rrggbb or #rrggbbaa.
+  record Colors
+    --- The tag of the page.
+    top?: string
+    --- The tag of a column.
+    column?: string
+    --- The tag of a window.
+    tag?: string
+    --- The body.
+    paper?: string
+    --- The lines between the parts.
+    line?: string
+    --- Tags and headings.
+    ink?: string
+    --- The text of a body.
+    text?: string
+    --- Less important text.
+    soft?: string
+    --- Links and commands.
+    link?: string
+    --- Behind code.
+    field?: string
+    --- The selection.
+    pick?: string
+    --- What a program marked.
+    marked?: string
+    --- New text by someone else.
+    new?: string
+    --- The position of a deletion.
+    gone?: string
+    --- Syntax colors.
+    c_comment?: string
+    c_keyword?: string
+    c_string?: string
+    c_number?: string
+    c_constant?: string
+    c_function?: string
+    c_type?: string
+    c_property?: string
+    c_operator?: string
+    c_heading?: string
+    c_link?: string
+    c_strong?: string
+    c_emphasis?: string
+    c_quote?: string
+    c_mark?: string
+  end
+  record Sizes
+    --- The font of rendered texts, in points.
+    size?: number
+    --- The font of tags, code and plain texts, in points.
+    mono_size?: number
+    --- The height of a line, in times of its font.
+    spacing?: number
+    --- The space beside a text, in points.
+    pad?: number
+    --- The radius of the corners, in points.
+    round?: number
+    --- The maximum width of a line of text, in times of `size`.
+    width?: number
+    --- The minimum width of a column, in times of `size`.
+    column_width?: number
+  end
+  --- How everything looks: the file theme.tl of the person (lib/theme.tl). A file can leave out any value, and the message always has all of them
+  --- except `night`.
+  record Theme
+    scheme?: Scheme
+    colors?: Colors
+    --- The colors by night, if `scheme` is `both`.
+    night?: Colors
+    --- The names of the fonts for rendered texts, the first one that is there. A name can be one of CSS, such as `system-ui`.
+    sans?: {string}
+    --- The same for tags, code and plain texts.
+    mono?: {string}
+    sizes?: Sizes
+    --- The side of the tag of a window.
+    tags?: Side
+  end
+
   --- A line of the program. The fields that go with each `kind` are above.
   record Message
     kind: Kind
@@ -159,6 +248,7 @@ local record Host
     colors?: {string: {integer}}
     units?: integer
     times?: {string: string}
+    theme?: Theme
     shortcuts?: {string: string}
     how?: string
     body?: boolean

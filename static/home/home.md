@@ -326,7 +326,7 @@ A program records its own work with `Measure.span("name")` of `cosmic.measure`. 
 
 You configure the page with files in the home folder, [~/](~/). Open a file, change it and press `Put`. A program or an agent can change these files too.
 
-- [style.css](style.css) sets the colors, fonts and sizes. The page applies a change at once.
+- [theme.tl](theme.tl) sets the colors, fonts and sizes. A change applies at once. The file is Teal, but it can hold only values, and it never runs.
 - [apps/](apps/) and [lib/](lib/) hold the apps and the modules that they share.
 - [start.sh](start.sh) runs each time the machine starts: after `Restart`, or with a new version of the page.
 - [settings](settings) sets the number of columns in view, the words in the tag of a new column or agent, and the first model and effort of `Agent`.
@@ -336,7 +336,7 @@ You configure the page with files in the home folder, [~/](~/). Open a file, cha
 - `keys.json` holds the names of the keys that you gave.
 - [home.md](home.md) is this text.
 
-A theme is a `style.css`. Press one to use it: [Acme](<!cp themes/acme.css style.css>) [Day and night](<!cp themes/day-night.css style.css>) [Original](<!cp /use/style.css style.css>). The original has the colors of Pierre Dark for people who see red and green alike. To make a theme, change `style.css` and keep a copy in [themes/](themes/).
+Press a theme to use it: [Acme](<!cp themes/acme.tl theme.tl>) [Day and night](<!cp themes/day-night.tl theme.tl>) [Original](<!cp /use/theme.tl theme.tl>). The original has the colors of Pierre Dark for people who see red and green alike. To make a theme, change `theme.tl` and keep a copy in [themes/](themes/).
 
 A new version of this page replaces only the files that you did not change. If you changed one file of an app, the whole app stays as it is. The folder `/use` holds the original of each file:
 
@@ -398,7 +398,7 @@ The box at the left of a tag moves the window or the column:
 - Press a window to go to it, or press `Map` or Escape to go back.
 - Drag a window to move it. Drag the bar above a column to move the column.
 
-On a phone, or in a narrow browser window, one window fills the page. `--tag-side: 1` in `style.css` puts the tag of each window at the bottom.
+On a phone, or in a narrow browser window, one window fills the page. `tags = "bottom"` in `theme.tl` puts the tag of each window at the bottom.
 
 - Swipe sideways to go to the next column.
 - Swipe up or down on the tag to go to the next window of the column. At the end of a text, you can swipe on the text too.
@@ -416,7 +416,7 @@ Each column has a number. The numbers are at the top right, and those in view st
 - Press a number, or Cmd and the number, to go to that column.
 - Cmd+. shows the next column at the right, and Cmd+, the next one at the left. You can also scroll sideways.
 - Drag the box of a window onto a number to move the window there. The last number, which appears during the drag, makes a new column. You can also write `Move 3` in the tag.
-- `Columns 3` in any tag shows three columns. If they do not fit, the page shows fewer. `--column-width` in `style.css` sets the minimum width of a column.
+- `Columns 3` in any tag shows three columns. If they do not fit, the page shows fewer. `column_width` in `theme.tl` sets the minimum width of a column.
 
 A browser can use Cmd and a number for its own tabs. In that case, install the page as an app, or change the keys in [shortcuts](shortcuts).
 
@@ -426,6 +426,6 @@ This browser stores your files and windows. To lock them with a passkey, write `
 
 - The first lock asks for the passkey twice: once to create it, and once to check it. The page then opens with the locked files.
 - The first lock copies all files to a locked store and then deletes the old files. During the copy, it needs as much free space as the files take.
-- Only the page's own copy of `style.css` stays readable.
+- Only the page's own copy of the theme stays readable.
 - Without the passkey, nobody can open the files, and there is no recovery. Keep the passkey safe.
 - After the first lock, `Lock` ends all programs and locks the page again.
