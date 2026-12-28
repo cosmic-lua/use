@@ -1004,11 +1004,11 @@ class Window {
   /** Ends the search. The match stays selected. */
   unseek() { const {line} = this.seeking; this.seeking = null; this.tag.put(line, false); this.tag.does('find', 'end'); this.box.focus(); }
   /** Highlights the matches, given as the start and the end of each. */
-  matched(at) {
-    const all = []; for (let n = 0; n < at.length; n += 2) all.push({start: at[n], end: at[n + 1]});
+  matched(ranges) {
+    const all = ranges.map(([start, end]) => ({start, end}));
     const its = this.places(), node = this.under.firstChild;
-    const ranges = this.rendered ? its.each(all) : all.map(({start, end}) => { const range = new Range(); range.setStart(node, start); range.setEnd(node, end); return range; });
-    CSS.highlights?.set('found', new Highlight(...ranges));
+    const found = this.rendered ? its.each(all) : all.map(({start, end}) => { const range = new Range(); range.setStart(node, start); range.setEnd(node, end); return range; });
+    CSS.highlights?.set('found', new Highlight(...found));
   }
   /** Returns the destination of speech, which is the destination of typed text. */
   hears() {
@@ -1489,7 +1489,7 @@ function restart() {
   document.activeElement?.blur?.(); talk.quit(); if (map.on) { map.on = false; map.turn(false); }
   lay([]); writing.clear(); sent.clear(); seen = 0; page.status.textContent = ''; page.tag.set('Loading cosmic');
 }
-function locks({data: {lock, locked: opens, again}}) { if (again) restart(); else if (opens) unlock(opens.id); else if (lock) lock_up(); }
+function locks({data: {kind, id}}) { if (kind === 'again') restart(); else if (kind === 'locked') unlock(id); else if (kind === 'lock') lock_up(); }
 machine.addEventListener('message', locks);
 
 /** Records the start, once the first windows are drawn, and the size of the page then and every 5 minutes. */
@@ -1501,75 +1501,72 @@ function started() {
   measures.add('page', loaded?.type ?? 'navigate', performance.now() - waited, {at: performance.timeOrigin, html: loaded?.responseEnd ?? 0, script: scripted, passkey: waited, ...browser()});
   sizes(); setInterval(() => { if (!document.hidden) sizes(); }, 300_000);
 }
-/** The messages whose drawing is recorded by kind. */
-const KINDS = ['html', 'colors', 'words', 'status', 'times', 'show', 'select'];
 let ready = false;
 machine.onmessage = event => {
-  const {data} = event, start = performance.now();
-  if (data.ready && !ready) { ready = true; requestAnimationFrame(() => setTimeout(started)); tried(); if (new URLSearchParams(location.search).has('app') || matchMedia('(display-mode: standalone)').matches) installed(); }
-  if (data.did !== undefined && sent.has(data.did)) {
-    const {name, at} = sent.get(data.did); sent.delete(data.did);
+  const {data} = event, {kind} = data, start = performance.now();
+  if (kind === 'ready' && !ready) { ready = true; requestAnimationFrame(() => setTimeout(started)); tried(); if (new URLSearchParams(location.search).has('app') || matchMedia('(display-mode: standalone)').matches) installed(); }
+  if (kind === 'did' && sent.has(data.n)) {
+    const {name, at} = sent.get(data.n); sent.delete(data.n);
     measures.add('round', name, start - at); measures.add('act', name, data.took);
   }
-  heard(event);
+  // A text that the person has changed since is outdated.
+  if (!(kind in TEXTS && writing.has(`${data.id ?? 'page'}/${TEXTS[kind]}`))) heard[kind]?.(data, data.id === 'page' ? page : parts.get(data.id));
   const ms = performance.now() - start;
   // Most messages take less, and say nothing about speed.
-  if (ms >= 1) measures.add('draw', KINDS.find(kind => kind in data) ?? data.path?.split('/')[1] ?? 'other', ms);
+  if (ms >= 1) measures.add('draw', kind, ms);
 };
-const heard = ({data: {path, data, add, html, words, name, at, times, entered, act, as, line, place, focus, write: writes_in, show, select, mine, light, latest, came, talk: talks, hush, said, body, map: maps, finds, leaves, cursor, top, picture: shot, restart, start, end, jump: jumps, browse, style, shortcuts: keys, status, colors, units, strip, turn, column, state, says, did, error, failed, faults, whole}}) => {
-  if (restart) { goes_on = false; location.reload(); return; }
-  if (failed) {
+/** The messages that a write of the page can make outdated, with the file of that write. */
+const TEXTS = {layout: 'layout', tag: 'tag', body: 'body', more: 'body'};
+/** What the page does for each message of the program (home/lib/host.tl) and of the worker. `one` is the part with the id of the message, if there is one. */
+const heard = {
+  restart() { goes_on = false; location.reload(); },
+  failed({text, faults, whole}) {
     goes_on = false;
     fresh = null;
     // If the person has changed that program, a link starts the original one, in which they can repair it.
-    const text = document.createElement('pre'), link = document.createElement('a'); text.textContent = faults ?? ''; Object.assign(link, whole ? {href: location.pathname + location.search, textContent: 'Reload the page'} : {href: '?plain', textContent: 'Start with the original files. Your files stay in ~/'});
-    page.tag.set(failed); columns.element.replaceChildren(made('body', link, text)); return;
-  }
-  if (did !== undefined) { seen = did; for (const [one, n] of writing) if (n <= did) writing.delete(one); if (error) console.warn(error); return; }
-  if (style !== undefined) return dress(style);
-  if (keys !== undefined) { shortcuts = keys; return; }
-  if (browse !== undefined) { open(browse, '_blank', 'noopener'); return; }
-  if (show !== undefined) { const one = parts.get(show), go = () => one.show(start, end); if (one) (jumps ? jump(one, go) : go()); return; }
-  if (select !== undefined) { parts.get(select)?.chosen({start, end}, mine); return; }
-  if (light !== undefined) { parts.get(light)?.light(start, end); return; }
-  if (latest !== undefined) { const one = parts.get(latest); if (one) { one.follows = true; one.follow_end(); } return; }
-  if (maps) { map.open(); return; }
-  if (strip !== undefined) { view.count = strip.count; if (strip.first) first = strip.first; Object.assign(view.known, JSON.parse(strip.shares ?? '{}')); view.lay(); room(); return; }
-  if (turn !== undefined) { view.turn(turn); return; }
-  if (column !== undefined) { view.go(column); return; }
-  if (finds !== undefined) { parts.get(finds)?.matched(at); return; }
-  if (leaves !== undefined) { parts.get(leaves)?.leave(); return; }
-  if (top !== undefined) { const it = parts.get(top); if (it?.box) { it.follows = false; it.box.scrollTop = 0; write(`${top}/where`, JSON.stringify(it.where())); } return; }
-  if (cursor !== undefined) { const {tag, element} = parts.get(cursor) ?? {}; if (element && !finger) { tag.element.focus(); getSelection().collapse(tag.element.firstChild, tag.element.firstChild.length); } return; }
-  if (shot !== undefined) { picture(shot, data); return; }
-  if (talks !== undefined) { speak(talks === 'page' ? page : parts.get(talks)); return; }
-  if (hush) { if (talk.live) talk.stop(); return; }
-  if (said !== undefined) { parts.get(said)?.said(body, at); return; }
+    const output = document.createElement('pre'), link = document.createElement('a'); output.textContent = faults ?? ''; Object.assign(link, whole ? {href: location.pathname + location.search, textContent: 'Reload the page'} : {href: '?plain', textContent: 'Start with the original files. Your files stay in ~/'});
+    page.tag.set(text); columns.element.replaceChildren(made('body', link, output));
+  },
+  did({n, error}) { seen = n; for (const [path, last] of writing) if (last <= n) writing.delete(path); if (error) console.warn(error); },
+
+  layout({columns}) { lay(columns); },
+  strip({count, first: id, shares}) { view.count = count; if (id) first = id; Object.assign(view.known, JSON.parse(shares ?? '{}')); view.lay(); room(); },
+  tag({text}, one) { one?.tag.set(text); },
+  words({name, ranges}, one) { if (one) { one.name = name; one.tag.words = ranges; Tag.mark(); } },
+  status({html, state, says}, one) { if (one) { one.status.innerHTML = html; if (one !== page) one.works(state ?? '', says ?? ''); Tag.mark(); } },
+  state({state}, one) { one?.state(state); },
+  body({text}, one) { if (one) { room(); one.set(text); } },
+  more({text}, one) { if (one) { room(); one.set(one.latest + text); } },
+  html({html}, one) { one?.draw(html); },
+  marks({text}, one) { one?.mark(text); },
+  colors({colors, units}, one) { one?.color(colors, units); },
+  finds({ranges}, one) { one?.matched(ranges); },
+  times({times}) { for (const time of document.querySelectorAll('time')) time.dataset.short = times[time.dateTime] ?? time.dataset.short; },
+  style({text}) { dress(text); },
+  shortcuts({shortcuts: keys}) { shortcuts = keys; },
+
+  focus(_, one) { if (one) jump(one, () => {}); },
   // Scroll to the output of what the person started. On a phone, that window then becomes the active one.
-  if (came !== undefined) { const one = parts.get(came); if (one && !map.on) { if (small.matches && one.kind === 'window') jump(one, () => {}); else sees(one, 'smooth'); } return; }
-  if (focus !== undefined) { const one = parts.get(focus); if (one) jump(one, () => {}); return; }
-  if (writes_in !== undefined) { const one = parts.get(writes_in); if (one) jump(one, () => one.write()); return; }
-  if (place !== undefined) {
-    const one = parts.get(place);
-    if (!one || (as === 'lost' && current)) return;
-    if (as === 'before') one.before = at; else one.back(at);
-    return;
-  }
-  if (act !== undefined) { parts.get(act)?.tag.act(as); return; }
-  if (entered !== undefined) { parts.get(entered)?.entered?.(as, line); return; }
-  if (html !== undefined) { parts.get(html)?.draw(data); return; }
-  if (words !== undefined) { const one = words === 'page' ? page : parts.get(words); if (one) { one.name = name; one.tag.words = at; Tag.mark(); } return; }
-  if (colors !== undefined) { parts.get(colors)?.color(at, units); return; }
-  if (status !== undefined) { const one = status === 'page' ? page : parts.get(status); if (one) { one.status.innerHTML = data; if (one !== page) one.works(state ?? '', says ?? ''); Tag.mark(); } return; }
-  if (times !== undefined) { for (const time of document.querySelectorAll('time')) time.dataset.short = times[time.dateTime] ?? time.dataset.short; return; }
-  if (path === undefined || writing.has(path)) return;
-  if (path === 'page/layout') return lay(JSON.parse(data));
-  const [id, file] = path.split('/'), one = id === 'page' ? page : parts.get(id);
-  if (!one) return;
-  if (file === 'tag') one.tag.set(data);
-  else if (file === 'body') { room(); one.set(add === undefined ? data : one.latest + add); }
-  else if (file === 'marks') one.mark(data);
-  else if (file === 'state') one.state(JSON.parse(data));
+  came(_, one) { if (one && !map.on) { if (small.matches && one.kind === 'window') jump(one, () => {}); else sees(one, 'smooth'); } },
+  show({from, to, jump: jumps}, one) { const go = () => one.show(from, to); if (one) (jumps ? jump(one, go) : go()); },
+  select({from, to, mine}, one) { one?.chosen({start: from, end: to}, mine); },
+  light({from, to}, one) { one?.light(from, to); },
+  latest(_, one) { if (one) { one.follows = true; one.follow_end(); } },
+  top(_, one) { if (one?.box) { one.follows = false; one.box.scrollTop = 0; write(`${one.id}/where`, JSON.stringify(one.where())); } },
+  cursor(_, one) { const {tag, element} = one ?? {}; if (element && !finger) { tag.element.focus(); getSelection().collapse(tag.element.firstChild, tag.element.firstChild.length); } },
+  write(_, one) { if (one) jump(one, () => one.write()); },
+  place({at, how}, one) { if (!one || (how === 'lost' && current)) return; if (how === 'before') one.before = at; else one.back(at); },
+  leaves(_, one) { one?.leave(); },
+  act({how}, one) { one?.tag.act(how); },
+  entered({how, text}, one) { one?.entered?.(how, text); },
+  said({body, at}, one) { one?.said(body, at); },
+  talk(_, one) { speak(one); },
+  hush() { if (talk.live) talk.stop(); },
+  map() { map.open(); },
+  turn({by}) { view.turn(by); },
+  column({n}) { view.go(n); },
+  picture({name, data}) { picture(name, data); },
+  browse({text}) { open(text, '_blank', 'noopener'); },
 };
 /** Whether the next page resumes this machine. */
 let goes_on = crossOriginIsolated;

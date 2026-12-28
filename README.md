@@ -6,6 +6,7 @@ way of the editor Acme. The machine behind it is [cosmic](https://github.com/cos
 - `static/` is the page. `app.js` draws the windows and reports what a person does. `worker.js` starts the machine.
 - `static/home/` has the files that a person finds in their home folder, among them all programs of the page: `apps/windows` holds the windows,
   and each other folder of `apps` is an app. `home.md` is the first text that a person sees. A person can change each file in the page.
+- [`static/home/lib/host.tl`] names each message between the program of the windows and the page, for another host or a test.
 - `cmd/` has the programs of this repository. `cmd/site` makes what is published, with the pages of the documentation: `/docs`, `/errors`, `/guides` and `/help`. `cmd/deploy` publishes it. `site/` has the modules that they share.
 - `tests/` has the browser tests.
 - [`bin/cosmic`] is the cosmic that makes and runs all of this. The file `cosmic.pin` beside it names the release.
@@ -37,4 +38,5 @@ names the commit that is published. A person who has the page open keeps the ver
 A commit message that says "cosmic PR N" means pull request N of cosmic.
 
 [`bin/cosmic`]: bin/cosmic
+[`static/home/lib/host.tl`]: static/home/lib/host.tl
 [`tests/package.json`]: tests/package.json
