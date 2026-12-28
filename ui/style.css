@@ -49,6 +49,10 @@ body { user-select: none; -webkit-user-select: none; }
 }
 /* The status that a program writes at the right of a tag. */
 .status { flex: none; max-width: 50%; padding: 6px 12px 6px 0; color: var(--ink); font: var(--mono-size)/1.5 var(--mono); white-space: pre; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; } .status:empty { display: none; }
+/* The sound wave of a window that listens (talk.js). */
+.wave { flex: 0 1 150px; min-width: 40px; width: 0; height: calc(var(--mono-size)*1.5); margin: 6px 12px 6px 0; color: var(--link); }
+/* During speech, the wave and the buttons have a row of their own below the words of the tag, which keep their full width. */
+.listens > .line { flex-wrap: wrap; } .listens > .line > .tag { flex-basis: calc(100% - 40px); } .listens > .line > .wave { flex: 1 1 0; margin: 0 12px 7px; } .listens > .line > .status { margin-left: auto; padding-top: 2px; max-width: 100%; white-space: pre-wrap; }
 /* The state that a program reports, and the mark of a column out of view with such a window. */
 .says { flex: 0 1 auto; min-width: 5em; max-width: 45%; padding: 6px 12px 6px 0; color: var(--ink); font: var(--mono-size)/1.5 var(--mono); white-space: pre; overflow: hidden; text-overflow: ellipsis; } .says:empty { display: none; }
 .numbers > [data-state]::after { margin-left: 1px; color: var(--ink); } .numbers > [data-state=blocked]::after { content: '?'; } .numbers > [data-state=error]::after { content: '!'; } .numbers > [data-state=done]::after { content: '✓'; } .numbers > [data-state=working]::after { content: '…'; }
@@ -62,6 +66,8 @@ body { user-select: none; -webkit-user-select: none; }
 /* The selection while the cursor is in a tag, and the marks of a program. */
 ::highlight(held) { background: var(--pick); }
 ::highlight(marked) { background: var(--marked); }
+/* The words that speech recognition writes now. They can still change. */
+::highlight(spoken) { background: color-mix(in srgb, var(--link) 16%, transparent); }
 /* All matches of the words after `Look`. The current one is the selection. */
 ::highlight(found) { background: var(--marked); }
 /* A brief highlight of a change by someone else: the new words, or the position of a deletion. */
@@ -145,7 +151,7 @@ details > summary, div.fold { position: relative; padding-left: 16px; } details 
   .column, .window { flex: 0 0 100% !important; min-width: 0; max-height: none !important; scroll-snap-align: start; scroll-snap-stop: always; }
   .numbers > button { min-width: 30px; line-height: 1.7; }
   .column { padding: 0 !important; border: 0 !important; } .column > .line, .handle, .edge { display: none; }
-  .tag { padding: 9px 12px 9px var(--pad); line-height: 1.7; } :is(.status, .says) { padding: 9px 12px 9px 0; line-height: 1.7; }
+  .tag { padding: 9px 12px 9px var(--pad); line-height: 1.7; } :is(.status, .says) { padding: 9px 12px 9px 0; line-height: 1.7; } .listens > .line > .status { padding-top: 2px; }
   .page > .line > .tag, .page > .line > .status { padding-block: 6px; }
   .map .page > .parts, .map .column > .parts { gap: 28px; }
 }
