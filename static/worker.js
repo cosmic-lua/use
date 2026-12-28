@@ -152,7 +152,7 @@ function builds() {
     let timer; const parts = [], waits = () => { clearTimeout(timer); timer = setTimeout(() => end.abort(new Error(`nothing came for ${SILENT / 1000} s`)), SILENT); };
     try {
       waits();
-      const got = await fetch('cosmic/builds.wasm', {signal: end.signal});
+      const got = await fetch('builds.wasm', {signal: end.signal});
       if (!got.ok) throw new Error(`they did not load (${got.status})`);
       for (const reader = got.body.getReader(); ;) { const {done, value} = await reader.read(); if (done) break; waits(); parts.push(value); }
       return new Uint8Array(await new Blob(parts).arrayBuffer());
@@ -177,7 +177,7 @@ async function opened(module) {
 
 try {
   const loading = builds();
-  const [{module, bytes}, boot, ...came] = await Promise.all([loadProgram(new URL('cosmic', location.href).href),
+  const [{module, bytes}, boot, ...came] = await Promise.all([loadProgram(location.origin),
     ...['boot.tl', ...HOME_FILES.map(name => `home/${name}`)].map(name => fetch(name).then(async got => { if (!got.ok) throw new Error(`${name} did not load (${got.status})`); return new Uint8Array(await got.arrayBuffer()); }))]);
   reached('files'); const disk = await opened(module), old = await before(disk, module);
   reached('disk');

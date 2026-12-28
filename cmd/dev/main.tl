@@ -181,9 +181,6 @@ local function serve(port: integer)
 
   --- Returns the file here for `name` of the site, or nil.
   local function file_of(name: string): string?
-    if Files.AT_ROOT[name] == true or Files.PAGES[name] == true then
-      return Files.UI .. "/" .. name
-    end
     local here = files()[name]
     if here ~= nil then return here end
     local page = Files.OUT .. "/pages/" .. name
@@ -200,7 +197,7 @@ local function serve(port: integer)
     local shown = path or file_of(((Fs.dirname(to) .. "/404.html"):gsub("^/+", ""))) or (Files.UI .. "/index.html")
     if String.ends_with(shown, ".html") then
       local script = ('<script type="module" src="/dev/dev.js?page=%d&amp;css=%d&amp;came=%d"></script>\n'):format(now.page, now.css, came)
-      local html = Files.placed(assert(Fs.read(shown)), files(), "/"):gsub('<link rel="icon"', script .. "%0", 1)
+      local html = assert(Fs.read(shown)):gsub('<link rel="icon"', script .. "%0", 1)
       local all: mut {string: string} = { ["Content-Type"] = "text/html; charset=utf-8", ["Cache-Control"] = "no-store" }
       for name, value in pairs(headers) do
         all[name] = value
@@ -208,7 +205,7 @@ local function serve(port: integer)
       return { status = if path == nil then 404 else 200 end, headers = all, body = html }
     end
     -- The address of a part of cosmic ends with its hash.
-    return Web.file(req, shown, { headers = headers, cache_control = if String.starts_with(to, "/cosmic/") and req.query_string ~= "" then "max-age=31536000, immutable" else "no-cache" end })
+    return Web.file(req, shown, { headers = headers, cache_control = if String.starts_with(to, "/program/") and req.query_string ~= "" then "max-age=31536000, immutable" else "no-cache" end })
   end
 
   local app = Web.app({
