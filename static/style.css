@@ -107,6 +107,8 @@ body { user-select: none; -webkit-user-select: none; }
 @media (hover: hover) { .window:not(:hover) .body > [data-fold=open]::after, .window:not(:hover) .sign[data-fold=open]::before { visibility: hidden; } }
 /* A link that runs a command. */
 a[href^="!"] { display: inline-block; margin: 1px 0; padding: 1px 9px; border: 1px solid var(--line); background: var(--tag); color: var(--ink); text-decoration: none; cursor: pointer; }
+/* At the top of a table, it is a word: a click sorts by that column (lib/folder.tl). */
+th > a[href^="!"] { display: inline; margin: 0; padding: 0; border: 0; background: none; } th > a[href^="!"]:hover { color: var(--link); }
 /* In a tag, the button has the height of the line, because the padding of an inline box takes no space. */
 .status a[href^="!"] { display: inline; margin: 0; padding: 1px 6px; }
 a[href^="!"]:hover { border-color: var(--link); }

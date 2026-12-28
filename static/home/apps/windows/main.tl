@@ -127,6 +127,8 @@ local record Part
   mut ran?: string
   --- Whether `New` made the window without a file. Its tag can have the name of a folder, but it does not show that folder.
   mut blank?: boolean
+  --- The order of the entries of a folder (lib/folder.tl).
+  mut order?: string
   --- Whether the body has unsaved changes.
   mut changed: boolean
   mut running?: Child.Handle
@@ -363,9 +365,18 @@ local views: mut {string: boolean} = {}
 --- How to show each kind of file (~/kinds.tl).
 local kinds: {Kinds.Kind} = {}
 
+--- Returns the path of the file `name`, relative to the folder of the file `beside`.
+local function place(name: string, beside?: string): string
+  if String.starts_with(name, "/") then return name end
+  if name == "~" or String.starts_with(name, "~/") then return HOME .. name:sub(2) end
+  local folder = if beside == nil or beside == "" then HOME
+    elseif String.ends_with(beside, "/") then place(beside) else Fs.dirname(place(beside)) end
+  return (folder:gsub("/$", "")) .. "/" .. (name:gsub("^%./", ""))
+end
+
 --- Returns how to show the file `name`: `markdown`, `image`, the name of a view, or "" for its source.
 local function kind_of(name: string): string
-  if String.ends_with(name, "/") then return "markdown" end
+  if Folder.is(place(name)) then return "markdown" end
   local how = Kinds.of(kinds, name)
   return if how == "markdown" or how == "image" or views[how] == true then how else "" end
 end
@@ -379,7 +390,7 @@ end
 --- has stopped applying in between.
 local function offer(window: Part)
   local out: mut {string} = {}
-  if is_free(window) or (not prints(window) and kind_of(name_of(window)) ~= "" and not String.ends_with(name_of(window), "/") and not is_picture(window)) then
+  if is_free(window) or (not prints(window) and kind_of(name_of(window)) ~= "" and not Folder.is(place(name_of(window))) and not is_picture(window)) then
     out[1] = if window.rendered then "Edit" else "View" end
   end
   if window.running ~= nil then out[#out + 1] = "Stop" end
@@ -408,12 +419,12 @@ local function offer(window: Part)
   for _, word in ipairs(out) do
     if index_of(before, word) == nil and index_of(words, word) == nil then
       -- Insert the command after those that precede it in OFFERED, or directly after the name.
-      local place = if name_of(window) == "" then 0 else 1 end
+      local after = if name_of(window) == "" then 0 else 1 end
       for i, one in ipairs(words) do
         local order = index_of(OFFERED, one)
-        if order ~= nil and order < assert(index_of(OFFERED, word)) then place = i end
+        if order ~= nil and order < assert(index_of(OFFERED, word)) then after = i end
       end
-      table.insert(words, place + 1, word)
+      table.insert(words, after + 1, word)
     end
   end
   local tag = table.concat(words, " ") .. " |" .. right
@@ -494,15 +505,6 @@ local function block_of(window: Part, at: integer, name: string, text: string): 
   if calls ~= nil then local _, _ = calls!:try_send(true) end
   local before = (window.recent or {})[at]
   return if before ~= nil and #before.fields == 0 then before else nil end
-end
-
---- Returns the path of the file `name`, relative to the folder of the file `beside`.
-local function place(name: string, beside?: string): string
-  if String.starts_with(name, "/") then return name end
-  if name == "~" or String.starts_with(name, "~/") then return HOME .. name:sub(2) end
-  local folder = if beside == nil or beside == "" then HOME
-    elseif String.ends_with(beside, "/") then place(beside) else Fs.dirname(place(beside)) end
-  return (folder:gsub("/$", "")) .. "/" .. (name:gsub("^%./", ""))
 end
 
 --- Sends the page the rendered text, or the syntax colors of a source text.
@@ -1067,12 +1069,13 @@ local function trouble(from: Part, text: string)
   add_output(window, text .. "\n")
 end
 
---- Returns the content of a file, or the entries of a folder (lib/folder.tl).
-local function got(name: string): (string) | (nil, Failure)
+--- Returns the content of a file, or the entries of a folder, sorted by `order` (lib/folder.tl).
+local function got(name: string, order?: string): (string) | (nil, Failure)
   local path = place(name)
+  if Folder.is(path) then return Folder.text(path, order) end
   local there, why = Fs.status(path)
   if there == nil then return nil, why end
-  if there.is_dir then return Folder.text(path) end
+  if there.is_dir then return Folder.text(path .. "/", order) end
   local data, unread = Fs.read(path)
   if data == nil then return nil, unread end
   if String.as_utf8(data) ~= data then
@@ -1089,11 +1092,22 @@ local function get(window: Part): (true) | (nil, Failure)
   if name == "" then
     return nil, Failure.new("Get: the tag contains no file name. Type one at its start")
   end
-  local data, why = got(name)
+  local data, why = got(name, window.order)
   if data == nil then return nil, why end
+  local lists = Folder.is(place(name))
+  if lists and not window.changed and window.blank ~= true then
+    -- There is nothing to undo in a list of files.
+    window.steps, window.undone = nil, nil
+  else
+    -- Record the old text, so that the person can undo the loss of unsaved changes.
+    remember(window, data, false)
+  end
   window.changed, window.blank = false, nil
-  -- Record the old text, so that the person can undo the loss of unsaved changes.
-  remember(window, data, false)
+  -- The name in the tag can have changed from that of a file.
+  if lists and not window.rendered then
+    window.rendered = true
+    stated(window)
+  end
   if data ~= window.body then
     set_body(window, data)
   elseif is_picture(window) then
@@ -1111,8 +1125,8 @@ local function put(window: Part): (true) | (nil, Failure)
   if is_picture(window) then
     return nil, Failure.new("Put: the window shows the image " .. name .. ", and its text is not the image. Change the name to one that ends in .md")
   end
-  if String.ends_with(name, "/") then
-    return nil, Failure.new("Put: " .. name .. " is a folder. Write the name of the file after it in the tag")
+  if Folder.is(place(name)) then
+    return nil, Failure.new("Put: " .. name .. " lists a folder. Write the name of the file after it in the tag")
   end
   local path = place(name)
   local made, why = Fs.mkdirs(Fs.dirname(path))
@@ -1450,7 +1464,7 @@ local function open(from: Part, address: string, begin?: boolean, apart?: boolea
   end
   local called = short(path)
   local data, why = got(called)
-  local begins = data == nil and Fs.lstat(path) == nil and not String.ends_with(called, "/")
+  local begins = data == nil and Fs.lstat(path) == nil and not Folder.is(path)
   if begins and begin ~= true then
     return nil, Failure.new(called .. ": there is no such file. To create it, run the line: New " .. called)
   end
@@ -2404,7 +2418,7 @@ local function undo(window: Part, again: boolean): (true) | (nil, Failure)
   window.steps, window.undone = if again then to else from end, if again then from else to end
   set_body(window, window.body:sub(1, step.at - 1) .. new .. window.body:sub(step.at + #old))
   if not prints(window) then
-    local saved = if name_of(window) ~= "" then got(name_of(window)) else nil end
+    local saved = if name_of(window) ~= "" then got(name_of(window), window.order) else nil end
     window.changed = saved ~= window.body
   end
   stated(window)
@@ -3190,6 +3204,15 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
       end
       return true
     end
+    local column = if part.windows == nil and Folder.is(place(name_of(part))) then rest:match("^Sort%s+(.+)$") else nil end
+    if column ~= nil then
+      local order = Folder.turned(part.order or "name", column)
+      if order == nil then
+        return nil, Failure.new("Sort: there is no column " .. column .. ". Write size, changed or name")
+      end
+      part.order = order
+      return get(part)
+    end
     if rest:match("^New%s") ~= nil then return begin(part, (rest:gsub("^New%s+", ""))) end
     if goes_to(rest, part) then return true end
     if is_file(rest, folder_of(part) .. "/") then return open(part, rest) end
@@ -3741,7 +3764,7 @@ local function keep()
     if (part.waits ~= nil and part.away ~= true) or (part.away == true and part.ran ~= nil and part.input ~= true and part.console == nil) then
       continue
     end
-    all[#all + 1] = { away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, noted = part.noted or "", input = part.input == true, console = part.console or Json.null, offered = part.offered, steps = Updates.stored(part.steps), undone = Updates.stored(part.undone), ran = part.ran or "", rendered = part.rendered, changed = part.changed, blank = part.blank == true, where = part.where or "",
+    all[#all + 1] = { away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, noted = part.noted or "", input = part.input == true, console = part.console or Json.null, offered = part.offered, steps = Updates.stored(part.steps), undone = Updates.stored(part.undone), ran = part.ran or "", order = part.order or "", rendered = part.rendered, changed = part.changed, blank = part.blank == true, where = part.where or "",
       column = part.windows ~= nil, body = if part.changed or part.blank == true or prints(part) or name_of(part) == "" then part.body else false end }
   end
   local ok, why = Fs.write(KEPT, assert(Json.encode({ began = "with Talk", tag = page_tag, first = going.first, shares = going.shares, layout = assert(Json.encode_any(layout())), parts = Json.array(all), places = places_out(), trail = trail_out() })))
@@ -3798,10 +3821,10 @@ local function back(): boolean
     local one = Json.object_of(row) or {}
     local column = one["column"] == true
     local part: Part = { id = Json.string_of(one["id"]) or "", tag = Json.string_of(one["tag"]) or "", size = Json.number_of(one["size"]) or 1, offered = Json.string_of(one["offered"]) or "",
-      windows = if column then {} else nil end, body = Json.string_of(one["body"]) or "", rendered = one["rendered"] == true, changed = one["changed"] == true, blank = one["blank"] == true, noted = some(one["noted"]), input = one["input"] == true or one["asks"] == true, where = some(one["where"]), ran = if one["ran"] == "agent" then "Agent" else some(one["ran"]) end, steps = Updates.restored(one["steps"]), undone = Updates.restored(one["undone"]), followers = {} }
+      windows = if column then {} else nil end, body = Json.string_of(one["body"]) or "", rendered = one["rendered"] == true, changed = one["changed"] == true, blank = one["blank"] == true, noted = some(one["noted"]), input = one["input"] == true or one["asks"] == true, where = some(one["where"]), order = some(one["order"]), ran = if one["ran"] == "agent" then "Agent" else some(one["ran"]) end, steps = Updates.restored(one["steps"]), undone = Updates.restored(one["undone"]), followers = {} }
     part.console = Json.integer_of(one["console"])
     if not column and one["body"] == false then
-      local data, why = got(name_of(part))
+      local data, why = got(name_of(part), part.order)
       -- The pages of the documentation are not written yet.
       part.body = data or if Docs.holds(name_of(part)) then "" else tostring(why) end
     end
