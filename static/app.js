@@ -417,12 +417,16 @@ const view = {
   },
   /** Puts as many columns at the left as at the right, once the view stands still. */
   rest() { this.goal = undefined; columns.element.style.scrollSnapType = ''; this.place(); },
-  /** Brings `column` into view, by the shorter way. */
+  /**
+   * Brings `column` into view. The view moves as little as possible, to columns that follow each other by number: only a scroll, `Left` and `Right` show the last
+   * column beside the first one. A page with one column goes the shorter way around the ring.
+   */
   show(column, behavior) {
     const {all} = columns, {fits} = this, far = mod(all.indexOf(column) - this.at, all.length);
     if (far < fits) return;
-    const right = far - fits + 1, left = all.length - far;
-    this.turn(right <= left ? right : -left, behavior);
+    const right = far - fits + 1, left = all.length - far, n = all.indexOf(column);
+    if (fits > 1) this.turn((n < this.at ? Math.min(n, all.length - fits) : n - fits + 1) - this.at, behavior);
+    else this.turn(right <= left ? right : -left, behavior);
   },
   /** Goes to the column with the number `n`: to the window in it where the person was last. */
   go(n) {

@@ -45,7 +45,7 @@ require('./try.cjs')(async (page, url) => {
   await run('home.md', 'List'); await page.waitForFunction(() => [...document.querySelectorAll('.tag')].some(one => one.textContent.startsWith('+List')));
   const listed = words => page.waitForFunction(words => [...document.querySelectorAll('.window')].find(it => it.querySelector('.tag').textContent.startsWith('+List')).querySelector('.body').textContent.includes(words), words, {timeout: 9000}).then(() => console.log('ok List shows', words), () => { bad++; console.log('NOT List shows', words); });
   await file('early.sh', ['x=$(win state working 5% early; echo out)', 'sleep 0.5', 'echo $x', step(5), 'win state done ready', 'sleep 30'].join('\n')); await run('home.md', 'sh early.sh'); await until('+sh', 'working 5%: early');
-  same('the report is not in the pipe', await body('+sh'), 'out\n'); await go(5); await until('+sh', 'done: ready'); await listed('done: ready');
+  await wait(900); same('the report is not in the pipe', await body('+sh'), 'out\n'); await go(5); await until('+sh', 'done: ready'); await listed('done: ready');
   await win('+sh').locator('textarea').click(); await until('+sh', 'idle'); await listed('idle');
   console.log(bad ? `FAILED ${bad}` : 'all ok'); process.exitCode = bad ? 1 : 0;
 });
