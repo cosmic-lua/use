@@ -11,6 +11,7 @@ way of the editor Acme. The machine behind it is [cosmic](https://github.com/cos
 - `cmd/` has the programs of this repository. `cmd/dev` serves the page while you edit it. `cmd/site` makes what is published, with the pages of
   the documentation: `/docs`, `/errors`, `/guides` and `/help`. `cmd/deploy` publishes it. `cmd/sign_in` is the Worker that passes the sign-in to
   GitHub on, because a page cannot read the answers of github.com. It stores nothing. `site/` has the modules of these programs.
+- `cmd/bridge/` lets the Claude Code of a computer be the agent in a window (cmd/bridge/README.md).
 - [`bin/cosmic`] is the cosmic that makes and runs all of this. The file `cosmic.pin` beside it names the release.
 
 ## Change it and look at it
@@ -52,6 +53,9 @@ The few tests of the browser need Node and the Playwright that [`tests/package.j
 
 ## Publish it
 
+`cmd/site/main.tl lay` also compiles the programs that each start runs ([`site/builds.tl`]), so that a browser does not have to. The page of `cmd/dev`
+compiles them itself.
+
 A push to `main` runs the workflow `site`. It runs the checks and the tests without a browser, and publishes the site if they pass. A pull
 request also runs the browser tests. https://use.cosmic.as/commit.txt
 names the commit that is published. A person who has the page open keeps the version that they have until they load the page again.
@@ -59,4 +63,5 @@ names the commit that is published. A person who has the page open keeps the ver
 A commit message that says "cosmic PR N" means pull request N of cosmic.
 
 [`bin/cosmic`]: bin/cosmic
+[`site/builds.tl`]: site/builds.tl
 [`tests/package.json`]: tests/package.json

@@ -166,7 +166,9 @@ local function serve(port: integer)
 
   --- Returns the file here for `name` of the site, or nil.
   local function file_of(name: string): string?
-    if Files.AT_ROOT[name] == true or name == "index.html" then return Files.UI .. "/" .. name end
+    if Files.AT_ROOT[name] == true or Files.PAGES[name] == true then
+      return Files.UI .. "/" .. name
+    end
     local here = files()[name]
     if here ~= nil then return here end
     local page = Files.OUT .. "/pages/" .. name
