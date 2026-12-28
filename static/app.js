@@ -571,6 +571,12 @@ class Column {
   }
 }
 
+/** Returns whether `event` is on the sign after the words of the rendered `heading`. */
+function signed(heading, {clientX: x, clientY: y}) {
+  const words = new Range(); words.selectNodeContents(heading);
+  const last = [...words.getClientRects()].at(-1);
+  return last && x > last.right && x < last.right + 45 && y > last.top - 6 && y < last.bottom + 6;
+}
 /** Returns the letters and digits of `text`, which Markdown shows unchanged, with the position of each. */
 function letters(text) {
   const at = []; let bare = '';
@@ -860,9 +866,8 @@ class Window {
       if (this.free && !this.held) this.compose(event.key); else this.begin(event.key);
     });
     this.body.addEventListener('click', event => {
-      // The sign of a heading is at the left of its words.
       const {target} = event;
-      if (target.dataset.fold !== undefined && target.parentElement === this.body && event.clientX < target.getBoundingClientRect().left) { this.fold(this.heads()[this.elements().indexOf(target)].at, event.altKey); return; }
+      if (target.dataset.fold !== undefined && target.parentElement === this.body && signed(target, event)) { this.fold(this.heads()[this.elements().indexOf(target)].at, event.altKey); return; }
       // With Option, a press on a link selects its text (see count).
       if (event.altKey) { event.preventDefault(); return; }
       const time = event.target.closest('time');
@@ -1234,7 +1239,7 @@ class Window {
       if (some && least === 7 && this.folds.includes(at)) least = level;
     }
   }
-  /** Draws the signs of the headings beside the field. */
+  /** Draws the signs of the headings over the field, each after the words of its heading. */
   sign() {
     if (this.signing) return;
     // In a long text, wait for a pause.
@@ -1248,8 +1253,7 @@ class Window {
       for (const [n, {at, end}] of all.entries()) {
         const {from, to} = section(text, all, n), closed = folds.includes(at);
         if (to <= from || parts.some(one => at >= one.from && at < one.to)) continue;
-        const sign = made('sign'), its = box(at, at + 1); sign.dataset.at = at; sign.dataset.fold = closed ? 'closed' : 'open'; sign.style.top = `${its.top - top}px`; sign.style.height = `${its.height}px`; out.push(sign);
-        if (closed) { const more = made('more'), last = box(end - 1, end); more.dataset.at = at; more.textContent = '…'; Object.assign(more.style, {top: `${last.top - top}px`, left: `${last.right - left + 6}px`}); out.push(more); }
+        const sign = made('sign'), last = box(end - 1, end); Object.assign(sign.dataset, {at, fold: closed ? 'closed' : 'open'}); Object.assign(sign.style, {top: `${last.top - top}px`, left: `${last.right - left}px`, height: `${last.height}px`}); out.push(sign);
       }
       signs.replaceChildren(...out); this.level();
     });
