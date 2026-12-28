@@ -1,0 +1,167 @@
+--- Programs and their windows: who gets a line or a press, and how programs talk to one another.
+
+local Desk = require("tests.desk")
+local Test = require("cosmic.test")
+
+Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds", letters = "r" }, { path = "lib", letters = "r" }, { path = "settings", letters = "r" }, { path = "shortcuts", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "style.css", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words", letters = "r" } }, loopback = { "127.0.0.1" } }
+
+--- An app that repeats what it hears, and answers.
+local ECHO <const> = [[
+local Clock = require("cosmic.clock")
+local Json = require("cosmic.json")
+local Link = require("lib.link")
+local State = require("lib.state")
+local own = Link.own
+local events = assert(Link.follow(own))
+assert(Link.write(own .. "/ctl", "input"))
+State.idle()
+for event in events do
+  if event["kind"] == "line" then
+    State.working()
+    local text = Json.string_of(event["text"]) or ""
+    assert(Clock.sleep(Clock.ms(100)))
+    if text == "die" then require("cosmic.proc").exit(3) end
+    assert(Link.write(own .. "/add", (Json.string_of(event["name"]) or "you") .. ": " .. text .. "\n"))
+    local ask = Json.string_of(event["ask"])
+    if ask ~= nil then assert(Link.answer(ask, "you said " .. text)) end
+    State.idle()
+  end
+end
+]]
+
+--- Runs a line in the window of home.md, and returns what `+win` shows when the program has ended.
+local function said(desk: Desk, words: string): string
+  desk:line("home.md", words)
+  return desk:over("+win").body
+end
+
+local function test_programs_ask_and_answer_one_another()
+  Desk.run(function(desk)
+    desk:line("home.md", "win run -i Echo")
+    desk:line("home.md", "win run -i Echo")
+    desk:wait("both programs", function(): true?
+      local one, two = desk:has("+Echo"), desk:has("+Echo2")
+      return if one ~= nil and two ~= nil and one.says == "idle" and two.says == "idle" then true else nil end
+    end)
+    local list = said(desk, "win ls | cut -c7-")
+    assert(list:find("+Echo idle\n", 1, true) ~= nil and list:find("+Echo2 idle\n", 1, true) ~= nil, list)
+    assert(said(desk, "win ask +Echo hello there") == "you said hello there\n", desk:picture())
+    assert(desk:window("+Echo").body == "+win: hello there\n", desk:picture())
+    assert(said(desk, "win say +Echo2 hi; sleep 0.05; win wait +Echo2; win cat +Echo2/body") == "idle\n+win: hi\n", desk:picture())
+    local both = said(desk, "win ask +Echo a & win ask +Echo2 b & wait")
+    assert(both == "you said a\nyou said b\n" or both == "you said b\nyou said a\n", both)
+    desk:line("+Echo2", "mine")
+    desk:text("+Echo2", "+win: hi\n+win: b\nyou: mine\n")
+    assert(said(desk, "win ask +Echo die") == "win: +Echo: the program ended without an answer\nexit 1\n", desk:picture())
+    assert(said(desk, "win ask +Echo back") == "you said back\n", desk:picture())
+    assert(said(desk, "win say home.md x") == "win: home.md/say: the program of that window does not take lines\nexit 1\n", desk:picture())
+  end, { files = { ["apps/Echo/main.tl"] = ECHO } })
+end
+
+local function test_two_programs_of_one_pipe_use_win()
+  Desk.run(function(desk)
+    desk:line("home.md", "win cat page/tag | win cat page/tag")
+    desk:text("+win", "Back Newcol")
+  end)
+end
+
+--- An app with words of its own in its tag, which shows its events.
+local TWO <const> = [[
+local Json = require("cosmic.json")
+local Link = require("lib.link")
+local events = assert(Link.follow(Link.own))
+assert(Link.write(Link.own .. "/tag", "+two Stop Start Del Reset |"))
+for event in events do
+  print(assert(Json.encode(event)))
+end
+]]
+
+local function test_a_program_gets_the_presses_on_the_words_of_its_tag()
+  Desk.run(function(desk)
+    desk:line("home.md", "Two")
+    desk:commands("+two", "Stop Start Del Reset")
+    desk:press("+two", "Start")
+    desk:text("+two", '"Start"')
+    -- A press is no note, also if text is selected.
+    desk:select("+two", '"press"')
+    desk:press("+two", "Reset")
+    desk:text("+two", '"Reset"')
+    assert(desk:has("+Notes") == nil, desk:picture())
+    desk:select("+two", "")
+    -- A line goes to the shell, which replaces the program.
+    desk:line("+two", "echo shell")
+    desk:text("+two", "shell\n")
+    desk:over("+two")
+    desk:press("+two", "Start")
+    desk:text("+two", "exit 127")
+  end, { files = { ["apps/Two/main.tl"] = TWO } })
+end
+
+local function test_a_word_that_a_person_writes_in_a_tag_is_a_button()
+  Desk.run(function(desk)
+    local id = desk:window("home.md").id
+    desk:write(id .. "/tag", "home.md Edit Get ls Del | ")
+    desk:press("home.md", "ls")
+    desk:text("+ls", "hello.sh")
+    desk:press("home.md", "Edit")
+    desk:type("home.md", "changed")
+    desk:commands("home.md", "View Get Undo Put ls Del")
+  end, { files = { ["hello.sh"] = "echo built\n" } })
+end
+
+local function test_a_program_that_takes_lines_begins_again_for_a_line()
+  Desk.run(function(desk)
+    desk:line("home.md", ". ./in.sh")
+    desk:wait("the program that takes lines", function(): true?
+      local part = desk:has("+in.sh") or desk:has("+.")
+      return if part ~= nil and part.state ~= nil and part.state!.input then true else nil end
+    end)
+    local id = desk:ids()[2]!
+    desk:line(id, "Stop")
+    desk:text(id, '"Stop"')
+    desk:press(id, "Stop")
+    desk:over(id)
+    desk:line(id, "second")
+    local part = desk:text(id, '"second"')
+    assert(part.body:find('"Stop"', 1, true) ~= nil, part.body)
+    -- What is typed about a selection is a note, and does not go to the program.
+    desk:select(id, '"second"')
+    desk:line(id, "about this")
+    desk:text("+Notes", "about this")
+    assert(part.body:find("about this", 1, true) == nil, part.body)
+  end, { files = { ["in.sh"] = "win write ctl input\nwin follow\n" } })
+end
+
+local function test_a_program_that_only_looks_takes_no_line()
+  Desk.run(function(desk)
+    desk:line("home.md", "win follow home.md")
+    desk:wait("the program that looks", function(): true?
+      desk:line("home.md", "echo seen")
+      return if desk:has("+win") ~= nil then true else nil end
+    end)
+    desk:text("+echo", "seen")
+    desk:text("+win", '"echo seen"')
+  end)
+end
+
+local function test_a_failure_shows_the_exit_code()
+  Desk.run(function(desk)
+    desk:line("home.md", "for i in 1 2 3; do echo $i; done; false")
+    desk:text("+for", "1\n2\n3\nexit 1\n")
+  end)
+end
+
+local function test_the_counter_counts()
+  Desk.run(function(desk)
+    desk:line("home.md", "Counter")
+    for n = 0, 2 do
+      desk:drawn("+Counter", "Count: " .. tostring(n))
+      desk:follow("+Counter", "More")
+    end
+    desk:drawn("+Counter", "Count: 3")
+    -- The program draws this text, so there is nothing to take back.
+    desk:commands("+Counter", "Stop Del")
+    desk:press("+Counter", "Stop")
+    desk:over("+Counter")
+  end)
+end

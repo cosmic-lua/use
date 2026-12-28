@@ -10,7 +10,6 @@ local Json = require("cosmic.json")
 local Keys = require("cosmic.agent.keys")
 local Own = require("lib.own")
 local Proc = require("cosmic.proc")
-local Settings = require("cosmic.settings")
 local String = require("cosmic.string")
 local sys = require("cosmic.sys")
 local Volume = require("cosmic.volume")
@@ -100,7 +99,7 @@ local function keys()
   if Fs.stat(Own.KEYS) == nil and Fs.stat(before .. "/agent-keys.json") ~= nil then
     assert(Fs.rename(before .. "/agent-keys.json", Own.KEYS))
   end
-  local model = Settings.kept(text_of(before .. "/settings") or "", "agent", "model")
+  local model = Own.kept(text_of(before .. "/settings") or "", "agent", "model")
   if model ~= nil then
     assert(Own.set("agent", "model", model))
     assert(Fs.remove(before .. "/settings"))
