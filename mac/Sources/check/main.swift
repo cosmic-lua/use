@@ -86,6 +86,26 @@ page.keys("cmd+1"); settle(); expect("Cmd+1 goes to the first column", page.numb
 page.move("home.md", x: 0.9, y: 0.5); settle(); expect("a window moves to another column", page.names[0].contains("home.md") == false, page.names)
 page.keys("cmd+."); settle(); picture("4-columns")
 
+// The map. It shows the windows of all columns, also of those out of view.
+func map() { page.press("Map", in: nil); until("the map opens") { page.mapped }; settle(0.1) }
+func number(_ name: String) -> Int? { page.names.firstIndex { $0.split(separator: " ").contains(Substring(name)) } }
+page.go(3); page.go(4); settle(); let views = page.numbersInView
+map(); picture("map")
+page.leave(); until("Escape closes the map") { !page.maps }; settle(); expect("and the page is as before", page.numbersInView == views && page.names.count == 4, [views, page.numbersInView])
+let far = number("home.md")!, order = page.names, last = order[far]
+expect("a window is out of view", !page.numbersInView.contains(far + 1), page.numbersInView)
+map(); page.pick("home.md"); until("a click in the map opens a window") { !page.maps && page.active_ == "home.md" }; settle(); expect("and brings it into view", page.numbersInView.contains(far + 1) && page.names == order, [page.numbersInView, page.names])
+map(); page.pick("trial.tl", to: "home.md"); settle(); expect("a drag in the map moves a window below another one", page.mapped && page.names[far] == last.replacingOccurrences(of: "home.md", with: "home.md trial.tl"), page.names)
+let left = page.names
+page.pick("trial.tl", to: "+seq") { page.escapes() }; settle(); expect("Escape ends a drag, and the map stays", page.mapped && page.names == left, page.names)
+page.pick("1", to: "2"); settle(); expect("a drag of the bar moves a column", page.names == [left[1], left[0]] + left[2...], page.names)
+page.pick("2", to: "1"); settle(); page.pick("1", to: "2"); settle()
+picture("moved")
+page.press("Map", in: nil); until("Map closes the map") { !page.maps }; settle()
+let stands = page.names
+page.stop(); page.start(); until("the program has the layout of the map", page.names) { page.ready && page.names == stands }
+page.keys("cmd+."); settle()
+
 /// Returns whether a process whose command has `words` runs.
 func runs(_ words: String) -> Bool {
   let ps = Process(), out = Pipe(); ps.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep"); ps.arguments = ["-f", words]; ps.standardOutput = out
@@ -93,12 +113,11 @@ func runs(_ words: String) -> Bool {
 }
 page.press("sleep 98765", in: "home.md")
 until("a program runs in a window") { runs("sleep 98765") }
-let start = Date()
-page.press("Restart", in: nil); until("Restart ends the machine and starts another one", page.names) { page.starts == 2 && page.ready }
+let names = page.names, start = Date()
+page.press("Restart", in: nil); until("Restart ends the machine and starts another one", page.names) { page.starts == 2 && page.ready && !page.names.isEmpty }
 expect("and it does not wait", -start.timeIntervalSinceNow < 4, -start.timeIntervalSinceNow)
 until("a program in a window ends with its machine", within: 1) { !runs("sleep 98765") }
 
-let names = page.names
 page.stop(); page.start()
 until("after a new start the windows are there again", page.names) { page.ready && page.names == names }
 picture("5-again")
@@ -201,6 +220,9 @@ page.line("trial.tl", " words"); settle(); let typed = page.tag("trial.tl")!
 page.keys("cmd+z"); settle(); expect("Undo in a tag takes back what the person typed", page.tag("trial.tl") != typed, typed)
 page.line("trial.tl", " words"); settle(); page.retag("trial.tl") { "x" + $0.dropFirst(3) }; let changed = page.tag("trial.tl")!
 page.keys("cmd+z"); expect("and nothing after the program changed the tag", page.tag("trial.tl") == changed, page.tag("trial.tl")!)
+
+page.press("Docs", in: nil); until("Docs shows the documentation", page.text("+Docs") ?? "") { page.text("+Docs")?.contains("[Modules]") == true }
+expect("no program reports an error", page.text("+Errors") == nil, page.text("+Errors") ?? "")
 
 // The time from a letter to its text on the screen, in a text of 1 MB.
 let long = String(repeating: "local number = 1 -- a line of a long text\n", count: 24_000)

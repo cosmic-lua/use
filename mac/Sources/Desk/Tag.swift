@@ -91,7 +91,7 @@ final class Tag: Text {
     addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self, userInfo: ["tag": true]))
   }
   private func point(_ range: NSRange?) { if under != range { under = range; needsDisplay = true } }
-  override func mouseMoved(with event: NSEvent) { super.mouseMoved(with: event); point(command(at: event)); if under != nil { NSCursor.pointingHand.set() } }
+  override func mouseMoved(with event: NSEvent) { super.mouseMoved(with: event); point(owner?.page?.map == nil ? command(at: event) : nil); if under != nil { NSCursor.pointingHand.set() } }
   override func mouseExited(with event: NSEvent) { super.mouseExited(with: event); point(nil) }
   override func mouseDown(with event: NSEvent) {
     window_?.choose()

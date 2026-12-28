@@ -3,7 +3,6 @@
 --- - `bin/cosmic cmd/site/main.tl make` puts in o/parts the parts of cosmic that the page runs, and the pages of the documentation;
 --- - `bin/cosmic cmd/site/main.tl lay` lays out in o/site the files of the site, with Cloudflare's rules for them, and prints the version;
 --- - `bin/cosmic cmd/site/main.tl keep SITE` adds the version that the page at SITE has now, for people who have it open;
---- - `bin/cosmic cmd/site/main.tl digest` prints a hash of o/parts, to compare two of them;
 --- - `bin/cosmic cmd/site/main.tl check` checks the Teal programs of the page.
 ---
 --- The page and all that it loads lie in a folder named by a hash of their content, their version. So a browser never mixes the files of two
@@ -146,12 +145,6 @@ return function(argv: {string}): integer
     print(lay(Files.SITE))
   elseif what == "keep" and from ~= nil and #argv == 2 then
     print(keep(Files.SITE, from))
-  elseif what == "digest" and #argv == 1 then
-    local all: mut {string: string} = {}
-    for _, name in ipairs((assert(Fs.walk(Files.OUT)))) do
-      all[name] = Files.OUT .. "/" .. name
-    end
-    print("program=" .. Hash.hex_sha256(Files.hashes(all)))
   elseif what == "check" and #argv == 1 then
     local ok, why = Apps.check()
     if ok == nil then
@@ -159,7 +152,7 @@ return function(argv: {string}): integer
       return 1
     end
   else
-    local _, _ = Fs.stderr:write("usage: cmd/site/main.tl make | lay | keep SITE | digest | check\n")
+    local _, _ = Fs.stderr:write("usage: cmd/site/main.tl make | lay | keep SITE | check\n")
     return 2
   end
   return 0

@@ -18,12 +18,15 @@ public final class Page: NSView, Owner {
   private(set) var look: Look
   private var style: Style
 
-  private(set) var strip = Strip()
+  var strip = Strip()
   private(set) var windows: [String: WindowView] = [:], columns: [String: ColumnView] = [:]
   /// The active window.
   private(set) weak var current: WindowView?
   private(set) lazy var tag_ = Tag(look: look, owner: self)
-  private let bar = Plain(), under = Plain(), area = Plain(), numbers: Numbers, status: Status
+  let area = Plain()
+  /// The map of all windows, while it is open.
+  var map: Map?
+  private let bar = Plain(), under = Plain(), numbers: Numbers, status: Status
   private var failure: Failure?
   /// The lines between the columns and between the windows.
   private(set) var edges: [Edge] = []
@@ -63,7 +66,7 @@ public final class Page: NSView, Owner {
 
   /// Starts the machine. With `plain` it runs the original of each program.
   public func start(plain: Bool = false) {
-    failure?.removeFromSuperview(); failure = nil; starts += 1
+    map?.removeFromSuperview(); map = nil; failure?.removeFromSuperview(); failure = nil; starts += 1
     lay([]); strip.first = nil; (writing, calls, seen, step, told, ready) = ([:], 0, 0, 0, "", false); status.pieces = []; tag_.put("Loading cosmic"); tag_.words = []
     let machine = Machine(places, plain: plain); self.machine = machine
     machine.heard = { [weak self, weak machine] all in guard let self else { return }
@@ -127,7 +130,7 @@ public final class Page: NSView, Owner {
     case "keep": if let host = it.host, let key = it.key { keep(key, for: host) }
     case "restart": stop(); start()
     case "lock": lacks("lock the machine")
-    case "map": lacks("show the map")
+    case "map": show_map()
     case "talk": lacks("listen")
 
     case "layout": lay(it.columns ?? [])
@@ -156,7 +159,7 @@ public final class Page: NSView, Owner {
     case "shortcuts": shortcuts = it.shortcuts?.all ?? [:]
 
     case "focus": if let one { jump(one) }
-    case "came": if let id = it.id, let n = strip.column(of: id) { strip.show(n); tell() }
+    case "came": if map == nil, let id = it.id, let n = strip.column(of: id) { strip.show(n); tell() }
     case "show": if let one, let from = it.from, let to = it.to { if it.jump == true { jump(one) { one.show(from, to) } } else { one.show(from, to) } }
     case "select": if let from = it.from, let to = it.to { one?.chosen(from, to, mine: it.mine == true) }
     case "light": if let from = it.from, let to = it.to { one?.light(from, to) }
@@ -212,6 +215,8 @@ public final class Page: NSView, Owner {
     tag_.setFrameOrigin(NSPoint(x: 8, y: 0)); numbers.frame = NSRect(x: wide - right - middle, y: 0, width: middle, height: high - 1); status.frame = NSRect(x: wide - right, y: 0, width: right, height: high - 1)
     area.frame = NSRect(x: 0, y: high, width: wide, height: max(bounds.height - high, 0)); failure?.frame = area.frame
     strip.settle()
+    if let map { columns.values.forEach { $0.isHidden = true }; edges.forEach { $0.isHidden = true }; return map.stand() }
+    if area.bounds.size != area.frame.size || area.bounds.origin != .zero { area.bounds = NSRect(origin: .zero, size: area.frame.size); area.color = look.paper }
     let shown = strip.seen, widths = strip.widths; var x = 0.0, lines: [(NSRect, () -> ((CGFloat) -> Void), Bool)] = []
     for (n, column) in strip.columns.enumerated() where !shown.contains(n) {
       columns[column.id]?.isHidden = true; column.windows.forEach { windows[$0.id]?.isHidden = true }
@@ -238,7 +243,7 @@ public final class Page: NSView, Owner {
     // The lines lie above the windows, and a line that is dragged stays the same view.
     while edges.count > lines.count { edges.removeLast().removeFromSuperview() }
     while edges.count < lines.count { let one = Edge(); one.end = { [weak self] in self?.keep() }; edges.append(one); addSubview(one, positioned: .above, relativeTo: area) }
-    for (edge, line) in zip(edges, lines) { edge.look = look; edge.frame = line.0; edge.begin = line.1; edge.across = line.2; edge.needsDisplay = true }
+    for (edge, line) in zip(edges, lines) { edge.look = look; edge.isHidden = false; edge.frame = line.0; edge.begin = line.1; edge.across = line.2; edge.needsDisplay = true }
     numbers.all = strip.columns.enumerated().map { n, column in
       let states = column.windows.compactMap { windows[$0.id]?.work }
       return Numbers.One(state: Numbers.signs.first { states.contains($0.0) }?.0, seen: shown.contains(n))
@@ -317,10 +322,11 @@ public final class Page: NSView, Owner {
   // MARK: The view
 
   /// Moves the view by `by` columns.
-  func turn(by: Int) { strip.turn(by: by); needsLayout = true; layoutSubtreeIfNeeded(); meet() }
+  func turn(by: Int) { if map != nil { return }; strip.turn(by: by); needsLayout = true; layoutSubtreeIfNeeded(); meet() }
   /// Goes to the column with the number `n`, from 1: to the window in it where the person was last.
   func go(column n: Int) {
     guard strip.columns.indices.contains(n - 1) else { return }
+    if let map { return map.close(strip.columns[n - 1].id) }
     if let one = last(strip.columns[n - 1]) { jump(one) } else { strip.show(n - 1); needsLayout = true }
   }
   private func last(_ column: Message.Column) -> WindowView? {
@@ -331,7 +337,7 @@ public final class Page: NSView, Owner {
   func sees(_ one: WindowView) { if let n = strip.column(of: one.id) { strip.show(n); needsLayout = true; layoutSubtreeIfNeeded() } }
   /// If the active window left the view, makes a window in view active.
   private func meet() {
-    guard let current, windows[current.id] === current, let n = strip.column(of: current.id), !strip.seen.contains(n) else { return }
+    guard map == nil, let current, windows[current.id] === current, let n = strip.column(of: current.id), !strip.seen.contains(n) else { return }
     if let one = strip.seen.compactMap({ last(strip.columns[$0]) }).first { window?.makeFirstResponder(one.view); choose(one); one.place() }
   }
   /// Makes a window active.
@@ -376,7 +382,7 @@ public final class Page: NSView, Owner {
   }
   /// Moves the view with a scroll to the side, by at most one column. Returns false if the scroll is not for the columns.
   public func swiped(_ event: NSEvent) -> Bool {
-    guard strip.more > 0, abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) else { return false }
+    guard map == nil, strip.more > 0, abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) else { return false }
     // A mouse does not say when a scroll begins, so a pause ends one.
     if event.phase == .began || event.phase == .mayBegin || event.timestamp - swipe.at > 0.12 { swipe = (0, false, 0) }
     swipe.way += event.scrollingDeltaX * (event.hasPreciseScrollingDeltas ? 1 : 16); swipe.at = event.timestamp
