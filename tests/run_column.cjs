@@ -12,9 +12,11 @@ require('./try.cjs')(async (page, url) => {
   await run('home\\.md', 'for name in one two three; do win run -i --column 3 sh $name.sh; done > ids');
   await page.waitForFunction(() => document.querySelectorAll('.column')[2]?.querySelectorAll('.window').length === 3, null, {timeout: 20000}); await wait(1500);
   same('a stack in column 3', [await layout(), await seen()], ['home.md/+echo/+sh++sh2++sh3', '1,2']);
+  const high = await page.evaluate(() => [...document.querySelectorAll('.column')[2].querySelectorAll('.window')].map(it => it.offsetHeight)); same('of the same height, in whole lines', Math.max(...high) - Math.min(...high) < 25, true);
   same('never in another column, and the view stays', (await page.evaluate(() => window.shown)).filter(it => !it.endsWith(' 1,2') || /\+(sh|win)/.test(it.split('/').slice(0, 2).join())), []);
   same('the person stays where they were', await page.evaluate(() => document.querySelector('.current .tag').textContent.split(' ')[0]), 'home.md');
   await run('home\\.md', 'win run --column 4 sleep 2; sleep 1'); await wait(3500); same('a silent program leaves no window and no column', await layout(), 'home.md/+echo/+sh++sh2++sh3');
+  await page.locator('.numbers > *').nth(2).click(); await wait(900); same('3 shows 2 and 3', await seen(), '2,3'); await page.locator('.numbers > *').nth(0).click(); await wait(900); same('1 shows 1 and 2', await seen(), '1,2');
   await run('home\\.md', 'win run --column x sh one.sh'); await page.waitForFunction(() => [...document.querySelectorAll('textarea')].some(one => one.value.includes('--column needs the number')), null, {timeout: 9000}); console.log('ok a wrong number');
   console.log(bad ? `FAILED ${bad}` : 'all ok'); process.exitCode = bad ? 1 : 0;
 });
