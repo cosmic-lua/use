@@ -156,7 +156,11 @@ local class Desk
     end
     local html, status, words = Json.string_of(said["html"]), Json.string_of(said["status"]), Json.string_of(said["words"])
     if html ~= nil then part_of(self.parts, html).html = data end
-    if status == "page" then self.page_status = data elseif status ~= nil then part_of(self.parts, status).status = data end
+    if status == "page" then
+      self.page_status = data
+    elseif status ~= nil then
+      part_of(self.parts, status).status = data
+    end
     if words ~= nil and words ~= "page" then
       local part = part_of(self.parts, words)
       local all: mut {string} = {}
@@ -209,8 +213,12 @@ local class Desk
     while true do
       local got = is()
       if got ~= nil then return got end
-      if self.ended then error("the program of the windows ended before: " .. what .. "\n" .. self:picture(), 2) end
-      if Clock.monotonic_ns() > until_ns then error("waited in vain for: " .. what .. "\n" .. self:picture(), 2) end
+      if self.ended then
+        error("the program of the windows ended before: " .. what .. "\n" .. self:picture(), 2)
+      end
+      if Clock.monotonic_ns() > until_ns then
+        error("waited in vain for: " .. what .. "\n" .. self:picture(), 2)
+      end
       assert(Clock.sleep(Clock.ms(2)))
     end
   end
@@ -220,7 +228,9 @@ local class Desk
     self.sent = self.sent + 1
     local n = self.sent
     assert(self.writer:write(assert(Json.encode({ n = n, path = path, data = data })) .. "\n"))
-    self:wait("the end of " .. path .. ": " .. data:sub(1, 200), function(): true? return if self.did >= n then true else nil end end)
+    self:wait("the end of " .. path .. ": " .. data:sub(1, 200), function(): true?
+      return if self.did >= n then true else nil end
+    end)
   end
 
   --- Returns the ids of the windows, from the first column to the last.
@@ -353,12 +363,20 @@ local class Desk
       local part = self:has(name)
       if part == nil then return nil end
       for attributes, inside in (part.html .. part.status):gmatch("<a%s([^>]*)>(.-)</a>") do
-        if String.trim(plain(inside)) == text then return plain(attributes:match('data%-open="([^"]*)"') or attributes:match('href="([^"]*)"') or "") end
+        if String.trim(plain(inside)) == text then
+          return plain(attributes:match('data%-open="([^"]*)"') or attributes:match('href="([^"]*)"') or "")
+        end
       end
       return nil
     end)
-    to = (to:gsub("%%(%x%x)", function(digits: string): string return string.char(math.tointeger(tonumber(digits, 16)) or 0) end))
-    if String.starts_with(to, "!") then self:press(name, to:sub(2)) else self:ctl(name, (if apart == true then "apart" else "plumb" end) .. " " .. (to:gsub("^%./", ""))) end
+    to = (to:gsub("%%(%x%x)", function(digits: string): string
+      return string.char(math.tointeger(tonumber(digits, 16)) or 0)
+    end))
+    if String.starts_with(to, "!") then
+      self:press(name, to:sub(2))
+    else
+      self:ctl(name, (if apart == true then "apart" else "plumb" end) .. " " .. (to:gsub("^%./", "")))
+    end
   end
 
   --- Clicks `times` in a window, at the first letter of `text`, and with `to` drags to the first letter of that text.
@@ -466,7 +484,9 @@ local function start(home: string, options: Desk.Options): Desk
     end
     desk.ended = true
   end)
-  desk:wait("the start of the program", function(): true? return if desk.ready then true else nil end end)
+  desk:wait("the start of the program", function(): true?
+    return if desk.ready then true else nil end
+  end)
   return desk
 end
 

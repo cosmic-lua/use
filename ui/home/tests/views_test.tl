@@ -21,7 +21,7 @@ local function test_a_form_keeps_its_values_in_the_text()
     desk:drawn("f.md", 'class="bar"')
     assert(f.html:find("<pre", 1, true) ~= nil, f.html)
     fill(desk, "f.md", 1, 7, "fix flakes", "more words!", "task")
-    fill(desk, "f.md", 1, #"task: more words!\nmodel: ( " , "x", " ", "model")
+    fill(desk, "f.md", 1, #"task: more words!\nmodel: ( ", "x", " ", "model")
     desk:text("f.md", "task: more words!")
     desk:follow("f.md", "Go")
     desk:text("+echo", "more words!/")
@@ -46,14 +46,18 @@ local function test_the_last_text_of_a_fast_program_shows()
   Desk.run(function(desk)
     desk:line("home.md", "win run sh fast.sh")
     desk:text("+sh", "n 9/9")
-    desk:wait("the full meter", function(): true? return if desk:window("+sh").html:find('value="1"', 1, true) ~= nil then true else nil end end)
+    desk:wait("the full meter", function(): true?
+      return if desk:window("+sh").html:find('value="1"', 1, true) ~= nil then true else nil end
+    end)
   end, { files = { ["fast.sh"] = "win write ctl view\nfor i in 1 2 3 4 5 6 7 8 9; do printf '```meter\\nn %s/9\\n```\\n' $i | win write body; done\n" } })
 end
 
 local function test_the_clock_shows_the_time_as_its_form_says()
   Desk.run(function(desk)
     desk:line("home.md", "win run Clock")
-    desk:wait("the time", function(): true? return if desk.page_status:find("%d:%d%d") ~= nil then true else nil end end)
+    desk:wait("the time", function(): true?
+      return if desk.page_status:find("%d:%d%d") ~= nil then true else nil end
+    end)
     -- It has no window until a person asks for it.
     assert(desk:has("+Clock") == nil, desk:picture())
     desk:line("page", "List")

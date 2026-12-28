@@ -34,18 +34,24 @@ end
 
 local function test_start_sh_runs_with_the_page()
   Desk.run(function(desk)
-    desk:wait("the status", function(): true? return if desk.page_status:find("started", 1, true) ~= nil then true else nil end end)
+    desk:wait("the status", function(): true?
+      return if desk.page_status:find("started", 1, true) ~= nil then true else nil end
+    end)
   end, { files = { ["start.sh"] = "win write page/status started\n" } })
 end
 
 local function test_the_page_takes_a_changed_style_at_once()
   Desk.run(function(desk)
     desk:follow("home.md", "Acme")
-    desk:heard("style", function(said): boolean return tostring(said["style"]):find("ffffea", 1, true) ~= nil end)
+    desk:heard("style", function(said): boolean
+      return tostring(said["style"]):find("ffffea", 1, true) ~= nil
+    end)
     desk:line("home.md", "win plumb style.css")
     desk:type("style.css", ":root { --paper: #123456; }")
     desk:press("style.css", "Put")
-    desk:heard("style", function(said): boolean return said["style"] == ":root { --paper: #123456; }" end)
+    desk:heard("style", function(said): boolean
+      return said["style"] == ":root { --paper: #123456; }"
+    end)
   end)
 end
 
@@ -61,7 +67,9 @@ local function test_a_line_of_shortcuts_that_says_nothing_is_told()
   Desk.run(function(desk)
     desk:line("home.md", "printf 'Cmd+S Put\\nfoo\\n' > shortcuts")
     desk:text("+Errors", "shortcuts:2:")
-    desk:heard("shortcuts", function(said): boolean return assert(Json.encode(said["shortcuts"]!)):find("Put", 1, true) ~= nil end)
+    desk:heard("shortcuts", function(said): boolean
+      return assert(Json.encode(said["shortcuts"]!)):find("Put", 1, true) ~= nil
+    end)
   end)
 end
 

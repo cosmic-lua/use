@@ -13,7 +13,9 @@ local function test_docs_finds_opens_and_links_pages()
     desk:text(docs .. "/modules.md", "cosmic.fs")
     -- A typed line is a search, and shows its results.
     desk:line("+Docs", "Fs.read")
-    desk:wait("the place of Fs.read", function(): true? return if desk:held(docs .. "/cosmic.fs.md"):find("^#+ .*Fs%.read") ~= nil then true else nil end end)
+    desk:wait("the place of Fs.read", function(): true?
+      return if desk:held(docs .. "/cosmic.fs.md"):find("^#+ .*Fs%.read") ~= nil then true else nil end
+    end)
     -- Another page takes the same window.
     local count = #desk:ids()
     desk:line("home.md", "Docs Clock.sleep")

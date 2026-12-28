@@ -9,7 +9,9 @@ local LIST <const> = "pear\napple\nfig two\napple pie\n"
 
 --- Waits until the window `name` has exactly `text`.
 local function is(desk: Desk, name: string, text: string)
-  desk:wait(name .. " as: " .. text, function(): true? return if desk:window(name).body == text then true else nil end end)
+  desk:wait(name .. " as: " .. text, function(): true?
+    return if desk:window(name).body == text then true else nil end
+  end)
 end
 
 local function test_a_command_of_the_shell_changes_a_text()

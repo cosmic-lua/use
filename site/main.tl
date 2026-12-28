@@ -3,7 +3,6 @@
 --- - `../bin/cosmic main.tl make` puts in ../out the parts of cosmic that the page runs, and the pages of the documentation;
 --- - `../bin/cosmic main.tl lay DIR` lays out in DIR the files of the site, with Cloudflare's rules for them, and prints the version;
 --- - `../bin/cosmic main.tl keep DIR SITE` adds the version that the page at SITE has now, for people who have it open;
---- - `../bin/cosmic main.tl digest` prints a hash of ../out, to compare two of them;
 --- - `../bin/cosmic main.tl check` checks the Teal programs of the page, each app as a tree of its own.
 ---
 --- The page and all that it loads lie in a folder named by a hash of their content, their version. So a browser never mixes the files of two
@@ -200,10 +199,8 @@ elseif what == "lay" and dir ~= nil then
   print(lay(dir))
 elseif what == "keep" and dir ~= nil and from ~= nil then
   print(keep(dir, from))
-elseif what == "digest" then
-  print("program=" .. Hash.hex_sha256(held(OUT, (assert(Fs.walk(OUT))))))
 elseif what == "check" then
   assert(Apps.check(UI))
 else
-  error("usage: main.tl make | lay DIR | keep DIR SITE | digest | check", 0)
+  error("usage: main.tl make | lay DIR | keep DIR SITE | check", 0)
 end

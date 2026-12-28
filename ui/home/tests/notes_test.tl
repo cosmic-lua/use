@@ -20,7 +20,9 @@ local function test_a_note_has_an_address_the_words_and_a_quote()
     assert(text:find("[s.md:1](<./s.md:1", 1, true) == 1 and text:find("\n\n> Two b.\n\nwhy b?\n", 1, true) ~= nil, text)
     desk:drawn("+Notes", "<blockquote>")
     -- What is noted is marked in its window.
-    desk:wait("the mark", function(): true? return if desk:window("s.md").marks:find("Two b.", 1, true) ~= nil then true else nil end end)
+    desk:wait("the mark", function(): true?
+      return if desk:window("s.md").marks:find("Two b.", 1, true) ~= nil then true else nil end
+    end)
     -- The notes stay, and an address in them leads to the words.
     local again = Desk.again(desk)
     again:follow("+Notes", "s.md:1")
@@ -156,6 +158,8 @@ local function test_back_goes_to_where_the_person_was()
     desk:write("page/ctl", 'jumped {"n":0,"from":{"id":"' .. from .. '","top":120},"to":{"id":"' .. to .. '","top":0}}')
     local before = #desk.said
     desk:write("page/ctl", "go 0")
-    desk:heard("place", function(said): boolean return said["place"] == from or said["focus"] == from end, before)
+    desk:heard("place", function(said): boolean
+      return said["place"] == from or said["focus"] == from
+    end, before)
   end, { files = { ["s.md"] = "one\ntwo\n" } })
 end

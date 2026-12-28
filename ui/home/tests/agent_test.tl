@@ -9,7 +9,9 @@ Test.policy{ profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx
 local function test_an_agent_calls_a_tool_and_answers()
   Model.run(function(said, role)
     if role == "tool" then return "Seen: home.md:3 and done." end
-    if said:find("try it", 1, true) ~= nil then return { name = "run", input = { line = "echo out; echo err >&2; exit 3" } } end
+    if said:find("try it", 1, true) ~= nil then
+      return { name = "run", input = { line = "echo out; echo err >&2; exit 3" } }
+    end
     return "ok"
   end, function(desk, model)
     desk:line("+OpenRouter", "try it")
@@ -23,15 +25,25 @@ end
 
 local function test_two_agents_ask_one_another()
   Model.run(function(said, role)
-    if role == "tool" then return if said:find("^No answer yet") ~= nil then "It asks me first." else "It says: " .. said end end
-    if said:find("answers your message", 1, true) ~= nil then return "Late: " .. (said:match("\n\n(.*)$") or "") end
+    if role == "tool" then
+      return if said:find("^No answer yet") ~= nil then "It asks me first." else "It says: " .. said end
+    end
+    if said:find("answers your message", 1, true) ~= nil then
+      return "Late: " .. (said:match("\n\n(.*)$") or "")
+    end
     if said:find("^From the program") ~= nil then
       if said:find("secret", 1, true) ~= nil then return "heron" end
-      if said:find("crossed", 1, true) ~= nil then return { name = "ask", input = { name = "+OpenRouter", words = "who are you?" } } end
+      if said:find("crossed", 1, true) ~= nil then
+        return { name = "ask", input = { name = "+OpenRouter", words = "who are you?" } }
+      end
       return "I am the first."
     end
-    if said:find("ask it", 1, true) ~= nil then return { name = "ask", input = { name = "+OpenRouter2", words = "What is the secret word?" } } end
-    if said:find("cross", 1, true) ~= nil then return { name = "ask", input = { name = "+OpenRouter2", words = "crossed" } } end
+    if said:find("ask it", 1, true) ~= nil then
+      return { name = "ask", input = { name = "+OpenRouter2", words = "What is the secret word?" } }
+    end
+    if said:find("cross", 1, true) ~= nil then
+      return { name = "ask", input = { name = "+OpenRouter2", words = "crossed" } }
+    end
     return "ok"
   end, function(desk, _)
     desk:line("home.md", "win run OpenRouter maker/played")
@@ -63,20 +75,26 @@ local function test_a_text_is_sent_to_an_agent()
     -- Only what is selected goes.
     desk:type("+Plan", "one two three")
     desk:ctl("+Plan", 'send {"text":"two","start":4,"end":7}')
-    desk:wait("the selection for the model", function(): true? return if model.told[#model.told]!:sub(-5) == "\n\ntwo" then true else nil end end)
+    desk:wait("the selection for the model", function(): true?
+      return if model.told[#model.told]!:sub(-5) == "\n\ntwo" then true else nil end
+    end)
     desk:text("+Plan", "one  three")
   end)
 end
 
 local function test_now_interrupts_a_command_and_a_request()
   Model.run(function(said, role)
-    if role == "user" and said:find("sleep", 1, true) ~= nil then return { name = "run", input = { line = "echo begun; sleep 60; echo over" } } end
+    if role == "user" and said:find("sleep", 1, true) ~= nil then
+      return { name = "run", input = { line = "echo begun; sleep 60; echo over" } }
+    end
     if said:find("hang", 1, true) ~= nil then assert(Clock.sleep(Clock.seconds(8))) end
     return "ok"
   end, function(desk, model)
     --- Waits until the model hears `text`.
     local function hears(text: string)
-      desk:wait("for the model: " .. text, function(): true? return if model.told[#model.told]!:find(text, 1, true) ~= nil then true else nil end end)
+      desk:wait("for the model: " .. text, function(): true?
+        return if model.told[#model.told]!:find(text, 1, true) ~= nil then true else nil end
+      end)
     end
     desk:line("home.md", "+Plan")
     desk:status("+Plan", "to +OpenRouter")
@@ -130,7 +148,9 @@ local function test_an_agent_that_watches_the_notes_gets_a_new_one()
   Model.run(function(_, _)
     step = step + 1
     if step == 1 then return { name = "watch", input = { name = "+notes" } } end
-    if step == 3 then return { name = "change", input = { name = "home.md", old = "A tag is text.", new = "A tag is only text." } } end
+    if step == 3 then
+      return { name = "change", input = { name = "home.md", old = "A tag is text.", new = "A tag is only text." } }
+    end
     return if step == 2 then "I watch." else "Changed." end
   end, function(desk, model)
     desk:line("+OpenRouter", "watch my notes")

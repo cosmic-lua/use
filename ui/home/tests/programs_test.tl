@@ -149,7 +149,7 @@ local function test_a_failure_shows_the_exit_code()
     desk:text("+for", "1\n2\n3\nexit 1\n")
   end)
 end
- 
+
 local function test_the_counter_counts()
   Desk.run(function(desk)
     desk:line("home.md", "Counter")
