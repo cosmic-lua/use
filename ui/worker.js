@@ -20,7 +20,7 @@ const happened = lines(line => {
   const {output, fd, exit, error} = JSON.parse(line);
   if (output !== undefined) (fd === 1 ? said : troubled)(Uint8Array.fromBase64(output));
   else if (error !== undefined) fault(error);
-  else postMessage({failed: `the program of the windows ended with ${exit}`, faults});
+  else { troubled(encoder.encode('\n')); postMessage({failed: `the program of the windows ended with ${exit}`, faults}); }
 }), broken = lines(fault);
 onmessage = async ({data}) => {
   // A key that the person typed stays here, and the program hears of its name.

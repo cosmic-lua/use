@@ -1294,7 +1294,7 @@ end
 
 --- Runs the views, all in one program, which is made here with a `require` for each: `~/views/NAME.tl` draws the blocks called NAME. It begins with the first block, and again when a view changes.
 local function viewing()
-  local ROOT <const> = "/tmp/views"
+  local ROOT <const> = HOME .. "/.views"
   local running: Child.Handle? = nil
   local each: (function(): string?)? = nil
   local stamp = ""

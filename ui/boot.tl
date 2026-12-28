@@ -26,10 +26,12 @@ local BEFORE <const>, CARRIED <const> = "/before", "/disk/carried"
 local function carry()
   if Fs.stat(CARRIED) ~= nil then return end
   if Fs.stat(BEFORE) ~= nil then
+    for _, name in ipairs(assert(Fs.list(HOME))) do
+      assert(Fs.remove_tree(HOME .. "/" .. name))
+    end
     for _, name in ipairs(assert(Fs.list(BEFORE))) do
       -- Programs make their caches again, beside the disk.
       if name == ".cache" then continue end
-      assert(Fs.remove_tree(HOME .. "/" .. name))
       assert(Fs.copy_tree(BEFORE .. "/" .. name, HOME .. "/" .. name))
     end
   end
