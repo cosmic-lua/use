@@ -5,6 +5,7 @@
 --- The name of the window follows the folder of the shell.
 
 local Child = require("cosmic.child")
+local Clock = require("cosmic.clock")
 local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
@@ -100,8 +101,25 @@ Poll.run(function()
   local guard = assert(Signal.guard())
   local shell = assert(Child.start({ assert(Proc.executable()), "sh", "-i" }, { env = env, stdin = "stream", stdout = "stream", stderr = "stdout", timeout_ns = Child.FOREVER }))
   local input, output = assert(shell.stdin_stream), assert(shell.stdout_stream)
+  --- The time of the last line for the shell, and the number of its prompts.
+  local sent, prompts = 0, 0
   -- The shell can end while a line goes there.
-  local function send(line: string) local _, _ = input:write(line .. "\n") end
+  local function send(line: string)
+    sent = Clock.monotonic_ns()
+    local _, _ = input:write(line .. "\n")
+  end
+  --- Ends the command that runs, as Ctrl+C in a terminal.
+  local function stops()
+    local _, _ = sys.kill(-shell.pid, sys.SIGINT)
+    if Clock.monotonic_ns() - sent > Clock.seconds(1) then return end
+    -- The shell ignores the signal while it has not started a new command yet, so the signal comes again.
+    local count = prompts
+    Poll.spawn(function()
+      if Clock.sleep(Clock.ms(300)) ~= nil and prompts == count then
+        local _, _ = sys.kill(-shell.pid, sys.SIGINT)
+      end
+    end)
+  end
   --- Ends the shell and what it runs, after the window has closed.
   local function ends()
     local _, _ = sys.kill(-shell.pid, sys.SIGHUP)
@@ -113,7 +131,7 @@ Poll.run(function()
   Poll.spawn(function()
     for event in events do
       if event["kind"] == "stop" then
-        local _, _ = sys.kill(-shell.pid, sys.SIGINT)
+        stops()
       elseif event["kind"] == "line" then
         local line = Json.string_of(event["text"]) or ""
         if event["typed"] == true then
@@ -142,6 +160,7 @@ Poll.run(function()
       local from, past, folder = rest:find(FOLDER)
       if from == nil or past == nil or folder == nil then break end
       says(plain(rest:sub(1, from - 1)))
+      prompts = prompts + 1
       rest = rest:sub(past + 1)
       if quiet > 0 then
         quiet = quiet - 1

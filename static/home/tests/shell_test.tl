@@ -138,7 +138,7 @@ local function test_an_old_text_of_the_page_runs_nothing()
     reads(desk, "+Shell", "two\n$ ")
     desk:type("+Shell", text .. "k", 0)
     desk:types("+Shell", "\n")
-    desk:text("+Shell", "$: command not found")
+    desk:text("+Shell", "to list commands\n$ ")
     assert(desk:file("made") == nil, desk:picture())
     -- What replaces all selected text is typed text.
     desk:type("+Shell", "e")
