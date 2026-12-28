@@ -4,10 +4,10 @@ require('./try.cjs')(async (page, url) => {
   let bad = 0; const same = (what, is, wanted) => { const ok = JSON.stringify(is) === JSON.stringify(wanted); if (!ok) bad++; console.log(ok ? 'ok' : 'NOT', what, ok ? '' : JSON.stringify(is)); };
   const context = page.context(), late = [], warnings = []; let start = 0, drawn = false;
   page.on('console', message => { if (message.type() === 'warning') warnings.push(message.text()); });
-  await context.route('**/cosmic/program/index.json', async route => { const answer = await route.fetch(); ({start} = await answer.json()); await route.fulfill({response: answer}); });
+  await context.route('**/program/index.json', async route => { const answer = await route.fetch(); ({start} = await answer.json()); await route.fulfill({response: answer}); });
   // The worker loads the parts by fetch, and a program that waits for one uses an XMLHttpRequest. The parts after the start wait here, so that a fast
   // line does not hide that a program needs them.
-  await context.route(/\/cosmic\/program\/\d+\.wasm/, async route => {
+  await context.route(/\/program\/\d+\.wasm/, async route => {
     const number = Number(/(\d+)\.wasm/.exec(route.request().url())[1]);
     if (route.request().resourceType() === 'xhr') late.push(number);
     else while (number >= start && !drawn) await new Promise(done => setTimeout(done, 50));
@@ -19,4 +19,4 @@ require('./try.cjs')(async (page, url) => {
   same('the programs wait for few parts', late.length <= 6 ? 'few' : late.length, 'few');
   same('no warnings', warnings, []);
   console.log(bad ? `FAILED ${bad}` : 'all ok'); process.exitCode = bad ? 1 : 0;
-});
+}, {app: true});
