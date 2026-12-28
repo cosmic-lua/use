@@ -1512,8 +1512,26 @@ going.reported = function(window: Part, reports: {string})
 end
 
 --- Runs `line` in the shell. The output gets its own window. The tag of that window contains the line, so that the person can run it again.
-local function shell(from: Part, line: string, apart?: boolean, values?: {string: Json.Value}, input?: string)
-  local called = short(folder_of(from) .. "/+" .. (line:match("^[%w_.-]+") or "sh"))
+---
+--- `cd DIR && ls` runs `ls` in the folder DIR, so that its window belongs to that folder.
+local function shell(from: Part, typed: string, apart?: boolean, values?: {string: Json.Value}, input?: string)
+  local line, cwd = typed, folder_of(from)
+  while true do
+    local to, rest = Lines.moved(line)
+    if to == nil then break end
+    local path = place(to, cwd .. "/")
+    if to:find("..", 1, true) ~= nil or to == "." then
+      local real, _ = Fs.absolute(path)
+      path = real or path
+    end
+    if path ~= "/" then path = path:gsub("/+$", "") end
+    local there, _ = Fs.status(path)
+    -- The shell reports a folder that is missing.
+    if there == nil or not there.is_dir then break end
+    line, cwd = rest, path
+  end
+  local moves = cwd ~= folder_of(from)
+  local called = short((cwd:gsub("/$", "")) .. "/+" .. (line:match("^[%w_.-]+") or "sh"))
   -- Reuse a window whose program has ended if it ran the same line, or a line with the same first word.
   local known: Part? = nil
   for _, one in pairs(parts) do
@@ -1525,7 +1543,7 @@ local function shell(from: Part, line: string, apart?: boolean, values?: {string
       known = one
     end
   end
-  local window = if from.windows == nil and prints(from) and apart ~= true then from
+  local window = if from.windows == nil and prints(from) and apart ~= true and not moves then from
     elseif known ~= nil then known
     else made_window(free_name(called) .. " | " .. line) end
   if window ~= from and window ~= known then window.waits = from.waits or from.id end
@@ -1542,7 +1560,6 @@ local function shell(from: Part, line: string, apart?: boolean, values?: {string
     window.goes = Clock.monotonic_ns()
     if window.waits == nil then tell({ came = window.id }) end
   end
-  local cwd = folder_of(from)
   local env = shell_env(cwd, window.id)
   -- The values of the window's forms are variables of the shell.
   for name, value in pairs(values or {}) do

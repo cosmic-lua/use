@@ -66,4 +66,19 @@ function Lines.listing(line: string): string
   return "set -o pipefail; ls -F" .. words .. " | sed 's/[*@]$//'"
 end
 
+--- Splits a line such as `cd DIR && ls` or `cd DIR; ls` into the folder and the rest. Returns nil for any other line, and if only the shell can tell
+--- the name of the folder or a tag cannot hold it.
+function Lines.moved(line: string): (string, string) | (nil)
+  local folder, rest = line:match("^%s*cd%s+([^%s&;|]+)%s*&&%s*(.+)$")
+  if folder == nil then
+    folder, rest = line:match("^%s*cd%s+([^%s&;|]+)%s*;%s*(.+)$")
+  end
+  if folder == nil or rest == nil then return nil end
+  local bare = folder:match("^'([^~'-][^']*)'$") or folder:match('^"([^~"-][^"]*)"$') or folder
+  if bare:find("^[-+]") ~= nil or bare:find("^~[^/]") ~= nil or bare:find("[$`*?%[%]{}<>()\\'\"!#=]") ~= nil then
+    return nil
+  end
+  return bare, rest
+end
+
 return Lines

@@ -14,3 +14,21 @@ local function test_a_line_runs_in_its_own_window()
     desk:text("+win", "home.md")
   end)
 end
+
+local function test_cd_before_a_line_sets_the_folder()
+  Desk.run(function(desk)
+    desk:line("home.md", "cd sub && ls")
+    desk:text("sub/+ls", "one.txt")
+    assert(desk:window("sub/+ls").tag:find("| ls$") ~= nil, desk:picture())
+    -- A line in that window runs in its folder, and `cd` there leads on to another window.
+    desk:line("sub/+ls", "cd deep; cat two.txt")
+    desk:text("sub/deep/+cat", "two\n")
+    desk:line("sub/deep/+cat", "cd ../.. && cd 'sub' && pwd")
+    desk:text("sub/+pwd", "/sub\n")
+    -- The shell reports what is missing, and what only it can read stays in the line.
+    desk:line("home.md", "cd nowhere && ls")
+    desk:text("+cd", "nowhere")
+    desk:line("home.md", "cd $HOME/sub && ls")
+    desk:text("+cd", "one.txt")
+  end, { files = { ["sub/one.txt"] = "one\n", ["sub/deep/two.txt"] = "two\n" } })
+end

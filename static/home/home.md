@@ -45,7 +45,7 @@ To delete a word, click beside it and use the keys. A program or an agent can wr
 
 ## programs
 
-The text after the bar of a tag is a line for the shell. Press Enter there to run the whole line, such as `cp /use/home.md home.md`. A new window shows the output. The next line that starts with the same word uses that window again. If a program prints nothing, its window stays hidden.
+The text after the bar of a tag is a line for the shell. Press Enter there to run the whole line, such as `cp /use/home.md home.md`. A new window shows the output. The next line that starts with the same word uses that window again. The window belongs to the folder in which the line ran: `cd notes && ls` runs `ls` in `notes`, and the output is in `notes/+ls`. If a program prints nothing, its window stays hidden.
 
 In a body that you edit, Cmd+Enter runs the line at the cursor. Alt+Enter runs the selected text.
 
