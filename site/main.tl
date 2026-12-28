@@ -92,7 +92,9 @@ local function version_in(dir: string): string
     sizes[as] = #data
   end
   for _, name in ipairs(ours) do
-    if AT_ROOT[name] == nil and name ~= "index.html" and name ~= "sign-in.html" then take(UI, name, name) end
+    if AT_ROOT[name] == nil and name ~= "index.html" and name ~= "sign-in.html" then
+      take(UI, name, name)
+    end
   end
   for _, name in ipairs(BESIDE) do
     take(".", name, name)
