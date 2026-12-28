@@ -29,6 +29,8 @@ local function test_cd_before_a_line_sets_the_folder()
     desk:text("/bin/+pwd", "/bin\n")
     desk:line("home.md", "cd sub && cd deep && cd - && true")
     desk:text("sub/deep/+cd", "/sub\n")
+    desk:line("home.md", "cd sub && cd .. && cd - && true")
+    desk:text("+cd", "/sub\n")
     -- The shell reports what is missing, and what only it can read stays in the line.
     desk:line("home.md", "cd nowhere && ls")
     desk:text("+cd", "nowhere")
@@ -48,8 +50,13 @@ local function test_new_opens_a_window_in_the_same_folder()
     -- The empty window does not take the place of the folder.
     desk:line("home.md", "sub/")
     desk:text("sub/", "one.txt")
+    desk:line("home.md", "sub/")
+    assert(#desk:ids() == 5, desk:picture())
     -- A window of the home folder gets no name, as before.
     desk:press("home.md", "New")
     assert(desk:has("Get") ~= nil, desk:picture())
+    local later = Desk.again(desk)
+    assert(later.parts[new.id]!.body == "", later:picture())
+    later:close()
   end, { files = { ["sub/one.txt"] = "one\n" } })
 end

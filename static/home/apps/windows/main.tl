@@ -1065,7 +1065,7 @@ local function put(window: Part): (true) | (nil, Failure)
   if made == nil then return nil, why end
   local ok, unwritten = Fs.write(path, window.body)
   if ok == nil then return nil, unwritten end
-  window.changed = false
+  window.changed, window.blank = false, nil
   stated(window)
   return true
 end
@@ -1171,12 +1171,15 @@ local function window_of(name: string, beside_name?: string): Part?
   if known ~= nil and known.windows == nil then return known end
   local path = place(name, beside_name)
   if Fs.basename(path):sub(1, 1) == "+" then return called_so(path, HOME) end
+  local found: Part? = nil
   for _, one in pairs(parts) do
     if one.windows == nil and name_of(one) ~= "" and place(name_of(one)) == path then
-      return one
+      -- A window of a folder comes before one that `New` opened in it.
+      if one.blank ~= true then return one end
+      found = one
     end
   end
-  return nil
+  return found
 end
 
 --- Returns true if the text `name` is Markdown.
@@ -1576,7 +1579,7 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
     if window.waits == nil then tell({ kind = "came", id = window.id }) end
   end
   local env = shell_env(cwd, window.id)
-  if moves then env["OLDPWD"] = cwd_before end
+  if line ~= typed then env["OLDPWD"] = cwd_before end
   -- The values of the window's forms are variables of the shell.
   for name, value in pairs(values or {}) do
     local word = name:gsub("[^%w_]", "_")
@@ -3629,7 +3632,7 @@ local function keep()
       continue
     end
     all[#all + 1] = { away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, noted = part.noted or "", input = part.input == true, offered = part.offered, steps = steps_out(part.steps), undone = steps_out(part.undone), ran = part.ran or "", rendered = part.rendered, changed = part.changed, blank = part.blank == true, where = part.where or "",
-      column = part.windows ~= nil, body = if part.changed or prints(part) or name_of(part) == "" then part.body else false end }
+      column = part.windows ~= nil, body = if part.changed or part.blank == true or prints(part) or name_of(part) == "" then part.body else false end }
   end
   local ok, why = Fs.write(KEPT, assert(Json.encode({ began = "with Talk", tag = page_tag, first = going.first, shares = going.shares, layout = assert(Json.encode_any(layout())), parts = Json.array(all), places = places_out(), trail = trail_out() })))
   if ok ~= nil then
