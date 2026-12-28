@@ -43,7 +43,7 @@ async function turn(words) {
 const answers = {
   initialize: () => ({protocolVersion: 1, agentCapabilities: {loadSession: true, mcpCapabilities: {http: true}}}),
   'session/new': ({mcpServers}) => { session = crypto.randomUUID(); keep(); setTimeout(connect, 50, mcpServers); return {sessionId: session, models: {currentModelId: model}}; },
-  'session/resume': ({sessionId, mcpServers}) => { if (!fs.existsSync(`${sessionId}.json`)) throw new Error('session not found'); session = sessionId; kept = JSON.parse(fs.readFileSync(`${session}.json`)); setTimeout(connect, 50, mcpServers); return {models: {currentModelId: model}}; },
+  'session/resume': ({sessionId, mcpServers}) => { if (!fs.existsSync(`${sessionId}.json`)) throw new Error(`Failed to read session ${sessionId}; retry, or load it with session/load`); session = sessionId; kept = JSON.parse(fs.readFileSync(`${session}.json`)); setTimeout(connect, 50, mcpServers); return {models: {currentModelId: model}}; },
   'session/set_model': ({modelId}) => { if (!/^(gemini-(helium|4-(neon|hydrogen))-(low|medium|high|xhigh)|(gemini-4-carbon|claude-(opus|sonnet)-5-5)-(low|medium|high))$/.test(modelId)) throw new Error(`Unknown model ID: ${modelId}`); model = modelId; return {}; },
   'session/prompt': ({prompt: [{text}]}) => { late = null; return turn(text); },
 };

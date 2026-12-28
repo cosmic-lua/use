@@ -168,7 +168,7 @@ function Antigravity.prompt(talk: Bridge.Talk, words: string): (true) | (nil, Fa
       request("session/resume", { sessionId = talk.session }, function(result: Object?, why: string)
         if result ~= nil then
           opened()
-        elseif why:lower():find("not found", 1, true) == nil then
+        elseif why:find("Failed to read session", 1, true) == nil then
           trouble = Failure.new(why)
         else
           talk.session = ""
