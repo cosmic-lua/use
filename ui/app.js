@@ -3,6 +3,7 @@
 // changes to the same paths as any program.
 
 import {Measures, browser, named, watch} from './measure.js';
+import {Shown, change, headings, hidden, moved, section} from './folds.js';
 import {Talk} from './talk.js';
 
 /** Returns an element with a class and its children. */
@@ -162,7 +163,7 @@ class Tag {
     if (what === 'Find') return window && owner.seek();
     if (what === 'Look' && here && owner.seeking) return owner.seeks('next');
     if (what === 'More' || what === 'Less') return window && owner.grow(what === 'More');
-    if (what === 'Run' || what === 'Now' || what === 'Shell') { if (!window) return false; owner.sent = owner.typed.value; return this.does('key', `${what} ${JSON.stringify({here, asking: !!owner.asking, words: !!this.line})}`); }
+    if (what === 'Run' || what === 'Now' || what === 'Shell') { if (!window) return false; owner.sent = owner.text; return this.does('key', `${what} ${JSON.stringify({here, asking: !!owner.asking, words: !!this.line})}`); }
     this.press(what);
   }
   /** Does what the program answers to the shortcuts Run, Now and Shell. */
@@ -766,7 +767,7 @@ class Window {
     this.body = made('body'); Object.assign(this.body, {ariaLabel: 'Body', tabIndex: 0});
     this.typed = document.createElement('textarea'); this.typed.className = 'typed'; Object.assign(this.typed, {ariaLabel: 'Body', spellcheck: false});
     // The layer with the same text behind the field, because a field cannot show highlights.
-    this.under = made('under'); this.under.ariaHidden = 'true'; this.under.inert = true; this.plain = made('plain', this.under, this.typed);
+    this.under = made('under'); this.under.ariaHidden = 'true'; this.under.inert = true; this.signs = made('signs'); this.plain = made('plain', this.under, this.typed, this.signs);
     const under = event => columns.all.find(({element}) => { const {left, right} = element.getBoundingClientRect(); return event.clientX >= left && event.clientX < right; })?.windows;
     this.status = made('status'); this.status.addEventListener('click', event => this.follow(event)); this.says = made('says');
     this.element = made('window', made('line', handle(this, under), this.tag.element, this.says, this.status), this.body, this.plain, edge(this));
@@ -778,7 +779,17 @@ class Window {
     this.typed.addEventListener('scroll', () => this.level());
     // A browser's find that ignores `inert` scrolls the colored text to a match. The field follows it, so that its selection and cursor stay on the same words.
     this.under.addEventListener('scroll', () => { if (this.under.scrollTop !== this.leveled) { this.typed.scrollTop = this.under.scrollTop; this.level(); } });
-    this.typed.addEventListener('input', () => { this.text = this.latest = this.typed.value; this.held = this.lighted = null; this.mapped = null; write(`${id}/body`, this.text); if (this.colored) this.mirror(); lit(); });
+    this.typed.addEventListener('input', () => this.edited());
+    // Only the visible text is in the field, so a copy adds the collapsed sections.
+    for (const type of ['copy', 'cut']) this.typed.addEventListener(type, event => {
+      const [from, to] = this.cursor;
+      if (!this.visible.parts.some(one => one.from < to && one.to > from)) return;
+      event.preventDefault(); event.clipboardData.setData('text/plain', this.text.slice(from, to));
+      if (type === 'cut') { const {typed} = this; typed.setRangeText('', typed.selectionStart, typed.selectionEnd, 'end'); typed.dispatchEvent(new Event('input')); }
+    });
+    this.signs.addEventListener('mousedown', event => event.preventDefault());
+    this.signs.addEventListener('click', event => { const {at} = event.target.dataset; if (at !== undefined) this.fold(+at, event.altKey); });
+    new ResizeObserver(() => this.sign()).observe(this.typed);
     for (const type of ['focusin', 'pointerdown']) this.element.addEventListener(type, () => { this.choose(); });
     this.body.addEventListener('pointerdown', event => {
       // A Shift-click extends the selection, even after the cursor has left it.
@@ -801,14 +812,14 @@ class Window {
       if (this.selected()) this.hold();
     });
     const hold = () => {
-      const {value, selectionStart: from, selectionEnd: to} = this.typed;
-      if (this.held?.start !== from || this.held.end !== to) this.held = from === to ? null : {text: value.slice(from, to), start: from, end: to}; lit();
+      const [from, to] = this.cursor;
+      if (this.held?.start !== from || this.held.end !== to) this.held = from === to ? null : {text: this.text.slice(from, to), start: from, end: to}; lit();
     };
     for (const type of ['select', 'keyup', 'pointerup']) this.typed.addEventListener(type, hold);
     // In a plain window, a Cmd-click or Ctrl-click follows the word.
     this.typed.addEventListener('click', event => {
       if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
-      this.look(this.typed.selectionStart, event);
+      this.look(this.cursor[0], event);
     });
     this.typed.addEventListener('pointerdown', () => { this.before = this.held; this.held = null; lit(); });
     // A rendered body is not editable, so typed text goes to the tag: select a text, then type a comment on it.
@@ -820,6 +831,9 @@ class Window {
       if (this.free && !this.held) this.compose(event.key); else this.begin(event.key);
     });
     this.body.addEventListener('click', event => {
+      // The sign of a heading is at the left of its words.
+      const {target} = event;
+      if (target.dataset.fold !== undefined && target.parentElement === this.body && event.clientX < target.getBoundingClientRect().left) { this.fold(this.heads()[this.elements().indexOf(target)].at, event.altKey); return; }
       // With Option, a press on a link selects its text (see count).
       if (event.altKey) { event.preventDefault(); return; }
       const time = event.target.closest('time');
@@ -884,7 +898,7 @@ class Window {
   under_mouse({clientX, clientY}) {
     const {typed, under, text} = this, {offsetNode, offset} = document.caretPositionFromPoint?.(clientX, clientY) ?? {}, places = this.places();
     let node = offsetNode, at = offset;
-    if (!this.rendered) { if (node && node !== typed) return undefined; if (!node) at = typed.selectionStart; node = under.firstChild; }
+    if (!this.rendered) { if (node && node !== typed) return undefined; node = under.firstChild; if (!offsetNode) at = typed.selectionStart; }
     if (!node || !(this.rendered ? this.body : under).contains(node)) return undefined;
     // The browser puts the cursor at the nearer side of a letter, but the letter itself is meant.
     if (at > 0 && node.nodeType === Node.TEXT_NODE && /\S/.test(node.data[at - 1] ?? '')) {
@@ -892,7 +906,7 @@ class Window {
       const {left, right, top, bottom} = range.getBoundingClientRect();
       if (clientX >= left && clientX < right && clientY >= top && clientY <= bottom) at--;
     }
-    return this.rendered ? places.from(node, at, text) : at;
+    return this.rendered ? places.from(node, at, text) : this.visible.in(at);
   }
   /**
    * Handles the second and later clicks at one position. While Option is held, the first click selects what three clicks select, and with Cmd or Ctrl
@@ -933,16 +947,17 @@ class Window {
   }
   /** Selects a part of the text. If the person is typing in the tag, the cursor stays there. */
   take({start, end}) {
-    const away = document.activeElement === this.tag.element, range = this.places().find({start, end});
+    const away = document.activeElement === this.tag.element; this.reveal(start);
+    const range = this.rendered ? this.places().find({start, end}) : this.range(start, end);
     if (!range) return;
-    if (!this.rendered) { if (!away) { this.typed.focus({preventScroll: true}); this.typed.setSelectionRange(start, end); } }
+    if (!this.rendered) { if (!away) { this.typed.focus({preventScroll: true}); this.point(start, end); } }
     else if (!away) getSelection().setBaseAndExtent(range.startContainer, range.startOffset, range.endContainer, range.endOffset);
     this.held = {text: this.rendered ? range.toString() : this.text.slice(start, end), start, end, range}; lit();
   }
   /** Requests the next larger unit, or the previous one. */
   grow(more) {
-    const {typed} = this, at = getSelection();
-    let {start, end} = this.held ?? (this.rendered ? {} : {start: typed.selectionStart, end: typed.selectionEnd});
+    const at = getSelection();
+    let {start, end} = this.held ?? (this.rendered ? {} : {start: this.cursor[0], end: this.cursor[1]});
     if (start === undefined && this.rendered && this.body.contains(at.anchorNode)) start = end = this.places().from(at.anchorNode, at.anchorOffset, this.text);
     if (start === undefined) return;
     this.growing = true; write(`${this.id}/ctl`, more ? `more ${start} ${end}` : 'less');
@@ -951,7 +966,7 @@ class Window {
   shows(held) { return held.range?.startContainer.isConnected && !held.range.collapsed ? held.range : this.find(held); }
   /** Runs the line at the cursor, or the selection. */
   run() {
-    const {value, selectionStart: from, selectionEnd: to} = this.typed;
+    const {text: value, cursor: [from, to]} = this;
     const line = from === to ? value.slice(value.lastIndexOf('\n', from - 1) + 1).split('\n')[0] : value.slice(from, to);
     if (line.trim()) this.tag.run(line.trim());
   }
@@ -959,12 +974,12 @@ class Window {
    * Sends the selection, or else the whole text, to the program that reads it. A text that belongs only to the person is emptied immediately, so
    * that later typing is not part of the message. `before` is the text at the time of the shortcut: what the person typed since then stays.
    */
-  send(how, before = this.typed.value) {
+  send(how, before = this.text) {
     const {held, typed} = this;
     if (held?.text) { write(`${this.id}/ctl`, `${how} ${JSON.stringify({text: held.text, start: held.start, end: held.end})}`); this.held = null; if (!this.rendered) typed.setSelectionRange(typed.selectionEnd, typed.selectionEnd); lit(); return; }
-    const free = this.free && !this.rendered && typed.value, more = free && typed.value.startsWith(before) ? typed.value.slice(before.length) : '';
+    const free = this.free && !this.rendered && this.text, more = free && this.text.startsWith(before) ? this.text.slice(before.length) : '';
     if (more) write(`${this.id}/body`, before);
-    if (free) { typed.value = this.text = this.latest = more; this.mapped = null; if (this.colored) this.mirror(); lit(); }
+    if (free) { this.folds = []; this.text = this.latest = more; this.visible = new Shown(more, []); typed.value = more; this.mapped = null; if (this.colored) this.mirror(); this.sign(); lit(); }
     write(`${this.id}/ctl`, how);
     if (more) write(`${this.id}/body`, more);
   }
@@ -979,8 +994,8 @@ class Window {
   }
   /** Returns the selection for the program, or the cursor of a plain window. */
   get dot() {
-    const {held, typed} = this;
-    return held ? {text: held.text, start: held.start, end: held.end, jumped: held.jumped} : this.rendered ? {} : {text: '', start: typed.selectionEnd, end: typed.selectionEnd};
+    const {held} = this;
+    return held ? {text: held.text, start: held.start, end: held.end, jumped: held.jumped} : this.rendered ? {} : {text: '', start: this.cursor[1], end: this.cursor[1]};
   }
   /** Follows the word at a position, or the selection if it contains the position. Reports `again` if the mouse has not moved since the last time. */
   look(at, {clientX: x, clientY: y}) {
@@ -992,7 +1007,7 @@ class Window {
     const {tag, held, asking, box} = this, {element} = tag, here = document.activeElement === element, {left, top} = box.getBoundingClientRect();
     const words = !here && held?.text && held.text.length < 200 && !held.text.includes('\n') ? held.text.trim() : /^Look\s+(.*)$/.exec(tag.line)?.[1] ?? '';
     // The search starts at the selection, at the cursor, or at the first visible line.
-    if (!here || !this.seeking) this.seeking = {line: this.seeking?.line ?? asking?.line ?? tag.line, from: held?.start ?? (document.activeElement === this.typed ? this.typed.selectionStart : this.under_mouse({clientX: left + 24, clientY: top + 24})) ?? 0};
+    if (!here || !this.seeking) this.seeking = {line: this.seeking?.line ?? asking?.line ?? tag.line, from: held?.start ?? (document.activeElement === this.typed ? this.cursor[0] : this.under_mouse({clientX: left + 24, clientY: top + 24})) ?? 0};
     this.asking = null; tag.put(`Look ${words}`);
     const node = element.firstChild; getSelection().setBaseAndExtent(node, node.length - words.length, node, node.length);
   }
@@ -1007,14 +1022,14 @@ class Window {
   /** Highlights the matches, given as the start and the end of each. */
   matched(at) {
     const all = []; for (let n = 0; n < at.length; n += 2) all.push({start: at[n], end: at[n + 1]});
-    const its = this.places(), node = this.under.firstChild;
-    const ranges = this.rendered ? its.each(all) : all.map(({start, end}) => { const range = new Range(); range.setStart(node, start); range.setEnd(node, end); return range; });
+    const its = this.places();
+    const ranges = this.rendered ? its.each(all) : all.map(({start, end}) => this.range(start, end));
     CSS.highlights?.set('found', new Highlight(...ranges));
   }
   /** Returns the destination of speech, which is the destination of typed text. */
   hears() {
     const {typed, rendered, free, held, tag} = this, inside = document.activeElement === typed;
-    if (inside || (free && !this.asking && !held?.text)) { const end = this.latest.length; return inside ? {body: true, start: typed.selectionStart, end: typed.selectionEnd} : {body: true, start: end, end}; }
+    if (inside || (free && !this.asking && !held?.text)) { const end = this.latest.length; return inside ? {body: true, start: this.cursor[0], end: this.cursor[1]} : {body: true, start: end, end}; }
     // The words are a comment on the selection.
     if (held?.text && !held.jumped && !this.asking) { this.asking = {line: tag.line}; tag.put('', !finger); }
     const place = {fresh: tag.fresh || Boolean(this.asking), asking: Boolean(this.asking)}; tag.fresh = true;
@@ -1022,17 +1037,17 @@ class Window {
   }
   /** Moves the cursor behind the final words. On a phone this would open the keyboard, so the cursor does not move there. */
   said(body, at) {
-    if (body) { if (document.activeElement === this.typed) this.typed.setSelectionRange(at, at); return; }
+    if (body) { if (document.activeElement === this.typed) this.point(at, at); return; }
     const {element} = this.tag; this.tag.fresh = true;
     if (!finger) { element.focus(); getSelection().collapse(element.firstChild, element.firstChild.data.length); }
   }
   /** Adds the selection to the notes and moves there for a comment. If nothing is selected, only moves there. */
   quote() {
-    const {held, asking, tag, typed} = this, {text, start, end} = held?.jumped ? {} : held ?? {};
+    const {held, asking, tag} = this, {text, start, end} = held?.jumped ? {} : held ?? {};
     write(`${this.id}/ctl`, `quote ${JSON.stringify({text, start, end})}`);
     if (asking) { this.asking = null; tag.put(asking.line, false); }
     if (!text) return;
-    this.held = null; if (!this.rendered) typed.setSelectionRange(end, end); lit();
+    this.held = null; if (!this.rendered) this.point(end, end); lit();
   }
   /** Ends the comment below a quote. */
   noted() { this.quoting = false; if (parts.has(this.id)) write(`${this.id}/ctl`, 'noted'); }
@@ -1045,21 +1060,22 @@ class Window {
   get height() {
     const {box, body, under} = this;
     if (box.scrollHeight > box.clientHeight + 1) return box.scrollHeight;
-    if (this.rendered) return body.lastElementChild ? body.lastElementChild.getBoundingClientRect().bottom - body.getBoundingClientRect().top + body.scrollTop + 14 : 14;
+    if (this.rendered) { const last = [...body.children].findLast(one => !one.hidden); return last ? last.getBoundingClientRect().bottom - body.getBoundingClientRect().top + body.scrollTop + 14 : 14; }
     this.mirror();
     // Without a height of its own, the layer reports the height of its text, including empty lines at the end.
     under.style.height = '0'; const tall = under.scrollHeight; under.style.height = '';
     return tall;
   }
   /** Returns the position in this window: the selection and the visible part. */
-  where() { const {held} = this; return {id: this.id, name: this.name, held: held && {text: held.text, start: held.start, end: held.end}, top: this.box.scrollTop, follows: this.follows}; }
+  where() { const {held} = this; return {id: this.id, name: this.name, held: held && {text: held.text, start: held.start, end: held.end}, top: this.box.scrollTop, follows: this.follows, ...(this.folds.length ? {folds: this.folds} : {})}; }
   /** Stores the position in this text, because another text replaces it. */
-  leave() { this.leaving = this.where(); this.held = null; this.follows = false; this.box.scrollTop = 0; lit(); }
+  leave() { this.leaving = this.where(); this.held = null; this.folds = []; this.follows = false; this.box.scrollTop = 0; lit(); }
   /** Restores such a position. */
-  back({held, top, follows}, cursor = true) {
+  back({held, top, follows, folds = []}, cursor = true) {
+    if (String(folds) !== String(this.folds)) this.refold(folds);
     if (follows === false) this.follows = false;
     if (cursor) { sees(this, 'smooth'); this.box.focus({preventScroll: true}); this.choose(); }
-    if (held && !this.rendered && this.text.slice(held.start, held.end) === held.text) this.typed.setSelectionRange(held.start, held.end);
+    if (held && !this.rendered && this.text.slice(held.start, held.end) === held.text) this.point(held.start, held.end);
     this.held = held; this.box.scrollTop = top; lit();
   }
   /** Makes the tag ready for words, which begin with `text`. The previous line returns afterwards. */
@@ -1079,27 +1095,114 @@ class Window {
   /** Returns the map from the rendered letters to the source. */
   places() {
     if (!this.rendered) this.mirror();
-    return this.mapped ??= new Places(this.rendered ? this.body : this.under, this.text);
+    return this.mapped ??= new Places(this.rendered ? this.body : this.under, this.rendered ? this.text : this.visible.text);
   }
   /** Returns the visible range for a part of the text. */
   find(part) {
     const {start, end, text} = part;
-    if (this.rendered || start === undefined || !text || this.text.slice(start, end) !== text) return this.places().find(part);
+    if (this.rendered || start === undefined) return this.places().find(part);
+    if (!text || this.text.slice(start, end) !== text) return this.places().find({...part, start: this.visible.out(start), end: this.visible.out(end)});
+    return this.range(start, end);
+  }
+  /** Returns the visible range of the source from `start` to `end`. */
+  range(start, end) {
     this.mirror();
-    const range = new Range(); range.setStart(this.under.firstChild, start); range.setEnd(this.under.firstChild, end);
+    const {under: {firstChild: node}, visible: shown} = this, range = new Range(); range.setStart(node, shown.out(start)); range.setEnd(node, shown.out(end));
     return range;
+  }
+  /** The start and the end of the selection in the source. */
+  get cursor() { const {typed, visible: shown} = this; return [shown.in(typed.selectionStart), shown.in(typed.selectionEnd)]; }
+  /** Selects a part of the source. */
+  point(start, end) { this.typed.setSelectionRange(this.visible.out(start), this.visible.out(end)); }
+  /** The positions of the collapsed headings, and the source without their sections, which is the text of the field. */
+  folds = []; visible = new Shown('', []);
+  /** Takes what the person typed. */
+  edited() {
+    const {typed, text: old} = this, edit = this.visible.typed(typed.value, typed.selectionEnd), {all, from, text} = edit, at = from + text.length;
+    this.text = this.latest = all; this.held = this.lighted = null; this.mapped = null;
+    if (this.folds.length) {
+      const was = this.folds; this.folds = moved(was, all, edit); this.visible = new Shown(all, this.folds);
+      if (this.visible.text !== typed.value) {
+        // The new words are in a collapsed section, so open it.
+        this.folds = this.folds.filter(one => !hidden(all, [one]).some(its => its.from <= at && its.to >= from)); this.visible = new Shown(all, this.folds);
+        if (this.visible.text !== typed.value) { typed.value = this.visible.text; this.point(at, at); }
+      }
+      if (String(was) !== String(this.folds)) this.tell();
+    } else this.visible = new Shown(all, []);
+    if (all !== old) write(`${this.id}/body`, all);
+    if (this.colored) this.mirror(); this.sign(); lit();
+  }
+  /** Returns the headings of the text, and their elements in the rendered text. */
+  heads() { return headings(this.latest); }
+  elements() { return [...this.body.children].filter(one => /^H[1-6]$/.test(one.nodeName)); }
+  /** Collapses or opens the section of the heading at `at`. With `all`, does the same to each section whose heading has that level. */
+  fold(at, all) {
+    const list = this.heads(), {level} = list.find(one => one.at === at) ?? {}, opens = this.folds.includes(at);
+    if (!level) return;
+    const those = all ? list.filter(one => one.level === level).map(one => one.at) : [at];
+    this.refold(opens ? this.folds.filter(one => !those.includes(one)) : [...new Set([...this.folds, ...those])]); this.tell();
+  }
+  /** Opens the sections that hide the position `at`. */
+  reveal(at) {
+    const {latest, folds} = this, left = folds.filter(one => !hidden(latest, [one]).some(({from, to}) => at > from && at <= to));
+    if (left.length < folds.length) { this.refold(left); this.tell(); }
+  }
+  /** Sets the collapsed headings. The cursor and the visible part stay. */
+  refold(folds) {
+    const {box, rendered, typed, latest} = this, [start, end] = this.cursor, {scrollTop} = box, kept = new Set(headings(latest).map(({at}) => at));
+    this.folds = latest ? folds.filter(at => kept.has(at)) : folds;
+    if (rendered) this.collapse([...this.body.children]);
+    else { this.visible = new Shown(this.text, this.folds); typed.value = this.visible.text; this.point(start, end); this.mirror(); const {last} = this; if (this.colored && last?.text === this.text) this.color(last.at, last.units); this.sign(); }
+    box.scrollTop = scrollTop; this.mapped = null; room(); lit();
+  }
+  /** Stores the collapsed headings with the position in the text. */
+  tell() { write(`${this.id}/where`, JSON.stringify(this.where())); }
+  /** Hides the elements of the collapsed sections in `all`, the elements of the rendered text, and marks each heading. */
+  collapse(all) {
+    const list = headings(this.latest), heads = all.filter(one => /^H[1-6]$/.test(one.nodeName)); let least = 7, n = 0;
+    // Without one element for each heading, it is not clear which section belongs to a fold.
+    const known = heads.length === list.length;
+    for (const [i, one] of all.entries()) {
+      const level = heads[n] === one ? +one.nodeName[1] : 0;
+      if (level && level <= least) least = 7;
+      one.hidden = least < 7;
+      if (!level) continue;
+      const {at} = known ? list[n] : {}, next = all[i + 1], some = known && next && !(+(/^H([1-6])$/.exec(next.nodeName)?.[1] ?? 7) <= level); n++;
+      if (some) one.dataset.fold = this.folds.includes(at) ? 'closed' : 'open'; else delete one.dataset.fold;
+      if (some && least === 7 && this.folds.includes(at)) least = level;
+    }
+  }
+  /** Draws the signs of the headings beside the field. */
+  sign() {
+    if (this.signing) return;
+    this.signing = requestAnimationFrame(() => {
+      this.signing = undefined; const {signs, plain, text, folds, typed} = this;
+      if (this.rendered || !this.markdown) { signs.replaceChildren(); return; }
+      const all = headings(text), top = plain.getBoundingClientRect().top - typed.scrollTop; this.mirror();
+      const parts = this.visible.parts, out = [];
+      for (const [n, {at, end}] of all.entries()) {
+        const {from, to} = section(text, all, n), closed = folds.includes(at);
+        if (to <= from || parts.some(one => at >= one.from && at < one.to)) continue;
+        const sign = made('sign'), its = this.range(at, at + 1).getBoundingClientRect(); sign.dataset.at = at; sign.dataset.fold = closed ? 'closed' : 'open'; sign.style.top = `${its.top - top}px`; sign.style.height = `${its.height}px`; out.push(sign);
+        if (closed) { const more = made('more'), last = this.range(end - 1, end).getBoundingClientRect(); more.dataset.at = at; more.textContent = '…'; Object.assign(more.style, {top: `${last.top - top}px`, left: `${last.right - plain.getBoundingClientRect().left + 6}px`}); out.push(more); }
+      }
+      signs.replaceChildren(...out); this.level();
+    });
   }
   mark(marks) { this.marks = marks; lit(); }
   /** Selects a part of the text and scrolls to it. */
   show(start, end) {
+    this.reveal(start);
     const text = this.text.slice(start, end), at = this.find({start, end, ...(this.rendered ? {} : {text})});
     if (!at) return;
     this.held = {start, end, text: this.rendered ? at.toString() : text, jumped: true};
-    if (!this.rendered) this.typed.setSelectionRange(start, end);
+    if (!this.rendered) this.point(start, end);
     lit(); this.sight(at);
   }
   /** Scrolls to `range`, unless it is visible. */
   sight(range) {
+    // A place in a collapsed section opens it.
+    if (range.startContainer.parentElement?.closest('[hidden]')) this.reveal(this.places().from(range.startContainer, range.startOffset));
     const fold = range.startContainer.parentElement?.closest('details'); if (fold) fold.open = true;
     const {box} = this, {top, bottom} = box.getBoundingClientRect(), its = range.getBoundingClientRect();
     if (its.top < top || its.bottom > bottom) box.scrollTop += its.top - top - 60;
@@ -1107,7 +1210,8 @@ class Window {
   /** Briefly highlights a change by someone else: the new words, or a line at the position of a deletion. */
   light(start, end) {
     const {text, box} = this;
-    if (!this.rendered) this.typed.setSelectionRange(end, end);
+    if (this.folds.length) this.reveal(start);
+    if (!this.rendered) this.point(end, end);
     this.held = null; this.gone?.remove();
     if (start < end) {
       // Extend the highlight to whole words.
@@ -1136,13 +1240,14 @@ class Window {
   }
   /** Sets the text. If the window is rendered, the HTML follows separately. */
   set(text) {
+    if (this.folds.length && text !== this.latest) this.folds = moved(this.folds, text, change(this.latest, text));
     this.latest = text;
     if (this.rendered) return;
-    this.text = text; this.mapped = null; this.fill(text); if (this.colored) this.mirror(); this.found();
+    const at = this.cursor; this.text = text; this.visible = new Shown(text, this.folds); this.mapped = null; this.fill(this.visible.text, at); if (this.colored) this.mirror(); this.found(); this.sign();
   }
   /** Copies the text of the field to the layer behind it. Only the changed part is replaced, so that the colors stay with their words. */
   mirror() {
-    const {under, text} = this, node = under.firstChild ?? under.appendChild(document.createTextNode('')), old = node.data;
+    const {under, visible: {text}} = this, node = under.firstChild ?? under.appendChild(document.createTextNode('')), old = node.data;
     if (old === text) return;
     const most = Math.min(old.length, text.length); let from = 0, end = 0;
     while (from < most && old.charCodeAt(from) === text.charCodeAt(from)) from++;
@@ -1151,7 +1256,7 @@ class Window {
     this.level();
   }
   /** Scrolls the colored text to where the field is. */
-  level() { this.under.scrollTop = this.typed.scrollTop; this.leveled = this.under.scrollTop; }
+  level() { this.under.scrollTop = this.typed.scrollTop; this.leveled = this.under.scrollTop; this.signs.style.transform = `translateY(${-this.typed.scrollTop}px)`; }
   /**
    * Colors the text. `at` contains the positions for each kind of word: the distance from the previous one and the length, in UTF-16 units. The
    * field then shows only its cursor, and the layer behind it shows the text.
@@ -1160,12 +1265,12 @@ class Window {
     if (at && units !== this.text.length) return;
     this.uncolor(); this.colored = Boolean(at); this.plain.classList.toggle('colored', this.colored);
     if (!at) return;
-    this.mirror(); this.ranges = [];
-    const node = this.under.firstChild;
+    this.last = {at, units, text: this.text}; this.mirror(); this.ranges = [];
+    const node = this.under.firstChild, {visible: shown} = this;
     for (const [kind, places] of Object.entries(at)) {
       const all = COLORS[kind]; if (!all) continue;
       for (let n = 0, from = 0; n < places.length; n += 2) {
-        from += places[n]; const range = new Range(); range.setStart(node, from); range.setEnd(node, from + places[n + 1]); all.add(range); this.ranges.push([all, range]);
+        from += places[n]; const range = new Range(); range.setStart(node, shown.out(from)); range.setEnd(node, shown.out(from + places[n + 1])); all.add(range); this.ranges.push([all, range]);
       }
     }
   }
@@ -1175,11 +1280,12 @@ class Window {
     const {text} = this;
     if (text && !this.shown) { this.shown = true; if (this.before) this.back(this.before, false); }
   }
-  fill(text) {
-    const {typed} = this, {selectionStart, selectionEnd, scrollTop} = typed, whole = selectionStart === typed.value.length;
+  /** Puts `text`, the visible text, into the field. `at` is the selection in the source. */
+  fill(text, at) {
+    const {typed} = this, {selectionStart, scrollTop} = typed, whole = selectionStart === typed.value.length;
     if (typed.value === text) return;
     typed.value = text;
-    if (!whole) typed.setSelectionRange(selectionStart, selectionEnd);
+    if (!whole) this.point(...at);
     if (this.marks || this.held || this.lighted) lit();
     typed.scrollTop = scrollTop; this.follow_end();
   }
@@ -1200,14 +1306,17 @@ class Window {
     });
     this.secret = field; this.element.firstChild.after(field); field.focus();
   }
-  state({rendered, hidden, free, fits, quoting}) {
+  state({rendered, hidden, free, fits, quoting, markdown}) {
+    this.markdown = markdown;
     this.quoting = quoting;
     this.fits = fits;
     this.free = free;
     this.ask(hidden);
     this.rendered = rendered; this.body.hidden = !rendered; this.plain.hidden = rendered; this.mapped = null;
     this.set(this.latest); this.follow_end();
+    if (rendered) this.collapse([...this.body.children]);
     if (!rendered && this.letters !== undefined) {
+      this.reveal(this.text.length);
       const {typed, letters} = this, gap = !typed.value || typed.value.endsWith('\n\n') ? '' : typed.value.endsWith('\n') ? '\n' : '\n\n'; this.letters = undefined;
       typed.focus(); typed.setRangeText(gap + letters, typed.value.length, typed.value.length, 'end'); typed.dispatchEvent(new Event('input')); typed.scrollTop = typed.scrollHeight;
     }
@@ -1241,7 +1350,7 @@ class Window {
     const coming = document.createElement('template'); coming.innerHTML = html;
     this.text = this.latest;
     coming.content.querySelectorAll('img[data-file]').forEach(pictured);
-    const old = [...this.body.children], next = [...coming.content.children];
+    const old = [...this.body.children], next = [...coming.content.children]; this.collapse(next);
     let from = 0, end = 0;
     // Keep the open state of each `details`.
     const folds = this.body.querySelectorAll('details'); coming.content.querySelectorAll('details').forEach((one, n) => { if (folds[n]) one.open = folds[n].open; });

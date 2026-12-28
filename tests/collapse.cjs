@@ -1,0 +1,46 @@
+// Sections of Markdown collapse at their headings, in the rendered text and in the source.
+require('./try.cjs')(async (page, url, {hit}) => {
+  const wait = ms => page.waitForTimeout(ms); let bad = 0; const same = (what, is, wanted) => { const ok = JSON.stringify(is) === JSON.stringify(wanted); if (!ok) bad++; console.log(ok ? 'ok' : 'NOT', what, ok ? '' : `\n   is     ${JSON.stringify(is)}\n   wanted ${JSON.stringify(wanted)}`); };
+  const win = name => page.locator('.window').filter({has: page.locator('.tag', {hasText: new RegExp(`^${name.replace(/[+.]/g, '\\$&')} `)})}).first();
+  const run = async (name, words) => { await win(name).locator('.tag').evaluate((it, words) => { it.textContent = it.textContent.split('|')[0] + '| ' + words; it.dispatchEvent(new Event('input')); it.focus(); getSelection().collapse(it.firstChild, it.firstChild.length); }, words); await page.keyboard.press('Enter'); await wait(700); };
+  const word = async (name, what) => { await win(name).locator('.tag').evaluate((it, what) => { it.focus(); getSelection().collapse(it.firstChild, it.textContent.indexOf(what) + 1); }, what); await page.keyboard.press('Enter'); await wait(500); };
+  const TEXT = '# Plan\n\nBegin.\n\n## One\n\nfirst words\n\n### Deep\n\ndeep words\n\n## Two\n\nsecond `code`\n\n## Three\n\nlast words\n';
+  await page.goto(url); await page.waitForSelector('.body h1'); await wait(500);
+  await run('home.md', `echo ${Buffer.from(TEXT).toString('base64')} | base64 -d > p.md; win plumb p.md`); await win('p.md').waitFor(); await wait(400);
+  const seen = () => win('p.md').locator('.body').evaluate(it => it.innerText.split('\n').filter(Boolean)), sign = async (words, how = {}) => { const box = await win('p.md').locator('.body').getByRole('heading', {name: words, exact: true}).boundingBox(); if (how.alt) await page.keyboard.down('Alt'); await page.mouse.click(box.x - 7, box.y + 8); if (how.alt) await page.keyboard.up('Alt'); await wait(300); };
+  await sign('One'); same('a section collapses, with the sections in it', await seen(), ['Plan', 'Begin.', 'One', 'Two', 'second code', 'Three', 'last words']);
+  if (process.env.SHOT) await win('p.md').screenshot({path: process.env.SHOT + '1.png'});
+  await page.reload(); await page.waitForSelector('.body h1'); await wait(900); same('it stays so after a reload', (await seen()).includes('first words'), false);
+  await run('home.md', "win write p.md/ctl 'edit ,s/Begin/Start/'"); same('and after a change of the text', await seen(), ['Plan', 'Start.', 'One', 'Two', 'second code', 'Three', 'last words']);
+
+  // The source.
+  await word('p.md', 'Edit'); const field = win('p.md').locator('textarea'), NOW = TEXT.replace('Begin', 'Start');
+  const shows = () => field.inputValue(), body = async () => { await run('home.md', 'win cat p.md/body | base64 -w0'); return Buffer.from((await win('+win').locator('textarea').inputValue()).trim(), 'base64').toString(); };
+  const SHORT = NOW.replace('\n\nfirst words\n\n### Deep\n\ndeep words\n', ''); same('collapsed in the source too', await shows(), SHORT);
+  same('the text has all of it', await body(), NOW);
+  const signs = win('p.md').locator('.sign'); same('a sign for each heading', await signs.count(), 4);
+  same('each at its line', await win('p.md').evaluate(it => { const top = it.querySelector('.plain').getBoundingClientRect().top; return [...it.querySelectorAll('.sign')].map(one => Math.round((one.getBoundingClientRect().top - top - 14) / 19.6)); }), [0, 4, 5, 9]);
+  const type = async (at, how) => { await field.evaluate((it, at) => { it.focus(); it.setSelectionRange(...at); }, at); await how(); await wait(200); };
+  // Below the collapsed section, and at the end of its heading.
+  let at = SHORT.indexOf('second'); await type([at, at + 6], () => page.keyboard.type('other')); same('typed below it', [await shows(), await body()], [SHORT.replace('second', 'other'), NOW.replace('second', 'other')]);
+  at = SHORT.indexOf('One') + 3; await type([at, at], () => page.keyboard.type(' more')); same('typed in its heading', [(await shows()).includes('first words'), (await body()).includes('## One more\n\nfirst words')], [false, true]);
+  // What a person selects by the mouse has its position in the whole text.
+  await field.evaluate(it => { const at = it.value.indexOf('last'); it.focus(); it.setSelectionRange(at, at + 4); it.dispatchEvent(new Event('select')); }); await run('home.md', 'win cat p.md/where'); 
+  await field.evaluate(it => { it.focus(); const at = it.value.indexOf('last'); it.setSelectionRange(at, at + 4); it.dispatchEvent(new Event('select')); }); await page.keyboard.press('ControlOrMeta+Enter'); await wait(700);
+  same('a note has the right address', (await win('+Notes').locator('.body').innerText().catch(() => '')).includes('p.md:19'), true);
+  await win('+Notes').locator('.tag').evaluate(it => { it.focus(); }); await word('+Notes', 'Del');
+  // A line break at the end of the heading opens the section, so that nothing disappears.
+  at = (await shows()).indexOf('One more') + 8; await type([at, at], () => page.keyboard.press('Enter')); same('Enter opens it', [(await shows()).includes('One more\n\n\nfirst words'), (await shows()) === await body()], [true, true]);
+  // The sign, and Option for all sections of the level.
+  await signs.nth(1).click(); await wait(200); same('collapsed by its sign', (await shows()).includes('first words'), false);
+  await signs.nth(1).click(); await wait(200); same('and open', (await shows()).includes('first words'), true);
+  await signs.nth(1).click({modifiers: ['Alt']}); await wait(200); same('all of the level', (await shows()).trim().split('\n'), ['# Plan', '', 'Start.', '', '## One more', '## Two', '## Three']);
+  if (process.env.SHOT) await win('p.md').screenshot({path: process.env.SHOT + '2.png'});
+  // A copy over a collapsed section has its text, and deleting over it deletes it.
+  const whole = await body(); await type([0, (await shows()).length], async () => { same('a copy has all', await field.evaluate(it => { const data = new DataTransfer(); it.dispatchEvent(new ClipboardEvent('copy', {clipboardData: data, cancelable: true})); return data.getData('text/plain'); }), whole); });
+  // A search opens the section of its match.
+  await field.evaluate(it => { it.setSelectionRange(0, 0); it.dispatchEvent(new Event('select')); }); await run('p.md', 'Look deep words'); same('a search opens the section', (await shows()).includes('deep words'), true);
+  await word('p.md', 'View'); same('the rest stays collapsed', [(await seen()).includes('deep words'), (await seen()).includes('last words')], [true, false]);
+  await run('home.md', 'win plumb p.md:19'); same('a jump opens it', (await seen()).includes('last words') || (await seen()).includes('other code'), true);
+  console.log(bad ? `FAILED ${bad}` : 'all ok');
+});
