@@ -4,7 +4,7 @@
 
 import {Measures, browser, named, watch} from './measure.js';
 import {Shown, change, headings, hidden, lined, moved, section} from './folds.js';
-import {Talk} from './talk.js';
+import {Talk, Wave} from './talk.js';
 
 /** Returns an element with a class and its children. */
 const made = (name, ...inside) => { const it = document.createElement('div'); it.className = name; it.append(...inside); return it; };
@@ -136,7 +136,9 @@ class Tag {
    * window.
    */
   enter(note = false) {
-    const {owner, element, fresh} = this; if (talk.one === owner) talk.quit();
+    const {owner, element, fresh} = this;
+    // Enter during speech means: these words, and then Enter.
+    if (talk.hears(owner)) return talk.stop(() => this.enter(note));
     const {asking, held} = owner, at = getSelection(), before = new Range(), here = at.rangeCount && element.contains(at.anchorNode) ? at.getRangeAt(0) : undefined;
     before.selectNodeContents(element); if (here) before.setEnd(here.startContainer, here.startOffset);
     const from = before.toString().length;
@@ -163,7 +165,7 @@ class Tag {
     if (what === 'Find') return window && owner.seek();
     if (what === 'Look' && here && owner.seeking) return owner.seeks('next');
     if (what === 'More' || what === 'Less') return window && owner.grow(what === 'More');
-    if (what === 'Run' || what === 'Now' || what === 'Shell') { if (!window) return false; owner.sent = owner.text; return this.does('key', `${what} ${JSON.stringify({here, asking: !!owner.asking, words: !!this.line})}`); }
+    if (what === 'Run' || what === 'Now' || what === 'Shell') { if (!window) return false; if (talk.hears(owner)) return talk.stop(() => this.key(what, here)); owner.sent = owner.text; return this.does('key', `${what} ${JSON.stringify({here, asking: !!owner.asking, words: !!this.line})}`); }
     this.press(what);
   }
   /** Does what the program answers to the shortcuts Run, Now and Shell. */
@@ -769,13 +771,15 @@ class Window {
     // The layer with the same text behind the field, because a field cannot show highlights.
     this.under = made('under'); this.under.ariaHidden = 'true'; this.under.inert = true; this.signs = made('signs'); this.plain = made('plain', this.under, this.typed, this.signs);
     const under = event => columns.all.find(({element}) => { const {left, right} = element.getBoundingClientRect(); return event.clientX >= left && event.clientX < right; })?.windows;
-    this.status = made('status'); this.status.addEventListener('click', event => this.follow(event)); this.says = made('says');
-    this.element = made('window', made('line', handle(this, under), this.tag.element, this.says, this.status), this.body, this.plain, edge(this));
+    this.status = made('status'); this.status.addEventListener('click', event => this.follow(event)); this.says = made('says'); this.wave = new Wave();
+    this.element = made('window', made('line', handle(this, under), this.tag.element, this.wave.element, this.says, this.status), this.body, this.plain, edge(this));
     this.tag.element.addEventListener('focusout', () => {
       // If the person typed no words, restore the previous line.
       if (this.seeking) this.tag.does('find', 'end');
-      if (this.asking && !this.tag.line) { const {line} = this.asking; this.asking = null; this.tag.put(line, false); }
+      if (this.asking && !this.tag.line && !talk.hears(this)) { const {line} = this.asking; this.asking = null; this.tag.put(line, false); }
     });
+    // If the person types, they continue without speech.
+    for (const one of [this.tag.element, this.typed]) one.addEventListener('beforeinput', () => { if (talk.hears(this)) talk.quit(); });
     this.typed.addEventListener('scroll', () => this.level());
     // A browser's find that ignores `inert` scrolls the colored text to a match. The field follows it, so that its selection and cursor stay on the same words.
     this.under.addEventListener('scroll', () => { if (this.under.scrollTop !== this.leveled) { this.typed.scrollTop = this.under.scrollTop; this.level(); } });
@@ -981,6 +985,7 @@ class Window {
    * that later typing is not part of the message. `before` is the text at the time of the shortcut: what the person typed since then stays.
    */
   send(how, before = this.text) {
+    if (talk.hears(this)) return talk.stop(() => this.send(how));
     const {held, typed} = this;
     if (held?.text) { write(`${this.id}/ctl`, `${how} ${JSON.stringify({text: held.text, start: held.start, end: held.end})}`); this.held = null; if (!this.rendered) typed.setSelectionRange(typed.selectionEnd, typed.selectionEnd); lit(); return; }
     const free = this.free && !this.rendered && this.text, more = free && this.text.startsWith(before) ? this.text.slice(before.length) : '';
@@ -1034,18 +1039,40 @@ class Window {
   }
   /** Returns the destination of speech, which is the destination of typed text. */
   hears() {
+    this.ended = undefined;
     const {typed, rendered, free, held, tag} = this, inside = document.activeElement === typed;
-    if (inside || (free && !this.asking && !held?.text)) { const end = this.latest.length; return inside ? {body: true, start: this.cursor[0], end: this.cursor[1]} : {body: true, start: end, end}; }
+    if (inside || (free && !this.asking && !held?.text)) {
+      const end = this.latest.length;
+      if (!inside) return {body: true, start: end, end};
+      const its = {body: true, start: this.cursor[0], end: this.cursor[1]};
+      // The words replace the selection.
+      this.held = null; this.point(its.start, its.start); lit(); return its;
+    }
     // The words are a comment on the selection.
     if (held?.text && !held.jumped && !this.asking) { this.asking = {line: tag.line}; tag.put('', !finger); }
     const place = {fresh: tag.fresh || Boolean(this.asking), asking: Boolean(this.asking)}; tag.fresh = true;
     return place;
   }
+  /** Marks the words that were spoken so far, and moves the cursor behind them. */
+  spoken(body, start, end) {
+    const node = this.tag.element.firstChild; let range;
+    if (body) this.reveal(end);
+    if (body) range = this.find({start, end, ...(this.rendered ? {} : {text: this.text.slice(start, end)})});
+    else if (node && end <= node.length) { range = new Range(); range.setStart(node, start); range.setEnd(node, end); }
+    CSS.highlights?.set('spoken', new Highlight(...range ? [range] : []));
+    if (!range || end === this.ended) return;
+    this.ended = end;
+    // The cursor follows the words, so that the person can continue by hand.
+    if (!body) { if (document.activeElement === this.tag.element) getSelection().collapse(node, end); return; }
+    if (document.activeElement === this.typed) this.point(end, end);
+    const last = range.cloneRange(); last.collapse(false); this.sight(last);
+  }
   /** Moves the cursor behind the final words. On a phone this would open the keyboard, so the cursor does not move there. */
   said(body, at) {
     if (body) { this.reveal(at); if (document.activeElement === this.typed) this.point(at, at); return; }
     const {element} = this.tag; this.tag.fresh = true;
-    if (!finger) { element.focus(); getSelection().collapse(element.firstChild, element.firstChild.data.length); }
+    // By now the person can work in another window.
+    if (!finger && current === this) { element.focus(); getSelection().collapse(element.firstChild, element.firstChild.data.length); }
   }
   /** Adds the selection to the notes and moves there for a comment. If nothing is selected, only moves there. */
   quote() {
@@ -1405,7 +1432,7 @@ function lay(rows) {
   if (typeof first === 'string') { view.first = columns.all.find(({id}) => id === first); first = undefined; }
   for (const column of columns.all) column.windows.lay(); columns.lay();
   room();
-  for (const [id, one] of parts) if (!seen.has(id)) { one.element.remove(); one.uncolor?.(); one.tag.gone(); parts.delete(id); }
+  for (const [id, one] of parts) if (!seen.has(id)) { one.element.remove(); one.uncolor?.(); if (talk.one === one) talk.quit(false); one.tag.gone(); parts.delete(id); }
   // The program then sends the new active window.
   if (current && !parts.has(current.id)) current = undefined;
   if (map.on) map.fit(); else if (known) view.meet();
@@ -1576,6 +1603,8 @@ visualViewport.addEventListener('resize', fit); small.addEventListener('change',
 if (/iP(hone|ad|od)/.test(navigator.userAgent)) document.querySelector('meta[name=viewport]').content += ', maximum-scale=1';
 
 const talk = new Talk((one, line) => write(`${one.id}/ctl`, line));
+// Escape stops the microphone, unless it ends something else first.
+addEventListener('keydown', event => { if (event.key === 'Escape' && talk.live && !event.defaultPrevented) { event.preventDefault(); talk.stop(); } });
 /** Listens for the window `one` or for the active window, or stops listening. */
 function speak(one) {
   if (one?.kind !== 'window') one = parts.has(current?.id) ? current : view.seen.flatMap(({windows}) => windows.all)[0];
@@ -1623,7 +1652,7 @@ function restart() {
   const next = begin(); next.onmessage = machine.onmessage; next.onerror = machine.onerror; next.addEventListener('message', locks);
   machine.terminate(); machine = next;
   // Reset what a reload would reset.
-  document.activeElement?.blur?.(); talk.quit(); if (map.on) { map.on = false; map.turn(false); }
+  document.activeElement?.blur?.(); talk.quit(false); if (map.on) { map.on = false; map.turn(false); }
   lay([]); writing.clear(); sent.clear(); seen = 0; page.status.textContent = ''; page.tag.set('Loading cosmic');
 }
 function locks({data: {lock, locked: opens, again}}) { if (again) restart(); else if (opens) unlock(opens.id); else if (lock) lock_up(); }
@@ -1653,7 +1682,7 @@ machine.onmessage = event => {
   // Most messages take less, and say nothing about speed.
   if (ms >= 1) measures.add('draw', KINDS.find(kind => kind in data) ?? data.path?.split('/')[1] ?? 'other', ms);
 };
-const heard = ({data: {path, data, add, html, words, name, at, times, entered, act, as, line, place, focus, write: writes_in, show, select, mine, light, latest, came, talk: talks, hush, said, body, map: maps, finds, leaves, cursor, top, picture: shot, restart, start, end, jump: jumps, browse, style, shortcuts: keys, status, colors, units, strip, turn, column, state, says, did, error, failed, faults, whole}}) => {
+const heard = ({data: {path, data, add, html, words, name, at, times, entered, act, as, line, place, focus, write: writes_in, show, select, mine, light, latest, came, talk: talks, hush, said, spoken, level, body, map: maps, finds, leaves, cursor, top, picture: shot, restart, start, end, jump: jumps, browse, style, shortcuts: keys, status, colors, units, strip, turn, column, state, says, listens, did, error, failed, faults, whole}}) => {
   if (restart) { goes_on = false; location.reload(); return; }
   if (failed) {
     goes_on = false;
@@ -1680,8 +1709,11 @@ const heard = ({data: {path, data, add, html, words, name, at, times, entered, a
   if (cursor !== undefined) { const {tag, element} = parts.get(cursor) ?? {}; if (element && !finger) { tag.element.focus(); getSelection().collapse(tag.element.firstChild, tag.element.firstChild.length); } return; }
   if (shot !== undefined) { picture(shot, data); return; }
   if (talks !== undefined) { speak(talks === 'page' ? page : parts.get(talks)); return; }
-  if (hush) { if (talk.live) talk.stop(); return; }
-  if (said !== undefined) { parts.get(said)?.said(body, at); return; }
+  // `now`: a program or the person has changed the text, so no more words come. An action that waits for them runs with this text.
+  if (hush) { const {then} = talk; if (hush === 'now') { talk.quit(); then?.(); } else talk.stop(); return; }
+  if (spoken !== undefined) { const one = parts.get(spoken); if (one && talk.live && talk.one === one) one.spoken(body, start, end); return; }
+  if (said !== undefined) { parts.get(said)?.said(body, at); talk.said(); return; }
+  if (level !== undefined) { parts.get(level)?.wave.add(...at); return; }
   // Scroll to the output of what the person started. On a phone, that window then becomes the active one.
   if (came !== undefined) { const one = parts.get(came); if (one && !map.on) { if (small.matches && one.kind === 'window') jump(one, () => {}); else sees(one, 'smooth'); } return; }
   if (focus !== undefined) { const one = parts.get(focus); if (one) jump(one, () => {}); return; }
@@ -1697,7 +1729,7 @@ const heard = ({data: {path, data, add, html, words, name, at, times, entered, a
   if (html !== undefined) { parts.get(html)?.draw(data); return; }
   if (words !== undefined) { const one = words === 'page' ? page : parts.get(words); if (one) { one.name = name; one.tag.words = at; Tag.mark(); } return; }
   if (colors !== undefined) { parts.get(colors)?.color(at, units); return; }
-  if (status !== undefined) { const one = status === 'page' ? page : parts.get(status); if (one) { one.status.innerHTML = data; if (one !== page) one.works(state ?? '', says ?? ''); Tag.mark(); } return; }
+  if (status !== undefined) { const one = status === 'page' ? page : parts.get(status); if (one) { one.status.innerHTML = data; if (one !== page) { one.element.classList.toggle('listens', Boolean(listens)); one.works(state ?? '', says ?? ''); } Tag.mark(); } return; }
   if (times !== undefined) { for (const time of document.querySelectorAll('time')) time.dataset.short = times[time.dateTime] ?? time.dataset.short; return; }
   if (path === undefined || writing.has(path)) return;
   if (path === 'page/layout') return lay(JSON.parse(data));

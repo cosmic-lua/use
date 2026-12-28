@@ -63,7 +63,7 @@ require('./try.cjs')(async (page, url, {hit}) => {
   const cdp = await page.context().newCDPSession(page), compose = text => cdp.send('Input.imeSetComposition', {text, selectionStart: text.length, selectionEnd: text.length});
   await put_at(await put('s3.md'), 10, 10); await compose('k'); await compose('ka'); await wait(200); same('the words of an input method are visible', await win('s3.md').locator('.under').textContent(), '# A\nz\n## Bka');
   await cdp.send('Input.insertText', {text: 'か'}); await wait(300); same('the words of an input method', await body_of('s3.md'), '# A\nz\n## Bか\nlast');
-  const s7 = await put('s7.md'); await put_at(s7, 0, 10); await s7.evaluate(it => { for (const type of ['compositionstart', 'compositionend']) it.dispatchEvent(new CompositionEvent(type)); }); await wait(200); same('an input method that changes nothing', await body_of('s7.md'), '# A\\nz\\n## B\\nlast'.replaceAll('\\\\n', '\\n'));
+  const s7 = await put('s7.md'); await put_at(s7, 0, 10); await s7.evaluate(it => { for (const type of ['compositionstart', 'compositionend']) it.dispatchEvent(new CompositionEvent(type)); }); await wait(200); same('an input method that changes nothing', await body_of('s7.md'), '# A\nz\n## B\nlast');
   // A program changes the level of the heading, or the text under a new name.
   const s4 = await put('s4.md'); await run('home.md', `win write s4.md/ctl 'edit ,s/## B/### B/'`); same('another level of the heading', await s4.inputValue(), '# A\nz\n### B');
   await put('s5.md'); await win('s5.md').locator('.tag').evaluate(it => { it.textContent = it.textContent.replace('s5.md', 's6.md'); it.dispatchEvent(new Event('input')); }); await wait(500);

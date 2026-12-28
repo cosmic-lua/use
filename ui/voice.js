@@ -22,10 +22,11 @@ export const RATE = 16_000;
  * - the amount of new sound that starts another read of the current piece
  * - the maximum share of the chip's time
  * - the length at which a piece is cut at its quietest point
- * - the maximum duration of speech
+ * - the sound on each side of a cut that decides its punctuation
+ * - the maximum duration of speech that waits to be read
  * - the time after which an unused engine frees its memory
  */
-const STEP = 0.3 * RATE, SHARE = 0.6, PIECE = 12 * RATE, MOST = 150 * RATE, REST_MS = 300_000;
+const STEP = 0.3 * RATE, SHARE = 0.6, PIECE = 12 * RATE, AROUND = 3 * RATE, MOST = 150 * RATE, REST_MS = 300_000;
 
 /** Returns the files for this computer by their role in voice-worker.js, or null if the browser gives no access to a graphics chip. */
 export async function files() {
@@ -83,12 +84,35 @@ function quietest(sound) {
   return cut;
 }
 
+const key = word => word.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+/**
+ * Corrects the end of a piece. The model ends the text of each piece with a full stop, even if the cut is inside a sentence. `middle` is the text of
+ * the sound on both sides of the cut, so it has the right punctuation there. Returns the corrected text, and the word after it as `middle` has it.
+ */
+export function joined(text, middle) {
+  const words = text.split(' ').map(key), around = middle.split(' '), keys = around.map(key);
+  /** The number of words before and at the word `n` that are the last words of `text`. */
+  const same = n => { let count = 0; while (count < words.length && count <= n && words.at(-1 - count) === keys[n - count]) count++; return count; };
+  const counts = keys.map((_, n) => words.at(-1) ? same(n) : 0), most = Math.max(...counts), at = counts.indexOf(most);
+  // One word alone must be the only match.
+  if (!most || (most === 1 && counts.filter(Boolean).length > 1) || at === around.length - 1) return {text, next: ''};
+  const end = /[^\p{L}\p{N}]*$/u.exec(around[at])[0];
+  return {text: text.replace(/[^\p{L}\p{N}]*$/u, '') + end, next: around[at + 1]};
+}
+/** Returns `text` with the first letter of `next` in its first word, if that is the same word. */
+export function begun(text, next) {
+  const [first] = text.split(' ', 1);
+  return next && key(first) === key(next) ? first.replace(/^\P{L}*\p{L}/u, () => /^\P{L}*\p{L}/u.exec(next)?.[0] ?? '') + text.slice(first.length) : text;
+}
+
 /** Recognizes speech on this computer, with the parts of the browser's SpeechRecognition that talk.js uses. */
 export class Recognition {
   static by = 'This computer';
   static missing = missing;
   /** The maximum time for the last words. The model may first have to start. */
   static last = 60_000;
+  /** Calls `onlevel(loud)` 20 times per second, with the loudness of the sound. */
+  static levels = true;
   start() {
     this.sound = new Float32Array(MOST); this.size = 0;
     // The model starts during the first words. If it fails, there is no reason to wait for words.
@@ -112,17 +136,22 @@ export class Recognition {
     try { await context.audioWorklet.addModule(new URL('voice-ear.js', import.meta.url)); } catch (error) { if (!this.stopped) throw error; }
     if (this.stopped) return;
     const ear = new AudioWorkletNode(context, 'ear', {numberOfOutputs: 0});
-    ear.port.onmessage = ({data}) => { if (this.stopped) return; const room = data.subarray(0, MOST - this.size); this.sound.set(room, this.size); this.size += room.length; if (this.size === MOST) this.ends(); this.wakes?.(); };
+    ear.port.onmessage = ({data}) => { if (this.stopped) return; this.onlevel?.(Math.sqrt(data.reduce((sum, one) => sum + one * one, 0) / data.length)); const room = data.subarray(0, MOST - this.size); this.sound.set(room, this.size); this.size += room.length; if (this.size === MOST) this.ends(); this.wakes?.(); };
     context.createMediaStreamSource(this.stream).connect(ear);
     const heard = [], shows = last => { if (!this.over) this.onresult({results: [...heard, last].filter(Boolean).map(transcript => [{transcript}])}); };
-    let from = 0, seen = 0;
+    let seen = 0, next = '';
     const more = enough => new Promise(done => { const looks = () => { if (this.stopped || enough()) { this.wakes = null; done(); } }; this.wakes = looks; looks(); });
     while (!this.over) {
       await more(() => this.size - seen >= STEP);
       if (this.over) return;
-      const last = this.stopped, piece = this.sound.subarray(from, seen = this.size), began = performance.now();
-      if (piece.length > PIECE) { const cut = quietest(piece.subarray(0, PIECE)); heard.push(await words(piece.slice(0, cut))); from += cut; seen = from; continue; }
-      const got = await words(piece.slice());
+      const last = this.stopped, piece = this.sound.subarray(0, seen = this.size), began = performance.now();
+      if (piece.length > PIECE) {
+        const cut = quietest(piece.subarray(0, PIECE)), text = begun(await words(piece.slice(0, cut)), next);
+        if (text) { const its = joined(text, await words(piece.slice(cut - AROUND, cut + AROUND))); heard.push(its.text); next = its.next; }
+        // The sound that came during these reads stays.
+        this.sound.copyWithin(0, cut, this.size); this.size -= cut; seen = 0; continue;
+      }
+      const got = begun(await words(piece.slice()), next);
       // The model ends each text with a full stop, even if the person continues to speak.
       shows(last ? got : got.replace(/[.,。]+$/, ''));
       if (last) return;
