@@ -1,9 +1,9 @@
---- The files in the home folder, which the person can change. The original of each file is in /use.
+--- The files in the home folder, which the person can change. The original of each file is in /use, or in the folder that CAME names in a test.
 
 local Env = require("cosmic.env")
 local type Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
-local Settings = require("cosmic.settings")
+local String = require("cosmic.string")
 
 local record Own
   HOME: string
@@ -17,7 +17,7 @@ local record Own
 end
 
 Own.HOME = Env.get("HOME") or "/home"
-Own.CAME = "/use"
+Own.CAME = Env.get("CAME") or "/use"
 Own.KEYS = Own.HOME .. "/keys.json"
 Own.HOSTS = { anthropic = "api.anthropic.com", gemini = "generativelanguage.googleapis.com", openai = "api.openai.com", openrouter = "openrouter.ai" }
 Own.BEGINS = { anthropic = "sk-ant-", gemini = "(AIza|AQ\\.)", openai = "sk-(?!ant-|or-)", openrouter = "sk-or-" }
@@ -51,14 +51,56 @@ function Own.source(name: string): string
   return table.concat(all, "\0")
 end
 
---- Returns the value of `name` for `whose` in the person's `settings`, or "" if it is not set.
-function Own.setting(whose: string, name: string): string
-  return Settings.kept(Own.text("settings"), whose, name) or ""
+--- Returns `line` without its comment, which starts with a `#` between spaces, so that `#ff0000` can be a value.
+local function said(line: string): string
+  local bare = (line .. " "):gsub("%s#%s.*$", "")
+  return String.trim(bare)
 end
 
---- Writes a value to `settings`.
+--- Returns the thing, the name and the value of a line of `settings`, or three empty strings if the line holds no setting.
+local function parts(line: string): (string, string, string)
+  local whose, name, value = said(line):match("^([^#:%s][^:]-)%s*:%s*([^%s#]%S*)%s*(.*)$")
+  if whose == nil or name == nil or value == nil then return "", "", "" end
+  return whose, name, value
+end
+
+--- Returns the value that `text`, in the form of `settings`, gives to `name` for `whose`, or nil if it gives none. The last line counts.
+function Own.kept(text: string, whose: string, name: string): string?
+  local found: string? = nil
+  for line in String.lines(text) do
+    local its, set, value = parts(line)
+    if its == whose and set == name then found = value end
+  end
+  return found
+end
+
+--- Returns the value of `name` for `whose` in the person's `settings`, or "" if it is not set.
+function Own.setting(whose: string, name: string): string
+  return Own.kept(Own.text("settings"), whose, name) or ""
+end
+
+--- Writes a value to `settings`, in the place of the first line that sets it. A comment on that line stays, and later lines that set it are removed.
+--- Returns nil and a Failure if the file cannot be written.
 function Own.set(whose: string, name: string, value: string): (true) | (nil, Failure)
-  return Fs.write(Own.HOME .. "/settings", Settings.keep(Own.text("settings"), whose, name, value))
+  -- The value must stay on its line, and no part of it may read as a comment.
+  local plain = " " .. value:gsub("%c+", " ") .. " "
+  while plain:find("%s#%s") ~= nil do
+    plain = plain:gsub("%s#%s", " ")
+  end
+  local wanted: string? = whose .. ": " .. name .. " " .. String.trim(plain)
+  local lines: mut {string} = {}
+  for line in String.lines(Own.text("settings")) do
+    local its, set = parts(line)
+    if its ~= whose or set ~= name then
+      lines[#lines + 1] = line
+    elseif wanted ~= nil then
+      lines[#lines + 1] = wanted .. ((line .. " "):match("(%s+#%s.-)%s*$") or "")
+      wanted = nil
+    end
+  end
+  if lines[#lines] == "" then lines[#lines] = nil end
+  if wanted ~= nil then lines[#lines + 1] = wanted end
+  return Fs.write(Own.HOME .. "/settings", table.concat(lines, "\n") .. "\n")
 end
 
 --- Returns the folder of the app `name`, which contains its `main.tl`.
