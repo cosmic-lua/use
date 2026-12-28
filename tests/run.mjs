@@ -6,7 +6,7 @@ import {execFileSync, spawn} from 'node:child_process';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 
 const here = import.meta.dirname, tree = path.resolve(here, '..'), cosmic = tree + '/bin/cosmic';
-const work = process.env.COSMIC_DESKTOP_WORK = fs.mkdtempSync(os.tmpdir() + '/cosmic-desktop-'), AT_ONCE = 4, MOST_MS = 280_000;
+const work = process.env.COSMIC_DESKTOP_WORK = fs.mkdtempSync(os.tmpdir() + '/cosmic-desktop-'), AT_ONCE = Math.min(4, os.availableParallelism()), MOST_MS = 280_000;
 /** The runs of the test `name`, as its first line says. */
 function runs(name) {
   const said = /^\/\/ run\.mjs: (.*)/.exec(fs.readFileSync(`${here}/${name}.cjs`, 'utf8'))?.[1], [, parts] = /^parts (\d+)$/.exec(said ?? '') ?? [];
@@ -48,7 +48,7 @@ async function one(name) {
 }
 const left = [...names];
 await Promise.all(Array.from({length: AT_ONCE}, async () => { while (left.length) await one(left.shift()); }));
-// Four browsers at once may starve one of them: what failed runs once more, alone, and has to pass then.
+// Browsers beside each other may starve one of them: what failed runs once more, alone, and has to pass then.
 const again = failed.splice(0);
 if (again.length) console.log(`once more, alone: ${again.join(', ')}`);
 for (const name of again) await one(name);
