@@ -224,7 +224,7 @@ Paste an image, or drop a file on a window. The page stores it in the folder of 
 
 An SVG is text too: `Edit` shows its source, and `View` shows the image, including changes that you have not saved.
 
-To collapse a section of Markdown, press the sign at the left of its heading. The sign appears when the pointer is on the text. Press it again to open the section. With Option or Alt, the press is for all headings of that level. This works in `View` and in `Edit`. The text in the file does not change, and a copy or a search includes the collapsed sections.
+To collapse a section of Markdown, press the sign at the left of its heading. The sign appears when the pointer is on the text. Press it again to open the section. With Option or Alt, the press is for all headings of that level. This works in `View` and in `Edit`. The text in the file does not change. A search opens the section of its match. A copy in `Edit` includes the collapsed sections, and a copy in `View` has only what you see.
 
 The file [kinds.txt](kinds.txt) sets which files open as an image, as Markdown or as a view of [views/](views/). To show each file `NAME.meter` as meters, add the line `.meter meter`.
 

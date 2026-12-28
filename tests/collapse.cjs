@@ -11,10 +11,12 @@ require('./try.cjs')(async (page, url, {hit}) => {
   await sign('One'); same('a section collapses, with the sections in it', await seen(), ['Plan', 'Begin.', 'One', 'Two', 'second code', 'Three', 'last words']);
   if (process.env.SHOT) await win('p.md').screenshot({path: process.env.SHOT + '1.png'});
   await page.reload(); await page.waitForSelector('.body h1'); await wait(900); same('it stays so after a reload', (await seen()).includes('first words'), false);
-  await run('home.md', "win write p.md/ctl 'edit ,s/Begin/Start/'"); same('and after a change of the text', await seen(), ['Plan', 'Start.', 'One', 'Two', 'second code', 'Three', 'last words']);
+  await run('home.md', "win write p.md/ctl 'edit ,s/Begin/Starting/'"); same('and after a change of the text', await seen(), ['Plan', 'Starting.', 'One', 'Two', 'second code', 'Three', 'last words']);
+
+  await page.reload(); await page.waitForSelector('.body h1'); await wait(900); same('and after another reload', (await seen()).includes('first words'), false);
 
   // The source.
-  await word('p.md', 'Edit'); const field = win('p.md').locator('textarea'), NOW = TEXT.replace('Begin', 'Start');
+  await word('p.md', 'Edit'); const field = win('p.md').locator('textarea'), NOW = TEXT.replace('Begin', 'Starting');
   const shows = () => field.inputValue(), body = async () => { await run('home.md', 'win cat p.md/body | base64 -w0'); return Buffer.from((await win('+win').locator('textarea').inputValue()).trim(), 'base64').toString(); };
   const SHORT = NOW.replace('\n\nfirst words\n\n### Deep\n\ndeep words\n', ''); same('collapsed in the source too', await shows(), SHORT);
   same('the text has all of it', await body(), NOW);
@@ -34,7 +36,7 @@ require('./try.cjs')(async (page, url, {hit}) => {
   // The sign, and Option for all sections of the level.
   await signs.nth(1).click(); await wait(200); same('collapsed by its sign', (await shows()).includes('first words'), false);
   await signs.nth(1).click(); await wait(200); same('and open', (await shows()).includes('first words'), true);
-  await signs.nth(1).click({modifiers: ['Alt']}); await wait(200); same('all of the level', (await shows()).trim().split('\n'), ['# Plan', '', 'Start.', '', '## One more', '## Two', '## Three']);
+  await signs.nth(1).click({modifiers: ['Alt']}); await wait(200); same('all of the level', (await shows()).trim().split('\n'), ['# Plan', '', 'Starting.', '', '## One more', '## Two', '## Three']);
   if (process.env.SHOT) await win('p.md').screenshot({path: process.env.SHOT + '2.png'});
   // A copy over a collapsed section has its text, and deleting over it deletes it.
   const whole = await body(); await type([0, (await shows()).length], async () => { same('a copy has all', await field.evaluate(it => { const data = new DataTransfer(); it.dispatchEvent(new ClipboardEvent('copy', {clipboardData: data, cancelable: true})); return data.getData('text/plain'); }), whole); });
@@ -42,5 +44,12 @@ require('./try.cjs')(async (page, url, {hit}) => {
   await field.evaluate(it => { it.setSelectionRange(0, 0); it.dispatchEvent(new Event('select')); }); await run('p.md', 'Look deep words'); same('a search opens the section', (await shows()).includes('deep words'), true);
   await word('p.md', 'View'); same('the rest stays collapsed', [(await seen()).includes('deep words'), (await seen()).includes('last words')], [true, false]);
   await run('home.md', 'win plumb p.md:19'); same('a jump opens it', (await seen()).includes('last words') || (await seen()).includes('other code'), true);
+  // Other line breaks, a selection up to the end, a drag, and another file in the window.
+  await run('home.md', `printf 'one\\r\\ntwo\\r\\nthree' > r.txt; win plumb r.txt`); const other = win('r.txt').locator('textarea'); await other.evaluate(it => { it.focus(); it.setSelectionRange(3, 3); }); await page.keyboard.type('X'); await wait(300);
+  await run('home.md', 'win cat r.txt/body | base64 -w0'); same('line breaks of Windows', Buffer.from((await win('+win').locator('textarea').inputValue()).trim(), 'base64').toString(), 'oneX\ntwo\nthree');
+  await run('home.md', `printf '# A\\nx\\n## B\\nlast' > q.md; printf '# Other\\nhere' > o.md; win plumb q.md`); await word('q.md', 'Edit'); const q = win('q.md').locator('textarea'); await win('q.md').locator('.sign').nth(1).click(); await wait(200); same('no line break at the end', await q.inputValue(), '# A\nx\n## B');
+  same('a drag over it does not begin', await q.evaluate(it => { it.focus(); it.select(); return it.dispatchEvent(new DragEvent('dragstart', {cancelable: true, bubbles: true})); }), false);
+  await q.evaluate(it => { const end = it.value.length; it.setSelectionRange(end, end); }); await page.keyboard.press('Backspace'); await wait(300); same('Backspace there', await q.inputValue(), '# A\nx\n## '); await run('home.md', 'win cat q.md/body | base64 -w0'); same('keeps the section', Buffer.from((await win('+win').locator('textarea').inputValue()).trim(), 'base64').toString(), '# A\nx\n## \nlast'); await q.evaluate(it => { it.focus(); it.setSelectionRange(it.value.length, it.value.length); });
+  await page.keyboard.type('B'); await wait(200); await win('q.md').locator('.sign').nth(0).click(); await wait(200); same('all collapsed', await q.inputValue(), '# A'); await q.evaluate(it => { it.focus(); it.select(); }); await page.keyboard.press('Backspace'); await wait(300); same('all deleted', await q.inputValue(), '');
   console.log(bad ? `FAILED ${bad}` : 'all ok');
 });

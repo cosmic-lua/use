@@ -47,6 +47,16 @@ export function change(old, now, most = Infinity) {
   return {from, past: old.length - end, text: now.slice(from, now.length - end)};
 }
 
+/** Returns such a change with its start moved to the start of a line, if that is the same change: a line that came before a heading does not split its `##`. */
+export function lined(old, {from, past, text}) {
+  const insert = from === past, piece = insert ? text : text ? '' : old.slice(from, past); let back = 0;
+  if (!piece) return {from, past, text};
+  const begins = at => at === 0 || old[at - 1] === '\n';
+  while (!begins(from - back)) { if (old[from - back - 1] !== piece.at(-1 - back % piece.length)) return {from, past, text}; back++; }
+  const turn = back % piece.length;
+  return {from: from - back, past: past - back, text: insert && turn ? text.slice(-turn) + text.slice(0, -turn) : text};
+}
+
 /** Returns where `folds` are after such a change. A fold whose heading is gone is left out. */
 export function moved(folds, now, {from, past, text}) {
   if (!folds.length) return folds;
@@ -63,11 +73,13 @@ export class Shown {
   in(at, behind) { for (const {from, to} of this.parts) { if (at < from || (at === from && !behind)) break; at += to - from; } return at; }
   /**
    * Returns the text after the person changed the visible text to `now`, with the cursor at `cursor`. A hidden part is deleted only if the person
-   * deleted the letters on both sides of it.
+   * deleted the letters on both sides of it, or with `whole`, if the person deleted a selection up to the end of the text.
    */
-  typed(now, cursor) {
-    const old = this.text, past = Math.max(0, old.length - (now.length - cursor)), from = Math.min(change(old, now, cursor).from, past);
-    const text = now.slice(from, cursor), start = this.in(from, past > from), end = Math.max(start, this.in(past));
+  typed(now, cursor, whole) {
+    const old = this.text; let past = old.length - (now.length - cursor), from = Math.min(change(old, now, cursor).from, past), text = now.slice(from, cursor);
+    // The cursor is not always at the end of the new words, for example with an input method.
+    if (past < 0 || old.slice(past) !== now.slice(cursor)) ({from, past, text} = change(old, now));
+    const start = this.in(from, past > from), end = whole && past === old.length ? this.of.length : Math.max(start, this.in(past));
     return {from: start, past: end, text, all: this.of.slice(0, start) + text + this.of.slice(end)};
   }
 }
