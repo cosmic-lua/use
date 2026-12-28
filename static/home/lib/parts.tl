@@ -20,6 +20,8 @@ local record Parts
   ---                    `kids`, it is only the line
   ---     field          an input with the label `text` and the value `was`
   ---     check          a checkbox with the label `text`, checked if `on` is true
+  ---     step           a line of a list of steps. `text` is Markdown, and `value` is its state: `waiting`, `working`, `done` or
+  ---                    `blocked`. It changes as a `check` does
   ---     choice         radio buttons with the label `text`, one for each of `options`; `value` is selected
   ---     meter          a bar with the label `text`, filled to `part`, from 0 to 1
   ---     button         a button with the label `text`; a press sends or runs `value`
@@ -87,6 +89,9 @@ function Parts.html(node: Parts.Node): string
     return labeled(node, '<input autocomplete="off" spellcheck="false" value="' .. safe(node.was) .. '"' .. place(node) .. ">")
   elseif node.kind == "check" then
     return labeled(node, '<input type="checkbox"' .. (if node.on == true then " checked" else "" end) .. ' data-off="' .. safe(becomes[1]) .. '" data-on="' .. safe(becomes[2]) .. '"' .. place(node) .. ">")
+  elseif node.kind == "step" then
+    local state = node.value or "waiting"
+    return '<div class="step" data-state="' .. safe(state) .. '"><input type="checkbox" aria-label="' .. safe(state .. ": " .. (node.text or "")) .. '" title="' .. safe(state) .. '"' .. (if node.on == true then " checked" else "" end) .. ' data-off="' .. safe(becomes[1]) .. '" data-on="' .. safe(becomes[2]) .. '"' .. place(node) .. "><span>" .. Shown.linked_line(node.text or "") .. "</span></div>"
   elseif node.kind == "choice" then
     local all: mut {string} = {}
     for i, one in ipairs(node.options or {}) do
@@ -108,7 +113,8 @@ function Parts.values(node: Parts.Node): {string: string | boolean}
   local out: mut {string: string | boolean} = {}
   local function walk(one: Parts.Node)
     local name = one.name
-    if name ~= nil then
+    -- A step has a name only to find it again.
+    if name ~= nil and one.kind ~= "step" then
       if one.kind == "check" then
         out[name] = one.on == true
       else
