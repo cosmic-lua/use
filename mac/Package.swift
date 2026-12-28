@@ -20,6 +20,6 @@ let package = Package(
 )
 // The machine in the app's own process. Its library comes from a build of cosmic (cmd/ios/main.tl).
 if FileManager.default.fileExists(atPath: Context.packageDirectory + "/CosmicHost.xcframework") {
-  package.targets += [.binaryTarget(name: "CosmicHost", path: "CosmicHost.xcframework"), .target(name: "Inside", dependencies: ["CosmicHost", "Host"], swiftSettings: settings)]
+  package.targets += [.binaryTarget(name: "CosmicHost", path: "CosmicHost.xcframework"), .target(name: "Inside", dependencies: ["CosmicHost", "Host"], swiftSettings: settings), .executableTarget(name: "probe", dependencies: ["Inside", "Host"], swiftSettings: settings)]
   package.products.append(.library(name: "Inside", targets: ["Inside"]))
 }

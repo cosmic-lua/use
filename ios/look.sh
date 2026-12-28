@@ -1,8 +1,10 @@
 set -x
 uptime; sysctl -n hw.ncpu hw.memsize
 sed -i '' 's/{ "iOS Simulator", "iOS" }/{ "iOS Simulator" }/' cmd/ios/main.tl; bin/cosmic cmd/ios/main.tl build || exit 1
+swift run -c release --package-path mac probe o/ios/parts 2>&1 | tail -60
+sw_vers; uptime
 D=$(xcrun simctl list devices available | grep "iPhone 17 (" | head -1 | grep -oE "[0-9A-F-]{36}")
-xcrun simctl boot "$D"; xcrun simctl bootstatus "$D" >/dev/null
+xcrun simctl boot "$D"; xcrun simctl bootstatus "$D" >/dev/null; for i in 1 2 3 4 5 6; do date; uptime; sleep 5; done
 A=$(find o/ios/build -name cosmic.app -path "*iphonesimulator*" | head -1); ls -la "$A" "$A/parts"
 xcrun simctl install "$D" "$A"
 (xcrun simctl launch --console "$D" as.cosmic.app > console.txt 2>&1 &)

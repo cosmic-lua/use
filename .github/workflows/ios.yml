@@ -73,7 +73,7 @@
           with: {name: "machine", path: "o/ios/machine"},
         },
         {name: "compile", if: "inputs.what == 'build'", run: "bash ios/look.sh"},
-        {name: "use it in a simulator", if: "inputs.what == 'test'", run: "bin/cosmic cmd/ios/main.tl test"},
+        {name: "use it in a simulator", if: "inputs.what == 'test'", "timeout-minutes": 7, run: "bash ios/look.sh"},
         # A thread in the cloud reads logs, and cannot download an artifact.
         {
           name: "print why it failed, and the pictures as base64",
