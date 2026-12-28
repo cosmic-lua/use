@@ -1,0 +1,108 @@
+// The way of the programs to a tailnet. The node of the page (tailnet.tl) runs in a machine of its own beside the machine of the page. So its keys are
+// out of reach of the programs, as the keys of the person are, and all programs use one connection. The node starts when the page is on a tailnet, or
+// when a program asks for it. It does not go on after a reload: the next page starts it again with the state that `keys` keeps.
+import {Host} from './host.mjs';
+
+/** The name of the node's state in the file of the keys, as JSON. It has a space, so it is not the name of a host with a key. */
+const KEPT = 'tailnet node';
+/** The host whose requests github.js signs, or sends without a key if the person is not signed in. */
+const GITHUB = 'api.github.com';
+/** The socket at which a program finds tailscaled, and the ports of the node (tailnet.tl). */
+const SOCKET = '/var/run/tailscale/tailscaled.sock', WAYS = 1, ASKS = 2;
+/** The number of bytes that wait for the node before the machine makes a program wait (`UNSENT_MOST` in host.mjs). */
+const ROOM = 2 ** 20;
+const LOOPBACK = /^(127\.[\d.]+|\[::1\]|localhost)$/;
+const encoder = new TextEncoder(), decoder = new TextDecoder();
+
+export class Tailnet {
+  /** `cosmic` is the program with which the node runs. `fault` hears the lines that the node logs. */
+  constructor({keys, module, cosmic, fault}) {
+    Object.assign(this, {keys, module, cosmic, fault, kept: '{}', on: false, running: null, last: 0, whole: new Set()});
+    const kept = keys.all.get(KEPT);
+    // `on` says whether the page is on a tailnet, also while the node starts. A fault in the state must not stop the page.
+    try { if (kept) { this.on = JSON.parse(kept)['page.on'] === 'yes'; this.kept = kept; } } catch (error) { fault(`tailnet: ${error.message}`); }
+  }
+  /** Starts the node if the page is on a tailnet. */
+  wake() { if (this.on) this.node().catch(() => {}); }
+  /** Returns the machine of the node when it listens. Starts it if it does not run. */
+  node() {
+    if (this.running) return this.running;
+    const listens = Promise.withResolvers();
+    this.runs(listens.resolve).catch(error => { this.running = null; this.fault(error.message); listens.reject(error); });
+    return this.running = listens.promise;
+  }
+  /** Runs the node until it ends, which is a fault. Gives its machine to `listens`. */
+  async runs(listens) {
+    const got = await fetch(new URL('tailnet.tl', import.meta.url));
+    if (!got.ok) throw new Error(`tailnet.tl did not load (${got.status})`);
+    const lines = take => { let rest = ''; const decoder = new TextDecoder(); return bytes => { const all = (rest + decoder.decode(bytes, {stream: true})).split('\n'); rest = all.pop(); all.forEach(take); }; };
+    const said = lines(line => {
+      const what = JSON.parse(line);
+      if (what.ready) return listens(host);
+      if (what.whole) return void this.whole.add(what.whole);
+      this.on = what.on; this.kept = JSON.stringify(what.keep);
+      this.keys.changed(all => { if (Object.keys(what.keep).length) all.set(KEPT, JSON.stringify(what.keep)); else all.delete(KEPT); return true; }).catch(error => this.fault(`tailnet: ${error.message}`));
+    }), logged = lines(this.fault);
+    const host = new Host({args: ['cosmic', '--database', '/cosmic.db', '/node/main.tl'], workers: true, env: {PATH: '/bin', TERM: 'dumb', HOME: '/node'}, out: (fd, bytes) => (fd === 1 ? said : logged)(bytes),
+      files: {'/cosmic.db': this.cosmic, '/node/main.tl': new Uint8Array(await got.arrayBuffer()), '/kept.json': encoder.encode(this.kept)}});
+    host.stdin.opened();
+    throw new Error(`the node of the tailnet ended with status ${await host.run(this.module)}`);
+  }
+  /**
+   * Returns the handler of the scheme `scheme` (host.mjs), whose connections go to the port `port` of the node. `first` returns the line that names the
+   * goal of a connection, without its number. The node answers such a line. If it leaves the connection to the browser, `other` takes it.
+   */
+  leads(port, first, other) {
+    return Object.assign((url, stream, held, named) => {
+      const line = first(url, named), id = ++this.last, changed = () => stream.host.shared.changed();
+      let near = null, closed = false, open = false, head = new Uint8Array(), wakes = null;
+      // The node takes the bytes in its own machine, which does not wake a program that waits for room in this one.
+      const waits = () => { wakes ??= setInterval(() => { if (near.unsent() >= ROOM && !closed) return; clearInterval(wakes); wakes = null; changed(); }, 5); };
+      const begins = () => { open = true; stream.opened(); };
+      const refused = why => { closed = true; stream.fail(why); };
+      // The program writes only after `begins`.
+      const handler = {write: bytes => { near.write(bytes); if (near.unsent() >= ROOM) waits(); }, unsent: () => near?.unsent() ?? 0, close: () => { closed = true; near?.close(); }, taken: () => near?.taken()};
+      const far = {
+        get unread() { return stream.unread; },
+        push: bytes => {
+          if (open) return stream.push(bytes);
+          head = new Uint8Array([...head, ...bytes]);
+          const end = head.indexOf(10);
+          if (end < 0 || closed) return;
+          const answer = decoder.decode(head.subarray(0, end));
+          if (answer === 'open') { begins(); if (head.length > end + 1) stream.push(head.slice(end + 1)); return; }
+          near.close();
+          if (answer !== 'browser') refused(answer.replace(/^failed /, ''));
+          else if (other) { closed = true; stream.handler = other(url, stream, held, named); }
+          else refused('a page reaches the public internet only by https, unless its tailnet has an exit node');
+        },
+        end: () => {
+          const whole = this.whole.delete(id) || line === null;
+          if (closed) return;
+          if (!open) refused('the node of the tailnet ended'); else if (whole) stream.end(); else stream.fail('the connection was cut');
+        },
+      };
+      this.node().then(host => {
+        if (closed) return;
+        near = host.connect(port, far);
+        if (line === null) begins(); else near.write(encoder.encode(`${id} ${line}`));
+      }).catch(error => { if (!closed) refused(error.message); });
+      return handler;
+    }, {direct: true});
+  }
+  /** Returns the schemes of the page's machine. `browser` takes the connections with TLS that the tailnet does not take. */
+  schemes(browser) {
+    const goal = scheme => (url, named) => { const [, host, port] = /^\w+:(.*):(\d+)$/.exec(url); return `${scheme} ${host} ${port}${named ? '' : ' any'}\n`; };
+    const tls = this.leads(WAYS, goal('tls'), browser), tcp = this.leads(WAYS, goal('tcp')), asks = this.leads(ASKS, () => null);
+    return {
+      // A host whose key the browser keeps is reached only by the browser, which has the key.
+      tls: Object.assign((url, ...rest) => (this.on && ![GITHUB, ...this.keys.hosts()].includes(url.slice(4).replace(/:443$/, '')) ? tls : browser)(url, ...rest), {direct: true}),
+      tcp: Object.assign((url, ...rest) => {
+        if (LOOPBACK.test(url.replace(/^tcp:|:\d+$/g, ''))) throw new Error('no program listens there');
+        if (!this.on) throw new Error('a page reaches such an address only by a tailnet: run Tailnet');
+        return tcp(url, ...rest);
+      }, {direct: true}),
+      unix: (url, ...rest) => { if (url !== `unix:${SOCKET}`) throw new Error('there is no such socket'); return asks(url, ...rest); },
+    };
+  }
+}

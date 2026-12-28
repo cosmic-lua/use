@@ -16,8 +16,8 @@ body { user-select: none; -webkit-user-select: none; }
 /* The container of the columns or of the windows. Their sizes are shares (app.js). */
 .parts { flex: 1; min-height: 0; display: flex; }
 .column > .parts { flex-direction: column; }
-/* If the columns do not all fit, the page shows some of them and scrolls sideways. The tag of a column appears above the columns, over the tag of the page. */
-.page > .parts { overflow: auto hidden; scrollbar-width: none; overscroll-behavior: none; margin-top: -80px; padding-top: 80px; pointer-events: none; } .page > .parts::-webkit-scrollbar { display: none; } .page > .parts > * { pointer-events: auto; }
+/* If the columns do not all fit, the page shows some of them and scrolls sideways. */
+.page > .parts { overflow: auto hidden; scrollbar-width: none; overscroll-behavior: none; } .page > .parts::-webkit-scrollbar { display: none; }
 .page > .parts { scroll-snap-type: x mandatory; } .column { border-left: 1px solid var(--line); scroll-snap-align: start; } .column.leads { border-left-color: transparent; }
 /* The numbers of the columns. Those in view stand out. The last one is a new column, and appears during a drag. */
 .numbers { flex: 0 1 auto; position: relative; min-width: 0; overflow-x: auto; scrollbar-width: none; display: none; padding: 6px 8px 6px 0; } .numbers.some, .dragging .numbers { display: flex; }
@@ -40,13 +40,6 @@ body { user-select: none; -webkit-user-select: none; }
 .edge { position: absolute; z-index: 2; touch-action: none; } .column > .edge { top: 0; bottom: 0; left: -4px; width: 8px; cursor: col-resize; } .window > .edge { top: 0; left: 0; right: 0; height: 5px; cursor: row-resize; }
 .column.leads > .edge, .window:first-child > .edge { display: none; }
 .edge:hover, .edge.held { background: color-mix(in srgb, var(--link) 45%, transparent); transition: background 0s .1s; }
-/* Only a strip of a column's tag is visible. The full tag appears while the mouse is on the strip or the cursor is in the tag. It covers the tag of the page, so that no window moves. */
-@media (hover: hover) {
-  .column:has(.window) { padding-top: 8px; }
-  .column:has(.window) > .line { position: absolute; z-index: 1; left: 0; right: 0; bottom: calc(100% - 8px); clip-path: inset(calc(100% - 8px) 0 0 0); }
-  .column:has(.window) > .line > * { opacity: 0; }
-  .column:has(.window) > .line:is(:hover, :focus-within, :has(.held)) { clip-path: inset(0); transition: clip-path 0s .15s; } .column:has(.window) > .line:is(:hover, :focus-within, :has(.held)) > * { opacity: 1; transition: opacity 0s .15s; }
-}
 /* The status that a program writes at the right of a tag. */
 .status { flex: none; max-width: 50%; padding: 6px 12px 6px 0; color: var(--ink); font: var(--mono-size)/1.5 var(--mono); white-space: pre; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; } .status:empty { display: none; }
 /* The state that a program reports, and the mark of a column out of view with such a window. */
@@ -98,7 +91,7 @@ h1 { font-size: 1.5em; line-height: 1.2; } h2 { font-size: 1.19em; } h3 { font-s
 p, ul, ol, pre, table { margin: 0 0 1em; }
 ul, ol { padding-left: 1.5em; }
 a { color: var(--link); }
-code { font-family: var(--mono); font-size: 1em; }
+code { font-family: var(--mono); font-size: 1em; } :not(pre) > code { padding: 0 .3em; border-radius: var(--round); background: color-mix(in srgb, var(--text) 13%, transparent); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 pre { background: var(--field); padding: 10px 14px; border-radius: var(--round); overflow: auto; }
 pre code { font-size: .9em; }
 hr { margin: 1.8em 0 1em; border: 0; border-top: 1px solid var(--line); }
@@ -133,7 +126,7 @@ details > summary, div.fold { position: relative; padding-left: 16px; } details 
 .works > .body::after { content: '…'; display: block; color: var(--soft); }
 .fault { color: var(--gone); white-space: pre-wrap; }
 /* The map: all windows, small, each with its name (app.js). */
-.map .page > .parts, .map .column > .parts { overflow: visible; scroll-snap-type: none; } .map .page > .parts { transform-origin: 0 0; pointer-events: auto; background: none; }
+.map .page > .parts, .map .column > .parts { overflow: visible; scroll-snap-type: none; } .map .page > .parts { transform-origin: 0 0; background: none; }
 .map .page { background: var(--column); } .map .page > .line { position: relative; z-index: 3; } .map .edge { display: none; }
 .map .window { cursor: pointer; background: var(--paper); outline: calc(1px/var(--zoom)) solid var(--line); } .map .window > * { pointer-events: none; } .map .window:hover, .map .window.current { outline: calc(2px/var(--zoom)) solid var(--link); z-index: 1; }
 .map .page > .parts { touch-action: none; user-select: none; -webkit-user-select: none; } .map .column { cursor: grab; } .map .column > * { cursor: inherit; }
@@ -144,7 +137,7 @@ details > summary, div.fold { position: relative; padding-left: 16px; } details 
 @media (max-width: 600px) {
   html, body { overflow: hidden; overscroll-behavior: none; }
   .parts { scrollbar-width: none; overscroll-behavior: none; } .parts::-webkit-scrollbar { display: none; }
-  .page > .parts { margin-top: 0; padding-top: 0; } .column > .parts { overflow: hidden auto; overscroll-behavior: auto none; scroll-snap-type: y mandatory; }
+  .column > .parts { overflow: hidden auto; overscroll-behavior: auto none; scroll-snap-type: y mandatory; }
   .column, .window { flex: 0 0 100% !important; min-width: 0; max-height: none !important; scroll-snap-align: start; scroll-snap-stop: always; }
   .numbers > button { min-width: 30px; line-height: 1.7; }
   .column { padding: 0 !important; border: 0 !important; } .column > .line, .handle, .edge { display: none; }

@@ -10,7 +10,6 @@ local Json = require("cosmic.json")
 local Keys = require("cosmic.agent.keys")
 local Own = require("lib.own")
 local Proc = require("cosmic.proc")
-local Settings = require("cosmic.settings")
 local String = require("cosmic.string")
 local sys = require("cosmic.sys")
 local Volume = require("cosmic.volume")
@@ -61,6 +60,14 @@ local function files()
     put(HOME .. "/apps/plumb/main.tl", plumber)
     assert(Fs.remove(HOME .. "/plumb.tl"))
   end
+  -- Older home folders have these files without an extension. A file that the person changed keeps its content under the new name.
+  for _, name in ipairs({ "kinds", "settings", "shortcuts", "words" }) do
+    local before, now = HOME .. "/" .. name, HOME .. "/" .. name .. ".txt"
+    local mine, first = text_of(before), text_of(MADE .. "/" .. name)
+    if mine ~= nil and first ~= nil and mine ~= first and Fs.stat(now) == nil then
+      assert(Fs.rename(before, now))
+    end
+  end
   local names = assert(Fs.walk(CAME, { skip = function(entry: string): boolean
     return entry == "boot.tl"
   end }))
@@ -100,7 +107,7 @@ local function keys()
   if Fs.stat(Own.KEYS) == nil and Fs.stat(before .. "/agent-keys.json") ~= nil then
     assert(Fs.rename(before .. "/agent-keys.json", Own.KEYS))
   end
-  local model = Settings.kept(text_of(before .. "/settings") or "", "agent", "model")
+  local model = Own.kept(text_of(before .. "/settings") or "", "agent", "model")
   if model ~= nil then
     assert(Own.set("agent", "model", model))
     assert(Fs.remove(before .. "/settings"))

@@ -18,7 +18,7 @@ These commands are for a window:
 - `Del` closes the window. `Stop` ends the program that runs in it.
 - `Move 3` moves the window to column 3. A number after the last column makes a new column.
 
-These commands are for a column. Its tag is a thin strip: rest the pointer on the strip to see the words.
+These commands are in the tag of a column, the line above its windows:
 
 - `New` opens a window without a name. Write a name at the start of its tag.
 - `Sort` sorts the windows by name.
@@ -79,7 +79,7 @@ A window works in the folder of its file. The window `proj/plan.md` works in `pr
 
 Windows that come from there are named after the folder too:
 
-- The output of `ls` goes to `proj/+ls`.
+- The output of `ls` goes to `proj/+ls`. A slash marks each folder.
 - Errors go to `proj/+Errors`.
 - Your notes go to `proj/+Notes`.
 
@@ -113,7 +113,7 @@ Nothing runs before you press Enter, in the tag or with the button at its right.
 
 An iPhone uses the speech recognition of iOS. A computer needs a graphics chip, and downloads a model of about 300 MB once. The sound does not leave the computer.
 
-The page corrects the names of files, windows and commands: "home dot md" becomes `home.md`. Add other words to the file [words](words). A program starts to listen with `win write ID/ctl talk` and stops with `hush`.
+The page corrects the names of files, windows and commands: "home dot md" becomes `home.md`. Add other words to the file [words.txt](words.txt). A program starts to listen with `win write ID/ctl talk` and stops with `hush`.
 
 ## writing to an agent
 
@@ -155,7 +155,16 @@ Text that an agent changes is highlighted for a moment. To reverse the change, p
 
 The browser stores each key outside the machine in this page, so no program or agent can read it. A program has only the name of the key, such as `key:api.openai.com`. When a program sends that name to that host, the browser replaces it with the key. An agent can use the key at that company, but it cannot show the key or send it to another host.
 
-This works for any host and any program. Run `win write ctl "hidden api.example.com sk- Type a key of Example"` to type a key. Then `curl -H "authorization: Bearer key:api.example.com"` uses it. If you write a key into `keys.json`, the page moves it to the browser at the next load.
+This works for any host and any program. Run `win write ctl "hidden api.example.com sk- Type a key of Example"` to type a key. A program then sends the header `authorization: Bearer key:api.example.com`. If you write a key into `keys.json`, the page moves it to the browser at the next load.
+
+## GitHub
+
+Run [GitHub](<!GitHub>) in any tag to sign in. It shows a code, which you enter at github.com. Then choose the repositories that this page can use.
+
+- `cosmic git clone https://github.com/OWNER/NAME` copies a repository. `cosmic git push` and `cosmic git pr` push a branch and open a pull request as you. `cosmic git --help` lists all commands.
+- A program or an agent can use the API of GitHub too, such as with `cosmic.github`: the variable `GITHUB_TOKEN` is the token to send. It contains only the name of the token, `key:api.github.com`.
+
+The browser keeps the token as it keeps your other keys, and renews it. You can clone a public repository without a sign-in.
 
 ## forms, meters and charts
 
@@ -207,7 +216,7 @@ Press `Cmd+F` to search in a window. `Look` appears after the bar of its tag. Ty
 - Escape ends the search. The match stays selected.
 - A capital letter in the words makes the search exact. Without one, it ignores case.
 
-To use the search of the browser instead, delete the line `Cmd+F` from [shortcuts](shortcuts).
+To use the search of the browser instead, delete the line `Cmd+F` from [shortcuts.txt](shortcuts.txt).
 
 ## images
 
@@ -215,7 +224,7 @@ Paste an image, or drop a file on a window. The page stores it in the folder of 
 
 An SVG is text too: `Edit` shows its source, and `View` shows the image, including changes that you have not saved.
 
-The file [kinds](kinds) sets which files open as an image, as Markdown or as a view of [views/](views/). To show each file `NAME.meter` as meters, add the line `.meter meter`.
+The file [kinds.txt](kinds.txt) sets which files open as an image, as Markdown or as a view of [views/](views/). To show each file `NAME.meter` as meters, add the line `.meter meter`.
 
 ## windows as files
 
@@ -277,9 +286,11 @@ An app is a folder in [apps/](apps/) with a Teal program, `main.tl`. The name of
 - [windows](apps/windows/main.tl) holds the windows. After you change it, load the page again. If it does not start, the page shows the error and offers to start the original.
 - [plumb](apps/plumb/main.tl) decides what a press on a text means.
 - [win](apps/win/main.tl) is the command `win`.
+- [GitHub](apps/GitHub/main.tl) signs in to GitHub.
 - [Clock](apps/Clock/main.tl) shows the time at the top of the page. Start it with `win run Clock`. Its window has a form for the time zone and the format.
 - [List](apps/List/main.tl) lists the windows.
 - [Measure](apps/Measure/main.tl) shows what is slow.
+- [Tailnet](apps/Tailnet/main.tl) makes this page a machine of your tailnet.
 - [Counter](apps/Counter/main.tl) and [Demo](apps/Demo/main.tl) are examples.
 
 To make an app, write `apps/Seattle/main.tl`:
@@ -301,6 +312,16 @@ Start it with `win run Seattle`. `Stop` in its window ends it. To start it with 
 
 Each app, and each program in the home folder, can use the modules in [lib/](lib/). `require("lib.link")` reads and writes the windows as `win` does. An app starts in the folder where you ran it. A background program that you start with `&` ends when its line ends, so use `win run`.
 
+## tailnet
+
+[Tailnet](<!win run Tailnet>) makes this page a machine of your [Tailscale](https://tailscale.com) network. Press `Join`, and approve the machine at the address that appears. All programs and agents here then reach your other machines by name:
+
+- `cosmic fetch http://NAME` gets a page from a machine. A program uses the same names, with http, https or any TCP port.
+- `cosmic tailscale status` lists the machines, and `cosmic tailscale ping NAME` shows the way to one.
+- A machine that offers to be an exit node can carry all other connections too. A page reaches most sites only if they allow it, and an exit node has no such limit. A site for which you gave a key is still reached by the browser.
+
+The page joins again each time it loads, until you press `Leave`. The browser stores the keys of this machine beside your other keys, where no program can read them. `Tailnet join --help` tells how to join with a key, or at another control server such as Headscale.
+
 ## speed
 
 The page, the machine and its programs record how long their work takes. The records are in `/disk/measures.db`, an SQLite file that stays in this browser. [Measure](<!Measure>) shows a report: the last start, the time for each kind of work, and the slowest single events. An agent can read the same records, so you can ask it why something is slow.
@@ -316,10 +337,10 @@ You configure the page with files in the home folder, [~/](~/). Open a file, cha
 - [style.css](style.css) sets the colors, fonts and sizes. The page applies a change at once.
 - [apps/](apps/) and [lib/](lib/) hold the apps and the modules that they share.
 - [start.sh](start.sh) runs each time the machine starts: after `Restart`, or with a new version of the page.
-- [settings](settings) sets the number of columns in view, the words in the tag of a new column or agent, and the first model and effort of `Agent`.
+- [settings.txt](settings.txt) sets the number of columns in view, the words in the tag of a new column or agent, and the first model and effort of `Agent`.
 - [agent.md](agent.md) holds the instructions for each new agent.
-- [kinds](kinds) sets how a window shows each kind of file, such as `.md` as Markdown and `.svg` as an image.
-- [shortcuts](shortcuts) sets the keys. A shortcut can run any word of a tag or any line of the shell.
+- [kinds.txt](kinds.txt) sets how a window shows each kind of file, such as `.md` as Markdown and `.svg` as an image.
+- [shortcuts.txt](shortcuts.txt) sets the keys. A shortcut can run any word of a tag or any line of the shell.
 - `keys.json` holds the names of the keys that you gave.
 - [home.md](home.md) is this text.
 
@@ -405,7 +426,7 @@ Each column has a number. The numbers are at the top right, and those in view st
 - Drag the box of a window onto a number to move the window there. The last number, which appears during the drag, makes a new column. You can also write `Move 3` in the tag.
 - `Columns 3` in any tag shows three columns. If they do not fit, the page shows fewer. `--column-width` in `style.css` sets the minimum width of a column.
 
-A browser can use Cmd and a number for its own tabs. In that case, install the page as an app, or change the keys in [shortcuts](shortcuts).
+A browser can use Cmd and a number for its own tabs. In that case, install the page as an app, or change the keys in [shortcuts.txt](shortcuts.txt).
 
 ## locking your files
 
