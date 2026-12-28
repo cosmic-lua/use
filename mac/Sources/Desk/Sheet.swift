@@ -8,7 +8,8 @@ final class Sheet: Reader {
   private struct Part { var node: Node, place: Paper.Place, paper: Paper }
   private var parts: [Part] = [], nodes: [Node] = [], text = "", works = false
   /// The folds that are open, by their number, and the present short forms of times.
-  private var open: Set<Int> = [], short: [String: String] = [:]
+  private(set) var open: Set<Int> = []
+  private var short: [String: String] = [:]
   private var controls: [Control] = []
   private var mapped: Letters?
 

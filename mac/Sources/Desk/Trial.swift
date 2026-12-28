@@ -20,6 +20,13 @@ extension Page {
   public func found(_ name: String) -> Int { named(name)?.view.finds.count ?? 0 }
   /// What a window shows: the source, or the rendered text.
   public func shown(_ name: String) -> String? { (named(name)?.view.content).map { String($0) } }
+  /// The words of the status of the page, and those of its tag.
+  public var says: String { status.pieces.map(\.text).joined() }
+  public var says_: String { tag_.text }
+  /// Shows the first place of `words` in the source, as the program does.
+  public func show(_ words: String, in name: String) { if let one = named(name) { let at = (one.text as NSString).range(of: words); one.show(at.location, NSMaxRange(at)) } }
+  /// The numbers of the open folds of a rendered text.
+  public func opened(_ name: String) -> [Int] { named(name)?.sheet.open.sorted() ?? [] }
   /// The part of the source that is selected.
   public func held(_ name: String) -> [Int]? { named(name)?.held.map { [$0.start, $0.end] } }
   public func select(_ words: String, in name: String) { if let one = named(name) { window?.makeFirstResponder(one.view); one.view.setSelectedRange(one.view.content.range(of: words)) } }
