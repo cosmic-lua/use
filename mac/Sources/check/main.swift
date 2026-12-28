@@ -32,8 +32,8 @@ let places = Places(disk: disk, cosmic: root.appendingPathComponent("cosmic"), b
 let desk = Desk(places, keys: keys, fonts: root.appendingPathComponent("fonts")), page = desk.page
 
 /// Waits until `right` is true, for 30 seconds at most.
-@discardableResult func until(_ what: String, _ is_: @autoclosure () -> Any = "", _ right: () -> Bool) -> Bool {
-  let end = Date(timeIntervalSinceNow: 30)
+@discardableResult func until(_ what: String, _ is_: @autoclosure () -> Any = "", within limit: Double = 30, _ right: () -> Bool) -> Bool {
+  let end = Date(timeIntervalSinceNow: limit)
   while !right() && Date() < end { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01)) }
   expect(what, right(), is_()); return right()
 }
@@ -86,7 +86,7 @@ until("a program runs in a window") { runs("sleep 98765") }
 let start = Date()
 page.press("Restart", in: nil); until("Restart ends the machine and starts another one", page.names) { page.starts == 2 && page.ready }
 expect("and it does not wait", -start.timeIntervalSinceNow < 4, -start.timeIntervalSinceNow)
-until("a program in a window ends with its machine") { !runs("sleep 98765") }
+until("a program in a window ends with its machine", within: 1) { !runs("sleep 98765") }
 
 let names = page.names
 page.stop(); page.start()
