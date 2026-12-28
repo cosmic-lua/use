@@ -39,7 +39,7 @@ end
 
 --- Compiles a program of the package mac/ and returns its path.
 local function build(product: string): string
-  run({ "swift", "build", "-c", "release", "--package-path", "mac", "--product", product }, 15)
+  run({ "/usr/bin/swift", "build", "-c", "release", "--package-path", "mac", "--product", product }, 15)
   return "mac/.build/release/" .. product
 end
 
@@ -65,7 +65,7 @@ local function make()
   assert(Fs.chmod(APP .. "/Contents/MacOS/use", 0x1ed))
   assert(Fs.write(APP .. "/Contents/Info.plist", INFO))
   -- A Mac with Apple silicon starts only signed programs. This signature names nobody.
-  run({ "codesign", "--force", "--sign", "-", APP }, 1)
+  run({ "/usr/bin/codesign", "--force", "--sign", "-", APP }, 1)
   print(APP)
 end
 

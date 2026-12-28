@@ -11,7 +11,7 @@ final class ColumnView: Plain, Owner {
   private let under = Plain()
   private var over = false, wait: Timer?
   /// The place of the column on the page, and whether it has windows.
-  var place = NSRect.zero, full = false { didSet { needsLayout = true } }
+  var place = NSRect.zero, full = false
   /// The window where the person was last.
   weak var last: WindowView?
 
@@ -61,7 +61,7 @@ final class Edge: NSView {
 
 /// The numbers of the columns. Those in view stand out. A press goes to a column, and a window that is dropped on a number moves to that column.
 final class Numbers: Plain {
-  struct One: Equatable { var state: String?, seen: Bool }
+  struct One: Equatable { let state: String?, seen: Bool }
   /// The sign for a column out of view, by the most urgent state of its programs.
   static let signs = [("blocked", "?"), ("error", "!"), ("done", "✓"), ("working", "…")]
   var look: Look { didSet { needsDisplay = true } }
