@@ -29,7 +29,8 @@ public final class Page: NSView, Owner {
   let area = Plain()
   /// The map of all windows, while it is open.
   var map: Map?
-  private let bar = Plain(), under = Plain(), numbers: Numbers, status: Status
+  private let bar = Plain(), under = Plain(), numbers: Numbers
+  let status: Status
   private var failure: Failure?
   /// The lines between the columns and between the windows.
   private(set) var edges: [Edge] = []
