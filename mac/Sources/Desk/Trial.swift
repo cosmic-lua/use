@@ -35,6 +35,13 @@ extension Page {
     let tag = name.flatMap(named)?.tag_ ?? tag_
     tag.focus(); tag.insertText(words, replacementRange: NSRange(location: NSNotFound, length: 0))
   }
+  /// Whether the text of a window has the keyboard.
+  public func types(in name: String) -> Bool { named(name).map { window?.firstResponder === $0.view } == true }
+  /// The font of the first letter of `words` in the text of a window.
+  public func font(_ words: String, in name: String) -> String? {
+    guard let view = named(name)?.view else { return nil }; let at = view.content.range(of: words).location
+    return at == NSNotFound ? nil : (view.textStorage!.attribute(.font, at: at, effectiveRange: nil) as? NSFont)?.fontName
+  }
   /// Whether the microphone is in use.
   public var listens: Bool { talk.live }
   public func enter(in name: String) { named(name)?.tag_.enter() }

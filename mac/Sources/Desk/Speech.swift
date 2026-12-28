@@ -9,9 +9,6 @@ public protocol Sound: AnyObject {
   func stop()
 }
 
-/// Something that stops speech recognition, in words for the person.
-struct Fault: LocalizedError { let errorDescription: String?; init(_ why: String) { errorDescription = why } }
-
 /// The microphone of this computer.
 public final class Microphone: Sound {
   private var engine: AVAudioEngine?
