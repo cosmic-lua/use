@@ -230,6 +230,14 @@ function Docs.holds(name: string): boolean
   return String.starts_with(name, Docs.ROOT .. "/")
 end
 
+--- Returns the folder of the book that the file at `path` is a page of, or nil. The books are the documentation and the guide (~/guide). All pages of
+--- a book open in one window.
+function Docs.book(path: string): string?
+  if Docs.holds(path) then return Docs.ROOT end
+  local guide = Own.HOME .. "/guide"
+  return if Fs.dirname(path) == guide and String.ends_with(path, ".md") then guide else nil end
+end
+
 --- Whether the files are written, or are being written.
 local state = ""
 

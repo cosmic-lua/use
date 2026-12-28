@@ -9,12 +9,12 @@ require('./try.cjs')(async (page, url) => {
   await page.goto(url); await page.waitForSelector('.body h1'); await wait(500);
   const first = await color(); same('the first style', first, ['rgb(10, 10, 10)', 'rgb(23, 23, 23)']);
   const listed = await said('ls -a; ls themes'); console.log(listed); same('the files are there', ['home.md', 'style.css', 'start.sh', 'settings.txt', 'agent.md', 'apps', 'acme.css', 'day-night.css'].every(one => listed.includes(one)), true);
-  await win('home.md').locator('a', {hasText: /^Acme$/}).click(); await wait(1000); same('Acme', await color(), ['rgb(255, 255, 234)', 'rgb(234, 255, 255)']);
+  await win('home.md').locator('a', {hasText: /^Your page$/}).click(); await win('guide/11-your-page.md').waitFor(); await win('guide/11-your-page.md').locator('a', {hasText: /^Acme$/}).click(); await wait(1000); same('Acme', await color(), ['rgb(255, 255, 234)', 'rgb(234, 255, 255)']);
   await page.reload({waitUntil: 'commit'}); await page.waitForSelector('.page > .line'); same('after a reload, before the program runs', await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor), 'rgb(255, 255, 234)');
   await page.waitForSelector('.body h1'); await wait(700); same('it stays', (await color())[0], 'rgb(255, 255, 234)');
-  await win('home.md').locator('a', {hasText: /^Day and night$/}).click(); await wait(1000); same('Day and night', (await color())[0], 'rgb(255, 255, 244)'); await page.emulateMedia({colorScheme: 'dark'}); same('by night', (await color())[0], 'rgb(17, 17, 17)');
+  await win('guide/11-your-page.md').locator('a', {hasText: /^Day and night$/}).click(); await wait(1000); same('Day and night', (await color())[0], 'rgb(255, 255, 244)'); await page.emulateMedia({colorScheme: 'dark'}); same('by night', (await color())[0], 'rgb(17, 17, 17)');
   // By hand, in a window.
-  await win('home.md').locator('a', {hasText: /^style\.css$/}).first().click(); await win('style.css').waitFor(); await wait(300);
+  await win('guide/11-your-page.md').locator('a', {hasText: /^style\.css$/}).first().click(); await win('style.css').waitFor(); await wait(300);
   await win('style.css').locator('textarea').fill(':root { --paper: #123456; --size: 22px; --mono-size: 18px; }'); await wait(200);
   await win('style.css').locator('.tag').evaluate(it => { it.focus(); getSelection().collapse(it.firstChild, it.textContent.indexOf('Put') + 1); }); await page.keyboard.press('Enter'); await wait(600);
   same('Put', (await color())[0], 'rgb(18, 52, 86)'); same('sizes', await page.evaluate(() => [getComputedStyle(document.querySelector('.body')).fontSize, getComputedStyle(document.querySelector('.tag')).fontSize]), ['22px', '18px']);

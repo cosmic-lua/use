@@ -1,0 +1,426 @@
+import AppKit
+import Host
+
+/// Keeps the person's keys, by host.
+public protocol Keys: AnyObject {
+  func all() -> [String: String]
+  func keep(_ key: String, for host: String) throws
+}
+
+/// Draws the windows that static/home/apps/windows/main.tl holds, and reports the actions of the person to it. The page has a tag and columns, a column has
+/// a tag and windows, and a window has a tag and a body. The page makes no decisions about them. This is the native form of static/app.js.
+public final class Page: NSView, Owner {
+  public let id = "page"
+  var page: Page? { self }
+  var active: Bool { true }
+  private let places: Places, keys: Keys
+  private var machine: Machine?
+  private(set) var look: Look
+  private var style: Style
+
+  var strip = Strip()
+  private(set) var windows: [String: WindowView] = [:], columns: [String: ColumnView] = [:]
+  /// The active window.
+  private(set) weak var current: WindowView?
+  private(set) lazy var tag_ = Tag(look: look, owner: self)
+  let area = Plain()
+  /// The map of all windows, while it is open.
+  var map: Map?
+  private let bar = Plain(), under = Plain(), numbers: Numbers, status: Status
+  private var failure: Failure?
+  /// The lines between the columns and between the windows.
+  private(set) var edges: [Edge] = []
+  private var shortcuts: [String: String] = [:]
+  /// Whether the program has sent its first state.
+  public private(set) var ready = false
+  /// How many machines this page has started.
+  public private(set) var starts = 0
+
+  /// The number of the last call, the last call of each path that the program has not processed, and the last one that it has.
+  private(set) var calls = 0
+  private var writing: [String: Int] = [:]
+  private(set) var seen = 0
+  /// The number of jumps before this position.
+  private var step = 0
+  private var told = "", rooming: Timer?, swipe = (way: 0.0, done: false, at: 0.0)
+  /// Counts the layouts of the program. A drag ends when a new one comes, because it can name other windows.
+  private var layouts = 0
+
+  public init(_ places: Places, keys: Keys) {
+    self.places = places; self.keys = keys
+    style = Style((try? String(contentsOf: places.files.appendingPathComponent("style.css"), encoding: .utf8)) ?? "")
+    look = Look(style, dark: true); numbers = Numbers(look: look); status = Status(look: look)
+    super.init(frame: .zero)
+    for one in [bar, tag_, numbers, status, under, area] { addSubview(one) }
+    status.follow = { [weak self] piece, _ in
+      guard let self, let to = piece.link else { return }
+      if to.hasPrefix("!") { self.tag_.press(to.dropFirst().removingPercentEncoding ?? String(to.dropFirst())) } else { self.write("page/ctl", "plumb \(piece.open ?? WindowView.address(to))") }
+    }
+    numbers.go = { [weak self] in self?.go(column: $0) }
+    dress()
+  }
+  required init?(coder: NSCoder) { fatalError() }
+  public override var isFlipped: Bool { true }
+
+  // MARK: The machine
+
+  /// Starts the machine. With `plain` it runs the original of each program.
+  public func start(plain: Bool = false) {
+    map?.removeFromSuperview(); map = nil; failure?.removeFromSuperview(); failure = nil; starts += 1
+    lay([]); strip.first = nil; (writing, calls, seen, step, told, ready) = ([:], 0, 0, 0, "", false); status.pieces = []; tag_.put("Loading cosmic"); tag_.words = []
+    let machine = Machine(places, plain: plain); self.machine = machine
+    machine.heard = { [weak self, weak machine] all in guard let self else { return }
+      // A message can end this machine.
+      for one in all where machine === self.machine { self.heard(one) }
+      self.needsLayout = true
+    }
+    machine.failed = { [weak self, weak machine] why, faults in if let self, machine === self.machine { self.failed(why, faults) } }
+    do {
+      try FileManager.default.createDirectory(at: places.disk, withIntermediateDirectories: true)
+      try machine.start(keys: keys.all())
+      room()
+    } catch { failed("the machine did not start: \(error.localizedDescription)", "") }
+  }
+  /// Ends the machine, after its programs have stored their state.
+  public func stop() { let machine = machine; self.machine = nil; machine?.stop() }
+  private func failed(_ why: String, _ faults: String) {
+    machine = nil; tag_.put(why); lay([]); needsLayout = true
+    let view = Failure(look: look, faults: faults); failure = view; addSubview(view)
+    view.start = { [weak self] plain in self?.start(plain: plain) }
+  }
+
+  /// Writes `data` to `path`, as a program does.
+  func write(_ path: String, _ data: String) {
+    calls += 1
+    // A line of `ctl` does not change a text here, so it needs no confirmation.
+    if !path.hasSuffix("/ctl") { writing[path] = calls }
+    machine?.call(path, data, n: calls)
+  }
+  /// The pictures in the texts, by path, with the version of each file.
+  private var pictures: [String: (stamp: String, image: NSImage?)] = [:]
+  /// Returns the picture in a file. If the file is new or has changed, requests it.
+  func picture(_ file: String, _ stamp: String) -> NSImage? {
+    let known = pictures[file]; if known?.stamp == stamp { return known?.image }
+    pictures[file] = (stamp, known?.image); write("page/ctl", "picture \(file)"); return known?.image
+  }
+  /// Gives a picture of pixels the size that a browser gives it: one point for each pixel.
+  private static func sized(_ image: NSImage) -> NSImage {
+    if let one = image.representations.first, one is NSBitmapImageRep { image.size = NSSize(width: one.pixelsWide, height: one.pixelsHigh) }
+    return image
+  }
+  /// Whether the program has processed all that the person did.
+  public var settled: Bool { seen == calls }
+  /// Stores a key of the person outside of the machine, and lets the programs of the machine use it.
+  func keep(_ key: String, for host: String, then: () -> Void = {}) {
+    let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
+    do { try keys.keep(key, for: host); machine?.keep(key, for: host); then() } catch { write("page/status", "This computer could not store the key: \(error.localizedDescription)") }
+  }
+  /// Says that this app cannot do what the page can.
+  func lacks(_ what: String) { write("page/status", "This app cannot \(what) yet") }
+
+  private func heard(_ it: Message) {
+    // A text that the person has changed since is outdated.
+    if let file = ["layout": "layout", "tag": "tag", "body": "body", "more": "body"][it.kind], writing["\(it.id ?? "page")/\(file)"] != nil { return }
+    let one = it.id.flatMap { windows[$0] }, column = it.id.flatMap { columns[$0] }, its = it.id == "page" ? tag_ : one?.tag_ ?? column?.tag_
+    switch it.kind {
+    case "did":
+      seen = it.n ?? 0; writing = writing.filter { $0.value > seen }
+      if let error = it.error { NSLog("%@", error) }
+    case "ready": ready = true
+    case "keep": if let host = it.host, let key = it.key { keep(key, for: host) }
+    case "restart": stop(); start()
+    case "lock": lacks("lock the machine")
+    case "map": show_map()
+    case "talk": lacks("listen")
+
+    case "layout": lay(it.columns ?? [])
+    case "strip":
+      strip.count = it.count ?? strip.count
+      if let first = it.first, !first.isEmpty { strip.first = first }
+      if let shares = it.shares, let known = try? JSONDecoder().decode([String: [Double]].self, from: Data(shares.utf8)) { for (n, all) in known { if let n = Int(n), all.count == n { strip.known[n] = all } } }
+      room()
+    case "tag": its?.put(it.text ?? "")
+    case "words":
+      its?.words = (it.ranges ?? []).compactMap { $0.count == 2 && $0[0] <= $0[1] && $0[1] <= its!.content.length ? NSRange(location: $0[0], length: $0[1] - $0[0]) : nil }
+      one?.name = it.name ?? ""
+    case "status":
+      if it.id == "page" { status.pieces = pieces(it.html ?? "") }
+      if let one { one.status.pieces = pieces(it.html ?? ""); one.work = it.work ?? ""; one.says.pieces = (it.says ?? "").isEmpty ? [] : [Piece(text: it.says!)]; one.needsLayout = true }
+    case "state": if let state = it.state { one?.take(state) }
+    case "body": one?.set(it.text ?? ""); room()
+    case "more": one?.add(it.text ?? ""); room()
+    case "html": one?.draw(it.html ?? ""); room()
+    case "times": windows.values.forEach { $0.sheet.tell(it.times?.all ?? [:]) }
+    case "picture": if let file = it.name { pictures[file]?.image = it.data.flatMap { Data(base64Encoded: $0) }.flatMap(NSImage.init(data:)).map(Self.sized); windows.values.forEach { $0.sheet.pictured(file) } }
+    case "marks": one?.mark(it.text ?? "")
+    case "colors": one?.color(it.colors?.all, units: it.units)
+    case "finds": one?.found((it.ranges ?? []).filter { $0.count == 2 })
+    case "style": style = Style((try? String(contentsOf: places.files.appendingPathComponent("style.css"), encoding: .utf8)) ?? "", it.text ?? ""); dress()
+    case "shortcuts": shortcuts = it.shortcuts?.all ?? [:]
+
+    case "focus": if let one { jump(one) }
+    case "came": if map == nil, let id = it.id, let n = strip.column(of: id) { strip.show(n); tell() }
+    case "show": if let one, let from = it.from, let to = it.to { if it.jump == true { jump(one) { one.show(from, to) } } else { one.show(from, to) } }
+    case "select": if let from = it.from, let to = it.to { one?.chosen(from, to, mine: it.mine == true) }
+    case "light": if let from = it.from, let to = it.to { one?.light(from, to) }
+    case "latest": one?.latest()
+    case "top": if let one { one.follows = false; one.top = 0; one.place() }
+    case "cursor": its?.focus()
+    case "write": if let one { jump(one) { one.write() } }
+    case "place":
+      guard let one, !(it.how == "lost" && current != nil), let place = it.data.flatMap({ try? JSONDecoder().decode(Where.self, from: Data($0.utf8)) }) else { return }
+      if it.how == "before" { one.before = place } else { one.restore(place) }
+    case "leaves": one?.leave()
+    case "act": one?.tag_.act(it.how ?? "")
+    case "entered": one?.entered(it.how ?? "", it.text ?? "")
+    case "turn": turn(by: it.by ?? 0)
+    case "column": go(column: it.n ?? 0)
+    case "browse": if let url = it.text.flatMap(URL.init(string:)) { NSWorkspace.shared.open(url) }
+    // Speech is not there yet, so nothing was said.
+    case "said", "hush": break
+    default: NSLog("the app does not know the message %@", it.kind)
+    }
+  }
+
+  // MARK: Columns and windows
+
+  /// Shows exactly the columns and windows that `rows` lists.
+  private func lay(_ rows: [Message.Column]) {
+    strip.lay(rows); layouts += 1; edges.forEach { $0.cancel() }
+    var left = Set(windows.keys).union(columns.keys)
+    for row in rows {
+      if columns[row.id] == nil { let one = ColumnView(id: row.id, page: self); columns[row.id] = one; addSubview(one) }
+      left.remove(row.id)
+      for its in row.windows { if windows[its.id] == nil { let one = WindowView(id: its.id, page: self); windows[its.id] = one; area.addSubview(one) }; left.remove(its.id) }
+    }
+    for id in left { windows.removeValue(forKey: id)?.removeFromSuperview(); columns.removeValue(forKey: id)?.removeFromSuperview() }
+    room(); needsLayout = true; meet()
+  }
+  private func dress() {
+    let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+    look = Look(style, dark: style.scheme == "dark" || (style.scheme != "light" && dark))
+    window?.appearance = style.scheme == "dark" ? NSAppearance(named: .darkAqua) : style.scheme == "light" ? NSAppearance(named: .aqua) : nil
+    window?.backgroundColor = look.top
+    bar.color = look.top; under.color = look.line; area.color = look.paper; tag_.look = look; numbers.look = look; status.look = look; strip.narrowest = look.style.number("column-width", 320)
+    windows.values.forEach { $0.dress() }; columns.values.forEach { $0.dress() }; needsLayout = true
+  }
+  public override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); if style.scheme.contains(" ") { dress() } }
+  public override func viewDidMoveToWindow() { dress() }
+  public override func setFrameSize(_ size: NSSize) { super.setFrameSize(size); strip.width = size.width; strip.settle(); needsLayout = true; room() }
+
+  public override func layout() {
+    super.layout()
+    let wide = bounds.width, right = min(status.wide, wide * 0.6), middle = min(numbers.wide, wide * 0.4), high = tag_.height(in: max(wide - 8 - right - middle, 60)) + 1
+    bar.frame = NSRect(x: 0, y: 0, width: wide, height: high); under.frame = NSRect(x: 0, y: high - 1, width: wide, height: 1)
+    tag_.setFrameOrigin(NSPoint(x: 8, y: 0)); numbers.frame = NSRect(x: wide - right - middle, y: 0, width: middle, height: high - 1); status.frame = NSRect(x: wide - right, y: 0, width: right, height: high - 1)
+    area.frame = NSRect(x: 0, y: high, width: wide, height: max(bounds.height - high, 0)); failure?.frame = area.frame
+    strip.settle()
+    if let map { columns.values.forEach { $0.isHidden = true }; edges.forEach { $0.isHidden = true }; return map.stand() }
+    if area.bounds.size != area.frame.size || area.bounds.origin != .zero { area.bounds = NSRect(origin: .zero, size: area.frame.size); area.color = look.paper }
+    let shown = strip.seen, widths = strip.widths; var x = 0.0, lines: [(NSRect, () -> ((CGFloat) -> Void), Bool)] = []
+    for (n, column) in strip.columns.enumerated() where !shown.contains(n) {
+      columns[column.id]?.isHidden = true; column.windows.forEach { windows[$0.id]?.isHidden = true }
+    }
+    for (place, n) in shown.enumerated() {
+      let column = strip.columns[n], width = place == shown.count - 1 ? wide - x : widths[place].rounded(), view = columns[column.id]!
+      view.isHidden = false; view.handle.label = String(n + 1); view.full = !column.windows.isEmpty
+      let left = place == 0 ? 0 : 1.0
+      view.place = NSRect(x: x + left, y: high, width: width - left, height: area.frame.height); view.stand()
+      let all = column.windows.map { windows[$0.id]! }, room = area.frame.height - ColumnView.strip
+      all.forEach { $0.widen(width - left) }
+      let sizes = divided(room, shares: column.windows.map(\.size), least: Strip.lowest, most: all.map { $0.most })
+      var y = ColumnView.strip
+      for (k, one) in all.enumerated() {
+        one.isHidden = false; one.frame = NSRect(x: x + left, y: y.rounded(), width: width - left, height: (y + sizes[k]).rounded() - y.rounded())
+        if k > 0 { lines.append((NSRect(x: x, y: high + y.rounded() - 3, width: width, height: 6), { [weak self] in self?.dividing(all[k - 1], one) ?? { _ in } }, false)) }
+        y += sizes[k]
+      }
+      if place > 0 { lines.append((NSRect(x: x - 4, y: high, width: 9, height: area.frame.height), { [weak self] in
+        let was = widths[place - 1]; return { by in self?.strip.divide(place: place - 1, size: was + by); self?.needsLayout = true }
+      }, true)) }
+      x += width
+    }
+    // The lines lie above the windows, and a line that is dragged stays the same view.
+    while edges.count > lines.count { edges.removeLast().removeFromSuperview() }
+    while edges.count < lines.count { let one = Edge(); one.end = { [weak self] in self?.keep() }; edges.append(one); addSubview(one, positioned: .above, relativeTo: area) }
+    for (edge, line) in zip(edges, lines) { edge.look = look; edge.isHidden = false; edge.frame = line.0; edge.begin = line.1; edge.across = line.2; edge.needsDisplay = true }
+    numbers.all = strip.columns.enumerated().map { n, column in
+      let states = column.windows.compactMap { windows[$0.id]?.work }
+      return Numbers.One(state: Numbers.signs.first { states.contains($0.0) }?.0, seen: shown.contains(n))
+    }
+    tell()
+  }
+  /// Writes the present heights of the windows in view into the layout, in points.
+  func measured() { for n in strip.seen { for k in strip.columns[n].windows.indices { strip.columns[n].windows[k].size = max(windows[strip.columns[n].windows[k].id]!.frame.height, 1) } } }
+  /// Starts to divide the space of two windows.
+  private func dividing(_ a: WindowView, _ b: WindowView) -> (CGFloat) -> Void {
+    measured(); a.sized = true; b.sized = true
+    let was = a.frame.height, both = was + b.frame.height
+    return { [weak self] by in
+      guard let self, let n = self.strip.column(of: a.id), let k = self.strip.columns[n].windows.firstIndex(where: { $0.id == a.id }), k + 1 < self.strip.columns[n].windows.count else { return }
+      let size = max(Strip.lowest, min(both - Strip.lowest, was + by))
+      self.strip.columns[n].windows[k].size = size; self.strip.columns[n].windows[k + 1].size = both - size; self.needsLayout = true
+    }
+  }
+  /// Follows the mouse that was pressed on the box of the window or column `id`. A click gives it all the space.
+  func drag(_ id: String, _ down: NSEvent) {
+    measured()
+    // Each move starts from the layout before the drag, so the path of the mouse has no effect on the result.
+    let was = strip, one = windows[id], layouts = layouts; var moved = false
+    while let event = window?.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) {
+      let at = event.locationInWindow
+      if self.layouts != layouts && (moved || event.type != .leftMouseUp) { numbers.dragging = false; numbers.onto = nil; return }
+      if event.type == .leftMouseUp { break }
+      if !moved && hypot(at.x - down.locationInWindow.x, at.y - down.locationInWindow.y) < 4 { continue }
+      moved = true; NSCursor.closedHand.set(); numbers.dragging = one != nil; drop(id, at: area.convert(at, from: nil), from: was)
+      numbers.onto = one == nil ? nil : numbers.number(at: numbers.convert(at, from: nil))
+      if numbers.onto != nil { strip = was }
+      needsLayout = true; layoutSubtreeIfNeeded()
+    }
+    let onto = numbers.onto; numbers.dragging = false; numbers.onto = nil; needsLayout = true
+    if let onto { return write("\(id)/ctl", "move \(onto)") }
+    if !moved { layoutSubtreeIfNeeded(); measured(); one?.sized = true; strip.most(id) }
+    keep()
+  }
+  /// Moves a window or a column to `point` of the area below the tag of the page. `was` is the layout before.
+  func drop(_ id: String, at point: NSPoint, from was: Strip) {
+    strip = was
+    guard windows[id] != nil else { strip.put(column: id, x: point.x); return }
+    var side = 0.0, place = 0; let widths = strip.widths
+    while place < widths.count - 1 && point.x >= side + widths[place] { side += widths[place]; place += 1 }
+    strip.put(window: id, into: strip.seen[place], y: point.y - ColumnView.strip, room: area.frame.height - ColumnView.strip)
+  }
+  /// Reports the present layout.
+  func keep() {
+    room(); tell()
+    let share = { (size: Double) in max(size, 0.001) }
+    write("page/layout", json(strip.columns.map { ["id": $0.id, "size": share($0.size), "windows": $0.windows.map { ["id": $0.id, "size": share($0.size)] }] }))
+  }
+  /// Reports the columns in view, which the program uses to place a new window, and the widths, which it stores.
+  private func tell() {
+    guard !strip.columns.isEmpty, let first = strip.first, machine != nil, !edges.contains(where: { $0.held && $0.across }) else { return }
+    let known = Dictionary(uniqueKeysWithValues: strip.known.map { (String($0), $1) }), now = json(["first": first, "fits": strip.fits, "shares": json(known)])
+    if now != told { told = now; write("page/view", now) }
+  }
+  /// Reports the space, which the program uses to place a new window: the height of each column, and of the tag and the full text of each window.
+  func room() {
+    guard rooming == nil else { return }
+    rooming = .scheduledTimer(withTimeInterval: 0.06, repeats: false) { [weak self] _ in
+      guard let self else { return }
+      self.rooming = nil; self.needsLayout = true; self.layoutSubtreeIfNeeded()
+      // The windows out of view get the width of the place where they would be, so that their heights are right.
+      let shown = self.strip.seen, widths = self.strip.widths
+      for (n, column) in self.strip.columns.enumerated() where !shown.contains(n) {
+        let place = ((n - self.strip.at) % widths.count + widths.count) % widths.count
+        column.windows.forEach { self.windows[$0.id]?.widen(widths[place].rounded() - (place == 0 ? 0 : 1)) }
+      }
+      let all = self.columns.keys.map { ["id": $0, "height": max(self.area.frame.height - ColumnView.strip, 0)] as [String: Any] } + self.windows.values.map { ["id": $0.id, "tag": $0.barHeight, "text": $0.textHeight] }
+      self.write("page/room", json(["width": self.bounds.width, "zone": TimeZone.current.identifier, "parts": all]))
+    }
+  }
+
+  // MARK: The view
+
+  /// Moves the view by `by` columns.
+  func turn(by: Int) { if map != nil { return }; strip.turn(by: by); needsLayout = true; layoutSubtreeIfNeeded(); meet() }
+  /// Goes to the column with the number `n`, from 1: to the window in it where the person was last.
+  func go(column n: Int) {
+    guard strip.columns.indices.contains(n - 1) else { return }
+    if let map { return map.close(strip.columns[n - 1].id) }
+    if let one = last(strip.columns[n - 1]) { jump(one) } else { strip.show(n - 1); needsLayout = true }
+  }
+  private func last(_ column: Message.Column) -> WindowView? {
+    if let one = columns[column.id]?.last, column.windows.contains(where: { $0.id == one.id }) { return one }
+    return column.windows.first.flatMap { windows[$0.id] }
+  }
+  /// Brings the column of a window into view.
+  func sees(_ one: WindowView) { if let n = strip.column(of: one.id) { strip.show(n); needsLayout = true; layoutSubtreeIfNeeded() } }
+  /// If the active window left the view, makes a window in view active.
+  private func meet() {
+    guard map == nil, let current, windows[current.id] === current, let n = strip.column(of: current.id), !strip.seen.contains(n) else { return }
+    if let one = strip.seen.compactMap({ last(strip.columns[$0]) }).first { window?.makeFirstResponder(one.view); choose(one); one.place() }
+  }
+  /// Makes a window active.
+  func choose(_ one: WindowView) {
+    if current !== one {
+      if current?.state.quoting == true { current?.noted() }
+      current?.saw(); let was = current; current = one
+      was?.tag_.needsDisplay = true; one.tag_.needsDisplay = true
+      if let n = strip.column(of: one.id) { columns[strip.columns[n].id]?.last = one }
+    }
+    one.saw()
+  }
+  /// Jumps to a window, which `go` shows. `Back` returns from there.
+  func jump(_ to: WindowView, _ go: () -> Void = {}) {
+    let from = current.flatMap { windows[$0.id] == nil ? nil : $0 === to ? $0.leaving ?? $0.position : $0.position }
+    to.leaving = nil
+    sees(to); go(); window?.makeFirstResponder(to.view); choose(to)
+    guard let from else { return }
+    write("page/ctl", "jumped \(json(["n": step, "from": from, "to": to.position]))"); step += 1
+  }
+  func back() { if step > 0 { step -= 1; write("page/ctl", "go \(step)") } }
+
+  // MARK: Keys and files
+
+  /// Returns the name of the keys of `event`, as in the message `shortcuts`.
+  static func name(_ event: NSEvent) -> String? {
+    // Without modifiers an arrow or an F key gives a control character.
+    let own = event.charactersIgnoringModifiers, special = own?.unicodeScalars.first.map { (0xF700...0xF8FF).contains($0.value) } == true
+    guard let key = (special ? own : event.characters(byApplyingModifiers: []))?.lowercased(), let sign = key.unicodeScalars.first else { return nil }
+    let names = ["\r": "enter", "\u{3}": "enter", "\u{1b}": "escape", "\t": "tab", "\u{7f}": "backspace", "\u{f700}": "arrowup", "\u{f701}": "arrowdown", "\u{f702}": "arrowleft", "\u{f703}": "arrowright"]
+    let name = names[key] ?? ((0xF704...0xF70F).contains(sign.value) ? "f\(sign.value - 0xF703)" : key), flags = event.modifierFlags
+    return [(NSEvent.ModifierFlags.command, "cmd"), (.control, "ctrl"), (.option, "alt"), (.shift, "shift")].filter { flags.contains($0.0) }.map(\.1).joined(separator: "+") + (flags.intersection([.command, .control, .option, .shift]).isEmpty ? "" : "+") + name
+  }
+  /// Does what the person's file `shortcuts` says about these keys: for the tag or window with the cursor, or else for the active window. Returns false if
+  /// it says nothing about them.
+  public func shortcut(_ event: NSEvent) -> Bool {
+    guard let does = Self.name(event).flatMap({ shortcuts[$0] }) else { return false }
+    let at = window?.firstResponder
+    if let text = at as? NSTextView, text.hasMarkedText() || text.isFieldEditor { return false }
+    let tag = at as? Tag
+    return (tag ?? current?.tag_ ?? tag_).key(does, here: tag != nil)
+  }
+  /// Moves the view with a scroll to the side, by at most one column. Returns false if the scroll is not for the columns.
+  public func swiped(_ event: NSEvent) -> Bool {
+    guard map == nil, strip.more > 0, abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) else { return false }
+    // A mouse does not say when a scroll begins, so a pause ends one.
+    if event.phase == .began || event.phase == .mayBegin || event.timestamp - swipe.at > 0.12 { swipe = (0, false, 0) }
+    swipe.way += event.scrollingDeltaX * (event.hasPreciseScrollingDeltas ? 1 : 16); swipe.at = event.timestamp
+    if !swipe.done && abs(swipe.way) > 80 { swipe.done = true; turn(by: swipe.way < 0 ? 1 : -1) }
+    return true
+  }
+  /// Opens the files or the image of the clipboard. If it also has text, such as cells of a table, returns false.
+  func pasted(_ beside: WindowView?) -> Bool {
+    let board = NSPasteboard.general, files = board.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
+    return !files && board.string(forType: .string) != nil ? false : bring(board, beside: beside)
+  }
+  /// Stores files from outside, and opens each in a new window beside `one`. Returns false if there are none.
+  func bring(_ board: NSPasteboard, beside one: WindowView?) -> Bool {
+    let near = one?.id ?? current?.id
+    func send(_ name: String, _ read: () throws -> Data) {
+      var its: [String: Any] = ["name": name]; its["window"] = near
+      do { its["data"] = try read().base64EncodedString() } catch { its["fault"] = error.localizedDescription }
+      write("page/drop", json(its))
+    }
+    if let files = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !files.isEmpty { files.forEach { file in send(file.lastPathComponent) { try Data(contentsOf: file) } }; return true }
+    guard let image = board.data(forType: .png) ?? board.data(forType: .tiff).flatMap({ NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:]) }) else { return false }
+    send("image.png") { image }; return true
+  }
+}
+
+/// What the page shows when the machine has ended: two ways to start it again, and what its programs wrote.
+private final class Failure: Plain {
+  var start: (_ plain: Bool) -> Void = { _ in }
+  private let line: Status, text: Text, scroll = NSScrollView()
+  init(look: Look, faults: String) {
+    line = Status(look: look); text = Text(look: look)
+    super.init(frame: .zero)
+    color = look.paper; scroll.documentView = text; scroll.hasVerticalScroller = true; scroll.drawsBackground = false; text.autoresizingMask = .width; text.isEditable = false; text.put(faults)
+    // A change of the person in one of the programs can be the reason. The original programs can repair it.
+    line.pieces = [Piece(text: "Start again", link: "!again"), Piece(text: " "), Piece(text: "Start with the original files", link: "!plain"), Piece(text: " Your files stay in ~/")]
+    line.follow = { [weak self] piece, _ in self?.start(piece.link == "!plain") }
+    addSubview(line); addSubview(scroll)
+  }
+  required init?(coder: NSCoder) { fatalError() }
+  override func layout() { super.layout(); line.frame = NSRect(x: 16, y: 8, width: bounds.width - 32, height: 36); scroll.frame = NSRect(x: 16, y: 52, width: max(bounds.width - 32, 0), height: max(bounds.height - 60, 0)) }
+}
