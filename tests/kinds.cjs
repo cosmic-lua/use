@@ -1,4 +1,4 @@
-// The file `kinds`: an SVG as an image, with Edit and View, and a kind of file that a view draws.
+// The file `kinds.txt`: an SVG as an image, with Edit and View, and a kind of file that a view draws.
 require('./try.cjs')(async (page, url, {tags}) => {
   let bad = 0; const wait = ms => page.waitForTimeout(ms);
   const same = (what, is, wanted) => { const ok = JSON.stringify(is) === JSON.stringify(wanted); if (!ok) bad++; console.log(ok ? 'ok' : 'NOT', what, ok ? '' : `\n   is     ${JSON.stringify(is)}\n   wanted ${JSON.stringify(wanted)}`); };

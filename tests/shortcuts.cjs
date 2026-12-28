@@ -1,4 +1,4 @@
-// The file `shortcuts`: what came with it, a change that the page takes at once, and a line that says nothing.
+// The file `shortcuts.txt`: what came with it, a change that the page takes at once, and a line that says nothing.
 require('./try.cjs')(async (page, url) => {
   const wait = ms => page.waitForTimeout(ms); let bad = 0;
   const same = (what, is, wanted) => { const ok = JSON.stringify(is) === JSON.stringify(wanted); if (!ok) bad++; console.log(ok ? 'ok' : 'NOT', what, ok ? '' : `\n   is     ${JSON.stringify(is)}\n   wanted ${JSON.stringify(wanted)}`); };

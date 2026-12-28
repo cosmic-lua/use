@@ -23,5 +23,7 @@ require('./try.cjs')(async (page, url, {hit, tags}) => {
   await line('proj/b.md', 'nosuch'); await wait(900); await win('proj/b.md').locator('.tag').evaluate(it => { it.textContent = 'proj/gone.md Get | '; it.dispatchEvent(new Event('input')); it.focus(); getSelection().collapse(it.firstChild, 14); }); await page.keyboard.press('Enter'); await win('proj/+Errors').waitFor(); await wait(200); console.log('error:', JSON.stringify(await text('proj/+Errors')));
   // A folder is rendered, also if its name has no slash.
   await line('home.md', 'win plumb views'); await win('views/').waitFor(); await wait(300); const kept = await win('views/').locator('.body').isVisible() && await win('views/').locator('a:text-is("chart.tl")').count(); console.log(kept === 1 ? 'ok' : 'NOT', 'a folder without a slash is rendered');
+  // `ls` marks folders, not links and programs, and it still fails for a missing file.
+  await line('home.md', 'ln -s views vv; echo made'); await wait(900); await line('home.md', 'ls'); await wait(900); const names = (await text('+ls')).split('\n'); console.log(names.includes('views/') && names.includes('vv') && names.includes('home.md') ? 'ok' : 'NOT', 'ls marks folders', names.join());
   console.log(await tags());
 });

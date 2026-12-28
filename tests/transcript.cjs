@@ -28,7 +28,7 @@ require('./try.cjs')(async (page, url, {hit, tags}) => {
   let bad = 0; const same = (what, is, wanted) => { const ok = JSON.stringify(is) === JSON.stringify(wanted); if (!ok) bad++; console.log(ok ? 'ok' : 'NOT', what, ok ? '' : `\n   is     ${JSON.stringify(is)}\n   wanted ${JSON.stringify(wanted)}`); };
   const doing = async () => (await page.locator('.window .says').allInnerTexts()).filter(one => one);
   const end = async (name, count) => (await text(name)).split('\n').filter(one => one.trim() && !/ago$|^\d{4}-|^now$/.test(one)).slice(-count);
-  await line('home.md', `printf 'column: tag New\\nagent: tag Read Take Model Effort Key\\nagent: model opus\\n' > settings`); await wait(700);
+  await line('home.md', `printf 'column: tag New\\nagent: tag Read Take Model Effort Key\\nagent: model opus\\n' > settings.txt`); await wait(700);
   await line('home.md', `OpenRouter ${MODEL}`); await page.waitForSelector('input.secret'); await wait(300); same('it needs a key', await doing(), ['blocked: needs a key']);
   await page.locator('input.secret').fill('sk-or-v1-0123456789abcdef'); await page.keyboard.press('Enter'); await page.waitForSelector('text=answers here');
   const agent = win('+OpenRouter').first(), folds = agent.locator('details.fold');
