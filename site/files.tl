@@ -14,12 +14,15 @@ local record Files
   REDIRECTS: string
   --- The files that a browser looks for at the root of the site.
   AT_ROOT: {string: boolean}
+  --- The pages of the site that lie in [`Files.UI`]. They are not in the folder of a version, because their addresses stay.
+  PAGES: {string: boolean}
   --- Cloudflare's rules for the headers of all files.
   HEADERS: string
 end
 
 Files.UI, Files.OUT, Files.SITE, Files.REDIRECTS = "static", "o/parts", "o/site", "site/_redirects"
 Files.AT_ROOT = { ["app.webmanifest"] = true, ["icon-192.png"] = true, ["icon-512.png"] = true, ["sw.js"] = true }
+Files.PAGES = { ["index.html"] = true, ["sign-in.html"] = true }
 -- The two `Cross-Origin` lines separate the page from other sites, which a browser requires for memory that workers share.
 Files.HEADERS = [[
 /*
@@ -36,11 +39,11 @@ function Files.page(): {string}
   end })))
 end
 
---- Returns the files that lie beside app.js in the site, which are all except those at the root: the path here of each, by its name there.
+--- Returns the files that lie beside app.js in the site, which are all except those at the root and the pages: the path here of each, by its name there.
 function Files.held(): {string: string}
   local out: mut {string: string} = {}
   for _, name in ipairs(Files.page()) do
-    if Files.AT_ROOT[name] == nil and name ~= "index.html" then
+    if Files.AT_ROOT[name] == nil and Files.PAGES[name] == nil then
       out[name] = Files.UI .. "/" .. name
     end
   end

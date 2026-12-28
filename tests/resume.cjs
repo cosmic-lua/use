@@ -9,6 +9,11 @@ require('./try.cjs')(async (page, url) => {
   same('the windows', await names(), before); await wait(2000); const more = await counts(); same('it goes on', [some > 0, more > some + 2], [true, true]); console.log('  ', some, more);
   await page.locator('.page > .line .tag').first().evaluate(it => { it.focus(); it.textContent = it.textContent.split('|')[0] + '| '; it.dispatchEvent(new Event('input')); getSelection().collapse(it.firstChild, it.firstChild.length); }); await page.keyboard.type('Restart'); await page.keyboard.press('Enter');
   await wait(3000); const now = await counts(); await wait(1500); same('Restart ends it', await counts(), now);
-  await line("sh -c \"sed -i 's/began with Talk/began with Talk/; 1i -- changed' apps/windows/main.tl\""); let loads = 0; page.on('load', () => loads++); await page.reload(); await wait(4000); same('a changed program of the windows starts', [loads, await page.locator('.body h1').count() > 0], [2, true]);
+  await line("sh -c \"sed -i 's/began with Talk/began with Talk/; 1i -- changed' apps/windows/main.tl\""); let loads = 0; page.on('load', () => loads++); await page.reload();
+  for (let i = 0; i < 200 && !(loads > 1 && await page.locator('.body h1').count().catch(() => 0)); i++) await wait(100);
+  await wait(1000); same('a changed program of the windows starts', [loads, await page.locator('.body h1').count() > 0], [2, true]);
+  // A reload while the documentation is written, about 6 s after a start, shows no error.
+  await wait(5500); await page.reload(); await page.waitForSelector('.window'); await wait(2500);
+  same('no error of the documentation', await page.evaluate(() => [...document.querySelectorAll('.window')].map(it => it.innerText).filter(it => /^\+Errors/.test(it))), []);
   process.exitCode = bad ? 1 : 0;
 });

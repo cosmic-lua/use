@@ -18,8 +18,10 @@ local HOME <const>, CAME <const> = Own.HOME, Own.CAME
 --- The copies as this program wrote them. A file that differs from its copy was changed by the person.
 local MADE <const> = HOME .. "/.made"
 
+--- The folder of the disk. The programs are also compiled where there is no disk (site/builds.tl).
+local DISK <const> = Env.get("DISK") or "/disk"
 --- The home folder in the old storage, which worker.js mounts until its files are copied, and the file that marks the copy as complete.
-local BEFORE <const>, CARRIED <const> = "/before", "/disk/carried"
+local BEFORE <const>, CARRIED <const> = "/before", DISK .. "/carried"
 
 --- Copies the files of the old storage to the home folder, and keeps the originals. Nothing else runs on this disk before the copy is complete. If
 --- the copy is interrupted, the next start repeats it.
@@ -59,6 +61,14 @@ local function files()
   if plumber ~= nil and plumber ~= text_of(MADE .. "/plumb.tl") and Fs.stat(HOME .. "/apps/plumb/main.tl") == nil then
     put(HOME .. "/apps/plumb/main.tl", plumber)
     assert(Fs.remove(HOME .. "/plumb.tl"))
+  end
+  -- Older home folders have these files without an extension. A file that the person changed keeps its content under the new name.
+  for _, name in ipairs({ "kinds", "settings", "shortcuts", "words" }) do
+    local before, now = HOME .. "/" .. name, HOME .. "/" .. name .. ".txt"
+    local mine, first = text_of(before), text_of(MADE .. "/" .. name)
+    if mine ~= nil and first ~= nil and mine ~= first and Fs.stat(now) == nil then
+      assert(Fs.rename(before, now))
+    end
   end
   local names = assert(Fs.walk(CAME, { skip = function(entry: string): boolean
     return entry == "boot.tl"
@@ -120,7 +130,7 @@ end
 
 carry()
 -- Older home folders have this path, and the person's files can contain it. This link keeps it valid for all programs.
-local disk = assert(Volume.open("/disk/machine.db"))
+local disk = assert(Volume.open(DISK .. "/machine.db"))
 assert(disk:mount("/home"))
 files()
 -- The person can edit keys.json, so an error in it must not stop the start.

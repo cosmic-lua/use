@@ -84,10 +84,24 @@ local function anchor(words: string): string
   return (words:lower():gsub("[^%w%s_-]", ""):gsub("%s", "-"))
 end
 
+--- Runs `command` to its end. A reload of the page ends a program that computes and does not wait, so this starts the
+--- program again after each of a few reloads.
+local function run(command: {string}, folder?: string): (Child.Result) | (nil, Failure)
+  local options: Child.Options = { cwd = folder, timeout_ns = Child.FOREVER, stdout = "capture", stderr = "capture", capture_limit = 64 << 20 }
+  local tries = 0
+  while true do
+    tries = tries + 1
+    local result, why = Child.run(command, options)
+    if result == nil then return nil, why end
+    if result.signal == nil or tries == 5 then return result end
+  end
+end
+
 --- Writes all files. Returns the number of pages.
 function Docs.lay(): (integer) | (nil, Failure)
-  local result, why = Child.run({ assert(Proc.executable()), "docs", "--book" }, { timeout_ns = Child.FOREVER, stdout = "capture", capture_limit = 64 << 20 })
+  local result, why = run({ assert(Proc.executable()), "docs", "--book" })
   if result == nil then return nil, why end
+  if not result.ok then return nil, Failure.new(result.stderr or "") end
   local book, bad = Json.decode_object(result.stdout or "")
   if book == nil then return nil, bad end
   local pages = Json.object_of(book["pages"]) or {}
@@ -229,7 +243,7 @@ function Docs.ready(): (true) | (nil, Failure)
   state = "started"
   local folder = Own.app("Docs")
   Own.link(folder)
-  local result, why = Child.run({ assert(Proc.executable()), "main.tl", "--lay" }, { cwd = folder, timeout_ns = Child.FOREVER, stdout = "capture", stderr = "capture" })
+  local result, why = run({ assert(Proc.executable()), "main.tl", "--lay" }, folder)
   state = if result ~= nil and Child.shell_status(result) == 0 then "done" else "" end
   if result == nil then return nil, why end
   if state == "" then

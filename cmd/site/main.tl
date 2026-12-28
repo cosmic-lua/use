@@ -9,6 +9,7 @@
 --- versions, and can keep each file. `files.json` in that folder lists the files with their sizes.
 
 local Apps = require("site.apps")
+local Builds = require("site.builds")
 local Clock = require("cosmic.clock")
 local Files = require("site.files")
 local Fs = require("cosmic.fs")
@@ -27,7 +28,9 @@ local HEADERS <const> = Files.HEADERS .. [[
 https://cosmic-desktop.cosmic-as.workers.dev/*
   X-Robots-Tag: noindex
 ]]
-local PAGES <const>: {string} = { "/", "/index.html", "/invite", "/your*", "/try/*", "/docs*", "/errors*", "/guides*", "/help*" }
+local PAGES <const>: {string} = { "/", "/index.html", "/invite", "/your*", "/try/*", "/docs*", "/errors*", "/guides*", "/help*", "/sign-in*" }
+--- The scripts that the page and its worker load at each start.
+local SCRIPTS <const>: {string} = { "app.js", "measure.js", "talk.js", "voice.js", "passkey.mjs", "worker.js", "host.mjs", "keys.mjs", "worker_http.mjs", "lock.js", "github.js", "tailnet.js" }
 
 local function put(path: string, data: string)
   assert(Fs.mkdirs(Fs.dirname(path)))
@@ -38,7 +41,10 @@ end
 local function version_in(dir: string): string
   local held = Files.held()
   -- A change of the files outside the folder is a new version too, so that a browser stores them again.
-  local all: mut {string: string} = { ["index.html"] = Files.UI .. "/index.html" }
+  local all: mut {string: string} = { ["builds.tl"] = "site/builds.tl" }
+  for name in pairs(Files.PAGES) do
+    all[name] = Files.UI .. "/" .. name
+  end
   for name in pairs(Files.AT_ROOT) do
     all[name] = Files.UI .. "/" .. name
   end
@@ -52,12 +58,16 @@ local function version_in(dir: string): string
   local making = dir .. ".making"
   assert(Fs.remove_tree(making))
   local sizes: mut {string: integer} = {}
-  for name, path in pairs(held) do
-    local data = assert(Fs.read(path))
+  local function add(name: string, data: string)
     assert(#data <= FILE_MOST, name .. " is too large for Cloudflare")
     put(making .. "/" .. name, data)
     sizes[name] = #data
   end
+  for name, path in pairs(held) do
+    add(name, assert(Fs.read(path)))
+  end
+  -- Cloudflare compresses a file with this ending.
+  add("cosmic/builds.wasm", Builds.made(Files.UI))
   put(making .. "/files.json", assert(Json.encode(sizes)))
   assert(Fs.rename(making, to))
   return version
@@ -72,6 +82,10 @@ local function write_headers(dir: string)
   for _, name in ipairs((assert(Fs.list(dir)))) do
     if name:find("^" .. ("%x"):rep(10) .. "$") ~= nil then
       out[#out + 1] = "/" .. name .. "/*\n  Cache-Control: public, max-age=31536000, immutable\n"
+      -- Cloudflare compresses text only if its type says so, and does not know the type of a .tl file.
+      for _, folder in ipairs({ "apps", "lib", "views" }) do
+        out[#out + 1] = "/" .. name .. "/home/" .. folder .. "/*\n  Content-Type: text/plain; charset=utf-8\n"
+      end
     end
   end
   assert(Fs.write(dir .. "/_headers", table.concat(out)))
@@ -85,10 +99,17 @@ local function lay(dir: string): string
   for name in pairs(Files.AT_ROOT) do
     put(dir .. "/" .. name, assert(Fs.read(Files.UI .. "/" .. name)))
   end
-  local index = Files.placed(assert(Fs.read(Files.UI .. "/index.html")), held, folder)
+  -- Without these lines, a browser finds each script only when it has read the one that imports it.
+  local ahead: mut {string} = {}
+  for _, name in ipairs(SCRIPTS) do
+    assert(held[name] ~= nil, name .. " is not a file of the page")
+    ahead[#ahead + 1] = '<link rel="modulepreload" href="' .. name .. '">\n'
+  end
+  local index = Files.placed((assert(Fs.read(Files.UI .. "/index.html")):gsub("</head>", table.concat(ahead) .. "%0")), held, folder)
   put(dir .. "/index.html", index)
   -- An address without a page shows this page too.
   put(dir .. "/404.html", index)
+  put(dir .. "/sign-in.html", Files.placed(assert(Fs.read(Files.UI .. "/sign-in.html")), held, folder))
   for _, name in ipairs((assert(Fs.walk(Files.OUT .. "/pages")))) do
     local data = assert(Fs.read(Files.OUT .. "/pages/" .. name))
     put(dir .. "/" .. name, if String.ends_with(name, ".html") then Files.placed(data, held, folder) else data end)

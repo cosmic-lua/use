@@ -1,0 +1,60 @@
+# The bridge
+
+A bridge lets the Claude Code or the Antigravity of a computer be the agent in a window of the page. It is a small server on that computer. It
+gives the page, starts a process of one of them for each turn of an agent, and passes the lines of that process on. The agent has the tools of the page and no others.
+
+`main.tl` is the reference, in cosmic:
+
+```sh
+bin/cosmic cmd/bridge/main.tl [PORT] [SITE]
+```
+
+It prints the address where you sign in. The first time, you create a passkey there. Then type `Claude` or `Antigravity` in the tag of a window. PORT is 8100 and
+SITE is https://use.cosmic.as if you do not give them. For a page that you laid out yourself, give its address as SITE. The programs
+`claude` and `agy` must be in the PATH.
+
+The guide `bridge` of cosmic has the same server in Python, for a computer without cosmic. It has only Claude Code. `node tests/run.mjs bridge` tests `main.tl`, and
+`BRIDGE="python3 FILE" node tests/run.mjs bridge` tests another one.
+
+## The protocol
+
+The page and the bridge have the same origin, `http://localhost:PORT`. The browser gives a passkey only to `localhost`, not to `127.0.0.1`.
+
+- `GET` of any path but `/agents` returns the file of SITE.
+- `POST /sign-in` with `{"key", "code"}` returns 204 and the cookie of a session, or 403. `key` comes from the passkey ([`static/sign-in.js`]). The
+  bridge stores its hash. If it has none, it accepts the first key that comes with the code that it printed.
+- All other requests need the cookie and the header `Sec-Fetch-Site: same-origin`, which the browser sends for the page. Without them, the answer is
+  401, and its text says where to sign in.
+- `POST /agents` with `{"model", "effort", "resume", "system"}` starts Claude Code and returns `{"id": "1", "program": "claude"}`. It ignores other fields, so
+  the page cannot give Claude Code a tool of the computer. An empty field counts as absent.
+- `POST /agents` with `{"program": "antigravity", "system"}` starts Antigravity and returns `{"id", "program"}`.
+- `POST /agents/ID` writes its body to the process, as one line. It returns 204, or 404 if the process has ended. The bridge accepts only the
+  lines `user` and `control_response`, and the `control_request` with the subtype `interrupt`. For all others it returns 400, because some of them
+  start a program on the computer. For Antigravity, it accepts the answers and the requests that `METHODS` in `main.tl` lists. It chooses the
+  folder and the tools of a conversation itself, and passes on only text.
+- `GET /agents?ID=SEEN&...` returns `{ID: {"lines": [...], "ended": false}, ...}` with the lines after the first SEEN ones. It waits up to 20
+  seconds for a line or an end. The bridge then deletes the SEEN lines. An agent that it does not know has ended. Without a query it returns `{}`
+  at once.
+- `DELETE /agents/ID` ends the process and returns 204.
+
+Antigravity asks for the tools by MCP over HTTP, so the bridge passes these requests on:
+
+- `POST /tools/SECRET` comes from Antigravity, without a cookie. The bridge adds the line `{"mcp": NUMBER, "message": BODY}` to those of the
+  agent and waits.
+- `POST /agents/ID/NUMBER` comes from the page. Its body is the answer. If it is empty, Antigravity receives the status 202.
+
+## The lines
+
+Claude Code runs with `--input-format=stream-json --output-format=stream-json`. The bridge sends the first
+line, `initialize`. It passes the lines of Claude Code on without reading them, and [`static/home/lib/claude_code.tl`] reads them. The server `machine` in `--mcp-config` has the type `sdk`, so its MCP messages are lines too: a
+`control_request` with the subtype `mcp_message`, and a `control_response`. Anthropic uses these lines in its Agent SDK but does not
+document them. They were tested with Claude Code 2.1.358. A new version can change them.
+
+Antigravity runs as `agy acp --agent NAME`, and [`static/home/lib/antigravity.tl`] reads its lines, which are those of the
+[Agent Client Protocol](https://agentclientprotocol.com). The bridge writes the file of the agent NAME, which has the system prompt and
+`excludeDefaultComponents: true`, so that Antigravity has no tools for files, commands and the web. If Antigravity finds no such file, it uses its
+default agent and says nothing. The page allows only calls of its own tools. This was tested with Antigravity 1.6.4.
+
+[`static/home/lib/antigravity.tl`]: ../../static/home/lib/antigravity.tl
+[`static/home/lib/claude_code.tl`]: ../../static/home/lib/claude_code.tl
+[`static/sign-in.js`]: ../../static/sign-in.js
