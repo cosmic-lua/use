@@ -1,6 +1,6 @@
 --- Joins the page https://use.cosmic.as to the Claude Code and the Antigravity of this computer. README.md describes the protocol.
 ---
----     bin/cosmic cmd/bridge/main.tl [PORT] [SITE]
+---     bin/cosmic cmd/bridge [PORT] [SITE]
 ---
 --- It gives the page at http://localhost:PORT, and starts a process of one of them for each agent that the page asks for. It passes the lines of
 --- the process on, and gives it only the lines of the page that cannot give it a tool of this computer.
