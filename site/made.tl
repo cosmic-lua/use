@@ -29,6 +29,13 @@ local function ran(words: {string}): string
   return result.stdout or ""
 end
 
+--- Writes the parts of cosmic to the folder `to`, as `cosmic pack --page` does with these other `words`.
+function Made.pack(to: string, words: {string})
+  ran({ "pack", "--page", to, "--first", table.concat(FIRST, ","), table.unpack(words) })
+  -- Only a page that offers itself as a download needs the launcher.
+  assert(Fs.remove(to .. "/launcher.bin"))
+end
+
 --- Returns what [`Files.OUT`] depends on: this cosmic, the modules that write it, and the theme.
 local function from(): string
   local all: mut {string} = { assert(Fs.read("site/made.tl")), assert(Fs.read("site/pages.tl")) }
@@ -46,9 +53,7 @@ function Made.make()
   assert(Fs.mkdirs(making))
   -- This is read first: if cosmic changes meanwhile, the parts count as old.
   local made_from = from()
-  ran({ "pack", "--page", making .. "/page", "--first", table.concat(FIRST, ",") })
-  -- Only a page that offers itself as a download needs the launcher.
-  assert(Fs.remove(making .. "/page/launcher.bin"))
+  Made.pack(making .. "/page", {})
   assert(Fs.write(making .. "/page/theme.css", Theme.css(Theme.came())))
   local book = assert(Pages.read(ran({ "docs", "--book" })))
   print(assert(Pages.write(book, making .. "/pages")), "pages of documentation")

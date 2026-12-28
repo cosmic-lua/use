@@ -11,7 +11,7 @@ import {Github} from './github.js';
 import {OPEN, alone, lock, passkey} from './lock.js';
 import {Tailnet} from './tailnet.js';
 
-const DISK = '/disk', HOME_FILES = ['agent.md', 'apps/Agent/main.tl', 'apps/Antigravity/main.tl', 'apps/Claude/main.tl', 'apps/Clock/main.tl', 'apps/Counter/main.tl', 'apps/Demo/main.tl', 'apps/Docs/main.tl', 'apps/GPT/main.tl', 'apps/Gemini/main.tl', 'apps/GitHub/main.tl', 'apps/List/main.tl', 'apps/Measure/main.tl', 'apps/OpenRouter/main.tl', 'apps/Script/main.tl', 'apps/Tailnet/main.tl', 'apps/plumb/main.tl', 'apps/win/main.tl', 'apps/windows/main.tl', 'home.md', 'kinds.tl', 'lib/antigravity.tl', 'lib/app.tl', 'lib/bridge.tl', 'lib/claude_code.tl', 'lib/data.tl', 'lib/docs.tl', 'lib/edit.tl', 'lib/fragment.tl', 'lib/heard.tl', 'lib/host.tl', 'lib/kinds.tl', 'lib/lines.tl', 'lib/link.tl', 'lib/own.tl', 'lib/parts.tl', 'lib/settings.tl', 'lib/shortcuts.tl', 'lib/shown.tl', 'lib/speed.tl', 'lib/state.tl', 'lib/theme.tl', 'lib/units.tl', 'lib/views.tl', 'settings.tl', 'shortcuts.tl', 'start.sh', 'theme.tl', 'themes/acme.tl', 'themes/day-night.tl', 'views/chart.tl', 'views/form.tl', 'views/meter.tl', 'views/steps.tl', 'words.tl'];
+const DISK = '/disk', HOME_FILES = ['agent.md', 'apps/Agent/main.tl', 'apps/Antigravity/main.tl', 'apps/Claude/main.tl', 'apps/Clock/main.tl', 'apps/Counter/main.tl', 'apps/Demo/main.tl', 'apps/Docs/main.tl', 'apps/GPT/main.tl', 'apps/Gemini/main.tl', 'apps/GitHub/main.tl', 'apps/List/main.tl', 'apps/Measure/main.tl', 'apps/OpenRouter/main.tl', 'apps/Script/main.tl', 'apps/Tailnet/main.tl', 'apps/plumb/main.tl', 'apps/win/main.tl', 'apps/windows/main.tl', 'home.md', 'kinds.tl', 'lib/antigravity.tl', 'lib/app.tl', 'lib/bridge.tl', 'lib/claude_code.tl', 'lib/data.tl', 'lib/docs.tl', 'lib/edit.tl', 'lib/fragment.tl', 'lib/heard.tl', 'lib/host.tl', 'lib/kinds.tl', 'lib/lines.tl', 'lib/link.tl', 'lib/own.tl', 'lib/parts.tl', 'lib/settings.tl', 'lib/shortcuts.tl', 'lib/shown.tl', 'lib/speed.tl', 'lib/state.tl', 'lib/theme.tl', 'lib/todo.tl', 'lib/units.tl', 'lib/views.tl', 'settings.tl', 'shortcuts.tl', 'start.sh', 'theme.tl', 'themes/acme.tl', 'themes/day-night.tl', 'views/chart.tl', 'views/form.tl', 'views/meter.tl', 'views/steps.tl', 'views/todo.tl', 'words.tl'];
 // The name of this worker is the query of the page.
 const encoder = new TextEncoder(), early = [], PLAIN = new URLSearchParams(name).has('plain');
 /** The id of the window program in the machine. */
@@ -153,7 +153,7 @@ function builds() {
     let timer; const parts = [], waits = () => { clearTimeout(timer); timer = setTimeout(() => end.abort(new Error(`nothing came for ${SILENT / 1000} s`)), SILENT); };
     try {
       waits();
-      const got = await fetch('cosmic/builds.wasm', {signal: end.signal});
+      const got = await fetch('builds.wasm', {signal: end.signal});
       if (!got.ok) throw new Error(`they did not load (${got.status})`);
       for (const reader = got.body.getReader(); ;) { const {done, value} = await reader.read(); if (done) break; waits(); parts.push(value); }
       return new Uint8Array(await new Blob(parts).arrayBuffer());
@@ -178,7 +178,7 @@ async function opened(module) {
 
 try {
   const loading = builds();
-  const [{module, bytes}, boot, ...came] = await Promise.all([loadProgram(new URL('cosmic', location.href).href),
+  const [{module, bytes}, boot, ...came] = await Promise.all([loadProgram(location.origin),
     ...['boot.tl', ...HOME_FILES.map(name => `home/${name}`)].map(name => fetch(name).then(async got => { if (!got.ok) throw new Error(`${name} did not load (${got.status})`); return new Uint8Array(await got.arrayBuffer()); }))]);
   reached('files'); const disk = await opened(module), old = await before(disk, module);
   reached('disk');
