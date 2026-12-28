@@ -1,5 +1,5 @@
 --- Holds [`node.store`] and [`node.store_command`]: a desktop that goes from device to device by way of a server
---- that does here what desktop/store/boxes.tl does, or that lies.
+--- that does here what store/boxes.tl does, or that lies.
 local Clock = require("cosmic.clock")
 local Codec = require("cosmic.codec")
 local Failure = require("cosmic.failure")
@@ -13,7 +13,7 @@ local Key = require("cosmic.key")
 local Poll = require("cosmic.poll")
 local StoreCommand = require("node.store_command")
 local Verbs = require("node.verbs")
-local type verb_spec = require("cmd.cosmic.verb_spec")
+local type CommandLine = require("node.command_line")
 local Stored = require("node.store")
 local TalkFixture = require("node.talk_fixture")
 local Test = require("cosmic.test")
@@ -448,7 +448,7 @@ end
 --- What `cosmic desktop store` with `words` says to `person` at the end, or why it did not go; and what the page did for it.
 local function talked(on: Stored.Store, words: {string}, person: TalkFixture.Person, written?: string): string, string
   local played = TalkFixture.play(person)
-  local said = Verbs.run({ "desktop", "store", table.unpack(words) }, function(read: verb_spec.Read): (string) | (nil, Failure)
+  local said = Verbs.run({ "desktop", "store", table.unpack(words) }, function(read: CommandLine.Read): (string) | (nil, Failure)
     return StoreCommand.run(on, { read = read, talk = played.talk, stamp = "2026-01-02-0304", written = written }, "", false)
   end)
   return said.out .. said.why, table.concat(played.did, "|")
@@ -571,7 +571,7 @@ local function test_feedback_is_for_the_owner_alone(tmp: string)
     local function run(on: Stored.Store, words: {string}, typed?: {string}, written?: string): string, string
       it.guest = on == sam
       local played = TalkFixture.play({ typed = typed })
-      local said = Verbs.run({ "desktop", "feedback", table.unpack(words) }, function(read: verb_spec.Read): (string) | (nil, Failure)
+      local said = Verbs.run({ "desktop", "feedback", table.unpack(words) }, function(read: CommandLine.Read): (string) | (nil, Failure)
         return Feedback.run(on, { line = read.line, talk = played.talk, written = written, about = "cosmic 1, a browser" })
       end)
       return said.out .. said.why, table.concat(played.did, "|")
@@ -637,7 +637,7 @@ local function test_who_asks_is_invited(tmp: string)
     local it = server()
     local mac, sam = device(it, tmp, "mac"), device(it, tmp, "sam")
     local function read(words: {string}): Verbs.Said
-      return Verbs.run({ "desktop", "feedback", table.unpack(words) }, function(line: verb_spec.Read): (string) | (nil, Failure)
+      return Verbs.run({ "desktop", "feedback", table.unpack(words) }, function(line: CommandLine.Read): (string) | (nil, Failure)
         return Feedback.run(mac, { line = line.line, talk = TalkFixture.play({}).talk, about = "" })
       end)
     end

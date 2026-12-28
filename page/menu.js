@@ -1,4 +1,4 @@
-// The menu of the desktop: a press beside the windows shows, at that place, what can be opened. cmd/cosmic/tabos/menu.tl says what is in it.
+// The menu of the desktop: a press beside the windows shows, at that place, what can be opened. node/menu.tl says what is in it.
 import {$, el} from './dom.js';
 
 /** A press that moves further than this, in pixels, is a drag. */

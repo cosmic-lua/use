@@ -1,5 +1,5 @@
 // The pen: what the person draws or writes over a window, or over the whole desktop. A mark on a window goes where it goes, and one
-// on its text scrolls with that. All are one file, marks.svg, which says in words what each is on (cmd/cosmic/tabos/marks.tl): an
+// on its text scrolls with that. All are one file, marks.svg, which says in words what each is on (node/marks.tl): an
 // agent reads it, and what it or a program writes there shows here. Without the file there are no marks.
 import {made} from './dom.js';
 

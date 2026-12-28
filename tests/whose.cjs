@@ -1,4 +1,4 @@
-// A chat app of the person's own (apps/chat.tl): it has the whole window, and what they send there is what auto mode hears, and nothing else that the app says. Needs `node desktop/serve.mjs`.
+// A chat app of the person's own (apps/chat.tl): it has the whole window, and what they send there is what auto mode hears, and nothing else that the app says. Needs `node serve.mjs`.
 const {start}=require('./agent.cjs');
 (async()=>{
   const t=await start(process.env.PROF||require('./lib.cjs').dir+'/whose'),{p,play}=t;let n=0;

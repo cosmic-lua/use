@@ -1,5 +1,5 @@
 --- What the desktop measured of itself, in `measure.db` beside the files: what happened, and how long each kind of work
---- took. The page tells most of it (cmd/cosmic/static/desktop/measure.js), and whoever may use the desktop asks for it
+--- took. The page tells most of it (page/measure.js), and whoever may use the desktop asks for it
 --- in SQL (`desk measure`). It stays in this browser, and does not come along with `cosmic desktop download` or `cosmic desktop store`.
 ---
 --- It holds words of the program's own alone: no line that was typed, no name of a host or of a file but a program's
@@ -9,8 +9,8 @@ local Clock = require("cosmic.clock")
 local Failure = require("cosmic.failure")
 local Json = require("cosmic.json")
 local Sqlite = require("cosmic.sqlite")
-local Tables = require("internal.cosmic.measure_tables")
-local VerbHelp = require("cmd.cosmic.verb_help")
+local Tables = require("node.measure_tables")
+local Commands = require("node.shell_commands")
 
 local type Object = {string: Json.Value}
 
@@ -49,7 +49,7 @@ end
 local function program(typed?: Json.Value): string
   local first = Json.string_of(typed) or ""
   local name = word((first:gsub("^/home/tab/", ""):gsub("^%./", ""))) or ""
-  return if VerbHelp.commands[name] ~= nil or name:find("^[%w._/-]+%.tl$") ~= nil then name else "other" end
+  return if Commands.VERBS[name] == true or name:find("^[%w._/-]+%.tl$") ~= nil then name else "other" end
 end
 
 --- `more` with its numbers, its yes or no, and its words alone.

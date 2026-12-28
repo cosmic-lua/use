@@ -53,7 +53,7 @@ await tap('cosmic postcard.tl');await shows('That was the last star of 20');awai
 await t.p.reload();await t.idle();await t.p.waitForSelector('img.heaven');await one();
 // Nothing in the file runs or is asked for, and one that is damaged changes nothing.
 const asked=[];t.p.on('request',q=>asked.push(q.url()));
-await t.p.evaluate(()=>tab.kernel.write('sky.svg',new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="52" onload="parent.pwned=1"><script>parent.pwned=1;fetch("http://localhost:8090/evil")</script><image href="http://localhost:8090/evil.png" width="9" height="9"/><foreignObject width="9" height="9"><iframe xmlns="http://www.w3.org/1999/xhtml" src="http://localhost:8090/evil"/></foreignObject><rect width="96" height="52" fill="navy"/></svg>')));
+await t.p.evaluate(()=>tab.kernel.write('sky.svg',new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="52" onload="parent.pwned=1"><script>parent.pwned=1;fetch("http://localhost:8190/evil")</script><image href="http://localhost:8190/evil.png" width="9" height="9"/><foreignObject width="9" height="9"><iframe xmlns="http://www.w3.org/1999/xhtml" src="http://localhost:8190/evil"/></foreignObject><rect width="96" height="52" fill="navy"/></svg>')));
 await t.p.waitForTimeout(1500);assert.equal(await t.p.evaluate(()=>self.pwned),undefined);assert(!asked.some(url=>/evil/.test(url)),asked.join(' '));await one();
 await t.p.evaluate(()=>tab.kernel.write('sky.svg',new TextEncoder().encode('<svg')));await t.p.waitForTimeout(500);await one();
 await t.run('rm sky.svg');await t.p.waitForFunction(()=>!document.querySelector('img.heaven'),null,{timeout:4000});

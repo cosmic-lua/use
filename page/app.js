@@ -15,7 +15,7 @@ import {PAGE, Shell, WINDOWS} from './shell.js';
 import {Chat} from './chat.js';
 import {Talk} from './prompt.js';
 import {Terminal} from './terminal.js';
-import {COSMIC, Unloaded, VERSION, beside, early, rest} from './parts.js';
+import {COSMIC, USE, Unloaded, VERSION, beside, early, rest} from './parts.js';
 import {sky} from './stars.js';
 import {questions} from './questions.js';
 import {commands} from './commands.js';
@@ -51,7 +51,7 @@ if (top !== self) { document.body.textContent = 'This page does not run in a fra
 const TAILSCALE = 'https://controlplane.tailscale.com';
 // Its public key, as https://controlplane.tailscale.com/key gave it on 2026-12-24.
 const TAILSCALE_KEY = 'mkey:7d2792f9c98d753d2042471536801949104c247f95eac770f8fb321595e2173b';
-/** What the page's address names, such as `database`: see cmd/cosmic/tabos/story.tl. */
+/** What the page's address names, such as `database`: see node/story.tl. */
 const NAME = spoken(location.pathname);
 /** The name in the path `at`: `database` in /your/database and in the older /your-database, none in the plain address, in /invite and in /try/NAME, null where nothing is. */
 function spoken(at) {
@@ -265,7 +265,7 @@ const tab = {
   /** Saves a cosmic with the desktop in it. */
   download: async () => {
     const {hand, pack} = await import('./carry.js');
-    return hand(await pack(cosmic, COSMIC, work => change(async () => { await keep_shape(); return kernel.next(work); })));
+    return hand(await pack(cosmic, USE, work => change(async () => { await keep_shape(); return kernel.next(work); })));
   },
   erase: () => erase(), secret: (name, value) => cosmic('secret', {name, value}),
   /** What each part of `text`, a file of that name, is: see highlight.js. */
@@ -274,7 +274,7 @@ const tab = {
   files: async () => (await cosmic('files')).files.filter(({path}) => !path.startsWith('.')),
   read: async path => new Uint8Array(await (await cosmic('read', {path})).blob.arrayBuffer()),
   hosts: async () => [...await hosts.list()].sort(), forget_hosts: () => hosts.forget(), auto: async say => { if (say) await tab.secret('auto', say === 'off' ? say : ''); return desk.auto(); }, write: (path, bytes) => kernel.write(path, bytes),
-  /** What `text` names, read in the directory `at` (cmd/cosmic/tabos/meant.tl): {kind, to, line, column}, or null. `home`: where nothing is
+  /** What `text` names, read in the directory `at` (node/meant.tl): {kind, to, line, column}, or null. `home`: where nothing is
    *  there, the home directory and the apps count too. */
   async meant(text, at = '~', home = true) { await ruled(); const got = await cosmic('meant', {text, at, home}); return got.kind ? got : null; },
   async open(what, got) { got ??= await tab.meant(what); if (got && (got.kind !== 'site' || got.ruled)) await goes(got, what); else if (got || !await reopened(what)) browse(what); },
@@ -471,7 +471,7 @@ async function desktop(make) {
   // For the owner of the store, and for who asked for an invite. One that does not answer is no news.
   cosmic('store', {what: 'feedback'}).then(({said}) => { if (said) shellWindow().terminal.say(said, 'hint'); }).catch(() => {});
   if (carried() && (await tab.secret('carried')).value !== carried()) {
-    shellWindow().terminal.say('cosmic: this program carries another desktop than this one; to see it, serve it at another port: `sh my-cosmic desktop --listen 127.0.0.1:8089`\n', 'hint');
+    shellWindow().terminal.say('cosmic: this program carries another desktop than this one; to see it, serve it at another port: `sh my-desktop serve --listen 127.0.0.1:8089`\n', 'hint');
     await tab.secret('carried', carried()).catch(error => note(error.message));
   }
   // After the command line has loaded, so that nothing is loaded twice.
@@ -934,7 +934,7 @@ function worded(w) {
     terminal.say(`\nThis prompt takes plain words too: $ is the shell, ✦ the agent. ${PHONE.matches ? 'A tap on the sign' : 'Shift-Enter'} sends a line to the other one. The agent also gets what this terminal showed since your last words, without keys.\n\n`, 'hint');
   }).catch(error => note(error.message));
 }
-// --- the story, which cosmic tells (cmd/cosmic/tabos/story.tl), and the sky ------------------------------
+// --- the story, which cosmic tells (node/story.tl), and the sky ------------------------------
 /** What the page showed first, and whether its visitor goes on without a passkey. */
 let scene, open_said = false;
 /** Asks for the next words: `about` a line that ran, or a `hint`. The stars that this lit shine. */
@@ -1200,7 +1200,7 @@ function picker(w) {
     const now = rows.find(row => row.model === model || row.name === model) ?? (model ? {name: model, model, provider: 'This chat'} : rows.find(row => row.fresh));
     const all = now && !rows.includes(now) ? [now, ...rows] : rows, groups = new Map();
     for (const {name, model, provider} of all) {
-      if (!groups.has(provider)) groups.set(provider, el('optgroup', null, {label: {anthropic: 'Anthropic', openai: 'OpenAI', openrouter: 'OpenRouter'}[provider] ?? provider}));
+      if (!groups.has(provider)) groups.set(provider, el('optgroup', null, {label: {anthropic: 'Anthropic', openai: 'OpenAI', gemini: 'Google', openrouter: 'OpenRouter'}[provider] ?? provider}));
       groups.get(provider).append(el('option', name, {value: name, title: model}));
     }
     list.replaceChildren(...groups.values()); list.hidden = !all.length; if (now) list.value = now.name;
@@ -1559,7 +1559,7 @@ const stopped = error => splash('The tab did not start', error.message, 'Load ag
 function begin() { landing ??= land().catch(stopped).finally(() => { landing = null; }); }
 // Another desktop comes with a page of its own. What the page writes in the address itself is no such event.
 addEventListener('hashchange', () => { if (addressed()) location.reload(); });
-/** What the menu of the desktop holds (cmd/cosmic/tabos/menu.tl), and what a press there does. */
+/** What the menu of the desktop holds (node/menu.tl), and what a press there does. */
 const started = {items: async () => (await cosmic('menu', {programs: PAGE.join(' ')})).items, does: ({line, words}) => { if (words) says_in(wrote_last() ?? new_chat(), line); else does_command(null, line).catch(error => note(error.message)); }};
 phone($('desk'), {all: () => [...windows.values()], front, ...started}); menu($('desk'), {...started, ready: () => begun && $('gate').hidden && !asking()}); taps($('desk'), {front: in_front, ruled: () => has_rules, offer: async tapped => { await ruled(); return cosmic('tap', tapped); }, remark: w => remarked(w) ? line => remarks({words: line, from: `in the terminal of window ${w.id}`, w}) : null}); follow($('desk'), (node, spot) => follows([...windows.values()].find(w => w.node.contains(node)), spot).catch(error => note(error.message))); speaks($('desk'), {chosen: selected_now, gets: about => { const to = hearer(about); return {w: to, name: to ? named(to) : 'Your last chat'}; }, say: says_to_agent}); begin();
 

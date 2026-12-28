@@ -37,7 +37,7 @@ local class Browsing
 
   --- The addresses to try for `typed`, which has no scheme ([`Ways.sites`]).
   function sites_of(self, typed: string): {string}
-    local host = Ways.host(typed)
+    local host = Ways.host(typed).name
     local service = false
     for _, name in ipairs(self.network:services()) do
       if name == host or name:match("^[^.]+") == host then service = true end

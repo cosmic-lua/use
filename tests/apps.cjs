@@ -1,4 +1,4 @@
-// Apps in Teal alone (views.js, cosmic/ui.tl): the list of tasks in desktop/apps, and what an app may not. Needs `node desktop/serve.mjs`.
+// Apps in Teal alone (views.js, cosmic/ui.tl): the list of tasks in apps, and what an app may not. Needs `node serve.mjs`.
 const fs=require('fs'),{start}=require('./agent.cjs');
 (async()=>{
   const phone=!!process.env.PHONE,t=await start(process.env.PROF||require('./lib.cjs').dir+'/apps'+(phone?'-phone':''),phone?{viewport:{width:402,height:812},isMobile:true,hasTouch:true}:{}),{p,ctx,reached}=t;let n=0;

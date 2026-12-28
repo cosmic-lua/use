@@ -1,4 +1,4 @@
-// Lets the page start with no network, and be installed as an app. It lies at the root of the site; desktop/site.tl puts it there.
+// Lets the page start with no network, and be installed as an app. It lies at the root of the site; site.tl puts it there.
 //
 // Each version of the page is a folder named by what it holds, so a file of one never changes: it is kept, and served from
 // here. The page itself is asked of the network first, so a new version, or a sw.js that ends this one (sw-off.js),
@@ -45,7 +45,7 @@ async function page(event) {
   const old = await kept(), stop = new AbortController(), timer = old && setTimeout(() => stop.abort(), WAIT);
   try {
     const fresh = await fetch(event.request.url, {cache: 'no-cache', signal: stop.signal});
-    // The site has a page for some names alone, and answers any other with the same page and a 404: see 404.html in desktop/site.tl.
+    // The site has a page for some names alone, and answers any other with the same page and a 404: see 404.html in site.tl.
     if (fresh.ok || !old || fresh.status === 404 && !/^\/(index\.html)?$/.test(new URL(event.request.url).pathname)) return fresh;
   } catch (error) { if (!old) throw error; } finally { clearTimeout(timer); }
   return old;

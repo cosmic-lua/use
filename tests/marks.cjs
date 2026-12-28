@@ -1,4 +1,4 @@
-// The pen: marks over the windows and the desktop, and the file marks.svg. Needs `node desktop/serve.mjs`.
+// The pen: marks over the windows and the desktop, and the file marks.svg. Needs `node serve.mjs`.
 const L=require('./lib.cjs'),{start}=require('./agent.cjs');
 const ok=(name,cond,seen)=>{console.log((cond?'ok   ':'FAIL ')+name+(cond?'':'\n     '+JSON.stringify(seen)));if(!cond)process.exitCode=1;};
 /** What the tests at a desk and on a phone both do. */

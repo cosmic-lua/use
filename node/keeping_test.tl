@@ -6,12 +6,12 @@ local Keeping = require("node.keeping")
 local Talk = require("node.talk")
 local TalkFixture = require("node.talk_fixture")
 local Verbs = require("node.verbs")
-local type verb_spec = require("cmd.cosmic.verb_spec")
+local type CommandLine = require("node.command_line")
 
 --- The output or the complaint of `cosmic desktop` with `words`, and its exit status; and what the page did for it.
 local function run(words: {string}, person?: TalkFixture.Person, by_hand?: boolean, talk?: Talk.Conversation): string, integer, string
   local played = TalkFixture.play(person or {})
-  local said = Verbs.run({ "desktop", table.unpack(words) }, function(read: verb_spec.Read): (string) | (nil, Failure)
+  local said = Verbs.run({ "desktop", table.unpack(words) }, function(read: CommandLine.Read): (string) | (nil, Failure)
     return Keeping.run({ read = read, by_hand = by_hand == true, talk = talk or played.talk })
   end)
   return said.out .. said.err, said.status, table.concat(played.did, "|")

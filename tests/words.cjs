@@ -1,4 +1,4 @@
-// The prompt that takes words for the agent too. Needs `node desktop/serve.mjs`.
+// The prompt that takes words for the agent too. Needs `node serve.mjs`.
 const L=require('./lib.cjs'),{start,WINDOWS}=require('./agent.cjs'),fs=require('fs');
 (async()=>{
   const phone=!!process.env.PHONE,opt=phone?{viewport:{width:402,height:812},isMobile:true,hasTouch:true}:{};let n=0,p;

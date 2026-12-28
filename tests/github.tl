@@ -3,7 +3,7 @@
 local HttpServer = require("cosmic.http.server")
 local Net = require("cosmic.net")
 local Stream = require("cosmic.stream")
-local GithubHostFixture = require("internal.build.github_host_fixture")
+local GithubHostFixture = require("fixtures.github_host")
 
 local host = GithubHostFixture.host((assert(arg[1], "github.tl DIR")), "owner/repo", "ghu_0123456789abcdefghij", false)
 assert(HttpServer.serve({

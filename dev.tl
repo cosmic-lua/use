@@ -1,33 +1,26 @@
---- Serves the desktop from this tree while a person edits it: `bin/cosmic desktop/dev.tl [PORT]`, at http://localhost:8088.
+--- Serves the desktop from this tree while a person edits it: `cosmic dev.tl [PORT]`, at http://localhost:8088.
 ---
---- The page comes from the files as they are, and the program is that of the tool that runs this. A saved file loads the open page again
---- ([`dev.js`]). The modules of Teal that were saved are compiled, one in half a second, and put in the program's database once all of them compile. The modules that require it are not checked
---- again, and what the tab says and checks of the standard library stays as it was: `bin/cosmic test` and a start of this look at all of it.
---- C, a template, a declaration (`.d.tl`), `_redirects` and a file that was removed need a start of this too.
+--- The page comes from the files as they are, and the terminals run the cosmic that runs this. A saved file loads the open page again
+--- ([`dev.js`]). Teal of the node behind the page is built first, and what does not compile is shown in the page.
+--- `_redirects` and a file that was removed need a start of this too.
 ---
 --- [`dev.js`]: dev.js
 
 local Clock = require("cosmic.clock")
 local Defer = require("cosmic.defer")
-local DesktopSite = require("site_server")
-local Embed = require("internal.build.embed")
 local Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
-local Hash = require("cosmic.hash")
 local Json = require("cosmic.json")
 local Mime = require("cosmic.mime")
 local Net = require("cosmic.net")
-local ParseDerive = require("internal.build.parse_derive")
-local Pipeline = require("internal.build.pipeline")
+local Programs = require("web.programs")
 local Server = require("cosmic.http.server")
-local Sqlite = require("cosmic.sqlite")
-local Store = require("cosmic.store")
+local Site = require("web.server")
 local String = require("cosmic.string")
-local paths = require("internal.build.paths")
 
-local PAGE <const> = "cmd/cosmic/static/desktop"
---- Where the modules of the program lie.
-local ROOTS <const>: {string} = { "cmd", "cosmic", "internal", "lang" }
+local PAGE <const> = "page"
+--- Where the modules of the node lie.
+local ROOTS <const>: {string} = { "cmd/node", "node" }
 --- How often the files are looked at, and how long a page's question waits for a change.
 local EVERY_NS <const>, HELD_NS <const> = Clock.ms(200), Clock.seconds(20)
 
@@ -55,12 +48,12 @@ local function page_files(): {string: string}
   end)
 end
 
---- The modules of the program.
+--- The modules of the node.
 local function module_files(): {string: string}
   local out: mut {string: string} = {}
   for _, root in ipairs(ROOTS) do
     for path, was in pairs(looked(root, false, function(path: string): boolean
-      return String.ends_with(path, ".tl") and not String.ends_with(path, "_test.tl") and not String.ends_with(path, ".d.tl") and path:find("/static/", 1, true) == nil
+      return String.ends_with(path, ".tl") and not String.ends_with(path, "_test.tl")
     end)) do
       out[path] = was
     end
@@ -78,93 +71,9 @@ local function moved(before: {string: string}, now: {string: string}): {string}
   return out
 end
 
---- The tree as the build of this tool staged it.
-local function staged(): ParseDerive.Staged
-  local file = paths.resolve(".").directory .. "/build.db"
-  local db <close> = assert(Sqlite.open(file, { create = false }))
-  local found, why = ParseDerive.entries(db, true)
-  return (assert(found, why))
-end
-
-local folder = assert(Fs.mkdtemp("cosmic-desktop-dev-"))
+local folder = assert(Fs.mkdtemp("use-dev-"))
 local _ <close> = Defer.new(function() local _, _ = Fs.remove_tree(folder) end)
-local file = folder .. "/cosmic.db"
-assert(Fs.write(file, assert(Store.own_database())))
-local program <close> = assert(Sqlite.open(file, { create = false, writable = true }))
-local core, coreless = Embed.arch_core("wasi-wasm32")
-if core == nil then
-  error("this cosmic has no core for a browser (" .. coreless .. "): run bin/zig build boot -Dboot-cores=all", 0)
-end
-local options, unread = Pipeline.options(".", true)
-if options == nil then error(unread, 0) end
-local tree = staged()
---- What the build knows of each file of the tree, and what kind each is.
-local texts, kinds: mut {string: {string}}, mut {string: string} = {}, {}
-for _, entry in ipairs(tree.entries) do
-  texts[assert(entry[1])] = entry
-end
-for path, kind in pairs(tree.kinds) do
-  kinds[path] = kind
-end
-
---- A module that was compiled.
-local record Made
-  name: string
-  path: string
-  text: string
-  bytecode: string
-  requires: {string}
-end
-
---- Compiles the module in `path`, whose text `texts` has, in `built`: nil and why where it is refused.
-local function compiled(path: string, built: Pipeline.Built): Made?, string
-  local text = assert(assert(texts[path])[2])
-  local requires, unparsed = Pipeline.requires(path, text)
-  if requires == nil then return nil, unparsed end
-  local name = (path:gsub("%.tl$", ""):gsub("/init$", ""):gsub("/", "."))
-  local made, refused = Pipeline.generate({ path = name, file = path, kind = kinds[path] or "module", source = text, source_hash = "",
-    requires = {}, tests = {}, inputs = nil }, built, false, true)
-  if made == nil then return nil, refused end
-  return { name = name, path = path, text = text, bytecode = made.bytecode, requires = requires }, ""
-end
-
---- Puts `all` in the program.
-local function put(all: {Made})
-  assert(program:transact(function()
-    for _, one in ipairs(all) do
-      assert(program:run("INSERT INTO modules (path, file, kind, source_hash, key, bytecode, tests, source) VALUES (?1, ?2, ?3, CAST(?4 AS BLOB), CAST(?4 AS BLOB), ?5, '', deflate(?6)) " ..
-          "ON CONFLICT (path) DO UPDATE SET source_hash = excluded.source_hash, key = excluded.key, bytecode = excluded.bytecode, source = excluded.source",
-        { { text = one.name }, { text = one.path }, { text = kinds[one.path] or "module" }, { text = Hash.hex_sha256(one.text) }, { blob = one.bytecode }, { text = one.text } }))
-      assert(program:run("DELETE FROM imports WHERE path = ?1", { { text = one.name } }))
-    end
-    -- Two that are new may require each other's names, so all are there first.
-    for _, one in ipairs(all) do
-      for _, needed in ipairs(one.requires) do
-        assert(program:run("INSERT OR IGNORE INTO imports (path, requires) SELECT ?1, path FROM modules WHERE path = ?2", { { text = one.name }, { text = needed } }))
-      end
-    end
-    return true
-  end))
-end
-
---- Compiles the modules in `names` together, so that each sees the others as they are now, and puts them in the program where all of them compile: "", or why not.
-local function taken(names: {string}): string
-  for _, path in ipairs(names) do
-    texts[path], kinds[path] = { path, assert(Fs.read(path)) }, kinds[path] or "module"
-  end
-  local entries: mut {{string}} = {}
-  for _, entry in pairs(texts) do
-    entries[#entries + 1] = entry
-  end
-  local built = Pipeline.over(entries, kinds, options)
-  local all, troubles: mut {Made}, mut {string} = {}, {}
-  for _, path in ipairs(names) do
-    local made, why = compiled(path, built)
-    if made == nil then troubles[#troubles + 1] = why else all[#all + 1] = made end
-  end
-  if #troubles == 0 then put(all) end
-  return table.concat(troubles, "\n\n")
-end
+assert(Programs.cosmic(folder))
 
 --- What an open page compares: it loads again where `page` is another, and lays its styles anew where `css` is. `trouble` is what does not compile.
 local record Now
@@ -173,61 +82,48 @@ local record Now
   mut trouble: string
   --- How often `trouble` changed.
   mut troubles: integer
-  mut database: string
 end
 
 --- Numbers of an earlier start of this are never those of this one.
 local began = Clock.now_ns() // 1000000
-local now: Now = { page = began, css = began, trouble = "", troubles = 0, database = assert(Fs.read(file)) }
+local now: Now = { page = began, css = began, trouble = "", troubles = 0 }
+
+--- Builds the node: whether it is another now.
+local function built(): boolean
+  local start = Clock.monotonic_ns()
+  local ok, why = Programs.node(folder)
+  local trouble = if ok == nil then tostring(why) else "" end
+  if trouble ~= now.trouble then now.trouble, now.troubles = trouble, now.troubles + 1 end
+  print((if ok == nil then "the node is refused\n" .. trouble else "the node is built" end) ..
+      " (" .. tostring((Clock.monotonic_ns() - start) // 1000000) .. " ms)")
+  return ok ~= nil
+end
+
 local page_was, modules_were = page_files(), module_files()
---- The modules that were saved and are not in the program yet, since one of them does not compile.
-local pending: mut {string: boolean} = {}
+if not built() then error("the node does not build", 0) end
 local last = Clock.monotonic_ns()
 
 --- Takes what was saved since the last look.
 local function look()
   if Clock.monotonic_ns() - last < EVERY_NS then return end
   local page_is, modules_are = page_files(), module_files()
-  local changed, touched = moved(page_was, page_is), moved(modules_were, modules_are)
-  page_was, modules_were = page_is, modules_are
   local again = false
-  for _, path in ipairs(changed) do
+  for _, path in ipairs(moved(page_was, page_is)) do
     if String.ends_with(path, ".css") then now.css = now.css + 1 else again = true end
   end
-  for _, path in ipairs(touched) do
-    pending[path] = true
-  end
-  local names, gone: mut {string}, mut {string} = {}, {}
-  for path in pairs(pending) do
-    if modules_are[path] ~= nil then names[#names + 1] = path else gone[#gone + 1] = path end
-  end
-  for _, path in ipairs(gone) do
-    pending[path], texts[path] = nil, nil
-  end
-  if #touched + #gone > 0 then
-    table.sort(names)
-    local start = Clock.monotonic_ns()
-    -- What the compiler raises is shown as what it refuses is.
-    local ran, said = pcall(taken, names)
-    local trouble = if ran then said else tostring(said) end
-    if trouble == "" then
-      pending = {}
-      now.database = assert(Fs.read(file))
-      again = true
-    end
-    if trouble ~= now.trouble then now.trouble, now.troubles = trouble, now.troubles + 1 end
-    print(table.concat(names, ", ") .. ": " .. (if trouble == "" then "in the program" else "refused\n" .. trouble end) ..
-        " (" .. tostring((Clock.monotonic_ns() - start) // 1000000) .. " ms)")
-  end
+  if #moved(modules_were, modules_are) > 0 and built() then again = true end
+  page_was, modules_were = page_is, modules_are
   if again then now.page = now.page + 1 end
   last = Clock.monotonic_ns()
 end
 
-local source: DesktopSite.Source = {
-  core = core.bytes,
-  database = function(): (string) | (nil, Failure) return now.database end,
-  file = function(path: string): (DesktopSite.File) | (nil, Failure)
-    local data, why = Fs.read(if path == "dev.js" then "desktop/dev.js" else PAGE .. "/" .. path end)
+--- What the page has from [`web.programs`], files and folders.
+local MADE <const>: {string: boolean} = { ["core.wasm"] = true, ["launcher.bin"] = true, ["host.mjs"] = true, ["worker_http.mjs"] = true, cosmic = true, node = true }
+
+local source: Site.Source = {
+  book = function(): (string) | (nil, Failure) return Fs.read(folder .. "/book.json") end,
+  file = function(path: string): (Site.File) | (nil, Failure)
+    local data, why = Fs.read(if path == "dev.js" then path elseif MADE[path:match("^[^/]+") or ""] == true then folder .. "/" .. path else PAGE .. "/" .. path end)
     if data == nil then return nil, why end
     if path == "index.html" then
       local script = ('<script type="module" src="/dev.js?page=%d&amp;css=%d"></script>\n'):format(now.page, now.css)
@@ -236,7 +132,7 @@ local source: DesktopSite.Source = {
     return { type = Mime.of(path), data = data }
   end,
 }
-local answer = DesktopSite.answering(source, print)
+local answer = Site.answering(source, print)
 
 --- Answers `/dev/changes` once something is another than the page knows, or after a while.
 local function changes(query: string): Server.Reply

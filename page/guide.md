@@ -211,7 +211,7 @@ grep -l '"online":true' /net/peers/*/status
 cat /net/listen/8000
 ```
 
-Set a key of OpenRouter, or `anthropic` or `openai` in its place, then ask a model with cosmic as its tool: `cosmic agent ask`:
+Set a key of OpenRouter, or `anthropic`, `openai` or `gemini` in its place, then ask a model with cosmic as its tool: `cosmic agent ask`:
 
 ```sh
 cosmic agent key openrouter
@@ -372,5 +372,5 @@ Go on at another computer, with all that is here in one file:
 cosmic desktop download
 ```
 
-The file is a cosmic that runs on a Mac and on Linux, and `sh my-cosmic desktop` opens this desktop there. The page shows its
+The file is a program that runs on a Mac and on Linux, and `sh my-desktop serve` opens this desktop there. The page shows its
 key once: keep it in your password manager.

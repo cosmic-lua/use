@@ -1,5 +1,5 @@
 // A window that is drawn again shows the old picture until the new one is there: no frame of the screen is blank between them.
-// Needs `node desktop/serve.mjs`.
+// Needs `node serve.mjs`.
 const L=require('./lib.cjs'),fs=require('fs');
 (async()=>{
  const dir=L.dir+'/smooth';fs.rmSync(dir,{recursive:true,force:true});

@@ -1,4 +1,4 @@
-// What shows a file and what edits one, apps of the desktop's own (desktop/apps/view.tl, edit.tl). Needs `node desktop/serve.mjs`.
+// What shows a file and what edits one, apps of the desktop's own (apps/view.tl, edit.tl). Needs `node serve.mjs`.
 const fs=require('fs'),{start}=require('./agent.cjs');
 (async()=>{
   const phone=!!process.env.PHONE,t=await start(process.env.PROF||require('./lib.cjs').dir+'/edit'+(phone?'-phone':''),phone?{viewport:{width:402,height:812},isMobile:true,hasTouch:true}:{}),{p,ctx}=t;let n=0;
@@ -37,7 +37,7 @@ const fs=require('fs'),{start}=require('./agent.cjs');
   await app('  text, saved = now, false','  if now == "end" then error("over") end\n  text, saved = now, false');await until(()=>e.locator('.trouble').count(),x=>x===0);await wait(1500);await text().fill('end');await shows(e,/has ended/);ok('an app that ends leaves the text to be read',await e.getByLabel('What is not saved').inputValue()==='end');
   await wait(2500);await p.evaluate(()=>tab.leave_open());await p.reload();await shows(e,/has ended/);await put('apps/edit.tl',source.replaceAll('"Save"','"Keep"'));await shows(e,/Keep/);ok('what was typed is there after its app has ended',await until(()=>text().inputValue(),x=>x==='end')==='end'&&(await its()).unsaved);await text().fill('mine');await wait(300);
   await e.getByRole('button',{name:'Keep'}).click();ok('which saves it',await until(file,x=>x==='mine')==='mine'&&!(await until(its,x=>!x.unsaved)).unsaved);await e.getByRole('button',{name:'Saved'}).waitFor();
-  await text().press('End');await text().pressSequentially(' too');await text().press('Control+s');ok('so does Ctrl-S',await until(file,x=>x==='mine too')==='mine too');await text().press('Control+z');ok('and Undo goes on after it',await text().inputValue()!=='mine too'&&(await its()).unsaved,await text().inputValue());
+  await text().press('End');await text().pressSequentially(' too');await text().press('ControlOrMeta+s');ok('so does Ctrl-S',await until(file,x=>x==='mine too')==='mine too');await text().press('ControlOrMeta+z');ok('and Undo goes on after it',await text().inputValue()!=='mine too'&&(await its()).unsaved,await text().inputValue());
   ok('nothing of the person\'s own is in .old/',!await p.evaluate(()=>tab.kernel.bytes('.old/e.txt')));await p.evaluate(()=>tab.kernel.remove('apps/edit.tl'));
   // A file that goes stays in its editor. One whose name begins with a dot is followed as well. An agent's text leaves the old one, and Run runs.
   const edits=async name=>{await p.evaluate(name=>tab.edit(name),name);const at=p.locator(`textarea[data-path="${name}"]`);await at.waitFor();return at;};

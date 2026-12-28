@@ -1,4 +1,4 @@
-// The search of the pages to read (cmd/cosmic/pages.tl). names.json says where each name of cosmic is. An address with no page of
+// The search of the pages to read (web/pages.tl). names.json says where each name of cosmic is. An address with no page of
 // its own, /docs/Csv.decode say, is answered with the list of its kind, and goes on from here to where the name is.
 const field = document.getElementById('search'), found = document.getElementById('found'), MOST = 40;
 const KIND = {docs: 'library', errors: 'error', guides: 'guide', help: 'command'};

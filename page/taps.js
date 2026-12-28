@@ -1,5 +1,5 @@
 // What stands under a terminal on a phone while its keyboard is closed: what the last hint offers and the lines that were entered last, as buttons. A tap on a name, or on a line
-// that was entered, has the row offer what can be done with it (cmd/cosmic/tabos/tap.tl). A button shows the whole line that it enters, and
+// that was entered, has the row offer what can be done with it (node/tap.tl). A button shows the whole line that it enters, and
 // what a program printed is never offered as a line, however much it looks like one.
 import {IOS, PHONE} from './phone.js';
 

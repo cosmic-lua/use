@@ -157,13 +157,13 @@ local class Saving
     return { on = true, said = said, aside = Json.array(table.move(aside.paths, 1, #aside.paths, 1, {})) }
   end
 
-  --- Makes a cosmic with all that is kept here in it, `cosmic` in the directory `work`, where the page put its `launcher` and its
-  --- database `cosmic.db`: the key that opens it.
+  --- Makes the program `use` with all that is kept here in it, `my-desktop` in the directory `work`, where the page put its `launcher` and its
+  --- database `use.db`: the key that opens it.
   function download(self, work: string): (Ask) | (nil, Failure)
     -- Opened when one is asked for, as the desktop's server is.
     local Carry = require("node.carry")
     local _ <close> = Defer.new(function()
-      for _, name in ipairs({ "launcher", "cosmic.db" }) do
+      for _, name in ipairs({ "launcher", "use.db" }) do
         local _, _ = Fs.remove(work .. "/" .. name)
       end
     end)
@@ -173,12 +173,12 @@ local class Saving
     if id == nil then return nil, why4 end
     local sealed, why2 = Carry.sealed(self.data, work, key, id)
     if sealed == nil then return nil, why2 end
-    local ok, why3 = Carry.program(work .. "/launcher", work .. "/cosmic.db", sealed, work .. "/cosmic")
+    local ok, why3 = Carry.program(work .. "/launcher", work .. "/use.db", sealed, work .. "/my-desktop")
     if ok == nil then
-      local _, _ = Fs.remove(work .. "/cosmic")
+      local _, _ = Fs.remove(work .. "/my-desktop")
       return nil, why3
     end
-    return { key = key, file = work .. "/cosmic" }
+    return { key = key, file = work .. "/my-desktop" }
   end
 
   --- Whether nothing is kept here yet, once what did not come whole is gone.

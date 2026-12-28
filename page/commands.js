@@ -1,4 +1,4 @@
-// A command that the tab's own program does (cmd/cosmic/tabos/talk.tl), while it runs: it has the page do one thing at a time, and waits for it. A
+// A command that the tab's own program does (node/talk.tl), while it runs: it has the page do one thing at a time, and waits for it. A
 // terminal (verbs.js), a window (questions.js) and the gate (app.js) each show in their own way what it says and asks. The rest is here, once.
 import {to64} from './bytes.js';
 

@@ -1,5 +1,5 @@
 // The microphone in the bar of a phone, with a recognition that this test plays, as Chromium has none that works alone; the last one
-// refuses, as in an installed page of an older iOS. Needs `node desktop/serve.mjs`.
+// refuses, as in an installed page of an older iOS. Needs `node serve.mjs`.
 const {start}=require('./agent.cjs'),assert=require('assert');
 const UA='Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148';
 const PLAYED={content:`self.SpeechRecognition=class{constructor(){self.live=this;this.log=[]}start(){this.log.push('start')}stop(){this.log.push('stop');if(!self.deaf)setTimeout(()=>this.onend?.())}abort(){this.log.push('abort')}

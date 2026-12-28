@@ -14,7 +14,7 @@ local Key = require("cosmic.key")
 local Rand = require("cosmic.rand")
 local Stored = require("node.store")
 local Talk = require("node.talk")
-local TerminalText = require("internal.build.terminal_text")
+local TerminalText = require("cosmic.terminal_text")
 
 --- What the page gives.
 local record Asked
@@ -154,13 +154,13 @@ local function read(store: Stored.Store, line: Flags.Parsed, notes: {Note}): (st
   local word = words[1] or ""
   local number = if word:find("^[1-9]%d*$") ~= nil and #word < 15 then math.tointeger(tonumber(word)) else nil end
   if number == nil or #words > 1 then
-    return Talk.refused("the owner of the store gives one number of the list")
+    return nil, Talk.refused("the owner of the store gives one number of the list")
   end
-  if name ~= nil and done then return Talk.refused("give --done or --invite, not both") end
+  if name ~= nil and done then return nil, Talk.refused("give --done or --invite, not both") end
   local path = "/feedback/" .. tostring(number)
   if name ~= nil then
     if not Stored.may_name(name) then
-      return Talk.refused("--invite takes a name of a to z, 0 to 9 and -, 40 at most")
+      return nil, Talk.refused("--invite takes a name of a to z, 0 to 9 and -, 40 at most")
     end
     local body, why4 = Json.encode({ name = name })
     if body == nil then return nil, why4 end
@@ -218,7 +218,7 @@ function Feedback.run(store: Stored.Store, asked: Asked): (string) | (nil, Failu
       if typed == nil then return nil, over end
       text = typed
     end
-    if text:find("%S") == nil then return Talk.declined(UNSENT) end
+    if text:find("%S") == nil then return nil, Talk.declined(UNSENT) end
     if #text > WORDS_MOST then return nil, Failure.new(LONG) end
     asked.talk:say("This is sent. Only the owner of the store can read it:\n\n" .. TerminalText.lines(text .. "\n\n" .. asked.about) .. "\n\n")
     local typed, over = asked.talk:ask("Send it? s leaves out the last line. [y/n/s] ", { words = true })
@@ -229,7 +229,7 @@ function Feedback.run(store: Stored.Store, asked: Asked): (string) | (nil, Failu
     elseif said == "y" or said == "yes" then
       sent = text .. "\n\n" .. asked.about
     else
-      return Talk.declined(UNSENT)
+      return nil, Talk.declined(UNSENT)
     end
   end
   if #sent > WORDS_MOST + 1000 then return nil, Failure.new(LONG) end
@@ -280,13 +280,13 @@ function Feedback.ask(store: Stored.Store, talk: Talk.Conversation): (string) | 
     return INVITED
   end
   if there.waits then
-    return Talk.declined("store: there is no answer yet; the desktop says so when you are invited")
+    return nil, Talk.declined("store: there is no answer yet; the desktop says so when you are invited")
   end
   local key = there.key
   if key == nil then return nil, Failure.new("store: the owner cannot be asked yet") end
   local words, over = talk:ask("Who are you, and what do you want to keep here? ", { words = true })
   if words == nil then return nil, over end
-  if words == "" then return Talk.declined(UNSENT) end
+  if words == "" then return nil, Talk.declined(UNSENT) end
   if #words > 8000 then return nil, Failure.new("store: too long: 8 kB at most") end
   talk:say("This is sent. Only the owner of the store can read it. The server keeps your network address for a day, to limit how often one asks:\n\n" .. TerminalText.lines(words) .. "\n\n")
   local sure, over2 = talk:sure("Send it?", UNSENT, { words = true })

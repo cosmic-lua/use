@@ -44,7 +44,7 @@ assert.match(await run('grep placed seen.txt'),/"what":"placed"/);await run('kil
 const room=await p.evaluate(()=>tab.desk.size()),half=Math.round(room.width/2);
 await run(`echo place 50% 0 50% 100% > /dev/windows/${one}/ctl`);{const {x,y,width,height}=await row(one);assert.deepEqual([x,y,width,height],[half,0,half,room.height]);}
 assert.equal(await run('echo $WINDOWID'),String(main));
-const guide=fs.readFileSync(__dirname+'/../../cmd/cosmic/static/desktop/guide.md','utf8'),script=has=>guide.match(/```sh\n[^`]*```/g).find(block=>block.includes(has)).slice(6,-4),box=async id=>{const {x,y,width,height}=await row(id);return [x,y,width,height];};
+const guide=fs.readFileSync(__dirname+'/../page/guide.md','utf8'),script=has=>guide.match(/```sh\n[^`]*```/g).find(block=>block.includes(has)).slice(6,-4),box=async id=>{const {x,y,width,height}=await row(id);return [x,y,width,height];};
 const script_runs=async(name,text)=>{await p.evaluate(([name,text])=>tab.kernel.write(name,new TextEncoder().encode(text)),[name,text]);return run('. ./'+name);};
 assert.equal(await script_runs('columns.sh',script('for window')),'');{const third=Math.round(room.width*.33);for(const [i,id] of [main,one,two].sort().entries()){const [x,y,width,height]=await box(id);assert.deepEqual([x,y,width,height],[Math.round(room.width*i*.33),0,third,room.height]);}}
 const before=await box(main);assert.equal(await script_runs('fills.sh',script('.place')),'');assert.deepEqual(await box(main),[0,0,room.width,room.height]);

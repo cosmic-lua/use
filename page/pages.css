@@ -1,4 +1,4 @@
-/* The pages to read (cmd/cosmic/pages.tl), over the colors and letters of style.css. */
+/* The pages to read (web/pages.tl), over the colors and letters of style.css. */
 body { overflow: auto; }
 body > header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 6px 22px; flex-wrap: wrap; padding: 9px max(20px, calc(50% - 390px)); background: var(--bar); border-bottom: 1px solid var(--line); }
 body > header a { color: var(--soft); text-decoration: none; } body > header a:hover, body > header [aria-current] { color: var(--ink); }

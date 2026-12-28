@@ -1,8 +1,8 @@
 // What the word `cosmic` does in a terminal: some verbs are done by the tab's own program, which talks with the person here (commands.js), and every
 // other is cosmic itself, a program of its own.
 
-/** The commands that the tab's own program does (cmd/cosmic/page_only.tl and tabos/verbs.tl), as it has the keys, which no program in the tab is to read. */
-const TAB = /^(desktop (status|update|lock|unlock|list|erase|download|hosts|store|feedback)|agent key|tailscale (up|down|logout|serve)|wireguard (up|down|status))$/;
+/** The commands that the tab's own program does (node/shell_commands.tl and node/verbs.tl), as it has the keys, which no program in the tab is to read. */
+const TAB = /^(desktop\b.*|agent key|tailscale (up|down|logout|serve)|wireguard (up|down|status))$/;
 
 export class Verbs {
   /** `tab` is what the page does for it. `stop`, where there is one, ends what runs now. `agent` is the agent whose terminal it is. */
@@ -18,11 +18,13 @@ export class Verbs {
   /** Runs `cosmic` with `words`: its status. `io.out` and `io.err` take text or bytes, `io.terminal` says whether it reads what
    *  is typed, `io.cwd` and `io.env` are what the shell gives it, and `io.begun` takes the program once it is started. */
   async run(words, io) {
+    // `cosmic help desktop lock` is `cosmic desktop lock --help`, and the word `desktop` alone asks for its help.
+    if (words[0] === 'help' && TAB.test(words.slice(1, 3).join(' '))) words = [...words.slice(1), '--help'];
+    else if (words[0] === 'desktop' && words.length === 1) words = ['desktop', '--help'];
     const {tab} = this, [verb, ...rest] = words;
     // Each of these may ask for a secret, also where it fails before it does.
     if (verb === 'wireguard' || (verb === 'desktop' && /^(lock|unlock|erase|store|feedback)$/.test(rest[0] ?? '')) || rest.includes('key')) io.asks?.();
-    // The help of a command is that of every cosmic.
-    if (TAB.test(`${verb} ${rest[0] ?? ''}`) && !rest.some(word => /^(--help|-h)$/.test(word))) return this.talks(words, io);
+    if (TAB.test(`${verb} ${rest[0] ?? ''}`)) return this.talks(words, io);
     const works = verb === 'agent' && /^(ask|chat|resume|rpc)$/.test(rest[0] ?? '');
     if (works && !(await tab.hello()).models.length && !rest.includes('--help')) { io.err('cosmic: agent: there is no key for a model: cosmic agent key keeps one\n'); return 5; }
     if (verb === 'repl' && io.terminal && !rest.includes('--prompt')) rest.unshift('--prompt');

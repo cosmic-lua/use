@@ -1,4 +1,4 @@
-// The program of the page: cosmic, as its core and its database, which comes in parts. What a start reads comes
+// The programs of the page, on one core for wasm: each is a database, which comes in parts. What a start reads comes
 // first and the rest behind it. A program that reads a part before it has come fetches it itself (host.mjs).
 const AT_ONCE = 3, PART_MOST_MS = 60_000, CORE_MOST_MS = 240_000, AGAIN_MS = 5000, AGAIN_MOST_MS = 60_000;
 /** The version of this page, which names its folder where the page is published, or "". */
@@ -64,19 +64,20 @@ class Program {
   }
   stop(worker) { this.workers.delete(worker); }
 }
-/** The tab's own node and all that a terminal runs are cosmic, each start an instance of it. */
-export const COSMIC = new Program('cosmic');
+/** The program behind the page (cmd/node), and cosmic, which is all that a terminal runs: each start is an instance of one. */
+export const NODE = new Program('node'), COSMIC = new Program('cosmic');
+
+/** The program that carries all of this page, for who takes their desktop elsewhere. Nothing else loads it. */
+export const USE = new Program('use');
 
 /** Begins to load what the first prompt waits for. Who waits for it is told what fails. */
-export function early() { for (const one of [compiled(), COSMIC.ready()]) one.catch(() => {}); }
-/** Loads what is not here yet, while nothing waits for it: what programs read first, then all the rest. */
+export function early() { for (const one of [compiled(), NODE.ready(), COSMIC.ready()]) one.catch(() => {}); }
+/** Loads what is not here yet, while nothing waits for it: the modules that programs require, those nearest to a start first, then all the rest. */
 export async function rest() {
   for (let pause = AGAIN_MS; ; pause = Math.min(2 * pause, AGAIN_MOST_MS)) {
     try {
-      await COSMIC.ready();
-      const {first, per} = COSMIC.index;
-      await COSMIC.load(Math.ceil(first.length / per));
-      await COSMIC.load(COSMIC.count);
+      for (const one of [NODE, COSMIC]) { await one.ready(); await one.load(Math.ceil(one.index.first.length / one.index.per)); }
+      for (const one of [NODE, COSMIC]) await one.load(one.count);
       return;
     } catch (error) {
       if (!(error instanceof Unloaded)) throw error;

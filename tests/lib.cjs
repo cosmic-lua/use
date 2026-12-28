@@ -1,14 +1,18 @@
 // run.mjs: no test
-const chromium=require('playwright')[process.env.BROWSER??'chromium']; const {execSync}=require('child_process'),fs=require('fs'),os=require('os');
+const chromium=require('playwright')[process.env.BROWSER??'chromium']; const {execSync}=require('child_process'),fs=require('fs'),os=require('os'),net=require('net');
 /** Where the tests keep browsers' profiles and pictures. */
 exports.dir=process.env.COSMIC_DESKTOP_WORK??os.tmpdir()+'/cosmic-desktop'; fs.mkdirSync(exports.dir,{recursive:true});
+/** The key that goes to the end of a text. */
+exports.END=process.platform==='darwin'?'Meta+ArrowDown':'Control+End';
+/** Listens at `at` and leads to the port that `to()` says: a Mac takes a port for no new server while someone has a connection to the old one. */
+exports.door=(at,to)=>net.createServer(from=>{const on=net.connect(to(),'127.0.0.1');for(const [one,other] of [[from,on],[on,from]]){one.pipe(other);one.on('error',()=>other.destroy());}}).listen(at,'127.0.0.1');
 exports.key=()=>JSON.parse(execSync('curl -s "http://127.0.0.1:8080/key?v=151"')).publicKey;
 exports.open=async(prof,{offer,...opt}={})=>{
  const ctx=await chromium.launchPersistentContext(prof,{viewport:{width:1200,height:760},deviceScaleFactor:1,ignoreHTTPSErrors:true,...opt});
  // The galaxy is left early, as by a key.
  if(!process.env.LINGER)await ctx.addInitScript(()=>{if(self!==top)return;const skip=setInterval(()=>{if(document.querySelector('.term')||document.querySelector('#gate:not([hidden])'))clearInterval(skip);else dispatchEvent(new Event('keydown'));},30);});
  const p=ctx.pages()[0]??await ctx.newPage(); p.on('console',m=>console.log('console',m.text().slice(0,300))); p.on('pageerror',e=>console.log('pageerror',e.message));
- p.on('dialog',d=>d.accept());await p.goto(process.env.URL??'http://localhost:8090/');
+ p.on('dialog',d=>d.accept());await p.goto(process.env.URL??'http://localhost:8190/');
  if(!offer){await p.waitForFunction(()=>document.querySelector('.term')||!gate.hidden,null,{timeout:60000}).catch(()=>{});await p.evaluate(()=>self.tab?.leave_open?.()).catch(()=>{});}
  const text=()=>p.evaluate(()=>{const e=[...document.querySelectorAll('.term')].at(-1);e?.classList.add('whole');const text=e?.innerText??'';e?.classList.remove('whole');return text;});
  const idle=(ms=60000)=>p.waitForFunction(()=>document.querySelector('.term')&&tab.front().idle&&!tab.front().holds,null,{timeout:ms}).catch(async e=>{console.log('no prompt; the page has:',await Promise.race([p.evaluate(()=>document.body.innerText.slice(-600)).catch(e=>e.message),new Promise(r=>setTimeout(r,5000,'no answer'))]));throw e;});

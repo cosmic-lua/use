@@ -1,4 +1,4 @@
-// The talk of a window as files, /dev/windows/ID/session and in, with a model that is played (agent.cjs). Needs `node desktop/serve.mjs`.
+// The talk of a window as files, /dev/windows/ID/session and in, with a model that is played (agent.cjs). Needs `node serve.mjs`.
 const {start}=require('./agent.cjs'),assert=require('assert');
 (async()=>{
   const t=await start(require('./lib.cjs').dir+'/session'),{p,ctx,play,said}=t,line=async words=>{await p.locator('.live textarea').first().focus();const was=(await t.text()).length;await t.type(words);await t.idle(20000);return (await t.text()).slice(was+words.length);};

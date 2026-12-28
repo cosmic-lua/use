@@ -1,10 +1,10 @@
 --- What a command of the terminal says to the person and asks of them while it runs, where it is the tab's own work. The page does each
---- (static/desktop/commands.js): in the terminal, or in the window that the command was begun in.
+--- (page/commands.js): in the terminal, or in the window that the command was begun in.
 
 local Codec = require("cosmic.codec")
 local Failure = require("cosmic.failure")
 local Json = require("cosmic.json")
-local bare = require("internal.build.bare")
+local CommandLine = require("node.command_line")
 
 local type Ask = {string: Json.Value}
 
@@ -38,13 +38,13 @@ local TWICE <const> = "The browser asks twice: to make a passkey, then to use it
 local LOCKED <const> = "Locked. The page asks for the passkey when it loads.\n"
 
 --- Why a command line is refused: exit status 2.
-local function refused(why: string): nil, Failure
-  return nil, Failure.coded(why, bare.refused, nil, "other")
+local function refused(why: string): Failure
+  return Failure.coded(why, CommandLine.REFUSED, nil, "other")
 end
 
 --- That the answer is no: exit status 1.
-local function declined(why: string): nil, Failure
-  return nil, Failure.coded(why, bare.failed, nil, "other")
+local function declined(why: string): Failure
+  return Failure.coded(why, CommandLine.FAILED, nil, "other")
 end
 
 --- A command that talks with the person.
@@ -89,7 +89,7 @@ local class Conversation
     if typed == nil then return nil, over end
     local said = typed:lower()
     if said == "y" or said == "yes" then return true end
-    return declined(left)
+    return nil, declined(left)
   end
 
   --- The passkey that the person gives: `own`, which seals this browser's desktop and is made where there is none, or `any`.
@@ -175,9 +175,9 @@ end
 
 local record Talk
   --- Why a command line is refused: exit status 2.
-  refused: function(why: string): nil, Failure
+  refused: function(why: string): Failure
   --- That the answer is no: exit status 1.
-  declined: function(why: string): nil, Failure
+  declined: function(why: string): Failure
   type Conversation = Conversation
   --- What is said before a passkey is made, and after.
   TWICE: string
