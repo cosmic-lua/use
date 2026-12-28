@@ -7,7 +7,7 @@ way of the editor Acme. The machine behind it is [cosmic](https://github.com/cos
 - `ui/home/` has the files that a person finds in their home folder, among them all programs of the page: `apps/windows` holds the windows, and
   each other folder of `apps` is an app. `home.md` is the first text that a person sees. A person can change each file in the page.
 - `site/` makes what is published, with the pages of the documentation: `/docs`, `/errors`, `/guides` and `/help`. `main.tl` says what each command does.
-- `ui/home/tests/` has the tests of these programs. `tests/` has the tests that need a browser.
+- `ui/home/tests/` has the tests of these programs. `tests/` has the few tests that need a browser.
 - `bin/cosmic` is the cosmic that makes and runs all of this. The file `cosmic.pin` beside it names the release.
 
 ## Make it and look at it
@@ -16,8 +16,8 @@ way of the editor Acme. The machine behind it is [cosmic](https://github.com/cos
 cd site
 ../bin/cosmic main.tl make
 ../bin/cosmic main.tl lay ../site-out
-cd ..
-node tests/serve.cjs 8190
+cd ../tests
+../bin/cosmic serve.tl 8190
 ```
 
 The page is then at http://localhost:8190. After a change in `ui/` or `site/`, `lay` is enough. After a new pin, run `make` first.
@@ -34,10 +34,13 @@ sends the presses and lines of a person, and reads what the page would show. Mos
 the model. Write a test in this way unless it is about the browser itself: the selection, focus, sizes, storage or keys at the network.
 
 ```sh
-node tests/run.mjs
+cd tests
+export COSMIC_BROWSER=google-chrome COSMIC_TEST_SANDBOX=0
+../bin/cosmic test --all .
 ```
 
-The few tests of the browser need Node and the Playwright that `tests/package.json` names. `node tests/run.mjs NAME` runs one test.
+The few tests of the browser need Chrome or Chromium, and the laid site. `page.tl` says how to write one. `--all` runs them all again, because
+cosmic does not see that the laid site has changed. `../bin/cosmic test --all phone_test.tl` runs one file.
 
 ## Publish it
 

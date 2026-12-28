@@ -1,0 +1,263 @@
+--- Shows the laid site (`cosmic main.tl lay`) in Chromium for a test, and does there what a person does. Only what the page itself does needs such a
+--- test: the selection, the mouse, fingers, keys, storage. All that the program of the windows does is tested without a browser, in ui/home/tests.
+---
+---     Page.run({}, function(it)
+---       it:line("home.md", "echo hi")
+---       it:text("+echo", "hi\n")
+---     end)
+---
+--- A test waits for a result (`is`, `text`, `window`), and never for a time.
+
+local Browser = require("cosmic.browser")
+local Codec = require("cosmic.codec")
+local Env = require("cosmic.env")
+local Json = require("cosmic.json")
+local Net = require("cosmic.net")
+local Server = require("cosmic.http.server")
+local Site = require("site")
+
+--- What the tests ask the page, as `its` there.
+local ITS <const> = [=[
+  const all = what => [...document.querySelectorAll(what)], frame = () => new Promise(done => requestAnimationFrame(done));
+  const middle = range => { const {left, top, width, height} = range.getBoundingClientRect(); return {x: left + width / 2, y: top + height / 2}; };
+  const places = () => JSON.stringify([scrollX, scrollY, ...all('.window, .column, .page > .parts, .column > .parts').map(it => { const {x, y, width, height} = it.getBoundingClientRect(); return [x, y, width, height, it.scrollLeft]; })]);
+  const commands = () => [...CSS.highlights.get('command') ?? [], ...CSS.highlights.get('quiet') ?? []].sort((a, b) => a.compareBoundaryPoints(Range.START_TO_START, b));
+  // The program sends the shortcuts after the first windows. The browser itself handles a key that comes before that.
+  globalThis.Worker = class extends Worker { constructor(...given) { super(...given); this.addEventListener('message', ({data}) => { if (data?.shortcuts) its.keyed = true; }); } };
+  globalThis.its = {
+    all, middle,
+    /** Whether nothing has moved for a tenth of a second. */
+    async still() { const was = places(); for (let n = 0; n < 6; n++) { await frame(); if (places() !== was) return false; } return true; },
+    name: window => window.querySelector('.tag').textContent.split(' ')[0],
+    names: () => all('.window').map(its.name),
+    /** The windows of each column. */
+    order: () => all('.column').map(it => [...it.querySelectorAll('.window')].map(its.name).join('+')).join('/'),
+    window: name => all('.window').find(it => its.name(it) === name),
+    current: () => { const it = document.querySelector('.window.current'); return it && its.name(it); },
+    /** The tag of a window, of the page ("page") or of a column ("column 1"). */
+    tag: name => name === 'page' ? document.querySelector('.page > .line .tag') : name.startsWith('column ') ? all('.column > .line .tag')[name.slice(7) - 1] : its.window(name)?.querySelector('.tag'),
+    after: name => its.tag(name).textContent.split('|')[1].trim(),
+    field: name => its.window(name)?.querySelector('textarea'),
+    /** The source and the rendered text of a window. */
+    text: name => { const it = its.window(name); return it && it.querySelector('textarea').value + '\n' + it.querySelector('.body').innerText; },
+    status: name => (name === 'page' ? document.querySelector('.page > .line .status') : its.window(name).querySelector('.status')).textContent,
+    lit: name => [...CSS.highlights.get(name) ?? []].map(String),
+    /** What is selected in the window `name`, or null. Each window keeps its own selection. */
+    held: name => [...CSS.highlights.get('held') ?? []].filter(it => its.window(name).contains(it.startContainer)).map(it => it.toString().trim())[0] ?? null,
+    /** Puts `words` after the bar of a tag, and the cursor behind them. */
+    put(name, words) { const it = its.tag(name); it.textContent = it.textContent.split('|')[0] + '| ' + words; it.dispatchEvent(new Event('input')); its.cursor(name, -1); },
+    cursor(name, at) { const it = its.tag(name); it.focus(); getSelection().collapse(it.firstChild, at < 0 ? it.firstChild.length : at); },
+    /** Puts the cursor in the command `word` of a tag. */
+    in_word: (name, word) => its.cursor(name, its.tag(name).textContent.indexOf(word) + 1),
+    /** The range of `words` in the rendered text of a window. */
+    words(name, words) {
+      const walk = document.createTreeWalker(its.window(name).querySelector('.body'), NodeFilter.SHOW_TEXT);
+      for (let node; (node = walk.nextNode());) { const at = node.data.indexOf(words); if (at < 0) continue; const range = new Range(); range.setStart(node, at); range.setEnd(node, at + words.length); return range; }
+    },
+    box: range => { const {left, right, top, bottom} = range.getBoundingClientRect(); return {left, right, top, bottom, x: (left + right) / 2, y: (top + bottom) / 2}; },
+    /** The middle of the word `word` of a tag. */
+    word(name, word) { const node = its.tag(name).firstChild, at = node.data.indexOf(word), range = new Range(); range.setStart(node, at); range.setEnd(node, at + word.length); return middle(range); },
+    /** The middle of the first command `word`, and before it where the mouse has to rest, as the tag of a column shows then. */
+    command(word) {
+      const range = commands().find(it => it.toString() === word); if (!range) return null;
+      const line = range.startContainer.parentElement.closest('.column > .line'), at = middle(range);
+      return line && getComputedStyle(line).position === 'absolute' ? [{x: at.x, y: line.getBoundingClientRect().bottom - 3}, at] : [at];
+    },
+  };
+]=]
+
+local type Point = Browser.Point
+
+--- The place that the page gave.
+local function point(at: Json.Value): Point
+  local of = assert(Json.object_of(at))
+  return { x = assert(Json.number_of(of["x"])), y = assert(Json.number_of(of["y"])) }
+end
+
+local class Page
+  browser: Browser
+  page: Browser.Page
+  server: Net.Server
+  --- The address of the site, with a `/` at its end.
+  url: string
+  --- The number of files that the test wrote.
+  mut puts: integer
+
+  --- Runs `script` in the page, a JavaScript expression or a function for the values that follow, and returns its value.
+  function get(self, script: string, ...: Json.Value): Json.Value
+    local value, why = self.page:run(script, ...)
+    if why ~= nil then error(tostring(why) .. "\nin " .. script, 2) end
+    return value
+  end
+
+  --- Runs `script` in the page.
+  function js(self, script: string, ...: Json.Value)
+    local _, why = self.page:run(script, ...)
+    if why ~= nil then error(tostring(why) .. "\nin " .. script, 2) end
+  end
+
+  --- Waits until the page shows home.md and its commands, and knows the shortcuts.
+  function ready(self)
+    self:is("home.md", "!!document.querySelector('.window .body h1') && its.window('home.md').querySelector('.tag').textContent.includes(' Del ') && its.keyed === true", true)
+  end
+
+  --- Goes to the address `path` of the site, and waits until the page shows home.md.
+  function go(self, path?: string)
+    assert(self.page:go(self.url .. (path or "")))
+    self:ready()
+  end
+
+  --- Loads the page again, and waits until it shows home.md.
+  function reload(self)
+    assert(self.page:reload())
+    self:ready()
+  end
+
+  --- Does `Restart`, and waits for the page that comes after it.
+  function restart(self)
+    self:js("() => { globalThis.old = true; }")
+    self:line("page", "Restart")
+    self:is("a new load", "globalThis.old === undefined", true)
+    self:ready()
+  end
+
+  --- Waits until `script`, an expression that can use `await` and `its`, gives `wanted`.
+  function is(self, what: string, script: string, wanted: Json.Value)
+    local came, why = self.page:wait("async wanted => JSON.stringify(" .. script .. ") === JSON.stringify(wanted)", wanted)
+    if came == nil then
+      local is = self.page:run("async () => JSON.stringify(" .. script .. ")")
+      local shows = self.page:run("[...document.querySelectorAll('.tag')].map(it => it.textContent).join('\\n')")
+      error(what .. ": " .. (if is ~= nil then tostring(is) else tostring(why) end) .. "\nwanted: " .. assert(Json.encode(wanted)) .. "\nthe tags:\n" .. tostring(shows), 2)
+    end
+  end
+
+  --- Waits until nothing moves.
+  function still(self)
+    assert(self.page:wait("() => its.still()"))
+  end
+
+  --- Waits for the window `name`.
+  function window(self, name: string)
+    self:is("the window " .. name, "!!its.window(" .. assert(Json.encode(name)) .. ")", true)
+  end
+
+  --- Waits until the window `name` contains `text`, in its source or as it shows.
+  function text(self, name: string, text: string)
+    self:is(name .. " with " .. text, "!!its.text(" .. assert(Json.encode(name)) .. ")?.includes(" .. assert(Json.encode(text)) .. ")", true)
+  end
+
+  --- Puts `words` after the bar of the tag of `name`, a window, `page` or `column 1`, and presses Enter there.
+  function line(self, name: string, words: string)
+    self:is("the tag of " .. name, "(it => !!it && it.textContent.includes('|'))(its.tag(" .. assert(Json.encode(name)) .. "))", true)
+    self:js("(name, words) => its.put(name, words)", name, words)
+    assert(self.page:press("Enter"))
+  end
+
+  --- Presses Enter in the command `word` of the tag of `name`.
+  function command(self, name: string, word: string)
+    self:is(word .. " in the tag of " .. name, "its.tag(" .. assert(Json.encode(name)) .. ")?.textContent.split('|')[0].split(' ').includes(" .. assert(Json.encode(word)) .. ")", true)
+    self:js("(name, word) => its.in_word(name, word)", name, word)
+    assert(self.page:press("Enter"))
+  end
+
+  --- Waits until the program in the window `name` has ended. The next line with the same command then uses that window.
+  function over(self, name: string)
+    self:is("the end of " .. name, "its.tag(" .. assert(Json.encode(name)) .. ")?.textContent.includes(' Stop ')", false)
+  end
+
+  --- Writes the file `name` in the home folder, and waits until it is there.
+  function put(self, name: string, text: string)
+    self.puts = self.puts + 1
+    local said = "wrote " .. name .. " " .. tostring(self.puts) .. "."
+    self:line("home.md", "echo " .. Codec.base64(text) .. " | base64 -d > " .. name .. " && echo " .. said)
+    self:text("+echo", said)
+    self:over("+echo")
+  end
+
+  --- Presses the first command `word` with the mouse.
+  function hit(self, word: string)
+    self:still()
+    assert(self.page:wait("word => its.command(word)", word))
+    local places = assert(Json.array_of(self:get("word => its.command(word)", word)))
+    for i, at in ipairs(places) do
+      assert(self.page:move(point(at).x, point(at).y))
+      if i < #places then
+        self:is("the tag of the column", "getComputedStyle(document.elementFromPoint(" .. tostring(point(at).x) .. ", " .. tostring(point(at).y) .. ").closest('.line').querySelector('.tag')).opacity", "1")
+      end
+    end
+    assert(self.page:click(point(places[#places]!)))
+  end
+
+  --- Returns the place that `script` gives, once nothing moves.
+  function at(self, script: string, ...: Json.Value): Point
+    self:still()
+    return point(self:get(script, ...))
+  end
+
+  --- Waits for the first element of the window `name` that matches `selector` and has the words `text`, and returns its middle.
+  function part(self, name: string, selector: string, text?: string): Point
+    local FIND <const> = "(name, selector, text) => [...its.window(name)?.querySelectorAll(selector) ?? []].find(it => it.checkVisibility() && it.textContent.includes(text))"
+    local came = self.page:wait(FIND, name, selector, text or "")
+    if came == nil then
+      self:is(name .. " with " .. selector .. " " .. (text or ""), "its.window(" .. assert(Json.encode(name)) .. ")?.innerHTML", "")
+    end
+    self:js("(...given) => { (" .. FIND .. ")(...given).scrollIntoView({block: 'nearest'}); }", name, selector, text or "")
+    return self:at("(...given) => its.middle((" .. FIND .. ")(...given))", name, selector, text or "")
+  end
+
+  --- Drags with the mouse from `from` to `to`. The button stays down until `ends`.
+  function drag(self, from: Point, to: Point, ends?: function())
+    assert(self.page:move(from.x, from.y))
+    assert(self.page:hold())
+    assert(self.page:move((from.x + to.x) / 2, (from.y + to.y) / 2, 4))
+    assert(self.page:move(to.x, to.y, 4))
+    if ends ~= nil then ends() end
+    assert(self.page:release())
+  end
+
+  --- Presses the keys `chord`, `times` times.
+  function press(self, chord: string, times?: integer)
+    for _ = 1, times or 1 do
+      assert(self.page:press(chord))
+    end
+  end
+
+  function type(self, text: string)
+    assert(self.page:type(text))
+  end
+
+  --- Clicks on `target`, a CSS selector or a place, with the keys `held` down.
+  function click(self, target: string | Point, options?: Browser.ClickOptions, held?: {string})
+    for _, key in ipairs(held or {}) do
+      assert(self.page:key_down(key))
+    end
+    assert(self.page:click(target, options))
+    for _, key in ipairs(held or {}) do
+      assert(self.page:key_up(key))
+    end
+  end
+end
+
+--- Runs `does` with the site in a page of `options`. The page shows home.md, unless `fresh` is true: then it is at no address yet. A test that
+--- uses `it.page:answer` needs that, because the call waits for the worker of the page, and that one waits for its programs.
+function Page.run(options: Browser.PageOptions, does: function(it: Page), fresh?: boolean)
+  local faults = assert(Server.serving({ handle = Site.answers() }, function(address: Net.Address, server: Net.Server)
+    local args: mut {string} = {}
+    -- A machine without a mouse gives the page none.
+    if options.phone ~= true then
+      args[1] = "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4"
+    end
+    -- Chrome does not start for root with its own sandbox, as in a container.
+    if Env.get("HOME") == "/root" then args[#args + 1] = "--no-sandbox" end
+    local browser <close> = assert(Browser.start({ args = args }))
+    local page = assert(browser:page({ width = options.width or 1000, height = options.height or 700, scale = options.scale, phone = options.phone, timeout_ns = options.timeout_ns or 40000000000 }))
+    assert(page:send("Page.addScriptToEvaluateOnNewDocument", { source = "(() => {" .. ITS .. "})()" }))
+    local it: Page = { browser = browser, page = page, server = server, url = "http://localhost:" .. tostring(address.port) .. "/", puts = 0 }
+    if fresh ~= true then it:go() end
+    does(it)
+    assert(#page.errors == 0, page.errors[1])
+  end))
+  assert(#faults == 0, faults[1])
+end
+
+return Page

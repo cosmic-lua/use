@@ -29,13 +29,12 @@
         {name: "run the tests", "working-directory": "ui/home", env: {DESK_CACHE: "${{ runner.temp }}/desk-cache"}, run: "../../bin/cosmic check tests && ../../bin/cosmic test tests"},
       ],
     },
-    # The only code from elsewhere is Playwright, by the digests of its lock file, with the Chrome of the runner's image. Nothing from this
-    # job is published.
+    # They use the Chrome of the runner's image. Nothing from this job is published.
     browser: {
       if: "github.event_name == 'pull_request'",
-      strategy: {"fail-fast": false, matrix: {part: [1, 2, 3]}},
+      strategy: {"fail-fast": false, matrix: {part: [0, 1, 2]}},
       "runs-on": "ubuntu-24.04",
-      "timeout-minutes": 30,
+      "timeout-minutes": 15,
       steps: [
         {
           uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", # v7.0.1
@@ -43,10 +42,11 @@
         },
         {name: "make the site", "working-directory": "site", run: "../bin/cosmic main.tl make && ../bin/cosmic main.tl lay ../site-out"},
         {
-          name: "fetch Playwright",
-          run: "mkdir \"$RUNNER_TEMP/playwright\" && cp tests/package.json tests/package-lock.json \"$RUNNER_TEMP/playwright\" && cd \"$RUNNER_TEMP/playwright\" && npm ci --ignore-scripts --no-audit --no-fund && printf '%s\\n' \"CHROME=$(command -v google-chrome)\" \"NODE_PATH=$RUNNER_TEMP/playwright/node_modules\" >> \"$GITHUB_ENV\" && google-chrome --version",
+          name: "run the browser tests",
+          "working-directory": "tests",
+          env: {COSMIC_BROWSER: "google-chrome", COSMIC_TEST_SANDBOX: "0", PART: "${{ matrix.part }}"},
+          run: "../bin/cosmic check && ../bin/cosmic test $(ls *_test.tl | awk \"NR % 3 == $PART\")",
         },
-        {name: "run the browser tests", env: {PART: "${{ matrix.part }}/3"}, run: "node tests/run.mjs"},
       ],
     },
     site: {

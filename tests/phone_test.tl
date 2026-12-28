@@ -1,0 +1,93 @@
+local Clock = require("cosmic.clock")
+local Page = require("page")
+local Test = require("cosmic.test")
+
+Test.policy{ timeout = 120, loopback = { "127.0.0.1" }, env = { "PATH", "HOME", "COSMIC_BROWSER" }, requires = { "env:COSMIC_BROWSER" } }
+
+local MAP <const> = "its.all('html.map').length"
+
+--- A finger from (`x`, `y`) by (`dx`, `dy`), over 160 ms.
+local function swipe(it: Page, x: number, y: number, dx: number, dy: number)
+  it:still()
+  for n = 0, 10 do
+    assert(it.page:fingers({ { x = x + (dx * n) / 10, y = y + (dy * n) / 10 } }))
+    assert(Clock.sleep(Clock.ms(16)))
+  end
+  assert(it.page:fingers({}))
+end
+
+--- A phone: one window fills the page, swipes go to others, and a finger on a command brings no keyboard.
+local function test_a_phone()
+  Page.run({ width = 393, height = 659, scale = 3, phone = true }, function(it: Page)
+    --- Waits until only the window `name` is whole in the page.
+    local function here(what: string, name: string)
+      it:is(what, "its.all('.window').filter(it => { const box = it.getBoundingClientRect(); return box.left > -5 && box.right < innerWidth + 5 && box.top > 0 && box.bottom < innerHeight + 5; }).map(its.name).join()", name)
+    end
+    local function word(name: string, text: string)
+      assert(it.page:tap(it:at("(name, word) => its.word(name, word)", name, text)))
+    end
+    local function into(name: string)
+      assert(it.page:tap(it:at("name => its.middle(its.window(name))", name)))
+    end
+    here("home fills the page", "home.md")
+    it:line("home.md", "+Notes")
+    here("a new window shows", "+Notes")
+    it:line("home.md", "echo hi")
+    here("and one of a program", "+echo")
+    it:js("document.activeElement.blur()")
+    swipe(it, 200, 400, 0, 400)
+    here("up", "+Notes")
+    swipe(it, 40, 400, 300, 0)
+    here("to the left column", "home.md")
+    it:is("the person is there", "its.current()", "home.md")
+    swipe(it, 200, 500, 0, -300)
+    it:is("a text scrolls", "its.window('home.md').querySelector('.body').scrollTop > 200", true)
+    here("and the window stays", "home.md")
+    swipe(it, 330, 400, -290, 0)
+    here("to the right", "+Notes")
+    swipe(it, 200, 400, 0, -500)
+    here("down", "+echo")
+    swipe(it, 150, 635, 0, 400)
+    here("down on a tag goes up", "+Notes")
+    swipe(it, 150, 635, 0, -400)
+    here("and back", "+echo")
+    word("+echo", "Del")
+    it:is("a finger on Del, no keyboard", "[!!its.window('+echo'), document.activeElement.className === 'tag']", { false, false })
+    word("page", "List")
+    here("List lists the windows", "+List")
+    assert(it.page:tap(it:part("+List", ".body a", "home.md")))
+    here("a press goes there", "home.md")
+    -- A note about what is selected.
+    it:js("() => { const all = getSelection(); all.removeAllRanges(); all.addRange(its.words('home.md', 'This page')); }")
+    assert(it.page:tap(it:at("() => { const {right, top} = its.tag('home.md').getBoundingClientRect(); return {x: right - 30, y: top + 20}; }")))
+    it:is("the cursor", "document.activeElement === its.tag('home.md')", true)
+    it:type("nice")
+    it:press("Enter")
+    it:text("+Notes", "nice")
+    -- The map.
+    word("page", "List")
+    here("the list again", "+List")
+    word("page", "Map")
+    it:is("the map has all windows", "[its.all('.window').every(it => { const {left, right, top, bottom} = it.getBoundingClientRect(); return left >= 0 && right <= innerWidth && top > 0 && bottom <= innerHeight; }), " .. MAP .. "]", { true, 1 })
+    into("home.md")
+    here("into a window", "home.md")
+    it:is("no map", MAP, 0)
+    for n = 0, 7 do
+      assert(it.page:fingers({ { x = 60 + n * 14, y = 300 }, { x = 330 - n * 14, y = 300 } }))
+    end
+    assert(it.page:fingers({}))
+    it:is("two fingers zoom out", MAP, 1)
+    into("+List")
+    here("and into the list", "+List")
+    word("page", "Map")
+    it:is("the map again", MAP, 1)
+    local from, to = it:at("() => its.middle(its.window('+List'))"), it:at("() => its.middle(its.window('home.md'))")
+    swipe(it, from.x, from.y, to.x - from.x, to.y - from.y + 40)
+    it:is("a finger moves a window", "[its.order().split('/')[0], " .. MAP .. "]", { "home.md++List", 1 })
+    into("+List")
+    here("and it opens", "+List")
+    it:js("document.activeElement.blur()")
+    assert(it.page:resize(393, 380))
+    it:is("above the keyboard", "its.all('.window').every(it => it.getBoundingClientRect().height < 345)", true)
+  end)
+end
