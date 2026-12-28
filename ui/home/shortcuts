@@ -1,6 +1,9 @@
 # Keys, then what they do: a word as in a tag, a line of the shell, or one of
-#   Run    the line at the cursor, or what is selected, in the shell. Where the tag has Send, it is that
+#   Run    takes what is selected to +Notes, to write about it there, and then goes back. With nothing
+#          selected it goes to +Notes, runs the line at the cursor in a text that you edit, or is Send
+#          where the tag has that
 #   Now    sends as Send does, and interrupts the agent
+#   Shell  runs what is selected, or the line at the cursor, in a text that you edit
 #   More   selects the next larger thing, and Less goes back
 #   All    selects all of the window
 #   Back   goes to where you were before a jump
@@ -9,6 +12,7 @@
 # The browser keeps a few for itself, such as Cmd+T and Cmd+W.
 Cmd+Enter      Run
 Cmd+Shift+Enter Now
+Alt+Enter      Shell
 Cmd+Z          Undo
 Cmd+Shift+Z    Redo
 Cmd+A          All

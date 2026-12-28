@@ -70,6 +70,13 @@ local record Drawn
   fields: {{string: Json.Value}}
 end
 
+--- What Shift and a click goes on from.
+local record Anchor
+  unit: Units.Unit
+  text: string
+  count: integer
+end
+
 --- A part of the page: a column, or a window in one.
 local record Part
   id: string
@@ -113,6 +120,11 @@ local record Part
   mut quiet?: boolean
   --- What `more` selected here, one in the other, for `less`.
   mut grown?: {Units.Unit}
+  --- What Shift and a click goes on from: the first thing that clicks or `more` selected, its text, and how many clicks take such a thing.
+  mut anchor?: Anchor
+  --- In the notes, while the person writes about what they had selected elsewhere: whether the notes were rendered before.
+  mut quoting?: boolean
+  mut was_rendered?: boolean
   --- Whether the page is still to get what a rendered text shows, and the times in what it has.
   mut stale?: boolean
   mut times?: {string}
@@ -293,7 +305,7 @@ local function offer(window: Part)
 end
 
 local function state(window: Part): string
-  return assert(Json.encode({ rendered = window.rendered, running = window.running ~= nil, changed = window.changed, input = window.input == true, free = is_free(window), fits = window.ran ~= nil and window.input ~= true, hidden = window.hidden or "" }))
+  return assert(Json.encode({ rendered = window.rendered, running = window.running ~= nil, changed = window.changed, input = window.input == true, free = is_free(window), fits = window.ran ~= nil and window.input ~= true, quoting = window.quoting == true, hidden = window.hidden or "" }))
 end
 
 --- The most bytes of a text that gets colors.
@@ -413,7 +425,7 @@ end
 
 --- Tells what stands at the right of the tag of a window.
 local function told_status(window: Part)
-  local status, talks = window.status or "", window.talks or ""
+  local status, talks = if window.quoting == true then "Cmd+Enter: back" else window.status or "" end, window.talks or ""
   tell({ status = window.id, data = Shown.line(status .. (if status ~= "" and talks ~= "" then " · " else "" end) .. talks) })
 end
 
@@ -1087,6 +1099,30 @@ local function selects(window: Part, unit: Units.Unit)
   tell({ select = window.id, start = units_of(window.body, unit.from - 1), ["end"] = units_of(window.body, unit.past - 1), mine = by_person })
 end
 
+--- Keeps `unit`, which COUNT clicks take, for Shift and a click.
+local function anchored(window: Part, unit: Units.Unit, count: integer)
+  window.anchor = { unit = unit, text = window.body:sub(unit.from, unit.past - 1), count = count }
+end
+
+--- `reach AT`: selects from what was selected first up to the same sort of thing at AT, and all of that.
+local function reach(window: Part, rest: string): (true) | (nil, Failure)
+  local at = numbers(rest)[1]
+  if at == nil then return nil, Failure.new("reach: no place, as in `reach 120`") end
+  local body, anchor = window.body, window.anchor
+  local unit = Units.click(body, sort_of(window), byte_of(body, at) + 1, if anchor ~= nil then anchor.count else 2 end, window.rendered)
+  if unit == nil then return true end
+  -- The text may be another one since.
+  if anchor ~= nil and body:sub(anchor.unit.from, anchor.unit.past - 1) == anchor.text then
+    local first = anchor.unit
+    unit = { from = math.min(first.from, unit.from), past = math.max(first.past, unit.past), level = first.level }
+  else
+    anchored(window, unit, if anchor ~= nil then anchor.count else 2 end)
+  end
+  window.grown = { unit }
+  selects(window, unit)
+  return true
+end
+
 --- `select AT COUNT [TO]`: what COUNT clicks at the place AT take, up to the same at TO. A place is a number of units of 16 bits, as the page counts.
 local function click(window: Part, rest: string): (true) | (nil, Failure)
   local all = numbers(rest)
@@ -1095,6 +1131,7 @@ local function click(window: Part, rest: string): (true) | (nil, Failure)
   local body, kind = window.body, sort_of(window)
   local unit = Units.click(body, kind, byte_of(body, at) + 1, times or 2, window.rendered)
   if unit == nil then return true end
+  anchored(window, unit, times or 2)
   if to ~= nil then
     local byte = byte_of(body, to) + 1
     local other = if byte >= unit.from and byte < unit.past then nil else Units.click(body, kind, byte, times or 2, window.rendered) end
@@ -1124,6 +1161,7 @@ local function larger(window: Part, rest: string): (true) | (nil, Failure)
   if unit == nil then return true end
   grown[#grown + 1] = unit
   window.grown = grown
+  anchored(window, unit, unit.level)
   selects(window, unit)
   return true
 end
@@ -1132,11 +1170,13 @@ local function smaller(window: Part)
   if #grown < 2 then return end
   table.remove(grown)
   window.grown = grown
-  selects(window, assert(grown[#grown]))
+  local unit = assert(grown[#grown])
+  anchored(window, unit, unit.level)
+  selects(window, unit)
 end
 
 --- Opens `address`, a name or a name and its lines as `home.md:5,7`, or those and a fragment, in a window beside `from`, or finds the one that shows it.
-local function open(from: Part, address: string): (true) | (nil, Failure)
+local function open(from: Part, address: string, begin?: boolean): (true) | (nil, Failure)
   local name, lines, fragment = address_of(address)
   -- A fault in an app names its file from the folder of the app.
   if not String.starts_with(name, "/") and Fs.stat(place(name, name_of(from))) == nil then
@@ -1167,12 +1207,31 @@ local function open(from: Part, address: string): (true) | (nil, Failure)
   end
   local called = short(path)
   local data, why = got(called)
-  if data == nil then return nil, why end
+  local begins = data == nil and Fs.lstat(path) == nil and not String.ends_with(called, "/")
+  if begins and begin ~= true then
+    return nil, Failure.new(called .. ": there is no such file. To begin it, run the line: New " .. called)
+  end
+  if data == nil and not begins then return nil, why end
   local window = new_window(if from.windows ~= nil then from else column_of(from) end, called .. " | ", if from.windows == nil then from else nil end)
-  window.rendered = String.ends_with(called, ".md") or String.ends_with(called, "/")
+  window.rendered = not begins and (String.ends_with(called, ".md") or String.ends_with(called, "/"))
+  -- No file has it before the first `Put`.
+  window.changed = begins
   stated(window)
-  set_body(window, data)
+  set_body(window, data or "")
   show(window, lines, fragment)
+  return true
+end
+
+--- Opens a window for each file in `names`, which need not be there yet, or an empty one without a name.
+local function begin(from: Part, names: string): (true) | (nil, Failure)
+  if names == "" then
+    focus(new_window(if from.windows ~= nil then from else column_of(from) end, " | ", if from.windows == nil then from else nil end))
+    return true
+  end
+  for name in names:gmatch("%S+") do
+    local ok, why = open(from, name, true)
+    if ok == nil then return nil, why end
+  end
   return true
 end
 
@@ -1585,10 +1644,8 @@ local function note_of(window: Part, what: {string: Json.Value}): string
   return out
 end
 
---- Puts a note into the notes of the folder: JSON with the `words` of the person, and the `text` and the place of what is selected.
-local function note(window: Part, text: string): (true) | (nil, Failure)
-  local what, why = Json.decode_object(text)
-  if what == nil then return nil, why end
+--- Puts a note into the notes of the folder: JSON with the `words` of the person, and the `text` and the place of what is selected. Gives the window of the notes.
+local function noted_in(window: Part, what: {string: Json.Value}): Part
   local folder = folder_of(window)
   local out = note_of(window, what)
   local notes = called_so(NOTES, folder)
@@ -1600,8 +1657,44 @@ local function note(window: Part, text: string): (true) | (nil, Failure)
   -- A note is a paragraph of its own, also after words that somebody wrote there.
   local gap = if notes.body == "" or String.ends_with(notes.body, "\n\n") then "" elseif String.ends_with(notes.body, "\n") then "\n" else "\n\n" end
   add_output(notes, gap .. out .. "\n")
-  happened(notes, { kind = "body" })
+  return notes
+end
+local function note(window: Part, text: string): (true) | (nil, Failure)
+  local what, why = Json.decode_object(text)
+  if what == nil then return nil, why end
+  happened(noted_in(window, what), { kind = "body" })
   return true
+end
+
+--- `quote WHAT`: puts what is selected into the notes, and goes there, so that the person writes what they think of it below. With nothing selected it only goes to the notes, where there are some.
+local function quote(window: Part, text: string): (true) | (nil, Failure)
+  local what, why = Json.decode_object(text)
+  if what == nil then return nil, why end
+  if String.trim(Json.string_of(what["text"]) or "") == "" then
+    local there = called_so(NOTES, folder_of(window))
+    if there ~= nil and there.body ~= "" then
+      appear(there)
+      focus(there)
+    end
+    return true
+  end
+  local notes = noted_in(window, what)
+  appear(notes)
+  if notes.quoting ~= true then notes.was_rendered = notes.rendered end
+  notes.quoting, notes.rendered = true, false
+  stated(notes)
+  told_status(notes)
+  tell({ write = notes.id })
+  return true
+end
+
+--- `noted`: the person is done with the words below a quote, and leaves the notes. Who reads the notes hears of it now, and not before.
+local function noted(notes: Part)
+  if notes.quoting ~= true then return end
+  notes.quoting, notes.rendered = nil, notes.was_rendered == true
+  stated(notes)
+  told_status(notes)
+  if notes.body ~= "" then happened(notes, { kind = "body" }) end
 end
 
 --- What is being said into a window, and where it goes: into the body, or into the line after the bar.
@@ -1840,6 +1933,12 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     return true
   end,
   select = click,
+  reach = reach,
+  quote = quote,
+  noted = function(window: Part): (true) | (nil, Failure)
+    noted(window)
+    return true
+  end,
   more = larger,
   less = function(window: Part): (true) | (nil, Failure)
     smaller(window)
@@ -1886,7 +1985,10 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     focus(window)
     return true
   end,
-  open = open,
+  new = begin,
+  open = function(window: Part, rest: string): (true) | (nil, Failure)
+    return open(window, rest)
+  end,
   plumb = function(from: Part, rest: string): (true) | (nil, Failure)
     plumb(from, rest)
     return true
@@ -1935,11 +2037,10 @@ local COLUMN <const>: {string: function(column: Part, rest: string): (true) | (n
     plumb(from, rest)
     return true
   end,
-  new = function(column: Part): (true) | (nil, Failure)
-    focus(new_window(column, " | "))
-    return true
+  new = begin,
+  open = function(column: Part, rest: string): (true) | (nil, Failure)
+    return open(column, rest)
   end,
-  open = open,
   sort = function(column: Part): (true) | (nil, Failure)
     table.sort(assert(column.windows), function(a: Part, b: Part): boolean
       return name_of(a) < name_of(b)
@@ -2176,6 +2277,9 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
       if rest == "Map" then return control(nil, "map") end
       if rest == "Lock" then return control(nil, "lock") end
       if rest == "Talk" then return control(nil, "talk") end
+      if rest:match("^%S+") == "New" then
+        return begin(active_column(), (rest:gsub("^New%s*", "")))
+      end
       if goes_to(rest, active_column()) then return true end
       if is_file(rest, HOME .. "/") then return open(active_column(), rest) end
       -- What the page is asked for shows in its last column, or in a new one.
@@ -2223,6 +2327,7 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
       end
     end
     if command ~= nil then return command(part, "") end
+    if rest:match("^New%s") ~= nil then return begin(part, (rest:gsub("^New%s+", ""))) end
     if goes_to(rest, part) then return true end
     if is_file(rest, folder_of(part) .. "/") then return open(part, rest) end
     shell(part, rest, nil, values)
@@ -2250,6 +2355,7 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
       return true
     end
     if word == "go" then return went((math.tointeger(tonumber(rest)) or 0) + 1) end
+    if word == "new" then return begin(active_column(), rest) end
     if word == "map" then
       -- The page shows all windows, small, and where the person goes from there.
       tell({ map = true })

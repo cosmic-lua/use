@@ -72,6 +72,8 @@ body { user-select: none; -webkit-user-select: none; }
 [hidden] { display: none !important; }
 /* A link that runs a command. */
 a[href^="!"] { display: inline-block; margin: 1px 0; padding: 1px 9px; border: 1px solid var(--line); background: var(--tag); color: var(--ink); text-decoration: none; cursor: pointer; }
+/* In a tag it has the height of the line: what stands around the letters of an inline box takes no room. */
+.status a[href^="!"] { display: inline; margin: 0; padding: 1px 6px; }
 a[href^="!"]:hover { border-color: var(--link); }
 .body > :first-child { margin-top: 0; }
 b, strong, th { color: var(--ink); font-weight: 600; }
