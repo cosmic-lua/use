@@ -12,10 +12,12 @@ To make a theme, change `theme.tl` and keep a copy in [~/themes/](~/themes/).
 
 ## the other files
 
-- [settings.txt](~/settings.txt) sets the number of columns, the commands in new tags, and the model for new agents.
-- [shortcuts.txt](~/shortcuts.txt) sets the keys. Each line has a key and what it does. Add the line `F2 Put`, and F2 saves the text where you type.
-- [kinds.txt](~/kinds.txt) sets which files open as rendered Markdown or as images. The line `.meter meter` opens each file `NAME.meter` with the view [meter](~/views/meter.tl).
-- [words.txt](~/words.txt) has the words that `Talk` must know.
+The files whose names end in `.tl` hold only values, as `theme.tl` does. A file with an error has no effect until you correct it, and `+Errors` names the line.
+
+- [settings.tl](~/settings.tl) sets the number of columns, the commands in new tags, and the model for new agents.
+- [shortcuts.tl](~/shortcuts.tl) sets the keys. Each line has a key and what it does. Add the line `F2 = "Put",`, and F2 saves the text where you type.
+- [kinds.tl](~/kinds.tl) sets which files open as rendered Markdown or as images. The line `[".meter"] = "meter",` opens each file `NAME.meter` with the view [meter](~/views/meter.tl).
+- [words.tl](~/words.tl) has the words that `Talk` must know.
 - [agent.md](~/agent.md) has the instructions for new agents.
 - [start.sh](~/start.sh) runs when the machine starts.
 - [~/apps/](~/apps/) and [~/lib/](~/lib/) have the programs. The app [windows](~/apps/windows/main.tl) draws this page and runs the commands in the tags. The app [plumb](~/apps/plumb/main.tl) decides what opens when you click a link or a word.
