@@ -428,8 +428,8 @@ local class Desk
   --- the later ones yet.
   function type(self, name: string, text: string, on?: integer)
     -- A new window shows its name before its text.
-    if on == nil then self:settle() end
     local part = self:window(name)
+    if on == nil then self:settle() end
     local had = on or part.on
     part.body = text
     self:write(part.id .. "/body", text, had)
@@ -437,8 +437,8 @@ local class Desk
 
   --- Types `words` at the end of the text of a window. A `\n` is Enter.
   function types(self, name: string, words: string)
-    self:settle()
     local part = self:window(name)
+    self:settle()
     self:type(name, part.body .. words, part.on)
   end
 
