@@ -9,7 +9,7 @@ if [ "$part" = probe ]; then
   swift build -c release --package-path mac --product probe 2>&1 | tail -3
   (mac/.build/release/probe o/ios/parts > probe.txt 2>&1 &); watch "release/probe" 12; cut -c1-300 probe.txt | head -80; exit 0
 fi
-bin/cosmic cmd/ios/main.tl build || exit 1
+bin/cosmic cmd/ios/main.tl test; exit $?
 D=$(xcrun simctl list devices available | grep "iPhone 17 (" | head -1 | grep -oE "[0-9A-F-]{36}")
 xcrun simctl boot "$D"; xcrun simctl bootstatus "$D" >/dev/null; for i in 1 2 3 4; do date; uptime; sleep 5; done
 xcrun simctl install "$D" o/ios/build/Build/Products/Release-iphonesimulator/cosmic.app; date

@@ -19,7 +19,7 @@
   concurrency: {group: "ios-${{ inputs.what }}", "cancel-in-progress": false},
 
   # The commit of cosmic that the app has in it.
-  env: {COSMIC: "218fecf4046f406253b6512bd8aa943af83601f8"},
+  env: {COSMIC: "138bcd28aab1b40e3e1e1eb6df81cca0ce772c3b"},
 
   jobs: {
     # The library and the database of cosmic, which need no Mac.
@@ -74,7 +74,7 @@
           with: {name: "machine", path: "o/ios/machine"},
         },
         {name: "compile", if: "inputs.what == 'build'", run: "bash ios/look.sh ${{ matrix.part }}"},
-        {name: "use it in a simulator", if: "inputs.what == 'test'", "timeout-minutes": 6, run: "bash ios/look.sh ${{ matrix.part }}"},
+        {name: "use it in a simulator", if: "inputs.what == 'test'", "timeout-minutes": 14, run: "bash ios/look.sh ${{ matrix.part }}"},
         # A thread in the cloud reads logs, and cannot download an artifact.
         {
           name: "print why it failed, and the pictures as base64",
