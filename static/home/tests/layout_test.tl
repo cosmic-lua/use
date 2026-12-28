@@ -153,10 +153,10 @@ local function test_a_program_opens_in_a_column_by_number()
     columns(desk, "home.md | +echo | +sh +sh2 +sh3")
     -- The page never showed one of them in another column.
     for _, said in ipairs(desk.said) do
-      if said["path"] == "page/layout" then
-        local rows = assert(Json.decode_array(assert(Json.string_of(said["data"]))))
+      if said.kind == "layout" then
+        local rows = said.columns or {}
         for i, one in ipairs(rows) do
-          local row = if i < 3 then assert(Json.encode(one)) else "" end
+          local row = if i < 3 then assert(Json.encode_any(one)) else "" end
           for _, name in ipairs({ "+sh", "+sh2", "+sh3" }) do
             assert(row:find('"' .. desk:window(name).id .. '"', 1, true) == nil, row)
           end

@@ -1,7 +1,6 @@
 --- Blocks in a text that a view draws: forms, meters and charts, and the values of a form.
 
 local Desk = require("tests.desk")
-local Json = require("cosmic.json")
 local Test = require("cosmic.test")
 
 Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.txt", letters = "r" }, { path = "lib", letters = "r" }, { path = "settings.txt", letters = "r" }, { path = "shortcuts.txt", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "style.css", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.txt", letters = "r" } }, loopback = { "127.0.0.1" } }
@@ -78,18 +77,17 @@ local function test_a_text_gets_the_colors_of_its_language()
   Desk.run(function(desk)
     desk:line("home.md", "win plumb a.tl")
     local id = desk:window("a.tl").id
-    local said = desk:heard("colors", function(said): boolean return said["colors"] == id end)
+    local said = desk:heard("colors", function(said): boolean return said.id == id end)
     -- The positions count UTF-16 units, each from the one before.
-    local at = assert(Json.object_of(said["at"]))
-    local strings, comments = assert(Json.encode(at["string"]!)), assert(Json.encode(at["comment"]!))
-    assert(strings == "[10,7]" and comments == "[18,11]", strings .. " " .. comments)
+    local strings, comments = table.concat(said.colors!["string"]!, ","), table.concat(said.colors!["comment"]!, ",")
+    assert(strings == "10,7" and comments == "18,11", strings .. " " .. comments)
     local before = #desk.said
     desk:line("home.md", "win plumb b.txt")
     desk:window("b.txt")
     desk:line("home.md", "win plumb m.md")
     desk:drawn("m.md", '<span class="c-keyword">local</span>')
     for i = before + 1, #desk.said do
-      assert(desk.said[i]!["colors"] == nil, "a text without a language has colors")
+      assert(desk.said[i]!.kind ~= "colors", "a text without a language has colors")
     end
   end, { files = { ["a.tl"] = 'local x = "a€😀b" -- é😀 note\n', ["b.txt"] = "local\n", ["m.md"] = "# T\n\n```tl\nlocal a = 1\n```\n" } })
 end

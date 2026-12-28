@@ -1,0 +1,191 @@
+--- The messages between the program that holds the windows (apps/windows/main.tl) and its host, which draws them: the page, a native app or a test.
+--- Each message is one line of JSON. [`Host.Message`] goes to the host, and [`Host.Call`] comes from it.
+---
+---     {"kind":"show","id":"k3f9a","from":120,"to":140,"jump":true}
+---     {"n":7,"path":"k3f9a/ctl","data":"press Put"}
+---
+--- The program sends `ready` after its first state. It answers each call except `page/measure` with `did`, which has the number of the call, or 0.
+---
+--- A position in a text is a number of UTF-16 units, from 0. A range has `from` and `to`, the position after its end. An `id` is that of a window or of
+--- a column, or `page`.
+
+local record Host
+  enum Kind
+    -- Messages that say how something is now. A newer one replaces an older one of the same kind and id.
+    -- Three are different: `more` adds to a text, `times` changes only the times that it names, and `strip` changes only the fields that it has.
+
+    --- The columns and their windows, in `columns`. What is not in it is gone.
+    "layout"
+    --- How many columns fit in the page, in `count`. At the start also the id of the first one, `first`, and `shares`, which the host sent (`page/view`).
+    "strip"
+    --- The tag of `id`, in `text`.
+    "tag"
+    --- The words in the tag of `id` that are commands, as pairs of positions in `ranges`, and the `name` of the window, or "".
+    "words"
+    --- The right end of the tag of `id`, in `html`. For a window also what its program does now, `work`, and the words for it, `says`, and
+    --- whether the window hears speech, `listens`.
+    "status"
+    --- How to show the window `id`, in `state`.
+    "state"
+    --- The text of the window `id`, in `text`.
+    "body"
+    --- More `text` at the end of the window `id`.
+    "more"
+    --- The rendered text of the window `id`, in `html`.
+    "html"
+    --- The marked texts in the window `id`, in `text`, with an empty line between them.
+    "marks"
+    --- The syntax colors of the window `id`, for its text of `units` length. `colors` has a list for each color: the distance from the start of the
+    --- last range, then the length, for each range. Without `colors` the text has none.
+    "colors"
+    --- The matches of a search in the window `id`, as pairs of positions in `ranges`.
+    "finds"
+    --- The short forms of the times in the rendered texts, in `times`.
+    "times"
+    --- The style of the page, in `text`.
+    "style"
+    --- The commands of the shortcuts, by key, in `shortcuts`.
+    "shortcuts"
+
+    -- Messages that ask for one action, in their order.
+
+    --- Keep the `key` for the server `host` outside of the machine. Only boot.tl sends this, before it becomes the program of the windows.
+    "keep"
+    --- Sign in to GitHub for the window `id`. The host tells it each step by a line `github` of `ctl`, and keeps the token outside of the machine.
+    "github"
+
+    --- The program has sent its first state.
+    "ready"
+    --- The program has done the call `n` in `took` ms, or refused it with `error`.
+    "did"
+    --- Give the cursor to `id`.
+    "focus"
+    --- Scroll to `id`, which has appeared because of the person.
+    "came"
+    --- Show the range in the window `id`. With `jump` the person went there, and can go back.
+    "show"
+    --- Select the range in the window `id`. With `mine` the person asked for it.
+    "select"
+    --- Light up the range in the window `id`, which a program has changed.
+    "light"
+    --- Follow the end of the window `id`.
+    "latest"
+    --- Scroll to the start of the window `id`.
+    "top"
+    --- Put the cursor at the end of the tag of `id`.
+    "cursor"
+    --- Go to the window `id`, and put the cursor at the end of its text.
+    "write"
+    --- Bring the window `id` to the place that the host sent (`where`), `data`, in the form of the host: `before` its first text, `back` after a jump, or `lost` for a page that has
+    --- no active window (`how`).
+    "place"
+    --- The window `id` gets another text: remember the position for `Back`, and go to the start.
+    "leaves"
+    --- Do for the window `id` what the key Cmd+Enter does now: `run`, `quote`, `send`, `now`, `back`, `now back` or `note WORD` (`how`).
+    "act"
+    --- What the line in the tag of `id` was: `run`, `ask` for the words of a note, or `note` (`how`). After a note, `text` then stands after the bar.
+    "entered"
+    --- The words that came so far of the speech for the window `id`, as a range in the text if `body` is true, else in the tag. Others can replace them.
+    "spoken"
+    --- How loud the speech for the window `id` is: `levels` from 0 to 1, the newest last.
+    "level"
+    --- The speech has ended with these words for the window `id`: `to` is the position after the new words, in the text if `body` is true, else in the tag.
+    "said"
+    --- Listen for the window `id`, or with `page` for the active one.
+    "talk"
+    --- Do not listen any more. The words of what was said can still come, except with `now` (`how`).
+    "hush"
+    --- Show all windows small.
+    "map"
+    --- Move the columns by one, to the left if `by` is -1 and to the right if it is 1.
+    "turn"
+    --- Show the column number `n`.
+    "column"
+    --- The picture `name`, in base64 in `data`.
+    "picture"
+    --- Open the address `text` outside of the page.
+    "browse"
+    --- Start the program again.
+    "restart"
+    --- Lock the machine.
+    "lock"
+  end
+
+  --- A window in the layout, with its share of the space.
+  record Row
+    id: string
+    size: number
+  end
+  record Column
+    id: string
+    size: number
+    windows: {Row}
+  end
+
+  --- How the host shows a window.
+  record State
+    --- Whether it shows the rendered text, and not the source.
+    rendered: boolean
+    --- Whether its program runs.
+    running: boolean
+    --- Whether its text has changes that are not in its file.
+    changed: boolean
+    --- Whether its program takes typed lines.
+    input: boolean
+    --- Whether a person can write in it at once.
+    free: boolean
+    --- Whether it is only as high as its text.
+    fits: boolean
+    --- Whether the person writes about a quote.
+    quoting: boolean
+    --- The key that a program asks for: its host, the start of the key, and a prompt. Or "".
+    hidden: string
+    --- Whether its text is Markdown, so that a host can fold its headings.
+    markdown: boolean
+  end
+
+  --- A line of the program. The fields that go with each `kind` are above.
+  record Message
+    kind: Kind
+    id?: string
+    text?: string
+    html?: string
+    name?: string
+    ranges?: {{integer}}
+    from?: integer
+    to?: integer
+    jump?: boolean
+    mine?: boolean
+    columns?: {Column}
+    count?: integer
+    first?: string
+    shares?: string
+    state?: State
+    work?: string
+    says?: string
+    listens?: boolean
+    levels?: {number}
+    colors?: {string: {integer}}
+    units?: integer
+    times?: {string: string}
+    shortcuts?: {string: string}
+    how?: string
+    body?: boolean
+    by?: integer
+    n?: integer
+    took?: number
+    error?: string
+    data?: string
+    host?: string
+    key?: string
+  end
+
+  --- A line of the host: the person wrote `data` to `path`. The paths are those of apps/windows/main.tl.
+  record Call
+    n?: integer
+    path: string
+    data: string
+  end
+end
+
+return Host

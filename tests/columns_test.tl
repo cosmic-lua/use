@@ -106,8 +106,9 @@ local function test_columns_out_of_view()
     wheel("a short scroll goes back", 60, "1,2")
     -- The steps of a strong swipe grow after the view has moved, and it still moves by one column.
     more(it, 2)
+    seen(it, "five columns", "4,5")
     it:press("Control+1")
-    seen(it, "five columns", "1,2")
+    seen(it, "the first two", "1,2")
     assert(it.page:move(300, 400))
     for _, x in ipairs({ 4, 14, 40, 85, 150, 190, 200, 180, 90, 40, 10 }) do
       assert(it.page:wheel(0, x))

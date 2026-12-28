@@ -40,7 +40,7 @@ local function test_spoken_words_go_to_the_cursor_as_one_change()
     heard(desk, "b.txt", "and", false)
     heard(desk, "b.txt", "and a half", true)
     local said = desk:heard("said", function(): boolean return true end)
-    assert(desk:window("b.txt").body == "one and a half two" and said["at"] == 14, desk:picture())
+    assert(desk:window("b.txt").body == "one and a half two" and said.to == 14, desk:picture())
     desk:press("b.txt", "Undo")
     assert(desk:window("b.txt").body == "one two", desk:picture())
     -- Who types ends it.
@@ -64,6 +64,6 @@ local function test_a_spoken_note_keeps_the_names_of_the_page()
     desk:select("home.md", "")
     desk:line("home.md", "win write home.md/ctl talk")
     local id = desk:window("home.md").id
-    desk:heard("talk", function(said): boolean return said["talk"] == id end)
+    desk:heard("talk", function(said): boolean return said.id == id end)
   end)
 end

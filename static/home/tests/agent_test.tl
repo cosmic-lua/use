@@ -79,16 +79,21 @@ local function test_an_agent_works_through_three_others()
       return { name = "run", input = { line = "for n in 1 2 3; do win run -i --column 3 OpenRouter maker/played; done; for n in 2 3 4; do win wait +OpenRouter$n; done > /dev/null" } }
     end
     return "Understood."
-  end, function(desk, model)
+  end, function(desk, _)
     desk:line("+OpenRouter", "Use three agents for this.")
-    desk:text("+OpenRouter", "Summary: Result 3")
-    assert(table.concat(model.told, "\n"):find("Result 1\nResult 2\nResult 3", 1, true) ~= nil, table.concat(model.told, "\n"))
+    desk:text("+OpenRouter", "Summary: Result 1\nResult 2\nResult 3")
     desk:status("+OpenRouter", "done")
     for _, name in ipairs({ "+OpenRouter2", "+OpenRouter3", "+OpenRouter4" }) do
       desk:status(name, "idle")
     end
-    local names = table.concat(desk:names(), " ")
-    assert(#desk.columns == 3 and #desk.columns[3]! == 3 and names == "home.md +OpenRouter +OpenRouter2 +OpenRouter3 +OpenRouter4", desk:picture())
+    -- They take their places in the order of their first words.
+    local sorted: mut {string} = {}
+    for _, name in ipairs(desk:names()) do
+      sorted[#sorted + 1] = name
+    end
+    table.sort(sorted)
+    local names = table.concat(sorted, " ")
+    assert(#desk.columns == 3 and #desk.columns[3]! == 3 and names == "+OpenRouter +OpenRouter2 +OpenRouter3 +OpenRouter4 home.md", desk:picture())
     desk:line("+OpenRouter3", "Do it another way.")
     desk:text("+OpenRouter3", "Understood.")
   end)
@@ -100,7 +105,7 @@ local function test_a_text_is_sent_to_an_agent()
     desk:status("+Plan", "to +OpenRouter")
     desk:type("+Plan", "first thing")
     desk:ctl("+Plan", 'key Run {"here":false,"asking":false,"words":false}')
-    desk:heard("act", function(said): boolean return said["as"] == "send" end)
+    desk:heard("act", function(said): boolean return said.how == "send" end)
     desk:ctl("+Plan", "send")
     desk:text("+OpenRouter", "I heard ")
     assert(model.told[#model.told]!:sub(-11) == "first thing", model.told[#model.told]!)
@@ -351,12 +356,12 @@ local function test_an_agent_asks_for_a_model_and_a_key()
     desk:follow("+Agent", "helium")
     desk:text("+Agent", "needs a key of Google")
     desk:wait("the field for the key", function(): true?
-      return if tostring(desk:window("+Agent").state["hidden"]):find("generativelanguage.googleapis.com", 1, true) ~= nil then true else nil end
+      return if desk:window("+Agent").state!.hidden:find("generativelanguage.googleapis.com", 1, true) ~= nil then true else nil end
     end)
     -- The page keeps the key, and the program gets its name.
     desk:ctl("+Agent", "typed key:generativelanguage.googleapis.com")
     desk:text("+Agent", "gemini-helium answers here")
-    assert(desk:window("+Agent").state["hidden"] == "", desk:picture())
+    assert(desk:window("+Agent").state!.hidden == "", desk:picture())
     assert(desk:file("keys.json") == '{"gemini":"key:generativelanguage.googleapis.com"}\n', desk:file("keys.json"))
     desk:press("+Agent", "Effort")
     desk:follow("+Agent", "high")

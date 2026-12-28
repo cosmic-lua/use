@@ -117,7 +117,7 @@ local function test_a_program_that_takes_lines_begins_again_for_a_line()
     desk:line("home.md", ". ./in.sh")
     desk:wait("the program that takes lines", function(): true?
       local part = desk:has("+in.sh") or desk:has("+.")
-      return if part ~= nil and part.state["input"] == true then true else nil end
+      return if part ~= nil and part.state ~= nil and part.state!.input then true else nil end
     end)
     local id = desk:ids()[2]!
     desk:line(id, "Stop")

@@ -81,6 +81,12 @@ function Model.run(answers: function(said: string, role: string): string | Model
     local messages = assert(Json.array_of(asked["messages"]))
     local last = assert(Json.object_of(messages[#messages]))
     local said, role = text_of(last), Json.string_of(last["role"]) or ""
+    -- The results of calls at the same time are a message each.
+    for at = #messages - 1, 1, -1 do
+      local one = assert(Json.object_of(messages[at]))
+      if role ~= "tool" or one["role"] ~= "tool" then break end
+      said = text_of(one) .. "\n" .. said
+    end
     model.told[#model.told + 1] = said
     model.open = model.open + 1
     local answer = answers(said, role)
