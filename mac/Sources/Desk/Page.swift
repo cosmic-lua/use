@@ -200,10 +200,7 @@ public final class Page: NSView, Owner {
     strip.settle()
     let shown = strip.seen, widths = strip.widths; var x = 0.0, lines: [(NSRect, () -> ((CGFloat) -> Void), Bool)] = []
     for (n, column) in strip.columns.enumerated() where !shown.contains(n) {
-      columns[column.id]?.isHidden = true
-      // The windows out of view have the width of the place where they would be, so that the program knows their heights.
-      let place = ((n - strip.at) % widths.count + widths.count) % widths.count
-      for one in column.windows.compactMap({ windows[$0.id] }) { one.isHidden = true; one.widen(widths[place].rounded()) }
+      columns[column.id]?.isHidden = true; column.windows.forEach { windows[$0.id]?.isHidden = true }
     }
     for (place, n) in shown.enumerated() {
       let column = strip.columns[n], width = place == shown.count - 1 ? wide - x : widths[place].rounded(), view = columns[column.id]!
@@ -253,7 +250,7 @@ public final class Page: NSView, Owner {
     let was = strip, one = windows[id], layouts = layouts; var moved = false
     while let event = window?.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) {
       let at = event.locationInWindow
-      if self.layouts != layouts { numbers.dragging = false; numbers.onto = nil; return }
+      if self.layouts != layouts && (moved || event.type != .leftMouseUp) { numbers.dragging = false; numbers.onto = nil; return }
       if event.type == .leftMouseUp { break }
       if !moved && hypot(at.x - down.locationInWindow.x, at.y - down.locationInWindow.y) < 4 { continue }
       moved = true; NSCursor.closedHand.set(); numbers.dragging = one != nil; drop(id, at: area.convert(at, from: nil), from: was)
@@ -263,7 +260,7 @@ public final class Page: NSView, Owner {
     }
     let onto = numbers.onto; numbers.dragging = false; numbers.onto = nil; needsLayout = true
     if let onto { return write("\(id)/ctl", "move \(onto)") }
-    if !moved { one?.sized = true; strip.most(id) }
+    if !moved { layoutSubtreeIfNeeded(); measured(); one?.sized = true; strip.most(id) }
     keep()
   }
   /// Moves a window or a column to `point` of the area below the tag of the page. `was` is the layout before.
@@ -282,7 +279,7 @@ public final class Page: NSView, Owner {
   }
   /// Reports the columns in view, which the program uses to place a new window, and the widths, which it stores.
   private func tell() {
-    guard ready || !strip.columns.isEmpty, let first = strip.first, machine != nil, !edges.contains(where: { $0.held && $0.across }) else { return }
+    guard !strip.columns.isEmpty, let first = strip.first, machine != nil, !edges.contains(where: { $0.held && $0.across }) else { return }
     let known = Dictionary(uniqueKeysWithValues: strip.known.map { (String($0), $1) }), now = json(["first": first, "fits": strip.fits, "shares": json(known)])
     if now != told { told = now; write("page/view", now) }
   }
@@ -292,6 +289,12 @@ public final class Page: NSView, Owner {
     rooming = .scheduledTimer(withTimeInterval: 0.06, repeats: false) { [weak self] _ in
       guard let self else { return }
       self.rooming = nil; self.needsLayout = true; self.layoutSubtreeIfNeeded()
+      // The windows out of view get the width of the place where they would be, so that their heights are right.
+      let shown = self.strip.seen, widths = self.strip.widths
+      for (n, column) in self.strip.columns.enumerated() where !shown.contains(n) {
+        let place = ((n - self.strip.at) % widths.count + widths.count) % widths.count
+        column.windows.forEach { self.windows[$0.id]?.widen(widths[place].rounded() - (place == 0 ? 0 : 1)) }
+      }
       let all = self.columns.keys.map { ["id": $0, "height": max(self.area.frame.height - ColumnView.strip, 0)] as [String: Any] } + self.windows.values.map { ["id": $0.id, "tag": $0.barHeight, "text": $0.textHeight] }
       self.write("page/room", json(["width": self.bounds.width, "zone": TimeZone.current.identifier, "parts": all]))
     }
