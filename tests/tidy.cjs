@@ -13,7 +13,7 @@ require('./try.cjs')(async (page, url) => {
   await line('home.md', "echo 'sleep 100' > quiet.sh; echo 'win run sh quiet.sh' > start.sh; win run sh quiet.sh"); await wait(2200);
   same('named in the bar', [await bar(), (await names()).length], [['1 hidden'], 1]);
   await page.locator(".page > .line .tag").first().evaluate(it => { it.focus(); it.textContent = it.textContent.split("|")[0] + "| "; it.dispatchEvent(new Event("input")); getSelection().collapse(it.firstChild, it.firstChild.length); }); await page.keyboard.type("Restart"); await page.keyboard.press("Enter"); await page.waitForEvent("load"); await page.waitForSelector(".body h1"); await wait(2500); same('once after a load', [await bar(), (await names()).length], [['1 hidden'], 1]);
-  same('the list', await list(), ['home.md Del', 'sh quiet.sh running Show Del']);
+  same('the list, with the id of each window', (await list()).map(one => one.replace(/ [a-z][a-z0-9]{4} (?=running|Show|Del)/, ' ID ')), ['home.md ID Del', 'sh quiet.sh ID running Show Del']);
   await press('sh quiet.sh', 'Show'); same('shown', [await bar(), (await names()).includes('+sh Stop Del | sh quiet.sh')], [[], true]); same('and is in the other list', (await win('+List').locator('.body li').allInnerTexts()).length, 2);
   await line('home.md', 'win write +sh/ctl hide'); await win('+sh').waitFor({state: 'detached'}); await wait(300); same('hidden again', await bar(), ['1 hidden']); await list(); same('one list', await win('+List').count(), 1);
   await press('sh quiet.sh', 'Show'); await word(win('+List').locator('.tag'), 'Del'); await wait(300); await word(win('+sh').locator('.tag'), 'Stop'); await wait(500);
