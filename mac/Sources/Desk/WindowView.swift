@@ -35,7 +35,7 @@ final class WindowView: Plain, Owner, NSTextFieldDelegate {
   private var letters: String?
   /// Whether the person set the height of the window, whether it follows the end of its text, and the position for a text that has not come yet.
   var sized = false, follows = true, before: Where?
-  private var leaving: Where?, shown = false, last = 0.0, growing = false, pressing = false, looked: NSPoint?, telling: Timer?, dark: Timer?, selecting = false, placing = false
+  private var leaving: Where?, shown = false, last = 0.0, growing = false, pressing = false, looked: NSPoint?, telling: Timer?, dark: Timer?, selecting = false, placing = false, linking = false
 
   init(id: String, page: Page) {
     self.id = id; self.page = page
@@ -102,6 +102,7 @@ final class WindowView: Plain, Owner, NSTextFieldDelegate {
   }
   private func came() {
     if let one = held, NSMaxRange(one.range) > body.content.length || body.content.substring(with: one.range) != one.text { held = nil }
+    linked()
     // A stored window scrolls to its previous position when it receives its first text.
     if body.content.length > 0 && !shown { shown = true; if let before { restore(before, cursor: false) } }
     followEnd()
@@ -109,13 +110,24 @@ final class WindowView: Plain, Owner, NSTextFieldDelegate {
   func take(_ state: Message.State) {
     let was = self.state; self.state = state
     if was.hidden != state.hidden { ask(state.hidden) }
-    shows(); followEnd()
+    shows(); linked(); followEnd()
+    if was.rendered && !state.rendered { body.colors = Colors() }
     if !state.rendered, let typed = letters {
       letters = nil; let all = body.content, gap = all.length == 0 || text.hasSuffix("\n\n") ? "" : text.hasSuffix("\n") ? "\n" : "\n\n"
       window?.makeFirstResponder(body); body.insertText(gap + typed, replacementRange: NSRange(location: all.length, length: 0)); body.scrollToEndOfDocument(nil)
     }
   }
   private func shows() { body.isEditable = !state.rendered; body.isSelectable = true; body.needsDisplay = true }
+  /// Colors the links of a rendered text, which a click follows. Several changes at one time need this once.
+  private func linked() {
+    guard rendered, !linking else { return }
+    linking = true
+    DispatchQueue.main.async { [weak self] in
+      guard let self else { return }
+      self.linking = false
+      if self.rendered { self.body.colors = Colors(links(in: self.body.content, NSRange(location: 0, length: self.body.content.length)).map(\.range), kind: "link") }
+    }
+  }
   func color(_ colors: [String: [Int]]?, units: Int?) {
     guard let colors else { body.colors = Colors(); return }
     if units == body.content.length { body.colors = Colors(colors) }

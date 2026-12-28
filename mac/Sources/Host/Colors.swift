@@ -15,6 +15,8 @@ public struct Colors {
     all.sort { $0.0 < $1.0 }
     from = all.map(\.0); to = all.map(\.1); kind = all.map(\.2)
   }
+  /// Gives sorted ranges that do not overlap the same color.
+  public init(_ ranges: [NSRange], kind: String) { from = ranges.map(\.location); to = ranges.map { NSMaxRange($0) }; self.kind = ranges.map { _ in kind } }
   public var isEmpty: Bool { from.isEmpty }
   /// Returns the number of the first range that ends after `at`.
   public func first(after at: Int) -> Int {
