@@ -1,4 +1,4 @@
---- Starts the machine of the page. It puts what came with the page (all in /use) into the home folder, where the person can change it, and then
+--- The first program of the page's machine. It puts what came with the page (all in /use) into the home folder, where the person can change it, and then
 --- becomes the program that holds the windows: the person's own, or with `PLAIN=1` the one that came.
 ---
 --- A file that the person never changed becomes the present one. An app and `lib` are taken whole: where the person changed one file of it, all of it stays.
@@ -12,10 +12,29 @@ local Proc = require("cosmic.proc")
 local Settings = require("cosmic.settings")
 local String = require("cosmic.string")
 local sys = require("cosmic.sys")
+local Volume = require("cosmic.volume")
 
 local HOME <const>, CAME <const> = Own.HOME, Own.CAME
 --- The copies as they were made, which say whether the person changed one.
 local MADE <const> = HOME .. "/.made"
+
+--- The home folder of before 2026-12-28, where worker.js found one that was not copied yet, and what says that there is none left to copy.
+local BEFORE <const>, CARRIED <const> = "/before", "/disk/carried"
+
+--- Copies the files of before into the home folder. They stay where they were too. Nothing else ran on this disk until all are here, so a copy that was cut
+--- short is made again.
+local function carry()
+  if Fs.stat(CARRIED) ~= nil then return end
+  if Fs.stat(BEFORE) ~= nil then
+    for _, name in ipairs(assert(Fs.list(BEFORE))) do
+      -- Programs make their caches again, beside the disk.
+      if name == ".cache" then continue end
+      assert(Fs.remove_tree(HOME .. "/" .. name))
+      assert(Fs.copy_tree(BEFORE .. "/" .. name, HOME .. "/" .. name))
+    end
+  end
+  assert(Fs.save(CARRIED, ""))
+end
 
 local function text_of(path: string): string?
   local text, _ = Fs.read(path)
@@ -90,6 +109,10 @@ local function keys()
   end
 end
 
+carry()
+-- The home folder had this name until 2026-12-28, and files of the person may say it. All programs get it from this one.
+local disk = assert(Volume.open("/disk/machine.db"))
+assert(disk:mount("/home"))
 files()
 -- A fault in keys.json, which the person can write, is no reason not to start.
 local fine, why = pcall(keys)
