@@ -105,6 +105,10 @@ local function keys()
   for company, key in pairs(assert(Keys.read(Own.KEYS))) do
     local host = Own.HOSTS[company]
     if host ~= nil and not String.starts_with(key, "key:") then
+      -- The browser takes no other one, and this is the only copy.
+      if key:find("^%s*[!-~]+%s*$") == nil then
+        error("the key of " .. company .. " has a character that no key has")
+      end
       assert(Fs.stdout:write(assert(Json.encode({ keep = { host = host, key = key } })) .. "\n"))
       assert(Keys.keep(Own.KEYS, company, "key:" .. host))
     end

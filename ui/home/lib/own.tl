@@ -8,7 +8,7 @@ local Settings = require("cosmic.settings")
 local record Own
   HOME: string
   CAME: string
-  --- The keys of the agents, by company: of each only the name `key:HOST`, which a program can send to HOST, and the browser puts the key in its place (vault.js).
+  --- The keys of the agents, by company: of each only the name `key:HOST`, which a program can send to HOST, and the browser puts the key in its place (keys.mjs).
   KEYS: string
   --- The host of each company, and how its keys begin.
   HOSTS: {string: string}

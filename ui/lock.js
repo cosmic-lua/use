@@ -50,8 +50,8 @@ function same(one, other) {
   });
 }
 
-/** Locks the machine, whose programs have ended and whose store is `old`, with the passkey `id` and its `key`: copies the files, reads the copy again, and only then lets it hold. */
-export async function lock(old, {id, key}, module) {
+/** Locks the machine, whose programs have ended and whose store is `old`, with the passkey `id` and its `key`: copies the files, reads the copy again, and only then lets it hold. `seals` does the same for the keys of the person. */
+export async function lock(old, {id, key}, module, seals) {
   if (old.damaged.length) throw new Error('a file of its store is damaged, and would be lost');
   const files = old.list(), piece = new Uint8Array(PIECE);
   let made;
@@ -71,6 +71,6 @@ export async function lock(old, {id, key}, module) {
   const mark = await (await (await root()).getFileHandle(MARK, {create: true})).createSyncAccessHandle();
   // It is on the disk before anything goes.
   try { mark.write(new TextEncoder().encode(JSON.stringify({id: id.toBase64()}))); mark.flush(); } finally { mark.close(); }
-  // Else the next load deletes them.
-  old.close(); await gone(['machine', 'ui']).catch(error => console.warn(error));
+  // What fails here the next load does.
+  await seals().catch(error => console.warn(error)); old.close(); await gone(['machine', 'ui']).catch(error => console.warn(error));
 }

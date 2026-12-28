@@ -11,7 +11,7 @@ const encoder = new TextEncoder(), early = [], PLAIN = new URLSearchParams(name)
 /** The program that holds the windows, as the machine calls it. */
 const WINDOWS = 'windows';
 /** The keys of the person, outside of the machine, so that no program or agent in it can read one. A program has `key:HOST` in place of the key for HOST. */
-const open_keys = key => Keys.open('keys.json', {key}), keep = (site, key) => keys.keep(site, key).catch(error => fault(error.message));
+const open_keys = key => Keys.open('keys.json', {key}), keep = (site, key) => keys.keep(site, key.trim());
 let host, keys, faults = '', locking = null;
 /** The key of a locked machine, once the person has given it: a passkey is asked for in the page. */
 const given = Promise.withResolvers();
@@ -20,7 +20,7 @@ const lines = take => { const decoder = new TextDecoder(); let rest = ''; return
 const request = what => host.stdin.push(encoder.encode(JSON.stringify({id: WINDOWS, ...what}) + '\n'));
 const ask = call => request({input: encoder.encode(JSON.stringify(call) + '\n').toBase64()});
 const fault = text => { faults = (faults + text + '\n').slice(-8000); console.error(text); };
-const said = lines(line => { const what = JSON.parse(line); if (what.keep) keep(what.keep.host, what.keep.key); else postMessage(what); }), troubled = lines(fault);
+const said = lines(line => { const what = JSON.parse(line); if (what.keep) keep(what.keep.host, what.keep.key).catch(error => fault(error.message)); else postMessage(what); }), troubled = lines(fault);
 const happened = lines(line => {
   const {output, fd, exit, error} = JSON.parse(line);
   if (output !== undefined) (fd === 1 ? said : troubled)(Uint8Array.fromBase64(output));
@@ -33,7 +33,7 @@ onmessage = async ({data}) => {
   // The program of the windows writes down where they are as it ends, and then the machine ends.
   if (data.lock) { locking = data.lock; return request({eof: true}); }
   // A key that the person typed stays here, and the program hears of its name.
-  if (data.keep) { const {id, host: site, key} = data.keep; await keep(site, key); data = {n: 0, path: `${id}/ctl`, data: `typed key:${site}`}; }
+  if (data.keep) { const {id, host: site, key} = data.keep; try { await keep(site, key); } catch { return postMessage({status: id, data: 'The browser cannot keep this key'}); } data = {n: 0, path: `${id}/ctl`, data: `typed key:${site}`}; }
   if (host) ask(data); else early.push(data);
 };
 
@@ -100,6 +100,6 @@ try {
   if (!locking) postMessage({failed: `the machine ended with ${code}`, faults});
   else {
     old?.close();
-    try { await lock(disk, locking, module); await open_keys(locking.key).catch(error => console.warn(error)); postMessage({again: true}); } catch (error) { postMessage({failed: `the machine is not locked, and its files are as they were: ${error.message}`, whole: true}); }
+    try { await lock(disk, locking, module, () => open_keys(locking.key)); postMessage({again: true}); } catch (error) { postMessage({failed: `the machine is not locked, and its files are as they were: ${error.message}`, whole: true}); }
   }
 } catch (error) { postMessage({failed: `the machine ${locking ? 'is not locked' : 'did not start'}: ${error.message}`, whole: error.whole || locking !== null}); }
