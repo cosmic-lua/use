@@ -535,9 +535,16 @@ local function drawn(window: Part)
   window.times = its.times
   tell({ html = window.id, data = its.html })
 end
---- Sends the page the rendered text, unless the page already has it.
-local function caught_up(window: Part)
-  if window.stale == true then drawn(window) end
+--- Sends the page the rendered text, unless the page already has it. With `later`, marks the text as changed and sends it a moment later.
+local function caught_up(window: Part, later?: boolean)
+  if later ~= true then
+    if window.stale == true then drawn(window) end
+  elseif window.stale ~= true then
+    window.stale = true
+    Poll.spawn(function()
+      if Clock.sleep(Clock.ms(30)) ~= nil and window.stale == true then drawn(window) end
+    end)
+  end
 end
 
 --- Tells the page the text of the times in the windows, or only of the time `one`.
@@ -661,11 +668,8 @@ local function add_output(window: Part, text: string)
     -- Fast output is drawn only a few times each second.
     if first then
       drawn(window)
-    elseif window.rendered and window.stale ~= true then
-      window.stale = true
-      Poll.spawn(function()
-        if Clock.sleep(Clock.ms(30)) ~= nil then caught_up(window) end
-      end)
+    elseif window.rendered then
+      caught_up(window, true)
     end
   end
 end
@@ -2865,17 +2869,17 @@ local function change(window: Part, rest: string): (true) | (nil, Failure)
   -- The text can have changed since the page got this block, so the name of the part and its last known place count first.
   local its = (window.blocks or {})[at]
   local none: {{string: Json.Value}} = {}
-  local page_from, page_was, best = from, was, 0
+  local page_from, page_was, best = from, was, -1.0
   for _, field in ipairs(if its ~= nil then its.fields else none end) do
     local first, old = Json.integer_of(field["from"]) or 1, Json.string_of(field["was"]) or ""
     if field["name"] == what["name"] and window.body:sub(start + first - 1, start + first + #old - 2) == old then
-      -- Several parts can have one name.
-      local fits = 1 + (if old == page_was then 2 else 0 end) + (if first == page_from then 1 else 0 end)
+      -- Several parts can have one name. The best one has the same text, and then the nearest place.
+      local fits = (if old == page_was then 1 else 0 end) + 1 / (1 + math.abs(first - page_from))
       if fits > best then from, was, best = first, old, fits end
     end
   end
-  if best == 0 and (was == "" or window.body:sub(start + from - 1, start + from + #was - 2) ~= was) then
-    drawn(window)
+  if best < 0 and (was == "" or window.body:sub(start + from - 1, start + from + #was - 2) ~= was) then
+    caught_up(window, true)
     return true
   end
   local body = window.body:sub(1, start + from - 2) .. now .. window.body:sub(start + from + #was - 1)
@@ -2895,11 +2899,15 @@ local function change(window: Part, rest: string): (true) | (nil, Failure)
     window.blocks = all
   end
   if body == window.body then
-    drawn(window)
+    caught_up(window, true)
     return true
   end
   remember(window, body, true)
-  set_body(window, body)
+  window.body = body
+  changed(window.id .. "/body", body)
+  -- The page takes a new form only after it has heard that this change came, and a press waits for the new values.
+  window.awaits = true
+  caught_up(window, true)
   if not prints(window) then window.changed = true end
   offer(window)
   happened(window, { kind = "body", typed = true })

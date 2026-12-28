@@ -1265,8 +1265,6 @@ class Window {
   /** Shows the rendered text `html`. Unchanged elements stay in place, which prevents a flash and keeps the selection. */
   draw(html) {
     const coming = document.createElement('template'); coming.innerHTML = html;
-    // The inputs do not take this text now, so it is drawn again when the program has received the last change.
-    this.waits = this.telling > seen ? html : undefined;
     this.text = this.latest;
     coming.content.querySelectorAll('img[data-file]').forEach(pictured);
     const old = [...this.body.children], next = [...coming.content.children];
@@ -1557,7 +1555,7 @@ const heard = ({data: {path, data, add, html, words, name, at, times, entered, a
     const text = document.createElement('pre'), link = document.createElement('a'); text.textContent = faults ?? ''; Object.assign(link, whole ? {href: location.pathname + location.search, textContent: 'Reload the page'} : {href: '?plain', textContent: 'Start with the original files. Your files stay in ~/'});
     page.tag.set(failed); columns.element.replaceChildren(made('body', link, text)); return;
   }
-  if (did !== undefined) { seen = did; for (const [one, n] of writing) if (n <= did) writing.delete(one); for (const one of parts.values()) if (one.waits !== undefined && one.telling <= seen) one.draw(one.waits); if (error) console.warn(error); return; }
+  if (did !== undefined) { seen = did; for (const [one, n] of writing) if (n <= did) writing.delete(one); if (error) console.warn(error); return; }
   if (style !== undefined) return dress(style);
   if (keys !== undefined) { shortcuts = keys; return; }
   if (browse !== undefined) { open(browse, '_blank', 'noopener'); return; }
