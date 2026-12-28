@@ -17,6 +17,7 @@ After the name, each word before the bar is a command. Click it, or press Enter 
 - `New`, `Sort` and `Delcol` are for a column, and `Newcol` for the page. `Delcol` moves the windows of the column to the one beside it. The tag of a column is a thin strip: rest the pointer on it to see the words. `Back` in the tag of the page goes to where you were before a jump.
 - `Hide` takes a window from the page, and what runs there goes on. Press `List` in the tag of the page for the list of all windows, with buttons to show, hide and close each.
 - `Tidy` in the tag of the page closes each window of a program that has ended, and each empty column. Your texts, your notes and the agents stay.
+- Your programs go on when you load the page again. `Restart`, written in the tag of the page, ends them all, runs `start.sh` and starts anew.
 
 Write a word of your own there, and it is a button too. The name of a file opens it, also with a line as in `home.md:5`, so `home.md` in the tag of the page opens this text. Any other word is a line for the shell: `make` runs `make` in the folder of the window, and `Agent` in the tag of the page begins an agent. A program or an agent does the same when it writes the tag. To delete a word, click beside the words and use the keys.
 

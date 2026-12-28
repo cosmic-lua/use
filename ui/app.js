@@ -1051,8 +1051,10 @@ page.tag = new Tag(page); page.tag.set('Loading cosmic');
 page.status = made('status'); page.status.addEventListener('click', event => Window.prototype.follow.call(page, event));
 document.querySelector('.page').append(made('line', page.tag.element, page.status), columns.element);
 
-machine.onmessage = ({data: {path, data, add, html, words, name, at, times, entered, as, line, place, focus, show, select, mine, light, latest, came, talk: talks, hush, said, body, map: maps, start, end, jump: jumps, browse, style, shortcuts: keys, status, colors, units, did, error, failed, faults}}) => {
+machine.onmessage = ({data: {path, data, add, html, words, name, at, times, entered, as, line, place, focus, show, select, mine, light, latest, came, talk: talks, hush, said, body, map: maps, restart, start, end, jump: jumps, browse, style, shortcuts: keys, status, colors, units, did, error, failed, faults}}) => {
+  if (restart) { goes_on = false; location.reload(); return; }
   if (failed) {
+    goes_on = false;
     // The person may have changed that program, and then mends it in the one that came.
     const text = document.createElement('pre'), link = document.createElement('a'); text.textContent = faults ?? ''; Object.assign(link, {href: '?plain', textContent: 'Start with the files as they came. Yours stay in ~/'});
     page.tag.set(failed); columns.element.replaceChildren(made('body', link, text)); return;
@@ -1093,4 +1095,15 @@ machine.onmessage = ({data: {path, data, add, html, words, name, at, times, ente
   else if (file === 'marks') one.mark(data);
   else if (file === 'state') one.state(JSON.parse(data));
 };
+/** Whether the next page takes the machine as it is, and does not start one. */
+let goes_on = crossOriginIsolated;
+/** The machine is saved as the page is left, and goes on in the next one. The browser gives time for that while this waits. */
+addEventListener('pagehide', () => {
+  if (!goes_on) return;
+  const flag = new Int32Array(new SharedArrayBuffer(4)), until = performance.now() + 3000;
+  machine.postMessage({leaves: flag});
+  while (!Atomics.load(flag, 0) && performance.now() < until);
+});
+// A page that the browser kept whole has a machine that ended.
+addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
 machine.onerror = event => page.tag.set(`the machine did not start: ${event.message}`);

@@ -11,8 +11,8 @@ const encoder = new TextEncoder(), early = [], PLAIN = new URLSearchParams(name)
 /** The program that holds the windows, as the machine calls it. */
 const WINDOWS = 'windows';
 let host, faults = '';
-/** Gives `take` each whole line of the bytes that come. */
-const lines = take => { const decoder = new TextDecoder(); let rest = ''; return bytes => { const all = (rest + decoder.decode(bytes, {stream: true})).split('\n'); rest = all.pop(); all.forEach(take); }; };
+/** Gives `take` each whole line of the bytes that come. `rest()` is the begun one, which `back` puts back. */
+const lines = take => { const decoder = new TextDecoder(); let rest = ''; return Object.assign(bytes => { const all = (rest + decoder.decode(bytes, {stream: true})).split('\n'); rest = all.pop(); all.forEach(take); }, {rest: () => rest, back: text => { rest = text; }}); };
 const request = what => host.stdin.push(encoder.encode(JSON.stringify({id: WINDOWS, ...what}) + '\n'));
 const ask = call => request({input: encoder.encode(JSON.stringify(call) + '\n').toBase64()});
 const fault = text => { faults = (faults + text + '\n').slice(-8000); console.error(text); };
@@ -23,7 +23,14 @@ const happened = lines(line => {
   else if (error !== undefined) fault(error);
   else { troubled(encoder.encode('\n')); postMessage({failed: `the program of the windows ended with ${exit}`, faults}); }
 }), broken = lines(fault);
+/** Saves the machine as its page is left; undefined before it could be taken back. */
+let leaves, left = false;
 onmessage = async ({data}) => {
+  if (data.leaves) {
+    left = true;
+    try { await leaves?.(); } catch (error) { console.error(error); }
+    return Atomics.store(data.leaves, 0, 1);
+  }
   // A key that the person typed stays here, and the program hears of its name.
   if (data.keep) { const {id, host: site, key} = data.keep; await vault.keep(site, key); data = {n: 0, path: `${id}/ctl`, data: `typed key:${site}`}; }
   if (host) ask(data); else early.push(data);
@@ -73,10 +80,23 @@ try {
   const disk = await PrivateFiles.open('machine', {key: KEY, module, wait: 5000}), old = await before(disk, module);
   const made = new Host({args: ['cosmic', '--database', '/cosmic.db', 'machine', `${DISK}/machine.db`], workers: crossOriginIsolated,
     files: {'/cosmic.db': bytes, '/boot/main.tl': boot, '/boot/lib/own.tl': came[HOME_FILES.indexOf('lib/own.tl')], ...Object.fromEntries(HOME_FILES.map((name, n) => [`/use/${name}`, came[n]]))},
-    env: {PATH: '/bin', TERM: 'dumb', COSMIC_BUILD_HOME: '/tmp/cosmic', XDG_CACHE_HOME: `${DISK}/cache`, ...PLAIN && {PLAIN: '1'}}, schemes: {tls}, out: (fd, bytes) => (fd === 1 ? happened : broken)(bytes)});
+    env: {PATH: '/bin', TERM: 'dumb', COSMIC_BUILD_HOME: `${DISK}/builds`, XDG_CACHE_HOME: `${DISK}/cache`, ...PLAIN && {PLAIN: '1'}}, schemes: {tls}, out: (fd, bytes) => (fd === 1 ? happened : broken)(bytes)});
   made.mount(DISK, disk);
   if (old) made.mount('/before', old);
   made.stdin.opened();
-  host = made; request({start: {words: ['/boot/main.tl']}}); early.splice(0).forEach(ask);
-  postMessage({failed: `the machine ended with ${await host.run(module)}`, faults});
+  // The files of a new version start the machine anew.
+  const sum = new Uint8Array(await crypto.subtle.digest('SHA-256', await new Blob([String(PLAIN), boot, ...came]).arrayBuffer())).toHex(), streams = [happened, said];
+  // One that is left already leaves the machine to the next.
+  if (left) await new Promise(() => {});
+  let began;
+  const begins = new Promise(done => { began = done; });
+  leaves = async () => { await begins; await made.save(disk, () => ({sum, rests: streams.map(one => one.rest())})); };
+  const resumed = await made.resume(disk, module, note => note.sum === sum);
+  host = made;
+  if (resumed) { resumed.note.rests.forEach((rest, n) => streams[n].back(rest)); ask({n: 0, path: 'page/again', data: ''}); } else request({start: {words: ['/boot/main.tl']}});
+  early.splice(0).forEach(ask);
+  const ends = made.run(module);
+  began();
+  const code = await ends;
+  if (!left) postMessage({failed: `the machine ended with ${code}`, faults});
 } catch (error) { postMessage({failed: `the machine did not start: ${error.message}`}); }

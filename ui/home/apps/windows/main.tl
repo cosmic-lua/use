@@ -2175,6 +2175,7 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
       if rest == "Tidy" then return control(nil, "tidy") end
       if rest == "Map" then return control(nil, "map") end
       if rest == "Talk" then return control(nil, "talk") end
+      if rest == "Restart" then return control(nil, "restart") end
       if goes_to(rest, active_column()) then return true end
       if is_file(rest, HOME .. "/") then return open(active_column(), rest) end
       -- What the page is asked for shows in its last column, or in a new one.
@@ -2251,6 +2252,11 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     if word == "map" then
       -- The page shows all windows, small, and where the person goes from there.
       tell({ map = true })
+      return true
+    end
+    if word == "restart" then
+      -- The page is loaded again, and the machine starts anew.
+      tell({ restart = true })
       return true
     end
     if word == "talk" then
@@ -2384,8 +2390,38 @@ local function read(path: string, asker?: string): (string) | (nil, Failure)
   return nil, Failure.new(path .. ": cannot be read")
 end
 
+--- This program as it began.
+local began_as <const> = Own.text("apps/windows/main.tl")
+
+--- Whether the page is to get the style and the shortcuts too, though they did not change.
+local undressed = false
+
+--- Tells the page all: one that is loaded again shows nothing, and this program goes on from where the last one left it (worker.js).
+local function again()
+  -- Somebody changed this program since: the page is loaded again to run it.
+  if Own.text("apps/windows/main.tl") ~= began_as then
+    tell({ restart = true })
+    return
+  end
+  laid()
+  for _, part in pairs(parts) do
+    if part.waits ~= nil then continue end
+    told(part)
+    if part.status ~= nil then tell({ status = part.id, data = Shown.line(part.status!) }) end
+  end
+  changed("page/tag", page_tag)
+  worded("page", page_tag, false)
+  tell({ status = "page", data = Shown.line(page_status) })
+  undressed = true
+  tell({ ready = true })
+end
+
 --- Writes `data`. `person` says that it is the page, which shows it already.
 local function write(path: string, data: string, person: boolean, asker?: string, ask?: string): (true) | (nil, Failure)
+  if person and path == "page/again" then
+    again()
+    return true
+  end
   if person and path == "page/room" then
     local said, why = Json.decode_object(data)
     if said == nil then return nil, why end
@@ -2750,6 +2786,7 @@ Poll.run(function()
     local short_ones: string? = nil
     repeat
       addressed()
+      if undressed then style, short_ones, undressed = nil, nil, false end
       local now, keys = Own.text("style.css"), Own.text("shortcuts")
       if now ~= style then tell({ style = now }) end
       if keys ~= short_ones then
