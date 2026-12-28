@@ -133,7 +133,7 @@ final class Map: NSView {
     page.map = self; page.needsLayout = true
     go(from: 1, to: anchor == nil ? 1 : 0) { [weak page, self] in
       removeFromSuperview(); page?.map = nil; page?.needsLayout = true; page?.layoutSubtreeIfNeeded()
-      if let one = id.flatMap({ page?.windows[$0] }) { page?.jump(one) } else { page?.window?.makeFirstResponder(page?.current?.body) }
+      if let one = id.flatMap({ page?.windows[$0] }) { page?.jump(one) } else { page?.window?.makeFirstResponder(page?.current?.view) }
     }
   }
   private func go(from: Double, to: Double, then: @escaping () -> Void = {}) {

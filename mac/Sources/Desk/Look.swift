@@ -5,7 +5,9 @@ import Host
 struct Look {
   let style: Style, dark: Bool
   let top, column, tag, paper, line, ink, text, soft, link, field, pick, marked, new, gone: NSColor
-  let mono, bold: NSFont
+  let mono, bold, sans: NSFont
+  /// The size of a rendered text.
+  let size: CGFloat
   /// The height of a line of a body and of a tag, and the space beside a text.
   let high, tall, pad: CGFloat
   private let syntax: [String: NSColor]
@@ -19,22 +21,42 @@ struct Look {
     (ink, text, soft, link, field) = (color("ink", .labelColor), color("text", .textColor), color("soft", .secondaryLabelColor), color("link", .linkColor), color("field", .controlBackgroundColor))
     (pick, marked, new, gone) = (color("pick", .selectedTextBackgroundColor), color("marked", .findHighlightColor), color("new", .findHighlightColor), color("gone", .systemOrange))
     syntax = Dictionary(uniqueKeysWithValues: ["comment", "constant", "function", "keyword", "number", "operator", "property", "string", "type", "emphasis", "heading", "link", "mark", "quote", "strong"].map { ($0, color("c-\($0)", .textColor)) })
+    self.size = style.number("size", 16); sans = Self.font(style.values["--sans"] ?? "", self.size, .regular, sans: true)
     let size = style.number("mono-size", 14)
     mono = Self.font(style.values["--mono"] ?? "", size, .regular); bold = Self.font(style.values["--mono"] ?? "", 10, .semibold)
     high = (size * style.number("spacing", 1.4)).rounded(); tall = (size * 1.5).rounded(); pad = style.number("pad", 16)
   }
   /// The color of a kind of word.
   func color(of kind: String) -> NSColor { syntax[kind] ?? text }
+  /// The color with a name of `Paper.Face`.
+  func named(_ name: String) -> NSColor { name.hasPrefix("c-") ? color(of: String(name.dropFirst(2))) : ["ink": ink, "soft": soft, "link": link][name] ?? text }
+  /// Returns a font of a rendered text.
+  func face(_ size: CGFloat, bold: Bool, mono: Bool) -> NSFont {
+    let key = "\(size) \(bold) \(mono)"; if let known = faces.all[key] { return known }
+    let font = Self.font(style.values[mono ? "--mono" : "--sans"] ?? "", size, bold ? .semibold : .regular, sans: !mono); faces.all[key] = font; return font
+  }
+  private final class Faces { var all: [String: NSFont] = [:] }
+  private let faces = Faces()
+  /// The attributes of a drawing for a class of its elements, as in static/style.css.
+  func drawn(_ kind: String) -> [String: String] {
+    func hex(_ color: NSColor) -> String { let one = color.usingColorSpace(.sRGB) ?? color; return String(format: "#%02x%02x%02x", Int(one.redComponent * 255), Int(one.greenComponent * 255), Int(one.blueComponent * 255)) }
+    switch kind {
+    case "bar": return ["fill": hex(link)]
+    case "at": return ["fill": hex(soft), "font-family": sans.familyName ?? "Helvetica", "font-size": "11", "text-anchor": "middle"]
+    case "axis": return ["stroke": hex(line)]
+    default: return [:]
+    }
+  }
 
   /// Returns the first font of a CSS list that this computer has.
-  private static func font(_ names: String, _ size: Double, _ weight: NSFont.Weight) -> NSFont {
-    for name in names.split(separator: ",").map({ $0.trimmingCharacters(in: CharacterSet(charactersIn: " \"'\n")) }) where name != "monospace" && name != "ui-monospace" {
+  private static func font(_ names: String, _ size: Double, _ weight: NSFont.Weight, sans: Bool = false) -> NSFont {
+    for name in names.split(separator: ",").map({ $0.trimmingCharacters(in: CharacterSet(charactersIn: " \"'\n")) }) where !["monospace", "ui-monospace", "system-ui", "sans-serif"].contains(name) {
       // The page has the font Plex under a shorter name.
-      let family = name == "Plex Mono" ? "IBM Plex Mono" : name
+      let family = ["Plex": "IBM Plex Sans", "Plex Mono": "IBM Plex Mono"][name] ?? name
       let face = NSFontDescriptor(fontAttributes: [.family: family, .traits: [NSFontDescriptor.TraitKey.weight: weight]])
       if let font = NSFont(descriptor: face, size: size), font.familyName == family { return font }
     }
-    return .monospacedSystemFont(ofSize: size, weight: weight)
+    return sans ? .systemFont(ofSize: size, weight: weight) : .monospacedSystemFont(ofSize: size, weight: weight)
   }
   /// Makes the fonts in `folder` known to this app.
   static func fonts(in folder: URL) {
