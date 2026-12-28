@@ -20,7 +20,17 @@ ring.show(2); expect("the way back is short", ring.seen == [2, 3] || ring.seen =
 ring.width = 400; ring.settle(); expect("a narrow page shows one column", ring.fits == 1)
 var colors = Colors(["string": [4, 3, 10, 2], "keyword": [0, 3]]); colors.edited(at: 5, was: 0, now: 2)
 expect("a color grows with its word, and the next ones move", colors.from == [0, 4, 16] && colors.to == [3, 9, 18], (colors.from, colors.to))
-expect("a link is found by position", link(in: "see [a b](!Send) now" as NSString, at: 1) == nil && link(in: "see [a b](!Send) now" as NSString, at: 6)?.address == "!Send")
+
+// A rendered text and its source.
+let html = "<h1>One <em>two</em></h1>\n\n<p>Some <strong>bold</strong> &amp; <a href=\"./a.md:3\" data-open=\"a.md:3\">a.md:3</a>\nwords</p>\n\n<ul>\n<li>first</li>\n<li>second\n<ul>\n<li>inner</li>\n</ul></li>\n</ul>"
+let its = tree(html).filter { !$0.name.isEmpty }.map { Paper($0, Paper.Place()) }
+expect("a rendered text has the words of its elements", its.map { String($0.text) } == ["One two\n", "Some bold & a.md:3 words\n", "•\tfirst\n•\tsecond\n•\tinner\n"], its.map { String($0.text) })
+expect("words keep their look", its[1].runs.first { $0.face.link != nil }?.face.open == "a.md:3" && its[1].runs.contains { $0.face.bold && $0.range == NSRange(location: 5, length: 4) }, its[1].runs)
+expect("a list in a list stands further to the right", its[2].lines.map(\.left) == [1.5, 1.5, 3], its[2].lines.map(\.left))
+let letters = Letters(its[1].text, known: its[1].known, made: its[1].made, source: "# One *two*\n\nSome **bold** & a.md:3\nwords\n")
+expect("a rendered place has its place in the source", letters.from(5) == 20 && letters.source(NSRange(location: 5, length: 4)) == NSRange(location: 20, length: 4), letters.from(5))
+expect("a part of the source is found with its signs", letters.find(NSRange(location: 27, length: 8)).map { its[1].text.substring(with: $0) } == "& a.md:3", letters.find(NSRange(location: 27, length: 8)) ?? "none")
+expect("a text is found without its place", letters.find(nil, "**bold** &") == NSRange(location: 5, length: 4), letters.find(nil, "**bold** &") ?? "none")
 expect("the status has links", pieces("<a href=\"!Do%20it\">Do &amp; it</a> x") == [Piece(text: "Do & it", link: "!Do%20it"), Piece(text: " x")])
 let style = Style(":root { --a: light-dark(#fff, #00000080); /* --a: red; */ --size: 20px; --w: 2em }")
 expect("the style has colors and sizes", style.color("a", dark: false) == [1, 1, 1, 1] && style.color("a", dark: true)?.last.map { abs($0 - 0.5) < 0.01 } == true && style.number("w", 0) == 40)
@@ -94,14 +104,78 @@ until("after a new start the windows are there again", page.names) { page.ready 
 picture("5-again")
 
 // The links of a rendered text.
-expect("a link has the color of links", page.draws("[shortcuts](shortcuts)", in: "home.md", as: "link") && !page.draws("from [shortcuts](shortcuts)", in: "home.md", as: "link"))
-page.click("[shortcuts](shortcuts)", in: "home.md"); until("a click on a link follows it", page.names) { page.tag("shortcuts") != nil }
+expect("a rendered text shows no Markdown", page.shown("home.md")?.contains("](") == false && page.shown("home.md")?.contains("**") == false, page.shown("home.md") ?? "")
+expect("a link has the color of links", page.draws("shortcuts", in: "home.md", as: "link") && !page.draws("from shortcuts", in: "home.md", as: "link"))
+page.click("shortcuts", in: "home.md"); until("a click on a link follows it", page.names) { page.tag("shortcuts") != nil }
 picture("6-links")
 
 // The program changes the windows while the button of the mouse is down.
 func open(_ name: String) { page.press("New \(name)", in: nil); until("\(name) opens", page.names) { page.tag(name) != nil }; settle() }
 open("link.md"); page.type("[words](words)", in: "link.md"); settle(); page.press("View", in: "link.md"); until("the text is rendered") { page.tag("link.md")?.contains("Edit") == true }
-settle(); page.click("[words](words)", in: "link.md", beside: true); settle(0.5); expect("a click beside a link does not follow it", page.tag("words") == nil, page.names)
+settle(); page.click("words", in: "link.md", beside: true); settle(0.5); expect("a click beside a link does not follow it", page.tag("words") == nil, page.names)
+// Rendered texts: every kind of element, forms, folds, selections.
+let rendered = """
+# A *title* with `code`
+
+Words, **bold words** and a [link](words) with [a button](!New%20pressed.md). A time: 2026-12-01T10:00:00Z.
+
+- one
+- two
+  1. inner
+
+| Name | Size |
+|---|--:|
+| a long name in a cell | 12 |
+| b | 3 |
+
+> A quote with several words
+
+```lua
+local word = "text" -- a comment
+return word
+```
+
+```form
+Name: Will
+On: [ ]
+Pick: (x) one ( ) two
+```
+
+```meter
+Upload 40%
+```
+
+```chart
+Monday 12
+Tuesday 7
+```
+
+```steps
+ran one command
+ran another command
+```
+
+---
+
+The end.
+
+"""
+open("rich.md"); page.insert(rendered, in: "rich.md"); settle(); page.press("View", in: "rich.md")
+until("a text with all kinds of elements is rendered", page.shown("rich.md") ?? "") { page.shown("rich.md")?.contains("ran 2 commands") == true && page.fields("rich.md").count == 4 }
+page.keys("cmd+1"); page.box("rich.md"); picture("7-rendered")
+page.click("bold", in: "rich.md", times: 2); until("two clicks select a word of a rendered text", page.selection("rich.md") ?? "") { page.selection("rich.md") == "bold" }
+expect("and its place is that in the source", page.held("rich.md").map { (rendered as NSString).substring(with: NSRange(location: $0[0], length: $0[1] - $0[0])) } == "bold", page.held("rich.md") ?? [])
+page.keys("alt+arrowup"); until("More selects more of it", page.selection("rich.md") ?? "") { (page.selection("rich.md") ?? "").count > 4 }; picture("8-selected")
+page.line("rich.md", ""); page.press("Look inner", in: "rich.md"); until("Look finds words in it", page.selection("rich.md") ?? "") { page.selection("rich.md") == "inner" }
+page.click("ran 2", in: "rich.md"); until("a click opens a fold") { page.shown("rich.md")?.contains("ran another command") == true }
+page.fill("Name", in: "rich.md", "Ada"); until("a field changes the text", page.text("rich.md") ?? "") { page.text("rich.md")?.contains("Name: Ada") == true }
+page.fill("On", in: "rich.md", nil); until("a box changes the text") { page.text("rich.md")?.contains("On: [x]") == true }
+page.fill("Pick", in: "rich.md", nil, n: 1); until("a choice changes the text") { page.text("rich.md")?.contains("Pick: ( ) one (x) two") == true }
+settle(); expect("the fields show the text", page.fields("rich.md") == ["Name Ada", "On true", "Pick false", "Pick true"], page.fields("rich.md")); expect("and the fold is still open", page.shown("rich.md")?.contains("ran another command") == true)
+page.click("a button", in: "rich.md"); until("a button runs its command", page.names) { page.tag("pressed.md") != nil }
+page.scroll("rich.md", to: 10_000); picture("9-end")
+page.press("Edit", in: "rich.md"); until("Edit shows the source") { page.shown("rich.md")?.hasPrefix("# A *title*") == true }; settle()
+
 func column(_ name: String) -> Int? { page.names.firstIndex { $0.split(separator: " ").contains(Substring(name)) } }
 for name in ["a.txt", "b.txt", "c.txt", "d.txt"] { open(name) }
 page.keys("cmd+1"); settle()

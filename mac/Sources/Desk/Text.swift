@@ -50,10 +50,11 @@ class Text: NSTextView, NSLayoutManagerDelegate {
     replace(NSRange(location: from, length: a.count - from - end), with: new.substring(with: NSRange(location: from, length: b.count - from - end)))
   }
   /// Replaces a part of the text for the program. The cursor stays beside the same words, and at the end of the text if it was there.
-  func replace(_ range: NSRange, with text: String) {
-    let was = selectedRange(), last = was.length == 0 && was.location == storage.length, now = (text as NSString).length
+  func replace(_ range: NSRange, with text: String) { replace(range, with: NSAttributedString(string: text, attributes: attributes)) }
+  final func replace(_ range: NSRange, with text: NSAttributedString) {
+    let was = selectedRange(), last = was.length == 0 && was.location == storage.length, now = text.length
     changes(range, now)
-    storage.replaceCharacters(in: range, with: NSAttributedString(string: text, attributes: attributes))
+    storage.replaceCharacters(in: range, with: text)
     let place = { (n: Int) in n <= range.location ? n : n >= NSMaxRange(range) ? n + now - range.length : min(n, range.location + now) }
     let from = last ? storage.length : place(was.location)
     setSelectedRange(NSRange(location: from, length: last ? 0 : max(place(NSMaxRange(was)) - from, 0)))

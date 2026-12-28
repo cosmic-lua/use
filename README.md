@@ -28,7 +28,7 @@ The app for the Mac needs a Mac with Apple's command line tools. `bin/cosmic cmd
 bin/cosmic cmd/mac/main.tl make && open o/mac/use.app
 ```
 
-It keeps its files in `~/Library/Application Support/use`, and the keys of a person in the keychain. It shows a rendered text as its source for now, and cannot
+It keeps its files in `~/Library/Application Support/use`, and the keys of a person in the keychain. It cannot
 listen, show the map or lock the machine.
 
 ## Check it

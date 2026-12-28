@@ -16,8 +16,19 @@ extension Page {
   public func height(_ name: String) -> Double? { (named(name)?.frame.height).map { Double($0) } }
   /// The color of the letters of `words` in the text of a window, as the name of its kind.
   public func kind(_ words: String, in name: String) -> String? { guard let one = named(name) else { return nil }; let at = one.body.content.range(of: words); return at.location == NSNotFound ? nil : one.body.colors.color(at: at.location).kind }
-  public func marked(_ name: String) -> [String] { guard let one = named(name) else { return [] }; return one.body.marks.map { one.body.content.substring(with: $0) } }
-  public func found(_ name: String) -> Int { named(name)?.body.finds.count ?? 0 }
+  public func marked(_ name: String) -> [String] { guard let one = named(name) else { return [] }; return one.view.marks.map { one.view.content.substring(with: $0) } }
+  public func found(_ name: String) -> Int { named(name)?.view.finds.count ?? 0 }
+  /// What a window shows: the source, or the rendered text.
+  public func shown(_ name: String) -> String? { (named(name)?.view.content).map { String($0) } }
+  /// The part of the source that is selected.
+  public func held(_ name: String) -> [Int]? { named(name)?.held.map { [$0.start, $0.end] } }
+  public func select(_ words: String, in name: String) { if let one = named(name) { window?.makeFirstResponder(one.view); one.view.setSelectedRange(one.view.content.range(of: words)) } }
+  /// Changes a field of a form, or presses it if `words` is nil. `n` counts the fields with this name.
+  public func fill(_ field: String, in name: String, _ words: String?, n: Int = 0) {
+    guard let all = named(name)?.sheet.fields.filter({ $0.input.name == field }), n < all.count else { return }
+    if let words { all[n].type(words) } else { all[n].click() }
+  }
+  public func fields(_ name: String) -> [String] { named(name)?.sheet.fields.map { "\($0.input.name) \($0.input.kind == .text ? $0.input.value : String($0.input.on))" } ?? [] }
 
   /// Puts the cursor in the tag of a window, after its bar, or in the tag of the page.
   public func line(_ name: String?, _ words: String) {
@@ -48,13 +59,14 @@ extension Page {
   /// Clicks on the first letter of `words` in the text of a window, or in the same line at its right end.
   public func click(_ words: String, in name: String, times: Int = 1, flags: NSEvent.ModifierFlags = [], beside: Bool = false) {
     guard let one = named(name) else { return }
-    let at = one.body.content.range(of: words); one.body.sight(at); layoutSubtreeIfNeeded()
-    guard let box = one.body.boxes(NSRange(location: at.location, length: 1)).first else { return }
-    let point = one.body.convert(NSPoint(x: beside ? one.body.bounds.maxX - 4 : box.midX, y: box.midY), to: nil)
+    let view = one.view, at = view.content.range(of: words); if at.location == NSNotFound { return }
+    view.sight(at); layoutSubtreeIfNeeded()
+    guard let box = view.boxes(NSRange(location: at.location, length: 1)).first else { return }
+    let point = view.convert(NSPoint(x: beside ? view.bounds.maxX - 4 : box.midX, y: box.midY), to: nil)
     for n in 1...times {
       // The text view waits for the button to go up, so that event must be there before.
-      NSApp.postEvent(mouse(.leftMouseUp, point, flags, clicks: n), atStart: false); one.body.mouseDown(with: mouse(.leftMouseDown, point, flags, clicks: n))
-      if let up = NSApp.nextEvent(matching: .leftMouseUp, until: nil, inMode: .eventTracking, dequeue: true) { one.body.mouseUp(with: up) }
+      NSApp.postEvent(mouse(.leftMouseUp, point, flags, clicks: n), atStart: false); view.mouseDown(with: mouse(.leftMouseDown, point, flags, clicks: n))
+      if let up = NSApp.nextEvent(matching: .leftMouseUp, until: nil, inMode: .eventTracking, dequeue: true) { view.mouseUp(with: up) }
     }
   }
   /// Presses the button on `view` at `from`, does `during`, and lets the button go at `to` half a second later.
@@ -97,8 +109,8 @@ extension Page {
   /// Whether the text of a window draws `words` in the color that the style calls `color`.
   public func draws(_ words: String, in name: String, as color: String) -> Bool {
     guard let one = named(name), let want = look.style.color(color, dark: look.dark) else { return false }
-    let at = one.body.content.range(of: words).location; if at == NSNotFound { return false }
-    let has = one.body.layoutManager(one.body.layoutManager!, shouldUseTemporaryAttributes: one.body.attributes, forDrawingToScreen: true, atCharacterIndex: at, effectiveRange: nil)?[.foregroundColor] as? NSColor
+    let view = one.view, at = view.content.range(of: words).location; if at == NSNotFound { return false }
+    let has = view.layoutManager(view.layoutManager!, shouldUseTemporaryAttributes: view.textStorage!.attributes(at: at, effectiveRange: nil), forDrawingToScreen: true, atCharacterIndex: at, effectiveRange: nil)?[.foregroundColor] as? NSColor
     return has == NSColor(srgbRed: want[0], green: want[1], blue: want[2], alpha: want[3])
   }
   /// Moves a window to a point of the page, from 0 to 1 in both directions, as a drag of its box does.

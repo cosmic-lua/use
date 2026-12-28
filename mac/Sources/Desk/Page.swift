@@ -34,7 +34,8 @@ public final class Page: NSView, Owner {
   public private(set) var starts = 0
 
   /// The number of the last call, the last call of each path that the program has not processed, and the last one that it has.
-  private var calls = 0, writing: [String: Int] = [:]
+  private(set) var calls = 0
+  private var writing: [String: Int] = [:]
   private(set) var seen = 0
   /// The number of jumps before this position.
   private var step = 0
@@ -92,6 +93,18 @@ public final class Page: NSView, Owner {
     if !path.hasSuffix("/ctl") { writing[path] = calls }
     machine?.call(path, data, n: calls)
   }
+  /// The pictures in the texts, by path, with the version of each file.
+  private var pictures: [String: (stamp: String, image: NSImage?)] = [:]
+  /// Returns the picture in a file. If the file is new or has changed, requests it.
+  func picture(_ file: String, _ stamp: String) -> NSImage? {
+    let known = pictures[file]; if known?.stamp == stamp { return known?.image }
+    pictures[file] = (stamp, known?.image); write("page/ctl", "picture \(file)"); return known?.image
+  }
+  /// Gives a picture of pixels the size that a browser gives it: one point for each pixel.
+  private static func sized(_ image: NSImage) -> NSImage {
+    if let one = image.representations.first, one is NSBitmapImageRep { image.size = NSSize(width: one.pixelsWide, height: one.pixelsHigh) }
+    return image
+  }
   /// Whether the program has processed all that the person did.
   public var settled: Bool { seen == calls }
   /// Stores a key of the person outside of the machine, and lets the programs of the machine use it.
@@ -133,8 +146,9 @@ public final class Page: NSView, Owner {
     case "state": if let state = it.state { one?.take(state) }
     case "body": one?.set(it.text ?? ""); room()
     case "more": one?.add(it.text ?? ""); room()
-    // A rendered text shows its source until the program sends it as a tree.
-    case "html", "times", "picture": break
+    case "html": one?.draw(it.html ?? ""); room()
+    case "times": windows.values.forEach { $0.sheet.tell(it.times?.all ?? [:]) }
+    case "picture": if let file = it.name { pictures[file]?.image = it.data.flatMap { Data(base64Encoded: $0) }.flatMap(NSImage.init(data:)).map(Self.sized); windows.values.forEach { $0.sheet.pictured(file) } }
     case "marks": one?.mark(it.text ?? "")
     case "colors": one?.color(it.colors?.all, units: it.units)
     case "finds": one?.found((it.ranges ?? []).filter { $0.count == 2 })
@@ -318,7 +332,7 @@ public final class Page: NSView, Owner {
   /// If the active window left the view, makes a window in view active.
   private func meet() {
     guard let current, windows[current.id] === current, let n = strip.column(of: current.id), !strip.seen.contains(n) else { return }
-    if let one = strip.seen.compactMap({ last(strip.columns[$0]) }).first { window?.makeFirstResponder(one.body); choose(one); one.place() }
+    if let one = strip.seen.compactMap({ last(strip.columns[$0]) }).first { window?.makeFirstResponder(one.view); choose(one); one.place() }
   }
   /// Makes a window active.
   func choose(_ one: WindowView) {
@@ -334,7 +348,7 @@ public final class Page: NSView, Owner {
   func jump(_ to: WindowView, _ go: () -> Void = {}) {
     let from = current.flatMap { windows[$0.id] == nil ? nil : $0 === to ? $0.leaving ?? $0.position : $0.position }
     to.leaving = nil
-    sees(to); go(); window?.makeFirstResponder(to.body); choose(to)
+    sees(to); go(); window?.makeFirstResponder(to.view); choose(to)
     guard let from else { return }
     write("page/ctl", "jumped \(json(["n": step, "from": from, "to": to.position]))"); step += 1
   }
