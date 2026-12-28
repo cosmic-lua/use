@@ -230,7 +230,7 @@ class Tag {
 /** Parts that share the space of one element: windows below each other, or columns side by side. */
 class Parts {
   constructor(across) { Object.assign(this, {across, element: made('parts'), all: []}); }
-  /** Returns the minimum size of a part, as set in style.css. */
+  /** Returns the minimum size of a part, as set by the theme. */
   get least() { return this.across ? Math.min(parseFloat(getComputedStyle(this.element).getPropertyValue('--column-width')) || 320, this.element.clientWidth || Infinity) : 34; }
   /** The parts that share the space: the columns in view, or all windows of a column. */
   get seen() { return this.across ? view.seen : this.all; }
@@ -356,7 +356,7 @@ const columns = new Parts(true);
 const parts = new Map();
 /** Returns the remainder of `n / of`, which is never negative. */
 const mod = (n, of) => (n % of + of) % of;
-// The minimum width of a column, which style.css can give in any unit, is read in pixels.
+// The minimum width of a column, which the theme gives, is read in pixels.
 CSS.registerProperty?.({name: '--column-width', syntax: '<length>', inherits: true, initialValue: '320px'});
 
 /** The states of a program that a column shows while it is out of view, the most urgent first. */
@@ -573,6 +573,15 @@ class Column {
   }
 }
 
+/** Returns whether `event` is on the sign after the words of the rendered `heading`. */
+function signed(heading, {clientX: x, clientY: y}) {
+  const words = new Range(); words.selectNodeContents(heading);
+  const last = [...words.getClientRects()].at(-1);
+  if (!last) return false;
+  const {left, bottom} = heading.getBoundingClientRect();
+  // If the words fill the line, the sign is on the next one.
+  return (x > last.right && x < last.right + 45 && y > last.top - 6 && y < last.bottom + 6) || (y > last.bottom && y < bottom && x > left && x < left + 45);
+}
 /** Returns the letters and digits of `text`, which Markdown shows unchanged, with the position of each. */
 function letters(text) {
   const at = []; let bare = '';
@@ -832,6 +841,8 @@ class Window {
       const from = event.shiftKey && this.held && this.find(this.held);
       if (from) getSelection().setBaseAndExtent(from.startContainer, from.startOffset, from.endContainer, from.endOffset);
       this.before = this.held; this.held = null; lit();
+      // A drag over the words can end on the sign, so the press must begin there too.
+      this.pressed = event.target.dataset.fold !== undefined && signed(event.target, event);
     });
     // The window follows the output of a program while its end is almost visible, until the person scrolls up. The state survives a change of the
     // size.
@@ -867,9 +878,8 @@ class Window {
       if (this.free && !this.held) this.compose(event.key); else this.begin(event.key);
     });
     this.body.addEventListener('click', event => {
-      // The sign of a heading is at the left of its words.
       const {target} = event;
-      if (target.dataset.fold !== undefined && target.parentElement === this.body && event.clientX < target.getBoundingClientRect().left) { this.fold(this.heads()[this.elements().indexOf(target)].at, event.altKey); return; }
+      if (target.dataset.fold !== undefined && target.parentElement === this.body && this.pressed && signed(target, event)) { this.fold(this.heads()[this.elements().indexOf(target)].at, event.altKey); return; }
       // With Option, a press on a link selects its text (see count).
       if (event.altKey) { event.preventDefault(); return; }
       const time = event.target.closest('time');
@@ -1252,7 +1262,7 @@ class Window {
       if (some && least === 7 && this.folds.includes(at)) least = level;
     }
   }
-  /** Draws the signs of the headings beside the field. */
+  /** Draws the signs of the headings over the field, each after the words of its heading. */
   sign() {
     if (this.signing) return;
     // In a long text, wait for a pause.
@@ -1266,8 +1276,7 @@ class Window {
       for (const [n, {at, end}] of all.entries()) {
         const {from, to} = section(text, all, n), closed = folds.includes(at);
         if (to <= from || parts.some(one => at >= one.from && at < one.to)) continue;
-        const sign = made('sign'), its = box(at, at + 1); sign.dataset.at = at; sign.dataset.fold = closed ? 'closed' : 'open'; sign.style.top = `${its.top - top}px`; sign.style.height = `${its.height}px`; out.push(sign);
-        if (closed) { const more = made('more'), last = box(end - 1, end); more.dataset.at = at; more.textContent = '…'; Object.assign(more.style, {top: `${last.top - top}px`, left: `${last.right - left + 6}px`}); out.push(more); }
+        const sign = made('sign'), under = text.lastIndexOf('\n', end - 1), past = under > at ? under : end, last = box(past - 1, past); Object.assign(sign.dataset, {at, fold: closed ? 'closed' : 'open'}); Object.assign(sign.style, {top: `${last.top - top}px`, left: `${last.right - left}px`, height: `${last.height}px`}); out.push(sign);
       }
       signs.replaceChildren(...out); this.level();
     });
@@ -1481,14 +1490,24 @@ function lay(rows) {
 /** The id of the first column in view, until the columns arrive. */
 let first;
 
-/** The person's style.css, applied after the page's own. The browser stores it, so that the page has it before the program runs. `?plain` ignores it. */
+/** The person's theme in the form of CSS, applied after theme.css. The browser stores it, so that the page has it before the program runs. `?plain` ignores it. */
 const own = new CSSStyleSheet();
 document.adoptedStyleSheets = [own];
-function dress(text) { if (new URLSearchParams(location.search).has('plain')) return; localStorage.setItem('style', text); own.replaceSync(text); room(); shade(); }
+const PLAIN = new URLSearchParams(location.search).has('plain');
+/** Returns the CSS of a theme, which has the form of `Theme` in home/lib/host.tl. theme.css has the same variables. */
+function dress({scheme, colors, night, sans, mono, sizes, tags}) {
+  const fonts = names => names.map(name => /^[a-z-]+$/.test(name) ? name : JSON.stringify(name)).join(', '), units = {spacing: '', width: 'rem', column_width: 'rem'};
+  const all = {'color-scheme': night ? 'light dark' : scheme, '--sans': fonts(sans), '--mono': fonts(mono), '--tag-side': tags === 'bottom' ? 1 : 0};
+  for (const [name, day] of Object.entries(colors)) all[`--${name}`] = night ? `light-dark(${day}, ${night[name]})` : day;
+  for (const [name, size] of Object.entries(sizes)) all[`--${name}`] = `${size}${units[name] ?? 'px'}`;
+  return `:root { ${Object.entries(all).map(([name, value]) => `${name.startsWith('--') ? name.replaceAll('_', '-') : name}: ${value};`).join(' ')} }`;
+}
+/** Applies the style that `dress` returned. */
+function wear(style) { if (PLAIN) return; localStorage.setItem('theme', style); own.replaceSync(style); room(); shade(); }
 /** Gives the browser's bar on a phone or in an app window the color of the page's tag. */
 function shade() { const line = document.querySelector('.page > .line'); if (line) document.querySelector('meta[name=theme-color]').content = getComputedStyle(line).backgroundColor; }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', shade); addEventListener('load', shade);
-dress(localStorage.getItem('style') ?? '');
+wear(localStorage.getItem('theme') ?? '');
 
 /** The height of the bar above a column in the map, as set in style.css. A drag of the bar moves the column. */
 const BAR = 22;
@@ -1772,7 +1791,7 @@ const heard = {
   colors({colors, units}, one) { one?.color(colors, units); },
   finds({ranges}, one) { one?.matched(ranges); },
   times({times}) { for (const time of document.querySelectorAll('time')) time.dataset.short = times[time.dateTime] ?? time.dataset.short; },
-  style({text}) { dress(text); },
+  theme({theme}) { wear(dress(theme)); },
   shortcuts({shortcuts: keys}) { shortcuts = keys; },
 
   focus(_, one) { if (one) jump(one, () => {}); },

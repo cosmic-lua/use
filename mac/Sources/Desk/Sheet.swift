@@ -8,7 +8,8 @@ final class Sheet: Reader {
   private struct Part { var node: Node, place: Paper.Place, paper: Paper }
   private var parts: [Part] = [], nodes: [Node] = [], text = "", works = false
   /// The folds that are open, by their number, and the present short forms of times.
-  private var open: Set<Int> = [], short: [String: String] = [:]
+  private(set) var open: Set<Int> = []
+  private var short: [String: String] = [:]
   private var controls: [Control] = []
   private var mapped: Letters?
 
@@ -20,13 +21,16 @@ final class Sheet: Reader {
 
   var letters: Letters {
     if let mapped { return mapped }
+    let new = letters(of: parts.map(\.paper), content.copy() as! NSString); mapped = new; return new
+  }
+  private func letters(of papers: [Paper], _ shown: NSString) -> Letters {
     var known: [Paper.Known] = [], made: [Paper.Made] = [], at = 0
     let move = { (range: NSRange) in NSRange(location: range.location + at, length: range.length) }
-    for part in parts {
-      known += part.paper.known.map { Paper.Known(range: move($0.range), full: $0.full) }; made += part.paper.made.map { Paper.Made(range: move($0.range), copy: $0.copy) }
-      at += part.paper.text.length
+    for paper in papers {
+      known += paper.known.map { Paper.Known(range: move($0.range), full: $0.full) }; made += paper.made.map { Paper.Made(range: move($0.range), copy: $0.copy) }
+      at += paper.text.length
     }
-    let new = Letters(content.copy() as! NSString, known: known, made: made, source: text); mapped = new; return new
+    return Letters(shown, known: known, made: made, source: text)
   }
   override func source(_ at: Int) -> Int { letters.from(at) }
 
@@ -176,7 +180,13 @@ final class Sheet: Reader {
     // The buttons.
     let seen = shown(rect); if seen.length == 0 { return }
     textStorage!.enumerateAttribute(Self.face, in: seen) { face, range, _ in
-      guard let face = face as? Paper.Face, face.button, let box = button(range, face) else { return }
+      guard let face = face as? Paper.Face else { return }
+      // Code in a paragraph.
+      if face.code, !face.button {
+        look.text.withAlphaComponent(0.13).setFill(); let high = (face.size * look.size * 1.3).rounded()
+        for box in boxes(range) { NSBezierPath(roundedRect: NSRect(x: box.minX - 2, y: box.maxY - high, width: box.width + 4, height: high), xRadius: 3, yRadius: 3).fill() }
+      }
+      guard face.button, let box = button(range, face) else { return }
       look.tag.setFill(); look.line.setStroke(); let edge = NSBezierPath(rect: box.insetBy(dx: 0.5, dy: 0.5)); edge.fill(); edge.stroke()
     }
   }
@@ -222,9 +232,16 @@ final class Sheet: Reader {
   /// Opens the folds that hide a part of the source, and returns where the text shows that part.
   func reveal(_ part: NSRange) -> NSRange? {
     if let found = letters.find(part) { return found }
-    let was = open, count = nodes.reduce(0) { $0 + $1.count("details") }
-    for fold in 0..<count where !was.contains(fold) { open = was.union([fold]); make(); if let found = letters.find(part) { return found } }
-    open = was; make(); return nil
+    // This looks at the text with all folds open, without drawing it.
+    var papers: [Paper] = [], count = 0, folds: [(fold: Int, range: NSRange)] = [], at = 0; let shown = NSMutableString()
+    for node in nodes {
+      var its = Paper.Place(); its.fold = count; its.open = Array(repeating: true, count: node.count("details")); count += its.open.count
+      let paper = Paper(node, its); papers.append(paper); shown.append(paper.text as String)
+      folds += paper.folds.map { ($0.fold, NSRange(location: $0.range.location + at, length: $0.range.length)) }; at += paper.text.length
+    }
+    guard !Set(0..<count).isSubset(of: open), let found = letters(of: papers, shown).find(part) else { return nil }
+    open.formUnion(folds.filter { NSIntersectionRange($0.range, found).length > 0 }.map(\.fold)); make()
+    return letters.find(part)
   }
 
   // MARK: Pictures and fields

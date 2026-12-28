@@ -25,7 +25,7 @@
           uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", # v7.0.1
           with: {"persist-credentials": false},
         },
-        {name: "check", run: "bin/cosmic check && bin/cosmic test cmd && bin/cosmic cmd/site check"},
+        {name: "check", run: "bin/cosmic check && bin/cosmic test cmd site && bin/cosmic cmd/site check"},
         {name: "run the tests", "working-directory": "static/home", env: {COSMIC_TREE: ".", DESK_CACHE: "${{ runner.temp }}/desk-cache"}, run: "../../bin/cosmic check tests && ../../bin/cosmic test tests"},
       ],
     },

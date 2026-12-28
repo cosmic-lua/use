@@ -38,6 +38,7 @@ local function make()
   end
   -- An address without a page shows this page too.
   put(making .. "/404.html", assert(Fs.read(Files.UI .. "/index.html")))
+  put(making .. "/theme.css", assert(Fs.read(Files.OUT .. "/page/theme.css")))
   local pages = Files.OUT .. "/pages"
   for _, name in ipairs((assert(Fs.walk(pages)))) do
     put(making .. "/" .. name, assert(Fs.read(pages .. "/" .. name)))
