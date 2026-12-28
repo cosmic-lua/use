@@ -15,5 +15,12 @@ require('./try.cjs')(async (page, url) => {
   for (const y of [5, 20, 60, 90, 60, 30, 10, 3]) await page.mouse.wheel(0, y);
   await until('one swipe goes to the next one', active, order[1]); await wait(200); same('it has half of the column', await share(), .5); same('the text does not scroll', scrolled, 0);
   await page.keyboard.up('Meta'); await page.keyboard.down('Alt'); await scroll(0, 100); await until('Option does the same', active, order[2]); await page.keyboard.up('Alt');
+  // A scroll goes on as it began, whatever happens to the key.
+  const was = await active(); await page.mouse.wheel(0, 30); await page.keyboard.down('Meta'); for (const y of [-60, -50, -40]) await page.mouse.wheel(0, y); await wait(300); same('a key during a plain scroll', await active(), was);
+  const tops = () => page.evaluate(() => [...document.querySelectorAll('.body')].map(it => it.scrollTop)), before = await tops();
+  await page.mouse.wheel(0, -60); await page.keyboard.up('Meta'); for (const y of [-50, -40, -20]) await page.mouse.wheel(0, y); await until('no key during one with a key', active, order[1]); same('and the text stays', await tops(), before);
+  // On a narrow page, the next window comes into view.
+  await page.setViewportSize({width: 500, height: 700}); await wait(500); await page.keyboard.down('Meta'); await page.mouse.move(200, 400); const from = await page.evaluate(() => Math.round(document.querySelector('.column > .parts').scrollTop / document.querySelector('.column > .parts').clientHeight));
+  await page.mouse.wheel(0, from ? -100 : 100); await until('on a narrow page', active, order[from ? from - 1 : 1]); await wait(800); same('it is in view', await page.evaluate(() => Math.abs(document.querySelector('.current').getBoundingClientRect().top - document.querySelector('.column > .parts').getBoundingClientRect().top) < 3), true); await page.keyboard.up('Meta');
   console.log(bad ? `FAILED ${bad}` : 'all ok'); process.exitCode = bad ? 1 : 0;
 });

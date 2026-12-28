@@ -273,7 +273,7 @@ class Parts {
   /** Gives `part` half of the space if it has less. Each of the others gives in proportion to what it can spare. */
   raise(part) {
     this.measure();
-    const {least, seen} = this, more = this.box.room / 2 - part.size, spare = seen.reduce((sum, one) => sum + (one === part ? 0 : Math.max(one.size - least, 0)), 0);
+    const {least, seen} = this, most = Math.min(this.box.room / 2, parseFloat(part.element.style.maxHeight) || Infinity), more = most - part.size, spare = seen.reduce((sum, one) => sum + (one === part ? 0 : Math.max(one.size - least, 0)), 0);
     if (more < 1 || !spare) return;
     for (const one of seen) if (one !== part) one.size -= Math.max(one.size - least, 0) * Math.min(1, more / spare);
     part.size += Math.min(more, spare); this.lay(); keep();
@@ -484,9 +484,10 @@ const view = {
     const its = this.climb; its.at = now; its.last = y; its.off += y; its.way = Math.sign(its.off); its.most = Math.max(its.most, Math.abs(y));
     if (Math.abs(its.off) < 30) return;
     its.turned = true;
-    const one = all[all.indexOf(this.last(column)) + its.way];
+    // The first scroll over a column that is not active goes to the window where the person was last.
+    const last = small.matches ? shown() : this.last(column), one = current?.within === column.windows || small.matches ? all[all.indexOf(last) + its.way] : last;
     if (!one) return;
-    column.windows.raise(one); one.box.focus({preventScroll: true}); one.choose(); write(`${one.id}/where`, JSON.stringify(one.where()));
+    column.windows.raise(one); sees(one, 'smooth'); one.box.focus({preventScroll: true}); one.choose(); write(`${one.id}/where`, JSON.stringify(one.where()));
   },
   /** Moves the row until the view is at its place, fast at first and then slower. */
   slide(behavior = 'smooth') {
@@ -1602,10 +1603,13 @@ function settles() {
 columns.element.addEventListener('scroll', event => { if (!map.on && event.target.matches?.('.parts') && (small.matches || event.target === columns.element)) settles(); }, true);
 // A finger takes over from a move that still goes on.
 columns.element.addEventListener('touchstart', () => { if (view.goal) { view.goal = undefined; columns.element.style.scrollSnapType = ''; } }, {passive: true});
+/** The time of the last event of a wheel or a trackpad, and whether its scroll began with Cmd or Option. A scroll goes on as it began. */
+const wheel = {at: 0, held: false};
 columns.element.addEventListener('wheel', event => {
   const {deltaX, deltaY, deltaMode, target} = event, unit = deltaMode ? 16 : 1, x = deltaX * unit, column = columns.all.find(({element}) => element.contains(target));
   // With Cmd or Option, the scroll moves between windows and columns, and never the text below the pointer.
-  if ((event.metaKey || event.altKey) && !event.ctrlKey && !map.on && column) {
+  const now = performance.now(); if (now - wheel.at > 120) wheel.held = (event.metaKey || event.altKey) && !event.ctrlKey; wheel.at = now;
+  if (wheel.held && column && !document.documentElement.classList.contains('map')) {
     event.preventDefault(); if (Math.abs(deltaX) <= Math.abs(deltaY)) view.step(column, deltaY * unit); else if (view.more) view.drag(x);
     return;
   }
