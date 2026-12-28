@@ -220,6 +220,8 @@ local record Going
   mut saying?: Saying
   --- Tells the page the columns to show.
   mut strip: function()
+  --- The id of the window whose program makes the present call, or "".
+  mut asker: string
   --- The ids of the columns that `win run --column N` made, by N.
   mut fresh: mut {string: string}
   --- Applies the reports of a program to its window.
@@ -230,7 +232,7 @@ local record Going
   mut came: function(text: string): (true) | (nil, Failure)
 end
 local going: Going = {
-  fresh = {},
+  fresh = {}, asker = "",
   unkept = false, full = false, source = Own.source("windows"), undressed = false, first = "", fits = 1, shares = "{}", count = 0,
   keep = function() end, strip = function() end, reported = function(_: Part, _: {string}) end, stated = function(_: Part)
   end,
@@ -1725,16 +1727,21 @@ local function search(window: Part, text: string, at: integer): boolean
   return its.from > at or its.past - 1 <= at
 end
 
---- Replaces the bytes `at` of a window with `text`. The person can undo it.
+--- Replaces the bytes `at` of a window with `text`. The person can undo it, and sees where it is. A program that changes its own window only draws.
 local function put_text(window: Part, body: string, at: Edit.Range)
-  remember(window, body, false)
+  if going.asker ~= window.id then
+    remember(window, body, false)
+  else
+    -- Earlier changes do not fit this text any more.
+    window.steps, window.undone = nil, nil
+  end
   if not prints(window) then window.changed = true end
   set_body(window, body)
   offer(window)
   happened(window, { kind = "body", typed = by_person })
   if by_person and at.past > at.from then
     shows(window, at)
-  else
+  elseif going.asker ~= window.id then
     light(window, at.from, at.past - at.from)
   end
 end
@@ -1764,7 +1771,7 @@ local function piped(window: Part, line: string, at: Edit.Range): (true) | (nil,
     if window.running == handle then window.running = nil end
     if parts[window.id] == nil then return end
     stated(window)
-    by_person = person
+    by_person, going.asker = person, ""
     local status = if result ~= nil then Child.shell_status(result) else 1 end
     if result == nil or status ~= 0 then
       trouble(window, line .. ": " .. (if result == nil then tostring(lost) else String.as_utf8(result.stderr or "") .. "exit " .. tostring(status) end))
@@ -2865,10 +2872,12 @@ local function change(window: Part, rest: string): (true) | (nil, Failure)
   if window.body:sub(start + from - 1, start + from + #was - 2) ~= was then
     local its = (window.blocks or {})[at]
     local none: {{string: Json.Value}} = {}
+    local wanted = from
     local found = false
+    -- Of several parts with this name, take the nearest one.
     for _, field in ipairs(if its ~= nil then its.fields else none end) do
       local first, old = Json.integer_of(field["from"]) or 1, Json.string_of(field["was"]) or ""
-      if field["name"] == what["name"] and window.body:sub(start + first - 1, start + first + #old - 2) == old then
+      if field["name"] == what["name"] and (not found or math.abs(first - wanted) < math.abs(from - wanted)) and window.body:sub(start + first - 1, start + first + #old - 2) == old then
         from, was, found = first, old, true
       end
     end
@@ -2972,7 +2981,7 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
           if part.awaits ~= true or Clock.sleep(Clock.ms(5)) == nil then break end
         end
         part.awaits = false
-        by_person = person
+        by_person, going.asker = person, ""
         local ok, why = control(part, line)
         if ok == nil then trouble(part, tostring(why)) end
       end)
@@ -3317,7 +3326,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
     going.first, going.fits, going.shares, going.unkept = Json.string_of(said["first"]) or "", Json.integer_of(said["fits"]) or 1, Json.string_of(said["shares"]) or "{}", true
     return true
   end
-  by_person = person
+  by_person, going.asker = person, asker or ""
   if path == "page/drop" then return dropped(data) end
   if person and path == "page/came" then return going.came(data) end
   --- The first byte and the length of new text in a body that someone other than the person changed.

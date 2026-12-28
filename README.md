@@ -22,7 +22,7 @@ way of the editor Acme. The machine behind it is [cosmic](https://github.com/cos
 ## Change it and look at it
 
 ```sh
-bin/cosmic cmd/dev/main.tl
+bin/cosmic cmd/dev
 ```
 
 The page is then at http://localhost:8190. The first start makes the parts that the page needs from cosmic. After you save a file in `static/`, the
@@ -33,7 +33,7 @@ To change cosmic too, name the cosmic of a checkout. Build it once for all syste
 
 ```sh
 (cd ../cosmic && bin/zig build boot -Dboot-cores=all)
-COSMIC_TOOL=../cosmic/bin/cosmic bin/cosmic cmd/dev/main.tl
+COSMIC_TOOL=../cosmic/bin/cosmic bin/cosmic cmd/dev
 ```
 
 A saved Teal file of cosmic then builds that cosmic, makes the parts again and loads the page. After a change of its C code or of
@@ -42,7 +42,7 @@ A saved Teal file of cosmic then builds that cosmic, makes the parts again and l
 ## Check it
 
 ```sh
-bin/cosmic check && bin/cosmic test cmd && bin/cosmic cmd/site/main.tl check
+bin/cosmic check && bin/cosmic test cmd && bin/cosmic cmd/site check
 (cd static/home && COSMIC_TREE=. ../../bin/cosmic test tests)
 ```
 
@@ -51,7 +51,7 @@ sends the presses and lines of a person, and reads what the page would show. Mos
 the model. Write a test in this way unless it is about the browser itself: the selection, focus, sizes, storage or keys at the network.
 
 ```sh
-bin/cosmic cmd/site/main.tl make && bin/cosmic cmd/site/main.tl lay
+bin/cosmic cmd/site make && bin/cosmic cmd/site lay
 node tests/run.mjs
 ```
 
@@ -59,7 +59,7 @@ The few tests of the browser need Node and the Playwright that [`tests/package.j
 
 ## Publish it
 
-`cmd/site/main.tl lay` also compiles the programs that each start runs ([`site/builds.tl`]), so that a browser does not have to. The page of `cmd/dev`
+`cmd/site lay` also compiles the programs that each start runs ([`site/builds.tl`]), so that a browser does not have to. The page of `cmd/dev`
 compiles them itself.
 
 A push to `main` runs the workflow `site`. It runs the checks and the tests without a browser, and publishes the site if they pass. A pull

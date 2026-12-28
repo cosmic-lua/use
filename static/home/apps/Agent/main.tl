@@ -34,6 +34,7 @@ local Proc = require("cosmic.proc")
 local type Provider = require("cosmic.agent.provider")
 local State = require("lib.state")
 local String = require("cosmic.string")
+local Todo = require("lib.todo")
 local Time = require("cosmic.time")
 local Tools = require("cosmic.agent.tools")
 local sys = require("cosmic.sys")
@@ -173,6 +174,59 @@ local halted = false
 --- Reports the state of the agent (lib/state.tl), for the person and for other agents.
 local function doing(state: string, msg?: string, kind?: string)
   State.tell(state, { msg = msg, kind = kind })
+end
+
+--- The todo list of the agent as it wrote it or last read it, or "", its name in the transcript, and whether it belongs to this turn.
+local listed, list_name, lists = "", "", false
+--- What the person changed in the list at the end of a turn, for the next one.
+local owed = ""
+
+--- Reports that the agent works, with the present step of its list. `says` stands before the step.
+local function busy(says?: string)
+  local step_now: string? = nil
+  local progress: integer? = nil
+  if lists then
+    step_now, progress = Todo.current(listed), Todo.percent(listed)
+  end
+  State.working(if says ~= nil and step_now ~= nil then says .. ", " .. step_now else says or step_now end, progress)
+end
+
+--- Returns words for the model if the person changed the list or removed it since the agent last saw it.
+local function relisted(): string?
+  if listed == "" then return nil end
+  local now = Todo.last(assert(Link.read(own .. "/body")), list_name)
+  if now == nil then
+    listed, lists = "", false
+    return "The person removed your todo list."
+  end
+  if now.text == listed then return nil end
+  listed = now.text
+  return "The person changed your todo list. It is now:\n\n" .. listed
+end
+
+--- Returns the number that is the name of a list, or 0.
+local function number(name: string): integer return math.tointeger(tonumber(name)) or 0 end
+
+--- Shows `block` as the list of this turn: in the place of the list, or as a new one at the end.
+local function list(block: string)
+  flush()
+  local body = assert(Link.read(own .. "/body"))
+  local change = if lists then Todo.change(body, block, list_name) else nil end
+  if change ~= nil then
+    assert(Link.write(own .. "/ctl", change))
+  else
+    local before = Todo.last(body, "%d+")
+    list_name = tostring(math.max(number(list_name), if before ~= nil then number(before.name) else 0 end) + 1)
+    waiting, last = waiting .. apart() .. "```todo " .. list_name .. "\n" .. block .. "\n```\n\n", "none"
+    flush()
+  end
+  listed, lists = block, true
+end
+
+--- Sets the step in progress back to waiting, because the turn is over.
+local function rest()
+  local text = Todo.rested(listed)
+  if text ~= listed then list(text) end
 end
 
 --- The windows whose new notes the agent receives automatically.
@@ -400,6 +454,21 @@ local TOOLS <const>: {Tools.Tool} = {
     step("said to [" .. name .. "](<" .. name .. ">): " .. words:gsub("\n", " "))
     return good("Done.")
   end),
+  tool("todo", "Shows the person the steps of your task as a list in your transcript, with the state of each. Give the whole list each time: it replaces the one before. Use it for a task of three or more steps. Call it at the start, and again as soon as the state of a step changes.", {
+    steps = "string: one step on each line, after its mark: `[ ]` waits, `[~]` is in progress, `[x]` is done, `[!]` needs the person",
+  }, function(input: Tools.Object): Tools.Result
+    local block = Todo.block(word(input, "steps"))
+    if block == "" then
+      return bad("`steps` is empty. Write one step on each line, such as [ ] Read the file")
+    end
+    local changed = relisted()
+    if changed ~= nil then
+      return bad(changed .. "\n\nCall `todo` again if the task still needs a list, and keep their changes")
+    end
+    list(block)
+    busy()
+    return good("Done.")
+  end),
   tool("run", "Runs a line of the shell in your folder and returns its output. The line is stopped after 120 seconds.", {
     line = "string: the line",
   }, function(input: Tools.Object): Tools.Result
@@ -459,7 +528,7 @@ local function keep(messages: {Json.Value})
   for name in pairs(watched) do
     names[#names + 1] = name
   end
-  assert(Fs.write(KEPT, assert(Json.encode({ model = model, effort = effort, session = session, session_by = session_by, messages = Json.array(messages), words = Json.array(WORDS), watched = Json.array(names) }))))
+  assert(Fs.write(KEPT, assert(Json.encode({ model = model, effort = effort, session = session, session_by = session_by, messages = Json.array(messages), words = Json.array(WORDS), watched = Json.array(names), listed = listed, list_name = list_name, owed = owed }))))
 end
 
 --- Restores the stored state and returns the conversation, or nil if nothing is stored.
@@ -468,6 +537,7 @@ local function back(): ({Json.Value})?
   local kept = if text ~= nil then Json.decode_object(text) else nil end
   if kept == nil then return nil end
   model, effort, session, session_by = word(kept, "model"), word(kept, "effort"), word(kept, "session"), word(kept, "session_by")
+  listed, list_name, owed = word(kept, "listed"), word(kept, "list_name"), word(kept, "owed")
   for _, one in ipairs(Json.array_of(kept["words"]) or {}) do
     offered[Json.string_of(one) or ""] = true
   end
@@ -710,6 +780,17 @@ local function serve()
   local queue: Events = Channel.new({ capacity = 256, overflow = "close" })
   inbox = queue
   local held = back()
+  owed = relisted() or owed
+  -- If this program ended in the middle of a turn, the list of that turn is newer than the stored one.
+  local left = Todo.last(assert(Link.read(own .. "/body")), "%d+")
+  if left ~= nil and number(left.name) > number(list_name) then
+    listed, list_name = left.text, left.name
+  end
+  if listed ~= "" then
+    lists = true
+    rest()
+    lists = false
+  end
   if held == nil or model == "" then
     local last_one = chosen()
     local named = arg[2] or ""
@@ -747,7 +828,7 @@ local function serve()
         if works and event["now"] == true then halted = true end
         if works then
           waits = waits + 1
-          doing("working", tostring(waits) .. " waiting")
+          busy(tostring(waits) .. " waiting")
         end
         local _, _ = queue:try_send(event)
       end
@@ -811,7 +892,12 @@ local function serve()
     fresh = false
     if waits > 0 then
       waits = 0
-      doing("working")
+      busy()
+    end
+    local changed = relisted()
+    if changed ~= nil then
+      out[#out + 1] = changed
+      busy()
     end
     while true do
       local event = queue:receive(0)
@@ -870,6 +956,10 @@ local function serve()
         for_person = asked_by_person(event)
         works, waits, halted, fresh = true, 0, false, false
         doing("working")
+        local changed = relisted() or owed
+        owed = ""
+        if changed ~= "" then words = words .. "\n\n(" .. changed .. ")" end
+        lists = false
         local whole = words .. "\n\n(The time: " .. now_text() .. ". The windows now: " .. windows() .. ")"
         local ok: true? = nil
         local why: Failure? = nil
@@ -897,6 +987,11 @@ local function serve()
         end
         waiting, last = waiting .. apart(), "none"
         flush()
+        -- Nothing is in progress after the turn.
+        if lists then
+          owed = relisted() or ""
+          if lists then rest() end
+        end
         keep(messages)
         for _, ask in ipairs(asks) do
           assert(Link.answer(ask, said))
