@@ -22,7 +22,7 @@
       "runs-on": "xcode-27",
       "timeout-minutes": 20,
       # It holds the key of App Store Connect.
-      environment: "${{ inputs.what == 'upload' && 'testflight' || '' }}",
+      environment: "${{ inputs.what == 'upload' && 'apple' || '' }}",
       steps: [
         {
           uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", # v7.0.1
