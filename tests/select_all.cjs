@@ -2,7 +2,7 @@
 require('./try.cjs')(async (page, url) => {
   let bad = 0; const wait = ms => page.waitForTimeout(ms);
   const same = (what, is, wanted) => { const ok = JSON.stringify(is) === JSON.stringify(wanted); if (!ok) bad++; console.log(ok ? 'ok' : 'NOT', what, ok ? '' : `\n   is     ${JSON.stringify(is)}\n   wanted ${JSON.stringify(wanted)}`); };
-  await page.goto(url); await page.waitForSelector('.body h1');
+  await page.goto(url); await page.waitForSelector('.body h1'); await wait(500);
   const put = (place, text, at) => page.locator(place).first().evaluate((it, [text, at]) => { if (text !== null) { it.textContent = it.textContent.split('|')[0] + '| ' + text; it.dispatchEvent(new Event('input')); } it.focus(); const n = it.firstChild; getSelection().collapse(n, at < 0 ? n.data.length : at); }, [text, at]);
   const all = async () => { await page.keyboard.press('Control+a'); await wait(60); return page.evaluate(() => getSelection().toString()); };
   for (const place of ['.window .tag', '.column > .line .tag', '.page > .line .tag']) {
