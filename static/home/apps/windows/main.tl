@@ -648,7 +648,12 @@ function Console.moved(window: Part, body: string)
   if start == nil then return end
   local its = Updates.difference(window.body, body)
   if its.at > start then return end
-  window.console = if its.at + #its.was - 1 <= start then start + #its.now - #its.was else its.at - 1 end
+  if its.at + #its.was - 1 < start then
+    window.console = start + #its.now - #its.was
+  else
+    -- The page can send an old text, whose lines were typed or printed before. They must not run.
+    window.console = math.max(its.at - 1, #(body:match("^.*\n") or ""))
+  end
 end
 
 local function set_body(window: Part, body: string)
@@ -693,8 +698,7 @@ function Console.adds(window: Part, said: string)
   change(from, window.body:sub(from, from + count - 1), "")
   start = assert(window.console)
   if start + #said > BODY_MOST then
-    local kept = String.as_utf8(window.body:sub(1, start):sub(-BODY_MOST // 2))
-    if kept ~= window.body:sub(start - #kept + 1, start) then kept = "" end
+    local kept = window.body:sub(1, start):sub(-BODY_MOST // 2):gsub("^[\x80-\xBF]+", "")
     change(1, window.body:sub(1, start - #kept), "")
     start = assert(window.console)
     count = 1
@@ -3786,7 +3790,9 @@ local function back(): boolean
     end
     if name_of(part) == "+notes" then part.tag = part.tag:gsub("%+notes", NOTES) end
     -- The program that drew this text has ended, so nothing would handle its buttons.
-    if one["running"] == true and part.rendered and part.input ~= true then part.body = "" end
+    if one["running"] == true and part.rendered and part.input ~= true then
+      part.body, part.console = "", if part.console ~= nil then 0 else nil end
+    end
     if one["away"] == true then part.away, part.waits = true, "" end
     parts[part.id] = part
   end

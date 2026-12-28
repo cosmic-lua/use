@@ -128,6 +128,29 @@ local function test_output_with_carriage_returns_and_undo_keep_what_is_typed()
   end)
 end
 
+local function test_an_old_text_of_the_page_runs_nothing()
+  Desk.run(function(desk)
+    shell(desk)
+    desk:types("+Shell", "echo one; echo é > made\n")
+    reads(desk, "+Shell", "$ echo one; echo é > made\none\n$ ")
+    local text = desk:window("+Shell").body
+    desk:types("+Shell", "rm made; clear; echo two\n")
+    reads(desk, "+Shell", "two\n$ ")
+    desk:type("+Shell", text .. "k", 0)
+    desk:types("+Shell", "\n")
+    desk:text("+Shell", "$: command not found")
+    assert(desk:file("made") == nil, desk:picture())
+    -- What replaces all selected text is typed text.
+    desk:type("+Shell", "e")
+    desk:types("+Shell", "cho hi\n")
+    reads(desk, "+Shell", "echo hi\nhi\n$ ")
+    -- A long text of characters of three bytes loses its first half, and no more.
+    desk:types("+Shell", "clear; yes 日本語日本語日本語日本語 | head -30000; echo END\n")
+    desk:text("+Shell", "END\n$ ")
+    assert(#desk:window("+Shell").body > 400000, tostring(#desk:window("+Shell").body))
+  end)
+end
+
 local function test_many_pasted_lines_run()
   Desk.run(function(desk)
     shell(desk)
