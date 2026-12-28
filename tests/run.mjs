@@ -1,4 +1,4 @@
-// Runs the tests of the page in Chromium: `node tests/run.mjs [NAME...]`, after `cd site && ../bin/cosmic main.tl make && ../bin/cosmic main.tl lay ../site-out`.
+// Runs the tests of the page in Chromium: `node tests/run.mjs [NAME...]`, after `bin/cosmic cmd/site/main.tl make && bin/cosmic cmd/site/main.tl lay`.
 // It needs Playwright. CHROME names another browser than that of Playwright. Without a name it runs each file here, except those whose first line
 // is `// run.mjs: no test`. Each test serves the site itself, at a port of its own (serve.cjs).
 import {spawn} from 'node:child_process';

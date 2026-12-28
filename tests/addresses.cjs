@@ -2,7 +2,7 @@
 require('./try.cjs')(async (page, url, {hit, tags}) => {
   const lit = () => page.evaluate(() => ['held', 'marked'].map(name => [...CSS.highlights.get(name) ?? []].map(String)));
   await page.goto(url); await page.waitForSelector('.body h1'); await page.locator('.window .tag').first().evaluate(it => { it.textContent = it.textContent.replace(' |', ' Note |'); it.dispatchEvent(new Event('input')); }); await page.waitForTimeout(200);
-  const source = require('fs').readFileSync(__dirname + '/../ui/home/home.md', 'utf8').split('\n');
+  const source = require('fs').readFileSync(__dirname + '/../static/home/home.md', 'utf8').split('\n');
   // Each block of the page: select its first and last word, make a note, and compare with the source.
   const all = await page.evaluate(() => [...document.querySelectorAll('.body > *, .body li')].map(one => one.innerText.trim().split('\n').at(-1)));
   await page.evaluate(() => { window.items = [...document.querySelectorAll('.body > *, .body li')]; });
