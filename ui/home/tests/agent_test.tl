@@ -2,6 +2,7 @@
 
 local Desk = require("tests.desk")
 local Clock = require("cosmic.clock")
+local Json = require("cosmic.json")
 local Model = require("tests.model")
 local Test = require("cosmic.test")
 
@@ -79,6 +80,76 @@ local function test_a_text_is_sent_to_an_agent()
       return if model.told[#model.told]!:sub(-5) == "\n\ntwo" then true else nil end
     end)
     desk:text("+Plan", "one  three")
+  end)
+end
+
+--- Changes the first `was` in the list that `name` shows to `now`, as a click on its mark does.
+local function marks(desk: Desk, name: string, was: string, now: string)
+  local block = desk:text(name, was).body:match(".*```todo[^\n]*\n(.-)\n```") or ""
+  local from = assert(block:find(was, 1, true))
+  desk:ctl(name, "change " .. assert(Json.encode({ block = 1, from = from, was = was, now = now, name = was:sub(5) })))
+end
+
+local function test_an_agent_shows_the_steps_of_its_task()
+  local goes = false
+  local results = 0
+  Model.run(function(said, role)
+    local function todo(steps: string): Model.Call
+      return { name = "todo", input = { steps = steps } }
+    end
+    if role == "user" and said:find("Do it", 1, true) ~= nil then
+      return todo("[~] Read `a/b\\c`\n[ ] Add\n[ ] Test")
+    end
+    if role == "user" and said:find("Again", 1, true) ~= nil then return todo("[~] Other") end
+    if role == "user" and said:find("list", 1, true) ~= nil then return "I see your change." end
+    if role == "user" then return "ok" end
+    results = results + 1
+    if results == 1 then return { name = "run", input = { line = "win todo '[x] Mine'" } } end
+    if results == 2 then return todo("- [x] Read `a/b\\c`\n- [~] Add\n- [ ] Test") end
+    while not goes do
+      assert(Clock.sleep(Clock.ms(5)))
+    end
+    return "Done."
+  end, function(desk, model)
+    desk:line("+OpenRouter", "Do it")
+    desk:text("+OpenRouter", "```todo 1\n[x] Read `a/b\\c`\n[~] Add\n[ ] Test\n```")
+    -- A list of a line that the agent runs goes to the agent.
+    assert(model.told[3]!:find("[x] Mine", 1, true) ~= nil, model.told[3]!)
+    desk:drawn("+OpenRouter", 'aria-label="working: Add"')
+    -- A click changes the step that it names, also if that step has moved.
+    desk:ctl("+OpenRouter", "change " .. assert(Json.encode({ block = 1, from = 1, was = "[ ] Test", now = "[x] Test", name = "Test" })))
+    desk:text("+OpenRouter", "[x] Read `a/b\\c`\n[~] Add\n[x] Test\n")
+    -- The turn stops, so nothing is in progress, and the next turn hears of the click.
+    desk:press("+OpenRouter", "Stop")
+    desk:text("+OpenRouter", "[x] Read `a/b\\c`\n[ ] Add\n[x] Test\n")
+    goes = true
+    desk:status("+OpenRouter", "idle")
+    desk:line("+OpenRouter", "hello")
+    desk:text("+OpenRouter", "I see your change.")
+    local told = model.told[#model.told]!
+    assert(told:find("The person changed your todo list. It is now:", 1, true) ~= nil and told:find("[x] Test", 1, true) ~= nil, told)
+    desk:line("+OpenRouter", "Again")
+    desk:text("+OpenRouter", "```todo 2\n[ ] Other\n```")
+    -- Without its list, the agent does not take the older one.
+    desk:status("+OpenRouter", "done")
+    desk:ctl("+OpenRouter", [[edit /^```todo 2/,/^```$/d]])
+    desk:line("+OpenRouter", "hello again")
+    desk:wait("the news of the list", function(): true?
+      return if model.told[#model.told]!:find("The person removed your todo list.", 1, true) ~= nil then true else nil end
+    end)
+    desk:text("+OpenRouter", "[x] Read `a/b\\c`\n[ ] Add\n[x] Test\n")
+  end)
+end
+
+local function test_a_script_shows_a_list()
+  Model.run(function() return "ok" end, function(desk)
+    desk:line("home.md", "printf begins; for n in 1 2; do win todo '[x] Build' \"[~] Push $n\" Test; done")
+    desk:over("+printf")
+    local body = desk:text("+printf", "Push 2").body
+    assert(body == "begins\n```todo\n[x] Build\n[~] Push 2\n[ ] Test\n```\n", body)
+    desk:drawn("+printf", 'aria-label="waiting: Test"')
+    marks(desk, "+printf", "[ ] Test", "[x] Test")
+    desk:text("+printf", "[x] Test")
   end)
 end
 

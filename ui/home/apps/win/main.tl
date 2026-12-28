@@ -24,6 +24,7 @@ local Link = require("lib.link")
 local Proc = require("cosmic.proc")
 local State = require("lib.state")
 local Stream = require("cosmic.stream")
+local String = require("cosmic.string")
 local Todo = require("lib.todo")
 
 local function fail(why: string)
@@ -91,13 +92,19 @@ elseif verb == "state" and STATES[path] == true then
   end
 elseif verb == "todo" then
   local block = Todo.block(if arg[2] ~= nil then table.concat(arg, "\n", 2) else assert(Stream.read_all(Stream.from_fd(0))) end)
-  local body, _ = Link.read(Link.own .. "/body")
-  local change = Todo.change(body or "", block)
-  local ok, why = Link.write(Link.own .. "/ctl", if change ~= nil then "view\n" .. change else "view" end)
-  if ok ~= nil and change == nil then
-    ok, why = Link.write(Link.own .. "/add", "```todo\n" .. block .. "\n```\n")
+  if Env.get("REPORTS") == "print" then
+    -- An agent runs this line, and reads its output.
+    assert(Fs.stdout:write(block .. "\n"))
+  else
+    local body, _ = Link.read(Link.own .. "/body")
+    local change = Todo.change(body or "", block)
+    local ok, why = Link.write(Link.own .. "/ctl", if change ~= nil then "view\n" .. change else "view" end)
+    if ok ~= nil and change == nil then
+      local before = if (body or "") == "" or String.ends_with(body or "", "\n") then "" else "\n" end
+      ok, why = Link.write(Link.own .. "/add", before .. "```todo\n" .. block .. "\n```\n")
+    end
+    if ok == nil then fail(tostring(why)) end
   end
-  if ok == nil then fail(tostring(why)) end
 elseif verb == "follow" then
   local events, why = Link.follow(if path == "" then Link.own else path end)
   if events == nil then
