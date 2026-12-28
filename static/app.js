@@ -19,17 +19,14 @@ const begin = () => new Worker(new URL('worker.js', import.meta.url), {type: 'mo
 let machine = begin();
 const measures = new Measures(records => machine.postMessage({path: 'page/measure', data: JSON.stringify(records)}), ['draw', 'size']);
 watch(measures);
-/** The version of the page: the folder with its files (cmd/site), or undefined on a server without versions. */
-const version = new URL(import.meta.url).pathname.match(/^\/([0-9a-f]{10})\//)?.[1];
-// While this page is open, sw.js keeps the files of its version.
-if (version) navigator.locks?.request(`version ${version}`, {mode: 'shared'}, () => new Promise(() => {}));
 // A tab that still shows the earlier desktop deletes all files of the browser's storage that it does not know, except those that such a lock names.
 for (const name of ['machine', 'locked', 'locked.json', 'keys.json']) navigator.locks?.request(`desk ${name}`, {mode: 'shared'}, () => new Promise(() => {}));
-/** Prepares an app on a home screen to start without a network. The browser keeps the person's files until they delete them. */
-async function installed() {
-  navigator.storage?.persist?.();
-  if (!version || !navigator.serviceWorker) return;
-  await navigator.serviceWorker.register('/sw.js'); (await navigator.serviceWorker.ready).active.postMessage({keep: version});
+/** Keeps the files of the page in the browser, so that a later load gets only what changed, and starts without a network too (`cosmic pack --help`). */
+async function kept() {
+  // Where a server has no such worker, as cmd/dev, the files come from the network at each load.
+  await navigator.serviceWorker?.register('/offline.js').catch(error => console.info(`the page does not start without a network: ${error.message}`));
+  // The worker of before kept them here.
+  for (const name of await globalThis.caches?.keys() ?? []) if (name.startsWith('use-')) await caches.delete(name);
 }
 /** Runs an example of the documentation if the address names one: `/try/cosmic.csv.decode`. The address becomes that of the page. */
 function tried() {
@@ -1536,7 +1533,9 @@ const KINDS = ['html', 'colors', 'words', 'status', 'times', 'show', 'select'];
 let ready = false;
 machine.onmessage = event => {
   const {data} = event, start = performance.now();
-  if (data.ready && !ready) { ready = true; requestAnimationFrame(() => setTimeout(started)); tried(); if (new URLSearchParams(location.search).has('app') || matchMedia('(display-mode: standalone)').matches) installed(); }
+  if (data.ready && !ready) { ready = true; requestAnimationFrame(() => setTimeout(started)); tried(); kept();
+    // The browser keeps the person's files until they delete them.
+    if (new URLSearchParams(location.search).has('app') || matchMedia('(display-mode: standalone)').matches) navigator.storage?.persist?.(); }
   if (data.did !== undefined && sent.has(data.did)) {
     const {name, at} = sent.get(data.did); sent.delete(data.did);
     measures.add('round', name, start - at); measures.add('act', name, data.took);

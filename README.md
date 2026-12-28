@@ -49,7 +49,7 @@ sends the presses and lines of a person, and reads what the page would show. Mos
 the model. Write a test in this way unless it is about the browser itself: the selection, focus, sizes, storage or keys at the network.
 
 ```sh
-bin/cosmic cmd/site make && bin/cosmic cmd/site lay
+bin/cosmic cmd/site make
 node tests/run.mjs
 ```
 
@@ -57,12 +57,13 @@ The few tests of the browser need Node and the Playwright that [`tests/package.j
 
 ## Publish it
 
-`cmd/site lay` also compiles the programs that each start runs ([`site/builds.tl`]), so that a browser does not have to. The page of `cmd/dev`
+`cmd/site make` also compiles the programs that each start runs ([`site/builds.tl`]), so that a browser does not have to. The page of `cmd/dev`
 compiles them itself.
 
 A push to `main` runs the workflow `site`. It runs the checks and the tests without a browser, and publishes the site if they pass. A pull
 request also runs the browser tests. https://use.cosmic.as/commit.txt
 names the commit that is published. A person who has the page open keeps the version that they have until they load the page again.
+The browser of each visitor keeps the files of the page (`cosmic pack --page --app`), so the page also starts without a network.
 
 A commit message that says "cosmic PR N" means pull request N of cosmic.
 
