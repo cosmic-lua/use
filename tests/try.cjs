@@ -5,13 +5,13 @@ const {chromium} = require('playwright'), os = require('os'), path = require('pa
 const {serve} = require('./serve.cjs');
 /** How much longer the times are than a test gives them. A test gives those of a fast computer. */
 const SLOW = Number(process.env.SLOW ?? 1);
-/** Makes the times that a test gives to `page` and its locators longer. */
+/** Makes the times that a test gives to `page` and its locators longer, except the short ones, which give the speed of a finger or of the mouse. */
 function slower(page) {
   const longer = how => how?.timeout ? {...how, timeout: how.timeout * SLOW} : how, its = Object.getPrototypeOf(page), locator = Object.getPrototypeOf(page.locator('html'));
   if (its.slower) return;
   its.slower = true;
   const change = (it, name, given) => { const real = it[name]; it[name] = function (...all) { return real.apply(this, given(all)); }; };
-  change(its, 'waitForTimeout', ([ms]) => [ms * SLOW]); change(its, 'setDefaultTimeout', ([ms]) => [ms * SLOW]);
+  change(its, 'waitForTimeout', ([ms]) => [ms < 40 ? ms : ms * SLOW]); change(its, 'setDefaultTimeout', ([ms]) => [ms * SLOW]);
   change(its, 'waitForFunction', ([does, arg, how]) => [does, arg, longer(how)]); change(its, 'waitForSelector', ([what, how]) => [what, longer(how)]);
   change(locator, 'waitFor', ([how]) => [longer(how)]);
 }

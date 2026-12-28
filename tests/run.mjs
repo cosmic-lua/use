@@ -8,7 +8,7 @@ const here = import.meta.dirname, AT_ONCE = Math.min(4, Math.max(1, Math.floor(o
 const names = process.argv.length > 2 ? process.argv.slice(2) : fs.readdirSync(here).filter(file => file.endsWith('.cjs') && !fs.readFileSync(path.join(here, file), 'utf8').startsWith('// run.mjs: no test')).map(file => file.slice(0, -4));
 const pictures = process.env.PICTURES = fs.mkdtempSync(path.join(os.tmpdir(), 'pictures-'));
 /** How much longer the times are than a test gives them (try.cjs). */
-let slow = 1.5;
+let slow = 2;
 const failed = [];
 async function one(name) {
   const began = Date.now(), out = [];

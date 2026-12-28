@@ -14,7 +14,7 @@ require('./try.cjs')(async (page, url, {hit, tags}) => {
     if (/answers your message/.test(it)) return say(`Late: ${it.split('\n\n')[1]}`);
     if (/^From the program/.test(it)) {
       const words = it.split('\n\n').slice(1).join('\n\n');
-      if (/secret/.test(words)) { await new Promise(done => setTimeout(done, 1500)); return say('heron'); }
+      if (/secret/.test(words)) { await new Promise(done => setTimeout(done, 1500 * (process.env.SLOW ?? 1))); return say('heron'); }
       if (/crossed/.test(words)) return call('ask', {name: '+OpenRouter', words: 'who are you?'});
       if (/who are you/.test(words)) return say('I am the first.');
     }

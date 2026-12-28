@@ -20,7 +20,7 @@
     # runner's image. The files that are published are made in a job without Playwright (`site`).
     test: {
       "runs-on": "ubuntu-24.04",
-      "timeout-minutes": 40,
+      "timeout-minutes": 60,
       outputs: {program: "${{ steps.programs.outputs.program }}"},
       steps: [
         {
