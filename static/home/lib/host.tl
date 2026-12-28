@@ -4,7 +4,7 @@
 ---     {"kind":"show","id":"k3f9a","from":120,"to":140,"jump":true}
 ---     {"n":7,"path":"k3f9a/ctl","data":"press Put"}
 ---
---- The program sends `ready` after its first state. It answers each call with `did`, which has the number of the call, or 0.
+--- The program sends `ready` after its first state. It answers each call except `page/measure` with `did`, which has the number of the call, or 0.
 ---
 --- A position in a text is a number of UTF-16 units, from 0. A range has `from` and `to`, the position after its end. An `id` is that of a window or of
 --- a column, or `page`.
