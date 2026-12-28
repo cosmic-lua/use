@@ -493,13 +493,18 @@ local function block_of(window: Part, at: integer, name: string, text: string): 
   return if before ~= nil and #before.fields == 0 then before else nil end
 end
 
---- Returns the path of the file `name`, relative to the folder of the file `beside`.
+--- Returns the path of the file `name`, relative to the folder of the file `beside`. Removes each `..` with the folder before it, so that a file has one
+--- name.
 local function place(name: string, beside?: string): string
   if String.starts_with(name, "/") then return name end
   if name == "~" or String.starts_with(name, "~/") then return HOME .. name:sub(2) end
   local folder = if beside == nil or beside == "" then HOME
     elseif String.ends_with(beside, "/") then place(beside) else Fs.dirname(place(beside)) end
-  return (folder:gsub("/$", "")) .. "/" .. (name:gsub("^%./", ""))
+  local path, count = (folder:gsub("/$", "")) .. "/" .. (name:gsub("^%./", "")), 1
+  while count > 0 do
+    path, count = path:gsub("/[^/]+/%.%./", "/", 1)
+  end
+  return path
 end
 
 --- Sends the page the rendered text, or the syntax colors of a source text.
@@ -1355,14 +1360,14 @@ local function smaller(window: Part)
   selects(window, unit)
 end
 
---- Returns the window in which the next page of `book` (lib/docs.tl) opens: `from`, or another window that shows one of its pages.
+--- Returns the window in which the next page of `book` opens: `from`, or another window that shows one of its pages.
 local function reader_of(from: Part, book: string): Part?
-  if from.windows == nil and Docs.book(place(name_of(from))) == book and not from.changed then
+  if from.windows == nil and Kinds.book(kinds, place(name_of(from))) == book and not from.changed then
     return from
   end
   for _, column in ipairs(columns) do
     for _, one in ipairs(column.windows or {}) do
-      if Docs.book(place(name_of(one))) == book and not one.changed then return one end
+      if Kinds.book(kinds, place(name_of(one))) == book and not one.changed then return one end
     end
   end
   return nil
@@ -1415,7 +1420,7 @@ local function open(from: Part, address: string, begin?: boolean, apart?: boolea
     return nil, Failure.new(called .. ": there is no such file. To create it, run the line: New " .. called)
   end
   if data == nil and not begins then return nil, why end
-  local book = Docs.book(path)
+  local book = Kinds.book(kinds, path)
   local reader = if book ~= nil and apart ~= true and not begins then reader_of(from, book) else nil end
   if reader ~= nil then
     -- The page stores the position in the old text first, for `Back`.
@@ -1700,7 +1705,7 @@ local record Press
   text: string
   window: string
   person: boolean
-  --- The name at the mouse, and whether a page of the documentation opens in its own window.
+  --- The name at the mouse, and whether a page of a book opens in its own window.
   word?: string
   apart?: boolean
   --- The byte of the text that was clicked, if the page can search for the text instead.
@@ -2644,7 +2649,7 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     return true
   end,
   new = begin,
-  -- `apart ADDRESS` does what `plumb` does, but opens a page of the documentation in its own window.
+  -- `apart ADDRESS` does what `plumb` does, but opens a page of a book in its own window.
   apart = function(from: Part, rest: string): (true) | (nil, Failure)
     plumb(from, rest, nil, nil, true)
     return true
@@ -2790,7 +2795,7 @@ local function went(n: integer): (true) | (nil, Failure)
   local id, name = Json.string_of(at["id"]) or "", Json.string_of(at["name"]) or ""
   local window = parts[id]
   -- The window of a book can show another page now.
-  if window ~= nil and Docs.book(place(name)) ~= nil and name_of(window) ~= name then
+  if window ~= nil and Kinds.book(kinds, place(name)) ~= nil and name_of(window) ~= name then
     by_person = false
     local ok, why = open(window, name)
     if ok == nil then return nil, why end
@@ -3379,7 +3384,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
     changed({ kind = "tag", id = "page", text = page_tag })
     worded("page", page_tag, false)
     tell({ kind = "status", id = "page", html = Shown.line(going.status) })
-    if going.shortcuts ~= nil then tell({ kind = "shortcuts", shortcuts = going.shortcuts }) end
+    tell({ kind = "shortcuts", shortcuts = going.shortcuts })
     tell({ kind = "ready" })
     return true
   end
@@ -3762,8 +3767,7 @@ end
 
 Poll.run(function()
   presses = Channel.new({ capacity = 64, overflow = "close" })
-  local kinds_text = Own.text("kinds.tl")
-  local first_kinds = Kinds.read(kinds_text)
+  local first_kinds = Kinds.read(Own.text("kinds.tl"))
   kinds = if #first_kinds.faults == 0 then first_kinds.kinds else Kinds.read(Own.original("kinds.tl")).kinds end
   local listener = assert(Net.listen(Net.tcp("127.0.0.1", 0)))
   going.port = assert(listener.address.port)
@@ -3841,8 +3845,6 @@ Poll.run(function()
     local Shortcuts = require("lib.shortcuts")
     --- The text of each file when it was read last.
     local seen: mut {string: string} = { ["theme.tl"] = themed }
-    -- With an error, the loop reads the kinds again and reports it.
-    if #first_kinds.faults == 0 then seen["kinds.tl"] = kinds_text end
     --- Returns the text of the file `name` if it has changed.
     local function anew(name: string): string?
       local text = Own.text(name)
@@ -3902,8 +3904,8 @@ Poll.run(function()
       if not checked and next(views) ~= nil then
         checked = true
         for _, one in ipairs(kinds) do
-          if one.how ~= "markdown" and one.how ~= "image" and views[one.how] ~= true then
-            trouble(active_column(), "kinds.tl:" .. tostring(one.line) .. ": there is no view " .. one.how .. ". Write markdown, image or the name of a file in views/")
+          if one.how ~= "markdown" and one.how ~= "image" and one.how ~= "book" and views[one.how] ~= true then
+            trouble(active_column(), "kinds.tl:" .. tostring(one.line) .. ": there is no view " .. one.how .. ". Write markdown, image, book or the name of a file in views/")
             break
           end
         end

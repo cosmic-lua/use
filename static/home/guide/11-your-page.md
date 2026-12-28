@@ -16,7 +16,7 @@ The files whose names end in `.tl` hold only values, as `theme.tl` does. A file 
 
 - [settings.tl](~/settings.tl) sets the number of columns, the commands in new tags, and the model for new agents.
 - [shortcuts.tl](~/shortcuts.tl) sets the keys. Each line has a key and what it does. Add the line `F2 = "Put",`, and F2 saves the text where you type.
-- [kinds.tl](~/kinds.tl) sets which files open as rendered Markdown or as images. The line `[".meter"] = "meter",` opens each file `NAME.meter` with the view [meter](~/views/meter.tl).
+- [kinds.tl](~/kinds.tl) sets which files open as rendered Markdown or as images. The line `[".meter"] = "meter",` opens each file `NAME.meter` with the view [meter](~/views/meter.tl). The file also names the **books**: folders whose Markdown files open in one window, one after the other. This guide and the documentation are books. To make one, add a line such as `["novel/"] = "book",`.
 - [words.tl](~/words.tl) has the words that `Talk` must know.
 - [agent.md](~/agent.md) has the instructions for new agents.
 - [start.sh](~/start.sh) runs when the machine starts.

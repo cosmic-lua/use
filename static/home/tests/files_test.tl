@@ -1,6 +1,9 @@
 --- Windows on files: new ones, those of a folder, and the kinds of file.
 
 local Desk = require("tests.desk")
+local Docs = require("lib.docs")
+local Kinds = require("lib.kinds")
+local Own = require("lib.own")
 local Test = require("cosmic.test")
 
 Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
@@ -116,8 +119,65 @@ local function test_the_file_kinds_says_how_a_file_shows()
     desk:press("b.meter", "View")
     desk:drawn("b.meter", "<progress")
     desk:line("home.md", "sed -i 's/^}/  [\".x\"] = \"nothing\",\\n}/' kinds.tl")
-    desk:text("+Errors", "there is no view nothing. Write markdown, image or the name of a file in views/")
+    desk:text("+Errors", "there is no view nothing. Write markdown, image, book or the name of a file in views/")
   end, { files = { ["a.svg"] = SVG, ["b.meter"] = "tests 3/4\n" } })
+end
+
+local function test_the_folder_of_a_book()
+  local all = Kinds.read([[
+local kinds: {string: string} = {
+  [".md"] = "markdown",
+  Novel = "book",
+  ["~/Notes/"] = "book",
+  ["/docs/"] = "book",
+  ["Novel/Poems/"] = "book",
+}
+
+return kinds
+]]).kinds
+  local home = Own.HOME
+  local function book(path: string): string
+    return Kinds.book(all, path) or ""
+  end
+  assert(book(home .. "/Novel/1.md") == home .. "/Novel/" and book(home .. "/Novel/more/1.md") == home .. "/Novel/")
+  assert(book(home .. "/Novel/Poems/1.md") == home .. "/Novel/Poems/")
+  assert(book(home .. "/Notes/a.md") == home .. "/Notes/" and book(Docs.ROOT .. "/x/a.md") == Docs.ROOT .. "/")
+  assert(book(home .. "/Novels/1.md") == "" and book(home .. "/1.md") == "")
+  assert(book(home .. "/Novel/a.txt") == "" and book(home .. "/Novel/") == "")
+  assert(Kinds.of(all, "Novel") == "" and Kinds.of(all, "a.md") == "markdown")
+end
+
+local function test_a_folder_becomes_a_book()
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb Novel/1.md")
+    desk:follow("Novel/1.md", "two")
+    assert(desk:window("Novel/2.md").id ~= desk:window("Novel/1.md").id, desk:picture())
+    desk:press("Novel/2.md", "Del")
+    desk:wait("the end of the window", function(): true?
+      return if desk:has("Novel/2.md") == nil then true else nil end
+    end)
+    -- The program reads both new lines at once, and the tag of the other file shows when.
+    desk:line("home.md", "win plumb b.meter")
+    desk:commands("b.meter", "Get Del")
+    desk:line("home.md", "sed -i 's/^}/  [\"Novel\\/\"] = \"book\",\\n  [\".meter\"] = \"meter\",\\n}/' kinds.tl")
+    desk:commands("b.meter", "View Get Del")
+    local id = desk:window("Novel/1.md").id
+    desk:follow("Novel/1.md", "two")
+    assert(desk:window("Novel/2.md").id == id, desk:picture())
+    -- Another kind of file gets a window of its own.
+    desk:follow("Novel/2.md", "notes")
+    assert(desk:window("Novel/a.txt").id ~= id and desk:window("Novel/2.md").id == id, desk:picture())
+    -- A folder in the book belongs to it.
+    desk:follow("Novel/2.md", "three")
+    assert(desk:window("Novel/more/3.md").id == id, desk:picture())
+    -- A link can lead out of the book.
+    desk:follow("Novel/more/3.md", "out")
+    assert(desk:window("b.md").id ~= id and desk:window("Novel/more/3.md").id == id, desk:picture())
+    -- The list of a folder is no page.
+    desk:line("home.md", "win plumb Novel/")
+    desk:follow("Novel/", "1.md")
+    assert(desk:window("Novel/1.md").id == id and desk:window("Novel/").id ~= id, desk:picture())
+  end, { files = { ["Novel/1.md"] = "[two](2.md)\n", ["Novel/2.md"] = "[notes](a.txt) [three](more/3.md)\n", ["Novel/a.txt"] = "a\n", ["Novel/more/3.md"] = "[out](../../b.md)\n", ["b.md"] = "b\n", ["b.meter"] = "tests 3/4\n" } })
 end
 
 local function test_the_windows_are_there_again_after_a_new_start()
