@@ -32,10 +32,15 @@ Files.HEADERS = [[
   Cross-Origin-Embedder-Policy: require-corp
 ]]
 
+--- Returns true for the folders in [`Files.UI`] that hold the tests of the page and what a run of them keeps.
+function Files.beside(name: string): boolean
+  return name == "home/tests" or name == "home/o"
+end
+
 --- Returns the names of the files of the page. Its tests, and what a run of them keeps, are not among them.
 function Files.page(): {string}
   return (assert(Fs.walk(Files.UI, { skip = function(name: string): boolean
-    return name == "home/tests" or name == "home/o"
+    return Files.beside(name)
   end })))
 end
 
