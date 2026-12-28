@@ -67,7 +67,7 @@ request also runs the browser tests. https://use.cosmic.as/commit.txt
 names the commit that is published. A person who has the page open keeps the version that they have until they load the page again.
 
 The workflow `ios` sends the app to TestFlight when a person or an agent starts it, not at a push. App Store Connect must have the app first, with the
-bundle ID that the Xcode project names, and an internal group in its TestFlight tab, which then gets each build. The environment `testflight` holds its key
+bundle ID that the Xcode project names, and an internal group in its TestFlight tab, which then gets each build. The environment `apple` holds its key
 of App Store Connect ([`cmd/ios/main.tl`] names the variables):
 
 ```sh
