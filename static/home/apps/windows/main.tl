@@ -2878,7 +2878,25 @@ local function change(window: Part, rest: string): (true) | (nil, Failure)
     end
   end
   local body = window.body:sub(1, start + from - 2) .. now .. window.body:sub(start + from + #was - 1)
-  if body == window.body then return true end
+  -- The page can have the block as it was before this change. The person's next change in it must still find its place.
+  local blocks = window.blocks
+  local block = if blocks ~= nil then blocks[at] else nil end
+  if blocks ~= nil and block ~= nil then
+    local fields: mut {{string: Json.Value}} = {}
+    for i, field in ipairs(block.fields) do
+      local first = Json.integer_of(field["from"]) or 1
+      fields[i] = { name = Json.string_of(field["name"]) or "", from = if first > from then first + #now - #was else first end, was = if first == from then now else Json.string_of(field["was"]) or "" end }
+    end
+    local all: mut {Drawn} = {}
+    for i, one in ipairs(blocks) do
+      all[i] = if i == at then { html = one.html, values = one.values, fields = fields } else one end
+    end
+    window.blocks = all
+  end
+  if body == window.body then
+    drawn(window)
+    return true
+  end
   remember(window, body, true)
   set_body(window, body)
   if not prints(window) then window.changed = true end

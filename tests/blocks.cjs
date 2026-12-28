@@ -25,7 +25,7 @@ require('./try.cjs')(async (page, url) => {
   await c.locator('input[type=radio]').nth(2).click(); await wait(150); await c.locator('a', {hasText: 'More'}).click(); await wait(500); await c.locator('a', {hasText: 'More'}).click(); await wait(500);
   same('Counter', [await c.locator('h1').innerText(), await c.locator('progress').getAttribute('value')], ['Count: 10', '0.5']);
   // A program that writes fast.
-  await put('fast.sh', "win write ctl view\nfor i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do printf '```meter\\nn %s/20\\n```\\n' $i | win write body; done\nsleep 30\n"); await wait(400); await line('home.md', 'win run sh fast.sh'); await wait(5000);
+  await put('fast.sh', "win write ctl view\nfor i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do printf '```meter\\nn %s/20\\n```\\n' $i | win write body; done\nsleep 30\n"); await wait(400); await line('home.md', 'win run sh fast.sh'); await win('+sh').locator('progress[value="1"]').waitFor({timeout: 30_000}).catch(() => {});
   same('the last one shows', await win('+sh').locator('progress').getAttribute('value').catch(() => null), '1');
   // A view of the person, with a fault and then without.
   await put('views/big.tl', 'local Parts = require("lib.parts")\nreturn function(text: string): Parts.Node\n  return { kind = "text", text = text + 1 }\nend\n'); await put('g.md', '```big\nhello\n```\n\n```meter\nx 1/2\n```\n'); await wait(900); await line('home.md', 'g.md'); await wait(1800);

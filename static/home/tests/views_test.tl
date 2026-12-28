@@ -8,6 +8,8 @@ Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, gran
 
 local FORM <const> = "# Run\n\n```form\ntask: fix flakes\nmodel: (x) opus ( ) haiku\nkeep: [ ]\n```\n\n```meter\ntests 3/4\n```\n\n```chart\na 1\nb 3\n```\n\n```text\nplain\n```\n\n[Go](<!echo \"$task/$model/$keep\">)\n"
 
+local SLOW <const> = 'local Clock = require("cosmic.clock")\nlocal Form = require("views.form")\nlocal Parts = require("lib.parts")\nreturn function(text: string): Parts.Node\n  local _, _ = Clock.sleep(Clock.ms(400))\n  return Form(text)\nend\n'
+
 --- Changes a part of a block, as a person who uses the form does. `name` is the name of the part.
 local function fill(desk: Desk, window: string, block: integer, from: integer, was: string, now: string, name: string)
   desk:ctl(window, string.format('change {"block":%d,"from":%d,"was":%q,"now":%q,"name":%q}', block, from, was, now, name))
@@ -31,6 +33,20 @@ local function test_a_form_keeps_its_values_in_the_text()
     end
     desk:text("f.md", "task: fix flakes")
   end, { files = { ["f.md"] = FORM } })
+end
+
+local function test_quick_changes_in_a_form_all_find_their_places()
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb f.md")
+    desk:drawn("f.md", "<input")
+    -- The view needs more time than the person, so the page still has the places of the first text.
+    fill(desk, "f.md", 1, 7, "fix flakes", "fix flakes and more words", "task")
+    fill(desk, "f.md", 1, #"task: fix flakes\nmodel: " + 1, "(x) opus ( ) haiku", "( ) opus (x) haiku", "model")
+    fill(desk, "f.md", 1, #"task: fix flakes\nmodel: (x) opus ( ) haiku\nkeep: " + 1, "[ ]", "[x]", "keep")
+    fill(desk, "f.md", 1, 7, "fix flakes and more words", "less", "task")
+    desk:follow("f.md", "Go")
+    desk:text("+echo", "less/haiku/true")
+  end, { files = { ["f.md"] = FORM:gsub("form", "slow", 1), ["views/slow.tl"] = SLOW } })
 end
 
 local function test_a_fault_in_a_view_shows_in_its_block()
