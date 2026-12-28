@@ -2,7 +2,7 @@
 // Serves the laid site (`bin/cosmic cmd/site/main.tl lay`), or the folder that SITE names, by its own rules: `_redirects` and `_headers`.
 const http = require('http'), fs = require('fs'), path = require('path');
 const SITE = process.env.SITE ?? path.join(__dirname, '..', 'o', 'site');
-const TYPES = {html: 'text/html; charset=utf-8', js: 'text/javascript', mjs: 'text/javascript', css: 'text/css', wasm: 'application/wasm', json: 'application/json', woff2: 'font/woff2', png: 'image/png', webmanifest: 'application/manifest+json', md: 'text/markdown; charset=utf-8'};
+const TYPES = {html: 'text/html; charset=utf-8', js: 'text/javascript', mjs: 'text/javascript', css: 'text/css', wasm: 'application/wasm', json: 'application/json', woff2: 'font/woff2', png: 'image/png', svg: 'image/svg+xml', webmanifest: 'application/manifest+json', md: 'text/markdown; charset=utf-8'};
 /** Returns the rules of `_redirects`: an expression for the address, where it goes, and the status. */
 function redirects() {
   return fs.readFileSync(path.join(SITE, '_redirects'), 'utf8').split('\n').filter(line => line.startsWith('/')).map(line => line.split(' '))
