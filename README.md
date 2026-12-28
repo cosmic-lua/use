@@ -6,7 +6,7 @@ The user environment of cosmic and its website, https://use.cosmic.as: a desktop
 - `page/` is the page, `node/` (built by `cmd/node`) the program behind it, `apps/` the apps and `tests/` the browser tests.
 - `store/` and `sign_in/` are the two services beside the site. The token of a sign-in to GitHub goes through `sign_in/`, as github.com
   answers no web page; it keeps and logs none. So who uses the site trusts Cloudflare, which runs all three. `cmd/` has the programs: `use`, `boxes`, `sign_in` and `deploy`.
-- `bin/cosmic` is the cosmic that all of this is built with, by the pin beside it.
+- [`bin/cosmic`] is the cosmic that all of this is built with, by the pin beside it.
 - `dev.tl` serves the page while a person edits it.
 
 A commit message that says "cosmic PR N" means pull request N of cosmic.
@@ -288,6 +288,7 @@ sign-in: those go by the browser. The config and the token lie with the node's k
 [`apps/tasks.tl`]: apps/tasks.tl
 [`apps/view.tl`]: apps/view.tl
 [`bar.js`]: page/bar.js
+[`bin/cosmic`]: bin/cosmic
 [`built.js`]: page/built.js
 [`carry.js`]: page/carry.js
 [`chat.js`]: page/chat.js

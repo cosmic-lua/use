@@ -7,7 +7,7 @@ local command: Flags.Command = {
   about = "ask a model, which may use this desktop",
   usage = "key ...",
   subcommands = {
-    key = { about = "keep a provider's API key (anthropic, openai, openrouter), asked for and not shown, or sign in to github; with none, say which are set",
+    key = { about = "keep a provider's API key (anthropic, openai, gemini, openrouter), asked for and not shown, or sign in to github; with none, say which are set",
       usage = "[--clear] [--app id] [provider]", spec = { ["--clear"] = { about = "forget the kept key" },
         ["--app"] = { value = "id", about = "the client id of a GitHub App to sign in by in place of cosmic's" } } },
   },
