@@ -132,7 +132,7 @@ end
 
 local parts: mut {string: Part} = {}
 local columns: mut {Part} = {}
-local page_tag = "Back Newcol Tidy List | "
+local page_tag = "Back Newcol Tidy List Map | "
 local page_status = ""
 local port = 0
 --- Whether something is to be kept.
@@ -169,7 +169,7 @@ local function after_bar(part: Part): string
   return String.trim(right)
 end
 
-local WORDS <const>: {string: boolean} = { Edit = true, View = true, Get = true, Put = true, Stop = true, Del = true, New = true, Sort = true, Delcol = true, Newcol = true, Note = true, Undo = true, Redo = true, Send = true, Now = true, Hide = true, Tidy = true }
+local WORDS <const>: {string: boolean} = { Edit = true, View = true, Get = true, Put = true, Stop = true, Del = true, New = true, Sort = true, Delcol = true, Newcol = true, Note = true, Undo = true, Redo = true, Send = true, Now = true, Hide = true, Tidy = true, Map = true }
 
 --- What a window is called: the first word of its tag, unless that is a command.
 local function name_of(part: Part): string
@@ -748,7 +748,7 @@ local function appear(window: Part)
   told(window)
   offer(window)
   if Clock.monotonic_ns() - (window.goes or 0) < Clock.seconds(5) then
-    tell({ focus = window.id })
+    tell({ came = window.id })
   end
   window.goes = nil
 end
@@ -1211,10 +1211,10 @@ local function shell(from: Part, line: string, apart?: boolean, values?: {string
   if window ~= from then from.output = window.id end
   if window.running ~= nil then stop(window) end
   begun = window.id
-  -- On a phone one window fills the page, so the person goes to what their line prints, where that comes soon.
-  if by_person and window ~= from and page_width > 0 and page_width <= 600 then
+  -- The page brings what the line of a person prints in sight, where that comes soon.
+  if by_person and window ~= from then
     window.goes = Clock.monotonic_ns()
-    if window.waits == nil then tell({ focus = window.id }) end
+    if window.waits == nil then tell({ came = window.id }) end
   end
   local env = Env.all()
   local cwd = folder_of(from)
@@ -1702,6 +1702,10 @@ end
 
 --- What each line of `ctl` does in a window, by its first word.
 local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (nil, Failure)} = {
+  map = function(_: Part, _: string): (true) | (nil, Failure)
+    tell({ map = true })
+    return true
+  end,
   edit = function(window: Part): (true) | (nil, Failure)
     window.rendered = false
     stated(window)
@@ -1795,6 +1799,10 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
   end,
 }
 local COLUMN <const>: {string: function(column: Part, rest: string): (true) | (nil, Failure)} = {
+  map = function(_: Part, _: string): (true) | (nil, Failure)
+    tell({ map = true })
+    return true
+  end,
   plumb = function(from: Part, rest: string): (true) | (nil, Failure)
     plumb(from, rest)
     return true
@@ -2033,6 +2041,7 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     if part == nil then
       if rest == "Newcol" then return control(nil, "newcol") end
       if rest == "Tidy" then return control(nil, "tidy") end
+      if rest == "Map" then return control(nil, "map") end
       if goes_to(rest, active_column()) then return true end
       if is_file(rest, HOME .. "/") then return open(active_column(), rest) end
       -- What the page is asked for shows in its last column, or in a new one.
@@ -2062,7 +2071,8 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
       local pressed, input = word == "press", part.input == true
       -- The name of a window in a tag is a way there, also where a program takes what is pressed.
       if pressed and goes_to(rest, part) then return true end
-      if pressed and by_person and page_width > 0 and page_width <= 600 then
+      if pressed and rest == "Map" then return control(nil, "map") end
+      if pressed and by_person then
         part.goes = Clock.monotonic_ns()
       end
       if command == nil or (input and not pressed) then
@@ -2105,6 +2115,11 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
       return true
     end
     if word == "go" then return went((math.tointeger(tonumber(rest)) or 0) + 1) end
+    if word == "map" then
+      -- The page shows all windows, small, and where the person goes from there.
+      tell({ map = true })
+      return true
+    end
     if word == "tidy" then
       -- What programs printed that have ended, and columns with nothing in them.
       for _, one in ipairs(ordered()) do
@@ -2120,7 +2135,8 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
       return true
     end
     if word ~= "newcol" then return nil, Failure.new(word .. ": the page has no such command") end
-    new_column()
+    local column = new_column()
+    tell({ came = column.id })
     return true
   end
   local does = (if part.windows ~= nil then COLUMN else WINDOW end)[word]
@@ -2263,11 +2279,11 @@ local function write(path: string, data: string, person: boolean, asker?: string
   if part ~= false and file ~= "say" and file ~= "status" and file ~= "answer" and (file ~= "ctl" or (not String.starts_with(data, "plumb ") and not String.starts_with(data, "start ") and data:find("^hide%s*$") == nil and data:find("^del%s*$") == nil)) and (part.away ~= true or part.quiet == true or asker ~= part.id) then
     appear(part)
   end
-  -- On a phone the person goes to the window that a program shows for what they pressed.
+  -- So does it with the window that a program shows for what they pressed.
   local shower = if asker ~= nil then parts[asker] else nil end
   if part ~= false and file == "ctl" and String.trim(data) == "show" and shower ~= nil and shower ~= part and Clock.monotonic_ns() - (shower.goes or 0) < Clock.seconds(5) then
     shower.goes = nil
-    tell({ focus = part.id })
+    tell({ came = part.id })
   end
   if person and part ~= false then
     active = if part.windows ~= nil then part.id else column_of(part).id end
@@ -2483,7 +2499,7 @@ local function keep()
     all[#all + 1] = { away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, noted = part.noted or "", input = part.input == true, offered = part.offered, steps = steps_out(part.steps), undone = steps_out(part.undone), ran = part.ran or "", rendered = part.rendered, changed = part.changed, where = part.where or "",
       column = part.windows ~= nil, body = if part.changed or prints(part) or name_of(part) == "" then part.body else false end }
   end
-  local _, _ = Fs.write(KEPT, assert(Json.encode({ began = "with List", tag = page_tag, layout = layout(), parts = Json.array(all), places = places_out(), trail = trail_out() })))
+  local _, _ = Fs.write(KEPT, assert(Json.encode({ began = "with Map", tag = page_tag, layout = layout(), parts = Json.array(all), places = places_out(), trail = trail_out() })))
 end
 
 --- The text in `value`, or nil where that is empty.
@@ -2500,8 +2516,8 @@ local function back(): boolean
   page_tag = Json.string_of(kept["tag"]) or page_tag
   -- What it began with until 2026-12-27.
   page_tag = page_tag:gsub("^Newcol Home Agent Back ", "Newcol Back "):gsub("^Newcol Back ", "Back Newcol Tidy ")
-  if kept["began"] ~= "with List" then
-    page_tag = page_tag:gsub("^Back Newcol Tidy ", "Back Newcol Tidy List ")
+  if kept["began"] ~= "with Map" then
+    page_tag = page_tag:gsub("^Back Newcol Tidy ", "Back Newcol Tidy List "):gsub("^Back Newcol Tidy List List ", "Back Newcol Tidy List "):gsub("^Back Newcol Tidy List ", "Back Newcol Tidy List Map ")
   end
   for _, row in ipairs(Json.array_of(kept["parts"]) or {}) do
     local one = Json.object_of(row) or {}

@@ -161,7 +161,7 @@ class Tag {
 class Parts {
   constructor(across) { Object.assign(this, {across, element: made('parts'), all: []}); }
   /** The least size of a part, as style.css has it. */
-  get least() { return this.across ? 120 : 34; }
+  get least() { return this.across ? parseFloat(getComputedStyle(this.element.firstElementChild ?? this.element).minWidth) || 120 : 34; }
   /** Where the parts begin, and the room that they share, in pixels. */
   get box() { const {left, top, width, height} = this.element.getBoundingClientRect(); return this.across ? {start: left, room: width} : {start: top, room: height}; }
   /** Lays the parts out in the order `all`, each with its `size` as a share. */
@@ -204,7 +204,7 @@ class Parts {
   most(part) {
     this.measure();
     const {least} = this, spare = this.all.every(one => one === part || one.size <= least + 1);
-    for (const one of this.all) one.size = spare ? 1 : one === part ? this.box.room - least * (this.all.length - 1) : least;
+    for (const one of this.all) one.size = spare ? 1 : one === part ? Math.max(this.box.room - least * (this.all.length - 1), least) : least;
     this.lay(); keep();
   }
 }
@@ -380,7 +380,7 @@ const step = () => history.state?.step ?? 0;
 /** Goes to the window `to`: `go` does that. */
 function jump(to, go) {
   const from = parts.has(current?.id) ? current.where() : undefined, n = step();
-  go(); to.box.focus(); to.choose(); if (small.matches) to.element.scrollIntoView();
+  go(); to.box.focus(); to.choose(); sees(to);
   if (!from) return;
   history.pushState({step: n + 1}, '');
   write('page/ctl', `jumped ${JSON.stringify({n, from, to: to.where()})}`);
@@ -540,7 +540,7 @@ class Window {
   /** Makes this the window where the person is, the one whose text can be selected. */
   choose() {
     if (current !== this) current?.element?.classList.remove('current');
-    const other = current !== this; current = this; this.element.classList.add('current'); if (other) { Tag.mark(); chart(); }
+    const other = current !== this; current = this; this.element.classList.add('current'); if (other) Tag.mark();
   }
   /** Whether something is selected in the rendered text. A selection that began here ends here too, wherever the mouse is. */
   selected() {
@@ -861,7 +861,7 @@ function lay(rows) {
   for (const [id, one] of parts) if (!seen.has(id)) { one.element.remove(); one.uncolor?.(); one.tag.gone(); parts.delete(id); }
   // The program says where the person is again.
   if (current && !parts.has(current.id)) current = undefined;
-  chart();
+  if (map.on) map.fit();
 }
 
 /** The person's own style.css, over the one that came with the page. The browser keeps it, so that the page has it before the program runs. `?plain` leaves it out. */
@@ -870,13 +870,66 @@ document.adoptedStyleSheets = [own];
 function dress(text) { if (new URLSearchParams(location.search).has('plain')) return; localStorage.setItem('style', text); own.replaceSync(text); room(); }
 dress(localStorage.getItem('style') ?? '');
 
-/** A small picture of the columns and their windows, for a page that shows one window at a time. A press on it lists them all. */
-const map = made('map');
-Object.assign(map, {role: 'button', ariaLabel: 'List the windows', tabIndex: 0});
-map.addEventListener('click', () => page.tag.press('List'));
-function chart() {
-  map.replaceChildren(...columns.all.map(column => made('', ...column.windows.all.map(one => made(one === current ? 'here' : '')))));
-}
+/** All windows at once: the page zooms out, and a press on a window goes into it. There may be more columns than the page shows. */
+const map = {
+  on: false,
+  /** Lays the page out for the map or not, and gives what each column was scrolled by back to it. */
+  turn(on) {
+    const strip = columns.element, all = columns.all.map(({windows}) => windows.element);
+    if (on && !document.documentElement.classList.contains('map')) this.was = [strip.scrollLeft, all.map(one => [one, one.scrollTop])];
+    document.documentElement.classList.toggle('map', on); strip.style.transform = '';
+    if (!on) { strip.scrollLeft = this.was[0]; for (const [one, top] of this.was[1]) one.scrollTop = top; }
+  },
+  /** The transform that puts the place `from` at the place `to`. */
+  moves(from, to, size) { const {left, top} = columns.element.getBoundingClientRect(); return `translate(${to.left - left - (from.left - left) * size}px, ${to.top - top - (from.top - top) * size}px) scale(${size})`; },
+  /** Fits all columns into the page. */
+  fit() {
+    const strip = columns.element; strip.style.transform = '';
+    const boxes = [...strip.querySelectorAll('.column, .window')].map(one => one.getBoundingClientRect()), edge = side => Math[side === 'left' || side === 'top' ? 'min' : 'max'](...boxes.map(box => box[side]));
+    const left = edge('left'), top = edge('top'), width = edge('right') - left, height = edge('bottom') - top, line = document.querySelector('.page > .line').getBoundingClientRect().bottom, room = {width: innerWidth, height: document.querySelector('.page').clientHeight - line};
+    const size = Math.min((room.width - 24) / width, (room.height - 24) / height, .85);
+    document.documentElement.style.setProperty('--zoom', size);
+    strip.style.transform = this.moves({left, top}, {left: (room.width - width * size) / 2, top: line + (room.height - height * size) / 2}, size);
+  },
+  /** Where `one` stands in the page and where the map has it at full size, which is where the way out begins and the way in ends. */
+  near(one, place) { columns.element.style.transform = ''; const at = one.element.getBoundingClientRect(); return this.moves(at, place, 1); },
+  go(from, to) { return columns.element.animate([{transform: from}, {transform: to}], {duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 220, easing: 'ease-in-out'}); },
+  open() {
+    const one = parts.has(current?.id) ? current : columns.all[0]?.windows.all[0];
+    if (this.on) return this.close();
+    if (!one) return;
+    const place = one.element.getBoundingClientRect(); document.activeElement?.blur?.(); getSelection().removeAllRanges(); button.leave();
+    this.on = true; this.turn(true);
+    for (const part of parts.values()) if (part.kind === 'window') part.element.dataset.name = part.tag.element.textContent.trim().split(/[\s|]/)[0];
+    const from = this.near(one, place); this.fit(); this.go(from, columns.element.style.transform);
+  },
+  /** Goes into `one`, or back to where the person was. */
+  close(one) {
+    if (!this.on) return;
+    this.on = false;
+    const to = one ?? (parts.has(current?.id) ? current : undefined), small = columns.element.style.transform;
+    this.turn(false);
+    if (!to) return;
+    if (one) sees(one);
+    const place = to.element.getBoundingClientRect(); this.turn(true);
+    const end = this.near(to, place), way = this.go(small, end); columns.element.style.transform = end;
+    way.finished.finally(() => { if (this.on) return; this.turn(false); if (one?.kind === 'window') jump(one, () => {}); });
+  },
+};
+/** Brings `one` in sight. */
+function sees(one, behavior = 'instant') { one.element.scrollIntoView({behavior, block: 'nearest', inline: 'nearest'}); }
+// The windows of the map are pictures: nothing in them is pressed.
+for (const type of ['pointerdown', 'mousedown', 'click', 'dblclick']) columns.element.addEventListener(type, event => {
+  if (!document.documentElement.classList.contains('map')) return;
+  event.preventDefault(); event.stopPropagation();
+  if (type === 'click' && map.on) map.close([...parts.values()].find(({element}) => element === (event.target.closest('.window') ?? event.target.closest('.column'))));
+}, true);
+addEventListener('keydown', event => { if (map.on && event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); map.close(); } }, true);
+// Two fingers that come together zoom out.
+let apart = 0;
+const gap = ({touches: [a, b]}) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+addEventListener('touchstart', event => { apart = event.touches.length === 2 ? gap(event) : 0; }, {passive: true});
+addEventListener('touchmove', event => { if (event.touches.length === 2 && apart && !map.on && gap(event) < apart * .7) { apart = 0; map.open(); } }, {passive: true});
 /** The window that fills the page. */
 function shown() {
   const at = ({element}, across) => across ? Math.round(element.scrollLeft / element.clientWidth) : Math.round(element.scrollTop / element.clientHeight), windows = columns.all[at(columns, true)]?.windows;
@@ -885,7 +938,7 @@ function shown() {
 /** After a swipe the person is in the window that shows now. */
 let settling;
 columns.element.addEventListener('scroll', event => {
-  if (!small.matches || !event.target.matches?.('.parts')) return;
+  if (!small.matches || map.on || !event.target.matches?.('.parts')) return;
   clearTimeout(settling);
   settling = setTimeout(() => {
     const one = shown();
@@ -896,7 +949,7 @@ columns.element.addEventListener('scroll', event => {
 }, true);
 /** The keyboard of a phone lies over the page, which is as high as what is left. */
 function fit() {
-  document.documentElement.style.setProperty('--high', small.matches ? `${visualViewport.height}px` : '100%');
+  document.documentElement.style.setProperty('--high', small.matches ? `${visualViewport.height}px` : '100%'); if (map.on) map.fit();
   if (small.matches) scrollTo(0, 0);
 }
 visualViewport.addEventListener('resize', fit); small.addEventListener('change', () => { fit(); room(); }); fit();
@@ -906,9 +959,9 @@ if (/iP(hone|ad|od)/.test(navigator.userAgent)) document.querySelector('meta[nam
 const page = {id: 'page', kind: 'page'};
 page.tag = new Tag(page); page.tag.set('Loading cosmic');
 page.status = made('status'); page.status.addEventListener('click', event => Window.prototype.follow.call(page, event));
-document.querySelector('.page').append(made('line', page.tag.element, map, page.status), columns.element);
+document.querySelector('.page').append(made('line', page.tag.element, page.status), columns.element);
 
-machine.onmessage = ({data: {path, data, add, html, words, name, at, times, entered, as, line, place, focus, show, select, mine, light, latest, start, end, jump: jumps, browse, style, shortcuts: keys, status, colors, units, did, error, failed, faults}}) => {
+machine.onmessage = ({data: {path, data, add, html, words, name, at, times, entered, as, line, place, focus, show, select, mine, light, latest, came, map: maps, start, end, jump: jumps, browse, style, shortcuts: keys, status, colors, units, did, error, failed, faults}}) => {
   if (failed) {
     // The person may have changed that program, and then mends it in the one that came.
     const text = document.createElement('pre'), link = document.createElement('a'); text.textContent = faults ?? ''; Object.assign(link, {href: '?plain', textContent: 'Start with the files as they came. Yours stay in ~/'});
@@ -922,6 +975,9 @@ machine.onmessage = ({data: {path, data, add, html, words, name, at, times, ente
   if (select !== undefined) { parts.get(select)?.chosen({start, end}, mine); return; }
   if (light !== undefined) { parts.get(light)?.light(start, end); return; }
   if (latest !== undefined) { const one = parts.get(latest); if (one) { one.follows = true; one.follow_end(); } return; }
+  if (maps) { map.open(); return; }
+  // What the person started comes in sight. On a phone they are there then.
+  if (came !== undefined) { const one = parts.get(came); if (one && !map.on) { if (small.matches && one.kind === 'window') jump(one, () => {}); else sees(one, 'smooth'); } return; }
   if (focus !== undefined) { const one = parts.get(focus); if (one) jump(one, () => {}); return; }
   if (place !== undefined) {
     const one = parts.get(place);

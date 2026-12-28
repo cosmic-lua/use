@@ -147,7 +147,7 @@ A program reads and changes the windows by `win`:
 
 Without an id, `win write body` means the window that shows the program.
 
-The page has files too: `page/tag` is the tag at the top, and `page/status` stands at its right. `win write page/ctl newcol` makes a column, and `tidy` does what `Tidy` does.
+The page has files too: `page/tag` is the tag at the top, and `page/status` stands at its right. `win write page/ctl newcol` makes a column, `tidy` does what `Tidy` does, and `map` what `Map` does.
 
 A line that you run in the window of an agent is for its model: `win write +Agent/ctl "run ls"` tells the model `ls`. So start programs by `win run`.
 
@@ -223,11 +223,13 @@ The box at the left of a tag moves its window or column:
 - Drag it to change the size, or to put it in another place.
 - Click it to give the most room to that window or column. Click it again to share the room equally.
 
+Where the columns do not fit, the page shows some of them. Scroll to the side for the others. `Map` zooms out to all windows: press one to go into it, or press `Map` or Escape to go back. The least width of a column is `--column` in `style.css`.
+
 On a phone, or in a narrow window of the browser, one window fills the page, and its tag is at the bottom.
 
 - Swipe to the side for the next column.
 - Swipe up or down on the tag for the next window of the column. At the end of a text a swipe in the text does that too.
-- The small picture at the top shows where you are. Press it for the list of all windows, and press a name there to go to that window.
+- `Map` at the top, or two fingers that come together, zooms out to all windows. Press one to go into it.
 - Hold a word to select it, then press beside the words in the tag to type a note about it.
 
 Your files and windows are kept in this browser.
