@@ -229,7 +229,7 @@ class Parts {
   /** The parts that share the space: the columns in view, or all windows of a column. */
   get seen() { return this.across ? view.seen : this.all; }
   /** Returns the start of the parts and their total space, in pixels. */
-  get box() { const {left, top, width, height} = this.element.getBoundingClientRect(); return this.across ? {start: left - this.element.scrollLeft, room: width} : {start: top, room: height}; }
+  get box() { const {left, top, width, height} = this.element.getBoundingClientRect(); return this.across ? {start: left, room: width} : {start: top, room: height}; }
   /** Places the parts in the order of `all`. The `size` of each part is its share. */
   lay() {
     this.all.forEach((part, at) => {
@@ -327,10 +327,10 @@ function edge(part) {
     const {within} = part, {across, seen, least} = within, before = seen[seen.indexOf(part) - 1];
     if (down.button !== 0 || !before) return;
     down.preventDefault(); line.setPointerCapture(down.pointerId); within.measure();
-    const drag = new AbortController(), {signal} = drag, was = before.size, both = was + part.size, at = event => across ? event.clientX : event.clientY;
+    const drag = new AbortController(), {signal} = drag, was = before.size, both = was + part.size, wide = seen.map(({size}) => size), n = seen.indexOf(part), at = event => across ? event.clientX : event.clientY;
     line.classList.add('held'); before.sized = part.sized = true;
     for (const one of [before, part]) one.element.style.maxHeight = '';
-    line.addEventListener('pointermove', event => { before.size = Math.max(least, Math.min(both - least, was + at(event) - at(down))); part.size = both - before.size; if (across) view.shares = seen.map(({size}) => size); within.lay(); }, {signal});
+    line.addEventListener('pointermove', event => { before.size = Math.max(least, Math.min(both - least, was + at(event) - at(down))); part.size = both - before.size; if (across) { wide[n - 1] = before.size; wide[n] = part.size; view.shares = wide; } within.lay(); }, {signal});
     for (const type of ['pointerup', 'pointercancel']) line.addEventListener(type, () => { drag.abort(); line.classList.remove('held'); keep(); }, {signal});
   });
   return line;
@@ -498,7 +498,8 @@ const view = {
   },
   /** Reports the columns in view, which windows/main.tl uses to place a new window, and the widths, which it stores. */
   tell() {
-    if (!this.first) return;
+    // During the drag of a line, the widths change all the time.
+    if (!this.first || columns.element.querySelector(':scope > .column > .edge.held')) return;
     const now = JSON.stringify({first: this.first.id, fits: this.fits, shares: JSON.stringify(this.known)}); if (now !== this.told) write('page/view', this.told = now);
   },
 };
@@ -522,7 +523,7 @@ function room() {
 new ResizeObserver(() => { view.lay(); room(); }).observe(columns.element);
 /** Writes the current layout. */
 function keep() {
-  room();
+  room(); view.tell();
   const share = ({id, size}) => ({id, size: Math.max(size, .001)});
   write('page/layout', JSON.stringify(columns.all.map(column => ({...share(column), windows: column.windows.all.map(share)}))));
 }
@@ -1464,6 +1465,8 @@ async function lock_up() {
 
 /** Starts the machine again in the same page, which still has the key. A reload would lose it. */
 function restart() {
+  // The new program knows nothing about the view.
+  view.told = undefined;
   const next = begin(); next.onmessage = machine.onmessage; next.onerror = machine.onerror; next.addEventListener('message', locks);
   machine.terminate(); machine = next;
   // Reset what a reload would reset.

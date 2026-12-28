@@ -34,7 +34,7 @@ body { user-select: none; -webkit-user-select: none; }
 .column > .line > .handle { width: auto; min-width: 16px; padding: 0 2px; font: 600 10px/10px var(--mono); color: var(--ink); text-align: center; }
 .handle:hover, .held { border-color: var(--link); }
 .dragging, .dragging * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
-.page > .line > .tag { padding-left: var(--pad); min-width: min(300px, 75%); }
+.page > .line > .tag { padding-left: var(--pad); min-width: min(300px, 75%); } .page > .line > .status { flex: 0 1 auto; min-width: 0; } .page > .line:has(> .status:not(:empty)) > .tag { min-width: 0; }
 /* The line between two columns or two windows. A drag of it changes their sizes. */
 .column { position: relative; overflow: visible; } .window { position: relative; }
 .edge { position: absolute; z-index: 2; touch-action: none; } .column > .edge { top: 0; bottom: 0; left: -4px; width: 8px; cursor: col-resize; } .window > .edge { top: 0; left: 0; right: 0; height: 5px; cursor: row-resize; }

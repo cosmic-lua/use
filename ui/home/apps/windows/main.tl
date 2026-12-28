@@ -188,11 +188,11 @@ local record Going
   --- The id of the first column in view, the number of columns in view, and the number that the person wants to see.
   mut first: string
   mut fits: integer
+  mut count: integer
   --- The widths of the columns, as the page reports them, in JSON.
   mut shares: string
   --- Tells the page the columns to show.
   mut strip: function()
-  mut count: integer
 end
 local going: Going = {
   unkept = false, full = false, source = Own.source("windows"), undressed = false, first = "", fits = 1, shares = "{}", count = 0,
