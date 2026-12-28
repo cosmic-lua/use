@@ -6,7 +6,7 @@ local Json = require("cosmic.json")
 local String = require("cosmic.string")
 local Test = require("cosmic.test")
 
-Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.txt", letters = "r" }, { path = "lib", letters = "r" }, { path = "settings.txt", letters = "r" }, { path = "shortcuts.txt", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.txt", letters = "r" } }, loopback = { "127.0.0.1" } }
+Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
 
 local CLOCK <const> = 'local Clock = require("cosmic.clock")\nlocal Link = require("lib.link")\nprint(Clock.ms(1), arg[1] or "")\nassert(Link.write("page/status", "14:46 · **b** [Stop](<!echo pressed>)"))\n'
 
@@ -96,16 +96,35 @@ local function test_the_settings_name_the_words_of_a_new_column()
     desk:press("page", "Newcol")
     local last = desk.column_ids[#desk.column_ids]!
     assert(String.trim(desk.parts[last]!.tag) == "New Hi |", desk.parts[last]!.tag)
-  end, { files = { ["settings.txt"] = "column: tag New Hi\n" } })
+  end, { files = { ["settings.tl"] = "local settings: Settings.File = { column = { tag = \"New Hi\" } }\nreturn settings\n" } })
 end
 
-local function test_a_line_of_shortcuts_that_says_nothing_is_told()
+local function test_a_file_of_shortcuts_with_an_error_is_told_and_the_last_shortcuts_stay()
   Desk.run(function(desk)
-    desk:line("home.md", "printf 'Cmd+S Put\\nfoo\\n' > shortcuts.txt")
-    desk:text("+Errors", "shortcuts.txt:2:")
+    desk:line("home.md", "printf 'local a: T = { [\"Cmd+S\"] = \"Put\" }\\nreturn a\\n' > shortcuts.tl")
     desk:heard("shortcuts", function(said): boolean
       return said.shortcuts!["cmd+s"] == "Put"
     end)
+    desk:line("home.md", "printf 'local a: T = { [\"Cmd+S\"] = \"Get\",\\n[\"a+b\"] = \"x\" }\\nreturn a\\n' > shortcuts.tl")
+    desk:text("+Errors", "shortcuts.tl:2:")
+    desk:heard("shortcuts", function(said): boolean
+      return said.shortcuts!["cmd+s"] == "Put"
+    end)
+  end)
+end
+
+local function test_errors_in_the_files_are_told()
+  Desk.run(function(desk)
+    desk:line("home.md", "printf 'local a: T = { page = { columns = \"two\" } }\\nreturn a\\n' > settings.tl")
+    desk:text("+Errors", "settings.tl:1: page.columns: ")
+    desk:line("home.md", "printf 'local a: T = {\\nteal = 3 }\\nreturn a\\n' > words.tl")
+    desk:text("+Errors", "words.tl:2: teal: ")
+    desk:line("home.md", "printf 'local a: T = {' > kinds.tl")
+    desk:text("+Errors", "kinds.tl:1: ")
+    -- The page still works with the last kinds and the settings that came with it.
+    desk:press("page", "Newcol")
+    desk:line("home.md", "win plumb agent.md")
+    desk:commands("agent.md", "Edit Get Del")
   end)
 end
 

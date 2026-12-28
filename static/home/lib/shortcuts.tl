@@ -50,7 +50,11 @@ function Shortcuts.read(text: string): Shortcuts.Read
   local known: mut {string: string} = {}
   for keys, does in pairs(file.values) do
     local name = named(keys)
-    if name == nil then file:fault(keys, "write the keys, such as Cmd+S") elseif does is string then known[name] = does end
+    if name == nil then
+      file:fault(keys, "write the keys, such as Cmd+S")
+    elseif does is string then
+      known[name] = does
+    end
   end
   return { does = if #file.faults == 0 then known else {} end, faults = file:sorted() }
 end

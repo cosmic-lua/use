@@ -13,6 +13,34 @@ local Json = require("cosmic.json")
 local Shape = require("cosmic.shape")
 local String = require("cosmic.string")
 
+--- A file of the person that was checked.
+local class Checked
+  name: string
+  --- What it holds. Without a table this is empty.
+  values: {string: Json.Value}
+  lines: {string: integer}
+  --- The errors, each with the name of the file and the line.
+  faults: mut {string}
+
+  --- Adds the error `why` of the value at `path`. Only the first error of a value counts.
+  function fault(self, path: string, why: string)
+    local begins = self.name .. ":" .. tostring(self.lines[path] or 1) .. ": " .. (if path == "" then "" else path .. ": " end)
+    for _, one in ipairs(self.faults) do
+      if String.starts_with(one, begins) then return end
+    end
+    self.faults[#self.faults + 1] = begins .. why
+  end
+
+  --- Returns the errors in the order of their lines.
+  function sorted(self): {string}
+    table.sort(self.faults, function(a: string, b: string): boolean
+      local one, other = tonumber(a:match(":(%d+):")) or 0, tonumber(b:match(":(%d+):")) or 0
+      return if one ~= other then one < other else a < b end
+    end)
+    return self.faults
+  end
+end
+
 local record Data
   --- What a file holds, or why it was refused.
   record Read
@@ -28,15 +56,7 @@ local record Data
     text: string
   end
 
-  --- A file of the person that was checked.
-  class File
-    name: string
-    --- What it holds. Without a table this is empty.
-    values: {string: Json.Value}
-    lines: {string: integer}
-    --- The errors, each with the name of the file and the line.
-    faults: mut {string}
-  end
+  type File = Checked
 end
 
 local ESCAPES <const>: {string: string} = { n = "\n", t = "\t", r = "\r", ["\\"] = "\\", ['"'] = '"', ["'"] = "'" }
@@ -215,32 +235,23 @@ function Data.read(content: string): Data.Read
   return { value = if fault == nil then out else nil end, lines = lines, fault = fault, froms = froms, lasts = lasts, text = text }
 end
 
---- Adds the error `why` of the value at `path`. Only the first error of a value counts.
-function Data.File:fault(path: string, why: string)
-  local begins = self.name .. ":" .. tostring(self.lines[path] or 1) .. ": " .. (if path == "" then "" else path .. ": " end)
-  for _, one in ipairs(self.faults) do
-    if String.starts_with(one, begins) then return end
-  end
-  self.faults[#self.faults + 1] = begins .. why
-end
-
---- Returns the errors in the order of their lines.
-function Data.File:sorted(): {string}
-  table.sort(self.faults, function(a: string, b: string): boolean
-    local one, other = tonumber(a:match(":(%d+):")) or 0, tonumber(b:match(":(%d+):")) or 0
-    return if one ~= other then one < other else a < b end
-  end)
-  return self.faults
-end
-
 --- Reads the file `name` with the content `text`, and checks that it holds what `spec` says.
 function Data.file<T>(name: string, text: string, spec: Shape.Spec<T>): Data.File
   local read = Data.read(text)
   local value = read.value
-  if value == nil then return Data.File{ name = name, values = {}, lines = read.lines, faults = { name .. ":" .. (read.fault or "") } } end
-  local file = Data.File{ name = name, values = Json.object_of(value) or {}, lines = read.lines, faults = {} }
-  for _, miss in ipairs(assert(spec.misses)(value)) do
-    file:fault(table.concat(miss.steps, "."), miss.message)
+  if value == nil then
+    return { name = name, values = {}, lines = read.lines, faults = { name .. ":" .. (read.fault or "") } }
+  end
+  local file: Checked = { name = name, values = Json.object_of(value) or {}, lines = read.lines, faults = {} }
+  local all = spec.misses
+  if all ~= nil then
+    for _, miss in ipairs(all(value)) do
+      file:fault(table.concat(miss.steps, "."), miss.message)
+    end
+  else
+    -- Only the shape of a record knows all its errors.
+    local fine, miss = spec.check(value)
+    if not fine then file:fault(table.concat(miss.steps, "."), miss.message) end
   end
   return file
 end
@@ -266,7 +277,9 @@ function Data.set(name: string, text: string, steps: {string}, value: string | i
   local new = if value is string then '"' .. value:gsub('[\\"\n\t\r]', { ["\\"] = "\\\\", ['"'] = '\\"', ["\n"] = "\\n", ["\t"] = "\\t", ["\r"] = "\\r" }) .. '"' else tostring(value) end
   local path = table.concat(steps, ".")
   local from, last = read.froms[path], read.lasts[path]
-  if from ~= nil and last ~= nil then return read.text:sub(1, from - 1) .. new .. read.text:sub(last + 1) end
+  if from ~= nil and last ~= nil then
+    return read.text:sub(1, from - 1) .. new .. read.text:sub(last + 1)
+  end
   -- The value is not there yet. It begins the innermost table that is.
   for depth = #steps - 1, 0, -1 do
     local brace = read.froms[table.concat(steps, ".", 1, depth)]

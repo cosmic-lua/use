@@ -8,7 +8,7 @@ require('./try.cjs')(async (page, url) => {
   const said = async words => { await line('home.md', words); await wait(1200); return (await page.locator('textarea.typed').evaluateAll(all => all.map(one => one.value))).join('\n---\n'); };
   await page.goto(url); await page.waitForSelector('.body h1'); await wait(500);
   const first = await color(); same('the first theme', first, ['rgb(10, 10, 10)', 'rgb(23, 23, 23)']);
-  const listed = await said('ls -a; ls themes'); console.log(listed); same('the files are there', ['home.md', 'theme.tl', 'start.sh', 'settings.txt', 'agent.md', 'apps', 'acme.tl', 'day-night.tl'].every(one => listed.includes(one)), true);
+  const listed = await said('ls -a; ls themes'); console.log(listed); same('the files are there', ['home.md', 'theme.tl', 'start.sh', 'settings.tl', 'agent.md', 'apps', 'acme.tl', 'day-night.tl'].every(one => listed.includes(one)), true);
   await win('home.md').locator('a', {hasText: /^Acme$/}).click(); await wait(1000); same('Acme', await color(), ['rgb(255, 255, 234)', 'rgb(234, 255, 255)']);
   await page.reload({waitUntil: 'commit'}); await page.waitForSelector('.page > .line'); same('after a reload, before the program runs', await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor), 'rgb(255, 255, 234)');
   await page.waitForSelector('.body h1'); await wait(700); same('it stays', (await color())[0], 'rgb(255, 255, 234)');
@@ -23,15 +23,13 @@ require('./try.cjs')(async (page, url) => {
   // Commands, also in a script; settings.
   same('a command', (await said(`mkdir -p apps/Hi; echo 'print("hello-" .. (arg[1] or ""))' > apps/Hi/main.tl; echo 'Hi two; win ls | head -1' > s.sh`)).includes('exit'), false);
   same('of the person', (await said('Hi one')).includes('hello-one'), true); const script = await said('sh s.sh'); same('and in a script', script.includes('hello-two') && !script.includes('not found'), true);
-  await said("sed -i 's/New Sort Delcol/New Hi/' settings.txt"); await page.locator('.page > .line .tag').evaluate(it => { it.focus(); getSelection().collapse(it.firstChild, 7); }); await page.keyboard.press('Enter'); await wait(500);
+  await said("sed -i 's/New Sort Delcol/New Hi/' settings.tl"); await page.locator('.page > .line .tag').evaluate(it => { it.focus(); getSelection().collapse(it.firstChild, 7); }); await page.keyboard.press('Enter'); await wait(500);
   same('a new column', await page.locator('.column > .line .tag').last().textContent().then(it => it.trim()), 'New Hi |');
   // What was kept before, and a file that is gone.
-  await said(`mkdir -p .config/cosmic; echo '{"anthropic":"x"}' > .config/cosmic/agent-keys.json; echo 'agent: model haiku' > .config/cosmic/settings; echo 'agent: model opus   # cheap' >> settings.txt; echo 'agent: model sonnet' >> settings.txt; rm -r apps/plumb; echo old > .made/agent.md; echo old > agent.md; echo mine > themes/day-night.tl; mv words.txt words; cp words .made/words; rm .made/words.txt; echo 'foo: bar' >> words; cp kinds.txt kinds; mv .made/kinds.txt .made/kinds; rm kinds.txt`);
+  await said(`mkdir -p .config/cosmic; echo '{"anthropic":"x"}' > .config/cosmic/agent-keys.json; rm -r apps/plumb; echo old > .made/agent.md; echo old > agent.md; echo mine > themes/day-night.tl; sed -i 's/^}/  ["foo"] = "bar",\\n}/' words.tl`);
   await page.locator(".page > .line .tag").first().evaluate(it => { it.focus(); it.textContent = it.textContent.split("|")[0] + "| "; it.dispatchEvent(new Event("input")); getSelection().collapse(it.firstChild, it.firstChild.length); }); await page.keyboard.type("Restart"); await page.keyboard.press("Enter"); await page.waitForEvent("load"); await page.waitForSelector(".body h1"); await wait(700);
-  const now = await said('tail -1 words.txt; cat keys.json settings.txt themes/day-night.tl; head -c 20 agent.md; ls apps/plumb .config/cosmic'); console.log(now.slice(-900)); const names = (await said('ls')).split('\n');
-  same('moved', ['{"anthropic":"key:api.anthropic.com"}', 'agent: model haiku   # cheap', 'New Hi', 'mine', 'foo: bar', 'You work with', 'main.tl'].every(one => now.includes(one)), true);
-  same('names', ['kinds.txt', 'words.txt', 'views/', 'kinds', 'words', 'views'].map(one => names.includes(one)), [true, true, true, false, false, false]);
+  const now = await said('tail -4 words.tl; cat keys.json settings.tl themes/day-night.tl; head -c 20 agent.md; ls apps/plumb .config/cosmic'); console.log(now.slice(-900));
+  same('moved', ['{"anthropic":"key:api.anthropic.com"}', 'New Hi', 'mine', '["foo"] = "bar"', 'You work with', 'main.tl'].every(one => now.includes(one)), true);
   same('ls in a pipe', (await said('ls | grep vie')).split('\n').includes('views'), true);
-  same('one line for a setting', now.includes('sonnet'), false);
   console.log(bad ? `FAILED ${bad}` : 'all ok');
 });

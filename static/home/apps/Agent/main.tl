@@ -594,7 +594,7 @@ local function menu()
 end
 
 --- Writes the setting `name` for the next `Agent`.
-local function keep(name: string, value: string)
+local function remember(name: string, value: string)
   if COMPANY ~= "any" then return end
   local ok, why = Settings.set("agent", name, value)
   if ok == nil then tell("The next agent does not start with it: " .. tostring(why)) end
@@ -608,7 +608,7 @@ local function pick(given: string)
     return
   end
   model, choosing = name, false
-  keep("model", name)
+  remember("model", name)
 end
 
 --- Sets the effort to `name`, or reports that it is unknown.
@@ -616,7 +616,7 @@ local function think(name: string)
   for _, one in ipairs(EFFORTS) do
     if one == name then
       effort = name
-      keep("effort", name)
+      remember("effort", name)
       return
     end
   end

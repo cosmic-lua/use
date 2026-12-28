@@ -18,7 +18,7 @@ local record Settings
   record Agent
     --- The words in the tag of a new agent.
     tag?: string
-    --- The model and the effort that a new `Agent` starts with, or "".
+    --- The model and the effort that a new agent starts with, or "".
     model?: string
     effort?: string
   end
@@ -39,7 +39,7 @@ end
 
 --- Returns the settings, which have all values. If the person's file has an error, they are those that came with cosmic.
 function Settings.now(): Settings.File
-  local came = Data.file(FILE_NAME, assert(Fs.read(Own.CAME .. "/" .. FILE_NAME)), FILE_SHAPE.spec)
+  local came = Data.file(FILE_NAME, Own.original(FILE_NAME), FILE_SHAPE.spec)
   local mine = Data.file(FILE_NAME, Own.text(FILE_NAME), FILE_SHAPE.spec)
   return assert(FILE_SHAPE:into(if #mine.faults == 0 then Data.over(came.values, mine.values) else came.values end))
 end

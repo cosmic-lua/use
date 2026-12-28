@@ -1,9 +1,7 @@
 --- The files in the home folder, which the person can change. The original of each file is in /use, or in the folder that CAME names in a test.
 
 local Env = require("cosmic.env")
-local type Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
-local String = require("cosmic.string")
 
 local record Own
   HOME: string
@@ -32,6 +30,11 @@ end
 function Own.text(name: string): string
   local text, _ = Fs.read(Own.path(name))
   return text or ""
+end
+
+--- Returns the contents of the file `name` as it came with cosmic.
+function Own.original(name: string): string
+  return assert(Fs.read(Own.CAME .. "/" .. name))
 end
 
 --- Returns the source of the app `name`, with that of each module in lib/ that it requires.

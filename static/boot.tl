@@ -62,14 +62,6 @@ local function files()
     put(HOME .. "/apps/plumb/main.tl", plumber)
     assert(Fs.remove(HOME .. "/plumb.tl"))
   end
-  -- Older home folders have these files without an extension. A file that the person changed keeps its content under the new name.
-  for _, name in ipairs({ "kinds", "settings", "shortcuts", "words" }) do
-    local before, now = HOME .. "/" .. name, HOME .. "/" .. name .. ".txt"
-    local mine, first = text_of(before), text_of(MADE .. "/" .. name)
-    if mine ~= nil and first ~= nil and mine ~= first and Fs.stat(now) == nil then
-      assert(Fs.rename(before, now))
-    end
-  end
   local names = assert(Fs.walk(CAME, { skip = function(entry: string): boolean
     return entry == "boot.tl"
   end }))
@@ -104,15 +96,10 @@ end
 
 --- Moves each key in keys.json to the browser, and leaves the name of the key in its place.
 local function keys()
-  -- Older home folders hold the keys and the model here.
+  -- Older home folders hold the keys here.
   local before = HOME .. "/.config/cosmic"
   if Fs.stat(Own.KEYS) == nil and Fs.stat(before .. "/agent-keys.json") ~= nil then
     assert(Fs.rename(before .. "/agent-keys.json", Own.KEYS))
-  end
-  local model = Own.kept(text_of(before .. "/settings") or "", "agent", "model")
-  if model ~= nil then
-    assert(Own.set("agent", "model", model))
-    assert(Fs.remove(before .. "/settings"))
   end
   if Fs.stat(Own.KEYS) ~= nil then assert(Fs.chmod(Own.KEYS, 0x180)) end
   for company, key in pairs(assert(Keys.read(Own.KEYS))) do
