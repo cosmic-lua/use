@@ -51,5 +51,21 @@ require('./try.cjs')(async (page, url, {hit}) => {
   same('a drag over it does not begin', await q.evaluate(it => { it.focus(); it.select(); return it.dispatchEvent(new DragEvent('dragstart', {cancelable: true, bubbles: true})); }), false);
   await q.evaluate(it => { const end = it.value.length; it.setSelectionRange(end, end); }); await page.keyboard.press('Backspace'); await wait(300); same('Backspace there', await q.inputValue(), '# A\nx\n## '); await run('home.md', 'win cat q.md/body | base64 -w0'); same('keeps the section', Buffer.from((await win('+win').locator('textarea').inputValue()).trim(), 'base64').toString(), '# A\nx\n## \nlast'); await q.evaluate(it => { it.focus(); it.setSelectionRange(it.value.length, it.value.length); });
   await page.keyboard.type('B'); await wait(200); await win('q.md').locator('.sign').nth(0).click(); await wait(200); same('all collapsed', await q.inputValue(), '# A'); await q.evaluate(it => { it.focus(); it.select(); }); await page.keyboard.press('Backspace'); await wait(300); same('all deleted', await q.inputValue(), '');
+  // The section of a last heading without a line break after it stays when only words of the heading change, also with an input method.
+  const put = async (name, n = 1) => {
+    await run('home.md', `printf '# A\\nz\\n## B\\nlast' > ${name}; win plumb ${name}`); await word(name, 'Edit'); await win(name).locator('.sign').nth(n).click(); await wait(200);
+    return win(name).locator('textarea');
+  };
+  const body_of = async name => { await run('home.md', `win cat ${name}/body | base64 -w0`); return Buffer.from((await win('+win').locator('textarea').inputValue()).trim(), 'base64').toString(); };
+  const put_at = (field, from, to) => field.evaluate((it, [from, to]) => { it.focus(); it.setSelectionRange(from, to); }, [from, to]);
+  await put_at(await put('s1.md'), 9, 10); await page.keyboard.type('C'); await wait(200); same('another word in the last heading', await body_of('s1.md'), '# A\nz\n## C\nlast');
+  await put_at(await put('s2.md'), 6, 10); await page.keyboard.type('## New'); await wait(200); same('another last heading', await body_of('s2.md'), '# A\nz\n## New\nlast');
+  const cdp = await page.context().newCDPSession(page), compose = text => cdp.send('Input.imeSetComposition', {text, selectionStart: text.length, selectionEnd: text.length});
+  await put_at(await put('s3.md'), 10, 10); await compose('k'); await compose('ka'); await wait(200); same('the words of an input method are visible', await win('s3.md').locator('.under').textContent(), '# A\nz\n## Bka');
+  await cdp.send('Input.insertText', {text: 'か'}); await wait(300); same('the words of an input method', await body_of('s3.md'), '# A\nz\n## Bか\nlast');
+  // A program changes the level of the heading, or the text under a new name.
+  const s4 = await put('s4.md'); await run('home.md', `win write s4.md/ctl 'edit ,s/## B/### B/'`); same('another level of the heading', await s4.inputValue(), '# A\nz\n### B');
+  await put('s5.md'); await win('s5.md').locator('.tag').evaluate(it => { it.textContent = it.textContent.replace('s5.md', 's6.md'); it.dispatchEvent(new Event('input')); }); await wait(500);
+  await run('home.md', `win write s6.md/ctl 'edit ,s/z/zz/'`); same('another name', await win('s6.md').locator('textarea').inputValue(), '# A\nzz\n## B');
   console.log(bad ? `FAILED ${bad}` : 'all ok');
 });

@@ -779,16 +779,17 @@ class Window {
     this.typed.addEventListener('scroll', () => this.level());
     // A browser's find that ignores `inert` scrolls the colored text to a match. The field follows it, so that its selection and cursor stay on the same words.
     this.under.addEventListener('scroll', () => { if (this.under.scrollTop !== this.leveled) { this.typed.scrollTop = this.under.scrollTop; this.level(); } });
-    this.typed.addEventListener('input', event => { if (!event.isComposing || !this.visible.parts.length) this.edited(); });
-    // With a collapsed section, the words of an input method count when they are complete.
+    this.typed.addEventListener('input', event => this.edited(event.isComposing));
     this.typed.addEventListener('compositionend', () => { if (this.visible.parts.length) this.edited(); });
-    this.typed.addEventListener('beforeinput', () => { const {selectionStart: from, selectionEnd: to, value} = this.typed; this.whole = to > from && to === value.length; });
+    // An input method selects its own words before it replaces them, so there only the selection at its start counts.
+    const began = () => { const {selectionStart: from, selectionEnd: to, value} = this.typed; this.began = to > from && to === value.length ? from : undefined; };
+    this.typed.addEventListener('beforeinput', event => { if (!event.isComposing) began(); }); this.typed.addEventListener('compositionstart', began);
     // Only the visible text is in the field, so a copy adds the collapsed sections.
     for (const type of ['copy', 'cut']) this.typed.addEventListener(type, event => {
       const [from, to] = this.cursor;
       if (!this.visible.parts.some(one => one.from < to && one.to > from)) return;
       event.preventDefault(); event.clipboardData.setData('text/plain', this.text.slice(from, to));
-      if (type === 'cut') { const {typed} = this; this.whole = typed.selectionEnd === typed.value.length; typed.setRangeText('', typed.selectionStart, typed.selectionEnd, 'end'); typed.dispatchEvent(new Event('input')); }
+      if (type === 'cut') { const {typed} = this; began(); typed.setRangeText('', typed.selectionStart, typed.selectionEnd, 'end'); typed.dispatchEvent(new Event('input')); }
     });
     // A drag would move only the visible text.
     this.typed.addEventListener('dragstart', event => { const [from, to] = this.cursor; if (this.visible.parts.some(one => one.from < to && one.to > from)) event.preventDefault(); });
@@ -1117,26 +1118,27 @@ class Window {
     return range;
   }
   /** The start and the end of the selection in the source. */
-  get cursor() { const {typed: {selectionStart: from, selectionEnd: to}, visible: shown} = this; return [shown.in(from), to > from && to === shown.text.length ? shown.of.length : shown.in(to)]; }
+  get cursor() { const {typed: {selectionStart: from, selectionEnd: to}, visible: shown} = this; return [shown.in(from), to > from ? shown.end(from, to) : shown.in(to)]; }
   /** Selects a part of the source. */
   point(start, end) { this.typed.setSelectionRange(this.visible.out(start), this.visible.out(end)); }
   /** The positions of the collapsed headings, and the source without their sections, which is the text of the field. */
   folds = []; visible = new Shown('', []);
   /** Sets the visible text for the source `text`. Positions in a text with `\r` differ from those in the field, so nothing is hidden there. */
   look_at(text) { this.visible = new Shown(text, text.includes('\r') ? [] : this.folds); }
-  /** Takes what the person typed. */
-  edited() {
+  /** Takes what the person typed. While an input method works (`composing`), the text of the field stays as it is. */
+  edited(composing) {
     const {typed, text: old, visible: {parts}} = this;
     // Without a collapsed section, the field has the whole text. The browser has changed all line breaks in it to `\n`.
-    const edit = parts.length ? this.visible.typed(typed.value, typed.selectionEnd, this.whole) : {...(this.folds.length ? change(old, typed.value) : {from: 0, text: ''}), all: typed.value}, {all, from, text} = edit, at = from + text.length;
-    this.whole = false;
+    const edit = parts.length ? this.visible.typed(typed.value, typed.selectionEnd, this.began) : {...(this.folds.length ? change(old, typed.value) : {from: 0, text: ''}), all: typed.value}, {all, from, text} = edit, at = from + text.length;
+    this.began = undefined;
     this.text = this.latest = all; this.held = this.lighted = null; this.mapped = null;
-    if (this.folds.length) {
-      const was = this.folds; this.folds = moved(was, all, edit);
+    if (this.folds.length || parts.length) {
+      const {folds: was, visible: shown} = this; this.folds = moved(was, all, edit);
       // After a deletion at the end of a collapsed heading, open the section, because the change is below its hidden text.
-      if (!text && parts.some(({to}) => to === from)) this.folds = this.folds.filter(one => !hidden(all, [one]).some(its => its.to === from));
+      if (all !== old && !text && parts.some(({to}) => to === from)) this.folds = this.folds.filter(one => !hidden(all, [one]).some(its => its.to === from));
       this.look_at(all);
-      if (this.visible.text !== typed.value) {
+      if (this.visible.text !== typed.value && composing) this.visible = shown.after(edit);
+      else if (this.visible.text !== typed.value) {
         // The new words are in a collapsed section, so open it.
         this.folds = this.folds.filter(one => !hidden(all, [one]).some(its => its.from <= at && its.to >= from)); this.look_at(all);
         if (this.visible.text !== typed.value) { typed.value = this.visible.text; this.point(at, at); }
@@ -1259,8 +1261,11 @@ class Window {
   /** Sets the text. If the window is rendered, the HTML follows separately. */
   set(text) {
     const {folds, latest} = this;
-    // A window that shows another file now has no sections collapsed.
-    if (folds.length && text !== latest) this.folds = this.name && this.folded && this.name !== this.folded ? [] : moved(folds, text, lined(latest, change(latest, text)));
+    if (folds.length && text !== latest) {
+      const its = change(latest, text), other = this.name && this.folded && this.name !== this.folded && (its.past - its.from) * 2 > latest.length;
+      // With a new name and mostly new text, the window shows another file, where no sections are collapsed.
+      this.folds = other ? [] : moved(folds, text, lined(latest, its)); this.folded = this.name;
+    }
     this.latest = text;
     if (String(folds) !== String(this.folds)) this.tell();
     if (this.rendered) return;
