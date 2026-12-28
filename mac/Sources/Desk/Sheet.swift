@@ -47,6 +47,12 @@ final class Sheet: Reader {
   func working(_ now: Bool) { if works != now { works = now; make() } }
   /// Draws the parts with a picture again, because its file came.
   func pictured(_ file: String) { make(again: { $0.paper.items.contains { if case .image(file, _, _) = $0.what { true } else { false } } }) }
+  /// Draws the next frame of a moving picture.
+  func moved(_ picture: Picture) {
+    textStorage!.enumerateAttribute(.attachment, in: NSRange(location: 0, length: content.length)) { one, range, _ in
+      if ((one as? NSTextAttachment)?.attachmentCell as? Gap)?.picture === picture { layoutManager!.invalidateDisplay(forCharacterRange: range) }
+    }
+  }
   override func dressed() {
     font = look.sans; insertionPointColor = look.text; selectedTextAttributes = [.backgroundColor: look.pick]; textContainerInset = NSSize(width: look.pad, height: 14)
     if textContainer?.widthTracksTextView == false { fit(); make(again: { _ in true }) }
@@ -335,20 +341,19 @@ private final class Frame: NSView {
 /// The place of a picture, a field or an amount in a text.
 final class Gap: NSTextAttachmentCell {
   let what: Paper.Thing, control: Control?, size: NSSize
-  private let picture: NSImage?, look: Look
+  /// The picture of a file, or a drawing of the text itself.
+  let picture: Picture?
+  private let drawing: NSImage?, look: Look
   init(_ what: Paper.Thing, _ control: Control?, _ sheet: Sheet) {
     self.what = what; self.control = control; look = sheet.look
     let wide = sheet.textContainer!.size.width, em = look.size, room = min(max(wide - 8 * em, 6 * em), 24 * em)
-    switch what {
-    case .image(let file, let stamp, _): picture = sheet.owner?.page?.picture(file, stamp)
-    case .drawing(let node): picture = NSImage(data: Data(node.xml(look.drawn).utf8))
-    default: picture = nil
-    }
+    if case .image(let file, let stamp, _) = what { picture = sheet.owner?.page?.picture(file, stamp) } else { picture = nil }
+    if case .drawing(let node) = what { drawing = NSImage(data: Data(node.xml(look.drawn).utf8)) } else { drawing = nil }
     switch what {
     case .input(let input): size = input.kind == .text ? NSSize(width: room, height: look.tall + 8) : NSSize(width: 18, height: 18)
     case .amount: size = NSSize(width: room - 3 * em, height: 10)
     default:
-      let own = picture?.size ?? NSSize(width: 1, height: 1), part = min(1, wide / max(own.width, 1)); size = NSSize(width: own.width * part, height: own.height * part)
+      let own = picture?.size ?? drawing?.size ?? NSSize(width: 1, height: 1), part = min(1, wide / max(own.width, 1)); size = NSSize(width: own.width * part, height: own.height * part)
     }
     super.init()
   }
@@ -363,7 +368,7 @@ final class Gap: NSTextAttachmentCell {
       look.field.setFill(); NSBezierPath(roundedRect: frame, xRadius: 3, yRadius: 3).fill()
       look.link.setFill(); NSBezierPath(roundedRect: NSRect(x: frame.minX, y: frame.minY, width: frame.width * max(0, min(part, 1)), height: frame.height), xRadius: 3, yRadius: 3).fill()
     }
-    picture?.draw(in: frame, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+    picture?.draw(in: frame); drawing?.draw(in: frame, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
   }
   override func wantsToTrackMouse() -> Bool { false }
 }

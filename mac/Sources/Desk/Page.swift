@@ -145,16 +145,16 @@ public final class Page: NSView, Owner {
     machine?.call(path, data, n: calls)
   }
   /// The pictures in the texts, by path, with the version of each file.
-  private var pictures: [String: (stamp: String, image: NSImage?)] = [:]
+  private var pictures: [String: (stamp: String, image: Picture?)] = [:]
   /// Returns the picture in a file. If the file is new or has changed, requests it.
-  func picture(_ file: String, _ stamp: String) -> NSImage? {
+  func picture(_ file: String, _ stamp: String) -> Picture? {
     let known = pictures[file]; if known?.stamp == stamp { return known?.image }
     pictures[file] = (stamp, known?.image); write("page/ctl", "picture \(file)"); return known?.image
   }
-  /// Gives a picture of pixels the size that a browser gives it: one point for each pixel.
-  private static func sized(_ image: NSImage) -> NSImage {
-    if let one = image.representations.first, one is NSBitmapImageRep { image.size = NSSize(width: one.pixelsWide, height: one.pixelsHigh) }
-    return image
+  /// Takes the bytes of the picture in a file.
+  private func took(_ file: String, _ data: Data?) {
+    pictures[file]?.image = data.flatMap { Picture($0) { [weak self] one in self?.windows.values.forEach { $0.sheet.moved(one) } } }
+    windows.values.forEach { $0.sheet.pictured(file) }
   }
   /// Whether the program has processed all that the person did.
   public var settled: Bool { seen == calls }
@@ -203,7 +203,7 @@ public final class Page: NSView, Owner {
     case "more": one?.add(it.text ?? ""); room()
     case "html": one?.draw(it.html ?? ""); room()
     case "times": windows.values.forEach { $0.sheet.tell(it.times?.all ?? [:]) }
-    case "picture": if let file = it.name { pictures[file]?.image = it.data.flatMap { Data(base64Encoded: $0) }.flatMap(NSImage.init(data:)).map(Self.sized); windows.values.forEach { $0.sheet.pictured(file) } }
+    case "picture": if let file = it.name { took(file, it.data.flatMap { Data(base64Encoded: $0) }) }
     case "marks": one?.mark(it.text ?? "")
     case "colors": one?.color(it.colors?.all, units: it.units)
     case "finds": one?.found((it.ranges ?? []).filter { $0.count == 2 })
