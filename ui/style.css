@@ -18,20 +18,27 @@ body { user-select: none; -webkit-user-select: none; }
 .column > .parts { flex-direction: column; }
 /* If the columns do not all fit, the page shows some of them and scrolls sideways. The tag of a column appears above the columns, over the tag of the page. */
 .page > .parts { overflow: auto hidden; scrollbar-width: none; overscroll-behavior: none; margin-top: -80px; padding-top: 80px; pointer-events: none; } .page > .parts::-webkit-scrollbar { display: none; } .page > .parts > * { pointer-events: auto; }
-.column { min-width: min(var(--column-width, 20em), 100%); } .column + .column { border-left: 1px solid var(--line); }
+.page > .parts { scroll-snap-type: x mandatory; } .column { border-left: 1px solid var(--line); scroll-snap-align: start; } .column.leads { border-left-color: transparent; }
+/* The numbers of the columns. Those in view stand out. The last one is a new column, and appears during a drag. */
+.numbers { flex: 0 1 auto; position: relative; min-width: 0; overflow-x: auto; scrollbar-width: none; display: none; padding: 6px 8px 6px 0; } .numbers.some, .dragging .numbers { display: flex; }
+.numbers > button { flex: none; min-width: 22px; margin: 0; padding: 0 6px; border: 0; border-radius: var(--round); background: none; color: var(--soft); font: var(--mono-size)/1.5 var(--mono); cursor: pointer; }
+.numbers > .seen { background: var(--tag); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); } .numbers > :is(:hover, .onto) { background: var(--link); color: var(--paper); } .numbers > .next { display: none; } .dragging .numbers > .next { display: block; }
 .window { min-height: 34px; }
 .line { flex: none; display: flex; background: var(--tag); border-bottom: 1px solid var(--line); }
+/* The side of the tag of a window: 0 is the top, and 1 is the bottom (home/style.css). */
+.window > .line { order: calc(var(--tag-side, 0) * 2); border: solid var(--line); border-width: calc(var(--tag-side, 0) * 1px) 0 calc((1 - var(--tag-side, 0)) * 1px); } .window > .secret { order: 1; margin-bottom: 14px; } .window > :is(.body, .plain) { order: 1; }
 .column > .line { background: var(--column); } .page > .line { background: var(--top); }
 .tag { flex: 1; min-width: 0; padding: 6px 12px 6px 8px; color: var(--ink); font: var(--mono-size)/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; outline: 0; }
 /* The box at the left of a tag, which drags its window or column. */
-.handle { flex: none; width: 14px; height: 14px; margin: calc(6px + (var(--mono-size)*1.5 - 14px)/2) 0 0 12px; padding: 0; border: 2px solid var(--line); border-radius: 0; background: var(--paper); cursor: grab; touch-action: none; }
+.handle { flex: none; width: 14px; height: 14px; margin: calc(6px + (var(--mono-size)*1.5 - 14px)/2) 0 0 12px; padding: 0; border: 2px solid var(--soft); border-radius: 0; background: var(--paper); cursor: grab; touch-action: none; }
+.column > .line > .handle { width: auto; min-width: 16px; padding: 0 2px; font: 600 10px/10px var(--mono); color: var(--ink); text-align: center; }
 .handle:hover, .held { border-color: var(--link); }
 .dragging, .dragging * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
-.page > .line > .tag { padding-left: var(--pad); }
+.page > .line > .tag { padding-left: var(--pad); min-width: min(300px, 75%); } .page > .line > .status { flex: 0 1 auto; min-width: 0; } .page > .line:has(> .status:not(:empty)) > .tag { min-width: 0; }
 /* The line between two columns or two windows. A drag of it changes their sizes. */
 .column { position: relative; overflow: visible; } .window { position: relative; }
 .edge { position: absolute; z-index: 2; touch-action: none; } .column > .edge { top: 0; bottom: 0; left: -4px; width: 8px; cursor: col-resize; } .window > .edge { top: 0; left: 0; right: 0; height: 5px; cursor: row-resize; }
-.column:first-child > .edge, .window:first-child > .edge { display: none; }
+.column.leads > .edge, .window:first-child > .edge { display: none; }
 .edge:hover, .edge.held { background: color-mix(in srgb, var(--link) 45%, transparent); transition: background 0s .1s; }
 /* Only a strip of a column's tag is visible. The full tag appears while the mouse is on the strip or the cursor is in the tag. It covers the tag of the page, so that no window moves. */
 @media (hover: hover) {
@@ -41,7 +48,10 @@ body { user-select: none; -webkit-user-select: none; }
   .column:has(.window) > .line:is(:hover, :focus-within, :has(.held)) { clip-path: inset(0); transition: clip-path 0s .15s; } .column:has(.window) > .line:is(:hover, :focus-within, :has(.held)) > * { opacity: 1; transition: opacity 0s .15s; }
 }
 /* The status that a program writes at the right of a tag. */
-.status { flex: none; max-width: 50%; padding: 6px 12px 6px 0; color: var(--ink); font: var(--mono-size)/1.5 var(--mono); white-space: pre; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; } .status:empty { display: none; } 
+.status { flex: none; max-width: 50%; padding: 6px 12px 6px 0; color: var(--ink); font: var(--mono-size)/1.5 var(--mono); white-space: pre; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; } .status:empty { display: none; }
+/* The state that a program reports, and the mark of a column out of view with such a window. */
+.says { flex: 0 1 auto; min-width: 5em; max-width: 45%; padding: 6px 12px 6px 0; color: var(--ink); font: var(--mono-size)/1.5 var(--mono); white-space: pre; overflow: hidden; text-overflow: ellipsis; } .says:empty { display: none; }
+.numbers > [data-state]::after { margin-left: 1px; color: var(--ink); } .numbers > [data-state=blocked]::after { content: '?'; } .numbers > [data-state=error]::after { content: '!'; } .numbers > [data-state=done]::after { content: '✓'; } .numbers > [data-state=working]::after { content: '…'; }
 /* The commands in a tag (app.js). */
 ::highlight(command) { color: var(--link); }
 /* The commands in inactive windows are paler, so that the names stand out. */
@@ -124,23 +134,22 @@ details > summary, div.fold { position: relative; padding-left: 16px; } details 
 .map .page { background: var(--column); } .map .page > .line { position: relative; z-index: 3; } .map .edge { display: none; }
 .map .window { cursor: pointer; background: var(--paper); outline: calc(1px/var(--zoom)) solid var(--line); } .map .window > * { pointer-events: none; } .map .window:hover, .map .window.current { outline: calc(2px/var(--zoom)) solid var(--link); z-index: 1; }
 .map .page > .parts { touch-action: none; user-select: none; -webkit-user-select: none; } .map .column { cursor: grab; } .map .column > * { cursor: inherit; }
-.map .column::before { content: ''; position: absolute; left: 0; right: 0; bottom: calc(100% + 3px/var(--zoom)); height: calc(16px/var(--zoom)); border-radius: calc(3px/var(--zoom)); background: var(--tag); outline: calc(1px/var(--zoom)) solid var(--line); outline-offset: calc(-1px/var(--zoom)); } .map .column:hover:not(:has(.window:hover))::before { background: var(--top); }
+.map .column::before { content: attr(data-n); color: var(--ink); font: calc(12px/var(--zoom))/calc(16px/var(--zoom)) var(--mono); text-align: center; position: absolute; left: 0; right: 0; bottom: calc(100% + 3px/var(--zoom)); height: calc(16px/var(--zoom)); border-radius: calc(3px/var(--zoom)); background: var(--tag); outline: calc(1px/var(--zoom)) solid var(--line); outline-offset: calc(-1px/var(--zoom)); } .map .column:hover:not(:has(.window:hover))::before { background: var(--top); }
 .map .dragged { z-index: 5 !important; opacity: .8; cursor: grabbing; } .drop { position: fixed; z-index: 9; border-radius: 2px; background: var(--link); pointer-events: none; }
 .map .window::after { content: attr(data-name); position: absolute; z-index: 2; left: 50%; top: 50%; translate: -50% -50%; max-width: 96%; padding: .3em .7em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: var(--round); background: var(--tag); color: var(--ink); font: calc(13px/var(--zoom))/1.4 var(--mono); pointer-events: none; }
 /* On a phone, one window fills the page. A sideways swipe moves to the next column. A vertical swipe on a tag, or past the end of a text, moves to the next window. */
 @media (max-width: 600px) {
   html, body { overflow: hidden; overscroll-behavior: none; }
   .parts { scrollbar-width: none; overscroll-behavior: none; } .parts::-webkit-scrollbar { display: none; }
-  .page > .parts { margin-top: 0; padding-top: 0; scroll-snap-type: x mandatory; } .column > .parts { overflow: hidden auto; overscroll-behavior: auto none; scroll-snap-type: y mandatory; }
+  .page > .parts { margin-top: 0; padding-top: 0; } .column > .parts { overflow: hidden auto; overscroll-behavior: auto none; scroll-snap-type: y mandatory; }
   .column, .window { flex: 0 0 100% !important; min-width: 0; max-height: none !important; scroll-snap-align: start; scroll-snap-stop: always; }
+  .numbers > button { min-width: 30px; line-height: 1.7; }
   .column { padding: 0 !important; border: 0 !important; } .column > .line, .handle, .edge { display: none; }
-  /* The tag is at the bottom, near the thumb and the keyboard. */
-  .window > .line { order: 2; border: 0; border-top: 1px solid var(--line); } .window > .secret { order: 1; margin-bottom: 14px; }
-  .tag { padding: 9px 12px 9px var(--pad); line-height: 1.7; } .status { padding: 9px 12px 9px 0; line-height: 1.7; }
+  .tag { padding: 9px 12px 9px var(--pad); line-height: 1.7; } :is(.status, .says) { padding: 9px 12px 9px 0; line-height: 1.7; }
   .page > .line > .tag, .page > .line > .status { padding-block: 6px; }
   .map .page > .parts, .map .column > .parts { gap: 28px; }
 }
 /* In an app on a phone, the edges of the screen that the phone uses stay free. */
 .page { padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); box-sizing: border-box; } .page > .line { padding-top: env(safe-area-inset-top); }
-@media (max-width: 600px) { :root:not(.typing, .map) .window > .line { padding-bottom: env(safe-area-inset-bottom); } }
+@media (max-width: 600px) { :root:not(.typing, .map) .window > .line { padding-bottom: calc(env(safe-area-inset-bottom) * var(--tag-side, 0)); } }
 .body > button { font: inherit; padding: 2px 12px; margin-bottom: 8px; }

@@ -1,4 +1,4 @@
---- Lists all windows, with buttons to show, hide and close each one: run `List` in any tag.
+--- Lists all windows, by column, with links to go to a window and to close it: run `List` in any tag.
 
 local Json = require("cosmic.json")
 local Link = require("lib.link")
@@ -34,21 +34,45 @@ local function called(row: Row): string
   return if row.name ~= "" then row.name else "unnamed" end
 end
 
+--- Returns the ids of the windows in each column.
+local function layout(): {{string}}
+  local out: mut {{string}} = {}
+  for _, column in ipairs(assert(Json.decode_array(assert(Link.read("page/layout"))))) do
+    local ids: mut {string} = {}
+    for _, window in ipairs(Json.array_of((Json.object_of(column) or {})["windows"]) or {}) do
+      ids[#ids + 1] = Json.string_of((Json.object_of(window) or {})["id"]) or ""
+    end
+    out[#out + 1] = ids
+  end
+  return out
+end
+
 local shown = ""
 local function draw()
+  local lines: mut {string: string} = {}
   local hidden: mut {string} = {}
-  local there: mut {string} = {}
   for _, row in ipairs(rows()) do
-    -- The name of a visible window links to it.
+    -- The name of a window links to it.
     local name = "`" .. called(row):gsub("`", "'") .. "`"
-    local text = "- " .. (if row.hidden or row.name == "" then name else "[" .. name .. "](<" .. row.name .. ">)" end) .. " " .. (if row.status ~= "" then "*" .. row.status .. "* " else "" end)
+    local text = "- " .. (if row.hidden or row.name == "" then name else "[" .. name .. "](<" .. row.name .. ">)" end) .. " " .. row.id .. " " .. (if row.status ~= "" then "*" .. row.status:gsub("%p", "\\%0") .. "* " else "" end)
     if row.hidden then
       hidden[#hidden + 1] = text .. "[Show](<!show " .. row.id .. ">) [Del](<!del " .. row.id .. ">)\n"
     else
-      there[#there + 1] = text .. "[Hide](<!hide " .. row.id .. ">) [Del](<!del " .. row.id .. ">)\n"
+      lines[row.id] = text .. "[Del](<!del " .. row.id .. ">)\n"
     end
   end
-  local text = "**Hidden**\n\n" .. (if #hidden > 0 then table.concat(hidden) else "None. `Hide` moves a window here, and its program continues to run.\n" end) .. "\n**On the page**\n\n" .. table.concat(there)
+  local out: mut {string} = {}
+  for n, ids in ipairs(layout()) do
+    out[#out + 1] = "[Column " .. tostring(n) .. "](<!column " .. tostring(n) .. ">)\n\n"
+    for _, id in ipairs(ids) do
+      out[#out + 1] = lines[id] or ""
+    end
+    out[#out + 1] = "\n"
+  end
+  if #hidden > 0 then
+    out[#out + 1] = "**Programs without a window**\n\n" .. table.concat(hidden)
+  end
+  local text = table.concat(out)
   if text == shown then return end
   shown = text
   assert(Link.write(own .. "/body", text))
@@ -70,14 +94,18 @@ Poll.run(function()
   Poll.spawn(function()
     for event in events do
       local kind = Json.string_of(event["kind"])
-      if kind == "windows" or kind == "status" or kind == "ended" then draw() end
+      if kind == "windows" or kind == "status" or kind == "state" or kind == "ended" then draw() end
     end
   end)
   for event in presses do
     if event["kind"] == "press" then
       local what, id = (Json.string_of(event["text"]) or ""):match("^(%l+) (%w+)$")
       -- The window can have closed since the list was drawn.
-      if what ~= nil and id ~= nil then local _, _ = Link.write(id .. "/ctl", what) end
+      if what == "column" and id ~= nil then
+        local _, _ = Link.write("page/ctl", "column " .. id)
+      elseif what ~= nil and id ~= nil then
+        local _, _ = Link.write(id .. "/ctl", what)
+      end
       draw()
     end
   end
