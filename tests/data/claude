@@ -4,7 +4,8 @@
 // words of a conversation in a file of its folder, and `recall` answers with them.
 const fs = require('fs'), option = name => process.argv.find(word => word.startsWith(`--${name}=`))?.slice(name.length + 3);
 const session = option('resume') ?? crypto.randomUUID(), file = `${session}.json`, say = line => process.stdout.write(JSON.stringify({...line, session_id: session}) + '\n');
-if (option('tools') !== '' || !JSON.parse(option('settings')).permissions.deny.includes('Read')) throw new Error('this Claude Code has tools of the computer');
+if (option('tools') !== '' || !process.argv.includes('--disable-slash-commands') || !JSON.parse(option('settings')).permissions.deny.includes('Read')) throw new Error('this Claude Code has tools of the computer');
+if (option('resume')?.includes('/')) throw new Error('this Claude Code reads a file of the computer');
 if (option('resume') && !fs.existsSync(file)) { say({type: 'result', subtype: 'error_during_execution', is_error: true, num_turns: 0, errors: [`No conversation found with session ID: ${session}`]}); process.exit(1); }
 const kept = option('resume') ? JSON.parse(fs.readFileSync(file)) : [], answers = new Map(), waiting = [];
 let count = 0, works = false, interrupted = null;

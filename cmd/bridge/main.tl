@@ -32,9 +32,9 @@ local KEY <const>, WORK <const> = FOLDER .. "/key", FOLDER .. "/work"
 --- The code that lets the first sign-in choose the passkey.
 local CODE <const> = assert(Oauth.random(16))
 
---- Claude Code without its own tools. It would still read a file that a message names as `@/path`, so `Read` is denied too. The server `machine` of MCP is the page: its messages are lines like all others.
+--- Claude Code without its own tools and commands. Such a command, for example `/config`, can change the settings of this computer. It would still read a file that a message names as `@/path`, so `Read` is denied too. The server `machine` of MCP is the page: its messages are lines like all others.
 local CLAUDE <const>: {string} = { "-p", "--input-format=stream-json", "--output-format=stream-json", "--verbose", "--include-partial-messages",
-  "--setting-sources=user", "--tools=", "--strict-mcp-config", '--settings={"permissions":{"deny":["Read"]}}', "--allowedTools=mcp__machine__*",
+  "--setting-sources=user", "--tools=", "--disable-slash-commands", "--strict-mcp-config", '--settings={"permissions":{"deny":["Read"]}}', "--allowedTools=mcp__machine__*",
   '--mcp-config={"mcpServers":{"machine":{"type":"sdk","name":"machine"}}}' }
 --- The fields of a request for an agent, and the options that they become.
 local OPTIONS <const>: {string: string} = { model = "model", effort = "effort", resume = "resume", system = "system-prompt" }
@@ -99,6 +99,8 @@ local function start(options: {string: Json.Value}): (string) | (nil, Failure)
   local words: mut {string} = { claude, table.unpack(CLAUDE) }
   for field, option in pairs(OPTIONS) do
     local value = Json.string_of(options[field]) or ""
+    -- It would also take the path of a file with a conversation.
+    if field == "resume" and value:find("^[%x-]+$") == nil then value = "" end
     if value ~= "" then words[#words + 1] = "--" .. option .. "=" .. value end
   end
   assert(Fs.mkdirs(WORK))
