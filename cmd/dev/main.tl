@@ -45,42 +45,41 @@ end
 local record Look
   files: {string: string}
   folders: {string}
-  --- The time of the newest file of the checkout of cosmic, in seconds.
-  newest: integer
 end
 
-local function looked(root: string?): Look
+--- Returns nil if a folder went away meanwhile.
+local function looked(root: string?): Look?
   local files: mut {string: string} = {}
   local folders: mut {string: boolean} = {}
-  local newest = 0
-  local function add(path: string): integer
+  local function add(path: string)
     local found = Fs.stat(path)
-    if found == nil then return 0 end
-    files[path] = ("%d %d.%09d"):format(found.size, found.mtime, found.mtime_ns)
-    return found.mtime
+    if found ~= nil then
+      files[path] = ("%d %d.%09d"):format(found.size, found.mtime, found.mtime_ns)
+    end
   end
-  local function each(folder: string, wanted: function(string): boolean): integer
-    local last = 0
+  local function each(folder: string, wanted: function(string): boolean): boolean
     folders[folder] = true
-    for _, name in ipairs((assert(Fs.walk(folder)))) do
-      local path, base = folder .. "/" .. name, Fs.basename(name)
-      folders[Fs.dirname(path)] = true
+    local names = Fs.walk(folder, { skip = function(name: string, _base: string, kind: Fs.Kind): boolean
+      if kind == "dir" then folders[folder .. "/" .. name] = true end
+      return false
+    end })
+    for _, name in ipairs(names or {}) do
+      local base = Fs.basename(name)
       -- The others are what an editor puts beside an open file.
       if wanted(name) and base:find("^[.#]") == nil and base:find("~$") == nil and base ~= "4913" then
-        last = math.max(last, add(path))
+        add(folder .. "/" .. name)
       end
     end
-    return last
+    return names ~= nil
   end
-  local function any(_name: string): boolean return true end
-  each(Files.UI, any)
-  each("cmd/dev", any)
-  each("site", any)
+  for _, folder in ipairs({ Files.UI, "cmd/dev", "site" }) do
+    if not each(folder, function(_name: string): boolean return true end) then return nil end
+  end
   if root ~= nil then
     for _, name in ipairs(COSMIC) do
-      newest = math.max(newest, each(root .. "/" .. name, function(file: string): boolean
+      if not each(root .. "/" .. name, function(file: string): boolean
         return file:find("%.m?js$") ~= nil or (String.ends_with(file, ".tl") and not String.ends_with(file, "_test.tl"))
-      end))
+      end) then return nil end
     end
   end
   for _, path in ipairs({ PIN, assert(Proc.executable()) }) do
@@ -92,7 +91,7 @@ local function looked(root: string?): Look
     list[#list + 1] = folder
   end
   table.sort(list)
-  return { files = files, folders = list, newest = newest }
+  return { files = files, folders = list }
 end
 
 --- Returns the files that are new, changed or gone.
@@ -126,9 +125,8 @@ end
 --- Serves the page at `port` of this computer until the person stops it. With port 0 the system chooses one.
 local function serve(port: integer)
   local root = checkout()
-  local look = looked(root)
-  local at = Made.at()
-  if at == nil or at < look.newest then
+  local look = assert(looked(root), "a folder of the page went away")
+  if not Made.current() then
     print("making the parts of cosmic")
     Made.make()
   end
@@ -138,7 +136,13 @@ local function serve(port: integer)
   local now: Now = { page = began, css = began, trouble = "" }
   --- The faults of the programs of the page, and those of `site/` or of cosmic.
   local ui_trouble, own_trouble = "", ""
-  local held, rules = Files.held(), Rules.read(Files.REDIRECTS)
+  local rules = Rules.read(Files.REDIRECTS)
+  --- The files of the page, or nil after a change, until a page asks for one.
+  local held: {string: string}? = nil
+  local function files(): {string: string}
+    held = held or Files.held()
+    return held!
+  end
   local hub = Sse.new_hub({ replay = 0 })
   local again = false
   local headers: mut {string: string} = {}
@@ -157,7 +161,8 @@ local function serve(port: integer)
   --- Returns the file here for `name` of the site, or nil.
   local function file_of(name: string): string?
     if Files.AT_ROOT[name] == true or name == "index.html" then return Files.UI .. "/" .. name end
-    if held[name] ~= nil then return held[name] end
+    local here = files()[name]
+    if here ~= nil then return here end
     local page = Files.OUT .. "/pages/" .. name
     local found = Fs.stat(page)
     return if found ~= nil and found.kind == "file" then page else nil end
@@ -172,7 +177,7 @@ local function serve(port: integer)
     local shown = path or file_of(((Fs.dirname(to) .. "/404.html"):gsub("^/+", ""))) or (Files.UI .. "/index.html")
     if String.ends_with(shown, ".html") then
       local script = ('<script type="module" src="/dev/dev.js?page=%d&amp;css=%d"></script>\n'):format(now.page, now.css)
-      local html = Files.placed(assert(Fs.read(shown)), held, "/"):gsub('<link rel="icon"', script .. "%0", 1)
+      local html = Files.placed(assert(Fs.read(shown)), files(), "/"):gsub('<link rel="icon"', script .. "%0", 1)
       local all: mut {string: string} = { ["Content-Type"] = "text/html; charset=utf-8", ["Cache-Control"] = "no-store" }
       for name, value in pairs(headers) do
         all[name] = value
@@ -229,9 +234,11 @@ local function serve(port: integer)
         end)
       end)
 
+      --- Whether the parts of cosmic must be made again before a restart.
+      local cosmic = false
       --- Acts on the files in `paths`, which changed.
       local function took(paths: {string})
-        local own, cosmic, teal, page = false, false, false, false
+        local own, teal, page = false, false, false
         for _, path in ipairs(paths) do
           print("changed: " .. path)
           if STYLES[path] == true then
@@ -261,7 +268,7 @@ local function serve(port: integer)
           print(own_trouble)
         end
         if page then
-          held = Files.held()
+          held = nil
           now.page = now.page + 1
         end
         tell()
@@ -276,8 +283,11 @@ local function serve(port: integer)
           local watch <close> = assert(Watch.open(look.folders))
           -- What changed before the watch began counts too.
           repeat
-            assert(Clock.sleep(SETTLE_NS))
-            local is = looked(root)
+            local is: Look? = nil
+            repeat
+              if Clock.sleep(SETTLE_NS) == nil then return end
+              is = looked(root)
+            until is ~= nil
             local paths, same = changed(look.files, is.files), table.concat(is.folders, "\n") == table.concat(look.folders, "\n")
             look = is
             if #paths > 0 then took(paths) end

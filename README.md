@@ -27,8 +27,8 @@ To change cosmic too, name the cosmic of a checkout. Build it once for all syste
 COSMIC_TOOL=../cosmic/bin/cosmic bin/cosmic cmd/dev/main.tl
 ```
 
-A saved Teal file of cosmic then builds that cosmic, makes the parts again and loads the page. After a change of its C code, run `bin/zig build`
-as above.
+A saved Teal file of cosmic then builds that cosmic, makes the parts again and loads the page. After a change of its C code or of
+`js/core.js`, run `bin/zig build` as above.
 
 ## Check it
 

@@ -18,7 +18,6 @@ async function styled() {
   // The page also has the person's copy of this stylesheet, which wins. It changes too, unless the person has edited it.
   const before = await worn, after = await (worn = text());
   if (document.adoptedStyleSheets.length && localStorage.getItem('style') === before) { localStorage.setItem('style', after); document.adoptedStyleSheets[0].replaceSync(after); }
-  dispatchEvent(new Event('resize'));
 }
 
 new EventSource('/dev/events').addEventListener('now', ({data}) => {

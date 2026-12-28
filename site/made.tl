@@ -32,21 +32,21 @@ function Made.make()
   local making = Files.OUT .. ".making"
   assert(Fs.remove_tree(making))
   assert(Fs.mkdirs(making))
+  -- This is read first: if cosmic changes meanwhile, the parts count as old.
+  local made_from = from()
   ran({ "pack", "--page", making .. "/page" })
   -- Only a page that offers itself as a download needs the launcher.
   assert(Fs.remove(making .. "/page/launcher.bin"))
   local book = assert(Pages.read(ran({ "docs", "--book" })))
   print(assert(Pages.write(book, making .. "/pages")), "pages of documentation")
-  assert(Fs.write(making .. "/from", from()))
+  assert(Fs.write(making .. "/from", made_from))
   assert(Fs.remove_tree(Files.OUT))
   assert(Fs.rename(making, Files.OUT))
 end
 
---- Returns when [`Files.OUT`] was made, in seconds, or nil if it is missing or was made from something else.
-function Made.at(): integer?
-  if Fs.read(FROM) ~= from() then return nil end
-  local found = assert(Fs.stat(FROM))
-  return found.mtime
+--- Returns true if [`Files.OUT`] is there and nothing that it depends on has changed.
+function Made.current(): boolean
+  return Fs.read(FROM) == from()
 end
 
 return Made
