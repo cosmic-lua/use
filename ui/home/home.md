@@ -270,6 +270,7 @@ An app is a folder in [apps/](apps/) with a Teal program, `main.tl`. The name of
 - [Clock](apps/Clock/main.tl) shows the time at the top of the page. Start it with `win run Clock`. Its window has a form for the time zone and the format.
 - [List](apps/List/main.tl) lists the windows.
 - [Measure](apps/Measure/main.tl) shows what is slow.
+- [Tailnet](apps/Tailnet/main.tl) makes this page a machine of your tailnet.
 - [Counter](apps/Counter/main.tl) and [Demo](apps/Demo/main.tl) are examples.
 
 To make an app, write `apps/Seattle/main.tl`:
@@ -290,6 +291,16 @@ end
 Start it with `win run Seattle`. `Stop` in its window ends it. To start it with the page, add that line to [start.sh](start.sh).
 
 Each app, and each program in the home folder, can use the modules in [lib/](lib/). `require("lib.link")` reads and writes the windows as `win` does. An app starts in the folder where you ran it. A background program that you start with `&` ends when its line ends, so use `win run`.
+
+## tailnet
+
+[Tailnet](<!win run Tailnet>) makes this page a machine of your [Tailscale](https://tailscale.com) network. Press `Join`, and approve the machine at the address that appears. All programs and agents here then reach your other machines by name:
+
+- `cosmic fetch http://NAME` gets a page from a machine. A program uses the same names, with http, https or any TCP port.
+- `cosmic tailscale status` lists the machines, and `cosmic tailscale ping NAME` shows the way to one.
+- A machine that offers to be an exit node can carry all other connections too. A page reaches most sites only if they allow it, and an exit node has no such limit. A site for which you gave a key is still reached by the browser.
+
+The page joins again each time it loads, until you press `Leave`. The browser stores the keys of this machine beside your other keys, where no program can read them. `Tailnet join --help` tells how to join with a key, or at another control server such as Headscale.
 
 ## speed
 

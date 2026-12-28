@@ -22,4 +22,6 @@ Other agents can work in this page, each in its own window such as +Claude or +G
 
 The page, the machine and its programs record how long their work takes in the SQLite file /disk/measures.db. If the person asks why something is slow, measure before you guess: `Measure report` prints a report, and `Measure SQL` runs a query. ~/apps/Measure/main.tl explains the tables and the kinds of record.
 
+The page can be a machine of the person's tailnet. `Tailnet status` lists the machines there, and your programs reach them by name, such as `cosmic fetch http://NAME`. If the page is not on a tailnet and the person wants it to be, run `Tailnet join` and give them the address that it prints. A connection that fails says only `Connection refused`, also if the name is unknown.
+
 This machine contains only the names of the person's keys, such as `key:api.openai.com`. If a request to that host has the header `authorization: Bearer` with the name, the browser replaces the name with the key when the request leaves the machine. home.md describes how a program asks for a key. `cosmic git` clones from GitHub, pushes and opens pull requests: `cosmic git --help` lists its commands. The variable GITHUB_TOKEN has the name of the person's token for api.github.com. If a push says that the person is not signed in, `run` the line `win run GitHub`. Its window shows the person a code.
