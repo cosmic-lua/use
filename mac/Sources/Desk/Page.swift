@@ -324,7 +324,9 @@ public final class Page: NSView, Owner {
 
   /// Returns the name of the keys of `event`, as in the message `shortcuts`.
   static func name(_ event: NSEvent) -> String? {
-    guard let key = event.characters(byApplyingModifiers: [])?.lowercased(), let sign = key.unicodeScalars.first else { return nil }
+    // Without modifiers an arrow or an F key gives a control character.
+    let own = event.charactersIgnoringModifiers, special = own?.unicodeScalars.first.map { (0xF700...0xF8FF).contains($0.value) } == true
+    guard let key = (special ? own : event.characters(byApplyingModifiers: []))?.lowercased(), let sign = key.unicodeScalars.first else { return nil }
     let names = ["\r": "enter", "\u{3}": "enter", "\u{1b}": "escape", "\t": "tab", "\u{7f}": "backspace", "\u{f700}": "arrowup", "\u{f701}": "arrowdown", "\u{f702}": "arrowleft", "\u{f703}": "arrowright"]
     let name = names[key] ?? ((0xF704...0xF70F).contains(sign.value) ? "f\(sign.value - 0xF703)" : key), flags = event.modifierFlags
     return [(NSEvent.ModifierFlags.command, "cmd"), (.control, "ctrl"), (.option, "alt"), (.shift, "shift")].filter { flags.contains($0.0) }.map(\.1).joined(separator: "+") + (flags.intersection([.command, .control, .option, .shift]).isEmpty ? "" : "+") + name

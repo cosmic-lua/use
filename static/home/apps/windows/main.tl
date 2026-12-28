@@ -3676,7 +3676,9 @@ Poll.run(function()
       told_times()
     end
   end)
-  for line in Stream.lines(Stream.from_fd(0), 64 << 20):each() do
+  -- Outside of a page, a read that waits would stop all other tasks.
+  assert(sys.set_nonblocking(0, true))
+  for line in Stream.lines(Stream.from_fd(0, { nonblocking = true }), 64 << 20):each() do
     local call = called(line)
     local path, data = Json.string_of(call["path"]) or "", Json.string_of(call["data"]) or ""
     if path == "page/measure" then
