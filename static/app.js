@@ -228,7 +228,7 @@ class Tag {
 /** Parts that share the space of one element: windows below each other, or columns side by side. */
 class Parts {
   constructor(across) { Object.assign(this, {across, element: made('parts'), all: []}); }
-  /** Returns the minimum size of a part, as set in style.css. */
+  /** Returns the minimum size of a part, as set by the theme. */
   get least() { return this.across ? Math.min(parseFloat(getComputedStyle(this.element).getPropertyValue('--column-width')) || 320, this.element.clientWidth || Infinity) : 34; }
   /** The parts that share the space: the columns in view, or all windows of a column. */
   get seen() { return this.across ? view.seen : this.all; }
@@ -354,7 +354,7 @@ const columns = new Parts(true);
 const parts = new Map();
 /** Returns the remainder of `n / of`, which is never negative. */
 const mod = (n, of) => (n % of + of) % of;
-// The minimum width of a column, which style.css can give in any unit, is read in pixels.
+// The minimum width of a column, which the theme gives, is read in pixels.
 CSS.registerProperty?.({name: '--column-width', syntax: '<length>', inherits: true, initialValue: '320px'});
 
 /** The states of a program that a column shows while it is out of view, the most urgent first. */
@@ -1467,14 +1467,24 @@ function lay(rows) {
 /** The id of the first column in view, until the columns arrive. */
 let first;
 
-/** The person's style.css, applied after the page's own. The browser stores it, so that the page has it before the program runs. `?plain` ignores it. */
+/** The person's theme in the form of CSS, applied after theme.css. The browser stores it, so that the page has it before the program runs. `?plain` ignores it. */
 const own = new CSSStyleSheet();
 document.adoptedStyleSheets = [own];
-function dress(text) { if (new URLSearchParams(location.search).has('plain')) return; localStorage.setItem('style', text); own.replaceSync(text); room(); shade(); }
+const PLAIN = new URLSearchParams(location.search).has('plain');
+/** Returns the CSS of a theme, which has the form of `Theme` in home/lib/host.tl. theme.css has the same variables. */
+function dress({scheme, colors, night, sans, mono, sizes, tags}) {
+  const fonts = names => names.map(name => /^[a-z-]+$/.test(name) ? name : JSON.stringify(name)).join(', '), units = {spacing: '', width: 'rem', column_width: 'rem'};
+  const all = {'color-scheme': night ? 'light dark' : scheme, '--sans': fonts(sans), '--mono': fonts(mono), '--tag-side': tags === 'bottom' ? 1 : 0};
+  for (const [name, day] of Object.entries(colors)) all[`--${name}`] = night ? `light-dark(${day}, ${night[name]})` : day;
+  for (const [name, size] of Object.entries(sizes)) all[`--${name}`] = `${size}${units[name] ?? 'px'}`;
+  return `:root { ${Object.entries(all).map(([name, value]) => `${name.startsWith('--') ? name.replaceAll('_', '-') : name}: ${value};`).join(' ')} }`;
+}
+/** Applies the style that `dress` returned. */
+function wear(style) { if (PLAIN) return; localStorage.setItem('theme', style); own.replaceSync(style); room(); shade(); }
 /** Gives the browser's bar on a phone or in an app window the color of the page's tag. */
 function shade() { const line = document.querySelector('.page > .line'); if (line) document.querySelector('meta[name=theme-color]').content = getComputedStyle(line).backgroundColor; }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', shade); addEventListener('load', shade);
-dress(localStorage.getItem('style') ?? '');
+wear(localStorage.getItem('theme') ?? '');
 
 /** The height of the bar above a column in the map, as set in style.css. A drag of the bar moves the column. */
 const BAR = 22;
@@ -1756,7 +1766,7 @@ const heard = {
   colors({colors, units}, one) { one?.color(colors, units); },
   finds({ranges}, one) { one?.matched(ranges); },
   times({times}) { for (const time of document.querySelectorAll('time')) time.dataset.short = times[time.dateTime] ?? time.dataset.short; },
-  style({text}) { dress(text); },
+  theme({theme}) { wear(dress(theme)); },
   shortcuts({shortcuts: keys}) { shortcuts = keys; },
 
   focus(_, one) { if (one) jump(one, () => {}); },

@@ -1,0 +1,114 @@
+--- The file `theme.tl`, which is read and never run, and what the host gets from it.
+
+local Data = require("lib.data")
+local Fs = require("cosmic.fs")
+local Json = require("cosmic.json")
+local Test = require("cosmic.test")
+local Theme = require("lib.theme")
+
+Test.policy{ grants = { { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" } } }
+
+local CAME <const> = assert(Fs.read("theme.tl"))
+
+--- Checks that `text` holds the value that `wanted` is in JSON.
+local function holds(text: string, wanted: string)
+  local read = Data.read(text)
+  assert(read.fault == nil, read.fault)
+  local is = Json.encode(read.value!)
+  assert(is == wanted, text .. " holds " .. tostring(is) .. " and not " .. wanted)
+end
+
+--- Checks that `text` is refused with an error that begins with `wanted`.
+local function refused(text: string, wanted: string)
+  local read = Data.read(text)
+  assert(read.value == nil and read.fault ~= nil and read.fault:sub(1, #wanted) == wanted, text .. ": " .. tostring(read.fault))
+end
+
+--- Checks the errors of a theme.
+local function faults(text: string, wanted: {string})
+  local read = Theme.read(CAME, text)
+  local is, was = table.concat(read.faults, "\n"), table.concat(wanted, "\n")
+  assert(is == was, is .. "\nand not\n" .. was)
+  assert(read.theme == nil)
+end
+
+--- Returns the file that holds `values`.
+local function file(values: string): string
+  return "local a: T = " .. values .. "\nreturn a\n"
+end
+
+local function test_a_file_holds_values()
+  holds(file("{}"), "{}")
+  holds('-- A.\nlocal Host = require("lib.host")\n--[==[ B ]]\n]==] local _x1: Host.Theme = { a = 1, [\'b c\'] = -2.5; c = { "x", \'y\\\'\\n\', }, d = true, e = {{}}, -- C\r\n f = 1e+1 }\nreturn _x1 -- D',
+    '{"a":1,"b c":-2.5,"c":["x","y\'\\n"],"d":true,"e":[{}],"f":10.0}')
+  holds('local Host <const> = require("lib.host")\nlocal a <const>: Host.Theme = {}\nreturn a', "{}")
+end
+
+local function test_code_is_refused()
+  refused(file("{ a = f() }"), "1: `f` is no value.")
+  refused(file("{\n  a = os.exit(1),\n}"), "2: `os.exit` is no value.")
+  refused(file("{ a = function() end }"), "1: `function` is no value.")
+  refused(file("{ a = 1 + 1 }"), "1: write a comma after the value of `a`")
+  refused(file("{ a = 'x' .. 'y' }"), "1: write a comma after the value of `a`")
+  refused(file("{ a = \"x\":rep(9) }"), "1: write a comma after the value of `a`")
+  refused(file("{ [f()] = 1 }"), "1: write the name of a value in quotes")
+  refused(file("f()"), "1: write a table")
+  refused(file("{}()"), "1: end with `return a`")
+  refused(file("{}") .. "()", "3: nothing can come after `return a`")
+  refused("while true do end", "1: write `local NAME: TYPE = {`")
+  refused('local x = require("a")()\n' .. file("{}"), "1: write `local NAME: TYPE = {`")
+  refused("local b = f()\n" .. file("{}"), "1: write `local NAME: TYPE = {`")
+end
+
+local function test_a_broken_file_is_refused_with_its_line()
+  refused("", "1: write `local NAME: TYPE = {`")
+  refused("local a: T =", "1: write a table")
+  refused("local a: T = {}\nreturn b", "2: end with `return a`")
+  refused("local a: T = {\n  a = 1,\n", "3: a value is missing")
+  refused(file("{\n  a = \"x\n}"), "2: this string has no end")
+  refused(file("{\n  a = 1,\n  a = 2,\n}"), "3: `a` is there twice")
+  refused(file("{ a = 1, 2 }"), "1: this table has values with a name and values without one")
+  refused(file("{ --[[ a }"), "1: this comment has no end")
+  refused(file("{ a = '\\065' }"), "1: a string can have only the escapes")
+  refused(file("{ a = \u{201C}x\u{201D} }"), "1: `\u{201C}` is no value.")
+  refused(file("{ a = [[x]] }"), "1: write this string in quotes")
+  refused(file("{\r a = f }"), "2: `f` is no value.")
+  refused("-- a\n" .. file("{ a = \"\xFF\" }"), "2: this is not UTF-8")
+end
+
+local function test_the_themes_that_came_are_valid()
+  for _, name in ipairs({ "theme", "themes/acme", "themes/day-night" }) do
+    local read = Theme.read(CAME, assert(Fs.read(name .. ".tl")))
+    assert(#read.faults == 0, name .. ": " .. table.concat(read.faults, "\n"))
+    assert((read.theme!.night ~= nil) == (name == "themes/day-night"), name)
+  end
+end
+
+local function test_a_missing_value_is_the_one_that_came()
+  local theme = Theme.read(CAME, file('{ scheme = "both", colors = { paper = "#ABC" }, night = { paper = "#11223344" }, sizes = { size = 20 } }')).theme!
+  local colors, night, sizes = theme.colors!, theme.night!, theme.sizes!
+  assert(colors.paper == "#aabbcc" and colors.ink == "#fafafa" and colors.line == "#333333")
+  assert(night.paper == "#11223344" and night.ink == "#fafafa")
+  assert(sizes.size == 20 and sizes.mono_size == 14 and theme.mono![1] == "Plex Mono" and theme.tags == "top")
+end
+
+local function test_the_night_is_there_exactly_if_the_scheme_is_both()
+  assert(Theme.read(CAME, file('{ scheme = "both" }')).theme!.night!.paper == "#0a0a0a")
+  assert(Theme.read(CAME, file('{ night = { paper = "#fff" } }')).theme!.night == nil)
+end
+
+local function test_a_wrong_value_is_named_with_its_line()
+  faults(file('{\n  colors = {\n    paper = "red",\n    ink = 3,\n  },\n  sizes = { size = -1,\n    pad = "x" },\n}'), {
+    "theme.tl:3: colors.paper: write a color such as #0059b3",
+    "theme.tl:4: colors.ink: want string, got integer",
+    "theme.tl:6: sizes.size: write a number of 0 or more",
+    "theme.tl:7: sizes.pad: want number, got string",
+  })
+  faults(file('{\n  colour = 1 }'), { "theme.tl:2: colour: unknown key" })
+  faults(file('{ scheme = "night" }'), { "theme.tl:1: scheme: want one of \"both\", \"dark\", \"light\", got \"night\"" })
+  faults(file('{ colors = { foo = "red" } }'), { "theme.tl:1: colors.foo: unknown key" })
+  faults(file("{ sans = {} }"), { "theme.tl:1: sans: write the name of a font" })
+  faults(file('{ scheme = "both",\n  colors = { paper = "red" },\n  night = { ink = "#fff" } }'), { "theme.tl:2: colors.paper: write a color such as #0059b3" })
+  faults(file('{ "dark" }'), { "theme.tl:1: want record, got array" })
+  faults(file("{ colors = 3 }"), { "theme.tl:1: colors: want record, got integer" })
+end

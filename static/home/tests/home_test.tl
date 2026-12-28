@@ -6,7 +6,7 @@ local Json = require("cosmic.json")
 local String = require("cosmic.string")
 local Test = require("cosmic.test")
 
-Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.txt", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "settings.txt", letters = "r" }, { path = "shortcuts.txt", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "style.css", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.txt", letters = "r" } }, loopback = { "127.0.0.1" } }
+Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.txt", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "settings.txt", letters = "r" }, { path = "shortcuts.txt", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.txt", letters = "r" } }, loopback = { "127.0.0.1" } }
 
 local CLOCK <const> = 'local Clock = require("cosmic.clock")\nlocal Link = require("lib.link")\nprint(Clock.ms(1), arg[1] or "")\nassert(Link.write("page/status", "14:46 · **b** [Stop](<!echo pressed>)"))\n'
 
@@ -46,20 +46,50 @@ local function test_start_sh_runs_with_the_page()
   end, { files = { ["start.sh"] = "win write page/status started\n" } })
 end
 
-local function test_the_page_takes_a_changed_style_at_once()
+local function test_the_page_takes_a_changed_theme_at_once()
   Desk.run(function(desk)
+    -- The first theme comes before the first layout.
+    for _, said in ipairs(desk.said) do
+      assert(said.kind ~= "layout", "a layout came before the theme")
+      if said.kind == "theme" then break end
+    end
     desk:follow("home.md", "Your page")
     desk:follow("guide/11-your-page.md", "Acme")
-    desk:heard("style", function(said): boolean
-      return said.text!:find("ffffea", 1, true) ~= nil
+    desk:heard("theme", function(said): boolean
+      return said.theme!.colors!.paper == "#ffffea"
     end)
-    desk:line("home.md", "win plumb style.css")
-    desk:type("style.css", ":root { --paper: #123456; }")
-    desk:press("style.css", "Put")
-    desk:heard("style", function(said): boolean
-      return said.text == ":root { --paper: #123456; }"
+    desk:line("home.md", "win plumb theme.tl")
+    desk:type("theme.tl", "local theme: Host.Theme = { colors = { paper = \"#123456\" } }\nreturn theme\n")
+    desk:press("theme.tl", "Put")
+    desk:heard("theme", function(said): boolean
+      return said.theme!.colors!.paper == "#123456" and said.theme!.sizes!.size == 16
     end)
+    desk:type("theme.tl", "local theme: Host.Theme = {\n  sizes = { size = os.time() },\n}\nreturn theme\n")
+    desk:press("theme.tl", "Put")
+    desk:text("+Errors", "theme.tl:2: `os.time` is no value.")
   end)
+end
+
+local function test_a_theme_with_an_error_does_not_stop_the_start()
+  Desk.run(function(desk)
+    desk:text("+Errors", "theme.tl:1: this is not UTF-8")
+    local themes = 0
+    for _, said in ipairs(desk.said) do
+      if said.kind == "theme" then
+        themes = themes + 1
+        assert(said.theme!.colors!.paper == "#0a0a0a")
+      end
+    end
+    assert(themes == 1, "the theme came " .. tostring(themes) .. " times")
+    -- A page that loads again gets the theme first too.
+    local before = #desk.said
+    desk:write("page/again", "")
+    for i = before + 1, #desk.said do
+      local kind = desk.said[i]!.kind
+      assert(kind ~= "layout" and kind ~= "ready", "a page that loads again gets no theme before the layout")
+      if kind == "theme" then break end
+    end
+  end, { files = { ["theme.tl"] = "\xFF" } })
 end
 
 local function test_the_settings_name_the_words_of_a_new_column()
