@@ -2,8 +2,9 @@
 {
   name: "site",
 
-  # The page at use.cosmic.as. A pull request runs its checks and its browser tests. On main the same jobs run, and if they pass,
-  # the site is published: when a change lands, and by hand. The cosmic is the one that bin/cosmic.pin names.
+  # The page at use.cosmic.as. Each change runs the checks and the tests without a browser. A pull request also runs the browser tests.
+  # On main the site is made at the same time, and is published if the tests pass: when a change lands, and by hand. The cosmic is the
+  # one that bin/cosmic.pin names.
   "on": {
     pull_request: {},
     push: {branches: ["main"]},
@@ -16,34 +17,39 @@
   concurrency: {group: "site-${{ github.ref }}", "cancel-in-progress": "${{ github.ref != 'refs/heads/main' }}"},
 
   jobs: {
-    # This job has no secret. The only code from elsewhere is Playwright, by the digests of its lock file, with the Chrome of the
-    # runner's image. The files that are published are made in a job without Playwright (`site`).
     test: {
       "runs-on": "ubuntu-24.04",
-      "timeout-minutes": 60,
-      outputs: {program: "${{ steps.programs.outputs.program }}"},
+      "timeout-minutes": 15,
       steps: [
         {
           uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", # v7.0.1
           with: {"persist-credentials": false},
         },
+        {name: "check", "working-directory": "site", run: "../bin/cosmic check && ../bin/cosmic test sign_in && ../bin/cosmic main.tl check"},
+        {name: "run the tests", "working-directory": "ui/home", env: {DESK_CACHE: "${{ runner.temp }}/desk-cache"}, run: "../../bin/cosmic check tests && ../../bin/cosmic test tests"},
+      ],
+    },
+    # The only code from elsewhere is Playwright, by the digests of its lock file, with the Chrome of the runner's image. Nothing from this
+    # job is published.
+    browser: {
+      if: "github.event_name == 'pull_request'",
+      strategy: {"fail-fast": false, matrix: {part: [1, 2, 3]}},
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 30,
+      steps: [
         {
-          name: "make the programs",
-          id: "programs",
-          "working-directory": "site",
-          run: "../bin/cosmic main.tl make && ../bin/cosmic main.tl digest >> \"$GITHUB_OUTPUT\" && ../bin/cosmic main.tl lay ../site-out",
+          uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", # v7.0.1
+          with: {"persist-credentials": false},
         },
-        {name: "check", "working-directory": "site", run: "../bin/cosmic check && ../bin/cosmic main.tl check"},
+        {name: "make the site", "working-directory": "site", run: "../bin/cosmic main.tl make && ../bin/cosmic main.tl lay ../site-out"},
         {
           name: "fetch Playwright",
           run: "mkdir \"$RUNNER_TEMP/playwright\" && cp tests/package.json tests/package-lock.json \"$RUNNER_TEMP/playwright\" && cd \"$RUNNER_TEMP/playwright\" && npm ci --ignore-scripts --no-audit --no-fund && printf '%s\\n' \"CHROME=$(command -v google-chrome)\" \"NODE_PATH=$RUNNER_TEMP/playwright/node_modules\" >> \"$GITHUB_ENV\" && google-chrome --version",
         },
-        {name: "run the browser tests", run: "node tests/run.mjs"},
+        {name: "run the browser tests", env: {PART: "${{ matrix.part }}/3"}, run: "node tests/run.mjs"},
       ],
     },
-    # Lays out the site that is published. It makes the programs again, and compares them with those that were tested.
     site: {
-      needs: "test",
       if: "github.ref == 'refs/heads/main'",
       "runs-on": "ubuntu-24.04",
       "timeout-minutes": 15,
@@ -52,14 +58,7 @@
           uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", # v7.0.1
           with: {"persist-credentials": false},
         },
-        {name: "make the programs", "working-directory": "site", run: "../bin/cosmic main.tl make"},
-        {
-          name: "compare them with those that were tested",
-          "working-directory": "site",
-          env: {TESTED: "${{ needs.test.outputs.program }}"},
-          run: "made=$(../bin/cosmic main.tl digest); echo \"tested $TESTED; here: $made\"; printf '%s\\n' \"$made\" | grep -qx \"program=$TESTED\"",
-        },
-        {name: "lay out the site", "working-directory": "site", run: "../bin/cosmic main.tl lay ../site-out && echo \"$GITHUB_SHA\" > ../site-out/commit.txt"},
+        {name: "make the site", "working-directory": "site", run: "../bin/cosmic main.tl make && ../bin/cosmic main.tl lay ../site-out && echo \"$GITHUB_SHA\" > ../site-out/commit.txt"},
         # Without this version, a person who has its page open must load the page again. That is no reason to stop.
         {name: "keep the version that is published now beside it", "continue-on-error": true, "working-directory": "site", run: "../bin/cosmic main.tl keep ../site-out https://use.cosmic.as/"},
         {
@@ -69,7 +68,7 @@
       ],
     },
     deploy: {
-      needs: "site",
+      needs: ["test", "site"],
       # Only main gets the token: the environment gives it to no other branch.
       if: "github.ref == 'refs/heads/main'",
       environment: {name: "cloudflare", deployment: false},
