@@ -14,12 +14,12 @@ require('./try.cjs')(async (page, url, {hit, tags}) => {
     if (/answers your message/.test(it)) return say(`Late: ${it.split('\n\n')[1]}`);
     if (/^From the program/.test(it)) {
       const words = it.split('\n\n').slice(1).join('\n\n');
-      if (/secret/.test(words)) { await new Promise(done => setTimeout(done, 1500)); return say('heron'); }
+      if (/secret/.test(words)) { await new Promise(done => setTimeout(done, 1500 * (process.env.SLOW ?? 1))); return say('heron'); }
       if (/crossed/.test(words)) return call('ask', {name: '+OpenRouter', words: 'who are you?'});
       if (/who are you/.test(words)) return say('I am the first.');
     }
     if (/long/.test(it)) return say(Array.from({length: 40}, (_, n) => `Line ${n} of a long answer.`).join('\n\n'));
-    if (/slow/.test(it)) { await new Promise(done => setTimeout(done, 2500)); return call('run', {line: 'echo x'}); }
+    if (/slow/.test(it)) { await new Promise(done => setTimeout(done, 2500 * (process.env.SLOW ?? 1))); return call('run', {line: 'echo x'}); }
     if (/ask it/.test(it)) return call('ask', {name: '+OpenRouter2', words: 'What is the secret word?'});
     if (/cross/.test(it)) return call('ask', {name: '+OpenRouter2', words: 'crossed'});
     return say('ok');

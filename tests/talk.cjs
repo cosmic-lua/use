@@ -1,6 +1,6 @@
 // Talk: words that are said go where typed ones would, with a recognition that is played.
 const {devices} = require('playwright');
-const VOICE = `export const load = async tells => { tells(.5); await new Promise(done => setTimeout(done, 300)); self.need = 0; }; export const missing = async () => self.need ?? 0;
+const VOICE = `export const load = async tells => { tells(.5); await new Promise(done => setTimeout(done, 300 * (process.env.SLOW ?? 1))); self.need = 0; }; export const missing = async () => self.need ?? 0;
 export class Recognition { static last = 3000; static resets() {} start() { self.ear = this; } stop() { setTimeout(() => this.onend(), 50); } abort() { this.gone = true; } }`;
 require('./try.cjs')(async (page, url) => {
   let wait = ms => page.waitForTimeout(ms), bad = 0; const same = (what, is, wanted) => { const ok = JSON.stringify(is) === JSON.stringify(wanted); if (!ok) bad++; console.log(ok ? 'ok' : 'NOT', what, ok ? '' : `\n   is     ${JSON.stringify(is)}\n   wanted ${JSON.stringify(wanted)}`); };
