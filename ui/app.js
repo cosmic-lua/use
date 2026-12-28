@@ -780,7 +780,7 @@ class Window {
     // A browser's find that ignores `inert` scrolls the colored text to a match. The field follows it, so that its selection and cursor stay on the same words.
     this.under.addEventListener('scroll', () => { if (this.under.scrollTop !== this.leveled) { this.typed.scrollTop = this.under.scrollTop; this.level(); } });
     this.typed.addEventListener('input', event => this.edited(event.isComposing));
-    this.typed.addEventListener('compositionend', () => { if (this.visible.parts.length) this.edited(); });
+    this.typed.addEventListener('compositionend', () => { this.began = undefined; if (this.visible.parts.length) this.edited(); });
     // An input method selects its own words before it replaces them, so there only the selection at its start counts.
     const began = () => { const {selectionStart: from, selectionEnd: to, value} = this.typed; this.began = to > from && to === value.length ? from : undefined; };
     this.typed.addEventListener('beforeinput', event => { if (!event.isComposing) began(); }); this.typed.addEventListener('compositionstart', began);
