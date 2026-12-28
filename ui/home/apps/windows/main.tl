@@ -124,6 +124,8 @@ local record Part
   mut output?: string
   --- The window that started this one, until this one has output and gets a place on the page.
   mut waits?: string
+  --- The id of the column in which the window of a program appears, if the program that started it named one.
+  mut into?: string
   --- The time when the person ran the line, if the page must then show this window.
   mut goes?: integer
   --- Whether the window has no place on the page, because its program works without a window or has not printed anything yet. The app List shows such
@@ -866,7 +868,9 @@ local function appear(window: Part)
     window.away = nil
     listed()
   end
-  put_in(output_column(), window, from)
+  local named = if window.into ~= nil then parts[window.into!] else nil end
+  window.into = nil
+  put_in(named or output_column(), window, from)
   laid()
   told(window)
   offer(window)
@@ -1390,12 +1394,12 @@ local function shell_commands(): string
   return table.concat(out)
 end
 
---- Returns `name`, with a number if another window with that name has a program that takes lines. So each agent has a different name.
+--- Returns `name`, with a number if a program runs in another window with that name, or takes lines there. So each program has a different name.
 local function free_name(name: string): string
   local free, count = name, 1
   while true do
     local there = called_so(free, HOME)
-    if there == nil or there.input ~= true then return free end
+    if there == nil or (there.input ~= true and there.running == nil) then return free end
     count = count + 1
     free = name .. tostring(count)
   end
@@ -2747,6 +2751,26 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
   if word == "start" and part ~= nil then
     -- Run a line of the shell in its own window, even if the program of this window takes typed lines.
     shell(part, rest, true)
+    return true
+  end
+  -- `start-in N LINE` does the same, and the window appears in the column N. The number after the last column makes a new one.
+  if word == "start-in" and part ~= nil then
+    local n, what = rest:match("^(%d+)%s+(.+)$")
+    local at = math.tointeger(tonumber(n or ""))
+    if at == nil or at < 1 or what == nil then
+      return nil, Failure.new("run: write the number of a column and a line, such as --column 3 Claude")
+    end
+    local column = columns[at] or new_column()
+    shell(part, what, true)
+    local window = assert(parts[begun])
+    if window.waits ~= nil then
+      window.into = column.id
+      return true
+    end
+    -- The window of an earlier run of this line is on the page already.
+    for i, one in ipairs(columns) do
+      if one == column then return control(window, "move " .. tostring(i)) end
+    end
     return true
   end
   if word == "enter" then return enter(part, rest, control) end

@@ -15,8 +15,8 @@ local record Link
   --- Reads a file and empties it in one step.
   take: function(path: string): (string) | (nil, Failure)
   write: function(path: string, data: string): (true) | (nil, Failure)
-  --- Runs a line of the shell in a new window and returns the id of that window.
-  run: function(line: string): (string) | (nil, Failure)
+  --- Runs a line of the shell in a new window and returns the id of that window. The window appears in the column with the number `column`, if given.
+  run: function(line: string, column?: integer): (string) | (nil, Failure)
   --- Sends `words` to the program of the window `name`, such as an agent, and does not wait for an answer.
   say: function(name: string, words: string): (true) | (nil, Failure)
   --- Sends `words` to the program of the window `name` and returns its answer.
@@ -84,8 +84,8 @@ function Link.write(path: string, data: string): (true) | (nil, Failure)
   return true
 end
 
-function Link.run(line: string): (string) | (nil, Failure)
-  local done, conn, _, began = call({ write = Link.own .. "/ctl", data = "start " .. line })
+function Link.run(line: string, column?: integer): (string) | (nil, Failure)
+  local done, conn, _, began = call({ write = Link.own .. "/ctl", data = (if column ~= nil then "start-in " .. tostring(column) .. " " else "start " end) .. line })
   if done == nil then return nil, conn end
   local _, _ = conn:close()
   return began
