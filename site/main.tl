@@ -9,6 +9,7 @@
 --- versions, and can keep each file. `files.json` in that folder lists the files with their sizes.
 
 local Apps = require("apps")
+local Builds = require("builds")
 local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
 local Fs = require("cosmic.fs")
@@ -21,6 +22,15 @@ local Proc = require("cosmic.proc")
 local Shape = require("cosmic.shape")
 local String = require("cosmic.string")
 
+--- The modules of cosmic that the programs of a start use, beside its main module. A browser loads them, with what they require, before the start and
+--- all at once. It loads any other part of cosmic when a program reads it, and the program waits for it. tests/first_load.cjs counts those waits.
+local FIRST <const>: {string} = {
+  "cmd.cosmic.machine", "cmd.cosmic.verb_list", "cosmic.agent.keys", "cosmic.highlight", "cosmic.markdown", "cosmic.measure", "cosmic.net", "cosmic.regex",
+  "cosmic.removed", "cosmic.settings", "cosmic.time", "internal.build.clock", "internal.build.code_identity", "internal.build.link_index", "internal.build.page_tool", "internal.build.run_stamp",
+  "internal.build.standalone", "internal.build.work", "internal.cosmic.measure_tables",
+}
+--- The scripts that the page and its worker load at each start.
+local SCRIPTS <const>: {string} = { "app.js", "measure.js", "talk.js", "voice.js", "passkey.mjs", "worker.js", "host.mjs", "keys.mjs", "worker_http.mjs", "lock.js" }
 --- The page, and the folder for the parts of cosmic and the pages of the documentation.
 local UI <const>, OUT <const> = "../ui", "../out"
 --- The maximum size of a file at Cloudflare.
@@ -53,7 +63,7 @@ end
 local function make()
   assert(Fs.remove_tree(OUT))
   assert(Fs.mkdirs(OUT))
-  ran({ "pack", "--page", OUT .. "/page" })
+  ran({ "pack", "--page", OUT .. "/page", "--first", table.concat(FIRST, ",") })
   -- Only a page that offers itself as a download needs the launcher.
   assert(Fs.remove(OUT .. "/page/launcher.bin"))
   local book = assert(Pages.read(ran({ "docs", "--book" })))
@@ -84,18 +94,20 @@ local function version_in(dir: string): string
       ours[#ours + 1] = name
     end
   end
-  local version = Hash.hex_sha256(held(UI, ours) .. "\n" .. held(".", BESIDE) .. "\n" .. held(OUT .. "/page", made)):sub(1, 10)
+  local version = Hash.hex_sha256(held(UI, ours) .. "\n" .. held(".", BESIDE) .. "\n" .. held(".", { "builds.tl" }) .. "\n" .. held(OUT .. "/page", made)):sub(1, 10)
   local to = dir .. "/" .. version
   if assert(Fs.status(to)).exists then return version end
   -- An interrupted run leaves no folder with the name of a version.
   local making = dir .. ".making"
   assert(Fs.remove_tree(making))
   local sizes: mut {string: integer} = {}
-  local function take(root: string, name: string, as: string)
-    local data = assert(Fs.read(root .. "/" .. name))
-    assert(#data <= FILE_MOST, name .. " is too large for Cloudflare")
+  local function add(as: string, data: string)
+    assert(#data <= FILE_MOST, as .. " is too large for Cloudflare")
     put(making .. "/" .. as, data)
     sizes[as] = #data
+  end
+  local function take(root: string, name: string, as: string)
+    add(as, assert(Fs.read(root .. "/" .. name)))
   end
   for _, name in ipairs(ours) do
     if AT_ROOT[name] == nil and name ~= "index.html" then take(UI, name, name) end
@@ -106,6 +118,8 @@ local function version_in(dir: string): string
   for _, name in ipairs(made) do
     take(OUT .. "/page", name, if name == "core.wasm" or String.starts_with(name, "program/") then "cosmic/" .. name else name end)
   end
+  -- Cloudflare compresses a file with this ending.
+  add("cosmic/builds.wasm", Builds.made(UI))
   put(making .. "/files.json", assert(Json.encode(sizes)))
   assert(Fs.rename(making, to))
   return version
@@ -120,6 +134,10 @@ local function write_headers(dir: string)
   for _, name in ipairs((assert(Fs.list(dir)))) do
     if name:find("^" .. ("%x"):rep(10) .. "$") ~= nil then
       out[#out + 1] = "/" .. name .. "/*\n  Cache-Control: public, max-age=31536000, immutable\n"
+      -- Cloudflare compresses text only if its type says so, and does not know the type of a .tl file.
+      for _, folder in ipairs({ "apps", "lib", "views" }) do
+        out[#out + 1] = "/" .. name .. "/home/" .. folder .. "/*\n  Content-Type: text/plain; charset=utf-8\n"
+      end
     end
   end
   assert(Fs.write(dir .. "/_headers", table.concat(out)))
@@ -142,7 +160,13 @@ local function lay(dir: string): string
   for name in pairs(AT_ROOT) do
     put(dir .. "/" .. name, assert(Fs.read(UI .. "/" .. name)))
   end
-  local index = placed(assert(Fs.read(UI .. "/index.html")))
+  -- Without these lines, a browser finds each script only when it has read the one that imports it.
+  local ahead: mut {string} = {}
+  for _, name in ipairs(SCRIPTS) do
+    assert(assert(Fs.status(dir .. "/" .. version .. "/" .. name)).exists, name .. " is not in ui/")
+    ahead[#ahead + 1] = '<link rel="modulepreload" href="' .. name .. '">\n'
+  end
+  local index = placed((assert(Fs.read(UI .. "/index.html")):gsub("</head>", table.concat(ahead) .. "%0")))
   put(dir .. "/index.html", index)
   -- An address without a page shows this page too.
   put(dir .. "/404.html", index)
