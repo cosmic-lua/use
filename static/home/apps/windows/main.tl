@@ -1407,22 +1407,9 @@ local function smaller(window: Part)
   selects(window, unit)
 end
 
---- Returns the window in which the next page of `book` (lib/docs.tl) opens: `from`, or another window that shows one of its pages.
-local function reader_of(from: Part, book: string): Part?
-  if from.windows == nil and Docs.book(place(name_of(from))) == book and not from.changed then
-    return from
-  end
-  for _, column in ipairs(columns) do
-    for _, one in ipairs(column.windows or {}) do
-      if Docs.book(place(name_of(one))) == book and not one.changed then return one end
-    end
-  end
-  return nil
-end
-
 --- Opens `address` in a window beside `from`, or shows the window that already has it. An address is a name, a name with lines such as `home.md:5,7`,
 --- or either with a fragment. If `begin` is true, the file can be missing.
-local function open(from: Part, address: string, begin?: boolean, apart?: boolean): (true) | (nil, Failure)
+local function open(from: Part, address: string, begin?: boolean): (true) | (nil, Failure)
   local name, lines, fragment = address_of(address)
   if Docs.holds(name) then
     local person = by_person
@@ -1467,18 +1454,7 @@ local function open(from: Part, address: string, begin?: boolean, apart?: boolea
     return nil, Failure.new(called .. ": there is no such file. To create it, run the line: New " .. called)
   end
   if data == nil and not begins then return nil, why end
-  local book = Docs.book(path)
-  local reader = if book ~= nil and apart ~= true and not begins then reader_of(from, book) else nil end
-  if reader ~= nil then
-    -- The page stores the position in the old text first, for `Back`.
-    tell({ kind = "leaves", id = reader.id })
-    local _, rest = reader.tag:match("^%s*(%S+)(.*)$")
-    reader.tag = called .. (rest or " | ")
-    reader.steps, reader.undone, reader.where = nil, nil, nil
-    reader.hidden = nil
-    tagged(reader)
-  end
-  local window = reader or new_window(if from.windows ~= nil then from else column_of(from) end, called .. " | ", if from.windows == nil then from else nil end)
+  local window = new_window(if from.windows ~= nil then from else column_of(from) end, called .. " | ", if from.windows == nil then from else nil end)
   window.rendered = not begins and kind_of(called) ~= ""
   -- The file does not exist until the first `Put`.
   window.changed = begins
@@ -1754,16 +1730,15 @@ local record Press
   text: string
   window: string
   person: boolean
-  --- The name at the mouse, and whether a page of the documentation opens in its own window.
+  --- The name at the mouse.
   word?: string
-  apart?: boolean
   --- The byte of the text that was clicked, if the page can search for the text instead.
   at?: integer
 end
 local presses: Channel.Queue<Press>? = nil
 
-local function plumb(from: Part, rest: string, at?: integer, word?: string, apart?: boolean)
-  local _, _ = assert(presses):try_send({ text = rest, window = from.waits or from.id, person = by_person, at = at, word = word, apart = apart })
+local function plumb(from: Part, rest: string, at?: integer, word?: string)
+  local _, _ = assert(presses):try_send({ text = rest, window = from.waits or from.id, person = by_person, at = at, word = word })
 end
 
 --- Returns the selection of the page in a window, or an empty range at the cursor or the end. A program does not use the selection of the person.
@@ -2133,7 +2108,7 @@ local function plumbing()
     local verb, what = (answer or ("open " .. press.text)):match("^(%a+) (.+)$")
     local ok, unopened: true?, Failure? = true, nil
     if verb == "open" and what ~= nil then
-      ok, unopened = open(from, what, nil, press.apart)
+      ok, unopened = open(from, what)
     elseif verb == "browse" and what ~= nil then
       tell({ kind = "browse", text = what })
     elseif verb == "run" and what ~= nil then
@@ -2724,11 +2699,6 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     return true
   end,
   new = begin,
-  -- `apart ADDRESS` does what `plumb` does, but opens a page of the documentation in its own window.
-  apart = function(from: Part, rest: string): (true) | (nil, Failure)
-    plumb(from, rest, nil, nil, true)
-    return true
-  end,
   -- Scrolls to the start of the text. The page does not follow the output then.
   top = function(window: Part): (true) | (nil, Failure)
     tell({ kind = "top", id = window.id })
@@ -2885,13 +2855,6 @@ local function went(n: integer): (true) | (nil, Failure)
   if at == nil then return true end
   local id, name = Json.string_of(at["id"]) or "", Json.string_of(at["name"]) or ""
   local window = parts[id]
-  -- The window of a book can show another page now.
-  if window ~= nil and Docs.book(place(name)) ~= nil and name_of(window) ~= name then
-    by_person = false
-    local ok, why = open(window, name)
-    if ok == nil then return nil, why end
-    window = window_of(name)
-  end
   if window == nil and name ~= "" then
     window = window_of(name)
     if window == nil and Fs.basename(name):sub(1, 1) ~= "+" then

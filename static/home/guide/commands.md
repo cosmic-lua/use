@@ -63,7 +63,7 @@ On a computer that is not a Mac, use Ctrl for Cmd and Alt for Option. [shortcuts
 - Option+Space: start and stop `Talk`.
 - Cmd+1 to Cmd+9: go to a column. Cmd+, and Cmd+. show the next column at the left or the right.
 
-Two actions have no line there: Escape ends a search or the speech, and Cmd and a click follow the word at the mouse, or open a link in another window.
+Two actions have no line there: Escape ends a search or the speech, and Cmd and a click follow the word at the mouse.
 
 ## the mouse
 
