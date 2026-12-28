@@ -84,6 +84,8 @@ local record Drawn
   html: string
   values: {string: Json.Value}
   fields: {{string: Json.Value}}
+  --- The text that `fields` fits.
+  text: string
 end
 
 --- The unit that a Shift-click extends.
@@ -546,9 +548,16 @@ local function drawn(window: Part)
   window.times = its.times
   tell({ kind = "html", id = window.id, html = its.html })
 end
---- Sends the page the rendered text, unless the page already has it.
-local function caught_up(window: Part)
-  if window.stale == true then drawn(window) end
+--- Sends the page the rendered text, unless the page already has it. With `later`, marks the text as changed and sends it a moment later.
+local function caught_up(window: Part, later?: boolean)
+  if later ~= true then
+    if window.stale == true then drawn(window) end
+  elseif window.stale ~= true then
+    window.stale = true
+    Poll.spawn(function()
+      if Clock.sleep(Clock.ms(30)) ~= nil and window.stale == true then drawn(window) end
+    end)
+  end
 end
 
 --- Tells the page the text of the times in the windows, or only of the time `one`.
@@ -672,11 +681,8 @@ local function add_output(window: Part, text: string)
     -- Fast output is drawn only a few times each second.
     if first then
       drawn(window)
-    elseif window.rendered and window.stale ~= true then
-      window.stale = true
-      Poll.spawn(function()
-        if Clock.sleep(Clock.ms(30)) ~= nil then caught_up(window) end
-      end)
+    elseif window.rendered then
+      caught_up(window, true)
     end
   end
 end
@@ -1951,15 +1957,15 @@ local function viewing()
     asked_for[key] = nil
     local got_it, why = answer(one.name, one.text)
     local fault = if got_it == nil then why elseif got_it["error"] ~= nil then Json.string_of(got_it["error"]) or "" else nil end
-    local its: Drawn = { html = "", values = {}, fields = {} }
+    local its: Drawn = { html = "", values = {}, fields = {}, text = one.text }
     if fault ~= nil or got_it == nil then
-      its = { html = '<pre class="fault">' .. Html.raw(Html.escape(tostring(fault))) .. "</pre><pre>" .. Html.raw(Html.escape(one.text)) .. "</pre>", values = {}, fields = {} }
+      its = { html = '<pre class="fault">' .. Html.raw(Html.escape(tostring(fault))) .. "</pre><pre>" .. Html.raw(Html.escape(one.text)) .. "</pre>", values = {}, fields = {}, text = one.text }
     else
       local fields: mut {{string: Json.Value}} = {}
       for i, field in ipairs(Json.array_of(got_it["fields"]) or {}) do
         fields[i] = Json.object_of(field) or {}
       end
-      its = { html = Json.string_of(got_it["html"]) or "", values = Json.object_of(got_it["values"]) or {}, fields = fields }
+      its = { html = Json.string_of(got_it["html"]) or "", values = Json.object_of(got_it["values"]) or {}, fields = fields, text = one.text }
     end
     made_count = made_count + 1
     if made_count > 1000 then drawings, made_count = {}, 1 end
@@ -2888,27 +2894,50 @@ local function change(window: Part, rest: string): (true) | (nil, Failure)
   local was, now = Json.string_of(what["was"]) or "", (Json.string_of(what["now"]) or ""):gsub("[\r\n]+", " ")
   local start = if not prints(window) and views[kind_of(name_of(window))] == true then 1 else place_of(window.body, at) end
   if start == nil then return nil, Failure.new("the text of that part has changed. Try again") end
-  if window.body:sub(start + from - 1, start + from + #was - 2) ~= was then
-    local its = (window.blocks or {})[at]
-    local none: {{string: Json.Value}} = {}
-    local wanted = from
-    local found = false
-    -- Of several parts with this name, take the nearest one.
-    for _, field in ipairs(if its ~= nil then its.fields else none end) do
-      local first, old = Json.integer_of(field["from"]) or 1, Json.string_of(field["was"]) or ""
-      if field["name"] == what["name"] and (not found or math.abs(first - wanted) < math.abs(from - wanted)) and window.body:sub(start + first - 1, start + first + #old - 2) == old then
-        from, was, found = first, old, true
-      end
-    end
-    if not found then
-      drawn(window)
-      return true
+  -- The text can have changed since the page got this block, so the name of the part and its last known place count first.
+  local its = (window.blocks or {})[at]
+  local none: {{string: Json.Value}} = {}
+  -- If the text has changed in another way, nothing tells where an empty part is now.
+  local known = its ~= nil and window.body:sub(start, start + #its.text - 1) == its.text
+  local page_from, page_was, best = from, was, -1.0
+  for _, field in ipairs(if its ~= nil then its.fields else none end) do
+    local first, old = Json.integer_of(field["from"]) or 1, Json.string_of(field["was"]) or ""
+    if field["name"] == what["name"] and (known or old ~= "") and window.body:sub(start + first - 1, start + first + #old - 2) == old then
+      -- Several parts can have one name. The best one has the same text, and then the nearest place in the text that was drawn.
+      local fits = (if old == page_was then 1 else 0 end) + 1 / (1 + math.abs((Json.integer_of(field["drawn"]) or first) - page_from))
+      if fits > best then from, was, best = first, old, fits end
     end
   end
+  if best < 0 and (was == "" or window.body:sub(start + from - 1, start + from + #was - 2) ~= was) then
+    caught_up(window, true)
+    return true
+  end
   local body = window.body:sub(1, start + from - 2) .. now .. window.body:sub(start + from + #was - 1)
-  if body == window.body then return true end
+  -- The page can have the block as it was before this change. The person's next change in it must still find its place.
+  local blocks = window.blocks
+  local block = if blocks ~= nil then blocks[at] else nil end
+  if blocks ~= nil and block ~= nil then
+    local fields: mut {{string: Json.Value}} = {}
+    for i, field in ipairs(block.fields) do
+      local first = Json.integer_of(field["from"]) or 1
+      fields[i] = { name = Json.string_of(field["name"]) or "", drawn = Json.integer_of(field["drawn"]) or first, from = if first > from then first + #now - #was else first end, was = if first == from then now else Json.string_of(field["was"]) or "" end }
+    end
+    local all: mut {Drawn} = {}
+    for i, one in ipairs(blocks) do
+      all[i] = if i == at then { html = one.html, values = one.values, fields = fields, text = if known then one.text:sub(1, from - 1) .. now .. one.text:sub(from + #was) else one.text end } else one end
+    end
+    window.blocks = all
+  end
+  if body == window.body then
+    caught_up(window, true)
+    return true
+  end
   remember(window, body, true)
-  set_body(window, body)
+  window.body = body
+  changed({ kind = "body", id = window.id, text = body })
+  -- The page takes a new form only after it has heard that this change came, and a press waits for the new values.
+  window.awaits = true
+  caught_up(window, true)
   if not prints(window) then window.changed = true end
   offer(window)
   happened(window, { kind = "body", typed = true })
