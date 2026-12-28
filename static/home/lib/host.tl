@@ -278,6 +278,8 @@ local record Host
     --- For a text that the person changed: the number of the last update of it (`body` or `more`) that the host has shown. The program then keeps
     --- what others changed after that.
     on?: integer
+    --- For the text of a console: the number of lines that Enter or a paste ended. They run.
+    lines?: integer
     path: string
     data: string
   end

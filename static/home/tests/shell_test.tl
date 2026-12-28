@@ -116,7 +116,8 @@ local function test_output_with_carriage_returns_and_undo_keep_what_is_typed()
     desk:press("+Shell", "Redo")
     reads(desk, "+Shell", "touch bad\nab\n$ ab")
     -- The page is many updates behind.
-    desk:type("+Shell", "touch bad\nab\n$ for i in $(seq 1 100); do echo $i; sleep 0.002; done\n")
+    desk:type("+Shell", "touch bad\nab\n$ for i in $(seq 1 100); do echo $i; sleep 0.002; done")
+    desk:types("+Shell", "\n")
     desk:types("+Shell", "o")
     local old = desk:window("+Shell")
     local text, on = old.body, old.on
@@ -151,6 +152,24 @@ local function test_an_old_text_of_the_page_runs_nothing()
   end)
 end
 
+local function test_a_text_that_comes_back_runs_nothing()
+  Desk.run(function(desk)
+    shell(desk)
+    desk:types("+Shell", "echo x >> made; echo end\n")
+    reads(desk, "+Shell", "$ echo x >> made; echo end\nend\n$ ")
+    local text = desk:window("+Shell").body
+    -- `Undo` of the tag, then that of the browser, which writes the whole text.
+    desk:type("+Shell", "$ ")
+    desk:press("+Shell", "Undo")
+    reads(desk, "+Shell", text)
+    desk:type("+Shell", "$ ")
+    desk:type("+Shell", text)
+    desk:types("+Shell", "cat made")
+    desk:types("+Shell", "\n")
+    reads(desk, "+Shell", text .. "cat made\nx\n$ ")
+  end)
+end
+
 local function test_many_pasted_lines_run()
   Desk.run(function(desk)
     shell(desk)
@@ -182,7 +201,7 @@ local function test_output_that_comes_while_the_person_types_stays()
     reads(desk, "+Loud", "ready\n<one>\nab")
     desk:type("+Loud", "ready\nabc", on)
     reads(desk, "+Loud", "ready\n<one>\nabc")
-    desk:type("+Loud", "ready\nabcd\n", on)
+    desk:type("+Loud", "ready\nabcd\n", on, 1)
     reads(desk, "+Loud", "ready\n<one>\nabcd\n<abcd>\n")
     -- The same holds for a change above the output, and for a file that a program changes.
     local now = desk:window("+Loud").on

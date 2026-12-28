@@ -47,13 +47,13 @@ let seen = 0;
 let writes = 0;
 /** The name and the time of each write that the program has not processed yet, by number. */
 const sent = new Map();
-export function write(path, data) {
+export function write(path, data, lines) {
   // A line of `ctl` does not change a text here, so it needs no confirmation.
   if (!path.endsWith('/ctl')) writing.set(path, ++writes); else ++writes;
   // The number of the last update of the text that this change was made in.
   const [, id] = /^(.+)\/body$/.exec(path) ?? [], on = parts.get(id)?.on;
   sent.set(writes, {name: named(path, data), at: performance.now()});
-  machine.postMessage({n: writes, path, data, on});
+  machine.postMessage({n: writes, path, data, on, lines});
 }
 
 /** Returns whether the mouse is on a word with the rectangle `box`. */
@@ -819,6 +819,8 @@ class Window {
     const began = () => { const {selectionStart: from, selectionEnd: to, value} = this.typed; this.began = to > from && to === value.length ? from : undefined; };
     this.typed.addEventListener('beforeinput', event => { if (!event.isComposing) began(); }); this.typed.addEventListener('compositionstart', began);
     this.typed.addEventListener('beforeinput', event => { if (this.console && event.inputType === 'insertLineBreak' && !event.isComposing) { event.preventDefault(); this.enter(); } });
+    // The lines that end in pasted text run, if it goes to the last line.
+    this.typed.addEventListener('paste', event => { this.ends = this.console && !this.text.includes('\n', this.cursor[1]) ? event.clipboardData.getData('text/plain').split(/\r\n?|\n/).length - 1 || undefined : undefined; });
     // Another text in the field would end the word that an input method composes. The program sends the text again after the next change.
     this.typed.addEventListener('compositionstart', () => { this.composing = true; });
     // A field that moves in the page loses the focus without a `compositionend`.
@@ -1207,7 +1209,8 @@ class Window {
       }
       if (String(was) !== String(this.folds)) this.tell();
     } else this.visible = new Shown(all, []);
-    if (all !== old) write(`${this.id}/body`, all);
+    if (all !== old) write(`${this.id}/body`, all, this.ends);
+    this.ends = undefined;
     if (this.colored) this.mirror(); this.sign(); lit();
   }
   /**
@@ -1217,7 +1220,7 @@ class Window {
   enter() {
     const {typed, text, cursor: [, at]} = this, past = text.indexOf('\n', at);
     this.held = null; this.write();
-    if (past < 0) { typed.setRangeText('\n', typed.value.length, typed.value.length, 'end'); this.edited(); }
+    if (past < 0) { typed.setRangeText('\n', typed.value.length, typed.value.length, 'end'); this.ends = 1; this.edited(); }
     else write(`${this.id}/ctl`, `again ${JSON.stringify({line: text.slice(0, past).split('\n').at(-1)})}`);
     this.follows = true; typed.scrollTop = typed.scrollHeight;
   }

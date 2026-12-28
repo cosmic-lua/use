@@ -652,18 +652,18 @@ end
 local record Console
 end
 
+--- Returns the start of the typed text of a console after its body changes to `body`.
+function Console.start(window: Part, body: string): integer
+  local start, its = assert(window.console), Updates.difference(window.body, body)
+  if its.at > start then return start end
+  return if its.at + #its.was - 1 < start then start + #its.now - #its.was else its.at - 1 end
+end
+
 --- Moves the start of the typed text of a console, before its body changes to `body`.
 function Console.moved(window: Part, body: string)
-  local start = window.console
-  if start == nil then return end
-  local its = Updates.difference(window.body, body)
-  if its.at > start then return end
-  if its.at + #its.was - 1 < start then
-    window.console = start + #its.now - #its.was
-  else
-    -- The page can send an old text, whose lines were typed or printed before. They must not run.
-    window.console = math.max(its.at - 1, #(body:match("^.*\n") or ""))
-  end
+  if window.console == nil then return end
+  -- A line that ended was typed or printed before, also if `Undo` returns it.
+  window.console = math.max(Console.start(window, body), #(body:match("^.*\n") or ""))
 end
 
 local function set_body(window: Part, body: string)
@@ -2175,18 +2175,23 @@ function Console.enters(window: Part, line: string, typed: boolean)
   if not happened(window, event) then wake(window, event) end
 end
 
---- Handles the change that the person made in a console, which now has the body `body`.
-function Console.typed(window: Part, body: string)
+--- Handles the change that the person made in a console, which now has the body `body`. `lines` is the number of lines that Enter or a paste ended. Without
+--- it, only one line break is Enter: a longer text can be one that the browser returned after an undo, and must not run.
+function Console.typed(window: Part, body: string, lines?: integer)
+  local count = lines or if Updates.difference(window.body, body).now == "\n" then 1 else 0 end
+  local start = Console.start(window, body)
   Console.moved(window, body)
   window.body = body
-  local start = assert(window.console)
-  -- Pasted text can have several lines. The text after the last line break waits for Enter.
-  local lines = body:sub(start + 1):match("^(.*)\n")
-  if lines == nil then return end
-  window.console = start + #lines + 1
+  local past = assert(window.console)
+  if count == 0 or past <= start then return end
+  local text = body:sub(start + 1, past - 1)
+  local _, breaks = text:gsub("\n", "")
+  for _ = count, breaks do
+    text = text:gsub("^[^\n]*\n", "")
+  end
   -- `Undo` cannot take back a line that runs.
   window.steps, window.undone = nil, nil
-  Console.enters(window, lines, true)
+  Console.enters(window, text, true)
 end
 
 --- Returns the mark for selected text: its position, if known, and its words.
@@ -3450,7 +3455,7 @@ end
 
 --- Writes `data` to a path. `person` is true if the page made the change and already shows it. `on` is then the number of the last update of the body
 --- that the page had.
-local function write(path: string, data: string, person: boolean, asker?: string, ask?: string, on?: integer): (true) | (nil, Failure)
+local function write(path: string, data: string, person: boolean, asker?: string, ask?: string, on?: integer, lines?: integer): (true) | (nil, Failure)
   if person and path == "page/again" then
     -- The page has loaded again and needs the whole state. This program continues from its state in the last page (worker.js).
     -- If this program has changed, the page loads again and starts the new one.
@@ -3609,7 +3614,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
       remember(part, body, person)
     end
     if person and part.console ~= nil then
-      Console.typed(part, body)
+      Console.typed(part, body, lines)
     else
       Console.moved(part, body)
       part.body = body
@@ -4022,7 +4027,7 @@ Poll.run(function()
       continue
     end
     local began = Clock.monotonic_ns()
-    local ok, why = write(path, data, true, nil, nil, Json.integer_of(call["on"]))
+    local ok, why = write(path, data, true, nil, nil, Json.integer_of(call["on"]), Json.integer_of(call["lines"]))
     -- The page can have made changes since it sent this line. The number tells it which updates are older than those changes.
     tell({ kind = "did", n = Json.integer_of(call["n"]) or 0, took = (Clock.monotonic_ns() - began) / 1000000, error = if ok == nil then tostring(why) else nil end })
     -- The page takes no update of a text that it has just changed, so what a program changed meanwhile goes there now.

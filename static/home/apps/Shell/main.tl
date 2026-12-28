@@ -134,13 +134,13 @@ Poll.run(function()
         stops()
       elseif event["kind"] == "line" then
         local line = Json.string_of(event["text"]) or ""
+        -- A line from the text can start with a prompt.
+        if String.starts_with(line, PROMPT) or String.starts_with(line, MORE) then
+          line = line:sub(#PROMPT + 1)
+        end
         if event["typed"] == true then
           fresh = true
         else
-          -- A line from the text can start with a prompt.
-          if String.starts_with(line, PROMPT) or String.starts_with(line, MORE) then
-            line = line:sub(#PROMPT + 1)
-          end
           says(line .. "\n")
         end
         send(line)
