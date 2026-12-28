@@ -41,6 +41,7 @@ local Shown = require("lib.shown")
 local Units = require("lib.units")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
+local Kinds = require("lib.kinds")
 local Measure = require("cosmic.measure")
 local Net = require("cosmic.net")
 local Own = require("lib.own")
@@ -135,6 +136,9 @@ local record Part
   --- The text that a click or `Look` last searched for, and the number of the match, such as `2 of 5`, while the person types there.
   mut sought?: string
   mut finds?: string
+  --- The last text that the page got as an image, and the number of such texts.
+  mut imaged?: string
+  mut images?: integer
   --- The unit that a Shift-click extends: the first unit that a click or `more` selected, its text, and the number of clicks that select such a unit.
   mut anchor?: Anchor
   --- Set in the notes window while the person writes about a quote: whether the notes were rendered before.
@@ -270,11 +274,28 @@ local function is_free(window: Part): boolean
   return window.windows == nil and prints(window) and window.ran == nil
 end
 
+--- The names of the available views.
+local views: mut {string: boolean} = {}
+--- How to show each kind of file (~/kinds).
+local kinds: {Kinds.Kind} = {}
+
+--- Returns how to show the file `name`: `markdown`, `image`, the name of a view, or "" for its source.
+local function kind_of(name: string): string
+  if String.ends_with(name, "/") then return "markdown" end
+  local how = Kinds.of(kinds, name)
+  return if how == "markdown" or how == "image" or views[how] == true then how else "" end
+end
+
+--- Returns true if the window shows an image whose file is not text. The body is then Markdown that shows the image, and not the file.
+local function is_picture(window: Part): boolean
+  return kind_of(name_of(window)) == "image" and String.starts_with(window.body, "![")
+end
+
 --- Updates the commands in the tag of a window to those that apply now. Other words stay. A command that someone removed is added again only after it
 --- has stopped applying in between.
 local function offer(window: Part)
   local out: mut {string} = {}
-  if is_free(window) or String.ends_with(name_of(window), ".md") then
+  if is_free(window) or (not prints(window) and kind_of(name_of(window)) ~= "" and not String.ends_with(name_of(window), "/") and not is_picture(window)) then
     out[1] = if window.rendered then "Edit" else "View" end
   end
   if window.running ~= nil then
@@ -372,8 +393,7 @@ local function colored(window: Part)
   end)
 end
 
---- The names of the available views, and their results for each text.
-local views: mut {string: boolean} = {}
+--- The results of the views for each text.
 local drawings: mut {string: Drawn} = {}
 local made_count = 0
 --- The blocks that still need a view, by window and position. A newer text replaces an older one.
@@ -406,12 +426,6 @@ local function place(name: string, beside?: string): string
   return (folder:gsub("/$", "")) .. "/" .. (name:gsub("^%./", ""))
 end
 
---- Returns true if the name is that of an image that the page can show.
-local function is_picture(name: string): boolean
-  local kind = name:lower():match("%.(%a+)$") or ""
-  return index_of({ "png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "ico", "svg" }, kind) ~= nil
-end
-
 --- Sends the page the rendered text, or the syntax colors of a source text.
 local function drawn(window: Part)
   window.stale = nil
@@ -420,6 +434,24 @@ local function drawn(window: Part)
     return
   end
   local _ <close> = Measure.span("render")
+  local kind = if prints(window) then "markdown" else kind_of(name_of(window)) end
+  if kind == "image" and not is_picture(window) then
+    -- The image is the text of the window, which can have unsaved changes.
+    if window.imaged ~= window.body then
+      window.imaged, window.images = window.body, (window.images or 0) + 1
+    end
+    window.awaits, window.blocks, window.times = false, nil, nil
+    tell({ html = window.id, data = '<p><img data-file="' .. window.id .. '/body.svg" data-stamp="' .. tostring(window.images) .. '" alt="' .. Html.raw(Html.escape(name_of(window))) .. '"></p>' })
+    return
+  end
+  if views[kind] == true then
+    local one = block_of(window, 1, kind, window.body)
+    window.awaits = one == nil
+    if one == nil then return end
+    window.blocks, window.times = { one }, nil
+    tell({ html = window.id, data = '<form class="block" data-block="1" data-view="' .. kind .. '">' .. one.html .. "</form>" })
+    return
+  end
   local blocks: mut {Drawn} = {}
   local at, missing = 0, false
   local whole = if String.starts_with(window.status or "", "working") then Shown.settled(window.body) else window.body end
@@ -434,7 +466,7 @@ local function drawn(window: Part)
     blocks[#blocks + 1] = one
     return '<form class="block" data-block="' .. tostring(at) .. '" data-view="' .. name .. '">' .. one.html .. "</form>"
   end, function(address: string): string, string
-    if not is_picture(address) then return "", "" end
+    if kind_of(address) ~= "image" then return "", "" end
     local path = place(address:gsub("%%(%x%x)", function(hex: string): string
       return string.char(tonumber(hex, 16) or 0)
     end), name_of(window))
@@ -875,13 +907,14 @@ local function got(name: string): (string) | (nil, Failure)
     end
     return table.concat(out, "\n") .. "\n"
   end
-  -- The text of a window with an image is Markdown that shows the image.
-  if is_picture(path) and String.ends_with(path:lower(), ".svg") == false then
-    return "![" .. Fs.basename(path) .. "](<" .. Fs.basename(path) .. ">)\n"
-  end
   local data, unread = Fs.read(path)
   if data == nil then return nil, unread end
-  if String.as_utf8(data) ~= data then return nil, Failure.new(name .. ": the file is not text") end
+  if String.as_utf8(data) ~= data then
+    if kind_of(path) == "image" then
+      return "![" .. Fs.basename(path) .. "](<" .. Fs.basename(path) .. ">)\n"
+    end
+    return nil, Failure.new(name .. ": the file is not text")
+  end
   return data
 end
 
@@ -895,7 +928,11 @@ local function get(window: Part): (true) | (nil, Failure)
   window.changed = false
   -- Record the old text, so that the person can undo the loss of unsaved changes.
   remember(window, data, false)
-  if data ~= window.body then set_body(window, data) elseif is_picture(name) then drawn(window) end
+  if data ~= window.body then
+    set_body(window, data)
+  elseif is_picture(window) then
+    drawn(window)
+  end
   offer(window)
   return true
 end
@@ -905,7 +942,7 @@ local function put(window: Part): (true) | (nil, Failure)
   if name == "" then
     return nil, Failure.new("Put: the tag contains no file name. Type one at its start")
   end
-  if is_picture(name) and window.rendered then
+  if is_picture(window) then
     return nil, Failure.new("Put: the window shows the image " .. name .. ", and its text is not the image. Change the name to one that ends in .md")
   end
   local path = place(name)
@@ -1027,7 +1064,7 @@ end
 
 --- Returns true if the text `name` is Markdown.
 local function is_markdown(name: string): boolean
-  return String.ends_with(name, ".md") or Fs.basename(name):sub(1, 1) == "+"
+  return kind_of(name) == "markdown" or Fs.basename(name):sub(1, 1) == "+"
 end
 
 --- Returns the byte position of the UTF-16 unit `units` in a text.
@@ -1266,7 +1303,7 @@ local function open(from: Part, address: string, begin?: boolean): (true) | (nil
   end
   if data == nil and not begins then return nil, why end
   local window = new_window(if from.windows ~= nil then from else column_of(from) end, called .. " | ", if from.windows == nil then from else nil end)
-  window.rendered = not begins and (String.ends_with(called, ".md") or String.ends_with(called, "/") or (is_picture(called) and not String.ends_with(called:lower(), ".svg")))
+  window.rendered = not begins and kind_of(called) ~= ""
   -- The file does not exist until the first `Put`.
   window.changed = begins
   stated(window)
@@ -2636,7 +2673,7 @@ local function change(window: Part, rest: string): (true) | (nil, Failure)
   if what == nil then return nil, why end
   local at, from = Json.integer_of(what["block"]) or 0, Json.integer_of(what["from"]) or 1
   local was, now = Json.string_of(what["was"]) or "", (Json.string_of(what["now"]) or ""):gsub("[\r\n]+", " ")
-  local start = place_of(window.body, at)
+  local start = if not prints(window) and views[kind_of(name_of(window))] == true then 1 else place_of(window.body, at) end
   if start == nil then return nil, Failure.new("the text of that part has changed. Try again") end
   if window.body:sub(start + from - 1, start + from + #was - 2) ~= was then
     local its = (window.blocks or {})[at]
@@ -2782,6 +2819,12 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
       return true
     end
     if word == "picture" then
+      -- The text of a window can be an image too.
+      local window = parts[rest:match("^(%w+)/body%.svg$") or ""]
+      if window ~= nil then
+        tell({ picture = rest, data = Codec.base64(window.body) })
+        return true
+      end
       local data, why = Fs.read(rest)
       if data == nil then return nil, why end
       tell({ picture = rest, data = Codec.base64(data) })
@@ -3256,6 +3299,7 @@ end
 
 Poll.run(function()
   presses = Channel.new({ capacity = 64, overflow = "close" })
+  kinds = Kinds.read(Own.text("kinds"))
   local listener = assert(Net.listen(Net.tcp("127.0.0.1", 0)))
   port = assert(listener.address.port)
   if back() then
@@ -3298,6 +3342,7 @@ Poll.run(function()
   local dressing = Poll.spawn(function()
     local style: string? = nil
     local short_ones: string? = nil
+    local kinds_text, checked = Own.text("kinds"), ""
     repeat
       addressed()
       local now, keys = Own.text("style.css"), Own.text("shortcuts")
@@ -3310,6 +3355,26 @@ Poll.run(function()
         end
       end
       style, short_ones = now, keys
+      local its = Own.text("kinds")
+      if its ~= kinds_text then
+        kinds_text, kinds = its, Kinds.read(its)
+        for _, one in pairs(parts) do
+          if one.windows == nil and not prints(one) then
+            if kind_of(name_of(one)) == "" then one.rendered = false end
+            stated(one)
+          end
+        end
+      end
+      -- The names of the views are known only after the program of the views has started.
+      if its ~= checked and next(views) ~= nil then
+        checked = its
+        for _, one in ipairs(kinds) do
+          if one.how ~= "markdown" and one.how ~= "image" and views[one.how] ~= true then
+            trouble(active_column(), "kinds:" .. tostring(one.line) .. ": there is no view " .. one.how .. ". Write markdown, image or the name of a file in views/")
+            break
+          end
+        end
+      end
     until Clock.sleep(Clock.ms(200)) == nil
   end)
   local ticking = Poll.spawn(function()

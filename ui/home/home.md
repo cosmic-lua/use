@@ -212,6 +212,10 @@ To use the search of the browser instead, delete the line `Cmd+F` from [shortcut
 
 Paste an image, or drop a file on a window. The page stores it in the folder of that window and opens it in a new window. To show an image in a Markdown text, write `![a plan](plan.png)`. If the file changes, press `Get` to see the new version.
 
+An SVG is text too: `Edit` shows its source, and `View` shows the image, including changes that you have not saved.
+
+The file [kinds](kinds) sets which files open as an image, as Markdown or as a view of [views/](views/). To show each file `NAME.meter` as meters, add the line `.meter meter`.
+
 ## windows as files
 
 A program reads and changes the windows with the command `win`. Each window has an id, such as `k3f9a`. You can use its name in place of the id.
@@ -293,6 +297,7 @@ You configure the page with files in the home folder, [~/](~/). Open a file, cha
 - [start.sh](start.sh) runs each time the page loads.
 - [settings](settings) sets the words in the tag of a new column or agent, and the first model and effort of `Agent`.
 - [agent.md](agent.md) holds the instructions for each new agent.
+- [kinds](kinds) sets how a window shows each kind of file, such as `.md` as Markdown and `.svg` as an image.
 - [shortcuts](shortcuts) sets the keys. A shortcut can run any word of a tag or any line of the shell.
 - `keys.json` holds the names of the keys that you gave.
 - [home.md](home.md) is this text.
