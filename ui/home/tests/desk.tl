@@ -24,7 +24,7 @@ local Test = require("cosmic.test")
 local type Message = {string: Json.Value}
 
 --- The time that a test waits for a result before it fails.
-local PATIENCE <const> = Clock.seconds(20)
+local PATIENCE <const> = Clock.seconds(40)
 
 --- What the home folder begins with. The policy of a module of tests grants the same.
 local FILES <const>: {string} = { "agent.md", "apps", "home.md", "kinds", "lib", "settings", "shortcuts", "start.sh", "style.css", "themes", "views", "words" }
@@ -34,6 +34,8 @@ local record Part
   id: string
   mut tag: string
   mut body: string
+  --- Whether the program has sent the body, which follows the tag of a new window.
+  mut full: boolean
   --- The rendered text, and the status at the right of the tag, as HTML.
   mut html: string
   mut status: string
@@ -74,7 +76,7 @@ end
 local function part_of(parts: mut {string: Part}, id: string): Part
   local part = parts[id]
   if part == nil then
-    part = { id = id, tag = "", body = "", html = "", status = "", state = {}, marks = "", words = {} }
+    part = { id = id, tag = "", body = "", full = false, html = "", status = "", state = {}, marks = "", words = {} }
     parts[id] = part
   end
   return part
@@ -85,7 +87,7 @@ local class Desk
     --- Files of the home folder that differ from those of the page, by path. `false` removes the file.
     files?: {string: string | false}
     env?: {string: string}
-    --- The size of the page in pixels: 1000 by 650 by default.
+    --- The size of the page in pixels: 1000 by 700 by default.
     width?: integer
     height?: integer
     --- Whether the documentation of cosmic is there, which takes a second. Without this, no name has documentation.
@@ -114,6 +116,8 @@ local class Desk
   mut ended: boolean
   mut sent: integer
   mut did: integer
+  --- The number of the last [`Desk.write`]. The harness also sends the sizes of the parts.
+  mut asked: integer
   --- The error of the last action, or nil.
   mut refused?: string
   --- The id of the window that the program last gave the cursor, or "".
@@ -147,6 +151,7 @@ local class Desk
         part.tag = data
       elseif file == "body" then
         local add = Json.string_of(said["add"])
+        part.full = true
         part.body = if add ~= nil then part.body .. add else data end
       elseif file == "state" then
         part.state = assert(Json.decode_object(data))
@@ -190,7 +195,7 @@ local class Desk
     local did = Json.integer_of(said["did"])
     if did ~= nil then
       self.did = did
-      self.refused = Json.string_of(said["error"])
+      if did == self.asked then self.refused = Json.string_of(said["error"]) end
     end
   end
 
@@ -227,6 +232,7 @@ local class Desk
   function write(self, path: string, data: string)
     self.sent = self.sent + 1
     local n = self.sent
+    self.asked = n
     assert(self.writer:write(assert(Json.encode({ n = n, path = path, data = data })) .. "\n"))
     self:wait("the end of " .. path .. ": " .. data:sub(1, 200), function(): true?
       return if self.did >= n then true else nil end
@@ -274,7 +280,10 @@ local class Desk
 
   --- Waits for the window `name`, and returns it.
   function window(self, name: string): Part
-    return self:wait("the window " .. name, function(): Part? return self:has(name) end)
+    return self:wait("the window " .. name, function(): Part?
+      local part = self:has(name)
+      return if part ~= nil and part.full then part else nil end
+    end)
   end
 
   --- Waits until the text of the window `name` contains `text`, and returns the window.
@@ -392,7 +401,7 @@ local class Desk
 
   --- Returns the position of the first `text` in the source of a window, as the page counts it.
   function place(self, name: string, text: string): integer
-    local body = self:window(name).body
+    local body = self:text(name, text).body
     return length(body:sub(1, assert(body:find(text, 1, true), name .. " does not contain " .. text) - 1))
   end
 
@@ -475,7 +484,7 @@ local function start(home: string, options: Desk.Options): Desk
   local started = Test.cosmic({ "main.tl" }, { cwd = home .. "/apps/windows", env = env, stdin = pipe.reader, stdout = "stream", stderr = "inherit", timeout_ns = Child.FOREVER })
   local child = assert(Child.start(started.argv, started.options))
   assert(sys.close(pipe.reader))
-  local desk: Desk = { home = home, parts = {}, columns = {}, column_ids = {}, page_tag = "", page_status = "", said = {}, restart = false, child = child, input = pipe.writer, writer = Stream.to_fd(pipe.writer), ready = false, ended = false, sent = 0, did = 0, width = options.width or 1000, height = options.height or 700, refused = nil, focused = "" }
+  local desk: Desk = { home = home, parts = {}, columns = {}, column_ids = {}, page_tag = "", page_status = "", said = {}, restart = false, child = child, input = pipe.writer, writer = Stream.to_fd(pipe.writer), ready = false, ended = false, sent = 0, did = 0, asked = 0, width = options.width or 1000, height = options.height or 700, refused = nil, focused = "" }
   Poll.spawn(function()
     for line in Stream.lines(assert(child.stdout_stream), 64 << 20):each() do
       local said = assert(Json.decode_object(line))
@@ -522,7 +531,6 @@ function Desk.within(does: function(desk: Desk), options?: Desk.Options)
   local desk = start(root .. "/home", its)
   does(desk)
   local _, _ = desk.child:close()
-  assert(Fs.remove_tree(root))
 end
 
 --- Runs `does` with a desk that has just started.

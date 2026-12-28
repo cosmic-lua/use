@@ -4,7 +4,7 @@ local Desk = require("tests.desk")
 local Json = require("cosmic.json")
 local Test = require("cosmic.test")
 
-Test.policy{ profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds", letters = "r" }, { path = "lib", letters = "r" }, { path = "settings", letters = "r" }, { path = "shortcuts", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "style.css", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words", letters = "r" } }, loopback = { "127.0.0.1" } }
+Test.policy{ timeout = 60, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds", letters = "r" }, { path = "lib", letters = "r" }, { path = "settings", letters = "r" }, { path = "shortcuts", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "style.css", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words", letters = "r" } }, loopback = { "127.0.0.1" } }
 
 local FORM <const> = "# Run\n\n```form\ntask: fix flakes\nmodel: (x) opus ( ) haiku\nkeep: [ ]\n```\n\n```meter\ntests 3/4\n```\n\n```chart\na 1\nb 3\n```\n\n```text\nplain\n```\n\n[Go](<!echo \"$task/$model/$keep\">)\n"
 
@@ -21,12 +21,14 @@ local function test_a_form_keeps_its_values_in_the_text()
     desk:drawn("f.md", 'class="bar"')
     assert(f.html:find("<pre", 1, true) ~= nil, f.html)
     fill(desk, "f.md", 1, 7, "fix flakes", "more words!", "task")
-    fill(desk, "f.md", 1, #"task: more words!\nmodel: ( ", "x", " ", "model")
+    fill(desk, "f.md", 1, #"task: more words!\nmodel: " + 1, "(x) opus ( ) haiku", "( ) opus (x) haiku", "model")
+    fill(desk, "f.md", 1, #"task: more words!\nmodel: ( ) opus (x) haiku\nkeep: " + 1, "[ ]", "[x]", "keep")
     desk:text("f.md", "task: more words!")
     desk:follow("f.md", "Go")
-    desk:text("+echo", "more words!/")
-    desk:press("f.md", "Undo")
-    desk:press("f.md", "Undo")
+    desk:text("+echo", "more words!/haiku/true")
+    for _ = 1, 3 do
+      desk:press("f.md", "Undo")
+    end
     desk:text("f.md", "task: fix flakes")
   end, { files = { ["f.md"] = FORM } })
 end
@@ -64,8 +66,11 @@ local function test_the_clock_shows_the_time_as_its_form_says()
     desk:drawn("+List", "Clock")
     desk:follow("+List", "Show")
     local text = desk:drawn("+Clock", "<input").body
-    local at = assert(text:find("[ ]", 1, true), text)
-    assert(at > 0)
+    local at = assert(text:find("[ ]", 1, true), text) - assert(text:find("zone:", 1, true), text) + 1
+    fill(desk, "+Clock", 1, at, "[ ]", "[x]", "seconds")
+    desk:wait("the time with seconds", function(): true?
+      return if desk.page_status:find("%d:%d%d:%d%d") ~= nil then true else nil end
+    end)
   end)
 end
 

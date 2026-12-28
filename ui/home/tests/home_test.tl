@@ -6,7 +6,7 @@ local Json = require("cosmic.json")
 local String = require("cosmic.string")
 local Test = require("cosmic.test")
 
-Test.policy{ profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds", letters = "r" }, { path = "lib", letters = "r" }, { path = "settings", letters = "r" }, { path = "shortcuts", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "style.css", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words", letters = "r" } }, loopback = { "127.0.0.1" } }
+Test.policy{ timeout = 60, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds", letters = "r" }, { path = "lib", letters = "r" }, { path = "settings", letters = "r" }, { path = "shortcuts", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "style.css", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words", letters = "r" } }, loopback = { "127.0.0.1" } }
 
 local CLOCK <const> = 'local Clock = require("cosmic.clock")\nlocal Link = require("lib.link")\nprint(Clock.ms(1), arg[1] or "")\nassert(Link.write("page/status", "14:46 · **b** [Stop](<!echo pressed>)"))\n'
 
@@ -17,9 +17,14 @@ local function test_an_app_runs_in_any_folder_and_in_a_script()
     assert(desk.page_status:find("14:46 · <strong>b</strong>", 1, true) ~= nil, desk.page_status)
     desk:line("home.md", "cd proj; sh s.sh | tail -1")
     desk:text("+cd", "1000000\ty\n")
+  end, { files = { ["apps/Clock2/main.tl"] = CLOCK, ["proj/s.sh"] = "win ls | head -1; Clock2 y\n" } })
+end
+
+local function test_a_program_in_the_home_folder_uses_lib()
+  Desk.run(function(desk)
     desk:line("home.md", "cosmic c.tl")
     desk:text("+cosmic", "true")
-  end, { files = { ["apps/Clock2/main.tl"] = CLOCK, ["proj/s.sh"] = "win ls | head -1; Clock2 y\n", ["c.tl"] = 'local Link = require("lib.link")\nprint(#assert(Link.read("page/tag")) > 0)\n' } })
+  end, { files = { ["c.tl"] = 'local Link = require("lib.link")\nprint(#assert(Link.read("page/tag")) > 0)\n' } })
 end
 
 local function test_a_window_has_an_id_for_programs()

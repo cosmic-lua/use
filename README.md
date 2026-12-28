@@ -30,7 +30,7 @@ The page is then at http://localhost:8190. After a change in `ui/` or `site/`, `
 ```
 
 `apps/windows` holds all state of the page and decides everything, so its tests need no browser. `tests/desk.tl` starts it and plays the page: it
-sends the presses and lines of a person, and reads what the page would show. A test takes about a second. For an agent, `tests/model.tl` also plays
+sends the presses and lines of a person, and reads what the page would show. Most take one or two seconds. For an agent, `tests/model.tl` also plays
 the model. Write a test in this way unless it is about the browser itself: the selection, focus, sizes, storage or keys at the network.
 
 ```sh

@@ -80,7 +80,9 @@ local function version_in(dir: string): string
   local ours: mut {string} = {}
   for _, name in ipairs((assert(Fs.walk(UI)))) do
     -- The page does not load its tests, nor what a run of them keeps.
-    if not String.starts_with(name, "home/tests/") and not String.starts_with(name, "home/o/") then ours[#ours + 1] = name end
+    if not String.starts_with(name, "home/tests/") and not String.starts_with(name, "home/o/") then
+      ours[#ours + 1] = name
+    end
   end
   local version = Hash.hex_sha256(held(UI, ours) .. "\n" .. held(".", BESIDE) .. "\n" .. held(OUT .. "/page", made)):sub(1, 10)
   local to = dir .. "/" .. version
