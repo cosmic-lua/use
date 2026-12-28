@@ -750,7 +750,7 @@ function lit() {
   CSS.highlights?.set('new', new Highlight(...[...parts.values()].map(one => one.lighted && one.find(one.lighted)).filter(Boolean)));
 }
 
-/** The action of each key, such as `cmd+shift+z`, from the person's file `shortcuts.txt` (shortcuts.tl). */
+/** The action of each key, such as `cmd+shift+z`, from the person's file `shortcuts.tl` (shortcuts.tl). */
 let shortcuts = {};
 /** On a Mac, Ctrl has the keys of readline in every text, such as Ctrl+E and Ctrl+K. So Ctrl does not mean Cmd there. */
 const mac = /^(Mac|iP)/.test(navigator.platform);

@@ -30,6 +30,7 @@ local Link = require("lib.link")
 local OpenAI = require("cosmic.agent.openai")
 local OpenRouter = require("cosmic.agent.openrouter")
 local Own = require("lib.own")
+local Settings = require("lib.settings")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local type Provider = require("cosmic.agent.provider")
@@ -72,7 +73,7 @@ local EFFORTS <const> = Complete.EFFORTS
 
 --- Returns the model that was last chosen in any window, or "" if there is none.
 local function chosen(): string
-  return Own.setting("agent", "model")
+  return Settings.now().agent!.model!
 end
 
 --- Returns the company of the model `name`, or nil if no company has it.
@@ -511,12 +512,8 @@ local TOOLS <const>: {Tools.Tool} = {
   end),
 }
 
--- A choice of a model writes `settings.txt`, so a new version does not replace that file. An unchanged old value in it is not a choice of the person.
-if Own.setting("agent", "tag") == "Read Take Model Effort Key" then
-  assert(Own.set("agent", "tag", "+Notes Read Take Model Effort Key"))
-end
 --- The words that this program adds to its tag.
-local WORDS <const>: {string} = String.split(Own.setting("agent", "tag"), " ")
+local WORDS <const>: {string} = String.split(Settings.now().agent!.tag!, " ")
 --- The words that it added before.
 local offered: mut {string: boolean} = {}
 
@@ -667,6 +664,13 @@ local function menu()
   tell("**Which model?**\n\n" .. table.concat(out, "\n"))
 end
 
+--- Writes the setting `name` for the next `Agent`.
+local function remember(name: string, value: string)
+  if COMPANY ~= "any" then return end
+  local ok, why = Settings.set("agent", name, value)
+  if ok == nil then tell("The next agent does not start with it: " .. tostring(why)) end
+end
+
 --- Sets the model to `name`, or reports that it is unknown. The next `Agent` starts with the same model.
 local function pick(given: string)
   local name = full(given)
@@ -675,7 +679,7 @@ local function pick(given: string)
     return
   end
   model, choosing = name, false
-  if COMPANY == "any" then assert(Own.set("agent", "model", name)) end
+  remember("model", name)
 end
 
 --- Sets the effort to `name`, or reports that it is unknown.
@@ -683,7 +687,7 @@ local function think(name: string)
   for _, one in ipairs(EFFORTS) do
     if one == name then
       effort = name
-      if COMPANY == "any" then assert(Own.set("agent", "effort", name)) end
+      remember("effort", name)
       return
     end
   end
@@ -814,7 +818,7 @@ local function serve()
     if (arg[3] or "") ~= "" then
       think(arg[3] or "")
     elseif COMPANY == "any" then
-      effort = Own.setting("agent", "effort")
+      effort = Settings.now().agent!.effort!
     end
     if model == "" and COMPANY ~= "any" then model = FIRST[COMPANY] or "" end
   end
