@@ -12,6 +12,7 @@
 ---     win ask NAME WORDS        does the same, waits for the answer and prints it
 ---     win wait NAME             waits until the program ends or does not work any more, and prints its state
 ---     win state STATE [N%] [WORDS]   reports the state of this program, such as `win state working 40% Pushing image`
+---     win todo STEP...          shows a list of steps in this window, such as `win todo '[x] Read' '[~] Write' '[ ] Test'`, in the place of the last one
 ---     win follow [ID]           prints each event of a window as a line of JSON; `page` means all windows
 ---
 --- A path without an id, such as `body`, is a file of the window that shows this program.
@@ -23,6 +24,8 @@ local Link = require("lib.link")
 local Proc = require("cosmic.proc")
 local State = require("lib.state")
 local Stream = require("cosmic.stream")
+local String = require("cosmic.string")
+local Todo = require("lib.todo")
 
 local function fail(why: string)
   local _, _ = Fs.stderr:write("win: " .. why .. "\n")
@@ -87,6 +90,21 @@ elseif verb == "state" and STATES[path] == true then
     local ok, why = Link.write(Link.own .. "/state", State.report(path, more))
     if ok == nil then fail(tostring(why)) end
   end
+elseif verb == "todo" then
+  local block = Todo.block(if arg[2] ~= nil then table.concat(arg, "\n", 2) else assert(Stream.read_all(Stream.from_fd(0))) end)
+  if Env.get("REPORTS") == "print" then
+    -- An agent runs this line, and reads its output.
+    assert(Fs.stdout:write(block .. "\n"))
+  else
+    local body, _ = Link.read(Link.own .. "/body")
+    local change = Todo.change(body or "", block)
+    local ok, why = Link.write(Link.own .. "/ctl", if change ~= nil then "view\n" .. change else "view" end)
+    if ok ~= nil and change == nil then
+      local before = if (body or "") == "" or String.ends_with(body or "", "\n") then "" else "\n" end
+      ok, why = Link.write(Link.own .. "/add", before .. "```todo\n" .. block .. "\n```\n")
+    end
+    if ok == nil then fail(tostring(why)) end
+  end
 elseif verb == "follow" then
   local events, why = Link.follow(if path == "" then Link.own else path end)
   if events == nil then
@@ -97,5 +115,5 @@ elseif verb == "follow" then
     end
   end
 else
-  fail("usage: win ls, win cat PATH, win take PATH, win write PATH [WORDS], win plumb ADDRESS, win run [-i] [--column N] LINE, win say NAME WORDS, win ask NAME WORDS, win wait NAME, win state working|blocked|done|error|idle|clear [N%] [WORDS], win follow [ID]")
+  fail("usage: win ls, win cat PATH, win take PATH, win write PATH [WORDS], win plumb ADDRESS, win run [-i] [--column N] LINE, win say NAME WORDS, win ask NAME WORDS, win wait NAME, win state working|blocked|done|error|idle|clear [N%] [WORDS], win todo STEP..., win follow [ID]")
 end
