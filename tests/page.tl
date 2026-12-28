@@ -1,5 +1,5 @@
---- Shows the laid site (`cosmic main.tl lay`) in Chromium for a test, and does there what a person does. Only what the page itself does needs such a
---- test: the selection, the mouse, fingers, keys, storage. All that the program of the windows does is tested without a browser, in ui/home/tests.
+--- Shows the laid site (`cosmic cmd/site/main.tl lay`) in Chromium for a test, and does there what a person does. Only what the page itself does needs such a
+--- test: the selection, the mouse, fingers, keys, storage. All that the program of the windows does is tested without a browser, in static/home/tests.
 ---
 ---     Page.run({}, function(it)
 ---       it:line("home.md", "echo hi")
@@ -14,7 +14,7 @@ local Env = require("cosmic.env")
 local Json = require("cosmic.json")
 local Net = require("cosmic.net")
 local Server = require("cosmic.http.server")
-local Site = require("site")
+local Site = require("tests.site")
 local String = require("cosmic.string")
 
 --- What the tests ask the page, as `its` there.
@@ -125,7 +125,7 @@ local class Page
     local came, why = self.page:wait("async wanted => JSON.stringify(" .. script .. ") === JSON.stringify(wanted)", wanted)
     if came == nil then
       local is = self.page:run("async () => JSON.stringify(" .. script .. ")")
-      local shows = self.page:run("its.all('.tag').map(it => it.textContent).join('\\n') + (its.field('+Errors')?.value ?? '')")
+      local shows = self.page:run("its.all('.tag').map(it => it.textContent).join('\\n') + `\\nthe current window: ${its.current()}, the cursor: ${document.activeElement.className} of ${document.activeElement.closest('.window') && its.name(document.activeElement.closest('.window'))}\\n` + (its.field('+Errors')?.value ?? '')")
       error(what .. ": " .. (if is ~= nil then tostring(is) else tostring(why) end) .. "\nwanted: " .. assert(Json.encode(wanted)) .. "\nthe tags:\n" .. tostring(shows), 2)
     end
   end

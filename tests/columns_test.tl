@@ -1,4 +1,4 @@
-local Page = require("page")
+local Page = require("tests.page")
 local Browser = require("cosmic.browser")
 local Json = require("cosmic.json")
 local Test = require("cosmic.test")

@@ -5,7 +5,7 @@ local Fs = require("cosmic.fs")
 local Http = require("cosmic.http")
 local Json = require("cosmic.json")
 local Net = require("cosmic.net")
-local Page = require("page")
+local Page = require("tests.page")
 local Proc = require("cosmic.proc")
 local Stream = require("cosmic.stream")
 local String = require("cosmic.string")
@@ -24,8 +24,8 @@ local class Bridge
   --- Starts the bridge, and returns the address that it prints.
   function start(self): string
     local here = assert(Fs.absolute("."))
-    local cosmic = here .. "/../bin/cosmic"
-    local words: mut {string} = { cosmic, here .. "/../cmd/bridge/main.tl" }
+    local cosmic = here .. "/bin/cosmic"
+    local words: mut {string} = { cosmic, here .. "/cmd/bridge/main.tl" }
     local other = Env.get("BRIDGE")
     if other ~= nil then
       words = { table.unpack(String.split(other, " ")) }
@@ -34,7 +34,7 @@ local class Bridge
     words[#words + 1] = tostring(self.port)
     words[#words + 1] = self.site
     local process = assert(Child.start(words, {
-      env = { HOME = self.home, XDG_CACHE_HOME = self.home .. "/cache", COSMIC = cosmic, PATH = here .. "/bridge:" .. (Env.get("PATH") or "") },
+      env = { HOME = self.home, XDG_CACHE_HOME = self.home .. "/cache", COSMIC = cosmic, PATH = here .. "/tests/bridge:" .. (Env.get("PATH") or "") },
       stdout = "stream", ends_with_parent = true, timeout_ns = Child.FOREVER,
     }))
     self.process = process

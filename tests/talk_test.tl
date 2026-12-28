@@ -1,6 +1,6 @@
 local Browser = require("cosmic.browser")
 local Json = require("cosmic.json")
-local Page = require("page")
+local Page = require("tests.page")
 local Test = require("cosmic.test")
 
 Test.policy{ timeout = 120, loopback = { "127.0.0.1" }, env = { "PATH", "HOME", "COSMIC_BROWSER" }, requires = { "env:COSMIC_BROWSER" } }
@@ -140,9 +140,10 @@ local function test_talk_in_a_text()
     it:press("Control+Enter")
     it:text("+Notes", "Late remark.")
     it:line("home.md", "printf 'one two' > b.txt; win plumb b.txt")
-    it:is("b.txt has the cursor", "document.activeElement === its.field('b.txt')", true)
-    it:still()
     local VALUE <const> = "its.field('b.txt').value"
+    -- The window comes before its text, and the text would move the cursor.
+    it:is("the text is there", "its.field('b.txt')?.value ?? ''", "one two")
+    it:still()
     local function talk()
       it:press("Alt+Space")
       it:is("it listens in the text", "its.status('b.txt').startsWith('starting')", true)

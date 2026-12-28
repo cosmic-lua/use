@@ -1,6 +1,6 @@
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
-local Page = require("page")
+local Page = require("tests.page")
 local Server = require("cosmic.http.server")
 local Test = require("cosmic.test")
 local Browser = require("cosmic.browser")
@@ -72,7 +72,7 @@ local function test_a_first_visit_waits_for_few_parts()
     ]]
     local first, late = 0, 0
     assert(it.page:answer("*/host.mjs", function(request: Browser.Request): Browser.Reply?
-      local folder = "../site-out" .. assert(request.url:match("^https?://[^/]+(/.*)host%.mjs$"))
+      local folder = "o/site" .. assert(request.url:match("^https?://[^/]+(/.*)host%.mjs$"))
       first = assert(Json.integer_of(assert(Json.decode_object(assert(Fs.read(folder .. "cosmic/program/index.json"))))["start"]))
       return { headers = { ["Content-Type"] = "text/javascript" }, body = MARK:gsub("FIRST", tostring(first)) .. assert(Fs.read(folder .. "host.mjs")) }
     end))

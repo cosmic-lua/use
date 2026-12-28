@@ -1,5 +1,5 @@
 local Json = require("cosmic.json")
-local Page = require("page")
+local Page = require("tests.page")
 local Test = require("cosmic.test")
 
 Test.policy{ timeout = 120, loopback = { "127.0.0.1" }, env = { "PATH", "HOME", "COSMIC_BROWSER" }, requires = { "env:COSMIC_BROWSER" } }

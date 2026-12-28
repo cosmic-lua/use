@@ -25,8 +25,8 @@
           uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", # v7.0.1
           with: {"persist-credentials": false},
         },
-        {name: "check", "working-directory": "site", run: "../bin/cosmic check && ../bin/cosmic test sign_in && ../bin/cosmic main.tl check"},
-        {name: "run the tests", "working-directory": "ui/home", env: {DESK_CACHE: "${{ runner.temp }}/desk-cache"}, run: "../../bin/cosmic check tests && ../../bin/cosmic test tests"},
+        {name: "check", run: "bin/cosmic check && bin/cosmic test cmd && bin/cosmic cmd/site/main.tl check"},
+        {name: "run the tests", "working-directory": "static/home", env: {COSMIC_TREE: ".", DESK_CACHE: "${{ runner.temp }}/desk-cache"}, run: "../../bin/cosmic check tests && ../../bin/cosmic test tests"},
       ],
     },
     # They use the Chrome of the runner's image. Nothing from this job is published.
@@ -40,12 +40,11 @@
           uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", # v7.0.1
           with: {"persist-credentials": false},
         },
-        {name: "make the site", "working-directory": "site", run: "../bin/cosmic main.tl make && ../bin/cosmic main.tl lay ../site-out"},
+        {name: "make the site", run: "bin/cosmic cmd/site/main.tl make && bin/cosmic cmd/site/main.tl lay"},
         {
           name: "run the browser tests",
-          "working-directory": "tests",
           env: {COSMIC_BROWSER: "google-chrome", COSMIC_TEST_SANDBOX: "0", PART: "${{ matrix.part }}"},
-          run: "../bin/cosmic check && ../bin/cosmic test $(ls *_test.tl | awk \"NR % 3 == $PART\")",
+          run: "bin/cosmic test --jobs 3 $(ls tests/*_test.tl | awk \"NR % 3 == $PART\")",
         },
       ],
     },
@@ -58,12 +57,12 @@
           uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", # v7.0.1
           with: {"persist-credentials": false},
         },
-        {name: "make the site", "working-directory": "site", run: "../bin/cosmic main.tl make && ../bin/cosmic main.tl lay ../site-out && echo \"$GITHUB_SHA\" > ../site-out/commit.txt"},
+        {name: "make the site", run: "bin/cosmic cmd/site/main.tl make && bin/cosmic cmd/site/main.tl lay && echo \"$GITHUB_SHA\" > o/site/commit.txt"},
         # Without this version, a person who has its page open must load the page again. That is no reason to stop.
-        {name: "keep the version that is published now beside it", "continue-on-error": true, "working-directory": "site", run: "../bin/cosmic main.tl keep ../site-out https://use.cosmic.as/"},
+        {name: "keep the version that is published now beside it", "continue-on-error": true, run: "bin/cosmic cmd/site/main.tl keep https://use.cosmic.as/"},
         {
           uses: "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9", # v7.0.2
-          with: {name: "site", path: "site-out", "retention-days": 1, "if-no-files-found": "error", overwrite: true},
+          with: {name: "site", path: "o/site", "retention-days": 1, "if-no-files-found": "error", overwrite: true},
         },
       ],
     },
@@ -81,7 +80,7 @@
         },
         {
           uses: "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333", # v8.0.2
-          with: {name: "site", path: "site-out"},
+          with: {name: "site", path: "o/site"},
         },
         # A run that is started again keeps its commit, but a newer one can be published by then. A published commit that is not in the history of main does not count.
         {
@@ -91,13 +90,12 @@
         },
         {
           name: "publish it at Cloudflare",
-          "working-directory": "site",
           env: {CLOUDFLARE_ACCOUNT_ID: "${{ vars.CLOUDFLARE_ACCOUNT_ID }}", CLOUDFLARE_API_TOKEN: "${{ secrets.CLOUDFLARE_API_TOKEN }}"},
-          run: "../bin/cosmic deploy.tl",
+          run: "bin/cosmic cmd/deploy/main.tl",
         },
         {
           name: "see it at its address",
-          run: "version=$(grep -o '[0-9a-f]\\{10\\}/app.js' site-out/index.html); for try in 1 2 3 4 5 6 7 8 9 10 11 12; do curl -s \"https://use.cosmic.as/?$GITHUB_RUN_ID-$try\" | grep -q \"$version\" && echo \"$version is up\" && exit 0; sleep 10; done; echo \"use.cosmic.as does not show $version\"; exit 1",
+          run: "version=$(grep -o '[0-9a-f]\\{10\\}/app.js' o/site/index.html); for try in 1 2 3 4 5 6 7 8 9 10 11 12; do curl -s \"https://use.cosmic.as/?$GITHUB_RUN_ID-$try\" | grep -q \"$version\" && echo \"$version is up\" && exit 0; sleep 10; done; echo \"use.cosmic.as does not show $version\"; exit 1",
         },
       ],
     },

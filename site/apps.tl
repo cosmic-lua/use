@@ -1,62 +1,58 @@
---- Checks the Teal programs of the page. In the page each app is a tree of its own, with the folder `lib` in it, so this lays them out like that.
+--- Checks the Teal programs of the page. The home folder is not a tree of Teal alone, so its programs are copied to one: `lib` once, the apps and
+--- the views that require it, boot.tl and tailnet.tl.
 
 local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
-local Defer = require("cosmic.defer")
 local Failure = require("cosmic.failure")
+local Files = require("site.files")
 local Fs = require("cosmic.fs")
 local Proc = require("cosmic.proc")
 
 local record Apps
 end
 
---- Copies the folder `from` to `to`.
-local function copied(from: string, to: string)
-  for _, name in ipairs((assert(Fs.walk(from)))) do
-    assert(Fs.mkdirs(Fs.dirname(to .. "/" .. name)))
-    assert(Fs.write(to .. "/" .. name, assert(Fs.read(from .. "/" .. name))))
+--- The tree of the copies. It stays, so that the next check is fast.
+local TREE <const> = "o/check"
+
+--- Returns the text of each file of the tree, by its path there.
+local function programs(): {string: string}
+  local out: mut {string: string} = { ["boot.tl"] = assert(Fs.read(Files.UI .. "/boot.tl")), ["tailnet.tl"] = assert(Fs.read(Files.UI .. "/tailnet.tl")) }
+  -- The page makes a program of the views, one for each file.
+  local views: mut {string} = { 'local Views = require("lib.views")\n', "Views.serve({" }
+  for _, path in ipairs(Files.page()) do
+    local name = path:match("^home/(.+%.tl)$")
+    if name ~= nil then
+      out[name] = assert(Fs.read(Files.UI .. "/" .. path))
+      local view = name:match("^views/(.+)%.tl$")
+      if view ~= nil then
+        views[#views + 1] = "  " .. view .. ' = require("views.' .. view .. '"),'
+      end
+    end
   end
+  views[#views + 1] = "})\n"
+  out["all_views.tl"] = table.concat(views, "\n")
+  return out
 end
 
---- Checks each app in `ui`/home/apps, the views, boot.tl, tailnet.tl and the bridge. The faults go to the standard output.
-function Apps.check(ui: string): (true) | (nil, Failure)
-  local work, why = Fs.mkdtemp("use-check-")
-  if work == nil then return nil, why end
-  local _ <close> = Defer.new(function() local _, _ = Fs.remove_tree(work) end)
-  local home = ui .. "/home"
-  local bad: mut {string} = {}
-  --- Checks the tree `name`, once its own files are there.
-  local function checked(name: string)
-    copied(home .. "/lib", work .. "/" .. name .. "/lib")
-    print("== " .. name)
-    local result = assert(Child.run({ assert(Proc.executable()), "check" }, { cwd = work .. "/" .. name, timeout_ns = Clock.seconds(120) }))
-    if Child.shell_status(result) ~= 0 then bad[#bad + 1] = name end
+--- Checks all of them. The message of the failure has the faults.
+function Apps.check(): (true) | (nil, Failure)
+  assert(Fs.mkdirs(TREE))
+  -- A file can go away while this reads them.
+  local fine, wanted = pcall(programs)
+  if not fine then return nil, Failure.new(tostring(wanted)) end
+  for _, name in ipairs((assert(Fs.walk(TREE)))) do
+    if wanted[name] == nil then assert(Fs.remove(TREE .. "/" .. name)) end
   end
-  for _, app in ipairs((assert(Fs.list(home .. "/apps")))) do
-    copied(home .. "/apps/" .. app, work .. "/" .. app)
-    checked(app)
+  for name, text in pairs(wanted) do
+    local path = TREE .. "/" .. name
+    if Fs.read(path) ~= text then
+      assert(Fs.mkdirs(Fs.dirname(path)))
+      assert(Fs.write(path, text))
+    end
   end
-  assert(Fs.mkdirs(work .. "/boot"))
-  assert(Fs.write(work .. "/boot/main.tl", assert(Fs.read(ui .. "/boot.tl"))))
-  checked("boot")
-  assert(Fs.mkdirs(work .. "/tailnet"))
-  assert(Fs.write(work .. "/tailnet/main.tl", assert(Fs.read(ui .. "/tailnet.tl"))))
-  checked("tailnet")
-  copied("../cmd/bridge", work .. "/bridge")
-  checked("bridge")
-  -- The page makes a program of the views, one for each file.
-  copied(home .. "/views", work .. "/all_views/views")
-  local lines: mut {string} = { 'local Views = require("lib.views")\n', "Views.serve({" }
-  for _, file in ipairs((assert(Fs.list(home .. "/views")))) do
-    local name = file:gsub("%.tl$", "")
-    lines[#lines + 1] = "  " .. name .. ' = require("views.' .. name .. '"),'
-  end
-  lines[#lines + 1] = "})\n"
-  assert(Fs.write(work .. "/all_views/main.tl", table.concat(lines, "\n")))
-  checked("all_views")
-  if #bad > 0 then
-    return nil, Failure.new("these programs of the page have faults, listed above: " .. table.concat(bad, ", "))
-  end
+  local result, why = Child.run({ assert(Proc.executable()), "check" }, { cwd = TREE, stdout = "capture", stderr = "stdout", timeout_ns = Clock.seconds(300) })
+  if result == nil then return nil, why end
+  if Child.shell_status(result) ~= 0 then return nil, Failure.new(result.stdout or "") end
   return true
 end
 

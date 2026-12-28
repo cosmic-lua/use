@@ -1,11 +1,11 @@
---- Answers with the laid site (`cosmic main.tl lay`) as Cloudflare does.
+--- Answers with the laid site (`cosmic cmd/site/main.tl lay`) as Cloudflare does.
 
 local Fs = require("cosmic.fs")
 local Server = require("cosmic.http.server")
 local String = require("cosmic.string")
 
 --- The laid site.
-local SITE <const> = "../site-out"
+local SITE <const> = "o/site"
 
 local TYPES <const>: {string: string} = {
   html = "text/html; charset=utf-8", js = "text/javascript", mjs = "text/javascript", css = "text/css", wasm = "application/wasm",
