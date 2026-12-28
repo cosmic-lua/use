@@ -29,6 +29,7 @@ local Own = require("lib.own")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local type Provider = require("cosmic.agent.provider")
+local State = require("lib.state")
 local String = require("cosmic.string")
 local Time = require("cosmic.time")
 local Tools = require("cosmic.agent.tools")
@@ -127,13 +128,17 @@ local said = ""
 --- The events that wait for the agent. `fresh` is true if an event arrived after the model last received events.
 local inbox: Channel.Queue<{string: Json.Value}>? = nil
 local fresh = false
+--- Whether the person asked for the result of this turn, and not only other programs.
+local for_person = false
 --- Whether the model is working, and the number of events that arrived since then.
 local works, waits = false, 0
 --- Whether the model must stop now.
 local halted = false
 
---- Sets the status of the agent at the right of the tag, for the person and for other agents.
-local function doing(text: string) assert(Link.write(own .. "/status", text)) end
+--- Reports the state of the agent (lib/state.tl), for the person and for other agents.
+local function doing(state: string, msg?: string, kind?: string)
+  State.tell(state, { msg = msg, kind = kind })
+end
 
 --- The windows whose new notes the agent receives automatically.
 local watched: mut {string: boolean} = {}
@@ -323,12 +328,12 @@ local TOOLS <const>: {Tools.Tool} = {
     local name, words = word(input, "name"), word(input, "words")
     step("asked [" .. name .. "](<" .. name .. ">): " .. words:gsub("\n", " "))
     local answer: string? = nil
-    local failed, left = false, false
+    local failed, left, person = false, false, for_person
     Poll.spawn(function()
       local text, why = Link.ask(name, words)
       answer, failed = text or tostring(why), text == nil
       if left then
-        local _, _ = assert(inbox):try_send({ kind = "answer", name = name, text = answer or "" })
+        local _, _ = assert(inbox):try_send({ kind = "answer", name = name, text = answer or "", person = person })
       end
     end)
     local count = 0
@@ -337,12 +342,14 @@ local TOOLS <const>: {Tools.Tool} = {
       count = count + 1
       local needs: string? = nil
       if count % 20 == 0 then
-        local its, _ = Link.read(name .. "/status")
-        needs = (its or ""):match("^needs .*")
+        local its, _ = Link.state(name)
+        if its ~= nil and its.state == "blocked" then
+          needs = if its.msg ~= "" then its.msg else "waits for the person" end
+        end
       end
       if answer == nil and (fresh or halted or needs ~= nil) then
         left = true
-        return good("No answer yet: " .. (if needs ~= nil then "the agent " .. needs .. ", which the person must enter in its window" else "a message for you arrived first" end) .. ". You receive the answer automatically.")
+        return good("No answer yet: " .. (if needs ~= nil then "the agent " .. needs .. ", and only the person can help, in its window" else "a message for you arrived first" end) .. ". You receive the answer automatically.")
       end
     end
     if failed then return bad(answer or "") end
@@ -363,7 +370,8 @@ local TOOLS <const>: {Tools.Tool} = {
   }, function(input: Tools.Object): Tools.Result
     local line = word(input, "line")
     step("ran `` " .. (String.split(line, "\n")[1] or "") .. " ``")
-    local script = (Env.get("COMMANDS") or "") .. line
+    -- `win state` in this line prints the report of the line, so that it does not replace the state of the agent.
+    local script = "export REPORTS=print; " .. (Env.get("COMMANDS") or "") .. line
     local handle, why = Child.start({ assert(Proc.executable()), "sh", "-c", script }, { stdin = "null", stdout = "stream", stderr = "stdout", timeout_ns = Clock.seconds(120) })
     if handle == nil then return bad(why) end
     local pieces: mut {string} = {}
@@ -469,8 +477,9 @@ local function heard(event: {string: Json.Value}): string
   local ask = word(event, "ask")
   if ask ~= "" then asks[#asks + 1] = ask end
   if from ~= "" then
-    quoted("[" .. from .. "](<" .. from .. ">): " .. words)
-    return "From the program or agent in the window " .. from .. ", not from the person" .. (if ask ~= "" then ". It receives the last text of this turn automatically" else "" end) .. ":\n\n" .. words
+    local name = word(event, "name")
+    quoted("[" .. name .. "](<" .. name .. ">): " .. words)
+    return "From the program or agent " .. from .. " in the window " .. name .. ", not from the person" .. (if ask ~= "" then ". It receives the last text of this turn automatically" else "" end) .. ":\n\n" .. words
   end
   local of = word(event, "of")
   if of ~= "" then
@@ -502,7 +511,7 @@ local function windows(): string
         local _, count = (text or ""):gsub("%]%(<%./", "")
         name = name .. " with " .. String.counted(count, "note")
       end
-      out[#out + 1] = name .. (if (does or "") ~= "" then " (" .. (does or "") .. ")" else "" end)
+      out[#out + 1] = id .. " " .. name .. (if (does or "") ~= "" then " (" .. (does or "") .. ")" else "" end)
     end
   end
   return table.concat(out, ", ")
@@ -604,7 +613,7 @@ end
 local function ready(events: Events): Backend?
   if model == "" then
     menu()
-    doing("needs a model")
+    doing("blocked", "needs a model", "question")
   end
   local asked = ""
   while true do
@@ -617,7 +626,7 @@ local function ready(events: Events): Backend?
     local company = if model == "" then "" else Choice.provider(model) or "" end
     if company ~= asked then
       asked = company
-      doing("needs a key")
+      doing("blocked", "needs a key", "auth")
       tell("**" .. model .. "** needs a key of " .. (CALLED[company] or company) .. ". The browser stores the key and sends it only to " .. (Own.HOSTS[company] or "") .. ". No program or agent can read it.")
       assert(Link.write(own .. "/ctl", "hidden " .. (Own.HOSTS[company] or "") .. " " .. (Own.BEGINS[company] or "") .. " Type a key of " .. (CALLED[company] or company) .. " and press Enter"))
     end
@@ -647,6 +656,11 @@ local function words_in_tag()
   if out ~= String.trim(left or "") then
     assert(Link.write(own .. "/tag", out .. " " .. (right or "")))
   end
+end
+
+--- Returns whether an event comes from the person. The answer of another agent belongs to the one who caused the question.
+local function asked_by_person(event: {string: Json.Value}): boolean
+  return if event["kind"] == "answer" then event["person"] == true else event["from"] == nil end
 end
 
 --- Runs the agent in this window.
@@ -692,7 +706,7 @@ local function serve()
         if works and event["now"] == true then halted = true end
         if works then
           waits = waits + 1
-          doing("working, " .. tostring(waits) .. " waiting")
+          doing("working", tostring(waits) .. " waiting")
         end
         local _, _ = queue:try_send(event)
       end
@@ -725,7 +739,7 @@ local function serve()
   if held == nil then answers(first.model) end
   local cwd = assert(sys.getcwd())
   local agent = Agent.new({ provider = first.provider, sign = first.sign, base_url = first.base, model = first.model, effort = level(first.model), cwd = cwd, tools = TOOLS, system = SYSTEM,
-    where = "Your window is " .. own .. ". Your folder is " .. cwd .. ". A name without a / at the start is relative to it.", messages = messages })
+    where = "Your id is " .. own .. ", which is also the id of your window. Your folder is " .. cwd .. ". A name without a / at the start is relative to it.", messages = messages })
   messages = agent.messages
   keep(messages)
   local streamed = false
@@ -759,6 +773,7 @@ local function serve()
       else
         -- The line that interrupted the model reaches it here.
         if event["now"] == true then halted = false end
+        if asked_by_person(event) then for_person = true end
         local words = heard(event)
         if words ~= "" then out[#out + 1] = words end
       end
@@ -793,15 +808,19 @@ local function serve()
         local now = backend()
         if now ~= nil then agent.sign = now.sign end
         said = ""
+        local result, says = "", ""
+        for_person = asked_by_person(event)
         works, waits, halted = true, 0, false
         doing("working")
         local ok, why = agent:prompt(words .. "\n\n(The time: " .. now_text() .. ". The windows now: " .. windows() .. ")")
         flush()
         if halted then
           said = "The person stopped the turn."
+          result = "idle"
           speak((if last == "words" then "\n\n" else "" end) .. "*stopped*")
         elseif ok == nil then
           said = "The turn failed: " .. tostring(why)
+          result, says = "error", String.split(said, "\n")[1] or ""
           speak("**The turn failed:** " .. tostring(why) .. "\n\nTo use another key or another model, press `Key` or `Model` in the tag.")
         end
         waiting, last = waiting .. apart(), "none"
@@ -811,7 +830,7 @@ local function serve()
           assert(Link.answer(ask, said))
         end
         asks, works = {}, false
-        doing("idle")
+        doing(if result ~= "" then result elseif for_person then "done" else "idle" end, says)
         for name in pairs(watched) do
           if before[name] == nil then later[#later + 1] = { kind = "body", name = name } end
         end

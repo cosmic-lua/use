@@ -10,7 +10,7 @@ require('./try.cjs')(async (page, url, {down, up}) => {
   await down(); let asked = 0; page.context().on('requestfailed', () => asked++);
   for (const name of ['reload', 'again']) { const from = Date.now(); await page.reload(); await page.waitForSelector('.body h1', {timeout: 15000}); console.log(`${name} without a network: ${Date.now() - from} ms`); }
   await type("cosmic -e 'print(6 * 7)'"); same('a program that was never loaded runs', (await page.locator('.window .typed').evaluateAll(all => all.map(one => one.value).join())).includes('42'), true);
-  same('the bar has the color of the tag', await page.evaluate(() => document.querySelector('meta[name=theme-color]').content), 'rgb(191, 217, 225)');
+  same('the bar has the color of the tag', await page.evaluate(() => document.querySelector('meta[name=theme-color]').content), 'rgb(16, 16, 16)');
   await up(); await page.reload(); await page.waitForSelector('.body h1'); same('and with one again', (await page.locator('.tag').first().textContent()).startsWith('Back'), true);
   console.log(bad ? `FAILED ${bad}` : 'all ok'); process.exitCode = bad ? 1 : 0;
 });

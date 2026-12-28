@@ -6,6 +6,7 @@ local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Link = require("lib.link")
+local State = require("lib.state")
 local String = require("cosmic.string")
 
 local own = Link.own
@@ -242,6 +243,7 @@ assert(Link.write(agent .. "/tag", "demo/+Agent | "))
 assert(Link.write(own .. "/ctl", "view\nline"))
 local total = tostring(#steps)
 show("# Work with an agent\n\nThis demo has " .. total .. " steps and uses the windows of this page. Press Next for each step.\n\nThe agent here is a script with fixed answers.", "[Next](!next) [Close](!close)")
+State.blocked("Press Next")
 local at = 0
 for event in events do
   local text = Json.string_of(event["text"])
@@ -253,11 +255,14 @@ for event in events do
     local step = assert(steps[at])
     local said = "# " .. tostring(at) .. " of " .. total .. ": " .. step.title .. "\n\n" .. step.text
     show(said, "*Watch …*")
+    State.working(step.title, ((at - 1) * 100) // #steps)
     step.run()
     if at < #steps then
       show(said, "[Next](!next) [Close](!close)")
+      State.blocked("Press Next")
     else
       show(said .. "\n\n**Now you.** Select words in `demo/plan.md`, type a comment, and press Enter. To start an agent with a real model, run `Agent`.", "[Close the demo](!close)")
+      State.done()
     end
   end
 end
