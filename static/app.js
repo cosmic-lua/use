@@ -18,6 +18,9 @@ import {askPasskey, makePasskey} from './passkey.mjs';
 
 /** The time at which this script started. */
 const scripted = performance.now();
+const query = new URLSearchParams(location.search);
+/** Whether the machine is a new one that ends with the page (worker.js). Such a page uses nothing that the browser stores for the normal one. */
+const NEW = query.has('new');
 const begin = () => new Worker(new URL('worker.js', import.meta.url), {type: 'module', name: location.search});
 let machine = begin();
 const measures = new Measures(records => machine.postMessage({path: 'page/measure', data: JSON.stringify(records)}), ['draw', 'size']);
@@ -47,11 +50,13 @@ let seen = 0;
 let writes = 0;
 /** The name and the time of each write that the program has not processed yet, by number. */
 const sent = new Map();
-export function write(path, data) {
+export function write(path, data, lines) {
   // A line of `ctl` does not change a text here, so it needs no confirmation.
   if (!path.endsWith('/ctl')) writing.set(path, ++writes); else ++writes;
+  // The number of the last update of the text that this change was made in.
+  const [, id] = /^(.+)\/body$/.exec(path) ?? [], on = parts.get(id)?.on;
   sent.set(writes, {name: named(path, data), at: performance.now()});
-  machine.postMessage({n: writes, path, data});
+  machine.postMessage({n: writes, path, data, on, lines});
 }
 
 /** Returns whether the mouse is on a word with the rectangle `box`. */
@@ -166,7 +171,7 @@ class Tag {
     if (what === 'Find') return window && owner.seek();
     if (what === 'Look' && here && owner.seeking) return owner.seeks('next');
     if (what === 'More' || what === 'Less') return window && owner.grow(what === 'More');
-    if (what === 'Run' || what === 'Now' || what === 'Shell') { if (!window) return false; if (talk.hears(owner)) return talk.stop(() => this.key(what, here)); owner.sent = owner.text; return this.does('key', `${what} ${JSON.stringify({here, asking: !!owner.asking, words: !!this.line})}`); }
+    if (what === 'Run' || what === 'Now' || what === 'Shell') { if (!window) return false; if (talk.hears(owner)) return talk.stop(() => this.key(what, here)); if (what === 'Run' && !here && owner.console && !owner.rendered && !owner.held?.text && !owner.asking) return owner.enter(); owner.sent = owner.text; return this.does('key', `${what} ${JSON.stringify({here, asking: !!owner.asking, words: !!this.line})}`); }
     this.press(what);
   }
   /** Does what the program answers to the shortcuts Run, Now and Shell. */
@@ -816,6 +821,13 @@ class Window {
     // An input method selects its own words before it replaces them, so there only the selection at its start counts.
     const began = () => { const {selectionStart: from, selectionEnd: to, value} = this.typed; this.began = to > from && to === value.length ? from : undefined; };
     this.typed.addEventListener('beforeinput', event => { if (!event.isComposing) began(); }); this.typed.addEventListener('compositionstart', began);
+    this.typed.addEventListener('beforeinput', event => { if (this.console && event.inputType === 'insertLineBreak' && !event.isComposing) { event.preventDefault(); this.enter(); } });
+    // The lines that end in pasted text run, if it goes to the last line.
+    this.typed.addEventListener('paste', event => { this.ends = this.console && !this.text.includes('\n', this.cursor[1]) ? event.clipboardData.getData('text/plain').split(/\r\n?|\n/).length - 1 || undefined : undefined; });
+    // Another text in the field would end the word that an input method composes. The program sends the text again after the next change.
+    this.typed.addEventListener('compositionstart', () => { this.composing = true; });
+    // A field that moves in the page loses the focus without a `compositionend`.
+    for (const type of ['compositionend', 'blur']) this.typed.addEventListener(type, () => { this.composing = false; if (this.missed) write(`${this.id}/body`, this.text); this.missed = false; });
     // Only the visible text is in the field, so a copy adds the collapsed sections.
     for (const type of ['copy', 'cut']) this.typed.addEventListener(type, event => {
       const [from, to] = this.cursor;
@@ -1019,7 +1031,7 @@ class Window {
     if (held?.text) { write(`${this.id}/ctl`, `${how} ${JSON.stringify({text: held.text, start: held.start, end: held.end})}`); this.held = null; if (!this.rendered) typed.setSelectionRange(typed.selectionEnd, typed.selectionEnd); lit(); return; }
     const free = this.free && !this.rendered && this.text, more = free && this.text.startsWith(before) ? this.text.slice(before.length) : '';
     if (more) write(`${this.id}/body`, before);
-    if (free) { this.folds = []; this.text = this.latest = more; this.visible = new Shown(more, []); typed.value = more; this.mapped = null; if (this.colored) this.mirror(); this.sign(); lit(); }
+    if (free) { this.folds = []; this.text = this.latest = more; this.visible = new Shown(more, []); typed.value = more; this.mapped = null; this.on = undefined; if (this.colored) this.mirror(); this.sign(); lit(); }
     write(`${this.id}/ctl`, how);
     if (more) write(`${this.id}/body`, more);
   }
@@ -1200,8 +1212,20 @@ class Window {
       }
       if (String(was) !== String(this.folds)) this.tell();
     } else this.visible = new Shown(all, []);
-    if (all !== old) write(`${this.id}/body`, all);
+    if (all !== old) write(`${this.id}/body`, all, this.ends);
+    this.ends = undefined;
     if (this.colored) this.mirror(); this.sign(); lit();
+  }
+  /**
+   * Enter in a console. It sends the line at the end, wherever the cursor is in it. A line above goes to the program again, and does not change. Then the
+   * cursor is at the end.
+   */
+  enter() {
+    const {typed, text, cursor: [, at]} = this, past = text.indexOf('\n', at);
+    this.held = null; this.write();
+    if (past < 0) { typed.setRangeText('\n', typed.value.length, typed.value.length, 'end'); this.ends = 1; this.edited(); }
+    else write(`${this.id}/ctl`, `again ${JSON.stringify({line: text.slice(0, past).split('\n').at(-1)})}`);
+    this.follows = true; typed.scrollTop = typed.scrollHeight;
   }
   /** Returns the headings of the text, and their elements in the rendered text. */
   heads() { return headings(this.latest); }
@@ -1323,7 +1347,10 @@ class Window {
     this.latest = text;
     if (String(folds) !== String(this.folds)) this.tell();
     if (this.rendered) return;
-    const at = this.cursor; this.text = text; this.look_at(text); this.mapped = null; this.fill(this.visible.text, at); if (this.colored) this.mirror(); this.found(); this.sign();
+    let at = this.cursor;
+    // A change above the cursor moves it with its words. Without this, the output of a console moves it into another line.
+    if (text !== this.text) { const {from, past, text: now} = change(this.text, text), last = this.text.length; at = at.map(n => n < from || (n === from && n === last) ? n : n >= past ? n + now.length - past + from : Math.min(n, from + now.length)); }
+    this.text = text; this.look_at(text); this.mapped = null; this.fill(this.visible.text, at); if (this.colored) this.mirror(); this.found(); this.sign();
   }
   /** Copies the text of the field to the layer behind it. Only the changed part is replaced, so that the colors stay with their words. */
   mirror() {
@@ -1386,7 +1413,9 @@ class Window {
     });
     this.secret = field; this.element.firstChild.after(field); field.focus();
   }
-  state({rendered, hidden, free, fits, quoting, markdown}) {
+  state({rendered, hidden, free, fits, console, quoting, markdown}) {
+    // A phone changes no letter of a line for the shell.
+    if (this.console !== console) { this.console = console; Object.assign(this.typed, {autocapitalize: console ? 'off' : ''}); this.typed.setAttribute('autocorrect', console ? 'off' : 'on'); }
     this.markdown = markdown;
     this.quoting = quoting;
     this.fits = fits;
@@ -1406,7 +1435,7 @@ class Window {
   /** Scrolls to the end if the window follows its text. If text is selected there, the window does not scroll. */
   follow_end() {
     const {box} = this;
-    if (this.follows && !(this.fits && this.rendered) && prints(this.name) && !this.held?.text && document.activeElement !== this.typed) box.scrollTop = box.scrollHeight;
+    if (this.follows && !(this.fits && this.rendered) && prints(this.name) && !this.held?.text && (document.activeElement !== this.typed || (this.console && this.cursor[0] === this.text.length))) box.scrollTop = box.scrollHeight;
   }
   /** Updates the element `is` to `next` if both have the same structure. The inputs keep their content while the program has not received the person's last change. */
   grown(is, next) {
@@ -1470,7 +1499,7 @@ let first;
 /** The person's theme in the form of CSS, applied after theme.css. The browser stores it, so that the page has it before the program runs. `?plain` ignores it. */
 const own = new CSSStyleSheet();
 document.adoptedStyleSheets = [own];
-const PLAIN = new URLSearchParams(location.search).has('plain');
+const PLAIN = query.has('plain');
 /** Returns the CSS of a theme, which has the form of `Theme` in home/lib/host.tl. theme.css has the same variables. */
 function dress({scheme, colors, night, sans, mono, sizes, tags}) {
   const fonts = names => names.map(name => /^[a-z-]+$/.test(name) ? name : JSON.stringify(name)).join(', '), units = {spacing: '', width: 'rem', column_width: 'rem'};
@@ -1480,11 +1509,11 @@ function dress({scheme, colors, night, sans, mono, sizes, tags}) {
   return `:root { ${Object.entries(all).map(([name, value]) => `${name.startsWith('--') ? name.replaceAll('_', '-') : name}: ${value};`).join(' ')} }`;
 }
 /** Applies the style that `dress` returned. */
-function wear(style) { if (PLAIN) return; localStorage.setItem('theme', style); own.replaceSync(style); room(); shade(); }
+function wear(style) { if (PLAIN) return; if (!NEW) localStorage.setItem('theme', style); own.replaceSync(style); room(); shade(); }
 /** Gives the browser's bar on a phone or in an app window the color of the page's tag. */
 function shade() { const line = document.querySelector('.page > .line'); if (line) document.querySelector('meta[name=theme-color]').content = getComputedStyle(line).backgroundColor; }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', shade); addEventListener('load', shade);
-wear(localStorage.getItem('theme') ?? '');
+wear(NEW ? '' : localStorage.getItem('theme') ?? '');
 
 /** The height of the bar above a column in the map, as set in style.css. A drag of the bar moves the column. */
 const BAR = 22;
@@ -1665,7 +1694,7 @@ page.tag = new Tag(page);
 const tell = (text, works = false) => { page.tag.set(text); document.querySelector('.page').classList.toggle('loads', works); };
 tell('Loading cosmic', true);
 page.status = made('status'); page.status.addEventListener('click', event => Window.prototype.follow.call(page, event));
-document.querySelector('.page').append(made('line', page.tag.element, view.numbers, page.status), columns.element, orbit());
+document.querySelector('.page').append(made('line', page.tag.element, view.numbers, page.status, ...NEW ? [Object.assign(made('status'), {textContent: 'New: not saved', title: 'Each load starts a new machine, and the browser saves nothing of it'})] : []), columns.element, orbit());
 
 /** Whether the machine is locked with a passkey. */
 let locked = false, locking = false;
@@ -1687,6 +1716,7 @@ async function unlock(id) {
 }
 /** Locks the machine until the passkey is given again. Creates the passkey if the machine has none. */
 async function lock_up() {
+  if (NEW) return write('page/status', 'Nothing to lock');
   // A page that starts asks for the passkey, and no program continues.
   if (locked) return write('page/ctl', 'restart');
   if (locking) return;
@@ -1726,13 +1756,15 @@ machine.onmessage = event => {
   if (fresh && kind !== 'failed') return;
   if (kind === 'ready' && !ready) { ready = true; requestAnimationFrame(() => setTimeout(started)); tried(); kept();
     // The browser keeps the person's files until they delete them.
-    if (new URLSearchParams(location.search).has('app') || matchMedia('(display-mode: standalone)').matches) navigator.storage?.persist?.(); }
+    if (query.has('app') || matchMedia('(display-mode: standalone)').matches) navigator.storage?.persist?.(); }
   if (kind === 'did' && sent.has(data.n)) {
     const {name, at} = sent.get(data.n); sent.delete(data.n);
     measures.add('round', name, start - at); measures.add('act', name, data.took);
   }
+  const one = parts.get(data.id), waits = TEXTS[kind] === 'body' && one?.composing;
+  if (waits) one.missed = true;
   // A text that the person has changed since is outdated.
-  if (!(kind in TEXTS && writing.has(`${data.id ?? 'page'}/${TEXTS[kind]}`))) heard[kind]?.(data, data.id === 'page' ? page : parts.get(data.id));
+  if (!waits && !(kind in TEXTS && writing.has(`${data.id ?? 'page'}/${TEXTS[kind]}`))) heard[kind]?.(data, data.id === 'page' ? page : parts.get(data.id));
   // The person has changed that program, so an update did not replace it.
   if (!kind) heard.failed({text: '~/apps/windows/main.tl is of an older version, whose messages this page does not know'});
   const ms = performance.now() - start;
@@ -1748,7 +1780,7 @@ const heard = {
     goes_on = false;
     fresh = null;
     // If the person has changed that program, a link starts the original one, in which they can repair it.
-    const output = document.createElement('pre'), link = document.createElement('a'); output.textContent = faults ?? ''; Object.assign(link, whole ? {href: location.pathname + location.search, textContent: 'Reload the page'} : {href: '?plain', textContent: 'Start with the original files. Your files stay in ~/'});
+    const output = document.createElement('pre'), link = document.createElement('a'); output.textContent = faults ?? ''; Object.assign(link, whole || NEW ? {href: location.pathname + location.search, textContent: 'Reload the page'} : {href: '?plain', textContent: 'Start with the original files. Your files stay in ~/'});
     tell(text); columns.element.replaceChildren(made('body', link, output));
   },
   did({n, error}) { seen = n; for (const [path, last] of writing) if (last <= n) writing.delete(path); if (error) console.warn(error); },
@@ -1759,8 +1791,8 @@ const heard = {
   words({name, ranges}, one) { if (one) { one.name = name; one.tag.words = ranges; Tag.mark(); } },
   status({html, work, says, listens}, one) { if (one) { one.status.innerHTML = html; if (one !== page) { one.element.classList.toggle('listens', Boolean(listens)); one.works(work ?? '', says ?? ''); } Tag.mark(); } },
   state({state}, one) { one?.state(state); },
-  body({text}, one) { if (one) { room(); one.set(text); } },
-  more({text}, one) { if (one) { room(); one.set(one.latest + text); } },
+  body({text, n}, one) { if (one) { room(); one.on = n; one.set(text); } },
+  more({text, n}, one) { if (one) { room(); one.on = n; one.set(one.latest + text); } },
   html({html}, one) { one?.draw(html); },
   marks({text}, one) { one?.mark(text); },
   colors({colors, units}, one) { one?.color(colors, units); },
@@ -1777,7 +1809,10 @@ const heard = {
   light({from, to}, one) { one?.light(from, to); },
   latest(_, one) { if (one) { one.follows = true; one.follow_end(); } },
   top(_, one) { if (one?.box) { one.follows = false; one.box.scrollTop = 0; write(`${one.id}/where`, JSON.stringify(one.where())); } },
-  cursor(_, one) { const {tag, element} = one ?? {}; if (element && !finger) { tag.element.focus(); getSelection().collapse(tag.element.firstChild, tag.element.firstChild.length); } },
+  cursor(_, one) {
+    if (one?.console) { if (!finger || document.activeElement === one.typed) { one.typed.focus({preventScroll: true}); one.write(); one.follows = true; } return; }
+    const {tag, element} = one ?? {}; if (element && !finger) { tag.element.focus(); getSelection().collapse(tag.element.firstChild, tag.element.firstChild.length); }
+  },
   write(_, one) { if (one) jump(one, () => one.write()); },
   place({data, how}, one) { if (!one || (how === 'lost' && current)) return; const at = JSON.parse(data); if (how === 'before') one.before = at; else one.back(at); },
   leaves(_, one) { one?.leave(); },
@@ -1796,7 +1831,7 @@ const heard = {
   browse({text}) { open(text, '_blank', 'noopener'); },
 };
 /** Whether the next page resumes this machine. */
-let goes_on = crossOriginIsolated;
+let goes_on = crossOriginIsolated && !NEW;
 /** Saves the machine when the page closes, and the next page resumes it. The browser lets the worker finish while this handler waits. */
 addEventListener('pagehide', () => {
   if (!goes_on) return;

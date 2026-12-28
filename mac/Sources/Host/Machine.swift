@@ -12,7 +12,9 @@ public struct Places: Sendable {
   public var files: URL
   /// The program that locks the disk (mac/lock.tl).
   public var lock: URL
-  public init(disk: URL, cosmic: URL, boot: URL, files: URL, lock: URL) { self.disk = disk; self.cosmic = cosmic; self.boot = boot; self.files = files; self.lock = lock }
+  /// The program that runs the agents of this computer (cmd/bridge/main.tl).
+  public var bridge: URL
+  public init(disk: URL, cosmic: URL, boot: URL, files: URL, lock: URL, bridge: URL) { self.disk = disk; self.cosmic = cosmic; self.boot = boot; self.files = files; self.lock = lock; self.bridge = bridge }
   /// The variables for `cosmic`.
   var environment: [String: String] {
     ProcessInfo.processInfo.environment.merging(["DISK": disk.path, "USE_FILES": files.path, "COSMIC_BUILD_HOME": "\(disk.path)/builds", "XDG_CACHE_HOME": "\(disk.path)/cache", "COSMIC_MEASURE": "\(disk.path)/measures.db", "TERM": "dumb"]) { $1 }
@@ -53,7 +55,7 @@ public final class Machine {
   private let gone = DispatchSemaphore(value: 0)
 
   /// Prepares a machine. With `plain` it runs the original of each program, and not the person's version. `key` opens a locked disk.
-  public init(_ places: Places, plain: Bool = false, key: Data? = nil) {
+  public init(_ places: Places, plain: Bool = false, key: Data? = nil, bridge: Bridge? = nil) {
     self.key = key
     signal(SIGPIPE, SIG_IGN)
     let disk = places.disk.path
@@ -61,6 +63,7 @@ public final class Machine {
     process.executableURL = URL(fileURLWithPath: "/bin/sh")
     process.arguments = ["-c", "exec \"$0\" machine \"$@\"", places.cosmic.path] + (key == nil ? ["\(disk)/machine.db"] : ["--encrypted", "\(disk)/locked.db"])
     var env = places.environment
+    env.merge(bridge?.environment ?? [:]) { $1 }
     env["PLAIN"] = plain ? "1" : nil
     process.environment = env
     process.currentDirectoryURL = places.disk
