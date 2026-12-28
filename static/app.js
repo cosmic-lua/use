@@ -425,7 +425,8 @@ const view = {
     const {all} = columns, {fits} = this, far = mod(all.indexOf(column) - this.at, all.length);
     if (far < fits) return;
     const right = far - fits + 1, left = all.length - far, n = all.indexOf(column);
-    if (fits > 1) this.turn((n < this.at ? Math.min(n, all.length - fits) : n - fits + 1) - this.at, behavior);
+    // A longer way than the columns out of view cannot move, because the same column would stand at both sides.
+    if (fits > 1) { const by = (n < this.at ? Math.min(n, this.more) : n - fits + 1) - this.at; this.turn(by, Math.abs(by) > this.more ? 'instant' : behavior); }
     else this.turn(right <= left ? right : -left, behavior);
   },
   /** Goes to the column with the number `n`: to the window in it where the person was last. */
