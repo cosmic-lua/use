@@ -178,7 +178,6 @@ function ClaudeCode.prompt(talk: ClaudeCode.Talk, words: string): (true) | (nil,
     return nil
   end
 
-  send({ type = "control_request", request_id = "start", request = { subtype = "initialize", sdkMcpServers = Json.array({ "machine" }) } })
   say(words)
   while not over and trouble == nil do
     if talk.stopping() and not stopped then

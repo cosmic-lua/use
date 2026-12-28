@@ -2,8 +2,8 @@
 ---
 ---     bin/cosmic cmd/bridge/main.tl [PORT] [SITE]
 ---
---- It gives the page at http://localhost:PORT, and starts a process of Claude Code for each agent that the page asks for. It passes the lines on and
---- does not read them.
+--- It gives the page at http://localhost:PORT, and starts a process of Claude Code for each agent that the page asks for. It passes the lines of
+--- the process on, and gives it only the lines of the page that cannot give it a tool of this computer.
 
 local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
@@ -39,6 +39,10 @@ local CLAUDE <const>: {string} = { "-p", "--input-format=stream-json", "--output
 --- The fields of a request for an agent, and the options that they become.
 local OPTIONS <const>: {string: string} = { model = "model", effort = "effort", resume = "resume", system = "system-prompt" }
 
+--- The first line for Claude Code: the tools of the server `machine` are at the other end of this pipe.
+local INITIALIZE <const> = '{"type":"control_request","request_id":"start","request":{"subtype":"initialize","sdkMcpServers":["machine"]}}'
+local INTERRUPT <const> = '{"type":"control_request","request_id":"stop","request":{"subtype":"interrupt"}}'
+
 --- One process of Claude Code.
 local record Agent
   process: Child.Handle
@@ -63,6 +67,24 @@ local function json(value: Json.Value): Server.Reply
   return { status = 200, body = assert(Json.encode(value)), headers = { ["Content-Type"] = "application/json" } }
 end
 
+--- Returns the line for Claude Code that a program of the page sent as `text`, or nil if it is of another kind. Other lines can start a program on
+--- this computer (`mcp_set_servers`) or change the settings.
+local function allowed(text: string): string?
+  local line = Json.decode_object(text)
+  if line == nil then return nil end
+  local kind = line["type"]
+  if kind == "user" and line["message"] ~= nil then
+    return assert(Json.encode({ type = "user", message = line["message"]! }))
+  end
+  if kind == "control_response" and line["response"] ~= nil then
+    return assert(Json.encode({ type = "control_response", response = line["response"]! }))
+  end
+  if kind == "control_request" and (Json.object_of(line["request"]) or {})["subtype"] == "interrupt" then
+    return INTERRUPT
+  end
+  return nil
+end
+
 --- Starts an agent. `options` can hold only the fields of `OPTIONS`, so the page cannot give Claude Code a tool of this computer.
 local function start(options: {string: Json.Value}): (string) | (nil, Failure)
   for id, agent in pairs(agents) do
@@ -82,6 +104,8 @@ local function start(options: {string: Json.Value}): (string) | (nil, Failure)
   assert(Fs.mkdirs(WORK))
   local process, why = Child.start(words, { cwd = WORK, stdin = "stream", stdout = "stream", timeout_ns = Child.FOREVER, ends_with_parent = true })
   if process == nil then return nil, why end
+  -- If it has ended, the page learns it with the last lines.
+  local _, _ = assert(process.stdin_stream):write(INITIALIZE .. "\n")
   count = count + 1
   local agent: Agent = { process = process, lines = {}, before = 0, ended = false, asked = Clock.monotonic_ns() }
   agents[tostring(count)] = agent
@@ -192,7 +216,9 @@ local function handle(request: Server.Request): Server.Reply
     agents[id or ""] = nil
     local _, _ = agent.process:stop()
   else
-    local ok, _ = assert(agent.process.stdin_stream):write(body .. "\n")
+    local line = allowed(body)
+    if line == nil then return reply(400, "the bridge does not pass on such a line") end
+    local ok, _ = assert(agent.process.stdin_stream):write(line .. "\n")
     if ok == nil then
       return reply(404, "Claude Code ended. The terminal of the bridge shows why")
     end

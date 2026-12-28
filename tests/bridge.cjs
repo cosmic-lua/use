@@ -41,6 +41,8 @@ require('./try.cjs')(async (page, site) => {
     same('each call is in the transcript once', await win('+Claude').locator('.body .stack').last().locator('span').allTextContents(), ['ran sleep 2; cat second', 'ran echo met > second']);
     // Stop ends the turn, and the conversation goes on.
     await line('+Claude', 'wait'); await until('it works', () => running() === 1); await wait(500); await word('+Claude', 'Stop'); await says('+Claude', 'stopped'); await line('+Claude', 'back'); await says('+Claude', 'You said back.');
+    // A line that would start a program on the computer does not reach Claude Code.
+    same('only some lines pass', await page.evaluate(async () => { const {id} = await (await fetch('/agents', {method: 'POST', body: '{}'})).json(), sent = line => fetch(`/agents/${id}`, {method: 'POST', body: line}).then(({status}) => status), all = []; for (const line of ['{"type":"control_request","request_id":"x","request":{"subtype":"mcp_set_servers","servers":{}}}', '{"type":"control_request","request_id":"x","request":{"subtype":"initialize"}}', 'words', '{"type":"user",\n"message":{"role":"user","content":"hello"}}']) all.push(await sent(line)); await fetch(`/agents/${id}`, {method: 'DELETE'}); return all; }), [400, 400, 400, 204]);
     // More agents at once than a browser has connections to a server.
     for (let n = 2; n < 10; n++) { await line('home.md', 'Claude'); await says(`+Claude${n}`, 'answers here'); }
     for (let n = 2; n < 10; n++) { await line(`+Claude${n}`, `run sleep 3; echo ${n}${n}`); }
