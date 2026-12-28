@@ -13,7 +13,6 @@ local Json = require("cosmic.json")
 local Keys = require("cosmic.agent.keys")
 local Own = require("lib.own")
 local Proc = require("cosmic.proc")
-local Settings = require("cosmic.settings")
 local String = require("cosmic.string")
 local sys = require("cosmic.sys")
 local Volume = require("cosmic.volume")
@@ -125,7 +124,7 @@ local function keys()
   if Fs.stat(Own.KEYS) == nil and Fs.stat(before .. "/agent-keys.json") ~= nil then
     assert(Fs.rename(before .. "/agent-keys.json", Own.KEYS))
   end
-  local model = Settings.kept(text_of(before .. "/settings") or "", "agent", "model")
+  local model = Own.kept(text_of(before .. "/settings") or "", "agent", "model")
   if model ~= nil then
     assert(Own.set("agent", "model", model))
     assert(Fs.remove(before .. "/settings"))
@@ -145,7 +144,11 @@ local function keys()
 end
 
 local given = Env.get("USE_FILES")
-if given ~= nil then lay(given) end
+if given ~= nil then
+  lay(given)
+  -- The root folder of the page takes new folders, and that of another host does not. So the documentation gets a volume (lib/docs.tl).
+  assert(assert(Volume.open(DISK .. "/docs.db")):mount("/docs"))
+end
 carry()
 -- Older home folders of the page have this path, and the person's files can contain it. This keeps it valid for all programs. Another host has no such
 -- folders, and its disk can be encrypted, with a key that this program does not have.

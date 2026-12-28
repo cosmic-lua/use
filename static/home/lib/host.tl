@@ -50,6 +50,8 @@ local record Host
 
     --- Keep the `key` for the server `host` outside of the machine. Only boot.tl sends this, before it becomes the program of the windows.
     "keep"
+    --- Sign in to GitHub for the window `id`. The host tells it each step by a line `github` of `ctl`, and keeps the token outside of the machine.
+    "github"
 
     --- The program has sent its first state.
     "ready"

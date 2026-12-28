@@ -43,7 +43,7 @@ func menus() -> NSMenu {
     let one = NSMenuItem(), its = NSMenu(title: title); one.submenu = its; all.addItem(one)
     for (name, action, key) in items { its.addItem(withTitle: name, action: action, keyEquivalent: key) }
   }
-  menu("use", [("Hide use", #selector(NSApplication.hide(_:)), "h"), ("Quit use", #selector(NSApplication.terminate(_:)), "q")])
+  menu("cosmic", [("Hide cosmic", #selector(NSApplication.hide(_:)), "h"), ("Quit cosmic", #selector(NSApplication.terminate(_:)), "q")])
   menu("Edit", [("Cut", #selector(NSText.cut(_:)), "x"), ("Copy", #selector(NSText.copy(_:)), "c"), ("Paste", #selector(NSText.paste(_:)), "v"), ("Select All", #selector(NSText.selectAll(_:)), "a")])
   menu("Window", [("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"), ("Zoom", #selector(NSWindow.performZoom(_:)), "")])
   return all

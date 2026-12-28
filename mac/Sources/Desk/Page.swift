@@ -20,12 +20,15 @@ public final class Page: NSView, Owner {
   private(set) var look: Look
   private var style: Style
 
-  private(set) var strip = Strip()
+  var strip = Strip()
   private(set) var windows: [String: WindowView] = [:], columns: [String: ColumnView] = [:]
   /// The active window.
   private(set) weak var current: WindowView?
   private(set) lazy var tag_ = Tag(look: look, owner: self)
-  private let bar = Plain(), under = Plain(), area = Plain(), numbers: Numbers, status: Status
+  let area = Plain()
+  /// The map of all windows, while it is open.
+  var map: Map?
+  private let bar = Plain(), under = Plain(), numbers: Numbers, status: Status
   private var failure: Failure?
   /// The lines between the columns and between the windows.
   private(set) var edges: [Edge] = []
@@ -36,7 +39,8 @@ public final class Page: NSView, Owner {
   public private(set) var starts = 0
 
   /// The number of the last call, the last call of each path that the program has not processed, and the last one that it has.
-  private var calls = 0, writing: [String: Int] = [:]
+  private(set) var calls = 0
+  private var writing: [String: Int] = [:]
   private(set) var seen = 0
   /// The number of jumps before this position.
   private var step = 0
@@ -64,8 +68,8 @@ public final class Page: NSView, Owner {
 
   /// Starts the machine. With `plain` it runs the original of each program. A locked machine first asks the person.
   public func start(plain: Bool = false) {
-    failure?.removeFromSuperview(); failure = nil; starts += 1
-    lay([]); strip.first = nil; (writing, calls, seen, step, told, ready) = ([:], 0, 0, 0, "", false); status.pieces = []; tag_.put("Loading cosmic"); tag_.words = []
+    failure?.removeFromSuperview(); failure = nil; starts += 1; empty()
+    strip.first = nil; (writing, calls, seen, step, told, ready) = ([:], 0, 0, 0, "", false); status.pieces = []; tag_.put("Loading cosmic"); tag_.words = []
     let start = starts
     guard let record = vault.record, key == nil else { return run(plain) }
     tag_.put("The machine is locked")
@@ -78,6 +82,8 @@ public final class Page: NSView, Owner {
       }
     }
   }
+  /// Takes away all windows, and the map.
+  private func empty() { map?.removeFromSuperview(); map = nil; lay([]) }
   private func run(_ plain: Bool) {
     let machine = Machine(places, plain: plain, key: vault.record == nil ? nil : key); self.machine = machine
     machine.heard = { [weak self, weak machine] all in guard let self else { return }
@@ -100,7 +106,7 @@ public final class Page: NSView, Owner {
   }
   /// Says why there is no machine, and gives the ways to start it.
   private func ended(_ why: String, _ faults: String, _ ways: [Piece]) {
-    machine = nil; tag_.put(why); lay([]); needsLayout = true; failure?.removeFromSuperview()
+    machine = nil; tag_.put(why); empty(); needsLayout = true; failure?.removeFromSuperview()
     let view = Failure(look: look, faults: faults, ways); failure = view; addSubview(view)
     view.start = { [weak self] plain in self?.start(plain: plain) }
   }
@@ -115,7 +121,7 @@ public final class Page: NSView, Owner {
       switch made {
       case .failure(let error): self.write("page/status", "The machine is not locked: \(error.localizedDescription)")
       case .success(let made):
-        self.stop(); self.starts += 1; self.lay([]); self.status.pieces = []; self.tag_.put("Locking your files"); self.tag_.words = []
+        self.stop(); self.starts += 1; self.empty(); self.status.pieces = []; self.tag_.put("Locking your files"); self.tag_.words = []
         let vault = self.vault, now = self.starts, done = await Task.detached { Result { try vault.lock(key: made.key, record: made.record) } }.value
         guard now == self.starts else { return }
         if case .failure(let error) = done, vault.record == nil { return self.failed("The machine is not locked, and its files are unchanged", error.localizedDescription) }
@@ -130,6 +136,18 @@ public final class Page: NSView, Owner {
     // A line of `ctl` does not change a text here, so it needs no confirmation.
     if !path.hasSuffix("/ctl") { writing[path] = calls }
     machine?.call(path, data, n: calls)
+  }
+  /// The pictures in the texts, by path, with the version of each file.
+  private var pictures: [String: (stamp: String, image: NSImage?)] = [:]
+  /// Returns the picture in a file. If the file is new or has changed, requests it.
+  func picture(_ file: String, _ stamp: String) -> NSImage? {
+    let known = pictures[file]; if known?.stamp == stamp { return known?.image }
+    pictures[file] = (stamp, known?.image); write("page/ctl", "picture \(file)"); return known?.image
+  }
+  /// Gives a picture of pixels the size that a browser gives it: one point for each pixel.
+  private static func sized(_ image: NSImage) -> NSImage {
+    if let one = image.representations.first, one is NSBitmapImageRep { image.size = NSSize(width: one.pixelsWide, height: one.pixelsHigh) }
+    return image
   }
   /// Whether the program has processed all that the person did.
   public var settled: Bool { seen == calls }
@@ -153,7 +171,7 @@ public final class Page: NSView, Owner {
     case "keep": if let host = it.host, let key = it.key { keep(key, for: host) }
     case "restart": stop(); start()
     case "lock": lock()
-    case "map": lacks("show the map")
+    case "map": show_map()
     case "talk": lacks("listen")
 
     case "layout": lay(it.columns ?? [])
@@ -172,8 +190,9 @@ public final class Page: NSView, Owner {
     case "state": if let state = it.state { one?.take(state) }
     case "body": one?.set(it.text ?? ""); room()
     case "more": one?.add(it.text ?? ""); room()
-    // A rendered text shows its source until the program sends it as a tree.
-    case "html", "times", "picture": break
+    case "html": one?.draw(it.html ?? ""); room()
+    case "times": windows.values.forEach { $0.sheet.tell(it.times?.all ?? [:]) }
+    case "picture": if let file = it.name { pictures[file]?.image = it.data.flatMap { Data(base64Encoded: $0) }.flatMap(NSImage.init(data:)).map(Self.sized); windows.values.forEach { $0.sheet.pictured(file) } }
     case "marks": one?.mark(it.text ?? "")
     case "colors": one?.color(it.colors?.all, units: it.units)
     case "finds": one?.found((it.ranges ?? []).filter { $0.count == 2 })
@@ -181,7 +200,7 @@ public final class Page: NSView, Owner {
     case "shortcuts": shortcuts = it.shortcuts?.all ?? [:]
 
     case "focus": if let one { jump(one) }
-    case "came": if let id = it.id, let n = strip.column(of: id) { strip.show(n); tell() }
+    case "came": if map == nil, let id = it.id, let n = strip.column(of: id) { strip.show(n); tell() }
     case "show": if let one, let from = it.from, let to = it.to { if it.jump == true { jump(one) { one.show(from, to) } } else { one.show(from, to) } }
     case "select": if let from = it.from, let to = it.to { one?.chosen(from, to, mine: it.mine == true) }
     case "light": if let from = it.from, let to = it.to { one?.light(from, to) }
@@ -237,6 +256,8 @@ public final class Page: NSView, Owner {
     tag_.setFrameOrigin(NSPoint(x: 8, y: 0)); numbers.frame = NSRect(x: wide - right - middle, y: 0, width: middle, height: high - 1); status.frame = NSRect(x: wide - right, y: 0, width: right, height: high - 1)
     area.frame = NSRect(x: 0, y: high, width: wide, height: max(bounds.height - high, 0)); failure?.frame = area.frame
     strip.settle()
+    if let map { columns.values.forEach { $0.isHidden = true }; edges.forEach { $0.isHidden = true }; return map.stand() }
+    if area.bounds.size != area.frame.size || area.bounds.origin != .zero { area.bounds = NSRect(origin: .zero, size: area.frame.size); area.color = look.paper }
     let shown = strip.seen, widths = strip.widths; var x = 0.0, lines: [(NSRect, () -> ((CGFloat) -> Void), Bool)] = []
     for (n, column) in strip.columns.enumerated() where !shown.contains(n) {
       columns[column.id]?.isHidden = true; column.windows.forEach { windows[$0.id]?.isHidden = true }
@@ -263,7 +284,7 @@ public final class Page: NSView, Owner {
     // The lines lie above the windows, and a line that is dragged stays the same view.
     while edges.count > lines.count { edges.removeLast().removeFromSuperview() }
     while edges.count < lines.count { let one = Edge(); one.end = { [weak self] in self?.keep() }; edges.append(one); addSubview(one, positioned: .above, relativeTo: area) }
-    for (edge, line) in zip(edges, lines) { edge.look = look; edge.frame = line.0; edge.begin = line.1; edge.across = line.2; edge.needsDisplay = true }
+    for (edge, line) in zip(edges, lines) { edge.look = look; edge.isHidden = false; edge.frame = line.0; edge.begin = line.1; edge.across = line.2; edge.needsDisplay = true }
     numbers.all = strip.columns.enumerated().map { n, column in
       let states = column.windows.compactMap { windows[$0.id]?.work }
       return Numbers.One(state: Numbers.signs.first { states.contains($0.0) }?.0, seen: shown.contains(n))
@@ -342,10 +363,11 @@ public final class Page: NSView, Owner {
   // MARK: The view
 
   /// Moves the view by `by` columns.
-  func turn(by: Int) { strip.turn(by: by); needsLayout = true; layoutSubtreeIfNeeded(); meet() }
+  func turn(by: Int) { if map != nil { return }; strip.turn(by: by); needsLayout = true; layoutSubtreeIfNeeded(); meet() }
   /// Goes to the column with the number `n`, from 1: to the window in it where the person was last.
   func go(column n: Int) {
     guard strip.columns.indices.contains(n - 1) else { return }
+    if let map { return map.close(strip.columns[n - 1].id) }
     if let one = last(strip.columns[n - 1]) { jump(one) } else { strip.show(n - 1); needsLayout = true }
   }
   private func last(_ column: Message.Column) -> WindowView? {
@@ -356,8 +378,8 @@ public final class Page: NSView, Owner {
   func sees(_ one: WindowView) { if let n = strip.column(of: one.id) { strip.show(n); needsLayout = true; layoutSubtreeIfNeeded() } }
   /// If the active window left the view, makes a window in view active.
   private func meet() {
-    guard let current, windows[current.id] === current, let n = strip.column(of: current.id), !strip.seen.contains(n) else { return }
-    if let one = strip.seen.compactMap({ last(strip.columns[$0]) }).first { window?.makeFirstResponder(one.body); choose(one); one.place() }
+    guard map == nil, let current, windows[current.id] === current, let n = strip.column(of: current.id), !strip.seen.contains(n) else { return }
+    if let one = strip.seen.compactMap({ last(strip.columns[$0]) }).first { window?.makeFirstResponder(one.view); choose(one); one.place() }
   }
   /// Makes a window active.
   func choose(_ one: WindowView) {
@@ -373,7 +395,7 @@ public final class Page: NSView, Owner {
   func jump(_ to: WindowView, _ go: () -> Void = {}) {
     let from = current.flatMap { windows[$0.id] == nil ? nil : $0 === to ? $0.leaving ?? $0.position : $0.position }
     to.leaving = nil
-    sees(to); go(); window?.makeFirstResponder(to.body); choose(to)
+    sees(to); go(); window?.makeFirstResponder(to.view); choose(to)
     guard let from else { return }
     write("page/ctl", "jumped \(json(["n": step, "from": from, "to": to.position]))"); step += 1
   }
@@ -401,7 +423,7 @@ public final class Page: NSView, Owner {
   }
   /// Moves the view with a scroll to the side, by at most one column. Returns false if the scroll is not for the columns.
   public func swiped(_ event: NSEvent) -> Bool {
-    guard strip.more > 0, abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) else { return false }
+    guard map == nil, strip.more > 0, abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) else { return false }
     // A mouse does not say when a scroll begins, so a pause ends one.
     if event.phase == .began || event.phase == .mayBegin || event.timestamp - swipe.at > 0.12 { swipe = (0, false, 0) }
     swipe.way += event.scrollingDeltaX * (event.hasPreciseScrollingDeltas ? 1 : 16); swipe.at = event.timestamp
