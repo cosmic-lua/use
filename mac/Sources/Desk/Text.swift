@@ -115,7 +115,9 @@ class Text: NSTextView, NSLayoutManagerDelegate {
 /// Draws the selection in the color of the style. AppKit makes it gray in a text without the cursor, but here it stays in sight.
 private final class Manager: NSLayoutManager {
   override func fillBackgroundRectArray(_ boxes: UnsafePointer<NSRect>, count: Int, forCharacterRange range: NSRange, color: NSColor) {
-    ((firstTextView as? Text)?.look.pick ?? color).setFill()
+    // This also draws the lines of tables and quotes, which keep their color.
+    guard let pick = (firstTextView as? Text)?.look.pick, [pick, .selectedTextBackgroundColor, .unemphasizedSelectedTextBackgroundColor].contains(color) else { return super.fillBackgroundRectArray(boxes, count: count, forCharacterRange: range, color: color) }
+    pick.setFill()
     for n in 0..<count { boxes[n].fill(using: .sourceOver) }
   }
 }

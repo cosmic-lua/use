@@ -23,7 +23,8 @@ final class WindowView: Plain, Owner {
   private var secret: NSSecureTextField?
 
   private(set) var state = Message.State()
-  var name = "", work = "" { didSet { sheet.working(work == "working") } }
+  var name = ""
+  var work = "" { didSet { sheet.working(work == "working") } }
   /// The selection, and the last one that the program made after a press.
   private(set) var held: Held?
   var whole: NSRange?

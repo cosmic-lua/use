@@ -104,7 +104,7 @@ final class Sheet: Reader {
       style.minimumLineHeight = high; if !line.items { style.maximumLineHeight = high }
       style.paragraphSpacingBefore = line.above * size; style.headIndent = line.left * size; style.firstLineHeadIndent = line.hangs ? max(line.left - 1.1, 0) * size : line.left * size
       if line.hangs { style.tabStops = [NSTextTab(textAlignment: .left, location: line.left * size)] } else if let tab = line.tab { style.tabStops = [NSTextTab(textAlignment: .left, location: (line.left + tab) * size)] }
-      style.alignment = line.side == .right ? .right : line.side == .middle ? .center : .left; style.lineBreakMode = line.cut ? .byTruncatingTail : .byWordWrapping
+      style.alignment = line.side == .right ? .right : line.side == .middle ? .center : .left; style.tighteningFactorForTruncation = 0; style.lineBreakMode = line.cut ? .byTruncatingTail : .byWordWrapping
       var room = textContainer!.size.width
       style.textBlocks = line.boxes.map { box in
         defer { room -= box.left * size + (box.kind == .code ? 28 : 14) }
@@ -137,6 +137,8 @@ final class Sheet: Reader {
     case .fold: one = NSTextBlock(); edge(.minX, 1, look.line); pad(.minX, 11)
     case .rule: one = NSTextBlock(); edge(.minY, 1, look.line)
     }
+    // Without a width, TextKit puts the paragraphs of a box beside each other.
+    if !(one is NSTextTableBlock) { one.setContentWidth(100, type: .percentageValueType) }
     if box.above > 0 { one.setWidth(box.above * size, type: .absoluteValueType, for: .margin, edge: .minY) }
     let left = box.left * size + (box.kind == .fold ? 5 : 0); if left > 0 { if case .cell(_, let column, _) = box.kind, column > 0 {} else { one.setWidth(left, type: .absoluteValueType, for: .margin, edge: .minX) } }
     return one
@@ -271,8 +273,8 @@ final class Control: NSObject, NSTextFieldDelegate {
   init(_ input: Paper.Input, _ n: Int, _ sheet: Sheet) {
     self.input = input; self.n = n; self.sheet = sheet
     if input.kind == .text {
-      let one = NSTextField(string: input.value); one.font = sheet.look.mono; one.textColor = sheet.look.text; one.backgroundColor = sheet.look.field; one.focusRingType = .none; one.usesSingleLineMode = true
-      (field, button, view) = (one, nil, one)
+      let one = Field(string: input.value), box = Frame(sheet.look, one); one.font = sheet.look.mono; one.textColor = sheet.look.text; one.isBordered = false; one.drawsBackground = false; one.focusRingType = .none; one.usesSingleLineMode = true
+      (field, button, view) = (one, nil, box)
     } else {
       let one = input.kind == .check ? NSButton(checkboxWithTitle: "", target: nil, action: nil) : NSButton(radioButtonWithTitle: "", target: nil, action: nil), box = Plain()
       // AppKit joins all radio buttons in one view to one choice, so each has a view of its own.
@@ -295,6 +297,22 @@ final class Control: NSObject, NSTextFieldDelegate {
   /// Does what the person does, for the tests.
   func type(_ words: String) { field?.stringValue = words; sheet?.changed(self, to: words) }
   func click() { button?.performClick(nil) }
+}
+
+/// A field for words. Its frame shows whether it has the cursor.
+private final class Field: NSTextField {
+  override func becomeFirstResponder() -> Bool { superview?.needsDisplay = true; return super.becomeFirstResponder() }
+  override func textDidEndEditing(_ note: Notification) { super.textDidEndEditing(note); superview?.needsDisplay = true }
+}
+private final class Frame: NSView {
+  private let look: Look, field: NSTextField
+  init(_ look: Look, _ field: NSTextField) { self.look = look; self.field = field; super.init(frame: .zero); addSubview(field) }
+  required init?(coder: NSCoder) { fatalError() }
+  override func setFrameSize(_ size: NSSize) { super.setFrameSize(size); let high = field.intrinsicContentSize.height; field.frame = NSRect(x: 7, y: ((size.height - high) / 2).rounded(.down) - 1, width: max(size.width - 14, 0), height: high) }
+  override func draw(_ rect: NSRect) {
+    let round = look.style.number("round", 3), edge = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: round, yRadius: round)
+    look.field.setFill(); edge.fill(); (field.currentEditor() == nil ? look.line : look.link).setStroke(); edge.stroke()
+  }
 }
 
 /// The place of a picture, a field or an amount in a text.
@@ -338,5 +356,9 @@ private final class Round: NSTextBlock {
   private let color: NSColor, radius: CGFloat
   init(_ look: Look) { color = look.field; radius = look.style.number("round", 3); super.init() }
   required init?(coder: NSCoder) { fatalError() }
-  override func drawBackground(withFrame frame: NSRect, in view: NSView, characterRange: NSRange, layoutManager: NSLayoutManager) { color.setFill(); NSBezierPath(roundedRect: frame, xRadius: radius, yRadius: radius).fill() }
+  override func drawBackground(withFrame frame: NSRect, in view: NSView?, characterRange: NSRange, layoutManager: NSLayoutManager) {
+    // The frame has the space above the box and at its left.
+    let left = width(for: .margin, edge: .minX), above = width(for: .margin, edge: .minY), box = NSRect(x: frame.minX + left, y: frame.minY + above, width: frame.width - left, height: frame.height - above)
+    color.setFill(); NSBezierPath(roundedRect: box, xRadius: radius, yRadius: radius).fill()
+  }
 }

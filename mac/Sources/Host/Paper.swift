@@ -4,7 +4,7 @@ import Foundation
 /// own. All sizes are in units of the size of the text. The styles are those of static/style.css.
 public struct Paper {
   /// How words look. `color` is a name in the style, and nil is the color of a text.
-  public struct Face: Equatable {
+  public struct Face: Hashable {
     public var size = 1.0, bold = false, italic = false, struck = false, mono = false, color: String?
     /// The address of a link, the address that the program found in the words, and whether the link is a button.
     public var link: String?, open: String?, button = false
@@ -32,9 +32,9 @@ public struct Paper {
   public enum Thing: Equatable { case image(file: String, stamp: String, alt: String), drawing(Node), input(Input), amount(Double) }
   public struct Item { public var at: Int, what: Thing }
   /// A part of the words that the source has too. `full` has the words of the source if the text shows others.
-  public struct Known { public var range: NSRange, full: String? }
+  public struct Known { public var range: NSRange, full: String?; public init(range: NSRange, full: String? = nil) { self.range = range; self.full = full } }
   /// Words that the text itself does not have, such as the sign of a list, and what a copy has in their place.
-  public struct Made { public var range: NSRange, copy: String }
+  public struct Made { public var range: NSRange, copy: String; public init(range: NSRange, copy: String) { self.range = range; self.copy = copy } }
 
   /// What the look of an element depends on beside itself.
   public struct Place: Equatable {
@@ -124,6 +124,11 @@ public struct Paper {
   /// Ends the paragraph that began at `from`. An empty one goes away, unless a cell needs it.
   private mutating func ends(_ from: Int, _ line: Line, _ face: Face, empty: Bool = false) {
     var line = line
+    // As in a browser, a paragraph does not end with a space.
+    if end > from, text.character(at: end - 1) == 32, let last = known.last, NSMaxRange(last.range) == end {
+      text.deleteCharacters(in: NSRange(location: end - 1, length: 1)); known[known.count - 1].range.length -= 1; runs[runs.count - 1].range.length -= 1
+      if runs[runs.count - 1].range.length == 0 { runs.removeLast() }
+    }
     if end == from && !empty && !line.hangs { return }
     put("\n", face)
     line.range = NSRange(location: from, length: end - from); line.above = below; line.left = left; line.boxes = boxes; line.items = items.last.map { $0.at >= from } == true
@@ -161,7 +166,7 @@ public struct Paper {
     case "": if top { flow([node], face) }
     case "works": space(0); let from = end; face.color = "soft"; make("…", face); ends(from, Line(high: 1.4), face)
     case "h1", "h2", "h3", "h4", "h5", "h6":
-      let size = ["h1": 1.5, "h2": 1.19, "h3": 1.06][node.name] ?? 1; face.size *= size; face.bold = true; face.color = "ink"
+      let size: Double = ["h1": 1.5, "h2": 1.19, "h3": 1.06][node.name] ?? 1; face.size *= size; face.bold = true; face.color = "ink"
       if !(top && place.first) { space(1.2 * size) }
       paragraph(node.kids, face, Line(high: node.name == "h1" ? 1.2 : 1.3)); space(0.3 * size)
     case "p":

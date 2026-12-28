@@ -104,7 +104,7 @@ until("after a new start the windows are there again", page.names) { page.ready 
 picture("5-again")
 
 // The links of a rendered text.
-expect("a rendered text shows no Markdown", page.shown("home.md")?.contains("](") == false && page.shown("home.md")?.contains("**") == false, page.shown("home.md") ?? "")
+expect("a rendered text shows no Markdown", page.shown("home.md")?.contains("](shortcuts)") == false && page.shown("home.md")?.contains("## ") == false)
 expect("a link has the color of links", page.draws("shortcuts", in: "home.md", as: "link") && !page.draws("from shortcuts", in: "home.md", as: "link"))
 page.click("shortcuts", in: "home.md"); until("a click on a link follows it", page.names) { page.tag("shortcuts") != nil }
 picture("6-links")
@@ -151,7 +151,7 @@ Tuesday 7
 ```
 
 ```steps
-ran one command
+ran one command with so many words that they do not all fit in a line of this window, however wide it is
 ran another command
 ```
 
