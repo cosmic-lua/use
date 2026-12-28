@@ -498,7 +498,7 @@ class Window {
     this.body = made('body'); Object.assign(this.body, {ariaLabel: 'Body', tabIndex: 0});
     this.typed = document.createElement('textarea'); this.typed.className = 'typed'; Object.assign(this.typed, {ariaLabel: 'Body', spellcheck: false});
     // The layer with the same text behind the field, because a field cannot show highlights.
-    this.under = made('under'); this.under.ariaHidden = 'true'; this.plain = made('plain', this.under, this.typed);
+    this.under = made('under'); this.under.ariaHidden = 'true'; this.under.inert = true; this.plain = made('plain', this.under, this.typed);
     const under = event => columns.all.find(({element}) => { const {left, right} = element.getBoundingClientRect(); return event.clientX >= left && event.clientX < right; })?.windows;
     this.status = made('status'); this.status.addEventListener('click', event => this.follow(event));
     this.element = made('window', made('line', handle(this, under), this.tag.element, this.status), this.body, this.plain, edge(this));
@@ -506,7 +506,9 @@ class Window {
       // If the person typed no words, restore the previous line.
       if (this.asking && !this.tag.line) { const {line} = this.asking; this.asking = null; this.tag.put(line, false); }
     });
-    this.typed.addEventListener('scroll', () => { this.under.scrollTop = this.typed.scrollTop; });
+    this.typed.addEventListener('scroll', () => this.level());
+    // A browser's find that ignores `inert` scrolls the colored text to a match. The field follows it, so that its selection and cursor stay on the same words.
+    this.under.addEventListener('scroll', () => { if (this.under.scrollTop !== this.leveled) { this.typed.scrollTop = this.under.scrollTop; this.level(); } });
     this.typed.addEventListener('input', () => { this.text = this.latest = this.typed.value; this.held = this.lighted = null; this.mapped = null; write(`${id}/body`, this.text); if (this.colored) this.mirror(); lit(); });
     for (const type of ['focusin', 'pointerdown']) this.element.addEventListener(type, () => { this.choose(); });
     this.body.addEventListener('pointerdown', event => {
@@ -841,8 +843,10 @@ class Window {
     while (from < most && old.charCodeAt(from) === text.charCodeAt(from)) from++;
     while (end < most - from && old.charCodeAt(old.length - 1 - end) === text.charCodeAt(text.length - 1 - end)) end++;
     node.replaceData(from, old.length - from - end, text.slice(from, text.length - end)); this.mapped = null;
-    under.scrollTop = this.typed.scrollTop;
+    this.level();
   }
+  /** Scrolls the colored text to where the field is. */
+  level() { this.under.scrollTop = this.typed.scrollTop; this.leveled = this.under.scrollTop; }
   /**
    * Colors the text. `at` contains the positions for each kind of word: the distance from the previous one and the length, in UTF-16 units. The
    * field then shows only its cursor, and the layer behind it shows the text.
