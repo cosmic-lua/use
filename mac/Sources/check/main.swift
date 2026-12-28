@@ -33,8 +33,8 @@ expect("a rendered place has its place in the source", letters.from(5) == 20 && 
 expect("a part of the source is found with its signs", letters.find(NSRange(location: 27, length: 8)).map { its[1].text.substring(with: $0) } == "& a.md:3", letters.find(NSRange(location: 27, length: 8)) ?? "none")
 expect("a text is found without its place", letters.find(nil, "**bold** &") == NSRange(location: 5, length: 4), letters.find(nil, "**bold** &") ?? "none")
 expect("the status has links", pieces("<a href=\"!Do%20it\">Do &amp; it</a> x") == [Piece(text: "Do & it", link: "!Do%20it"), Piece(text: " x")])
-let style = Style(":root { --a: light-dark(#fff, #00000080); /* --a: red; */ --size: 20px; --w: 2em }")
-expect("the style has colors and sizes", style.color("a", dark: false) == [1, 1, 1, 1] && style.color("a", dark: true)?.last.map { abs($0 - 0.5) < 0.01 } == true && style.number("w", 0) == 40)
+let style = try! JSONDecoder().decode(Style.self, from: Data(##"{"scheme":"both","colors":{"paper":"#ffffff"},"night":{"paper":"#00000080"},"sans":["Plex"],"mono":["Menlo"],"sizes":{"size":20,"width":2},"tags":"top"}"##.utf8))
+expect("the style has colors and sizes", style.color("paper", dark: false) == [1, 1, 1, 1] && style.color("paper", dark: true)?.last.map { abs($0 - 0.5) < 0.01 } == true && style.number("width", 0) == 40)
 
 final class Held: Keys { var its: [String: String] = [:]; func all() -> [String: String] { its }; func keep(_ key: String, for host: String) { its[host] = key } }
 /// Stands for the Secure Enclave, which needs a person.

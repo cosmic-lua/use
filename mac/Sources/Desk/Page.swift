@@ -55,7 +55,7 @@ public final class Page: NSView, Owner {
 
   public init(_ places: Places, keys: Keys, seal: Seal, bridge: Bridge?) {
     self.places = places; self.keys = keys; self.seal = seal; vault = Vault(places); self.bridge = bridge
-    style = Style((try? String(contentsOf: places.files.appendingPathComponent("style.css"), encoding: .utf8)) ?? "")
+    style = Style()
     look = Look(style, dark: true); numbers = Numbers(look: look); status = Status(look: look)
     super.init(frame: .zero)
     for one in [bar, tag_, numbers, status, under, area] { addSubview(one) }
@@ -207,7 +207,7 @@ public final class Page: NSView, Owner {
     case "marks": one?.mark(it.text ?? "")
     case "colors": one?.color(it.colors?.all, units: it.units)
     case "finds": one?.found((it.ranges ?? []).filter { $0.count == 2 })
-    case "style": style = Style((try? String(contentsOf: places.files.appendingPathComponent("style.css"), encoding: .utf8)) ?? "", it.text ?? ""); dress()
+    case "theme": if let theme = it.theme { style = theme; dress() }
     case "shortcuts": shortcuts = it.shortcuts?.all ?? [:]
 
     case "focus": if let one { jump(one) }
@@ -252,10 +252,10 @@ public final class Page: NSView, Owner {
     look = Look(style, dark: style.scheme == "dark" || (style.scheme != "light" && dark))
     window?.appearance = style.scheme == "dark" ? NSAppearance(named: .darkAqua) : style.scheme == "light" ? NSAppearance(named: .aqua) : nil
     window?.backgroundColor = look.top
-    bar.color = look.top; under.color = look.line; area.color = look.paper; tag_.look = look; numbers.look = look; status.look = look; strip.narrowest = look.style.number("column-width", 320)
+    bar.color = look.top; under.color = look.line; area.color = look.paper; tag_.look = look; numbers.look = look; status.look = look; strip.narrowest = look.style.number("column_width", 320)
     windows.values.forEach { $0.dress() }; columns.values.forEach { $0.dress() }; needsLayout = true
   }
-  public override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); if style.scheme.contains(" ") { dress() } }
+  public override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); if style.scheme == "both" { dress() } }
   public override func viewDidMoveToWindow() { dress() }
   public override func setFrameSize(_ size: NSSize) { super.setFrameSize(size); strip.width = size.width; strip.settle(); needsLayout = true; room() }
 

@@ -1,7 +1,7 @@
 import AppKit
 import Host
 
-/// The colors, fonts and sizes of the windows, from the person's style.css.
+/// The colors, fonts and sizes of the windows, from the person's theme.tl.
 struct Look {
   let style: Style, dark: Bool
   let top, column, tag, paper, line, ink, text, soft, link, field, pick, marked, new, gone: NSColor
@@ -20,10 +20,10 @@ struct Look {
     (top, column, tag, paper, line) = (color("top", .windowBackgroundColor), color("column", .windowBackgroundColor), color("tag", .controlBackgroundColor), color("paper", .textBackgroundColor), color("line", .separatorColor))
     (ink, text, soft, link, field) = (color("ink", .labelColor), color("text", .textColor), color("soft", .secondaryLabelColor), color("link", .linkColor), color("field", .controlBackgroundColor))
     (pick, marked, new, gone) = (color("pick", .selectedTextBackgroundColor), color("marked", .findHighlightColor), color("new", .findHighlightColor), color("gone", .systemOrange))
-    syntax = Dictionary(uniqueKeysWithValues: ["comment", "constant", "function", "keyword", "number", "operator", "property", "string", "type", "emphasis", "heading", "link", "mark", "quote", "strong"].map { ($0, color("c-\($0)", .textColor)) })
-    self.size = style.number("size", 16); sans = Self.font(style.values["--sans"] ?? "", self.size, .regular, sans: true)
-    let size = style.number("mono-size", 14)
-    mono = Self.font(style.values["--mono"] ?? "", size, .regular); bold = Self.font(style.values["--mono"] ?? "", 10, .semibold)
+    syntax = Dictionary(uniqueKeysWithValues: ["comment", "constant", "function", "keyword", "number", "operator", "property", "string", "type", "emphasis", "heading", "link", "mark", "quote", "strong"].map { ($0, color("c_\($0)", .textColor)) })
+    self.size = style.number("size", 16); sans = Self.font(style.sans, self.size, .regular, sans: true)
+    let size = style.number("mono_size", 14)
+    mono = Self.font(style.mono, size, .regular); bold = Self.font(style.mono, 10, .semibold)
     high = (size * style.number("spacing", 1.4)).rounded(); tall = (size * 1.5).rounded(); pad = style.number("pad", 16)
   }
   /// The color of a kind of word.
@@ -33,7 +33,7 @@ struct Look {
   /// Returns a font of a rendered text.
   func face(_ size: CGFloat, bold: Bool, mono: Bool) -> NSFont {
     let key = "\(size) \(bold) \(mono)"; if let known = faces.all[key] { return known }
-    let font = Self.font(style.values[mono ? "--mono" : "--sans"] ?? "", size, bold ? .semibold : .regular, sans: !mono); faces.all[key] = font; return font
+    let font = Self.font(mono ? style.mono : style.sans, size, bold ? .semibold : .regular, sans: !mono); faces.all[key] = font; return font
   }
   private final class Faces { var all: [String: NSFont] = [:] }
   private let faces = Faces()
@@ -48,9 +48,10 @@ struct Look {
     }
   }
 
-  /// Returns the first font of a CSS list that this computer has.
-  private static func font(_ names: String, _ size: Double, _ weight: NSFont.Weight, sans: Bool = false) -> NSFont {
-    for name in names.split(separator: ",").map({ $0.trimmingCharacters(in: CharacterSet(charactersIn: " \"'\n")) }) where !["monospace", "ui-monospace", "system-ui", "sans-serif"].contains(name) {
+  /// Returns the first of the fonts `names` that this computer has.
+  private static func font(_ names: [String], _ size: Double, _ weight: NSFont.Weight, sans: Bool = false) -> NSFont {
+    for name in names {
+      if ["monospace", "ui-monospace", "system-ui", "sans-serif"].contains(name) { break }
       // The page has the font Plex under a shorter name.
       let family = ["Plex": "IBM Plex Sans", "Plex Mono": "IBM Plex Mono"][name] ?? name
       let face = NSFontDescriptor(fontAttributes: [.family: family, .traits: [NSFontDescriptor.TraitKey.weight: weight]])

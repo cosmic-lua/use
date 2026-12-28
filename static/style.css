@@ -3,7 +3,7 @@
 @font-face { font-family: Plex; src: url(fonts/IBMPlexSans-SemiBold.woff2) format("woff2"); font-weight: 600; }
 @font-face { font-family: "Plex Mono"; src: url(fonts/IBMPlexMono-Regular.woff2) format("woff2"); }
 @font-face { font-family: "Plex Mono"; src: url(fonts/IBMPlexMono-SemiBold.woff2) format("woff2"); font-weight: 600; }
-/* The colors, fonts and sizes are in home/style.css. Each person has a copy that they can change. */
+/* The colors, fonts and sizes are in home/theme.tl, which each person can change. The page gets them as variables: first from theme.css (site/theme.tl), then from the program (app.js). */
 :root { font: var(--size)/var(--spacing) var(--sans); color: var(--text); background: var(--paper); font-kerning: normal; -webkit-font-smoothing: antialiased; }
 * { box-sizing: border-box; }
 /* The page itself never scrolls: a scroll on a tag does nothing. */
@@ -26,7 +26,7 @@ body { user-select: none; -webkit-user-select: none; }
 .numbers > .seen { background: var(--tag); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); } .numbers > :is(:hover, .onto) { background: var(--link); color: var(--paper); } .numbers > .next { display: none; } .dragging .numbers > .next { display: block; }
 .window { min-height: 34px; }
 .line { flex: none; display: flex; background: var(--tag); border-bottom: 1px solid var(--line); }
-/* The side of the tag of a window: 0 is the top, and 1 is the bottom (home/style.css). */
+/* The side of the tag of a window: 0 is the top, and 1 is the bottom (home/theme.tl). */
 .window > .line { order: calc(var(--tag-side, 0) * 2); border: solid var(--line); border-width: calc(var(--tag-side, 0) * 1px) 0 calc((1 - var(--tag-side, 0)) * 1px); } .window > .secret { order: 1; margin-bottom: 14px; } .window > :is(.body, .plain) { order: 1; }
 .column > .line { background: var(--column); } .page > .line { background: var(--top); }
 .tag { flex: 1; min-width: 0; padding: 6px 12px 6px 8px; color: var(--ink); font: var(--mono-size)/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; outline: 0; }

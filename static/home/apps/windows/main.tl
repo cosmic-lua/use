@@ -52,6 +52,7 @@ local Lines = require("lib.lines")
 local Net = require("cosmic.net")
 local Own = require("lib.own")
 local Shortcuts = require("lib.shortcuts")
+local Theme = require("lib.theme")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local Rand = require("cosmic.rand")
@@ -213,8 +214,12 @@ local record Going
   mut port: integer
   --- The Markdown at the right of the page's tag.
   mut status: string
-  --- Whether the page needs the style and the shortcuts again.
-  mut undressed: boolean
+  --- Whether the page needs the shortcuts again.
+  mut unkeyed: boolean
+  --- The last theme without an error.
+  mut theme?: Host.Theme
+  --- Sends the theme that `text` sets, or the last one if `text` has an error. Returns the errors.
+  mut dress: function(text: string): {string}
   --- The id of the first column in view, the number of columns in view, and the number that the person wants to see.
   mut first: string
   mut fits: integer
@@ -242,8 +247,9 @@ local record Going
 end
 local going: Going = {
   fresh = {}, asker = "", children = {}, over = false,
-  unkept = false, full = false, source = Own.source("windows"), port = 0, status = "", undressed = false, first = "", fits = 1, shares = "{}", count = 0,
-  keep = function() end, strip = function() end, reported = function(_: Part, _: {string}) end, stated = function(_: Part)
+  unkept = false, full = false, source = Own.source("windows"), port = 0, status = "", unkeyed = false, first = "", fits = 1, shares = "{}", count = 0,
+  dress = function(_: string): {string} return {} end, keep = function() end, strip = function() end, reported = function(_: Part, _: {string})
+  end, stated = function(_: Part)
   end,
   came = function(_: string): (true) | (nil, Failure) return true end,
 }
@@ -3325,6 +3331,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
       tell({ kind = "restart" })
       return true
     end
+    local _ = going.dress(Own.text("theme.tl"))
     going.strip()
     laid()
     for _, part in pairs(parts) do
@@ -3341,7 +3348,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
     changed({ kind = "tag", id = "page", text = page_tag })
     worded("page", page_tag, false)
     tell({ kind = "status", id = "page", html = Shown.line(going.status) })
-    going.undressed = true
+    going.unkeyed = true
     tell({ kind = "ready" })
     return true
   end
@@ -3632,6 +3639,14 @@ local function keep()
 end
 going.keep = keep
 
+going.dress = function(text: string): {string}
+  local came = assert(Fs.read(Own.CAME .. "/theme.tl"))
+  local its = Theme.read(came, text)
+  going.theme = its.theme or going.theme or Theme.read(came, came).theme
+  tell({ kind = "theme", theme = going.theme })
+  return its.faults
+end
+
 --- Tells the page how many columns to show, the first one, and their widths.
 going.strip = function()
   tell({ kind = "strip", count = going.count, first = going.first, shares = going.shares })
@@ -3724,6 +3739,9 @@ Poll.run(function()
     return math.max(math.tointeger(tonumber(Own.setting("page", "columns"))) or 2, 1)
   end
   going.count = wanted()
+  -- The first layout already needs the sizes. The loop below reports the errors, because no column is there yet.
+  local themed = Own.text("theme.tl")
+  local theme_faults = going.dress(themed)
   local was = back()
   if was then
     for _, part in pairs(parts) do
@@ -3785,16 +3803,21 @@ Poll.run(function()
       end
     end
   end)
-  -- The page applies the style and the shortcuts whenever a window, a program or an agent changes them.
+  -- The page gets the theme and the shortcuts whenever a window, a program or an agent changes them.
   local dressing = Poll.spawn(function()
-    local style: string? = nil
     local short_ones: string? = nil
     local kinds_text, checked = Own.text("kinds.txt"), ""
     repeat
       addressed()
-      if going.undressed then style, short_ones, going.undressed = nil, nil, false end
-      local now, keys = Own.text("style.css"), Own.text("shortcuts.txt")
-      if now ~= style then tell({ kind = "style", text = now }) end
+      if going.unkeyed then short_ones, going.unkeyed = nil, false end
+      local now, keys = Own.text("theme.tl"), Own.text("shortcuts.txt")
+      if now ~= themed then
+        themed, theme_faults = now, going.dress(now)
+      end
+      if #theme_faults > 0 then
+        trouble(active_column(), table.concat(theme_faults, "\n"))
+        theme_faults = {}
+      end
       if keys ~= short_ones then
         local got_ones = Shortcuts.read(keys)
         tell({ kind = "shortcuts", shortcuts = got_ones.does })
@@ -3802,7 +3825,7 @@ Poll.run(function()
           trouble(active_column(), table.concat(got_ones.faults, "\n"))
         end
       end
-      style, short_ones = now, keys
+      short_ones = keys
       if wanted() ~= going.count then
         going.count = wanted()
         tell({ kind = "strip", count = going.count })
