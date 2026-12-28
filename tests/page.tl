@@ -183,10 +183,11 @@ local class Page
   end
 
   --- Writes the file `name` in the home folder, and waits until it is there.
+  --- The file is whole at once: the page would take a file such as shortcuts.tl while it is still empty.
   function put(self, name: string, text: string)
     self.puts = self.puts + 1
     local said = "wrote " .. name .. " " .. tostring(self.puts) .. "."
-    self:line("home.md", "echo " .. Codec.base64(text) .. " | base64 -d > " .. name .. " && echo " .. said)
+    self:line("home.md", "echo " .. Codec.base64(text) .. " | base64 -d > .put && mv .put " .. name .. " && echo " .. said)
     self:text("+echo", said)
     self:over("+echo")
   end
