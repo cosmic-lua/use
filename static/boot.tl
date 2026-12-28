@@ -18,8 +18,10 @@ local HOME <const>, CAME <const> = Own.HOME, Own.CAME
 --- The copies as this program wrote them. A file that differs from its copy was changed by the person.
 local MADE <const> = HOME .. "/.made"
 
+--- The folder of the disk. The programs are also compiled where there is no disk (site/builds.tl).
+local DISK <const> = Env.get("DISK") or "/disk"
 --- The home folder in the old storage, which worker.js mounts until its files are copied, and the file that marks the copy as complete.
-local BEFORE <const>, CARRIED <const> = "/before", "/disk/carried"
+local BEFORE <const>, CARRIED <const> = "/before", DISK .. "/carried"
 
 --- Copies the files of the old storage to the home folder, and keeps the originals. Nothing else runs on this disk before the copy is complete. If
 --- the copy is interrupted, the next start repeats it.
@@ -120,7 +122,7 @@ end
 
 carry()
 -- Older home folders have this path, and the person's files can contain it. This link keeps it valid for all programs.
-local disk = assert(Volume.open("/disk/machine.db"))
+local disk = assert(Volume.open(DISK .. "/machine.db"))
 assert(disk:mount("/home"))
 files()
 -- The person can edit keys.json, so an error in it must not stop the start.
