@@ -1,6 +1,7 @@
 // Tests the windows of the app without a person: `check ROOT OUT`. ROOT is the folder that `cmd/mac/main.tl` lays out, and OUT gets a disk and pictures.
 // It shows no window on the screen, so it also works while the screen is locked.
 import AppKit
+import AVFoundation
 import Desk
 import Host
 
@@ -127,6 +128,29 @@ page.line("trial.tl", " words"); settle(); let typed = page.tag("trial.tl")!
 page.keys("cmd+z"); settle(); expect("Undo in a tag takes back what the person typed", page.tag("trial.tl") != typed, typed)
 page.line("trial.tl", " words"); settle(); page.retag("trial.tl") { "x" + $0.dropFirst(3) }; let changed = page.tag("trial.tl")!
 page.keys("cmd+z"); expect("and nothing after the program changed the tag", page.tag("trial.tl") == changed, page.tag("trial.tl")!)
+
+// Speech. The sound comes from a file, which `say` writes.
+final class Spoken: Sound {
+  var words = "", stopped = false
+  func start(_ take: @escaping @Sendable (AVAudioPCMBuffer) -> Void) async throws {
+    let file = out.appendingPathComponent("said.aiff"), say = Process(); say.executableURL = URL(fileURLWithPath: "/usr/bin/say"); say.arguments = ["-v", "Samantha", "-o", file.path, words]
+    try say.run(); say.waitUntilExit(); stopped = false
+    let sound = try AVAudioFile(forReading: file)
+    while sound.framePosition < sound.length, let piece = AVAudioPCMBuffer(pcmFormat: sound.processingFormat, frameCapacity: 4096) { try sound.read(into: piece); take(piece) }
+  }
+  func stop() { stopped = true }
+}
+let spoken = Spoken(); page.hear(spoken)
+spoken.words = "The quick brown fox jumps over the lazy dog."
+open("said.md"); page.type("Hear: ", in: "said.md"); settle(); page.put(cursor: 6, in: "said.md")
+page.press("Talk", in: "said.md"); until("words arrive while the person speaks", page.text("said.md") ?? "") { page.text("said.md")?.lowercased().contains("quick brown") == true }
+page.press("Talk", in: "said.md"); until("a second press of Talk ends the speech") { !page.listens }
+settle(); expect("the text has all words after the cursor", page.text("said.md")?.lowercased().hasPrefix("hear: the quick brown fox jumps over the lazy dog") == true, page.text("said.md") ?? "")
+expect("the microphone is off", spoken.stopped)
+page.keys("cmd+z"); until("Undo takes back the whole speech", page.text("said.md") ?? "") { page.text("said.md") == "Hear: " }
+spoken.words = "A purple elephant."
+page.press("Talk", in: "home.md"); until("words for a rendered text go to its tag", page.tag("home.md") ?? "") { page.tag("home.md")?.lowercased().contains("purple") == true }
+page.enter(in: "home.md"); expect("Enter ends the speech at once", !page.listens && spoken.stopped)
 
 // The time from a letter to its text on the screen, in a text of 1 MB.
 let long = String(repeating: "local number = 1 -- a line of a long text\n", count: 24_000)

@@ -24,6 +24,11 @@ extension Page {
     let tag = name.flatMap(named)?.tag_ ?? tag_
     tag.focus(); tag.insertText(words, replacementRange: NSRange(location: NSNotFound, length: 0))
   }
+  /// Whether the microphone is in use.
+  public var listens: Bool { talk.live }
+  public func enter(in name: String) { named(name)?.tag_.enter() }
+  /// Puts the cursor in the text of a window.
+  public func put(cursor at: Int, in name: String) { if let one = named(name) { window?.makeFirstResponder(one.body); one.body.setSelectedRange(NSRange(location: at, length: 0)) } }
   public func enter() { (window?.firstResponder as? NSTextView)?.doCommand(by: #selector(NSResponder.insertNewline(_:))) }
   public func escape() { (window?.firstResponder as? NSTextView)?.doCommand(by: #selector(NSResponder.cancelOperation(_:))) }
   /// Types into the text of a window at the position after `words`, or at its start.

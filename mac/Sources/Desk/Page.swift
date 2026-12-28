@@ -23,6 +23,7 @@ public final class Page: NSView, Owner {
   /// The active window.
   private(set) weak var current: WindowView?
   private(set) lazy var tag_ = Tag(look: look, owner: self)
+  private(set) lazy var talk = Talk { [weak self] one, line in self?.write("\(one.id)/ctl", line) }
   private let bar = Plain(), under = Plain(), area = Plain(), numbers: Numbers, status: Status
   private var failure: Failure?
   /// The lines between the columns and between the windows.
@@ -62,7 +63,7 @@ public final class Page: NSView, Owner {
 
   /// Starts the machine. With `plain` it runs the original of each program.
   public func start(plain: Bool = false) {
-    failure?.removeFromSuperview(); failure = nil; starts += 1
+    talk.quit(); failure?.removeFromSuperview(); failure = nil; starts += 1
     lay([]); strip.first = nil; (writing, calls, seen, step, told, ready) = ([:], 0, 0, 0, "", false); status.pieces = []; tag_.put("Loading cosmic"); tag_.words = []
     let machine = Machine(places, plain: plain); self.machine = machine
     machine.heard = { [weak self, weak machine] all in guard let self else { return }
@@ -115,7 +116,9 @@ public final class Page: NSView, Owner {
     case "restart": stop(); start()
     case "lock": lacks("lock the machine")
     case "map": lacks("show the map")
-    case "talk": lacks("listen")
+    case "talk": speak(one)
+    case "hush": talk.stop()
+    case "said": one?.said(it.body == true, it.to ?? 0)
 
     case "layout": lay(it.columns ?? [])
     case "strip":
@@ -159,8 +162,6 @@ public final class Page: NSView, Owner {
     case "turn": turn(by: it.by ?? 0)
     case "column": go(column: it.n ?? 0)
     case "browse": if let url = it.text.flatMap(URL.init(string:)) { NSWorkspace.shared.open(url) }
-    // Speech is not there yet, so nothing was said.
-    case "said", "hush": break
     default: NSLog("the app does not know the message %@", it.kind)
     }
   }

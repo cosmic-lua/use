@@ -149,6 +149,7 @@ final class Tag: Text {
 
   /// Reports Enter with everything that decides its meaning: the selection in the tag, whether the person typed there, and the selection in the window.
   func enter(note: Bool = false) {
+    if let page = owner?.page, page.talk.one === window_ { page.talk.quit() }
     let at = isFocused ? selectedRange() : NSRange(location: content.length, length: 0)
     var what: [String: Any] = ["from": at.location, "to": NSMaxRange(at), "note": note, "fresh": fresh]
     if let asking = window_?.asking { what["asking"] = ["line": asking.line, "note": asking.note] }
@@ -160,7 +161,8 @@ final class Tag: Text {
     guard let page = owner?.page else { return }
     switch (what, window_) {
     case ("Back", nil) where owner === page: page.back()
-    case ("Talk", _) where !(owner is ColumnView), ("Load_speech", _): page.lacks("listen")
+    case ("Talk", _) where !(owner is ColumnView): page.speak(window_)
+    case ("Load_speech", let one?): page.talk.load(one)
     case ("Enter", .some): enter()
     case ("Note", .some): enter(note: true)
     case ("Send", let one?), ("Now", let one?): one.send(what.lowercased())
