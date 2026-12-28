@@ -29,6 +29,7 @@ The folder `/use` has the original of each file. A new version of the page repla
 - Run `diff /use/theme.tl ~/theme.tl` to see what you changed.
 - Run `cp /use/theme.tl ~/theme.tl` to restore a file. If you delete a file, `Restart` also restores it.
 - If the page does not work after a change, add `?plain` to its address. The page then uses the originals and keeps your files, so that you can correct them.
+- To see the page as it comes, open [use.cosmic.as/?new](https://use.cosmic.as/?new). Each load starts a new machine, without your files, keys and windows. The browser does not save it, and your normal page stays as it is.
 
 ## install the page
 
