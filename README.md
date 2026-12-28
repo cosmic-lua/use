@@ -80,10 +80,10 @@ A commit message that says "cosmic PR N" means pull request N of cosmic.
 
 [`bin/cosmic`]: bin/cosmic
 [`site/builds.tl`]: site/builds.tl
-[`static/home/lib/host.tl`]: static/home/lib/host.tl
 [`static/cosmic-192.png`]: static/cosmic-192.png
 [`static/cosmic-512.png`]: static/cosmic-512.png
 [`static/cosmic-glyph.svg`]: static/cosmic-glyph.svg
 [`static/cosmic-square-512.png`]: static/cosmic-square-512.png
 [`static/cosmic.svg`]: static/cosmic.svg
+[`static/home/lib/host.tl`]: static/home/lib/host.tl
 [`tests/package.json`]: tests/package.json
