@@ -1,6 +1,8 @@
 // Draws the windows that home/apps/windows/main.tl holds, and tells it what the person does. The page has a tag and columns, a column a tag and windows, a window a tag
 // and a body. A tag is text, whose words can be commands. Nothing is decided here: what the page changes by itself, it writes to the same paths as any program.
 
+import {Talk} from './talk.js';
+
 /** An element with a class, and what stands in it. */
 const made = (name, ...inside) => { const it = document.createElement('div'); it.className = name; it.append(...inside); return it; };
 
@@ -67,7 +69,7 @@ class Tag {
     for (const type of ['pointerenter', 'focus', 'blur']) element.addEventListener(type, () => Tag.mark());
     for (const [type, down] of [['pointerdown', true], ['pointerup', false], ['pointerleave', false]]) element.addEventListener(type, () => button.element.classList.toggle('down', down));
     // A finger on a command leaves the cursor where it is, so no keyboard comes for that.
-    element.addEventListener('mousedown', event => { if (finger && this.under(event)) event.preventDefault(); });
+    element.addEventListener('mousedown', event => { const word = (finger || event.button === 0) && this.under(event)?.toString(); if (word && (finger || word === 'Talk')) event.preventDefault(); });
     element.addEventListener('click', event => {
       if (finger) {
         const word = this.under(event);
@@ -76,6 +78,8 @@ class Tag {
         else if (owner.rendered && owner.held?.text && !owner.asking) owner.begin();
         return;
       }
+      // The words go where the cursor was, so it stays there.
+      if (this.under(event)?.toString() === 'Talk') { this.press('Talk'); return; }
       const range = getSelection().isCollapsed ? this.at() : undefined, box = range?.getBoundingClientRect();
       // The cursor goes to the nearest word also for a click beside it, which runs nothing.
       if (box && over(box, event)) this.press(range.toString());
@@ -99,7 +103,8 @@ class Tag {
   }
   /** Says that Enter was pressed, with what the program needs to know what that means: what is selected in the tag, whether the person typed there, and what is selected in the window. */
   enter(note = false) {
-    const {owner, element, fresh} = this, {asking, held} = owner, at = getSelection(), before = new Range(), here = at.rangeCount && element.contains(at.anchorNode) ? at.getRangeAt(0) : undefined;
+    const {owner, element, fresh} = this; if (talk.one === owner) talk.quit();
+    const {asking, held} = owner, at = getSelection(), before = new Range(), here = at.rangeCount && element.contains(at.anchorNode) ? at.getRangeAt(0) : undefined;
     before.selectNodeContents(element); if (here) before.setEnd(here.startContainer, here.startOffset);
     const from = before.toString().length;
     write(`${owner.id}/ctl`, `enter ${JSON.stringify({from, to: from + (here ? here.toString().length : 0), note, fresh, asking, held: held && {text: held.text, start: held.start, end: held.end, jumped: held.jumped}})}`);
@@ -109,7 +114,7 @@ class Tag {
   /** Does what a word of the tag or a button in the body is for. */
   press(what) {
     const {owner} = this;
-    if (what === 'Back' && owner.kind === 'page') back(); else if (what === 'Note' && owner.kind === 'window') this.enter(true); else if ((what === 'Send' || what === 'Now') && owner.kind === 'window') owner.send(what.toLowerCase()); else this.does('press', what);
+    if (what === 'Back' && owner.kind === 'page') back(); else if (what === 'Talk' && owner.kind !== 'column') speak(owner); else if (what === 'Load_speech') talk.load(owner); else if (what === 'Enter' && owner.kind === 'window') this.enter(); else if (what === 'Note' && owner.kind === 'window') this.enter(true); else if ((what === 'Send' || what === 'Now') && owner.kind === 'window') owner.send(what.toLowerCase()); else this.does('press', what);
   }
   /** Does what a shortcut is for, with the cursor `here` in the tag or not. False says that the keys do what they do in any text. */
   key(what, here) {
@@ -431,7 +436,7 @@ if (mac) document.addEventListener('keydown', event => {
 /** What the keys of `event` do. Cmd in the file is also Ctrl, but on a Mac. */
 function shortcut({key, code, metaKey, ctrlKey, altKey, shiftKey}) {
   // With Option a letter types a sign, and with Shift a digit.
-  const plain = code.match(/^Key(.)$|^Digit(.)$/), name = ((altKey || /^D/.test(code)) && plain ? plain[1] ?? plain[2] : key).toLowerCase();
+  const plain = code.match(/^Key(.)$|^Digit(.)$/), name = ((altKey || /^D/.test(code)) && plain ? plain[1] ?? plain[2] : code === 'Space' ? ' ' : key).toLowerCase();
   const held = first => [first, altKey && 'alt', shiftKey && 'shift', name].filter(Boolean).join('+');
   return (ctrlKey && !metaKey ? shortcuts[held('ctrl')] : undefined) ?? (mac && ctrlKey ? undefined : shortcuts[held((metaKey || ctrlKey) && 'cmd')]);
 }
@@ -653,6 +658,21 @@ class Window {
     if (!this.rendered) { this.typed.focus(); this.typed.select(); return; }
     this.body.focus(); getSelection().selectAllChildren(this.body); this.hop();
   }
+  /** Where words that are said go: where typed ones would. */
+  hears() {
+    const {typed, rendered, free, held, tag} = this, inside = document.activeElement === typed;
+    if (inside || (free && !this.asking && !held?.text)) { const end = this.latest.length; return inside ? {body: true, start: typed.selectionStart, end: typed.selectionEnd} : {body: true, start: end, end}; }
+    // They are about what is selected.
+    if (held?.text && !held.jumped && !this.asking) { this.asking = {line: tag.line}; tag.put('', !finger); }
+    const place = {fresh: tag.fresh || Boolean(this.asking), asking: Boolean(this.asking)}; tag.fresh = true;
+    return place;
+  }
+  /** The last words are there: the cursor goes behind them. On a phone that would bring the keyboard. */
+  said(body, at) {
+    if (body) { if (document.activeElement === this.typed) this.typed.setSelectionRange(at, at); return; }
+    const {element} = this.tag; this.tag.fresh = true;
+    if (!finger) { element.focus(); getSelection().collapse(element.firstChild, element.firstChild.data.length); }
+  }
   /** Once something is selected in a rendered text, the cursor goes to the tag, where words about it are typed. */
   hop() {
     if (!this.rendered || document.activeElement === this.tag.element || !this.selected() || !getSelection().toString().trim()) return;
@@ -791,7 +811,7 @@ class Window {
     if (this.marks || this.held || this.lighted) lit();
     typed.scrollTop = scrollTop; this.follow_end();
   }
-  /** Asks below the tag for the key that `hidden` names. The key goes to the vault of the worker, and no program gets it. */
+  /** Asks below the tag for the key that `hidden` names. The worker keeps the key, and no program gets it. */
   ask(hidden) {
     if (hidden === (this.hidden ?? '')) return;
     this.hidden = hidden; this.secret?.remove(); this.secret = null;
@@ -1022,6 +1042,12 @@ visualViewport.addEventListener('resize', fit); small.addEventListener('change',
 // An iPhone makes the page larger once the cursor is in small text.
 if (/iP(hone|ad|od)/.test(navigator.userAgent)) document.querySelector('meta[name=viewport]').content += ', maximum-scale=1';
 
+const talk = new Talk((one, line) => write(`${one.id}/ctl`, line));
+/** Listens for the window `one`, or for the one where the person is, or ends that. */
+function speak(one) {
+  if (one?.kind !== 'window') one = parts.has(current?.id) ? current : columns.all.flatMap(({windows}) => windows.all)[0];
+  if (one) { one.choose(); talk.press(one, () => one.hears()); }
+}
 const page = {id: 'page', kind: 'page'};
 page.tag = new Tag(page); page.tag.set('Loading cosmic');
 page.status = made('status'); page.status.addEventListener('click', event => Window.prototype.follow.call(page, event));
@@ -1050,7 +1076,7 @@ async function lock_up() {
   } catch (error) { locking = false; write('page/status', `Not locked: ${error.message}`); }
 }
 
-machine.onmessage = ({data: {path, data, add, html, words, name, at, times, entered, as, line, place, focus, show, select, mine, light, latest, came, map: maps, start, end, jump: jumps, browse, style, shortcuts: keys, status, colors, units, did, error, failed, faults, lock, locked: opens, again, whole}}) => {
+machine.onmessage = ({data: {path, data, add, html, words, name, at, times, entered, as, line, place, focus, show, select, mine, light, latest, came, talk: talks, hush, said, body, map: maps, start, end, jump: jumps, browse, style, shortcuts: keys, status, colors, units, did, error, failed, faults, lock, locked: opens, again, whole}}) => {
   if (again) return location.reload();
   if (opens) return unlock(opens.id);
   if (lock) return lock_up();
@@ -1068,6 +1094,9 @@ machine.onmessage = ({data: {path, data, add, html, words, name, at, times, ente
   if (light !== undefined) { parts.get(light)?.light(start, end); return; }
   if (latest !== undefined) { const one = parts.get(latest); if (one) { one.follows = true; one.follow_end(); } return; }
   if (maps) { map.open(); return; }
+  if (talks !== undefined) { speak(talks === 'page' ? page : parts.get(talks)); return; }
+  if (hush) { if (talk.live) talk.stop(); return; }
+  if (said !== undefined) { parts.get(said)?.said(body, at); return; }
   // What the person started comes in sight. On a phone they are there then.
   if (came !== undefined) { const one = parts.get(came); if (one && !map.on) { if (small.matches && one.kind === 'window') jump(one, () => {}); else sees(one, 'smooth'); } return; }
   if (focus !== undefined) { const one = parts.get(focus); if (one) jump(one, () => {}); return; }

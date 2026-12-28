@@ -48,6 +48,20 @@ Notes collect in the window `+Notes` of the folder, which is text that you can c
 
 Any program or agent can read the notes, and empty the window as it does so: `win take +Notes/body`. `win ls` finds every such window, and `win follow page` tells when a note is made.
 
+## Talk
+
+`Talk` in the tag of the page listens, and a second press ends that. Alt and Space do the same. The words come where typed ones would:
+
+- in a text that you edit, at the cursor
+- with something selected, as the words of a note about it
+- else after the bar of the window where you are, for the shell or for the agent there.
+
+Nothing is run or sent before you press Enter, in the tag or at its right. If you type, it stops to listen.
+
+An iPhone hears by itself. A computer needs a graphics chip, and loads what hears once, about 300 MB. The sound does not leave the computer.
+
+The names of files and windows, and names in the texts on the page, are written as they are: `home dot md` becomes `home.md`. Put other words into the file [words](words). A program starts it with `win write ID/ctl talk`, and ends it with `hush`.
+
 ## Write to an agent
 
 Type `+Notes`, or any name with a plus such as `+Plan`, in a tag and press Enter. That opens a window that has no file, so its text is yours to write. Just type in it.
