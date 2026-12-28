@@ -888,8 +888,8 @@ class Window {
     const is = part.type === 'checkbox' ? part.checked ? on : off : now ?? part.value;
     if (is === was) return;
     this.telling = writes + 1; write(`${this.id}/ctl`, `change ${JSON.stringify({block: +block, from: +from, was, now: is, name})}`);
-    // The next change replaces this content.
-    part.dataset.was = is;
+    // The next change replaces this content, also if it is made with another button of the same choice.
+    for (const one of part.closest('.block').querySelectorAll('[data-from]')) if (one.dataset.from === from) one.dataset.was = is;
   }
   /** Follows a link in the body or the status, or runs its command. */
   follow(event) {
@@ -1399,14 +1399,14 @@ class Window {
     const {box} = this;
     if (this.follows && !(this.fits && this.rendered) && prints(this.name) && !this.held?.text && document.activeElement !== this.typed) box.scrollTop = box.scrollHeight;
   }
-  /** Updates the element `is` to `next` if both have the same structure. An input that the program has not received yet keeps its content. */
+  /** Updates the element `is` to `next` if both have the same structure. The inputs keep their content while the program has not received the person's last change. */
   grown(is, next) {
     const same = (a, b) => a.nodeName === b.nodeName && a.childNodes.length === b.childNodes.length && [...a.childNodes].every((one, n) => same(one, b.childNodes[n]));
     if (!same(is, next)) return false;
     const take = (a, b) => {
       if (a.nodeType === Node.TEXT_NODE) { if (b.data.startsWith(a.data)) a.appendData(b.data.slice(a.length)); else a.data = b.data; return; }
       if (a.nodeType !== Node.ELEMENT_NODE) return;
-      const typing = a.localName === 'input' && a === document.activeElement && this.telling > seen;
+      const typing = a.localName === 'input' && this.telling > seen;
       if (!typing) {
         for (const {name} of [...a.attributes]) if (!b.hasAttribute(name)) a.removeAttribute(name);
         for (const {name, value} of b.attributes) if (a.getAttribute(name) !== value) a.setAttribute(name, value);
