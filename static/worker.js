@@ -95,7 +95,9 @@ async function before(disk, module) {
   return PrivateFiles.open('ui', {key: OPEN, module, wait: 5000, spare: 0});
 }
 
-/** Returns the files of the build directories that `loading` (`builds`) gives: the path of each in `/disk/builds`, and its bytes. */
+/** Where cosmic keeps what it compiled, on the disk. */
+const KEPT = '/cache/cosmic/standalone';
+/** Returns the compiled programs that `loading` (`builds`) gives: the name of each file in `KEPT`, and its bytes. */
 async function compiled(loading) {
   const all = await loading.all, start = all.indexOf(10) + 1, list = JSON.parse(new TextDecoder().decode(all.subarray(0, start)));
   if (list.reduce((size, one) => size + one.size, start) !== all.length) throw new Error('they did not load completely');
@@ -106,59 +108,44 @@ async function compiled(loading) {
 async function first(loading) {
   // boot.tl needs the folder of the disk, and there are no files to copy.
   const files = {[`${DISK}/carried`]: new Uint8Array()};
-  try { for (const {path, data} of await compiled(loading)) files[`${DISK}/builds/${path}`] = data; } catch (error) { console.warn(`the programs are compiled here: ${error.message}`); }
+  try { for (const {path, data} of await compiled(loading)) files[`${DISK}${KEPT}/${path}`] = data; } catch (error) { console.warn(`the programs are compiled here: ${error.message}`); }
   return files;
 }
 
-/** The text of `/built` while the build directories are not complete. */
-const CUT = 'cut';
 /**
- * Puts the build directories of the programs that a start runs on the disk, so that this start does not compile them (site/builds.tl). `loading`
- * is what `builds` returns. `sum` names the version of cosmic and of the programs. The file `/built` has the one for which this was done last. If they do not load,
+ * Puts the compiled programs that a start runs on the disk, so that this start does not compile them (site/builds.tl). `loading` is what `builds`
+ * returns. `sum` names the version of cosmic and of the programs. The file `/compiled` has the one for which this was done last. If they do not load,
  * cosmic compiles the programs. The next start does not try again, because a change of the disk would end the saved machine.
+ * The name of each file says what it was compiled from, so an old one does no harm. cosmic removes those that it did not use for a month.
  */
 async function build(disk, loading, sum) {
-  const files = new Map(disk.list().map(({path, kind, bytes}) => [path, {kind, bytes}])), mark = files.get('/built')?.bytes, was = new Uint8Array(mark?.size ?? 0);
+  const files = new Map(disk.list().map(({path, kind, bytes}) => [path, {kind, bytes}])), mark = files.get('/compiled')?.bytes, was = new Uint8Array(mark?.size ?? 0);
   mark?.read(was, 0);
-  const before = new TextDecoder().decode(was);
-  if (before === sum) return loading.stop();
-  const remove = path => { const {bytes} = files.get(path) ?? {}; if (bytes) { disk.remove(bytes, path); disk.release(bytes); files.delete(path); } };
+  if (new TextDecoder().decode(was) === sum) return loading.stop();
+  const remove = path => { const {bytes} = files.get(path); disk.remove(bytes, path); disk.release(bytes); files.delete(path); };
   const create = async (path, kind, mode, data) => {
-    if (kind === 'dir' && files.has(path)) return;
+    if (files.has(path)) { if (kind === 'dir') return; remove(path); }
     if (disk.low) await disk.refill();
     const bytes = disk.create(path, kind, mode);
     files.set(path, {kind, bytes});
     if (data) bytes.write(data, 0);
   };
-  const says = async text => { remove('/built'); await create('/built', 'file', 0o644, encoder.encode(text)); disk.commit(); };
-  /** Removes the files in `folder` and below. A journal of an old database must not stay beside a new one. */
-  const clear = folder => { for (const [path, {kind}] of [...files]) if (kind === 'file' && path.startsWith(`${folder}/`)) remove(path); };
-  let list;
-  try { list = await compiled(loading); } catch (error) {
-    console.warn(`the programs are compiled here: ${error.message}`);
-    // cosmic makes all of them again.
-    if (before === CUT) clear('/builds');
-    return says(sum);
-  }
-  const folders = [...new Set(list.map(({path}) => `/builds/${path.split('/')[0]}`))];
+  let list = [];
+  try { list = await compiled(loading); } catch (error) { console.warn(`the programs are compiled here: ${error.message}`); }
+  // Until 2026-12-29 these programs had build directories, of some MB for each version.
+  if (files.has('/built')) for (const [path, {kind}] of [...files]) if (kind === 'file' && (path === '/built' || path.startsWith('/builds/'))) remove(path);
   try {
-    await says(CUT);
-    folders.forEach(clear);
-    await create('/builds', 'dir', 0o755);
-    for (const folder of folders) { await create(folder, 'dir', 0o700); await create(`${folder}/runs`, 'dir', 0o755); }
-    for (const {path, data} of list) await create(`/builds/${path}`, 'file', 0o644, data);
-    disk.commit();
-    await says(sum);
-  } catch (error) {
-    // The browser can have no space for them.
-    folders.forEach(clear);
-    remove('/built');
-    throw error;
+    for (let at = KEPT.indexOf('/', 1); at > 0; at = KEPT.indexOf('/', at + 1)) await create(KEPT.slice(0, at), 'dir', 0o700);
+    await create(KEPT, 'dir', 0o700);
+    for (const {path, data} of list) await create(`${KEPT}/${path}`, 'file', 0o600, data);
+  } finally {
+    // The browser can have no space for all of them. Each one that is there is complete.
+    await create('/compiled', 'file', 0o644, encoder.encode(sum)); disk.commit();
   }
 }
-/** How long the build directories may send nothing, in ms. To compile the programs takes far more data, so a slow line has all the time that it needs. */
+/** How long the compiled programs may send nothing, in ms. To compile the programs takes far more data, so a slow line has all the time that it needs. */
 const SILENT = 20000;
-/** Loads the build directories. `all` is a promise of their bytes, and `stop` ends the load. */
+/** Loads the compiled programs. `all` is a promise of their bytes, and `stop` ends the load. */
 function builds() {
   const end = new AbortController();
   const all = (async () => {
