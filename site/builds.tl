@@ -1,8 +1,9 @@
 --- Compiles the programs that each start of the page runs, so that a browser does not have to: a first start would otherwise load most of cosmic to
 --- compile them. cosmic keeps what it compiled for a program in a build directory, whose name depends only on the path of the program's folder.
---- What is in it depends only on the sources and on the version of cosmic, and is the same on each system. So this runs the programs here, and
---- names the build directories for the paths that the programs have in the machine. If a person changed a program, its build directory does not
---- match, and cosmic compiles the program in the browser.
+--- Which programs it stands for depends only on the sources and on the version of cosmic, and it is valid on each system. So this runs the programs
+--- here, and names the build directories for the paths that the programs have in the machine. If a person changed a program, its build directory does
+--- not match, and cosmic compiles the program in the browser. The bytes differ from run to run, because they include times of files. Each of them is
+--- as good as the others.
 
 local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")

@@ -86,42 +86,62 @@ async function before(disk, module) {
   return PrivateFiles.open('ui', {key: OPEN, module, wait: 5000, spare: 0});
 }
 
+/** The text of `/built` while the build directories are not complete. */
+const CUT = 'cut';
 /**
- * Puts the build directories of the programs that a start runs on the disk, so that this start does not compile them (site/builds.tl). `sum` names
- * the version of cosmic and of the programs, and the file `/built` has the one that was put there last. Without them, cosmic compiles the programs.
+ * Puts the build directories of the programs that a start runs on the disk, so that this start does not compile them (site/builds.tl). `loading`
+ * is what `builds` returns. `sum` names the version of cosmic and of the programs. The file `/built` has the one for which this was done last. If they do not load,
+ * cosmic compiles the programs. The next start does not try again, because a change of the disk would end the saved machine.
  */
-async function build(disk, answer, sum) {
-  const files = new Map(disk.list().map(({path, bytes}) => [path, bytes])), had = files.get('/built'), was = new Uint8Array(had?.size ?? 0);
-  had?.read(was, 0);
-  const got = await answer;
-  if (new TextDecoder().decode(was) === sum || !got?.ok) return got?.body?.cancel();
-  const all = new Uint8Array(await got.arrayBuffer()), start = all.indexOf(10) + 1, list = JSON.parse(new TextDecoder().decode(all.subarray(0, start)));
-  if (list.reduce((size, one) => size + one.size, start) !== all.length) throw new Error('the compiled programs did not load completely');
-  const remove = path => { const bytes = files.get(path); if (bytes) { disk.remove(bytes, path); disk.release(bytes); files.delete(path); } };
-  const create = async (path, kind, mode, bytes) => {
+async function build(disk, loading, sum) {
+  const files = new Map(disk.list().map(({path, kind, bytes}) => [path, {kind, bytes}])), mark = files.get('/built')?.bytes, was = new Uint8Array(mark?.size ?? 0);
+  mark?.read(was, 0);
+  const before = new TextDecoder().decode(was);
+  if (before === sum) return loading.stop();
+  const remove = path => { const {bytes} = files.get(path) ?? {}; if (bytes) { disk.remove(bytes, path); disk.release(bytes); files.delete(path); } };
+  const create = async (path, kind, mode, data) => {
     if (kind === 'dir' && files.has(path)) return;
     if (disk.low) await disk.refill();
-    const file = disk.create(path, kind, mode);
-    files.set(path, file);
-    if (bytes) file.write(bytes, 0);
+    const bytes = disk.create(path, kind, mode);
+    files.set(path, {kind, bytes});
+    if (data) bytes.write(data, 0);
   };
-  const folders = new Set(list.map(({path}) => `/builds/${path.split('/')[0]}`));
+  const says = async text => { remove('/built'); await create('/built', 'file', 0o644, encoder.encode(text)); disk.commit(); };
+  /** Removes the files in all build directories. cosmic makes them again. A journal of an old database must not stay beside a new one. */
+  const clear = () => { for (const [path, {kind}] of [...files]) if (kind === 'file' && path.startsWith('/builds/')) remove(path); };
+  let all, list, start;
   try {
-    // First the mark, so that a start after an interrupted one does this again. A journal of an old database must not stay beside a new one.
-    remove('/built');
-    for (const path of [...files.keys()]) if (folders.has(path.split('/', 3).join('/')) && files.get(path).kind === 'file') remove(path);
+    all = await loading.all;
+    start = all.indexOf(10) + 1; list = JSON.parse(new TextDecoder().decode(all.subarray(0, start)));
+    if (list.reduce((size, one) => size + one.size, start) !== all.length) throw new Error('they did not load completely');
+  } catch (error) {
+    console.warn(`the programs are compiled here: ${error.message}`);
+    if (before === CUT) clear();
+    return says(sum);
+  }
+  try {
+    await says(CUT);
+    clear();
     await create('/builds', 'dir', 0o755);
-    for (const folder of folders) { await create(folder, 'dir', 0o700); await create(`${folder}/runs`, 'dir', 0o755); }
+    for (const folder of new Set(list.map(({path}) => `/builds/${path.split('/')[0]}`))) { await create(folder, 'dir', 0o700); await create(`${folder}/runs`, 'dir', 0o755); }
     let at = start;
     for (const {path, size} of list) await create(`/builds/${path}`, 'file', 0o644, all.subarray(at, at += size));
     disk.commit();
-    await create('/built', 'file', 0o644, encoder.encode(sum));
-    disk.commit();
+    await says(sum);
   } catch (error) {
-    // The browser can have no space for them. A part of a build directory must not stay.
-    for (const path of [...files.keys()]) if (folders.has(path.split('/', 3).join('/')) && files.get(path).kind === 'file') remove(path);
+    // The browser can have no space for them.
+    clear();
+    remove('/built');
     throw error;
   }
+}
+/** Loads the build directories. `all` is a promise of their bytes. They are not worth a longer wait than a part of cosmic. */
+function builds() {
+  const stop = new AbortController(), signal = AbortSignal.any([stop.signal, AbortSignal.timeout(60000)]);
+  const all = fetch('cosmic/builds.wasm', {signal}).then(async got => { if (!got.ok) throw new Error(`they did not load (${got.status})`); return new Uint8Array(await got.arrayBuffer()); });
+  // The disk is not open yet when this can fail.
+  all.catch(() => {});
+  return {all, stop: () => stop.abort()};
 }
 
 /** Opens the disk of the machine and the keys. If the machine is locked, first waits for the key. */
@@ -136,14 +156,15 @@ async function opened(module) {
 }
 
 try {
-  const compiled = fetch('cosmic/builds.wasm').catch(() => null);
+  const loading = builds();
   const [{module, bytes}, boot, ...came] = await Promise.all([loadProgram(new URL('cosmic', location.href).href),
     ...['boot.tl', ...HOME_FILES.map(name => `home/${name}`)].map(name => fetch(name).then(async got => { if (!got.ok) throw new Error(`${name} did not load (${got.status})`); return new Uint8Array(await got.arrayBuffer()); }))]);
   reached('files'); const disk = await opened(module), old = await before(disk, module);
   reached('disk');
+  const digest = async parts => new Uint8Array(await crypto.subtle.digest('SHA-256', await new Blob(parts).arrayBuffer())).toHex(), streams = [happened, said];
+  await build(disk, loading, await digest([bytes.sum, boot, ...came])).catch(error => console.warn(`the compiled programs are not on the disk: ${error.message}`));
   // A new version of these files starts the machine again.
-  const sum = new Uint8Array(await crypto.subtle.digest('SHA-256', await new Blob([String(PLAIN), boot, ...came]).arrayBuffer())).toHex(), streams = [happened, said];
-  await build(disk, compiled, `${bytes.sum} ${sum}`).catch(error => console.warn(`the programs are compiled here: ${error.message}`));
+  const sum = await digest([String(PLAIN), boot, ...came]);
   reached('built');
   const made = new Host({measure: hosted, args: ['cosmic', '--database', '/cosmic.db', 'machine', `${DISK}/machine.db`], workers: crossOriginIsolated,
     files: {'/cosmic.db': bytes, '/boot/main.tl': boot, '/boot/lib/own.tl': came[HOME_FILES.indexOf('lib/own.tl')], ...Object.fromEntries(HOME_FILES.map((name, n) => [`/use/${name}`, came[n]]))},
