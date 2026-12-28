@@ -3,12 +3,33 @@
 import {Recognition, load, missing} from './voice.js';
 
 const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-const Apple = self.SpeechRecognition ?? self.webkitSpeechRecognition, MOST_MS = 150_000, LAST_MS = 1500;
+const Apple = self.SpeechRecognition ?? self.webkitSpeechRecognition, LAST_MS = 1500;
+/** The loudness below which a microphone gives no sound, and the time after which the page says so. */
+const SILENT = 0.002, SILENT_MS = 3000;
 /** The message for each error of a recognition. */
 const FAULTS = {
   'not-allowed': IOS ? 'allow the microphone and speech recognition for this page in Settings' : 'allow the microphone for this page, with the button beside its address',
   'service-not-allowed': 'iOS has no speech recognition for an app on the home screen. Use the microphone key of the keyboard, or open this page in Safari',
 };
+
+/** A sound wave in the line of a tag, which moves to the left with each new level. It disappears when no more levels arrive. */
+export class Wave {
+  element = document.createElement('canvas'); levels = [];
+  constructor() { Object.assign(this.element, {className: 'wave', hidden: true, role: 'img', ariaLabel: 'Sound'}); }
+  /** Adds levels between 0 and 1. */
+  add(...levels) {
+    const {element} = this;
+    element.hidden = false; clearTimeout(this.rests); this.rests = setTimeout(() => this.clear(), 1000);
+    const {clientWidth: wide, clientHeight: high} = element, dots = devicePixelRatio, most = Math.ceil(wide / 3), brush = element.getContext('2d');
+    this.levels = [...this.levels, ...levels].slice(-Math.max(most, 1));
+    // This also erases the canvas.
+    element.width = wide * dots; element.height = high * dots; brush.scale(dots, dots); brush.fillStyle = getComputedStyle(element).color;
+    this.levels.forEach((level, n) => { const tall = Math.max(2, Math.min(level, 1) * high); brush.fillRect(wide - (this.levels.length - n) * 3, (high - tall) / 2, 2, tall); });
+  }
+  clear() { clearTimeout(this.rests); this.levels = []; this.element.hidden = true; }
+}
+/** Converts loudness to the height of a wave: 0 for the noise of a quiet room, and almost 1 for a loud voice. */
+const height = loud => Math.max(0, 1 + Math.log10(Math.max(loud, 1e-6)) / 2.5);
 
 /** `tell(one, line)` sends a line of `ctl` to the window `one`. */
 export class Talk {
@@ -33,31 +54,46 @@ export class Talk {
     catch (error) { this.says(one, `the speech model did not load: ${error.message}. [Load again](!Load_speech)`); }
     this.loads = false;
   }
+  /** Returns whether the words that are spoken now go to the window `one`. */
+  hears(one) { return this.live !== null && this.one === one; }
   listen(one, place, Hears) {
-    const live = this.live = new Hears(); this.one = one; this.Hears = Hears; let words = '', fault = '';
+    const live = this.live = new Hears(); this.one = one; this.Hears = Hears; this.then = null; let words = '', fault = '', said, began = 0, loudest = 0;
     // If the person types or sends the text, they continue without speech, and `live` is then a different object.
-    const mine = () => this.live === live;
+    const mine = () => this.live === live, says = text => { if (mine() && this.stopping !== live && text !== said) this.says(one, said = text); };
     this.ends = why => {
       if (!mine()) return;
-      clearTimeout(this.most); clearTimeout(this.late); this.live = null; live.abort();
+      // Words that are not complete are not sent.
+      if (why) this.then = null;
+      this.leaves(); live.abort();
       this.tell(one, `heard ${JSON.stringify({text: words, last: true})}`); if (why) this.says(one, why);
     };
     Object.assign(live, {lang: navigator.language, interimResults: true, continuous: true,
+      // Apple's recognition reports no levels, so the word stands in place of the wave.
+      onaudiostart: () => { if (!Hears.levels) says('listening'); },
+      onlevel: loud => {
+        if (!mine() || this.stopping === live) return;
+        one.wave.add(height(loud)); began ||= performance.now(); loudest = Math.max(loudest, loud);
+        says(loudest < SILENT && performance.now() - began > SILENT_MS ? 'no sound from the microphone' : '');
+      },
       onresult: ({results}) => { if (!mine()) return; words = [...results].map(one => one[0].transcript.trim()).filter(Boolean).join(' '); this.tell(one, `heard ${JSON.stringify({text: words})}`); },
       onerror: ({error}) => { if (!/^(no-speech|aborted)$/.test(error)) fault = `speech recognition failed: ${FAULTS[error] ?? error}`; if (fault) this.ends(fault); },
       onend: () => this.ends(fault)});
     this.tell(one, `talk ${JSON.stringify(place())}`);
-    this.most = setTimeout(() => this.stop(), MOST_MS);
     try { live.start(); } catch (error) { this.ends(`speech recognition failed: ${error.message}`); }
   }
-  /** Stops after the last words have arrived. */
-  stop() {
+  /** Stops after the last words have arrived. Then `then` runs, once these words are in the window. */
+  stop(then) {
     const {live, one, Hears} = this;
-    if (!live || this.stopping === live) return;
-    this.stopping = live; this.says(one, 'writing'); live.stop();
+    if (!live) return;
+    if (then) this.then = then;
+    if (this.stopping === live) return;
+    this.stopping = live; one.wave.clear(); this.says(one, 'writing'); live.stop();
     // Safari does not always report the end.
     this.late = setTimeout(() => { if (this.live !== live) return; Hears.resets?.(); this.ends(Hears.last ? 'the last words did not arrive in time' : ''); }, Hears.last ?? LAST_MS);
   }
+  leaves() { clearTimeout(this.late); this.one.wave.clear(); this.live = null; }
+  /** The last words are in the window. */
+  said() { const {then} = this; this.then = null; then?.(); }
   /** Stops immediately and discards words that are still to come. */
-  quit() { const {live} = this; if (!live) return; clearTimeout(this.most); clearTimeout(this.late); this.live = null; live.abort(); }
+  quit() { const {live} = this; if (!live) return; this.then = null; this.leaves(); live.abort(); }
 }

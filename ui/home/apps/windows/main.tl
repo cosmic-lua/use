@@ -163,6 +163,8 @@ local record Part
   mut rest?: string
   --- The microphone status, shown beside `status`.
   mut talks?: string
+  --- Set while the microphone writes into this window: the button that also sends the words, or an empty string.
+  mut listens?: string
   --- Whether the program handles `Stop` itself.
   mut stops?: boolean
   --- Whether the page has colors for the text, and whether new colors are being computed.
@@ -525,8 +527,14 @@ end
 --- Tells the page the status at the right of a window's tag.
 local function told_status(window: Part)
   local status, talks = window.finds or if window.quoting == true then "Cmd+Enter: back" else window.status or "" end, window.talks or ""
+  -- During speech, there is space only for its buttons.
+  local sends = window.listens
+  if sends ~= nil then
+    status = ""
+    if talks ~= "writing" then talks = String.trim(talks .. " [Stop](!Talk) " .. sends) end
+  end
   local first = State.first(window.records or {})
-  tell({ status = window.id, data = Shown.line(status .. (if status ~= "" and talks ~= "" then " · " else "" end) .. talks), state = if first ~= nil then first.state else "" end, says = if first ~= nil then State.words(first) else "" end })
+  tell({ status = window.id, data = Shown.line(status .. (if status ~= "" and talks ~= "" then " · " else "" end) .. talks), state = if first ~= nil then first.state else "" end, says = if first ~= nil and sends == nil then State.words(first) else "" end, listens = sends ~= nil })
 end
 
 --- Tells the page the state of a window if that state changed.
@@ -2112,8 +2120,13 @@ local function talk(window: Part, rest: string): (true) | (nil, Failure)
   end
   local what, why = Json.decode_object(rest)
   if what == nil then return nil, why end
-  local in_body = what["body"] == true
-  window.talks = "listening"
+  local in_body, sends = what["body"] == true, ""
+  if in_body then
+    if is_free(window) then sends = "[Send](!Send)" end
+  else
+    sends = "[" .. (if what["asking"] == true then "Note" elseif window.input == true then "Send" else "Run" end) .. "](!Enter)"
+  end
+  window.talks, window.listens = "starting", sends
   told_status(window)
   if in_body then
     local body = window.body
@@ -2133,9 +2146,9 @@ local function words_came(window: Part, rest: string): (true) | (nil, Failure)
   local one, last = saying, what["last"] == true
   if one == nil or one.window ~= window then return true end
   if one.now ~= (if one.in_body then window.body else after_bar(window) end) then
-    saying, window.talks = nil, nil
+    saying, window.talks, window.listens = nil, nil, nil
     told_status(window)
-    tell({ hush = true })
+    tell({ hush = "now" })
     return true
   end
   local text = Heard.mend(String.trim(String.as_utf8(Json.string_of(what["text"]) or "")), one.names, one.prose)
@@ -2159,11 +2172,17 @@ local function words_came(window: Part, rest: string): (true) | (nil, Failure)
   elseif whole ~= after_bar(window) then
     set_line(window, whole)
   end
+  local past = #one.before + #gap + #text
+  if not last then
+    -- The line stands at the end of the tag.
+    local all, ahead = if one.in_body then whole else window.tag end, if one.in_body then 0 else #window.tag - #whole end
+    tell({ spoken = window.id, body = one.in_body, start = Lines.units(all, ahead + past - #text), ["end"] = Lines.units(all, ahead + past) })
+  end
   if last then
     saying = nil
-    window.talks = if text ~= "" and not one.in_body then "[Enter](!Enter)" else nil end
+    window.talks = if text ~= "" and not one.in_body then window.listens else nil end
+    window.listens = nil
     told_status(window)
-    local past = #one.before + #gap + #text
     tell({ said = window.id, body = one.in_body, at = Lines.units(whole, past) })
   end
   return true
@@ -2294,6 +2313,17 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
   talks = function(window: Part, rest: string): (true) | (nil, Failure)
     window.talks = if rest == "" then nil else rest end
     told_status(window)
+    return true
+  end,
+  -- `level N...` moves the sound wave in the tag. Each number is between 0 and 1.
+  level = function(window: Part, rest: string): (true) | (nil, Failure)
+    local levels: mut {number} = {}
+    for word in rest:gmatch("%S+") do
+      local level = tonumber(word)
+      if level == nil then return nil, Failure.new("level: `" .. word .. "` is not a number") end
+      levels[#levels + 1] = level
+    end
+    tell({ level = window.id, at = Json.array(levels) })
     return true
   end,
   hush = function(_: Part): (true) | (nil, Failure)
@@ -2650,7 +2680,7 @@ local function enter(part: Part?, text: string, does: Does): (true) | (nil, Fail
   local bar = tag:find("|", 1, true) or (#tag + 1)
   local line = String.trim(tag:sub(bar + 1))
   if part ~= nil and part.talks ~= nil then
-    saying, part.talks = nil, nil
+    saying, part.talks, part.listens = nil, nil, nil
     told_status(part)
   end
   local asking = if what["asking"] ~= nil then Json.object_of(what["asking"]) else nil end
@@ -3128,7 +3158,9 @@ local function write(path: string, data: string, person: boolean, asker?: string
       -- The search and the microphone are off in a new page.
       part.finds = nil
       told(part)
-      if part.talks ~= "[Enter](!Enter)" then part.talks = nil end
+      if part.listens ~= nil or not String.ends_with(part.talks or "", "](!Enter)") then
+        part.talks, part.listens = nil, nil
+      end
       if part.windows == nil then told_status(part) end
     end
     saying = nil
