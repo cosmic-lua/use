@@ -26,10 +26,16 @@ let style = Style(":root { --a: light-dark(#fff, #00000080); /* --a: red; */ --s
 expect("the style has colors and sizes", style.color("a", dark: false) == [1, 1, 1, 1] && style.color("a", dark: true)?.last.map { abs($0 - 0.5) < 0.01 } == true && style.number("w", 0) == 40)
 
 final class Held: Keys { var its: [String: String] = [:]; func all() -> [String: String] { its }; func keep(_ key: String, for host: String) { its[host] = key } }
-let root = URL(fileURLWithPath: CommandLine.arguments[1]), out = URL(fileURLWithPath: CommandLine.arguments[2]), disk = out.appendingPathComponent("disk"), keys = Held()
+/// Stands for the Secure Enclave, which needs a person.
+final class Stand: Seal {
+  let key = Data((0..<32).map { _ in UInt8.random(in: 0...255) }); var refuses = false, asked = 0
+  func make() async throws -> (key: Data, record: Data) { let record = Data("{\"stand\": 1}".utf8); return (try await open(record), record) }
+  func open(_ record: Data) async throws -> Data { asked += 1; if refuses { throw Fault("nobody confirmed") }; return key }
+}
+let seal = Stand(), root = URL(fileURLWithPath: CommandLine.arguments[1]), out = URL(fileURLWithPath: CommandLine.arguments[2]), disk = out.appendingPathComponent("disk"), keys = Held()
 NSApplication.shared.setActivationPolicy(.prohibited)
-let places = Places(disk: disk, cosmic: root.appendingPathComponent("cosmic"), boot: root.appendingPathComponent("boot"), files: root.appendingPathComponent("home"))
-let desk = Desk(places, keys: keys, fonts: root.appendingPathComponent("fonts")), page = desk.page
+let places = Places(disk: disk, cosmic: root.appendingPathComponent("cosmic"), boot: root.appendingPathComponent("boot"), files: root.appendingPathComponent("home"), lock: root.appendingPathComponent("lock.tl"))
+let desk = Desk(places, keys: keys, seal: seal, fonts: root.appendingPathComponent("fonts")), page = desk.page
 
 /// Waits until `right` is true, for 30 seconds at most.
 @discardableResult func until(_ what: String, _ is_: @autoclosure () -> Any = "", within limit: Double = 30, _ right: () -> Bool) -> Bool {
@@ -97,6 +103,18 @@ picture("5-again")
 expect("a link has the color of links", page.draws("[shortcuts](shortcuts)", in: "home.md", as: "link") && !page.draws("from [shortcuts](shortcuts)", in: "home.md", as: "link"))
 page.click("[shortcuts](shortcuts)", in: "home.md"); until("a click on a link follows it", page.names) { page.tag("shortcuts") != nil }
 picture("6-links")
+
+// The lock.
+func has(_ file: String) -> Bool { FileManager.default.fileExists(atPath: disk.appendingPathComponent(file).path) }
+seal.refuses = true; page.press("Lock", in: nil); settle(0.5); expect("without the person nothing is locked", page.ready && !has("locked.json") && page.starts == 3, page.starts)
+let open_ = page.names; seal.refuses = false; page.press("Lock", in: nil)
+until("Lock encrypts the disk, and the windows come back", page.names) { page.starts == 5 && page.ready && page.names == open_ }
+expect("the open disk is gone", has("locked.db") && has("locked.json") && !has("machine.db"))
+expect("nobody can read the locked disk", (try? Data(contentsOf: disk.appendingPathComponent("locked.db")))?.range(of: Data("local function two".utf8)) == nil)
+let asked = seal.asked; page.press("Restart", in: nil); until("Restart does not ask again") { page.starts == 6 && page.ready && seal.asked == asked }
+page.press("Lock", in: nil); until("Lock ends the machine", page.names) { page.names.isEmpty }; picture("7-locked")
+seal.refuses = true; page.start(); settle(0.5); expect("the machine stays locked without the person", !page.ready)
+seal.refuses = false; page.start(); until("the person opens it", page.names) { page.ready && page.names == open_ }
 
 // The program changes the windows while the button of the mouse is down.
 func open(_ name: String) { page.press("New \(name)", in: nil); until("\(name) opens", page.names) { page.tag(name) != nil }; settle() }

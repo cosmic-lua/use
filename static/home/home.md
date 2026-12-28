@@ -408,3 +408,4 @@ This browser stores your files and windows. To lock them with a passkey, write `
 - Only the page's own copy of `style.css` stays readable.
 - Without the passkey, nobody can open the files, and there is no recovery. Keep the passkey safe.
 - After the first lock, `Lock` ends all programs and locks the page again.
+- In the app for the Mac, Touch ID or the password of the Mac takes the place of the passkey. Only that Mac can open the files: a backup on another Mac does not help. Compiled copies of your programs stay readable outside of the lock.
