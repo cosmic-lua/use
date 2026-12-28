@@ -1,8 +1,10 @@
---- Locks the disk of the Mac app: `lock.tl FOLDER`. It copies FOLDER/machine.db to the encrypted FOLDER/locked.db, history included, compares the files
---- of both, and writes FOLDER/locked.json. That file makes the copy valid, so the app opens the copy from then on, and deletes the original.
+--- Locks the disk of the Mac app: `lock.tl FOLDER COPY`. It copies FOLDER/machine.db to the encrypted FOLDER/COPY, history included, compares the files of
+--- both, and writes `ready`. Then it waits for the text of locked.json, names the copy locked.db, and writes FOLDER/locked.json. That file makes the copy
+--- valid, so the app opens the copy from then on, and deletes the original.
 ---
---- The standard input has the key, 32 bytes, and then the text of locked.json, with which the app gets the key again (mac/Sources/use/main.swift). The key
---- itself is stored nowhere. No program of the machine may run.
+--- The standard input has the key, 32 bytes, and after `ready` the text of locked.json, with which the app gets the key again
+--- (mac/Sources/use/Enclave.swift). The key itself is stored nowhere. If the app ends before `ready`, the text does not come, and nothing is locked: the
+--- person can have changed the original since. Each run needs another name for COPY, because an earlier run can still go on without its app.
 
 local Fs = require("cosmic.fs")
 local String = require("cosmic.string")
@@ -33,33 +35,49 @@ local function compare(name: string)
   assert(same, "the copy differs from the original at " .. name)
 end
 
-return function(argv: {string}): integer
-  local folder = argv[1]
-  if folder == nil or #argv ~= 1 then
-    local _, _ = Fs.stderr:write("usage: lock.tl FOLDER\n")
-    return 2
-  end
+--- Reads the standard input up to `most` bytes, or to its end.
+local function read(most: integer): string
   local pieces: mut {string} = {}
-  while true do
-    local piece, why = Fs.stdin:read(4096)
+  local size = 0
+  while size < most do
+    local piece, why = Fs.stdin:read(most - size)
     if piece == nil then error(why) end
     if piece == false then break end
     pieces[#pieces + 1] = piece
+    size = size + #piece
   end
-  local given = table.concat(pieces)
-  local key, mark = given:sub(1, 32), given:sub(33)
-  assert(#key == 32 and String.trim(mark) ~= "", "the standard input has no key")
+  return table.concat(pieces)
+end
+
+return function(argv: {string}): integer
+  local folder, name = argv[1], argv[2]
+  if folder == nil or name == nil or #argv ~= 2 then
+    local _, _ = Fs.stderr:write("usage: lock.tl FOLDER COPY\n")
+    return 2
+  end
+  local path = folder .. "/" .. name
+  local key = read(32)
+  assert(#key == 32, "the standard input has no key")
   do
     local old <close> = assert(Volume.open(folder .. "/machine.db"))
-    assert(old:copy(folder .. "/locked.db", { key = key, replace = true }))
-    local new <close> = assert(Volume.open(folder .. "/locked.db", { key = key }))
+    assert(old:copy(path, { key = key }))
+    local new <close> = assert(Volume.open(path, { key = key }))
     assert(old:mount(OLD))
     assert(new:mount(NEW))
     compare("")
   end
   -- The copy must be on the disk before the mark that makes it valid.
-  local file <close> = assert(Fs.open_read(folder .. "/locked.db"))
-  assert(file:sync())
+  do
+    local file <close> = assert(Fs.open_read(path))
+    assert(file:sync())
+  end
+  assert(Fs.stdout:write("ready\n"))
+  local mark = read(65536)
+  if String.trim(mark) == "" then
+    assert(Fs.remove(path))
+    error("the app ended before the files were locked")
+  end
+  assert(Fs.rename(path, folder .. "/locked.db"))
   assert(Fs.save(folder .. "/locked.json", mark, 0x180))
   return 0
 end

@@ -14,21 +14,27 @@ public protocol Seal: AnyObject {
 public struct Vault {
   let places: Places
   public init(_ places: Places) { self.places = places }
+  /// How the name of a copy begins that is not finished.
+  private static let copy = "locking-"
   private func file(_ name: String) -> URL { places.disk.appendingPathComponent(name) }
   /// The record of the key, if the disk is locked.
-  public var record: Data? { try? Data(contentsOf: file("locked.json")) }
-  /// Deletes the open disk after a locked one has replaced it. If that was interrupted, the next start repeats it.
+  public var record: Data? { get throws { FileManager.default.fileExists(atPath: file("locked.json").path) ? try Data(contentsOf: file("locked.json")) : nil } }
+  /// Deletes copies that are not finished, and the open disk after a locked one has replaced it. If that was interrupted, the next start repeats it.
   public func clean() throws {
-    if record == nil { return }
+    for name in (try? FileManager.default.contentsOfDirectory(atPath: places.disk.path)) ?? [] where name.hasPrefix(Self.copy) { try FileManager.default.removeItem(at: file(name)) }
+    if try record == nil { return }
     for name in ["machine.db", "machine.db-wal", "machine.db-shm", "machine.db-journal"] where FileManager.default.fileExists(atPath: file(name).path) { try FileManager.default.removeItem(at: file(name)) }
   }
   /// Copies the open disk to a locked one (mac/lock.tl), and compares both. The machine must have ended. If this fails, the open disk is as it was.
   public func lock(key: Data, record: Data) throws {
-    let process = Process(), input = Pipe(), errors = Pipe()
-    process.executableURL = URL(fileURLWithPath: "/bin/sh"); process.arguments = ["-c", "exec \"$0\" \"$@\"", places.cosmic.path, places.lock.path, places.disk.path]
-    process.environment = places.environment; (process.standardInput, process.standardError) = (input, errors)
+    let process = Process(), input = Pipe(), output = Pipe(), errors = Pipe()
+    process.executableURL = URL(fileURLWithPath: "/bin/sh"); process.arguments = ["-c", "exec \"$0\" \"$@\"", places.cosmic.path, places.lock.path, places.disk.path, Self.copy + UUID().uuidString]
+    process.environment = places.environment; (process.standardInput, process.standardOutput, process.standardError) = (input, output, errors)
     try process.run()
-    try input.fileHandleForWriting.write(contentsOf: key + record); try input.fileHandleForWriting.close()
+    try input.fileHandleForWriting.write(contentsOf: key)
+    // The program says that the copy is ready. If this app ends before, its record does not come, and the copy is not used.
+    if !output.fileHandleForReading.availableData.isEmpty { try input.fileHandleForWriting.write(contentsOf: record) }
+    try input.fileHandleForWriting.close()
     let why = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self); process.waitUntilExit()
     if process.terminationStatus != 0 { throw Fault(why.trimmingCharacters(in: .whitespacesAndNewlines)) }
     try clean()

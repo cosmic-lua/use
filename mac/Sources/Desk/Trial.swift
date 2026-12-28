@@ -20,6 +20,13 @@ extension Page {
   public func found(_ name: String) -> Int { named(name)?.view.finds.count ?? 0 }
   /// What a window shows: the source, or the rendered text.
   public func shown(_ name: String) -> String? { (named(name)?.view.content).map { String($0) } }
+  /// The words of the status of the page, and those of its tag.
+  public var says: String { status.pieces.map(\.text).joined() }
+  public var says_: String { tag_.text }
+  /// Shows the first place of `words` in the source, as the program does.
+  public func show(_ words: String, in name: String) { if let one = named(name) { let at = (one.text as NSString).range(of: words); one.show(at.location, NSMaxRange(at)) } }
+  /// The numbers of the open folds of a rendered text.
+  public func opened(_ name: String) -> [Int] { named(name)?.sheet.open.sorted() ?? [] }
   /// The part of the source that is selected.
   public func held(_ name: String) -> [Int]? { named(name)?.held.map { [$0.start, $0.end] } }
   public func select(_ words: String, in name: String) { if let one = named(name) { window?.makeFirstResponder(one.view); one.view.setSelectedRange(one.view.content.range(of: words)) } }
@@ -35,6 +42,18 @@ extension Page {
     let tag = name.flatMap(named)?.tag_ ?? tag_
     tag.focus(); tag.insertText(words, replacementRange: NSRange(location: NSNotFound, length: 0))
   }
+  /// Whether the text of a window has the keyboard.
+  public func types(in name: String) -> Bool { named(name).map { window?.firstResponder === $0.view } == true }
+  /// The font of the first letter of `words` in the text of a window.
+  public func font(_ words: String, in name: String) -> String? {
+    guard let view = named(name)?.view else { return nil }; let at = view.content.range(of: words).location
+    return at == NSNotFound ? nil : (view.textStorage!.attribute(.font, at: at, effectiveRange: nil) as? NSFont)?.fontName
+  }
+  /// Whether the microphone is in use.
+  public var listens: Bool { talk.live }
+  public func enter(in name: String) { named(name)?.tag_.enter() }
+  /// Puts the cursor in the text of a window.
+  public func put(cursor at: Int, in name: String) { if let one = named(name) { window?.makeFirstResponder(one.body); one.body.setSelectedRange(NSRange(location: at, length: 0)) } }
   public func enter() { (window?.firstResponder as? NSTextView)?.doCommand(by: #selector(NSResponder.insertNewline(_:))) }
   public func escape() { (window?.firstResponder as? NSTextView)?.doCommand(by: #selector(NSResponder.cancelOperation(_:))) }
   /// Types into the text of a window at the position after `words`, or at its start.

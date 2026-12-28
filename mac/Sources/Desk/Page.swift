@@ -25,10 +25,12 @@ public final class Page: NSView, Owner {
   /// The active window.
   private(set) weak var current: WindowView?
   private(set) lazy var tag_ = Tag(look: look, owner: self)
+  private(set) lazy var talk = Talk { [weak self] one, line in self?.write("\(one.id)/ctl", line) }
   let area = Plain()
   /// The map of all windows, while it is open.
   var map: Map?
-  private let bar = Plain(), under = Plain(), numbers: Numbers, status: Status
+  private let bar = Plain(), under = Plain(), numbers: Numbers
+  let status: Status
   private var failure: Failure?
   /// The lines between the columns and between the windows.
   private(set) var edges: [Edge] = []
@@ -68,10 +70,11 @@ public final class Page: NSView, Owner {
 
   /// Starts the machine. With `plain` it runs the original of each program. A locked machine first asks the person.
   public func start(plain: Bool = false) {
-    failure?.removeFromSuperview(); failure = nil; starts += 1; empty()
+    failure?.removeFromSuperview(); failure = nil; starts += 1; empty(); pictures = pictures.mapValues { ("", $0.image) }
     strip.first = nil; (writing, calls, seen, step, told, ready) = ([:], 0, 0, 0, "", false); status.pieces = []; tag_.put("Loading cosmic"); tag_.words = []
-    let start = starts
-    guard let record = vault.record, key == nil else { return run(plain) }
+    let start = starts, found = Result { try vault.record }
+    if case .failure(let error) = found { return failed("The app cannot read locked.json", error.localizedDescription) }
+    guard case .success(let record?) = found, key == nil else { return run(plain) }
     tag_.put("The machine is locked")
     Task { @MainActor [weak self, seal] in
       let key = await Result { try await seal.open(record) }
@@ -82,10 +85,10 @@ public final class Page: NSView, Owner {
       }
     }
   }
-  /// Takes away all windows, and the map.
-  private func empty() { map?.removeFromSuperview(); map = nil; lay([]) }
+  /// Takes away all windows and the map, and ends the speech.
+  private func empty() { talk.quit(); map?.removeFromSuperview(); map = nil; lay([]) }
   private func run(_ plain: Bool) {
-    let machine = Machine(places, plain: plain, key: vault.record == nil ? nil : key); self.machine = machine
+    let machine = Machine(places, plain: plain, key: key); self.machine = machine
     machine.heard = { [weak self, weak machine] all in guard let self else { return }
       // A message can end this machine.
       for one in all where machine === self.machine { self.heard(one) }
@@ -106,14 +109,14 @@ public final class Page: NSView, Owner {
   }
   /// Says why there is no machine, and gives the ways to start it.
   private func ended(_ why: String, _ faults: String, _ ways: [Piece]) {
-    machine = nil; tag_.put(why); empty(); needsLayout = true; failure?.removeFromSuperview()
+    machine = nil; tag_.put(why); status.pieces = []; empty(); needsLayout = true; failure?.removeFromSuperview()
     let view = Failure(look: look, faults: faults, ways); failure = view; addSubview(view)
     view.start = { [weak self] plain in self?.start(plain: plain) }
   }
   private func closed(_ why: String) { ended(why, "", [Piece(text: "Unlock", link: "!unlock")]) }
   /// Locks the machine and ends its programs. The first time, this encrypts the disk.
   func lock() {
-    if vault.record != nil { key = nil; stop(); starts += 1; return closed("The machine is locked") }
+    if key != nil { key = nil; stop(); starts += 1; return closed("The machine is locked") }
     let start = starts
     Task { @MainActor [weak self, seal] in
       let made = await Result { try await seal.make() }
@@ -124,7 +127,7 @@ public final class Page: NSView, Owner {
         self.stop(); self.starts += 1; self.empty(); self.status.pieces = []; self.tag_.put("Locking your files"); self.tag_.words = []
         let vault = self.vault, now = self.starts, done = await Task.detached { Result { try vault.lock(key: made.key, record: made.record) } }.value
         guard now == self.starts else { return }
-        if case .failure(let error) = done, vault.record == nil { return self.failed("The machine is not locked, and its files are unchanged", error.localizedDescription) }
+        if case .failure(let error) = done, (try? vault.record) == nil { return self.failed("The machine is not locked, and its files are unchanged", error.localizedDescription) }
         self.key = made.key; self.start()
       }
     }
@@ -156,8 +159,6 @@ public final class Page: NSView, Owner {
     let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
     do { try keys.keep(key, for: host); machine?.keep(key, for: host); then() } catch { write("page/status", "This computer could not store the key: \(error.localizedDescription)") }
   }
-  /// Says that this app cannot do what the page can.
-  func lacks(_ what: String) { write("page/status", "This app cannot \(what) yet") }
 
   private func heard(_ it: Message) {
     // A text that the person has changed since is outdated.
@@ -172,7 +173,11 @@ public final class Page: NSView, Owner {
     case "restart": stop(); start()
     case "lock": lock()
     case "map": show_map()
-    case "talk": lacks("listen")
+    case "talk": speak(one)
+    case "hush": talk.stop()
+    // Without the answer, the program waits for ever.
+    case "github": if let id = it.id { write("\(id)/ctl", "github failed This app cannot sign in to GitHub yet") }
+    case "said": one?.said(it.body == true, it.to ?? 0)
 
     case "layout": lay(it.columns ?? [])
     case "strip":
@@ -217,8 +222,6 @@ public final class Page: NSView, Owner {
     case "turn": turn(by: it.by ?? 0)
     case "column": go(column: it.n ?? 0)
     case "browse": if let url = it.text.flatMap(URL.init(string:)) { NSWorkspace.shared.open(url) }
-    // Speech is not there yet, so nothing was said.
-    case "said", "hush": break
     default: NSLog("the app does not know the message %@", it.kind)
     }
   }

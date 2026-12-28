@@ -145,8 +145,10 @@ final class WindowView: Plain, Owner {
   /// Shows the source in place of the rendered text, or the other way round.
   private func turned() {
     let had = window?.firstResponder === body || window?.firstResponder === sheet
-    held = nil; placing = true; view.setFrameSize(NSSize(width: scroll.contentSize.width, height: view.frame.height)); scroll.documentView = view; placing = false
+    let part = held; held = nil; placing = true; view.setFrameSize(NSSize(width: scroll.contentSize.width, height: view.frame.height)); scroll.documentView = view; placing = false
     mark(marking); found(matches); if had { window?.makeFirstResponder(view) }
+    // The same part of the source stays selected.
+    if let part, let range = range(part.start, part.end) { hold(range, jumped: part.jumped) }
     page?.room()
   }
   func color(_ colors: [String: [Int]]?, units: Int?) {
@@ -375,7 +377,7 @@ final class WindowView: Plain, Owner {
   func restore(_ place: Where, cursor: Bool = true) {
     if place.follows == false { follows = false }
     if cursor { page?.sees(self); window?.makeFirstResponder(view); choose() }
-    if let part = place.held, let start = part.start, let end = part.end, let range = range(start, end), rendered || body.content.substring(with: range) == part.text { hold(range) }
+    if let part = place.held, let start = part.start, let end = part.end, let range = range(start, end), rendered || body.content.substring(with: range) == part.text { hold(range) } else if held != nil { hold(NSRange(location: held!.start, length: 0)) }
     if let top = place.top { self.top = top }
   }
   /// Follows the end of the text from now on.

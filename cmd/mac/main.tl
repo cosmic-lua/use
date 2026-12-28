@@ -24,6 +24,8 @@ local INFO <const> = [[
 <key>CFBundleVersion</key><string>1</string>
 <key>LSMinimumSystemVersion</key><string>15.0</string>
 <key>NSHighResolutionCapable</key><true/>
+<key>NSMicrophoneUsageDescription</key><string>Talk writes down what you say. The sound does not leave this Mac.</string>
+<key>NSSpeechRecognitionUsageDescription</key><string>Talk writes down what you say. The sound does not leave this Mac.</string>
 </dict></plist>
 ]]
 
@@ -48,6 +50,9 @@ local function lay(to: string)
   assert(Fs.remove_tree(to))
   assert(Fs.mkdirs(to .. "/boot/lib"))
   assert(Fs.copy_tree("static/home", to .. "/home"))
+  -- The page has no tests either (site/files.tl).
+  assert(Fs.remove_tree(to .. "/home/tests"))
+  assert(Fs.remove_tree(to .. "/home/o"))
   assert(Fs.copy_tree("static/fonts", to .. "/fonts"))
   copy("static/boot.tl", to .. "/boot/main.tl")
   -- The first program runs before the files are in the machine, so it has its own copy of this module.
