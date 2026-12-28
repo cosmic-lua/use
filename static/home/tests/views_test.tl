@@ -49,6 +49,16 @@ local function test_quick_changes_in_a_form_all_find_their_places()
   end, { files = { ["f.md"] = FORM:gsub("form", "slow", 1), ["views/slow.tl"] = SLOW } })
 end
 
+local function test_a_quick_change_of_an_empty_field_finds_its_place()
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb f.md")
+    desk:drawn("f.md", "<input")
+    fill(desk, "f.md", 1, 7, "a", "abcdef", "task")
+    fill(desk, "f.md", 1, #"task: a\nnote: " + 1, "", "x", "note")
+    desk:text("f.md", "task: abcdef\nnote: x")
+  end, { files = { ["f.md"] = "```slow\ntask: a\nnote: \n```\n", ["views/slow.tl"] = SLOW } })
+end
+
 local function test_a_fault_in_a_view_shows_in_its_block()
   Desk.run(function(desk)
     desk:line("home.md", "win plumb g.md")

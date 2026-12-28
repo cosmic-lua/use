@@ -2862,20 +2862,21 @@ local function change(window: Part, rest: string): (true) | (nil, Failure)
   local was, now = Json.string_of(what["was"]) or "", (Json.string_of(what["now"]) or ""):gsub("[\r\n]+", " ")
   local start = if not prints(window) and views[kind_of(name_of(window))] == true then 1 else place_of(window.body, at) end
   if start == nil then return nil, Failure.new("the text of that part has changed. Try again") end
-  if window.body:sub(start + from - 1, start + from + #was - 2) ~= was then
-    local its = (window.blocks or {})[at]
-    local none: {{string: Json.Value}} = {}
-    local found = false
-    for _, field in ipairs(if its ~= nil then its.fields else none end) do
-      local first, old = Json.integer_of(field["from"]) or 1, Json.string_of(field["was"]) or ""
-      if field["name"] == what["name"] and window.body:sub(start + first - 1, start + first + #old - 2) == old then
-        from, was, found = first, old, true
-      end
+  -- The text can have changed since the page got this block, so the name of the part and its last known place count first.
+  local its = (window.blocks or {})[at]
+  local none: {{string: Json.Value}} = {}
+  local page_from, page_was, best = from, was, 0
+  for _, field in ipairs(if its ~= nil then its.fields else none end) do
+    local first, old = Json.integer_of(field["from"]) or 1, Json.string_of(field["was"]) or ""
+    if field["name"] == what["name"] and window.body:sub(start + first - 1, start + first + #old - 2) == old then
+      -- Several parts can have one name.
+      local fits = 1 + (if old == page_was then 2 else 0 end) + (if first == page_from then 1 else 0 end)
+      if fits > best then from, was, best = first, old, fits end
     end
-    if not found then
-      drawn(window)
-      return true
-    end
+  end
+  if best == 0 and (was == "" or window.body:sub(start + from - 1, start + from + #was - 2) ~= was) then
+    drawn(window)
+    return true
   end
   local body = window.body:sub(1, start + from - 2) .. now .. window.body:sub(start + from + #was - 1)
   -- The page can have the block as it was before this change. The person's next change in it must still find its place.
