@@ -65,6 +65,7 @@ final class Tag: Text {
     owner.page?.write("\(owner.id)/tag", text.replacingOccurrences(of: "\n", with: " ")); owner.page?.needsLayout = true
   }
   override func shouldChangeText(in range: NSRange, replacementString text: String?) -> Bool {
+    window_?.types()
     // A tag is one line of text, which can have several rows.
     if let text, text.contains(where: \.isNewline) { insertText(text.split(whereSeparator: \.isNewline).joined(separator: " "), replacementRange: range); return false }
     return super.shouldChangeText(in: range, replacementString: text)
@@ -149,7 +150,8 @@ final class Tag: Text {
 
   /// Reports Enter with everything that decides its meaning: the selection in the tag, whether the person typed there, and the selection in the window.
   func enter(note: Bool = false) {
-    if let page = owner?.page, page.talk.one === window_ { page.talk.quit() }
+    // Enter during speech means: these words, and then Enter.
+    if let one = window_, let talk = one.page?.talk, talk.hears(one) { return talk.stop { [weak self] in self?.enter(note: note) } }
     let at = isFocused ? selectedRange() : NSRange(location: content.length, length: 0)
     var what: [String: Any] = ["from": at.location, "to": NSMaxRange(at), "note": note, "fresh": fresh]
     if let asking = window_?.asking { what["asking"] = ["line": asking.line, "note": asking.note] }
@@ -188,7 +190,9 @@ final class Tag: Text {
       case "All": window?.makeFirstResponder(one.view); one.view.setSelectedRange(NSRange(location: 0, length: one.view.content.length))
       case "Find": one.seek()
       case "More", "Less": one.grow(what == "More")
-      default: one.sent = one.text; does("key", "\(what) \(json(["here": here, "asking": one.asking != nil, "words": !line.isEmpty]))")
+      default:
+        if page.talk.hears(one) { page.talk.stop { [weak self] in _ = self?.key(what, here: here) }; return true }
+        one.sent = one.text; does("key", "\(what) \(json(["here": here, "asking": one.asking != nil, "words": !line.isEmpty]))")
       }
     default: press(what)
     }

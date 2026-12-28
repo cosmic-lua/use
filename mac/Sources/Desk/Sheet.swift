@@ -180,7 +180,13 @@ final class Sheet: Reader {
     // The buttons.
     let seen = shown(rect); if seen.length == 0 { return }
     textStorage!.enumerateAttribute(Self.face, in: seen) { face, range, _ in
-      guard let face = face as? Paper.Face, face.button, let box = button(range, face) else { return }
+      guard let face = face as? Paper.Face else { return }
+      // Code in a paragraph.
+      if face.code, !face.button {
+        look.text.withAlphaComponent(0.13).setFill(); let high = (face.size * look.size * 1.3).rounded()
+        for box in boxes(range) { NSBezierPath(roundedRect: NSRect(x: box.minX - 2, y: box.maxY - high, width: box.width + 4, height: high), xRadius: 3, yRadius: 3).fill() }
+      }
+      guard face.button, let box = button(range, face) else { return }
       look.tag.setFill(); look.line.setStroke(); let edge = NSBezierPath(rect: box.insetBy(dx: 0.5, dy: 0.5)); edge.fill(); edge.stroke()
     }
   }

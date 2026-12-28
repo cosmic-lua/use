@@ -34,38 +34,65 @@ public final class Microphone: Sound {
   /// The window that listens, and the work that recognizes the words.
   private(set) weak var one: WindowView?
   private var work: Task<Void, Never>?, finish: () -> Void = {}, words = "", count = 0, stopping = false, loading = false
-  /// The longest speech, and the longest time for its last words, in seconds.
-  private static let most = 150.0, last = 10.0
+  /// An action that waits for the last words.
+  private var then: (() -> Void)?
+  /// The last words about the sound, the time of its first piece, and the loudest one.
+  private var said: String?, began: Date?, loudest = 0.0
+  /// The longest time for the last words, in seconds.
+  private static let last = 10.0
+  /// If the sound never gets louder than `silent` in the first seconds, the window says that the microphone gives no sound.
+  private static let silent = 0.002, patience = 3.0
 
   init(tell: @escaping (WindowView, String) -> Void) { self.tell = tell }
   var live: Bool { work != nil }
   private func says(_ one: WindowView, _ text: String) { tell(one, "talks \(text)") }
+  /// Whether spoken words are still to come in the window `one`, or an action that waits for them.
+  func hears(_ one: WindowView?) -> Bool { one != nil && self.one === one && (live || then != nil) }
 
   /// Starts to listen for a window, or stops.
   func press(_ one: WindowView) {
     if live { return stop() }
     guard #available(macOS 26, *) else { return says(one, "speech recognition needs macOS 26") }
     count += 1; let mine = count
-    self.one = one; words = ""; stopping = false
+    self.one = one; words = ""; stopping = false; then = nil; said = nil; began = nil; loudest = 0
     work = Task { [weak self] in
       var why = ""
       do { why = try await self?.listen(one, mine) ?? "" } catch { why = "speech recognition failed: \(error.localizedDescription)" }
       self?.ends(mine, why)
     }
   }
-  /// Stops after the last words have arrived.
-  func stop() {
+  /// Stops after the last words have arrived. Once these words are in the window, `then` runs, in place of an earlier one.
+  func stop(_ then: (() -> Void)? = nil) {
+    if let then, hears(one) { self.then = then }
     guard live, !stopping, let one else { return }
-    stopping = true; let mine = count
+    stopping = true; one.wave.clear(); let mine = count
     says(one, "writing"); sound.stop(); finish()
     after(Self.last) { [weak self] in self?.ends(mine, "the last words did not arrive in time") }
   }
-  /// Stops at once, and discards the words that are still to come.
-  func quit() { guard live else { return }; count += 1; clear() }
-  private func clear() { sound.stop(); finish(); work?.cancel(); work = nil; finish = {}; one = nil }
+  /// The last words are in the window.
+  func done() { let then = then; self.then = nil; then?() }
+  /// Takes no more words, because the text has changed. An action that waits for them runs with this text.
+  func hush() { let then = then; quit(); then?() }
+  /// Stops at once, and discards the words that are still to come. If the window is still there, `there` is true, and its program is told.
+  func quit(there: Bool = true) {
+    then = nil; if live { count += 1; clear() }
+    if there, let one { tell(one, "quiet") }
+    one = nil
+  }
+  private func clear() { sound.stop(); finish(); work?.cancel(); work = nil; finish = {}; one?.wave.clear(); one?.unspoken() }
+  /// Shows how loud a piece of sound is.
+  private func level(_ loud: Double, _ mine: Int) {
+    guard mine == count, live, !stopping, let one else { return }
+    // 0 is the noise of a quiet room, and a loud voice is almost 1.
+    one.wave.add([max(0, 1 + log10(max(loud, 1e-6)) / 2.5)]); if began == nil { began = Date() }; loudest = max(loudest, loud)
+    let now = loudest < Self.silent && -began!.timeIntervalSinceNow > Self.patience ? "no sound from the microphone" : ""
+    if now != said { said = now; says(one, now) }
+  }
   private func after(_ seconds: Double, _ then: @escaping @MainActor () -> Void) { Task { try? await Task.sleep(for: .seconds(seconds)); then() } }
   private func ends(_ mine: Int, _ why: String) {
     guard mine == count, live else { return }
+    // Words that are not complete are not sent.
+    if !why.isEmpty { then = nil }
     let one = one; clear()
     if let one { hears(one, last: true); if !why.isEmpty { says(one, why) } }
   }
@@ -87,9 +114,11 @@ public final class Microphone: Sound {
     guard mine == count, !stopping else { return "" }
     finish = { input.finish() }
     let turn = Turn(to: format)
-    try sound.start { if let sound = turn.convert($0) { input.yield(AnalyzerInput(buffer: sound)) } }
+    try sound.start { [weak self] piece in
+      let loud = Self.loudness(piece); Task { @MainActor in self?.level(loud, mine) }
+      if let sound = turn.convert(piece) { input.yield(AnalyzerInput(buffer: sound)) }
+    }
     tell(one, "talk \(json(one.hears()))")
-    after(Self.most) { [weak self] in if self?.count == mine { self?.stop() } }
     // The results end when the analyzer has read all sound, or when it fails.
     let reads = Task {
       do { if let last = try await analyzer.analyzeSequence(inputs) { try await analyzer.finalizeAndFinish(through: last) } else { await analyzer.cancelAndFinishNow() } }
@@ -106,6 +135,13 @@ public final class Microphone: Sound {
     }
     try await reads.value
     return ""
+  }
+  /// Returns the loudness of a piece of sound: the root of the mean of the squares, from 0 to 1.
+  nonisolated private static func loudness(_ sound: AVAudioPCMBuffer) -> Double {
+    guard sound.frameLength > 0 else { return 0 }; let count = Int(sound.frameLength), step = sound.stride
+    if let all = sound.floatChannelData?[0] { var sum = 0.0; for n in 0..<count { let one = Double(all[n * step]); sum += one * one }; return (sum / Double(count)).squareRoot() }
+    if let all = sound.int16ChannelData?[0] { var sum = 0.0; for n in 0..<count { let one = Double(all[n * step]) / 32768; sum += one * one }; return (sum / Double(count)).squareRoot() }
+    return 0
   }
   /// Loads the model that macOS needs for the language of the person.
   func load(_ one: WindowView) {
@@ -147,16 +183,38 @@ extension WindowView {
   /// person, or in the tag.
   func hears() -> [String: Any] {
     let inside = window?.firstResponder === body && !rendered, end = body.content.length
-    if inside { let at = body.selectedRange(); return ["body": true, "start": at.location, "end": NSMaxRange(at)] }
+    ended = nil
+    if inside {
+      // The words replace the selection.
+      let at = body.selectedRange(); hold(NSRange(location: at.location, length: 0)); return ["body": true, "start": at.location, "end": NSMaxRange(at)]
+    }
     if state.free && asking == nil && held == nil { return ["body": true, "start": end, "end": end] }
     // The words are a comment on the selection.
     if let held, !held.jumped, asking == nil { asking = (tag_.line, false); tag_.enters("") }
     defer { tag_.fresh = true }
     return ["fresh": tag_.fresh || asking != nil, "asking": asking != nil]
   }
+  /// Marks the words that came so far, and moves the cursor behind them, so that the person can continue by hand.
+  func spoken(_ inBody: Bool, _ from: Int, _ to: Int) {
+    guard from <= to, to <= (inBody ? body.content : tag_.content).length else { return }
+    let part = NSRange(location: from, length: to - from)
+    if !inBody {
+      tag_.spoken = part; if ended != to, tag_.isFocused { tag_.setSelectedRange(NSRange(location: to, length: 0)) }
+      ended = to; return
+    }
+    let its = rendered ? sheet.letters.shows(part) : part; view.spoken = its
+    if ended == to { return }
+    ended = to; if window?.firstResponder === body { quietly { body.setSelectedRange(NSRange(location: to, length: 0)) } }
+    if let its { view.sight(NSRange(location: NSMaxRange(its), length: 0)) }
+  }
+  func unspoken() { body.spoken = nil; sheet.spoken = nil; tag_.spoken = nil }
   /// Moves the cursor behind the last words.
   func said(_ inBody: Bool, _ at: Int) {
-    if inBody { if window?.firstResponder === body, at <= body.content.length { body.setSelectedRange(NSRange(location: at, length: 0)) } } else { tag_.fresh = true; tag_.focus() }
+    if inBody { if window?.firstResponder === body, at <= body.content.length { body.setSelectedRange(NSRange(location: at, length: 0)) } } else {
+      tag_.fresh = true
+      // By now the person can work in another window.
+      if active { tag_.focus() }
+    }
   }
 }
 extension Page {
@@ -167,4 +225,22 @@ extension Page {
   }
   /// Takes the sound of a person from `sound` in place of the microphone.
   public func hear(_ sound: Sound) { talk.sound = sound }
+}
+
+/// A sound wave in the tag of a window, which moves to the left with each new level. It disappears when no more levels arrive.
+final class Wave: Plain {
+  private var levels: [Double] = [], rest: Timer?
+  var ink = NSColor.linkColor
+  /// Adds levels between 0 and 1.
+  func add(_ more: [Double]) {
+    levels = Array((levels + more).suffix(max(Int(bounds.width / 3) + 1, 1))); isHidden = false; needsDisplay = true
+    rest?.invalidate(); rest = .scheduledTimer(withTimeInterval: 1, repeats: false) { [weak self] _ in self?.clear() }
+  }
+  func clear() { rest?.invalidate(); levels = []; isHidden = true }
+  /// The number of levels in sight.
+  var count: Int { levels.count }
+  override func draw(_ dirty: NSRect) {
+    ink.setFill()
+    for (n, level) in levels.enumerated() { let tall = max(2, min(level, 1) * bounds.height); NSRect(x: bounds.width - Double(levels.count - n) * 3, y: (bounds.height - tall) / 2, width: 2, height: tall).fill() }
+  }
 }

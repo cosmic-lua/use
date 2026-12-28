@@ -86,7 +86,7 @@ public final class Page: NSView, Owner {
     }
   }
   /// Takes away all windows and the map, and ends the speech.
-  private func empty() { talk.quit(); map?.removeFromSuperview(); map = nil; lay([]) }
+  private func empty() { talk.quit(there: false); map?.removeFromSuperview(); map = nil; lay([]) }
   private func run(_ plain: Bool) {
     let machine = Machine(places, plain: plain, key: key); self.machine = machine
     machine.heard = { [weak self, weak machine] all in guard let self else { return }
@@ -174,10 +174,12 @@ public final class Page: NSView, Owner {
     case "lock": lock()
     case "map": show_map()
     case "talk": speak(one)
-    case "hush": talk.stop()
+    case "hush": if it.how == "now" { talk.hush() } else { talk.stop() }
+    case "spoken": if let one, talk.live, talk.one === one { one.spoken(it.body == true, it.from ?? 0, it.to ?? 0) }
+    case "level": one?.wave.add(it.levels ?? [])
     // Without the answer, the program waits for ever.
     case "github": if let id = it.id { write("\(id)/ctl", "github failed This app cannot sign in to GitHub yet") }
-    case "said": one?.said(it.body == true, it.to ?? 0)
+    case "said": one?.said(it.body == true, it.to ?? 0); talk.done()
 
     case "layout": lay(it.columns ?? [])
     case "strip":
@@ -191,7 +193,7 @@ public final class Page: NSView, Owner {
       one?.name = it.name ?? ""
     case "status":
       if it.id == "page" { status.pieces = pieces(it.html ?? "") }
-      if let one { one.status.pieces = pieces(it.html ?? ""); one.work = it.work ?? ""; one.says.pieces = (it.says ?? "").isEmpty ? [] : [Piece(text: it.says!)]; one.needsLayout = true }
+      if let one { one.status.pieces = pieces(it.html ?? ""); one.work = it.work ?? ""; one.listens = it.listens == true; one.says.pieces = (it.says ?? "").isEmpty ? [] : [Piece(text: it.says!)]; one.needsLayout = true }
     case "state": if let state = it.state { one?.take(state) }
     case "body": one?.set(it.text ?? ""); room()
     case "more": one?.add(it.text ?? ""); room()
@@ -237,6 +239,7 @@ public final class Page: NSView, Owner {
       left.remove(row.id)
       for its in row.windows { if windows[its.id] == nil { let one = WindowView(id: its.id, page: self); windows[its.id] = one; area.addSubview(one) }; left.remove(its.id) }
     }
+    if let one = talk.one, left.contains(one.id) { talk.quit(there: false) }
     for id in left { windows.removeValue(forKey: id)?.removeFromSuperview(); columns.removeValue(forKey: id)?.removeFromSuperview() }
     room(); needsLayout = true; meet()
   }
@@ -267,13 +270,13 @@ public final class Page: NSView, Owner {
     }
     for (place, n) in shown.enumerated() {
       let column = strip.columns[n], width = place == shown.count - 1 ? wide - x : widths[place].rounded(), view = columns[column.id]!
-      view.isHidden = false; view.handle.label = String(n + 1); view.full = !column.windows.isEmpty
+      view.isHidden = false; view.handle.label = String(n + 1)
       let left = place == 0 ? 0 : 1.0
       view.place = NSRect(x: x + left, y: high, width: width - left, height: area.frame.height); view.stand()
-      let all = column.windows.map { windows[$0.id]! }, room = area.frame.height - ColumnView.strip
+      let all = column.windows.map { windows[$0.id]! }, above = view.barHeight, room = area.frame.height - above
       all.forEach { $0.widen(width - left) }
       let sizes = divided(room, shares: column.windows.map(\.size), least: Strip.lowest, most: all.map { $0.most })
-      var y = ColumnView.strip
+      var y = above
       for (k, one) in all.enumerated() {
         one.isHidden = false; one.frame = NSRect(x: x + left, y: y.rounded(), width: width - left, height: (y + sizes[k]).rounded() - y.rounded())
         if k > 0 { lines.append((NSRect(x: x, y: high + y.rounded() - 3, width: width, height: 6), { [weak self] in self?.dividing(all[k - 1], one) ?? { _ in } }, false)) }
@@ -332,7 +335,8 @@ public final class Page: NSView, Owner {
     guard windows[id] != nil else { strip.put(column: id, x: point.x); return }
     var side = 0.0, place = 0; let widths = strip.widths
     while place < widths.count - 1 && point.x >= side + widths[place] { side += widths[place]; place += 1 }
-    strip.put(window: id, into: strip.seen[place], y: point.y - ColumnView.strip, room: area.frame.height - ColumnView.strip)
+    let n = strip.seen[place], above = columns[strip.columns[n].id]!.barHeight
+    strip.put(window: id, into: n, y: point.y - above, room: area.frame.height - above)
   }
   /// Reports the present layout.
   func keep() {
@@ -356,9 +360,10 @@ public final class Page: NSView, Owner {
       let shown = self.strip.seen, widths = self.strip.widths
       for (n, column) in self.strip.columns.enumerated() where !shown.contains(n) {
         let place = ((n - self.strip.at) % widths.count + widths.count) % widths.count
+        let left = place == 0 ? 0.0 : 1; self.columns[column.id]!.place.size.width = widths[place].rounded() - left
         column.windows.forEach { self.windows[$0.id]?.widen(widths[place].rounded() - (place == 0 ? 0 : 1)) }
       }
-      let all = self.columns.keys.map { ["id": $0, "height": max(self.area.frame.height - ColumnView.strip, 0)] as [String: Any] } + self.windows.values.map { ["id": $0.id, "tag": $0.barHeight, "text": $0.textHeight] }
+      let all = self.columns.values.map { ["id": $0.id, "height": max(self.area.frame.height - $0.barHeight, 0)] as [String: Any] } + self.windows.values.map { ["id": $0.id, "tag": $0.barHeight, "text": $0.textHeight] }
       self.write("page/room", json(["width": self.bounds.width, "zone": TimeZone.current.identifier, "parts": all]))
     }
   }
@@ -418,8 +423,10 @@ public final class Page: NSView, Owner {
   /// Does what the person's file `shortcuts` says about these keys: for the tag or window with the cursor, or else for the active window. Returns false if
   /// it says nothing about them.
   public func shortcut(_ event: NSEvent) -> Bool {
-    guard let does = Self.name(event).flatMap({ shortcuts[$0] }) else { return false }
     let at = window?.firstResponder
+    // Escape stops the microphone, unless it ends something else first.
+    if event.keyCode == 53, talk.live, map == nil, (at as? Tag)?.window_?.seeking == nil, (at as? NSTextView)?.hasMarkedText() != true { talk.stop(); return true }
+    guard let does = Self.name(event).flatMap({ shortcuts[$0] }) else { return false }
     if let text = at as? NSTextView, text.hasMarkedText() || text.isFieldEditor { return false }
     let tag = at as? Tag
     return (tag ?? current?.tag_ ?? tag_).key(does, here: tag != nil)
