@@ -6,8 +6,7 @@ way of the editor Acme. The machine behind it is [cosmic](https://github.com/cos
 - `static/` is the page. `app.js` draws the windows and reports what a person does. `worker.js` starts the machine.
 - `static/home/` has the files that a person finds in their home folder, among them all programs of the page: `apps/windows` holds the windows,
   and each other folder of `apps` is an app. `home.md` is the first text that a person sees. A person can change each file in the page.
-- `cmd/` has the programs of this repository. `cmd/site` makes what is published, with the pages of
-  the documentation: `/docs`, `/errors`, `/guides` and `/help`. `cmd/deploy` publishes it. `site/` has the modules that they share.
+- `cmd/` has the programs of this repository. `cmd/site` makes what is published, with the pages of the documentation: `/docs`, `/errors`, `/guides` and `/help`. `cmd/deploy` publishes it. `site/` has the modules that they share.
 - `tests/` has the browser tests.
 - [`bin/cosmic`] is the cosmic that makes and runs all of this. The file `cosmic.pin` beside it names the release.
 

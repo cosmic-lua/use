@@ -38,7 +38,9 @@ end
 --- Checks all of them. The message of the failure has the faults.
 function Apps.check(): (true) | (nil, Failure)
   assert(Fs.mkdirs(TREE))
-  local wanted = programs()
+  -- A file can go away while this reads them.
+  local fine, wanted = pcall(programs)
+  if not fine then return nil, Failure.new(tostring(wanted)) end
   for _, name in ipairs((assert(Fs.walk(TREE)))) do
     if wanted[name] == nil then assert(Fs.remove(TREE .. "/" .. name)) end
   end
