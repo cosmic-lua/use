@@ -1,4 +1,4 @@
---- The files in the home folder, which the person can change. The original of each file is in /use.
+--- The files in the home folder, which the person can change. The original of each file is in /use, or in the folder that CAME names in a test.
 
 local Env = require("cosmic.env")
 local type Failure = require("cosmic.failure")
@@ -17,7 +17,7 @@ local record Own
 end
 
 Own.HOME = Env.get("HOME") or "/home"
-Own.CAME = "/use"
+Own.CAME = Env.get("CAME") or "/use"
 Own.KEYS = Own.HOME .. "/keys.json"
 Own.HOSTS = { anthropic = "api.anthropic.com", gemini = "generativelanguage.googleapis.com", openai = "api.openai.com", openrouter = "openrouter.ai" }
 Own.BEGINS = { anthropic = "sk-ant-", gemini = "(AIza|AQ\\.)", openai = "sk-(?!ant-|or-)", openrouter = "sk-or-" }
