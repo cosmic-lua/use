@@ -31,6 +31,7 @@
 local Channel = require("cosmic.channel")
 local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
+local Complete = require("lib.complete")
 local Env = require("cosmic.env")
 local Failure = require("cosmic.failure")
 local Codec = require("cosmic.codec")
@@ -233,6 +234,10 @@ local record Going
   mut stated: function(window: Part)
   --- Takes new versions of files that came with the page: a JSON object with the text of each, by its name.
   mut came: function(text: string): (true) | (nil, Failure)
+  --- The completion in progress in a tag, and the function that ends it. `complete` handles a line `complete` of `ctl`.
+  mut completing?: Complete.Going
+  mut completed: function()
+  mut complete: function(part: Part?, text: string): (true) | (nil, Failure)
 end
 local going: Going = {
   fresh = {}, asker = "",
@@ -240,6 +245,8 @@ local going: Going = {
   keep = function() end, strip = function() end, reported = function(_: Part, _: {string}) end, stated = function(_: Part)
   end,
   came = function(_: string): (true) | (nil, Failure) return true end,
+  completed = function() end,
+  complete = function(_: Part?, _: string): (true) | (nil, Failure) return true end,
 }
 
 local function tell(what: Host.Message)
@@ -567,6 +574,11 @@ local function told_status(window: Part)
     if talks ~= "writing" then talks = String.trim(talks .. " [Stop](!Talk) " .. sends) end
   end
   local first = State.first(window.records or {})
+  -- While a word is completed, the matches have the whole place.
+  if going.completing ~= nil and going.completing!.id == window.id then
+    tell({ kind = "status", id = window.id, html = Complete.list(going.completing!), work = if first ~= nil then first.state else "" end, says = "", listens = false })
+    return
+  end
   tell({ kind = "status", id = window.id, html = Shown.line(status .. (if status ~= "" and talks ~= "" then " · " else "" end) .. talks), work = if first ~= nil then first.state else "" end, says = if first ~= nil and sends == nil then State.words(first) else "" end, listens = sends ~= nil })
 end
 
@@ -2954,7 +2966,13 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     -- The window of an earlier run of this line is on the page already.
     return control(window, "move " .. tostring(at))
   end
-  if word == "enter" then return enter(part, rest, control) end
+  if word == "enter" then
+    going.completed()
+    return enter(part, rest, control)
+  end
+  if word == "complete" then return going.complete(part, rest) end
+  local match = if word == "press" then rest:match("^Complete (%d+)$") else nil end
+  if match ~= nil then return going.complete(part, '{"match":' .. match .. "}") end
   if word == "run" or word == "press" then
     local view, n = rest:match("^(%u%l+)%s*(%d*)$")
     if (n == "" and (view == "Left" or view == "Right")) or (n ~= "" and n ~= nil and (view == "Column" or view == "Columns")) then
@@ -3132,6 +3150,149 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
   return does(part, rest)
 end
 
+going.completed = function()
+  local was = going.completing
+  if was == nil then return end
+  going.completing = nil
+  local part = parts[was.id]
+  if was.id == "page" then
+    tell({ kind = "status", id = "page", html = Shown.line(going.status) })
+  elseif part ~= nil and part.windows == nil then
+    told_status(part)
+  elseif part ~= nil then
+    tell({ kind = "status", id = part.id, html = "" })
+  end
+end
+
+--- `complete WHAT` completes the word at the cursor in a tag. WHAT is JSON:
+--- - `at`: the position of the cursor
+--- - `how`: `next` for `Tab`, `last` for `Shift+Tab`, `back` to return to the typed word, or `end` to keep the tag as it is
+--- - `asking`: whether the tag waits for the words of a note
+--- - `match`: the number of a match, instead of `how`
+---
+--- The answer is the tag, the position of the cursor (`cursor`) and the matches in the `status`.
+going.complete = function(part: Part?, text: string): (true) | (nil, Failure)
+  local what, why = Json.decode_object(text)
+  if what == nil then return nil, why end
+  local id = if part ~= nil then part.id else "page" end
+  local how, match = Json.string_of(what["how"]) or "", Json.integer_of(what["match"])
+  local function tag_now(): string
+    return if part ~= nil then part.tag else page_tag end
+  end
+  local tag = tag_now()
+  if going.completing ~= nil and (going.completing!.id ~= id or going.completing!.tag ~= tag) then
+    going.completed()
+  end
+  --- Writes `word` in the place of the typed word.
+  local function fill(now: Complete.Going, word: string)
+    now.tag = now.before .. word .. now.after
+    if part ~= nil then
+      part.tag = now.tag
+      tagged(part)
+    else
+      page_tag = now.tag
+      changed({ kind = "tag", id = id, text = page_tag })
+      worded(id, page_tag, false)
+    end
+    tell({ kind = "cursor", id = id, to = Lines.units(now.tag, #now.before + #word) })
+  end
+  --- Writes a match that needs no choice any more.
+  local function choose(now: Complete.Going, one: Complete.Match)
+    fill(now, one.text .. (if String.ends_with(one.text, "/") or now.after:find("^%s") ~= nil then "" else " " end))
+    going.completed()
+  end
+  --- Shows the matches.
+  local function list(now: Complete.Going)
+    if part ~= nil and part.windows == nil then
+      told_status(part)
+    else
+      tell({ kind = "status", id = id, html = Complete.list(now) })
+    end
+  end
+  local was = going.completing
+  if match ~= nil or how == "end" or how == "back" then
+    if was == nil then return true end
+    local one = if match ~= nil then was.matches[match] else nil end
+    if one ~= nil then
+      choose(was, one)
+      return true
+    end
+    if how == "back" then fill(was, was.typed) end
+    going.completed()
+    return true
+  end
+  if was ~= nil then
+    local count = #was.matches
+    was.at = if how == "last" then (if was.at <= 1 then count else was.at - 1 end) else was.at % count + 1 end
+    fill(was, was.matches[was.at]!.text)
+    list(was)
+    return true
+  end
+  local at = Lines.byte(tag, Json.integer_of(what["at"]) or 0)
+  local is_window = part ~= nil and part.windows == nil
+  local folder = if part ~= nil then folder_of(part) else HOME end
+  local names: mut {string} = {}
+  for _, one in ipairs(ordered()) do
+    if one ~= part and prints(one) then
+      names[#names + 1] = seen_from(place(name_of(one)), folder)
+    end
+  end
+  table.sort(names)
+  local commands_here: mut {string} = {}
+  local known = if part == nil then { "New", "Newcol", "Tidy", "Map", "Lock", "Talk", "Restart" }
+    elseif is_window then { "New", "Look", "Edit", "View", "Get", "Put", "Undo", "Redo", "Note", "Send", "Now", "Stop", "Del", "Map", "Talk", "Move" }
+    else { "New", "Sort", "Map", "Delcol" } end
+  for _, one in ipairs(known) do
+    commands_here[#commands_here + 1] = one
+  end
+  for _, one in ipairs({ "Left", "Right", "Column", "Columns" }) do
+    commands_here[#commands_here + 1] = one
+  end
+  -- The words that are in this tag already, such as `Model`.
+  for _, one in ipairs(commands(tag, is_window)) do
+    if index_of(commands_here, one.word) == nil then
+      commands_here[#commands_here + 1] = one.word
+    end
+  end
+  local none: {string: Json.Value} = {}
+  local held = if part ~= nil then part.selected or none else none end
+  local about = String.trim(Json.string_of(held["text"]) or "") ~= "" and held["jumped"] ~= true
+  local found = Complete.find({
+    before = tag:sub(1, at),
+    prose = is_window and (about or what["asking"] == true or (part ~= nil and part.input == true)),
+    named = is_window, commands = commands_here, windows = names, columns = #columns,
+    place = function(name: string): string return place(name, folder .. "/") end,
+    programs = function(): {string}
+      local all: mut {string} = {}
+      for _, name in ipairs(Own.apps()) do
+        all[#all + 1] = name
+      end
+      local shells, unread = Complete.shell()
+      if shells == nil and part ~= nil then trouble(part, tostring(unread)) end
+      for _, name in ipairs(shells or {}) do
+        all[#all + 1] = name
+      end
+      return all
+    end,
+  })
+  local word, all_matches = found.word, found.matches
+  -- The tag can change while the shell lists its commands.
+  if tag_now() ~= tag or (part ~= nil and parts[id] ~= part) or #all_matches == 0 then
+    return true
+  end
+  local now: Complete.Going = { id = id, before = tag:sub(1, at - #word), typed = word, after = tag:sub(at + 1), matches = all_matches, at = 0, tag = tag }
+  if #all_matches == 1 then
+    choose(now, all_matches[1]!)
+    return true
+  end
+  going.completed()
+  going.completing = now
+  local shared = Complete.shared(all_matches)
+  if #shared > #word or (#shared == #word and shared ~= word) then fill(now, shared) end
+  list(now)
+  return true
+end
+
 -- The dev server of the page sends these files. The windows that run a changed app by its name run it again, and those that show a changed file show the new
 -- text. If the person changed or deleted one of the files, the page loads again, and boot.tl decides what stays.
 going.came = function(text: string): (true) | (nil, Failure)
@@ -3288,6 +3449,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
     end
     going.strip()
     laid()
+    going.completing = nil
     for _, part in pairs(parts) do
       if part.waits ~= nil then continue end
       -- The search and the microphone are off in a new page.
@@ -3367,6 +3529,9 @@ local function write(path: string, data: string, person: boolean, asker?: string
     return true
   elseif file == "status" then
     if part == false then going.status = data else part.status = data end
+    if part == false and going.completing ~= nil and going.completing!.id == "page" then
+      return true
+    end
     if part == false then
       tell({ kind = "status", id = "page", html = Shown.line(data) })
     else
@@ -3401,6 +3566,10 @@ local function write(path: string, data: string, person: boolean, asker?: string
       page_tag = tag
     else
       part.tag = tag
+    end
+    local its = if part == false then "page" else part.id end
+    if going.completing ~= nil and going.completing!.id == its and going.completing!.tag ~= tag then
+      going.completed()
     end
   elseif part == false then
     if file == "layout" then return lay(data) end

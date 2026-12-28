@@ -18,6 +18,7 @@ local Choice = require("cosmic.agent.choice")
 local Antigravity = require("lib.antigravity")
 local Bridge = require("lib.bridge")
 local ClaudeCode = require("lib.claude_code")
+local Complete = require("lib.complete")
 local Clock = require("cosmic.clock")
 local Env = require("cosmic.env")
 local Failure = require("cosmic.failure")
@@ -67,7 +68,7 @@ local FIRST <const>: {string: string} = { anthropic = Agent.MODEL, antigravity =
 local model = ""
 --- The effort of the model, or "" for the default of the model.
 local effort = ""
-local EFFORTS <const>: {string} = { "low", "medium", "high", "xhigh", "max" }
+local EFFORTS <const> = Complete.EFFORTS
 
 --- Returns the model that was last chosen in any window, or "" if there is none.
 local function chosen(): string
@@ -647,10 +648,10 @@ local function buttons(names: {string}, what: string): string
   return table.concat(out, " ")
 end
 local MENU <const>: {string: string} = {
-  anthropic = "Claude: " .. buttons({ "opus", "sonnet", "haiku" }, "model"),
+  anthropic = "Claude: " .. buttons(Complete.MODELS["anthropic"]!, "model"),
   antigravity = "Antigravity, on a page that comes from a bridge: " .. buttons(Antigravity.CHOICES, "model"),
-  gemini = "Gemini: " .. buttons({ "helium", "neon", "carbon", "lite" }, "model"),
-  openai = "GPT: " .. buttons({ "sol", "astra", "terra", "luna" }, "model"),
+  gemini = "Gemini: " .. buttons(Complete.MODELS["gemini"]!, "model"),
+  openai = "GPT: " .. buttons(Complete.MODELS["openai"]!, "model"),
   openrouter = "OpenRouter: type the name of a model, such as `" .. OpenRouter.MODEL .. "`",
 }
 
@@ -700,6 +701,17 @@ local function setting(event: {string: Json.Value}): (string, string) | (nil)
     end
   elseif event["kind"] == "line" and (choosing or model == "") and company_of(full(text)) ~= nil and not text:find("%s") then
     return "model", text
+  elseif event["kind"] == "line" then
+    -- `Model NAME` and `Effort NAME` are commands if the name is known. Any other line is for the model.
+    local what, value = text:match("^(%u%l+)%s+(%S+)$")
+    if what == "Model" and value ~= nil and company_of(full(value)) ~= nil then
+      return "model", value
+    end
+    if what == "Effort" and value ~= nil then
+      for _, one in ipairs(EFFORTS) do
+        if one == value then return "effort", value end
+      end
+    end
   end
   return nil
 end

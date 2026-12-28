@@ -87,12 +87,20 @@ class Tag {
     const element = made('tag');
     Object.assign(element, {contentEditable: 'plaintext-only', role: 'textbox', ariaLabel: 'Tag', spellcheck: false, autocapitalize: 'off', enterKeyHint: 'go'});
     Object.assign(this, {element, owner}); Tag.all.add(this);
-    element.addEventListener('input', () => { this.fresh = true; Tag.mark(); write(`${owner.id}/tag`, element.textContent.replaceAll('\n', ' ')); if (owner.seeking) owner.seeks(); });
+    element.addEventListener('blur', () => { if (this.completes) this.complete('end'); });
+    element.addEventListener('input', () => { this.fresh = true; this.completes = false; Tag.mark(); write(`${owner.id}/tag`, element.textContent.replaceAll('\n', ' ')); if (owner.seeking) owner.seeks(); });
     element.addEventListener('keydown', event => {
       if (event.isComposing || event.defaultPrevented) return;
       if (event.key === 'Escape' && owner.seeking) { event.preventDefault(); owner.unseek(); return; }
+      if (event.key === 'Tab' && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        // Without a completion in progress, Shift+Tab leaves the tag, as elsewhere.
+        if (event.shiftKey && !this.completes) return;
+        event.preventDefault(); if (!owner.seeking) this.complete(event.shiftKey ? 'last' : 'next');
+        return;
+      }
+      if (event.key === 'Escape' && this.completes) { event.preventDefault(); this.complete('back'); return; }
       if (event.key !== 'Enter') return;
-      event.preventDefault();
+      event.preventDefault(); this.completes = false;
       if (owner.seeking) owner.seeks(event.shiftKey ? 'last' : 'next'); else this.enter();
     });
     element.addEventListener('pointermove', event => { if (event.pointerType === 'mouse') button.follow(this, event); });
@@ -144,6 +152,12 @@ class Tag {
     before.selectNodeContents(element); if (here) before.setEnd(here.startContainer, here.startOffset);
     const from = before.toString().length;
     this.does('enter', `${JSON.stringify({from, to: from + (here ? here.toString().length : 0), note, fresh, asking, held: held && {text: held.text, start: held.start, end: held.end, jumped: held.jumped}})}`);
+  }
+  /** Asks the program to complete the word at the cursor: the `next` or the `last` match, `back` to the typed word, or `end`. */
+  complete(how) {
+    const {owner, element} = this, {anchorNode, anchorOffset} = getSelection();
+    this.completes = how === 'next' || how === 'last'; if (this.completes) this.fresh = true;
+    this.does('complete', JSON.stringify({at: anchorNode === element.firstChild ? anchorOffset : element.textContent.length, how, asking: !!owner.asking}));
   }
   /** Runs a typed line. */
   run(line) { this.does('run', line); }
@@ -562,12 +576,20 @@ function keep() {
   write('page/layout', JSON.stringify(columns.all.map(column => ({...share(column), windows: column.windows.all.map(share)}))));
 }
 
+/** Returns the right end of the tag of `owner`. */
+function status(owner) {
+  const element = made('status');
+  element.addEventListener('click', event => Window.prototype.follow.call(owner, event));
+  // A press on a match leaves the cursor in the tag.
+  element.addEventListener('mousedown', event => { if (event.target.closest('a[href^="!Complete"]')) event.preventDefault(); });
+  return element;
+}
 class Column {
   kind = 'column';
   constructor(id) {
-    this.id = id; this.tag = new Tag(this); this.windows = new Parts(false);
+    this.id = id; this.tag = new Tag(this); this.windows = new Parts(false); this.status = status(this);
     this.box = handle(this, () => columns);
-    this.element = made('column', made('line', this.box, this.tag.element), this.windows.element, edge(this));
+    this.element = made('column', made('line', this.box, this.tag.element, this.status), this.windows.element, edge(this));
   }
 }
 
@@ -790,7 +812,7 @@ class Window {
     // The layer with the same text behind the field, because a field cannot show highlights.
     this.under = made('under'); this.under.ariaHidden = 'true'; this.under.inert = true; this.signs = made('signs'); this.plain = made('plain', this.under, this.typed, this.signs);
     const under = event => columns.all.find(({element}) => { const {left, right} = element.getBoundingClientRect(); return event.clientX >= left && event.clientX < right; })?.windows;
-    this.status = made('status'); this.status.addEventListener('click', event => this.follow(event)); this.says = made('says'); this.wave = new Wave();
+    this.status = status(this); this.says = made('says'); this.wave = new Wave();
     this.element = made('window', made('line', handle(this, under), this.tag.element, this.wave.element, orbit(), this.says, this.status), this.body, this.plain, edge(this));
     this.tag.element.addEventListener('focusout', () => {
       // If the person typed no words, restore the previous line.
@@ -1645,7 +1667,7 @@ page.tag = new Tag(page);
 /** Writes `text` in the tag of the page, and shows the sign of work in the middle of the page or takes it away. */
 const tell = (text, works = false) => { page.tag.set(text); document.querySelector('.page').classList.toggle('loads', works); };
 tell('Loading cosmic', true);
-page.status = made('status'); page.status.addEventListener('click', event => Window.prototype.follow.call(page, event));
+page.status = status(page);
 document.querySelector('.page').append(made('line', page.tag.element, view.numbers, page.status), columns.element, orbit());
 
 /** Whether the machine is locked with a passkey. */
@@ -1719,7 +1741,7 @@ machine.onmessage = event => {
   if (ms >= 1) measures.add('draw', kind, ms);
 };
 /** The messages that a write of the page can make outdated, with the file of that write. */
-const TEXTS = {layout: 'layout', tag: 'tag', body: 'body', more: 'body'};
+const TEXTS = {layout: 'layout', tag: 'tag', cursor: 'tag', body: 'body', more: 'body'};
 /** What the page does for each message of the program (home/lib/host.tl) and of the worker. `one` is the part with the id of the message, if there is one. */
 const heard = {
   restart() { goes_on = false; location.reload(); },
@@ -1736,7 +1758,7 @@ const heard = {
   strip({count, first: id, shares}) { view.count = count; if (id) first = id; Object.assign(view.known, JSON.parse(shares ?? '{}')); view.lay(); room(); },
   tag({text}, one) { one?.tag.set(text); },
   words({name, ranges}, one) { if (one) { one.name = name; one.tag.words = ranges; Tag.mark(); } },
-  status({html, work, says, listens}, one) { if (one) { one.status.innerHTML = html; if (one !== page) { one.element.classList.toggle('listens', Boolean(listens)); one.works(work ?? '', says ?? ''); } Tag.mark(); } },
+  status({html, work, says, listens}, one) { if (one) { one.status.innerHTML = html; if (one.kind === 'window') { one.element.classList.toggle('listens', Boolean(listens)); one.works(work ?? '', says ?? ''); } Tag.mark(); } },
   state({state}, one) { one?.state(state); },
   body({text}, one) { if (one) { room(); one.set(text); } },
   more({text}, one) { if (one) { room(); one.set(one.latest + text); } },
@@ -1756,7 +1778,7 @@ const heard = {
   light({from, to}, one) { one?.light(from, to); },
   latest(_, one) { if (one) { one.follows = true; one.follow_end(); } },
   top(_, one) { if (one?.box) { one.follows = false; one.box.scrollTop = 0; write(`${one.id}/where`, JSON.stringify(one.where())); } },
-  cursor(_, one) { const {tag, element} = one ?? {}; if (element && !finger) { tag.element.focus(); getSelection().collapse(tag.element.firstChild, tag.element.firstChild.length); } },
+  cursor({to}, one) { const {tag, element} = one ?? {}; if (to !== undefined) { if (tag && document.activeElement === tag.element) getSelection().collapse(tag.element.firstChild, to); } else if (element && !finger) { tag.element.focus(); getSelection().collapse(tag.element.firstChild, tag.element.firstChild.length); } },
   write(_, one) { if (one) jump(one, () => one.write()); },
   place({data, how}, one) { if (!one || (how === 'lost' && current)) return; const at = JSON.parse(data); if (how === 'before') one.before = at; else one.back(at); },
   leaves(_, one) { one?.leave(); },
