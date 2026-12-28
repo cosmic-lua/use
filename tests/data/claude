@@ -22,7 +22,8 @@ async function turn(words) {
     // Words that came meanwhile go to the model with the result.
     const more = waiting.splice(0); kept.push(...more); fs.writeFileSync(file, JSON.stringify(kept));
     if (result !== 'stop') await speak(`It printed ${result.content[0].text.trim()}.${more.length ? ` Also heard: ${more.join(', ').split('\n')[0]}.` : ''}`); else failed = true;
-  } else if (words.startsWith('wait')) { await stop; failed = true; }
+  } else if (words.startsWith('ask ')) { const [, name, what] = words.split('\n')[0].split(' '); await speak(`It says: ${(await ask({method: 'tools/call', params: {name: 'ask', arguments: {name, words: what}}})).content[0].text}`); }
+  else if (words.startsWith('wait')) { await stop; failed = true; }
   else if (words.startsWith('recall')) await speak(`I know ${kept.map(one => one.split('\n')[0]).join(', ')}.`);
   else if (words.startsWith('who')) await speak(`${option('model')} with ${option('effort')}, told ${option('system-prompt').length > 1000 ? 'agent.md' : 'nothing'}.`);
   else await speak(`You said ${words.split('\n')[0]}.`);

@@ -108,7 +108,12 @@ local function flush()
   while waiting ~= "" do
     local text = waiting
     waiting = ""
-    assert(Link.write(own .. "/add", text))
+    local ok, why = Link.write(own .. "/add", text)
+    if ok == nil then
+      -- The next one tries again.
+      waiting, writes = text .. waiting, false
+      error(tostring(why))
+    end
   end
   writes, flushed = false, Clock.monotonic_ns()
 end
@@ -338,7 +343,7 @@ local TOOLS <const>: {Tools.Tool} = {
     name = "string: the name or the id of its window, such as +Claude or k3f9a",
     words = "string: the message. The other agent cannot see your conversation with the person, so include everything that it needs",
   }, function(input: Tools.Object): Tools.Result
-    local name, words = word(input, "name"), word(input, "words")
+    local name, words, before = word(input, "name"), word(input, "words"), arrived
     step("asked [" .. name .. "](<" .. name .. ">): " .. words:gsub("\n", " "))
     local answer: string? = nil
     local failed, left = false, false
@@ -349,7 +354,7 @@ local TOOLS <const>: {Tools.Tool} = {
         local _, _ = assert(inbox):try_send({ kind = "answer", name = name, text = answer or "" })
       end
     end)
-    local count, before = 0, arrived
+    local count = 0
     while answer == nil do
       assert(Clock.sleep(Clock.ms(50)))
       count = count + 1
@@ -842,7 +847,7 @@ local function serve()
         said = ""
         local result, says = "", ""
         if event["kind"] ~= "answer" then for_person = event["from"] == nil end
-        works, waits, halted = true, 0, false
+        works, waits, halted, fresh = true, 0, false, false
         doing("working")
         local whole = words .. "\n\n(The time: " .. now_text() .. ". The windows now: " .. windows() .. ")"
         local ok: true? = nil

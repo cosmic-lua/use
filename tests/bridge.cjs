@@ -46,6 +46,8 @@ require('./try.cjs')(async (page, site) => {
     for (let n = 2; n < 10; n++) { await line(`+Claude${n}`, `run sleep 3; echo ${n}${n}`); }
     for (let n = 2; n < 10; n++) await says(`+Claude${n}`, `It printed ${n}${n}.`);
     console.log('ok  eight at once');
+    // An agent that asks another one waits for the answer.
+    await line('+Claude', 'ask +Claude3 hello'); await says('+Claude', 'It says: You said'); console.log('ok  an agent asks another one');
     // The page loads again in the middle of a turn.
     await line('+Claude', `run sleep ${3 * slow}; echo later`); await wait(1000); await page.reload(); await page.waitForSelector('.body h1'); await says('+Claude', 'It printed later.');
     console.log('ok  a turn goes on after a reload');
