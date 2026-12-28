@@ -64,6 +64,12 @@ function Units.name(text: string, at: integer): string
   return (text:sub(from, past - 1):gsub("^[%(<%[\"'`*]+", ""):gsub("[%)>%]\"'`*.,:;]+$", ""))
 end
 
+--- Returns the name with dots at `at`, such as [`Fs.read`] in `assert(Fs.read(path))`.
+function Units.dotted(text: string, at: integer): string
+  local from, past = run(text, at, "[%w_.]")
+  return (text:sub(from, past - 1):gsub("^%.+", ""):gsub("%.+$", ""))
+end
+
 --- Adds the word at `at`. In prose, a name such as `home.md:5` or `a/b_c` is one word.
 local function word(text: string, at: integer, add: Sink, code?: boolean)
   if code ~= true then
