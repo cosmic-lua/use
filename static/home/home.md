@@ -62,7 +62,7 @@ A program can follow its own window. It then receives each press on a word that 
 Run [Shell](<!Shell>) in any tag to open a shell in the folder of that window. Type a line after the `$` and press Enter. The output appears below it. Folders and variables last, because one shell runs all lines.
 
 - To run a line again, click in it, change it if you want, and press Enter. It runs at the end.
-- `Stop` ends the command that runs, and not the shell. `exit` closes the window.
+- `Stop` ends the command that runs, and not the shell. Lines that you typed or pasted after it still run. `exit` closes the window.
 - The name of the window follows the folder: after `cd proj`, it is `proj/+Shell`.
 - A command that asks for text, such as `read`, receives the lines that you type while it runs.
 - An app whose name begins with a capital letter, such as `Counter`, opens its own window.

@@ -168,7 +168,7 @@ class Tag {
     if (what === 'Find') return window && owner.seek();
     if (what === 'Look' && here && owner.seeking) return owner.seeks('next');
     if (what === 'More' || what === 'Less') return window && owner.grow(what === 'More');
-    if (what === 'Run' || what === 'Now' || what === 'Shell') { if (!window) return false; if (talk.hears(owner)) return talk.stop(() => this.key(what, here)); owner.sent = owner.text; return this.does('key', `${what} ${JSON.stringify({here, asking: !!owner.asking, words: !!this.line})}`); }
+    if (what === 'Run' || what === 'Now' || what === 'Shell') { if (!window) return false; if (talk.hears(owner)) return talk.stop(() => this.key(what, here)); if (what === 'Run' && !here && owner.console && !owner.held?.text && !owner.asking) return owner.enter(); owner.sent = owner.text; return this.does('key', `${what} ${JSON.stringify({here, asking: !!owner.asking, words: !!this.line})}`); }
     this.press(what);
   }
   /** Does what the program answers to the shortcuts Run, Now and Shell. */
@@ -809,6 +809,10 @@ class Window {
     // An input method selects its own words before it replaces them, so there only the selection at its start counts.
     const began = () => { const {selectionStart: from, selectionEnd: to, value} = this.typed; this.began = to > from && to === value.length ? from : undefined; };
     this.typed.addEventListener('beforeinput', event => { if (!event.isComposing) began(); }); this.typed.addEventListener('compositionstart', began);
+    this.typed.addEventListener('beforeinput', event => { if (this.console && event.inputType === 'insertLineBreak' && !event.isComposing) { event.preventDefault(); this.enter(); } });
+    // Another text in the field would end the word that an input method composes. The program sends the text again after the next change.
+    this.typed.addEventListener('compositionstart', () => { this.composing = true; });
+    this.typed.addEventListener('compositionend', () => { this.composing = false; if (this.missed) write(`${this.id}/body`, this.text); this.missed = false; });
     // Only the visible text is in the field, so a copy adds the collapsed sections.
     for (const type of ['copy', 'cut']) this.typed.addEventListener(type, event => {
       const [from, to] = this.cursor;
@@ -1011,7 +1015,7 @@ class Window {
     if (held?.text) { write(`${this.id}/ctl`, `${how} ${JSON.stringify({text: held.text, start: held.start, end: held.end})}`); this.held = null; if (!this.rendered) typed.setSelectionRange(typed.selectionEnd, typed.selectionEnd); lit(); return; }
     const free = this.free && !this.rendered && this.text, more = free && this.text.startsWith(before) ? this.text.slice(before.length) : '';
     if (more) write(`${this.id}/body`, before);
-    if (free) { this.folds = []; this.text = this.latest = more; this.visible = new Shown(more, []); typed.value = more; this.mapped = null; if (this.colored) this.mirror(); this.sign(); lit(); }
+    if (free) { this.folds = []; this.text = this.latest = more; this.visible = new Shown(more, []); typed.value = more; this.mapped = null; this.on = undefined; if (this.colored) this.mirror(); this.sign(); lit(); }
     write(`${this.id}/ctl`, how);
     if (more) write(`${this.id}/body`, more);
   }
@@ -1195,6 +1199,17 @@ class Window {
     if (all !== old) write(`${this.id}/body`, all);
     if (this.colored) this.mirror(); this.sign(); lit();
   }
+  /**
+   * Enter in a console. It sends the line at the end, wherever the cursor is in it. A line above goes to the program again, and does not change. Then the
+   * cursor is at the end.
+   */
+  enter() {
+    const {typed, text, cursor: [, at]} = this, past = text.indexOf('\n', at);
+    this.held = null; this.write();
+    if (past < 0) { typed.setRangeText('\n', typed.value.length, typed.value.length, 'end'); this.edited(); }
+    else write(`${this.id}/ctl`, `again ${JSON.stringify({line: text.slice(0, past).split('\n').at(-1)})}`);
+    this.follows = true; typed.scrollTop = typed.scrollHeight;
+  }
   /** Returns the headings of the text, and their elements in the rendered text. */
   heads() { return headings(this.latest); }
   elements() { return [...this.body.children].filter(one => /^H[1-6]$/.test(one.nodeName)); }
@@ -1318,7 +1333,7 @@ class Window {
     if (this.rendered) return;
     let at = this.cursor;
     // A change above the cursor moves it with its words. Without this, the output of a console moves it into another line.
-    if (at[1] < this.text.length && text !== this.text) { const {from, past, text: now} = change(this.text, text), move = n => n < from ? n : n >= past ? n + now.length - past + from : from + now.length; at = at.map(move); }
+    if (text !== this.text) { const {from, past, text: now} = change(this.text, text), last = this.text.length; at = at.map(n => n < from || (n === from && n === last) ? n : n >= past ? n + now.length - past + from : Math.min(n, from + now.length)); }
     this.text = text; this.look_at(text); this.mapped = null; this.fill(this.visible.text, at); if (this.colored) this.mirror(); this.found(); this.sign();
   }
   /** Copies the text of the field to the layer behind it. Only the changed part is replaced, so that the colors stay with their words. */
@@ -1717,8 +1732,10 @@ machine.onmessage = event => {
     const {name, at} = sent.get(data.n); sent.delete(data.n);
     measures.add('round', name, start - at); measures.add('act', name, data.took);
   }
+  const one = parts.get(data.id), waits = TEXTS[kind] === 'body' && one?.composing;
+  if (waits) one.missed = true;
   // A text that the person has changed since is outdated.
-  if (!(kind in TEXTS && writing.has(`${data.id ?? 'page'}/${TEXTS[kind]}`))) heard[kind]?.(data, data.id === 'page' ? page : parts.get(data.id));
+  if (!waits && !(kind in TEXTS && writing.has(`${data.id ?? 'page'}/${TEXTS[kind]}`))) heard[kind]?.(data, data.id === 'page' ? page : parts.get(data.id));
   // The person has changed that program, so an update did not replace it.
   if (!kind) heard.failed({text: '~/apps/windows/main.tl is of an older version, whose messages this page does not know'});
   const ms = performance.now() - start;

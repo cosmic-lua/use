@@ -30,8 +30,8 @@
 ---
 --- A program that writes `console` takes the lines that the person types in the text itself (apps/Shell/main.tl). The output of the program goes in
 --- before the text that the person types at the end. Enter there sends that line as an event `line` with `typed`, and it is then a part of the output.
---- Enter in a line above sends that line too, without `typed`: it did not become a part of the output, so the program shows it again. Such a program is
---- restarted for a line, as one with `input` is, but it receives no notes.
+--- Pasted lines are one such event. Enter in a line above sends that line too, without `typed`: it did not become a part of the output, so the program
+--- shows it again. Such a program is restarted for a line, as one with `input` is, but it receives no notes.
 
 local Channel = require("cosmic.channel")
 local Child = require("cosmic.child")
@@ -77,14 +77,6 @@ local record Watcher
   asker: string
 end
 
---- One change of a body: `now` replaced `was` at byte `at`. `typed` is the time of the person's last keystroke in it, or 0.
-local record Step
-  at: integer
-  was: string
-  now: string
-  typed: integer
-end
-
 --- The result of a view for one block (lib/views.tl): the HTML, the values of its buttons, and the parts of the text that the person can change.
 local record Drawn
   html: string
@@ -120,13 +112,13 @@ local record Part
   mut waiting?: mut {string}
   --- The number of bytes of the body before the text that the person types for the program, if the program wrote `console`.
   mut console?: integer
-  --- Whether the cursor goes to the end of the text, because the person pressed Enter above it.
-  mut entered?: boolean
+  --- Whether the output of a console ended with `\r`: what follows replaces its last line, as in a terminal.
+  mut returned?: boolean
   --- What the page knows of the body.
   mut updates?: Updates.Updates
   --- The changes of the body, oldest first, and the changes that were undone.
-  mut steps?: mut {Step}
-  mut undone?: mut {Step}
+  mut steps?: mut {Updates.Step}
+  mut undone?: mut {Updates.Step}
   --- The line that was last run here.
   mut ran?: string
   --- Whether the body has unsaved changes.
@@ -625,7 +617,10 @@ end
 local function sent_body(window: Part, more?: string)
   local updates = window.updates or Updates.new()
   window.updates = updates
-  tell({ kind = if more ~= nil then "more" else "body" end, id = window.id, text = more or window.body, n = updates:sent(window.body, more ~= nil) })
+  if more ~= nil then
+    updates:took(window.body, { at = #window.body - #more + 1, was = "", now = more })
+  end
+  tell({ kind = if more ~= nil then "more" else "body" end, id = window.id, text = more or window.body, n = updates:sent(window.body) })
 end
 
 --- A window whose program takes the lines that the person types in the text.
@@ -637,16 +632,65 @@ function Console.moved(window: Part, body: string)
   local start = window.console
   if start == nil then return end
   local its = Updates.difference(window.body, body)
-  local at, was, now = its.at, its.was, its.now
-  if at > start then return end
-  window.console = if at + #was - 1 <= start then start + #now - #was else at - 1 end
+  if its.at > start then return end
+  window.console = if its.at + #its.was - 1 <= start then start + #its.now - #its.was else its.at - 1 end
 end
 
 local function set_body(window: Part, body: string)
+  -- The field of the page has no other line breaks, and its text must be that of the console.
+  if window.console ~= nil then body = body:gsub("\r\n?", "\n") end
   Console.moved(window, body)
   window.body, going.unkept = body, true
   sent_body(window)
   drawn(window)
+end
+
+--- Adds output to a console, before the text that the person types.
+function Console.adds(window: Part, said: string)
+  local start, updates = assert(window.console), window.updates or Updates.new()
+  window.updates = updates
+  said = (if window.returned == true then "\r" else "" end) .. said
+  -- A `\r` at the end can be the first half of a line break.
+  window.returned = String.ends_with(said, "\r")
+  said = said:gsub("\r+$", ""):gsub("\r+\n", "\n")
+  -- The command `clear` prints this.
+  local cleared = said:match("^.*\27%[2J(.*)$")
+  said = cleared or said
+  -- The first byte that goes, and the number of bytes from there.
+  local from, count = 1, if cleared ~= nil then start else 0 end
+  if cleared == nil and said:find("^[^\n]*\r") ~= nil then
+    from = #(window.body:sub(1, start):match("^.*\n") or "") + 1
+    count = start - from + 1
+  end
+  said = said:gsub("[^\n]*\r", "")
+  if #said > BODY_MOST // 2 then said = String.as_utf8(said:sub(-BODY_MOST // 2)) end
+  local function change(at: integer, was: string, now: string)
+    if was == now then return end
+    local its: Updates.Change = { at = at, was = was, now = now }
+    window.body = window.body:sub(1, at - 1) .. now .. window.body:sub(at + #was)
+    window.console = assert(window.console) + #now - #was
+    updates:took(window.body, its)
+    if not (Updates.shifted(window.steps or {}, its, false) and Updates.shifted(window.undone or {}, its, true)) then
+      window.steps, window.undone = nil, nil
+      offer(window)
+    end
+  end
+  change(from, window.body:sub(from, from + count - 1), "")
+  start = assert(window.console)
+  if start + #said > BODY_MOST then
+    local kept = String.as_utf8(window.body:sub(1, start):sub(-BODY_MOST // 2))
+    if kept ~= window.body:sub(start - #kept + 1, start) then kept = "" end
+    change(1, window.body:sub(1, start - #kept), "")
+    start = assert(window.console)
+    count = 1
+  end
+  change(start + 1, "", said)
+  going.unkept = true
+  if count > 0 or assert(window.console) < #window.body then
+    sent_body(window)
+  elseif said ~= "" then
+    sent_body(window, said)
+  end
 end
 
 --- Tells the page which texts are marked in a window.
@@ -657,22 +701,9 @@ end
 local function add_output(window: Part, text: string)
   local first = window.body == ""
   local said = String.as_utf8(text)
-  local start = window.console
-  if start ~= nil then
-    -- The command `clear` prints this.
-    local cleared = said:match("^.*\27%[2J(.*)$")
-    local before = if cleared ~= nil then "" else window.body:sub(1, start) end
-    said = cleared or said
-    if #before + #said > BODY_MOST then
-      before, said = "", String.as_utf8((before .. said):sub(-BODY_MOST // 2))
-    end
-    window.console = #before + #said
-    if #before < #window.body then
-      -- The text that the person types stays at the end.
-      window.body, going.unkept = before .. said .. window.body:sub(start + 1), true
-      sent_body(window)
-      return
-    end
+  if window.console ~= nil then
+    Console.adds(window, said)
+    return
   end
   if #window.body + #said > BODY_MOST then
     set_body(window, String.as_utf8((window.body .. said):sub(-BODY_MOST // 2)))
@@ -1109,8 +1140,8 @@ local function happened(window: Part, event: {string: Json.Value}): boolean
   local line = assert(Json.encode(event))
   local own = false
   for _, one in ipairs(window.followers) do
-    local _, _ = one.queue:try_send(line)
-    own = own or one.asker == window.id
+    local took, _ = one.queue:try_send(line)
+    own = own or (took == true and one.asker == window.id)
   end
   -- Only the program that asked receives the name of a key.
   if event["kind"] ~= "typed" then
@@ -2080,19 +2111,8 @@ local function wake(window: Part, event: {string: Json.Value})
   if window.running == nil then shell(window, window.ran or "") end
 end
 
---- Sends the program of a console the line with the cursor, which is after the byte `at` of the body. The line that the person types becomes a part
---- of the output.
-function Console.enters(window: Part, at: integer)
-  local start = assert(window.console)
-  local typed = at >= start
-  local line = if typed then window.body:sub(start + 1) else (window.body:sub(1, at):match("[^\n]*$") or "") .. (window.body:match("^[^\n]*", at + 1) or "") end
-  if typed then
-    window.body = window.body .. "\n"
-    window.console, going.unkept = #window.body, true
-  end
-  -- `Undo` cannot take back a line that runs.
-  window.steps, window.undone = nil, nil
-  offer(window)
+--- Sends the program of a console a line. `typed` says whether it is a part of the text already.
+function Console.enters(window: Part, line: string, typed: boolean)
   local event: {string: Json.Value} = { kind = "line", text = line, typed = typed }
   if by_person then spoke = Clock.monotonic_ns() end
   if not happened(window, event) then wake(window, event) end
@@ -2100,34 +2120,16 @@ end
 
 --- Handles the change that the person made in a console, which now has the body `body`.
 function Console.typed(window: Part, body: string)
-  local its = Updates.difference(window.body, body)
-  local at, now = its.at, its.now
   Console.moved(window, body)
   window.body = body
   local start = assert(window.console)
-  if at <= start then
-    -- An Enter at the end of a line reads as one at the start of the next line.
-    local cursor = if now == "\n" and at > 1 and body:sub(at - 1, at - 1) == "\n" then at - 2 else at - 1 end
-    local line = (body:sub(1, cursor):match("[^\n]*$") or "") .. (body:sub(at + 1):match("^[^\n]*") or "")
-    if now ~= "\n" or String.trim(line) == "" then return end
-    window.body, window.console = body:sub(1, at - 1) .. body:sub(at + 1), start - 1
-    window.entered = true
-    Console.enters(window, cursor)
-  elseif now == "\n" then
-    window.body, window.entered = body:sub(1, at - 1) .. body:sub(at + 1), at < #body
-    Console.enters(window, at - 1)
-  else
-    -- Pasted text can have several lines. The text after the last line break waits for Enter.
-    while true do
-      local from = assert(window.console)
-      local past = window.body:find("\n", from + 1, true)
-      if past == nil then break end
-      local rest = window.body:sub(past + 1)
-      window.body = window.body:sub(1, past - 1)
-      Console.enters(window, past - 1)
-      window.body = window.body .. rest
-    end
-  end
+  -- Pasted text can have several lines. The text after the last line break waits for Enter.
+  local lines = body:sub(start + 1):match("^(.*)\n")
+  if lines == nil then return end
+  window.console = start + #lines + 1
+  -- `Undo` cannot take back a line that runs.
+  window.steps, window.undone = nil, nil
+  Console.enters(window, lines, true)
 end
 
 --- Returns the mark for selected text: its position, if known, and its words.
@@ -2602,12 +2604,6 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
       end
       if act == "" and not here and not window.rendered then act = "run" end
     end
-    if act == "run" and window.console ~= nil and String.trim(Json.string_of(its["text"]) or "") == "" then
-      Console.enters(window, dot_of(window).from - 1)
-      sent_body(window)
-      tell({ kind = "cursor", id = window.id })
-      return true
-    end
     if act ~= "" then tell({ kind = "act", id = window.id, how = act }) end
     return true
   end,
@@ -2742,6 +2738,16 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
   console = function(window: Part): (true) | (nil, Failure)
     window.console = window.console or #window.body
     stated(window)
+    return true
+  end,
+  -- `again LINE` runs a line above the end of the text of a console again. LINE is JSON with the `line`.
+  again = function(window: Part, rest: string): (true) | (nil, Failure)
+    local what, why = Json.decode_object(rest)
+    if what == nil then return nil, why end
+    local line = Json.string_of(what["line"])
+    if window.console ~= nil and line ~= nil and String.trim(line) ~= "" then
+      Console.enters(window, line, false)
+    end
     return true
   end,
 }
@@ -3116,9 +3122,7 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     if is_file(rest, folder_of(part) .. "/") then return open(part, rest) end
     if part.console ~= nil then
       -- The program can be a shell with a state of its own.
-      local event: {string: Json.Value} = { kind = "line", text = rest, typed = false }
-      if by_person then spoke = Clock.monotonic_ns() end
-      if not happened(part, event) then wake(part, event) end
+      Console.enters(part, rest, false)
       return true
     end
     shell(part, rest, nil, values)
@@ -3641,15 +3645,15 @@ local function serve(conn: Net.Conn)
 end
 
 --- Converts the changes to their stored form, and back.
-local function steps_out(steps?: {Step}): Json.Value
+local function steps_out(steps?: {Updates.Step}): Json.Value
   local out: mut {Json.Value} = {}
   for _, one in ipairs(steps or {}) do
     out[#out + 1] = { at = one.at, was = one.was, now = one.now }
   end
   return Json.array(out)
 end
-local function steps_in(value: Json.Value?): mut {Step}
-  local out: mut {Step} = {}
+local function steps_in(value: Json.Value?): mut {Updates.Step}
+  local out: mut {Updates.Step} = {}
   if value == nil then return out end
   for _, row in ipairs(Json.array_of(value) or {}) do
     local one = Json.object_of(row) or {}
@@ -3913,10 +3917,8 @@ Poll.run(function()
     tell({ kind = "did", n = Json.integer_of(call["n"]) or 0, took = (Clock.monotonic_ns() - began) / 1000000, error = if ok == nil then tostring(why) else nil end })
     -- The page takes no update of a text that it has just changed, so what a program changed meanwhile goes there now.
     local typed = parts[path:match("^(%w+)/body$") or ""]
-    if typed ~= nil and typed.updates ~= nil and typed.updates!.known ~= typed.body then
+    if typed ~= nil and typed.updates ~= nil and typed.updates!:waits() then
       sent_body(typed)
-      if typed.entered == true then tell({ kind = "cursor", id = typed.id }) end
-      typed.entered = nil
     end
   end
   serving:cancel()

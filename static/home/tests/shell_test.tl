@@ -53,15 +53,16 @@ local function test_enter_runs_the_line_at_the_cursor()
     -- In a line above: the changed line stays, and runs again at the end, after which the text that waits there stays.
     desk:types("+Shell", "ech")
     desk:type("+Shell", "$ echo two\none\n$ ech")
-    desk:type("+Shell", "$ echo two\n\none\n$ ech")
+    desk:write(desk:window("+Shell").id .. "/ctl", "again {\"line\": \"$ echo two\"}")
     reads(desk, "+Shell", "$ echo two\none\n$ echo two\ntwo\n$ ech")
-    -- In the middle of the last line: the whole line runs.
-    desk:types("+Shell", "o three")
-    desk:type("+Shell", "$ echo two\none\n$ echo two\ntwo\n$ echo t\nhree")
+    desk:types("+Shell", "o three\n")
     reads(desk, "+Shell", "$ echo two\none\n$ echo two\ntwo\n$ echo three\nthree\n$ ")
     -- Several lines that are pasted run one after the other, and the last one waits for Enter.
     desk:types("+Shell", "clear\nfor i in 1 2\ndo echo $i; done\necho w")
     reads(desk, "+Shell", "$ > 1\n2\n$ echo w")
+    -- Only a line break in the last line runs something. Selected output that goes, or a new line above, runs nothing.
+    desk:type("+Shell", "$ > 1\n\n2\n$ echo w")
+    desk:type("+Shell", "$ \n2\n$ echo w")
     -- The text above can go.
     desk:type("+Shell", "echo w")
     desk:types("+Shell", "\n")
@@ -98,6 +99,40 @@ local function test_an_app_gets_its_own_window_and_notes_do_not_run()
     desk:press("+Plan", "Send")
     desk:text("+Errors", "there is no agent to receive this")
     assert(desk:window("+Shell").body == "$ Counter\n$ ", desk:picture())
+  end)
+end
+
+local function test_output_with_carriage_returns_and_undo_keep_what_is_typed()
+  Desk.run(function(desk)
+    shell(desk)
+    -- Each `\r` starts the line again. The field of the page has only `\n`, so with another text here, output would run as a line.
+    desk:types("+Shell", "clear; sleep 0.5; printf '10%%\\r'; printf '90%%\\rtouch bad\\r'; sleep 0.2; printf '\\nab\\n'\n")
+    desk:types("+Shell", "a")
+    desk:types("+Shell", "b")
+    reads(desk, "+Shell", "touch bad\nab\n$ ab")
+    -- `Undo` takes back what the person typed, also when the output begins with the same words.
+    desk:press("+Shell", "Undo")
+    reads(desk, "+Shell", "touch bad\nab\n$ ")
+    desk:press("+Shell", "Redo")
+    reads(desk, "+Shell", "touch bad\nab\n$ ab")
+    -- The page is many updates behind.
+    desk:type("+Shell", "touch bad\nab\n$ for i in $(seq 1 100); do echo $i; sleep 0.002; done\n")
+    desk:types("+Shell", "o")
+    local old = desk:window("+Shell")
+    local text, on = old.body, old.on
+    local last = desk:text("+Shell", "\n100\n$ o").body
+    desk:type("+Shell", text .. "k", on)
+    reads(desk, "+Shell", last .. "k")
+    desk:type("+Shell", text:sub(1, -2), on)
+    reads(desk, "+Shell", last:sub(1, -2))
+  end)
+end
+
+local function test_many_pasted_lines_run()
+  Desk.run(function(desk)
+    shell(desk)
+    desk:types("+Shell", "n=0\n" .. ("n=$((n+1))\n"):rep(3000) .. "echo total $n\n")
+    desk:text("+Shell", "total 3000\n$ ")
   end)
 end
 
