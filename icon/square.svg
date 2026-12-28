@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><defs><linearGradient id="tile" x2="0" y2="1"><stop stop-color="#243040"/><stop offset="1" stop-color="#141722"/></linearGradient>
+<linearGradient id="rim" x2="0" y2="1"><stop stop-color="#3b4c61"/><stop offset="1" stop-color="#222d40"/></linearGradient>
+<linearGradient id="c" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="-390" y2="390"><stop stop-color="#409ce6"/><stop offset="1" stop-color="#1f66bd"/></linearGradient>
+<linearGradient id="edge" gradientUnits="userSpaceOnUse" x1="-160" y1="-370" x2="160" y2="370"><stop stop-color="#8bdaff"/><stop offset=".5" stop-color="#5cb0f0"/><stop offset="1" stop-color="#3b8ee0"/></linearGradient>
+<linearGradient id="path" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="-260" y2="170"><stop stop-color="#5f5446"/><stop offset=".45" stop-color="#a87840"/><stop offset="1" stop-color="#a87840" stop-opacity="0"/></linearGradient>
+<radialGradient id="planet" cx=".36" cy=".34" r=".72"><stop stop-color="#ffc062"/><stop offset=".45" stop-color="#ef8a30"/><stop offset="1" stop-color="#d25a20"/></radialGradient>
+<radialGradient id="planetglow"><stop offset=".6" stop-color="#ee6f22" stop-opacity=".42"/><stop offset="1" stop-color="#ee6f22" stop-opacity="0"/></radialGradient>
+<radialGradient id="sun"><stop stop-color="#fffbe0"/><stop offset=".6" stop-color="#fff0ae"/><stop offset="1" stop-color="#ffe59a"/></radialGradient>
+<radialGradient id="ray" gradientUnits="userSpaceOnUse" r="205"><stop offset=".4" stop-color="#ff9d33"/><stop offset="1" stop-color="#ffc472"/></radialGradient>
+<radialGradient id="sunglow"><stop offset=".25" stop-color="#ffab3d" stop-opacity=".8"/><stop offset=".55" stop-color="#f59a32" stop-opacity=".28"/><stop offset="1" stop-color="#f59a32" stop-opacity="0"/></radialGradient>
+<filter id="blur" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="30"/></filter></defs>
+<rect width="1024" height="1024" fill="url(#tile)"/><g transform="translate(512 512) scale(0.92)">
+<path d="M346.4 196.0A398 398 0 1 1 188.1 -350.8L129.0 -240.6A273 273 0 1 0 237.6 134.4Z" fill="#2a8cf0" opacity=".6" filter="url(#blur)"/>
+<path d="M156.2 -306.5A344 344 0 0 1 294.9 177.2" fill="none" stroke="url(#path)" stroke-width="23"/>
+<path d="M342.9 184.7A389.5 389.5 0 1 1 191.2 -339.3L138.2 -245.2A281.5 281.5 0 1 0 247.9 133.5Z" fill="url(#c)" stroke="url(#edge)" stroke-width="17"/>
+<circle r="240" fill="url(#sunglow)"/>
+<path d="M-27.0 -72.0L0.0 -205.0L27.0 -72.0ZM31.8 -70.0L134.4 -134.4L70.0 -31.8ZM72.0 -27.0L205.0 0.0L72.0 27.0ZM70.0 31.8L134.4 134.4L31.8 70.0ZM27.0 72.0L0.0 205.0L-27.0 72.0ZM-31.8 70.0L-134.4 134.4L-70.0 31.8ZM-72.0 27.0L-205.0 0.0L-72.0 -27.0ZM-70.0 -31.8L-134.4 -134.4L-31.8 -70.0Z" fill="url(#ray)"/>
+<path d="M-10.0 -72.0L0.0 -203.0L10.0 -72.0ZM43.8 -58.0L132.9 -132.9L58.0 -43.8ZM72.0 -10.0L203.0 0.0L72.0 10.0ZM58.0 43.8L132.9 132.9L43.8 58.0ZM10.0 72.0L0.0 203.0L-10.0 72.0ZM-43.8 58.0L-132.9 132.9L-58.0 43.8ZM-72.0 10.0L-203.0 0.0L-72.0 -10.0ZM-58.0 -43.8L-132.9 -132.9L-43.8 -58.0Z" fill="#ffdca0" opacity=".55"/>
+<circle r="85" fill="url(#sun)"/>
+<circle cx="278.9" cy="-206.4" r="130" fill="url(#planetglow)"/>
+<circle cx="278.9" cy="-206.4" r="87" fill="url(#planet)"/></g></svg>
