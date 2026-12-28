@@ -838,11 +838,12 @@ class Window {
     return range.getBoundingClientRect().height + 28;
   }
   /** Returns the position in this window: the selection and the visible part. */
-  where() { const {held} = this; return {id: this.id, name: this.name, held: held && {text: held.text, start: held.start, end: held.end}, top: this.box.scrollTop}; }
+  where() { const {held} = this; return {id: this.id, name: this.name, held: held && {text: held.text, start: held.start, end: held.end}, top: this.box.scrollTop, follows: this.follows}; }
   /** Stores the position in this text, because another text replaces it. */
   leave() { this.leaving = this.where(); this.held = null; this.follows = false; this.box.scrollTop = 0; lit(); }
   /** Restores such a position. */
-  back({held, top}, cursor = true) {
+  back({held, top, follows}, cursor = true) {
+    if (follows === false) this.follows = false;
     if (cursor) { this.box.focus(); this.choose(); }
     if (held && !this.rendered && this.text.slice(held.start, held.end) === held.text) this.typed.setSelectionRange(held.start, held.end);
     this.held = held; this.box.scrollTop = top; lit();
@@ -1300,7 +1301,7 @@ const heard = ({data: {path, data, add, html, words, name, at, times, entered, a
   if (maps) { map.open(); return; }
   if (finds !== undefined) { parts.get(finds)?.matched(at); return; }
   if (leaves !== undefined) { parts.get(leaves)?.leave(); return; }
-  if (top !== undefined) { const it = parts.get(top); if (it?.box) { it.follows = false; it.box.scrollTop = 0; } return; }
+  if (top !== undefined) { const it = parts.get(top); if (it?.box) { it.follows = false; it.box.scrollTop = 0; write(`${top}/where`, JSON.stringify(it.where())); } return; }
   if (cursor !== undefined) { const {tag, element} = parts.get(cursor) ?? {}; if (element && !finger) { tag.element.focus(); getSelection().collapse(tag.element.firstChild, tag.element.firstChild.length); } return; }
   if (shot !== undefined) { picture(shot, data); return; }
   if (talks !== undefined) { speak(talks === 'page' ? page : parts.get(talks)); return; }

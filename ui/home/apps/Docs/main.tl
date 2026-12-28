@@ -185,10 +185,15 @@ if exact ~= nil and exact.address ~= "" then
   return
 end
 
--- If the window of a search is already open, use it.
+-- If the window of a search is already open, use it. If its program ended with an earlier page, this window takes its place.
 for line in String.lines(assert(Link.read(""))) do
   local id, name, status = line:match("^(%S+) ?(%S*) ?(.*)$")
-  if id ~= nil and id ~= own and name == "+Docs" and (status or ""):find("running", 1, true) ~= nil then
+  if id == nil or id == own or name == nil or name:find("^%+Docs%d*$") == nil then continue end
+  if (status or ""):find("running", 1, true) == nil then
+    assert(Link.write(id .. "/ctl", "del"))
+    local tag = assert(Link.read(own .. "/tag"))
+    assert(Link.write(own .. "/tag", (tag:gsub("^%+Docs%d+", "+Docs"))))
+  else
     assert(Link.write(id .. "/ctl", "show\nline " .. words .. "\ncursor"))
     return
   end
