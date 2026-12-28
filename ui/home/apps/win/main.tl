@@ -7,6 +7,7 @@
 ---     win plumb ADDRESS         shows home.md, home.md:5 or +ls:2,4
 ---     win run LINE              runs a line of the shell in its own window, and does not wait
 ---     win run -i LINE           does the same and prints the id of the window
+---     win run --column 3 LINE   does the same, and the window appears in column 3; also with -i
 ---     win say NAME WORDS        sends words to the program of a window, such as an agent
 ---     win ask NAME WORDS        does the same, waits for the answer and prints it
 ---     win wait NAME             waits until the program ends or is idle, and prints its status
@@ -38,8 +39,21 @@ elseif verb == "plumb" and path ~= "" then
   local ok, why = Link.write(Link.own .. "/ctl", "plumb " .. path)
   if ok == nil then fail(tostring(why)) end
 elseif verb == "run" and path ~= "" then
-  local says = path == "-i"
-  local id, why = Link.run(table.concat(arg, " ", if says then 3 else 2 end))
+  local at, says = 2, false
+  local column: integer? = nil
+  while arg[at] == "-i" or arg[at] == "--column" do
+    if arg[at] == "-i" then
+      says = true
+      at = at + 1
+    else
+      column = math.tointeger(tonumber(arg[at + 1] or ""))
+      if column == nil then
+        fail("--column needs the number of a column, such as win run --column 3 Claude")
+      end
+      at = at + 2
+    end
+  end
+  local id, why = Link.run(table.concat(arg, " ", at), column)
   if id == nil then
     fail(tostring(why))
   elseif says then
@@ -67,5 +81,5 @@ elseif verb == "follow" then
     end
   end
 else
-  fail("usage: win ls, win cat PATH, win take PATH, win write PATH [WORDS], win plumb ADDRESS, win run LINE, win say NAME WORDS, win ask NAME WORDS, win wait NAME, win follow [ID]")
+  fail("usage: win ls, win cat PATH, win take PATH, win write PATH [WORDS], win plumb ADDRESS, win run [-i] [--column N] LINE, win say NAME WORDS, win ask NAME WORDS, win wait NAME, win follow [ID]")
 end

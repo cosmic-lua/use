@@ -239,7 +239,7 @@ To change a window:
 
 To run programs and talk to them:
 
-- `win run LINE` runs a line of the shell in its own window. Use it for a program that continues to run, such as a clock. `win run -i LINE` also prints the id of the window.
+- `win run LINE` runs a line of the shell in its own window. Use it for a program that continues to run, such as a clock. `win run -i LINE` also prints the id of the window. `win run --column 3 LINE` opens the window in column 3, and the page keeps its view.
 - `win say +Claude WORDS` sends words to the program of a window, such as an agent. `win ask +Claude WORDS` also waits for the answer and prints it.
 - `win wait +Claude` waits until the agent is idle or its program ends.
 
