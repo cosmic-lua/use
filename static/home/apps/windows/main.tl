@@ -537,7 +537,7 @@ end
 local function told_status(window: Part)
   local status, talks = window.finds or if window.quoting == true then "Cmd+Enter: back" else window.status or "" end, window.talks or ""
   local first = State.first(window.records or {})
-  tell({ kind = "status", id = window.id, html = Shown.line(status .. (if status ~= "" and talks ~= "" then " · " else "" end) .. talks), state = if first ~= nil then first.state else "" end, says = if first ~= nil then State.words(first) else "" end })
+  tell({ kind = "status", id = window.id, html = Shown.line(status .. (if status ~= "" and talks ~= "" then " · " else "" end) .. talks), work = if first ~= nil then first.state else "" end, says = if first ~= nil then State.words(first) else "" end })
 end
 
 --- Tells the page the state of a window if that state changed.
@@ -821,7 +821,9 @@ local function told(part: Part)
   if part.windows == nil then
     changed({ kind = "state", id = part.id, state = state(part) })
     -- Send the position before the text, which then appears at that position.
-    if at ~= nil then tell({ kind = "place", id = part.id, at = at, how = "before" }) end
+    if at ~= nil then
+      tell({ kind = "place", id = part.id, data = assert(Json.encode(at)), how = "before" })
+    end
     changed({ kind = "body", id = part.id, text = part.body })
     drawn(part)
     marked(part)
@@ -1099,7 +1101,7 @@ local function close(window: Part)
   end
   local at = trail[if came > 0 then came else latest end]
   if at ~= nil and parts[Json.string_of(at["id"]) or ""] ~= nil then
-    tell({ kind = "place", id = Json.string_of(at["id"]) or "", at = at, how = "lost" })
+    tell({ kind = "place", id = Json.string_of(at["id"]) or "", data = assert(Json.encode(at)), how = "lost" })
   end
 end
 
@@ -2202,7 +2204,7 @@ local function words_came(window: Part, rest: string): (true) | (nil, Failure)
     window.talks = if text ~= "" and not one.in_body then "[Enter](!Enter)" else nil end
     told_status(window)
     local past = #one.before + #gap + #text
-    tell({ kind = "said", id = window.id, body = one.in_body, at = Lines.units(whole, past) })
+    tell({ kind = "said", id = window.id, body = one.in_body, to = Lines.units(whole, past) })
   end
   return true
 end
@@ -2669,7 +2671,7 @@ local function went(n: integer): (true) | (nil, Failure)
   end
   if window ~= nil then
     caught_up(window)
-    tell({ kind = "place", id = window.id, at = at, how = "back" })
+    tell({ kind = "place", id = window.id, data = assert(Json.encode(at)), how = "back" })
   end
   return true
 end

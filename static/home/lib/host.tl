@@ -9,8 +9,6 @@
 --- A position in a text is a number of UTF-16 units, from 0. A range has `from` and `to`, the position after its end. An `id` is that of a window or of
 --- a column, or `page`.
 
-local Json = require("cosmic.json")
-
 local record Host
   enum Kind
     -- Messages that say how something is now. A newer one replaces an older one of the same kind and id, except `more`, which adds to a text.
@@ -23,7 +21,7 @@ local record Host
     "tag"
     --- The words in the tag of `id` that are commands, as pairs of positions in `ranges`, and the `name` of the window, or "".
     "words"
-    --- The right end of the tag of `id`, in `html`. For a window also what its program does now, `state`, and the words for it, `says`.
+    --- The right end of the tag of `id`, in `html`. For a window also what its program does now, `work`, and the words for it, `says`.
     "status"
     --- How to show the window `id`, in `state`.
     "state"
@@ -71,7 +69,7 @@ local record Host
     "cursor"
     --- Go to the window `id`, and put the cursor at the end of its text.
     "write"
-    --- Bring the window `id` to the place `at`, which the host sent (`where`): `before` its first text, `back` after a jump, or `lost` for a page that has
+    --- Bring the window `id` to the place that the host sent (`where`), `data`, in the form of the host: `before` its first text, `back` after a jump, or `lost` for a page that has
     --- no active window (`how`).
     "place"
     --- The window `id` gets another text: remember the position for `Back`, and go to the start.
@@ -80,7 +78,7 @@ local record Host
     "act"
     --- What the line in the tag of `id` was: `run`, `ask` for the words of a note, or `note` (`how`). After a note, `text` then stands after the bar.
     "entered"
-    --- A person has said something for the window `id`: `at` is the place of the text after it, in the text if `body` is true, else in the tag.
+    --- A person has said something for the window `id`: `to` is the position after the new words, in the text if `body` is true, else in the tag.
     "said"
     --- Listen for the window `id`, or with `page` for the active one.
     "talk"
@@ -149,14 +147,14 @@ local record Host
     count?: integer
     first?: string
     shares?: string
-    state?: State | string
+    state?: State
+    work?: string
     says?: string
     colors?: {string: {integer}}
     units?: integer
     times?: {string: string}
     shortcuts?: {string: string}
     how?: string
-    at?: Json.Value
     body?: boolean
     by?: integer
     n?: integer
