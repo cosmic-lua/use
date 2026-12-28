@@ -9,7 +9,7 @@ local SITE <const> = "o/site"
 
 local TYPES <const>: {string: string} = {
   html = "text/html; charset=utf-8", js = "text/javascript", mjs = "text/javascript", css = "text/css", wasm = "application/wasm",
-  json = "application/json", woff2 = "font/woff2", png = "image/png", webmanifest = "application/manifest+json", md = "text/markdown; charset=utf-8",
+  json = "application/json", woff2 = "font/woff2", png = "image/png", svg = "image/svg+xml", webmanifest = "application/manifest+json", md = "text/markdown; charset=utf-8",
 }
 
 --- Reads the rules of `_redirects`: for each the parts of its address, where it goes, and the status.

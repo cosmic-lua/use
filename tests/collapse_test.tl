@@ -153,3 +153,17 @@ local function test_the_last_section_of_a_text()
     has(it, "takes the sections too", "d.md", "")
   end)
 end
+
+--- The positions in a text with the line breaks of Windows differ from those of its field.
+local function test_line_breaks_of_windows()
+  Page.run({}, function(it: Page)
+    it:put("r.txt", "one\r\ntwo\r\nthree")
+    it:line("home.md", "win plumb r.txt")
+    it:is("the text", "its.field('r.txt')?.value", "one\ntwo\nthree")
+    it:still()
+    mark(it, "r.txt", 3, 3)
+    it:type("X")
+    shows(it, "typed", "r.txt", "oneX\ntwo\nthree")
+    has(it, "typed", "r.txt", "oneX\ntwo\nthree")
+  end)
+end

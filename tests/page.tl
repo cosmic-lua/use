@@ -9,6 +9,7 @@
 --- A test waits for a result (`is`, `text`, `window`), and never for a time.
 
 local Browser = require("cosmic.browser")
+local Clock = require("cosmic.clock")
 local Codec = require("cosmic.codec")
 local Env = require("cosmic.env")
 local Json = require("cosmic.json")
@@ -48,9 +49,9 @@ local ITS <const> = [=[
     /** Puts `words` after the bar of a tag, and the cursor behind them. */
     put(name, words) { const it = its.tag(name); it.textContent = it.textContent.split('|')[0] + '| ' + words; it.dispatchEvent(new Event('input')); its.cursor(name, -1); },
     cursor(name, at) { const it = its.tag(name); it.focus(); getSelection().collapse(it.firstChild, at < 0 ? it.firstChild.length : at); },
-    /** Puts the cursor in the command `word` of a tag. */
     /** Enter in the same step as the cursor, because a window that opens late takes the focus. */
     enter: () => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', code: 'Enter', bubbles: true, cancelable: true})),
+    /** Puts the cursor in the command `word` of a tag. */
     in_word: (name, word) => its.cursor(name, its.tag(name).textContent.indexOf(word) + 1),
     /** The range of `words` in the rendered text of a window. */
     words(name, words) {
@@ -130,6 +131,11 @@ local class Page
       local shows = self.page:run("its.all('.tag').map(it => it.textContent).join('\\n') + `\\nthe current window: ${its.current()}, the cursor: ${document.activeElement.className} of ${document.activeElement.closest('.window') && its.name(document.activeElement.closest('.window'))}\\n` + (its.field('+Errors')?.value ?? '')")
       error(what .. ": " .. (if is ~= nil then tostring(is) else tostring(why) end) .. "\nwanted: " .. assert(Json.encode(wanted)) .. "\nthe tags:\n" .. tostring(shows), 2)
     end
+  end
+
+  --- Gives something that must not happen the time to happen. A check that nothing changed is true at once, so it needs this before it.
+  function pause(self)
+    assert(Clock.sleep(Clock.ms(600)))
   end
 
   --- Waits until nothing moves.

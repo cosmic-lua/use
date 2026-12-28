@@ -57,6 +57,7 @@ that only Touch ID or the password of this Mac gives. It cannot sign in to GitHu
 ```sh
 bin/cosmic check && bin/cosmic test cmd && bin/cosmic cmd/site check
 (cd static/home && COSMIC_TREE=. ../../bin/cosmic test tests)
+(cd static/home && COSMIC_TREE=. COSMIC_TEST_SANDBOX=0 USE_ROOT=../.. ../../bin/cosmic test tests/bridge_test.tl)
 ```
 
 `apps/windows` holds all state of the page and decides everything, so its tests need no browser. `tests/desk.tl` starts it and plays the page: it

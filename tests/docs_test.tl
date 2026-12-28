@@ -23,6 +23,7 @@ local function test_the_documentation()
     it:is("the source of an example", "await fetch('/try/cosmic.csv.decode.txt').then(async it => [it.status, (await it.text()).startsWith('local Csv')])", { 200, true })
     assert(page:send("Emulation.setScriptExecutionDisabled", { value = false }))
     go("docs/cosmic.csv")
+    it:pause()
     it:is("a page asks for its own files alone", "performance.getEntriesByType('resource').some(it => /\\.wasm$|\\/app\\.js$|names\\.json$/.test(it.name))", false)
     -- The search.
     it:click("#search")

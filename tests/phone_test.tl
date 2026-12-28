@@ -70,11 +70,13 @@ local function test_a_phone()
     word("+echo", "Del")
     it:is("a finger on Del, no keyboard", "[!!its.window('+echo'), document.activeElement.className === 'tag']", { false, false })
     -- The page goes to a window that comes within five seconds of the press. On a machine with too much work, the first start of List takes longer,
-    -- and the person goes there.
+    -- so it has started once before.
     word("page", "List")
     it:text("+List", "home.md")
-    assert(Clock.sleep(Clock.seconds(1)))
-    if it:get("its.current()") == "home.md" then down() end
+    it:command("+List", "Del")
+    it:is("List is closed", "!!its.window('+List')", false)
+    here("home alone", "home.md")
+    word("page", "List")
     here("List lists the windows", "+List")
     assert(it.page:tap(it:part("+List", ".body a", "home.md")))
     here("a press goes there", "home.md")

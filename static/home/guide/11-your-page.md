@@ -4,11 +4,11 @@ The page is made of files in your home folder. Open one, change it and click `Pu
 
 ## colors
 
-[style.css](~/style.css) sets the colors, the fonts and the sizes, such as the smallest width of a column (`--column-width`). The page uses a change at once. Try a theme. Acme is light, the original is dark, and the other one follows your computer:
+[theme.tl](~/theme.tl) sets the colors, the fonts and the sizes, such as the smallest width of a column (`column_width`). The file is Teal, but it can hold only values, and it never runs. The page uses a change at once. If the file has an error, the last theme stays, and `+Errors` names the line. Try a theme. Acme is light, the original is dark, and the other one follows your computer:
 
-[Acme](<!cp ~/themes/acme.css ~/style.css>) [Day and night](<!cp ~/themes/day-night.css ~/style.css>) [Original](<!cp /use/style.css ~/style.css>)
+[Acme](<!cp ~/themes/acme.tl ~/theme.tl>) [Day and night](<!cp ~/themes/day-night.tl ~/theme.tl>) [Original](<!cp /use/theme.tl ~/theme.tl>)
 
-To make a theme, change `style.css` and keep a copy in [~/themes/](~/themes/).
+To make a theme, change `theme.tl` and keep a copy in [~/themes/](~/themes/).
 
 ## the other files
 
@@ -24,8 +24,8 @@ To make a theme, change `style.css` and keep a copy in [~/themes/](~/themes/).
 
 The folder `/use` has the original of each file. A new version of the page replaces only the files that you did not change. If you changed one file of an app, the whole app stays as it is.
 
-- Run `diff /use/style.css ~/style.css` to see what you changed.
-- Run `cp /use/style.css ~/style.css` to restore a file. If you delete a file, `Restart` also restores it.
+- Run `diff /use/theme.tl ~/theme.tl` to see what you changed.
+- Run `cp /use/theme.tl ~/theme.tl` to restore a file. If you delete a file, `Restart` also restores it.
 - If the page does not work after a change, add `?plain` to its address. The page then uses the originals and keeps your files, so that you can correct them.
 
 ## install the page

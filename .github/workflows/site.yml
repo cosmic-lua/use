@@ -25,8 +25,10 @@
           uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", # v7.0.1
           with: {"persist-credentials": false},
         },
-        {name: "check", run: "bin/cosmic check && bin/cosmic test cmd && bin/cosmic cmd/site check"},
-        {name: "run the tests", "working-directory": "static/home", env: {COSMIC_TREE: ".", DESK_CACHE: "${{ runner.temp }}/desk-cache", USE_ROOT: "${{ github.workspace }}"}, run: "../../bin/cosmic check tests && ../../bin/cosmic test tests"},
+        {name: "check", run: "bin/cosmic check && bin/cosmic test cmd site && bin/cosmic cmd/site check"},
+        {name: "run the tests", "working-directory": "static/home", env: {COSMIC_TREE: ".", DESK_CACHE: "${{ runner.temp }}/desk-cache"}, run: "../../bin/cosmic check tests && ../../bin/cosmic test tests"},
+        # It starts programs outside of its tree, so no sandbox can hold it.
+        {name: "test the bridge of an app", "working-directory": "static/home", env: {COSMIC_TREE: ".", COSMIC_TEST_SANDBOX: "0", DESK_CACHE: "${{ runner.temp }}/desk-cache", USE_ROOT: "${{ github.workspace }}"}, run: "../../bin/cosmic test tests/bridge_test.tl"},
       ],
     },
     # They use the Chrome of the runner's image. Nothing from this job is published.

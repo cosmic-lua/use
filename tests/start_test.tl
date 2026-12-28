@@ -2,6 +2,7 @@ local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Page = require("tests.page")
 local Server = require("cosmic.http.server")
+local String = require("cosmic.string")
 local Test = require("cosmic.test")
 local Browser = require("cosmic.browser")
 
@@ -76,9 +77,12 @@ local function test_a_first_visit_waits_for_few_parts()
       first = assert(Json.integer_of(assert(Json.decode_object(assert(Fs.read(folder .. "program/index.json"))))["start"]))
       return { headers = { ["Content-Type"] = "text/javascript" }, body = MARK:gsub("FIRST", tostring(first)) .. assert(Fs.read(folder .. "host.mjs")) }
     end))
+    -- offline.js loads all parts, to keep them.
     it.asked = function(request: Server.Request)
       local part = request.path:match("/program/(%d+)%.wasm$")
-      if part ~= nil and assert(math.tointeger(tonumber(part))) >= first then late = late + 1 end
+      if part ~= nil and not String.ends_with(request.headers["referer"] or "", "/offline.js") and assert(math.tointeger(tonumber(part))) >= first then
+        late = late + 1
+      end
     end
     it:go()
     it.asked = nil
