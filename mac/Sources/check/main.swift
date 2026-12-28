@@ -134,16 +134,18 @@ expect("a rendered text shows no Markdown", page.shown("home.md")?.contains("](s
 expect("a link has the color of links", page.draws("shortcuts", in: "home.md", as: "link") && !page.draws("from shortcuts", in: "home.md", as: "link"))
 page.click("shortcuts", in: "home.md"); until("a click on a link follows it", page.names) { page.tag("shortcuts") != nil }
 picture("6-links")
+page.select("tags", in: "home.md"); map(); expect("the map takes the keyboard from a rendered text", !page.types(in: "home.md"))
+page.leave(); until("after the map the keyboard goes back to the rendered text") { !page.maps && page.types(in: "home.md") }
 
 // The lock.
 func has(_ file: String) -> Bool { FileManager.default.fileExists(atPath: disk.appendingPathComponent(file).path) }
-seal.refuses = true; page.press("Lock", in: nil); settle(0.5); expect("without the person nothing is locked", page.ready && !has("locked.json") && page.starts == 3, page.starts)
+let begun = page.starts; seal.refuses = true; page.press("Lock", in: nil); settle(0.5); expect("without the person nothing is locked", page.ready && !has("locked.json") && page.starts == begun, page.starts)
 let open_ = page.names; seal.refuses = false; page.press("Lock", in: nil)
-until("Lock encrypts the disk, and the windows come back", page.names) { page.starts == 5 && page.ready && page.names == open_ }
+until("Lock encrypts the disk, and the windows come back", page.names) { page.starts == begun + 2 && page.ready && page.names == open_ }
 expect("the open disk is gone", has("locked.db") && has("locked.json") && !has("machine.db"))
 expect("nobody can read the locked disk", (try? Data(contentsOf: disk.appendingPathComponent("locked.db")))?.range(of: Data("local function two".utf8)) == nil)
-let asked = seal.asked; page.press("Restart", in: nil); until("Restart does not ask again") { page.starts == 6 && page.ready && seal.asked == asked }
-page.press("Lock", in: nil); until("Lock ends the machine", page.names) { page.names.isEmpty }; picture("7-locked")
+let asked = seal.asked; page.press("Restart", in: nil); until("Restart does not ask again") { page.starts == begun + 3 && page.ready && seal.asked == asked }
+page.press("Lock", in: nil); until("Lock ends the machine", page.names) { page.names.isEmpty }; picture("locked")
 seal.refuses = true; page.start(); settle(0.5); expect("the machine stays locked without the person", !page.ready)
 seal.refuses = false; page.start(); until("the person opens it", page.names) { page.ready && page.names == open_ }
 
@@ -201,6 +203,7 @@ The end.
 open("rich.md"); page.insert(rendered, in: "rich.md"); settle(); page.press("View", in: "rich.md")
 until("a text with all kinds of elements is rendered", page.shown("rich.md") ?? "") { page.shown("rich.md")?.contains("ran 2 commands") == true && page.fields("rich.md").count == 4 }
 page.keys("cmd+1"); page.box("rich.md"); picture("7-rendered")
+expect("code in a heading has the font of code, in bold", page.font("code", in: "rich.md") == "IBMPlexMono-SmBld", page.font("code", in: "rich.md") ?? "")
 page.click("bold", in: "rich.md", times: 2); until("two clicks select a word of a rendered text", page.selection("rich.md") ?? "") { page.selection("rich.md") == "bold" }
 expect("and its place is that in the source", page.held("rich.md").map { (rendered as NSString).substring(with: NSRange(location: $0[0], length: $0[1] - $0[0])) } == "bold", page.held("rich.md") ?? [])
 page.keys("alt+arrowup"); until("More selects more of it", page.selection("rich.md") ?? "") { (page.selection("rich.md") ?? "").count > 4 }; picture("8-selected")
@@ -262,6 +265,12 @@ page.keys("cmd+z"); until("Undo takes back the whole speech", page.text("said.md
 spoken.words = "A purple elephant."
 page.press("Talk", in: "home.md"); until("words for a rendered text go to its tag", page.tag("home.md") ?? "") { page.tag("home.md")?.lowercased().contains("purple") == true }
 page.enter(in: "home.md"); expect("Enter ends the speech at once", !page.listens && spoken.stopped)
+
+spoken.words = "The quick brown fox jumps over the lazy dog."
+until("the spoken words are a note", page.names) { page.text("+Notes")?.lowercased().contains("purple") == true }; settle()
+let all = page.names; page.put(cursor: 6, in: "said.md"); page.press("Talk", in: "said.md"); until("a person speaks again", page.text("said.md") ?? "") { page.listens && page.text("said.md")?.lowercased().contains("quick brown") == true }
+map(); page.press("Lock", in: nil); until("Lock ends the machine, the map and the speech", [page.maps, page.listens]) { page.names.isEmpty && !page.maps && !page.listens }; expect("and the microphone", spoken.stopped)
+page.start(); until("the person opens the machine again", page.names) { page.ready && page.names == all }; settle()
 
 page.press("Docs", in: nil); until("Docs shows the documentation", page.text("+Docs") ?? "") { page.text("+Docs")?.contains("[Modules]") == true }
 expect("no program reports an error", page.text("+Errors") == nil, page.text("+Errors") ?? "")
