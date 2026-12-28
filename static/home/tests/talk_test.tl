@@ -58,7 +58,7 @@ local function test_a_spoken_note_keeps_the_names_of_the_page()
     desk:select("home.md", "text windows")
     desk:ctl("home.md", 'talk {"body":false,"fresh":true,"asking":true}')
     heard(desk, "home.md", "This is nice, see home dot md.", true)
-    desk:line("home.md", line_of(desk, "home.md"))
+    desk:comment("home.md", line_of(desk, "home.md"))
     desk:text("+Notes", "This is nice, see home.md.")
     -- A program can start it.
     desk:select("home.md", "")
