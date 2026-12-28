@@ -4,7 +4,7 @@ import Host
 
 /// `cosmic machine` in this process, by the native host of cosmic (core/native/host.h there). Its programs see only the folders that are given here.
 public final class Inside: Carrier {
-  private let host: OpaquePointer, input = Pipe(), output = Pipe(), errors = Pipe()
+  private let host: OpaquePointer, input: Pipe, output: Pipe, errors: Pipe
   private let lock = NSLock()
   private var ended = false
 
@@ -22,7 +22,7 @@ public final class Inside: Carrier {
     var held: [UnsafeMutablePointer<CChar>] = []; defer { held.forEach { free($0) } }
     func text(_ one: String) -> UnsafePointer<CChar>? { let copy = strdup(one)!; held.append(copy); return UnsafePointer(copy) }
     let args = words.map(text) + [nil], env = variables.map(text) + [nil], mounts = places.map { cosmic_host_mount(at: text($0.0), real: text($0.1.path)) }
-    var why: UnsafePointer<CChar>?
+    var why: UnsafePointer<CChar>?; let input = Pipe(), output = Pipe(), errors = Pipe()
     let made = args.withUnsafeBufferPointer { args in env.withUnsafeBufferPointer { env in mounts.withUnsafeBufferPointer { mounts in
       var options = cosmic_host_options(); options.args = args.baseAddress; options.env = env.baseAddress
       options.streams = (input.fileHandleForReading.fileDescriptor, output.fileHandleForWriting.fileDescriptor, errors.fileHandleForWriting.fileDescriptor)
@@ -30,7 +30,7 @@ public final class Inside: Carrier {
       return cosmic_host_new(&options, &why)
     } } }
     guard let made else { throw Fault(why.map { String(cString: $0) } ?? "the host did not start") }
-    host = made
+    (host, self.input, self.output, self.errors) = (made, input, output, errors)
   }
   // The thread of the machine holds this object, so the machine has ended.
   deinit { cosmic_host_free(host) }
