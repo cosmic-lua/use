@@ -60,11 +60,14 @@ local function running(bridge: Bridge, name: string): integer
   return out
 end
 
---- Waits until this bridge runs `wanted` processes of the stand-in `name`.
+--- Waits until this bridge runs `wanted` processes of the stand-in `name`. If a program ends between two requests for the lines of its agent, the
+--- page ends the agent only after a minute (static/bridge.js).
 local function runs(bridge: Bridge, name: string, wanted: integer)
-  local until_ns = Clock.monotonic_ns() + Clock.seconds(40)
+  local until_ns = Clock.monotonic_ns() + Clock.seconds(80)
   while running(bridge, name) ~= wanted do
-    assert(Clock.monotonic_ns() < until_ns, tostring(running(bridge, name)) .. " processes of " .. name .. " and not " .. tostring(wanted))
+    if Clock.monotonic_ns() > until_ns then
+      error(tostring(running(bridge, name)) .. " processes of " .. name .. " and not " .. tostring(wanted), 2)
+    end
     assert(Clock.sleep(Clock.ms(20)))
   end
 end

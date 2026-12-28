@@ -37,6 +37,7 @@ end
 
 local function test_programs_ask_and_answer_one_another()
   Desk.run(function(desk)
+    -- The first one compiles the program. A second one that starts at the same time can wait for that, and says so in its window.
     desk:line("home.md", "win run -i Echo")
     -- Two that compile the app at the same time wait for one another, and say so in the window.
     desk:status("+Echo", "idle")

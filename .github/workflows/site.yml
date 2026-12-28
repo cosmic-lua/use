@@ -26,7 +26,7 @@
           with: {"persist-credentials": false},
         },
         {name: "check", run: "bin/cosmic check && bin/cosmic test cmd && bin/cosmic cmd/site/main.tl check"},
-        {name: "run the tests", "working-directory": "static/home", env: {COSMIC_TREE: ".", DESK_CACHE: "${{ runner.temp }}/desk-cache"}, run: "../../bin/cosmic check tests && ../../bin/cosmic test tests"},
+        {name: "run the tests", "working-directory": "static/home", env: {COSMIC_TREE: ".", DESK_CACHE: "${{ runner.temp }}/desk-cache", USE_ROOT: "${{ github.workspace }}"}, run: "../../bin/cosmic check tests && ../../bin/cosmic test tests"},
       ],
     },
     # They use the Chrome of the runner's image. Nothing from this job is published.

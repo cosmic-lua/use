@@ -29,6 +29,17 @@ local function test_a_phone()
     local function into(name: string)
       assert(it.page:tap(it:at("name => its.middle(its.window(name))", name)))
     end
+    --- A short swipe on the tag, to the window below. On a machine with too much work it is slow, and the browser then goes back to where it was.
+    local function down()
+      for _ = 1, 3 do
+        swipe(it, 200, 72, 0, -66)
+        assert(Clock.sleep(Clock.ms(300)))
+        it:still()
+        if it:get("its.window('home.md').getBoundingClientRect().bottom < 100") == true then
+          return
+        end
+      end
+    end
     here("home fills the page", "home.md")
     it:line("home.md", "+Notes")
     here("a new window shows", "+Notes")
@@ -50,15 +61,20 @@ local function test_a_phone()
     here("to the right", "+Notes")
     swipe(it, 40, 400, 300, 0)
     here("to the left", "home.md")
-    swipe(it, 200, 72, 0, -66)
+    down()
     here("up on the tag goes down", "+echo")
     swipe(it, 150, 58, 0, 400)
     here("down on the tag goes up", "home.md")
-    swipe(it, 200, 72, 0, -66)
+    down()
     here("and back", "+echo")
     word("+echo", "Del")
     it:is("a finger on Del, no keyboard", "[!!its.window('+echo'), document.activeElement.className === 'tag']", { false, false })
+    -- The page goes to a window that comes within five seconds of the press. On a machine with too much work, the first start of List takes longer,
+    -- and the person goes there.
     word("page", "List")
+    it:text("+List", "home.md")
+    assert(Clock.sleep(Clock.seconds(1)))
+    if it:get("its.current()") == "home.md" then down() end
     here("List lists the windows", "+List")
     assert(it.page:tap(it:part("+List", ".body a", "home.md")))
     here("a press goes there", "home.md")

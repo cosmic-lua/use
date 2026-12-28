@@ -49,6 +49,8 @@ local ITS <const> = [=[
     put(name, words) { const it = its.tag(name); it.textContent = it.textContent.split('|')[0] + '| ' + words; it.dispatchEvent(new Event('input')); its.cursor(name, -1); },
     cursor(name, at) { const it = its.tag(name); it.focus(); getSelection().collapse(it.firstChild, at < 0 ? it.firstChild.length : at); },
     /** Puts the cursor in the command `word` of a tag. */
+    /** Enter in the same step as the cursor, because a window that opens late takes the focus. */
+    enter: () => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', code: 'Enter', bubbles: true, cancelable: true})),
     in_word: (name, word) => its.cursor(name, its.tag(name).textContent.indexOf(word) + 1),
     /** The range of `words` in the rendered text of a window. */
     words(name, words) {
@@ -148,15 +150,13 @@ local class Page
   --- Puts `words` after the bar of the tag of `name`, a window, `page` or `column 1`, and presses Enter there.
   function line(self, name: string, words: string)
     self:is("the tag of " .. name, "(it => !!it && it.textContent.includes('|'))(its.tag(" .. assert(Json.encode(name)) .. "))", true)
-    self:js("(name, words) => its.put(name, words)", name, words)
-    assert(self.page:press("Enter"))
+    self:js("(name, words) => { its.put(name, words); its.enter(); }", name, words)
   end
 
   --- Presses Enter in the command `word` of the tag of `name`.
   function command(self, name: string, word: string)
     self:is(word .. " in the tag of " .. name, "its.tag(" .. assert(Json.encode(name)) .. ")?.textContent.split('|')[0].split(' ').includes(" .. assert(Json.encode(word)) .. ")", true)
-    self:js("(name, word) => its.in_word(name, word)", name, word)
-    assert(self.page:press("Enter"))
+    self:js("(name, word) => { its.in_word(name, word); its.enter(); }", name, word)
   end
 
   --- Waits until the program in the window `name` has ended. The next line with the same command then uses that window.
