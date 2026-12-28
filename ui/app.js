@@ -163,7 +163,7 @@ class Parts {
   /** The least size of a part, as style.css has it. */
   get least() { return this.across ? parseFloat(getComputedStyle(this.element.firstElementChild ?? this.element).minWidth) || 120 : 34; }
   /** Where the parts begin, and the room that they share, in pixels. */
-  get box() { const {left, top, width, height} = this.element.getBoundingClientRect(); return this.across ? {start: left, room: width} : {start: top, room: height}; }
+  get box() { const {left, top, width, height} = this.element.getBoundingClientRect(); return this.across ? {start: left - this.element.scrollLeft, room: width} : {start: top, room: height}; }
   /** Lays the parts out in the order `all`, each with its `size` as a share. */
   lay() {
     this.all.forEach((part, at) => {
@@ -221,8 +221,15 @@ function handle(part, into) {
     hold(part.within);
     // From the start each time, so that the way there leaves nothing behind.
     const back = () => { for (const [parts, was] of before) { parts.all = was.map(([one, size]) => { one.size = size; return one; }); } };
-    const end = () => { drag.abort(); document.documentElement.classList.remove('dragging'); box.classList.remove('held'); };
+    // At the side of a page that has more columns than it shows, the page scrolls on.
+    let last; const strip = columns.element, onward = setInterval(() => {
+      if (!moved || small.matches) return;
+      const {left, right} = strip.getBoundingClientRect(), by = last.clientX > right - 40 ? 12 : last.clientX < left + 40 ? -12 : 0, was = strip.scrollLeft;
+      if (by) { strip.scrollLeft += by; if (strip.scrollLeft !== was) move(last); }
+    }, 16);
+    const end = () => { clearInterval(onward); drag.abort(); document.documentElement.classList.remove('dragging'); box.classList.remove('held'); };
     const move = event => {
+      last = event;
       if (!moved && Math.hypot(event.clientX - down.clientX, event.clientY - down.clientY) < 4) return;
       moved = true; document.documentElement.classList.add('dragging'); box.classList.add('held');
       const to = into(event) ?? part.within;
