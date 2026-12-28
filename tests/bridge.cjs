@@ -1,5 +1,5 @@
-// The page from a bridge (cmd/bridge/main.tl): the sign-in with a passkey of a stand-in device, and agents whose turns are processes of a stand-in for
-// Claude Code (data/claude). BRIDGE names another bridge to test, such as `python3 FILE`.
+// The page from a bridge (cmd/bridge/main.tl): the sign-in with a passkey of a stand-in device, and agents whose turns are processes of stand-ins for
+// Claude Code and Antigravity (data/claude, data/agy). BRIDGE names another bridge to test, such as `python3 FILE`.
 const {spawn, execFileSync} = require('child_process'), fs = require('fs'), net = require('net'), os = require('os'), path = require('path');
 require('./try.cjs')(async (page, site) => {
   const same = (what, is, wanted) => console.log(JSON.stringify(is) === JSON.stringify(wanted) ? 'ok ' : 'NOT', what, JSON.stringify(is)), wait = ms => page.waitForTimeout(ms);
@@ -12,7 +12,7 @@ require('./try.cjs')(async (page, site) => {
   };
   const end = () => new Promise(done => { bridge.removeAllListeners('exit'); bridge.on('exit', done); bridge.kill(); });
   /** The number of processes of the stand-in that run in the folder of this test. */
-  const running = () => execFileSync('ps', ['-eo', 'pid,args']).toString().split('\n').filter(line => line.includes(`${__dirname}/data/claude`) && fs.existsSync(`/proc/${line.trim().split(' ')[0]}/cwd`) && fs.readlinkSync(`/proc/${line.trim().split(' ')[0]}/cwd`).startsWith(home)).length;
+  const running = (which = 'claude') => execFileSync('ps', ['-eo', 'pid,args']).toString().split('\n').filter(line => line.includes(`${__dirname}/data/${which}`) && fs.existsSync(`/proc/${line.trim().split(' ')[0]}/cwd`) && fs.readlinkSync(`/proc/${line.trim().split(' ')[0]}/cwd`).startsWith(home)).length;
   const until = async (what, does) => { for (let n = 0; n < 100; n++) { if (await does()) return console.log('ok ', what); await wait(100); } console.log('NOT', what); };
   const win = name => page.locator('.window').filter({has: page.locator('.tag', {hasText: new RegExp(`^${name.replace(/[+.]/g, '\\$&')} `)})}).first();
   const line = async (name, words) => { await win(name).locator('.tag').evaluate(it => { it.textContent = it.textContent.split('|')[0] + '| '; it.dispatchEvent(new Event('input')); it.focus(); getSelection().collapse(it.firstChild, it.firstChild.length); }); await page.keyboard.type(words); await page.keyboard.press('Enter'); };
@@ -51,6 +51,21 @@ require('./try.cjs')(async (page, site) => {
     console.log('ok  eight at once');
     // An agent that asks another one waits for the answer.
     await line('+Claude', 'ask +Claude3 hello'); await says('+Claude', 'It says: You said'); console.log('ok  an agent asks another one');
+    // Antigravity, for the bridges that have it.
+    if (!process.env.BRIDGE) {
+      const [name] = ['+Antigravity']; await line('home.md', 'Antigravity helium low'); await says(name, 'antigravity/helium answers here by Antigravity, with low effort');
+      await line(name, 'who are you'); await says(name, 'gemini-helium-low, told agent.md.');
+      await line(name, 'run sleep 2; cat third beside echo met > third'); await says(name, 'It printed met.');
+      await line(name, `run sleep ${2 * slow}; echo slept`); await wait(1200); await line(name, 'and this'); await says(name, 'It printed slept. Also heard: and this.');
+      await line(name, 'wait'); await until('it works', () => running('agy') === 1); await wait(1000); await word(name, 'Stop'); await says(name, 'stopped'); await line(name, 'recall'); await says(name, `I know who are you, run sleep 2; cat third beside echo met > third, run sleep ${2 * slow}; echo slept, wait, recall.`);
+      await line(name, 'ask +Claude3 hello'); await says(name, 'It says: You said'); await until('its process ends too', () => running('agy') === 0);
+      for (const file of fs.readdirSync(path.join(home, '.use-bridge/antigravity')).filter(file => file.endsWith('.json'))) fs.rmSync(path.join(home, '.use-bridge/antigravity', file)); await line(name, 'anew'); await says(name, 'no longer has the earlier conversation'); await says(name, 'You said anew.');
+      same('only some lines pass to it', await page.evaluate(async () => { const {id} = await (await fetch('/agents', {method: 'POST', body: '{"program":"antigravity"}'})).json(), all = []; for (const method of ['session/load', 'session/fork', 'initialize']) all.push((await fetch(`/agents/${id}`, {method: 'POST', body: JSON.stringify({jsonrpc: '2.0', id: 1, method, params: {}})})).status); await fetch(`/agents/${id}`, {method: 'DELETE'}); return all; }), [400, 400, 204]); await wait(300);
+      // One window changes from Claude Code to Antigravity and back.
+      await word('+Claude4', 'Model'); await says('+Claude4', 'Which model?'); await line('+Claude4', 'antigravity/neon'); await says('+Claude4', 'antigravity/neon answers here by Antigravity'); await line('+Claude4', 'hello neon'); await says('+Claude4', 'You said hello neon.');
+      await word('+Claude4', 'Model'); await wait(500); await line('+Claude4', 'haiku'); await says('+Claude4', 'haiku answers here by Claude Code'); await line('+Claude4', 'recall'); await says('+Claude4', 'I know recall.');
+      same('no file of an agent stays', fs.readdirSync(path.join(home, '.use-bridge/antigravity/.agents/agents')), []);
+    }
     // The page loads again in the middle of a turn.
     await line('+Claude', `run sleep ${3 * slow}; echo later`); await wait(1000); await page.reload(); await page.waitForSelector('.body h1'); await says('+Claude', 'It printed later.');
     console.log('ok  a turn goes on after a reload');
