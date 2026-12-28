@@ -25,7 +25,7 @@
           uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", # v7.0.1
           with: {"persist-credentials": false},
         },
-        {name: "check", run: "bin/cosmic check && bin/cosmic test cmd && bin/cosmic cmd/site/main.tl check"},
+        {name: "check", run: "bin/cosmic check && bin/cosmic test cmd && bin/cosmic cmd/site check"},
         {name: "run the tests", "working-directory": "static/home", env: {COSMIC_TREE: ".", DESK_CACHE: "${{ runner.temp }}/desk-cache", USE_ROOT: "${{ github.workspace }}"}, run: "../../bin/cosmic check tests && ../../bin/cosmic test tests"},
       ],
     },
@@ -40,7 +40,7 @@
           uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", # v7.0.1
           with: {"persist-credentials": false},
         },
-        {name: "make the site", run: "bin/cosmic cmd/site/main.tl make && bin/cosmic cmd/site/main.tl lay"},
+        {name: "make the site", run: "bin/cosmic cmd/site make"},
         {
           name: "run the browser tests",
           env: {COSMIC_BROWSER: "google-chrome", COSMIC_TEST_SANDBOX: "0", PART: "${{ matrix.part }}"},
@@ -57,9 +57,7 @@
           uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", # v7.0.1
           with: {"persist-credentials": false},
         },
-        {name: "make the site", run: "bin/cosmic cmd/site/main.tl make && bin/cosmic cmd/site/main.tl lay && echo \"$GITHUB_SHA\" > o/site/commit.txt"},
-        # Without this version, a person who has its page open must load the page again. That is no reason to stop.
-        {name: "keep the version that is published now beside it", "continue-on-error": true, run: "bin/cosmic cmd/site/main.tl keep https://use.cosmic.as/"},
+        {name: "make the site", run: "bin/cosmic cmd/site make && echo \"$GITHUB_SHA\" > o/site/commit.txt"},
         {
           uses: "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9", # v7.0.2
           with: {name: "site", path: "o/site", "retention-days": 1, "if-no-files-found": "error", overwrite: true},
@@ -91,11 +89,11 @@
         {
           name: "publish it at Cloudflare",
           env: {CLOUDFLARE_ACCOUNT_ID: "${{ vars.CLOUDFLARE_ACCOUNT_ID }}", CLOUDFLARE_API_TOKEN: "${{ secrets.CLOUDFLARE_API_TOKEN }}"},
-          run: "bin/cosmic cmd/deploy/main.tl",
+          run: "bin/cosmic cmd/deploy",
         },
         {
           name: "see it at its address",
-          run: "version=$(grep -o '[0-9a-f]\\{10\\}/app.js' o/site/index.html); for try in 1 2 3 4 5 6 7 8 9 10 11 12; do curl -s \"https://use.cosmic.as/?$GITHUB_RUN_ID-$try\" | grep -q \"$version\" && echo \"$version is up\" && exit 0; sleep 10; done; echo \"use.cosmic.as does not show $version\"; exit 1",
+          run: "for try in 1 2 3 4 5 6 7 8 9 10 11 12; do curl -s \"https://use.cosmic.as/commit.txt?$GITHUB_RUN_ID-$try\" | grep -qx \"$GITHUB_SHA\" && echo \"$GITHUB_SHA is up\" && exit 0; sleep 10; done; echo \"use.cosmic.as does not show $GITHUB_SHA\"; exit 1",
         },
       ],
     },

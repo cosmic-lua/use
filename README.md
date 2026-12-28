@@ -12,6 +12,7 @@ way of the editor Acme. The machine behind it is [cosmic](https://github.com/cos
   the documentation: `/docs`, `/errors`, `/guides` and `/help`. `cmd/deploy` publishes it. `cmd/sign_in` is the Worker that passes the sign-in to
   GitHub on, because a page cannot read the answers of github.com. It stores nothing. `site/` has the modules of these programs.
 - `cmd/bridge/` lets the Claude Code or the Antigravity of a computer be the agent in a window (cmd/bridge/README.md).
+- `ios/` is the app for the iPhone and the iPad, for now one screen. `cmd/ios` compiles it and sends it to TestFlight.
 - `icon/` has the drawings of the app's icon. `app.svg` has round corners, for [`static/cosmic-192.png`] and [`static/cosmic-512.png`]. `square.svg` is
   for [`static/cosmic-square-512.png`]: iPhone and Android cut the corners themselves. A browser tab shows [`static/cosmic.svg`], a simpler drawing
   for small sizes, or the PNG if it cannot read SVG.
@@ -21,7 +22,7 @@ way of the editor Acme. The machine behind it is [cosmic](https://github.com/cos
 ## Change it and look at it
 
 ```sh
-bin/cosmic cmd/dev/main.tl
+bin/cosmic cmd/dev
 ```
 
 The page is then at http://localhost:8190. The first start makes the parts that the page needs from cosmic. After you save a file in `static/`, the
@@ -32,7 +33,7 @@ To change cosmic too, name the cosmic of a checkout. Build it once for all syste
 
 ```sh
 (cd ../cosmic && bin/zig build boot -Dboot-cores=all)
-COSMIC_TOOL=../cosmic/bin/cosmic bin/cosmic cmd/dev/main.tl
+COSMIC_TOOL=../cosmic/bin/cosmic bin/cosmic cmd/dev
 ```
 
 A saved Teal file of cosmic then builds that cosmic, makes the parts again and loads the page. After a change of its C code or of
@@ -41,7 +42,7 @@ A saved Teal file of cosmic then builds that cosmic, makes the parts again and l
 ## Check it
 
 ```sh
-bin/cosmic check && bin/cosmic test cmd && bin/cosmic cmd/site/main.tl check
+bin/cosmic check && bin/cosmic test cmd && bin/cosmic cmd/site check
 (cd static/home && COSMIC_TREE=. ../../bin/cosmic test tests)
 ```
 
@@ -50,25 +51,37 @@ sends the presses and lines of a person, and reads what the page would show. Mos
 the model. Write a test in this way unless it is about the browser itself: the selection, focus, sizes, storage or keys at the network.
 
 ```sh
-bin/cosmic cmd/site/main.tl make && bin/cosmic cmd/site/main.tl lay
+bin/cosmic cmd/site make
 export COSMIC_BROWSER=google-chrome COSMIC_TEST_SANDBOX=0
 bin/cosmic test --all tests
 ```
 
-The few tests of the browser need Chrome or Chromium, and the laid site. [`tests/page.tl`] says how to write one. `--all` runs them all again,
-because cosmic does not see that the laid site has changed. `bin/cosmic test --all tests/phone_test.tl` runs one file.
+The few tests of the browser need Chrome or Chromium, and the site that `cmd/site make` makes. [`tests/page.tl`] says how to write one. `--all` runs them all again,
+because cosmic does not see that the site has changed. `bin/cosmic test --all tests/phone_test.tl` runs one file.
 
 ## Publish it
 
-`cmd/site/main.tl lay` also compiles the programs that each start runs ([`site/builds.tl`]), so that a browser does not have to. The page of `cmd/dev`
+`cmd/site make` also compiles the programs that each start runs ([`site/builds.tl`]), so that a browser does not have to. The page of `cmd/dev`
 compiles them itself.
 
 A push to `main` runs the workflow `site`. It runs the checks and the tests without a browser, and publishes the site if they pass. A pull
-request also runs the browser tests. https://use.cosmic.as/commit.txt names the commit that is published. A person who has the page open keeps the version that they have until they load the page again.
+request also runs the browser tests. https://use.cosmic.as/commit.txt
+names the commit that is published. After that, a page that is open can need a new load.
+The browser of each visitor keeps the files of the page (`cosmic pack --page --app`), so the page also starts without a network.
+
+The workflow `ios` sends the app to TestFlight when a person or an agent starts it, not at a push. App Store Connect must have the app first, with the
+bundle ID that the Xcode project names, and an internal group in its TestFlight tab, which then gets each build. The environment `apple` holds its key
+of App Store Connect ([`cmd/ios/main.tl`] names the variables):
+
+```sh
+gh workflow run ios.yml                 # sign the app and send it
+gh workflow run ios.yml -f what=build   # only compile it
+```
 
 A commit message that says "cosmic PR N" means pull request N of cosmic.
 
 [`bin/cosmic`]: bin/cosmic
+[`cmd/ios/main.tl`]: cmd/ios/main.tl
 [`site/builds.tl`]: site/builds.tl
 [`static/cosmic-192.png`]: static/cosmic-192.png
 [`static/cosmic-512.png`]: static/cosmic-512.png

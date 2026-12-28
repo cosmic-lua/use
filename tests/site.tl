@@ -1,10 +1,10 @@
---- Answers with the laid site (`cosmic cmd/site/main.tl lay`) as Cloudflare does.
+--- Answers with the site (`cosmic cmd/site make`) as Cloudflare does.
 
 local Fs = require("cosmic.fs")
 local Server = require("cosmic.http.server")
 local String = require("cosmic.string")
 
---- The laid site.
+--- The site.
 local SITE <const> = "o/site"
 
 local TYPES <const>: {string: string} = {
@@ -70,7 +70,7 @@ end
 local record Site
 end
 
---- Returns the function that answers with the laid site, by its own rules.
+--- Returns the function that answers with the site, by its own rules.
 function Site.answers(): function(request: Server.Request): Server.Reply
   local goes, adds = moves(), rules()
   local function file(name: string): string?

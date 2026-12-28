@@ -15,7 +15,7 @@ end
 --- all at once. It loads any other part of cosmic when a program reads it, and the program waits for it. tests/start_test.tl counts those waits.
 local FIRST <const>: {string} = {
   "cmd.cosmic.machine", "cmd.cosmic.verb_list", "cosmic.agent.keys", "cosmic.highlight", "cosmic.markdown", "cosmic.measure", "cosmic.net", "cosmic.regex",
-  "cosmic.removed", "cosmic.time", "internal.build.clock", "internal.build.code_identity", "internal.build.link_index", "internal.build.page_tool", "internal.build.run_stamp",
+  "cosmic.removed", "cosmic.time", "internal.build.clock", "internal.build.code_identity", "internal.build.link_index", "internal.build.page_tool", "internal.build.program_folder", "internal.build.run_stamp",
   "internal.build.standalone", "internal.build.work", "internal.cosmic.measure_tables",
 }
 --- The file that says from what [`Files.OUT`] was made.
@@ -26,6 +26,13 @@ local function ran(words: {string}): string
   local result = assert(Child.run({ assert(Proc.executable()), table.unpack(words) }, { stdout = "capture", timeout_ns = Clock.seconds(120), capture_limit = 64 << 20 }))
   assert(Child.shell_status(result) == 0, "cosmic " .. table.concat(words, " ") .. " failed")
   return result.stdout or ""
+end
+
+--- Writes the parts of cosmic to the folder `to`, as `cosmic pack --page` does with these other `words`.
+function Made.pack(to: string, words: {string})
+  ran({ "pack", "--page", to, "--first", table.concat(FIRST, ","), table.unpack(words) })
+  -- Only a page that offers itself as a download needs the launcher.
+  assert(Fs.remove(to .. "/launcher.bin"))
 end
 
 --- Returns what [`Files.OUT`] depends on: this cosmic, and the modules that write it.
@@ -41,9 +48,7 @@ function Made.make()
   assert(Fs.mkdirs(making))
   -- This is read first: if cosmic changes meanwhile, the parts count as old.
   local made_from = from()
-  ran({ "pack", "--page", making .. "/page", "--first", table.concat(FIRST, ",") })
-  -- Only a page that offers itself as a download needs the launcher.
-  assert(Fs.remove(making .. "/page/launcher.bin"))
+  Made.pack(making .. "/page", {})
   local book = assert(Pages.read(ran({ "docs", "--book" })))
   print(assert(Pages.write(book, making .. "/pages")), "pages of documentation")
   assert(Fs.write(making .. "/from", made_from))

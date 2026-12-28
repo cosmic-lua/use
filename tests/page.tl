@@ -1,4 +1,4 @@
---- Shows the laid site (`cosmic cmd/site/main.tl lay`) in Chromium for a test, and does there what a person does. Only what the page itself does needs such a
+--- Shows the site (`cosmic cmd/site make`) in Chromium for a test, and does there what a person does. Only what the page itself does needs such a
 --- test: the selection, the mouse, fingers, keys, storage. All that the program of the windows does is tested without a browser, in static/home/tests.
 ---
 ---     Page.run({}, function(it)
@@ -248,9 +248,13 @@ local class Page
   end
 end
 
+--- Without `app`, the page does not keep its files (offline.js), because it would load all of them in each test.
+local NO_APP <const> = "navigator.serviceWorker.register = () => new Promise(() => {});"
+
 --- Runs `does` with the site in a page of `options`. The page shows home.md, unless `fresh` is true: then it is at no address yet. A test that
---- uses `it.page:answer` needs that, because the call waits for the worker of the page, and that one waits for its programs.
-function Page.run(options: Browser.PageOptions, does: function(it: Page), fresh?: boolean)
+--- uses `it.page:answer` needs that, because the call waits for the worker of the page, and that one waits for its programs. With
+--- `app`, the page keeps its files, so that it starts without a network.
+function Page.run(options: Browser.PageOptions, does: function(it: Page), fresh?: boolean, app?: boolean)
   local answer = Site.answers()
   local one: Page? = nil
   local faults = assert(Server.serving({ handle = function(request: Server.Request): Server.Reply
@@ -266,7 +270,7 @@ function Page.run(options: Browser.PageOptions, does: function(it: Page), fresh?
     if Env.get("HOME") == "/root" then args[#args + 1] = "--no-sandbox" end
     local browser <close> = assert(Browser.start({ args = args }))
     local page = assert(browser:page({ width = options.width or 1000, height = options.height or 700, scale = options.scale, phone = options.phone, timeout_ns = options.timeout_ns or 40000000000 }))
-    assert(page:send("Page.addScriptToEvaluateOnNewDocument", { source = "(() => {" .. ITS .. "})()" }))
+    assert(page:send("Page.addScriptToEvaluateOnNewDocument", { source = "(() => {" .. ITS .. (if app == true then "" else NO_APP end) .. "})()" }))
     local it: Page = { browser = browser, page = page, server = server, url = "http://localhost:" .. tostring(address.port) .. "/", puts = 0, asked = nil }
     one = it
     if fresh ~= true then it:go() end

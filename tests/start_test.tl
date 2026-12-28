@@ -61,7 +61,7 @@ local function test_addresses()
 end
 
 --- What a first visit waits for. The programs of a start come compiled (site/builds.tl), and the parts of cosmic that they use come first and all at
---- once (`FIRST` in site/main.tl). A program waits for each other part that it reads, for one after the other. This counts those.
+--- once (`FIRST` in site/made.tl). A program waits for each other part that it reads, for one after the other. This counts those.
 local function test_a_first_visit_waits_for_few_parts()
   Page.run({}, function(it: Page)
     -- The worker loads the parts by fetch, and a program that waits for one uses an XMLHttpRequest. The fetches of the
@@ -73,7 +73,7 @@ local function test_a_first_visit_waits_for_few_parts()
     local first, late = 0, 0
     assert(it.page:answer("*/host.mjs", function(request: Browser.Request): Browser.Reply?
       local folder = "o/site" .. assert(request.url:match("^https?://[^/]+(/.*)host%.mjs$"))
-      first = assert(Json.integer_of(assert(Json.decode_object(assert(Fs.read(folder .. "cosmic/program/index.json"))))["start"]))
+      first = assert(Json.integer_of(assert(Json.decode_object(assert(Fs.read(folder .. "program/index.json"))))["start"]))
       return { headers = { ["Content-Type"] = "text/javascript" }, body = MARK:gsub("FIRST", tostring(first)) .. assert(Fs.read(folder .. "host.mjs")) }
     end))
     it.asked = function(request: Server.Request)
@@ -85,5 +85,5 @@ local function test_a_first_visit_waits_for_few_parts()
     it:js("new BroadcastChannel('drawn').postMessage('')")
     assert(first > 1 and late <= 6, "a start loads " .. tostring(first) .. " parts, and waits for " .. tostring(late) .. " more")
     assert(#it.page.console == 0, it.page.console[1])
-  end, true)
+  end, true, true)
 end
