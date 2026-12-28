@@ -88,7 +88,7 @@ local function test_now_interrupts_a_command_and_a_request()
     if role == "user" and said:find("sleep", 1, true) ~= nil then
       return { name = "run", input = { line = "echo begun; sleep 60; echo over" } }
     end
-    -- This request ends only if the agent ends it.
+    -- The model does not answer this until the test is over, so the agent goes on only if it ends the request.
     while said:find("hang", 1, true) ~= nil and not over do
       assert(Clock.sleep(Clock.ms(5)))
     end

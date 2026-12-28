@@ -399,10 +399,10 @@ local class Desk
     return if held ~= nil then Json.string_of(held["text"]) or "" else "" end
   end
 
-  --- Returns the position of the first `text` in the source of a window, as the page counts it.
+  --- Returns the position of the first `text` in the source of a window, as the page counts it. Waits until the window contains it.
   function place(self, name: string, text: string): integer
     local body = self:text(name, text).body
-    return length(body:sub(1, assert(body:find(text, 1, true), name .. " does not contain " .. text) - 1))
+    return length(body:sub(1, assert(body:find(text, 1, true)) - 1))
   end
 
   --- Types `words` after the bar of a tag, and presses Enter there.
