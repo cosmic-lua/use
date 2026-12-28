@@ -391,6 +391,10 @@ local TOOLS <const>: {Tools.Tool} = {
   end),
 }
 
+-- A choice of a model writes `settings`, so a new version does not replace that file. The words that came before `+Notes` was one are not the person's choice.
+if Own.setting("agent", "tag") == "Read Take Model Effort Key" then
+  assert(Own.set("agent", "tag", "+Notes Read Take Model Effort Key"))
+end
 --- What the person can press in the tag of this window.
 local WORDS <const>: {string} = String.split(Own.setting("agent", "tag"), " ")
 --- Those that were put there before.
