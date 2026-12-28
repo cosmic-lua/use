@@ -5,9 +5,10 @@ import {Host, PrivateFiles, loadProgram} from './host.mjs';
 import {Keys} from './keys.mjs';
 import {fetching} from './worker_http.mjs';
 import {Measures} from './measure.js';
+import {bridged, leave} from './bridge.js';
 import {OPEN, alone, lock, passkey} from './lock.js';
 
-const DISK = '/disk', HOME_FILES = ['agent.md', 'apps/Agent/main.tl', 'apps/Claude/main.tl', 'apps/Clock/main.tl', 'apps/Counter/main.tl', 'apps/Demo/main.tl', 'apps/Docs/main.tl', 'apps/GPT/main.tl', 'apps/Gemini/main.tl', 'apps/List/main.tl', 'apps/Measure/main.tl', 'apps/OpenRouter/main.tl', 'apps/Script/main.tl', 'apps/plumb/main.tl', 'apps/win/main.tl', 'apps/windows/main.tl', 'home.md', 'kinds', 'lib/app.tl', 'lib/docs.tl', 'lib/edit.tl', 'lib/fragment.tl', 'lib/heard.tl', 'lib/kinds.tl', 'lib/lines.tl', 'lib/link.tl', 'lib/own.tl', 'lib/parts.tl', 'lib/shortcuts.tl', 'lib/shown.tl', 'lib/speed.tl', 'lib/units.tl', 'lib/views.tl', 'settings', 'shortcuts', 'start.sh', 'style.css', 'themes/acme.css', 'themes/day-night.css', 'views/chart.tl', 'views/form.tl', 'views/meter.tl', 'views/steps.tl', 'words'];
+const DISK = '/disk', HOME_FILES = ['agent.md', 'apps/Agent/main.tl', 'apps/Claude/main.tl', 'apps/Clock/main.tl', 'apps/Counter/main.tl', 'apps/Demo/main.tl', 'apps/Docs/main.tl', 'apps/GPT/main.tl', 'apps/Gemini/main.tl', 'apps/List/main.tl', 'apps/Measure/main.tl', 'apps/OpenRouter/main.tl', 'apps/Script/main.tl', 'apps/plumb/main.tl', 'apps/win/main.tl', 'apps/windows/main.tl', 'home.md', 'kinds', 'lib/app.tl', 'lib/claude_code.tl', 'lib/docs.tl', 'lib/edit.tl', 'lib/fragment.tl', 'lib/heard.tl', 'lib/kinds.tl', 'lib/lines.tl', 'lib/link.tl', 'lib/own.tl', 'lib/parts.tl', 'lib/shortcuts.tl', 'lib/shown.tl', 'lib/speed.tl', 'lib/units.tl', 'lib/views.tl', 'settings', 'shortcuts', 'start.sh', 'style.css', 'themes/acme.css', 'themes/day-night.css', 'views/chart.tl', 'views/form.tl', 'views/meter.tl', 'views/steps.tl', 'words'];
 // The name of this worker is the query of the page.
 const encoder = new TextEncoder(), early = [], PLAIN = new URLSearchParams(name).has('plain');
 /** The id of the window program in the machine. */
@@ -64,7 +65,7 @@ const happened = lines(line => {
 let leaves, left = false;
 onmessage = async ({data}) => {
   if (data.leaves) {
-    left = true;
+    left = true; leave();
     try { await leaves?.(); } catch (error) { console.error(error); }
     return Atomics.store(data.leaves, 0, 1);
   }
@@ -104,7 +105,7 @@ try {
   reached('disk');
   const made = new Host({measure: hosted, args: ['cosmic', '--database', '/cosmic.db', 'machine', `${DISK}/machine.db`], workers: crossOriginIsolated,
     files: {'/cosmic.db': bytes, '/boot/main.tl': boot, '/boot/lib/own.tl': came[HOME_FILES.indexOf('lib/own.tl')], ...Object.fromEntries(HOME_FILES.map((name, n) => [`/use/${name}`, came[n]]))},
-    env: {PATH: '/bin', TERM: 'dumb', COSMIC_BUILD_HOME: `${DISK}/builds`, XDG_CACHE_HOME: `${DISK}/cache`, COSMIC_MEASURE: MEASURES, ...PLAIN && {PLAIN: '1'}}, schemes: {tls: fetching(keys.signed(fetch))}, out: (fd, bytes) => (fd === 1 ? happened : broken)(bytes)});
+    env: {PATH: '/bin', TERM: 'dumb', COSMIC_BUILD_HOME: `${DISK}/builds`, XDG_CACHE_HOME: `${DISK}/cache`, COSMIC_MEASURE: MEASURES, ...PLAIN && {PLAIN: '1'}}, schemes: {tls: fetching(bridged(keys.signed(fetch)))}, out: (fd, bytes) => (fd === 1 ? happened : broken)(bytes)});
   made.mount(DISK, disk);
   if (old) made.mount('/before', old);
   made.stdin.opened();
