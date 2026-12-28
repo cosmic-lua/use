@@ -26,9 +26,10 @@ require('./try.cjs')(async (page, url) => {
   await said("sed -i 's/New Sort Delcol/New Hi/' settings"); await page.locator('.page > .line .tag').evaluate(it => { it.focus(); getSelection().collapse(it.firstChild, 7); }); await page.keyboard.press('Enter'); await wait(500);
   same('a new column', await page.locator('.column > .line .tag').last().textContent().then(it => it.trim()), 'New Hi |');
   // What was kept before, and a file that is gone.
-  await said(`mkdir -p .config/cosmic; echo '{"anthropic":"x"}' > .config/cosmic/agent-keys.json; echo 'agent: model haiku' > .config/cosmic/settings; rm -r apps/plumb; echo old > .made/agent.md; echo old > agent.md; echo mine > themes/night.css`);
+  await said(`mkdir -p .config/cosmic; echo '{"anthropic":"x"}' > .config/cosmic/agent-keys.json; echo 'agent: model haiku' > .config/cosmic/settings; echo 'agent: model opus   # cheap' >> settings; echo 'agent: model sonnet' >> settings; rm -r apps/plumb; echo old > .made/agent.md; echo old > agent.md; echo mine > themes/night.css`);
   await page.locator(".page > .line .tag").first().evaluate(it => { it.focus(); it.textContent = it.textContent.split("|")[0] + "| "; it.dispatchEvent(new Event("input")); getSelection().collapse(it.firstChild, it.firstChild.length); }); await page.keyboard.type("Restart"); await page.keyboard.press("Enter"); await page.waitForEvent("load"); await page.waitForSelector(".body h1"); await wait(700);
   const now = await said('cat keys.json settings themes/night.css; head -c 20 agent.md; ls apps/plumb .config/cosmic'); console.log(now.slice(-900));
-  same('moved', ['{"anthropic":"key:api.anthropic.com"}', 'agent: model haiku', 'New Hi', 'mine', 'You work with', 'main.tl'].every(one => now.includes(one)), true);
+  same('moved', ['{"anthropic":"key:api.anthropic.com"}', 'agent: model haiku   # cheap', 'New Hi', 'mine', 'You work with', 'main.tl'].every(one => now.includes(one)), true);
+  same('one line for a setting', now.includes('sonnet'), false);
   console.log(bad ? `FAILED ${bad}` : 'all ok');
 });
