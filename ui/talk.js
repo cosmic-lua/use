@@ -22,7 +22,7 @@ export class Talk {
     if (IOS) return Apple ? this.listen(one, place, Apple) : this.says(one, 'this browser does not hear');
     missing().then(size => {
       if (size === null) this.says(one, 'this browser has no graphics chip to hear with');
-      else if (size) this.says(one, `[load what hears, ${Math.ceil(size / 1e6)} MB, once](!Load_speech)`);
+      else if (size) this.says(one, `[Load ${Math.ceil(size / 1e6)} MB to hear](!Load_speech)`);
       else if (!this.live) this.listen(one, place, Recognition);
     }).catch(error => this.says(one, `it does not hear: ${error.message}`));
   }

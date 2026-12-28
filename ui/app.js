@@ -125,6 +125,10 @@ class Tag {
     const send = what === 'Now' ? 'now' : 'send';
     // Words for a note go into the notes first, and then all of those go.
     if ((what === 'Run' || what === 'Now') && window && here && owner.asking && this.line) { this.enter(true); write(`${owner.id}/ctl`, `${send} notes`); return; }
+    // It goes from a text to the notes with what is selected, and back from there.
+    if (owner.quoting && (what === 'Run' || what === 'Now')) { if (what === 'Now') owner.send('now'); owner.noted(); back(); return; }
+    if (what === 'Shell') return window && !owner.rendered && !here && owner.run();
+    if (what === 'Run' && window && !owner.free && (!here || owner.asking) && ((owner.held?.text.trim() && !owner.held.jumped) || (owner.rendered && !here))) return owner.quote();
     if (what === 'Run') {
       // Where the tag has the word `Send`, it is that.
       if (this.commands().some(range => range.toString() === 'Send')) return this.press('Send');
@@ -484,8 +488,7 @@ class Window {
       // With Shift a click takes the selection further, which the cursor had left.
       const from = event.shiftKey && this.held && this.find(this.held);
       if (from) getSelection().setBaseAndExtent(from.startContainer, from.startOffset, from.endContainer, from.endOffset);
-      this.held = null; lit();
-      if (event.pointerType !== 'touch') addEventListener('pointerup', () => setTimeout(() => this.hop()), {once: true});
+      this.before = this.held; this.held = null; lit();
     });
     // What a program prints is followed while its end is about in sight, until the person goes up from there. A smaller window has the same end.
     this.follows = true;
@@ -510,7 +513,7 @@ class Window {
       if (!(event.metaKey || event.ctrlKey)) return;
       write(`${id}/ctl`, `look ${this.typed.selectionStart}`);
     });
-    this.typed.addEventListener('pointerdown', () => { this.held = null; lit(); });
+    this.typed.addEventListener('pointerdown', () => { this.before = this.held; this.held = null; lit(); });
     // A rendered body takes no text, so what is typed there goes to the tag: point, then talk.
     this.body.addEventListener('keydown', event => {
       if (event.target !== this.body) return;
@@ -557,7 +560,7 @@ class Window {
   /** Makes this the window where the person is, the one whose text can be selected. */
   choose() {
     if (current !== this) current?.element?.classList.remove('current');
-    const other = current !== this; current = this; this.element.classList.add('current'); if (other) Tag.mark();
+    const other = current !== this; if (other && current?.quoting) current.noted(); current = this; this.element.classList.add('current'); if (other) Tag.mark();
   }
   /** Whether something is selected in the rendered text. A selection that began here ends here too, wherever the mouse is. */
   selected() {
@@ -591,15 +594,17 @@ class Window {
   count(event) {
     if (event.button !== 0) return;
     this.clicked = null;
-    const at = event.detail < 2 ? undefined : this.under_mouse(event);
+    // With Shift a click goes on from a whole thing, such as a sentence, up to the end of another one. Where single letters were selected, the browser does that.
+    const {before, whole} = this, reach = event.shiftKey && before && whole && before.start === whole.start && before.end === whole.end;
+    const at = event.detail < 2 && !reach ? undefined : this.under_mouse(event);
     if (at === undefined) return;
     event.preventDefault();
     const its = this.clicked = {down: true, to: at};
-    write(`${this.id}/ctl`, `select ${at} ${event.detail}`);
+    write(`${this.id}/ctl`, reach ? `reach ${at}` : `select ${at} ${event.detail}`);
     const move = moved => {
       const to = this.under_mouse(moved);
       if (to === undefined || to === its.to) return;
-      its.to = to; write(`${this.id}/ctl`, `select ${at} ${event.detail} ${to}`);
+      its.to = to; write(`${this.id}/ctl`, reach ? `reach ${to}` : `select ${at} ${event.detail} ${to}`);
     };
     addEventListener('mousemove', move); addEventListener('mouseup', () => {
       removeEventListener('mousemove', move); its.down = false;
@@ -612,8 +617,7 @@ class Window {
     const {clicked, growing} = this;
     if (mine && !clicked && !growing) return;
     if (clicked) clicked.last = part;
-    this.growing = false; this.take(part);
-    if (!clicked?.down) this.hop();
+    this.growing = false; this.whole = part; this.take(part);
   }
   /** Selects a part of the text. While words are typed in the tag, the cursor stays there. */
   take({start, end}) {
@@ -654,7 +658,7 @@ class Window {
   }
   all() {
     if (!this.rendered) { this.typed.focus(); this.typed.select(); return; }
-    this.body.focus(); getSelection().selectAllChildren(this.body); this.hop();
+    this.body.focus(); getSelection().selectAllChildren(this.body);
   }
   /** Where words that are said go: where typed ones would. */
   hears() {
@@ -671,11 +675,18 @@ class Window {
     const {element} = this.tag; this.tag.fresh = true;
     if (!finger) { element.focus(); getSelection().collapse(element.firstChild, element.firstChild.data.length); }
   }
-  /** Once something is selected in a rendered text, the cursor goes to the tag, where words about it are typed. */
-  hop() {
-    if (!this.rendered || document.activeElement === this.tag.element || !this.selected() || !getSelection().toString().trim()) return;
-    this.hold(); this.begin();
+  /** Puts what is selected into the notes, and goes there to write about it. With nothing selected it only goes there. */
+  quote() {
+    const {held, asking, tag, typed} = this, {text, start, end} = held?.jumped ? {} : held ?? {};
+    write(`${this.id}/ctl`, `quote ${JSON.stringify({text, start, end})}`);
+    if (asking) { this.asking = null; tag.put(asking.line, false); }
+    if (!text) return;
+    this.held = null; if (!this.rendered) typed.setSelectionRange(end, end); lit();
   }
+  /** The words below a quote are there. */
+  noted() { this.quoting = false; if (parts.has(this.id)) write(`${this.id}/ctl`, 'noted'); }
+  /** Goes to the end of the text, to write there. */
+  write() { const {typed} = this; typed.setSelectionRange(typed.value.length, typed.value.length); typed.scrollTop = typed.scrollHeight; }
   /** What the window is called, as the program says. */
   name = '';
   get box() { return this.rendered ? this.body : this.typed; }
@@ -826,7 +837,8 @@ class Window {
     });
     this.secret = field; this.element.firstChild.after(field); field.focus();
   }
-  state({rendered, hidden, free, fits}) {
+  state({rendered, hidden, free, fits, quoting}) {
+    this.quoting = quoting;
     this.fits = fits;
     this.free = free;
     this.ask(hidden);
@@ -1051,7 +1063,7 @@ page.tag = new Tag(page); page.tag.set('Loading cosmic');
 page.status = made('status'); page.status.addEventListener('click', event => Window.prototype.follow.call(page, event));
 document.querySelector('.page').append(made('line', page.tag.element, page.status), columns.element);
 
-machine.onmessage = ({data: {path, data, add, html, words, name, at, times, entered, as, line, place, focus, show, select, mine, light, latest, came, talk: talks, hush, said, body, map: maps, start, end, jump: jumps, browse, style, shortcuts: keys, status, colors, units, did, error, failed, faults}}) => {
+machine.onmessage = ({data: {path, data, add, html, words, name, at, times, entered, as, line, place, focus, write: writes_in, show, select, mine, light, latest, came, talk: talks, hush, said, body, map: maps, start, end, jump: jumps, browse, style, shortcuts: keys, status, colors, units, did, error, failed, faults}}) => {
   if (failed) {
     // The person may have changed that program, and then mends it in the one that came.
     const text = document.createElement('pre'), link = document.createElement('a'); text.textContent = faults ?? ''; Object.assign(link, {href: '?plain', textContent: 'Start with the files as they came. Yours stay in ~/'});
@@ -1072,6 +1084,7 @@ machine.onmessage = ({data: {path, data, add, html, words, name, at, times, ente
   // What the person started comes in sight. On a phone they are there then.
   if (came !== undefined) { const one = parts.get(came); if (one && !map.on) { if (small.matches && one.kind === 'window') jump(one, () => {}); else sees(one, 'smooth'); } return; }
   if (focus !== undefined) { const one = parts.get(focus); if (one) jump(one, () => {}); return; }
+  if (writes_in !== undefined) { const one = parts.get(writes_in); if (one) jump(one, () => one.write()); return; }
   if (place !== undefined) {
     const one = parts.get(place);
     if (!one || (as === 'lost' && current)) return;

@@ -14,7 +14,8 @@ After the name, each word before the bar is a command. Click it, or press Enter 
 - `Get` loads the file. `Put` saves the body to it, and is there when you changed something.
 - `Undo` takes the last change of the text back, whoever made it, and `Redo` makes it again. Cmd and Z do the same, with Shift for `Redo`.
 - `Del` closes the window. `Stop` ends what runs there.
-- `New`, `Sort` and `Delcol` are for a column, and `Newcol` for the page. `Delcol` moves the windows of the column to the one beside it. The tag of a column is a thin strip: rest the pointer on it to see the words. `Back` in the tag of the page goes to where you were before a jump.
+- `New notes.md`, written in any tag after the bar, begins a file: Enter opens its empty window, and `Put` makes the file, and its folder where there is none. If the file is there already, it opens. `New` alone opens a window without a name: write one at the start of its tag.
+- `New`, `Sort` and `Delcol` are in the tag of a column, and `Newcol` in that of the page. `Delcol` moves the windows of the column to the one beside it. The tag of a column is a thin strip: rest the pointer on it to see the words. `Back` in the tag of the page goes to where you were before a jump.
 - `Hide` takes a window from the page, and what runs there goes on. Press `List` in the tag of the page for the list of all windows, with buttons to show, hide and close each.
 - `Tidy` in the tag of the page closes each window of a program that has ended, and each empty column. Your texts, your notes and the agents stay.
 
@@ -24,7 +25,7 @@ Write a word of your own there, and it is a button too. The name of a file opens
 
 What stands after the bar in a tag is a line for the shell. Press Enter there to run it. A window shows what it prints, and the next line that begins with the same word uses that window again. A program that prints nothing has no window: while it runs, it is one of the hidden windows.
 
-In a body that you edit, Cmd and Enter runs the line at the cursor, or what is selected.
+In a body that you edit, Cmd and Enter runs the line at the cursor. Alt and Enter runs what is selected.
 
 Press these to try it:
 
@@ -42,7 +43,9 @@ What comes of it is named there too: a line that begins with `ls` prints to `pro
 
 ## Notes
 
-Select some words in this text: the cursor goes to the tag, after the bar. Type what you think of them, and press Enter. That is a note. Cmd and C copies what you selected. In a text that you edit the cursor stays there, so click after the bar first. A word `Note` that you write in the tag does the same, also with no words of yours.
+Select some words in this text, and press Cmd and Enter. That puts them into the window `+Notes`, with the cursor below them. Type what you think of them, and press Cmd and Enter again: you are back where you were. That is a note.
+
+With nothing selected, Cmd and Enter goes to your notes, and once more sends them to an agent. If you type at once after you selected something, or click after the bar of the tag, a short note goes into the tag, and Enter keeps it.
 
 Notes collect in the window `+Notes` of the folder, which is text that you can change. Each has its address, such as `home.md:5`, then what you selected, then your words. The address finds those words again when the text has changed, as a link to a highlight does in Chrome: `home.md#:~:text=first words,last words`.
 
@@ -68,6 +71,7 @@ Type `+Notes`, or any name with a plus such as `+Plan`, in a tag and press Enter
 
 - Cmd and Enter, or `Send` in its tag, gives all of it to an agent and leaves the window empty. So go on with the next thing while the agent works. `Undo` brings it back.
 - An agent that works reads it at its next step, such as after a command. Cmd, Shift and Enter, or `Now`, interrupts: the agent stops where it is, and goes on with what you sent.
+- While you write below what you selected elsewhere, Cmd and Enter goes back and sends nothing. The tag says so at its right. Cmd, Shift and Enter sends, and goes back.
 - `Stop` in the tag of an agent ends only what it does at the moment. When it does nothing, `Stop` ends the agent.
 
 With words selected, `Send` and `Now` give only those, with their address. You can write `Send` in the tag of any window. When you type a note in the tag of a text, Cmd and Enter sends it with the other notes.
@@ -149,7 +153,7 @@ A program reads and changes the windows by `win`:
 - `win cat +Notes/body` does it by the name. `win take +Notes/body` leaves the window empty too.
 - `win cat k3f9a/values` prints what stands in the forms there, as JSON.
 - `win write k3f9a/body WORDS` changes it. Without words it takes the standard input.
-- `win write k3f9a/ctl del` does what `Del` does. The other lines are `hide`, `show`, `view`, `edit`, `get`, `put`, `stop`, `undo`, `redo`, `open FILE`, `press WORD` and `run LINE`. The last two do what a press on that word does, and a line that you type.
+- `win write k3f9a/ctl del` does what `Del` does. The other lines are `hide`, `show`, `view`, `edit`, `get`, `put`, `stop`, `undo`, `redo`, `open FILE`, `new FILE`, `press WORD` and `run LINE`. The last two do what a press on that word does, and a line that you type.
 - `win plumb home.md:5` shows line 5 of that text. A press on such an address does the same. In a text that you edit, hold Cmd or Ctrl.
 - `win run LINE` starts a line of the shell in a window of its own, such as a clock that goes on. `win run -i LINE` prints the id of that window.
 - `win say +Claude WORDS` says that to the program of a window, such as an agent. `win ask +Claude WORDS` waits for its answer and prints that.
@@ -221,6 +225,7 @@ Each click more takes more:
 - Three take a sentence. In code that is a line, in JSON an item, in a table a field.
 - Four take a paragraph. In code that is a statement with all that is in it, such as an `if` or a function.
 - Each further click takes the next larger thing: a list, a section, all.
+- Shift and a click takes all from there up to the whole word, sentence or paragraph where you click, before or after it.
 
 Two clicks on a bracket or a quote take what stands between. Move the mouse with the button still down to take more of the same.
 
