@@ -147,7 +147,7 @@ A program reads and changes the windows by `win`:
 
 Without an id, `win write body` means the window that shows the program.
 
-The page has files too: `page/tag` is the tag at the top, and `page/status` stands at its right. `win write page/ctl newcol` makes a column, `tidy` does what `Tidy` does, and `map` what `Map` does.
+The page has files too: `page/tag` is the tag at the top, and `page/status` stands at its right. `win write page/ctl newcol` makes a column, `tidy` does what `Tidy` does, `map` what `Map` does, and `lock` what `Lock` does.
 
 A line that you run in the window of an agent is for its model: `win write +Agent/ctl "run ls"` tells the model `ls`. So start programs by `win run`.
 
@@ -234,4 +234,4 @@ On a phone, or in a narrow window of the browser, one window fills the page, and
 
 This page can be an app. On an iPhone press Share, then Add to Home Screen. In Chrome press Install in the bar of the address. The app starts without a network too. On an iPhone it has files of its own, apart from those in Safari.
 
-Your files and windows are kept in this browser.
+Your files and windows are kept in this browser. `Lock`, which you write in the tag at the top, locks them with a passkey: the machine then starts only once you give it. The first time, all files are copied to a locked place, and the old ones are deleted. Without the passkey nobody can open them, and there is no other way in, so keep it where your other passkeys are. After that, `Lock` ends all programs and locks the machine again.

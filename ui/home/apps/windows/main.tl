@@ -2042,6 +2042,7 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
       if rest == "Newcol" then return control(nil, "newcol") end
       if rest == "Tidy" then return control(nil, "tidy") end
       if rest == "Map" then return control(nil, "map") end
+      if rest == "Lock" then return control(nil, "lock") end
       if goes_to(rest, active_column()) then return true end
       if is_file(rest, HOME .. "/") then return open(active_column(), rest) end
       -- What the page is asked for shows in its last column, or in a new one.
@@ -2072,6 +2073,7 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
       -- The name of a window in a tag is a way there, also where a program takes what is pressed.
       if pressed and goes_to(rest, part) then return true end
       if pressed and rest == "Map" then return control(nil, "map") end
+      if pressed and rest == "Lock" then return control(nil, "lock") end
       if pressed and by_person then
         part.goes = Clock.monotonic_ns()
       end
@@ -2118,6 +2120,11 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     if word == "map" then
       -- The page shows all windows, small, and where the person goes from there.
       tell({ map = true })
+      return true
+    end
+    if word == "lock" then
+      -- Only the page can ask for a passkey.
+      tell({ lock = true })
       return true
     end
     if word == "tidy" then

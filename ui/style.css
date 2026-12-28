@@ -135,3 +135,4 @@ details > summary, div.fold { position: relative; padding-left: 16px; } details 
 /* An app on a phone: what the phone draws at the edges of the screen stays free. */
 .page { padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); box-sizing: border-box; } .page > .line { padding-top: env(safe-area-inset-top); }
 @media (max-width: 600px) { :root:not(.typing, .map) .window > .line { padding-bottom: env(safe-area-inset-bottom); } }
+.body > button { font: inherit; padding: 2px 12px; margin-bottom: 8px; }

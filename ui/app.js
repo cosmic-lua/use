@@ -4,6 +4,8 @@
 /** An element with a class, and what stands in it. */
 const made = (name, ...inside) => { const it = document.createElement('div'); it.className = name; it.append(...inside); return it; };
 
+import {askPasskey, makePasskey} from './passkey.mjs';
+
 const machine = new Worker('worker.js', {type: 'module', name: location.search});
 // An app on a home screen starts without a network, and the browser does not clear its files by itself.
 if (new URLSearchParams(location.search).has('app')) {
@@ -1025,7 +1027,28 @@ page.tag = new Tag(page); page.tag.set('Loading cosmic');
 page.status = made('status'); page.status.addEventListener('click', event => Window.prototype.follow.call(page, event));
 document.querySelector('.page').append(made('line', page.tag.element, page.status), columns.element);
 
-machine.onmessage = ({data: {path, data, add, html, words, name, at, times, entered, as, line, place, focus, show, select, mine, light, latest, came, map: maps, start, end, jump: jumps, browse, style, shortcuts: keys, status, colors, units, did, error, failed, faults}}) => {
+/** Whether a passkey opens the machine. */
+let locked = false;
+/** Asks for the passkey `id`, whose key opens the machine. A browser may want a press before it asks, and the person may have ended the ask. */
+async function unlock(id) {
+  locked = true; page.tag.set('Locked');
+  const again = document.createElement('button'), why = made('why');
+  const ask = async () => {
+    try { const {key} = await askPasskey({id}); columns.element.replaceChildren(); page.tag.set('Loading cosmic'); machine.postMessage({key}); }
+    catch (error) { why.textContent = error.message; columns.element.replaceChildren(made('body', again, why)); }
+  };
+  again.textContent = 'Unlock'; again.addEventListener('click', ask); await ask();
+}
+/** Locks the machine with a new passkey, or where it has one, until that is given again. */
+async function lock_up() {
+  if (locked) return location.reload();
+  try { const lock = await makePasskey('cosmic'); page.tag.set('Locking'); machine.postMessage({lock}); } catch (error) { write('page/status', `Not locked: ${error.message}`); }
+}
+
+machine.onmessage = ({data: {path, data, add, html, words, name, at, times, entered, as, line, place, focus, show, select, mine, light, latest, came, map: maps, start, end, jump: jumps, browse, style, shortcuts: keys, status, colors, units, did, error, failed, faults, lock, locked: opens, again}}) => {
+  if (again) return location.reload();
+  if (opens) return unlock(opens);
+  if (lock) return lock_up();
   if (failed) {
     // The person may have changed that program, and then mends it in the one that came.
     const text = document.createElement('pre'), link = document.createElement('a'); text.textContent = faults ?? ''; Object.assign(link, {href: '?plain', textContent: 'Start with the files as they came. Yours stay in ~/'});
