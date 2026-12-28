@@ -1,0 +1,53 @@
+# Flow-style YAML, as cosmic lays it out.
+{
+  name: "ios",
+
+  # Sends the app for the iPhone and the iPad (ios/) to TestFlight. A person or an agent starts it, because a minute of a Mac costs as
+  # much as ten of Linux. `build` only compiles the app, needs no key, and works for each branch.
+  "on": {
+    workflow_dispatch: {
+      inputs: {
+        what: {description: "upload: sign the app and send it to TestFlight; build: only compile it", type: "choice", options: ["upload", "build"], default: "upload"},
+      },
+    },
+  },
+
+  permissions: {contents: "read"},
+
+  # One run at a time, so that the build numbers arrive in their order.
+  concurrency: {group: "ios-${{ inputs.what }}", "cancel-in-progress": false},
+
+  jobs: {
+    app: {
+      "runs-on": "xcode-27",
+      "timeout-minutes": 20,
+      # It holds the key of App Store Connect.
+      environment: "${{ inputs.what == 'upload' && 'apple' || '' }}",
+      steps: [
+        {
+          uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", # v7.0.1
+          with: {"persist-credentials": false},
+        },
+        {name: "compile", if: "inputs.what == 'build'", run: "bin/cosmic cmd/ios/main.tl build"},
+        {
+          name: "sign it and send it to TestFlight",
+          if: "inputs.what == 'upload'",
+          env: {
+            APPLE_TEAM_ID: "${{ vars.APPLE_TEAM_ID }}",
+            ASC_KEY_ID: "${{ vars.ASC_KEY_ID }}",
+            ASC_ISSUER_ID: "${{ vars.ASC_ISSUER_ID }}",
+            ASC_KEY_P8: "${{ secrets.ASC_KEY_P8 }}",
+            BUILD_NUMBER: "${{ github.run_number }}",
+          },
+          run: "bin/cosmic cmd/ios/main.tl upload",
+        },
+        # Only the titles and codes of what Apple answered: the rest of these logs can hold tokens.
+        {
+          name: "why Apple refused it",
+          if: "failure() && inputs.what == 'upload'",
+          run: "cat \"$TMPDIR\"/*.xcdistributionlogs/*.log | grep -E '\"(status|code|title|detail)\" : |^error: ' | cut -c1-300 | sort | uniq -c | sort -rn | head -40",
+        },
+      ],
+    },
+  },
+}
