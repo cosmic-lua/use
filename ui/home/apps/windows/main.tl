@@ -859,14 +859,14 @@ local function new_column(): Part
   return column
 end
 
---- Returns the column in view at the place `n`, or the last one in view if `n` is greater. The columns are a ring, so the first one follows the last.
+--- Returns the column in view at the place `n`, or the last one in view if `n` is greater.
 local function in_view(n: integer): Part
   local first = 0
   for i, one in ipairs(columns) do
     if one.id == going.first then first = i - 1 end
   end
   if #columns == 0 then return new_column() end
-  return assert(columns[(first + math.min(n, going.fits, #columns) - 1) % #columns + 1])
+  return assert(columns[math.min(first + math.min(n, going.fits), #columns)])
 end
 
 --- The column where the person last did something, or the first one in view if that one is out of view.

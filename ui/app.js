@@ -349,29 +349,27 @@ CSS.registerProperty?.({name: '--column-width', syntax: '<length>', inherits: tr
 /** The states of a program that a column shows while it is out of view, the most urgent first. */
 const URGENT = ['blocked', 'error', 'done', 'working'];
 /**
- * The columns that the page shows. They are a part of a ring of all columns, and the others wait at the left and the right. Every column keeps its
- * number, which is its place in `columns.all`. The widths belong to the places on the page, and not to the columns: so the columns in view always fill the
+ * The columns that the page shows. They follow one another in the order of their numbers, and the others wait at the left and the right. The number of
+ * a column is its place in `columns.all`. The widths belong to the places on the page, and not to the columns: so the columns in view always fill the
  * page. The style property `order` puts a column in its place, because an element that moves in the document loses the cursor.
  */
 const view = {
   /** The number of columns that the person wants to see, and the first column in view. */
   count: 2, first: undefined,
-  /** The shares of the places, for each number of places that the page has shown, and the number of columns that wait at the left. */
-  known: {}, left: 0,
+  /** The shares of the places, for each number of places that the page has shown. */
+  known: {},
   /** Where the view moves now, if a command moves it, and the time at which that must be over. */
   goal: undefined,
   numbers: made('numbers'),
-  get at() { const at = columns.all.indexOf(this.first); return at < 0 ? 0 : at; },
+  get at() { return Math.max(0, Math.min(columns.all.indexOf(this.first), this.more)); },
   /** Returns how many columns the page shows. */
   get fits() { return Math.min(columns.all.length, small.matches ? 1 : Math.max(1, Math.min(this.count, Math.floor((columns.element.clientWidth + 1) / columns.least)))); },
   /** Returns how many columns are out of view. */
   get more() { return columns.all.length - this.fits; },
-  get seen() { const {all} = columns, {at, fits} = this; return Array.from({length: fits}, (_, n) => all[(at + n) % all.length]); },
+  get seen() { return columns.all.slice(this.at, this.at + this.fits); },
   /** The share of each place on the page. */
   get shares() { const {fits} = this; return this.known[fits] ?? (fits === 2 ? [.6, .4] : Array(fits).fill(1 / fits)); },
   set shares(shares) { const all = shares.reduce((sum, one) => sum + one, 0); this.known[shares.length] = shares.map(one => Math.round(one / all * 1e4) / 1e4); },
-  /** Returns how many columns wait at the left while the view stands still: half of them, or a single one if its number is lower. */
-  get side() { return this.more === 1 ? Number(mod(this.at - 1, columns.all.length) < this.at) : Math.floor(this.more / 2); },
   /** Returns the width of each place, in pixels. */
   widths() {
     const room = columns.element.clientWidth, {least} = columns, {shares} = this, wide = shares.map(share => share * room), short = wide.reduce((sum, one) => sum + Math.max(least - one, 0), 0), spare = wide.reduce((sum, one) => sum + Math.max(one - least, 0), 0);
@@ -380,57 +378,40 @@ const view = {
   /** Places all columns, after a change of the columns, their sizes or the width of the page. */
   lay() {
     const {all} = columns;
-    // If all columns fit, they are in the order of their numbers.
-    this.first = all[this.more ? this.at : 0];
+    this.first = all[this.at];
     if (all.length) this.place();
     this.draw(); this.tell();
   },
   /** Makes the column `by` places further the first one in view. The widths go along. */
   shift(by) {
     const {all} = columns, {shares} = this;
-    this.first = all[mod(this.at + by, all.length)]; this.shares = shares.map((_, n) => shares[mod(n + by, shares.length)]);
+    this.first = all[this.at + by]; this.shares = shares.map((_, n) => shares[mod(n + by, shares.length)]);
   },
-  /** Puts the columns in a row, with `left` of them to the left of the view. `by` is the distance in pixels that the view keeps from its place. */
-  place(left = this.side, by = 0) {
-    const {all} = columns, {at} = this, wide = this.widths(), map = document.documentElement.classList.contains('map'), size = all.length;
-    let before = 0; this.left = left;
-    all.forEach((column, n) => {
-      let its = mod(n - at, size); if (its >= size - left) its -= size;
-      const width = wide[mod(its, wide.length)], {style, classList} = column.element;
-      style.order = map ? n : its; style.flex = `0 0 ${width}px`; classList.toggle('leads', map ? n === 0 : its === 0);
-      if (its < 0) before += width;
+  /** Returns the distance in pixels of the column in view from the start of the row. */
+  get start() { return sum(this.widths(), -this.at, 0); },
+  /** Puts the columns in a row, and the view at its place. */
+  place() {
+    const {at} = this, wide = this.widths(), map = document.documentElement.classList.contains('map');
+    columns.all.forEach((column, n) => {
+      const {style, classList} = column.element;
+      style.order = n; style.flex = `0 0 ${wide[mod(n - at, wide.length)]}px`; classList.toggle('leads', n === (map ? 0 : at));
       column.element.dataset.n = column.box.textContent = n + 1;
     });
-    columns.element.scrollLeft = map ? 0 : before + by;
-    return before;
+    columns.element.scrollLeft = map ? 0 : this.start;
   },
-  /** Moves the view by `by` columns, around the ring. */
+  /** Moves the view by `by` columns, at most to the first or the last one. */
   turn(by, behavior = 'smooth') {
-    const {all} = columns, {more, left} = this, wide = this.widths(), strip = columns.element;
-    if (!more || !by || map.on) return;
-    // The distance that the view has now from its place, while it still moves.
-    const off = strip.scrollLeft - sum(wide, -left, 0);
-    this.shift(by);
-    strip.style.scrollSnapType = 'none';
-    // The columns that were in view stay in the row until the view has moved.
-    const rest = this.side, to = this.place(by > 0 ? Math.max(by, rest) : Math.min(more + by, rest), off + (by > 0 ? -sum(wide, 0, by) : sum(wide, by, 0)));
-    this.slide(to, behavior);
+    const {at, more} = this, strip = columns.element, was = strip.scrollLeft; by = Math.max(-at, Math.min(by, more - at));
+    if (!by || map.on) return;
+    // The columns keep their widths and places in the row, so the view goes on from where it is.
+    this.shift(by); strip.style.scrollSnapType = 'none'; this.place(); strip.scrollLeft = was;
+    this.slide(behavior);
     this.draw(); this.tell(); this.meet();
   },
-  /** Puts as many columns at the left as at the right, once the view stands still. */
+  /** Ends a move: the view stands still at its place. */
   rest() { this.goal = undefined; columns.element.style.scrollSnapType = ''; this.place(); },
-  /**
-   * Brings `column` into view. The view moves as little as possible, to columns that follow each other by number: only a scroll, `Left` and `Right` show the last
-   * column beside the first one. A page with one column goes the shorter way around the ring.
-   */
-  show(column, behavior) {
-    const {all} = columns, {fits} = this, far = mod(all.indexOf(column) - this.at, all.length);
-    if (far < fits) return;
-    const right = far - fits + 1, left = all.length - far, n = all.indexOf(column);
-    // A longer way than the columns out of view cannot move, because the same column would stand at both sides.
-    if (fits > 1) { const by = (n < this.at ? Math.min(n, this.more) : n - fits + 1) - this.at; this.turn(by, Math.abs(by) > this.more ? 'instant' : behavior); }
-    else this.turn(right <= left ? right : -left, behavior);
-  },
+  /** Brings `column` into view. The view moves as little as possible. */
+  show(column, behavior) { const {at, fits} = this, n = columns.all.indexOf(column); this.turn(n < at ? n - at : Math.max(0, n - fits + 1 - at), behavior); },
   /** Goes to the column with the number `n`: to the window in it where the person was last. */
   go(n) {
     const column = columns.all[n - 1], one = column && this.last(column);
@@ -454,44 +435,47 @@ const view = {
     if (document.documentElement.classList.contains('map') || !all.length || !this.more || (this.pull && !this.pull.done)) return;
     // The browser is still on the way to a column that the page chose. On a slow computer it can stop there for a moment.
     if (this.goal && Math.abs(strip.scrollLeft - this.goal.to) > 2) { if (performance.now() < this.goal.until) settles(); else this.rest(); return; }
-    for (let n = -this.left, at = 0; n < all.length - this.left; at += wide[mod(n++, wide.length)]) {
+    for (let n = 0, at = 0; n <= this.more; at += wide[mod(n++ - this.at, wide.length)]) {
       if (Math.abs(at - strip.scrollLeft) > 2) continue;
-      if (n) this.shift(n);
-      this.rest(); if (n) { this.draw(); this.tell(); if (!small.matches) this.meet(); }
+      const by = n - this.at; if (by) this.shift(by);
+      this.rest(); if (by) { this.draw(); this.tell(); if (!small.matches) this.meet(); }
       return;
     }
   },
-  /** The scroll of a mouse or a trackpad that goes on now: its distance, its last step, and whether it has reached the next column. */
+  /** The scroll of a mouse or a trackpad that goes on now: its distance, its last step, and whether it has moved the view. */
   pull: undefined,
-  /** Moves the view with a scroll by `x` pixels, by at most one column. The browser cannot do this, because its row ends where the ring goes on. */
+  /** Moves the view with a scroll by `x` pixels, by at most one column. After a third of a column, the view goes on by itself. */
   drag(x) {
-    const wide = this.widths(), now = performance.now(), {more, pull} = this, strip = columns.element;
+    const wide = this.widths(), now = performance.now(), {at, more, pull} = this, strip = columns.element;
     // What a trackpad sends after the fingers have left belongs to the same scroll, unless it becomes faster.
     if (pull?.done && now - pull.at < 120 && (Math.sign(x) === pull.way && Math.abs(x) < Math.abs(pull.last) * 1.5 + 20)) { pull.at = now; pull.last = x; return; }
     if (!pull || pull.done || now - pull.at > 120) { if (this.goal) this.rest(); this.pull = {off: 0}; }
-    const its = this.pull, least = -wide.at(-1), most = wide[0];
+    // Nothing is at the left of the first column and at the right of the last one.
+    const its = this.pull, least = at ? -wide.at(-1) : 0, most = at < more ? wide[0] : 0;
     its.at = now; its.last = x; its.off = Math.max(least, Math.min(its.off + x, most)); its.way = Math.sign(its.off);
-    strip.style.scrollSnapType = 'none';
-    if (its.off < 0 && !this.left) this.place(1, its.off); else if (its.off > 0 && this.left === more) this.place(more - 1, its.off); else strip.scrollLeft = sum(wide, -this.left, 0) + its.off;
+    strip.style.scrollSnapType = 'none'; strip.scrollLeft = this.start + its.off;
     clearTimeout(its.timer);
-    if (its.off <= least || its.off >= most) { its.done = true; this.turn(its.way); } else its.timer = setTimeout(() => {
-      its.done = true;
-      if (Math.abs(its.off) > (its.off < 0 ? -least : most) / 4) this.turn(its.way); else this.slide(sum(wide, -this.left, 0));
-    }, 120);
+    if (its.off && Math.abs(its.off) >= (its.off < 0 ? -least : most) / 3) { its.done = true; this.turn(its.way); } else its.timer = setTimeout(() => { its.done = true; this.slide(); }, 80);
   },
-  /** Moves the row until the pixel `to` of it is at the left side of the page. */
-  slide(to, behavior = 'smooth') {
-    const strip = columns.element;
+  /** Moves the row until the view is at its place, fast at first and then slower. */
+  slide(behavior = 'smooth') {
+    const strip = columns.element, from = strip.scrollLeft, to = this.start, began = performance.now(), MOST = 160;
     if (behavior !== 'smooth' || matchMedia('(prefers-reduced-motion: reduce)').matches) return this.rest();
-    strip.style.scrollSnapType = 'none'; this.goal = {to, until: performance.now() + 1000}; strip.scrollTo({left: to, behavior}); settles();
+    const goal = this.goal = {to, until: began + 1000}; strip.style.scrollSnapType = 'none';
+    const step = now => {
+      if (this.goal !== goal) return;
+      const part = Math.min(1, Math.max(0, now - began) / MOST);
+      if (part === 1) return this.rest();
+      strip.scrollLeft = from + (to - from) * (1 - (1 - part) ** 3); requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step); settles();
   },
   /** Moves the column `part` to the place at `x`. The other columns in view make room, and every place keeps its width. */
   put(part, x) {
-    const {all} = columns, {at} = this, ring = all.map((_, n) => all[(at + n) % all.length]).filter(one => one !== part), wide = this.widths();
+    const {all} = columns, wide = this.widths(), others = all.filter(one => one !== part), start = all.slice(0, this.at).filter(one => one !== part).length;
     let n = 0, side = columns.element.getBoundingClientRect().left;
     while (n < wide.length - 1 && x >= side + wide[n]) side += wide[n++];
-    ring.splice(n, 0, part);
-    columns.all = ring.map((_, k) => ring[mod(k - at, ring.length)]); this.first = ring[0];
+    others.splice(start + n, 0, part); columns.all = others; this.first = others[start];
   },
   /** Draws the numbers of the columns at the top of the page. */
   draw() {
@@ -517,7 +501,7 @@ const view = {
     const now = JSON.stringify({first: this.first.id, fits: this.fits, shares: JSON.stringify(this.known)}); if (now !== this.told) write('page/view', this.told = now);
   },
 };
-/** Returns the total of the widths `wide` of the places from `from` to before `to`. The widths repeat. */
+/** Returns the total of the widths `wide` of the places from `from` to before `to`. The columns out of view have the same widths, again and again. */
 function sum(wide, from, to) { let all = 0; for (let n = from; n < to; n++) all += wide[mod(n, wide.length)]; return all; }
 
 /**
