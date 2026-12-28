@@ -23,8 +23,10 @@ end
 
 local ESCAPES <const>: {string: string} = { n = "\n", t = "\t", r = "\r", ["\\"] = "\\", ['"'] = '"', ["'"] = "'" }
 
---- Reads `text`, the content of the file.
-function Data.read(text: string): Data.Read
+--- Reads `content`, the text of the file.
+function Data.read(content: string): Data.Read
+  -- Teal takes each kind of line end for the same.
+  local text = content:gsub("\r\n?", "\n")
   local at = 1
   local lines: mut {string: integer} = {}
   local fault: string? = nil
@@ -48,7 +50,7 @@ function Data.read(text: string): Data.Read
         if last == nil then return refused("this comment has no end") end
         at = last + 1
       else
-        at = (text:find("[\r\n]", at) or #text) + 1
+        at = (text:find("\n", at, true) or #text) + 1
       end
     end
   end
@@ -64,8 +66,8 @@ function Data.read(text: string): Data.Read
     local from = at + 1
     local out: mut {string} = {}
     while true do
-      local stop = text:find("[\\\r\n" .. quote .. "]", from)
-      if stop == nil or text:find("^[\r\n]", stop) ~= nil then
+      local stop = text:find("[\\\n" .. quote .. "]", from)
+      if stop == nil or text:sub(stop, stop) == "\n" then
         refused("this string has no end")
         return nil
       end

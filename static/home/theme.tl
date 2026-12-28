@@ -63,7 +63,7 @@ local theme: Host.Theme = {
     -- The space beside a text, and the radius of the corners, in points.
     pad = 16,
     round = 3,
-    -- The maximum width of a line of text, and the minimum width of a column, in times of `size`. If the columns that `settings` sets do not fit,
+    -- The maximum width of a line of text, and the minimum width of a column, in times of `size`. If the columns that `settings.txt` sets do not fit,
     -- you see fewer.
     width = 40,
     column_width = 20,

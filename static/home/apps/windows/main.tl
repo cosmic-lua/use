@@ -167,6 +167,8 @@ local record Part
   mut rest?: string
   --- The microphone status, shown beside `status`.
   mut talks?: string
+  --- Set while the microphone writes into this window: the button that also sends the words, or an empty string.
+  mut listens?: string
   --- Whether the program handles `Stop` itself.
   mut stops?: boolean
   --- Whether the page has colors for the text, and whether new colors are being computed.
@@ -181,6 +183,21 @@ local columns: mut {Part} = {}
 local page_tag = "Back Newcol Tidy List Map Talk | "
 --- The maximum number of bytes of each text that are searched for names that a person can say.
 local SAID_MOST <const> = 100 << 10
+--- Speech in progress, and its destination: the body, or the line after the bar.
+local record Saying
+  window: Part
+  in_body: boolean
+  --- The text before the spoken words and the text after them.
+  before: string
+  after: string
+  --- The original body, for `Undo`.
+  was: string
+  --- The last text that the speech produced. If the current text differs, a person or a program changed it, and the speech is discarded.
+  mut now: string
+  prose: boolean
+  names: Heard.Names
+end
+
 --- What this program needs to continue, in one record because a Lua function can have only 200 locals.
 local record Going
   --- Set when the state has changed since the last time it was stored.
@@ -207,6 +224,8 @@ local record Going
   mut count: integer
   --- The widths of the columns, as the page reports them, in JSON.
   mut shares: string
+  --- The speech in progress.
+  mut saying?: Saying
   --- Tells the page the columns to show.
   mut strip: function()
   --- The ids of the columns that `win run --column N` made, by N.
@@ -215,6 +234,8 @@ local record Going
   mut reported: function(window: Part, reports: {string})
   --- Tells the page and the followers of a window that its state changed.
   mut stated: function(window: Part)
+  --- Takes new versions of files that came with the page: a JSON object with the text of each, by its name.
+  mut came: function(text: string): (true) | (nil, Failure)
 end
 local going: Going = {
   fresh = {},
@@ -222,6 +243,7 @@ local going: Going = {
   dress = function(_: string): {string} return {} end, keep = function() end, strip = function() end, reported = function(_: Part, _: {string})
   end, stated = function(_: Part)
   end,
+  came = function(_: string): (true) | (nil, Failure) return true end,
 }
 
 local function tell(what: Host.Message)
@@ -319,7 +341,7 @@ end
 
 --- The names of the available views.
 local views: mut {string: boolean} = {}
---- How to show each kind of file (~/kinds).
+--- How to show each kind of file (~/kinds.txt).
 local kinds: {Kinds.Kind} = {}
 
 --- Returns how to show the file `name`: `markdown`, `image`, the name of a view, or "" for its source.
@@ -542,8 +564,14 @@ end
 --- Tells the page the status at the right of a window's tag.
 local function told_status(window: Part)
   local status, talks = window.finds or if window.quoting == true then "Cmd+Enter: back" else window.status or "" end, window.talks or ""
+  -- During speech, there is space only for its buttons.
+  local sends = window.listens
+  if sends ~= nil then
+    status = ""
+    if talks ~= "writing" then talks = String.trim(talks .. " [Stop](!Talk) " .. sends) end
+  end
   local first = State.first(window.records or {})
-  tell({ kind = "status", id = window.id, html = Shown.line(status .. (if status ~= "" and talks ~= "" then " · " else "" end) .. talks), work = if first ~= nil then first.state else "" end, says = if first ~= nil then State.words(first) else "" end })
+  tell({ kind = "status", id = window.id, html = Shown.line(status .. (if status ~= "" and talks ~= "" then " · " else "" end) .. talks), work = if first ~= nil then first.state else "" end, says = if first ~= nil and sends == nil then State.words(first) else "" end, listens = sends ~= nil })
 end
 
 --- Tells the page the state of a window if that state changed.
@@ -1120,6 +1148,8 @@ local function hide(window: Part, quiet?: boolean)
     laid()
   end
   window.away, window.quiet, going.unkept = true, quiet == true, true
+  -- The page has stopped the microphone with the window.
+  window.talks, window.listens = nil, nil
   listed()
 end
 
@@ -1332,6 +1362,9 @@ local function open(from: Part, address: string, begin?: boolean, apart?: boolea
       end
     end
   end
+  -- The name of a folder ends with a slash, so that its window shows links and works in the folder.
+  local there, _ = Fs.status(place(name, name_of(from)))
+  if there ~= nil and there.is_dir and not String.ends_with(name, "/") then name = name .. "/" end
   local path = place(name, name_of(from))
   local shown = window_of(name, name_of(from))
   if shown ~= nil then
@@ -1525,7 +1558,7 @@ local function shell(from: Part, line: string, apart?: boolean, values?: {string
     local word = name:gsub("[^%w_]", "_")
     if word:find("^[%a_]") ~= nil then env[word] = tostring(value) end
   end
-  local script = assert(env["COMMANDS"]) .. line
+  local script = assert(env["COMMANDS"]) .. Lines.listing(line)
   local started = Clock.monotonic_ns()
   local handle, why = Child.start({ assert(Proc.executable()), "sh", "-c", script },
     { cwd = cwd, env = env, stdin = if input == nil then "null" else nil end, input = input, stdout = "stream", stderr = "stdout", timeout_ns = Child.FOREVER })
@@ -2110,26 +2143,10 @@ local function noted(notes: Part)
   if notes.body ~= "" then happened(notes, { kind = "body" }) end
 end
 
---- Speech in progress, and its destination: the body, or the line after the bar.
-local record Saying
-  window: Part
-  in_body: boolean
-  --- The text before the spoken words and the text after them.
-  before: string
-  after: string
-  --- The original body, for `Undo`.
-  was: string
-  --- The last text that the speech produced. If the current text differs, a person or a program changed it, and the speech is discarded.
-  mut now: string
-  prose: boolean
-  names: Heard.Names
-end
-local saying: Saying? = nil
-
 --- Returns the names that a person can say in a window: its files, the windows, the commands, and names in the visible texts.
 local function said_names(window: Part): Heard.Names
   local names: mut {string: string} = {}
-  Heard.own(names, Own.text("words"))
+  Heard.own(names, Own.text("words.txt"))
   for _, one in pairs(parts) do
     Heard.add(names, (halves(one.tag)))
   end
@@ -2158,36 +2175,62 @@ local function talk(window: Part, rest: string): (true) | (nil, Failure)
   end
   local what, why = Json.decode_object(rest)
   if what == nil then return nil, why end
-  local in_body = what["body"] == true
-  window.talks = "listening"
+  local in_body, sends = what["body"] == true, ""
+  if in_body then
+    if is_free(window) then sends = "[Send](!Send)" end
+  else
+    sends = "[" .. (if what["asking"] == true then "Note" elseif window.input == true then "Send" else "Run" end) .. "](!Enter)"
+  end
+  window.talks, window.listens = "starting", sends
   told_status(window)
   if in_body then
     local body = window.body
     local start, past = Lines.byte(body, Json.integer_of(what["start"]) or 0), Lines.byte(body, Json.integer_of(what["end"]) or 0)
-    saying = { window = window, in_body = true, before = body:sub(1, start), after = body:sub(past + 1), was = body, now = body, prose = is_free(window) or is_markdown(name_of(window)), names = said_names(window) }
+    going.saying = { window = window, in_body = true, before = body:sub(1, start), after = body:sub(past + 1), was = body, now = body, prose = is_free(window) or is_markdown(name_of(window)), names = said_names(window) }
     return true
   end
   local line = if what["fresh"] == true then after_bar(window) else "" end
-  saying = { window = window, in_body = false, before = line, after = "", was = "", now = after_bar(window), prose = what["asking"] == true or window.input == true, names = said_names(window) }
+  going.saying = { window = window, in_body = false, before = line, after = "", was = "", now = after_bar(window), prose = what["asking"] == true or window.input == true, names = said_names(window) }
   return true
+end
+
+--- Ends the speech in a window.
+local function unheard(window: Part)
+  local one = going.saying
+  if one ~= nil and one.window == window then
+    going.saying = nil
+    if one.in_body and window.body == one.now and one.now ~= one.was then
+      -- The speech so far is one change for `Undo`.
+      window.body = one.was
+      remember(window, one.now, false)
+      window.body = one.now
+      if not prints(window) then window.changed = true end
+      stated(window)
+    end
+  end
+  window.talks, window.listens = nil, nil
 end
 
 --- `heard WORDS` receives the speech recognized so far as JSON: `text`, and `last` if it is complete.
 local function words_came(window: Part, rest: string): (true) | (nil, Failure)
   local what, why = Json.decode_object(rest)
   if what == nil then return nil, why end
-  local one, last = saying, what["last"] == true
-  if one == nil or one.window ~= window then return true end
+  local one, last = going.saying, what["last"] == true
+  if one == nil or one.window ~= window then
+    -- An action of the page can wait for the last words.
+    if last then tell({ kind = "hush", how = "now" }) end
+    return true
+  end
   if one.now ~= (if one.in_body then window.body else after_bar(window) end) then
-    saying, window.talks = nil, nil
+    unheard(window)
     told_status(window)
-    tell({ kind = "hush" })
+    tell({ kind = "hush", how = "now" })
     return true
   end
   local text = Heard.mend(String.trim(String.as_utf8(Json.string_of(what["text"]) or "")), one.names, one.prose)
   local gap = if text ~= "" and one.before ~= "" and one.before:find("%s$") == nil then " " else "" end
   local tail = if text ~= "" and one.after:find("^[%w\128-\255]") ~= nil then " " else "" end
-  local whole = if text == "" and not one.in_body then one.now else one.before .. gap .. text .. tail .. one.after end
+  local whole = if text == "" then (if one.in_body then one.was else one.now end) else one.before .. gap .. text .. tail .. one.after end
   one.now = whole
   if one.in_body then
     if last then
@@ -2205,11 +2248,17 @@ local function words_came(window: Part, rest: string): (true) | (nil, Failure)
   elseif whole ~= after_bar(window) then
     set_line(window, whole)
   end
+  local past = #one.before + #gap + #text
+  if not last then
+    -- The line stands at the end of the tag.
+    local all, ahead = if one.in_body then whole else window.tag end, if one.in_body then 0 else #window.tag - #whole end
+    tell({ kind = "spoken", id = window.id, body = one.in_body, from = Lines.units(all, ahead + past - #text), to = Lines.units(all, ahead + past) })
+  end
   if last then
-    saying = nil
-    window.talks = if text ~= "" and not one.in_body then "[Enter](!Enter)" else nil end
+    going.saying = nil
+    window.talks = if text ~= "" and not one.in_body then window.listens else nil end
+    window.listens = nil
     told_status(window)
-    local past = #one.before + #gap + #text
     tell({ kind = "said", id = window.id, body = one.in_body, to = Lines.units(whole, past) })
   end
   return true
@@ -2342,6 +2391,23 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     told_status(window)
     return true
   end,
+  -- `quiet` ends the speech in the window. The words that came stay.
+  quiet = function(window: Part): (true) | (nil, Failure)
+    unheard(window)
+    told_status(window)
+    return true
+  end,
+  -- `level N...` moves the sound wave in the tag. Each number is between 0 and 1.
+  level = function(window: Part, rest: string): (true) | (nil, Failure)
+    local levels: mut {number} = {}
+    for word in rest:gmatch("%S+") do
+      local level = tonumber(word)
+      if level == nil then return nil, Failure.new("level: `" .. word .. "` is not a number") end
+      levels[#levels + 1] = level
+    end
+    tell({ kind = "level", id = window.id, levels = levels })
+    return true
+  end,
   hush = function(_: Part): (true) | (nil, Failure)
     tell({ kind = "hush" })
     return true
@@ -2439,7 +2505,7 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     if name ~= "" then plumb(window, name, at, Units.dotted(window.body, at)) end
     return true
   end,
-  -- `key WHAT STATE` handles the shortcuts Run, Now and Shell (~/shortcuts). STATE is JSON: `here`, whether the cursor is in the tag; `asking`, whether
+  -- `key WHAT STATE` handles the shortcuts Run, Now and Shell (~/shortcuts.txt). STATE is JSON: `here`, whether the cursor is in the tag; `asking`, whether
   -- the tag waits for the words of a note; and `words`, whether it has some. The page then does what `act` says.
   key = function(window: Part, rest: string): (true) | (nil, Failure)
     local what, text = rest:match("^(%a+) (.*)$")
@@ -2710,7 +2776,7 @@ local function enter(part: Part?, text: string, does: Does): (true) | (nil, Fail
   local bar = tag:find("|", 1, true) or (#tag + 1)
   local line = String.trim(tag:sub(bar + 1))
   if part ~= nil and part.talks ~= nil then
-    saying, part.talks = nil, nil
+    unheard(part)
     told_status(part)
   end
   local asking = if what["asking"] ~= nil then Json.object_of(what["asking"]) else nil end
@@ -3063,6 +3129,37 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
   return does(part, rest)
 end
 
+-- The dev server of the page sends these files. The windows that run a changed app by its name run it again, and those that show a changed file show the new
+-- text. If the person changed or deleted one of the files, the page loads again, and boot.tl decides what stays.
+going.came = function(text: string): (true) | (nil, Failure)
+  local files, why = Json.decode_object(text)
+  if files == nil then return nil, why end
+  local apps: mut {string: boolean} = {}
+  local paths: mut {string: boolean} = {}
+  for name, value in pairs(files) do
+    local mine, made, new = HOME .. "/" .. name, HOME .. "/.made/" .. name, Json.string_of(value) or ""
+    if Own.path(name) ~= mine or Fs.read(mine) ~= Fs.read(made) or Fs.write(mine, new) == nil or Fs.write(made, new) == nil then
+      going.keep()
+      tell({ kind = "restart" })
+      return true
+    end
+    paths[mine] = true
+    local app = name:match("^apps/([^/]+)/")
+    if app ~= nil then apps[app] = true end
+  end
+  for _, one in ipairs(ordered()) do
+    if one.windows ~= nil then
+      continue
+    elseif apps[(one.ran or ""):match("^[%w_-]+") or ""] == true then
+      shell(one, one.ran!)
+    elseif not one.changed and not prints(one) and paths[place(name_of(one))] == true then
+      local ok, unread = get(one)
+      if ok == nil then return nil, unread end
+    end
+  end
+  return true
+end
+
 --- A part and its share in a layout.
 local record Row
   part: Part
@@ -3194,10 +3291,12 @@ local function write(path: string, data: string, person: boolean, asker?: string
       -- The search and the microphone are off in a new page.
       part.finds = nil
       told(part)
-      if part.talks ~= "[Enter](!Enter)" then part.talks = nil end
+      if part.listens ~= nil or not String.ends_with(part.talks or "", "](!Enter)") then
+        part.talks, part.listens = nil, nil
+      end
       if part.windows == nil then told_status(part) end
     end
-    saying = nil
+    going.saying = nil
     changed({ kind = "tag", id = "page", text = page_tag })
     worded("page", page_tag, false)
     tell({ kind = "status", id = "page", html = Shown.line(going.status) })
@@ -3236,6 +3335,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
   end
   by_person = person
   if path == "page/drop" then return dropped(data) end
+  if person and path == "page/came" then return going.came(data) end
   --- The first byte and the length of new text in a body that someone other than the person changed.
   local new_at, new_bytes = 0, 0
   local part, file = find(path, asker)
@@ -3491,7 +3591,6 @@ local function keep()
 end
 going.keep = keep
 
---- Tells the page how many columns to show, the first one, and their widths.
 going.dress = function(text: string): {string}
   local came = assert(Fs.read(Own.CAME .. "/theme.tl"))
   local its = Theme.read(came, text)
@@ -3500,6 +3599,7 @@ going.dress = function(text: string): {string}
   return its.faults
 end
 
+--- Tells the page how many columns to show, the first one, and their widths.
 going.strip = function()
   tell({ kind = "strip", count = going.count, first = going.first, shares = going.shares })
 end
@@ -3583,10 +3683,10 @@ end
 
 Poll.run(function()
   presses = Channel.new({ capacity = 64, overflow = "close" })
-  kinds = Kinds.read(Own.text("kinds"))
+  kinds = Kinds.read(Own.text("kinds.txt"))
   local listener = assert(Net.listen(Net.tcp("127.0.0.1", 0)))
   going.port = assert(listener.address.port)
-  --- Returns the number of columns that `settings` names.
+  --- Returns the number of columns that `settings.txt` names.
   local function wanted(): integer
     return math.max(math.tointeger(tonumber(Own.setting("page", "columns"))) or 2, 1)
   end
@@ -3658,11 +3758,11 @@ Poll.run(function()
   -- The page gets the theme and the shortcuts whenever a window, a program or an agent changes them.
   local dressing = Poll.spawn(function()
     local short_ones: string? = nil
-    local kinds_text, checked = Own.text("kinds"), ""
+    local kinds_text, checked = Own.text("kinds.txt"), ""
     repeat
       addressed()
       if going.unkeyed then short_ones, going.unkeyed = nil, false end
-      local now, keys = Own.text("theme.tl"), Own.text("shortcuts")
+      local now, keys = Own.text("theme.tl"), Own.text("shortcuts.txt")
       if now ~= themed then
         themed, theme_faults = now, going.dress(now)
       end
@@ -3682,7 +3782,7 @@ Poll.run(function()
         going.count = wanted()
         tell({ kind = "strip", count = going.count })
       end
-      local its = Own.text("kinds")
+      local its = Own.text("kinds.txt")
       if its ~= kinds_text then
         kinds_text, kinds = its, Kinds.read(its)
         for _, one in pairs(parts) do
@@ -3697,7 +3797,7 @@ Poll.run(function()
         checked = its
         for _, one in ipairs(kinds) do
           if one.how ~= "markdown" and one.how ~= "image" and views[one.how] ~= true then
-            trouble(active_column(), "kinds:" .. tostring(one.line) .. ": there is no view " .. one.how .. ". Write markdown, image or the name of a file in views/")
+            trouble(active_column(), "kinds.txt:" .. tostring(one.line) .. ": there is no view " .. one.how .. ". Write markdown, image or the name of a file in views/")
             break
           end
         end

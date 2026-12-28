@@ -44,7 +44,11 @@ local function values(text: string): ({string: Json.Value}, {string})
   local value = read.value
   if value == nil then return {}, { "theme.tl:" .. (read.fault or "") } end
   local faults: mut {string} = {}
+  local wrong: mut {string: boolean} = {}
+  --- Adds the error of a value, if it is the first one.
   local function fault(path: string, why: string)
+    if wrong[path] == true then return end
+    wrong[path] = true
     local line = read.lines[path] or 1
     faults[#faults + 1] = "theme.tl:" .. tostring(line) .. ": " .. (if path == "" then "" else path .. ": " end) .. why
   end

@@ -39,7 +39,7 @@ end
 
 local function test_a_file_holds_values()
   holds(file("{}"), "{}")
-  holds('-- A.\nlocal Host = require("lib.host")\n--[==[ B ]]\n]==] local _x1: Host.Theme = { a = 1, [\'b c\'] = -2.5; c = { "x", \'y\\\'\\n\', }, d = true, e = {{}}, -- C\r f = 1e+1 }\nreturn _x1 -- D',
+  holds('-- A.\nlocal Host = require("lib.host")\n--[==[ B ]]\n]==] local _x1: Host.Theme = { a = 1, [\'b c\'] = -2.5; c = { "x", \'y\\\'\\n\', }, d = true, e = {{}}, -- C\r\n f = 1e+1 }\nreturn _x1 -- D',
     '{"a":1,"b c":-2.5,"c":["x","y\'\\n"],"d":true,"e":[{}],"f":10.0}')
   holds('local Host <const> = require("lib.host")\nlocal a <const>: Host.Theme = {}\nreturn a', "{}")
 end
@@ -72,6 +72,7 @@ local function test_a_broken_file_is_refused_with_its_line()
   refused(file("{ a = '\\065' }"), "1: a string can have only the escapes")
   refused(file("{ a = \u{201C}x\u{201D} }"), "1: `\u{201C}` is no value.")
   refused(file("{ a = [[x]] }"), "1: write this string in quotes")
+  refused(file("{\r a = f }"), "2: `f` is no value.")
   refused("-- a\n" .. file("{ a = \"\xFF\" }"), "2: this is not UTF-8")
 end
 
@@ -105,6 +106,7 @@ local function test_a_wrong_value_is_named_with_its_line()
   })
   faults(file('{\n  colour = 1 }'), { "theme.tl:2: colour: unknown key" })
   faults(file('{ scheme = "night" }'), { "theme.tl:1: scheme: want one of \"both\", \"dark\", \"light\", got \"night\"" })
+  faults(file('{ colors = { foo = "red" } }'), { "theme.tl:1: colors.foo: unknown key" })
   faults(file("{ sans = {} }"), { "theme.tl:1: sans: write the name of a font" })
   faults(file('{ scheme = "both",\n  colors = { paper = "red" },\n  night = { ink = "#fff" } }'), { "theme.tl:2: colors.paper: write a color such as #0059b3" })
   faults(file('{ "dark" }'), { "theme.tl:1: want record, got array" })
