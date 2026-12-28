@@ -366,7 +366,7 @@ local function handle(request: Server.Request): Server.Reply
 end
 
 --- Waits until the app ends, and then ends the agents. The app writes nothing to the standard input, and holds its other end until it ends or
---- crashes. An agent that no program has asked about for a minute ends before. A page does this itself (ui/bridge.js), and keeps those that a saved page
+--- crashes. An agent that no program has asked about for a minute ends before. A page does this itself (static/bridge.js), and keeps those that a saved page
 --- asks for again.
 local function attend()
   local over = false

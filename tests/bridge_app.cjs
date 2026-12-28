@@ -18,8 +18,8 @@ const agents = name => fs.readdirSync('/proc').filter(pid => { try { return fs.r
     const status = authorization => fetch(`${BRIDGE}/agents`, {headers: {authorization}}).then(got => got.status);
     const got = [await status('Bearer '), await status('Bearer x'), await status(`Bearer ${BRIDGE_SESSION}`)];
     await until('only the secret opens it', () => got.join() === '401,401,200');
-    fs.cpSync(`${root}/ui/home`, home, {recursive: true}); fs.symlinkSync('../../lib', `${home}/apps/windows/lib`); fs.mkdirSync(`${folder}/docs`); fs.writeFileSync(`${folder}/docs/names.tsv`, '');
-    machine = spawn(cosmic, ['machine'], {cwd: home, env: {...env, HOME: home, CAME: `${root}/ui/home`, DOCS: `${folder}/docs`, COSMIC_MEASURE: `${folder}/measures.db`, BRIDGE, BRIDGE_SESSION}, stdio: ['pipe', 'pipe', 'inherit']});
+    fs.cpSync(`${root}/static/home`, home, {recursive: true}); fs.symlinkSync('../../lib', `${home}/apps/windows/lib`); fs.mkdirSync(`${folder}/docs`); fs.writeFileSync(`${folder}/docs/names.tsv`, '');
+    machine = spawn(cosmic, ['machine'], {cwd: home, env: {...env, HOME: home, CAME: `${root}/static/home`, DOCS: `${folder}/docs`, COSMIC_MEASURE: `${folder}/measures.db`, BRIDGE, BRIDGE_SESSION}, stdio: ['pipe', 'pipe', 'inherit']});
     const ask = request => machine.stdin.write(JSON.stringify({id: 'windows', ...request}) + '\n'), lines = new PassThrough(); 
     // As boot.tl does for the page. The program of the windows waits for its input beside its other tasks only if the pipe does not block.
     fs.writeFileSync(`${home}/first.tl`, 'local Env = require("cosmic.env")\nlocal Proc = require("cosmic.proc")\nlocal sys = require("cosmic.sys")\nassert(sys.set_nonblocking(0, true))\nerror(tostring(Proc.exec({ assert(Proc.executable()), "main.tl" }, { env = Env.all() })))\n');
