@@ -25,7 +25,7 @@ The page is then at http://localhost:8190. After a change in `static/` or `site/
 The app for the Mac needs a Mac with Apple's command line tools. `bin/cosmic cmd/mac/main.tl make` makes it, and `check` in place of `make` tests it:
 
 ```sh
-bin/cosmic cmd/mac/main.tl make && open o/mac/use.app
+bin/cosmic cmd/mac/main.tl make && open o/mac/cosmic.app
 ```
 
 It keeps its files in `~/Library/Application Support/use`, and the keys of a person in the keychain. It shows a rendered text as its source for now, and cannot

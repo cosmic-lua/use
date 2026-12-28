@@ -11,7 +11,7 @@ public final class Desk: NSObject, NSWindowDelegate {
     page = Page(places, keys: keys)
     window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
     super.init()
-    window.title = "use"; window.titlebarAppearsTransparent = true; window.isReleasedWhenClosed = false; window.tabbingMode = .disallowed
+    window.title = "cosmic"; window.titlebarAppearsTransparent = true; window.isReleasedWhenClosed = false; window.tabbingMode = .disallowed
     window.minSize = NSSize(width: 360, height: 240); window.contentView = page; window.delegate = self; window.center()
     watch = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .scrollWheel]) { [weak self] event in
       guard let self, event.window === self.window else { return event }
