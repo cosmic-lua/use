@@ -11,6 +11,8 @@ way of the editor Acme. The machine behind it is [cosmic](https://github.com/cos
 - `cmd/bridge/` lets the Claude Code or the Antigravity of a computer be the agent in a window (cmd/bridge/README.md).
 - `site/sign_in/` and `site/cmd/sign_in/` are the Worker that passes the sign-in to GitHub on, because a page cannot read the answers of github.com. It stores nothing.
 - `ui/home/tests/` has the tests of these programs. `tests/` has the tests that need a browser.
+- `icon/` has the drawings of the app's icon. `app.svg` has round corners, for `ui/cosmic-192.png` and `ui/cosmic-512.png`. `square.svg` is for
+  `ui/cosmic-square-512.png`: iPhone and Android cut the corners themselves. A browser tab shows `ui/cosmic.svg`, a simpler drawing for small sizes.
 - `bin/cosmic` is the cosmic that makes and runs all of this. The file `cosmic.pin` beside it names the release.
 
 ## Make it and look at it

@@ -36,7 +36,7 @@ local UI <const>, OUT <const> = "../ui", "../out"
 --- The maximum size of a file at Cloudflare.
 local FILE_MOST <const> = 25 * 1024 * 1024
 --- The files that a browser looks for at the root of the site.
-local AT_ROOT <const>: {string: boolean} = { ["app.webmanifest"] = true, ["cosmic.svg"] = true, ["cosmic-192.png"] = true, ["cosmic-512.png"] = true, ["sw.js"] = true }
+local AT_ROOT <const>: {string: boolean} = { ["app.webmanifest"] = true, ["cosmic.svg"] = true, ["cosmic-192.png"] = true, ["cosmic-512.png"] = true, ["cosmic-square-512.png"] = true, ["sw.js"] = true }
 --- The files of the documentation that lie beside those of the page.
 local BESIDE <const>: {string} = { "pages.css", "pages.js" }
 --- The two `Cross-Origin` lines separate the page from other sites, which a browser requires for memory that workers share. `no-transform` keeps
