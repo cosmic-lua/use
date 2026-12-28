@@ -18,7 +18,8 @@ bin/cosmic cmd/dev/main.tl
 ```
 
 The page is then at http://localhost:8190. The first start makes the parts that the page needs from cosmic. After you save a file in `static/`, the
-page shows the change: a stylesheet at once, and any other file with a new load of the page. The page also shows the faults of its Teal programs.
+page shows the change. A stylesheet takes effect at once. An app, a view or a text in `static/home/` goes to the running page, and the windows that
+use it show the new one. Any other file loads the page again. The page also shows the faults of its Teal programs.
 
 To change cosmic too, name the cosmic of a checkout. Build it once for all systems, because the page needs its WebAssembly core:
 

@@ -207,12 +207,15 @@ local record Going
   mut reported: function(window: Part, reports: {string})
   --- Tells the page and the followers of a window that its state changed.
   mut stated: function(window: Part)
+  --- Takes new versions of files that came with the page: a JSON object with the text of each, by its name.
+  mut came: function(text: string): (true) | (nil, Failure)
 end
 local going: Going = {
   fresh = {},
   unkept = false, full = false, source = Own.source("windows"), undressed = false, first = "", fits = 1, shares = "{}", count = 0,
   keep = function() end, strip = function() end, reported = function(_: Part, _: {string}) end, stated = function(_: Part)
   end,
+  came = function(_: string): (true) | (nil, Failure) return true end,
 }
 
 local function tell(what: {string: Json.Value})
@@ -3038,6 +3041,39 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
   return does(part, rest)
 end
 
+-- The dev server of the page sends these files. A file that the person changed stays (boot.tl). The windows that run a changed app run it again, and those
+-- that show a changed file show the new text.
+going.came = function(text: string): (true) | (nil, Failure)
+  local files, why = Json.decode_object(text)
+  if files == nil then return nil, why end
+  local apps: mut {string: boolean} = {}
+  local paths: mut {string: boolean} = {}
+  for name, value in pairs(files) do
+    local mine, made = HOME .. "/" .. name, HOME .. "/.made/" .. name
+    local now, _ = Fs.read(mine)
+    local before, _ = Fs.read(made)
+    if now ~= before then continue end
+    for _, path in ipairs({ mine, made }) do
+      local ok, unwritten = Fs.write(path, Json.string_of(value) or "")
+      if ok == nil then return nil, unwritten end
+    end
+    paths[mine] = true
+    local app = name:match("^apps/([^/]+)/")
+    if app ~= nil then apps[app] = true end
+  end
+  for _, one in ipairs(ordered()) do
+    if one.windows ~= nil then
+      continue
+    elseif apps[(one.ran or ""):match("^[%w_-]+") or ""] == true then
+      shell(one, one.ran!)
+    elseif not one.changed and not prints(one) and paths[place(name_of(one))] == true then
+      local ok, unread = get(one)
+      if ok == nil then return nil, unread end
+    end
+  end
+  return true
+end
+
 --- A part and its share in a layout.
 local record Row
   part: Part
@@ -3210,6 +3246,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
   end
   by_person = person
   if path == "page/drop" then return dropped(data) end
+  if person and path == "page/came" then return going.came(data) end
   --- The first byte and the length of new text in a body that someone other than the person changed.
   local new_at, new_bytes = 0, 0
   local part, file = find(path, asker)
