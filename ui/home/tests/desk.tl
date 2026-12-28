@@ -9,10 +9,14 @@
 --- Each desk has its own home folder, a copy of this one. A test waits for a result (`wait`, `window`, `text`), and never for a time. After `write` and
 --- all that uses it, the program has finished that action, and what it said about it is here.
 ---
+--- Each desk compiles the programs again, which takes most of the time of a test. If the variable DESK_CACHE names a folder where the test can
+--- write, all desks share it for this. The sandbox of a test does not let it write there.
+---
 --- A module of tests that uses this needs the policy that `desk_test.tl` has.
 
 local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
+local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Poll = require("cosmic.poll")
@@ -405,9 +409,15 @@ local class Desk
     return length(body:sub(1, assert(body:find(text, 1, true)) - 1))
   end
 
-  --- Types `words` after the bar of a tag, and presses Enter there.
+  --- Types `words` after the bar of a tag, and presses Enter there. The tag must have a command word.
   function line(self, name: string, words: string)
     local id = self:id_of(name)
+    -- The program adds the command words of a new window after its text. What is typed before that would remove them.
+    if self:has(id) ~= nil then
+      self:wait("the commands of " .. name, function(): true?
+        return if #part_of(self.parts, id).words > 0 then true else nil end
+      end)
+    end
     local part = self:has(id)
     local old = if id == "page" then self.page_tag elseif part ~= nil then part.tag else (self.parts[id] or part_of(self.parts, id)).tag end
     local tag = String.trim(old:match("^[^|]*") or "") .. " | " .. words
@@ -430,6 +440,12 @@ local class Desk
   --- Selects the first `text` in the source of a window. An empty `text` removes the selection.
   function select(self, name: string, text: string)
     local part = self:window(name)
+    -- The program can select a text that it has just changed. An answer to a message comes after that.
+    self:room()
+    local n = self.sent
+    self:wait("an answer of the program", function(): true?
+      return if self.did >= n then true else nil end
+    end)
     if text == "" then
       part.held = nil
       return
@@ -471,13 +487,26 @@ local class Desk
   end
 end
 
+--- Returns the folder for what the programs of a desk compile.
+local function cache_of(root: string): string
+  local shared = Env.get("DESK_CACHE")
+  if shared ~= nil and Fs.mkdirs(shared) ~= nil then
+    local probe = shared .. "/" .. Fs.basename(root)
+    if Fs.write(probe, "") ~= nil then
+      assert(Fs.remove(probe))
+      return shared
+    end
+  end
+  return root .. "/cache"
+end
+
 --- Starts the program of the windows in the home folder `home`, and waits until it is ready.
 local function start(home: string, options: Desk.Options): Desk
   local pipe = assert(sys.pipe())
   -- The program waits for its input beside its other tasks only if the pipe does not block.
   assert(sys.set_nonblocking(pipe.reader, true))
   local root = Fs.dirname(home)
-  local env: mut {string: string} = { HOME = home, CAME = root .. "/came", DOCS = root .. "/docs", XDG_CACHE_HOME = root .. "/cache", TMPDIR = root .. "/tmp", PATH = "/usr/bin:/bin", TERM = "dumb", COSMIC_MEASURE = root .. "/measures.db" }
+  local env: mut {string: string} = { HOME = home, CAME = root .. "/came", DOCS = root .. "/docs", XDG_CACHE_HOME = cache_of(root), TMPDIR = root .. "/tmp", PATH = "/usr/bin:/bin", TERM = "dumb", COSMIC_MEASURE = root .. "/measures.db" }
   for name, value in pairs(options.env or {}) do
     env[name] = value
   end
