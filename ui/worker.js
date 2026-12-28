@@ -19,12 +19,14 @@ const open_keys = key => Keys.open('keys.json', {key}), keep = (site, key) => ke
 let host, keys, faults = '', locking = null;
 /** The key of a locked machine, once the passkey in the page has given it. */
 const given = Promise.withResolvers();
-/** Calls `take` with each complete line of the incoming bytes. */
-const lines = take => { const decoder = new TextDecoder(); let rest = ''; return bytes => { const all = (rest + decoder.decode(bytes, {stream: true})).split('\n'); rest = all.pop(); all.forEach(take); }; };
+/** Calls `take` with each complete line of the incoming bytes. `rest()` returns the incomplete line, and `back` restores it. */
+const lines = take => { const decoder = new TextDecoder(); let rest = ''; return Object.assign(bytes => { const all = (rest + decoder.decode(bytes, {stream: true})).split('\n'); rest = all.pop(); all.forEach(take); }, {rest: () => rest, back: text => { rest = text; }}); };
 const request = what => host.stdin.push(encoder.encode(JSON.stringify({id: WINDOWS, ...what}) + '\n'));
 const ask = call => request({input: encoder.encode(JSON.stringify(call) + '\n').toBase64()});
 const fault = text => { faults = (faults + text + '\n').slice(-8000); console.error(text); };
-const said = lines(line => { const what = JSON.parse(line); if (what.keep) keep(what.keep.host, what.keep.key).catch(error => fault(error.message)); else postMessage(what); }), troubled = lines(fault);
+/** When this page resumed the machine, until the window program answers. */
+let waits_since = null;
+const said = lines(line => { const what = JSON.parse(line); if (waits_since !== null && what.did === 0) { waits_since = null; if (what.error) postMessage({restart: true}); } if (what.keep) keep(what.keep.host, what.keep.key).catch(error => fault(error.message)); else postMessage(what); }), troubled = lines(fault);
 const happened = lines(line => {
   const {output, fd, exit, error} = JSON.parse(line);
   if (output !== undefined) (fd === 1 ? said : troubled)(Uint8Array.fromBase64(output));
@@ -32,7 +34,14 @@ const happened = lines(line => {
   else if (locking) host.stdin.end();
   else { troubled(encoder.encode('\n')); postMessage({failed: `the window program ended with status ${exit}`, faults}); }
 }), broken = lines(fault);
+/** Saves the machine when the page closes. It is undefined until the worker starts or resumes the machine. */
+let leaves, left = false;
 onmessage = async ({data}) => {
+  if (data.leaves) {
+    left = true;
+    try { await leaves?.(); } catch (error) { console.error(error); }
+    return Atomics.store(data.leaves, 0, 1);
+  }
   if (data.key) return given.resolve(data.key);
   // The window program stores its state when its input ends, and then the machine ends.
   if (data.lock) { locking = data.lock; return request({eof: true}); }
@@ -98,12 +107,25 @@ try {
   const disk = await opened(module), old = await before(disk, module);
   const made = new Host({args: ['cosmic', '--database', '/cosmic.db', 'machine', `${DISK}/machine.db`], workers: crossOriginIsolated,
     files: {'/cosmic.db': bytes, '/boot/main.tl': boot, '/boot/lib/own.tl': came[HOME_FILES.indexOf('lib/own.tl')], ...Object.fromEntries(HOME_FILES.map((name, n) => [`/use/${name}`, came[n]]))},
-    env: {PATH: '/bin', TERM: 'dumb', COSMIC_BUILD_HOME: '/tmp/cosmic', XDG_CACHE_HOME: `${DISK}/cache`, ...PLAIN && {PLAIN: '1'}}, schemes: {tls: fetching(keys.signed(fetch))}, out: (fd, bytes) => (fd === 1 ? happened : broken)(bytes)});
+    env: {PATH: '/bin', TERM: 'dumb', COSMIC_BUILD_HOME: `${DISK}/builds`, XDG_CACHE_HOME: `${DISK}/cache`, ...PLAIN && {PLAIN: '1'}}, schemes: {tls: fetching(keys.signed(fetch))}, out: (fd, bytes) => (fd === 1 ? happened : broken)(bytes)});
   made.mount(DISK, disk);
   if (old) made.mount('/before', old);
   made.stdin.opened();
-  host = made; request({start: {words: ['/boot/main.tl']}}); early.splice(0).forEach(ask);
-  const code = await host.run(module);
+  // A new version of these files starts the machine again.
+  const sum = new Uint8Array(await crypto.subtle.digest('SHA-256', await new Blob([String(PLAIN), boot, ...came]).arrayBuffer())).toHex(), streams = [happened, said];
+  // If the page has closed already, the saved machine stays for the next page.
+  if (left) await new Promise(() => {});
+  const begun = Promise.withResolvers();
+  leaves = async () => { await begun.promise; if (!locking) await made.save(disk, () => ({sum, hangs: waits_since !== null && performance.now() - waits_since > 5000, rests: streams.map(one => one.rest())})); };
+  // If the window program did not answer the last page in 5 seconds, it hangs, and the machine starts again.
+  const resumed = await made.resume(disk, module, note => note.sum === sum && !note.hangs);
+  host = made;
+  if (resumed) { waits_since = performance.now(); resumed.note.rests.forEach((rest, n) => streams[n].back(rest)); ask({n: 0, path: 'page/again', data: ''}); } else request({start: {words: ['/boot/main.tl']}});
+  early.splice(0).forEach(ask);
+  const ends = made.run(module);
+  begun.resolve();
+  const code = await ends;
+  if (left) await new Promise(() => {});
   if (!locking) postMessage({failed: `the machine ended with status ${code}`, faults});
   else {
     old?.close();

@@ -172,15 +172,25 @@ local page_status = ""
 local port = 0
 --- The maximum number of bytes of each text that are searched for names that a person can say.
 local SAID_MOST <const> = 100 << 10
---- Whether there are changes to store.
-local unkept = false
+--- What this program needs to continue, in one record because a Lua function can have only 200 locals.
+local record Going
+  --- Set when the state has changed since the last time it was stored.
+  mut unkept: boolean
+  --- Stores the state.
+  mut keep: function()
+  --- The source when this program started.
+  source: string
+  --- Whether the page needs the style and the shortcuts again.
+  mut undressed: boolean
+end
+local going: Going = { unkept = false, keep = function() end, source = Own.source("windows"), undressed = false }
 
 local function tell(what: {string: Json.Value})
   assert(Fs.stdout:write(assert(Json.encode(what)) .. "\n"))
 end
 
 local function changed(path: string, data: string)
-  unkept = true
+  going.unkept = true
   tell({ path = path, data = data })
 end
 
@@ -587,7 +597,7 @@ local function add_output(window: Part, text: string)
     set_body(window, String.as_utf8((window.body .. said):sub(-BODY_MOST // 2)))
   else
     window.body = window.body .. said
-    unkept = true
+    going.unkept = true
     tell({ path = window.id .. "/body", add = said })
     -- Fast output is drawn only a few times each second.
     if first then
@@ -1031,7 +1041,7 @@ local function hide(window: Part, quiet?: boolean)
     window.waits = column.id
     laid()
   end
-  window.away, window.quiet, unkept = true, quiet == true, true
+  window.away, window.quiet, going.unkept = true, quiet == true, true
   listed()
 end
 
@@ -1681,7 +1691,7 @@ local function viewing()
   end
   --- Returns the result for one block, or the error.
   local function answer(name: string, text: string): ({string: Json.Value}) | (nil, string)
-    for _ = 1, 20 do
+    for try = 1, 20 do
       if broken[name] ~= nil then return nil, broken[name] or "" end
       if running == nil then
         local ok, why = start()
@@ -1718,7 +1728,8 @@ local function viewing()
           broken[bad], found = said, true
         end
       end
-      if not found then return nil, said end
+      -- One that ended without a word was stopped with the last page, and starts again.
+      if not found and (said ~= "" or try > 1) then return nil, said end
     end
     return nil, "the program of the views did not start"
   end
@@ -2700,6 +2711,7 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
       if rest == "Map" then return control(nil, "map") end
       if rest == "Lock" then return control(nil, "lock") end
       if rest == "Talk" then return control(nil, "talk") end
+      if rest == "Restart" then return control(nil, "restart") end
       if rest:match("^%S+") == "New" then
         return begin(active_column(), (rest:gsub("^New%s*", "")))
       end
@@ -2788,7 +2800,7 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
         local window = parts[Json.string_of(one["id"]) or ""]
         if window ~= nil then window.where = assert(Json.encode(one)) end
       end
-      unkept = true
+      going.unkept = true
       return true
     end
     if word == "picture" then
@@ -2808,6 +2820,12 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     if word == "map" then
       -- The page shows all windows small, and the person selects one there.
       tell({ map = true })
+      return true
+    end
+    if word == "restart" then
+      -- The page loads again, and the machine starts again.
+      going.keep()
+      tell({ restart = true })
       return true
     end
     if word == "lock" then
@@ -2948,6 +2966,31 @@ end
 
 --- Writes `data` to a path. `person` is true if the page made the change and already shows it.
 local function write(path: string, data: string, person: boolean, asker?: string, ask?: string): (true) | (nil, Failure)
+  if person and path == "page/again" then
+    -- The page has loaded again and needs the whole state. This program continues from its state in the last page (worker.js).
+    -- If this program has changed, the page loads again and starts the new one.
+    if Own.source("windows") ~= going.source then
+      going.keep()
+      tell({ restart = true })
+      return true
+    end
+    laid()
+    for _, part in pairs(parts) do
+      if part.waits ~= nil then continue end
+      -- The search and the microphone are off in a new page.
+      part.finds = nil
+      told(part)
+      if part.talks ~= "[Enter](!Enter)" then part.talks = nil end
+      if part.windows == nil then told_status(part) end
+    end
+    saying = nil
+    changed("page/tag", page_tag)
+    worded("page", page_tag, false)
+    tell({ status = "page", data = Shown.line(page_status) })
+    going.undressed = true
+    tell({ ready = true })
+    return true
+  end
   if person and path == "page/room" then
     local said, why = Json.decode_object(data)
     if said == nil then return nil, why end
@@ -3036,7 +3079,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
     return true
   elseif part.windows == nil and file == "where" and person then
     part.where = data
-    unkept = true
+    going.unkept = true
     return true
   elseif part.windows == nil and file == "marks" then
     part.marks = data
@@ -3064,7 +3107,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
   else
     return nil, Failure.new(path .. ": cannot be written")
   end
-  unkept = true
+  going.unkept = true
   if not person then
     tell({ path = (if part == false then "page" else part.id end) .. "/" .. file, data = data })
     if part ~= false and file == "body" then drawn(part) end
@@ -3198,7 +3241,7 @@ end
 local function keep()
   local all: mut {Json.Value} = {}
   for id, part in pairs(parts) do
-    -- A program ends when the page closes, so store its window only if it contains text.
+    -- A program ends with the machine, so store its window only if it contains text.
     if (part.waits ~= nil and part.away ~= true) or (part.away == true and part.ran ~= nil and part.input ~= true) then
       continue
     end
@@ -3207,6 +3250,7 @@ local function keep()
   end
   local _, _ = Fs.write(KEPT, assert(Json.encode({ began = "with Talk", tag = page_tag, layout = layout(), parts = Json.array(all), places = places_out(), trail = trail_out() })))
 end
+going.keep = keep
 
 --- Returns the string in `value`, or nil if it is empty.
 local function some(value: Json.Value?): string?
@@ -3320,8 +3364,8 @@ Poll.run(function()
   local drawing = Poll.spawn(viewing)
   local keeping = Poll.spawn(function()
     while Clock.sleep(Clock.ms(100)) ~= nil do
-      if unkept then
-        unkept = false
+      if going.unkept then
+        going.unkept = false
         keep()
       end
     end
@@ -3333,6 +3377,7 @@ Poll.run(function()
     local kinds_text, checked = Own.text("kinds"), ""
     repeat
       addressed()
+      if going.undressed then style, short_ones, going.undressed = nil, nil, false end
       local now, keys = Own.text("style.css"), Own.text("shortcuts")
       if now ~= style then tell({ style = now }) end
       if keys ~= short_ones then

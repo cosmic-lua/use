@@ -1225,7 +1225,8 @@ async function unlock(id) {
 }
 /** Locks the machine until the passkey is given again. Creates the passkey if the machine has none. */
 async function lock_up() {
-  if (locked) return location.reload();
+  // A page that starts asks for the passkey, and no program continues.
+  if (locked) return write('page/ctl', 'restart');
   if (locking) return;
   locking = true;
   try {
@@ -1245,8 +1246,10 @@ function restart() {
 function locks({data: {lock, locked: opens, again}}) { if (again) restart(); else if (opens) unlock(opens.id); else if (lock) lock_up(); }
 machine.addEventListener('message', locks);
 
-machine.onmessage = ({data: {path, data, add, html, words, name, at, times, entered, act, as, line, place, focus, write: writes_in, show, select, mine, light, latest, came, talk: talks, hush, said, body, map: maps, finds, leaves, cursor, top, picture: shot, start, end, jump: jumps, browse, style, shortcuts: keys, status, colors, units, did, error, failed, faults, whole}}) => {
+machine.onmessage = ({data: {path, data, add, html, words, name, at, times, entered, act, as, line, place, focus, write: writes_in, show, select, mine, light, latest, came, talk: talks, hush, said, body, map: maps, finds, leaves, cursor, top, picture: shot, restart, start, end, jump: jumps, browse, style, shortcuts: keys, status, colors, units, did, error, failed, faults, whole}}) => {
+  if (restart) { goes_on = false; location.reload(); return; }
   if (failed) {
+    goes_on = false;
     fresh = null;
     // If the person has changed that program, a link starts the original one, in which they can repair it.
     const text = document.createElement('pre'), link = document.createElement('a'); text.textContent = faults ?? ''; Object.assign(link, whole ? {href: location.search || '/', textContent: 'Reload the page'} : {href: '?plain', textContent: 'Start with the original files. Your files stay in ~/'});
@@ -1295,4 +1298,15 @@ machine.onmessage = ({data: {path, data, add, html, words, name, at, times, ente
   else if (file === 'marks') one.mark(data);
   else if (file === 'state') one.state(JSON.parse(data));
 };
+/** Whether the next page resumes this machine. */
+let goes_on = crossOriginIsolated;
+/** Saves the machine when the page closes, and the next page resumes it. The browser lets the worker finish while this handler waits. */
+addEventListener('pagehide', () => {
+  if (!goes_on) return;
+  const flag = new Int32Array(new SharedArrayBuffer(4)), until = performance.now() + 3000;
+  machine.postMessage({leaves: flag});
+  while (!Atomics.load(flag, 0) && performance.now() < until);
+});
+// The machine has ended in a page that the browser restores from its cache.
+addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
 machine.onerror = event => page.tag.set(`the machine did not start: ${event.message}`);

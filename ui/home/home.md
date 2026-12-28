@@ -29,6 +29,7 @@ These commands are for the page. They are in the tag at the top:
 - `Back` returns to the place where you were before a jump.
 - `Newcol` makes a column.
 - `Tidy` closes each empty column and each window whose program has ended. It keeps your texts, your notes and the agents.
+- `Restart` ends all programs, loads the page again and runs `start.sh`. If you only reload the page, your programs continue. `Restart` is not in the tag at first: write it there.
 - `List` lists all windows, with buttons to show, hide and close each window.
 - `Map` shows all windows at once, small.
 - `Talk` writes down what you say.
@@ -244,7 +245,7 @@ To run programs and talk to them:
 
 A program can leave out the id of its own window: `win write body WORDS`. After `win write ctl input`, it receives each line that you type there as an event `line`.
 
-The page has files too. `page/tag` is the tag at the top, and `page/status` is the text at its right. `win write page/ctl newcol` makes a column. The lines `tidy`, `map` and `lock` do what the words `Tidy`, `Map` and `Lock` do.
+The page has files too. `page/tag` is the tag at the top, and `page/status` is the text at its right. `win write page/ctl newcol` makes a column. The lines `tidy`, `map`, `lock` and `restart` do what the words `Tidy`, `Map`, `Lock` and `Restart` do.
 
 In the window of an agent, `run` sends the line to the model: `win write +Agent/ctl "run ls"` tells the model "ls". To start a program, use `win run`.
 
@@ -285,7 +286,7 @@ You configure the page with files in the home folder, [~/](~/). Open a file, cha
 
 - [style.css](style.css) sets the colors, fonts and sizes. The page applies a change at once.
 - [apps/](apps/) and [lib/](lib/) hold the apps and the modules that they share.
-- [start.sh](start.sh) runs each time the page loads.
+- [start.sh](start.sh) runs each time the machine starts: after `Restart`, or with a new version of the page.
 - [settings](settings) sets the words in the tag of a new column or agent, and the first model and effort of `Agent`.
 - [agent.md](agent.md) holds the instructions for each new agent.
 - [kinds](kinds) sets how a window shows each kind of file, such as `.md` as Markdown and `.svg` as an image.
