@@ -435,4 +435,4 @@ This browser stores your files and windows. To lock them with a passkey, write `
 - Only the page's own copy of `style.css` stays readable.
 - Without the passkey, nobody can open the files, and there is no recovery. Keep the passkey safe.
 - After the first lock, `Lock` ends all programs and locks the page again.
-- In the app for the Mac, Touch ID or the password of the Mac takes the place of the passkey. Only that Mac can open the files: a backup on another Mac does not help. Compiled copies of your programs, and the names of the commands and programs that ran, stay readable outside of the lock. Your keys stay in the keychain of the Mac.
+- In the app for the Mac, Touch ID or the password of the Mac takes the place of the passkey. Only that Mac can open the files: a backup on another Mac does not help. Compiled copies of your programs, and the names of the commands and programs that ran, stay readable outside of the lock. Claude Code and Antigravity also keep their own copies of your conversations with them in the home folder of the Mac. Your keys stay in the keychain of the Mac.

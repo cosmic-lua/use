@@ -303,7 +303,7 @@ final class Spoken: Sound {
     let say = Process(); say.executableURL = URL(fileURLWithPath: "/usr/bin/say"); say.arguments = ["-v", "Samantha", "-o", file.path, words]
     try say.run(); say.waitUntilExit()
   }
-  func start(_ take: @escaping @Sendable (AVAudioPCMBuffer) -> Void) throws {
+  func start(_ take: @escaping @Sendable (AVAudioPCMBuffer) -> Void, lost: @escaping @MainActor () -> Void) throws {
     started += 1; stopped = false
     let sound = try AVAudioFile(forReading: file)
     while sound.framePosition < sound.length, let piece = AVAudioPCMBuffer(pcmFormat: sound.processingFormat, frameCapacity: 4096) { try sound.read(into: piece); take(piece) }

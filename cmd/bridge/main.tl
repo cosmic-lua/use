@@ -20,6 +20,7 @@ local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local Server = require("cosmic.http.server")
 local Stream = require("cosmic.stream")
+local String = require("cosmic.string")
 
 local PORT <const> = math.tointeger(tonumber(arg[1] or "8100")) or 8100
 local SITE <const> = arg[2] or "https://use.cosmic.as"
@@ -62,6 +63,8 @@ local record Agent
   lines: mut {string}
   mut before: integer
   mut ended: boolean
+  --- The last lines that it wrote to its standard error.
+  mut why: string
   --- When the page last asked for its lines.
   mut asked: integer
   --- The secret in the address where Antigravity asks for the tools, or "" for Claude Code.
@@ -182,7 +185,7 @@ local function start(options: {string: Json.Value}): ({string: Json.Value}) | (n
   if words == nil then return nil, missing end
   local folder = if other then AGENTS else WORK end
   assert(Fs.mkdirs(folder))
-  local process, why = Child.start(words, { cwd = folder, stdin = "stream", stdout = "stream", timeout_ns = Child.FOREVER, ends_with_parent = true })
+  local process, why = Child.start(words, { cwd = folder, stdin = "stream", stdout = "stream", stderr = "stream", timeout_ns = Child.FOREVER, ends_with_parent = true })
   if process == nil then
     if other then local _, _ = Fs.remove(AGENTS .. "/.agents/agents/" .. name .. ".md") end
     return nil, why
@@ -190,14 +193,25 @@ local function start(options: {string: Json.Value}): ({string: Json.Value}) | (n
   -- If it has ended, the page learns it with the last lines.
   if not other then local _, _ = assert(process.stdin_stream):write(INITIALIZE .. "\n") end
   local secret = if other then assert(Oauth.random(32)) else "" end
-  local agent: Agent = { process = process, lines = {}, before = 0, ended = false, asked = Clock.monotonic_ns(), secret = secret, calls = {} }
+  local agent: Agent = { process = process, lines = {}, before = 0, ended = false, why = "", asked = Clock.monotonic_ns(), secret = secret, calls = {} }
   agents[id] = agent
+  local errors = Poll.spawn(function()
+    while true do
+      local piece, _ = assert(process.stderr_stream):read(4096)
+      if piece == nil or piece == false then break end
+      -- An app has no terminal, so the page gets the end of it too.
+      local _, _ = Fs.stderr:write(piece)
+      agent.why = (agent.why .. piece):sub(-2000)
+    end
+  end)
   Poll.spawn(function()
     for line in Stream.lines(assert(process.stdout_stream), 1 << 30):each() do
       agent.lines[#agent.lines + 1] = line
       assert(news):notify_all()
     end
     local _, _ = process:wait()
+    -- A process that the agent started can hold the other end for longer.
+    local _, _ = errors:join(Clock.seconds(1))
     agent.ended = true
     if other then local _, _ = Fs.remove(AGENTS .. "/.agents/agents/" .. name .. ".md") end
     assert(news):notify_all()
@@ -248,13 +262,13 @@ local function wait(seen: {string: integer}): Json.Value
   local until_ns = Clock.monotonic_ns() + Clock.seconds(20)
   while true do
     local out: mut {string: Json.Value} = {}
-    local some = next(seen) == nil
+    local some = false
     for id in pairs(seen) do
       local agent = agents[id]
       local lines: {string} = if agent ~= nil then agent.lines else {} end
       local ended = agent == nil or agent.ended
       some = some or #lines > 0 or ended
-      out[id] = { lines = Json.array(table.move(lines, 1, #lines, 1, {})), ended = ended }
+      out[id] = { lines = Json.array(table.move(lines, 1, #lines, 1, {})), ended = ended, why = if agent ~= nil and ended then String.trim(agent.why) else "" end }
     end
     local left = until_ns - Clock.monotonic_ns()
     if some or left <= 0 then return out end
@@ -330,6 +344,9 @@ local function handle(request: Server.Request): Server.Reply
     local seen: mut {string: integer} = {}
     for name, lines in request.query:gmatch("(%d+)=(%d+)") do
       seen[name] = math.tointeger(tonumber(lines)) or 0
+    end
+    if next(seen) == nil then
+      return json({ programs = { claude = Proc.find("claude") ~= nil, antigravity = Proc.find("agy") ~= nil } })
     end
     return json(wait(seen))
   elseif method == "POST" and id == nil then

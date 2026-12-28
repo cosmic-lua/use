@@ -34,16 +34,26 @@ public final class Bridge {
     at.sin_len = UInt8(size); at.sin_family = sa_family_t(AF_INET); at.sin_addr.s_addr = inet_addr("127.0.0.1")
     return withUnsafeMutablePointer(to: &at) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(one, $0, size) == 0 && getsockname(one, $0, &size) == 0 } } ? Int(UInt16(bigEndian: at.sin_port)) : nil
   }
-  /// Returns the PATH that the person has in a terminal.
+  /// Returns the PATH that the person has in a terminal, or nil if their shell does not say it.
   private static func path() -> String? {
-    let shell = Process(), output = Pipe()
-    shell.executableURL = URL(fileURLWithPath: ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"); shell.arguments = ["-ilc", "printf '\\n%s' \"$PATH\""]
+    // The files of the shell can print something before and after.
+    let shell = Process(), output = Pipe(), mark = "@path-of-this-person@"
+    shell.executableURL = URL(fileURLWithPath: ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"); shell.arguments = ["-ilc", "printf '%s%s%s' \(mark) \"$PATH\" \(mark)"]
     (shell.standardInput, shell.standardOutput, shell.standardError) = (FileHandle.nullDevice, output, FileHandle.nullDevice)
     guard (try? shell.run()) != nil else { return nil }
-    // A file of the person's shell can wait for something that never comes.
-    DispatchQueue.global().asyncAfter(deadline: .now() + 10) { if shell.isRunning { shell.terminate() } }
-    // The files of the shell can print something before.
-    let all = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-    return all.split(separator: "\n").last.map(String.init).flatMap { $0.contains("/") ? $0 : nil }
+    // A file of the person's shell can wait for something that never comes, or start a program that holds the other end of `output`. So this reads up to
+    // the second mark, for 10 seconds at most. A shell for a person ignores SIGTERM.
+    defer { if shell.isRunning { kill(shell.processIdentifier, SIGKILL) } }
+    let file = output.fileHandleForReading, end = Date(timeIntervalSinceNow: 10)
+    var all = Data()
+    while end.timeIntervalSinceNow > 0 {
+      var one = pollfd(fd: file.fileDescriptor, events: Int16(POLLIN), revents: 0)
+      if poll(&one, 1, Int32(end.timeIntervalSinceNow * 1000)) <= 0 { return nil }
+      let more = file.availableData; if more.isEmpty { return nil }
+      all += more
+      let parts = String(decoding: all, as: UTF8.self).components(separatedBy: mark)
+      if parts.count > 2 { return parts[1].contains("/") ? parts[1] : nil }
+    }
+    return nil
   }
 }
