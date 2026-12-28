@@ -1,4 +1,3 @@
-local Json = require("cosmic.json")
 local Page = require("page")
 local Test = require("cosmic.test")
 

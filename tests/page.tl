@@ -15,6 +15,7 @@ local Json = require("cosmic.json")
 local Net = require("cosmic.net")
 local Server = require("cosmic.http.server")
 local Site = require("site")
+local String = require("cosmic.string")
 
 --- What the tests ask the page, as `its` there.
 local ITS <const> = [=[
@@ -80,7 +81,7 @@ local class Page
   server: Net.Server
   --- The address of the site, with a `/` at its end.
   url: string
-  --- The number of files that the test wrote.
+  --- The number of files that the test wrote, and lines that it ran.
   mut puts: integer
 
   --- Runs `script` in the page, a JavaScript expression or a function for the values that follow, and returns its value.
@@ -163,6 +164,16 @@ local class Page
   --- Waits until the program in the window `name` has ended. The next line with the same command then uses that window.
   function over(self, name: string)
     self:is("the end of " .. name, "its.tag(" .. assert(Json.encode(name)) .. ")?.textContent.includes(' Stop ')", false)
+  end
+
+  --- Runs `line` in the shell, and returns all that it printed.
+  function sh(self, line: string): string
+    self.puts = self.puts + 1
+    local last = "over " .. tostring(self.puts) .. "."
+    self:line("home.md", "(" .. line .. ") 2>&1; echo " .. last)
+    self:is("the end of " .. line, "its.all('textarea').some(it => it.value.includes(" .. assert(Json.encode(last)) .. "))", true)
+    local text = assert(Json.string_of(self:get("last => its.all('textarea').map(it => it.value).find(it => it.includes(last)).split(last)[0]", last)))
+    return String.trim(text)
   end
 
   --- Writes the file `name` in the home folder, and waits until it is there.
