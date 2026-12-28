@@ -141,15 +141,17 @@ until("after a new start the windows are there again", page.names) { page.ready 
 picture("5-again")
 
 // The links of a rendered text.
-expect("a rendered text shows no Markdown", page.shown("home.md")?.contains("](shortcuts.txt)") == false && page.shown("home.md")?.contains("## ") == false)
-expect("a link has the color of links", page.draws("shortcuts", in: "home.md", as: "link") && !page.draws("from shortcuts", in: "home.md", as: "link"))
-page.click("shortcuts", in: "home.md"); until("a click on a link follows it", page.names) { page.tag("shortcuts.txt") != nil }
+open("own.md"); page.insert("# Own\n\n## Links\n\nThe keys come from [shortcuts](shortcuts.txt), and each window has tags.\n", in: "own.md"); settle(); page.press("Put", in: "own.md"); page.press("View", in: "own.md")
+until("a text of its own is rendered", page.tag("own.md") ?? "") { page.tag("own.md")?.contains("Edit") == true && page.shown("own.md")?.contains("Links") == true }; settle()
+expect("a rendered text shows no Markdown", page.shown("own.md")?.contains("](shortcuts.txt)") == false && page.shown("own.md")?.contains("## ") == false)
+expect("a link has the color of links", page.draws("shortcuts", in: "own.md", as: "link") && !page.draws("from", in: "own.md", as: "link"))
+page.click("shortcuts", in: "own.md"); until("a click on a link follows it", page.names) { page.tag("shortcuts.txt") != nil }
 picture("6-links")
-page.select("tags", in: "home.md"); map(); expect("the map takes the keyboard from a rendered text", !page.types(in: "home.md"))
-page.leave(); until("after the map the keyboard goes back to the rendered text") { !page.maps && page.types(in: "home.md") }
+page.select("tags", in: "own.md"); map(); expect("the map takes the keyboard from a rendered text", !page.types(in: "own.md"))
+page.leave(); until("after the map the keyboard goes back to the rendered text") { !page.maps && page.types(in: "own.md") }
 
-expect("a part of the rendered text is selected", page.selection("home.md") == "tags", page.selection("home.md") ?? "")
-page.press("Back", in: nil); until("Back to a place without a selection clears the selection", page.selection("home.md") ?? "") { page.selection("home.md") == nil }; settle()
+expect("a part of the rendered text is selected", page.selection("own.md") == "tags", page.selection("own.md") ?? "")
+page.press("Back", in: nil); until("Back to a place without a selection clears the selection", page.selection("own.md") ?? "") { page.selection("own.md") == nil }; settle(); page.press("Del", in: "own.md"); until("the window closes", page.names) { page.tag("own.md") == nil }; settle()
 
 // The lock.
 /// Runs the program that locks the disk, with a key and without a record.
@@ -186,6 +188,9 @@ seal.refuses = true; page.start(); settle(0.5); expect("the machine stays locked
 seal.refuses = false; page.start(); until("the person opens it", page.names) { page.ready && page.names == open_ }
 
 // The program changes the windows while the button of the mouse is down.
+func column(_ name: String) -> Int? { page.names.firstIndex { $0.split(separator: " ").contains(Substring(name)) } }
+/// Brings the column of a window into view.
+func view(_ name: String) { page.keys("cmd+\(column(name)! + 1)"); settle() }
 func open(_ name: String) { page.press("New \(name)", in: nil); until("\(name) opens", page.names) { page.tag(name) != nil }; settle() }
 open("link.md"); page.type("[words](words)", in: "link.md"); settle(); page.press("View", in: "link.md"); until("the text is rendered") { page.tag("link.md")?.contains("Edit") == true }
 settle(); page.click("words", in: "link.md", beside: true); settle(0.5); expect("a click beside a link does not follow it", page.tag("words") == nil, page.names)
@@ -238,7 +243,7 @@ The end.
 """
 open("rich.md"); page.insert(rendered, in: "rich.md"); settle(); page.press("View", in: "rich.md")
 until("a text with all kinds of elements is rendered", page.shown("rich.md") ?? "") { page.shown("rich.md")?.contains("ran 2 commands") == true && page.fields("rich.md").count == 4 }
-page.keys("cmd+1"); page.box("rich.md"); picture("7-rendered")
+view("rich.md"); page.box("rich.md"); picture("7-rendered")
 let ground = { (words: String) in [1.0, 6].map { page.behind(words, in: "rich.md", off: $0) } }
 expect("code in a line has a background", ground("code")[0] != ground("code")[1], ground("code")); expect("and the lines of a code block have none of their own", ground("local")[0] == ground("local")[1] && !ground("local")[0].isEmpty, ground("local"))
 expect("code in a heading has the font of code, in bold", page.font("code", in: "rich.md") == "IBMPlexMono-SmBld", page.font("code", in: "rich.md") ?? "")
@@ -267,9 +272,8 @@ page.show("address", in: "folds.md"); expect("the address of a link, which is no
 page.press("Look hidden", in: "folds.md"); until("a search opens the folds around its match", page.shown("folds.md") ?? "") { page.selection("folds.md") == "hidden" }
 expect("and no others", page.opened("folds.md") == [1, 2], page.opened("folds.md"))
 
-func column(_ name: String) -> Int? { page.names.firstIndex { $0.split(separator: " ").contains(Substring(name)) } }
 for name in ["a.txt", "b.txt", "c.txt", "d.txt"] { open(name) }
-page.keys("cmd+1"); settle()
+view("trial.tl")
 page.drag("a.txt", onto: "trial.tl"); settle(); expect("a drag of the box moves a window", column("a.txt") == column("trial.tl"), page.names)
 let before = page.names
 page.drag("a.txt", onto: "b.txt") { page.press("Del", in: "c.txt") }; settle()
