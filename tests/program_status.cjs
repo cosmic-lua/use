@@ -4,7 +4,7 @@ require('./try.cjs')(async (page, url) => {
   const win = name => page.locator('.window').filter({has: page.locator('.tag', {hasText: new RegExp(`^${name.replace(/[+.]/g, '\\$&')} `)})}).first();
   const run = async (name, words) => { await win(name).locator('.tag').evaluate((it, words) => { it.textContent = it.textContent.split('|')[0] + '| ' + words; it.dispatchEvent(new Event('input')); it.focus(); getSelection().collapse(it.firstChild, it.firstChild.length); }, words); await page.keyboard.press('Enter'); };
   const until = (name, words) => page.waitForFunction(([name, words]) => [...document.querySelectorAll('.window')].some(it => it.querySelector('.tag').textContent.startsWith(name + ' ') && it.querySelector('.says').textContent === words), [name, words], {timeout: 9000}).then(() => console.log('ok', name, 'shows', words), async () => { bad++; console.log('NOT', name, 'shows', words, '\n   is    ', await win(name).locator('.says').textContent().catch(() => 'no window')); });
-  const number = n => page.evaluate(n => { const it = document.querySelectorAll('.numbers > *')[n - 1]; return [it.dataset.state, getComputedStyle(it, '::after').content, it.ariaLabel]; }, n);
+  const number = n => page.evaluate(n => { const it = document.querySelectorAll('.numbers > *')[n - 1]; return [it.dataset.state, it.querySelector('.orbit').checkVisibility() ? 'orbit' : getComputedStyle(it, '::after').content, it.ariaLabel]; }, n);
   const file = async (name, text) => { await run('home.md', `echo ${Buffer.from(text).toString('base64')} | base64 -d > ${name}; echo ${name} is there`); await page.waitForFunction(name => [...document.querySelectorAll('textarea')].some(one => one.value.includes(`${name} is there`)), name); await wait(300); };
   const body = name => win(name).locator('textarea').inputValue(), b64 = text => Buffer.from(text).toString('base64');
   await page.goto(url); await page.waitForSelector('.body h1'); await wait(500);
@@ -13,7 +13,7 @@ require('./try.cjs')(async (page, url) => {
   const step = n => `while [ ! -e go${n} ]; do sleep 0.1; done`;
   await file('job.sh', ['echo begins', 'win state working 40% "Pushing <b>image</b>"', step(1), 'win state blocked "Which one?"', step(2), 'win state error "No room"', step(3), 'win state idle', step(4), 'win state done "Pushed"', 'echo ends'].join('\n'));
   await run('home.md', 'win run --column 3 sh job.sh'); await until('+sh', 'working 40%: Pushing <b>image</b>');
-  same('the report is not output', await body('+sh'), 'begins\n'); same('the number shows it', await number(3), ['working', '"…"', 'Column 3, working']);
+  same('the report is not output', await body('+sh'), 'begins\n'); same('the number shows it', await number(3), ['working', 'orbit', 'Column 3, working']); same('its tag shows it', await win('+sh').locator('.line > .orbit').evaluate(it => it.checkVisibility()), true);
   const go = n => run('home.md', `echo > go${n}`);
   await go(1); await until('+sh', 'blocked: Which one?'); same('blocked', await number(3), ['blocked', '"?"', 'Column 3, blocked']);
   await go(2); await until('+sh', 'error: No room'); same('error', (await number(3)).slice(0, 2), ['error', '"!"']);

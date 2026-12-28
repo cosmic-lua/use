@@ -7,6 +7,8 @@ import {Talk, Wave} from './talk.js';
 
 /** Returns an element with a class and its children. */
 const made = (name, ...inside) => { const it = document.createElement('div'); it.className = name; it.append(...inside); return it; };
+/** Returns the sign of work, the icon in motion (style.css). It is visible only where the style shows it. */
+const orbit = () => { const it = made('orbit', document.createElement('b')); it.ariaHidden = 'true'; return it; };
 
 /** Returns the address of a link without its escapes, as one line. An address that is not escaped correctly stays as it is. */
 const decoded = to => { try { to = decodeURIComponent(to); } catch { /* For example `100%.md`. */ } return to.replace(/\s*\n\s*/g, ' '); };
@@ -498,7 +500,7 @@ const view = {
     const {all} = columns, {seen, numbers} = this;
     while (numbers.children.length > all.length + 1) numbers.lastChild.remove();
     while (numbers.children.length < all.length + 1) {
-      const one = document.createElement('button'), n = numbers.children.length + 1; one.textContent = one.dataset.n = n; one.tabIndex = -1;
+      const one = document.createElement('button'), n = numbers.children.length + 1; one.textContent = one.dataset.n = n; one.append(orbit()); one.tabIndex = -1;
       one.addEventListener('mousedown', event => event.preventDefault()); one.addEventListener('click', () => this.go(n)); numbers.append(one);
     }
     [...numbers.children].forEach((one, n) => {
@@ -771,7 +773,7 @@ class Window {
     this.under = made('under'); this.under.ariaHidden = 'true'; this.under.inert = true; this.plain = made('plain', this.under, this.typed);
     const under = event => columns.all.find(({element}) => { const {left, right} = element.getBoundingClientRect(); return event.clientX >= left && event.clientX < right; })?.windows;
     this.status = made('status'); this.status.addEventListener('click', event => this.follow(event)); this.says = made('says'); this.wave = new Wave();
-    this.element = made('window', made('line', handle(this, under), this.tag.element, this.wave.element, this.says, this.status), this.body, this.plain, edge(this));
+    this.element = made('window', made('line', handle(this, under), this.tag.element, this.wave.element, orbit(), this.says, this.status), this.body, this.plain, edge(this));
     this.tag.element.addEventListener('focusout', () => {
       // If the person typed no words, restore the previous line.
       if (this.seeking) this.tag.does('find', 'end');
@@ -1477,7 +1479,7 @@ function speak(one) {
 const page = {id: 'page', kind: 'page'};
 page.tag = new Tag(page); page.tag.set('Loading cosmic');
 page.status = made('status'); page.status.addEventListener('click', event => Window.prototype.follow.call(page, event));
-document.querySelector('.page').append(made('line', page.tag.element, view.numbers, page.status), columns.element);
+document.querySelector('.page').append(made('line', page.tag.element, view.numbers, page.status), columns.element, orbit());
 
 /** Whether the machine is locked with a passkey. */
 let locked = false, locking = false;
