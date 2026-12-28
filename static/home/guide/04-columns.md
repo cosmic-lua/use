@@ -8,7 +8,7 @@ Each tag starts with a small box, the **handle**.
 
 - Drag the handle of a window to move the window.
 - Click the handle to give the window the most space. Click it again to share the space equally.
-- Hold Cmd or Option and scroll up or down over a column to go through its windows.
+- Hold Cmd or Option and scroll up or down over a column to go through its windows. The window that you reach grows.
 - Drag the line between two columns, or the upper edge of a window, to change the sizes.
 
 The tag of a column has its own commands. `New` opens an empty window, `Sort` sorts the windows by name, and `Delcol` closes the column. Its windows move to the column beside it.

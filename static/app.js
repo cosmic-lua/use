@@ -302,15 +302,17 @@ class Parts {
     over.size = Math.max(Math.min(place - from, whole - least), least); part.size = Math.max(whole - over.size, least);
     this.all.splice(at + 1, 0, part);
   }
-  /** Gives `part` half of the space if it has less. Each of the others gives in proportion to what it can spare. */
-  raise(part) {
-    if (small.matches) return;
+  /**
+   * Returns the sizes at which `part` has two thirds of the space, or as much as its text needs, and the sizes now. Each of the others gives in
+   * proportion to what it can spare.
+   */
+  raised(part) {
     this.measure();
-    const {least, seen} = this, most = Math.min(this.box.room / 2, parseFloat(part.element.style.maxHeight) || Infinity), more = most - part.size, spare = seen.reduce((sum, one) => sum + (one === part ? 0 : Math.max(one.size - least, 0)), 0);
-    if (more < 1 || !spare) return;
-    for (const one of seen) if (one !== part) one.size -= Math.max(one.size - least, 0) * Math.min(1, more / spare);
-    part.size += Math.min(more, spare); this.lay(); keep();
+    const {least, all} = this, from = all.map(({size}) => size), its = all.indexOf(part), most = Math.min(this.box.room * 2 / 3, parseFloat(part.element.style.maxHeight) || Infinity), spare = from.map((size, n) => n === its ? 0 : Math.max(size - least, 0)), sum = spare.reduce((one, two) => one + two, 0), more = Math.min(most - from[its], sum);
+    return {from, to: more < 1 ? from : from.map((size, n) => n === its ? size + more : size - spare[n] * more / sum)};
   }
+  /** Shows the sizes on the way of `raised`, at `part` of it. */
+  blend({from, to}, part) { this.all.forEach((one, n) => { one.size = from[n] + (to[n] - from[n]) * part; }); this.lay(); }
   /** Gives `part` all the space that the others can spare. If it already has that space, makes all parts equal. */
   most(part) {
     this.measure();
@@ -388,15 +390,20 @@ const mod = (n, of) => (n % of + of) % of;
 // The minimum width of a column, which the theme gives, is read in pixels.
 CSS.registerProperty?.({name: '--column-width', syntax: '<length>', inherits: true, initialValue: '320px'});
 
+/** Whether the person wants less motion. */
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+/** A scroll moves the view after this many pixels. Before that, the page follows by this share of the way. The rest of the move takes QUICK milliseconds. */
+const ENOUGH = 80, RESIST = .35, QUICK = 140;
 /** The states of a program that a column shows while it is out of view, the most urgent first. */
 const URGENT = ['blocked', 'error', 'done', 'working'];
 /**
  * Returns whether the step `x` of a scroll at the time `now` belongs to one that has moved the view: what the fingers still do, and what a trackpad
- * sends after they have left. A scroll that became much slower and then faster is a new one.
+ * sends after they have left. A scroll that became much slower and then faster is a new one. One
+ * uneven step does not count, so the last two steps are compared.
  */
 function spent(pull, x, now) {
-  if (!pull?.turned || now - pull.at >= 120 || (Math.sign(x) !== pull.way && Math.abs(x) >= 4) || (pull.slows && Math.abs(x) >= Math.abs(pull.last) * 1.5 + 20)) return false;
-  pull.most = Math.max(pull.most, Math.abs(x)); pull.slows ||= Math.abs(x) < pull.most / 2; pull.at = now; pull.last = x;
+  if (!pull?.turned || now - pull.at >= 120 || (Math.sign(x) !== pull.way && Math.abs(x) >= 4) || (pull.slows && Math.abs(x) >= Math.max(Math.abs(pull.last), pull.before ?? 0) * 1.5 + 20)) return false;
+  pull.most = Math.max(pull.most, Math.abs(x)); pull.slows ||= Math.abs(x) < pull.most / 2; pull.at = now; pull.before = Math.abs(pull.last); pull.last = x;
   return true;
 }
 /**
@@ -495,43 +502,67 @@ const view = {
   },
   /** The scroll of a mouse or a trackpad that goes on now: its distance, its last step, and whether it has moved the view. */
   pull: undefined,
-  /** Moves the view with a scroll by `x` pixels, by at most one column. After a third of a column, the view goes on by itself. */
+  /**
+   * Moves the view with a scroll by `x` pixels, by at most one column. The columns follow with resistance. After `ENOUGH` pixels, the view goes on by
+   * itself. A scroll that ends before that goes back.
+   */
   drag(x) {
-    const wide = this.widths(), now = performance.now(), {at, more, pull} = this, strip = columns.element;
+    const now = performance.now(), {at, more, pull} = this, strip = columns.element;
     if (spent(pull, x, now)) return;
     if (!pull || pull.done || now - pull.at > 120) { if (this.goal) this.rest(); clearTimeout(pull?.timer); this.pull = {off: 0, most: 0}; }
     // Nothing is at the left of the first column and at the right of the last one.
-    const its = this.pull, least = at ? -wide.at(-1) : 0, most = at < more ? wide[0] : 0;
-    its.at = now; its.last = x; its.most = Math.max(its.most, Math.abs(x)); its.off = Math.max(least, Math.min(its.off + x, most)); its.way = Math.sign(its.off);
-    strip.style.scrollSnapType = 'none'; strip.scrollLeft = this.start + its.off;
+    const its = this.pull; its.at = now; its.last = x; its.most = Math.max(its.most, Math.abs(x)); its.off = Math.max(at ? -ENOUGH : 0, Math.min(its.off + x, at < more ? ENOUGH : 0)); its.way = Math.sign(its.off);
     clearTimeout(its.timer);
-    if (its.off && Math.abs(its.off) >= (its.off < 0 ? -least : most) / 3) { its.done = its.turned = true; this.turn(its.way); } else its.timer = setTimeout(() => { its.done = true; this.slide(); }, 120);
+    if (Math.abs(its.off) >= ENOUGH) { its.done = its.turned = true; this.turn(its.way); return; }
+    if (!still.matches) { strip.style.scrollSnapType = 'none'; strip.scrollLeft = this.start + its.off * RESIST; }
+    its.timer = setTimeout(() => { its.done = true; this.slide(); }, 120);
   },
   /** A scroll up or down with Cmd or Option, as `pull` is for one to a side. */
   climb: undefined,
-  /** Goes to the next window of `column` below or above, after a scroll by `y` pixels: one window for each scroll. */
+  /**
+   * Goes to the next window of `column` below or above, after a scroll by `y` pixels: one window for each scroll. The window grows with resistance, as
+   * the columns follow in `drag`, and then quickly to its new size.
+   */
   step(column, y) {
-    const now = performance.now(), {all} = column.windows;
+    const now = performance.now(), {windows} = column, {all} = windows;
     if (spent(this.climb, y, now)) return;
-    if (!this.climb || this.climb.turned || now - this.climb.at > 120) this.climb = {off: 0, most: 0};
-    const its = this.climb; its.at = now; its.last = y; its.off += y; its.way = Math.sign(its.off); its.most = Math.max(its.most, Math.abs(y));
-    if (Math.abs(its.off) < 30) return;
-    its.turned = true;
+    if (!this.climb || this.climb.done || this.climb.column !== column || now - this.climb.at > 120) { this.climb?.end?.(); this.climb = {column, off: 0, most: 0}; }
+    const its = this.climb; its.at = now; its.last = y; its.most = Math.max(its.most, Math.abs(y)); its.off = Math.max(-ENOUGH, Math.min(its.off + y, ENOUGH)); its.way = Math.sign(its.off);
+    clearTimeout(its.timer);
     // The first scroll over a column that is not active goes to the window where the person was last.
-    const here = current?.within === column.windows, last = here ? current : small.matches ? shown() : this.last(column), one = here || small.matches ? all[all.indexOf(last) + its.way] : last;
+    const here = current?.within === windows, last = here ? current : small.matches ? shown() : this.last(column), one = here || small.matches ? all[all.indexOf(last) + its.way] : last;
+    if (one !== its.one) { its.end?.(); its.one = one; its.sizes = one && !small.matches ? windows.raised(one) : undefined; its.part = 0; }
+    /** Moves the sizes to `part` of the way. If another scroll or change comes before the end, it calls `its.end`. */
+    const glide = part => {
+      const {sizes, part: from} = its, began = performance.now(), count = all.length; let over = false;
+      if (!sizes) return;
+      its.end = () => { if (over) return; over = true; its.end = undefined; if (all.length === count) { windows.blend(sizes, part); keep(); } };
+      const step = time => {
+        if (over) return;
+        const done = Math.min(1, Math.max(0, time - began) / QUICK);
+        if (done === 1 || all.length !== count) { its.end(); return; }
+        windows.blend(sizes, from + (part - from) * (1 - (1 - done) ** 3)); requestAnimationFrame(step);
+      };
+      if (still.matches) its.end(); else requestAnimationFrame(step);
+    };
     if (!one) return;
-    column.windows.raise(one); sees(one, 'smooth'); one.box.focus({preventScroll: true}); one.choose(); write(`${one.id}/where`, JSON.stringify(one.where()));
+    if (Math.abs(its.off) < ENOUGH) {
+      if (its.sizes && !still.matches) { its.part = Math.abs(its.off) / ENOUGH * RESIST; windows.blend(its.sizes, its.part); }
+      its.timer = setTimeout(() => { its.done = true; glide(0); }, 120); return;
+    }
+    its.done = its.turned = true; glide(1);
+    sees(one, 'smooth'); one.box.focus({preventScroll: true}); one.choose(); write(`${one.id}/where`, JSON.stringify(one.where()));
   },
   /** Moves the row until the view is at its place, fast at first and then slower. */
   slide(behavior = 'smooth') {
-    const strip = columns.element, from = strip.scrollLeft, to = this.start, began = performance.now(), MOST = 160;
-    if (behavior !== 'smooth' || matchMedia('(prefers-reduced-motion: reduce)').matches) return this.rest();
+    const strip = columns.element, from = strip.scrollLeft, to = this.start, began = performance.now();
+    if (behavior !== 'smooth' || still.matches) return this.rest();
     const goal = this.goal = {to, until: began + 1000}; strip.style.scrollSnapType = 'none'; settles();
     // After a swipe with a finger, only a scroll of the browser itself ends the one that still goes on.
     if (finger) { strip.scrollTo({left: to, behavior}); return; }
     const step = now => {
       if (this.goal !== goal) return;
-      const part = Math.min(1, Math.max(0, now - began) / MOST);
+      const part = Math.min(1, Math.max(0, now - began) / QUICK);
       if (part === 1) return this.rest();
       strip.scrollLeft = from + (to - from) * (1 - (1 - part) ** 3); requestAnimationFrame(step);
     };
@@ -1553,7 +1584,7 @@ const map = {
    * with it.
    */
   near(one, place) { columns.element.style.transform = ''; const at = one.element.getBoundingClientRect(); return this.moves(at, place, 1); },
-  go(from, to) { return columns.element.animate([{transform: from}, {transform: to}], {duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 220, easing: 'ease-in-out'}); },
+  go(from, to) { return columns.element.animate([{transform: from}, {transform: to}], {duration: still.matches ? 0 : 220, easing: 'ease-in-out'}); },
   open() {
     const one = parts.has(current?.id) ? current : view.seen.flatMap(({windows}) => windows.all)[0];
     if (this.on) return this.close();
