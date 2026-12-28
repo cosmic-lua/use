@@ -111,7 +111,7 @@ class Tag {
     const {asking, held} = owner, at = getSelection(), before = new Range(), here = at.rangeCount && element.contains(at.anchorNode) ? at.getRangeAt(0) : undefined;
     before.selectNodeContents(element); if (here) before.setEnd(here.startContainer, here.startOffset);
     const from = before.toString().length;
-    write(`${owner.id}/ctl`, `enter ${JSON.stringify({from, to: from + (here ? here.toString().length : 0), note, fresh, asking, held: held && {text: held.text, start: held.start, end: held.end, jumped: held.jumped}})}`);
+    this.does('enter', `${JSON.stringify({from, to: from + (here ? here.toString().length : 0), note, fresh, asking, held: held && {text: held.text, start: held.start, end: held.end, jumped: held.jumped}})}`);
   }
   /** Runs a typed line. */
   run(line) { this.does('run', line); }
@@ -129,21 +129,18 @@ class Tag {
     if (here && (what === 'Undo' || what === 'Redo')) return false;
     if (what === 'All') return window && owner.all();
     if (what === 'More' || what === 'Less') return window && owner.grow(what === 'More');
-    const send = what === 'Now' ? 'now' : 'send';
-    // First add the words to the notes as a note, then send all notes.
-    if ((what === 'Run' || what === 'Now') && window && here && owner.asking && this.line) { this.enter(true); write(`${owner.id}/ctl`, `${send} notes`); return; }
-    // From a text, Cmd-Enter goes to the notes with the selection, and from the notes it goes back.
-    if (owner.quoting && (what === 'Run' || what === 'Now')) { if (what === 'Now') owner.send('now'); owner.noted(); back(); return; }
-    if (what === 'Shell') return window && !owner.rendered && !here && owner.run();
-    if (what === 'Run' && window && !owner.free && (!here || owner.asking) && ((owner.held?.text.trim() && !owner.held.jumped) || (owner.rendered && !here))) return owner.quote();
-    if (what === 'Run') {
-      // If the tag contains `Send`, the shortcut means `Send`.
-      if (this.commands().some(range => range.toString() === 'Send')) return this.press('Send');
-      return window && !here && !owner.rendered && owner.run();
-    }
+    if (what === 'Run' || what === 'Now' || what === 'Shell') { if (!window) return false; owner.sent = owner.typed.value; return this.does('key', `${what} ${JSON.stringify({here, asking: !!owner.asking, words: !!this.line})}`); }
     this.press(what);
   }
-  does(how, words) { write(`${this.owner.id}/ctl`, `${how} ${words.replaceAll('\n', ' ')}`); }
+  /** Does what the program answers to the shortcuts Run, Now and Shell. */
+  act(as) {
+    const {owner} = this;
+    if (as === 'run') owner.run(); else if (as === 'quote') owner.quote(); else if (as === 'send' || as === 'now') owner.send(as, owner.sent);
+    else if (as.startsWith('note ')) { this.enter(true); write(`${owner.id}/ctl`, `${as.slice(5)} notes`); }
+    else { if (as === 'now back') owner.send('now', owner.sent); owner.noted(); back(); }
+  }
+  /** Writes a line of `ctl`, after the selection that it can apply to. */
+  does(how, words) { const {owner} = this; write(`${owner.id}/ctl`, `${owner.kind === 'window' ? `held ${JSON.stringify(owner.dot)}\n` : ''}${how} ${words.replaceAll('\n', ' ')}`); }
   /**
    * Moves the cursor to the start of its visual row, but not to the left of the bar. The next press moves it to the bar, and the one after that to
    * the start of the tag.
@@ -533,13 +530,13 @@ class Window {
     });
     const hold = () => {
       const {value, selectionStart: from, selectionEnd: to} = this.typed;
-      this.held = from === to ? null : {text: value.slice(from, to), start: from, end: to}; lit();
+      if (this.held?.start !== from || this.held.end !== to) this.held = from === to ? null : {text: value.slice(from, to), start: from, end: to}; lit();
     };
     for (const type of ['select', 'keyup', 'pointerup']) this.typed.addEventListener(type, hold);
     // In a plain window, a Cmd-click or Ctrl-click follows the word.
     this.typed.addEventListener('click', event => {
       if (!(event.metaKey || event.ctrlKey)) return;
-      write(`${id}/ctl`, `look ${this.typed.selectionStart}`);
+      this.look(this.typed.selectionStart);
     });
     this.typed.addEventListener('pointerdown', () => { this.before = this.held; this.held = null; lit(); });
     // A rendered body is not editable, so typed text goes to the tag: select a text, then type a comment on it.
@@ -564,7 +561,7 @@ class Window {
     this.body.addEventListener('pointerdown', event => {
       if (!(event.metaKey || event.ctrlKey) || event.target.closest('a')) return;
       const at = this.under_mouse(event);
-      if (at !== undefined) { event.preventDefault(); write(`${id}/ctl`, `look ${at}`); }
+      if (at !== undefined) { event.preventDefault(); this.look(at); }
     });
   }
   /** Reports a change in a block: the piece of the text, and its new content. */
@@ -678,13 +675,16 @@ class Window {
   }
   /**
    * Sends the selection, or else the whole text, to the program that reads it. A text that belongs only to the person is emptied immediately, so
-   * that later typing is not part of the message.
+   * that later typing is not part of the message. `before` is the text at the time of the shortcut: what the person typed since then stays.
    */
-  send(how) {
+  send(how, before = this.typed.value) {
     const {held, typed} = this;
     if (held?.text) { write(`${this.id}/ctl`, `${how} ${JSON.stringify({text: held.text, start: held.start, end: held.end})}`); this.held = null; if (!this.rendered) typed.setSelectionRange(typed.selectionEnd, typed.selectionEnd); lit(); return; }
-    if (this.free && !this.rendered && typed.value) { typed.value = this.text = this.latest = ''; this.mapped = null; if (this.colored) this.mirror(); lit(); }
+    const free = this.free && !this.rendered && typed.value, more = free && typed.value.startsWith(before) ? typed.value.slice(before.length) : '';
+    if (more) write(`${this.id}/body`, before);
+    if (free) { typed.value = this.text = this.latest = more; this.mapped = null; if (this.colored) this.mirror(); lit(); }
     write(`${this.id}/ctl`, how);
+    if (more) write(`${this.id}/body`, more);
   }
   /** Makes the text editable and types `letters` at its end. */
   compose(letters) {
@@ -695,6 +695,13 @@ class Window {
     if (!this.rendered) { this.typed.focus(); this.typed.select(); return; }
     this.body.focus(); getSelection().selectAllChildren(this.body);
   }
+  /** Returns the selection for the program, or the cursor of a plain window. */
+  get dot() {
+    const {held, typed} = this;
+    return held ? {text: held.text, start: held.start, end: held.end, jumped: held.jumped} : this.rendered ? {} : {text: '', start: typed.selectionEnd, end: typed.selectionEnd};
+  }
+  /** Follows the word at a position, or the selection if it contains the position. */
+  look(at) { const {text, start, end} = this.held ?? this.before ?? {}; write(`${this.id}/ctl`, `held ${JSON.stringify({text, start, end})}\nlook ${at}`); }
   /** Returns the destination of speech, which is the destination of typed text. */
   hears() {
     const {typed, rendered, free, held, tag} = this, inside = document.activeElement === typed;
@@ -786,8 +793,8 @@ class Window {
   }
   /** Briefly highlights a change by someone else: the new words, or a line at the position of a deletion. */
   light(start, end) {
-    const {text, box} = this, cursor = document.activeElement === this.typed;
-    if (cursor) this.typed.setSelectionRange(end, end);
+    const {text, box} = this;
+    if (!this.rendered) this.typed.setSelectionRange(end, end);
     this.held = null; this.gone?.remove();
     if (start < end) {
       // Extend the highlight to whole words.
@@ -1134,7 +1141,7 @@ machine.addEventListener('message', ({data: {lock, locked: opens, again}}) => {
   if (again) location.reload(); else if (opens) unlock(opens.id); else if (lock) lock_up();
 });
 
-machine.onmessage = ({data: {path, data, add, html, words, name, at, times, entered, as, line, place, focus, write: writes_in, show, select, mine, light, latest, came, talk: talks, hush, said, body, map: maps, start, end, jump: jumps, browse, style, shortcuts: keys, status, colors, units, did, error, failed, faults, whole}}) => {
+machine.onmessage = ({data: {path, data, add, html, words, name, at, times, entered, act, as, line, place, focus, write: writes_in, show, select, mine, light, latest, came, talk: talks, hush, said, body, map: maps, start, end, jump: jumps, browse, style, shortcuts: keys, status, colors, units, did, error, failed, faults, whole}}) => {
   if (failed) {
     // If the person has changed that program, a link starts the original one, in which they can repair it.
     const text = document.createElement('pre'), link = document.createElement('a'); text.textContent = faults ?? ''; Object.assign(link, whole ? {href: location.search || '/', textContent: 'Reload the page'} : {href: '?plain', textContent: 'Start with the original files. Your files stay in ~/'});
@@ -1162,6 +1169,7 @@ machine.onmessage = ({data: {path, data, add, html, words, name, at, times, ente
     if (as === 'before') one.before = at; else one.back(at);
     return;
   }
+  if (act !== undefined) { parts.get(act)?.tag.act(as); return; }
   if (entered !== undefined) { parts.get(entered)?.entered?.(as, line); return; }
   if (html !== undefined) { parts.get(html)?.draw(data); return; }
   if (words !== undefined) { const one = words === 'page' ? page : parts.get(words); if (one) { one.name = name; one.tag.words = at; Tag.mark(); } return; }
