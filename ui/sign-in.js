@@ -1,4 +1,4 @@
-// Signs in to a bridge (bridge/README.md) with a passkey. The bridge receives a key that comes from the passkey, and stores only the hash of it. The
+// Signs in to a bridge (cmd/bridge/README.md) with a passkey. The bridge receives a key that comes from the passkey, and stores only the hash of it. The
 // first sign-in makes the passkey. It needs the code that the bridge printed, which the address has after `#`.
 import {askPasskey, makePasskey} from './passkey.mjs';
 

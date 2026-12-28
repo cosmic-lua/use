@@ -1,10 +1,10 @@
-// The page from a bridge (bridge/main.tl): the sign-in with a passkey of a stand-in device, and agents whose turns are processes of a stand-in for
+// The page from a bridge (cmd/bridge/main.tl): the sign-in with a passkey of a stand-in device, and agents whose turns are processes of a stand-in for
 // Claude Code (data/claude). BRIDGE names another bridge to test, such as `python3 FILE`.
 const {spawn, execFileSync} = require('child_process'), fs = require('fs'), net = require('net'), os = require('os'), path = require('path');
 require('./try.cjs')(async (page, site) => {
   const same = (what, is, wanted) => console.log(JSON.stringify(is) === JSON.stringify(wanted) ? 'ok ' : 'NOT', what, JSON.stringify(is)), wait = ms => page.waitForTimeout(ms);
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'bridge-')), port = await new Promise(done => { const one = net.createServer().listen(0, '127.0.0.1', () => { const {port} = one.address(); one.close(() => done(port)); }); });
-  const [program, ...words] = process.env.BRIDGE?.split(' ') ?? [path.join(__dirname, '../bin/cosmic'), path.join(__dirname, '../bridge/main.tl')];
+  const [program, ...words] = process.env.BRIDGE?.split(' ') ?? [path.join(__dirname, '../bin/cosmic'), path.join(__dirname, '../cmd/bridge/main.tl')];
   let bridge;
   const start = async () => {
     bridge = spawn(program, [...words, String(port), site.slice(0, -1)], {env: {...process.env, XDG_CACHE_HOME: process.env.XDG_CACHE_HOME ?? path.join(os.homedir(), '.cache'), HOME: home, PATH: `${__dirname}/data:${process.env.PATH}`}, stdio: ['ignore', 'pipe', 'inherit']});
@@ -38,6 +38,7 @@ require('./try.cjs')(async (page, site) => {
     await line('+Claude', 'recall'); await says('+Claude', `I know who are you, run echo \$((6*7)) > six; cat six, run sleep ${2 * slow}; echo slept, and this, recall.`);
     // Two calls that the agent makes together run at the same time.
     await line('+Claude', 'run sleep 2; cat second beside echo met > second'); await says('+Claude', 'It printed met.');
+    same('each call is in the transcript once', await win('+Claude').locator('.body .stack').last().locator('span').allTextContents(), ['ran sleep 2; cat second', 'ran echo met > second']);
     // Stop ends the turn, and the conversation goes on.
     await line('+Claude', 'wait'); await until('it works', () => running() === 1); await wait(500); await word('+Claude', 'Stop'); await says('+Claude', 'stopped'); await line('+Claude', 'back'); await says('+Claude', 'You said back.');
     // More agents at once than a browser has connections to a server.

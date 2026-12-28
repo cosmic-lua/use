@@ -99,11 +99,18 @@ end
 local last: "words" | "step" | "none" = "none"
 local waiting = ""
 local flushed = 0
+local writes = false
 
---- Adds the waiting text to the transcript.
+--- Adds the waiting text to the transcript. Tool calls can run together: the one that writes also writes the text that the others add meanwhile.
 local function flush()
-  if waiting ~= "" then assert(Link.write(own .. "/add", waiting)) end
-  waiting, flushed = "", Clock.monotonic_ns()
+  if writes then return end
+  writes = true
+  while waiting ~= "" do
+    local text = waiting
+    waiting = ""
+    assert(Link.write(own .. "/add", text))
+  end
+  writes, flushed = false, Clock.monotonic_ns()
 end
 
 --- Returns the text that ends the last output.
@@ -134,6 +141,8 @@ local said = ""
 --- The events that wait for the agent. `fresh` is true if an event arrived after the model last received events.
 local inbox: Channel.Queue<{string: Json.Value}>? = nil
 local fresh = false
+--- The number of events that arrived. A call that waits compares it, because another call can clear `fresh` first.
+local arrived = 0
 --- Whether the model is working, and the number of events that arrived since then.
 local works, waits = false, 0
 --- Whether the model must stop now.
@@ -340,7 +349,7 @@ local TOOLS <const>: {Tools.Tool} = {
         local _, _ = assert(inbox):try_send({ kind = "answer", name = name, text = answer or "" })
       end
     end)
-    local count = 0
+    local count, before = 0, arrived
     while answer == nil do
       assert(Clock.sleep(Clock.ms(50)))
       count = count + 1
@@ -351,7 +360,7 @@ local TOOLS <const>: {Tools.Tool} = {
           needs = if its.msg ~= "" then its.msg else "waits for the person" end
         end
       end
-      if answer == nil and (fresh or halted or needs ~= nil) then
+      if answer == nil and (fresh or arrived ~= before or halted or needs ~= nil) then
         left = true
         return good("No answer yet: " .. (if needs ~= nil then "the agent " .. needs .. ", and only the person can help, in its window" else "a message for you arrived first" end) .. ". You receive the answer automatically.")
       end
@@ -460,8 +469,9 @@ local function quoted(text: string)
   if timed == 0 or Clock.now_ns() - timed > Clock.seconds(60) then
     time, timed = now_text() .. "\n\n", Clock.now_ns()
   end
-  assert(Link.write(own .. "/add", apart() .. time .. "> " .. String.trim(text):gsub("\n", "\n> ") .. "\n\n"))
+  waiting = waiting .. apart() .. time .. "> " .. String.trim(text):gsub("\n", "\n> ") .. "\n\n"
   last = "none"
+  flush()
 end
 
 --- Returns the text that the model receives for an event, or "" if there is none. Also adds the event to the transcript.
@@ -531,9 +541,9 @@ local later: mut {{string: Json.Value}} = {}
 
 --- Adds a message of this program, not of the model, to the transcript.
 local function tell(text: string)
-  flush()
-  assert(Link.write(own .. "/add", apart() .. text .. "\n\n"))
+  waiting = waiting .. apart() .. text .. "\n\n"
   last = "none"
+  flush()
 end
 
 --- Returns a button for each of the values `names` of the setting `what`.
@@ -704,7 +714,7 @@ local function serve()
         if event["kind"] == "line" and event["from"] == nil and event["of"] == nil then
           assert(Link.write(own .. "/ctl", "line"))
         end
-        fresh = true
+        fresh, arrived = true, arrived + 1
         if works and event["now"] == true then halted = true end
         if works then
           waits = waits + 1

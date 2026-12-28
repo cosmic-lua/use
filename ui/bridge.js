@@ -1,4 +1,4 @@
-// The way to a bridge, the server on this computer that gives this page and runs Claude Code (bridge/README.md). A program sends its requests to
+// The way to a bridge, the server on this computer that gives this page and runs Claude Code (cmd/bridge/README.md). A program sends its requests to
 // https://bridge.internal, and they go to the server of the page. The browser sends the cookie of the sign-in with them.
 const HOST = 'bridge.internal', own = {credentials: 'same-origin', cache: 'no-store'};
 /** The programs that wait for the next lines of an agent, by the id of the agent. */

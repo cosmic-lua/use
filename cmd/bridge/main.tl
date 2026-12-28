@@ -1,6 +1,6 @@
 --- Joins the page https://use.cosmic.as to the Claude Code of this computer. README.md describes the protocol.
 ---
----     ../bin/cosmic main.tl [PORT] [SITE]
+---     bin/cosmic cmd/bridge/main.tl [PORT] [SITE]
 ---
 --- It gives the page at http://localhost:PORT, and starts a process of Claude Code for each agent that the page asks for. It passes the lines on and
 --- does not read them.
@@ -200,16 +200,19 @@ local function handle(request: Server.Request): Server.Reply
   return reply(204)
 end
 
-assert(Server.serve({
-  listeners = { Net.tcp("127.0.0.1", PORT) },
-  limits = { body_bytes = 1 << 30 },
-  grace_ns = Clock.seconds(1),
-  on_start = function(): (true) | (nil, Failure)
-    news = Poll.notifier()
-    return true
-  end,
-  on_ready = function(_: {Net.Address}, _: Net.Server)
-    print(ORIGIN .. "/sign-in" .. (if Fs.stat(KEY) == nil then "#" .. CODE else "" end))
-  end,
-  handle = handle,
-}))
+return function(_: {string}): integer
+  assert(Server.serve({
+    listeners = { Net.tcp("127.0.0.1", PORT) },
+    limits = { body_bytes = 1 << 30 },
+    grace_ns = Clock.seconds(1),
+    on_start = function(): (true) | (nil, Failure)
+      news = Poll.notifier()
+      return true
+    end,
+    on_ready = function(_: {Net.Address}, _: Net.Server)
+      print(ORIGIN .. "/sign-in" .. (if Fs.stat(KEY) == nil then "#" .. CODE else "" end))
+    end,
+    handle = handle,
+  }))
+  return 0
+end

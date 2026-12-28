@@ -39,7 +39,7 @@ function Apps.check(ui: string): (true) | (nil, Failure)
   assert(Fs.mkdirs(work .. "/boot"))
   assert(Fs.write(work .. "/boot/main.tl", assert(Fs.read(ui .. "/boot.tl"))))
   checked("boot")
-  copied("../bridge", work .. "/bridge")
+  copied("../cmd/bridge", work .. "/bridge")
   checked("bridge")
   -- The page makes a program of the views, one for each file.
   copied(home .. "/views", work .. "/all_views/views")

@@ -6,7 +6,7 @@ a process of Claude Code for each turn of an agent, and passes the lines of that
 `main.tl` is the reference, in cosmic:
 
 ```sh
-bin/cosmic bridge/main.tl [PORT] [SITE]
+bin/cosmic cmd/bridge/main.tl [PORT] [SITE]
 ```
 
 It prints the address where you sign in. The first time, you create a passkey there. Then type `Claude` in the tag of a window. PORT is 8100 and

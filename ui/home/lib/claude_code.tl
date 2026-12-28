@@ -1,5 +1,5 @@
 --- Lets the Claude Code of the person's computer work with the tools of a program here. The page must come from a bridge, a small server on that
---- computer (bridge/README.md in the repository of this page, and /guides/bridge).
+--- computer (cmd/bridge/README.md in the repository of this page, and /guides/bridge).
 ---
 --- Each turn is one process of Claude Code. It continues the conversation of the last turn (`--resume`) and has no other tools than those
 --- given here. It speaks JSON lines: https://code.claude.com/docs/en/headless describes most of them. The lines `mcp_message` carry MCP, by which it lists and
@@ -194,6 +194,8 @@ function ClaudeCode.prompt(talk: ClaudeCode.Talk, words: string): (true) | (nil,
       trouble = late
     end
   end
+  -- A call that still runs takes no more words: they are for the next turn.
+  over = true
   lines:close()
   local _, _ = ask("DELETE", "/" .. id)
   local why = trouble
