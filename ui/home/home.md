@@ -137,7 +137,7 @@ The right side of the tag shows which agent receives the text: the agent that yo
 
 Run `Agent` in any tag. The agent works in the folder of that window, and its own window is `+Agent`. The first time, it asks for a model and for the key of a company.
 
-`Claude`, `Gemini`, `GPT` and `OpenRouter` start an agent of that company and do not ask for a model. To choose a model, run `Claude haiku`. To choose the effort too, run `Claude opus high`.
+`Claude`, `Gemini`, `GPT` and `OpenRouter` start an agent of that company and do not ask for a model. On a page that comes from a bridge, `Antigravity` starts the Antigravity of your computer. To choose a model, run `Claude haiku`. To choose the effort too, run `Claude opus high`.
 
 The model receives what you type in the tag of the agent:
 
@@ -280,7 +280,7 @@ In the window of an agent, `run` sends the line to the model: `win write +Agent/
 
 An app is a folder in [apps/](apps/) with a Teal program, `main.tl`. The name of the folder is a command in the shell and in each tag. This page itself consists of apps. You can change them, and the next run uses your version:
 
-- [Agent](apps/Agent/main.tl) is the agent. [Claude](apps/Claude/main.tl), [Gemini](apps/Gemini/main.tl), [GPT](apps/GPT/main.tl) and [OpenRouter](apps/OpenRouter/main.tl) start it for one company.
+- [Agent](apps/Agent/main.tl) is the agent. [Claude](apps/Claude/main.tl), [Antigravity](apps/Antigravity/main.tl), [Gemini](apps/Gemini/main.tl), [GPT](apps/GPT/main.tl) and [OpenRouter](apps/OpenRouter/main.tl) start it for one company.
 - [windows](apps/windows/main.tl) holds the windows. After you change it, load the page again. If it does not start, the page shows the error and offers to start the original.
 - [plumb](apps/plumb/main.tl) decides what a press on a text means.
 - [win](apps/win/main.tl) is the command `win`.
