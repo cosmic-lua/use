@@ -91,7 +91,7 @@ page.press("Newcol", in: nil); page.press("Newcol", in: nil); settle()
 expect("there are more columns than fit", page.names.count > page.numbersInView.count, page.names)
 page.keys("cmd+1"); settle(); expect("Cmd+1 goes to the first column", page.numbersInView.first == 1, page.numbersInView)
 page.move("home.md", x: 0.9, y: 0.5); settle(); expect("a window moves to another column", page.names[0].contains("home.md") == false, page.names)
-page.keys("cmd+."); settle(); picture("4-columns")
+page.keys("cmd+."); settle(); picture("4-columns"); expect("the tag of each column is above its windows", page.topped)
 
 // The map. It shows the windows of all columns, also of those out of view.
 func map() { page.press("Map", in: nil); until("the map opens") { page.mapped }; settle(0.1) }
@@ -228,6 +228,8 @@ The end.
 open("rich.md"); page.insert(rendered, in: "rich.md"); settle(); page.press("View", in: "rich.md")
 until("a text with all kinds of elements is rendered", page.shown("rich.md") ?? "") { page.shown("rich.md")?.contains("ran 2 commands") == true && page.fields("rich.md").count == 4 }
 page.keys("cmd+1"); page.box("rich.md"); picture("7-rendered")
+let ground = { (words: String) in [1.0, 6].map { page.behind(words, in: "rich.md", off: $0) } }
+expect("code in a line has a background", ground("code")[0] != ground("code")[1], ground("code")); expect("and the lines of a code block have none of their own", ground("local")[0] == ground("local")[1] && !ground("local")[0].isEmpty, ground("local"))
 expect("code in a heading has the font of code, in bold", page.font("code", in: "rich.md") == "IBMPlexMono-SmBld", page.font("code", in: "rich.md") ?? "")
 page.click("bold", in: "rich.md", times: 2); until("two clicks select a word of a rendered text", page.selection("rich.md") ?? "") { page.selection("rich.md") == "bold" }
 expect("and its place is that in the source", page.held("rich.md").map { (rendered as NSString).substring(with: NSRange(location: $0[0], length: $0[1] - $0[0])) } == "bold", page.held("rich.md") ?? [])
@@ -301,19 +303,26 @@ final class Spoken: Sound {
 let spoken = Spoken(); page.hear(spoken)
 spoken.words = "The quick brown fox jumps over the lazy dog."
 open("said.md"); page.type("Hear: ", in: "said.md"); settle(); page.put(cursor: 6, in: "said.md")
-page.press("Talk", in: "said.md"); until("words arrive while the person speaks", page.text("said.md") ?? "") { page.text("said.md")?.lowercased().contains("quick brown") == true }
+page.press("Talk", in: "said.md"); until("a wave shows the sound") { page.waves("said.md") > 0 }; until("words arrive while the person speaks", page.text("said.md") ?? "") { page.text("said.md")?.lowercased().contains("quick brown") == true }
+until("the words that can change are marked", page.spoken("said.md") ?? "") { page.spoken("said.md")?.lowercased().hasPrefix("the quick") == true }; picture("speech")
 page.press("Talk", in: "said.md"); until("a second press of Talk ends the speech") { !page.listens }
 settle(); expect("the text has all words after the cursor", page.text("said.md")?.lowercased().hasPrefix("hear: the quick brown fox jumps over the lazy dog") == true, page.text("said.md") ?? "")
-expect("the microphone is off", spoken.stopped)
+expect("the microphone is off, and nothing is marked", spoken.stopped && page.spoken("said.md") == nil && page.waves("said.md") == 0)
 page.keys("cmd+z"); until("Undo takes back the whole speech", page.text("said.md") ?? "") { page.text("said.md") == "Hear: " }
+let speak = { page.put(cursor: 6, in: "said.md"); page.press("Talk", in: "said.md"); until("words arrive again", page.text("said.md") ?? "") { page.text("said.md")?.lowercased().contains("quick brown") == true } }
+speak(); page.insert("!", in: "said.md"); expect("typing ends the speech", !page.listens && spoken.stopped); settle()
+expect("and the words and the letter stay", page.text("said.md")?.lowercased().contains("quick brown") == true && page.text("said.md")?.contains("!") == true, page.text("said.md") ?? "")
+page.press("Undo", in: "said.md"); settle(); page.select(page.text("said.md")!, in: "said.md"); page.insert("Hear: ", in: "said.md"); settle()
+speak(); page.keys("escape"); expect("Escape stops the microphone", spoken.stopped); until("and the words stay", page.text("said.md") ?? "") { !page.listens && page.text("said.md")?.lowercased().contains("lazy dog") == true }
+settle(); page.select(page.text("said.md")!, in: "said.md"); page.insert("Hear: ", in: "said.md"); settle()
 spoken.words = "A purple elephant."
-page.press("Talk", in: "home.md"); until("words for a rendered text go to its tag", page.tag("home.md") ?? "") { page.tag("home.md")?.lowercased().contains("purple") == true }
-page.enter(in: "home.md"); expect("Enter ends the speech at once", !page.listens && spoken.stopped)
+let before_ = spoken.started; page.press("Talk", in: "home.md"); until("the microphone starts") { spoken.started > before_ }; expect("no words are there yet", page.tag("home.md")?.lowercased().contains("purple") == false)
+page.enter(in: "home.md"); expect("Enter during speech stops the microphone", spoken.stopped)
 
 spoken.words = "The quick brown fox jumps over the lazy dog."
-until("Enter runs the spoken words", page.names) { page.tag("+a") != nil }; settle()
+until("and runs all words, once the last ones are there", page.tag("+a") ?? "\(page.names)") { !page.listens && page.tag("+a")?.lowercased().contains("a purple elephant") == true }; settle()
 spoken.waits = true; let sounds = spoken.started; page.press("Talk", in: "said.md"); until("a person waits for the sound") { spoken.waiting != nil }
-page.enter(in: "said.md"); expect("Enter ends the speech before the sound starts", !page.listens); spoken.waiting?.resume(); spoken.waiting = nil; spoken.waits = false; settle(0.5); expect("and then it never starts", spoken.started == sounds && !page.listens)
+page.enter(in: "said.md"); spoken.waiting?.resume(); spoken.waiting = nil; spoken.waits = false; until("Enter before the sound starts ends the speech") { !page.listens }; settle(0.5); expect("and the sound never starts", spoken.started == sounds)
 spoken.words = "The quick brown fox jumps over the lazy dog."
 page.press("+Plan", in: nil); until("a window without a file opens", page.names) { page.tag("+Plan") != nil }; page.insert("My **plan**.\n\n", in: "+Plan"); settle(); page.press("View", in: "+Plan"); until("its text is rendered", page.shown("+Plan") ?? "") { page.shown("+Plan")?.contains("**") == false }
 page.press("Talk", in: "+Plan"); until("words for a rendered text of the person go to its end", page.text("+Plan") ?? "") { page.text("+Plan")?.lowercased().hasPrefix("my **plan**.\n\nthe quick brown") == true }
