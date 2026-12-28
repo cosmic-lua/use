@@ -1,0 +1,92 @@
+// Tests the windows of the app without a person: `check ROOT OUT`. ROOT is the folder that `cmd/mac/main.tl` lays out, and OUT gets a disk and pictures.
+// It shows no window on the screen, so it also works while the screen is locked.
+import AppKit
+import Desk
+import Host
+
+setvbuf(stdout, nil, _IOLBF, 0)
+var wrong = 0
+func expect(_ what: String, _ right: Bool, _ is_: @autoclosure () -> Any = "") { print(right ? "ok   \(what)" : "FAIL \(what): \(is_())"); if !right { wrong += 1 } }
+
+// The arithmetic.
+expect("a flex box divides by shares", divided(100, shares: [1, 3], least: 10, most: [.infinity, .infinity]) == [25, 75])
+expect("a part keeps its minimum", divided(100, shares: [0.01, 1], least: 34, most: [.infinity, .infinity]) == [34, 66])
+expect("a part keeps its maximum", divided(100, shares: [1, 1], least: 10, most: [20, .infinity]) == [20, 80])
+var ring = Strip(); ring.width = 1000; ring.narrowest = 320; ring.count = 2; ring.lay((1...5).map { .init(id: "\($0)", size: 1, windows: []) })
+expect("the ring shows the first columns", ring.seen == [0, 1], ring.seen)
+ring.show(3); expect("a column comes into view with the one before it", ring.seen == [2, 3], ring.seen)
+ring.turn(by: 2); expect("the ring goes on after the last column", ring.seen == [4, 0], ring.seen)
+ring.show(2); expect("the way back is short", ring.seen == [2, 3] || ring.seen == [1, 2], ring.seen)
+ring.width = 400; ring.settle(); expect("a narrow page shows one column", ring.fits == 1)
+var colors = Colors(["string": [4, 3, 10, 2], "keyword": [0, 3]]); colors.edited(at: 5, was: 0, now: 2)
+expect("a color grows with its word, and the next ones move", colors.from == [0, 4, 16] && colors.to == [3, 9, 18], (colors.from, colors.to))
+expect("a link is found by position", link(in: "see [a b](!Send) now" as NSString, at: 1) == nil && link(in: "see [a b](!Send) now" as NSString, at: 6)?.address == "!Send")
+expect("the status has links", pieces("<a href=\"!Do%20it\">Do &amp; it</a> x") == [Piece(text: "Do & it", link: "!Do%20it"), Piece(text: " x")])
+let style = Style(":root { --a: light-dark(#fff, #00000080); /* --a: red; */ --size: 20px; --w: 2em }")
+expect("the style has colors and sizes", style.color("a", dark: false) == [1, 1, 1, 1] && style.color("a", dark: true)?.last.map { abs($0 - 0.5) < 0.01 } == true && style.number("w", 0) == 40)
+
+final class Held: Keys { var its: [String: String] = [:]; func all() -> [String: String] { its }; func keep(_ key: String, for host: String) { its[host] = key } }
+let root = URL(fileURLWithPath: CommandLine.arguments[1]), out = URL(fileURLWithPath: CommandLine.arguments[2]), disk = out.appendingPathComponent("disk"), keys = Held()
+NSApplication.shared.setActivationPolicy(.prohibited)
+let places = Places(disk: disk, cosmic: root.appendingPathComponent("cosmic"), boot: root.appendingPathComponent("boot"), files: root.appendingPathComponent("home"))
+let desk = Desk(places, keys: keys, fonts: root.appendingPathComponent("fonts")), page = desk.page
+
+/// Waits until `right` is true, for 30 seconds at most.
+@discardableResult func until(_ what: String, _ is_: @autoclosure () -> Any = "", _ right: () -> Bool) -> Bool {
+  let end = Date(timeIntervalSinceNow: 30)
+  while !right() && Date() < end { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01)) }
+  expect(what, right(), is_()); return right()
+}
+func settle(_ seconds: Double = 0.3) { RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)); let end = Date(timeIntervalSinceNow: 10); while !page.settled && Date() < end { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01)) } }
+func picture(_ name: String) { settle(); page.picture(out.appendingPathComponent("\(name).png")) }
+
+let began = Date()
+page.start()
+until("the machine starts, and shows home.md") { page.ready && page.text("home.md")?.hasPrefix("# ") == true }
+print(String(format: "     it took %.2f s", -began.timeIntervalSinceNow))
+picture("1-start")
+
+page.line("home.md", "echo hello from the mac"); page.enter()
+until("a typed line runs", page.names) { page.text("+echo")?.contains("hello from the mac") == true }
+expect("the window of the output is only as high as its text", (page.height("+echo") ?? 999) < 200, page.height("+echo") ?? -1)
+
+let source = "local word = \"é 😀\" -- a comment\n\nlocal function two(): integer\n  return 2\nend\n"
+page.line(nil, "New trial.tl"); page.enter()
+until("a new file opens", page.names) { page.tag("trial.tl") != nil }
+page.type(source, in: "trial.tl")
+until("its text gets colors", page.text("trial.tl") ?? "") { page.kind("local", in: "trial.tl") == "keyword" && page.kind("-- a", in: "trial.tl") == "comment" }
+page.type("x", in: "trial.tl", after: "😀"); expect("the colors move with a letter at once", page.kind("-- a", in: "trial.tl") == "comment" && page.kind(" -- a", in: "trial.tl") == nil)
+settle(); expect("the text is as typed", page.text("trial.tl") == source.replacingOccurrences(of: "😀", with: "😀x"), page.text("trial.tl") ?? "")
+page.click("function", in: "trial.tl", times: 2); until("two clicks select a word", page.selection("trial.tl") ?? "") { page.selection("trial.tl") == "function" }
+picture("2-colors")
+page.keys("alt+arrowup"); until("More selects more", page.selection("trial.tl") ?? "") { (page.selection("trial.tl") ?? "").count > 8 }
+page.keys("cmd+f"); settle(); page.line("trial.tl", ""); page.escape(); settle()
+page.press("Put", in: "trial.tl"); until("Put saves the file", page.tag("trial.tl") ?? "") { page.tag("trial.tl")?.contains("Put") == false }
+page.keys("cmd+z"); until("Undo takes back a change") { page.text("trial.tl") != source.replacingOccurrences(of: "😀", with: "😀x") }
+
+page.line("trial.tl", "seq 1 3000"); page.enter()
+until("a long output arrives") { page.text("+seq")?.hasSuffix("3000\n") == true }
+settle(0.5); expect("its window follows the end", (page.scrolled("+seq") ?? 0) > 1000, page.scrolled("+seq") ?? -1)
+page.line("+seq", ""); page.press("Look 1500", in: "+seq"); until("Look selects the match", page.selection("+seq") ?? "") { page.selection("+seq") == "1500" }
+picture("3-look")
+
+page.press("Newcol", in: nil); page.press("Newcol", in: nil); settle()
+expect("there are more columns than fit", page.names.count > page.numbersInView.count, page.names)
+page.keys("cmd+1"); settle(); expect("Cmd+1 goes to the first column", page.numbersInView.first == 1, page.numbersInView)
+page.move("home.md", x: 0.9, y: 0.5); settle(); expect("a window moves to another column", page.names[0].contains("home.md") == false, page.names)
+page.keys("cmd+."); settle(); picture("4-columns")
+
+let names = page.names
+page.stop(); page.start()
+until("after a new start the windows are there again", page.names) { page.ready && page.names == names }
+picture("5-again")
+
+// The time from a letter to its text on the screen, in a text of 1 MB.
+let long = String(repeating: "local number = 1 -- a line of a long text\n", count: 24_000)
+page.line(nil, "New long.tl"); page.enter(); until("a window for a long text opens") { page.tag("long.tl") != nil }
+page.type("", in: "long.tl"); page.insert(long, in: "long.tl"); settle(1)
+let times = (0..<40).map { _ in let from = ContinuousClock.now; page.type("x", in: "long.tl"); page.picture(URL(fileURLWithPath: "/dev/null")); return Double((ContinuousClock.now - from).components.attoseconds) / 1e15 }.sorted()
+print(String(format: "     a letter in a text of 1 MB takes %.1f ms with a picture of the page, at most %.1f ms", times[20], times[39]))
+settle(1); expect("the program has the long text", page.settled)
+page.stop()
+print(wrong == 0 ? "all passed" : "\(wrong) failed"); exit(wrong == 0 ? 0 : 1)

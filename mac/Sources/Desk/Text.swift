@@ -1,0 +1,112 @@
+import AppKit
+
+/// A text view with one font, whose lines all have the same height. It uses TextKit 1, because it draws colors by position faster than TextKit 2 (a text of
+/// 1 MiB, measured on an M4: 11 ms against 17 ms for each letter), and because the height of a text is exact.
+class Text: NSTextView, NSLayoutManagerDelegate {
+  private let storage = NSTextStorage()
+  var look: Look { didSet { dressed() } }
+  var lineHeight: CGFloat { look.high }
+
+  init(look: Look) {
+    self.look = look
+    let manager = NSLayoutManager(), container = NSTextContainer(size: NSSize(width: 100, height: CGFloat.greatestFiniteMagnitude))
+    container.widthTracksTextView = true; container.lineFragmentPadding = 0
+    manager.addTextContainer(container); storage.addLayoutManager(manager)
+    super.init(frame: .zero, textContainer: container)
+    manager.delegate = self; manager.usesFontLeading = false
+    isRichText = false; importsGraphics = false; usesFontPanel = false; usesFindBar = false; drawsBackground = false
+    isAutomaticQuoteSubstitutionEnabled = false; isAutomaticDashSubstitutionEnabled = false; isAutomaticTextReplacementEnabled = false; isAutomaticSpellingCorrectionEnabled = false
+    isContinuousSpellCheckingEnabled = false; isGrammarCheckingEnabled = false; isAutomaticLinkDetectionEnabled = false; isAutomaticDataDetectionEnabled = false; isAutomaticTextCompletionEnabled = false
+    inlinePredictionType = .no; smartInsertDeleteEnabled = false
+    minSize = .zero; maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude); isVerticallyResizable = true; isHorizontallyResizable = false
+    dressed()
+  }
+  override init(frame: NSRect, textContainer: NSTextContainer?) { fatalError("use init(look:)") }
+  required init?(coder: NSCoder) { fatalError("use init(look:)") }
+
+  var attributes: [NSAttributedString.Key: Any] { [.font: look.mono, .foregroundColor: look.text] }
+  func dressed() {
+    font = look.mono; textColor = look.text; insertionPointColor = look.text; typingAttributes = attributes
+    selectedTextAttributes = [.backgroundColor: look.pick]
+    storage.setAttributes(attributes, range: NSRange(location: 0, length: storage.length))
+    needsDisplay = true
+  }
+
+  /// The text. A position in it is a number of UTF-16 units, as in the messages.
+  var content: NSString { storage.mutableString }
+
+  /// Sets the text, and replaces only the part that differs. So the selection and the colors stay with their words, and only that part is laid out again.
+  func put(_ text: String) {
+    let new = text as NSString, old = content
+    if old.isEqual(to: text) { return }
+    var a = [unichar](repeating: 0, count: old.length), b = [unichar](repeating: 0, count: new.length)
+    old.getCharacters(&a, range: NSRange(location: 0, length: a.count)); new.getCharacters(&b, range: NSRange(location: 0, length: b.count))
+    var from = 0, end = 0; let most = min(a.count, b.count)
+    while from < most && a[from] == b[from] { from += 1 }
+    while end < most - from && a[a.count - 1 - end] == b[b.count - 1 - end] { end += 1 }
+    // Half of a surrogate pair is no text.
+    if from > 0 && UTF16.isLeadSurrogate(a[from - 1]) { from -= 1 }
+    if end > 0 && UTF16.isTrailSurrogate(a[a.count - end]) { end -= 1 }
+    replace(NSRange(location: from, length: a.count - from - end), with: new.substring(with: NSRange(location: from, length: b.count - from - end)))
+  }
+  /// Replaces a part of the text for the program. The cursor stays beside the same words, and at the end of the text if it was there.
+  func replace(_ range: NSRange, with text: String) {
+    let was = selectedRange(), last = was.length == 0 && was.location == storage.length, now = (text as NSString).length
+    changes(range, now)
+    storage.replaceCharacters(in: range, with: NSAttributedString(string: text, attributes: attributes))
+    let place = { (n: Int) in n <= range.location ? n : n >= NSMaxRange(range) ? n + now - range.length : min(n, range.location + now) }
+    let from = last ? storage.length : place(was.location)
+    setSelectedRange(NSRange(location: from, length: last ? 0 : max(place(NSMaxRange(was)) - from, 0)))
+    needsDisplay = true
+  }
+  /// Is called before `length` units replace the part `range` of the text.
+  func changes(_ range: NSRange, _ length: Int) {}
+  override func shouldChangeText(in range: NSRange, replacementString: String?) -> Bool {
+    let may = super.shouldChangeText(in: range, replacementString: replacementString)
+    if may, let replacementString { changes(range, (replacementString as NSString).length) }
+    return may
+  }
+
+  func layoutManager(_ manager: NSLayoutManager, shouldSetLineFragmentRect rect: UnsafeMutablePointer<NSRect>, lineFragmentUsedRect used: UnsafeMutablePointer<NSRect>, baselineOffset: UnsafeMutablePointer<CGFloat>, in container: NSTextContainer, forGlyphRange: NSRange) -> Bool {
+    let font = look.mono
+    rect.pointee.size.height = lineHeight; used.pointee.size.height = lineHeight
+    baselineOffset.pointee = ((lineHeight - font.ascender + font.descender) / 2 + font.ascender).rounded()
+    return true
+  }
+  /// Returns the attributes for drawing the text at a position, and the part up to which they are the same.
+  func layoutManager(_ manager: NSLayoutManager, shouldUseTemporaryAttributes attributes: [NSAttributedString.Key: Any], forDrawingToScreen: Bool, atCharacterIndex at: Int, effectiveRange: NSRangePointer?) -> [NSAttributedString.Key: Any]? { attributes }
+  /// The height of the whole text for the present width, without the space around it.
+  var textHeight: CGFloat {
+    let manager = layoutManager!; manager.ensureLayout(for: textContainer!)
+    // An empty last line has its own height, which the rule above does not reach.
+    let extra = manager.extraLineFragmentRect
+    return max(extra.height > 0 ? extra.minY + lineHeight : manager.usedRect(for: textContainer!).maxY, lineHeight)
+  }
+
+  /// Returns the position of the letter at `point` of this view. The letter itself is meant, and not the nearer side of it.
+  func letter(at point: NSPoint) -> Int {
+    guard storage.length > 0 else { return 0 }
+    let place = NSPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y), manager = layoutManager!
+    if manager.extraLineFragmentRect.height > 0 && place.y >= manager.extraLineFragmentRect.minY { return storage.length }
+    return manager.characterIndexForGlyph(at: manager.glyphIndex(for: place, in: textContainer!))
+  }
+  /// Returns the rectangles of a part of the text in this view, one for each line.
+  func boxes(_ range: NSRange) -> [NSRect] {
+    guard NSMaxRange(range) <= storage.length, range.length > 0 else { return [] }
+    let manager = layoutManager!, glyphs = manager.glyphRange(forCharacterRange: range, actualCharacterRange: nil), origin = textContainerOrigin
+    var out: [NSRect] = []
+    manager.enumerateEnclosingRects(forGlyphRange: glyphs, withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0), in: textContainer!) { box, _ in out.append(box.offsetBy(dx: origin.x, dy: origin.y)) }
+    return out
+  }
+  /// Fills the background of those parts of the text that `rect` shows.
+  func fill(_ ranges: [NSRange], _ color: NSColor, in rect: NSRect) {
+    guard !ranges.isEmpty else { return }
+    let seen = shown(rect); color.setFill()
+    for range in ranges { for box in boxes(NSIntersectionRange(range, seen)) where box.intersects(rect) { box.fill(using: .sourceOver) } }
+  }
+  /// Returns the part of the text in `rect`.
+  func shown(_ rect: NSRect) -> NSRange {
+    let manager = layoutManager!, origin = textContainerOrigin
+    return manager.characterRange(forGlyphRange: manager.glyphRange(forBoundingRect: rect.offsetBy(dx: -origin.x, dy: -origin.y), in: textContainer!), actualGlyphRange: nil)
+  }
+}

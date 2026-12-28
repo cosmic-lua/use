@@ -1,0 +1,90 @@
+--- Makes and tests the Mac app (mac/), from the root of this repository, on a Mac with the command line tools of Xcode:
+---
+--- - `bin/cosmic cmd/mac/main.tl make` makes the app, o/mac/use.app;
+--- - `bin/cosmic cmd/mac/main.tl check` makes it and tests its windows. The pictures of the tests are in o/mac/check.
+---
+--- The app has its own cosmic, the one that runs this program, and the files of the page that its machine needs.
+
+local Child = require("cosmic.child")
+local Clock = require("cosmic.clock")
+local Fs = require("cosmic.fs")
+local Proc = require("cosmic.proc")
+
+local OUT <const> = "o/mac"
+local APP <const> = OUT .. "/use.app"
+local INFO <const> = [[
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>use</string>
+<key>CFBundleIdentifier</key><string>as.cosmic.use</string>
+<key>CFBundleName</key><string>use</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>0.1</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>LSMinimumSystemVersion</key><string>15.0</string>
+<key>NSHighResolutionCapable</key><true/>
+</dict></plist>
+]]
+
+--- Runs a command, whose output the person sees.
+local function run(words: {string}, minutes: integer)
+  local result = assert(Child.run(words, { timeout_ns = Clock.seconds(60 * minutes) }))
+  assert(Child.shell_status(result) == 0, table.concat(words, " ") .. " failed")
+end
+
+local function copy(from: string, to: string)
+  assert(Fs.write(to, assert(Fs.read(from))))
+end
+
+--- Compiles a program of the package mac/ and returns its path.
+local function build(product: string): string
+  run({ "swift", "build", "-c", "release", "--package-path", "mac", "--product", product }, 15)
+  return "mac/.build/release/" .. product
+end
+
+--- Writes the files that the machine of the app needs into `to`.
+local function lay(to: string)
+  assert(Fs.remove_tree(to))
+  assert(Fs.mkdirs(to .. "/boot/lib"))
+  assert(Fs.copy_tree("static/home", to .. "/home"))
+  assert(Fs.copy_tree("static/fonts", to .. "/fonts"))
+  copy("static/boot.tl", to .. "/boot/main.tl")
+  -- The first program runs before the files are in the machine, so it has its own copy of this module.
+  copy("static/home/lib/own.tl", to .. "/boot/lib/own.tl")
+  copy(assert(Proc.executable()), to .. "/cosmic")
+  assert(Fs.chmod(to .. "/cosmic", 0x1ed))
+end
+
+local function make()
+  local program = build("use")
+  assert(Fs.remove_tree(APP))
+  lay(APP .. "/Contents/Resources")
+  assert(Fs.mkdirs(APP .. "/Contents/MacOS"))
+  copy(program, APP .. "/Contents/MacOS/use")
+  assert(Fs.chmod(APP .. "/Contents/MacOS/use", 0x1ed))
+  assert(Fs.write(APP .. "/Contents/Info.plist", INFO))
+  -- A Mac with Apple silicon starts only signed programs. This signature names nobody.
+  run({ "codesign", "--force", "--sign", "-", APP }, 1)
+  print(APP)
+end
+
+local function check()
+  local program = build("check")
+  lay(OUT .. "/parts")
+  assert(Fs.remove_tree(OUT .. "/check"))
+  assert(Fs.mkdirs(OUT .. "/check"))
+  run({ program, OUT .. "/parts", OUT .. "/check" }, 5)
+end
+
+return function(argv: {string}): integer
+  if argv[1] == "make" and #argv == 1 then
+    make()
+  elseif argv[1] == "check" and #argv == 1 then
+    check()
+  else
+    local _, _ = Fs.stderr:write("usage: cmd/mac/main.tl make | check\n")
+    return 2
+  end
+  return 0
+end

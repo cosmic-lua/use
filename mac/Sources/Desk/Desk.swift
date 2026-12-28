@@ -1,0 +1,22 @@
+import AppKit
+import Host
+
+/// The window of the app with its page, and its keys.
+public final class Desk: NSObject, NSWindowDelegate {
+  public let window: NSWindow, page: Page
+  private var watch: Any?
+
+  public init(_ places: Places, keys: Keys, fonts: URL?, size: NSSize = NSSize(width: 1280, height: 860)) {
+    if let fonts { Look.fonts(in: fonts) }
+    page = Page(places, keys: keys)
+    window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+    super.init()
+    window.title = "use"; window.titlebarAppearsTransparent = true; window.isReleasedWhenClosed = false; window.tabbingMode = .disallowed
+    window.minSize = NSSize(width: 360, height: 240); window.contentView = page; window.delegate = self; window.center()
+    watch = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .scrollWheel]) { [weak self] event in
+      guard let self, event.window === self.window else { return event }
+      return (event.type == .keyDown ? self.page.shortcut(event) : self.page.swiped(event)) ? nil : event
+    }
+  }
+  deinit { if let watch { NSEvent.removeMonitor(watch) } }
+}

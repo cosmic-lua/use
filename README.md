@@ -7,6 +7,7 @@ way of the editor Acme. The machine behind it is [cosmic](https://github.com/cos
 - `static/home/` has the files that a person finds in their home folder, among them all programs of the page: `apps/windows` holds the windows,
   and each other folder of `apps` is an app. `home.md` is the first text that a person sees. A person can change each file in the page.
 - [`static/home/lib/host.tl`] names each message between the program of the windows and the page, for another host or a test.
+- `mac/` is the same page as an app for the Mac, in Swift. It runs the machine as a normal program, and draws the windows itself.
 - `cmd/` has the programs of this repository. `cmd/site` makes what is published, with the pages of the documentation: `/docs`, `/errors`, `/guides` and `/help`. `cmd/deploy` publishes it. `site/` has the modules that they share.
 - `tests/` has the browser tests.
 - [`bin/cosmic`] is the cosmic that makes and runs all of this. The file `cosmic.pin` beside it names the release.
@@ -20,6 +21,15 @@ node tests/serve.cjs 8190
 ```
 
 The page is then at http://localhost:8190. After a change in `static/` or `site/`, `lay` is enough. After a new pin, run `make` first.
+
+The app for the Mac needs a Mac with Apple's command line tools. `bin/cosmic cmd/mac/main.tl make` makes it, and `check` in place of `make` tests it:
+
+```sh
+bin/cosmic cmd/mac/main.tl make && open o/mac/use.app
+```
+
+It keeps its files in `~/Library/Application Support/use`, and the keys of a person in the keychain. It shows a rendered text as its source for now, and cannot
+listen, show the map or lock the machine.
 
 ## Check it
 

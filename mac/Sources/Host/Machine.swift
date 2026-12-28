@@ -1,0 +1,141 @@
+import Foundation
+
+/// The places on this computer that a machine uses.
+public struct Places: Sendable {
+  /// The folder with the disk of the machine, its cache and its builds.
+  public var disk: URL
+  /// The program `cosmic`.
+  public var cosmic: URL
+  /// The folder of the first program, `main.tl` (static/boot.tl).
+  public var boot: URL
+  /// The folder with the files that a person finds in their home folder at first (static/home).
+  public var files: URL
+  public init(disk: URL, cosmic: URL, boot: URL, files: URL) { self.disk = disk; self.cosmic = cosmic; self.boot = boot; self.files = files }
+}
+
+/// Collects bytes, and returns each complete line of them.
+struct Lines {
+  private var rest = Data()
+  mutating func take(_ bytes: Data) -> [Data] {
+    rest.append(bytes)
+    guard let last = rest.lastIndex(of: 10) else { return [] }
+    let whole = rest[..<last]; let all = whole.split(separator: 10).map { Data($0) }
+    rest = Data(rest[(last + 1)...])
+    return all
+  }
+}
+
+/// `cosmic machine` as a child process, with the program that holds the windows (static/home/apps/windows/main.tl). It is the native form of
+/// static/worker.js. All functions and answers run on the main thread.
+public final class Machine {
+  /// The id of the window program in the machine.
+  private static let windows = "windows"
+  private struct Event: Decodable { var id: String?, output: String?, fd: Int?, exit: Int?, error: String? }
+
+  /// Takes the messages of the window program, in their order.
+  public var heard: ([Message]) -> Void = { _ in }
+  /// Takes the reason why the machine ended and what its programs wrote to the standard error, unless `stop` ended it.
+  public var failed: (_ why: String, _ faults: String) -> Void = { _, _ in }
+  /// The end of what the programs wrote to the standard error.
+  public private(set) var faults = ""
+
+  private let process = Process(), input = Pipe(), output = Pipe(), errors = Pipe()
+  private let reading = DispatchQueue(label: "machine.read"), writing = DispatchQueue(label: "machine.write")
+  private var events = Lines(), lines = Lines()
+  private var stopping = false, over = false
+
+  /// Prepares a machine. With `plain` it runs the original of each program, and not the person's version.
+  public init(_ places: Places, plain: Bool = false) {
+    signal(SIGPIPE, SIG_IGN)
+    let disk = places.disk.path
+    // The release of cosmic for all systems is also a shell script, which only a shell can start.
+    process.executableURL = URL(fileURLWithPath: "/bin/sh")
+    process.arguments = ["-c", "exec \"$0\" machine \"$1\"", places.cosmic.path, "\(disk)/machine.db"]
+    var env = ProcessInfo.processInfo.environment
+    env.merge(["USE_DISK": disk, "USE_FILES": places.files.path, "COSMIC_BUILD_HOME": "\(disk)/builds", "XDG_CACHE_HOME": "\(disk)/cache", "COSMIC_MEASURE": "\(disk)/measures.db", "TERM": "dumb"]) { $1 }
+    env["PLAIN"] = plain ? "1" : nil
+    process.environment = env
+    process.currentDirectoryURL = places.disk
+    (process.standardInput, process.standardOutput, process.standardError) = (input, output, errors)
+    first = places.boot.appendingPathComponent("main.tl").path
+  }
+  private let first: String
+
+  /// Starts the machine. `keys` are the person's keys by host, which its programs can use and cannot read.
+  public func start(keys: [String: String]) throws {
+    output.fileHandleForReading.readabilityHandler = { [weak self] file in
+      let bytes = file.availableData
+      if bytes.isEmpty { file.readabilityHandler = nil }
+      self?.reading.async { self?.take(bytes) }
+    }
+    errors.fileHandleForReading.readabilityHandler = { [weak self] file in
+      let bytes = file.availableData
+      if bytes.isEmpty { file.readabilityHandler = nil } else { DispatchQueue.main.async { self?.fault(String(decoding: bytes, as: UTF8.self)) } }
+    }
+    process.terminationHandler = { [weak self] process in
+      // What the machine wrote last can still wait in its pipe.
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { self?.ended("the machine ended with status \(process.terminationStatus)") }
+    }
+    try process.run()
+    for (host, key) in keys { keep(key, for: host) }
+    ask(["id": Self.windows, "start": ["words": [first]]])
+  }
+
+  /// Writes `data` to `path`, as the person. `n` is the number of this call, which the program returns in `did`.
+  public func call(_ path: String, _ data: String, n: Int) {
+    ask(["id": Self.windows, "input": Data((json(["n": n, "path": path, "data": data]) + "\n").utf8).base64EncodedString()])
+  }
+
+  /// Gives the machine the person's key for `host`.
+  public func keep(_ key: String, for host: String) { ask(["id": "", "key": ["host": host, "value": key]]) }
+
+  /// Ends the machine. The window program stores its state when its input ends.
+  public func stop(wait seconds: Double = 5) {
+    guard !stopping else { return }
+    stopping = true
+    guard process.isRunning else { return }
+    ask(["id": Self.windows, "eof": true])
+    let until = Date(timeIntervalSinceNow: seconds)
+    while !over && process.isRunning && Date() < until { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.01)) }
+    let input = input
+    writing.async { try? input.fileHandleForWriting.close() }
+    while process.isRunning && Date() < until { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.01)) }
+    if process.isRunning { process.terminate() }
+  }
+
+  /// Sends a request. A pipe that is full would stop the windows, so another thread writes.
+  private func ask(_ request: [String: Any]) {
+    let line = Data((json(request) + "\n").utf8), input = input
+    writing.async { try? input.fileHandleForWriting.write(contentsOf: line) }
+  }
+
+  private func take(_ bytes: Data) {
+    var all: [Message] = [], wrong: [String] = [], exit: Int?
+    for line in events.take(bytes) {
+      guard let event = try? JSONDecoder().decode(Event.self, from: line) else { wrong.append(String(decoding: line, as: UTF8.self)); continue }
+      if let error = event.error { wrong.append(error) }
+      if let code = event.exit { exit = code }
+      guard let text = event.output, let bytes = Data(base64Encoded: text) else { continue }
+      if event.fd != 1 { wrong.append(String(decoding: bytes, as: UTF8.self)); continue }
+      for line in lines.take(bytes) {
+        // The line itself is not shown, because it can have a key.
+        do { all.append(try JSONDecoder().decode(Message.self, from: line)) } catch { wrong.append("the app cannot read a message of the window program: \(error)") }
+      }
+    }
+    DispatchQueue.main.async { [all, wrong, exit] in
+      wrong.forEach { self.fault($0) }
+      if !all.isEmpty { self.heard(all) }
+      if let exit { self.over = true; self.ended("the window program ended with status \(exit)") }
+    }
+  }
+  private func fault(_ text: String) {
+    faults = String((faults + text + (text.hasSuffix("\n") ? "" : "\n")).suffix(8000))
+    FileHandle.standardError.write(Data(text.utf8))
+  }
+  private func ended(_ why: String) {
+    guard !stopping else { return }
+    stopping = true
+    if process.isRunning { process.terminate() }
+    failed(why, faults)
+  }
+}
