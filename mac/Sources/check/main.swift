@@ -65,7 +65,7 @@ picture("1-start")
 
 page.line("home.md", "echo hello from the mac"); page.enter()
 until("a typed line runs", page.names) { page.text("+echo")?.contains("hello from the mac") == true }
-expect("the window of the output is only as high as its text", (page.height("+echo") ?? 999) < 200, page.height("+echo") ?? -1)
+until("the window of the output is only as high as its text", page.height("+echo") ?? -1) { (page.height("+echo") ?? 999) < 200 }
 
 let source = "local word = \"é 😀\" -- a comment\n\nlocal function two(): integer\n  return 2\nend\n"
 page.line(nil, "New trial.tl"); page.enter()
@@ -118,27 +118,28 @@ func runs(_ words: String) -> Bool {
   let ps = Process(), out = Pipe(); ps.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep"); ps.arguments = ["-f", words]; ps.standardOutput = out
   try! ps.run(); ps.waitUntilExit(); return ps.terminationStatus == 0
 }
-page.press("sleep 98765", in: "home.md")
-until("a program runs in a window") { runs("sleep 98765") }
+let nap = "sleep 9\(getpid())"
+page.press(nap, in: "home.md")
+until("a program runs in a window") { runs(nap) }
 let names = page.names, start = Date(), first = page.starts
 page.press("Restart", in: nil); until("Restart ends the machine and starts another one", page.names) { page.starts == first + 1 && page.ready && !page.names.isEmpty }
 expect("and it does not wait", -start.timeIntervalSinceNow < 4, -start.timeIntervalSinceNow)
-until("a program in a window ends with its machine", within: 1) { !runs("sleep 98765") }
+until("a program in a window ends with its machine", within: 1) { !runs(nap) }
 
 page.stop(); page.start()
 until("after a new start the windows are there again", page.names) { page.ready && page.names == names }
 picture("5-again")
 
 // The links of a rendered text.
-expect("a rendered text shows no Markdown", page.shown("home.md")?.contains("](shortcuts)") == false && page.shown("home.md")?.contains("## ") == false)
+expect("a rendered text shows no Markdown", page.shown("home.md")?.contains("](shortcuts.txt)") == false && page.shown("home.md")?.contains("## ") == false)
 expect("a link has the color of links", page.draws("shortcuts", in: "home.md", as: "link") && !page.draws("from shortcuts", in: "home.md", as: "link"))
-page.click("shortcuts", in: "home.md"); until("a click on a link follows it", page.names) { page.tag("shortcuts") != nil }
+page.click("shortcuts", in: "home.md"); until("a click on a link follows it", page.names) { page.tag("shortcuts.txt") != nil }
 picture("6-links")
 page.select("tags", in: "home.md"); map(); expect("the map takes the keyboard from a rendered text", !page.types(in: "home.md"))
 page.leave(); until("after the map the keyboard goes back to the rendered text") { !page.maps && page.types(in: "home.md") }
 
 expect("a part of the rendered text is selected", page.selection("home.md") == "tags", page.selection("home.md") ?? "")
-page.press("Back", in: nil); until("Back to a place without a selection clears the selection", page.selection("home.md") ?? "") { page.selection("home.md") == nil }
+page.press("Back", in: nil); until("Back to a place without a selection clears the selection", page.selection("home.md") ?? "") { page.selection("home.md") == nil }; settle()
 
 // The lock.
 /// Runs the program that locks the disk, with a key and without a record.
