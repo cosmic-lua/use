@@ -4,6 +4,8 @@
 /invite /index.html 200
 /your /index.html 200
 /your/:name /index.html 200
+# The sign-in of a bridge (cmd/bridge/README.md).
+/sign-in /sign-in.html 200
 # An example of the documentation opens in the page and runs (`tried` in app.js).
 /try/:a.txt /text/try/:a.txt 200
 /try/:name /index.html 200

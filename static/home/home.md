@@ -18,7 +18,7 @@ These commands are for a window:
 - `Del` closes the window. `Stop` ends the program that runs in it.
 - `Move 3` moves the window to column 3. A number after the last column makes a new column.
 
-These commands are for a column. Its tag is a thin strip: rest the pointer on the strip to see the words.
+These commands are in the tag of a column, the line above its windows:
 
 - `New` opens a window without a name. Write a name at the start of its tag.
 - `Sort` sorts the windows by name.
@@ -79,7 +79,7 @@ A window works in the folder of its file. The window `proj/plan.md` works in `pr
 
 Windows that come from there are named after the folder too:
 
-- The output of `ls` goes to `proj/+ls`.
+- The output of `ls` goes to `proj/+ls`. A slash marks each folder.
 - Errors go to `proj/+Errors`.
 - Your notes go to `proj/+Notes`.
 
@@ -103,17 +103,22 @@ Any program or agent can read the notes. `win take +Notes/body` reads them and e
 
 ## talk
 
-Press `Talk`, or Alt+Space, and speak. Press it again to stop. The words go to the place where typed words would go:
+Press `Talk`, or Alt+Space, and speak. The window that listens shows a sound wave below its tag, with two buttons:
+
+- `Stop` ends the speech, and you can change the words. Alt+Space and Escape do the same.
+- `Run`, `Note` or `Send` ends the speech, waits for the last words, and uses them at once. Its name says what happens. Enter in the tag does the same.
+
+The words go to the place where typed words would go:
 
 - If the cursor is in a text that you edit, they go to the cursor.
 - If something is selected, they become a note about it.
 - In all other cases, they go after the bar of the current window, for the shell or for its agent.
 
-Nothing runs before you press Enter, in the tag or with the button at its right. If you type, the page stops listening.
+The page marks the words until you stop, because they can still change. Nothing runs before you press Enter or that button. If you type, the page stops listening.
 
-An iPhone uses the speech recognition of iOS. A computer needs a graphics chip, and downloads a model of about 300 MB once. The sound does not leave the computer.
+An iPhone uses the speech recognition of iOS, and shows the word `listening` in place of the sound wave. A computer needs a graphics chip, and downloads a model of about 300 MB once. The sound does not leave the computer.
 
-The page corrects the names of files, windows and commands: "home dot md" becomes `home.md`. Add other words to the file [words](words). A program starts to listen with `win write ID/ctl talk` and stops with `hush`.
+The page corrects the names of files, windows and commands: "home dot md" becomes `home.md`. Add other words to the file [words.txt](words.txt). A program starts to listen with `win write ID/ctl talk` and stops with `hush`.
 
 ## writing to an agent
 
@@ -132,7 +137,7 @@ The right side of the tag shows which agent receives the text: the agent that yo
 
 Run `Agent` in any tag. The agent works in the folder of that window, and its own window is `+Agent`. The first time, it asks for a model and for the key of a company.
 
-`Claude`, `Gemini`, `GPT` and `OpenRouter` start an agent of that company and do not ask for a model. To choose a model, run `Claude haiku`. To choose the effort too, run `Claude opus high`.
+`Claude`, `Gemini`, `GPT` and `OpenRouter` start an agent of that company and do not ask for a model. On a page that comes from a bridge, `Antigravity` starts the Antigravity of your computer. To choose a model, run `Claude haiku`. To choose the effort too, run `Claude opus high`.
 
 The model receives what you type in the tag of the agent:
 
@@ -216,7 +221,7 @@ Press `Cmd+F` to search in a window. `Look` appears after the bar of its tag. Ty
 - Escape ends the search. The match stays selected.
 - A capital letter in the words makes the search exact. Without one, it ignores case.
 
-To use the search of the browser instead, delete the line `Cmd+F` from [shortcuts](shortcuts).
+To use the search of the browser instead, delete the line `Cmd+F` from [shortcuts.txt](shortcuts.txt).
 
 ## images
 
@@ -224,7 +229,7 @@ Paste an image, or drop a file on a window. The page stores it in the folder of 
 
 An SVG is text too: `Edit` shows its source, and `View` shows the image, including changes that you have not saved.
 
-The file [kinds](kinds) sets which files open as an image, as Markdown or as a view of [views/](views/). To show each file `NAME.meter` as meters, add the line `.meter meter`.
+The file [kinds.txt](kinds.txt) sets which files open as an image, as Markdown or as a view of [views/](views/). To show each file `NAME.meter` as meters, add the line `.meter meter`.
 
 ## windows as files
 
@@ -244,6 +249,7 @@ To change a window:
 - `win write k3f9a/body WORDS` replaces the body. Without words, it reads the standard input.
 - `win write k3f9a/tag "plan.md Del Note make |"` sets the tag. The words become commands.
 - `win write k3f9a/status "14:46"` shows a short text at the right of the tag. It is Markdown, so it can contain a button: `[Stop](!Stop)`.
+- `win write k3f9a/ctl "level 0.2 0.7"` adds two bars to a sound wave in the tag. A level is between 0 and 1. The wave goes away one second after the last level.
 - `win write k3f9a/ctl del` closes the window, as `Del` does. Other lines for `ctl` are `move 3`, `hide`, `show`, `view`, `edit`, `get`, `put`, `stop`, `undo`, `redo`, `open FILE`, `new FILE`, `press WORD` and `run LINE`. `press` does what a press on that word does. `run` runs a line as if you typed it. `hide` takes the window of a running program off the page, and `List` can show it again.
 - `win plumb home.md:5` shows line 5 of that text, as a press on the address does.
 
@@ -274,7 +280,7 @@ In the window of an agent, `run` sends the line to the model: `win write +Agent/
 
 An app is a folder in [apps/](apps/) with a Teal program, `main.tl`. The name of the folder is a command in the shell and in each tag. This page itself consists of apps. You can change them, and the next run uses your version:
 
-- [Agent](apps/Agent/main.tl) is the agent. [Claude](apps/Claude/main.tl), [Gemini](apps/Gemini/main.tl), [GPT](apps/GPT/main.tl) and [OpenRouter](apps/OpenRouter/main.tl) start it for one company.
+- [Agent](apps/Agent/main.tl) is the agent. [Claude](apps/Claude/main.tl), [Antigravity](apps/Antigravity/main.tl), [Gemini](apps/Gemini/main.tl), [GPT](apps/GPT/main.tl) and [OpenRouter](apps/OpenRouter/main.tl) start it for one company.
 - [windows](apps/windows/main.tl) holds the windows. After you change it, load the page again. If it does not start, the page shows the error and offers to start the original.
 - [plumb](apps/plumb/main.tl) decides what a press on a text means.
 - [win](apps/win/main.tl) is the command `win`.
@@ -329,10 +335,10 @@ You configure the page with files in the home folder, [~/](~/). Open a file, cha
 - [style.css](style.css) sets the colors, fonts and sizes. The page applies a change at once.
 - [apps/](apps/) and [lib/](lib/) hold the apps and the modules that they share.
 - [start.sh](start.sh) runs each time the machine starts: after `Restart`, or with a new version of the page.
-- [settings](settings) sets the number of columns in view, the words in the tag of a new column or agent, and the first model and effort of `Agent`.
+- [settings.txt](settings.txt) sets the number of columns in view, the words in the tag of a new column or agent, and the first model and effort of `Agent`.
 - [agent.md](agent.md) holds the instructions for each new agent.
-- [kinds](kinds) sets how a window shows each kind of file, such as `.md` as Markdown and `.svg` as an image.
-- [shortcuts](shortcuts) sets the keys. A shortcut can run any word of a tag or any line of the shell.
+- [kinds.txt](kinds.txt) sets how a window shows each kind of file, such as `.md` as Markdown and `.svg` as an image.
+- [shortcuts.txt](shortcuts.txt) sets the keys. A shortcut can run any word of a tag or any line of the shell.
 - `keys.json` holds the names of the keys that you gave.
 - [home.md](home.md) is this text.
 
@@ -418,7 +424,7 @@ Each column has a number. The numbers are at the top right, and those in view st
 - Drag the box of a window onto a number to move the window there. The last number, which appears during the drag, makes a new column. You can also write `Move 3` in the tag.
 - `Columns 3` in any tag shows three columns. If they do not fit, the page shows fewer. `--column-width` in `style.css` sets the minimum width of a column.
 
-A browser can use Cmd and a number for its own tabs. In that case, install the page as an app, or change the keys in [shortcuts](shortcuts).
+A browser can use Cmd and a number for its own tabs. In that case, install the page as an app, or change the keys in [shortcuts.txt](shortcuts.txt).
 
 ## locking your files
 

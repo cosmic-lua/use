@@ -1,4 +1,4 @@
---- Corrects the output of speech recognition: names on the page, such as `parse_line` or `home.md`, and the entries of the person's file `words`. A
+--- Corrects the output of speech recognition: names on the page, such as `parse_line` or `home.md`, and the entries of the person's file `words.txt`. A
 --- change to this file applies after the page loads again.
 
 local String = require("cosmic.string")
@@ -28,7 +28,7 @@ function Heard.add(names: mut {string: string}, text: string)
   end
 end
 
---- Adds the entries of the file `words`. A line has the heard text, a colon and the replacement. A line without a colon is a word with its correct
+--- Adds the entries of the file `words.txt`. A line has the heard text, a colon and the replacement. A line without a colon is a word with its correct
 --- spelling.
 function Heard.own(names: mut {string: string}, text: string)
   for line in String.lines(text) do

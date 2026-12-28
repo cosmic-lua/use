@@ -22,7 +22,8 @@ local record Host
     "tag"
     --- The words in the tag of `id` that are commands, as pairs of positions in `ranges`, and the `name` of the window, or "".
     "words"
-    --- The right end of the tag of `id`, in `html`. For a window also what its program does now, `work`, and the words for it, `says`.
+    --- The right end of the tag of `id`, in `html`. For a window also what its program does now, `work`, and the words for it, `says`, and
+    --- whether the window hears speech, `listens`.
     "status"
     --- How to show the window `id`, in `state`.
     "state"
@@ -84,11 +85,15 @@ local record Host
     "act"
     --- What the line in the tag of `id` was: `run`, `ask` for the words of a note, or `note` (`how`). After a note, `text` then stands after the bar.
     "entered"
-    --- A person has said something for the window `id`: `to` is the position after the new words, in the text if `body` is true, else in the tag.
+    --- The words that came so far of the speech for the window `id`, as a range in the text if `body` is true, else in the tag. Others can replace them.
+    "spoken"
+    --- How loud the speech for the window `id` is: `levels` from 0 to 1, the newest last.
+    "level"
+    --- The speech has ended with these words for the window `id`: `to` is the position after the new words, in the text if `body` is true, else in the tag.
     "said"
     --- Listen for the window `id`, or with `page` for the active one.
     "talk"
-    --- Do not listen any more.
+    --- Do not listen any more. The words of what was said can still come, except with `now` (`how`).
     "hush"
     --- Show all windows small.
     "map"
@@ -156,6 +161,8 @@ local record Host
     state?: State
     work?: string
     says?: string
+    listens?: boolean
+    levels?: {number}
     colors?: {string: {integer}}
     units?: integer
     times?: {string: string}
