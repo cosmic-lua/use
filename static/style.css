@@ -62,9 +62,9 @@ body { user-select: none; -webkit-user-select: none; }
 @media (prefers-reduced-motion: reduce) { .orbit::after, .orbit > b { animation: none; } }
 .works > .line > .orbit { display: block; margin: calc(6px + var(--mono-size)*.175) 7px 0 0; }
 .numbers > [data-state=working] > .orbit { display: inline-block; --side: var(--mono-size); margin-left: 5px; vertical-align: -.12em; } .numbers > :is(:hover, .onto) > .orbit { --link: var(--paper); }
-/* The page before its first window, and only if that takes longer than a moment. */
+/* The page before its first window, and only if that takes longer than a moment. It is large, so its colors are muted. */
 .page > .orbit { --side: 96px; position: absolute; left: calc(50% - 48px); top: calc(50% - 48px); opacity: 0; animation: shows .3s .4s forwards; } .page.loads > .orbit { display: block; }
-@keyframes shows { to { opacity: 1; } }
+@keyframes shows { to { opacity: .45; } }
 /* The commands in a tag (app.js). */
 ::highlight(command) { color: var(--link); }
 /* The commands in inactive windows are paler, so that the names stand out. */

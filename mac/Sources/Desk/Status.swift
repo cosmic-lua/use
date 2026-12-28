@@ -1,0 +1,36 @@
+import AppKit
+import Host
+
+/// The words at the right end of a tag. A link in them that begins with `!` runs a command, and looks like a button.
+final class Status: Plain {
+  var pieces: [Piece] = [] { didSet { if pieces != oldValue { needsDisplay = true } } }
+  var look: Look { didSet { needsDisplay = true } }
+  /// Follows a link.
+  var follow: (Piece, NSEvent) -> Void = { _, _ in }
+  init(look: Look) { self.look = look; super.init(frame: .zero) }
+  required init?(coder: NSCoder) { fatalError() }
+
+  private func string(_ piece: Piece) -> NSAttributedString {
+    NSAttributedString(string: piece.text, attributes: [.font: look.mono, .foregroundColor: piece.link == nil || piece.link!.hasPrefix("!") ? look.ink : look.link])
+  }
+  private var boxes: [NSRect] {
+    var x = 0.0
+    return pieces.map { let gap = $0.link?.hasPrefix("!") == true ? 7.0 : 0, width = string($0).size().width.rounded(.up) + 2 * gap; defer { x += width }; return NSRect(x: x, y: 6, width: width, height: look.tall) }
+  }
+  /// The width of all words, with the space at their right.
+  var wide: CGFloat { pieces.isEmpty ? 0 : boxes.last!.maxX + 12 }
+  override func draw(_ dirty: NSRect) {
+    super.draw(dirty)
+    for (piece, box) in zip(pieces, boxes) {
+      let button = piece.link?.hasPrefix("!") == true, words = string(piece)
+      if button { look.tag.setFill(); look.line.setStroke(); let edge = NSBezierPath(rect: box.insetBy(dx: 0.5, dy: 0.5)); edge.fill(); edge.stroke() }
+      words.draw(at: NSPoint(x: box.minX + (button ? 7 : 0), y: box.minY + (box.height - words.size().height) / 2))
+    }
+  }
+  override func mouseDown(with event: NSEvent) {}
+  override func mouseUp(with event: NSEvent) {
+    let point = convert(event.locationInWindow, from: nil)
+    if let (piece, _) = zip(pieces, boxes).first(where: { $0.0.link != nil && $0.1.contains(point) }) { follow(piece, event) }
+  }
+  override func resetCursorRects() { for (piece, box) in zip(pieces, boxes) where piece.link != nil { addCursorRect(box, cursor: .pointingHand) } }
+}

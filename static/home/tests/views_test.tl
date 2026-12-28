@@ -3,9 +3,11 @@
 local Desk = require("tests.desk")
 local Test = require("cosmic.test")
 
-Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.txt", letters = "r" }, { path = "lib", letters = "r" }, { path = "settings.txt", letters = "r" }, { path = "shortcuts.txt", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.txt", letters = "r" } }, loopback = { "127.0.0.1" } }
+Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.txt", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "settings.txt", letters = "r" }, { path = "shortcuts.txt", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.txt", letters = "r" } }, loopback = { "127.0.0.1" } }
 
 local FORM <const> = "# Run\n\n```form\ntask: fix flakes\nmodel: (x) opus ( ) haiku\nkeep: [ ]\n```\n\n```meter\ntests 3/4\n```\n\n```chart\na 1\nb 3\n```\n\n```text\nplain\n```\n\n[Go](<!echo \"$task/$model/$keep\">)\n"
+
+local SLOW <const> = 'local Clock = require("cosmic.clock")\nlocal Form = require("views.form")\nlocal Parts = require("lib.parts")\nreturn function(text: string): Parts.Node\n  local _, _ = Clock.sleep(Clock.ms(400))\n  return Form(text)\nend\n'
 
 --- Changes a part of a block, as a person who uses the form does. `name` is the name of the part.
 local function fill(desk: Desk, window: string, block: integer, from: integer, was: string, now: string, name: string)
@@ -30,6 +32,54 @@ local function test_a_form_keeps_its_values_in_the_text()
     end
     desk:text("f.md", "task: fix flakes")
   end, { files = { ["f.md"] = FORM } })
+end
+
+local function test_quick_changes_in_a_form_all_find_their_places()
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb f.md")
+    desk:drawn("f.md", "<input")
+    -- The view needs more time than the person, so the page still has the places of the first text.
+    fill(desk, "f.md", 1, 7, "fix flakes", "fix flakes and more words", "task")
+    fill(desk, "f.md", 1, #"task: fix flakes\nmodel: " + 1, "(x) opus ( ) haiku", "( ) opus (x) haiku", "model")
+    fill(desk, "f.md", 1, #"task: fix flakes\nmodel: (x) opus ( ) haiku\nkeep: " + 1, "[ ]", "[x]", "keep")
+    fill(desk, "f.md", 1, 7, "fix flakes and more words", "less", "task")
+    desk:follow("f.md", "Go")
+    desk:text("+echo", "less/haiku/true")
+  end, { files = { ["f.md"] = FORM:gsub("form", "slow", 1), ["views/slow.tl"] = SLOW } })
+end
+
+local function test_a_quick_change_of_an_empty_field_finds_its_place()
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb f.md")
+    desk:drawn("f.md", "<input")
+    fill(desk, "f.md", 1, 7, "a", "abcdef", "task")
+    fill(desk, "f.md", 1, #"task: a\nnote: " + 1, "", "x", "note")
+    desk:text("f.md", "task: abcdef\nnote: x")
+  end, { files = { ["f.md"] = "```slow\ntask: a\nnote: \n```\n", ["views/slow.tl"] = SLOW } })
+end
+
+local function test_quick_changes_find_the_nearest_of_two_steps_with_one_name()
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb f.md")
+    desk:drawn("f.md", "<input")
+    fill(desk, "f.md", 1, 4, "x", "longer", "t")
+    fill(desk, "f.md", 1, #"t: x\ns: [ ]\ns: " + 1, "[ ]", "[x]", "s")
+    desk:text("f.md", "t: longer\ns: [ ]\ns: [x]")
+    fill(desk, "f.md", 1, #"t: x\ns: " + 1, "[ ]", "[x]", "s")
+    desk:text("f.md", "t: longer\ns: [x]\ns: [x]")
+  end, { files = { ["f.md"] = "```slow\nt: x\ns: [ ]\ns: [ ]\n```\n", ["views/slow.tl"] = SLOW } })
+end
+
+local function test_a_change_of_an_empty_field_after_that_of_a_program_changes_no_other_line()
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb f.md")
+    desk:drawn("f.md", "<input")
+    desk:line("home.md", "printf '```slow\\nnew: yes\\na: x\\nb: \\n```\\n' | win write " .. desk:window("f.md").id .. "/body")
+    desk:text("f.md", "new: yes")
+    fill(desk, "f.md", 1, #"a: x\nb: " + 1, "", "Q", "b")
+    desk:drawn("f.md", 'data-was="yes"')
+    desk:text("f.md", "new: yes\na: x\nb: \n")
+  end, { files = { ["f.md"] = "```slow\na: x\nb: \n```\n", ["views/slow.tl"] = SLOW:gsub("400", "1500") } })
 end
 
 local function test_a_fault_in_a_view_shows_in_its_block()
