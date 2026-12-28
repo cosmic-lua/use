@@ -520,7 +520,20 @@ local function layout(): string
   return assert(Json.encode(Json.array(out)))
 end
 
-local function laid() changed("page/layout", layout()) end
+--- Who follows the page, and so all windows.
+local watchers: mut {Watcher} = {}
+
+--- Tells them that a window came or went, or that a program began.
+local function listed()
+  for _, one in ipairs(watchers) do
+    local _, _ = one.queue:try_send('{"kind":"windows"}')
+  end
+end
+
+local function laid()
+  changed("page/layout", layout())
+  listed()
+end
 
 --- A new id: a letter, then four letters or digits, with one digit or more, so that it is no word.
 local function new_id(): string
@@ -717,20 +730,14 @@ local function new_window(column: Part, tag: string, from?: Part): Part
   return window
 end
 
---- Tells what stands at the right of the tag of the page: the windows that are away, and what a program wrote there.
+--- Tells what stands at the right of the tag of the page: how many windows are hidden, and what a program wrote there.
 local function barred()
-  local all: mut {string} = {}
-  for id, one in pairs(parts) do
-    if one.away ~= true or one.waits == nil then continue end
-    local called = String.trim(if one.ran ~= nil then one.ran or "" else name_of(one) end)
-    if called == "" then called = id end
-    if #called > 24 then called = String.as_utf8(called:sub(1, 22)) .. "…" end
-    all[#all + 1] = '<a class="away" href="!Show ' .. id .. '" title="Show this window">' .. Html.raw(Html.escape(called)) .. "</a>"
+  local count = 0
+  for _, one in pairs(parts) do
+    if one.away == true and one.waits ~= nil then count = count + 1 end
   end
-  table.sort(all, function(a: string, b: string): boolean
-    return (a:gsub("^[^>]*>", "")) < (b:gsub("^[^>]*>", ""))
-  end)
-  tell({ status = "page", data = table.concat(all) .. Shown.line(page_status) })
+  tell({ status = "page", data = (if count > 0 then '<a class="away" href="!List" title="Show the list of windows">' .. tostring(count) .. " hidden</a>" else "" end) .. Shown.line(page_status) })
+  listed()
 end
 
 --- Gives a window that waits its place on the page.
@@ -865,9 +872,6 @@ local function forget(folder: string)
   end
 end
 
---- Who follows all windows.
-local watchers: mut {Watcher} = {}
-
 --- What a program in the window `asker` calls the window `part`: its name from the folder of that program, or its number.
 local function called_by(part: Part, asker?: string): string
   local from = if asker ~= nil then parts[asker] else nil end
@@ -899,10 +903,9 @@ end
 local function close(window: Part)
   stop(window)
   happened(window, { kind = "ended" })
-  appear(window)
-  local column = column_of(window)
-  take(assert(column.windows), window)
+  if window.waits == nil then take(assert(column_of(window).windows), window) end
   parts[window.id], rooms[window.id] = nil, nil
+  if window.away == true then barred() end
   if is_notes(window) then forget(folder_of(window)) end
   for _, one in ipairs(window.followers) do
     one.queue:close()
@@ -1235,6 +1238,7 @@ local function shell(from: Part, line: string, apart?: boolean, values?: {string
   end
   window.running, window.rendered = handle, false
   stated(window)
+  listed()
   -- The page names a command that runs on, so that it can be found and stopped. Only what it prints or draws needs a window.
   Poll.spawn(function()
     if Clock.sleep(Clock.seconds(1)) ~= nil and window.running == handle and window.waits ~= nil and window.away ~= true then
@@ -2026,10 +2030,6 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     if part == nil then
       if rest == "Newcol" then return control(nil, "newcol") end
       if rest == "Tidy" then return control(nil, "tidy") end
-      local away = parts[rest:match("^Show (%w+)$") or ""]
-      if away ~= nil then
-        return control(away, "show")
-      end
       if goes_to(rest, active_column()) then return true end
       if is_file(rest, HOME .. "/") then return open(active_column(), rest) end
       -- What the page is asked for shows in its last column, or in a new one.
@@ -2252,7 +2252,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
   local new_at, new_bytes = 0, 0
   local part, file = find(path, asker)
   if part == nil then return nil, file end
-  if part ~= false and file ~= "say" and file ~= "status" and file ~= "answer" and (file ~= "ctl" or (not String.starts_with(data, "plumb ") and not String.starts_with(data, "start ") and data:find("^hide%s*$") == nil)) and (part.away ~= true or part.quiet == true or asker ~= part.id) then
+  if part ~= false and file ~= "say" and file ~= "status" and file ~= "answer" and (file ~= "ctl" or (not String.starts_with(data, "plumb ") and not String.starts_with(data, "start ") and data:find("^hide%s*$") == nil and data:find("^del%s*$") == nil)) and (part.away ~= true or part.quiet == true or asker ~= part.id) then
     appear(part)
   end
   if person and part ~= false then
@@ -2466,7 +2466,7 @@ local function keep()
     if (part.waits ~= nil and part.away ~= true) or (part.away == true and part.ran ~= nil and part.input ~= true) then
       continue
     end
-    all[#all + 1] = { away = part.away == true, id = id, tag = part.tag, size = part.size, noted = part.noted or "", input = part.input == true, offered = part.offered, steps = steps_out(part.steps), undone = steps_out(part.undone), ran = part.ran or "", rendered = part.rendered, changed = part.changed, where = part.where or "",
+    all[#all + 1] = { away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, noted = part.noted or "", input = part.input == true, offered = part.offered, steps = steps_out(part.steps), undone = steps_out(part.undone), ran = part.ran or "", rendered = part.rendered, changed = part.changed, where = part.where or "",
       column = part.windows ~= nil, body = if part.changed or prints(part) or name_of(part) == "" then part.body else false end }
   end
   local _, _ = Fs.write(KEPT, assert(Json.encode({ tag = page_tag, layout = layout(), parts = Json.array(all), places = places_out(), trail = trail_out() })))
@@ -2496,6 +2496,8 @@ local function back(): boolean
       part.body = data or tostring(why)
     end
     if name_of(part) == "+notes" then part.tag = part.tag:gsub("%+notes", NOTES) end
+    -- What a program drew has nobody any more who hears its buttons.
+    if one["running"] == true and part.rendered and part.input ~= true then part.body = "" end
     if one["away"] == true then part.away, part.waits = true, "" end
     parts[part.id] = part
   end

@@ -15,14 +15,14 @@ After the name, each word before the bar is a command. Click it, or press Enter 
 - `Undo` takes the last change of the text back, whoever made it, and `Redo` makes it again. Cmd and Z do the same, with Shift for `Redo`.
 - `Del` closes the window. `Stop` ends what runs there.
 - `New`, `Sort` and `Delcol` are for a column, and `Newcol` for the page. `Delcol` moves the windows of the column to the one beside it. The tag of a column is a thin strip: rest the pointer on it to see the words. `Back` in the tag of the page goes to where you were before a jump.
-- `Hide` takes a window from the page, and what runs there goes on. Its name then stands at the right of the tag of the page: press it to have the window back.
+- `Hide` takes a window from the page, and what runs there goes on. The page says at its upper right how many are hidden. Press that, or write `List` in a tag, for the list of all windows, with buttons to show, hide and close each.
 - `Tidy` in the tag of the page closes each window of a program that has ended, and each empty column. Your texts, your notes and the agents stay.
 
 Write a word of your own there, and it is a button too. The name of a file opens it, also with a line as in `home.md:5`, so `home.md` in the tag of the page opens this text. Any other word is a line for the shell: `make` runs `make` in the folder of the window, and `Agent` in the tag of the page begins an agent. A program or an agent does the same when it writes the tag. To delete a word, click beside the words and use the keys.
 
 ## Programs
 
-What stands after the bar in a tag is a line for the shell. Press Enter there to run it. A window shows what it prints, and the next line that begins with the same word uses that window again. A program that prints nothing has no window: while it runs, its name stands at the right of the tag of the page.
+What stands after the bar in a tag is a line for the shell. Press Enter there to run it. A window shows what it prints, and the next line that begins with the same word uses that window again. A program that prints nothing has no window: while it runs, it is one of the hidden windows.
 
 In a body that you edit, Cmd and Enter runs the line at the cursor, or what is selected.
 
@@ -158,6 +158,7 @@ An app is a folder in [apps/](apps/) with a program `main.tl`, in Teal. Its name
 - [plumb](apps/plumb/main.tl) says what a press on some text means.
 - [win](apps/win/main.tl) is the command `win`.
 - [Clock](apps/Clock/main.tl) shows the time at the top of the page: `win run Clock`. Its window has a form for the zone and how it looks.
+- [List](apps/List/main.tl) is the list of windows.
 - [Counter](apps/Counter/main.tl) and [Demo](apps/Demo/main.tl) are examples.
 
 To make one, write `apps/Seattle/main.tl`:
@@ -212,6 +213,8 @@ Option and the arrow up take the next larger thing in smaller steps, and Option 
 ## Sizes and places
 
 A new window goes where Acme would put it. A file opens in the column where you are: in a large blank space below a text, or else in half of your window, or of the largest one. What a program prints, and your notes, go to the last column. When you close a window, the one below it gets the room.
+
+Drag the line between two columns to change how wide they are, and the upper edge of a window to change how high it is.
 
 The box at the left of a tag moves its window or column:
 

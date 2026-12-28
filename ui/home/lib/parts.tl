@@ -68,7 +68,7 @@ function Parts.html(node: Parts.Node): string
   end
   local becomes = node.becomes or {}
   if node.kind == "row" or node.kind == "column" then
-    return '<div class="' .. node.kind .. '">' .. table.concat(kids) .. "</div>"
+    return '<div class="' .. (if node.kind == "row" then "row" else "stack" end) .. '">' .. table.concat(kids) .. "</div>"
   elseif node.kind == "text" then
     return "<span>" .. safe(node.text) .. "</span>"
   elseif node.kind == "field" then

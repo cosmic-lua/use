@@ -213,6 +213,22 @@ function handle(part, into) {
   return box;
 }
 
+/** The line between `part` and the one before it, by which the room of the two is shared. */
+function edge(part) {
+  const line = made('edge');
+  line.addEventListener('pointerdown', down => {
+    const {within} = part, {across, all, least} = within, before = all[all.indexOf(part) - 1];
+    if (down.button !== 0 || !before) return;
+    down.preventDefault(); line.setPointerCapture(down.pointerId); within.measure();
+    const drag = new AbortController(), {signal} = drag, was = before.size, both = was + part.size, at = event => across ? event.clientX : event.clientY;
+    line.classList.add('held'); before.sized = part.sized = true;
+    for (const one of [before, part]) one.element.style.maxHeight = '';
+    line.addEventListener('pointermove', event => { before.size = Math.max(least, Math.min(both - least, was + at(event) - at(down))); part.size = both - before.size; within.lay(); }, {signal});
+    for (const type of ['pointerup', 'pointercancel']) line.addEventListener(type, () => { drag.abort(); line.classList.remove('held'); keep(); }, {signal});
+  });
+  return line;
+}
+
 const columns = new Parts(true);
 /** Every part of the page, by its id. */
 const parts = new Map();
@@ -223,7 +239,7 @@ function room() {
   clearTimeout(telling);
   telling = setTimeout(() => {
     // What a program printed takes no more room than its text, with two lines at least.
-    for (const part of parts.values()) if (part.kind === 'window') part.element.style.maxHeight = part.fits ? `${part.element.firstChild.offsetHeight + Math.max(part.height, 76) + 2}px` : '';
+    for (const part of parts.values()) if (part.kind === 'window') part.element.style.maxHeight = part.fits && !part.sized ? `${part.element.firstChild.offsetHeight + Math.max(part.height, 76) + 2}px` : '';
     const all = [...parts.values()].map(part => part.kind === 'column' ? {id: part.id, height: part.windows.element.clientHeight} : {id: part.id, tag: part.element.firstChild.offsetHeight, text: part.height});
     write('page/room', JSON.stringify({width: columns.element.clientWidth, zone: Intl.DateTimeFormat().resolvedOptions().timeZone, parts: all}));
   }, 60);
@@ -240,7 +256,7 @@ class Column {
   kind = 'column';
   constructor(id) {
     this.id = id; this.tag = new Tag(this); this.windows = new Parts(false);
-    this.element = made('column', made('line', handle(this, () => columns), this.tag.element), this.windows.element);
+    this.element = made('column', made('line', handle(this, () => columns), this.tag.element), this.windows.element, edge(this));
   }
 }
 
@@ -338,7 +354,7 @@ const step = () => history.state?.step ?? 0;
 /** Goes to the window `to`: `go` does that. */
 function jump(to, go) {
   const from = parts.has(current?.id) ? current.where() : undefined, n = step();
-  go(); to.box.focus(); to.choose(); to.flash();
+  go(); to.box.focus(); to.choose();
   if (!from) return;
   history.pushState({step: n + 1}, '');
   write('page/ctl', `jumped ${JSON.stringify({n, from, to: to.where()})}`);
@@ -403,7 +419,7 @@ class Window {
     this.under = made('under'); this.under.ariaHidden = 'true'; this.plain = made('plain', this.under, this.typed);
     const under = event => columns.all.find(({element}) => { const {left, right} = element.getBoundingClientRect(); return event.clientX >= left && event.clientX < right; })?.windows;
     this.status = made('status'); this.status.addEventListener('click', event => this.follow(event));
-    this.element = made('window', made('line', handle(this, under), this.tag.element, this.status), this.body, this.plain);
+    this.element = made('window', made('line', handle(this, under), this.tag.element, this.status), this.body, this.plain, edge(this));
     this.tag.element.addEventListener('focusout', () => {
       // Without words the line that stood there comes back.
       if (this.asking && !this.tag.line) { const {line} = this.asking; this.asking = null; this.tag.put(line, false); }
@@ -612,8 +628,6 @@ class Window {
     if (held && !this.rendered && this.text.slice(held.start, held.end) === held.text) this.typed.setSelectionRange(held.start, held.end);
     this.held = held; this.box.scrollTop = top; lit();
   }
-  /** Draws the eye here. */
-  flash() { this.element.firstChild.animate?.([{background: 'var(--link)'}, {}], {duration: 500}); }
   /** Has the tag take words, which begin with `text`. The line that stood there comes back after them. */
   begin(text = '', note = false) { this.asking ??= {line: this.tag.line}; this.asking.note ||= note; this.tag.put(text); }
   /** What the program made of Enter: `run` a line, a `note`, after which `line` stands in the tag again, or to `ask` for the words of a note. */
@@ -837,7 +851,7 @@ machine.onmessage = ({data: {path, data, add, html, words, name, at, times, ente
   if (place !== undefined) {
     const one = parts.get(place);
     if (!one || (as === 'lost' && current)) return;
-    if (as === 'before') one.before = at; else { one.back(at); one.flash(); }
+    if (as === 'before') one.before = at; else one.back(at);
     return;
   }
   if (entered !== undefined) { parts.get(entered)?.entered?.(as, line); return; }
