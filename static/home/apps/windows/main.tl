@@ -3291,9 +3291,9 @@ going.complete = function(part: Part?, text: string): (true) | (nil, Failure)
   for _, one in ipairs({ "Left", "Right", "Column", "Columns" }) do
     commands_here[#commands_here + 1] = one
   end
-  -- The words that are in this tag already, such as `Model`.
+  -- The other words that are in this tag already, such as `Model`.
   for _, one in ipairs(commands(tag, is_window)) do
-    if index_of(commands_here, one.word) == nil then
+    if (at < one.from or at > one.last) and index_of(commands_here, one.word) == nil then
       commands_here[#commands_here + 1] = one.word
     end
   end
@@ -3304,7 +3304,9 @@ going.complete = function(part: Part?, text: string): (true) | (nil, Failure)
     before = tag:sub(1, at),
     prose = is_window and (about or what["asking"] == true or (part ~= nil and part.input == true)),
     named = is_window, commands = commands_here, windows = names, columns = #columns,
-    place = function(name: string): string return place(name, folder .. "/") end,
+    place = function(name: string, first: boolean): string
+      return place(name, if first then "" else folder .. "/" end)
+    end,
     programs = function(): {string}
       local all: mut {string} = {}
       for _, name in ipairs(Own.apps()) do

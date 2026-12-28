@@ -53,6 +53,7 @@ Click a command in a tag, or type it after the bar and press Enter.
 
 On a computer that is not a Mac, use Ctrl for Cmd and Alt for Option. [shortcuts.txt](~/shortcuts.txt) sets these keys:
 
+- Tab, in a tag: complete the word at the cursor.
 - Cmd+Enter: run the line at the cursor, send the text, or start and end a note.
 - Cmd+Shift+Enter: send the text now.
 - Option+Enter: run the selected text.

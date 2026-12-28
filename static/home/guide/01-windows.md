@@ -26,6 +26,16 @@ The part of a name before the slash is a folder. If the part after it starts wit
 
 If you delete the bar by accident, type `|` again. The page then knows where your line begins.
 
+## let the page complete a word
+
+Type the start of a word in a tag and press Tab. The page completes the word:
+
+- The first word after the bar becomes a command, a program or a command of the shell.
+- A later word becomes the name of a file or a folder. After `Move`, `Column` or `Model` it becomes a value for that command.
+- A word that starts with `+` becomes the name of a window.
+
+If several names match, Tab writes the part that they share, and the right side of the tag lists them. Press Tab again to go through the list, and Shift+Tab to go back, or click a name. Escape returns the word that you typed.
+
 ## commands come and go
 
 The page shows a command only when you can use it. The other words move when a command appears, so look before you click:

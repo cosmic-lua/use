@@ -38,8 +38,8 @@ local record Complete
     windows: {string}
     --- The number of columns.
     columns: integer
-    --- Returns the path of a name in the folder of this window.
-    place: function(name: string): string
+    --- Returns the path of a name in the folder of this window. The `first` word of a tag names a file from the home folder instead.
+    place: function(name: string, first: boolean): string
     --- Returns the names of the programs and then those of the shell.
     programs: function(): {string}
   end
@@ -119,12 +119,12 @@ end
 
 --- Returns the files and folders whose name starts with `word`. In a line of the shell, `quoted` is true, and a backslash goes before a space. Elsewhere
 --- a space ends a name, so names with one are left out.
-local function files(asked: Complete.Asked, word: string, quoted: boolean): mut {Complete.Match}
+local function files(asked: Complete.Asked, word: string, quoted: boolean, first?: boolean): mut {Complete.Match}
   local out: mut {Complete.Match} = {}
   local bare = if quoted then (word:gsub("\\(.)", "%1")) else word end
   local folder, start = bare:match("^(.*/)([^/]*)$")
   folder, start = folder or "", start or bare
-  local path = asked.place(if folder == "" then "./" else folder end)
+  local path = asked.place(if folder == "" then "./" else folder end, first == true)
   -- A folder that is missing or cannot be read has no matches.
   local names, _ = Fs.list(path)
   local seen: mut {string} = {}
@@ -168,7 +168,7 @@ function Complete.find(asked: Complete.Asked): Complete.Found
     if #there > 0 then return { word = word, matches = there } end
   end
   if bar == nil and first and asked.named then
-    return { word = word, matches = files(asked, word, false) }
+    return { word = word, matches = files(asked, word, false, true) }
   end
   local command = lead:match("^%s*(%S+)%s+$") or ""
   local values: {string}? = nil

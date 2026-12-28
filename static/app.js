@@ -88,7 +88,7 @@ class Tag {
     Object.assign(element, {contentEditable: 'plaintext-only', role: 'textbox', ariaLabel: 'Tag', spellcheck: false, autocapitalize: 'off', enterKeyHint: 'go'});
     Object.assign(this, {element, owner}); Tag.all.add(this);
     element.addEventListener('blur', () => { if (this.completes) this.complete('end'); });
-    element.addEventListener('input', () => { this.fresh = true; this.completes = false; Tag.mark(); write(`${owner.id}/tag`, element.textContent.replaceAll('\n', ' ')); if (owner.seeking) owner.seeks(); });
+    element.addEventListener('input', () => { this.fresh = true; Tag.mark(); write(`${owner.id}/tag`, element.textContent.replaceAll('\n', ' ')); if (owner.seeking) owner.seeks(); });
     element.addEventListener('keydown', event => {
       if (event.isComposing || event.defaultPrevented) return;
       if (event.key === 'Escape' && owner.seeking) { event.preventDefault(); owner.unseek(); return; }
@@ -100,7 +100,7 @@ class Tag {
       }
       if (event.key === 'Escape' && this.completes) { event.preventDefault(); this.complete('back'); return; }
       if (event.key !== 'Enter') return;
-      event.preventDefault(); this.completes = false;
+      event.preventDefault();
       if (owner.seeking) owner.seeks(event.shiftKey ? 'last' : 'next'); else this.enter();
     });
     element.addEventListener('pointermove', event => { if (event.pointerType === 'mouse') button.follow(this, event); });
@@ -153,10 +153,12 @@ class Tag {
     const from = before.toString().length;
     this.does('enter', `${JSON.stringify({from, to: from + (here ? here.toString().length : 0), note, fresh, asking, held: held && {text: held.text, start: held.start, end: held.end, jumped: held.jumped}})}`);
   }
+  /** Whether the right end of the tag lists the matches of a completion. */
+  get completes() { return Boolean(this.owner.status?.querySelector('a[href^="!Complete"]')); }
   /** Asks the program to complete the word at the cursor: the `next` or the `last` match, `back` to the typed word, or `end`. */
   complete(how) {
     const {owner, element} = this, {anchorNode, anchorOffset} = getSelection();
-    this.completes = how === 'next' || how === 'last'; if (this.completes) this.fresh = true;
+    if (how === 'next' || how === 'last') this.fresh = true;
     this.does('complete', JSON.stringify({at: anchorNode === element.firstChild ? anchorOffset : element.textContent.length, how, asking: !!owner.asking}));
   }
   /** Runs a typed line. */
