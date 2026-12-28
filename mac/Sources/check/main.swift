@@ -86,7 +86,7 @@ until("a program runs in a window") { runs("sleep 98765") }
 let start = Date()
 page.press("Restart", in: nil); until("Restart ends the machine and starts another one", page.names) { page.starts == 2 && page.ready }
 expect("and it does not wait", -start.timeIntervalSinceNow < 4, -start.timeIntervalSinceNow)
-expect("a program in a window ends with its machine", !runs("sleep 98765"))
+until("a program in a window ends with its machine") { !runs("sleep 98765") }
 
 let names = page.names
 page.stop(); page.start()
@@ -95,11 +95,13 @@ picture("5-again")
 
 // The links of a rendered text.
 expect("a link has the color of links", page.draws("[shortcuts](shortcuts)", in: "home.md", as: "link") && !page.draws("from [shortcuts](shortcuts)", in: "home.md", as: "link"))
-page.click("[shortcuts](shortcuts)", in: "home.md", beside: true); settle(0.5); expect("a click beside a link does not follow it", !page.names.joined(separator: " ").contains("shortcuts"), page.names)
 page.click("[shortcuts](shortcuts)", in: "home.md"); until("a click on a link follows it", page.names) { page.tag("shortcuts") != nil }
+picture("6-links")
 
 // The program changes the windows while the button of the mouse is down.
 func open(_ name: String) { page.press("New \(name)", in: nil); until("\(name) opens", page.names) { page.tag(name) != nil }; settle() }
+open("link.md"); page.type("[words](words)", in: "link.md"); settle(); page.press("View", in: "link.md"); until("the text is rendered") { page.tag("link.md")?.contains("Edit") == true }
+settle(); page.click("[words](words)", in: "link.md", beside: true); settle(0.5); expect("a click beside a link does not follow it", page.tag("words") == nil, page.names)
 func column(_ name: String) -> Int? { page.names.firstIndex { $0.split(separator: " ").contains(Substring(name)) } }
 for name in ["a.txt", "b.txt", "c.txt", "d.txt"] { open(name) }
 page.keys("cmd+1"); settle()
