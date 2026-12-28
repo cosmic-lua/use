@@ -9,7 +9,8 @@ const made = (name, ...inside) => { const it = document.createElement('div'); it
 
 import {askPasskey, makePasskey} from './passkey.mjs';
 
-const machine = new Worker('worker.js', {type: 'module', name: location.search});
+const begin = () => new Worker('worker.js', {type: 'module', name: location.search});
+let machine = begin();
 // An app on a home screen starts without a network, and the browser keeps its files until the person deletes them.
 if (new URLSearchParams(location.search).has('app')) {
   navigator.serviceWorker?.register('offline.js');
@@ -1121,9 +1122,13 @@ document.querySelector('.page').append(made('line', page.tag.element, page.statu
 
 /** Whether the machine is locked with a passkey. */
 let locked = false, locking = false;
+/** The key from the passkey that has just locked the machine. The next start uses it, so that the person is not asked again. */
+let fresh = null;
 /** Asks for the passkey `id`, whose key opens the machine. Some browsers require a press first, and the person can cancel the question. */
 async function unlock(id) {
-  locked = true; page.tag.set('Locked');
+  locked = true;
+  if (fresh) { machine.postMessage({key: fresh}); fresh = null; return; }
+  page.tag.set('Locked');
   const again = document.createElement('button'), why = made('why');
   const ask = async () => {
     try { const {key} = await askPasskey({id}); columns.element.replaceChildren(); page.tag.set('Loading cosmic'); machine.postMessage({key}); }
@@ -1138,16 +1143,24 @@ async function lock_up() {
   locking = true;
   try {
     const lock = await makePasskey(`cosmic ${new Date().toLocaleString()}`);
-    columns.element.replaceChildren(); page.tag.set('Locking'); machine.postMessage({lock});
+    columns.element.replaceChildren(); page.tag.set('Locking'); fresh = lock.key; machine.postMessage({lock});
   } catch (error) { locking = false; write('page/status', `Not locked: ${error.message}`); }
 }
 
-machine.addEventListener('message', ({data: {lock, locked: opens, again}}) => {
-  if (again) location.reload(); else if (opens) unlock(opens.id); else if (lock) lock_up();
-});
+/** Starts the machine again in the same page, which still has the key. A reload would lose it. */
+function restart() {
+  const next = begin(); next.onmessage = machine.onmessage; next.onerror = machine.onerror; next.addEventListener('message', locks);
+  machine.terminate(); machine = next;
+  // Reset what a reload would reset.
+  document.activeElement?.blur?.(); talk.quit(); if (map.on) { map.on = false; map.turn(false); }
+  lay([]); writing.clear(); seen = 0; page.status.textContent = ''; page.tag.set('Loading cosmic');
+}
+function locks({data: {lock, locked: opens, again}}) { if (again) restart(); else if (opens) unlock(opens.id); else if (lock) lock_up(); }
+machine.addEventListener('message', locks);
 
 machine.onmessage = ({data: {path, data, add, html, words, name, at, times, entered, act, as, line, place, focus, write: writes_in, show, select, mine, light, latest, came, talk: talks, hush, said, body, map: maps, start, end, jump: jumps, browse, style, shortcuts: keys, status, colors, units, did, error, failed, faults, whole}}) => {
   if (failed) {
+    fresh = null;
     // If the person has changed that program, a link starts the original one, in which they can repair it.
     const text = document.createElement('pre'), link = document.createElement('a'); text.textContent = faults ?? ''; Object.assign(link, whole ? {href: location.search || '/', textContent: 'Reload the page'} : {href: '?plain', textContent: 'Start with the original files. Your files stay in ~/'});
     page.tag.set(failed); columns.element.replaceChildren(made('body', link, text)); return;

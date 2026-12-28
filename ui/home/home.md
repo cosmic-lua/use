@@ -334,6 +334,7 @@ You can install this page as an app. On an iPhone, press Share, then Add to Home
 
 This browser stores your files and windows. To lock them with a passkey, write `Lock` in the tag at the top and press it. The page then asks for the passkey each time it loads.
 
+- The first lock asks for the passkey twice: once to create it, and once to check it. The page then opens with the locked files.
 - The first lock copies all files to a locked store and then deletes the old files. During the copy, it needs as much free space as the files take.
 - Only the page's own copy of `style.css` stays readable.
 - Without the passkey, nobody can open the files, and there is no recovery. Keep the passkey safe.
