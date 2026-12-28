@@ -128,8 +128,8 @@ end
 local function test_a_fault_that_an_app_prints_leads_to_its_line()
   Desk.run(function(desk)
     desk:line("home.md", "cd proj; Bad")
-    local out = desk:text("+cd", "main.tl:2").body
-    desk:ctl("+cd", "look " .. tostring(assert(out:find("main.tl:2", 1, true)) - 1))
+    local out = desk:text("proj/+Bad", "main.tl:2").body
+    desk:ctl("proj/+Bad", "look " .. tostring(assert(out:find("main.tl:2", 1, true)) - 1))
     desk:window("apps/Bad/main.tl")
     desk:selected("apps/Bad/main.tl", 'local x: integer = "a"')
   end, { files = { ["proj/a.txt"] = "", ["apps/Bad/main.tl"] = 'local y = 1\nlocal x: integer = "a"\nprint(x, y)\n' } })
