@@ -6,6 +6,7 @@
 #   Shell  runs the selection, or the line at the cursor, in a text that you edit
 #   More   selects the next larger unit, and Less returns to the previous one
 #   All    selects the whole text of the window
+#   Find   writes Look in the tag and shows all matches of the words that you type after it
 #   Look   selects the next occurrence of the selection
 #   Back   returns to the position before a jump
 # Cmd also means Ctrl, except on a Mac: there Ctrl+A, Ctrl+E, Ctrl+K and similar keys work as in a shell.
@@ -19,6 +20,7 @@ Cmd+Shift+Z    Redo
 Cmd+A          All
 Alt+Up         More
 Alt+Down       Less
+Cmd+F          Find
 Cmd+G          Look
 Alt+Space      Talk
 # Cmd+S        Put

@@ -188,20 +188,9 @@ local function keep(dir: string, site: string): string
   return version
 end
 
---- What the programs are: of the whole folder, and of what does not differ from one build to the next. The order in which the parts of a
---- database lie may.
+--- What the programs and the pages to read are.
 local function digest(): string
-  local all = assert(Fs.walk(OUT))
-  local same: mut {string} = {}
-  local databases = ""
-  for _, name in ipairs(all) do
-    if name:find("^%l+/index%.json$") ~= nil then
-      databases = databases .. "\n" .. assert(Json.string_of(assert(Json.decode_object(assert(Fs.read(OUT .. "/" .. name))))["sha256"]))
-    elseif name:find("^%l+/%d+%.wasm$") == nil then
-      same[#same + 1] = name
-    end
-  end
-  return "program=" .. Hash.hex_sha256(held(OUT, same) .. databases) .. "\nwhole=" .. Hash.hex_sha256(held(OUT, all))
+  return "program=" .. Hash.hex_sha256(held(OUT, (assert(Fs.walk(OUT)))))
 end
 
 local what, dir, from = arg[1], arg[2], arg[3]

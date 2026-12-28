@@ -129,9 +129,29 @@ function Shown.settled(text: string): string
   return text:sub(1, from - 1) .. last .. (if stars % 2 == 1 then "**" else "" end)
 end
 
---- Renders `text` as a page. For a code block, `view` can return the HTML to show in place of the code.
-function Shown.page(text: string, view?: function(name: string, text: string): string?): Shown.Page
-  local html = Html.raw(Markdown.html(text))
+--- Returns the HTML of `text`. Markdown makes a link of each image. If `image` returns the path and the version of a file for its address, the page
+--- shows the file there.
+local function written(text: string, image?: function(address: string): string, string): string
+  if image == nil or text:find("![", 1, true) == nil then return Html.raw(Markdown.html(text)) end
+  local out: mut {string} = {}
+  for _, block in ipairs(Markdown.read(text).blocks) do
+    local function draw(node: Markdown.Node, usual: function(node: Markdown.Node): Html.SafeHtml): Html.SafeHtml
+      local at = block.offset + node.offset - 1
+      if node.kind ~= "link" or text:sub(at, at) ~= "!" then return usual(node) end
+      local path, version = image(node.dest or "")
+      if path == "" then return usual(node) end
+      local words = text:sub(at, at + node.length - 1):match("^!%[(.-)%]") or ""
+      return Html.trust('<img data-file="' .. Html.raw(Html.escape(path)) .. '" data-stamp="' .. version .. '" alt="' .. Html.raw(Html.escape(words)) .. '">')
+    end
+    out[#out + 1] = Html.raw(Markdown.write(block.node, draw))
+  end
+  return table.concat(out, "\n")
+end
+
+--- Renders `text` as a page. For a code block, `view` can return the HTML to show in place of the code. For the address of an image, `image`
+--- returns the path and the version of its file, or two empty strings.
+function Shown.page(text: string, view?: function(name: string, text: string): string?, image?: function(address: string): string, string): Shown.Page
+  local html = written(text, image)
   local out: mut {string} = {}
   local times: mut {string} = {}
   -- Do not link an address inside a link, a code block or a time.

@@ -72,7 +72,7 @@ export const USE = new Program('use');
 
 /** Begins to load what the first prompt waits for. Who waits for it is told what fails. */
 export function early() { for (const one of [compiled(), NODE.ready(), COSMIC.ready()]) one.catch(() => {}); }
-/** Loads what is not here yet, while nothing waits for it: what programs read first, then all the rest. */
+/** Loads what is not here yet, while nothing waits for it: the modules that programs require, those nearest to a start first, then all the rest. */
 export async function rest() {
   for (let pause = AGAIN_MS; ; pause = Math.min(2 * pause, AGAIN_MOST_MS)) {
     try {

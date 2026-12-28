@@ -1,12 +1,9 @@
 --- The site, as cmd/use and [`dev.tl`] serve it: which file answers an address, and the programs that the page runs.
 ---
---- A program is a bare core for wasm, which all of them share, and a database, which the page asks for in parts
---- (`PartedBytes` of host.mjs). parts.mjs lays the parts out for a slow network, with what a start
---- reads in the first ones; here each lies where it is.
+--- A program is a bare core for wasm, which all of them share, and a database in parts ([`web.parts`]).
 --- @tree
 
 local Failure = require("cosmic.failure")
-local Json = require("cosmic.json")
 local Pages = require("web.pages")
 local Server = require("cosmic.http.server")
 
@@ -21,12 +18,8 @@ local record Site
   end
   --- Where the site comes from.
   record Source
-    --- The file of the page at a path, or nil and why there is none.
+    --- The file of the page, or of a program in its folder, at a path, or nil and why there is none.
     file: function(path: string): (File) | (nil, Failure)
-    --- The database of the program `name`. It is asked for at each request.
-    database: function(name: string): (string) | (nil, Failure)
-    --- What the cosmic of the terminals is called, or nil where it is no release.
-    cosmic: function(): string?
     --- What the pages to read are made of ([`Pages.read`]). It is asked for once.
     book: function(): (string) | (nil, Failure)
   end
@@ -38,8 +31,6 @@ end
 
 local type File = Site.File
 
---- The pages of a part, and the bytes of a page.
-local PER <const>, PAGE <const> = 64, 4096
 --- The address of this machine that a page is at by name: a browser gives a passkey to a page with a name alone, and keeps
 --- the files of the two apart.
 local LOOPBACK <const> = "^127%.0%.0%.1(:?%d*)$"
@@ -65,22 +56,7 @@ local function files(source: Site.Source): function(path: string): (File) | (nil
       if text == nil then return nil, none end
       return { type = text.type, data = text.data, lost = text.lost }
     end
-    local program, name = path:match("^(%l+)/([%w.]+)$")
-    if program == nil or name == nil or not (name == "index.json" or name:find("^%d+%.wasm$") ~= nil) then
-      return source.file(path)
-    end
-    local whole, unread = source.database(program)
-    if whole == nil then return nil, unread end
-    if name == "index.json" then
-      local text, why = Json.encode({ cosmic = source.cosmic() or "", size = #whole, page = PAGE, per = PER, start = 0, first = Json.array({}) })
-      if text == nil then return nil, why end
-      return { type = "application/json", data = text }
-    end
-    local number = math.tointeger(tonumber(name:match("^(%d%d?%d?%d?%d?)%.wasm$")))
-    if number == nil or number * PER * PAGE >= #whole then
-      return nil, Failure.new(path .. ": there is no such part")
-    end
-    return { type = "application/wasm", data = whole:sub(number * PER * PAGE + 1, (number + 1) * PER * PAGE) }
+    return source.file(path)
   end
 end
 

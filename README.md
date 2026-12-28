@@ -6,7 +6,7 @@ The user environment of cosmic and its website, https://use.cosmic.as: a desktop
 - `page/` is the page, `node/` (built by `cmd/node`) the program behind it, `apps/` the apps and `tests/` the browser tests.
 - `store/` and `sign_in/` are the two services beside the site. The token of a sign-in to GitHub goes through `sign_in/`, as github.com
   answers no web page; it keeps and logs none. So who uses the site trusts Cloudflare, which runs all three. `cmd/` has the programs: `use`, `boxes`, `sign_in` and `deploy`.
-- `bin/cosmic` is the cosmic that all of this is built with, by the pin beside it.
+- [`bin/cosmic`] is the cosmic that all of this is built with, by the pin beside it.
 - `dev.tl` serves the page while a person edits it.
 
 A commit message that says "cosmic PR N" means pull request N of cosmic.
@@ -15,7 +15,7 @@ The page at https://use.cosmic.as: a desktop in a browser tab whose terminal run
 its own file (`use serve`); here is what publishes it for a server of plain files, and what tests it.
 
 - `page/` is the page, which `use` carries. `host.mjs` and `worker_http.mjs` beside it come from the cosmic that builds it.
-- `bin/cosmic programs.tl` makes its programs in `out/`, which is not kept here: `core.wasm`, and the databases of cosmic, the node and `use` in parts of 256 KB. The pages a start reads lie in the first parts,
+- `bin/cosmic programs.tl` makes its programs in `out/`, which is not kept here: `core.wasm`, and the databases of cosmic, the node and `use` in parts of 256 KB. What a start loads, with the modules that [`web/programs.tl`] names, lies in the first parts,
   so the page starts with those and loads the rest behind the prompt; a program that reads a part before it has come
   fetches it. Any server of plain files will do: no part of a file is ever asked for.
 - `/docs`, `/errors`, `/guides` and `/help` are pages to read, one for each name: `/docs/cosmic.csv`, `/errors/nil_not_allowed`,
@@ -32,7 +32,7 @@ its own file (`use serve`); here is what publishes it for a server of plain file
   the question is kept in the window's folder until they say something. The list in its bar holds the models that
   `cosmic agent model` names. The one that is picked answers the next message, and new chats and the terminals' prompts from then on. [`tests/models.cjs`] tests it.
 - [`prompt.js`] has a terminal's prompt take plain words for the agent beside commands, once there is a key. The shell says whose
-  a line is ([`whose.tl`]) before it is entered, and the sign of the prompt shows it. Only what a person enters at the shell's own
+  a line is ([`prompt.tl`]) before it is entered, and the sign of the prompt shows it. Only what a person enters at the shell's own
   prompt may go to the agent: no line for a program, for a hidden question or for a text that goes on. With it
   goes the end of what the terminal showed since the last one.
 - `read -s NAME` in the shell and [`cosmic.terminal`] in a program ask for a secret: while they have the stream `hidden:` open, the terminal has its field for a password,
@@ -288,6 +288,7 @@ sign-in: those go by the browser. The config and the token lie with the node's k
 [`apps/tasks.tl`]: apps/tasks.tl
 [`apps/view.tl`]: apps/view.tl
 [`bar.js`]: page/bar.js
+[`bin/cosmic`]: bin/cosmic
 [`built.js`]: page/built.js
 [`carry.js`]: page/carry.js
 [`chat.js`]: page/chat.js
@@ -335,6 +336,7 @@ sign-in: those go by the browser. The config and the token lie with the node's k
 [`picture.js`]: page/picture.js
 [`program.js`]: page/program.js
 [`prompt.js`]: page/prompt.js
+[`prompt.tl`]: https://github.com/cosmic-lua/cosmic/blob/main/cosmic/prompt.tl
 [`questions.js`]: page/questions.js
 [`session.js`]: page/session.js
 [`shader.js`]: page/shader.js
@@ -400,5 +402,5 @@ sign-in: those go by the browser. The config and the token lie with the node's k
 [`voice-worker.js`]: page/voice-worker.js
 [`voice.js`]: page/voice.js
 [`web/pages.tl`]: web/pages.tl
-[`whose.tl`]: https://github.com/cosmic-lua/cosmic/blob/main/internal/shell/whose.tl
+[`web/programs.tl`]: web/programs.tl
 [`windows.js`]: page/windows.js

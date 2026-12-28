@@ -117,17 +117,13 @@ local function look()
   last = Clock.monotonic_ns()
 end
 
---- The files that the page has from cosmic.
-local MADE <const>: {string: boolean} = { ["core.wasm"] = true, ["launcher.bin"] = true, ["host.mjs"] = true, ["worker_http.mjs"] = true }
+--- What the page has from [`web.programs`], files and folders.
+local MADE <const>: {string: boolean} = { ["core.wasm"] = true, ["launcher.bin"] = true, ["host.mjs"] = true, ["worker_http.mjs"] = true, cosmic = true, node = true }
 
 local source: Site.Source = {
-  database = function(name: string): (string) | (nil, Failure)
-    return Fs.read(folder .. "/" .. name .. ".db")
-  end,
   book = function(): (string) | (nil, Failure) return Fs.read(folder .. "/book.json") end,
-  cosmic = function(): string? return nil end,
   file = function(path: string): (Site.File) | (nil, Failure)
-    local data, why = Fs.read(if path == "dev.js" then path elseif MADE[path] == true then folder .. "/" .. path else PAGE .. "/" .. path end)
+    local data, why = Fs.read(if path == "dev.js" then path elseif MADE[path:match("^[^/]+") or ""] == true then folder .. "/" .. path else PAGE .. "/" .. path end)
     if data == nil then return nil, why end
     if path == "index.html" then
       local script = ('<script type="module" src="/dev.js?page=%d&amp;css=%d"></script>\n'):format(now.page, now.css)

@@ -34,6 +34,23 @@ function Own.text(name: string): string
   return text or ""
 end
 
+--- Returns the source of the app `name`, with that of each module in lib/ that it requires.
+function Own.source(name: string): string
+  local all: mut {string} = { Own.text("apps/" .. name .. "/main.tl") }
+  local seen: mut {string: boolean} = {}
+  local at = 1
+  while all[at] ~= nil do
+    for module in assert(all[at]):gmatch('require%("lib%.([%w_]+)"%)') do
+      if seen[module] ~= true then
+        seen[module] = true
+        all[#all + 1] = Own.text("lib/" .. module .. ".tl")
+      end
+    end
+    at = at + 1
+  end
+  return table.concat(all, "\0")
+end
+
 --- Returns the value of `name` for `whose` in the person's `settings`, or "" if it is not set.
 function Own.setting(whose: string, name: string): string
   return Settings.kept(Own.text("settings"), whose, name) or ""

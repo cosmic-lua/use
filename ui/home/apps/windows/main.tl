@@ -31,6 +31,7 @@ local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
 local Env = require("cosmic.env")
 local Failure = require("cosmic.failure")
+local Codec = require("cosmic.codec")
 local Edit = require("lib.edit")
 local Fragment = require("lib.fragment")
 local Heard = require("lib.heard")
@@ -40,6 +41,7 @@ local Shown = require("lib.shown")
 local Units = require("lib.units")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
+local Kinds = require("lib.kinds")
 local Net = require("cosmic.net")
 local Own = require("lib.own")
 local Shortcuts = require("lib.shortcuts")
@@ -130,8 +132,12 @@ local record Part
   mut grown?: {Units.Unit}
   --- The selection on the page, or the cursor, as the page sent it with the last action: JSON with `start`, `end` and `text`.
   mut selected?: {string: Json.Value}
-  --- The text that a click last searched for.
+  --- The text that a click or `Look` last searched for, and the number of the match, such as `2 of 5`, while the person types there.
   mut sought?: string
+  mut finds?: string
+  --- The last text that the page got as an image, and the number of such texts.
+  mut imaged?: string
+  mut images?: integer
   --- The unit that a Shift-click extends: the first unit that a click or `more` selected, its text, and the number of clicks that select such a unit.
   mut anchor?: Anchor
   --- Set in the notes window while the person writes about a quote: whether the notes were rendered before.
@@ -164,17 +170,25 @@ local page_status = ""
 local port = 0
 --- The maximum number of bytes of each text that are searched for names that a person can say.
 local SAID_MOST <const> = 100 << 10
---- Whether there are changes to store.
-local unkept = false
---- Stores the state now: [`keep`], which is defined below.
-local keep_now: function() = function() end
+--- What this program needs to continue, in one record because a Lua function can have only 200 locals.
+local record Going
+  --- Set when the state has changed since the last time it was stored.
+  mut unkept: boolean
+  --- Stores the state.
+  mut keep: function()
+  --- The source when this program started.
+  source: string
+  --- Whether the page needs the style and the shortcuts again.
+  mut undressed: boolean
+end
+local going: Going = { unkept = false, keep = function() end, source = Own.source("windows"), undressed = false }
 
 local function tell(what: {string: Json.Value})
   assert(Fs.stdout:write(assert(Json.encode(what)) .. "\n"))
 end
 
 local function changed(path: string, data: string)
-  unkept = true
+  going.unkept = true
   tell({ path = path, data = data })
 end
 
@@ -269,11 +283,28 @@ local function is_free(window: Part): boolean
   return window.windows == nil and prints(window) and window.ran == nil
 end
 
+--- The names of the available views.
+local views: mut {string: boolean} = {}
+--- How to show each kind of file (~/kinds).
+local kinds: {Kinds.Kind} = {}
+
+--- Returns how to show the file `name`: `markdown`, `image`, the name of a view, or "" for its source.
+local function kind_of(name: string): string
+  if String.ends_with(name, "/") then return "markdown" end
+  local how = Kinds.of(kinds, name)
+  return if how == "markdown" or how == "image" or views[how] == true then how else "" end
+end
+
+--- Returns true if the window shows an image whose file is not text. The body is then Markdown that shows the image, and not the file.
+local function is_picture(window: Part): boolean
+  return kind_of(name_of(window)) == "image" and String.starts_with(window.body, "![")
+end
+
 --- Updates the commands in the tag of a window to those that apply now. Other words stay. A command that someone removed is added again only after it
 --- has stopped applying in between.
 local function offer(window: Part)
   local out: mut {string} = {}
-  if is_free(window) or String.ends_with(name_of(window), ".md") then
+  if is_free(window) or (not prints(window) and kind_of(name_of(window)) ~= "" and not String.ends_with(name_of(window), "/") and not is_picture(window)) then
     out[1] = if window.rendered then "Edit" else "View" end
   end
   if window.running ~= nil then
@@ -370,8 +401,7 @@ local function colored(window: Part)
   end)
 end
 
---- The names of the available views, and their results for each text.
-local views: mut {string: boolean} = {}
+--- The results of the views for each text.
 local drawings: mut {string: Drawn} = {}
 local made_count = 0
 --- The blocks that still need a view, by window and position. A newer text replaces an older one.
@@ -395,11 +425,38 @@ local function block_of(window: Part, at: integer, name: string, text: string): 
   return if before ~= nil and #before.fields == 0 then before else nil end
 end
 
+--- Returns the path of the file `name`, relative to the folder of the file `beside`.
+local function place(name: string, beside?: string): string
+  if String.starts_with(name, "/") then return name end
+  if name == "~" or String.starts_with(name, "~/") then return HOME .. name:sub(2) end
+  local folder = if beside == nil or beside == "" then HOME
+    elseif String.ends_with(beside, "/") then place(beside) else Fs.dirname(place(beside)) end
+  return (folder:gsub("/$", "")) .. "/" .. (name:gsub("^%./", ""))
+end
+
 --- Sends the page the rendered text, or the syntax colors of a source text.
 local function drawn(window: Part)
   window.stale = nil
   if not window.rendered then
     colored(window)
+    return
+  end
+  local kind = if prints(window) then "markdown" else kind_of(name_of(window)) end
+  if kind == "image" and not is_picture(window) then
+    -- The image is the text of the window, which can have unsaved changes.
+    if window.imaged ~= window.body then
+      window.imaged, window.images = window.body, (window.images or 0) + 1
+    end
+    window.awaits, window.blocks, window.times = false, nil, nil
+    tell({ html = window.id, data = '<p><img data-file="' .. window.id .. '/body.svg" data-stamp="' .. tostring(window.images) .. '" alt="' .. Html.raw(Html.escape(name_of(window))) .. '"></p>' })
+    return
+  end
+  if views[kind] == true then
+    local one = block_of(window, 1, kind, window.body)
+    window.awaits = one == nil
+    if one == nil then return end
+    window.blocks, window.times = { one }, nil
+    tell({ html = window.id, data = '<form class="block" data-block="1" data-view="' .. kind .. '">' .. one.html .. "</form>" })
     return
   end
   local blocks: mut {Drawn} = {}
@@ -415,6 +472,14 @@ local function drawn(window: Part)
     end
     blocks[#blocks + 1] = one
     return '<form class="block" data-block="' .. tostring(at) .. '" data-view="' .. name .. '">' .. one.html .. "</form>"
+  end, function(address: string): string, string
+    if kind_of(address) ~= "image" then return "", "" end
+    local path = place(address:gsub("%%(%x%x)", function(hex: string): string
+      return string.char(tonumber(hex, 16) or 0)
+    end), name_of(window))
+    local there = Fs.stat(path)
+    if there == nil then return "", "" end
+    return path, tostring(there.mtime_ns)
   end)
   -- The page keeps the old text until all blocks are ready, which prevents a flash.
   window.awaits = missing
@@ -442,7 +507,7 @@ end
 
 --- Tells the page the status at the right of a window's tag.
 local function told_status(window: Part)
-  local status, talks = if window.quoting == true then "Cmd+Enter: back" else window.status or "" end, window.talks or ""
+  local status, talks = window.finds or if window.quoting == true then "Cmd+Enter: back" else window.status or "" end, window.talks or ""
   tell({ status = window.id, data = Shown.line(status .. (if status ~= "" and talks ~= "" then " · " else "" end) .. talks) })
 end
 
@@ -537,7 +602,7 @@ local function add_output(window: Part, text: string)
     set_body(window, String.as_utf8((window.body .. said):sub(-BODY_MOST // 2)))
   else
     window.body = window.body .. said
-    unkept = true
+    going.unkept = true
     tell({ path = window.id .. "/body", add = said })
     -- Fast output is drawn only a few times each second.
     if first then
@@ -793,15 +858,6 @@ local function appear(window: Part)
   window.goes = nil
 end
 
---- Returns the path of the file `name`, relative to the folder of the file `beside`.
-local function place(name: string, beside?: string): string
-  if String.starts_with(name, "/") then return name end
-  if name == "~" or String.starts_with(name, "~/") then return HOME .. name:sub(2) end
-  local folder = if beside == nil or beside == "" then HOME
-    elseif String.ends_with(beside, "/") then place(beside) else Fs.dirname(place(beside)) end
-  return (folder:gsub("/$", "")) .. "/" .. (name:gsub("^%./", ""))
-end
-
 --- Returns the folder of a window, which its name implies, as in Acme. Commands run in that folder, and relative names start there.
 local function folder_of(part: Part): string
   local name = name_of(part)
@@ -860,7 +916,12 @@ local function got(name: string): (string) | (nil, Failure)
   end
   local data, unread = Fs.read(path)
   if data == nil then return nil, unread end
-  if String.as_utf8(data) ~= data then return nil, Failure.new(name .. ": the file is not text") end
+  if String.as_utf8(data) ~= data then
+    if kind_of(path) == "image" then
+      return "![" .. Fs.basename(path) .. "](<" .. Fs.basename(path) .. ">)\n"
+    end
+    return nil, Failure.new(name .. ": the file is not text")
+  end
   return data
 end
 
@@ -874,7 +935,11 @@ local function get(window: Part): (true) | (nil, Failure)
   window.changed = false
   -- Record the old text, so that the person can undo the loss of unsaved changes.
   remember(window, data, false)
-  if data ~= window.body then set_body(window, data) end
+  if data ~= window.body then
+    set_body(window, data)
+  elseif is_picture(window) then
+    drawn(window)
+  end
   offer(window)
   return true
 end
@@ -883,6 +948,9 @@ local function put(window: Part): (true) | (nil, Failure)
   local name = name_of(window)
   if name == "" then
     return nil, Failure.new("Put: the tag contains no file name. Type one at its start")
+  end
+  if is_picture(window) then
+    return nil, Failure.new("Put: the window shows the image " .. name .. ", and its text is not the image. Change the name to one that ends in .md")
   end
   local path = place(name)
   local made, why = Fs.mkdirs(Fs.dirname(path))
@@ -978,7 +1046,7 @@ local function hide(window: Part, quiet?: boolean)
     window.waits = column.id
     laid()
   end
-  window.away, window.quiet, unkept = true, quiet == true, true
+  window.away, window.quiet, going.unkept = true, quiet == true, true
   listed()
 end
 
@@ -1003,7 +1071,7 @@ end
 
 --- Returns true if the text `name` is Markdown.
 local function is_markdown(name: string): boolean
-  return String.ends_with(name, ".md") or Fs.basename(name):sub(1, 1) == "+"
+  return kind_of(name) == "markdown" or Fs.basename(name):sub(1, 1) == "+"
 end
 
 --- Returns the byte position of the UTF-16 unit `units` in a text.
@@ -1242,7 +1310,7 @@ local function open(from: Part, address: string, begin?: boolean): (true) | (nil
   end
   if data == nil and not begins then return nil, why end
   local window = new_window(if from.windows ~= nil then from else column_of(from) end, called .. " | ", if from.windows == nil then from else nil end)
-  window.rendered = not begins and (String.ends_with(called, ".md") or String.ends_with(called, "/"))
+  window.rendered = not begins and kind_of(called) ~= ""
   -- The file does not exist until the first `Put`.
   window.changed = begins
   stated(window)
@@ -1260,6 +1328,48 @@ local function begin(from: Part, names: string): (true) | (nil, Failure)
   for name in names:gmatch("%S+") do
     local ok, why = open(from, name, true)
     if ok == nil then return nil, why end
+  end
+  return true
+end
+
+--- Stores a file that the person pasted or dropped, in the folder of a window, and opens it in a new window. `text` is JSON with the `name`, the `data`
+--- in base64, and the id of the `window`.
+local function dropped(text: string): (true) | (nil, Failure)
+  local what, why = Json.decode_object(text)
+  if what == nil then return nil, why end
+  local from = parts[Json.string_of(what["window"]) or ""] or active_column()
+  --- Stores the file. Returns its path.
+  local function stored(): (string) | (nil, Failure)
+    -- A name in a tag is one word. macOS puts a narrow space into the names of screenshots.
+    local name = (Json.string_of(what["name"]) or ""):gsub("\u{202f}", "-"):gsub("\u{a0}", "-"):gsub("[%s/|:#<>]+", "-")
+    if name == "" then name = "pasted" end
+    if what["fault"] ~= nil then
+      return nil, Failure.new(name .. ": the browser cannot read it: " .. (Json.string_of(what["fault"]) or "") .. ". Drop files, not folders")
+    end
+    local data, invalid = Codec.unbase64(Json.string_of(what["data"]) or "")
+    if data == nil then return nil, invalid end
+    local folder = folder_of(from):gsub("/$", "")
+    local made, unmade = Fs.mkdirs(folder .. "/")
+    if made == nil then return nil, unmade end
+    local first, kind = name:match("^(.+)(%.[^.]*)$")
+    local path, n = folder .. "/" .. name, 1
+    while Fs.lstat(path) ~= nil do
+      n = n + 1
+      path = folder .. "/" .. (first or name) .. "-" .. tostring(n) .. (kind or "")
+    end
+    local ok, unwritten = Fs.write(path, data)
+    if ok == nil then return nil, unwritten end
+    return path
+  end
+  local path, unstored = stored()
+  if path == nil then
+    trouble(from, tostring(unstored))
+    return nil, unstored
+  end
+  local ok, unopened = open(from, path)
+  if ok == nil then
+    trouble(from, "The file is stored, but the page cannot show it. " .. tostring(unopened))
+    return nil, unopened
   end
   return true
 end
@@ -1429,16 +1539,59 @@ local function shows(window: Part, at: Edit.Range)
   tell({ show = window.id, start = units_of(window.body, at.from - 1), ["end"] = units_of(window.body, at.past - 1), jump = by_person })
 end
 
+--- The maximum number of matches that the page highlights.
+local MATCHES_MOST <const> = 2000
+
+--- Returns a pattern for the words of `text`. Between two words it allows any space, and also the signs of Markdown if `rendered` is true. Returns nil
+--- if there are too many words for a pattern.
+local function pattern_of(text: string, rendered: boolean): string?
+  local words: mut {string} = {}
+  for word in text:gmatch("%S+") do
+    words[#words + 1] = (word:gsub("%p", "%%%0"))
+  end
+  if #words == 0 or #words > 50 then return nil end
+  return table.concat(words, if rendered then "[%s*_`~>]+" else "%s+" end)
+end
+
+--- Returns true if the whole of `found` is a match of `text`.
+local function matches_at(found: string, text: string): boolean
+  local pattern = pattern_of(text:lower(), true)
+  return pattern ~= nil and found:lower():find("^" .. pattern .. "$") ~= nil
+end
+
+--- Returns the places of `text` in a window. If `text` has no capital letters, the search ignores case.
+local function matches(window: Part, text: string): {Edit.Range}
+  -- The target of a link does not show in a rendered text.
+  local body = if window.rendered then window.body:gsub("%]%b()", function(link: string): string return "]" .. (" "):rep(#link - 1) end) else window.body end
+  if text == text:lower() then body = body:lower() end
+  local pattern = pattern_of(text, window.rendered)
+  local out: mut {Edit.Range} = {}
+  if text == "" then return out end
+  local at = 1
+  while true do
+    local from, to = body:find(pattern or text, at, pattern == nil)
+    if from == nil or to == nil then break end
+    out[#out + 1] = { from = from, past = to + 1 }
+    at = to + 1
+  end
+  return out
+end
+
 --- Selects the next occurrence of `text` after the byte `at`, or the first one if there is none after it. Returns false if the text does not occur
 --- at any other position than `at`.
 local function search(window: Part, text: string, at: integer): boolean
-  -- The target of a link does not show in a rendered text.
-  local body = if window.rendered then window.body:gsub("%]%b()", function(link: string): string return "]" .. (" "):rep(#link - 1) end) else window.body end
-  local from = body:find(text, at + 1, true) or body:find(text, 1, true)
-  if from == nil then return false end
+  local all = matches(window, text)
+  local its = all[1]
+  for _, one in ipairs(all) do
+    if one.from > at then
+      its = one
+      break
+    end
+  end
+  if its == nil then return false end
   window.sought = text
-  shows(window, { from = from, past = from + #text })
-  return from > at or from + #text <= at
+  shows(window, its)
+  return its.from > at or its.past - 1 <= at
 end
 
 --- Replaces the bytes `at` of a window with `text`. The person can undo it.
@@ -2112,13 +2265,55 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     window.selected = what
     return true
   end,
+  -- `find HOW WORDS` highlights all matches of the words and selects one: the first from the position HOW, the `next` one after the selection, or the
+  -- `last` one before it. The status shows its number. `find end` removes the highlights.
+  find = function(window: Part, rest: string): (true) | (nil, Failure)
+    local how, typed = rest:match("^(%S+)%s*(.*)$")
+    local words = typed or ""
+    local body, all = window.body, matches(window, words)
+    local flat: mut {Json.Value} = {}
+    local byte, unit = 1, 0
+    for i, one in ipairs(all) do
+      if i > MATCHES_MOST then break end
+      for _, at in ipairs({ one.from, one.past }) do
+        local gap = body:sub(byte, at - 1)
+        unit = unit + units_of(gap, #gap)
+        byte = at
+        flat[#flat + 1] = unit
+      end
+    end
+    tell({ finds = window.id, at = Json.array(flat) })
+    window.finds = if words == "" then nil else "no match" end
+    if #all > 0 then
+      local dot = dot_of(window)
+      local n = if how == "last" then #all else 1 end
+      local start = if how == "next" then dot.past else byte_of(body, numbers(how or "")[1] or 0) + 1 end
+      for i, one in ipairs(all) do
+        if how == "last" then
+          if one.past <= dot.from then n = i end
+        elseif one.from >= start then
+          n = i
+          break
+        end
+      end
+      window.sought, window.finds = words, tostring(n) .. " of " .. tostring(#all)
+      local its = assert(all[n])
+      caught_up(window)
+      tell({ show = window.id, start = units_of(body, its.from - 1), ["end"] = units_of(body, its.past - 1) })
+    end
+    told_status(window)
+    return true
+  end,
   -- `look AT` follows the word at a position, or the selection if it contains the position. The plumber decides what the word means. If it names no
   -- file, the page goes to its next occurrence. `look AT again` is another click at the same spot of the page, which now shows another part of the
   -- text: it goes to the next occurrence of the word that was searched for. Without AT, only looks for the next occurrence of the selection.
   look = function(window: Part, rest: string): (true) | (nil, Failure)
     local dot = dot_of(window)
     local text = window.body:sub(dot.from, dot.past - 1)
-    if rest == "" or (rest:find("again", 1, true) ~= nil and text ~= "" and text == window.sought) then
+    local sought = window.sought or ""
+    local same = text ~= "" and (text:lower() == sought:lower() or (sought ~= "" and matches_at(text, sought)))
+    if rest == "" or (rest:find("again", 1, true) ~= nil and same) then
+      if same then text = sought end
       if text == "" then text = Units.name(window.body, dot.from) end
       if text ~= "" then search(window, text, dot.past - 1) end
       return true
@@ -2445,7 +2640,7 @@ local function change(window: Part, rest: string): (true) | (nil, Failure)
   if what == nil then return nil, why end
   local at, from = Json.integer_of(what["block"]) or 0, Json.integer_of(what["from"]) or 1
   local was, now = Json.string_of(what["was"]) or "", (Json.string_of(what["now"]) or ""):gsub("[\r\n]+", " ")
-  local start = place_of(window.body, at)
+  local start = if not prints(window) and views[kind_of(name_of(window))] == true then 1 else place_of(window.body, at) end
   if start == nil then return nil, Failure.new("the text of that part has changed. Try again") end
   if window.body:sub(start + from - 1, start + from + #was - 2) ~= was then
     local its = (window.blocks or {})[at]
@@ -2559,7 +2754,7 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     if command ~= nil then return command(part, "") end
     local sought = if part.windows == nil then rest:match("^Look%s+(.+)$") else nil end
     if sought ~= nil then
-      if not search(part, sought, dot_of(part).past - 1) and not part.body:find(sought, 1, true) then
+      if not search(part, sought, dot_of(part).past - 1) and #matches(part, sought) == 0 then
         return nil, Failure.new("Look: there is no match for " .. sought)
       end
       return true
@@ -2588,7 +2783,19 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
         local window = parts[Json.string_of(one["id"]) or ""]
         if window ~= nil then window.where = assert(Json.encode(one)) end
       end
-      unkept = true
+      going.unkept = true
+      return true
+    end
+    if word == "picture" then
+      -- The text of a window can be an image too.
+      local window = parts[rest:match("^(%w+)/body%.svg$") or ""]
+      if window ~= nil then
+        tell({ picture = rest, data = Codec.base64(window.body) })
+        return true
+      end
+      local data, why = Fs.read(rest)
+      if data == nil then return nil, why end
+      tell({ picture = rest, data = Codec.base64(data) })
       return true
     end
     if word == "go" then return went((math.tointeger(tonumber(rest)) or 0) + 1) end
@@ -2600,7 +2807,7 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     end
     if word == "restart" then
       -- The page loads again, and the machine starts again.
-      keep_now()
+      going.keep()
       tell({ restart = true })
       return true
     end
@@ -2740,48 +2947,31 @@ local function read(path: string, asker?: string): (string) | (nil, Failure)
   return nil, Failure.new(path .. ": cannot be read")
 end
 
---- Returns the source of this program and of its modules.
-local function own_source(): string
-  local all: mut {string} = {}
-  for _, name in ipairs({ "apps/windows/main", "lib/edit", "lib/fragment", "lib/heard", "lib/own", "lib/shortcuts", "lib/shown", "lib/units", "lib/views" }) do
-    all[#all + 1] = Own.text(name .. ".tl")
-  end
-  return table.concat(all, "\0")
-end
---- The source when this program started.
-local began_as <const> = own_source()
-
---- Whether the page needs the style and the shortcuts again.
-local undressed = false
-
---- Sends the whole state to a page that has loaded again. This program continues from its state in the last page (worker.js).
-local function again()
-  -- If this program has changed, the page loads again and starts the new one.
-  if own_source() ~= began_as then
-    keep_now()
-    tell({ restart = true })
-    return
-  end
-  laid()
-  for _, part in pairs(parts) do
-    if part.waits ~= nil then continue end
-    told(part)
-    -- The microphone is off in a new page.
-    if part.talks ~= "[Enter](!Enter)" then part.talks = nil end
-    if part.windows == nil then told_status(part) end
-  end
-  saying = nil
-  changed("page/tag", page_tag)
-  worded("page", page_tag, false)
-  tell({ status = "page", data = Shown.line(page_status) })
-  undressed = true
-  tell({ ready = true })
-end
-
 --- Writes `data` to a path. `person` is true if the page made the change and already shows it.
 local function write(path: string, data: string, person: boolean, asker?: string, ask?: string): (true) | (nil, Failure)
   if person and path == "page/again" then
-    again()
+    -- The page has loaded again and needs the whole state. This program continues from its state in the last page (worker.js).
+    -- If this program has changed, the page loads again and starts the new one.
+    if Own.source("windows") ~= going.source then
+      going.keep()
+      tell({ restart = true })
+      return true
+    end
+    laid()
+    for _, part in pairs(parts) do
+      if part.waits ~= nil then continue end
+      -- The search and the microphone are off in a new page.
+      part.finds = nil
+      told(part)
+      if part.talks ~= "[Enter](!Enter)" then part.talks = nil end
+      if part.windows == nil then told_status(part) end
+    end
+    saying = nil
+    changed("page/tag", page_tag)
+    worded("page", page_tag, false)
+    tell({ status = "page", data = Shown.line(page_status) })
+    going.undressed = true
+    tell({ ready = true })
     return true
   end
   if person and path == "page/room" then
@@ -2807,6 +2997,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
     return true
   end
   by_person = person
+  if path == "page/drop" then return dropped(data) end
   --- The first byte and the length of new text in a body that someone other than the person changed.
   local new_at, new_bytes = 0, 0
   local part, file = find(path, asker)
@@ -2871,7 +3062,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
     return true
   elseif part.windows == nil and file == "where" and person then
     part.where = data
-    unkept = true
+    going.unkept = true
     return true
   elseif part.windows == nil and file == "marks" then
     part.marks = data
@@ -2899,7 +3090,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
   else
     return nil, Failure.new(path .. ": cannot be written")
   end
-  unkept = true
+  going.unkept = true
   if not person then
     tell({ path = (if part == false then "page" else part.id end) .. "/" .. file, data = data })
     if part ~= false and file == "body" then drawn(part) end
@@ -3042,7 +3233,7 @@ local function keep()
   end
   local _, _ = Fs.write(KEPT, assert(Json.encode({ began = "with Talk", tag = page_tag, layout = layout(), parts = Json.array(all), places = places_out(), trail = trail_out() })))
 end
-keep_now = keep
+going.keep = keep
 
 --- Returns the string in `value`, or nil if it is empty.
 local function some(value: Json.Value?): string?
@@ -3107,6 +3298,7 @@ end
 
 Poll.run(function()
   presses = Channel.new({ capacity = 64, overflow = "close" })
+  kinds = Kinds.read(Own.text("kinds"))
   local listener = assert(Net.listen(Net.tcp("127.0.0.1", 0)))
   port = assert(listener.address.port)
   if back() then
@@ -3139,8 +3331,8 @@ Poll.run(function()
   local drawing = Poll.spawn(viewing)
   local keeping = Poll.spawn(function()
     while Clock.sleep(Clock.ms(100)) ~= nil do
-      if unkept then
-        unkept = false
+      if going.unkept then
+        going.unkept = false
         keep()
       end
     end
@@ -3149,9 +3341,10 @@ Poll.run(function()
   local dressing = Poll.spawn(function()
     local style: string? = nil
     local short_ones: string? = nil
+    local kinds_text, checked = Own.text("kinds"), ""
     repeat
       addressed()
-      if undressed then style, short_ones, undressed = nil, nil, false end
+      if going.undressed then style, short_ones, going.undressed = nil, nil, false end
       local now, keys = Own.text("style.css"), Own.text("shortcuts")
       if now ~= style then tell({ style = now }) end
       if keys ~= short_ones then
@@ -3162,6 +3355,26 @@ Poll.run(function()
         end
       end
       style, short_ones = now, keys
+      local its = Own.text("kinds")
+      if its ~= kinds_text then
+        kinds_text, kinds = its, Kinds.read(its)
+        for _, one in pairs(parts) do
+          if one.windows == nil and not prints(one) then
+            if kind_of(name_of(one)) == "" then one.rendered = false end
+            stated(one)
+          end
+        end
+      end
+      -- The names of the views are known only after the program of the views has started.
+      if its ~= checked and next(views) ~= nil then
+        checked = its
+        for _, one in ipairs(kinds) do
+          if one.how ~= "markdown" and one.how ~= "image" and views[one.how] ~= true then
+            trouble(active_column(), "kinds:" .. tostring(one.line) .. ": there is no view " .. one.how .. ". Write markdown, image or the name of a file in views/")
+            break
+          end
+        end
+      end
     until Clock.sleep(Clock.ms(200)) == nil
   end)
   local ticking = Poll.spawn(function()

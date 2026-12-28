@@ -14,7 +14,7 @@ local function set(words: string): {string: boolean}
   return made
 end
 
-ShellCommands.VERBS = set("repl sh sandbox agent test check fix build lsp sql json codec archive fetch time qr image git profile acme " ..
+ShellCommands.VERBS = set("repl sh sandbox machine agent test check fix build lsp sql json codec archive fetch time qr image git profile acme " ..
     "tailscale wireguard mcp compile docs uses todos help pack bom release cache ")
 
 --- The shell's own commands, and the words that begin more than one.

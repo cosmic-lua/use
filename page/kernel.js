@@ -9,11 +9,12 @@ import * as Measure from './measure.js';
 const encoder = new TextEncoder(), decoder = new TextDecoder();
 /** The companies whose models `cosmic agent` asks (node/ways.tl): where they are, and the variable of a program that holds
  *  a word in place of the key. */
-const MODELS = {ANTHROPIC_API_KEY: 'api.anthropic.com', OPENAI_API_KEY: 'api.openai.com', OPENROUTER_API_KEY: 'openrouter.ai'};
+const MODELS = {ANTHROPIC_API_KEY: 'api.anthropic.com', OPENAI_API_KEY: 'api.openai.com', GEMINI_API_KEY: 'generativelanguage.googleapis.com',
+  OPENROUTER_API_KEY: 'openrouter.ai'};
 // What a browser sets itself, or takes for a reason to ask the other site first.
 const OWN_HEADERS = /^(host|connection|content-length|transfer-encoding|accept-encoding|user-agent|expect|te|keep-alive|upgrade|origin|referer|cookie|sec-.*|proxy-.*)$/;
 // Those that `Ways.send` (node/ways.tl) refuses, changes or leaves out.
-const KEY_HEADERS = /^(authorization|x-api-key|x-github-api-version)$/;
+const KEY_HEADERS = /^(authorization|x-api-key|x-goog-api-key|x-github-api-version)$/;
 /** The socket at which an agent finds the desktop, and the file that tells it so, beside the person's own servers; and the socket at which
  *  `cosmic tailscale` finds the tab's node, tailscaled's own. */
 const MEETS_MS = 30_000, DESKTOP = '/run/desktop.sock', JUDGE = '/run/judge.sock', TAILSCALED = '/var/run/tailscale/tailscaled.sock', SERVERS = '/run/servers.json', HERE = '/home/tab/', HOME = '/root/';
@@ -133,9 +134,11 @@ export class Kernel {
   async bytes(path) { const file = await this.held(path); return file && new Uint8Array(await file.blob.arrayBuffer()); }
   /** The Blob of the file that `path` leads to, or with `raw` of a link itself, its mode, its type, when it changed and its number, or null. */
   async held(path, raw = false) {
-    try { return await this.cosmic('read', {path, raw}); } catch (error) {
-      if ((await this.cosmic('files')).files.some(file => file.path === path && (raw || file.mode !== LINK))) throw error;
-      return null;
+    const read = () => this.cosmic('read', {path, raw});
+    try { return await read(); } catch {
+      if (!(await this.cosmic('files')).files.some(file => file.path === path && (raw || file.mode !== LINK))) return null;
+      // A program may have made it since: only a second refusal is one.
+      return read();
     }
   }
   /** Writes `path` as a page that an agent drew: the files of the person's that this changed, by the names that `undo` takes. */

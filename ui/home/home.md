@@ -199,6 +199,24 @@ Press a link or an address to jump to it. You can type there at once. To return,
 
 Hold Cmd or Ctrl and click any word to follow it. The name of a file opens the file. For any other word, the page goes to the next place in the text that has the word. Click again without moving the mouse, or press `Cmd+G`, to go to the next one, and `Look WORDS` after the bar searches for the words. The app [plumb](apps/plumb/main.tl) decides what a word means. After you change it and press `Put`, the page uses your version.
 
+## finding
+
+Press `Cmd+F` to search in a window. `Look` appears after the bar of its tag. Type the words there. The page highlights all matches while you type, and the right side of the tag counts them.
+
+- Enter or `Cmd+G` goes to the next match, and Shift+Enter goes to the previous one.
+- Escape ends the search. The match stays selected.
+- A capital letter in the words makes the search exact. Without one, it ignores case.
+
+To use the search of the browser instead, delete the line `Cmd+F` from [shortcuts](shortcuts).
+
+## images
+
+Paste an image, or drop a file on a window. The page stores it in the folder of that window and opens it in a new window. To show an image in a Markdown text, write `![a plan](plan.png)`. If the file changes, press `Get` to see the new version.
+
+An SVG is text too: `Edit` shows its source, and `View` shows the image, including changes that you have not saved.
+
+The file [kinds](kinds) sets which files open as an image, as Markdown or as a view of [views/](views/). To show each file `NAME.meter` as meters, add the line `.meter meter`.
+
 ## windows as files
 
 A program reads and changes the windows with the command `win`. Each window has an id, such as `k3f9a`. You can use its name in place of the id.
@@ -271,6 +289,7 @@ You configure the page with files in the home folder, [~/](~/). Open a file, cha
 - [start.sh](start.sh) runs each time the machine starts: after `Restart`, or with a new version of the page.
 - [settings](settings) sets the words in the tag of a new column or agent, and the first model and effort of `Agent`.
 - [agent.md](agent.md) holds the instructions for each new agent.
+- [kinds](kinds) sets how a window shows each kind of file, such as `.md` as Markdown and `.svg` as an image.
 - [shortcuts](shortcuts) sets the keys. A shortcut can run any word of a tag or any line of the shell.
 - `keys.json` holds the names of the keys that you gave.
 - [home.md](home.md) is this text.
