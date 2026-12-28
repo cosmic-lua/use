@@ -29,10 +29,22 @@ Files.HEADERS = [[
   Cross-Origin-Embedder-Policy: require-corp
 ]]
 
+--- Returns true for the folders in [`Files.UI`] that hold the tests of the page and what a run of them keeps.
+function Files.beside(name: string): boolean
+  return name == "home/tests" or name == "home/o"
+end
+
+--- Returns the names of the files of the page. Its tests, and what a run of them keeps, are not among them.
+function Files.page(): {string}
+  return (assert(Fs.walk(Files.UI, { skip = function(name: string): boolean
+    return Files.beside(name)
+  end })))
+end
+
 --- Returns the files that lie beside app.js in the site, which are all except those at the root: the path here of each, by its name there.
 function Files.held(): {string: string}
   local out: mut {string: string} = {}
-  for _, name in ipairs((assert(Fs.walk(Files.UI)))) do
+  for _, name in ipairs(Files.page()) do
     if Files.AT_ROOT[name] == nil and name ~= "index.html" then
       out[name] = Files.UI .. "/" .. name
     end

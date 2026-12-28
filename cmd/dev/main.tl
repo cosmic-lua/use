@@ -60,6 +60,7 @@ local function looked(root: string?): Look?
   local function each(folder: string, wanted: function(string): boolean): boolean
     folders[folder] = true
     local names = Fs.walk(folder, { skip = function(name: string, _base: string, kind: Fs.Kind): boolean
+      if folder == Files.UI and Files.beside(name) then return true end
       if kind == "dir" then folders[folder .. "/" .. name] = true end
       return false
     end })
