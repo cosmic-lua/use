@@ -6,7 +6,7 @@ import UIKit
 final class Sheet: Reader, UIGestureRecognizerDelegate {
   /// An element, the place that its look depends on, how it looks, and its words.
   private struct Part { var node: Node, place: Paper.Place, paper: Paper, words: NSAttributedString }
-  private var parts: [Part] = [], nodes: [Node] = [], text = "", works = false
+  private var parts: [Part] = [], nodes: [Node] = [], source = "", works = false
   /// The folds that are open, by their number, and the present short forms of times.
   private var open: Set<Int> = [], short: [String: String] = [:]
   private var fields: [Field] = [], mapped: Letters?, wide = 0.0
@@ -30,13 +30,13 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
       known += paper.known.map { Paper.Known(range: move($0.range), full: $0.full) }; made += paper.made.map { Paper.Made(range: move($0.range), copy: $0.copy) }
       at += paper.text.length
     }
-    return Letters(shown, known: known, made: made, source: text)
+    return Letters(shown, known: known, made: made, source: source)
   }
 
   // MARK: The program
 
   /// Shows `html`, which the program made from `source`.
-  func draw(_ html: String, source: String) { text = source; short = [:]; mapped = nil; nodes = tree(html).filter { !$0.name.isEmpty || !$0.text.allSatisfy(\.isWhitespace) }; make() }
+  func draw(_ html: String, source: String) { self.source = source; short = [:]; mapped = nil; nodes = tree(html).filter { !$0.name.isEmpty || !$0.text.allSatisfy(\.isWhitespace) }; make() }
   /// Shows other short forms of times.
   func tell(_ times: [String: String]) {
     let mine = times.filter { time, _ in parts.contains { $0.paper.times.contains(time) } }

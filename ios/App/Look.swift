@@ -31,7 +31,7 @@ struct Look {
   func face(_ size: CGFloat, bold: Bool, mono: Bool) -> UIFont { Self.font(style.values[mono ? "--mono" : "--sans"] ?? "", size, bold: bold, sans: !mono) }
   /// The attributes of a drawing for a class of its elements, as in static/style.css.
   func drawn(_ kind: String) -> [String: String] {
-    func hex(_ color: UIColor) -> String { var r = 0.0, g = 0.0, b = 0.0; color.getRed(&r, green: &g, blue: &b, alpha: nil); return String(format: "#%02x%02x%02x", Int(r * 255), Int(g * 255), Int(b * 255)) }
+    func hex(_ color: UIColor) -> String { var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0; color.getRed(&r, green: &g, blue: &b, alpha: nil); return String(format: "#%02x%02x%02x", Int(r * 255), Int(g * 255), Int(b * 255)) }
     switch kind {
     case "bar": return ["fill": hex(link)]
     case "at": return ["fill": hex(soft), "font-family": "system-ui", "font-size": "11", "text-anchor": "middle"]
