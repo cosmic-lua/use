@@ -4,6 +4,7 @@
 --- always says what shows. A part with a `name` gives its value to a press on a button in the window.
 
 local Html = require("cosmic.html")
+local Shown = require("lib.shown")
 local String = require("cosmic.string")
 local Svg = require("cosmic.svg")
 
@@ -12,6 +13,9 @@ local record Parts
   ---
   ---     row, column    their `kids`, beside or below one another
   ---     text           `text`
+  ---     words          `text`, a line of Markdown, where an address such as `a.md:5` is a link
+  ---     fold           its `kids`, which show once the person opens it, below the line `text`. While the program of the window works and this is the last thing
+  ---                    there, the line is `value`. Both are lines of Markdown. With no `kids` it is only that line
   ---     field          a line to type in, after `text`, with `was` in it
   ---     check          a box after `text`, `on` or not
   ---     choice         one of `options`, after `text`: `value`
@@ -68,9 +72,15 @@ function Parts.html(node: Parts.Node): string
   end
   local becomes = node.becomes or {}
   if node.kind == "row" or node.kind == "column" then
-    return '<div class="' .. node.kind .. '">' .. table.concat(kids) .. "</div>"
+    return '<div class="' .. (if node.kind == "row" then "row" else "stack" end) .. '">' .. table.concat(kids) .. "</div>"
   elseif node.kind == "text" then
     return "<span>" .. safe(node.text) .. "</span>"
+  elseif node.kind == "words" then
+    return "<span>" .. Shown.linked_line(node.text or "") .. "</span>"
+  elseif node.kind == "fold" then
+    local all = "<span>" .. Shown.linked_line(node.text or "") .. "</span>"
+    if #kids == 0 then return '<div class="fold">' .. all .. "</div>" end
+    return '<details class="fold"><summary><span class="now">' .. Shown.linked_line(node.value or node.text or "") .. '</span><span class="all">' .. Shown.linked_line(node.text or "") .. '</span></summary><div class="stack">' .. table.concat(kids) .. "</div></details>"
   elseif node.kind == "field" then
     return labeled(node, '<input autocomplete="off" spellcheck="false" value="' .. safe(node.was) .. '"' .. place(node) .. ">")
   elseif node.kind == "check" then

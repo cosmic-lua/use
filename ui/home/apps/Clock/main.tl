@@ -1,4 +1,4 @@
---- The time at the right of the tag of the page: `win run Clock`. Its window is hidden: press `Clock` beside the time to show it. It is a form that says how the time looks, and `Stop` there ends it.
+--- The time at the right of the tag of the page: `win run Clock`. Its window is hidden: `List` shows it. It is a form that says how the time looks, and `Stop` there ends it.
 --- To have it each time the page loads, put `win run Clock` in ~/start.sh. The form is kept in ~/clock.md.
 
 local Clock = require("cosmic.clock")

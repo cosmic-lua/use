@@ -97,6 +97,37 @@ function Shown.line(text: string): string
   return html:match("^<p>(.*)</p>$") or html
 end
 
+--- `text`, which still grows, with what is begun in its last lines ended, so that no sign shows for a moment and then turns into something else.
+function Shown.settled(text: string): string
+  local open = false
+  for line in String.lines(text) do
+    if line:match("^%s*```") ~= nil then open = not open end
+  end
+  if open then return text end
+  local from = 1
+  while true do
+    local _, past = text:find("\n\n", from, true)
+    if past == nil then break end
+    from = past + 1
+  end
+  -- Signs alone in a line may become a heading, a list or a rule.
+  local last = text:sub(from):gsub("[^\n]*$", function(line: string): string
+    return if line:find("^[%s%-=*_#>`~+]+$") ~= nil then "" else line end
+  end):gsub("%s+$", "")
+  last = last:gsub("%[([^%]\n]*)%]%([^)\n]*$", "%1")
+  local _, ticks = last:gsub("`+", "")
+  if ticks % 2 == 1 then
+    local bare, count = last:gsub("`+$", "")
+    return text:sub(1, from - 1) .. (if count > 0 then bare else last .. (last:match(".*[^`](`+)") or last:match("^(`+)") or "`") end)
+  end
+  last = last:gsub("%*+$", function(signs: string): string
+    local _, before = String.cut(last, #last - #signs):gsub("`[^`]*`", ""):gsub("%*%*", "")
+    return if before % 2 == 1 and #signs == 2 then signs else "" end
+  end)
+  local _, stars = last:gsub("`[^`]*`", ""):gsub("%*%*", "")
+  return text:sub(1, from - 1) .. last .. (if stars % 2 == 1 then "**" else "" end)
+end
+
 --- What the page shows of `text`. A block of code whose language `view` knows shows as the HTML that `view` gives for it.
 function Shown.page(text: string, view?: function(name: string, text: string): string?): Shown.Page
   local html = Html.raw(Markdown.html(text))
@@ -138,6 +169,12 @@ function Shown.page(text: string, view?: function(name: string, text: string): s
   end
   out[#out + 1] = html:sub(from)
   return { html = table.concat(out), times = times }
+end
+
+--- What a line of Markdown shows, with a link for each address in it.
+function Shown.linked_line(text: string): string
+  local html = String.trim(Shown.page(String.trim(text)).html)
+  return html:match("^<p>(.*)</p>$") or html
 end
 
 return Shown

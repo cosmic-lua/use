@@ -4,7 +4,8 @@
 #   More   selects the next larger thing, and Less goes back
 #   All    selects all of the window
 #   Back   goes to where you were before a jump
-# Cmd is also Ctrl. Alt is Option. Other keys are Shift, Up, Down, Left, Right, Enter, Escape, Tab, Space and F1 to F12.
+# Cmd is also Ctrl, but on a Mac: there Ctrl+A, Ctrl+E, Ctrl+K and the like move and cut as in a shell.
+# Alt is Option. Other keys are Shift, Up, Down, Left, Right, Enter, Escape, Tab, Space and F1 to F12.
 # The browser keeps a few for itself, such as Cmd+T and Cmd+W.
 Cmd+Enter      Run
 Cmd+Shift+Enter Now

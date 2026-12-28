@@ -2,8 +2,9 @@
 @font-face { font-family: Plex; src: url(fonts/IBMPlexSans-Regular.woff2) format("woff2"); font-weight: 400; }
 @font-face { font-family: Plex; src: url(fonts/IBMPlexSans-SemiBold.woff2) format("woff2"); font-weight: 600; }
 @font-face { font-family: "Plex Mono"; src: url(fonts/IBMPlexMono-Regular.woff2) format("woff2"); }
+@font-face { font-family: "Plex Mono"; src: url(fonts/IBMPlexMono-SemiBold.woff2) format("woff2"); font-weight: 600; }
 /* The colors, fonts and sizes are in home/style.css, of which each person has a copy to change. */
-:root { font: var(--size)/var(--spacing) var(--sans); color: var(--text); background: var(--paper); }
+:root { font: var(--size)/var(--spacing) var(--sans); color: var(--text); background: var(--paper); font-kerning: normal; -webkit-font-smoothing: antialiased; }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
 /* Only the text of the window where the person is can be selected, so a selection never goes over several (app.js). */
@@ -25,17 +26,20 @@ body { user-select: none; -webkit-user-select: none; }
 .handle:hover, .held { border-color: var(--link); }
 .dragging, .dragging * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
 .page > .line > .tag { padding-left: var(--pad); }
+/* The line between two columns or two windows, by which their sizes are changed. */
+.column { position: relative; overflow: visible; } .window { position: relative; }
+.edge { position: absolute; z-index: 2; touch-action: none; } .column > .edge { top: 0; bottom: 0; left: -4px; width: 8px; cursor: col-resize; } .window > .edge { top: 0; left: 0; right: 0; height: 5px; cursor: row-resize; }
+.column:first-child > .edge, .window:first-child > .edge { display: none; }
+.edge:hover, .edge.held { background: color-mix(in srgb, var(--link) 45%, transparent); transition: background 0s .1s; }
 /* Of the tag of a column a strip shows. All of it is there while the mouse rests on the strip or the cursor is in it, over the tag of the page, so that no window moves. */
 @media (hover: hover) {
-  .column:has(.window) { position: relative; overflow: visible; padding-top: 8px; }
+  .column:has(.window) { padding-top: 8px; }
   .column:has(.window) > .line { position: absolute; z-index: 1; left: 0; right: 0; bottom: calc(100% - 8px); clip-path: inset(calc(100% - 8px) 0 0 0); }
   .column:has(.window) > .line > * { opacity: 0; }
   .column:has(.window) > .line:is(:hover, :focus-within, :has(.held)) { clip-path: inset(0); transition: clip-path 0s .15s; } .column:has(.window) > .line:is(:hover, :focus-within, :has(.held)) > * { opacity: 1; transition: opacity 0s .15s; }
 }
 /* What a program writes at the right of a tag. */
-.status { flex: none; max-width: 50%; padding: 6px 12px 6px 0; color: var(--ink); font: var(--mono-size)/1.5 var(--mono); white-space: pre; overflow: hidden; text-overflow: ellipsis; } .status:empty { display: none; } /* A window that is hidden. */
-.status .away { margin-right: 14px; padding: 0; border: 0; background: none; color: var(--soft); } .status .away:hover { color: var(--link); }
-.status code { padding: 0; background: none; font-size: 1em; }
+.status { flex: none; max-width: 50%; padding: 6px 12px 6px 0; color: var(--ink); font: var(--mono-size)/1.5 var(--mono); white-space: pre; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; } .status:empty { display: none; } 
 /* The words of a tag that are commands (app.js). */
 ::highlight(command) { color: var(--link); }
 /* The same where the person is not, so that the names stand out. */
@@ -53,6 +57,8 @@ body { user-select: none; -webkit-user-select: none; }
 .secret { flex: none; margin: 14px var(--pad) 0; padding: 7px 10px; border: 1px solid var(--link); border-radius: var(--round); background: var(--field); color: inherit; font: var(--mono-size)/1.5 var(--mono); outline: 0; }
 .body { flex: 1; min-height: 0; overflow: auto; padding: 14px var(--pad) 40px; outline: 0; overflow-wrap: anywhere; }
 .body > * { max-width: var(--width); }
+/* The browser looks ahead, so that few paragraphs end in one short word. Not in the last one of a program that still writes, whose words would move as more come. */
+.body :is(p, li, h2, h3, blockquote) { text-wrap: pretty; } h1 { text-wrap: balance; } .works > .body > :last-child, .works > .body > :last-child * { text-wrap: wrap; }
 .plain { position: relative; flex: 1; min-height: 0; background: var(--paper); }
 .typed, .under { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 14px var(--pad); border: 0; outline: 0; resize: none; background: none; color: inherit; font: var(--mono-size)/var(--spacing) var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; overflow-y: auto; scrollbar-gutter: stable; }
 .under { color: transparent; }
@@ -63,29 +69,42 @@ body { user-select: none; -webkit-user-select: none; }
 ::highlight(c-heading), .c-heading { color: var(--c-heading); } ::highlight(c-link), .c-link { color: var(--c-link); } ::highlight(c-mark), .c-mark { color: var(--c-mark); } ::highlight(c-quote), .c-quote { color: var(--c-quote); } ::highlight(c-strong), .c-strong { color: var(--c-strong); }
 [hidden] { display: none !important; }
 /* A link that runs a command. */
-a[href^="!"] { display: inline-block; padding: 1px 9px; border: 1px solid var(--line); background: var(--tag); color: var(--ink); text-decoration: none; cursor: pointer; }
+a[href^="!"] { display: inline-block; margin: 1px 0; padding: 1px 9px; border: 1px solid var(--line); background: var(--tag); color: var(--ink); text-decoration: none; cursor: pointer; }
 a[href^="!"]:hover { border-color: var(--link); }
 .body > :first-child { margin-top: 0; }
-h1, h2, h3 { color: var(--ink); font-weight: 600; line-height: 1.3; margin: 1.4em 0 .5em; }
-h1 { font-size: 1.5em; } h2 { font-size: 1.2em; } h3 { font-size: 1em; }
-p, ul, ol, pre, table, blockquote { margin: 0 0 .9em; }
+b, strong, th { color: var(--ink); font-weight: 600; }
+h1, h2, h3 { color: var(--ink); font-weight: 600; line-height: 1.3; margin: 1.2em 0 .3em; }
+h1 { font-size: 1.5em; line-height: 1.2; } h2 { font-size: 1.19em; } h3 { font-size: 1.06em; }
+p, ul, ol, pre, table { margin: 0 0 1em; }
 ul, ol { padding-left: 1.5em; }
 a { color: var(--link); }
-code { font: .9em var(--mono); background: var(--field); padding: .1em .3em; border-radius: var(--round); }
-pre { background: var(--field); padding: 10px 12px; border-radius: var(--round); overflow: auto; }
-pre code { padding: 0; background: none; }
-hr { margin: 18px 0; border: 0; border-top: 1px solid var(--line); }
+code { font-family: var(--mono); font-size: 1em; }
+pre { background: var(--field); padding: 10px 14px; border-radius: var(--round); overflow: auto; }
+pre code { font-size: .9em; }
+hr { margin: 1.8em 0 1em; border: 0; border-top: 1px solid var(--line); }
 /* The whole time is there, for a selection, and how long ago it is shows (app.js). */
 time { font-size: 0; cursor: default; } time::after { content: attr(data-short); font-size: calc(var(--size)*.82); color: var(--soft); }
-blockquote { padding-left: 14px; border-left: 3px solid var(--line); color: var(--soft); }
-th, td { padding: 3px 12px 3px 0; text-align: left; border-bottom: 1px solid var(--line); }
+blockquote { margin: 1em 0; padding: 1px 0 1px 14px; border-left: 3px solid var(--line); color: var(--soft); } blockquote > :first-child { margin-top: .3em; } blockquote > :last-child { margin-bottom: .3em; }
+/* In the transcript of an agent a quote is what the person said. */
+.body > blockquote { border-color: var(--link); color: var(--ink); }
+th, td { padding: 3px 14px 3px 0; text-align: left; border-bottom: 1px solid var(--line); }
 /* What a view draws in place of a block (lib/parts.tl). */
-.block { margin: 0 0 .9em; } .block .column { display: grid; gap: 8px; } .block .row { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
-.block label, .choice { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; } .block .column > label > span:first-child, .block .column > .choice > span:first-child { flex: none; min-width: 7em; color: var(--soft); }
+.block { margin: 0 0 .9em; } .block .stack { display: grid; gap: 8px; } .block .row { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+.block label, .choice { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; } .block .stack > label > span:first-child, .block .stack > .choice > span:first-child { flex: none; min-width: 7em; color: var(--soft); }
 .block .amount { color: var(--soft); font: var(--mono-size)/1.5 var(--mono); }
 .block .pick { gap: 5px; }
 .block input:not([type]) { flex: 1; min-width: 6em; max-width: 24em; padding: 4px 8px; border: 1px solid var(--line); border-radius: var(--round); background: var(--field); color: inherit; font: var(--mono-size)/1.5 var(--mono); outline: 0; } .block input:not([type]):focus { border-color: var(--link); }
 .block input[type] { width: 16px; height: 16px; margin: 0; accent-color: var(--link); }
 progress { appearance: none; flex: 1; min-width: 6em; max-width: 24em; height: 10px; border: 0; border-radius: var(--round); background: var(--field); overflow: hidden; } progress::-webkit-progress-bar { background: var(--field); } progress::-webkit-progress-value { background: var(--link); transition: width .2s; } progress::-moz-progress-bar { background: var(--link); }
 .chart { display: block; max-width: 100%; height: auto; } .chart .bar { fill: var(--link); } .chart .at { fill: var(--soft); font: 11px var(--sans); text-anchor: middle; } .chart .axis { stroke: var(--line); }
+/* A line that opens. What an agent did is one, so that its words stand out. */
+.fold { color: var(--soft); font-size: .88em; line-height: 1.5; } .fold code { color: inherit; } .fold a:not(:hover) { color: inherit; text-decoration-color: var(--line); }
+summary { cursor: pointer; } details > summary { list-style: none; } details > summary::-webkit-details-marker { display: none; }
+details > summary, div.fold { position: relative; padding-left: 16px; } details > summary::before, div.fold::before { position: absolute; left: 0; content: '▸'; color: var(--soft); } div.fold::before { content: '·'; left: 4px; } details[open] > summary::before { content: '▾'; }
+.fold > summary, div.fold { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .fold > summary:hover { color: var(--ink); } .fold > .stack { gap: 2px; margin: 4px 0 0 5px; padding-left: 11px; border-left: 1px solid var(--line); }
+/* While the program works, the last such line says what it does now. */
+.fold .now, .works > .body > .block:last-child .fold .all { display: none; } .works > .body > .block:last-child .fold .now { display: inline; }
+/* A program that works turns a ring, in its tag and where its next words come. */
+.works > .line > .status::before, .works > .body::after { content: ''; box-sizing: border-box; display: inline-block; width: 10px; height: 10px; border: 2px solid var(--line); border-top-color: var(--link); border-radius: 50%; animation: turn .9s linear infinite; } .works > .line > .status::before { margin-right: 7px; vertical-align: -1px; } .works > .body::after { display: block; margin: 4px 0 6px 1px; }
+@keyframes turn { to { rotate: 1turn; } } @media (prefers-reduced-motion: reduce) { .works > .line > .status::before, .works > .body::after { animation-duration: 4s; } }
 .fault { color: var(--gone); white-space: pre-wrap; }
