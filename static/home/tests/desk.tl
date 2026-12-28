@@ -42,6 +42,8 @@ local record Part
   id: string
   mut tag: string
   mut body: string
+  --- The number of the last update of the body.
+  mut on?: integer
   --- Whether the program has sent the body, which follows the tag of a new window.
   mut full: boolean
   --- The rendered text, and the status at the right of the tag, as HTML.
@@ -148,9 +150,9 @@ local class Desk
       if kind == "tag" then
         part.tag = text
       elseif kind == "body" then
-        part.full, part.body = true, text
+        part.full, part.body, part.on = true, text, said.n
       elseif kind == "more" then
-        part.full, part.body = true, part.body .. text
+        part.full, part.body, part.on = true, part.body .. text, said.n
       elseif kind == "state" then
         part.state = said.state
       elseif kind == "marks" then
@@ -225,11 +227,11 @@ local class Desk
   end
 
   --- Writes to a path as the page does, and waits until the program has done it. An error is in `refused`.
-  function write(self, path: string, data: string)
+  function write(self, path: string, data: string, on?: integer)
     self.sent = self.sent + 1
     local n = self.sent
     self.asked = n
-    assert(self.writer:write(assert(Json.encode({ n = n, path = path, data = data })) .. "\n"))
+    assert(self.writer:write(assert(Json.encode({ n = n, path = path, data = data, on = on or Json.null })) .. "\n"))
     self:wait("the end of " .. path .. ": " .. data:sub(1, 200), function(): true?
       return if self.did >= n then true else nil end
     end)
@@ -422,11 +424,18 @@ local class Desk
     self:ctl(id, "enter " .. assert(Json.encode(what)))
   end
 
-  --- Writes the whole text of a window, as a person who types there.
-  function type(self, name: string, text: string)
+  --- Writes the whole text of a window, as a person who types there. `on` is the number of an earlier update of the text, if the page did not have
+  --- the later ones yet.
+  function type(self, name: string, text: string, on?: integer)
     local part = self:window(name)
+    local had = on or part.on
     part.body = text
-    self:write(part.id .. "/body", text)
+    self:write(part.id .. "/body", text, had)
+  end
+
+  --- Types `words` at the end of the text of a window. A `\n` is Enter.
+  function types(self, name: string, words: string)
+    self:type(name, self:window(name).body .. words)
   end
 
   --- Selects the first `text` in the source of a window. An empty `text` removes the selection.

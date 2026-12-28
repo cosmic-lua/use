@@ -50,8 +50,10 @@ const sent = new Map();
 export function write(path, data) {
   // A line of `ctl` does not change a text here, so it needs no confirmation.
   if (!path.endsWith('/ctl')) writing.set(path, ++writes); else ++writes;
+  // The number of the last update of the text that this change was made in.
+  const [, id] = /^(.+)\/body$/.exec(path) ?? [], on = parts.get(id)?.on;
   sent.set(writes, {name: named(path, data), at: performance.now()});
-  machine.postMessage({n: writes, path, data});
+  machine.postMessage({n: writes, path, data, on});
 }
 
 /** Returns whether the mouse is on a word with the rectangle `box`. */
@@ -1283,7 +1285,10 @@ class Window {
     this.latest = text;
     if (String(folds) !== String(this.folds)) this.tell();
     if (this.rendered) return;
-    const at = this.cursor; this.text = text; this.look_at(text); this.mapped = null; this.fill(this.visible.text, at); if (this.colored) this.mirror(); this.found(); this.sign();
+    let at = this.cursor;
+    // A change above the cursor moves it with its words. Without this, the output of a console moves it into another line.
+    if (at[1] < this.text.length && text !== this.text) { const {from, past, text: now} = change(this.text, text), move = n => n < from ? n : n >= past ? n + now.length - past + from : from + now.length; at = at.map(move); }
+    this.text = text; this.look_at(text); this.mapped = null; this.fill(this.visible.text, at); if (this.colored) this.mirror(); this.found(); this.sign();
   }
   /** Copies the text of the field to the layer behind it. Only the changed part is replaced, so that the colors stay with their words. */
   mirror() {
@@ -1346,7 +1351,9 @@ class Window {
     });
     this.secret = field; this.element.firstChild.after(field); field.focus();
   }
-  state({rendered, hidden, free, fits, quoting, markdown}) {
+  state({rendered, hidden, free, fits, console, quoting, markdown}) {
+    // A phone changes no letter of a line for the shell.
+    if (this.console !== console) { this.console = console; Object.assign(this.typed, {autocapitalize: console ? 'off' : ''}); this.typed.setAttribute('autocorrect', console ? 'off' : 'on'); }
     this.markdown = markdown;
     this.quoting = quoting;
     this.fits = fits;
@@ -1366,7 +1373,7 @@ class Window {
   /** Scrolls to the end if the window follows its text. If text is selected there, the window does not scroll. */
   follow_end() {
     const {box} = this;
-    if (this.follows && !(this.fits && this.rendered) && prints(this.name) && !this.held?.text && document.activeElement !== this.typed) box.scrollTop = box.scrollHeight;
+    if (this.follows && !(this.fits && this.rendered) && prints(this.name) && !this.held?.text && (document.activeElement !== this.typed || (this.console && this.cursor[0] === this.text.length))) box.scrollTop = box.scrollHeight;
   }
   /** Updates the element `is` to `next` if both have the same structure. An input that the program has not received yet keeps its content. */
   grown(is, next) {
@@ -1697,8 +1704,8 @@ const heard = {
   words({name, ranges}, one) { if (one) { one.name = name; one.tag.words = ranges; Tag.mark(); } },
   status({html, work, says, listens}, one) { if (one) { one.status.innerHTML = html; if (one !== page) { one.element.classList.toggle('listens', Boolean(listens)); one.works(work ?? '', says ?? ''); } Tag.mark(); } },
   state({state}, one) { one?.state(state); },
-  body({text}, one) { if (one) { room(); one.set(text); } },
-  more({text}, one) { if (one) { room(); one.set(one.latest + text); } },
+  body({text, n}, one) { if (one) { room(); one.on = n; one.set(text); } },
+  more({text, n}, one) { if (one) { room(); one.on = n; one.set(one.latest + text); } },
   html({html}, one) { one?.draw(html); },
   marks({text}, one) { one?.mark(text); },
   colors({colors, units}, one) { one?.color(colors, units); },
@@ -1715,7 +1722,10 @@ const heard = {
   light({from, to}, one) { one?.light(from, to); },
   latest(_, one) { if (one) { one.follows = true; one.follow_end(); } },
   top(_, one) { if (one?.box) { one.follows = false; one.box.scrollTop = 0; write(`${one.id}/where`, JSON.stringify(one.where())); } },
-  cursor(_, one) { const {tag, element} = one ?? {}; if (element && !finger) { tag.element.focus(); getSelection().collapse(tag.element.firstChild, tag.element.firstChild.length); } },
+  cursor(_, one) {
+    if (one?.console) { if (!finger || document.activeElement === one.typed) { one.typed.focus({preventScroll: true}); one.write(); one.follows = true; } return; }
+    const {tag, element} = one ?? {}; if (element && !finger) { tag.element.focus(); getSelection().collapse(tag.element.firstChild, tag.element.firstChild.length); }
+  },
   write(_, one) { if (one) jump(one, () => one.write()); },
   place({data, how}, one) { if (!one || (how === 'lost' && current)) return; const at = JSON.parse(data); if (how === 'before') one.before = at; else one.back(at); },
   leaves(_, one) { one?.leave(); },

@@ -27,6 +27,11 @@
 ---   the shell runs it.
 --- - `run LINE` is a typed line. `start LINE` runs a line in a window of its own, and `start-in N LINE` puts that window in column N. The shell runs a typed line, unless the program of the window wrote `input`: that program then receives an event `line`, and
 ---   is restarted for it if it has ended. When the shell runs another line in the window, it replaces that program.
+---
+--- A program that writes `console` takes the lines that the person types in the text itself (apps/Shell/main.tl). The output of the program goes in
+--- before the text that the person types at the end. Enter there sends that line as an event `line` with `typed`, and it is then a part of the output.
+--- Enter in a line above sends that line too, without `typed`: it did not become a part of the output, so the program shows it again. Such a program is
+--- restarted for a line, as one with `input` is, but it receives no notes.
 
 local Channel = require("cosmic.channel")
 local Child = require("cosmic.child")
@@ -45,6 +50,7 @@ local Shown = require("lib.shown")
 local State = require("lib.state")
 local Speed = require("lib.speed")
 local Units = require("lib.units")
+local Updates = require("lib.updates")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Kinds = require("lib.kinds")
@@ -112,6 +118,12 @@ local record Part
   --- Whether the program of the window receives typed lines, and the events that wait until it runs.
   mut input?: boolean
   mut waiting?: mut {string}
+  --- The number of bytes of the body before the text that the person types for the program, if the program wrote `console`.
+  mut console?: integer
+  --- Whether the cursor goes to the end of the text, because the person pressed Enter above it.
+  mut entered?: boolean
+  --- What the page knows of the body.
+  mut updates?: Updates.Updates
   --- The changes of the body, oldest first, and the changes that were undone.
   mut steps?: mut {Step}
   mut undone?: mut {Step}
@@ -400,11 +412,8 @@ local function offer(window: Part)
 end
 
 local function state(window: Part): Host.State
-  return { rendered = window.rendered, running = window.running ~= nil, changed = window.changed, input = window.input == true, free = is_free(window), fits = window.ran ~= nil and window.input ~= true, quoting = window.quoting == true, hidden = window.hidden or "", markdown = is_free(window) or kind_of(name_of(window)) == "markdown" }
+  return { rendered = window.rendered, running = window.running ~= nil, changed = window.changed, input = window.input == true, free = is_free(window), fits = window.ran ~= nil and window.input ~= true and window.console == nil, console = window.console ~= nil, quoting = window.quoting == true, hidden = window.hidden or "", markdown = is_free(window) or kind_of(name_of(window)) == "markdown" }
 end
-
---- The maximum size in bytes of a text that gets colors.
-local COLORS_MOST <const> = 400 << 10
 
 --- Sends the page the syntax colors of a source text, if its name implies a known language. The colors follow after a short delay, so that several
 --- quick changes are colored once. Each position is relative to the previous one, in UTF-16 units. `units` is the length of the text, by which the
@@ -418,7 +427,8 @@ local function colored(window: Part)
     local language = Highlight.language(name_of(window))
     local text = window.body
     if window.rendered or parts[window.id] ~= window then return end
-    if language == nil or #text > COLORS_MOST then
+    -- A larger text gets no colors.
+    if language == nil or #text > (400 << 10) then
       if window.colored == true then tell({ kind = "colors", id = window.id }) end
       window.colored = nil
       return
@@ -577,45 +587,12 @@ local function stated(window: Part)
   offer(window)
 end
 
---- The maximum number of changes that a window can undo, and their maximum size in bytes.
-local STEPS_MOST <const>, STEPS_BYTES <const> = 200, 256 << 10
-
---- Compares two texts. Returns the first byte that differs, and the differing part of each text.
-local function difference(was: string, now: string): (integer, string, string)
-  local most = math.min(#was, #now)
-  local same, high = 0, most
-  while same < high do
-    local middle = (same + high + 1) // 2
-    if was:sub(same + 1, middle) == now:sub(same + 1, middle) then
-      same = middle
-    else
-      high = middle - 1
-    end
-  end
-  -- Do not split a character of several bytes.
-  local function inside(text: string, at: integer): boolean
-    local byte = text:byte(at)
-    return byte ~= nil and byte >= 0x80 and byte < 0xC0
-  end
-  while same > 0 and (inside(was, same + 1) or inside(now, same + 1)) do same = same - 1 end
-  local tail, top = 0, most - same
-  while tail < top do
-    local middle = (tail + top + 1) // 2
-    if was:sub(#was - middle + 1, #was - tail) == now:sub(#now - middle + 1, #now - tail) then
-      tail = middle
-    else
-      top = middle - 1
-    end
-  end
-  while tail > 0 and (inside(was, #was - tail + 1) or inside(now, #now - tail + 1)) do
-    tail = tail - 1
-  end
-  return same + 1, was:sub(same + 1, #was - tail), now:sub(same + 1, #now - tail)
-end
-
 --- Records that the body changes to `body`. Continuous typing by the person counts as one change until the end of a line.
 local function remember(window: Part, body: string, person: boolean)
-  local at, was, now = difference(window.body, body)
+  -- The maximum number of changes that a window can undo, and their maximum size in bytes.
+  local STEPS_MOST <const>, STEPS_BYTES <const> = 200, 256 << 10
+  local its = Updates.difference(window.body, body)
+  local at, was, now = its.at, its.was, its.now
   if was == now then return end
   local steps = window.steps or {}
   window.steps, window.undone = steps, nil
@@ -630,7 +607,8 @@ local function remember(window: Part, body: string, person: boolean)
   end
   if joined then
     table.remove(steps)
-    at, was, now = difference(before, body)
+    its = Updates.difference(before, body)
+    at, was, now = its.at, its.was, its.now
   end
   if was ~= now then steps[#steps + 1] = { at = at, was = was, now = now, typed = time } end
   local bytes = 0
@@ -643,9 +621,31 @@ local function remember(window: Part, body: string, person: boolean)
   end
 end
 
+--- Sends the page the body of a window, or only `more`, the text that is new at its end.
+local function sent_body(window: Part, more?: string)
+  local updates = window.updates or Updates.new()
+  window.updates = updates
+  tell({ kind = if more ~= nil then "more" else "body" end, id = window.id, text = more or window.body, n = updates:sent(window.body, more ~= nil) })
+end
+
+--- A window whose program takes the lines that the person types in the text.
+local record Console
+end
+
+--- Moves the start of the typed text of a console, before its body changes to `body`.
+function Console.moved(window: Part, body: string)
+  local start = window.console
+  if start == nil then return end
+  local its = Updates.difference(window.body, body)
+  local at, was, now = its.at, its.was, its.now
+  if at > start then return end
+  window.console = if at + #was - 1 <= start then start + #now - #was else at - 1 end
+end
+
 local function set_body(window: Part, body: string)
-  window.body = body
-  changed({ kind = "body", id = window.id, text = body })
+  Console.moved(window, body)
+  window.body, going.unkept = body, true
+  sent_body(window)
   drawn(window)
 end
 
@@ -657,12 +657,29 @@ end
 local function add_output(window: Part, text: string)
   local first = window.body == ""
   local said = String.as_utf8(text)
+  local start = window.console
+  if start ~= nil then
+    -- The command `clear` prints this.
+    local cleared = said:match("^.*\27%[2J(.*)$")
+    local before = if cleared ~= nil then "" else window.body:sub(1, start) end
+    said = cleared or said
+    if #before + #said > BODY_MOST then
+      before, said = "", String.as_utf8((before .. said):sub(-BODY_MOST // 2))
+    end
+    window.console = #before + #said
+    if #before < #window.body then
+      -- The text that the person types stays at the end.
+      window.body, going.unkept = before .. said .. window.body:sub(start + 1), true
+      sent_body(window)
+      return
+    end
+  end
   if #window.body + #said > BODY_MOST then
     set_body(window, String.as_utf8((window.body .. said):sub(-BODY_MOST // 2)))
   else
     window.body = window.body .. said
     going.unkept = true
-    tell({ kind = "more", id = window.id, text = said })
+    sent_body(window, said)
     -- Fast output is drawn only a few times each second.
     if first then
       drawn(window)
@@ -854,7 +871,7 @@ local function told(part: Part)
     if at ~= nil then
       tell({ kind = "place", id = part.id, data = assert(Json.encode(at)), how = "before" })
     end
-    changed({ kind = "body", id = part.id, text = part.body })
+    sent_body(part)
     drawn(part)
     marked(part)
   end
@@ -976,7 +993,7 @@ local function called_so(name: string, folder: string): Part?
   local found: Part? = nil
   for _, one in pairs(parts) do
     if one.windows == nil and prints(one) and place(name_of(one)):lower() == path then
-      if one.input == true or one.running ~= nil then return one end
+      if one.input == true or one.console ~= nil or one.running ~= nil then return one end
       found = one
     end
   end
@@ -1151,7 +1168,7 @@ end
 
 --- Returns true if the window shows the output of a program that has ended, and nobody changed that output.
 local function is_over(window: Part): boolean
-  return window.windows == nil and prints(window) and window.running == nil and window.input ~= true and #(window.steps or {}) == 0 and (window.ran ~= nil or Fs.basename(name_of(window)) == "+Errors")
+  return window.windows == nil and prints(window) and window.running == nil and window.input ~= true and window.console == nil and #(window.steps or {}) == 0 and (window.ran ~= nil or Fs.basename(name_of(window)) == "+Errors")
 end
 
 --- Finds a window by its id, its name or the file that it shows.
@@ -1477,7 +1494,9 @@ local function free_name(name: string): string
   local free, count = name, 1
   while true do
     local there = called_so(free, HOME)
-    if there == nil or (there.input ~= true and there.running == nil) then return free end
+    if there == nil or (there.input ~= true and there.console == nil and there.running == nil) then
+      return free
+    end
     count = count + 1
     free = name .. tostring(count)
   end
@@ -1559,9 +1578,9 @@ local function shell(from: Part, line: string, apart?: boolean, values?: {string
   local handle, why = Child.start({ assert(Proc.executable()), "sh", "-c", script },
     { cwd = cwd, env = env, stdin = if input == nil then "null" else nil end, input = input, stdout = "stream", stderr = "stdout", timeout_ns = Child.FOREVER })
   -- A program that takes lines keeps its text when it restarts, as an agent keeps its transcript.
-  if window.ran ~= line then window.input = nil end
+  if window.ran ~= line then window.input, window.console = nil, nil end
   window.ran = line
-  if window.input ~= true then
+  if window.input ~= true and window.console == nil then
     window.steps, window.undone = nil, nil
     set_body(window, "")
   end
@@ -1625,7 +1644,7 @@ local function shell(from: Part, line: string, apart?: boolean, values?: {string
     end
     happened(window, { kind = "ended" })
     local status = if result ~= nil then Child.shell_status(result) else 1 end
-    if status ~= 0 and not (window.input == true and status == 130) then
+    if status ~= 0 and not ((window.input == true or window.console ~= nil) and status == 130) then
       appear(window)
       add_output(window, "exit " .. tostring(status) .. "\n")
     end
@@ -1635,7 +1654,7 @@ local function shell(from: Part, line: string, apart?: boolean, values?: {string
       if window.away == true then listed() end
       return
     end
-    if window ~= from and window.body == "" and status == 0 and window.input ~= true and #window.followers == 0 and not left then
+    if window ~= from and window.body == "" and status == 0 and window.input ~= true and window.console == nil and #window.followers == 0 and not left then
       -- The old output is removed, and there is no new output.
       close(window)
       return
@@ -2059,6 +2078,56 @@ local function wake(window: Part, event: {string: Json.Value})
   waiting[#waiting + 1] = line
   window.waiting = waiting
   if window.running == nil then shell(window, window.ran or "") end
+end
+
+--- Sends the program of a console the line with the cursor, which is after the byte `at` of the body. The line that the person types becomes a part
+--- of the output.
+function Console.enters(window: Part, at: integer)
+  local start = assert(window.console)
+  local typed = at >= start
+  local line = if typed then window.body:sub(start + 1) else (window.body:sub(1, at):match("[^\n]*$") or "") .. (window.body:match("^[^\n]*", at + 1) or "") end
+  if typed then
+    window.body = window.body .. "\n"
+    window.console, going.unkept = #window.body, true
+  end
+  -- `Undo` cannot take back a line that runs.
+  window.steps, window.undone = nil, nil
+  offer(window)
+  local event: {string: Json.Value} = { kind = "line", text = line, typed = typed }
+  if by_person then spoke = Clock.monotonic_ns() end
+  if not happened(window, event) then wake(window, event) end
+end
+
+--- Handles the change that the person made in a console, which now has the body `body`.
+function Console.typed(window: Part, body: string)
+  local its = Updates.difference(window.body, body)
+  local at, now = its.at, its.now
+  Console.moved(window, body)
+  window.body = body
+  local start = assert(window.console)
+  if at <= start then
+    -- An Enter at the end of a line reads as one at the start of the next line.
+    local cursor = if now == "\n" and at > 1 and body:sub(at - 1, at - 1) == "\n" then at - 2 else at - 1 end
+    local line = (body:sub(1, cursor):match("[^\n]*$") or "") .. (body:sub(at + 1):match("^[^\n]*") or "")
+    if now ~= "\n" or String.trim(line) == "" then return end
+    window.body, window.console = body:sub(1, at - 1) .. body:sub(at + 1), start - 1
+    window.entered = true
+    Console.enters(window, cursor)
+  elseif now == "\n" then
+    window.body, window.entered = body:sub(1, at - 1) .. body:sub(at + 1), at < #body
+    Console.enters(window, at - 1)
+  else
+    -- Pasted text can have several lines. The text after the last line break waits for Enter.
+    while true do
+      local from = assert(window.console)
+      local past = window.body:find("\n", from + 1, true)
+      if past == nil then break end
+      local rest = window.body:sub(past + 1)
+      window.body = window.body:sub(1, past - 1)
+      Console.enters(window, past - 1)
+      window.body = window.body .. rest
+    end
+  end
 end
 
 --- Returns the mark for selected text: its position, if known, and its words.
@@ -2533,6 +2602,12 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
       end
       if act == "" and not here and not window.rendered then act = "run" end
     end
+    if act == "run" and window.console ~= nil and String.trim(Json.string_of(its["text"]) or "") == "" then
+      Console.enters(window, dot_of(window).from - 1)
+      sent_body(window)
+      tell({ kind = "cursor", id = window.id })
+      return true
+    end
     if act ~= "" then tell({ kind = "act", id = window.id, how = act }) end
     return true
   end,
@@ -2601,7 +2676,7 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     tell({ kind = "top", id = window.id })
     return true
   end,
-  -- Puts the cursor at the end of the tag, if the person started the program of this window just now.
+  -- Puts the cursor at the end of the tag, or of the text of a console, if the person started the program of this window just now.
   cursor = function(window: Part): (true) | (nil, Failure)
     if Clock.monotonic_ns() - (spoke or 0) < Clock.seconds(5) then
       tell({ kind = "cursor", id = window.id })
@@ -2660,6 +2735,12 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
   -- The program of this window takes the lines that are typed here.
   input = function(window: Part): (true) | (nil, Failure)
     window.input = true
+    stated(window)
+    return true
+  end,
+  -- The program of this window takes the lines that are typed in its text.
+  console = function(window: Part): (true) | (nil, Failure)
+    window.console = window.console or #window.body
     stated(window)
     return true
   end,
@@ -3009,7 +3090,7 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
       if pressed and by_person then
         part.goes = Clock.monotonic_ns()
       end
-      if command == nil or (input and not pressed) then
+      if part.console == nil and (command == nil or (input and not pressed)) then
         local event: mut {string: Json.Value} = { kind = if pressed then "press" else "line" end, text = rest }
         if pressed and next(values) ~= nil then event["values"] = values end
         local heard = happened(part, event)
@@ -3033,6 +3114,13 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     if rest:match("^New%s") ~= nil then return begin(part, (rest:gsub("^New%s+", ""))) end
     if goes_to(rest, part) then return true end
     if is_file(rest, folder_of(part) .. "/") then return open(part, rest) end
+    if part.console ~= nil then
+      -- The program can be a shell with a state of its own.
+      local event: {string: Json.Value} = { kind = "line", text = rest, typed = false }
+      if by_person then spoke = Clock.monotonic_ns() end
+      if not happened(part, event) then wake(part, event) end
+      return true
+    end
     shell(part, rest, nil, values)
     return true
   end
@@ -3276,8 +3364,9 @@ local function read(path: string, asker?: string): (string) | (nil, Failure)
   return nil, Failure.new(path .. ": cannot be read")
 end
 
---- Writes `data` to a path. `person` is true if the page made the change and already shows it.
-local function write(path: string, data: string, person: boolean, asker?: string, ask?: string): (true) | (nil, Failure)
+--- Writes `data` to a path. `person` is true if the page made the change and already shows it. `on` is then the number of the last update of the body
+--- that the page had.
+local function write(path: string, data: string, person: boolean, asker?: string, ask?: string, on?: integer): (true) | (nil, Failure)
   if person and path == "page/again" then
     -- The page has loaded again and needs the whole state. This program continues from its state in the last page (worker.js).
     -- If this program has changed, the page loads again and starts the new one.
@@ -3381,7 +3470,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
     going.reported(part, { data })
     return true
   elseif file == "say" and part ~= false and part.windows == nil then
-    if part.input ~= true and part.running == nil then
+    if part.input ~= true and part.console == nil and part.running == nil then
       return nil, Failure.new(path .. ": the program of that window does not take lines")
     end
     local event: mut {string: Json.Value} = { kind = "line", text = data }
@@ -3420,15 +3509,26 @@ local function write(path: string, data: string, person: boolean, asker?: string
     if String.as_utf8(data) ~= data then
       return nil, Failure.new(path .. ": the text is not valid UTF-8")
     end
-    if part.body == data then return true end
+    local body = data
+    if person then
+      part.updates = part.updates or Updates.new()
+      body = part.updates!:typed(data, part.body, on)
+    end
+    if part.body == body then return true end
     -- A program that draws its own window does not need this.
-    local at, _, now = difference(part.body, data)
+    local its = Updates.difference(part.body, body)
+    local at, now = its.at, its.now
     if asker == part.id then
       part.steps, part.undone = nil, nil
     else
-      remember(part, data, person)
+      remember(part, body, person)
     end
-    part.body = data
+    if person and part.console ~= nil then
+      Console.typed(part, body)
+    else
+      Console.moved(part, body)
+      part.body = body
+    end
     if not person and asker ~= part.id and data ~= "" then new_at, new_bytes = at, #now end
     if data == "" and is_notes(part) then forget(folder_of(part)) end
     if not prints(part) then
@@ -3440,8 +3540,12 @@ local function write(path: string, data: string, person: boolean, asker?: string
   end
   going.unkept = true
   if not person then
-    tell({ kind = if file == "tag" then "tag" else "body" end, id = if part == false then "page" else part.id end, text = data })
-    if part ~= false and file == "body" then drawn(part) end
+    if part ~= false and file == "body" then
+      sent_body(part)
+      drawn(part)
+    else
+      tell({ kind = "tag", id = if part == false then "page" else part.id end, text = data })
+    end
   end
   if file == "tag" then
     worded(if part == false then "page" else part.id end, if part == false then page_tag else part.tag end, part ~= false and part.windows == nil)
@@ -3574,10 +3678,10 @@ local function keep()
   local all: mut {Json.Value} = {}
   for id, part in pairs(parts) do
     -- A program ends with the machine, so store its window only if it contains text.
-    if (part.waits ~= nil and part.away ~= true) or (part.away == true and part.ran ~= nil and part.input ~= true) then
+    if (part.waits ~= nil and part.away ~= true) or (part.away == true and part.ran ~= nil and part.input ~= true and part.console == nil) then
       continue
     end
-    all[#all + 1] = { away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, noted = part.noted or "", input = part.input == true, offered = part.offered, steps = steps_out(part.steps), undone = steps_out(part.undone), ran = part.ran or "", rendered = part.rendered, changed = part.changed, where = part.where or "",
+    all[#all + 1] = { away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, noted = part.noted or "", input = part.input == true, console = part.console or Json.null, offered = part.offered, steps = steps_out(part.steps), undone = steps_out(part.undone), ran = part.ran or "", rendered = part.rendered, changed = part.changed, where = part.where or "",
       column = part.windows ~= nil, body = if part.changed or prints(part) or name_of(part) == "" then part.body else false end }
   end
   local ok, why = Fs.write(KEPT, assert(Json.encode({ began = "with Talk", tag = page_tag, first = going.first, shares = going.shares, layout = assert(Json.encode_any(layout())), parts = Json.array(all), places = places_out(), trail = trail_out() })))
@@ -3627,6 +3731,7 @@ local function back(): boolean
     local column = one["column"] == true
     local part: Part = { id = Json.string_of(one["id"]) or "", tag = Json.string_of(one["tag"]) or "", size = Json.number_of(one["size"]) or 1, offered = Json.string_of(one["offered"]) or "",
       windows = if column then {} else nil end, body = Json.string_of(one["body"]) or "", rendered = one["rendered"] == true, changed = one["changed"] == true, noted = some(one["noted"]), input = one["input"] == true or one["asks"] == true, where = some(one["where"]), ran = if one["ran"] == "agent" then "Agent" else some(one["ran"]) end, steps = steps_in(one["steps"]), undone = steps_in(one["undone"]), followers = {} }
+    part.console = Json.integer_of(one["console"])
     if not column and one["body"] == false then
       local data, why = got(name_of(part))
       -- The pages of the documentation are not written yet.
@@ -3803,9 +3908,16 @@ Poll.run(function()
       continue
     end
     local began = Clock.monotonic_ns()
-    local ok, why = write(path, data, true)
+    local ok, why = write(path, data, true, nil, nil, Json.integer_of(call["on"]))
     -- The page can have made changes since it sent this line. The number tells it which updates are older than those changes.
     tell({ kind = "did", n = Json.integer_of(call["n"]) or 0, took = (Clock.monotonic_ns() - began) / 1000000, error = if ok == nil then tostring(why) else nil end })
+    -- The page takes no update of a text that it has just changed, so what a program changed meanwhile goes there now.
+    local typed = parts[path:match("^(%w+)/body$") or ""]
+    if typed ~= nil and typed.updates ~= nil and typed.updates!.known ~= typed.body then
+      sent_body(typed)
+      if typed.entered == true then tell({ kind = "cursor", id = typed.id }) end
+      typed.entered = nil
+    end
   end
   serving:cancel()
   pipes:cancel()

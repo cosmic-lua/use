@@ -57,6 +57,19 @@ The last button runs the app [Counter](apps/Counter/main.tl). It draws its windo
 
 A program can follow its own window. It then receives each press on a word that is not a command of the window. It can also receive the lines that you type there. In all other windows, the shell receives both.
 
+## a shell
+
+Run [Shell](<!Shell>) in any tag to open a shell in the folder of that window. Type a line after the `$` and press Enter. The output appears below it. Folders and variables last, because one shell runs all lines.
+
+- To run a line again, click in it, change it if you want, and press Enter. It runs at the end.
+- `Stop` ends the command that runs, and not the shell. `exit` closes the window.
+- The name of the window follows the folder: after `cd proj`, it is `proj/+Shell`.
+- A command that asks for text, such as `read`, receives the lines that you type while it runs.
+- An app whose name begins with a capital letter, such as `Counter`, opens its own window.
+- A new app is a command in each `Shell` that you open after you make it.
+
+Programs that fill a whole terminal, such as `vim`, do not work there. To change a file, open it in a window.
+
 ## changing text with commands
 
 A line that starts with `|`, `<` or `>` works on the text of the window. If you select words, it works on the words only:
@@ -280,7 +293,7 @@ A program in Teal calls `State.working("Pushing image", 40)`, `State.blocked`, `
 
 The state is `working`, `blocked`, `done`, `error` or `idle`. The tag shows it with the message. The number of a column out of view shows it too: `…` for working, `?` for blocked, `✓` for done and `!` for an error. `done` and `error` stay until you go to the window. This is how agents and other programs in the page know when a program is ready.
 
-A program can leave out the id of its own window: `win write body WORDS`. After `win write ctl input`, it receives each line that you type there as an event `line`.
+A program can leave out the id of its own window: `win write body WORDS`. After `win write ctl input`, it receives each line that you type there as an event `line`. After `win write ctl console`, it receives the lines that you type in the text of the window, as [Shell](apps/Shell/main.tl) does. The text that you type stays below its output.
 
 The page has files too. `page/tag` is the tag at the top, and `page/status` is the text at its right. `win write page/ctl newcol` makes a column, and `column 3`, `left` and `right` bring columns into view. The lines `tidy`, `map`, `lock` and `restart` do what the words `Tidy`, `Map`, `Lock` and `Restart` do.
 
@@ -297,6 +310,7 @@ An app is a folder in [apps/](apps/) with a Teal program, `main.tl`. The name of
 - [GitHub](apps/GitHub/main.tl) signs in to GitHub.
 - [Clock](apps/Clock/main.tl) shows the time at the top of the page. Start it with `win run Clock`. Its window has a form for the time zone and the format.
 - [List](apps/List/main.tl) lists the windows.
+- [Shell](apps/Shell/main.tl) is a shell in a window.
 - [Measure](apps/Measure/main.tl) shows what is slow.
 - [Tailnet](apps/Tailnet/main.tl) makes this page a machine of your tailnet.
 - [Counter](apps/Counter/main.tl) and [Demo](apps/Demo/main.tl) are examples.
