@@ -31,6 +31,7 @@ local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
 local Env = require("cosmic.env")
 local Failure = require("cosmic.failure")
+local Edit = require("lib.edit")
 local Fragment = require("lib.fragment")
 local Heard = require("lib.heard")
 local Highlight = require("cosmic.highlight")
@@ -127,6 +128,8 @@ local record Part
   mut quiet?: boolean
   --- The units that `more` selected, smallest first, for `less`.
   mut grown?: {Units.Unit}
+  --- The selection on the page, or the cursor, as the page sent it with the last action: JSON with `start`, `end` and `text`.
+  mut selected?: {string: Json.Value}
   --- The unit that a Shift-click extends: the first unit that a click or `more` selected, its text, and the number of clicks that select such a unit.
   mut anchor?: Anchor
   --- Set in the notes window while the person writes about a quote: whether the notes were rendered before.
@@ -195,7 +198,7 @@ local function after_bar(part: Part): string
   return String.trim(right)
 end
 
-local WORDS <const>: {string: boolean} = { Edit = true, View = true, Get = true, Put = true, Stop = true, Del = true, New = true, Sort = true, Delcol = true, Newcol = true, Note = true, Undo = true, Redo = true, Send = true, Now = true, Hide = true, Tidy = true, Map = true, Talk = true }
+local WORDS <const>: {string: boolean} = { Edit = true, View = true, Get = true, Put = true, Stop = true, Del = true, New = true, Sort = true, Delcol = true, Newcol = true, Note = true, Undo = true, Redo = true, Send = true, Now = true, Hide = true, Tidy = true, Map = true, Talk = true, Look = true }
 
 --- Returns the name of a window: the first word of its tag, unless that word is a command.
 local function name_of(part: Part): string
@@ -1283,11 +1286,18 @@ local function free_name(name: string): string
   end
 end
 
+--- Returns the variables of a line of the shell in the folder `cwd`, for the window `id`.
+local function shell_env(cwd: string, id: string): mut {string: string}
+  local env = Env.all()
+  env["PWD"], env["WINDOWID"], env["WINDOWS"], env["COMMANDS"] = cwd, id, tostring(port), shell_commands()
+  return env
+end
+
 --- The window that the last line of the shell started.
 local begun = ""
 
 --- Runs `line` in the shell. The output gets its own window. The tag of that window contains the line, so that the person can run it again.
-local function shell(from: Part, line: string, apart?: boolean, values?: {string: Json.Value})
+local function shell(from: Part, line: string, apart?: boolean, values?: {string: Json.Value}, input?: string)
   local called = short(folder_of(from) .. "/+" .. (line:match("^[%w_.-]+") or "sh"))
   -- Reuse a window whose program has ended if it ran the same line, or a line with the same first word.
   local known: Part? = nil
@@ -1316,9 +1326,8 @@ local function shell(from: Part, line: string, apart?: boolean, values?: {string
     window.goes = Clock.monotonic_ns()
     if window.waits == nil then tell({ came = window.id }) end
   end
-  local env = Env.all()
   local cwd = folder_of(from)
-  env["PWD"], env["WINDOWID"], env["WINDOWS"], env["COMMANDS"] = cwd, window.id, tostring(port), shell_commands()
+  local env = shell_env(cwd, window.id)
   -- The values of the window's forms are variables of the shell.
   for name, value in pairs(values or {}) do
     local word = name:gsub("[^%w_]", "_")
@@ -1326,7 +1335,7 @@ local function shell(from: Part, line: string, apart?: boolean, values?: {string
   end
   local script = assert(env["COMMANDS"]) .. line
   local handle, why = Child.start({ assert(Proc.executable()), "sh", "-c", script },
-    { cwd = cwd, env = env, stdin = "null", stdout = "stream", stderr = "stdout", timeout_ns = Child.FOREVER })
+    { cwd = cwd, env = env, stdin = if input == nil then "null" else nil end, input = input, stdout = "stream", stderr = "stdout", timeout_ns = Child.FOREVER })
   -- A program that takes lines keeps its text when it restarts, as an agent keeps its transcript.
   if window.ran ~= line then window.input = nil end
   window.ran = line
@@ -1393,11 +1402,118 @@ local record Press
   text: string
   window: string
   person: boolean
+  --- The byte of the text that was clicked, if the page can search for the text instead.
+  at?: integer
 end
 local presses: Channel.Queue<Press>? = nil
 
-local function plumb(from: Part, rest: string)
-  local _, _ = assert(presses):try_send({ text = rest, window = from.waits or from.id, person = by_person })
+local function plumb(from: Part, rest: string, at?: integer)
+  local _, _ = assert(presses):try_send({ text = rest, window = from.waits or from.id, person = by_person, at = at })
+end
+
+--- Returns the selection of the page in a window, or an empty range at the cursor or the end. A program does not use the selection of the person.
+local function dot_of(window: Part): Edit.Range
+  local none: {string: Json.Value} = {}
+  local its = if by_person then window.selected or none else none end
+  local start = Json.integer_of(its["start"])
+  if start == nil then return { from = #window.body + 1, past = #window.body + 1 } end
+  local from = byte_of(window.body, start) + 1
+  return { from = from, past = math.max(from, byte_of(window.body, Json.integer_of(its["end"]) or start) + 1) }
+end
+
+--- Selects the bytes `at` on the page and scrolls to them.
+local function shows(window: Part, at: Edit.Range)
+  caught_up(window)
+  tell({ show = window.id, start = units_of(window.body, at.from - 1), ["end"] = units_of(window.body, at.past - 1), jump = by_person })
+end
+
+--- Selects the next occurrence of `text` after the byte `at`, or the first one if there is none after it. Returns false if the text does not occur
+--- at any other position than `at`.
+local function search(window: Part, text: string, at: integer): boolean
+  -- The target of a link does not show in a rendered text.
+  local body = if window.rendered then window.body:gsub("%]%b()", function(link: string): string return "]" .. (" "):rep(#link - 1) end) else window.body end
+  local from = body:find(text, at + 1, true) or body:find(text, 1, true)
+  if from == nil then return false end
+  shows(window, { from = from, past = from + #text })
+  return from > at or from + #text <= at
+end
+
+--- Replaces the bytes `at` of a window with `text`. The person can undo it.
+local function put_text(window: Part, body: string, at: Edit.Range)
+  remember(window, body, false)
+  if not prints(window) then window.changed = true end
+  set_body(window, body)
+  offer(window)
+  happened(window, { kind = "body", typed = by_person })
+  if by_person and at.past > at.from then
+    shows(window, at)
+  else
+    light(window, at.from, at.past - at.from)
+  end
+end
+
+--- Runs a line of the shell that starts with `|`, `<` or `>`, as Acme does. The text `at` is the input of the line after `|` and `>`. The output of
+--- the line after `|` and `<` replaces the text. If the line fails, the text stays.
+local function piped(window: Part, line: string, at: Edit.Range): (true) | (nil, Failure)
+  local how, rest = line:sub(1, 1), String.trim(line:sub(2))
+  if rest == "" then
+    return nil, Failure.new(how .. ": write a command after it, such as " .. how .. "sort")
+  end
+  local old = window.body:sub(at.from, at.past - 1)
+  if how == ">" then
+    shell(window, rest, prints(window), nil, old)
+    return true
+  end
+  local cwd = folder_of(window)
+  local env = shell_env(cwd, window.id)
+  local handle, why = Child.start({ assert(Proc.executable()), "sh", "-c", assert(env["COMMANDS"]) .. rest },
+    { cwd = cwd, env = env, input = if how == "|" then old else "" end, stdout = "capture", stderr = "capture", timeout_ns = Child.FOREVER })
+  if handle == nil then return nil, why end
+  if window.running == nil then window.running = handle end
+  stated(window)
+  local person = by_person
+  Poll.spawn(function()
+    local result, lost = handle:wait()
+    if window.running == handle then window.running = nil end
+    if parts[window.id] == nil then return end
+    stated(window)
+    by_person = person
+    local status = if result ~= nil then Child.shell_status(result) else 1 end
+    if result == nil or status ~= 0 then
+      trouble(window, line .. ": " .. (if result == nil then tostring(lost) else String.as_utf8(result.stderr or "") .. "exit " .. tostring(status) end))
+      return
+    end
+    if (result.stderr or "") ~= "" then trouble(window, String.as_utf8(result.stderr or "")) end
+    if window.body:sub(at.from, at.past - 1) ~= old then
+      trouble(window, line .. ": the text changed while the line ran, so the output was discarded")
+      return
+    end
+    local new = String.as_utf8(result.stdout or "")
+    -- A command ends its output with a line break, which a part of a line does not have.
+    if old:sub(-1) ~= "\n" and at.past <= #window.body + 1 then new = new:gsub("\n$", "") end
+    put_text(window, window.body:sub(1, at.from - 1) .. new .. window.body:sub(at.past), { from = at.from, past = at.from + #new })
+  end)
+  return true
+end
+
+--- Runs `words`, the text after `Edit`, on the text of a window.
+local function edited(window: Part, words: string): (true) | (nil, Failure)
+  local its, why = Edit.run(window.body, words, dot_of(window))
+  if its == nil then return nil, why end
+  if its.selects ~= nil then
+    shows(window, its.selects!)
+    return true
+  end
+  if its.line ~= nil and its.at ~= nil then return piped(window, its.line!, its.at!) end
+  local first = assert(its.changes[1])
+  put_text(window, Edit.apply(window.body, its.changes), { from = first.from, past = first.from + #first.text })
+  return true
+end
+
+--- Returns the words of a command for the text of a window: a line that starts with `|`, `<` or `>`, or the text after `Edit`. Returns nil for any
+--- other line.
+local function text_command(line: string): string?
+  return if line:find("^[|<>]") ~= nil then line else line:match("^Edit%s+(.+)$") end
 end
 
 --- Runs all views in one program, which is generated here with a `require` for each view. The file `~/views/NAME.tl` draws the blocks NAME. The
@@ -1616,7 +1732,7 @@ local function plumbing()
     elseif verb == "run" and what ~= nil then
       shell(from, what)
     end
-    if ok == nil then
+    if ok == nil and (press.at == nil or (not search(from, press.text, press.at!) and press.text:find(":%d") ~= nil)) then
       trouble(from, tostring(unopened))
     end
   end
@@ -1968,7 +2084,8 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     tell({ map = true })
     return true
   end,
-  edit = function(window: Part): (true) | (nil, Failure)
+  edit = function(window: Part, rest: string): (true) | (nil, Failure)
+    if rest ~= "" then return edited(window, rest) end
     window.rendered = false
     stated(window)
     return true
@@ -1985,10 +2102,60 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     smaller(window)
     return true
   end,
-  -- `look AT` asks the plumber what the words at a position mean.
+  -- `held WHAT` reports the selection of the page.
+  held = function(window: Part, rest: string): (true) | (nil, Failure)
+    local what, why = Json.decode_object(rest)
+    if what == nil then return nil, why end
+    window.selected = what
+    return true
+  end,
+  -- `look AT` follows the word at a position, or the selection if it contains the position. The plumber decides what the word means. If it names no
+  -- file, the page goes to its next occurrence. Without AT, only looks for the next occurrence of the selection.
   look = function(window: Part, rest: string): (true) | (nil, Failure)
-    local name = Units.name(window.body, byte_of(window.body, numbers(rest)[1] or 0) + 1)
-    if name ~= "" then plumb(window, name) end
+    local dot = dot_of(window)
+    local text = window.body:sub(dot.from, dot.past - 1)
+    if rest == "" then
+      if text == "" then text = Units.name(window.body, dot.from) end
+      if text ~= "" then search(window, text, dot.past - 1) end
+      return true
+    end
+    local at = byte_of(window.body, numbers(rest)[1] or 0) + 1
+    if at >= dot.from and at < dot.past then
+      plumb(window, String.trim(text), dot.past - 1)
+      return true
+    end
+    local name = Units.name(window.body, at)
+    if name ~= "" then plumb(window, name, at) end
+    return true
+  end,
+  -- `key WHAT STATE` handles the shortcuts Run, Now and Shell (~/shortcuts). STATE is JSON: `here`, whether the cursor is in the tag; `asking`, whether
+  -- the tag waits for the words of a note; and `words`, whether it has some. The page then does what `act` says.
+  key = function(window: Part, rest: string): (true) | (nil, Failure)
+    local what, text = rest:match("^(%a+) (.*)$")
+    local keys, why = Json.decode_object(text or "{}")
+    if keys == nil then return nil, why end
+    local here, asking, its = keys["here"] == true, keys["asking"] == true, window.selected or {}
+    local selected = String.trim(Json.string_of(its["text"]) or "") ~= "" and its["jumped"] ~= true
+    local now = what == "Now"
+    local act = ""
+    if what == "Shell" then
+      act = if window.rendered or here then "" else "run" end
+    elseif here and asking and keys["words"] == true then
+      -- First add the words to the notes as a note, then send all notes.
+      act = if now then "note now" else "note send" end
+    elseif window.quoting == true then
+      act = if now then "now back" else "back" end
+    elseif now then
+      act = "now"
+    elseif not is_free(window) and (not here or asking) and (selected or (window.rendered and not here)) then
+      act = "quote"
+    else
+      for _, one in ipairs(commands(window.tag, true)) do
+        if one.word == "Send" then act = "send" end
+      end
+      if act == "" and not here and not window.rendered then act = "run" end
+    end
+    if act ~= "" then tell({ act = window.id, as = act }) end
     return true
   end,
   -- A click on a time shows the full time. Another click shows the time since then.
@@ -2209,6 +2376,14 @@ local function enter(part: Part?, text: string, does: Does): (true) | (nil, Fail
     if from >= one.from - 1 and from <= one.last then return does(part, "press " .. one.word) end
   end
   if chosen == "" and (from < bar or line == "") then return true end
+  if chosen == "" and part ~= nil and is_window and (part.input ~= true or text_held ~= "") then
+    -- A command for the text is not a note about it. `Edit` can also be the first word of a note.
+    local words = text_command(line)
+    if words ~= nil and (line:sub(1, 4) ~= "Edit" or text_held == "" or Edit.is_command(words)) then
+      tell({ entered = part.id, as = "run" })
+      return edited(part, words)
+    end
+  end
   if chosen == "" and part ~= nil and is_window then
     -- If the person selected text in the window, a typed line is a note about it. If the program takes lines, text typed in the body goes to the
     -- program.
@@ -2352,6 +2527,8 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
       end)
       return true
     end
+    local words = if part.windows == nil and part.input ~= true then text_command(rest) else nil end
+    if words ~= nil then return edited(part, words) end
     local does = if part.windows ~= nil then COLUMN else WINDOW end
     local command = if WORDS[rest] == true then does[rest:lower()] else nil end
     if part.windows == nil then
@@ -2376,6 +2553,13 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
       end
     end
     if command ~= nil then return command(part, "") end
+    local sought = if part.windows == nil then rest:match("^Look%s+(.+)$") else nil end
+    if sought ~= nil then
+      if not search(part, sought, dot_of(part).past - 1) and not part.body:find(sought, 1, true) then
+        return nil, Failure.new("Look: there is no match for " .. sought)
+      end
+      return true
+    end
     if rest:match("^New%s") ~= nil then return begin(part, (rest:gsub("^New%s+", ""))) end
     if goes_to(rest, part) then return true end
     if is_file(rest, folder_of(part) .. "/") then return open(part, rest) end
@@ -2555,7 +2739,7 @@ end
 --- Returns the source of this program and of its modules.
 local function own_source(): string
   local all: mut {string} = {}
-  for _, name in ipairs({ "apps/windows/main", "lib/fragment", "lib/heard", "lib/own", "lib/shortcuts", "lib/shown", "lib/units" }) do
+  for _, name in ipairs({ "apps/windows/main", "lib/edit", "lib/fragment", "lib/heard", "lib/own", "lib/shortcuts", "lib/shown", "lib/units", "lib/views" }) do
     all[#all + 1] = Own.text(name .. ".tl")
   end
   return table.concat(all, "\0")

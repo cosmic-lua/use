@@ -45,7 +45,7 @@ To delete a word, click beside it and use the keys. A program or an agent can wr
 
 ## programs
 
-The text after the bar of a tag is a line for the shell. Press Enter there to run it. A new window shows the output. The next line that starts with the same word uses that window again. If a program prints nothing, its window stays hidden.
+The text after the bar of a tag is a line for the shell. Press Enter there to run the whole line, such as `cp /use/home.md home.md`. A new window shows the output. The next line that starts with the same word uses that window again. If a program prints nothing, its window stays hidden.
 
 In a body that you edit, Cmd+Enter runs the line at the cursor. Alt+Enter runs the selected text.
 
@@ -56,6 +56,22 @@ Press these buttons to try it:
 The last button runs the app [Counter](apps/Counter/main.tl). It draws its window in Markdown, and it receives each press on its buttons.
 
 A program can follow its own window. It then receives each press on a word that is not a command of the window. It can also receive the lines that you type there. In all other windows, the shell receives both.
+
+## changing text with commands
+
+A line that starts with `|`, `<` or `>` works on the text of the window. If you select words, it works on the words only:
+
+- `|sort` replaces the text with the output of `sort`, which reads the text.
+- `<date` puts the output of `date` at the cursor, or in place of the selected words.
+- `>wc` gives the text to `wc` and shows the output in a new window.
+
+`Edit` changes the text without the shell:
+
+- `Edit s/old/new/g` replaces each `old` with `new`. Without `g`, it replaces only the first one.
+- `Edit 5,8d` deletes the lines 5 to 8. `Edit ,s/old/new/g` uses the whole text, even if words are selected.
+- `Edit x/^- .*/ s/$/;/` runs the second command on each match of the first pattern.
+
+The file `lib/edit.tl` lists all commands of `Edit`. You can put `<date` in the tag as a word to click. `Undo` reverses each of these changes.
 
 ## folders
 
@@ -181,7 +197,7 @@ The page shows a full time such as `2026-12-27T21:42:53Z` as the time since then
 
 Press a link or an address to jump to it. You can type there at once. To return, press `Back` in the tag of the page, or the Back button of the browser. When you close a window, you return to the place that you came from.
 
-Hold Cmd or Ctrl and click any word to follow it. The app [plumb](apps/plumb/main.tl) decides what a word means. After you change it and press `Put`, the page uses your version.
+Hold Cmd or Ctrl and click any word to follow it. The name of a file opens the file. For any other word, the page goes to the next place in the text that has the word. `Cmd+G` or `Look` goes to the next one after that, and `Look WORDS` after the bar searches for the words. The app [plumb](apps/plumb/main.tl) decides what a word means. After you change it and press `Put`, the page uses your version.
 
 ## windows as files
 
