@@ -409,6 +409,8 @@ The box at the left of a tag moves the window or the column:
 - Drag it to change the size or the place.
 - Click it to give that window or column the most space. Click it again to share the space equally.
 
+To go through the windows of a column, hold Cmd or Option and scroll up or down over it. Each scroll makes the next window active, and gives it half of the column if it has less.
+
 `Map` shows all windows at once:
 
 - Press a window to go to it, or press `Map` or Escape to go back.
@@ -430,7 +432,7 @@ You can have as many columns as you want. The page shows two of them, and the ot
 Each column has a number. The numbers are at the top right, and those in view stand out. The columns in view follow one another: with four columns, the page shows 1 and 2, 2 and 3, or 3 and 4.
 
 - Press a number, or Cmd and the number, to go to that column.
-- Cmd+. shows the next column at the right, and Cmd+, the next one at the left. You can also scroll or swipe sideways, one column at a time.
+- Cmd+. shows the next column at the right, and Cmd+, the next one at the left. You can also scroll or swipe sideways, one column at a time. With Cmd or Option, this also works over wide code, which otherwise scrolls first.
 - Drag the box of a window onto a number to move the window there. The last number, which appears during the drag, makes a new column. You can also write `Move 3` in the tag.
 - `Columns 3` in any tag shows three columns. If they do not fit, the page shows fewer. `column_width` in `theme.tl` sets the minimum width of a column.
 
