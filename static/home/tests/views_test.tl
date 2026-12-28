@@ -36,16 +36,35 @@ end
 
 local function test_a_choice_right_after_typing_keeps_its_place()
   -- This view never ends for a changed text. Until a view has drawn the new text, the page names the old places.
-  local slow, count = assert(Fs.read("views/form.tl")):gsub("return function%(text: string%): Parts.Node\n", "%0  while text:find('and more', 1, true) ~= nil do end\n")
+  local slow, count = assert(Fs.read("views/form.tl")):gsub("return function%(text: string%): Parts.Node\n", "%0  while text:find('0123456789', 1, true) ~= nil do end\n")
   assert(count == 1)
-  Desk.run(function(desk)
-    desk:line("home.md", "win plumb f.md")
-    desk:drawn("f.md", "<input")
-    fill(desk, "f.md", 1, 7, "fix flakes", "fix flakes and more", "task")
-    fill(desk, "f.md", 1, #"task: fix flakes\nmodel: " + 1, "(x) opus ( ) haiku", "( ) opus (x) haiku", "model")
-    fill(desk, "f.md", 1, #"task: fix flakes\nmodel: ( ) opus (x) haiku\nkeep: " + 1, "[ ]", "[x]", "keep")
-    desk:text("f.md", "task: fix flakes and more\nmodel: ( ) opus (x) haiku\nkeep: [x]")
-  end, { files = { ["views/form.tl"] = slow, ["f.md"] = FORM } })
+  local type Fill = {was: string, now: string, name: string, before: string}
+  --- Fills in the form `form` before its view draws it again, and expects the text `after`.
+  local function try(form: string, after: string, fills: {Fill})
+    Desk.run(function(desk)
+      desk:line("home.md", "win plumb f.md")
+      desk:drawn("f.md", "<input")
+      for _, one in ipairs(fills) do
+        fill(desk, "f.md", 1, #one.before + 1, one.was, one.now, one.name)
+      end
+      desk:text("f.md", after)
+    end, { files = { ["views/form.tl"] = slow, ["f.md"] = "```form\n" .. form .. "\n```\n" } })
+  end
+  try("t: x\nm: (x) a ( ) b\nk: [ ]", "t: x0123456789\nm: ( ) a (x) b\nk: [x]", {
+    { before = "t: ", was = "x", now = "x0123456789", name = "t" },
+    { before = "t: x\nm: ", was = "(x) a ( ) b", now = "( ) a (x) b", name = "m" },
+    { before = "t: x\nm: (x) a ( ) b\nk: ", was = "[ ]", now = "[x]", name = "k" },
+  })
+  -- Two parts have one name.
+  try("t: x\ns: [ ]\ns: [ ]", "t: x0123456789\ns: [x]\ns: [ ]", {
+    { before = "t: ", was = "x", now = "x0123456789", name = "t" },
+    { before = "t: x\ns: ", was = "[ ]", now = "[x]", name = "s" },
+  })
+  -- An empty text is at each place.
+  try("a: x\nb: ", "a: x0123456789\nb: Q", {
+    { before = "a: ", was = "x", now = "x0123456789", name = "a" },
+    { before = "a: x\nb: ", was = "", now = "Q", name = "b" },
+  })
 end
 
 local function test_a_fault_in_a_view_shows_in_its_block()

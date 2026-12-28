@@ -2853,8 +2853,8 @@ local function place_of(body: string, at: integer): integer?
 end
 
 --- `change WHAT` updates the text of a block after the person changed a part of it. WHAT is JSON: the number of the `block`, the first byte `from` in
---- its text, the old text `was`, the new text `now`, and the `name` of the part. The name identifies the part if the text has changed in the
---- meantime.
+--- its text, the old text `was`, the new text `now`, and the `name` of the part. The page has the places of the last drawing. If the text has
+--- changed since then, `from` and `name` still identify the part.
 local function change(window: Part, rest: string): (true) | (nil, Failure)
   local what, why = Json.decode_object(rest)
   if what == nil then return nil, why end
@@ -2862,34 +2862,46 @@ local function change(window: Part, rest: string): (true) | (nil, Failure)
   local was, now = Json.string_of(what["was"]) or "", (Json.string_of(what["now"]) or ""):gsub("[\r\n]+", " ")
   local start = if not prints(window) and views[kind_of(name_of(window))] == true then 1 else place_of(window.body, at) end
   if start == nil then return nil, Failure.new("the text of that part has changed. Try again") end
-  if window.body:sub(start + from - 1, start + from + #was - 2) ~= was then
-    local its = (window.blocks or {})[at]
-    local none: {{string: Json.Value}} = {}
-    local found = false
-    for _, field in ipairs(if its ~= nil then its.fields else none end) do
-      local first, old = Json.integer_of(field["from"]) or 1, Json.string_of(field["was"]) or ""
-      if field["name"] == what["name"] and window.body:sub(start + first - 1, start + first + #old - 2) == old then
-        from, was, found = first, old, true
+  local its = (window.blocks or {})[at]
+  if its ~= nil then
+    -- Several parts can have one name. Then the place in the last drawing decides.
+    local same, exact: mut {{string: Json.Value}}, mut {{string: Json.Value}} = {}, {}
+    for _, field in ipairs(its.fields) do
+      if field["name"] == what["name"] then
+        same[#same + 1] = field
+        if (Json.integer_of(field["drawn"]) or Json.integer_of(field["from"])) == from then
+          exact[#exact + 1] = field
+        end
       end
     end
-    if not found then
+    local part = exact[1] or if #same == 1 then same[1] else nil end
+    if part == nil then
       drawn(window)
       return true
     end
+    from, was = Json.integer_of(part["from"]) or 1, Json.string_of(part["was"]) or ""
+  end
+  if window.body:sub(start + from - 1, start + from + #was - 2) ~= was then
+    drawn(window)
+    return true
   end
   local body = window.body:sub(1, start + from - 2) .. now .. window.body:sub(start + from + #was - 1)
   if body == window.body then return true end
   -- Give the parts of this block their new places. The view does this too, but later. A choice that the person makes before that would not find its
   -- place. Other windows with the same text share the drawing, so change a copy.
   local blocks: mut {Drawn} = {}
-  for i, its in ipairs(window.blocks or {}) do
+  for i, one in ipairs(window.blocks or {}) do
     local fields: mut {{string: Json.Value}} = {}
-    for n, field in ipairs(its.fields) do
-      local first = Json.integer_of(field["from"]) or 1
-      fields[n] = if i ~= at or first < from then field
-        else { name = Json.string_of(field["name"]) or "", from = if first == from then from else first + #now - #was end, was = if first == from then now else Json.string_of(field["was"]) or "" end } end
+    for n, field in ipairs(one.fields) do
+      local first, old = Json.integer_of(field["from"]) or 1, Json.string_of(field["was"]) or ""
+      fields[n] = if i ~= at then field else {
+        name = Json.string_of(field["name"]) or "",
+        drawn = Json.integer_of(field["drawn"]) or first,
+        from = if first > from then first + #now - #was else first end,
+        was = if first == from then now else old end,
+      } end
     end
-    blocks[i] = { html = its.html, values = its.values, fields = fields }
+    blocks[i] = { html = one.html, values = one.values, fields = fields }
   end
   window.blocks = blocks
   remember(window, body, true)

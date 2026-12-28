@@ -869,8 +869,8 @@ class Window {
     const is = part.type === 'checkbox' ? part.checked ? on : off : now ?? part.value;
     if (is === was) return;
     this.telling = writes + 1; write(`${this.id}/ctl`, `change ${JSON.stringify({block: +block, from: +from, was, now: is, name})}`);
-    // The next change replaces this content.
-    part.dataset.was = is;
+    // The next change replaces this content. All choices of one line share it.
+    for (const one of part.closest('.block').querySelectorAll(`[data-from="${from}"]`)) one.dataset.was = is;
   }
   /** Follows a link in the body or the status, or runs its command. */
   follow(event) {
