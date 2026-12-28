@@ -1139,13 +1139,16 @@ async function lock_up() {
 function restart() {
   const next = begin(); next.onmessage = machine.onmessage; next.onerror = machine.onerror; next.addEventListener('message', locks);
   machine.terminate(); machine = next;
-  lay([]); writing.clear(); seen = 0; page.tag.set('Loading cosmic');
+  // Reset what a reload would reset.
+  document.activeElement?.blur?.(); talk.quit(); if (map.on) { map.on = false; map.turn(false); }
+  lay([]); writing.clear(); seen = 0; page.status.textContent = ''; page.tag.set('Loading cosmic');
 }
 function locks({data: {lock, locked: opens, again}}) { if (again) restart(); else if (opens) unlock(opens.id); else if (lock) lock_up(); }
 machine.addEventListener('message', locks);
 
 machine.onmessage = ({data: {path, data, add, html, words, name, at, times, entered, as, line, place, focus, write: writes_in, show, select, mine, light, latest, came, talk: talks, hush, said, body, map: maps, start, end, jump: jumps, browse, style, shortcuts: keys, status, colors, units, did, error, failed, faults, whole}}) => {
   if (failed) {
+    fresh = null;
     // If the person has changed that program, a link starts the original one, in which they can repair it.
     const text = document.createElement('pre'), link = document.createElement('a'); text.textContent = faults ?? ''; Object.assign(link, whole ? {href: location.search || '/', textContent: 'Reload the page'} : {href: '?plain', textContent: 'Start with the original files. Your files stay in ~/'});
     page.tag.set(failed); columns.element.replaceChildren(made('body', link, text)); return;
