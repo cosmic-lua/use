@@ -22,7 +22,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   private let bar = UIView(), under = UIView(), numbers: Numbers, status: Status, across = Pages()
   let drawings = Drawings()
   /// Covers the view that draws the pictures.
-  private let back = UIView()
+  private let cover = UIView()
   private var failure: Failure?
   private var shortcuts: [String: String] = [:]
   /// The height of the part that the keyboard covers.
@@ -48,7 +48,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
       if to.hasPrefix("!") { self.tag_.press(to.dropFirst().removingPercentEncoding ?? String(to.dropFirst())) } else { self.write("page/ctl", "plumb \(piece.open ?? WindowView.address(to))") }
     }
     numbers.go = { [weak self] in self?.go(column: $0) }
-    drawings.stand(in: self); insertSubview(back, at: 1); drawings.came = { [weak self] in self?.windows.values.forEach { $0.sheet.pictured() } }
+    drawings.stand(in: self); insertSubview(cover, at: 1); drawings.came = { [weak self] in self?.windows.values.forEach { $0.sheet.pictured() } }
   }
   required init?(coder: NSCoder) { fatalError() }
   private static func css(_ parts: URL) -> String { (try? String(contentsOf: parts.appendingPathComponent("home/style.css"), encoding: .utf8)) ?? "" }
@@ -193,7 +193,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   }
   func dress() {
     look = Look(style, dark: style.scheme == "dark" || (style.scheme != "light" && traitCollection.userInterfaceStyle == .dark))
-    backgroundColor = look.top; back.backgroundColor = look.top; bar.backgroundColor = look.top; under.backgroundColor = look.line; across.backgroundColor = look.paper; tag_.look = look; numbers.look = look; status.look = look
+    backgroundColor = look.top; cover.backgroundColor = look.top; bar.backgroundColor = look.top; under.backgroundColor = look.line; across.backgroundColor = look.paper; tag_.look = look; numbers.look = look; status.look = look
     strip.narrowest = look.style.number("column-width", 320)
     windows.values.forEach { $0.dress() }; columns.values.forEach { $0.dress() }; setNeedsLayout()
     window?.rootViewController?.setNeedsStatusBarAppearanceUpdate()
@@ -205,7 +205,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     super.layoutSubviews()
     let safe = safeAreaInsets, left = safe.left, wide = max(bounds.width - safe.left - safe.right, 1), right = min(status.wide, wide * 0.5), middle = min(numbers.wide, wide * 0.5)
     let high = tag_.height(in: max(wide - right - middle, 60)) + 1, top = safe.top + high
-    back.frame = bounds; bar.frame = CGRect(x: 0, y: 0, width: bounds.width, height: top); under.frame = CGRect(x: 0, y: top - 1, width: bounds.width, height: 1)
+    cover.frame = bounds; bar.frame = CGRect(x: 0, y: 0, width: bounds.width, height: top); under.frame = CGRect(x: 0, y: top - 1, width: bounds.width, height: 1)
     tag_.frame = CGRect(x: left, y: safe.top, width: max(wide - right - middle, 60), height: high - 1)
     numbers.frame = CGRect(x: left + wide - right - middle, y: safe.top, width: max(middle - 8, 0), height: high - 1); status.frame = CGRect(x: left + wide - right, y: safe.top, width: max(right - 8, 0), height: high - 1)
     let room = CGSize(width: wide, height: max(bounds.height - top - covered, 0)), floor = covered > 0 ? 0 : safe.bottom
