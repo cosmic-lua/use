@@ -116,6 +116,8 @@ local record Part
   mut undone?: mut {Step}
   --- The line that was last run here.
   mut ran?: string
+  --- Whether `New` made the window without a file. Its tag can have the name of a folder, but it does not show that folder.
+  mut blank?: boolean
   --- Whether the body has unsaved changes.
   mut changed: boolean
   mut running?: Child.Handle
@@ -1024,7 +1026,7 @@ local function get(window: Part): (true) | (nil, Failure)
   end
   local data, why = got(name)
   if data == nil then return nil, why end
-  window.changed = false
+  window.changed, window.blank = false, nil
   -- Record the old text, so that the person can undo the loss of unsaved changes.
   remember(window, data, false)
   if data ~= window.body then
@@ -1043,6 +1045,9 @@ local function put(window: Part): (true) | (nil, Failure)
   end
   if is_picture(window) then
     return nil, Failure.new("Put: the window shows the image " .. name .. ", and its text is not the image. Change the name to one that ends in .md")
+  end
+  if String.ends_with(name, "/") then
+    return nil, Failure.new("Put: " .. name .. " is a folder. Write the name of the file after it in the tag")
   end
   local path = place(name)
   local made, why = Fs.mkdirs(Fs.dirname(path))
@@ -1358,7 +1363,7 @@ local function open(from: Part, address: string, begin?: boolean, apart?: boolea
   if there ~= nil and there.is_dir and not String.ends_with(name, "/") then name = name .. "/" end
   local path = place(name, name_of(from))
   local shown = window_of(name, name_of(from))
-  if shown ~= nil then
+  if shown ~= nil and not (shown.blank == true and String.ends_with(name, "/")) then
     appear(shown)
     if not by_person and not prints(shown) and not shown.changed then
       local ok, unread = get(shown)
@@ -1399,10 +1404,14 @@ local function open(from: Part, address: string, begin?: boolean, apart?: boolea
   return true
 end
 
---- Opens a window for each file in `names`, including files that do not exist yet. Opens an empty window if there are no names.
+--- Opens a window for each file in `names`, including files that do not exist yet. If there are no names, opens an empty window in the folder of `from`,
+--- whose tag starts with that folder.
 local function begin(from: Part, names: string): (true) | (nil, Failure)
   if names == "" then
-    focus(new_window(if from.windows ~= nil then from else column_of(from) end, " | ", if from.windows == nil then from else nil end))
+    local folder = folder_of(from)
+    local window = new_window(if from.windows ~= nil then from else column_of(from) end, (if folder == HOME then "" else short((folder:gsub("/$", "")) .. "/") end) .. " | ", if from.windows == nil then from else nil end)
+    window.blank = true
+    focus(window)
     return true
   end
   for name in names:gmatch("%S+") do
@@ -1513,22 +1522,17 @@ end
 
 --- Runs `line` in the shell. The output gets its own window. The tag of that window contains the line, so that the person can run it again.
 ---
---- `cd DIR && ls` runs `ls` in the folder DIR, so that its window belongs to that folder.
-local function shell(from: Part, typed: string, apart?: boolean, values?: {string: Json.Value}, input?: string)
-  local line, cwd = typed, folder_of(from)
-  while true do
+--- `cd DIR && ls` runs `ls` in the folder DIR, so that its window belongs to that folder. With `again`, the line starts again in its own window `from`.
+local function shell(from: Part, typed: string, apart?: boolean, values?: {string: Json.Value}, input?: string, again?: boolean)
+  local line, cwd, cwd_before = typed, folder_of(from), folder_of(from)
+  while again ~= true do
     local to, rest = Lines.moved(line)
     if to == nil then break end
-    local path = place(to, cwd .. "/")
-    if to:find("..", 1, true) ~= nil or to == "." then
-      local real, _ = Fs.absolute(path)
-      path = real or path
-    end
-    if path ~= "/" then path = path:gsub("/+$", "") end
+    local path = Lines.path(place(to, cwd .. "/"))
     local there, _ = Fs.status(path)
     -- The shell reports a folder that is missing.
     if there == nil or not there.is_dir then break end
-    line, cwd = rest, path
+    line, cwd_before, cwd = rest, cwd, path
   end
   local moves = cwd ~= folder_of(from)
   local called = short((cwd:gsub("/$", "")) .. "/+" .. (line:match("^[%w_.-]+") or "sh"))
@@ -1561,6 +1565,7 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
     if window.waits == nil then tell({ came = window.id }) end
   end
   local env = shell_env(cwd, window.id)
+  if moves then env["OLDPWD"] = cwd_before end
   -- The values of the window's forms are variables of the shell.
   for name, value in pairs(values or {}) do
     local word = name:gsub("[^%w_]", "_")
@@ -2070,7 +2075,7 @@ local function wake(window: Part, event: {string: Json.Value})
   local line = assert(Json.encode(event))
   waiting[#waiting + 1] = line
   window.waiting = waiting
-  if window.running == nil then shell(window, window.ran or "") end
+  if window.running == nil then shell(window, window.ran or "", nil, nil, nil, true) end
 end
 
 --- Returns the mark for selected text: its position, if known, and its words.
@@ -3585,7 +3590,7 @@ local function keep()
     if (part.waits ~= nil and part.away ~= true) or (part.away == true and part.ran ~= nil and part.input ~= true) then
       continue
     end
-    all[#all + 1] = { away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, noted = part.noted or "", input = part.input == true, offered = part.offered, steps = steps_out(part.steps), undone = steps_out(part.undone), ran = part.ran or "", rendered = part.rendered, changed = part.changed, where = part.where or "",
+    all[#all + 1] = { away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, noted = part.noted or "", input = part.input == true, offered = part.offered, steps = steps_out(part.steps), undone = steps_out(part.undone), ran = part.ran or "", rendered = part.rendered, changed = part.changed, blank = part.blank == true, where = part.where or "",
       column = part.windows ~= nil, body = if part.changed or prints(part) or name_of(part) == "" then part.body else false end }
   end
   local ok, why = Fs.write(KEPT, assert(Json.encode({ began = "with Talk", tag = page_tag, first = going.first, shares = going.shares, layout = layout(), parts = Json.array(all), places = places_out(), trail = trail_out() })))
@@ -3634,7 +3639,7 @@ local function back(): boolean
     local one = Json.object_of(row) or {}
     local column = one["column"] == true
     local part: Part = { id = Json.string_of(one["id"]) or "", tag = Json.string_of(one["tag"]) or "", size = Json.number_of(one["size"]) or 1, offered = Json.string_of(one["offered"]) or "",
-      windows = if column then {} else nil end, body = Json.string_of(one["body"]) or "", rendered = one["rendered"] == true, changed = one["changed"] == true, noted = some(one["noted"]), input = one["input"] == true or one["asks"] == true, where = some(one["where"]), ran = if one["ran"] == "agent" then "Agent" else some(one["ran"]) end, steps = steps_in(one["steps"]), undone = steps_in(one["undone"]), followers = {} }
+      windows = if column then {} else nil end, body = Json.string_of(one["body"]) or "", rendered = one["rendered"] == true, changed = one["changed"] == true, blank = one["blank"] == true, noted = some(one["noted"]), input = one["input"] == true or one["asks"] == true, where = some(one["where"]), ran = if one["ran"] == "agent" then "Agent" else some(one["ran"]) end, steps = steps_in(one["steps"]), undone = steps_in(one["undone"]), followers = {} }
     if not column and one["body"] == false then
       local data, why = got(name_of(part))
       -- The pages of the documentation are not written yet.

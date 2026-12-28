@@ -34,6 +34,8 @@ These commands are for the page. They are in the tag at the top:
 - `Map` shows all windows at once, small.
 - `Talk` writes down what you say.
 
+`New` in the tag of a window opens an empty window in the same folder. Its tag starts with the name of the folder. Write the name of the file after it.
+
 To start a new file, write `New notes.md` after the bar of a tag and press Enter. An empty window opens. `Put` makes the file, and its folder if the folder does not exist. If the file already exists, `New` opens it.
 
 You can add words of your own to a tag. Each word becomes a command:
