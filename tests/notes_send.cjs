@@ -42,9 +42,9 @@ require('./try.cjs')(async (page, url, {hit, tags}) => {
   const word = async (name, what) => { await win(name).first().locator('.tag').evaluate((it, what) => { it.focus(); getSelection().collapse(it.firstChild, it.textContent.indexOf(what) + 1); }, what); await page.keyboard.press('Enter'); };
   await page.goto(url); await page.waitForSelector('.body h1');
   let bad = 0; const same = (what, is, wanted) => { const ok = JSON.stringify(is) === JSON.stringify(wanted); if (!ok) bad++; console.log(ok ? 'ok' : 'NOT', what, ok ? '' : `\n   is     ${JSON.stringify(is)}\n   wanted ${JSON.stringify(wanted)}`); };
-  const doing = async () => (await page.locator('.window .status').allInnerTexts()).filter(one => one);
+  const doing = async () => (await page.locator('.window .says').allInnerTexts()).filter(one => one);
   const end = async (name, count) => (await text(name)).split('\n').filter(one => one.trim() && !/ago$|^\d{4}-|^now$/.test(one)).slice(-count);
-  await line('home.md', `OpenRouter ${MODEL}`); await page.waitForSelector('input.secret'); await wait(300); same('it needs a key', await doing(), ['needs a key']);
+  await line('home.md', `OpenRouter ${MODEL}`); await page.waitForSelector('input.secret'); await wait(300); same('it needs a key', await doing(), ['blocked: needs a key']);
   await page.locator('input.secret').fill('sk-or-v1-0123456789abcdef'); await page.keyboard.press('Enter'); await page.waitForSelector('text=answers here');
   const Send = 'ControlOrMeta+Enter', notes = () => win('+Notes').locator('textarea').inputValue(), last = name => win(name).locator('.body').evaluate(it => Math.round(it.scrollHeight - it.scrollTop - it.clientHeight));
   await line('home.md', '+Notes'); await win('+Notes').waitFor(); await wait(400); same('where it goes', await win('+Notes').locator('.status').innerText(), 'to +OpenRouter');
@@ -54,7 +54,7 @@ require('./try.cjs')(async (page, url, {hit, tags}) => {
   await win('+OpenRouter').locator('.body').hover(); await page.mouse.wheel(0, -600); await wait(300); const from = await win('+OpenRouter').locator('.body').evaluate(it => it.scrollTop);
   await page.evaluate(() => 0); await line('home.md', 'win say +OpenRouter hello'); await wait(1500); same('not when away from the end', await win('+OpenRouter').locator('.body').evaluate(it => it.scrollTop), from);
   await win('+Notes').locator('textarea').click(); await page.keyboard.press('Control+End'); await page.keyboard.type(' slow'); await page.keyboard.press(Send); await page.keyboard.type('third'); await wait(700); same('it goes to the end for what I send', await last('+OpenRouter') <= 1, true); same('works', await doing(), ['working', 'to +OpenRouter'].sort().reverse());
-  await page.keyboard.press(Send); await page.keyboard.type('fourth'); await wait(300); same('waits', (await doing()).includes('working, 1 waiting'), true); await wait(4000); same('all heard', (await doing()).includes('idle'), true); same('third came', told.some(one => /\n\nthird$/.test(one)), true); same('fourth stays', await notes(), 'fourth');
+  await page.keyboard.press(Send); await page.keyboard.type('fourth'); await wait(300); same('waits', (await doing()).includes('working: 1 waiting'), true); await wait(4000); same('all heard', (await doing()).includes('done'), true); same('third came', told.some(one => /\n\nthird$/.test(one)), true); same('fourth stays', await notes(), 'fourth');
   await page.keyboard.press('Control+z'); await wait(300); await page.keyboard.press('Control+z'); await wait(300); same('Undo brings back what was sent', await notes(), 'third'); await page.keyboard.press('Control+a'); await page.keyboard.press('Delete'); await wait(200);
   await win('home.md').locator('.body p').first().click({clickCount: 2}); await wait(250); await page.keyboard.type('explain'); await page.keyboard.press(Send); await wait(1500); console.log(JSON.stringify(told.at(-1))); same('a note goes at once', /explain/.test(told.at(-1)) && await notes() === '', true); same('the tag', await win('home.md').locator('.tag').innerText().then(it => it.split('|')[1].trim().slice(0, 7)), 'win say');
   console.log(bad ? `FAILED ${bad}` : 'all ok');

@@ -39,6 +39,7 @@ local Heard = require("lib.heard")
 local Highlight = require("cosmic.highlight")
 local Html = require("cosmic.html")
 local Shown = require("lib.shown")
+local State = require("lib.state")
 local Speed = require("lib.speed")
 local Units = require("lib.units")
 local Fs = require("cosmic.fs")
@@ -157,6 +158,9 @@ local record Part
   mut awaits?: boolean
   --- The Markdown at the right of the tag, as a program wrote it. It is not stored, because the program also ends when the page reloads.
   mut status?: string
+  --- What the program reported about its work (lib/state.tl), and the start of a report that is not complete yet.
+  mut records?: State.Records
+  mut rest?: string
   --- The microphone status, shown beside `status`.
   mut talks?: string
   --- Whether the program handles `Stop` itself.
@@ -195,10 +199,12 @@ local record Going
   mut shares: string
   --- Tells the page the columns to show.
   mut strip: function()
+  --- Applies the reports of a program to its window.
+  mut reported: function(window: Part, reports: {string})
 end
 local going: Going = {
   unkept = false, full = false, source = Own.source("windows"), undressed = false, first = "", fits = 1, shares = "{}", count = 0,
-  keep = function() end, strip = function() end,
+  keep = function() end, strip = function() end, reported = function(_: Part, _: {string}) end,
 }
 
 local function tell(what: {string: Json.Value})
@@ -471,7 +477,8 @@ local function drawn(window: Part)
   end
   local blocks: mut {Drawn} = {}
   local at, missing = 0, false
-  local whole = if String.starts_with(window.status or "", "working") then Shown.settled(window.body) else window.body end
+  local first = State.first(window.records or {})
+  local whole = if first ~= nil and first.state == "working" then Shown.settled(window.body) else window.body end
   local its = Shown.page(whole, function(name: string, text: string): string?
     if views[name] ~= true then return nil end
     at = at + 1
@@ -518,7 +525,8 @@ end
 --- Tells the page the status at the right of a window's tag.
 local function told_status(window: Part)
   local status, talks = window.finds or if window.quoting == true then "Cmd+Enter: back" else window.status or "" end, window.talks or ""
-  tell({ status = window.id, data = Shown.line(status .. (if status ~= "" and talks ~= "" then " · " else "" end) .. talks) })
+  local first = State.first(window.records or {})
+  tell({ status = window.id, data = Shown.line(status .. (if status ~= "" and talks ~= "" then " · " else "" end) .. talks), state = if first ~= nil then first.state else "" end, says = if first ~= nil then State.words(first) else "" end })
 end
 
 --- Tells the page the state of a window if that state changed.
@@ -1418,6 +1426,21 @@ local spoke: integer? = nil
 --- The window that the last line of the shell started.
 local begun = ""
 
+going.reported = function(window: Part, reports: {string})
+  local records: State.Records = window.records or {}
+  local moved = false
+  for _, report in ipairs(reports) do
+    moved = State.apply(records, report) or moved
+  end
+  if not moved then return end
+  window.records = records
+  local first = State.first(records)
+  -- A program that waits for the person needs a place on the page.
+  if first ~= nil and first.state == "blocked" then appear(window) end
+  told_status(window)
+  happened(window, { kind = "state", state = if first ~= nil then first.state else "" end, text = if first ~= nil then State.words(first) else "" end })
+end
+
 --- Runs `line` in the shell. The output gets its own window. The tag of that window contains the line, so that the person can run it again.
 local function shell(from: Part, line: string, apart?: boolean, values?: {string: Json.Value}, input?: string)
   local called = short(folder_of(from) .. "/+" .. (line:match("^[%w_.-]+") or "sh"))
@@ -1473,6 +1496,11 @@ local function shell(from: Part, line: string, apart?: boolean, values?: {string
     return
   end
   window.running, window.rendered = handle, false
+  if window.records ~= nil then
+    window.records = nil
+    told_status(window)
+  end
+  window.rest = nil
   stated(window)
   listed()
   -- The window of a running command stays hidden, but the person can find it in List and stop it. The window appears when the command prints or
@@ -1493,8 +1521,13 @@ local function shell(from: Part, line: string, apart?: boolean, values?: {string
         Speed.took("output", line, started, false)
       end
       if parts[window.id] ~= nil and window.running == handle then
-        if window.away ~= true or window.quiet == true then appear(window) end
-        add_output(window, data)
+        local parsed = State.read(window.rest or "", data)
+        window.rest = parsed.rest
+        if parsed.text ~= "" then
+          if window.away ~= true or window.quiet == true then appear(window) end
+          add_output(window, parsed.text)
+        end
+        going.reported(window, parsed.reports)
       end
     end
     local result = handle:wait()
@@ -1502,7 +1535,16 @@ local function shell(from: Part, line: string, apart?: boolean, values?: {string
     if window.running ~= handle then return end
     window.running, window.hidden, window.stops = nil, nil, nil
     if parts[window.id] == nil then return end
-    if window.status ~= nil then
+    -- The start of a report that did not come is output.
+    if #(window.rest or "") > 0 and #window.rest! < 7 then
+      appear(window)
+      add_output(window, window.rest!)
+    end
+    if window.records ~= nil then State.ended(window.records!) end
+    -- A result stays until the person has seen it, so its window stays too.
+    local left = #(window.records or {}) > 0
+    if left then appear(window) end
+    if window.status ~= nil or window.records ~= nil then
       window.status = nil
       told_status(window)
     end
@@ -1518,7 +1560,7 @@ local function shell(from: Part, line: string, apart?: boolean, values?: {string
       if window.away == true then listed() end
       return
     end
-    if window ~= from and window.body == "" and status == 0 and window.input ~= true and #window.followers == 0 then
+    if window ~= from and window.body == "" and status == 0 and window.input ~= true and #window.followers == 0 and not left then
       -- The old output is removed, and there is no new output.
       close(window)
       return
@@ -2403,6 +2445,11 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     close(window)
     return true
   end,
+  -- `seen` reports that the person went to the window, which showed a result.
+  seen = function(window: Part): (true) | (nil, Failure)
+    if State.seen(window.records or {}, window.running ~= nil) then told_status(window) end
+    return true
+  end,
   hide = function(window: Part): (true) | (nil, Failure)
     hide(window)
     return true
@@ -3020,7 +3067,8 @@ local function read(path: string, asker?: string): (string) | (nil, Failure)
   if path == "" then
     local out: mut {string} = {}
     for _, window in ipairs(ordered()) do
-      local status = (String.split(window.status or (if window.running ~= nil then "running" else "" end), "\n")[1] or "") .. (if window.away == true then " (hidden)" else "" end)
+      local first = State.first(window.records or {})
+      local status = (String.split(if first ~= nil then State.words(first) else window.status or (if window.running ~= nil then "running" else "" end) end, "\n")[1] or "") .. (if window.away == true then " (hidden)" else "" end)
       out[#out + 1] = window.id .. (if name_of(window) == "" then "" else " " .. called_by(window, asker) .. (if status == "" then "" else " " .. status end) end) .. "\n"
     end
     return table.concat(out)
@@ -3039,6 +3087,15 @@ local function read(path: string, asker?: string): (string) | (nil, Failure)
     return part.tag
   elseif file == "status" then
     return part.status or ""
+  elseif part.windows == nil and file == "state" then
+    -- The record that the window shows is first.
+    local first = State.first(part.records or {})
+    local all: mut {Json.Value} = {}
+    if first ~= nil then all[1] = State.plain(first) end
+    for _, one in ipairs(part.records or {}) do
+      if one ~= first then all[#all + 1] = State.plain(one) end
+    end
+    return assert(Json.encode(Json.array(all))) .. "\n"
   elseif part.windows == nil and file == "body" then
     return part.body
   elseif part.windows == nil and file == "ctl" then

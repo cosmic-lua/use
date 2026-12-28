@@ -12,6 +12,7 @@ local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Link = require("lib.link")
 local Proc = require("cosmic.proc")
+local State = require("lib.state")
 local Sqlite = require("cosmic.sqlite")
 
 local own = Link.own
@@ -179,11 +180,14 @@ end
 local events = assert(Link.follow(own))
 assert(Link.write(own .. "/ctl", "view"))
 local what = "start"
-assert(Link.write(own .. "/body", shown(what)))
+local function show()
+  State.during("Reading the records", function() assert(Link.write(own .. "/body", shown(what))) end)
+end
+show()
 for event in events do
   if event["kind"] == "press" then
     local pressed = Json.string_of(event["text"]) or ""
     if pressed ~= "refresh" then what = pressed end
-    assert(Link.write(own .. "/body", shown(what)))
+    show()
   end
 end
