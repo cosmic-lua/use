@@ -57,4 +57,13 @@ function Lines.between(text: string, from: integer, to: integer): string
   return tostring(first) .. (if last > first then "," .. tostring(last) else "" end)
 end
 
+--- Returns the line of the shell that runs `line`. If the line is only an `ls`, the output marks each folder with a slash. `ls` in a longer line
+--- stays as it is, because another program can read its output.
+function Lines.listing(line: string): string
+  local words = (line .. " "):match("^%s*ls(%s.*)$")
+  if words == nil or words:find("[|&;<>()`$#\n]") ~= nil then return line end
+  -- `-F` also marks links and programs, and a name with such a mark opens nothing.
+  return "set -o pipefail; ls -F" .. words .. " | sed 's/[*@]$//'"
+end
+
 return Lines

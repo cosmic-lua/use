@@ -54,7 +54,7 @@ public final class Machine {
     process.executableURL = URL(fileURLWithPath: "/bin/sh")
     process.arguments = ["-c", "exec \"$0\" machine \"$1\"", places.cosmic.path, "\(disk)/machine.db"]
     var env = ProcessInfo.processInfo.environment
-    env.merge(["USE_DISK": disk, "USE_FILES": places.files.path, "COSMIC_BUILD_HOME": "\(disk)/builds", "XDG_CACHE_HOME": "\(disk)/cache", "COSMIC_MEASURE": "\(disk)/measures.db", "TERM": "dumb"]) { $1 }
+    env.merge(["DISK": disk, "USE_FILES": places.files.path, "COSMIC_BUILD_HOME": "\(disk)/builds", "XDG_CACHE_HOME": "\(disk)/cache", "COSMIC_MEASURE": "\(disk)/measures.db", "TERM": "dumb"]) { $1 }
     env["PLAIN"] = plain ? "1" : nil
     process.environment = env
     process.currentDirectoryURL = places.disk

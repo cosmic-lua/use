@@ -10,19 +10,31 @@ way of the editor Acme. The machine behind it is [cosmic](https://github.com/cos
 - [`static/home/lib/host.tl`] names each message between the program of the windows and the page, for another host or a test.
 - `mac/` is the same page as an app for the Mac, in Swift. It runs the machine as a normal program, and draws the windows itself.
 - `static/home/tests/` has the tests of these programs. `tests/` has the tests that need a browser.
-- `cmd/` has the programs of this repository. `cmd/site` makes what is published, with the pages of the documentation: `/docs`, `/errors`, `/guides` and `/help`. `cmd/deploy` publishes it.
-  `cmd/sign_in` is the Worker that passes the sign-in to GitHub on, because a page cannot read the answers of github.com. It stores nothing. `site/` has the modules of these programs.
+- `cmd/` has the programs of this repository. `cmd/dev` serves the page while you edit it. `cmd/site` makes what is published, with the pages of
+  the documentation: `/docs`, `/errors`, `/guides` and `/help`. `cmd/deploy` publishes it. `cmd/sign_in` is the Worker that passes the sign-in to
+  GitHub on, because a page cannot read the answers of github.com. It stores nothing. `site/` has the modules of these programs.
+- `cmd/bridge/` lets the Claude Code or the Antigravity of a computer be the agent in a window (cmd/bridge/README.md).
 - [`bin/cosmic`] is the cosmic that makes and runs all of this. The file `cosmic.pin` beside it names the release.
 
-## Make it and look at it
+## Change it and look at it
 
 ```sh
-bin/cosmic cmd/site/main.tl make
-bin/cosmic cmd/site/main.tl lay
-node tests/serve.cjs 8190
+bin/cosmic cmd/dev/main.tl
 ```
 
-The page is then at http://localhost:8190. After a change in `static/` or `site/`, `lay` is enough. After a new pin, run `make` first.
+The page is then at http://localhost:8190. The first start makes the parts that the page needs from cosmic. After you save a file in `static/`, the
+page shows the change. A stylesheet takes effect at once. An app, a view or a text in `static/home/` goes to the running page: a window that runs the
+app by its name runs it again. Any other file loads the page again, such as a module in `lib/` or the app `windows`. The page also shows the faults of its Teal programs.
+
+To change cosmic too, name the cosmic of a checkout. Build it once for all systems, because the page needs its WebAssembly core:
+
+```sh
+(cd ../cosmic && bin/zig build boot -Dboot-cores=all)
+COSMIC_TOOL=../cosmic/bin/cosmic bin/cosmic cmd/dev/main.tl
+```
+
+A saved Teal file of cosmic then builds that cosmic, makes the parts again and loads the page. After a change of its C code or of
+`js/core.js`, run `bin/zig build` as above.
 
 The app for the Mac needs a Mac with Apple's command line tools. `bin/cosmic cmd/mac/main.tl make` makes it, and `check` in place of `make` tests it:
 
@@ -45,12 +57,16 @@ sends the presses and lines of a person, and reads what the page would show. Mos
 the model. Write a test in this way unless it is about the browser itself: the selection, focus, sizes, storage or keys at the network.
 
 ```sh
+bin/cosmic cmd/site/main.tl make && bin/cosmic cmd/site/main.tl lay
 node tests/run.mjs
 ```
 
 The few tests of the browser need Node and the Playwright that [`tests/package.json`] names. `node tests/run.mjs NAME` runs one test.
 
 ## Publish it
+
+`cmd/site/main.tl lay` also compiles the programs that each start runs ([`site/builds.tl`]), so that a browser does not have to. The page of `cmd/dev`
+compiles them itself.
 
 A push to `main` runs the workflow `site`. It runs the checks and the tests without a browser, and publishes the site if they pass. A pull
 request also runs the browser tests. https://use.cosmic.as/commit.txt
@@ -59,5 +75,6 @@ names the commit that is published. A person who has the page open keeps the ver
 A commit message that says "cosmic PR N" means pull request N of cosmic.
 
 [`bin/cosmic`]: bin/cosmic
+[`site/builds.tl`]: site/builds.tl
 [`static/home/lib/host.tl`]: static/home/lib/host.tl
 [`tests/package.json`]: tests/package.json
