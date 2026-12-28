@@ -76,7 +76,7 @@ local function test_the_keys_of_a_mac()
     assert(assert(Json.integer_of(it:get("its.field('+Plan').selectionStart"))) >= 403)
     it:click(it:at("() => its.middle(its.words('home.md', 'This page'))"))
     it:press("Meta+a")
-    it:is("all of the text", "its.held('home.md')?.length > 3000", true)
+    it:is("all of the text", "its.held('home.md')?.length > 1000", true)
   end)
 end
 
@@ -167,13 +167,14 @@ end
 --- The colored text below the field of a source stays at the same place as the field, and the browser's own find skips it.
 local function test_the_colored_text_follows_the_field()
   Page.run({}, function(it: Page)
-    it:command("home.md", "Edit")
-    it:is("the field", "!!its.window('home.md').querySelector('.colored .typed')", true)
-    it:is("the find of the browser", "(getSelection().removeAllRanges(), find('To see what differs', false, false, true) && its.window('home.md').querySelector('.under').contains(getSelection().anchorNode))", false)
-    local TOPS <const> = "['.typed', '.under'].map(it => its.window('home.md').querySelector(it).scrollTop)"
-    it:js("its.window('home.md').querySelector('.under').scrollTop = 1234")
+    it:sh("i=0; while [ $i -lt 200 ]; do i=$((i+1)); echo \"The line $i.\"; echo; done > long.md; win plumb long.md")
+    it:command("long.md", "Edit")
+    it:is("the field", "!!its.window('long.md').querySelector('.colored .typed')", true)
+    it:is("the find of the browser", "(getSelection().removeAllRanges(), [find('The line 3.', false, false, true), its.window('long.md').querySelector('.under').contains(getSelection().anchorNode)])", { true, false })
+    local TOPS <const> = "['.typed', '.under'].map(it => its.window('long.md').querySelector(it).scrollTop)"
+    it:js("its.window('long.md').querySelector('.under').scrollTop = 1234")
     it:is("the field", TOPS, { 1234, 1234 })
-    it:js("its.window('home.md').querySelector('.typed').scrollTop = 300")
+    it:js("its.window('long.md').querySelector('.typed').scrollTop = 300")
     it:is("the colored text", TOPS, { 300, 300 })
   end)
 end
