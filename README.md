@@ -32,7 +32,7 @@ its own file (`use serve`); here is what publishes it for a server of plain file
   the question is kept in the window's folder until they say something. The list in its bar holds the models that
   `cosmic agent model` names. The one that is picked answers the next message, and new chats and the terminals' prompts from then on. [`tests/models.cjs`] tests it.
 - [`prompt.js`] has a terminal's prompt take plain words for the agent beside commands, once there is a key. The shell says whose
-  a line is ([`whose.tl`]) before it is entered, and the sign of the prompt shows it. Only what a person enters at the shell's own
+  a line is ([`prompt.tl`]) before it is entered, and the sign of the prompt shows it. Only what a person enters at the shell's own
   prompt may go to the agent: no line for a program, for a hidden question or for a text that goes on. With it
   goes the end of what the terminal showed since the last one.
 - `read -s NAME` in the shell and [`cosmic.terminal`] in a program ask for a secret: while they have the stream `hidden:` open, the terminal has its field for a password,
@@ -336,6 +336,7 @@ sign-in: those go by the browser. The config and the token lie with the node's k
 [`picture.js`]: page/picture.js
 [`program.js`]: page/program.js
 [`prompt.js`]: page/prompt.js
+[`prompt.tl`]: https://github.com/cosmic-lua/cosmic/blob/main/cosmic/prompt.tl
 [`questions.js`]: page/questions.js
 [`session.js`]: page/session.js
 [`shader.js`]: page/shader.js
@@ -402,5 +403,4 @@ sign-in: those go by the browser. The config and the token lie with the node's k
 [`voice.js`]: page/voice.js
 [`web/pages.tl`]: web/pages.tl
 [`web/programs.tl`]: web/programs.tl
-[`whose.tl`]: https://github.com/cosmic-lua/cosmic/blob/main/internal/shell/whose.tl
 [`windows.js`]: page/windows.js
