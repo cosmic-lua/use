@@ -17,7 +17,7 @@ struct Where: Decodable {
 final class WindowView: Plain, Owner {
   let id: String
   weak var page: Page?
-  let body: Body, sheet: Sheet, scroll = NSScrollView(), says: Status, status: Status, handle: Handle
+  let body: Body, sheet: Sheet, scroll = NSScrollView(), says: Status, status: Status, handle: Handle, wave = Wave()
   private(set) lazy var tag_ = Tag(look: body.look, owner: self)
   private let bar = Plain(), under = Plain()
   private var secret: NSSecureTextField?
@@ -39,6 +39,8 @@ final class WindowView: Plain, Owner {
   /// The position in the text that another text has replaced, for a jump from here.
   var leaving: [String: Any]?
   private var shown = false, last = 0.0, growing = false, pressing = false, looked: NSPoint?, telling: Timer?, dark: Timer?, selecting = false, placing = false
+  /// Whether the window listens. The end of the last words that were spoken.
+  var listens = false, ended: Int?
   /// The marks and the matches, as the program sent them.
   private var marking = "", matches: [[Int]] = []
 
@@ -50,7 +52,8 @@ final class WindowView: Plain, Owner {
     scroll.documentView = body; scroll.hasVerticalScroller = true; scroll.drawsBackground = false; scroll.autohidesScrollers = true; body.autoresizingMask = .width; sheet.autoresizingMask = .width
     scroll.contentView.postsBoundsChangedNotifications = true
     NotificationCenter.default.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification, object: scroll.contentView)
-    for one in [bar, handle, tag_, says, status, scroll, under] { addSubview(one) }
+    for one in [bar, handle, tag_, wave, says, status, scroll, under] { addSubview(one) }
+    wave.isHidden = true
     status.follow = { [weak self] piece, event in self?.follow(piece.link!, open: piece.open, event) }
     handle.pressed = { [weak self] event in if let self { self.page?.drag(self.id, event) } }
     registerForDraggedTypes([.fileURL, .png, .tiff]); dress()
@@ -67,7 +70,7 @@ final class WindowView: Plain, Owner {
   func dress() {
     guard let look = page?.look else { return }
     color = look.paper; bar.color = look.tag; under.color = look.line
-    body.look = look; sheet.look = look; tag_.look = look; says.look = look; status.look = look; handle.look = look
+    body.look = look; sheet.look = look; tag_.look = look; says.look = look; status.look = look; handle.look = look; wave.ink = look.link
     needsLayout = true
   }
 
@@ -75,7 +78,9 @@ final class WindowView: Plain, Owner {
 
   private var free: CGFloat { min(status.wide, bounds.width * 0.5) + min(says.wide, bounds.width * 0.45) }
   /// The height of the tag for the present width, with the line under it.
-  var barHeight: CGFloat { tag_.height(in: max(bounds.width - 26 - free, 60)) + 1 }
+  /// During speech, the wave and the buttons have a row of their own below the words of the tag, which keep their full width.
+  var barHeight: CGFloat { listens ? tag_.height(in: max(bounds.width - 40, 60)) + row + 1 : tag_.height(in: max(bounds.width - 26 - free, 60)) + 1 }
+  private var row: CGFloat { (page?.look.tall ?? 0) + 7 }
   /// The height of the whole text, with the space around it.
   var textHeight: CGFloat { view.textHeight + 28 }
   /// The height that the window has at most: one with the output of a program is not higher than its text.
@@ -90,6 +95,9 @@ final class WindowView: Plain, Owner {
     bar.frame = NSRect(x: 0, y: top, width: wide, height: high); under.frame = NSRect(x: 0, y: below ? top : top + high - 1, width: wide, height: 1)
     handle.frame = NSRect(x: 12, y: top + 6 + ((look.tall - 14) / 2).rounded(), width: 14, height: 14)
     tag_.setFrameOrigin(NSPoint(x: 26, y: top)); status.frame = NSRect(x: wide - right, y: top, width: right, height: high - 1); says.frame = NSRect(x: wide - right - middle, y: top, width: middle, height: high - 1)
+    // The words of a status stand 6 points below its top.
+    if listens { let foot = top + high - 1 - row, right = min(status.wide, wide); status.frame = NSRect(x: wide - right, y: foot - 4, width: right, height: row + 4); says.frame = .zero; wave.frame = NSRect(x: 12, y: foot, width: max(wide - right - 24, 40), height: look.tall) }
+    else { let its = min(150, max(wide - 26 - 60, 0)); wave.frame = NSRect(x: wide - right - middle - its - 12, y: top + 6, width: its, height: look.tall) }
     let gap = secret == nil ? 0 : 48.0; secret?.frame = NSRect(x: look.pad, y: (below ? 0 : high) + 14, width: max(wide - 2 * look.pad, 0), height: 28)
     let place = NSRect(x: 0, y: (below ? 0 : high) + gap, width: wide, height: max(room - gap, 0))
     if scroll.frame != place {
@@ -185,7 +193,7 @@ final class WindowView: Plain, Owner {
     hold(range, jumped: true); view.sight(view.selectedRange())
   }
   /// Selects a part of the source, or nothing if it is empty.
-  private func hold(_ range: NSRange, jumped: Bool = false) {
+  func hold(_ range: NSRange, jumped: Bool = false) {
     selecting = true; defer { selecting = false }
     if rendered {
       guard range.length > 0, let its = sheet.letters.find(range) else { if range.length == 0 { held = nil; sheet.setSelectedRange(NSRange(location: NSMaxRange(sheet.selectedRange()), length: 0)) }; return }
@@ -220,6 +228,8 @@ final class WindowView: Plain, Owner {
 
   // MARK: The person
 
+  /// If the person types during speech, they continue without it.
+  func types() { if let talk = page?.talk, talk.hears(self) { talk.quit() } }
   /// Makes this window active.
   func choose() { page?.choose(self) }
   /// Reports that the person has seen the result of the program.
@@ -269,6 +279,7 @@ final class WindowView: Plain, Owner {
   /// Sends the selection, or else the whole text, to the program that reads it. A text that belongs only to the person is emptied at once, so that later
   /// typing is not part of the message. `before` is the text at the time of the shortcut: what the person typed since then stays.
   func send(_ how: String, before: String? = nil) {
+    if let talk = page?.talk, talk.hears(self) { return talk.stop { [weak self] in self?.send(how) } }
     if let one = held {
       page?.write("\(id)/ctl", "\(how) \(json(["text": one.text, "start": one.start, "end": one.end]))"); hold(NSRange(location: one.end, length: 0)); return
     }
@@ -302,7 +313,7 @@ final class WindowView: Plain, Owner {
   /// The cursor has left the tag. If the person typed no words, the previous line returns.
   func leftTag() {
     if seeking != nil { tag_.does("find", "end") }
-    if let line = asking?.line, tag_.line.isEmpty { asking = nil; tag_.enters(line, cursor: false) }
+    if let line = asking?.line, tag_.line.isEmpty, page?.talk.hears(self) != true { asking = nil; tag_.enters(line, cursor: false) }
   }
   /// Adds the selection to the notes and moves there for a comment. If nothing is selected, only moves there.
   func quote() {
