@@ -18,7 +18,9 @@ export class Measures {
   add(kind, name, ms, {failed, at = Date.now(), ...more} = {}) {
     if (this.waiting.length < MOST) this.waiting.push({kind, name, ms: short(ms), at: Math.round(at), failed, more: Object.keys(more).length ? Object.fromEntries(Object.entries(more).map(([key, value]) => [key, short(value)])) : undefined});
     else this.lost++;
-    if (!this.quiet.includes(kind)) this.timer ??= setTimeout(() => this.flush(), EVERY);
+    // Quiet records leave room for the others.
+    if (this.waiting.length === MOST && this.quiet.includes(kind)) this.flush();
+    else if (!this.quiet.includes(kind)) this.timer ??= setTimeout(() => this.flush(), EVERY);
   }
   flush() {
     clearTimeout(this.timer); this.timer = null;

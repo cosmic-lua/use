@@ -1234,7 +1234,7 @@ async function lock_up() {
   locking = true;
   try {
     const lock = await makePasskey(`cosmic ${new Date().toLocaleString()}`);
-    columns.element.replaceChildren(); page.tag.set('Locking'); fresh = lock.key; machine.postMessage({lock});
+    columns.element.replaceChildren(); page.tag.set('Locking'); fresh = lock.key; measures.flush(); machine.postMessage({lock});
   } catch (error) { locking = false; write('page/status', `Not locked: ${error.message}`); }
 }
 

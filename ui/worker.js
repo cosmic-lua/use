@@ -27,7 +27,8 @@ const ask = call => request({input: encoder.encode(JSON.stringify(call) + '\n').
 /** The file with the measurements. It is not in the volume, where each write costs more. */
 const MEASURES = `${DISK}/measures.db`;
 const measures = new Measures(records => { if (host) ask({path: 'page/measure', data: JSON.stringify(records)}); }, ['commit']);
-/** The time at which the start of the machine reached each step, in ms. */
+/** The time at which the start of the machine reached each step, and how long it waited for the passkey, in ms. */
+let passkey_ms = 0;
 const steps = {}, reached = step => { steps[step] ??= performance.now(); };
 /**
  * Returns the name of a program: the path of a Teal file, or else the verb of cosmic. The first field of COSMIC_VOLUMES is the folder of a program
@@ -47,7 +48,7 @@ function hosted({kind, at, ms, args, env, code, idle, calls, bytes}) {
   else measures.add(kind, called(args, env), ms, {at, idle, calls, failed: code !== undefined && code !== 0});
 }
 const fault = text => { faults = (faults + text + '\n').slice(-8000); console.error(text); };
-const said = lines(line => { const what = JSON.parse(line); if (what.ready) { reached('ready'); measures.add('machine', 'start', steps.ready - (steps.key - steps.files), {at: performance.timeOrigin, ...steps}); } if (what.keep) keep(what.keep.host, what.keep.key).catch(error => fault(error.message)); else postMessage(what); }), troubled = lines(fault);
+const said = lines(line => { const what = JSON.parse(line); if (what.ready) { reached('ready'); measures.add('machine', 'start', steps.ready - passkey_ms, {at: performance.timeOrigin, passkey: passkey_ms, ...steps}); } if (what.keep) keep(what.keep.host, what.keep.key).catch(error => fault(error.message)); else postMessage(what); }), troubled = lines(fault);
 const happened = lines(line => {
   const {output, fd, exit, error} = JSON.parse(line);
   if (output !== undefined) (fd === 1 ? said : troubled)(Uint8Array.fromBase64(output));
@@ -110,7 +111,7 @@ async function opened(module) {
   await alone();
   const locked = await passkey();
   if (locked) postMessage({locked});
-  const key = locked ? await given.promise : null; reached('key');
+  const asked = performance.now(), key = locked ? await given.promise : null; passkey_ms = performance.now() - asked;
   const disk = await PrivateFiles.open(locked ? 'locked' : 'machine', {key: key ?? OPEN, module, wait: 5000, measure: hosted});
   keys = await open_keys(key);
   return disk;

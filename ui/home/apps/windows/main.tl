@@ -1382,10 +1382,18 @@ end
 
 --- Records that a command took from `began` until now. `name` is its first word, so that all runs of a command are counted together.
 local function took(kind: string, line: string, began: integer, failed: boolean)
-  -- Without the variables that are set for it.
-  local rest, count = line, 1
-  while count > 0 do
-    rest, count = rest:gsub("^%s*[%a_][%w_]*=%S*%s+", "")
+  -- Skip the variables that are set for it, as their values can be secret.
+  local rest = line
+  while true do
+    local value = rest:match("^%s*[%a_][%w_]*=(.*)$")
+    if value == nil then break end
+    rest = value
+    while true do
+      local left = rest:match('^"[^"]*"(.*)$') or rest:match("^'[^']*'(.*)$") or rest:match("^[^%s;|&<>()\"']+(.*)$")
+      if left == nil then break end
+      rest = left
+    end
+    rest = rest:gsub("^[%s;|&]+", "")
   end
   Measure.add({ kind = kind, name = rest:match("^%s*([^%s;|&<>()]+)") or "sh", ms = (Clock.monotonic_ns() - began) / 1000000, failed = failed })
 end
