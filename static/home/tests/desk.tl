@@ -427,6 +427,8 @@ local class Desk
   --- Writes the whole text of a window, as a person who types there. `on` is the number of an earlier update of the text, if the page did not have
   --- the later ones yet.
   function type(self, name: string, text: string, on?: integer)
+    -- A new window shows its name before its text.
+    if on == nil then self:settle() end
     local part = self:window(name)
     local had = on or part.on
     part.body = text
@@ -435,18 +437,16 @@ local class Desk
 
   --- Types `words` at the end of the text of a window. A `\n` is Enter.
   function types(self, name: string, words: string)
-    self:type(name, self:window(name).body .. words)
+    self:settle()
+    local part = self:window(name)
+    self:type(name, part.body .. words, part.on)
   end
 
   --- Selects the first `text` in the source of a window. An empty `text` removes the selection.
   function select(self, name: string, text: string)
     local part = self:window(name)
     -- The program can select a text that it has just changed. An answer to a message comes after that.
-    self:room()
-    local n = self.sent
-    self:wait("an answer of the program", function(): true?
-      return if self.did >= n then true else nil end
-    end)
+    self:settle()
     if text == "" then
       part.held = nil
       return
@@ -465,6 +465,15 @@ local class Desk
   function put(self, name: string, text: string)
     assert(Fs.mkdirs(Fs.dirname(self.home .. "/" .. name)))
     assert(Fs.write(self.home .. "/" .. name, text))
+  end
+
+  --- Waits until the page has what the program sent before now.
+  function settle(self)
+    self:room()
+    local n = self.sent
+    self:wait("an answer of the program", function(): true?
+      return if self.did >= n then true else nil end
+    end)
   end
 
   --- Reports the size of each part, as the page does after each change of the layout. A line of text is 20 pixels high.

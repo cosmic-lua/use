@@ -2,6 +2,8 @@
 --- its own is on the way, so the person can type in a text without the latest changes. Each update of the page has a number, and the page names the
 --- last one that it has. Here are the changes since then.
 
+local Json = require("cosmic.json")
+
 --- The maximum number of changes that are kept, and the maximum size in bytes of their texts.
 local MOST <const>, BYTES <const> = 4096, 8 << 20
 
@@ -168,12 +170,32 @@ local function shifted(steps: mut {Step}, change: Change, undone: boolean): bool
   return true
 end
 
+--- Converts the changes for `Undo` to their stored form, and back.
+local function stored(steps?: {Step}): Json.Value
+  local out: mut {Json.Value} = {}
+  for _, one in ipairs(steps or {}) do
+    out[#out + 1] = { at = one.at, was = one.was, now = one.now }
+  end
+  return Json.array(out)
+end
+local function restored(value: Json.Value?): mut {Step}
+  local out: mut {Step} = {}
+  if value == nil then return out end
+  for _, row in ipairs(Json.array_of(value) or {}) do
+    local one = Json.object_of(row) or {}
+    out[#out + 1] = { at = Json.integer_of(one["at"]) or 1, was = Json.string_of(one["was"]) or "", now = Json.string_of(one["now"]) or "", typed = 0 }
+  end
+  return out
+end
+
 local record Module
   type Updates = Updates
   type Change = Change
   type Step = Step
   new: function(): Updates
   difference: function(was: string, now: string): Change
+  stored: function(steps?: {Step}): Json.Value
+  restored: function(value: Json.Value?): mut {Step}
   shifted: function(steps: mut {Step}, change: Change, undone: boolean): boolean
 end
 
@@ -181,6 +203,6 @@ function Module.new(): Updates
   return { text = "", n = 0, gone = 0, log = {}, bytes = 0 }
 end
 
-Module.difference, Module.shifted = difference, shifted
+Module.difference, Module.shifted, Module.stored, Module.restored = difference, shifted, stored, restored
 
 return Module
