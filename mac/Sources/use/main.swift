@@ -36,7 +36,7 @@ final class App: NSObject, NSApplicationDelegate {
   func applicationWillTerminate(_: Notification) { desk?.page.stop() }
 }
 
-/// The menus. The commands of the windows are in their tags, and their keys in the file `shortcuts`, so the menus have only what every app has.
+/// The menus. The commands of the windows are in their tags, and their keys in the file `shortcuts.txt`, so the menus have only what every app has.
 func menus() -> NSMenu {
   let all = NSMenu()
   func menu(_ title: String, _ items: [(String, Selector, String)]) {
