@@ -51,7 +51,7 @@ Click a command in a tag, or type it after the bar and press Enter.
 
 ## keys
 
-On a computer that is not a Mac, use Ctrl for Cmd and Alt for Option. [shortcuts.txt](~/shortcuts.txt) sets these keys:
+On a computer that is not a Mac, use Ctrl for Cmd and Alt for Option. [shortcuts.tl](~/shortcuts.tl) sets these keys:
 
 - Cmd+Enter: run the line at the cursor, send the text, or start and end a note.
 - Cmd+Shift+Enter: send the text now.
