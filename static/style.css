@@ -74,7 +74,7 @@ body { user-select: none; -webkit-user-select: none; }
 .body :is(p, li, h2, h3, blockquote) { text-wrap: pretty; } h1 { text-wrap: balance; } .works > .body > :last-child, .works > .body > :last-child * { text-wrap: wrap; }
 /* An image in a text, and one that fills its own paragraph. */
 .body img { max-width: 100%; height: auto; vertical-align: top; } .body > p:has(> img:only-child) { max-width: none; }
-.plain { position: relative; flex: 1; min-height: 0; background: var(--paper); }
+.plain { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--paper); }
 .typed, .under { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 14px var(--pad); border: 0; outline: 0; resize: none; background: none; color: inherit; font: var(--mono-size)/var(--spacing) var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; overflow-y: auto; scrollbar-gutter: stable; }
 /* A line break at the end of the colored text begins a last line, as it does in the field. Both are then equally high. */
 .under::after { content: '\200b'; }
@@ -85,6 +85,12 @@ body { user-select: none; -webkit-user-select: none; }
 ::highlight(c-operator), .c-operator { color: var(--c-operator); } ::highlight(c-property), .c-property { color: var(--c-property); } ::highlight(c-string), .c-string { color: var(--c-string); } ::highlight(c-type), .c-type { color: var(--c-type); } ::highlight(c-emphasis), .c-emphasis { color: var(--c-emphasis); }
 ::highlight(c-heading), .c-heading { color: var(--c-heading); } ::highlight(c-link), .c-link { color: var(--c-link); } ::highlight(c-mark), .c-mark { color: var(--c-mark); } ::highlight(c-quote), .c-quote { color: var(--c-quote); } ::highlight(c-strong), .c-strong { color: var(--c-strong); }
 [hidden] { display: none !important; }
+/* The sign at the left of a heading, which collapses its section. The page shows it while the pointer is on the text, and always if the section is collapsed. */
+.body > [data-fold] { position: relative; } .body > [data-fold]::before, .sign::before { content: '▾'; color: var(--soft); font: 15px/1 var(--mono); cursor: pointer; }
+.body > [data-fold]::before { position: absolute; left: calc(-1*var(--pad)); top: 0; bottom: 0; width: var(--pad); display: flex; align-items: center; justify-content: center; }
+[data-fold=closed]::before { content: '▸' !important; } .body > [data-fold=closed]::after, .more { content: ' …'; color: var(--soft); }
+.signs { position: absolute; top: 0; left: 0; width: 0; height: 0; } .sign, .more { position: absolute; cursor: pointer; } .sign { left: 0; width: var(--pad); display: flex; align-items: center; justify-content: center; } .more { font: var(--mono-size)/var(--spacing) var(--mono); }
+@media (hover: hover) { .window:not(:hover) .body > [data-fold=open]::before, .window:not(:hover) .sign[data-fold=open]::before { visibility: hidden; } }
 /* A link that runs a command. */
 a[href^="!"] { display: inline-block; margin: 1px 0; padding: 1px 9px; border: 1px solid var(--line); background: var(--tag); color: var(--ink); text-decoration: none; cursor: pointer; }
 /* In a tag, the button has the height of the line, because the padding of an inline box takes no space. */
