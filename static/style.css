@@ -7,7 +7,7 @@
 :root { font: var(--size)/var(--spacing) var(--sans); color: var(--text); background: var(--paper); font-kerning: normal; -webkit-font-smoothing: antialiased; }
 * { box-sizing: border-box; }
 /* The page itself never scrolls: a scroll on a tag does nothing. */
-html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; }
+html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior-y: none; }
 /* Only the text of the active window can be selected, so a selection never covers several windows (app.js). */
 body { user-select: none; -webkit-user-select: none; }
 .tag, .secret, .current .typed, .current > .body { user-select: text; -webkit-user-select: text; }

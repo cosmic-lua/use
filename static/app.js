@@ -447,35 +447,38 @@ const view = {
   /** Moves the view with a scroll by `x` pixels, by at most one column. After a third of a column, the view goes on by itself. */
   drag(x) {
     const wide = this.widths(), now = performance.now(), {at, more, pull} = this, strip = columns.element;
-    // What a trackpad sends after the fingers have left belongs to the same scroll, unless it becomes faster.
-    if (pull?.done && now - pull.at < 120 && (Math.sign(x) === pull.way && Math.abs(x) < Math.abs(pull.last) * 1.5 + 20)) { pull.at = now; pull.last = x; return; }
+    // After the view has moved, the rest of the scroll does nothing: what the fingers still do, and what a trackpad sends after they have left. A scroll that
+    // became slower and then faster is a new one.
+    if (pull?.turned && now - pull.at < 120 && Math.sign(x) === pull.way && (!pull.slows || Math.abs(x) < Math.abs(pull.last) * 1.5 + 20)) { pull.slows ||= Math.abs(x) < Math.abs(pull.last); pull.at = now; pull.last = x; return; }
     if (!pull || pull.done || now - pull.at > 120) { if (this.goal) this.rest(); this.pull = {off: 0}; }
     // Nothing is at the left of the first column and at the right of the last one.
     const its = this.pull, least = at ? -wide.at(-1) : 0, most = at < more ? wide[0] : 0;
     its.at = now; its.last = x; its.off = Math.max(least, Math.min(its.off + x, most)); its.way = Math.sign(its.off);
     strip.style.scrollSnapType = 'none'; strip.scrollLeft = this.start + its.off;
     clearTimeout(its.timer);
-    if (its.off && Math.abs(its.off) >= (its.off < 0 ? -least : most) / 3) { its.done = true; this.turn(its.way); } else its.timer = setTimeout(() => { its.done = true; this.slide(); }, 80);
+    if (its.off && Math.abs(its.off) >= (its.off < 0 ? -least : most) / 3) { its.done = its.turned = true; this.turn(its.way); } else its.timer = setTimeout(() => { its.done = true; this.slide(); }, 120);
   },
   /** Moves the row until the view is at its place, fast at first and then slower. */
   slide(behavior = 'smooth') {
     const strip = columns.element, from = strip.scrollLeft, to = this.start, began = performance.now(), MOST = 160;
     if (behavior !== 'smooth' || matchMedia('(prefers-reduced-motion: reduce)').matches) return this.rest();
-    const goal = this.goal = {to, until: began + 1000}; strip.style.scrollSnapType = 'none';
+    const goal = this.goal = {to, until: began + 1000}; strip.style.scrollSnapType = 'none'; settles();
+    // After a swipe with a finger, only a scroll of the browser itself ends the one that still goes on.
+    if (finger) { strip.scrollTo({left: to, behavior}); return; }
     const step = now => {
       if (this.goal !== goal) return;
       const part = Math.min(1, Math.max(0, now - began) / MOST);
       if (part === 1) return this.rest();
       strip.scrollLeft = from + (to - from) * (1 - (1 - part) ** 3); requestAnimationFrame(step);
     };
-    requestAnimationFrame(step); settles();
+    requestAnimationFrame(step);
   },
   /** Moves the column `part` to the place at `x`. The other columns in view make room, and every place keeps its width. */
   put(part, x) {
-    const {all} = columns, wide = this.widths(), others = all.filter(one => one !== part), start = all.slice(0, this.at).filter(one => one !== part).length;
+    const {all} = columns, wide = this.widths(), others = all.filter(one => one !== part), {at} = this;
     let n = 0, side = columns.element.getBoundingClientRect().left;
     while (n < wide.length - 1 && x >= side + wide[n]) side += wide[n++];
-    others.splice(start + n, 0, part); columns.all = others; this.first = others[start];
+    others.splice(at + n, 0, part); columns.all = others; this.first = others[at];
   },
   /** Draws the numbers of the columns at the top of the page. */
   draw() {
@@ -1273,9 +1276,9 @@ class Window {
 function lay(rows) {
   const seen = new Set(), known = columns.all.length > 0;
   const part = ({id, size}, Kind) => { if (!parts.has(id)) parts.set(id, new Kind(id)); const it = parts.get(id); it.size = size; seen.add(id); return it; };
-  // If the first column in view is gone, the next one that is left takes its place.
+  // If the first column in view is gone, the next one that is left takes its place, or else the one before it.
   const {at} = view, before = columns.all, left = new Set(rows.map(({id}) => id));
-  view.first = before.map((_, n) => before[(at + n) % before.length]).find(({id}) => left.has(id));
+  view.first = [...before.slice(at), ...before.slice(0, at).reverse()].find(({id}) => left.has(id));
   columns.all = rows.map(row => { const column = part(row, Column); column.windows.all = row.windows.map(one => part(one, Window)); return column; });
   if (typeof first === 'string') { view.first = columns.all.find(({id}) => id === first); first = undefined; }
   for (const column of columns.all) column.windows.lay(); columns.lay();
