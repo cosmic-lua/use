@@ -12,6 +12,7 @@ way of the editor Acme. The machine behind it is [cosmic](https://github.com/cos
   the documentation: `/docs`, `/errors`, `/guides` and `/help`. `cmd/deploy` publishes it. `cmd/sign_in` is the Worker that passes the sign-in to
   GitHub on, because a page cannot read the answers of github.com. It stores nothing. `site/` has the modules of these programs.
 - `cmd/bridge/` lets the Claude Code or the Antigravity of a computer be the agent in a window (cmd/bridge/README.md).
+- `ios/` is the app for the iPhone and the iPad, for now one screen. `cmd/ios` compiles it and sends it to TestFlight.
 - [`bin/cosmic`] is the cosmic that makes and runs all of this. The file `cosmic.pin` beside it names the release.
 
 ## Change it and look at it
@@ -61,8 +62,18 @@ A push to `main` runs the workflow `site`. It runs the checks and the tests with
 request also runs the browser tests. https://use.cosmic.as/commit.txt
 names the commit that is published. A person who has the page open keeps the version that they have until they load the page again.
 
+The workflow `ios` sends the app to TestFlight when a person or an agent starts it, not at a push. App Store Connect must have the app first, with the
+bundle ID that the Xcode project names, and an internal group in its TestFlight tab, which then gets each build. The environment `testflight` holds its key
+of App Store Connect ([`cmd/ios/main.tl`] names the variables):
+
+```sh
+gh workflow run ios.yml                 # sign the app and send it
+gh workflow run ios.yml -f what=build   # only compile it
+```
+
 A commit message that says "cosmic PR N" means pull request N of cosmic.
 
 [`bin/cosmic`]: bin/cosmic
+[`cmd/ios/main.tl`]: cmd/ios/main.tl
 [`site/builds.tl`]: site/builds.tl
 [`tests/package.json`]: tests/package.json
