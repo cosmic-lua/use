@@ -3354,7 +3354,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
     changed({ kind = "tag", id = "page", text = page_tag })
     worded("page", page_tag, false)
     tell({ kind = "status", id = "page", html = Shown.line(going.status) })
-    tell({ kind = "shortcuts", shortcuts = going.shortcuts })
+    if going.shortcuts ~= nil then tell({ kind = "shortcuts", shortcuts = going.shortcuts }) end
     tell({ kind = "ready" })
     return true
   end
@@ -3737,7 +3737,8 @@ end
 
 Poll.run(function()
   presses = Channel.new({ capacity = 64, overflow = "close" })
-  local first_kinds = Kinds.read(Own.text("kinds.tl"))
+  local kinds_text = Own.text("kinds.tl")
+  local first_kinds = Kinds.read(kinds_text)
   kinds = if #first_kinds.faults == 0 then first_kinds.kinds else Kinds.read(Own.original("kinds.tl")).kinds end
   local listener = assert(Net.listen(Net.tcp("127.0.0.1", 0)))
   going.port = assert(listener.address.port)
@@ -3815,6 +3816,8 @@ Poll.run(function()
     local Shortcuts = require("lib.shortcuts")
     --- The text of each file when it was read last.
     local seen: mut {string: string} = { ["theme.tl"] = themed }
+    -- With an error, the loop reads the kinds again and reports it.
+    if #first_kinds.faults == 0 then seen["kinds.tl"] = kinds_text end
     --- Returns the text of the file `name` if it has changed.
     local function anew(name: string): string?
       local text = Own.text(name)
