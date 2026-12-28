@@ -4,7 +4,7 @@
 --- A new version replaces each file that the person did not change. An app or `lib` is replaced as a whole: if the person changed one of its files,
 --- none of them is replaced.
 ---
---- The host can set two variables. `USE_DISK` is the folder with the disk of the machine, `/disk` in the page. `USE_FILES` is a folder with the files
+--- The host can set two variables. `DISK` is the folder with the disk of the machine, `/disk` in the page. `USE_FILES` is a folder with the files
 --- that came with the host. Each start puts them in /use as they are there. In the page they are in /use from the start.
 
 local Env = require("cosmic.env")
@@ -21,8 +21,8 @@ local HOME <const>, CAME <const> = Own.HOME, Own.CAME
 --- The copies as this program wrote them. A file that differs from its copy was changed by the person.
 local MADE <const> = HOME .. "/.made"
 
-local DISK <const> = Env.get("USE_DISK") or "/disk"
-
+--- The folder of the disk. The programs are also compiled where there is no disk (site/builds.tl).
+local DISK <const> = Env.get("DISK") or "/disk"
 --- The home folder in the old storage, which worker.js mounts until its files are copied, and the file that marks the copy as complete.
 local BEFORE <const>, CARRIED <const> = "/before", DISK .. "/carried"
 
@@ -84,6 +84,14 @@ local function files()
   if plumber ~= nil and plumber ~= text_of(MADE .. "/plumb.tl") and Fs.stat(HOME .. "/apps/plumb/main.tl") == nil then
     put(HOME .. "/apps/plumb/main.tl", plumber)
     assert(Fs.remove(HOME .. "/plumb.tl"))
+  end
+  -- Older home folders have these files without an extension. A file that the person changed keeps its content under the new name.
+  for _, name in ipairs({ "kinds", "settings", "shortcuts", "words" }) do
+    local before, now = HOME .. "/" .. name, HOME .. "/" .. name .. ".txt"
+    local mine, first = text_of(before), text_of(MADE .. "/" .. name)
+    if mine ~= nil and first ~= nil and mine ~= first and Fs.stat(now) == nil then
+      assert(Fs.rename(before, now))
+    end
   end
   local names = assert(Fs.walk(CAME, { skip = function(entry: string): boolean
     return entry == "boot.tl"
@@ -152,7 +160,7 @@ end
 carry()
 -- Older home folders of the page have this path, and the person's files can contain it. This keeps it valid for all programs. Another host has no such
 -- folders, and its disk can be encrypted, with a key that this program does not have.
-if Env.get("USE_DISK") == nil then
+if given == nil then
   local disk = assert(Volume.open(DISK .. "/machine.db"))
   assert(disk:mount("/home"))
 end

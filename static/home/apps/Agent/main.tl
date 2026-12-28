@@ -3,7 +3,7 @@
 ---
 ---     Agent [COMPANY] [MODEL] [EFFORT]
 ---
---- COMPANY is `any`, `anthropic`, `gemini`, `openai` or `openrouter`. The apps Claude, Gemini, GPT and OpenRouter pass their company.
+--- COMPANY is `any`, `anthropic`, `antigravity`, `gemini`, `openai` or `openrouter`. The apps Claude, Gemini, GPT and OpenRouter pass their company.
 ---
 --- The agent asks for a model if none is chosen and the company does not imply one. It asks for a key if none is stored. `Model`, `Effort` and `Key`
 --- in its tag ask again. `Take` gives the notes in +Notes to the model and empties that window. `Read` leaves the notes there, and `Read NAME` reads
@@ -15,6 +15,9 @@ local Auth = require("cosmic.agent.auth")
 local Channel = require("cosmic.channel")
 local Child = require("cosmic.child")
 local Choice = require("cosmic.agent.choice")
+local Antigravity = require("lib.antigravity")
+local Bridge = require("lib.bridge")
+local ClaudeCode = require("lib.claude_code")
 local Clock = require("cosmic.clock")
 local Env = require("cosmic.env")
 local Failure = require("cosmic.failure")
@@ -50,13 +53,15 @@ local record Backend
   sign: Auth.Sign
   base: string
   model: string
+  --- The program on the person's computer that answers in place of the provider (lib/bridge.tl), or "".
+  by: string
 end
 
 --- The company of this agent, or "any".
 local COMPANY <const> = arg[1] or "any"
 local CALLED <const>: {string: string} = { anthropic = "Anthropic", gemini = "Google", openai = "OpenAI", openrouter = "OpenRouter" }
 --- The default model of each company.
-local FIRST <const>: {string: string} = { anthropic = Agent.MODEL, gemini = Gemini.MODEL, openai = "sol", openrouter = OpenRouter.MODEL }
+local FIRST <const>: {string: string} = { anthropic = Agent.MODEL, antigravity = "antigravity/helium", gemini = Gemini.MODEL, openai = "sol", openrouter = OpenRouter.MODEL }
 --- The short name of this window's model, or "" if no model is chosen yet.
 local model = ""
 --- The effort of the model, or "" for the default of the model.
@@ -68,9 +73,25 @@ local function chosen(): string
   return Own.setting("agent", "model")
 end
 
---- Returns the backend for `model`, or nil if no key of its company is stored.
+--- Returns the company of the model `name`, or nil if no company has it.
+local function company_of(name: string): string?
+  if Antigravity.model(name) ~= nil then return Antigravity.COMPANY end
+  return Choice.provider(name)
+end
+
+--- Returns the whole name of a model of Antigravity in a window that has only these, and any other name as it is.
+local function full(name: string): string
+  local whole = "antigravity/" .. name
+  return if COMPANY == Antigravity.COMPANY and Antigravity.model(whole) ~= nil then whole else name end
+end
+
+--- Returns the backend for `model`, or nil if no key of its company is stored. A page that comes from a bridge needs no key for Claude.
 local function backend(): Backend?
-  local company = Choice.provider(model) or ""
+  local company = company_of(model) or ""
+  local by = if company == Antigravity.COMPANY then "Antigravity" elseif company == "anthropic" and Bridge.here() then "Claude Code" else "" end
+  if by ~= "" then
+    return { provider = Anthropic.provider, sign = function(): {string: string} return {} end, base = "", model = model, by = by }
+  end
   -- The file contains only names, so it is not secret, but [`Keys.read`] requires this mode.
   if Fs.stat(Own.KEYS) ~= nil then assert(Fs.chmod(Own.KEYS, 0x180)) end
   local keys = assert(Keys.read(Own.KEYS))
@@ -79,25 +100,37 @@ local function backend(): Backend?
     return if name == Keys.VARIABLES[company] then keys[company] else Env.get(name) end
   end
   if company == "gemini" then
-    return { provider = Gemini.provider, sign = assert(Gemini.sign(env)), base = Gemini.base_url(env), model = Gemini.MODELS[model] or model }
+    return { provider = Gemini.provider, sign = assert(Gemini.sign(env)), base = Gemini.base_url(env), model = Gemini.MODELS[model] or model, by = "" }
   elseif company == "openai" then
-    return { provider = OpenAI.provider, sign = assert(OpenAI.sign(env)), base = OpenAI.base_url(env), model = OpenAI.MODELS[model] or model }
+    return { provider = OpenAI.provider, sign = assert(OpenAI.sign(env)), base = OpenAI.base_url(env), model = OpenAI.MODELS[model] or model, by = "" }
   elseif company == "openrouter" then
-    return { provider = OpenRouter.provider, sign = assert(OpenRouter.sign(env)), base = OpenRouter.base_url(env), model = model }
+    return { provider = OpenRouter.provider, sign = assert(OpenRouter.sign(env)), base = OpenRouter.base_url(env), model = model, by = "" }
   end
   local whole = if model == "opus" then Agent.MODELS.opus elseif model == "sonnet" then Agent.MODELS.sonnet elseif model == "haiku" then Agent.MODELS.haiku else model end
-  return { provider = Anthropic.provider, sign = assert(Auth.from(env, Anthropic.provider.base_url)), base = Anthropic.provider.base_url, model = whole }
+  return { provider = Anthropic.provider, sign = assert(Auth.from(env, Anthropic.provider.base_url)), base = Anthropic.provider.base_url, model = whole, by = "" }
 end
 
 --- The kind of the last output, which decides how to separate the next one.
 local last: "words" | "step" | "none" = "none"
 local waiting = ""
 local flushed = 0
+local writes = false
 
---- Adds the waiting text to the transcript.
+--- Adds the waiting text to the transcript. Tool calls can run together: the one that writes also writes the text that the others add meanwhile.
 local function flush()
-  if waiting ~= "" then assert(Link.write(own .. "/add", waiting)) end
-  waiting, flushed = "", Clock.monotonic_ns()
+  if writes then return end
+  writes = true
+  while waiting ~= "" do
+    local text = waiting
+    waiting = ""
+    local ok, why = Link.write(own .. "/add", text)
+    if ok == nil then
+      -- The next one tries again.
+      waiting, writes = text .. waiting, false
+      error(tostring(why))
+    end
+  end
+  writes, flushed = false, Clock.monotonic_ns()
 end
 
 --- Returns the text that ends the last output.
@@ -128,6 +161,8 @@ local said = ""
 --- The events that wait for the agent. `fresh` is true if an event arrived after the model last received events.
 local inbox: Channel.Queue<{string: Json.Value}>? = nil
 local fresh = false
+--- The number of events that arrived. A call that waits compares it, because another call can clear `fresh` first.
+local arrived = 0
 --- Whether the person asked for the result of this turn, and not only other programs.
 local for_person = false
 --- Whether the model is working, and the number of events that arrived since then.
@@ -325,7 +360,7 @@ local TOOLS <const>: {Tools.Tool} = {
     name = "string: the name or the id of its window, such as +Claude or k3f9a",
     words = "string: the message. The other agent cannot see your conversation with the person, so include everything that it needs",
   }, function(input: Tools.Object): Tools.Result
-    local name, words = word(input, "name"), word(input, "words")
+    local name, words, before = word(input, "name"), word(input, "words"), arrived
     step("asked [" .. name .. "](<" .. name .. ">): " .. words:gsub("\n", " "))
     local answer: string? = nil
     local failed, left, person = false, false, for_person
@@ -347,7 +382,7 @@ local TOOLS <const>: {Tools.Tool} = {
           needs = if its.msg ~= "" then its.msg else "waits for the person" end
         end
       end
-      if answer == nil and (fresh or halted or needs ~= nil) then
+      if answer == nil and (fresh or arrived ~= before or halted or needs ~= nil) then
         left = true
         return good("No answer yet: " .. (if needs ~= nil then "the agent " .. needs .. ", and only the person can help, in its window" else "a message for you arrived first" end) .. ". You receive the answer automatically.")
       end
@@ -406,7 +441,7 @@ local TOOLS <const>: {Tools.Tool} = {
   end),
 }
 
--- A choice of a model writes `settings`, so a new version does not replace that file. An unchanged old value in it is not a choice of the person.
+-- A choice of a model writes `settings.txt`, so a new version does not replace that file. An unchanged old value in it is not a choice of the person.
 if Own.setting("agent", "tag") == "Read Take Model Effort Key" then
   assert(Own.set("agent", "tag", "+Notes Read Take Model Effort Key"))
 end
@@ -415,13 +450,16 @@ local WORDS <const>: {string} = String.split(Own.setting("agent", "tag"), " ")
 --- The words that it added before.
 local offered: mut {string: boolean} = {}
 
+--- The id of the conversation in Claude Code or Antigravity, or "", and which of them has it.
+local session, session_by = "", ""
+
 --- Stores the conversation `messages` and the watched windows for the next start of this program.
 local function keep(messages: {Json.Value})
   local names: mut {Json.Value} = {}
   for name in pairs(watched) do
     names[#names + 1] = name
   end
-  assert(Fs.write(KEPT, assert(Json.encode({ model = model, effort = effort, messages = Json.array(messages), words = Json.array(WORDS), watched = Json.array(names) }))))
+  assert(Fs.write(KEPT, assert(Json.encode({ model = model, effort = effort, session = session, session_by = session_by, messages = Json.array(messages), words = Json.array(WORDS), watched = Json.array(names) }))))
 end
 
 --- Restores the stored state and returns the conversation, or nil if nothing is stored.
@@ -429,7 +467,7 @@ local function back(): ({Json.Value})?
   local text = Fs.read(KEPT)
   local kept = if text ~= nil then Json.decode_object(text) else nil end
   if kept == nil then return nil end
-  model, effort = word(kept, "model"), word(kept, "effort")
+  model, effort, session, session_by = word(kept, "model"), word(kept, "effort"), word(kept, "session"), word(kept, "session_by")
   for _, one in ipairs(Json.array_of(kept["words"]) or {}) do
     offered[Json.string_of(one) or ""] = true
   end
@@ -453,8 +491,9 @@ local function quoted(text: string)
   if timed == 0 or Clock.now_ns() - timed > Clock.seconds(60) then
     time, timed = now_text() .. "\n\n", Clock.now_ns()
   end
-  assert(Link.write(own .. "/add", apart() .. time .. "> " .. String.trim(text):gsub("\n", "\n> ") .. "\n\n"))
+  waiting = waiting .. apart() .. time .. "> " .. String.trim(text):gsub("\n", "\n> ") .. "\n\n"
   last = "none"
+  flush()
 end
 
 --- Returns the text that the model receives for an event, or "" if there is none. Also adds the event to the transcript.
@@ -524,9 +563,9 @@ local later: mut {{string: Json.Value}} = {}
 
 --- Adds a message of this program, not of the model, to the transcript.
 local function tell(text: string)
-  flush()
-  assert(Link.write(own .. "/add", apart() .. text .. "\n\n"))
+  waiting = waiting .. apart() .. text .. "\n\n"
   last = "none"
+  flush()
 end
 
 --- Returns a button for each of the values `names` of the setting `what`.
@@ -539,6 +578,7 @@ local function buttons(names: {string}, what: string): string
 end
 local MENU <const>: {string: string} = {
   anthropic = "Claude: " .. buttons({ "opus", "sonnet", "haiku" }, "model"),
+  antigravity = "Antigravity, on a page that comes from a bridge: " .. buttons(Antigravity.CHOICES, "model"),
   gemini = "Gemini: " .. buttons({ "helium", "neon", "carbon", "lite" }, "model"),
   openai = "GPT: " .. buttons({ "sol", "astra", "terra", "luna" }, "model"),
   openrouter = "OpenRouter: type the name of a model, such as `" .. OpenRouter.MODEL .. "`",
@@ -550,15 +590,16 @@ local choosing = false
 local function menu()
   choosing = true
   local out: mut {string} = {}
-  for _, company in ipairs({ "anthropic", "gemini", "openai", "openrouter" }) do
+  for _, company in ipairs({ "anthropic", Antigravity.COMPANY, "gemini", "openai", "openrouter" }) do
     if COMPANY == "any" or COMPANY == company then out[#out + 1] = "- " .. (MENU[company] or "") end
   end
   tell("**Which model?**\n\n" .. table.concat(out, "\n"))
 end
 
 --- Sets the model to `name`, or reports that it is unknown. The next `Agent` starts with the same model.
-local function pick(name: string)
-  if Choice.provider(name) == nil then
+local function pick(given: string)
+  local name = full(given)
+  if company_of(name) == nil or (name:find("^antigravity/") ~= nil and Antigravity.model(name) == nil) then
     tell("There is no model " .. name .. ".")
     return
   end
@@ -587,7 +628,7 @@ local function setting(event: {string: Json.Value}): (string, string) | (nil)
     if what == "model" or what == "effort" or (what == "key" and value == "") then
       return what, value or ""
     end
-  elseif event["kind"] == "line" and (choosing or model == "") and Choice.provider(text) ~= nil and not text:find("%s") then
+  elseif event["kind"] == "line" and (choosing or model == "") and company_of(full(text)) ~= nil and not text:find("%s") then
     return "model", text
   end
   return nil
@@ -598,7 +639,7 @@ local function settings(event: {string: Json.Value}): boolean
   local what, value = setting(event)
   if what == nil then return false end
   if what == "key" then
-    assert(Keys.keep(Own.KEYS, Choice.provider(model) or ""))
+    assert(Keys.keep(Own.KEYS, company_of(model) or ""))
   elseif what == "model" then
     if value == "" then menu() else pick(value) end
   elseif value == "" then
@@ -623,7 +664,7 @@ local function ready(events: Events): Backend?
       doing("idle")
       return now
     end
-    local company = if model == "" then "" else Choice.provider(model) or "" end
+    local company = if model == "" then "" else company_of(model) or "" end
     if company ~= asked then
       asked = company
       doing("blocked", "needs a key", "auth")
@@ -674,7 +715,7 @@ local function serve()
     local named = arg[2] or ""
     if named ~= "" then
       pick(named)
-    elseif COMPANY == "any" or Choice.provider(last_one) == COMPANY then
+    elseif COMPANY == "any" or company_of(last_one) == COMPANY then
       model = last_one
     end
     if (arg[3] or "") ~= "" then
@@ -702,7 +743,7 @@ local function serve()
         if event["kind"] == "line" and event["from"] == nil and event["of"] == nil then
           assert(Link.write(own .. "/ctl", "line"))
         end
-        fresh = true
+        fresh, arrived = true, arrived + 1
         if works and event["now"] == true then halted = true end
         if works then
           waits = waits + 1
@@ -733,32 +774,39 @@ local function serve()
   local function level(name: string): string
     return if effort ~= "" then effort else Agent.effort(name) end
   end
+  local by = first.by
   local function answers(name: string)
-    tell("*" .. name .. " answers here, with " .. level(name) .. " effort.*")
+    tell("*" .. name .. " answers here" .. (if by ~= "" then " by " .. by else "" end) .. ", with " .. level(name) .. " effort.*")
   end
   if held == nil then answers(first.model) end
   local cwd = assert(sys.getcwd())
+  local where = "Your id is " .. own .. ", which is also the id of your window. Your folder is " .. cwd .. ". A name without a / at the start is relative to it."
   local agent = Agent.new({ provider = first.provider, sign = first.sign, base_url = first.base, model = first.model, effort = level(first.model), cwd = cwd, tools = TOOLS, system = SYSTEM,
-    where = "Your id is " .. own .. ", which is also the id of your window. Your folder is " .. cwd .. ". A name without a / at the start is relative to it.", messages = messages })
+    where = where, messages = messages })
   messages = agent.messages
   keep(messages)
   local streamed = false
-  agent.on = function(event: Agent.Event)
-    if event.kind == "delta" then
+  local function comes(kind: string, text: string)
+    if kind == "delta" then
       streamed = true
-      speak(event.text)
-    elseif event.kind == "text" then
-      said = event.text
-      if not streamed then speak(event.text) end
+      speak(text)
+    else
+      said = text
+      if not streamed then speak(text) end
       streamed = false
       flush()
+    end
+  end
+  agent.on = function(event: Agent.Event)
+    if event.kind == "delta" or event.kind == "text" then
+      comes(event.kind, event.text)
     elseif event.kind == "message" then
       keep(messages)
     end
   end
   --- The model receives lines at its next step. Notes and settings wait until the end of its turn.
-  agent.stopping = function(): boolean return halted end
-  agent.steering = function(): {string}
+  local function stopping(): boolean return halted end
+  local function steering(): {string}
     local out: mut {string} = {}
     fresh = false
     if waits > 0 then
@@ -780,15 +828,25 @@ local function serve()
     end
     return out
   end
+  agent.stopping, agent.steering = stopping, steering
+  local talk: Bridge.Talk = { session = session, model = "", effort = "", system = SYSTEM .. "\n\n" .. where, tools = TOOLS, together = { ask = true, read = true }, cwd = cwd, on = comes,
+    steering = steering, stopping = stopping, begun = function(id: string)
+      session = id
+      keep(messages)
+    end }
   while true do
     local event: ({string: Json.Value} | false)? = if #later > 0 then table.remove(later, 1) else queue:receive() end
     if event == nil or event == false then break end
     if settings(event) then
       local now = ready(queue)
       if now == nil then break end
-      if now.model ~= agent.model or level(now.model) ~= agent.effort then
-        agent.model, agent.effort = now.model, level(now.model)
+      local other = now.by ~= by
+      if now.model ~= agent.model or level(now.model) ~= agent.effort or other then
+        agent.model, agent.effort, by = now.model, level(now.model), now.by
         answers(now.model)
+        if other and (#messages > 0 or session ~= "") then
+          tell("*Claude Code and Antigravity keep conversations of their own, so this model does not know what the last one said.*")
+        end
       end
       agent.provider, agent.sign, agent.base_url = now.provider, now.sign, now.base
       keep(messages)
@@ -810,9 +868,23 @@ local function serve()
         said = ""
         local result, says = "", ""
         for_person = asked_by_person(event)
-        works, waits, halted = true, 0, false
+        works, waits, halted, fresh = true, 0, false, false
         doing("working")
-        local ok, why = agent:prompt(words .. "\n\n(The time: " .. now_text() .. ". The windows now: " .. windows() .. ")")
+        local whole = words .. "\n\n(The time: " .. now_text() .. ". The windows now: " .. windows() .. ")"
+        local ok: true? = nil
+        local why: Failure? = nil
+        if by ~= "" then
+          -- The two do not know the conversations of each other.
+          if by ~= session_by then session, talk.session, session_by = "", "", by end
+          talk.model, talk.effort = agent.model, agent.effort
+          if by == "Antigravity" then
+            ok, why = Antigravity.prompt(talk, whole)
+          else
+            ok, why = ClaudeCode.prompt(talk, whole)
+          end
+        else
+          ok, why = agent:prompt(whole)
+        end
         flush()
         if halted then
           said = "The person stopped the turn."
@@ -821,7 +893,7 @@ local function serve()
         elseif ok == nil then
           said = "The turn failed: " .. tostring(why)
           result, says = "error", String.split(said, "\n")[1] or ""
-          speak("**The turn failed:** " .. tostring(why) .. "\n\nTo use another key or another model, press `Key` or `Model` in the tag.")
+          speak("**The turn failed:** " .. tostring(why) .. "\n\nTo use " .. (if by ~= "" then "another model, press `Model`" else "another key or another model, press `Key` or `Model`" end) .. " in the tag.")
         end
         waiting, last = waiting .. apart(), "none"
         flush()
