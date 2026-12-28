@@ -170,6 +170,7 @@ class Tag {
   /** Does what the program answers to the shortcuts Run, Now and Shell. */
   act(as) {
     const {owner} = this;
+    if (talk.hears(owner)) return talk.stop(() => { owner.sent = owner.typed.value; this.act(as); });
     if (as === 'run') owner.run(); else if (as === 'quote') owner.quote(); else if (as === 'send' || as === 'now') owner.send(as, owner.sent);
     else if (as.startsWith('note ')) { this.enter(true); write(`${owner.id}/ctl`, `${as.slice(5)} notes`); }
     else { if (as === 'now back') owner.send('now', owner.sent); owner.noted(); back(); }
@@ -774,8 +775,10 @@ class Window {
     this.tag.element.addEventListener('focusout', () => {
       // If the person typed no words, restore the previous line.
       if (this.seeking) this.tag.does('find', 'end');
-      if (this.asking && !this.tag.line) { const {line} = this.asking; this.asking = null; this.tag.put(line, false); }
+      if (this.asking && !this.tag.line && !talk.hears(this)) { const {line} = this.asking; this.asking = null; this.tag.put(line, false); }
     });
+    // If the person types, they continue without speech.
+    for (const one of [this.tag.element, this.typed]) one.addEventListener('beforeinput', () => { if (talk.hears(this)) talk.quit(); });
     this.typed.addEventListener('scroll', () => this.level());
     // A browser's find that ignores `inert` scrolls the colored text to a match. The field follows it, so that its selection and cursor stay on the same words.
     this.under.addEventListener('scroll', () => { if (this.under.scrollTop !== this.leveled) { this.typed.scrollTop = this.under.scrollTop; this.level(); } });
@@ -1015,20 +1018,32 @@ class Window {
   }
   /** Returns the destination of speech, which is the destination of typed text. */
   hears() {
+    this.ended = undefined;
     const {typed, rendered, free, held, tag} = this, inside = document.activeElement === typed;
-    if (inside || (free && !this.asking && !held?.text)) { const end = this.latest.length; return inside ? {body: true, start: typed.selectionStart, end: typed.selectionEnd} : {body: true, start: end, end}; }
+    if (inside || (free && !this.asking && !held?.text)) {
+      const end = this.latest.length;
+      if (!inside) return {body: true, start: end, end};
+      const its = {body: true, start: typed.selectionStart, end: typed.selectionEnd};
+      // The words replace the selection.
+      this.held = null; typed.setSelectionRange(its.start, its.start); lit(); return its;
+    }
     // The words are a comment on the selection.
     if (held?.text && !held.jumped && !this.asking) { this.asking = {line: tag.line}; tag.put('', !finger); }
     const place = {fresh: tag.fresh || Boolean(this.asking), asking: Boolean(this.asking)}; tag.fresh = true;
     return place;
   }
-  /** Marks the words that were spoken so far, and scrolls to the last one. */
+  /** Marks the words that were spoken so far, and moves the cursor behind them. */
   spoken(body, start, end) {
     const node = this.tag.element.firstChild; let range;
     if (body) range = this.find({start, end, ...(this.rendered ? {} : {text: this.text.slice(start, end)})});
     else if (node && end <= node.length) { range = new Range(); range.setStart(node, start); range.setEnd(node, end); }
     CSS.highlights?.set('spoken', new Highlight(...range ? [range] : []));
-    if (body && range) { const last = range.cloneRange(); last.collapse(false); this.sight(last); }
+    if (!range || end === this.ended) return;
+    this.ended = end;
+    // The cursor follows the words, so that the person can continue by hand.
+    if (!body) { if (document.activeElement === this.tag.element) getSelection().collapse(node, end); return; }
+    if (document.activeElement === this.typed) this.typed.setSelectionRange(end, end);
+    const last = range.cloneRange(); last.collapse(false); this.sight(last);
   }
   /** Moves the cursor behind the final words. On a phone this would open the keyboard, so the cursor does not move there. */
   said(body, at) {
@@ -1279,7 +1294,7 @@ function lay(rows) {
   if (typeof first === 'string') { view.first = columns.all.find(({id}) => id === first); first = undefined; }
   for (const column of columns.all) column.windows.lay(); columns.lay();
   room();
-  for (const [id, one] of parts) if (!seen.has(id)) { one.element.remove(); one.uncolor?.(); one.tag.gone(); parts.delete(id); }
+  for (const [id, one] of parts) if (!seen.has(id)) { one.element.remove(); one.uncolor?.(); if (talk.one === one) talk.quit(false); one.tag.gone(); parts.delete(id); }
   // The program then sends the new active window.
   if (current && !parts.has(current.id)) current = undefined;
   if (map.on) map.fit(); else if (known) view.meet();
@@ -1499,7 +1514,7 @@ function restart() {
   const next = begin(); next.onmessage = machine.onmessage; next.onerror = machine.onerror; next.addEventListener('message', locks);
   machine.terminate(); machine = next;
   // Reset what a reload would reset.
-  document.activeElement?.blur?.(); talk.quit(); if (map.on) { map.on = false; map.turn(false); }
+  document.activeElement?.blur?.(); talk.quit(false); if (map.on) { map.on = false; map.turn(false); }
   lay([]); writing.clear(); sent.clear(); seen = 0; page.status.textContent = ''; page.tag.set('Loading cosmic');
 }
 function locks({data: {lock, locked: opens, again}}) { if (again) restart(); else if (opens) unlock(opens.id); else if (lock) lock_up(); }
@@ -1556,9 +1571,10 @@ const heard = ({data: {path, data, add, html, words, name, at, times, entered, a
   if (cursor !== undefined) { const {tag, element} = parts.get(cursor) ?? {}; if (element && !finger) { tag.element.focus(); getSelection().collapse(tag.element.firstChild, tag.element.firstChild.length); } return; }
   if (shot !== undefined) { picture(shot, data); return; }
   if (talks !== undefined) { speak(talks === 'page' ? page : parts.get(talks)); return; }
-  if (hush) { CSS.highlights?.delete('spoken'); if (hush === 'now') talk.quit(); else talk.stop(); return; }
-  if (spoken !== undefined) { const one = parts.get(spoken); if (one && talk.hears(one)) one.spoken(body, start, end); return; }
-  if (said !== undefined) { CSS.highlights?.delete('spoken'); parts.get(said)?.said(body, at); talk.said(); return; }
+  // `now`: a program or the person has changed the text, so no more words come. An action that waits for them runs with this text.
+  if (hush) { const {then} = talk; if (hush === 'now') { talk.quit(); then?.(); } else talk.stop(); return; }
+  if (spoken !== undefined) { const one = parts.get(spoken); if (one && talk.live && talk.one === one) one.spoken(body, start, end); return; }
+  if (said !== undefined) { parts.get(said)?.said(body, at); talk.said(); return; }
   if (level !== undefined) { parts.get(level)?.wave.add(...at); return; }
   // Scroll to the output of what the person started. On a phone, that window then becomes the active one.
   if (came !== undefined) { const one = parts.get(came); if (one && !map.on) { if (small.matches && one.kind === 'window') jump(one, () => {}); else sees(one, 'smooth'); } return; }

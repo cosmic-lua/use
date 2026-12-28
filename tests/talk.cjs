@@ -25,6 +25,16 @@ require('./try.cjs')(async (page, url) => {
   }
   // Escape stops, and the words stay.
   await cursor(0, ''); await word('Talk'); await says(page, ['Echo kept']); await page.keyboard.press('Escape'); await wait(300); same('Escape stops', [await status(page), (await tags(page))[0].split('| ')[1]], ['Run', 'echo kept']);
+  // A correction by hand, and then Enter: the line runs as it is.
+  await cursor(0, ''); await word('Talk'); await says(page, ['Echo hand']); await page.keyboard.type('made'); await page.keyboard.press('Enter'); await wait(900);
+  const shown = part => page.locator('.window .typed').evaluateAll((all, part) => all.map(one => one.value).join('').split(part).length - 1, part);
+  same('Enter after a correction', await shown('handmade'), 1);
+  // Enter, and again after the last words but before the program has them: the line runs once.
+  await cursor(0, ''); await word('Talk'); await says(page, ['Echo x >> twice dot txt']); await page.evaluate(() => { ear.stop = () => setTimeout(() => { ear.onresult({results: [[{transcript: 'echo x >> twice.txt'}]]}); ear.onend(); document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', code: 'Enter', bubbles: true, cancelable: true})); }, 50); });
+  await page.keyboard.press('Enter'); await wait(900); await cursor(0, 'wc -l twice.txt'); await page.keyboard.press('Enter'); await wait(900); same('two presses of Enter run once', await shown('1 twice.txt'), 1);
+  // A window that closes stops the microphone.
+  await cursor(0, '+Gone'); await page.keyboard.press('Enter'); await wait(800); const gone = page.locator('.window').filter({has: page.locator('.tag', {hasText: /^\+Gone/})}); await gone.locator('textarea').first().focus(); await page.keyboard.press('Alt+Space'); await wait(200); await says(page, ['lost']);
+  await cursor(0, 'win write +Gone/ctl del'); await page.keyboard.press('Enter'); await gone.waitFor({state: 'detached'}); same('Del stops the microphone', [await gone.count(), await page.evaluate(() => ear.gone)], [0, true]);
   // A microphone without sound.
   await cursor(0, ''); await word('Talk'); await loud(page, 0); await page.evaluate(() => { const real = performance.now.bind(performance); performance.now = () => real() + 4000; }); await loud(page, 0); await wait(150); same('no sound', await status(page), 'no sound from the microphone Stop Run');
   await loud(page, .1); await wait(150); same('sound', await status(page), 'Stop Run'); await word('Talk'); await wait(300); await cursor(0, '');
@@ -32,7 +42,7 @@ require('./try.cjs')(async (page, url) => {
   await cursor(0, 'win write home.md/ctl "level 0.2 0.9 1"'); await page.keyboard.press('Enter'); await wave().waitFor({state: 'visible'}); await wave().waitFor({state: 'hidden'}); same('the wave of a program goes away', true, true);
   // What is selected gets a note.
   await page.evaluate(() => { const it = document.querySelector('.window .body p').firstChild, range = new Range(); range.setStart(it, 0); range.setEnd(it, 9); document.querySelector('.window .body').focus(); getSelection().removeAllRanges(); getSelection().addRange(range); }); await wait(200);
-  await word('Talk'); same('a note is offered', await status(page), 'starting Stop Note'); await says(page, ['This is nice, see home dot md.']); await word('Talk'); await wait(300); await page.keyboard.press('Enter'); await wait(1000);
+  await word('Talk'); same('a note is offered', await status(page), 'starting Stop Note'); await page.evaluate(() => { ear.stop = () => setTimeout(() => { ear.onresult({results: [[{transcript: 'This is nice, see home dot md.'}]]}); ear.onend(); }, 200); }); await page.locator('.current .status a', {hasText: 'Note'}).click(); await wait(1000);
   const notes = page.locator('.window').filter({has: page.locator('.tag', {hasText: /^\+Notes/})}); same('a note', (await notes.locator('.body').innerText()).includes('This page\n\nThis is nice, see home.md.'), true);
   // A text of one's own: at the cursor, with a gap, as one change.
   await cursor(0, "printf 'one two' > b.txt; win plumb b.txt"); await page.keyboard.press('Enter'); await wait(1000); const b = page.locator('.window').filter({has: page.locator('.tag', {hasText: /^b\.txt/})}), area = b.locator('textarea').first(); await area.evaluate(it => { it.focus(); it.setSelectionRange(3, 3); });
@@ -50,6 +60,9 @@ require('./try.cjs')(async (page, url) => {
   const plan = page.locator('.window').filter({has: page.locator('.tag', {hasText: /^\+Plan/})}), text = plan.locator('textarea').first(); await text.focus(); await text.evaluate(it => { it.value = 'line\n'.repeat(100); it.dispatchEvent(new Event('input')); it.setSelectionRange(it.value.length, it.value.length); it.scrollTop = 0; }); await wait(300);
   await page.keyboard.press('Alt+Space'); await wait(200); same('Send is offered', await plan.locator('.status').textContent(), 'starting Stop Send'); await says(page, ['The last line']); same('the words are in view', await text.evaluate(it => it.scrollTop + it.clientHeight > it.scrollHeight - 60), true);
   await page.keyboard.press('Escape'); await wait(300);
+  await text.evaluate(it => { it.focus(); it.setSelectionRange(0, 4); it.dispatchEvent(new Event('select')); }); await page.keyboard.press('Alt+Space'); await wait(200); await says(page, ['First']);
+  await page.evaluate(() => { ear.stop = () => setTimeout(() => { ear.onresult({results: [[{transcript: 'First of all'}]]}); ear.onend(); }, 200); }); await page.evaluate(() => { self.posted = []; const real = Worker.prototype.postMessage; Worker.prototype.postMessage = function (data, ...all) { posted.push(data); return real.call(this, data, ...all); }; });
+  await plan.locator('.status a', {hasText: 'Send'}).click(); await wait(800); same('Send takes the whole text and the last words', await page.evaluate(() => { const all = posted.map(one => JSON.stringify(one)); return [all.some(one => /First of all/.test(one)), all.some(one => /ctl.*"send"/.test(one)), all.some(one => /send \{/.test(one))]; }), [true, true, false]);
   // The phone.
   const phone = await browser.newContext({...devices['iPhone 15']}), small = await phone.newPage(); small.on('pageerror', error => { bad++; console.log('PAGE', error.message); });
   await small.addInitScript(`self.webkitSpeechRecognition = self.SpeechRecognition = class { start() { self.ear = this; self.asked = navigator.userActivation.isActive; } stop() {} abort() {} }`);

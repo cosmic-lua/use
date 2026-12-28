@@ -183,6 +183,21 @@ local page_status = ""
 local port = 0
 --- The maximum number of bytes of each text that are searched for names that a person can say.
 local SAID_MOST <const> = 100 << 10
+--- Speech in progress, and its destination: the body, or the line after the bar.
+local record Saying
+  window: Part
+  in_body: boolean
+  --- The text before the spoken words and the text after them.
+  before: string
+  after: string
+  --- The original body, for `Undo`.
+  was: string
+  --- The last text that the speech produced. If the current text differs, a person or a program changed it, and the speech is discarded.
+  mut now: string
+  prose: boolean
+  names: Heard.Names
+end
+
 --- What this program needs to continue, in one record because a Lua function can have only 200 locals.
 local record Going
   --- Set when the state has changed since the last time it was stored.
@@ -201,6 +216,8 @@ local record Going
   mut count: integer
   --- The widths of the columns, as the page reports them, in JSON.
   mut shares: string
+  --- The speech in progress.
+  mut saying?: Saying
   --- Tells the page the columns to show.
   mut strip: function()
   --- The ids of the columns that `win run --column N` made, by N.
@@ -2107,22 +2124,6 @@ local function noted(notes: Part)
   if notes.body ~= "" then happened(notes, { kind = "body" }) end
 end
 
---- Speech in progress, and its destination: the body, or the line after the bar.
-local record Saying
-  window: Part
-  in_body: boolean
-  --- The text before the spoken words and the text after them.
-  before: string
-  after: string
-  --- The original body, for `Undo`.
-  was: string
-  --- The last text that the speech produced. If the current text differs, a person or a program changed it, and the speech is discarded.
-  mut now: string
-  prose: boolean
-  names: Heard.Names
-end
-local saying: Saying? = nil
-
 --- Returns the names that a person can say in a window: its files, the windows, the commands, and names in the visible texts.
 local function said_names(window: Part): Heard.Names
   local names: mut {string: string} = {}
@@ -2166,22 +2167,33 @@ local function talk(window: Part, rest: string): (true) | (nil, Failure)
   if in_body then
     local body = window.body
     local start, past = Lines.byte(body, Json.integer_of(what["start"]) or 0), Lines.byte(body, Json.integer_of(what["end"]) or 0)
-    saying = { window = window, in_body = true, before = body:sub(1, start), after = body:sub(past + 1), was = body, now = body, prose = is_free(window) or is_markdown(name_of(window)), names = said_names(window) }
+    going.saying = { window = window, in_body = true, before = body:sub(1, start), after = body:sub(past + 1), was = body, now = body, prose = is_free(window) or is_markdown(name_of(window)), names = said_names(window) }
     return true
   end
   local line = if what["fresh"] == true then after_bar(window) else "" end
-  saying = { window = window, in_body = false, before = line, after = "", was = "", now = after_bar(window), prose = what["asking"] == true or window.input == true, names = said_names(window) }
+  going.saying = { window = window, in_body = false, before = line, after = "", was = "", now = after_bar(window), prose = what["asking"] == true or window.input == true, names = said_names(window) }
   return true
+end
+
+--- Ends the speech in a window.
+local function unheard(window: Part)
+  local one = going.saying
+  if one ~= nil and one.window == window then going.saying = nil end
+  window.talks, window.listens = nil, nil
 end
 
 --- `heard WORDS` receives the speech recognized so far as JSON: `text`, and `last` if it is complete.
 local function words_came(window: Part, rest: string): (true) | (nil, Failure)
   local what, why = Json.decode_object(rest)
   if what == nil then return nil, why end
-  local one, last = saying, what["last"] == true
-  if one == nil or one.window ~= window then return true end
+  local one, last = going.saying, what["last"] == true
+  if one == nil or one.window ~= window then
+    -- An action of the page can wait for the last words.
+    if last then tell({ hush = "now" }) end
+    return true
+  end
   if one.now ~= (if one.in_body then window.body else after_bar(window) end) then
-    saying, window.talks, window.listens = nil, nil, nil
+    unheard(window)
     told_status(window)
     tell({ hush = "now" })
     return true
@@ -2214,7 +2226,7 @@ local function words_came(window: Part, rest: string): (true) | (nil, Failure)
     tell({ spoken = window.id, body = one.in_body, start = Lines.units(all, ahead + past - #text), ["end"] = Lines.units(all, ahead + past) })
   end
   if last then
-    saying = nil
+    going.saying = nil
     window.talks = if text ~= "" and not one.in_body then window.listens else nil end
     window.listens = nil
     told_status(window)
@@ -2347,6 +2359,12 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
   -- `talks TEXT` sets the microphone status from the page.
   talks = function(window: Part, rest: string): (true) | (nil, Failure)
     window.talks = if rest == "" then nil else rest end
+    told_status(window)
+    return true
+  end,
+  -- `quiet` ends the speech in the window. The words that came stay.
+  quiet = function(window: Part): (true) | (nil, Failure)
+    unheard(window)
     told_status(window)
     return true
   end,
@@ -2715,7 +2733,7 @@ local function enter(part: Part?, text: string, does: Does): (true) | (nil, Fail
   local bar = tag:find("|", 1, true) or (#tag + 1)
   local line = String.trim(tag:sub(bar + 1))
   if part ~= nil and part.talks ~= nil then
-    saying, part.talks, part.listens = nil, nil, nil
+    unheard(part)
     told_status(part)
   end
   local asking = if what["asking"] ~= nil then Json.object_of(what["asking"]) else nil end
@@ -3203,7 +3221,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
       end
       if part.windows == nil then told_status(part) end
     end
-    saying = nil
+    going.saying = nil
     changed("page/tag", page_tag)
     worded("page", page_tag, false)
     tell({ status = "page", data = Shown.line(page_status) })

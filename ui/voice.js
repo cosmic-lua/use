@@ -99,7 +99,7 @@ export function joined(text, middle) {
   const end = /[^\p{L}\p{N}]*$/u.exec(around[at])[0];
   return {text: text.replace(/[^\p{L}\p{N}]*$/u, '') + end, next: around[at + 1]};
 }
-/** Returns `text` with the capital letters of `next` in its first word, if that is the same word. */
+/** Returns `text` with the first letter of `next` in its first word, if that is the same word. */
 export function begun(text, next) {
   const [first] = text.split(' ', 1);
   return next && key(first) === key(next) ? first.replace(/^\P{L}*\p{L}/u, () => /^\P{L}*\p{L}/u.exec(next)?.[0] ?? '') + text.slice(first.length) : text;

@@ -4,7 +4,7 @@ import {Recognition, load, missing} from './voice.js';
 
 const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const Apple = self.SpeechRecognition ?? self.webkitSpeechRecognition, LAST_MS = 1500;
-/** The loudness below which a microphone gives no sound, and the time after which the page says so. */
+/** If the sound never gets louder than `SILENT` in the first `SILENT_MS`, the page says that the microphone gives no sound. */
 const SILENT = 0.002, SILENT_MS = 3000;
 /** The message for each error of a recognition. */
 const FAULTS = {
@@ -54,11 +54,11 @@ export class Talk {
     catch (error) { this.says(one, `the speech model did not load: ${error.message}. [Load again](!Load_speech)`); }
     this.loads = false;
   }
-  /** Returns whether the words that are spoken now go to the window `one`. */
-  hears(one) { return this.live !== null && this.one === one; }
+  /** Returns whether spoken words are still to come in the window `one`, or an action that waits for them. */
+  hears(one) { return this.one === one && Boolean(this.live || this.then); }
   listen(one, place, Hears) {
     const live = this.live = new Hears(); this.one = one; this.Hears = Hears; this.then = null; let words = '', fault = '', said, began = 0, loudest = 0;
-    // If the person types or sends the text, they continue without speech, and `live` is then a different object.
+    // After a stop, late results of this recognition are ignored.
     const mine = () => this.live === live, says = text => { if (mine() && this.stopping !== live && text !== said) this.says(one, said = text); };
     this.ends = why => {
       if (!mine()) return;
@@ -81,19 +81,22 @@ export class Talk {
     this.tell(one, `talk ${JSON.stringify(place())}`);
     try { live.start(); } catch (error) { this.ends(`speech recognition failed: ${error.message}`); }
   }
-  /** Stops after the last words have arrived. Then `then` runs, once these words are in the window. */
+  /** Stops after the last words have arrived. Once these words are in the window, `then` runs, in place of an earlier one. */
   stop(then) {
     const {live, one, Hears} = this;
-    if (!live) return;
-    if (then) this.then = then;
-    if (this.stopping === live) return;
+    if (then && this.hears(one)) this.then = then;
+    if (!live || this.stopping === live) return;
     this.stopping = live; one.wave.clear(); this.says(one, 'writing'); live.stop();
     // Safari does not always report the end.
     this.late = setTimeout(() => { if (this.live !== live) return; Hears.resets?.(); this.ends(Hears.last ? 'the last words did not arrive in time' : ''); }, Hears.last ?? LAST_MS);
   }
-  leaves() { clearTimeout(this.late); this.one.wave.clear(); this.live = null; }
+  leaves() { clearTimeout(this.late); this.one.wave.clear(); this.live = null; CSS.highlights?.delete('spoken'); }
   /** The last words are in the window. */
   said() { const {then} = this; this.then = null; then?.(); }
-  /** Stops immediately and discards words that are still to come. */
-  quit() { const {live} = this; if (!live) return; this.then = null; this.leaves(); live.abort(); }
+  /** Stops immediately and discards words that are still to come. If the window is still there, `there` is true, and its program is told. */
+  quit(there = true) {
+    const {live, one} = this; this.then = null;
+    if (live) { this.leaves(); live.abort(); }
+    if (one && there) this.tell(one, 'quiet');
+  }
 }

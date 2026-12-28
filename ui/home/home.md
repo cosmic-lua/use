@@ -116,7 +116,7 @@ The words go to the place where typed words would go:
 
 The page marks the words until you stop, because they can still change. Nothing runs before you press Enter or that button. If you type, the page stops listening.
 
-An iPhone uses the speech recognition of iOS. A computer needs a graphics chip, and downloads a model of about 300 MB once. The sound does not leave the computer.
+An iPhone uses the speech recognition of iOS, and shows the word `listening` in place of the sound wave. A computer needs a graphics chip, and downloads a model of about 300 MB once. The sound does not leave the computer.
 
 The page corrects the names of files, windows and commands: "home dot md" becomes `home.md`. Add other words to the file [words](words). A program starts to listen with `win write ID/ctl talk` and stops with `hush`.
 
