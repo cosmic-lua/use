@@ -10,7 +10,8 @@ bin/cosmic cmd/bridge/main.tl [PORT] [SITE]
 ```
 
 It prints the address where you sign in. The first time, you create a passkey there. Then type `Claude` or `Antigravity` in the tag of a window. PORT is 8100 and
-SITE is https://use.cosmic.as if you do not give them. For a page that you laid out yourself, give its address as SITE. The programs
+SITE is https://use.cosmic.as if you do not give them. To use the page of `cmd/dev`, give its address as SITE, and load the
+page by hand after a change. The programs
 `claude` and `agy` must be in the PATH.
 
 The guide `bridge` of cosmic has the same server in Python, for a computer without cosmic. It has only Claude Code. `node tests/run.mjs bridge` tests `main.tl`, and
