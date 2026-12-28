@@ -15,10 +15,11 @@ function slower(page) {
   change(its, 'waitForFunction', ([does, arg, how]) => [does, arg, longer(how)]); change(its, 'waitForSelector', ([what, how]) => [what, longer(how)]);
   change(locator, 'waitFor', ([how]) => [longer(how)]);
 }
-module.exports = async does => {
+/** Unless `app` is true, the browser does not keep the files of the page (offline.js). It would load all of them in each test. */
+module.exports = async (does, {app = false} = {}) => {
   const server = serve();
   await new Promise(done => server.listen(0, '127.0.0.1', done));
-  const browser = await chromium.launch(), page = await browser.newPage({viewport: {width: 1000, height: 700}});
+  const browser = await chromium.launch(), page = await browser.newPage({viewport: {width: 1000, height: 700}, serviceWorkers: app ? 'allow' : 'block'});
   slower(page); page.setDefaultTimeout(20000); page.on('pageerror', error => console.log('PAGE', error.message)); page.on('console', said => console.log('SAID', said.text()));
   const url = `http://localhost:${server.address().port}/`;
   /** Presses the command `word` in the tag number `n` that has it. */
