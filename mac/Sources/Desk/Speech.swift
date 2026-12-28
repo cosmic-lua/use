@@ -46,7 +46,7 @@ public struct Hearing {
 
 /// The speech recognition of macOS. A virtual Mac has none.
 @available(macOS 26, *) public final class Recognizer: Ears {
-  public static var isAvailable: Bool { SpeechTranscriber.isAvailable }
+  public nonisolated static var isAvailable: Bool { SpeechTranscriber.isAvailable }
   private var transcriber: SpeechTranscriber?
   static func transcriber() async -> SpeechTranscriber? {
     guard isAvailable, let locale = await SpeechTranscriber.supportedLocale(equivalentTo: .current) else { return nil }

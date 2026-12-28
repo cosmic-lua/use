@@ -329,7 +329,7 @@ final class Hears: Ears {
   }
 }
 let spoken = Spoken()
-if #available(macOS 26, *), Recognizer.isAvailable { page.hear(spoken) } else { print("     this Mac has no speech recognition: a stand-in hears the words"); page.hear(spoken, Hears()) }
+if #available(macOS 26, *), Recognizer.isAvailable { page.hear(spoken) } else { print("     this Mac has no speech recognition: a stand-in hears the words"); page.hear(spoken, MainActor.assumeIsolated { Hears() }) }
 spoken.words = "The quick brown fox jumps over the lazy dog."
 open("said.md"); page.type("Hear: ", in: "said.md"); settle(); page.put(cursor: 6, in: "said.md")
 page.press("Talk", in: "said.md"); until("Talk starts, or offers the model of macOS", page.status("said.md")) { page.waves("said.md") > 0 || page.status("said.md").contains("Load the model") }
