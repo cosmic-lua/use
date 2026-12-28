@@ -11,6 +11,13 @@ local Proc = require("cosmic.proc")
 local record Made
 end
 
+--- The modules of cosmic that the programs of a start use, beside its main module. A browser loads them, with what they require, before the start and
+--- all at once. It loads any other part of cosmic when a program reads it, and the program waits for it. tests/first_load.cjs counts those waits.
+local FIRST <const>: {string} = {
+  "cmd.cosmic.machine", "cmd.cosmic.verb_list", "cosmic.agent.keys", "cosmic.highlight", "cosmic.markdown", "cosmic.measure", "cosmic.net", "cosmic.regex",
+  "cosmic.removed", "cosmic.time", "internal.build.clock", "internal.build.code_identity", "internal.build.link_index", "internal.build.page_tool", "internal.build.run_stamp",
+  "internal.build.standalone", "internal.build.work", "internal.cosmic.measure_tables",
+}
 --- The file that says from what [`Files.OUT`] was made.
 local FROM <const> = Files.OUT .. "/from"
 
@@ -34,7 +41,7 @@ function Made.make()
   assert(Fs.mkdirs(making))
   -- This is read first: if cosmic changes meanwhile, the parts count as old.
   local made_from = from()
-  ran({ "pack", "--page", making .. "/page" })
+  ran({ "pack", "--page", making .. "/page", "--first", table.concat(FIRST, ",") })
   -- Only a page that offers itself as a download needs the launcher.
   assert(Fs.remove(making .. "/page/launcher.bin"))
   local book = assert(Pages.read(ran({ "docs", "--book" })))

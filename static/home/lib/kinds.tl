@@ -1,4 +1,4 @@
---- Reads the person's file `kinds`, which sets how a window shows each kind of file.
+--- Reads the person's file `kinds.txt`, which sets how a window shows each kind of file.
 
 local String = require("cosmic.string")
 

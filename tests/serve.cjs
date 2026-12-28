@@ -1,5 +1,5 @@
 // run.mjs: no test
-// Serves the laid site (`bin/cosmic cmd/site/main.tl lay`), or the folder that SITE names, by its own rules: `_redirects` and `_headers`. `node serve.cjs PORT` serves it for a person.
+// Serves the laid site (`bin/cosmic cmd/site/main.tl lay`), or the folder that SITE names, by its own rules: `_redirects` and `_headers`.
 const http = require('http'), fs = require('fs'), path = require('path');
 const SITE = process.env.SITE ?? path.join(__dirname, '..', 'o', 'site');
 const TYPES = {html: 'text/html; charset=utf-8', js: 'text/javascript', mjs: 'text/javascript', css: 'text/css', wasm: 'application/wasm', json: 'application/json', woff2: 'font/woff2', png: 'image/png', webmanifest: 'application/manifest+json', md: 'text/markdown; charset=utf-8'};
@@ -30,4 +30,3 @@ exports.serve = () => {
     response.writeHead(found ? 200 : 404, {...add, 'content-type': TYPES[sent.split('.').pop()] ?? 'text/plain; charset=utf-8'}); fs.createReadStream(sent).pipe(response);
   });
 };
-if (require.main === module) exports.serve().listen(Number(process.argv[2] ?? 8190), '127.0.0.1', function () { console.log(`http://localhost:${this.address().port}/`); });
