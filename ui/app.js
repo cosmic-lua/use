@@ -536,7 +536,7 @@ class Window {
     // In a plain window, a Cmd-click or Ctrl-click follows the word.
     this.typed.addEventListener('click', event => {
       if (!(event.metaKey || event.ctrlKey)) return;
-      this.look(this.typed.selectionStart);
+      this.look(this.typed.selectionStart, event);
     });
     this.typed.addEventListener('pointerdown', () => { this.before = this.held; this.held = null; lit(); });
     // A rendered body is not editable, so typed text goes to the tag: select a text, then type a comment on it.
@@ -561,7 +561,7 @@ class Window {
     this.body.addEventListener('pointerdown', event => {
       if (!(event.metaKey || event.ctrlKey) || event.target.closest('a')) return;
       const at = this.under_mouse(event);
-      if (at !== undefined) { event.preventDefault(); this.look(at); }
+      if (at !== undefined) { event.preventDefault(); this.look(at, event); }
     });
   }
   /** Reports a change in a block: the piece of the text, and its new content. */
@@ -621,6 +621,8 @@ class Window {
    */
   count(event) {
     if (event.button !== 0) return;
+    // Quick Cmd-clicks each follow the word, so they select nothing.
+    if (event.metaKey || event.ctrlKey) { if (event.detail > 1) event.preventDefault(); return; }
     this.clicked = null;
     // A Shift-click after a whole unit, such as a sentence, extends the selection to the end of another unit of that kind. If the selection is not a
     // unit, the browser extends it by letters.
@@ -700,8 +702,11 @@ class Window {
     const {held, typed} = this;
     return held ? {text: held.text, start: held.start, end: held.end, jumped: held.jumped} : this.rendered ? {} : {text: '', start: typed.selectionEnd, end: typed.selectionEnd};
   }
-  /** Follows the word at a position, or the selection if it contains the position. */
-  look(at) { const {text, start, end} = this.held ?? this.before ?? {}; write(`${this.id}/ctl`, `held ${JSON.stringify({text, start, end})}\nlook ${at}`); }
+  /** Follows the word at a position, or the selection if it contains the position. Reports `again` if the mouse has not moved since the last time. */
+  look(at, {clientX: x, clientY: y}) {
+    const {text, start, end} = this.held ?? this.before ?? {}, {looked} = this; this.looked = {x, y};
+    write(`${this.id}/ctl`, `held ${JSON.stringify({text, start, end})}\nlook ${at}${looked && Math.hypot(x - looked.x, y - looked.y) < 4 ? ' again' : ''}`);
+  }
   /** Returns the destination of speech, which is the destination of typed text. */
   hears() {
     const {typed, rendered, free, held, tag} = this, inside = document.activeElement === typed;
