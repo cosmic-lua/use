@@ -18,12 +18,11 @@ async function gone(names) {
 }
 
 /** Has the files for this tab alone, as long as this worker lives. */
-export function alone() {
-  return new Promise((has, fails) => {
-    const waits = setTimeout(() => fails(new Error('it is open in another tab: close that, then load this page again')), 5000);
-    navigator.locks.request('machine', () => { clearTimeout(waits); has(); return new Promise(() => {}); });
-  });
-}
+export const alone = () => new Promise((has, fails) => {
+  // A tab that gave up does not have them later.
+  navigator.locks.request('machine', {signal: AbortSignal.timeout(5000)}, () => { has(); return new Promise(() => {}); })
+    .catch(error => fails(error.name === 'TimeoutError' ? Object.assign(new Error('it is open in another tab: close that, then load this page again'), {whole: true}) : error));
+});
 
 /** The passkey that opens the machine, `{id}`, or null for a machine that is not locked. A lock that was cut short is finished or taken back. */
 export async function passkey() {
@@ -31,8 +30,9 @@ export async function passkey() {
   const [open, sealed] = await Promise.all(['machine', 'locked'].map(name => there(() => all.getDirectoryHandle(name))));
   // The mark may be lost with the power. A store that is there alone is never deleted.
   if (!text && (open || !sealed)) { await gone(['locked']); return null; }
+  const id = text ? Uint8Array.fromBase64(JSON.parse(text).id) : undefined;
   await gone(['machine', 'ui']);
-  return {id: text ? Uint8Array.fromBase64(JSON.parse(text).id) : undefined};
+  return {id};
 }
 
 /** Whether each file of `one` is in `other`, byte for byte, and no other is there. */
@@ -65,11 +65,12 @@ export async function lock(old, {id, key}, module) {
     made = await PrivateFiles.open('locked', {key, module, spare: 0, wait: 5000});
     if (!same(old, made)) throw new Error('the copy is not the same');
   } catch (error) {
-    // What the store refuses has the number that a program gets.
-    throw error.errno || error.name === 'QuotaExceededError' ? new Error('the browser has no room for the copy') : error;
+    // What the store refuses has the number that a program gets: 51 is ENOSPC, and another one is of bytes that cannot be read.
+    throw error.errno === 51 || error.name === 'QuotaExceededError' ? new Error('the browser has no room for the copy') : error.errno ? new Error('a file of its store is damaged') : error;
   } finally { made?.close(); }
-  const out = await (await (await root()).getFileHandle(MARK, {create: true})).createWritable();
-  await out.write(JSON.stringify({id: id.toBase64()})); await out.close();
+  const mark = await (await (await root()).getFileHandle(MARK, {create: true})).createSyncAccessHandle();
+  // It is on the disk before anything goes.
+  try { mark.write(new TextEncoder().encode(JSON.stringify({id: id.toBase64()}))); mark.flush(); } finally { mark.close(); }
   // Else the next load deletes them.
   old.close(); await gone(['machine', 'ui']).catch(error => console.warn(error));
 }

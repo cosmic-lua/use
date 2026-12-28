@@ -98,4 +98,4 @@ try {
     old?.close();
     try { await lock(disk, locking, module); postMessage({again: true}); } catch (error) { postMessage({failed: `the machine is not locked, and its files are as they were: ${error.message}`, whole: true}); }
   }
-} catch (error) { postMessage({failed: `the machine did not start: ${error.message}`}); }
+} catch (error) { postMessage({failed: `the machine ${locking ? 'is not locked' : 'did not start'}: ${error.message}`, whole: error.whole || locking !== null}); }
