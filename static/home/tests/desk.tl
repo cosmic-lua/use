@@ -31,7 +31,7 @@ local type Message = {string: Json.Value}
 local PATIENCE <const> = Clock.seconds(40)
 
 --- What the home folder begins with. The policy of a module of tests grants the same.
-local FILES <const>: {string} = { "agent.md", "apps", "home.md", "kinds", "lib", "settings", "shortcuts", "start.sh", "style.css", "themes", "views", "words" }
+local FILES <const>: {string} = { "agent.md", "apps", "home.md", "kinds.txt", "lib", "settings.txt", "shortcuts.txt", "start.sh", "style.css", "themes", "views", "words.txt" }
 
 --- A window or a column, as the page shows it.
 local record Part

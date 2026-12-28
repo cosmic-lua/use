@@ -24,9 +24,6 @@ module.exports = async does => {
   /** Presses the command `word` in the tag number `n` that has it. */
   const hit = async (word, n = 0) => {
     const at = await page.evaluate(([word, n]) => { const box = [...CSS.highlights.get('command'), ...CSS.highlights.get('quiet')].sort((a, b) => a.compareBoundaryPoints(Range.START_TO_START, b)).filter(one => one.toString() === word)[n].getBoundingClientRect(); return [box.left + box.width / 2, box.top + box.height / 2]; }, [word, n]);
-    // The tag of a column appears while the mouse is on its strip.
-    const strip = await page.evaluate(([word, n]) => { const range = [...CSS.highlights.get('command'), ...CSS.highlights.get('quiet')].sort((a, b) => a.compareBoundaryPoints(Range.START_TO_START, b)).filter(one => one.toString() === word)[n], line = range.startContainer.parentElement.closest('.column > .line'); return line && getComputedStyle(line).position === 'absolute' ? [range.getBoundingClientRect().x + 5, line.getBoundingClientRect().bottom - 3] : null; }, [word, n]);
-    if (strip) { await page.mouse.move(...strip); await page.waitForTimeout(250); await page.mouse.move(...at); }
     await page.mouse.click(...at);
   };
   const port = server.address().port, down = () => new Promise(done => { server.close(done); server.closeAllConnections(); }), up = () => new Promise(done => server.listen(port, '127.0.0.1', done));

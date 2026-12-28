@@ -1,4 +1,4 @@
-// The file `shortcuts`: what came with it, a change that the page takes at once, and a line that says nothing.
+// The file `shortcuts.txt`: what came with it, a change that the page takes at once, and a line that says nothing.
 require('./try.cjs')(async (page, url) => {
   const wait = ms => page.waitForTimeout(ms); let bad = 0;
   const same = (what, is, wanted) => { const ok = JSON.stringify(is) === JSON.stringify(wanted); if (!ok) bad++; console.log(ok ? 'ok' : 'NOT', what, ok ? '' : `\n   is     ${JSON.stringify(is)}\n   wanted ${JSON.stringify(wanted)}`); };
@@ -13,7 +13,7 @@ require('./try.cjs')(async (page, url) => {
   await win('home.md').locator('.body p').first().click(); await page.keyboard.press('Control+a'); await wait(300); same('All in a rendered text', (await picked()) > 3000, true);
   await line('home.md', ''); await win('home.md').locator('.tag').click({position: {x: 300, y: 10}}); await page.keyboard.type('abc'); await page.keyboard.press('Control+z'); await wait(300); console.log('   undo in a tag:', await win('home.md').locator('.tag').textContent());
   // A change of the file.
-  await line('+echo', `printf 'Cmd+S Put\\nAlt+N New\\nCtrl+Shift+L echo hi-$((3+4))\\nF2 Back\\nfoo\\n' > shortcuts`); await wait(1200); same('a line that says nothing', (await win('+Errors').locator('textarea').inputValue()).includes('shortcuts:5:'), true);
+  await line('+echo', `printf 'Cmd+S Put\\nAlt+N New\\nCtrl+Shift+L echo hi-$((3+4))\\nF2 Back\\nfoo\\n' > shortcuts.txt`); await wait(1200); same('a line that says nothing', (await win('+Errors').locator('textarea').inputValue()).includes('shortcuts.txt:5:'), true);
   await text.click(); await page.keyboard.press('Control+End'); await page.keyboard.type('kept'); await wait(200); same('changed', (await win('a.txt').locator('.tag').textContent()).includes(' Put '), true); await page.keyboard.press('Control+s'); await wait(400); same('Put', (await win('a.txt').locator('.tag').textContent()).includes(' Put '), false);
   await page.keyboard.press('Control+z'); await wait(200); await page.keyboard.press('Control+Shift+L'); await wait(1200); const echo = await win('+echo').locator('textarea').evaluateAll(all => all.map(one => one.value)); console.log('  ', echo); same('a line of the shell', echo.some(one => one.includes('hi-7')), true);
   const before = await page.locator('.window').count(); await text.click(); await page.keyboard.press('Alt+n'); await wait(500); console.log('   Alt+N New:', before, await page.locator('.window').count());
