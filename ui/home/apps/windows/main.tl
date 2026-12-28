@@ -1372,12 +1372,17 @@ local function shell_commands(): string
   return table.concat(out)
 end
 
---- Returns `name`, with a number if another window with that name has a program that takes lines. So each agent has a different name.
+--- Returns `name`, with a number if another window with that name has a program that takes lines, or an app, which can say so later. So each agent
+--- has a different name.
 local function free_name(name: string): string
   local free, count = name, 1
   while true do
     local there = called_so(free, HOME)
-    if there == nil or there.input ~= true then return free end
+    if there == nil then return free end
+    local app = if there.running ~= nil then (there.ran or ""):match("^[%a_][%w_-]*") else nil end
+    if there.input ~= true and (app == nil or Fs.stat(Own.app(app) .. "/main.tl") == nil) then
+      return free
+    end
     count = count + 1
     free = name .. tostring(count)
   end
