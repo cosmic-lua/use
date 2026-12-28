@@ -1,8 +1,8 @@
---- Joins the page https://use.cosmic.as to the Claude Code of this computer. README.md describes the protocol.
+--- Joins the page https://use.cosmic.as to the Claude Code and the Antigravity of this computer. README.md describes the protocol.
 ---
 ---     bin/cosmic cmd/bridge/main.tl [PORT] [SITE]
 ---
---- It gives the page at http://localhost:PORT, and starts a process of Claude Code for each agent that the page asks for. It passes the lines on and
+--- It gives the page at http://localhost:PORT, and starts a process of one of them for each agent that the page asks for. It passes the lines on and
 --- does not read them.
 
 local Child = require("cosmic.child")
@@ -28,6 +28,8 @@ local COOKIE <const> = "bridge-" .. tostring(PORT)
 --- The folder with the hash of the key of the passkey, and the empty folder that Claude Code runs in.
 local FOLDER <const> = (Env.get("HOME") or ".") .. "/.use-bridge"
 local KEY <const>, WORK <const> = FOLDER .. "/key", FOLDER .. "/work"
+--- The folder that Antigravity runs in. It holds only the files that describe its agents.
+local AGENTS <const> = FOLDER .. "/antigravity"
 
 --- The code that lets the first sign-in choose the passkey.
 local CODE <const> = assert(Oauth.random(16))
@@ -39,7 +41,12 @@ local CLAUDE <const>: {string} = { "-p", "--input-format=stream-json", "--output
 --- The fields of a request for an agent, and the options that they become.
 local OPTIONS <const>: {string: string} = { model = "model", effort = "effort", resume = "resume", system = "system-prompt" }
 
---- One process of Claude Code.
+--- A request of Antigravity for the tools of the page, and what the page answered.
+local record Call
+  mut answer: string?
+end
+
+--- One process of Claude Code or Antigravity.
 local record Agent
   process: Child.Handle
   --- The lines that it wrote and the page has not seen, and the number of lines before them.
@@ -48,6 +55,10 @@ local record Agent
   mut ended: boolean
   --- When the page last asked for its lines.
   mut asked: integer
+  --- The secret in the address where Antigravity asks for the tools, or "" for Claude Code.
+  secret: string
+  --- The requests that wait for the page.
+  calls: mut {string: Call}
 end
 
 local agents: mut {string: Agent} = {}
@@ -63,8 +74,31 @@ local function json(value: Json.Value): Server.Reply
   return { status = 200, body = assert(Json.encode(value)), headers = { ["Content-Type"] = "application/json" } }
 end
 
---- Starts an agent. `options` can hold only the fields of `OPTIONS`, so the page cannot give Claude Code a tool of this computer.
-local function start(options: {string: Json.Value}): (string) | (nil, Failure)
+--- Returns the words that start Claude Code.
+local function claude(options: {string: Json.Value}): ({string}) | (nil, Failure)
+  local program, missing = Proc.find("claude")
+  if program == nil then return nil, missing end
+  local words: mut {string} = { program, table.unpack(CLAUDE) }
+  for field, option in pairs(OPTIONS) do
+    local value = Json.string_of(options[field]) or ""
+    if value ~= "" then words[#words + 1] = "--" .. option .. "=" .. value end
+  end
+  return words
+end
+
+--- Returns the words that start Antigravity as an agent named `name`. A file describes this agent: it has the system prompt and none of
+--- Antigravity's own tools for files, commands and the web.
+local function antigravity(options: {string: Json.Value}, name: string): ({string}) | (nil, Failure)
+  local program, missing = Proc.find("agy")
+  if program == nil then return nil, missing end
+  assert(Fs.mkdirs(AGENTS .. "/.agents/agents"))
+  assert(Fs.write(AGENTS .. "/.agents/agents/" .. name .. ".md", "---\nname: " .. name ..
+      "\ndescription: Has only the tools of the page.\nexcludeDefaultComponents: true\n---\n" .. (Json.string_of(options["system"]) or "")))
+  return { program, "acp", "--agent", name }
+end
+
+--- Starts an agent, and returns what the page needs to know of it. `options` can hold only the fields of `OPTIONS`, so the page cannot give Claude Code a tool of this computer.
+local function start(options: {string: Json.Value}): ({string: Json.Value}) | (nil, Failure)
   for id, agent in pairs(agents) do
     -- The page of this agent has been closed for a long time.
     if Clock.monotonic_ns() - agent.asked > Clock.hours(1) then
@@ -72,19 +106,23 @@ local function start(options: {string: Json.Value}): (string) | (nil, Failure)
       local _, _ = agent.process:stop()
     end
   end
-  local claude, missing = Proc.find("claude")
-  if claude == nil then return nil, missing end
-  local words: mut {string} = { claude, table.unpack(CLAUDE) }
-  for field, option in pairs(OPTIONS) do
-    local value = Json.string_of(options[field]) or ""
-    if value ~= "" then words[#words + 1] = "--" .. option .. "=" .. value end
-  end
-  assert(Fs.mkdirs(WORK))
-  local process, why = Child.start(words, { cwd = WORK, stdin = "stream", stdout = "stream", timeout_ns = Child.FOREVER, ends_with_parent = true })
-  if process == nil then return nil, why end
   count = count + 1
-  local agent: Agent = { process = process, lines = {}, before = 0, ended = false, asked = Clock.monotonic_ns() }
-  agents[tostring(count)] = agent
+  local id, other = tostring(count), options["program"] == "antigravity"
+  local name = "bridge-" .. tostring(PORT) .. "-" .. id
+  local words, missing: {string}?, Failure? = nil, nil
+  if other then
+    words, missing = antigravity(options, name)
+  else
+    words, missing = claude(options)
+  end
+  if words == nil then return nil, missing end
+  local folder = if other then AGENTS else WORK end
+  assert(Fs.mkdirs(folder))
+  local process, why = Child.start(words, { cwd = folder, stdin = "stream", stdout = "stream", timeout_ns = Child.FOREVER, ends_with_parent = true })
+  if process == nil then return nil, why end
+  local secret = if other then assert(Oauth.random(32)) else "" end
+  local agent: Agent = { process = process, lines = {}, before = 0, ended = false, asked = Clock.monotonic_ns(), secret = secret, calls = {} }
+  agents[id] = agent
   Poll.spawn(function()
     for line in Stream.lines(assert(process.stdout_stream), 1 << 30):each() do
       agent.lines[#agent.lines + 1] = line
@@ -92,9 +130,37 @@ local function start(options: {string: Json.Value}): (string) | (nil, Failure)
     end
     local _, _ = process:wait()
     agent.ended = true
+    if other then local _, _ = Fs.remove(AGENTS .. "/.agents/agents/" .. name .. ".md") end
     assert(news):notify_all()
   end)
-  return tostring(count)
+  return if other then { id = id, cwd = folder, tools = ORIGIN .. "/tools/" .. secret } else { id = id } end
+end
+
+--- The number of requests for tools.
+local called = 0
+
+--- Gives the page the request `body` of Antigravity for its tools, and returns what the page answers.
+local function call(secret: string, body: string): Server.Reply
+  local id: string? = nil
+  for one, agent in pairs(agents) do
+    if agent.secret ~= "" and Hash.equal(agent.secret, secret) then id = one end
+  end
+  local agent = agents[id or ""]
+  if agent == nil then return reply(404) end
+  called = called + 1
+  local number = tostring(called)
+  local mine: Call = { answer = nil }
+  agent.calls[number] = mine
+  agent.lines[#agent.lines + 1] = '{"mcp":' .. number .. ',"message":' .. body .. "}"
+  assert(news):notify_all()
+  while mine.answer == nil and not agent.ended and agents[id or ""] == agent do
+    local _, _ = assert(news):wait(Clock.seconds(20))
+  end
+  agent.calls[number] = nil
+  local answer = mine.answer
+  if answer == nil then return reply(404) end
+  if answer == "" then return reply(202) end
+  return { status = 200, body = answer, headers = { ["Content-Type"] = "application/json" } }
 end
 
 --- Returns the lines of each agent in `seen` after the number of lines there. If there are none, waits for them, for 20 seconds at most.
@@ -154,16 +220,27 @@ local function site(target: string): Server.Reply
   return { status = got.status, body = got.body, headers = headers }
 end
 
+local ENDED <const> = "the agent ended. The terminal of the bridge shows why"
+
 local function handle(request: Server.Request): Server.Reply
   local method, path = request.method, request.path
   if request.headers["host"] ~= "localhost:" .. tostring(PORT) then
     return { status = 302, headers = { ["Location"] = ORIGIN .. "/" } }
   end
-  local id = path:match("^/agents/(%d+)$")
+  local id, number = path:match("^/agents/(%d+)/?(%d*)$")
+  local secret = path:match("^/tools/(.+)$")
+  -- Antigravity looks here for a sign-in to the tools. There is none.
+  if method == "GET" and (secret ~= nil or path:find("^/%.well%-known/oauth") ~= nil) then
+    return reply(404)
+  end
   if method == "GET" and path ~= "/agents" then return site(request.target) end
-  if path ~= "/sign-in" and path ~= "/agents" and id == nil then return reply(404) end
+  if path ~= "/sign-in" and path ~= "/agents" and id == nil and secret == nil then
+    return reply(404)
+  end
   local body, unread = Stream.read_all(request.body)
   if body == nil then return reply(400, tostring(unread)) end
+  -- Antigravity has no session of the sign-in. It knows the secret that the bridge made for it.
+  if secret ~= nil then return call(secret, body) end
   local given = Json.decode_object(if body ~= "" and id == nil then body else "{}" end)
   if given == nil then return reply(400, "the body is not a JSON object") end
   if method == "POST" and path == "/sign-in" then
@@ -175,26 +252,32 @@ local function handle(request: Server.Request): Server.Reply
   end
   if method == "GET" then
     local seen: mut {string: integer} = {}
-    for name, number in request.query:gmatch("(%d+)=(%d+)") do
-      seen[name] = math.tointeger(tonumber(number)) or 0
+    for name, lines in request.query:gmatch("(%d+)=(%d+)") do
+      seen[name] = math.tointeger(tonumber(lines)) or 0
     end
     return json(wait(seen))
   elseif method == "POST" and id == nil then
     local made, why = start(given)
     if made == nil then return reply(500, tostring(why)) end
-    return json({ id = made })
+    return json(made)
   end
   local agent = agents[id or ""]
   if agent == nil then
-    return reply(404, "Claude Code ended. The terminal of the bridge shows why")
+    return reply(404, ENDED)
   end
-  if method == "DELETE" then
+  if number ~= nil and number ~= "" then
+    local waiting = agent.calls[number]
+    if waiting == nil then return reply(404) end
+    waiting.answer = body
+    assert(news):notify_all()
+  elseif method == "DELETE" then
     agents[id or ""] = nil
+    assert(news):notify_all()
     local _, _ = agent.process:stop()
   else
     local ok, _ = assert(agent.process.stdin_stream):write(body .. "\n")
     if ok == nil then
-      return reply(404, "Claude Code ended. The terminal of the bridge shows why")
+      return reply(404, ENDED)
     end
   end
   return reply(204)

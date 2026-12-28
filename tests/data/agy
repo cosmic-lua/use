@@ -1,0 +1,55 @@
+#!/usr/bin/env node
+// Stands in for Antigravity in bridge.cjs. It speaks the lines of `agy acp` 1.6.4, without a model, and asks for the tools by MCP over HTTP. The
+// words are those of the stand-in for Claude Code (claude). It keeps the words of a conversation in a file of its folder.
+const fs = require('fs'), [mode, flag, agent] = process.argv.slice(2);
+const told = fs.readFileSync(`.agents/agents/${agent}.md`, 'utf8');
+if (mode !== 'acp' || flag !== '--agent' || !told.startsWith(`---\nname: ${agent}\n`) || !/^excludeDefaultComponents: true$/m.test(told)) throw new Error('this Antigravity has tools of the computer');
+const say = line => process.stdout.write(JSON.stringify({jsonrpc: '2.0', ...line}) + '\n'), update = update => say({method: 'session/update', params: {sessionId: session, update}});
+let session, kept = [], server, tools = [], model = 'gemini-4-neon-high', count = 0, stop = () => {}, step = 0;
+const allowed = new Map(), keep = () => fs.writeFileSync(`${session}.json`, JSON.stringify(kept));
+const mcp = async (method, params = {}) => {
+  const got = await fetch(server.url, {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json, text/event-stream'}, body: JSON.stringify({jsonrpc: '2.0', ...method.startsWith('notifications/') ? {} : {id: ++count}, method, params})});
+  if (got.status === 202) return;
+  if (!got.ok) throw new Error(`the tools answered ${got.status}`);
+  const {result, error} = await got.json();
+  if (error && method !== 'server/discover') throw new Error(error.message);
+  return result;
+};
+const connect = async ([one]) => { server = one; await mcp('server/discover'); await mcp('initialize', {protocolVersion: '2025-11-25', capabilities: {}, clientInfo: {name: 'antigravity-client', version: 'v1.0.0'}}); await mcp('notifications/initialized'); ({tools} = await mcp('tools/list')); };
+const speak = async text => { const messageId = `step-${++step}`; for (const part of text.match(/.{1,8}/gs)) { update({sessionUpdate: 'agent_message_chunk', content: {type: 'text', text: part}, messageId}); await new Promise(done => setTimeout(done, 5)); } };
+const call = async (tool, args) => {
+  if (!tools.some(one => one.name === tool && one._meta['antigravity/alwaysLoad'])) throw new Error(`there is no tool ${tool}`);
+  const id = String(++count), toolCall = {toolCallId: `call_${id}`, name: `mcp_${server.name}_${tool}`, status: 'pending', kind: 'other', rawInput: args};
+  update({sessionUpdate: 'tool_call', ...toolCall});
+  const answer = await new Promise(done => { allowed.set(id, done); say({method: 'session/request_permission', params: {sessionId: session, toolCall, options: [{optionId: 'allow', name: 'Allow', kind: 'allow_once'}, {optionId: 'deny', name: 'Deny', kind: 'reject_once'}]}, id}); });
+  if (answer.outcome.optionId !== 'allow') throw new Error('the call was denied');
+  const {content} = await mcp('tools/call', {name: tool, arguments: args}); update({sessionUpdate: 'tool_call_update', ...toolCall, status: 'completed'});
+  return content.map(({text}) => text);
+};
+async function turn(words) {
+  const [first] = words.split('\n'), stopped = new Promise(done => { stop = () => done(true); });
+  kept.push(first); keep();
+  const does = async () => {
+    const [, line, too] = /^run (.*?)(?: beside (.*))?$/.exec(first) ?? [], [, name, what] = /^ask (\S+) (.*)/.exec(first) ?? [];
+    if (line) { const [[text, ...more]] = await Promise.all([call('run', {line}), too && call('run', {line: too})]); await speak(`It printed ${text.trim()}.${more.length ? ` Also heard: ${more.map(one => one.split('\n\n')[1].split('\n')[0]).join(', ')}.` : ''}`); }
+    else if (name) await speak(`It says: ${(await call('ask', {name, words: what}))[0]}`);
+    else if (first.startsWith('wait')) await new Promise(() => {});
+    else if (first.startsWith('recall')) await speak(`I know ${kept.join(', ')}.`);
+    else if (first.startsWith('who')) await speak(`${model}, told ${told.length > 1000 ? 'agent.md' : 'nothing'}.`);
+    else await speak(`You said ${first}.`);
+  };
+  return {stopReason: await Promise.race([stopped, does()]) ? 'cancelled' : 'end_turn'};
+}
+const answers = {
+  initialize: () => ({protocolVersion: 1, agentCapabilities: {loadSession: true, mcpCapabilities: {http: true}}}),
+  'session/new': ({mcpServers}) => { session = crypto.randomUUID(); keep(); setTimeout(connect, 50, mcpServers); return {sessionId: session, models: {currentModelId: model}}; },
+  'session/resume': ({sessionId, mcpServers}) => { if (!fs.existsSync(`${sessionId}.json`)) throw new Error('session not found'); session = sessionId; kept = JSON.parse(fs.readFileSync(`${session}.json`)); setTimeout(connect, 50, mcpServers); return {models: {currentModelId: model}}; },
+  'session/set_model': ({modelId}) => { if (!/^(gemini-(helium|4-(neon|hydrogen))-(low|medium|high|xhigh)|(gemini-4-carbon|claude-(opus|sonnet)-5-5)-(low|medium|high))$/.test(modelId)) throw new Error(`Unknown model ID: ${modelId}`); model = modelId; return {}; },
+  'session/prompt': ({prompt: [{text}]}) => turn(text),
+};
+require('readline').createInterface({input: process.stdin}).on('line', async text => {
+  const {id, method, params, result} = JSON.parse(text);
+  if (method === 'session/cancel') stop();
+  else if (method) try { say({result: await answers[method](params), id}); } catch (error) { say({error: {code: -32602, message: error.message}, id}); }
+  else { allowed.get(id)?.(result); allowed.delete(id); }
+}).on('close', () => process.exit(0));
