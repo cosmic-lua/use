@@ -4,7 +4,12 @@
 /** An element with a class, and what stands in it. */
 const made = (name, ...inside) => { const it = document.createElement('div'); it.className = name; it.append(...inside); return it; };
 
-const machine = new Worker(`worker.js${location.search}`, {type: 'module'});
+const machine = new Worker('worker.js', {type: 'module', name: location.search});
+// An app on a home screen starts without a network, and the browser does not clear its files by itself.
+if (new URLSearchParams(location.search).has('app')) {
+  navigator.serviceWorker?.register('offline.js');
+  navigator.storage?.persist?.();
+}
 /** What was written and is not confirmed yet, by its path: what comes for it meanwhile is older. */
 const writing = new Map();
 /** The last write that the program has done. */
@@ -167,7 +172,7 @@ class Parts {
   /** Lays the parts out in the order `all`, each with its `size` as a share. */
   lay() {
     this.all.forEach((part, at) => {
-      part.within = this; part.element.style.flex = `${Math.max(part.size, .001)} 1 0`;
+      part.within = this; part.element.style.flex = `${Math.max(part.size, .001) * 1000} 1 0`; // Shares below 1 in all would leave room blank.
       if (this.element.children[at] !== part.element) {
         // An element that is moved forgets how far it was scrolled.
         const scrolled = [...part.element.querySelectorAll('.body')].map(body => [body, body.scrollTop]);
@@ -874,9 +879,14 @@ function lay(rows) {
 /** The person's own style.css, over the one that came with the page. The browser keeps it, so that the page has it before the program runs. `?plain` leaves it out. */
 const own = new CSSStyleSheet();
 document.adoptedStyleSheets = [own];
-function dress(text) { if (new URLSearchParams(location.search).has('plain')) return; localStorage.setItem('style', text); own.replaceSync(text); room(); }
+function dress(text) { if (new URLSearchParams(location.search).has('plain')) return; localStorage.setItem('style', text); own.replaceSync(text); room(); shade(); }
+/** The bar of a phone or of an app's window has the color of the page's tag. */
+function shade() { const line = document.querySelector('.page > .line'); if (line) document.querySelector('meta[name=theme-color]').content = getComputedStyle(line).backgroundColor; }
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', shade); addEventListener('load', shade);
 dress(localStorage.getItem('style') ?? '');
 
+/** How high the bar is over a column of the map, by which it is dragged, as style.css has it. */
+const BAR = 22;
 /** All windows at once: the page zooms out, and a press on a window goes into it. There may be more columns than the page shows. */
 const map = {
   on: false,
@@ -893,10 +903,10 @@ const map = {
   fit() {
     const strip = columns.element; strip.style.transform = '';
     const boxes = [...strip.querySelectorAll('.column, .window')].map(one => one.getBoundingClientRect()), edge = side => Math[side === 'left' || side === 'top' ? 'min' : 'max'](...boxes.map(box => box[side]));
-    const left = edge('left'), top = edge('top'), width = edge('right') - left, height = edge('bottom') - top, line = document.querySelector('.page > .line').getBoundingClientRect().bottom, room = {width: innerWidth, height: document.querySelector('.page').clientHeight - line};
+    const left = edge('left'), top = edge('top'), width = edge('right') - left, height = edge('bottom') - top, line = document.querySelector('.page > .line').getBoundingClientRect().bottom, room = {width: innerWidth, height: document.querySelector('.page').clientHeight - line - BAR};
     const size = Math.min((room.width - 24) / width, (room.height - 24) / height, .85);
     document.documentElement.style.setProperty('--zoom', size);
-    strip.style.transform = this.moves({left, top}, {left: (room.width - width * size) / 2, top: line + (room.height - height * size) / 2}, size);
+    strip.style.transform = this.moves({left, top}, {left: (room.width - width * size) / 2, top: line + BAR + (room.height - height * size) / 2}, size);
   },
   /** Where `one` stands in the page and where the map has it at full size, which is where the way out begins and the way in ends. */
   near(one, place) { columns.element.style.transform = ''; const at = one.element.getBoundingClientRect(); return this.moves(at, place, 1); },
@@ -910,6 +920,48 @@ const map = {
     for (const part of parts.values()) if (part.kind === 'window') part.element.dataset.name = part.tag.element.textContent.trim().split(/[\s|]/)[0];
     const from = this.near(one, place); this.fit(); this.go(from, columns.element.style.transform);
   },
+  /** Where `part` goes for a pointer at `event`: the parts it is among then, its number there, and a line that shows the place. */
+  place(part, event) {
+    const {clientX: x, clientY: y} = event, box = one => one.element.getBoundingClientRect(), others = parts => parts.all.filter(one => one !== part);
+    if (part.kind === 'column') {
+      const all = others(columns), at = all.filter(one => { const {left, right} = box(one); return x > (left + right) / 2; }).length, whole = columns.element.getBoundingClientRect(), side = all[at] ? box(all[at]).left : box(all[at - 1]).right;
+      return {to: columns, at, mark: {left: side - 2, top: box(columns.all[0]).top, width: 4, height: whole.height}};
+    }
+    const far = one => { const {left, right} = box(one); return Math.max(left - x, x - right, 0); }, to = columns.all.reduce((best, one) => far(one) < far(best) ? one : best), all = others(to.windows), at = all.filter(one => { const {top, bottom} = box(one); return y > (top + bottom) / 2; }).length;
+    const {left, width, top} = box(to);
+    return {to: to.windows, at, mark: {left, width, height: 4, top: (all[at] ? box(all[at]).top : all.length ? box(all[at - 1]).bottom : top) - 2}};
+  },
+  /** Puts `part` there. In another column it takes half of the room of the window beside it. */
+  move(part, {to, at}) {
+    const from = part.within;
+    if (from === to) to.all.splice(to.all.indexOf(part), 1);
+    else {
+      from.remove(part);
+      const beside = to.all[at - 1] ?? to.all[at];
+      if (beside) { beside.size /= 2; part.size = beside.size; } else part.size = 1;
+    }
+    to.all.splice(at, 0, part); from.lay(); to.lay(); this.moved = true; keep(); this.fit();
+  },
+  /** Follows a pointer that went down on `part`: a short press goes into it, and a drag moves it. */
+  drag(part, down) {
+    const {element} = part, drag = new AbortController(), {signal} = drag, line = made('drop'), size = parseFloat(document.documentElement.style.getPropertyValue('--zoom'));
+    let place;
+    const end = () => { this.held = undefined; drag.abort(); line.remove(); element.classList.remove('dragged'); element.style.translate = ''; };
+    addEventListener('pointermove', event => {
+      const x = event.clientX - down.clientX, y = event.clientY - down.clientY;
+      if (event.pointerId !== down.pointerId || !place && Math.hypot(x, y) < 6) return;
+      if (!place) { element.classList.add('dragged'); document.body.append(line); }
+      place = this.place(part, event); element.style.translate = `${x / size}px ${y / size}px`;
+      for (const [side, far] of Object.entries(place.mark)) line.style[side] = `${far}px`;
+    }, {signal});
+    addEventListener('pointerup', event => {
+      if (event.pointerId !== down.pointerId) return;
+      end(); if (!this.on) return;
+      if (place) this.move(part, place); else this.close(part);
+    }, {signal});
+    addEventListener('pointercancel', end, {signal});
+    this.held = end;
+  },
   /** Goes into `one`, or back to where the person was. */
   close(one) {
     if (!this.on) return;
@@ -917,7 +969,8 @@ const map = {
     const to = one ?? (parts.has(current?.id) ? current : undefined), small = columns.element.style.transform;
     this.turn(false);
     if (!to) return;
-    if (one) sees(one);
+    if (one || this.moved) sees(to);
+    this.moved = false;
     const place = to.element.getBoundingClientRect(); this.turn(true);
     const end = this.near(to, place), way = this.go(small, end); columns.element.style.transform = end;
     way.finished.finally(() => { if (this.on) return; this.turn(false); if (one?.kind === 'window') jump(one, () => {}); });
@@ -929,9 +982,11 @@ function sees(one, behavior = 'instant') { one.element.scrollIntoView({behavior,
 for (const type of ['pointerdown', 'mousedown', 'click', 'dblclick']) columns.element.addEventListener(type, event => {
   if (!document.documentElement.classList.contains('map')) return;
   event.preventDefault(); event.stopPropagation();
-  if (type === 'click' && map.on) map.close([...parts.values()].find(({element}) => element === (event.target.closest('.window') ?? event.target.closest('.column'))));
+  if (type !== 'pointerdown' || !map.on || event.button !== 0 || !event.isPrimary) return;
+  const element = event.target.closest('.window') ?? event.target.closest('.column'), part = [...parts.values()].find(one => one.element === element);
+  if (part) map.drag(part, event); else map.close();
 }, true);
-addEventListener('keydown', event => { if (map.on && event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); map.close(); } }, true);
+addEventListener('keydown', event => { if (map.on && event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); if (map.held) map.held(); else map.close(); } }, true);
 // Two fingers that come together zoom out.
 let apart = 0;
 const gap = ({touches: [a, b]}) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
@@ -956,6 +1011,8 @@ columns.element.addEventListener('scroll', event => {
 }, true);
 /** The keyboard of a phone lies over the page, which is as high as what is left. */
 function fit() {
+  // The room that a phone wants free at the bottom is there while its keyboard is not.
+  document.documentElement.classList.toggle('typing', visualViewport.height < innerHeight - 100);
   document.documentElement.style.setProperty('--high', small.matches ? `${visualViewport.height}px` : '100%'); if (map.on) map.fit();
   if (small.matches) scrollTo(0, 0);
 }
