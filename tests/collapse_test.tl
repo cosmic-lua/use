@@ -54,7 +54,7 @@ local function test_sections_collapse()
     it:line("home.md", "win plumb p.md")
     it:is("p.md", "its.all('h2').length > 2 && !!its.window('p.md')?.querySelector('h2')", true)
     local LINES <const> = "its.window('p.md').querySelector('.body').innerText.split('\\n').filter(Boolean)"
-    it:click(it:at("() => { const {left, top} = [...its.window('p.md').querySelectorAll('h2')].find(it => it.textContent === 'One').getBoundingClientRect(); return {x: left - 7, y: top + 8}; }"))
+    it:click(it:at("() => { const words = new Range(); words.selectNodeContents([...its.window('p.md').querySelectorAll('h2')].find(it => it.textContent === 'One')); const {right, top} = words.getBoundingClientRect(); return {x: right + 14, y: top + 10}; }"))
     it:is("with the sections in it", LINES, { "Plan", "Begin.", "One", "Two", "second code", "Three", "last words" })
     it:reload()
     it:is("it stays so after a reload", LINES, { "Plan", "Begin.", "One", "Two", "second code", "Three", "last words" })
