@@ -1,0 +1,13 @@
+# How to write what speech recognition gets wrong, for `Talk`: what is heard, a colon, and what you mean.
+# A word alone is written as it stands here. The names of files, windows and commands on the page are known already.
+get status: git status
+get commit: git commit
+get diff: git diff
+get log: git log
+get push: git push
+get pull: git pull
+get hub: GitHub
+teal: Teal
+cosmic: cosmic
+jason: JSON
+mark down: Markdown

@@ -26,6 +26,7 @@ local Clock = require("cosmic.clock")
 local Env = require("cosmic.env")
 local Failure = require("cosmic.failure")
 local Fragment = require("lib.fragment")
+local Heard = require("lib.heard")
 local Highlight = require("cosmic.highlight")
 local Html = require("cosmic.html")
 local Shown = require("lib.shown")
@@ -121,6 +122,8 @@ local record Part
   mut awaits?: boolean
   --- What stands at the right of the tag, in Markdown, as a program wrote it. It is gone when the page loads again, as the program is.
   mut status?: string
+  --- What the page says of the microphone there, beside that.
+  mut talks?: string
   --- Whether its program does what `Stop` asks.
   mut stops?: boolean
   --- Whether the page has colors for the text, and whether new ones are on their way.
@@ -132,9 +135,11 @@ end
 
 local parts: mut {string: Part} = {}
 local columns: mut {Part} = {}
-local page_tag = "Back Newcol Tidy List Map | "
+local page_tag = "Back Newcol Tidy List Map Talk | "
 local page_status = ""
 local port = 0
+--- How much of each text is read for names that somebody may say.
+local SAID_MOST <const> = 100 << 10
 --- Whether something is to be kept.
 local unkept = false
 
@@ -169,7 +174,7 @@ local function after_bar(part: Part): string
   return String.trim(right)
 end
 
-local WORDS <const>: {string: boolean} = { Edit = true, View = true, Get = true, Put = true, Stop = true, Del = true, New = true, Sort = true, Delcol = true, Newcol = true, Note = true, Undo = true, Redo = true, Send = true, Now = true, Hide = true, Tidy = true, Map = true }
+local WORDS <const>: {string: boolean} = { Edit = true, View = true, Get = true, Put = true, Stop = true, Del = true, New = true, Sort = true, Delcol = true, Newcol = true, Note = true, Undo = true, Redo = true, Send = true, Now = true, Hide = true, Tidy = true, Map = true, Talk = true }
 
 --- What a window is called: the first word of its tag, unless that is a command.
 local function name_of(part: Part): string
@@ -404,6 +409,12 @@ local function told_times(one?: string)
     end
   end
   if next(out) ~= nil then tell({ times = out }) end
+end
+
+--- Tells what stands at the right of the tag of a window.
+local function told_status(window: Part)
+  local status, talks = window.status or "", window.talks or ""
+  tell({ status = window.id, data = Shown.line(status .. (if status ~= "" and talks ~= "" then " · " else "" end) .. talks) })
 end
 
 --- Tells how a window is, once that is another.
@@ -1269,7 +1280,7 @@ local function shell(from: Part, line: string, apart?: boolean, values?: {string
     if parts[window.id] == nil then return end
     if window.status ~= nil then
       window.status = nil
-      tell({ status = window.id, data = "" })
+      told_status(window)
     end
     happened(window, { kind = "ended" })
     local status = if result ~= nil then Child.shell_status(result) else 1 end
@@ -1593,6 +1604,106 @@ local function note(window: Part, text: string): (true) | (nil, Failure)
   return true
 end
 
+--- What is being said into a window, and where it goes: into the body, or into the line after the bar.
+local record Saying
+  window: Part
+  in_body: boolean
+  --- What stood there, with the words between the two.
+  before: string
+  after: string
+  --- The body as it was, for `Undo`.
+  was: string
+  --- What stands there now. Where that is another, a person or a program changed it, and the words are not wanted any more.
+  mut now: string
+  prose: boolean
+  names: Heard.Names
+end
+local saying: Saying? = nil
+
+--- The names that somebody may say in a window: its files, the windows, the commands, and what stands in the texts on the page.
+local function said_names(window: Part): Heard.Names
+  local names: mut {string: string} = {}
+  Heard.own(names, Own.text("words"))
+  for _, one in pairs(parts) do
+    Heard.add(names, (halves(one.tag)))
+  end
+  local files, _ = Fs.list(folder_of(window))
+  for _, name in ipairs(files or {}) do
+    Heard.add(names, name)
+  end
+  Heard.add(names, window.body:sub(-SAID_MOST))
+  for _, one in pairs(parts) do
+    if one ~= window and one.windows == nil then Heard.add(names, one.body:sub(-SAID_MOST)) end
+  end
+  return names
+end
+
+--- `talk WHERE`: somebody speaks into the window. WHERE is JSON of the page: `body`, whether typing would go into the body; `start` and `end`, what is selected there;
+--- `fresh`, whether the line after the bar is still to run; `asking`, whether it has words for a note. Without WHERE the page is to listen.
+local function talk(window: Part, rest: string): (true) | (nil, Failure)
+  if rest == "" then
+    tell({ talk = window.id })
+    return true
+  end
+  local what, why = Json.decode_object(rest)
+  if what == nil then return nil, why end
+  local in_body = what["body"] == true
+  window.talks = "listening"
+  told_status(window)
+  if in_body then
+    local body = window.body
+    local start, past = byte_of(body, Json.integer_of(what["start"]) or 0), byte_of(body, Json.integer_of(what["end"]) or 0)
+    saying = { window = window, in_body = true, before = body:sub(1, start), after = body:sub(past + 1), was = body, now = body, prose = is_free(window) or is_markdown(name_of(window)), names = said_names(window) }
+    return true
+  end
+  local line = if what["fresh"] == true then after_bar(window) else "" end
+  saying = { window = window, in_body = false, before = line, after = "", was = "", now = after_bar(window), prose = what["asking"] == true or window.input == true, names = said_names(window) }
+  return true
+end
+
+--- `heard WORDS`: what was said until now, as JSON: `text`, and `last` where no more comes.
+local function words_came(window: Part, rest: string): (true) | (nil, Failure)
+  local what, why = Json.decode_object(rest)
+  if what == nil then return nil, why end
+  local one, last = saying, what["last"] == true
+  if one == nil or one.window ~= window then return true end
+  if one.now ~= (if one.in_body then window.body else after_bar(window) end) then
+    saying, window.talks = nil, nil
+    told_status(window)
+    tell({ hush = true })
+    return true
+  end
+  local text = Heard.mend(String.trim(String.as_utf8(Json.string_of(what["text"]) or "")), one.names, one.prose)
+  local gap = if text ~= "" and one.before ~= "" and one.before:find("%s$") == nil then " " else "" end
+  local tail = if text ~= "" and one.after:find("^[%w\128-\255]") ~= nil then " " else "" end
+  local whole = if text == "" and not one.in_body then one.now else one.before .. gap .. text .. tail .. one.after end
+  one.now = whole
+  if one.in_body then
+    if last then
+      -- All that was said is one change.
+      window.body = one.was
+      remember(window, whole, false)
+      if whole ~= one.was and not prints(window) then window.changed = true end
+    end
+    if window.body ~= whole or last then set_body(window, whole) end
+    if last then
+      stated(window)
+      colored(window)
+      happened(window, { kind = "body", typed = true })
+    end
+  elseif whole ~= after_bar(window) then
+    set_line(window, whole)
+  end
+  if last then
+    saying = nil
+    window.talks = if text ~= "" and not one.in_body then "[Enter](!Enter)" else nil end
+    told_status(window)
+    local past = #one.before + #gap + #text
+    tell({ said = window.id, body = one.in_body, at = units_of(whole, past) })
+  end
+  return true
+end
+
 --- Takes the last change of the body back, or makes it again where `again` is set.
 local function undo(window: Part, again: boolean): (true) | (nil, Failure)
   local from, to = window.steps or {}, window.undone or {}
@@ -1651,7 +1762,7 @@ local function addressed()
     local status = if to ~= nil then "to [" .. called_by(to, one.id) .. "](<" .. called_by(to, one.id) .. ">)" else "" end
     if status ~= (one.status or "") then
       one.status = status
-      tell({ status = one.id, data = Shown.line(status) })
+      told_status(one)
     end
   end
 end
@@ -1707,6 +1818,18 @@ end
 
 --- What each line of `ctl` does in a window, by its first word.
 local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (nil, Failure)} = {
+  talk = talk,
+  heard = words_came,
+  -- `talks TEXT` is what the page says of the microphone.
+  talks = function(window: Part, rest: string): (true) | (nil, Failure)
+    window.talks = if rest == "" then nil else rest end
+    told_status(window)
+    return true
+  end,
+  hush = function(_: Part): (true) | (nil, Failure)
+    tell({ hush = true })
+    return true
+  end,
   map = function(_: Part, _: string): (true) | (nil, Failure)
     tell({ map = true })
     return true
@@ -1904,6 +2027,10 @@ local function enter(part: Part?, text: string, does: Does): (true) | (nil, Fail
   local from, to = byte_of(tag, Json.integer_of(what["from"]) or 0), byte_of(tag, Json.integer_of(what["to"]) or 0)
   local bar = tag:find("|", 1, true) or (#tag + 1)
   local line = String.trim(tag:sub(bar + 1))
+  if part ~= nil and part.talks ~= nil then
+    saying, part.talks = nil, nil
+    told_status(part)
+  end
   local asking = if what["asking"] ~= nil then Json.object_of(what["asking"]) else nil end
   local held = if what["held"] ~= nil then Json.object_of(what["held"]) else nil end
   local text_held = if held ~= nil then Json.string_of(held["text"]) or "" else "" end
@@ -2047,6 +2174,7 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
       if rest == "Newcol" then return control(nil, "newcol") end
       if rest == "Tidy" then return control(nil, "tidy") end
       if rest == "Map" then return control(nil, "map") end
+      if rest == "Talk" then return control(nil, "talk") end
       if goes_to(rest, active_column()) then return true end
       if is_file(rest, HOME .. "/") then return open(active_column(), rest) end
       -- What the page is asked for shows in its last column, or in a new one.
@@ -2123,6 +2251,10 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     if word == "map" then
       -- The page shows all windows, small, and where the person goes from there.
       tell({ map = true })
+      return true
+    end
+    if word == "talk" then
+      tell({ talk = "page" })
       return true
     end
     if word == "tidy" then
@@ -2306,8 +2438,12 @@ local function write(path: string, data: string, person: boolean, asker?: string
     return true
   elseif file == "status" then
     if part == false then page_status = data else part.status = data end
-    tell({ status = if part == false then "page" else part.id end, data = Shown.line(data) })
-    if part ~= false then happened(part, { kind = "status", text = data }) end
+    if part == false then
+      tell({ status = "page", data = Shown.line(data) })
+    else
+      told_status(part)
+      happened(part, { kind = "status", text = data })
+    end
     return true
   elseif file == "say" and part ~= false and part.windows == nil then
     if part.input ~= true and part.running == nil then
@@ -2504,7 +2640,7 @@ local function keep()
     all[#all + 1] = { away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, noted = part.noted or "", input = part.input == true, offered = part.offered, steps = steps_out(part.steps), undone = steps_out(part.undone), ran = part.ran or "", rendered = part.rendered, changed = part.changed, where = part.where or "",
       column = part.windows ~= nil, body = if part.changed or prints(part) or name_of(part) == "" then part.body else false end }
   end
-  local _, _ = Fs.write(KEPT, assert(Json.encode({ began = "with Map", tag = page_tag, layout = layout(), parts = Json.array(all), places = places_out(), trail = trail_out() })))
+  local _, _ = Fs.write(KEPT, assert(Json.encode({ began = "with Talk", tag = page_tag, layout = layout(), parts = Json.array(all), places = places_out(), trail = trail_out() })))
 end
 
 --- The text in `value`, or nil where that is empty.
@@ -2521,8 +2657,10 @@ local function back(): boolean
   page_tag = Json.string_of(kept["tag"]) or page_tag
   -- What it began with until 2026-12-27.
   page_tag = page_tag:gsub("^Newcol Home Agent Back ", "Newcol Back "):gsub("^Newcol Back ", "Back Newcol Tidy ")
-  if kept["began"] ~= "with Map" then
-    page_tag = page_tag:gsub("^Back Newcol Tidy ", "Back Newcol Tidy List "):gsub("^Back Newcol Tidy List List ", "Back Newcol Tidy List "):gsub("^Back Newcol Tidy List ", "Back Newcol Tidy List Map ")
+  if kept["began"] == "with Map" then
+    page_tag = page_tag:gsub("^Back Newcol Tidy List Map ", "Back Newcol Tidy List Map Talk ")
+  elseif kept["began"] ~= "with Talk" then
+    page_tag = page_tag:gsub("^Back Newcol Tidy ", "Back Newcol Tidy List "):gsub("^Back Newcol Tidy List List ", "Back Newcol Tidy List "):gsub("^Back Newcol Tidy List ", "Back Newcol Tidy List Map Talk ")
   end
   for _, row in ipairs(Json.array_of(kept["parts"]) or {}) do
     local one = Json.object_of(row) or {}
