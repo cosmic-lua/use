@@ -9,6 +9,7 @@ require('./try.cjs')(async (page, url) => {
   const body = name => win(name).locator('textarea').inputValue(), b64 = text => Buffer.from(text).toString('base64');
   await page.goto(url); await page.waitForSelector('.body h1'); await wait(500);
 
+  same('the page has loaded, so its sign of work is away', await page.locator('.page > .orbit').isVisible(), false);
   // A script waits for a file before each step, so that the test sees each state.
   const step = n => `while [ ! -e go${n} ]; do sleep 0.1; done`;
   await file('job.sh', ['echo begins', 'win state working 40% "Pushing <b>image</b>"', step(1), 'win state blocked "Which one?"', step(2), 'win state error "No room"', step(3), 'win state idle', step(4), 'win state done "Pushed"', 'echo ends'].join('\n'));

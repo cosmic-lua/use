@@ -1477,7 +1477,10 @@ function speak(one) {
   if (one) { one.choose(); talk.press(one, () => one.hears()); }
 }
 const page = {id: 'page', kind: 'page'};
-page.tag = new Tag(page); page.tag.set('Loading cosmic');
+page.tag = new Tag(page);
+/** Writes `text` in the tag of the page, and shows the sign of work in the middle of the page or takes it away. */
+const tell = (text, works = false) => { page.tag.set(text); document.querySelector('.page').classList.toggle('loads', works); };
+tell('Loading cosmic', true);
 page.status = made('status'); page.status.addEventListener('click', event => Window.prototype.follow.call(page, event));
 document.querySelector('.page').append(made('line', page.tag.element, view.numbers, page.status), columns.element, orbit());
 
@@ -1491,10 +1494,10 @@ let waited = 0;
 async function unlock(id) {
   locked = true;
   if (fresh) { machine.postMessage({key: fresh}); fresh = null; return; }
-  page.tag.set('Locked');
+  tell('Locked');
   const again = document.createElement('button'), why = made('why'), asked = performance.now();
   const ask = async () => {
-    try { const {key} = await askPasskey({id}); waited = performance.now() - asked; columns.element.replaceChildren(); page.tag.set('Loading cosmic'); machine.postMessage({key}); }
+    try { const {key} = await askPasskey({id}); waited = performance.now() - asked; columns.element.replaceChildren(); tell('Loading cosmic', true); machine.postMessage({key}); }
     catch (error) { why.textContent = error.message; columns.element.replaceChildren(made('body', again, why)); }
   };
   again.textContent = 'Unlock'; again.addEventListener('click', ask); await ask();
@@ -1507,7 +1510,7 @@ async function lock_up() {
   locking = true;
   try {
     const lock = await makePasskey(`cosmic ${new Date().toLocaleString()}`);
-    columns.element.replaceChildren(); page.tag.set('Locking'); fresh = lock.key; measures.flush(); machine.postMessage({lock});
+    columns.element.replaceChildren(); tell('Locking', true); fresh = lock.key; measures.flush(); machine.postMessage({lock});
   } catch (error) { locking = false; write('page/status', `Not locked: ${error.message}`); }
 }
 
@@ -1519,7 +1522,7 @@ function restart() {
   machine.terminate(); machine = next;
   // Reset what a reload would reset.
   document.activeElement?.blur?.(); talk.quit(false); if (map.on) { map.on = false; map.turn(false); }
-  lay([]); writing.clear(); sent.clear(); seen = 0; page.status.textContent = ''; page.tag.set('Loading cosmic');
+  lay([]); writing.clear(); sent.clear(); seen = 0; page.status.textContent = ''; tell('Loading cosmic', true);
 }
 function locks({data: {lock, locked: opens, again}}) { if (again) restart(); else if (opens) unlock(opens.id); else if (lock) lock_up(); }
 machine.addEventListener('message', locks);
@@ -1555,7 +1558,7 @@ const heard = ({data: {path, data, add, html, words, name, at, times, entered, a
     fresh = null;
     // If the person has changed that program, a link starts the original one, in which they can repair it.
     const text = document.createElement('pre'), link = document.createElement('a'); text.textContent = faults ?? ''; Object.assign(link, whole ? {href: location.pathname + location.search, textContent: 'Reload the page'} : {href: '?plain', textContent: 'Start with the original files. Your files stay in ~/'});
-    page.tag.set(failed); columns.element.replaceChildren(made('body', link, text)); return;
+    tell(failed); columns.element.replaceChildren(made('body', link, text)); return;
   }
   if (did !== undefined) { seen = did; for (const [one, n] of writing) if (n <= did) writing.delete(one); if (error) console.warn(error); return; }
   if (style !== undefined) return dress(style);
@@ -1598,7 +1601,7 @@ const heard = ({data: {path, data, add, html, words, name, at, times, entered, a
   if (status !== undefined) { const one = status === 'page' ? page : parts.get(status); if (one) { one.status.innerHTML = data; if (one !== page) { one.element.classList.toggle('listens', Boolean(listens)); one.works(state ?? '', says ?? ''); } Tag.mark(); } return; }
   if (times !== undefined) { for (const time of document.querySelectorAll('time')) time.dataset.short = times[time.dateTime] ?? time.dataset.short; return; }
   if (path === undefined || writing.has(path)) return;
-  if (path === 'page/layout') return lay(JSON.parse(data));
+  if (path === 'page/layout') { document.querySelector('.page').classList.remove('loads'); return lay(JSON.parse(data)); }
   const [id, file] = path.split('/'), one = id === 'page' ? page : parts.get(id);
   if (!one) return;
   if (file === 'tag') one.tag.set(data);
@@ -1617,4 +1620,4 @@ addEventListener('pagehide', () => {
 });
 // The machine has ended in a page that the browser restores from its cache.
 addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
-machine.onerror = event => page.tag.set(`the machine did not start: ${event.message}`);
+machine.onerror = event => tell(`the machine did not start: ${event.message}`);

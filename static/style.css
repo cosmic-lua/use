@@ -60,9 +60,9 @@ body { user-select: none; -webkit-user-select: none; }
 @keyframes sun { from { opacity: .75; transform: scale(.8); } }
 @media (prefers-reduced-motion: reduce) { .orbit::after, .orbit > b { animation: none; } }
 .works > .line > .orbit { display: block; margin: calc(6px + var(--mono-size)*.175) 7px 0 0; }
-.numbers > [data-state=working] > .orbit { display: inline-block; --side: var(--mono-size); margin-left: 5px; vertical-align: -.12em; }
+.numbers > [data-state=working] > .orbit { display: inline-block; --side: var(--mono-size); margin-left: 5px; vertical-align: -.12em; } .numbers > :is(:hover, .onto) > .orbit { --link: var(--paper); }
 /* The page before its first window, and only if that takes longer than a moment. */
-.page > .orbit { --side: 96px; position: absolute; left: calc(50% - 48px); top: calc(50% - 48px); opacity: 0; animation: shows .3s .4s forwards; } .page > .parts:empty + .orbit { display: block; }
+.page > .orbit { --side: 96px; position: absolute; left: calc(50% - 48px); top: calc(50% - 48px); opacity: 0; animation: shows .3s .4s forwards; } .page.loads > .orbit { display: block; }
 @keyframes shows { to { opacity: 1; } }
 /* The commands in a tag (app.js). */
 ::highlight(command) { color: var(--link); }
@@ -159,7 +159,7 @@ details > summary, div.fold { position: relative; padding-left: 16px; } details 
   .column, .window { flex: 0 0 100% !important; min-width: 0; max-height: none !important; scroll-snap-align: start; scroll-snap-stop: always; }
   .numbers > button { min-width: 30px; line-height: 1.7; }
   .column { padding: 0 !important; border: 0 !important; } .column > .line, .handle, .edge { display: none; }
-  .tag { padding: 9px 12px 9px var(--pad); line-height: 1.7; } :is(.status, .says) { padding: 9px 12px 9px 0; line-height: 1.7; } .listens > .line > .status { padding-top: 2px; }
+  .tag { padding: 9px 12px 9px var(--pad); line-height: 1.7; } :is(.status, .says) { padding: 9px 12px 9px 0; line-height: 1.7; } .works > .line > .orbit { margin-top: calc(9px + var(--mono-size)*.275); } .listens > .line > .status { padding-top: 2px; }
   .page > .line > .tag, .page > .line > .status { padding-block: 6px; }
   .map .page > .parts, .map .column > .parts { gap: 28px; }
 }
