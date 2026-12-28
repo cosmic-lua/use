@@ -79,7 +79,8 @@ function Own.setting(whose: string, name: string): string
   return Own.kept(Own.text("settings"), whose, name) or ""
 end
 
---- Writes a value to `settings`. The other lines, and a comment behind the old value, stay as they are.
+--- Writes a value to `settings`, in the place of the first line that sets it. A comment on that line stays, and later lines that set it are removed.
+--- Returns nil and a Failure if the file cannot be written.
 function Own.set(whose: string, name: string, value: string): (true) | (nil, Failure)
   -- The value must stay on its line, and no part of it may read as a comment.
   local plain = " " .. value:gsub("%c+", " ") .. " "
