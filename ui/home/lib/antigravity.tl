@@ -48,12 +48,19 @@ local function id_of(name: string, effort: string): string
   return one.name .. "-" .. (if high then one.most else effort end)
 end
 
+--- The words of a turn that the person stopped before Antigravity received them. The next turn begins with them.
+local left = ""
+
 --- Runs one turn of `talk` with `words`, and with the words that `steering` returns meanwhile.
 function Antigravity.prompt(talk: Bridge.Talk, words: string): (true) | (nil, Failure)
   local made, unmade = Bridge.ask("POST", "", assert(Json.encode({ program = "antigravity", system = talk.system })))
   if made == nil then return nil, unmade end
   local agent = assert(Json.decode_object(made))
   local id = Json.string_of(agent["id"]) or ""
+  if agent["program"] ~= "antigravity" then
+    local _, _ = Bridge.ask("DELETE", "/" .. id)
+    return nil, Failure.new("this bridge has no Antigravity. Start a newer version of cmd/bridge/main.tl")
+  end
   local lines: Channel.Queue<Object> = Channel.new({ capacity = 1 << 20 })
   Poll.spawn(function() Bridge.follow(id, lines) end)
 
@@ -131,21 +138,19 @@ function Antigravity.prompt(talk: Bridge.Talk, words: string): (true) | (nil, Fa
     if method == "tools/list" then listed = true end
   end
 
+  --- The time of the last line after the answer of the model was complete.
+  local answered: integer? = nil
   local function say(what: string)
     prompting = true
     request("session/prompt", { sessionId = talk.session, prompt = Json.array({ { type = "text", text = what } }) }, function(result: Object?, why: string)
-      whole()
-      prompting = false
       local reason = if result ~= nil then Json.string_of(result["stopReason"]) or "" else why end
       if stopped then
         over = true
       elseif reason ~= "end_turn" then
         trouble = Failure.new("Antigravity ended the turn: " .. reason)
       else
-        -- Words that arrived during the last answer start another turn.
-        local more = heard()
-        over = #more == 0
-        if not over then say(table.concat(more, "\n\n")) end
+        -- The last pieces of the text can come after this answer.
+        answered = Clock.monotonic_ns()
       end
     end)
   end
@@ -158,12 +163,13 @@ function Antigravity.prompt(talk: Bridge.Talk, words: string): (true) | (nil, Fa
     end)
   end
   local function start()
-    local params: mut {string: Json.Value} = { cwd = agent["cwd"]!, mcpServers = Json.array({ { type = "http", name = "machine", url = agent["tools"]!, headers = Json.array({}) } }) }
+    -- The bridge adds the folder and the address of the tools.
     if talk.session ~= "" then
-      params["sessionId"] = talk.session
-      request("session/resume", params, function(result: Object?, _: string)
+      request("session/resume", { sessionId = talk.session }, function(result: Object?, why: string)
         if result ~= nil then
           opened()
+        elseif why:lower():find("not found", 1, true) == nil then
+          trouble = Failure.new(why)
         else
           talk.session = ""
           talk.on("delta", "*Antigravity no longer has the earlier conversation, so this is a new one.*\n\n")
@@ -172,7 +178,7 @@ function Antigravity.prompt(talk: Bridge.Talk, words: string): (true) | (nil, Fa
       end)
       return
     end
-    request("session/new", params, function(result: Object?, why: string)
+    request("session/new", NONE, function(result: Object?, why: string)
       if result == nil then
         trouble = Failure.new(why)
         return
@@ -231,12 +237,12 @@ function Antigravity.prompt(talk: Bridge.Talk, words: string): (true) | (nil, Fa
     clientInfo = { name = "use", version = "1" } }, function(result: Object?, why: string)
       if result == nil then trouble = Failure.new(why) else start() end
     end)
-  local since = 0
+  local since, sent = 0, false
   while not over and trouble == nil do
     local now = Clock.monotonic_ns()
     if talk.stopping() and not stopped then
       stopped, since = true, now
-      if prompting then
+      if prompting and answered == nil then
         send({ jsonrpc = "2.0", method = "session/cancel", params = { sessionId = talk.session } })
       else
         over = true
@@ -245,19 +251,32 @@ function Antigravity.prompt(talk: Bridge.Talk, words: string): (true) | (nil, Fa
       over = true
     elseif ready ~= nil and not stopped and (listed or now - ready! > Clock.seconds(10)) then
       ready = nil
-      say(words)
+      local all = left .. words
+      left = ""
+      say(all)
+      sent = true
+    elseif answered ~= nil and not stopped and now - answered! > Clock.ms(300) then
+      answered, prompting = nil, false
+      whole()
+      -- Words that arrived during the last answer start another turn.
+      local more = heard()
+      over = #more == 0
+      if not over then say(table.concat(more, "\n\n")) end
     end
     local line, late = lines:receive(Clock.ms(100))
     if line == false then
       trouble = trouble or unsent or Failure.new("Antigravity ended. The terminal of the bridge shows why")
     elseif line ~= nil then
       take(line)
+      if answered ~= nil then answered = Clock.monotonic_ns() end
     elseif late.kind ~= "timeout" then
       trouble = late
     end
   end
   -- A call that still runs takes no more words: they are for the next turn.
   over = true
+  whole()
+  if stopped and not sent then left = left .. words .. "\n\n" end
   lines:close()
   local _, _ = Bridge.ask("DELETE", "/" .. id)
   local why = trouble

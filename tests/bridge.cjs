@@ -41,6 +41,8 @@ require('./try.cjs')(async (page, site) => {
     same('each call is in the transcript once', await win('+Claude').locator('.body .stack').last().locator('span').allTextContents(), ['ran sleep 2; cat second', 'ran echo met > second']);
     // Stop ends the turn, and the conversation goes on.
     await line('+Claude', 'wait'); await until('it works', () => running() === 1); await wait(500); await word('+Claude', 'Stop'); await says('+Claude', 'stopped'); await line('+Claude', 'back'); await says('+Claude', 'You said back.');
+    // A line that would start a program on the computer does not reach Claude Code.
+    same('only some lines pass', await page.evaluate(async () => { const {id} = await (await fetch('/agents', {method: 'POST', body: '{}'})).json(), sent = line => fetch(`/agents/${id}`, {method: 'POST', body: line}).then(({status}) => status), all = []; for (const line of ['{"type":"control_request","request_id":"x","request":{"subtype":"mcp_set_servers","servers":{}}}', '{"type":"control_request","request_id":"x","request":{"subtype":"initialize"}}', 'words', '{"type":"user",\n"message":{"role":"user","content":"hello"}}']) all.push(await sent(line)); await fetch(`/agents/${id}`, {method: 'DELETE'}); return all; }), [400, 400, 400, 204]);
     // More agents at once than a browser has connections to a server.
     for (let n = 2; n < 10; n++) { await line('home.md', 'Claude'); await says(`+Claude${n}`, 'answers here'); }
     for (let n = 2; n < 10; n++) { await line(`+Claude${n}`, `run sleep 3; echo ${n}${n}`); }
@@ -57,6 +59,10 @@ require('./try.cjs')(async (page, site) => {
       await line(name, 'wait'); await until('it works', () => running('agy') === 1); await wait(1000); await word(name, 'Stop'); await says(name, 'stopped'); await line(name, 'recall'); await says(name, `I know who are you, run sleep 2; cat third beside echo met > third, run sleep ${2 * slow}; echo slept, wait, recall.`);
       await line(name, 'ask +Claude3 hello'); await says(name, 'It says: You said'); await until('its process ends too', () => running('agy') === 0);
       for (const file of fs.readdirSync(path.join(home, '.use-bridge/antigravity')).filter(file => file.endsWith('.json'))) fs.rmSync(path.join(home, '.use-bridge/antigravity', file)); await line(name, 'anew'); await says(name, 'no longer has the earlier conversation'); await says(name, 'You said anew.');
+      same('only some lines pass to it', await page.evaluate(async () => { const {id} = await (await fetch('/agents', {method: 'POST', body: '{"program":"antigravity"}'})).json(), all = []; for (const method of ['session/load', 'session/fork', 'initialize']) all.push((await fetch(`/agents/${id}`, {method: 'POST', body: JSON.stringify({jsonrpc: '2.0', id: 1, method, params: {}})})).status); await fetch(`/agents/${id}`, {method: 'DELETE'}); return all; }), [400, 400, 204]); await wait(300);
+      // One window changes from Claude Code to Antigravity and back.
+      await word('+Claude4', 'Model'); await says('+Claude4', 'Which model?'); await line('+Claude4', 'antigravity/neon'); await says('+Claude4', 'antigravity/neon answers here by Antigravity'); await line('+Claude4', 'hello neon'); await says('+Claude4', 'You said hello neon.');
+      await word('+Claude4', 'Model'); await wait(500); await line('+Claude4', 'haiku'); await says('+Claude4', 'haiku answers here by Claude Code'); await line('+Claude4', 'recall'); await says('+Claude4', 'I know recall.');
       same('no file of an agent stays', fs.readdirSync(path.join(home, '.use-bridge/antigravity/.agents/agents')), []);
     }
     // The page loads again in the middle of a turn.

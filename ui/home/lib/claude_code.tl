@@ -109,7 +109,6 @@ function ClaudeCode.prompt(talk: Bridge.Talk, words: string): (true) | (nil, Fai
     return nil
   end
 
-  send({ type = "control_request", request_id = "start", request = { subtype = "initialize", sdkMcpServers = Json.array({ "machine" }) } })
   say(words)
   while not over and trouble == nil do
     if talk.stopping() and not stopped then

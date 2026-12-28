@@ -2,8 +2,8 @@
 ---
 ---     bin/cosmic cmd/bridge/main.tl [PORT] [SITE]
 ---
---- It gives the page at http://localhost:PORT, and starts a process of one of them for each agent that the page asks for. It passes the lines on and
---- does not read them.
+--- It gives the page at http://localhost:PORT, and starts a process of one of them for each agent that the page asks for. It passes the lines of
+--- the process on, and gives it only the lines of the page that cannot give it a tool of this computer.
 
 local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
@@ -40,6 +40,10 @@ local CLAUDE <const>: {string} = { "-p", "--input-format=stream-json", "--output
   '--mcp-config={"mcpServers":{"machine":{"type":"sdk","name":"machine"}}}' }
 --- The fields of a request for an agent, and the options that they become.
 local OPTIONS <const>: {string: string} = { model = "model", effort = "effort", resume = "resume", system = "system-prompt" }
+
+--- The first line for Claude Code: the tools of the server `machine` are at the other end of this pipe.
+local INITIALIZE <const> = '{"type":"control_request","request_id":"start","request":{"subtype":"initialize","sdkMcpServers":["machine"]}}'
+local INTERRUPT <const> = '{"type":"control_request","request_id":"stop","request":{"subtype":"interrupt"}}'
 
 --- A request of Antigravity for the tools of the page, and what the page answered.
 local record Call
@@ -97,6 +101,56 @@ local function antigravity(options: {string: Json.Value}, name: string): ({strin
   return { program, "acp", "--agent", name }
 end
 
+--- Returns the line for Claude Code that a program of the page sent, or nil if it is of another kind. Other lines can start a program on this
+--- computer (`mcp_set_servers`) or change the settings.
+local function for_claude(line: {string: Json.Value}): string?
+  local kind = line["type"]
+  if kind == "user" and line["message"] ~= nil then
+    return assert(Json.encode({ type = "user", message = line["message"]! }))
+  end
+  if kind == "control_response" and line["response"] ~= nil then
+    return assert(Json.encode({ type = "control_response", response = line["response"]! }))
+  end
+  if kind == "control_request" and (Json.object_of(line["request"]) or {})["subtype"] == "interrupt" then
+    return INTERRUPT
+  end
+  return nil
+end
+
+--- The requests that a program of the page can send to Antigravity.
+local METHODS <const>: {string: boolean} = { initialize = true, ["session/new"] = true, ["session/resume"] = true, ["session/set_model"] = true,
+  ["session/prompt"] = true, ["session/cancel"] = true }
+
+--- Returns the line for Antigravity that a program of the page sent, or nil if it is of another kind. The page cannot choose the folder or the
+--- servers of a conversation, because a server can be a program on this computer. Its words are only text, because other parts can name a file.
+local function for_antigravity(agent: Agent, line: {string: Json.Value}): string?
+  local out: mut {string: Json.Value} = { jsonrpc = "2.0" }
+  for _, name in ipairs({ "id", "method", "params", "result", "error" }) do
+    if line[name] ~= nil then out[name] = line[name]! end
+  end
+  local method = Json.string_of(line["method"])
+  if method == nil then
+    return if line["result"] ~= nil or line["error"] ~= nil then assert(Json.encode(out)) else nil end
+  end
+  if METHODS[method] ~= true then return nil end
+  local given = Json.object_of(line["params"]) or {}
+  if method == "session/new" or method == "session/resume" then
+    local params: mut {string: Json.Value} = { cwd = AGENTS,
+      mcpServers = Json.array({ { type = "http", name = "machine", url = ORIGIN .. "/tools/" .. agent.secret, headers = Json.array({}) } }) }
+    if method == "session/resume" then
+      params["sessionId"] = Json.string_of(given["sessionId"]) or ""
+    end
+    out["params"] = params
+  elseif method == "session/prompt" then
+    local parts: mut {Json.Value} = {}
+    for _, part in ipairs(Json.array_of(given["prompt"]) or {}) do
+      parts[#parts + 1] = { type = "text", text = Json.string_of((Json.object_of(part) or {})["text"]) or "" }
+    end
+    out["params"] = { sessionId = Json.string_of(given["sessionId"]) or "", prompt = Json.array(parts) }
+  end
+  return assert(Json.encode(out))
+end
+
 --- Starts an agent, and returns what the page needs to know of it. `options` can hold only the fields of `OPTIONS`, so the page cannot give Claude Code a tool of this computer.
 local function start(options: {string: Json.Value}): ({string: Json.Value}) | (nil, Failure)
   for id, agent in pairs(agents) do
@@ -119,7 +173,12 @@ local function start(options: {string: Json.Value}): ({string: Json.Value}) | (n
   local folder = if other then AGENTS else WORK end
   assert(Fs.mkdirs(folder))
   local process, why = Child.start(words, { cwd = folder, stdin = "stream", stdout = "stream", timeout_ns = Child.FOREVER, ends_with_parent = true })
-  if process == nil then return nil, why end
+  if process == nil then
+    if other then local _, _ = Fs.remove(AGENTS .. "/.agents/agents/" .. name .. ".md") end
+    return nil, why
+  end
+  -- If it has ended, the page learns it with the last lines.
+  if not other then local _, _ = assert(process.stdin_stream):write(INITIALIZE .. "\n") end
   local secret = if other then assert(Oauth.random(32)) else "" end
   local agent: Agent = { process = process, lines = {}, before = 0, ended = false, asked = Clock.monotonic_ns(), secret = secret, calls = {} }
   agents[id] = agent
@@ -133,7 +192,7 @@ local function start(options: {string: Json.Value}): ({string: Json.Value}) | (n
     if other then local _, _ = Fs.remove(AGENTS .. "/.agents/agents/" .. name .. ".md") end
     assert(news):notify_all()
   end)
-  return if other then { id = id, cwd = folder, tools = ORIGIN .. "/tools/" .. secret } else { id = id } end
+  return { id = id, program = if other then "antigravity" else "claude" end }
 end
 
 --- The number of requests for tools.
@@ -240,7 +299,13 @@ local function handle(request: Server.Request): Server.Reply
   local body, unread = Stream.read_all(request.body)
   if body == nil then return reply(400, tostring(unread)) end
   -- Antigravity has no session of the sign-in. It knows the secret that the bridge made for it.
-  if secret ~= nil then return call(secret, body) end
+  if secret ~= nil then
+    local message = Json.decode_object(body)
+    if method ~= "POST" or message == nil then
+      return reply(if method ~= "POST" then 405 else 400 end)
+    end
+    return call(secret, assert(Json.encode(message)))
+  end
   local given = Json.decode_object(if body ~= "" and id == nil then body else "{}" end)
   if given == nil then return reply(400, "the body is not a JSON object") end
   if method == "POST" and path == "/sign-in" then
@@ -275,7 +340,13 @@ local function handle(request: Server.Request): Server.Reply
     assert(news):notify_all()
     local _, _ = agent.process:stop()
   else
-    local ok, _ = assert(agent.process.stdin_stream):write(body .. "\n")
+    local sent, _ = Json.decode_object(body)
+    local line: string? = nil
+    if sent ~= nil then
+      line = if agent.secret ~= "" then for_antigravity(agent, sent) else for_claude(sent) end
+    end
+    if line == nil then return reply(400, "the bridge does not pass on such a line") end
+    local ok, _ = assert(agent.process.stdin_stream):write(line .. "\n")
     if ok == nil then
       return reply(404, ENDED)
     end

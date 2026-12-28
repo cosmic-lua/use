@@ -25,11 +25,13 @@ The page and the bridge have the same origin, `http://localhost:PORT`. The brows
   bridge stores its hash. If it has none, it accepts the first key that comes with the code that it printed.
 - All other requests need the cookie and the header `Sec-Fetch-Site: same-origin`, which the browser sends for the page. Without them, the answer is
   401, and its text says where to sign in.
-- `POST /agents` with `{"model", "effort", "resume", "system"}` starts Claude Code and returns `{"id": "1"}`. It ignores other fields, so
+- `POST /agents` with `{"model", "effort", "resume", "system"}` starts Claude Code and returns `{"id": "1", "program": "claude"}`. It ignores other fields, so
   the page cannot give Claude Code a tool of the computer. An empty field counts as absent.
-- `POST /agents` with `{"program": "antigravity", "system"}` starts Antigravity and returns `{"id", "cwd", "tools"}`: the folder that it runs in,
-  and the address where it finds the tools of the page.
-- `POST /agents/ID` writes its body to the process, as one line. It returns 204, or 404 if the process has ended.
+- `POST /agents` with `{"program": "antigravity", "system"}` starts Antigravity and returns `{"id", "program"}`.
+- `POST /agents/ID` writes its body to the process, as one line. It returns 204, or 404 if the process has ended. The bridge accepts only the
+  lines `user` and `control_response`, and the `control_request` with the subtype `interrupt`. For all others it returns 400, because some of them
+  start a program on the computer. For Antigravity, it accepts the answers and the requests that `METHODS` in `main.tl` lists. It chooses the
+  folder and the tools of a conversation itself, and passes on only text.
 - `GET /agents?ID=SEEN&...` returns `{ID: {"lines": [...], "ended": false}, ...}` with the lines after the first SEEN ones. It waits up to 20
   seconds for a line or an end. The bridge then deletes the SEEN lines. An agent that it does not know has ended. Without a query it returns `{}`
   at once.
@@ -43,8 +45,8 @@ Antigravity asks for the tools by MCP over HTTP, so the bridge passes these requ
 
 ## The lines
 
-Claude Code runs with `--input-format=stream-json --output-format=stream-json`. The bridge does not read its lines, and
-`ui/home/lib/claude_code.tl` does. The server `machine` in `--mcp-config` has the type `sdk`, so its MCP messages are lines too: a
+Claude Code runs with `--input-format=stream-json --output-format=stream-json`. The bridge sends the first
+line, `initialize`. It passes the lines of Claude Code on without reading them, and `ui/home/lib/claude_code.tl` reads them. The server `machine` in `--mcp-config` has the type `sdk`, so its MCP messages are lines too: a
 `control_request` with the subtype `mcp_message`, and a `control_response`. Anthropic uses these lines in its Agent SDK but does not
 document them. They were tested with Claude Code 2.1.358. A new version can change them.
 

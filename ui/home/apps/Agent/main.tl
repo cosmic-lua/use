@@ -79,6 +79,12 @@ local function company_of(name: string): string?
   return Choice.provider(name)
 end
 
+--- Returns the whole name of a model of Antigravity in a window that has only these, and any other name as it is.
+local function full(name: string): string
+  local whole = "antigravity/" .. name
+  return if COMPANY == Antigravity.COMPANY and Antigravity.model(whole) ~= nil then whole else name end
+end
+
 --- Returns the backend for `model`, or nil if no key of its company is stored. A page that comes from a bridge needs no key for Claude.
 local function backend(): Backend?
   local company = company_of(model) or ""
@@ -442,8 +448,8 @@ local WORDS <const>: {string} = String.split(Own.setting("agent", "tag"), " ")
 --- The words that it added before.
 local offered: mut {string: boolean} = {}
 
---- The id of the conversation in Claude Code, or "".
-local session = ""
+--- The id of the conversation in Claude Code or Antigravity, or "", and which of them has it.
+local session, session_by = "", ""
 
 --- Stores the conversation `messages` and the watched windows for the next start of this program.
 local function keep(messages: {Json.Value})
@@ -451,7 +457,7 @@ local function keep(messages: {Json.Value})
   for name in pairs(watched) do
     names[#names + 1] = name
   end
-  assert(Fs.write(KEPT, assert(Json.encode({ model = model, effort = effort, session = session, messages = Json.array(messages), words = Json.array(WORDS), watched = Json.array(names) }))))
+  assert(Fs.write(KEPT, assert(Json.encode({ model = model, effort = effort, session = session, session_by = session_by, messages = Json.array(messages), words = Json.array(WORDS), watched = Json.array(names) }))))
 end
 
 --- Restores the stored state and returns the conversation, or nil if nothing is stored.
@@ -459,7 +465,7 @@ local function back(): ({Json.Value})?
   local text = Fs.read(KEPT)
   local kept = if text ~= nil then Json.decode_object(text) else nil end
   if kept == nil then return nil end
-  model, effort, session = word(kept, "model"), word(kept, "effort"), word(kept, "session")
+  model, effort, session, session_by = word(kept, "model"), word(kept, "effort"), word(kept, "session"), word(kept, "session_by")
   for _, one in ipairs(Json.array_of(kept["words"]) or {}) do
     offered[Json.string_of(one) or ""] = true
   end
@@ -590,7 +596,7 @@ end
 
 --- Sets the model to `name`, or reports that it is unknown. The next `Agent` starts with the same model.
 local function pick(given: string)
-  local name = if COMPANY == Antigravity.COMPANY and given:find("/", 1, true) == nil then "antigravity/" .. given else given end
+  local name = full(given)
   if company_of(name) == nil or (name:find("^antigravity/") ~= nil and Antigravity.model(name) == nil) then
     tell("There is no model " .. name .. ".")
     return
@@ -620,7 +626,7 @@ local function setting(event: {string: Json.Value}): (string, string) | (nil)
     if what == "model" or what == "effort" or (what == "key" and value == "") then
       return what, value or ""
     end
-  elseif event["kind"] == "line" and (choosing or model == "") and company_of(text) ~= nil and not text:find("%s") then
+  elseif event["kind"] == "line" and (choosing or model == "") and company_of(full(text)) ~= nil and not text:find("%s") then
     return "model", text
   end
   return nil
@@ -837,8 +843,6 @@ local function serve()
         if other and (#messages > 0 or session ~= "") then
           tell("*Claude Code and Antigravity keep conversations of their own, so this model does not know what the last one said.*")
         end
-        -- The two do not know the conversations of each other.
-        if other and by ~= "" then session, talk.session = "", "" end
       end
       agent.provider, agent.sign, agent.base_url = now.provider, now.sign, now.base
       keep(messages)
@@ -866,6 +870,8 @@ local function serve()
         local ok: true? = nil
         local why: Failure? = nil
         if by ~= "" then
+          -- The two do not know the conversations of each other.
+          if by ~= session_by then session, talk.session, session_by = "", "", by end
           talk.model, talk.effort = agent.model, agent.effort
           if by == "Antigravity" then
             ok, why = Antigravity.prompt(talk, whole)
