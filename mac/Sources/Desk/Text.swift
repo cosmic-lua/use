@@ -9,7 +9,7 @@ class Text: NSTextView, NSLayoutManagerDelegate {
 
   init(look: Look) {
     self.look = look
-    let manager = NSLayoutManager(), container = NSTextContainer(size: NSSize(width: 100, height: CGFloat.greatestFiniteMagnitude))
+    let manager = Manager(), container = NSTextContainer(size: NSSize(width: 100, height: CGFloat.greatestFiniteMagnitude))
     container.widthTracksTextView = true; container.lineFragmentPadding = 0
     manager.addTextContainer(container); storage.addLayoutManager(manager)
     super.init(frame: .zero, textContainer: container)
@@ -108,5 +108,13 @@ class Text: NSTextView, NSLayoutManagerDelegate {
   func shown(_ rect: NSRect) -> NSRange {
     let manager = layoutManager!, origin = textContainerOrigin
     return manager.characterRange(forGlyphRange: manager.glyphRange(forBoundingRect: rect.offsetBy(dx: -origin.x, dy: -origin.y), in: textContainer!), actualGlyphRange: nil)
+  }
+}
+
+/// Draws the selection in the color of the style. AppKit makes it gray in a text without the cursor, but here it stays in sight.
+private final class Manager: NSLayoutManager {
+  override func fillBackgroundRectArray(_ boxes: UnsafePointer<NSRect>, count: Int, forCharacterRange range: NSRange, color: NSColor) {
+    ((firstTextView as? Text)?.look.pick ?? color).setFill()
+    for n in 0..<count { boxes[n].fill(using: .sourceOver) }
   }
 }

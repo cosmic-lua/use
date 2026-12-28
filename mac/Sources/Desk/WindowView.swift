@@ -35,7 +35,7 @@ final class WindowView: Plain, Owner, NSTextFieldDelegate {
   private var letters: String?
   /// Whether the person set the height of the window, whether it follows the end of its text, and the position for a text that has not come yet.
   var sized = false, follows = true, before: Where?
-  private var leaving: Where?, shown = false, last = 0.0, growing = false, pressing = false, looked: NSPoint?, telling: Timer?, dark: Timer?, selecting = false
+  private var leaving: Where?, shown = false, last = 0.0, growing = false, pressing = false, looked: NSPoint?, telling: Timer?, dark: Timer?, selecting = false, placing = false
 
   init(id: String, page: Page) {
     self.id = id; self.page = page
@@ -82,7 +82,12 @@ final class WindowView: Plain, Owner, NSTextFieldDelegate {
     tag_.setFrameOrigin(NSPoint(x: 26, y: top)); status.frame = NSRect(x: wide - right, y: top, width: right, height: high - 1); says.frame = NSRect(x: wide - right - middle, y: top, width: middle, height: high - 1)
     let gap = secret == nil ? 0 : 48.0; secret?.frame = NSRect(x: look.pad, y: (below ? 0 : high) + 14, width: max(wide - 2 * look.pad, 0), height: 28)
     let place = NSRect(x: 0, y: (below ? 0 : high) + gap, width: wide, height: max(room - gap, 0))
-    if scroll.frame != place { scroll.frame = place; body.minSize = NSSize(width: 0, height: scroll.contentSize.height); followEnd() }
+    if scroll.frame != place {
+      // AppKit scrolls to the cursor when the width of a text changes. The text stays where it was.
+      let was = self.top; placing = true
+      scroll.frame = place; body.minSize = NSSize(width: 0, height: scroll.contentSize.height); self.top = was
+      placing = false; last = self.top; followEnd()
+    }
   }
 
   // MARK: The program
@@ -296,6 +301,7 @@ final class WindowView: Plain, Owner, NSTextFieldDelegate {
   /// Whether the end of the text is almost in sight, so that the window follows new text.
   private var near: Bool { let seen = scroll.documentVisibleRect; return body.frame.height - seen.maxY <= max(60, seen.height / 3) }
   @objc private func scrolled() {
+    if placing { return }
     if near { follows = true } else if top < last { follows = false }
     last = top; telling?.invalidate()
     telling = .scheduledTimer(withTimeInterval: 0.15, repeats: false) { [weak self] _ in self?.place() }
