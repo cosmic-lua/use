@@ -1,0 +1,52 @@
+import CosmicHost
+import Foundation
+import Host
+
+/// `cosmic machine` in this process, by the native host of cosmic (core/native/host.h there). Its programs see only the folders that are given here.
+public final class Inside: Carrier {
+  private let host: OpaquePointer, input = Pipe(), output = Pipe(), errors = Pipe()
+  private let lock = NSLock()
+  private var ended = false
+
+  /// Prepares a machine with its files in the folder `root`. `parts` is the folder that `cmd/ios/main.tl parts` made, with cosmic itself, the first program and the
+  /// files that a person finds in their home folder at first.
+  public init(root: URL, parts: URL, plain: Bool = false, locked: Bool = false) throws {
+    // Each program takes about ten descriptors, and an app gets 256.
+    var files = rlimit(); getrlimit(RLIMIT_NOFILE, &files)
+    if files.rlim_cur < 8192 { files.rlim_cur = min(8192, files.rlim_max); setrlimit(RLIMIT_NOFILE, &files) }
+    for name in ["disk", "tmp"] { try FileManager.default.createDirectory(at: root.appendingPathComponent(name), withIntermediateDirectories: true) }
+    let words = ["cosmic", "--database", "/bin/cosmic", "machine"] + (locked ? ["--encrypted", "/disk/locked.db"] : ["/disk/machine.db"])
+    let variables = ["PATH=/bin", "PWD=/", "TERM=dumb", "TMPDIR=/tmp", "COSMIC_BUILD_HOME=/disk/builds", "XDG_CACHE_HOME=/disk/cache", "COSMIC_MEASURE=/disk/measures.db"] + (plain ? ["PLAIN=1"] : [])
+    let places = [("/", root), ("/bin/cosmic", parts.appendingPathComponent("cosmic.db")), ("/boot", parts.appendingPathComponent("boot")), ("/use", parts.appendingPathComponent("home"))]
+    // The host copies all of these.
+    var held: [UnsafeMutablePointer<CChar>] = []; defer { held.forEach { free($0) } }
+    func text(_ one: String) -> UnsafePointer<CChar>? { let copy = strdup(one)!; held.append(copy); return UnsafePointer(copy) }
+    let args = words.map(text) + [nil], env = variables.map(text) + [nil], mounts = places.map { cosmic_host_mount(at: text($0.0), real: text($0.1.path)) }
+    var why: UnsafePointer<CChar>?
+    let made = args.withUnsafeBufferPointer { args in env.withUnsafeBufferPointer { env in mounts.withUnsafeBufferPointer { mounts in
+      var options = cosmic_host_options(); options.args = args.baseAddress; options.env = env.baseAddress
+      options.streams = (input.fileHandleForReading.fileDescriptor, output.fileHandleForWriting.fileDescriptor, errors.fileHandleForWriting.fileDescriptor)
+      options.mounts = mounts.baseAddress; options.mount_count = mounts.count
+      return cosmic_host_new(&options, &why)
+    } } }
+    guard let made else { throw Fault(why.map { String(cString: $0) } ?? "the host did not start") }
+    host = made
+  }
+  // The thread of the machine holds this object, so the machine has ended.
+  deinit { cosmic_host_free(host) }
+
+  public func start(output took: @escaping (Data) -> Void, errors failed: @escaping (Data) -> Void, ended gone: @escaping (Int) -> Void) throws {
+    read(output, took); read(errors, failed)
+    let thread = Thread { [self] in
+      let end = cosmic_host_run(host)
+      lock.withLock { ended = true }
+      // The readers above see the end only when nobody can write any more.
+      try? output.fileHandleForWriting.close(); try? errors.fileHandleForWriting.close(); try? input.fileHandleForReading.close()
+      gone(end.signal >= 0 ? 128 + Int(end.signal) : Int(end.code))
+    }
+    thread.name = "machine"; thread.stackSize = 1 << 20; thread.start()
+  }
+  public func write(_ bytes: Data) { try? input.fileHandleForWriting.write(contentsOf: bytes) }
+  public func close() { try? input.fileHandleForWriting.close() }
+  public func end() { lock.withLock { if !ended { cosmic_host_signal(host, 9) } } }
+}

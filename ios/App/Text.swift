@@ -1,0 +1,105 @@
+import Host
+import UIKit
+
+/// A text view whose lines all have the same height. It uses TextKit 1, which draws what stands behind the words by their position.
+class Text: UITextView, NSLayoutManagerDelegate {
+  private let storage = NSTextStorage()
+  var look: Look { didSet { dressed() } }
+  var lineHeight: CGFloat { look.high }
+
+  init(look: Look) {
+    self.look = look
+    let manager = Manager(), container = NSTextContainer(size: CGSize(width: 100, height: CGFloat.greatestFiniteMagnitude))
+    container.widthTracksTextView = true; container.lineFragmentPadding = 0
+    manager.addTextContainer(container); storage.addLayoutManager(manager)
+    super.init(frame: .zero, textContainer: container)
+    manager.delegate = self; manager.usesFontLeading = false; backgroundColor = .clear; contentInsetAdjustmentBehavior = .never
+    autocorrectionType = .no; autocapitalizationType = .none; smartQuotesType = .no; smartDashesType = .no; smartInsertDeleteType = .no; spellCheckingType = .no; inlinePredictionType = .no
+    dressed()
+  }
+  required init?(coder: NSCoder) { fatalError("use init(look:)") }
+
+  var attributes: [NSAttributedString.Key: Any] { [.font: look.mono, .foregroundColor: look.text] }
+  func dressed() {
+    tintColor = look.link; keyboardAppearance = look.dark ? .dark : .light; indicatorStyle = look.dark ? .white : .black; typingAttributes = attributes
+    storage.setAttributes(attributes, range: NSRange(location: 0, length: storage.length)); setNeedsDisplay()
+  }
+
+  /// The text. A position in it is a number of UTF-16 units, as in the messages.
+  var content: NSString { storage.mutableString }
+
+  /// Sets the text, and replaces only the part that differs, so that the selection stays with its words.
+  func put(_ text: String) {
+    if content.isEqual(to: text) { return }
+    let (range, new) = difference(content, text); replace(range, with: NSAttributedString(string: new, attributes: attributes))
+  }
+  /// Replaces a part of the text for the program. The cursor stays beside the same words, and at the end of the text if it was there.
+  func replace(_ range: NSRange, with text: NSAttributedString) {
+    let was = selectedRange, last = was.length == 0 && was.location == storage.length, now = text.length
+    changes(range, now)
+    // The cursor of a word that is not finished yet, such as in Japanese, would be at a wrong place.
+    if markedTextRange != nil { unmarkText() }
+    storage.replaceCharacters(in: range, with: text)
+    let place = { (n: Int) in n <= range.location ? n : n >= NSMaxRange(range) ? n + now - range.length : min(n, range.location + now) }
+    let from = last ? storage.length : place(was.location)
+    selectedRange = NSRange(location: from, length: last ? 0 : max(place(NSMaxRange(was)) - from, 0))
+    typingAttributes = attributes; setNeedsDisplay()
+  }
+  /// Is called before `length` units replace the part `range` of the text.
+  func changes(_ range: NSRange, _ length: Int) {}
+
+  func layoutManager(_ manager: NSLayoutManager, shouldSetLineFragmentRect rect: UnsafeMutablePointer<CGRect>, lineFragmentUsedRect used: UnsafeMutablePointer<CGRect>, baselineOffset: UnsafeMutablePointer<CGFloat>, in container: NSTextContainer, forGlyphRange: NSRange) -> Bool {
+    rect.pointee.size.height = lineHeight; used.pointee.size.height = lineHeight
+    baselineOffset.pointee = ((lineHeight - look.mono.ascender + look.mono.descender) / 2 + look.mono.ascender).rounded()
+    return true
+  }
+  /// The height of the whole text for the present width, without the space around it.
+  var textHeight: CGFloat {
+    layoutManager.ensureLayout(for: textContainer)
+    let extra = layoutManager.extraLineFragmentRect
+    return max(extra.height > 0 ? extra.minY + lineHeight : layoutManager.usedRect(for: textContainer).maxY, lineHeight)
+  }
+
+  /// Returns the position of the letter at `point` of this view, or nil if there is none.
+  func letter(at point: CGPoint) -> Int? {
+    guard storage.length > 0 else { return nil }
+    let place = CGPoint(x: point.x - textContainerInset.left, y: point.y - textContainerInset.top)
+    let at = layoutManager.characterIndexForGlyph(at: layoutManager.glyphIndex(for: place, in: textContainer))
+    return boxes(NSRange(location: at, length: 1)).contains { $0.insetBy(dx: -4, dy: -4).contains(point) } ? at : nil
+  }
+  /// Returns the rectangles of a part of the text in this view, one for each line.
+  func boxes(_ range: NSRange) -> [CGRect] {
+    guard NSMaxRange(range) <= storage.length, range.length > 0 else { return [] }
+    let glyphs = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil); var out: [CGRect] = []
+    layoutManager.enumerateEnclosingRects(forGlyphRange: glyphs, withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0), in: textContainer) { [textContainerInset] box, _ in out.append(box.offsetBy(dx: textContainerInset.left, dy: textContainerInset.top)) }
+    return out
+  }
+  /// Draws behind the words that `range` shows. `origin` is the place of the text in this view.
+  func behind(_ range: NSRange, _ origin: CGPoint) {}
+  /// Fills the background of those parts of the text that `seen` shows.
+  func fill(_ ranges: [NSRange], _ color: UIColor, in seen: NSRange) {
+    for range in ranges { for box in boxes(NSIntersectionRange(range, seen)) { color.setFill(); UIRectFillUsingBlendMode(box, .normal) } }
+  }
+}
+
+private final class Manager: NSLayoutManager {
+  override func drawBackground(forGlyphRange glyphs: NSRange, at origin: CGPoint) {
+    super.drawBackground(forGlyphRange: glyphs, at: origin)
+    (delegate as? Text)?.behind(characterRange(forGlyphRange: glyphs, actualGlyphRange: nil), origin)
+  }
+}
+
+/// A row of keys above the keyboard, for what a phone's keyboard does not have.
+final class Row: UIInputView {
+  private let all = UIStackView()
+  init(_ look: Look, _ keys: [(name: String, does: () -> Void)]) {
+    super.init(frame: CGRect(x: 0, y: 0, width: 320, height: 44), inputViewStyle: .keyboard)
+    all.distribution = .fillProportionally; all.spacing = 4; all.translatesAutoresizingMaskIntoConstraints = false; addSubview(all)
+    NSLayoutConstraint.activate([all.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor, constant: 6), all.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor, constant: -6), all.topAnchor.constraint(equalTo: topAnchor, constant: 4), all.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -4)])
+    for (name, does) in keys {
+      var its = UIButton.Configuration.gray(); its.title = name; its.contentInsets = NSDirectionalEdgeInsets(top: 4, leading: 6, bottom: 4, trailing: 6); its.baseForegroundColor = look.ink
+      all.addArrangedSubview(UIButton(configuration: its, primaryAction: UIAction { _ in does() }))
+    }
+  }
+  required init?(coder: NSCoder) { fatalError() }
+}

@@ -1,3 +1,4 @@
+#if os(macOS)
 import Foundation
 
 /// The bridge (cmd/bridge), a child process beside the machine. It runs the Claude Code and the Antigravity of this computer as the agents of windows. It listens
@@ -46,3 +47,4 @@ public final class Bridge {
     return all.split(separator: "\n").last.map(String.init).flatMap { $0.contains("/") ? $0 : nil }
   }
 }
+#endif

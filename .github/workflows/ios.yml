@@ -1,0 +1,108 @@
+# Flow-style YAML, as cosmic lays it out.
+{
+  name: "ios",
+
+  # Sends the app for the iPhone and the iPad (ios/) to TestFlight. A person or an agent starts it, because a minute of a Mac costs as
+  # much as ten of Linux. `test` uses the app in a simulator, `build` only compiles it, and
+  # both need no key and work for each branch.
+  "on": {
+    workflow_dispatch: {
+      inputs: {
+        what: {description: "upload: sign the app and send it to TestFlight; test: use it in a simulator; build: only compile it", type: "choice", options: ["upload", "test", "build"], default: "upload"},
+      },
+    },
+  },
+
+  permissions: {contents: "read"},
+
+  # One run at a time, so that the build numbers arrive in their order.
+  concurrency: {group: "ios-${{ inputs.what }}", "cancel-in-progress": false},
+
+  # The commit of cosmic that the app has in it.
+  env: {COSMIC: "218fecf4046f406253b6512bd8aa943af83601f8"},
+
+  jobs: {
+    # The library and the database of cosmic, which need no Mac.
+    machine: {
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 30,
+      steps: [
+        {
+          uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", # v7.0.1
+          with: {"persist-credentials": false},
+        },
+        {
+          id: "kept",
+          uses: "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9", # v6.1.0
+          with: {path: "o/ios/machine", key: "machine-${{ env.COSMIC }}-${{ hashFiles('cmd/ios/main.tl') }}"},
+        },
+        {
+          if: "steps.kept.outputs.cache-hit != 'true'",
+          uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", # v7.0.1
+          with: {repository: "cosmic-lua/cosmic", ref: "${{ env.COSMIC }}", path: "o/cosmic", "persist-credentials": false},
+        },
+        {
+          name: "build cosmic's host and its database",
+          if: "steps.kept.outputs.cache-hit != 'true'",
+          run: "(cd o/cosmic && bin/zig build native-host --prefix \"$RUNNER_TEMP/native\") && o/cosmic/bin/cosmic cmd/ios/main.tl machine \"$RUNNER_TEMP/native\"",
+        },
+        {
+          if: "steps.kept.outputs.cache-hit != 'true'",
+          uses: "actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9", # v6.1.0
+          with: {path: "o/ios/machine", key: "${{ steps.kept.outputs.cache-primary-key }}"},
+        },
+        {
+          uses: "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9", # v7.0.2
+          with: {name: "machine", path: "o/ios/machine", "retention-days": 1, "if-no-files-found": "error", overwrite: true},
+        },
+      ],
+    },
+    app: {
+      needs: "machine",
+      "runs-on": "xcode-27",
+      "timeout-minutes": 20,
+      # It holds the key of App Store Connect.
+      environment: "${{ inputs.what == 'upload' && 'apple' || '' }}",
+      steps: [
+        {
+          uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", # v7.0.1
+          with: {"persist-credentials": false},
+        },
+        {
+          uses: "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333", # v8.0.2
+          with: {name: "machine", path: "o/ios/machine"},
+        },
+        {name: "compile", if: "inputs.what == 'build'", run: "bin/cosmic cmd/ios/main.tl build"},
+        {name: "use it in a simulator", if: "inputs.what == 'test'", run: "bin/cosmic cmd/ios/main.tl test"},
+        {
+          name: "take the pictures of the test",
+          if: "always() && inputs.what == 'test'",
+          run: "xcrun xcresulttool export attachments --path o/ios/test.xcresult --output-path o/ios/pictures",
+        },
+        {
+          if: "always() && inputs.what == 'test'",
+          uses: "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9", # v7.0.2
+          with: {name: "pictures", path: "o/ios/pictures", "retention-days": 7, overwrite: true},
+        },
+        {
+          name: "sign it and send it to TestFlight",
+          if: "inputs.what == 'upload'",
+          env: {
+            APPLE_TEAM_ID: "${{ vars.APPLE_TEAM_ID }}",
+            ASC_KEY_ID: "${{ vars.ASC_KEY_ID }}",
+            ASC_ISSUER_ID: "${{ vars.ASC_ISSUER_ID }}",
+            ASC_KEY_P8: "${{ secrets.ASC_KEY_P8 }}",
+            BUILD_NUMBER: "${{ github.run_number }}",
+          },
+          run: "bin/cosmic cmd/ios/main.tl upload",
+        },
+        # Only the titles and codes of what Apple answered: the rest of these logs can hold tokens.
+        {
+          name: "why Apple refused it",
+          if: "failure() && inputs.what == 'upload'",
+          run: "cat \"$TMPDIR\"/*.xcdistributionlogs/*.log | grep -E '\"(status|code|title|detail)\" : |^error: ' | cut -c1-300 | sort | uniq -c | sort -rn | head -40",
+        },
+      ],
+    },
+  },
+}

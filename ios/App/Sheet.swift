@@ -1,0 +1,306 @@
+import Host
+import UIKit
+
+/// The rendered text of a window. Each element of the text is a part of it, and only the elements that changed are made again. A position in it is not one in
+/// the source: `letters` knows both.
+final class Sheet: Reader, UIGestureRecognizerDelegate {
+  /// An element, the place that its look depends on, how it looks, and its words.
+  private struct Part { var node: Node, place: Paper.Place, paper: Paper, words: NSAttributedString }
+  private var parts: [Part] = [], nodes: [Node] = [], text = "", works = false
+  /// The folds that are open, by their number, and the present short forms of times.
+  private var open: Set<Int> = [], short: [String: String] = [:]
+  private var fields: [Field] = [], mapped: Letters?, wide = 0.0
+
+  static let face = NSAttributedString.Key("cosmic.face"), frames = NSAttributedString.Key("cosmic.frames"), thing = NSAttributedString.Key("cosmic.thing")
+
+  override init(look: Look) {
+    super.init(look: look); isEditable = false
+    let tap = UITapGestureRecognizer(target: self, action: #selector(tapped)); tap.delegate = self; addGestureRecognizer(tap)
+  }
+  required init?(coder: NSCoder) { fatalError("use init(look:)") }
+
+  var letters: Letters {
+    if let mapped { return mapped }
+    let new = letters(of: parts.map(\.paper), content.copy() as! NSString); mapped = new; return new
+  }
+  private func letters(of papers: [Paper], _ shown: NSString) -> Letters {
+    var known: [Paper.Known] = [], made: [Paper.Made] = [], at = 0
+    let move = { (range: NSRange) in NSRange(location: range.location + at, length: range.length) }
+    for paper in papers {
+      known += paper.known.map { Paper.Known(range: move($0.range), full: $0.full) }; made += paper.made.map { Paper.Made(range: move($0.range), copy: $0.copy) }
+      at += paper.text.length
+    }
+    return Letters(shown, known: known, made: made, source: text)
+  }
+
+  // MARK: The program
+
+  /// Shows `html`, which the program made from `source`.
+  func draw(_ html: String, source: String) { text = source; short = [:]; mapped = nil; nodes = tree(html).filter { !$0.name.isEmpty || !$0.text.allSatisfy(\.isWhitespace) }; make() }
+  /// Shows other short forms of times.
+  func tell(_ times: [String: String]) {
+    let mine = times.filter { time, _ in parts.contains { $0.paper.times.contains(time) } }
+    if !mine.isEmpty { short.merge(mine) { $1 }; make(again: { !$0.paper.times.isDisjoint(with: mine.keys) }) }
+  }
+  /// Says whether the program of the window works. Its text then ends with `…`.
+  func working(_ now: Bool) { if works != now { works = now; make() } }
+  /// Draws the parts with pictures again, because one came.
+  func pictured() { make(again: { $0.paper.items.contains { switch $0.what { case .image, .drawing: true; default: false } } }) }
+  override func dressed() { super.dressed(); make(again: { _ in true }) }
+  override var lineHeight: CGFloat { (look.size * 1.4).rounded() }
+  override var attributes: [NSAttributedString.Key: Any] { [.font: look.sans, .foregroundColor: look.text] }
+  override func widened() { if room != wide { wide = room; make(again: { !$0.paper.items.isEmpty || $0.paper.lines.contains { $0.boxes.contains { if case .cell = $0.kind { true } else { false } } } }) }; place() }
+
+  private func make(again: (Part) -> Bool = { _ in false }) {
+    let all = works && !nodes.isEmpty ? nodes + [Node("works")] : nodes, last = nodes.count - 1
+    /// Returns the place of the element `n`, after `folds` folds and `above` points of space.
+    func spot(_ n: Int, _ folds: Int, _ above: Double) -> Paper.Place {
+      var one = Paper.Place(); one.first = n == 0; one.last = n == last; one.works = works && n == last; one.above = above
+      one.quoted = n + 1 < all.count && all[n + 1].name == "blockquote" && Paper.isTime(all[n]); one.timed = n > 0 && all[n].name == "blockquote" && Paper.isTime(all[n - 1])
+      one.fold = folds; one.open = (0..<all[n].count("details")).map { open.contains(folds + $0) }; return one
+    }
+    var new: [Part] = [], folds = 0, above = 0.0, same = 0
+    for (n, node) in all.enumerated() {
+      let its = spot(n, folds, above)
+      if n == same, n < parts.count, parts[n].node == node, parts[n].place == its, !again(parts[n]) { new.append(parts[n]); same += 1 }
+      else { let paper = Paper(node, its, short: short); new.append(Part(node: node, place: its, paper: paper, words: string(paper))) }
+      folds += its.open.count; above = new[n].paper.below
+    }
+    // The elements from the end that did not change stay too, so that a long transcript does not jump.
+    var ends = 0
+    while ends < min(parts.count, new.count) - same, case let a = parts[parts.count - 1 - ends], case let b = new[new.count - 1 - ends], a.node == b.node && a.place == b.place && !again(a) { ends += 1 }
+    if same == new.count && new.count == parts.count { return }
+    let length = { (all: ArraySlice<Part>) in all.reduce(0) { $0 + $1.words.length } }
+    let range = NSRange(location: length(parts[..<same]), length: length(parts[same..<(parts.count - ends)])), words = NSMutableAttributedString()
+    new[same..<(new.count - ends)].forEach { words.append($0.words) }
+    parts = new; mapped = nil
+    let top = contentOffset
+    if let owner { owner.quietly { replace(range, with: words) } } else { replace(range, with: words) }
+    contentOffset = top; place(); owner?.drawn()
+  }
+
+  // MARK: The look
+
+  /// A box around paragraphs: a code block, a quote, a fold, a line across the text or a row of a table. `top` and `foot` are the space between it and its words.
+  final class Frame { let kind: Paper.Kind, left: CGFloat, top: CGFloat, foot: CGFloat; init(_ kind: Paper.Kind, left: CGFloat, top: CGFloat, foot: CGFloat) { self.kind = kind; self.left = left; self.top = top; self.foot = foot } }
+  /// The width of the words.
+  private var room: CGFloat { max(min(bounds.width - 2 * look.pad, look.style.number("width", 640)), 40) }
+
+  /// Returns the words of a part with their fonts, colors and boxes.
+  private func string(_ paper: Paper) -> NSAttributedString {
+    let out = NSMutableAttributedString(string: paper.text as String, attributes: attributes), size = look.size
+    for run in paper.runs {
+      let face = run.face; var its: [NSAttributedString.Key: Any] = [.font: look.face(face.size * size, bold: face.bold, mono: face.mono), Self.face: face]
+      if let color = face.color { its[.foregroundColor] = look.named(color) }
+      if face.italic { its[.obliqueness] = 0.2 }
+      if face.struck { its[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
+      if face.link != nil, !face.button { its[.underlineStyle] = NSUnderlineStyle.single.rawValue; if face.color == "soft" { its[.underlineColor] = look.line } }
+      out.addAttributes(its, range: run.range)
+    }
+    for item in paper.items {
+      let its = NSTextAttachment(), (picture, box) = drawn(item.what); its.image = picture; its.bounds = box
+      out.addAttributes([.attachment: its, Self.thing: Thing(item.what)], range: NSRange(location: item.at, length: 1))
+    }
+    var known: [ObjectIdentifier: Frame] = [:], n = 0; let lines = paper.lines
+    /// Returns the look of a box.
+    func frame(_ box: Paper.Box, _ left: CGFloat) -> Frame {
+      if let one = known[ObjectIdentifier(box)] { return one }
+      let at = left + box.left * size + (box.kind == .fold ? 5 : 0), one: Frame
+      switch box.kind {
+      case .code: one = Frame(box.kind, left: at, top: 10, foot: 10)
+      case .words, .quote: one = Frame(box.kind, left: at, top: 0.3 * size, foot: 0.3 * size)
+      case .cell: one = Frame(box.kind, left: at, top: 3, foot: 4)
+      default: one = Frame(box.kind, left: at, top: 0, foot: 0)
+      }
+      known[ObjectIdentifier(box)] = one; return one
+    }
+    /// The space between the left side of a box and its words.
+    func pad(_ kind: Paper.Kind) -> CGFloat { switch kind { case .code: 14; case .words, .quote: 17; case .fold: 12; default: 0 } }
+    while n < lines.count {
+      // A row of a table is one line if all its cells fit beside each other. If not, they stand below each other.
+      var count = 1, tabs: [CGFloat] = []
+      if case let .cell(row, 0, table)? = lines[n].boxes.last?.kind {
+        while n + count < lines.count, case let .cell(other, _, its)? = lines[n + count].boxes.last?.kind, its == table, other == row { count += 1 }
+        let left = lines[n].boxes.dropLast().reduce(0) { $0 + $1.left * size + pad($1.kind) } + lines[n].boxes.last!.left * size
+        tabs = columns(of: table, lines, out, room - left)
+        if count != table.columns { tabs = [] }
+      }
+      let group = lines[n..<(n + count)], range = NSRange(location: group.first!.range.location, length: NSMaxRange(group.last!.range) - group.first!.range.location)
+      if !tabs.isEmpty { for line in group.dropLast() { out.replaceCharacters(in: NSRange(location: NSMaxRange(line.range) - 1, length: 1), with: "\t") } }
+      for (k, line) in group.enumerated() where tabs.isEmpty || k == 0 {
+        let style = NSMutableParagraphStyle(), its = tabs.isEmpty ? line.range : range, face = out.attribute(Self.face, at: line.range.location, effectiveRange: nil) as? Paper.Face, high = (line.high * (face?.size ?? 1) * size).rounded()
+        // The cells of a row that stand below each other have the frame of the row's last cell only, for its line.
+        var boxes = line.boxes; if !tabs.isEmpty { boxes = group.last!.boxes }
+        var left = 0.0, frames: [Frame] = [], above = line.above * size, foot = 0.0
+        let before = n + k > 0 ? lines[n + k - 1].boxes : [], next = tabs.isEmpty ? n + k + 1 : n + count, after = next < lines.count ? lines[next].boxes : []
+        for box in boxes {
+          let one = frame(box, left); left = one.left + pad(box.kind)
+          let cell = { if case .cell = box.kind { true } else { false } }()
+          if cell && tabs.isEmpty && k < count - 1 { continue }
+          frames.append(one)
+          if !before.contains(where: { $0 === box }) || cell { above += box.above * size + one.top }
+          if !after.contains(where: { $0 === box }) { foot += one.foot }
+        }
+        style.minimumLineHeight = high; if !line.items { style.maximumLineHeight = high }
+        let own = left + line.left * size
+        style.paragraphSpacingBefore = above; style.paragraphSpacing = foot; style.headIndent = own; style.firstLineHeadIndent = line.hangs ? max(own - 1.1 * size, left) : own
+        if boxes.contains(where: { $0.kind == .code }) { style.tailIndent = -14 }
+        if !tabs.isEmpty { style.tabStops = tabs.map { NSTextTab(textAlignment: .left, location: own + $0) } } else if line.hangs { style.tabStops = [NSTextTab(textAlignment: .left, location: own)] } else if let tab = line.tab { style.tabStops = [NSTextTab(textAlignment: .left, location: own + tab * size)] }
+        style.alignment = tabs.isEmpty && line.side == .right ? .right : tabs.isEmpty && line.side == .middle ? .center : .left; style.lineBreakMode = line.cut ? .byTruncatingTail : .byWordWrapping
+        out.addAttributes([.paragraphStyle: style, Self.frames: frames], range: its)
+        // A line that is higher than its letters has them at its foot. This moves them to the middle.
+        if !line.items, let font = out.attribute(.font, at: line.range.location, effectiveRange: nil) as? UIFont { out.addAttribute(.baselineOffset, value: max((high - font.ascender + font.descender) / 2, 0), range: its) }
+      }
+      n += count
+    }
+    return out
+  }
+  /// Returns the places of the columns of a table after the first one, or nothing if a row does not fit in `room`.
+  private func columns(of table: Paper.Table, _ lines: [Paper.Line], _ words: NSAttributedString, _ room: CGFloat) -> [CGFloat] {
+    var wide = [CGFloat](repeating: 0, count: table.columns)
+    for line in lines { if case let .cell(_, column, its)? = line.boxes.last?.kind, its == table { wide[column] = max(wide[column], words.attributedSubstring(from: NSRange(location: line.range.location, length: line.range.length - 1)).size().width.rounded(.up) + 16) } }
+    if wide.reduce(0, +) - 16 > room { return [] }
+    var at = 0.0; return wide.dropLast().map { at += $0; return at }
+  }
+  /// Returns how a picture, a field or an amount looks, and its place on the line.
+  private func drawn(_ what: Paper.Thing) -> (UIImage?, CGRect) {
+    let wide = room, em = look.size, long = min(max(wide - 8 * em, 6 * em), 24 * em)
+    func fit(_ picture: UIImage?, _ size: CGSize?) -> (UIImage?, CGRect) {
+      guard let size = size ?? picture?.size, size.width > 0 else { return (UIImage(), CGRect(x: 0, y: 0, width: 1, height: 1)) }
+      let part = min(1, wide / size.width); return (picture ?? UIImage(), CGRect(x: 0, y: 0, width: size.width * part, height: size.height * part))
+    }
+    switch what {
+    case .image(let file, let stamp, _): return fit(owner?.page?.picture(file, stamp), nil)
+    case .drawing(let node):
+      let xml = node.xml(look.drawn); return fit(owner?.page?.drawings.picture(xml), Drawings.size(xml))
+    case .input(let input) where input.kind == .text: return (UIImage(), CGRect(x: 0, y: -10, width: long, height: 34))
+    case .input(let input):
+      let sign = input.kind == .check ? (input.on ? "checkmark.square.fill" : "square") : (input.on ? "largecircle.fill.circle" : "circle")
+      return (UIImage(systemName: sign)?.withTintColor(input.from == nil ? look.soft : look.link, renderingMode: .alwaysOriginal), CGRect(x: 0, y: -4, width: 20, height: 20))
+    case .amount(let part):
+      let size = CGSize(width: long - 3 * em, height: 10)
+      return (UIGraphicsImageRenderer(size: size).image { _ in
+        look.field.setFill(); UIBezierPath(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 3).fill()
+        look.link.setFill(); UIBezierPath(roundedRect: CGRect(x: 0, y: 0, width: size.width * max(0, min(part, 1)), height: 10), cornerRadius: 3).fill()
+      }, CGRect(origin: .zero, size: size))
+    }
+  }
+  // The styles of the paragraphs set the heights of the lines.
+  override func layoutManager(_ manager: NSLayoutManager, shouldSetLineFragmentRect rect: UnsafeMutablePointer<CGRect>, lineFragmentUsedRect used: UnsafeMutablePointer<CGRect>, baselineOffset: UnsafeMutablePointer<CGFloat>, in container: NSTextContainer, forGlyphRange: NSRange) -> Bool { false }
+  override var textHeight: CGFloat {
+    layoutManager.ensureLayout(for: textContainer)
+    // The line behind the last line break is not a part of the text.
+    let extra = layoutManager.extraLineFragmentRect; return extra.height > 0 ? extra.minY : layoutManager.usedRect(for: textContainer).maxY
+  }
+
+  /// Returns the top and the foot of the words of a paragraph, without the space around it.
+  private func tall(_ range: NSRange, _ origin: CGPoint) -> (top: CGFloat, foot: CGFloat) {
+    let glyphs = layoutManager.glyphRange(forCharacterRange: range, actualCharacterRange: nil); var top = CGFloat.infinity, foot = 0.0
+    let style = textStorage.attribute(.paragraphStyle, at: range.location, effectiveRange: nil) as? NSParagraphStyle, first = range.location == 0 || content.character(at: range.location - 1) == 10
+    layoutManager.enumerateLineFragments(forGlyphRange: glyphs) { box, _, _, its, _ in
+      let isFirst = first && its.location <= glyphs.location, isLast = NSMaxRange(its) >= NSMaxRange(glyphs)
+      top = min(top, box.minY + (isFirst && box.minY > 0 ? style?.paragraphSpacingBefore ?? 0 : 0)); foot = max(foot, box.maxY - (isLast ? style?.paragraphSpacing ?? 0 : 0))
+    }
+    return (top + origin.y, foot + origin.y)
+  }
+  override func behind(_ seen: NSRange, _ origin: CGPoint) {
+    // A box can begin above what is in sight, so its first and last paragraphs decide its place.
+    var done: Set<ObjectIdentifier> = []; let whole = NSRange(location: 0, length: content.length), right = origin.x + room
+    textStorage.enumerateAttribute(Self.frames, in: seen) { value, range, _ in
+      for frame in value as? [Frame] ?? [] where done.insert(ObjectIdentifier(frame)).inserted {
+        var from = range.location, to = NSMaxRange(range), part = NSRange()
+        let has = { (at: Int) in (self.textStorage.attribute(Self.frames, at: at, longestEffectiveRange: &part, in: whole) as? [Frame])?.contains { $0 === frame } == true }
+        while from > 0, has(from - 1) { from = part.location }
+        while to < whole.length, has(to) { to = NSMaxRange(part) }
+        let head = content.paragraphRange(for: NSRange(location: from, length: 0)), tail = content.paragraphRange(for: NSRange(location: to - 1, length: 0))
+        let top = tall(head, origin).top - frame.top, foot = tall(tail, origin).foot + frame.foot, left = origin.x + frame.left
+        switch frame.kind {
+        case .code: look.field.setFill(); UIBezierPath(roundedRect: CGRect(x: left, y: top, width: right - left, height: foot - top), cornerRadius: look.style.number("round", 3)).fill()
+        case .words: look.link.setFill(); UIRectFill(CGRect(x: left, y: top, width: 3, height: foot - top))
+        case .quote: look.line.setFill(); UIRectFill(CGRect(x: left, y: top, width: 3, height: foot - top))
+        case .fold: look.line.setFill(); UIRectFill(CGRect(x: left, y: top, width: 1, height: foot - top))
+        case .rule: look.line.setFill(); UIRectFill(CGRect(x: left, y: top, width: right - left, height: 1))
+        case .cell: look.line.setFill(); UIRectFill(CGRect(x: left, y: foot - 1, width: right - left, height: 1))
+        }
+      }
+    }
+    // Code in a paragraph, and buttons.
+    textStorage.enumerateAttribute(Self.face, in: seen) { value, range, _ in
+      guard let face = value as? Paper.Face, face.code || face.button else { return }
+      let high = (face.size * look.size * 1.3).rounded() + (face.button ? 6 : 0)
+      for box in boxes(face.button ? whole_(range.location) { $0.button && $0.link == face.link } : range) {
+        let place = CGRect(x: box.minX - (face.button ? 0 : 2), y: box.maxY - high + (face.button ? 3 : 0), width: box.width + (face.button ? 0 : 4), height: high)
+        if !face.button { look.text.withAlphaComponent(0.13).setFill(); UIBezierPath(roundedRect: place, cornerRadius: 3).fill(); continue }
+        look.tag.setFill(); look.line.setStroke(); let edge = UIBezierPath(rect: place.insetBy(dx: 0.5, dy: 0.5)); edge.fill(); edge.stroke()
+      }
+    }
+    super.behind(seen, origin)
+  }
+  /// Returns the range around `at` in which all words satisfy `right`.
+  private func whole_(_ at: Int, _ right: (Paper.Face) -> Bool) -> NSRange {
+    var from = at, to = at, range = NSRange()
+    while to < content.length, let face = textStorage.attribute(Self.face, at: to, effectiveRange: &range) as? Paper.Face, right(face) { to = NSMaxRange(range) }
+    while from > 0, let face = textStorage.attribute(Self.face, at: from - 1, effectiveRange: &range) as? Paper.Face, right(face) { from = range.location }
+    return NSRange(location: from, length: to - from)
+  }
+
+  // MARK: The person
+
+  /// Returns what a tap at `point` does, or nil if it is only a tap on a text.
+  private func does(_ point: CGPoint) -> (() -> Void)? {
+    guard let at = letter(at: point) ?? letter(at: CGPoint(x: point.x, y: point.y - 6)) ?? letter(at: CGPoint(x: point.x, y: point.y + 6)), let owner else { return nil }
+    if case .input(let input)? = (textStorage.attribute(Self.thing, at: at, effectiveRange: nil) as? Thing)?.what, input.kind != .text, input.from != nil {
+      return { [weak self] in self?.changed(input, to: input.kind == .radio ? input.now : input.on ? input.off : input.yes) }
+    }
+    guard let face = textStorage.attribute(Self.face, at: at, effectiveRange: nil) as? Paper.Face else { return nil }
+    if let link = face.link { return { owner.follow(link, open: face.open) } }
+    if let time = face.time { return { owner.page?.write("\(owner.id)/ctl", "whole \(time)") } }
+    if let fold = face.fold { return { [weak self] in self?.open.formSymmetricDifference([fold]); self?.make(); owner.page?.room() } }
+    return nil
+  }
+  @objc private func tapped(_ tap: UITapGestureRecognizer) { owner?.choose(); does(tap.location(in: self))?() }
+  func gestureRecognizer(_: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith _: UIGestureRecognizer) -> Bool { true }
+  override func copy(_ sender: Any?) { if selectedRange.length > 0 { UIPasteboard.general.string = letters.words(selectedRange) } }
+
+  /// Opens the folds that hide a part of the source, and returns where the text shows that part.
+  func reveal(_ part: NSRange) -> NSRange? {
+    if let found = letters.find(part) { return found }
+    let count = nodes.reduce(0) { $0 + $1.count("details") }, all = Set(0..<count)
+    guard !all.isSubset(of: open) else { return nil }
+    open = all; make(); return letters.find(part)
+  }
+
+  // MARK: Fields
+
+  /// Puts the fields for words at their places in the text.
+  private func place() {
+    var used: [Field] = []
+    textStorage.enumerateAttribute(Self.thing, in: NSRange(location: 0, length: content.length)) { value, range, _ in
+      guard case .input(let input)? = (value as? Thing)?.what, input.kind == .text, let box = boxes(range).first else { return }
+      let one = fields.first { one in !used.contains { $0 === one } && one.input.block == input.block && one.input.name == input.name } ?? Field(input, self)
+      one.take(input, look); if one.superview !== self { addSubview(one) }
+      one.frame = CGRect(x: box.minX, y: box.maxY - 34, width: box.width, height: 34); used.append(one)
+    }
+    fields.filter { one in !used.contains { $0 === one } }.forEach { $0.removeFromSuperview() }; fields = used
+  }
+  /// Reports that the person changed a part of a form. The program changes the text.
+  fileprivate func changed(_ input: Paper.Input, to now: String) {
+    guard let owner, let from = input.from, now != input.was else { return }
+    owner.page?.write("\(owner.id)/ctl", "change \(json(["block": input.block, "from": from, "was": input.was, "now": now, "name": input.name]))")
+  }
+}
+
+/// What stands in a text beside words, as the value of an attribute.
+private final class Thing: NSObject { let what: Paper.Thing; init(_ what: Paper.Thing) { self.what = what } }
+
+/// A field for words in a form. The program gets them when the person has finished.
+private final class Field: UITextField {
+  private(set) var input: Paper.Input
+  init(_ input: Paper.Input, _ sheet: Sheet) {
+    self.input = input; super.init(frame: .zero); borderStyle = .roundedRect; autocorrectionType = .no; autocapitalizationType = .none; returnKeyType = .done; text = input.value
+    addAction(UIAction { [weak self, weak sheet] _ in if let self { sheet?.changed(self.input, to: self.text ?? "") } }, for: .editingDidEnd)
+    addAction(UIAction { _ in }, for: .editingDidEndOnExit)
+  }
+  required init?(coder: NSCoder) { fatalError() }
+  func take(_ new: Paper.Input, _ look: Look) { input = new; font = look.mono; textColor = look.text; backgroundColor = look.field; isEnabled = new.from != nil; if !isFirstResponder { text = new.value } }
+}

@@ -1,0 +1,76 @@
+import Host
+import UIKit
+
+/// What Body, the source, and Sheet, the rendered text, have in common: the marks, the selection and the menu for it.
+class Reader: Text, UITextViewDelegate {
+  weak var owner: WindowView?
+  /// The marks of programs, the matches of a search, and what lights up: a selection of the program, or a change by someone else.
+  var marks: [NSRange] = [] { didSet { setNeedsDisplay() } }
+  var finds: [NSRange] = [] { didSet { setNeedsDisplay() } }
+  var lighted: NSRange? { didSet { if lighted != oldValue { setNeedsDisplay() } } }
+
+  override init(look: Look) {
+    super.init(look: look); delegate = self; alwaysBounceVertical = false; keyboardDismissMode = .interactive
+    contentInset.bottom = 24
+  }
+  required init?(coder: NSCoder) { fatalError("use init(look:)") }
+  override func dressed() { super.dressed(); textContainerInset = UIEdgeInsets(top: 14, left: look.pad, bottom: 14, right: look.pad) }
+  /// Is called when the view has another size.
+  func widened() {}
+
+  override func changes(_ range: NSRange, _ length: Int) {
+    let move = { (one: NSRange) in let (from, to) = moved((one.location, NSMaxRange(one)), at: range.location, was: range.length, now: length); return NSRange(location: from, length: to - from) }
+    marks = marks.map(move); finds = finds.map(move); lighted = lighted.map(move)
+  }
+  override func behind(_ range: NSRange, _ origin: CGPoint) {
+    fill(marks, look.marked, in: range); fill(finds, look.marked, in: range)
+    if let lighted { fill([lighted], look.new, in: range) }
+  }
+  /// Scrolls to a part of the text, unless it is in sight.
+  func sight(_ range: NSRange) {
+    guard content.length > 0, let first = boxes(NSRange(location: min(range.location, content.length - 1), length: 1)).first else { return }
+    if first.minY < contentOffset.y || first.maxY > contentOffset.y + bounds.height { owner?.top = first.minY - 60 }
+  }
+
+  func textViewDidBeginEditing(_: UITextView) { owner?.choose() }
+  func textViewDidChangeSelection(_: UITextView) { owner?.selected(self) }
+  func scrollViewDidScroll(_: UIScrollView) { owner?.scrolled() }
+  func textView(_: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool { changes(range, text.utf16.count); return true }
+  func textView(_: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
+    guard let owner, range.length > 0 else { return nil }
+    let own = [UIAction(title: "Note") { _ in owner.choose(); owner.quote() }, UIAction(title: "Open") { _ in owner.choose(); owner.open() }]
+    return UIMenu(children: own + suggestedActions)
+  }
+}
+
+/// The source of a text, with its syntax colors.
+final class Body: Reader {
+  var colors = Colors() { didSet { if !coloring { paint() } } }
+  private var coloring = false
+
+  override init(look: Look) {
+    super.init(look: look)
+    func key(_ name: String) -> () -> Void { { [weak self] in self?.owner?.tag_.key(name) } }
+    func types(_ sign: String) -> () -> Void { { [weak self] in self?.insertText(sign) } }
+    inputAccessoryView = Row(look, [("Hide", { [weak self] in self?.resignFirstResponder() }), ("Run", key("Run")), ("Shell", key("Shell")), ("tab", types("  ")), ("|", types("|")), ("/", types("/")), ("`", types("`")), ("-", types("-"))])
+  }
+  required init?(coder: NSCoder) { fatalError("use init(look:)") }
+  override func dressed() { super.dressed(); paint() }
+
+  /// The number of ranges up to which all colors are drawn. More would make each letter slow.
+  private static let most = 20_000
+  /// Gives the words their colors.
+  private func paint() {
+    // A word that is not finished yet, such as in Japanese, must keep its look.
+    guard markedTextRange == nil else { return }
+    let all = NSRange(location: 0, length: content.length)
+    textStorage.beginEditing(); textStorage.addAttribute(.foregroundColor, value: look.text, range: all)
+    if colors.kind.count <= Self.most { for (n, kind) in colors.kind.enumerated() where colors.to[n] <= all.length { textStorage.addAttribute(.foregroundColor, value: look.color(of: kind), range: NSRange(location: colors.from[n], length: colors.to[n] - colors.from[n])) } }
+    textStorage.endEditing(); typingAttributes = attributes
+  }
+  override func changes(_ range: NSRange, _ length: Int) {
+    super.changes(range, length)
+    if !colors.isEmpty { coloring = true; colors.edited(at: range.location, was: range.length, now: length); coloring = false }
+  }
+  func textViewDidChange(_: UITextView) { owner?.typed() }
+}

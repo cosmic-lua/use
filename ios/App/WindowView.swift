@@ -1,0 +1,299 @@
+import Host
+import UIKit
+
+/// A selection in a window: a part of its text. `jumped` is true if the program selected it, to show it.
+struct Held: Equatable {
+  var text: String, start: Int, end: Int, jumped = false
+  var range: NSRange { NSRange(location: start, length: end - start) }
+  var json: [String: Any] { ["text": text, "start": start, "end": end].merging(jumped ? ["jumped": true] : [:]) { $1 } }
+}
+/// A position in a window: the selection and the visible part. The program stores it, and does not read it.
+struct Where: Decodable {
+  struct Part: Decodable { var text: String?, start: Int?, end: Int? }
+  var held: Part?, top: Double?, follows: Bool?
+}
+
+/// A window: a tag, and a body that shows the source of its text or the rendered text.
+final class WindowView: UIView, Owner {
+  let id: String
+  weak var page: Page?
+  let body: Body, sheet: Sheet, status: Status, says: Status
+  private(set) lazy var tag_ = Tag(look: body.look, owner: self)
+  private let bar = UIView(), under = UIView()
+  private var secret: UITextField?
+
+  private(set) var state = Message.State()
+  var name = "" { didSet { accessibilityIdentifier = "window \(name)" } }
+  var work = "" { didSet { sheet.working(work == "working") } }
+  /// The selection.
+  private(set) var held: Held?
+  /// The line of the tag before it asked for words, and whether the words are a note.
+  var asking: (line: String, note: Bool)?
+  /// The text when the person pressed the keys that can send it.
+  var sent = ""
+  /// Whether the person set the height of the window, whether it follows the end of its text, and the position for a text that has not come yet.
+  var sized = false, follows = true, before: Where?
+  /// The position in the text that another text has replaced, for a jump from here.
+  var leaving: [String: Any]?
+  private var shown = false, last = 0.0, telling: Timer?, dark: Timer?, selecting = false
+  /// The marks and the matches, as the program sent them.
+  private var marking = "", matches: [[Int]] = []
+
+  init(id: String, page: Page) {
+    self.id = id; self.page = page
+    body = Body(look: page.look); sheet = Sheet(look: page.look); status = Status(look: page.look); says = Status(look: page.look)
+    super.init(frame: .zero)
+    body.owner = self; sheet.owner = self; clipsToBounds = true
+    for one in [bar, tag_, says, status, body, sheet, under] { addSubview(one) }
+    sheet.isHidden = true
+    for one in [status, says] { one.follow = { [weak self] piece in self?.follow(piece.link!, open: piece.open) } }
+    dress()
+  }
+  required init?(coder: NSCoder) { fatalError() }
+
+  var active: Bool { page?.current === self }
+  /// The source of the text. All positions that the program knows are positions in it.
+  var text: String { body.content as String }
+  var rendered: Bool { state.rendered }
+  /// What the window shows now.
+  var view: Reader { rendered ? sheet : body }
+
+  func dress() {
+    guard let look = page?.look else { return }
+    backgroundColor = look.paper; bar.backgroundColor = look.tag; under.backgroundColor = look.line
+    body.look = look; sheet.look = look; tag_.look = look; status.look = look; says.look = look; setNeedsLayout()
+  }
+
+  // MARK: Layout
+
+  private var free: CGFloat { min(status.wide, bounds.width * 0.5) + min(says.wide, bounds.width * 0.45) }
+  /// The height of the tag for the present width, with the line under it.
+  var barHeight: CGFloat { tag_.height(in: max(bounds.width - free, 60)) + 1 }
+  /// The height of the whole text, with the space around it.
+  var textHeight: CGFloat { view.textHeight + 28 }
+  /// The height that the window has at most: one with the output of a program is not higher than its text.
+  var most: CGFloat { state.fits && !sized ? barHeight + max(textHeight, 76) + 1 : .infinity }
+  /// Takes the width that the window will have, so that the heights are right before the window has its place.
+  func widen(_ width: CGFloat) { if bounds.width != width { frame.size = CGSize(width: width, height: max(bounds.height, Strip.lowest)); layoutSubviews() } }
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    let high = barHeight, wide = bounds.width, right = min(status.wide, wide * 0.5), middle = min(says.wide, wide * 0.45)
+    bar.frame = CGRect(x: 0, y: 0, width: wide, height: high); under.frame = CGRect(x: 0, y: high - 1, width: wide, height: 1)
+    tag_.frame = CGRect(x: 0, y: 0, width: max(wide - right - middle, 60), height: high - 1)
+    says.frame = CGRect(x: wide - right - middle, y: 0, width: max(middle - 8, 0), height: high - 1); status.frame = CGRect(x: wide - right, y: 0, width: max(right - 8, 0), height: high - 1)
+    let gap = secret == nil ? 0 : 54.0; secret?.frame = CGRect(x: 16, y: high + 10, width: max(wide - 32, 0), height: 38)
+    let place = CGRect(x: 0, y: high + gap, width: wide, height: max(bounds.height - high - gap, 0))
+    for one in [body, sheet] where one.frame != place { let was = one.contentOffset; one.frame = place; one.contentOffset = was; one.widened() }
+    followEnd()
+  }
+
+  /// Leaves `floor` points free below the end of the text. Without `bounces`, a swipe past the end of the text moves the page.
+  func rest(_ floor: CGFloat, bounces: Bool) { for one in [body, sheet] { one.contentInset.bottom = 24 + floor; one.bounces = bounces } }
+
+  // MARK: The program
+
+  func set(_ text: String) { quietly { body.put(text) }; came() }
+  func add(_ text: String) { quietly { body.replace(NSRange(location: body.content.length, length: 0), with: NSAttributedString(string: text, attributes: body.attributes)) }; came() }
+  private func came() {
+    // The rendered text follows in its own message.
+    if rendered { return }
+    if let one = held, NSMaxRange(one.range) > body.content.length || body.content.substring(with: one.range) != one.text { held = nil }
+    first(); followEnd()
+  }
+  /// Scrolls a stored window to its previous position when it receives its first text.
+  private func first() { if view.content.length > 0 && !shown { shown = true; if let before { restore(before, cursor: false) } } }
+  /// Shows the rendered text.
+  func draw(_ html: String) { sheet.draw(html, source: text); if rendered { first(); followEnd() } }
+  /// Changes a text without a change of what the person selected.
+  func quietly(_ change: () -> Void) { let was = selecting; selecting = true; change(); selecting = was }
+  /// Is called when the rendered text has changed.
+  func drawn() {
+    if !rendered { return }
+    if let one = held, sheet.letters.source(sheet.selectedRange).map({ $0.location != one.start }) ?? true { held = nil }
+    mark(marking); found(matches); page?.room()
+  }
+  func take(_ state: Message.State) {
+    let was = self.state; self.state = state
+    if was.hidden != state.hidden { ask(state.hidden) }
+    if was.rendered != state.rendered {
+      let part = held, had = body.isFirstResponder; held = nil; body.isHidden = state.rendered; sheet.isHidden = !state.rendered
+      if had && state.rendered { body.resignFirstResponder() }
+      mark(marking); found(matches); if let part, let range = range(part.start, part.end) { hold(range, jumped: part.jumped) }; page?.room()
+    }
+    followEnd()
+  }
+  func color(_ colors: [String: [Int]]?, units: Int?) {
+    guard let colors else { body.colors = Colors(); return }
+    if units == body.content.length { body.colors = Colors(colors) }
+  }
+  /// Shows the marks: texts with an empty line between them. A text can have its position before it: `#120,#140 the text`.
+  func mark(_ marks: String) {
+    marking = marks; var all: [NSRange] = []
+    for mark in marks.replacing(/\n{2,}/, with: "\u{0}").split(separator: "\u{0}") {
+      let found = mark.firstMatch(of: /^#(\d+),#(\d+) ([\s\S]*)$/), words = found.map { String($0.3) } ?? String(mark), part = found.flatMap { found in Int(found.1).flatMap { from in Int(found.2).flatMap { range(from, $0) } } }
+      if rendered { if let one = sheet.letters.find(part, words) { all.append(one) }; continue }
+      if let part, body.content.substring(with: part) == words { all.append(part); continue }
+      let one = body.content.range(of: words); if one.location != NSNotFound { all.append(one) }
+    }
+    view.marks = all.sorted { $0.location < $1.location }
+  }
+  func found(_ ranges: [[Int]]) { matches = ranges; let all = ranges.compactMap { range($0[0], $0[1]) }; view.finds = rendered ? all.compactMap { sheet.letters.shows($0) } : all }
+  /// Returns the part of the text from `start` to `end`, if the text has it.
+  private func range(_ start: Int, _ end: Int) -> NSRange? { start >= 0 && start <= end && end <= body.content.length ? NSRange(location: start, length: end - start) : nil }
+
+  /// Selects a part of the text and scrolls to it.
+  func show(_ start: Int, _ end: Int) {
+    guard let range = range(start, end) else { return }
+    if rendered && sheet.reveal(range) == nil { return }
+    hold(range, jumped: true); view.sight(view.selectedRange)
+  }
+  /// Selects a part of the source, or nothing if it is empty.
+  func hold(_ range: NSRange, jumped: Bool = false) {
+    quietly {
+      if rendered {
+        guard range.length > 0, let its = sheet.letters.find(range) else { if range.length == 0 { held = nil; sheet.selectedRange = NSRange(location: NSMaxRange(sheet.selectedRange), length: 0) }; return }
+        sheet.selectedRange = its; held = Held(text: sheet.letters.words(its), start: range.location, end: NSMaxRange(range), jumped: jumped); return
+      }
+      body.selectedRange = range
+      held = range.length == 0 ? nil : Held(text: body.content.substring(with: range), start: range.location, end: NSMaxRange(range), jumped: jumped)
+    }
+    // iOS shows a selection only in the view that has the keys.
+    if range.length > 0 { view.lighted = view.selectedRange }
+  }
+  func chosen(_ start: Int, _ end: Int) { if let range = range(start, end) { hold(range) } }
+  /// Lights up a change by someone else for a moment: the new words, or the position of a deletion.
+  func light(_ start: Int, _ end: Int) {
+    guard let part = range(start, end) else { return }
+    let view = view, its = part.length > 0 ? (rendered ? sheet.reveal(part) : part) : nil
+    view.lighted = its; if let its { view.sight(its) }; dark?.invalidate()
+    dark = .scheduledTimer(withTimeInterval: 2, repeats: false) { [weak view] _ in view?.lighted = nil }
+  }
+
+  // MARK: The person
+
+  /// Makes this window active.
+  func choose() { page?.choose(self) }
+  /// Reports that the person has seen the result of the program.
+  func saw() { if work == "done" || work == "error" { tag_.does("seen", "") } }
+  func typed() { held = nil; body.lighted = nil; page?.write("\(id)/body", text); page?.room() }
+  func selected(_ from: Reader) {
+    let range = from.selectedRange; guard !selecting, from === view else { return }
+    if from.lighted != nil && dark?.isValid != true { from.lighted = nil }
+    if rendered { held = range.length == 0 ? nil : sheet.letters.source(range).map { Held(text: sheet.letters.words(range), start: $0.location, end: NSMaxRange($0)) } }
+    else if held?.range != range { held = range.length == 0 ? nil : Held(text: body.content.substring(with: range), start: range.location, end: NSMaxRange(range)) }
+  }
+  /// Returns the selection for the program, or the cursor of a window that can be edited.
+  var dot: [String: Any] { held?.json ?? (rendered ? [:] : { let at = NSMaxRange(body.selectedRange); return ["text": "", "start": at, "end": at] }()) }
+  /// Follows the selection, as a click with Cmd does on a Mac.
+  func open() { let at = rendered ? sheet.letters.from(sheet.selectedRange.location) : body.selectedRange.location; page?.write("\(id)/ctl", "held \(json(held?.json ?? [:]))\nlook \(at)") }
+  /// Returns the address of a link without its escapes, as one line. A web address stays as it is.
+  static func address(_ to: String) -> String {
+    if to.firstMatch(of: /^(https?|mailto):/) != nil { return to }
+    let part = to.firstIndex(of: "#") ?? to.endIndex, path = to[..<part]
+    return plain(path.hasPrefix("./") ? String(path.dropFirst(2)) : String(path)) + to[part...]
+  }
+  private static func plain(_ text: String) -> String { (text.removingPercentEncoding ?? text).replacing(/\s*\n\s*/, with: " ") }
+  /// Follows a link, or runs its command.
+  func follow(_ to: String, open: String?) {
+    choose()
+    if to.hasPrefix("!") { return tag_.press(Self.plain(String(to.dropFirst()))) }
+    page?.write("\(id)/ctl", "plumb \(open ?? Self.address(to))")
+  }
+  /// Requests the next larger unit, or the previous one.
+  func grow(_ more: Bool) {
+    let at = held?.range ?? NSRange(location: rendered ? sheet.letters.from(sheet.selectedRange.location) : body.selectedRange.location, length: 0)
+    page?.write("\(id)/ctl", more ? "more \(at.location) \(NSMaxRange(at))" : "less")
+  }
+  /// Runs the line at the cursor, or the selection.
+  func run() {
+    if rendered { return }
+    let all = body.content, at = body.selectedRange, line = all.substring(with: at.length > 0 ? at : all.lineRange(for: at)).trimmingCharacters(in: .whitespacesAndNewlines)
+    if !line.isEmpty { tag_.does("run", line) }
+  }
+  /// Sends the selection, or else the whole text, to the program that reads it. A text that belongs only to the person is emptied at once, so that later
+  /// typing is not part of the message. `before` is the text at the time of the shortcut: what the person typed since then stays.
+  func send(_ how: String, before: String? = nil) {
+    if let one = held { page?.write("\(id)/ctl", "\(how) \(json(["text": one.text, "start": one.start, "end": one.end]))"); return hold(NSRange(location: one.end, length: 0)) }
+    let now = text, before = before ?? now, free = state.free && !rendered && !now.isEmpty, more = free && now.hasPrefix(before) ? String(now.dropFirst(before.count)) : ""
+    if !more.isEmpty { page?.write("\(id)/body", before) }
+    if free { quietly { body.put(more) } }
+    page?.write("\(id)/ctl", how)
+    if !more.isEmpty { page?.write("\(id)/body", more) }
+  }
+  /// Handles the answer of the program to Enter. `run`: the line runs. `note`: a note was added, and `line` returns to the tag. `ask`: the tag waits for
+  /// the words of a note.
+  func entered(_ how: String, _ line: String) {
+    if how == "ask" { asking = (asking?.line ?? tag_.line, true); return tag_.enters("") }
+    asking = nil; tag_.fresh = false
+    if how != "note" { return }
+    hold(NSRange(location: held?.end ?? body.selectedRange.location, length: 0)); tag_.enters(line, cursor: false); tag_.resignFirstResponder()
+  }
+  /// The cursor has left the tag. If the person typed no words, the previous line returns.
+  func leftTag() { if let line = asking?.line, tag_.line.isEmpty { asking = nil; tag_.enters(line, cursor: false) } }
+  /// Adds the selection to the notes and moves there for a comment. If nothing is selected, only moves there.
+  func quote() {
+    let one = held?.jumped == true ? nil : held
+    page?.write("\(id)/ctl", "quote \(json(one?.json ?? [:]))"); if let one { hold(NSRange(location: one.end, length: 0)) }
+  }
+  /// Ends the comment below a quote.
+  func noted() { state.quoting = false; page?.write("\(id)/ctl", "noted") }
+
+  // MARK: Positions
+
+  /// The first point of the text in sight.
+  var top: Double {
+    get { view.contentOffset.y }
+    set { view.contentOffset.y = max(0, min(newValue, max(textHeight + view.contentInset.bottom - view.bounds.height, 0))) }
+  }
+  func scrolled() {
+    if view.isDragging || view.isDecelerating {
+      let left = view.contentSize.height - view.bounds.maxY
+      if left <= max(60, view.bounds.height / 3) { follows = true } else if top < last { follows = false }
+    }
+    last = top; telling?.invalidate(); telling = .scheduledTimer(withTimeInterval: 0.3, repeats: false) { [weak self] _ in self?.place() }
+  }
+  /// Reports the position, which the program stores.
+  func place() { page?.write("\(id)/where", json(position)) }
+  /// Scrolls to the end if the window follows its text. If text is selected there, the window does not scroll.
+  func followEnd() {
+    let prints = name.firstMatch(of: /(^|\/)\+[^\/]*$/) != nil
+    if follows && prints && held == nil && !body.isFirstResponder && !(state.fits && rendered) && !view.isTracking { top = .greatestFiniteMagnitude }
+  }
+  var position: [String: Any] {
+    var out: [String: Any] = ["id": id, "name": name, "top": top, "follows": follows]
+    if let held { out["held"] = ["text": held.text, "start": held.start, "end": held.end] }
+    return out
+  }
+  /// Remembers the position in this text, because another text replaces it.
+  func leave() { leaving = position; hold(NSRange(location: 0, length: 0)); view.lighted = nil; follows = false; top = 0 }
+  /// Goes to such a position.
+  func restore(_ place: Where, cursor: Bool = true) {
+    if place.follows == false { follows = false }
+    if cursor { page?.sees(self); choose() }
+    if let part = place.held, let start = part.start, let end = part.end, let range = range(start, end), rendered || body.content.substring(with: range) == part.text { hold(range) }
+    if let top = place.top { self.top = top }
+  }
+  /// Follows the end of the text from now on.
+  func latest() { follows = true; followEnd() }
+  /// Moves the cursor to the end of the text.
+  func write() { if !rendered { hold(NSRange(location: body.content.length, length: 0)); body.becomeFirstResponder() }; top = .greatestFiniteMagnitude }
+
+  // MARK: Keys
+
+  /// Asks for the key that `hidden` describes: its host, the start of the key, and a prompt. The app keeps the key, and no program receives it.
+  private func ask(_ hidden: String) {
+    secret?.removeFromSuperview(); secret = nil; setNeedsLayout()
+    guard let found = hidden.wholeMatch(of: /(\S+) (\S+) (.*)/), let look = page?.look else { return }
+    let field = UITextField(); field.isSecureTextEntry = true; field.font = look.mono; field.textColor = look.text; field.backgroundColor = look.field; field.borderStyle = .roundedRect; field.returnKeyType = .done; field.autocorrectionType = .no; field.autocapitalizationType = .none
+    field.attributedPlaceholder = NSAttributedString(string: "\(found.3). The key goes only to \(found.1)", attributes: [.foregroundColor: look.soft]); field.accessibilityIdentifier = "key"
+    field.addAction(UIAction { [weak self] _ in self?.given() }, for: .editingDidEndOnExit)
+    addSubview(field); secret = field
+  }
+  private func given() {
+    guard let secret, let found = state.hidden.wholeMatch(of: /(\S+) (\S+) (.*)/) else { return }
+    let key = (secret.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines), host = String(found.1); if key.isEmpty { return }
+    secret.text = ""
+    guard key.range(of: "^(?:\(found.2))\\S{8,}$", options: .regularExpression) != nil else { secret.placeholder = "This is not a valid key. \(found.3)"; return }
+    page?.keep(key, for: host) { [id, weak page] in page?.write("\(id)/ctl", "typed key:\(host)") }
+  }
+}

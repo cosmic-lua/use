@@ -1,0 +1,179 @@
+import Host
+import UIKit
+
+/// What has a tag: the page or a window.
+protocol Owner: AnyObject {
+  var id: String { get }
+  var page: Page? { get }
+  /// Whether the commands in the tag stand out.
+  var active: Bool { get }
+}
+
+/// The tag of `owner`: a text whose words can be commands. A tap on a command runs it, and a tap beside it puts the cursor there.
+final class Tag: Text, UITextViewDelegate {
+  weak var owner: Owner?
+  /// The parts of the text that are commands, according to the program.
+  var words: [NSRange] = [] { didSet { if words != oldValue { color(); setNeedsLayout() } } }
+  /// Whether the person typed in the tag since the last line of it ran.
+  var fresh = false
+  private var presses: [Press] = []
+  override var lineHeight: CGFloat { look.tall }
+  var window_: WindowView? { owner as? WindowView }
+
+  init(look: Look, owner: Owner) {
+    self.owner = owner; super.init(look: look); delegate = self; isScrollEnabled = false; returnKeyType = .go
+    accessibilityIdentifier = "tag \(owner.id)"
+    inputAccessoryView = Row(look, [("Hide", { [weak self] in self?.resignFirstResponder() }), ("|", { [weak self] in self?.insertText("|") }), ("/", { [weak self] in self?.insertText("/") }), ("~", { [weak self] in self?.insertText("~") }), ("-", { [weak self] in self?.insertText("-") }), ("$", { [weak self] in self?.insertText("$") })])
+  }
+  override init(look: Look) { fatalError("use init(look:owner:)") }
+  required init?(coder: NSCoder) { fatalError("use init(look:owner:)") }
+  override var attributes: [NSAttributedString.Key: Any] { [.font: look.mono, .foregroundColor: look.ink] }
+  override func dressed() { super.dressed(); textContainerInset = UIEdgeInsets(top: 7, left: look.pad, bottom: 7, right: 8); color() }
+  /// The height of the tag in `width` points.
+  func height(in width: CGFloat) -> CGFloat {
+    if bounds.width != width { bounds.size.width = width; layoutManager.ensureLayout(for: textContainer) }
+    return textHeight + 14
+  }
+  /// Gives the commands their color.
+  func color() {
+    textStorage.addAttribute(.foregroundColor, value: look.ink, range: NSRange(location: 0, length: content.length))
+    for word in words where NSMaxRange(word) <= content.length { textStorage.addAttribute(.foregroundColor, value: owner?.active == true ? look.link : look.soft, range: word) }
+    typingAttributes = attributes
+  }
+
+  private var bar: Int { let at = content.range(of: "|").location; return at == NSNotFound ? content.length : at }
+  /// The text after the bar.
+  var line: String { bar < content.length ? content.substring(from: bar + 1).trimmingCharacters(in: .whitespaces) : "" }
+  /// Sets the text after the bar to `line`, for the person.
+  func enters(_ line: String, cursor: Bool = true) {
+    let first = content.substring(to: bar).replacing(/\s+$/, with: "")
+    put("\(first) | \(line)"); if cursor { focus() }
+    wrote(); fresh = false
+  }
+  /// Moves the cursor to the end of the text.
+  func focus() { becomeFirstResponder(); selectedRange = NSRange(location: content.length, length: 0) }
+
+  override func changes(_ range: NSRange, _ length: Int) {
+    // The program sends the new places of the commands after its answer. Until then they move with their words.
+    words = words.compactMap { one in
+      let (from, to) = moved((one.location, NSMaxRange(one)), at: range.location, was: range.length, now: length)
+      return to - from == one.length ? NSRange(location: from, length: one.length) : nil
+    }
+    setNeedsLayout()
+  }
+  /// Reports the text.
+  private func wrote() {
+    guard let owner else { return }
+    owner.page?.write("\(owner.id)/tag", (content as String).replacingOccurrences(of: "\n", with: " ")); owner.page?.setNeedsLayout()
+  }
+
+  // The commands are buttons above their words, so that all other taps are those of a text.
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    var all: [(String, CGRect)] = []
+    for word in words where NSMaxRange(word) <= content.length { if let box = boxes(word).first { all.append((content.substring(with: word), box.insetBy(dx: -4, dy: -5))) } }
+    while presses.count > all.count { presses.removeLast().removeFromSuperview() }
+    while presses.count < all.count { let one = Press(); one.addTarget(self, action: #selector(pressed), for: .touchUpInside); presses.append(one); addSubview(one) }
+    for (one, (name, box)) in zip(presses, all) { one.name = name; one.accessibilityLabel = name; one.tint = look.link; if one.frame != box { one.frame = box } }
+  }
+  @objc private func pressed(_ one: Press) { press(one.name) }
+
+  func textView(_: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
+    if text == "\n" { enter(); return false }
+    // A tag is one line of text, which can have several rows.
+    if text.contains(where: \.isNewline) { insertText(text.split(whereSeparator: \.isNewline).joined(separator: " ")); return false }
+    changes(range, text.utf16.count); return true
+  }
+  func textViewDidChange(_: UITextView) { fresh = true; if markedTextRange == nil { color() }; wrote() }
+  func textViewDidBeginEditing(_: UITextView) { window_?.choose() }
+  func textViewDidEndEditing(_: UITextView) { window_?.leftTag() }
+
+  /// Reports Enter with everything that decides its meaning: the selection in the tag, whether the person typed there, and the selection in the window.
+  func enter(note: Bool = false) {
+    let at = isFirstResponder ? selectedRange : NSRange(location: content.length, length: 0)
+    var what: [String: Any] = ["from": at.location, "to": NSMaxRange(at), "note": note, "fresh": fresh]
+    if let asking = window_?.asking { what["asking"] = ["line": asking.line, "note": asking.note] }
+    if let held = window_?.held { what["held"] = held.json }
+    does("enter", json(what))
+    // The output of the line is behind the keyboard.
+    if !note && window_?.asking == nil { resignFirstResponder() }
+  }
+  /// Runs a command of the tag or of the text.
+  func press(_ what: String) {
+    guard let page = owner?.page else { return }
+    window_?.choose()
+    switch (what, window_) {
+    case ("Back", nil): page.back()
+    case ("Enter", .some): enter()
+    case ("Note", .some): enter(note: true)
+    case ("Send", let one?), ("Now", let one?): one.send(what.lowercased())
+    default: does("press", what)
+    }
+  }
+  /// Runs a shortcut of the person's file `shortcuts.txt`.
+  func key(_ what: String) {
+    guard let page = owner?.page else { return }
+    if let number = what.wholeMatch(of: /Column ([1-9]\d*)/) { return page.go(column: Int(number.1)!) }
+    switch what {
+    case "Back": page.back()
+    case "Left", "Right": page.turn(by: what == "Left" ? -1 : 1)
+    case "All": if isFirstResponder { selectAll(nil) } else { window_?.view.selectAll(nil) }
+    case "Undo" where isFirstResponder: undoManager?.undo()
+    case "Redo" where isFirstResponder: undoManager?.redo()
+    case "More", "Less": window_?.grow(what == "More")
+    case "Run", "Now", "Shell":
+      guard let one = window_ else { return }
+      one.sent = one.text; does("key", "\(what) \(json(["here": isFirstResponder, "asking": one.asking != nil, "words": !line.isEmpty]))")
+    default: press(what)
+    }
+  }
+  /// Does what the program answers to the shortcuts Run, Now and Shell.
+  func act(_ how: String) {
+    guard let one = window_ else { return }
+    switch how {
+    case "run": one.run()
+    case "quote": one.quote()
+    case "send", "now": one.send(how, before: one.sent)
+    case _ where how.hasPrefix("note "): enter(note: true); one.page?.write("\(one.id)/ctl", "\(how.dropFirst(5)) notes")
+    default: if how == "now back" { one.send("now", before: one.sent) }; one.noted(); one.page?.back()
+    }
+  }
+  /// Writes a line of `ctl`, after the selection that it can apply to.
+  func does(_ how: String, _ words: String) {
+    guard let owner else { return }
+    owner.page?.write("\(owner.id)/ctl", (window_.map { "held \(json($0.dot))\n" } ?? "") + "\(how) \(words.replacingOccurrences(of: "\n", with: " "))")
+  }
+}
+
+/// A command in a tag.
+private final class Press: UIControl {
+  var name = "", tint = UIColor.link
+  override init(frame: CGRect) { super.init(frame: frame); layer.cornerRadius = 4; isAccessibilityElement = true; accessibilityTraits = .button }
+  required init?(coder: NSCoder) { fatalError() }
+  override var isHighlighted: Bool { didSet { backgroundColor = isHighlighted ? tint.withAlphaComponent(0.3) : nil } }
+}
+
+/// Words at the end of a tag. A link in them that begins with `!` runs a command, and looks like a button.
+final class Status: UIStackView {
+  var look: Look { didSet { make() } }
+  var pieces: [Piece] = [] { didSet { if pieces != oldValue { make() } } }
+  /// Follows a link.
+  var follow: (Piece) -> Void = { _ in }
+  init(look: Look) { self.look = look; super.init(frame: .zero); alignment = .center; spacing = 0 }
+  required init(coder: NSCoder) { fatalError() }
+  private func make() {
+    arrangedSubviews.forEach { $0.removeFromSuperview() }
+    for piece in pieces where !piece.text.isEmpty {
+      if piece.link == nil {
+        let words = UILabel(); words.font = look.mono; words.textColor = look.ink; words.text = piece.text; words.setContentCompressionResistancePriority(.defaultLow, for: .horizontal); addArrangedSubview(words); continue
+      }
+      let button = piece.link!.hasPrefix("!"); var its = UIButton.Configuration.plain()
+      its.attributedTitle = AttributedString(piece.text, attributes: AttributeContainer([.font: look.mono, .foregroundColor: button ? look.ink : look.link])); its.titleLineBreakMode = .byTruncatingTail
+      its.contentInsets = NSDirectionalEdgeInsets(top: 5, leading: button ? 9 : 2, bottom: 5, trailing: button ? 9 : 2)
+      if button { its.background.strokeColor = look.line; its.background.backgroundColor = look.tag; its.background.cornerRadius = 3 }
+      addArrangedSubview(UIButton(configuration: its, primaryAction: UIAction { [weak self] _ in self?.follow(piece) }))
+    }
+  }
+  /// The width of all words.
+  var wide: CGFloat { arrangedSubviews.isEmpty ? 0 : systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).width + 8 }
+}
