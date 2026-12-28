@@ -8,7 +8,10 @@
 ---
 --- The type is for `cosmic check` and for editors, and this reader does not use it. To get a record from the value, check it with [`cosmic.shape`].
 
+local Failure = require("cosmic.failure")
 local Json = require("cosmic.json")
+local Shape = require("cosmic.shape")
+local String = require("cosmic.string")
 
 local record Data
   --- What a file holds, or why it was refused.
@@ -18,6 +21,21 @@ local record Data
     lines: {string: integer}
     --- The error, with its line.
     fault?: string
+    --- The first and the last byte of each value in `text`, by its path. The path of the table itself is "".
+    froms: {string: integer}
+    lasts: {string: integer}
+    --- The text of the file, with `\n` as each line end.
+    text: string
+  end
+
+  --- A file of the person that was checked.
+  class File
+    name: string
+    --- What it holds. Without a table this is empty.
+    values: {string: Json.Value}
+    lines: {string: integer}
+    --- The errors, each with the name of the file and the line.
+    faults: mut {string}
   end
 end
 
@@ -29,6 +47,8 @@ function Data.read(content: string): Data.Read
   local text = content:gsub("\r\n?", "\n")
   local at = 1
   local lines: mut {string: integer} = {}
+  local froms: mut {string: integer} = {}
+  local lasts: mut {string: integer} = {}
   local fault: string? = nil
 
   --- Returns the number of the line at `place`.
@@ -121,8 +141,10 @@ function Data.read(content: string): Data.Read
         return nil
       end
       skip()
+      froms[its] = at
       local one = Walk.value(its)
       if one == nil then return nil end
+      lasts[its] = at - 1
       if name ~= nil then named[name] = one else listed[#listed + 1] = one end
       if next(named) ~= nil and #listed > 0 then
         refused("this table has values with a name and values without one")
@@ -168,12 +190,12 @@ function Data.read(content: string): Data.Read
   if wrong ~= nil then
     at = wrong
     refused("this is not UTF-8")
-    return { lines = lines, fault = fault }
+    return { lines = lines, fault = fault, froms = froms, lasts = lasts, text = text }
   end
   local const, is = "%s*<const>", "%s*=%s*require%s*%(%s*[\"'][%w_.]+[\"']%s*%)"
   while (words("(local)%s+[%a_][%w_]*" .. is) or words("(local)%s+[%a_][%w_]*" .. const .. is)) ~= nil do
   end
-  local its = "%s*:%s*[%a_][%w_.]*%s*="
+  local its = "%s*:%s*[%a_{][%w_.:%s}]*="
   local name = words("local%s+([%a_][%w_]*)" .. its) or words("local%s+([%a_][%w_]*)" .. const .. its)
   local out: Json.Value? = nil
   if name == nil then
@@ -181,14 +203,81 @@ function Data.read(content: string): Data.Read
   else
     skip()
     if text:sub(at, at) ~= "{" then refused("write a table, which begins with {") end
+    froms[""] = at
     if fault == nil then out = Walk.value("") end
+    lasts[""] = at - 1
     if out ~= nil and words("return%s+([%a_][%w_]*)") ~= name then
       refused("end with `return " .. name .. "`, and nothing else after the table")
     end
     skip()
     if at <= #text then refused("nothing can come after `return " .. name .. "`") end
   end
-  return { value = if fault == nil then out else nil end, lines = lines, fault = fault }
+  return { value = if fault == nil then out else nil end, lines = lines, fault = fault, froms = froms, lasts = lasts, text = text }
+end
+
+--- Adds the error `why` of the value at `path`. Only the first error of a value counts.
+function Data.File:fault(path: string, why: string)
+  local begins = self.name .. ":" .. tostring(self.lines[path] or 1) .. ": " .. (if path == "" then "" else path .. ": " end)
+  for _, one in ipairs(self.faults) do
+    if String.starts_with(one, begins) then return end
+  end
+  self.faults[#self.faults + 1] = begins .. why
+end
+
+--- Returns the errors in the order of their lines.
+function Data.File:sorted(): {string}
+  table.sort(self.faults, function(a: string, b: string): boolean
+    local one, other = tonumber(a:match(":(%d+):")) or 0, tonumber(b:match(":(%d+):")) or 0
+    return if one ~= other then one < other else a < b end
+  end)
+  return self.faults
+end
+
+--- Reads the file `name` with the content `text`, and checks that it holds what `spec` says.
+function Data.file<T>(name: string, text: string, spec: Shape.Spec<T>): Data.File
+  local read = Data.read(text)
+  local value = read.value
+  if value == nil then return Data.File{ name = name, values = {}, lines = read.lines, faults = { name .. ":" .. (read.fault or "") } } end
+  local file = Data.File{ name = name, values = Json.object_of(value) or {}, lines = read.lines, faults = {} }
+  for _, miss in ipairs(assert(spec.misses)(value)) do
+    file:fault(table.concat(miss.steps, "."), miss.message)
+  end
+  return file
+end
+
+--- Returns `came` with each value of `mine` in its place. The lists of `mine` replace those of `came`.
+function Data.over(came: {string: Json.Value}, mine: {string: Json.Value}): mut {string: Json.Value}
+  local out: mut {string: Json.Value} = {}
+  for name, value in pairs(came) do
+    out[name] = value
+  end
+  for name, value in pairs(mine) do
+    local old, new = Json.object_of(out[name]), Json.object_of(value)
+    out[name] = if old ~= nil and new ~= nil then Data.over(old, new) else value end
+  end
+  return out
+end
+
+--- Returns the text of the file `name` after a change of the value at `steps`, such as `{ "agent", "model" }`. All else stays, also the comments. Returns
+--- nil and a Failure if `text` has an error.
+function Data.set(name: string, text: string, steps: {string}, value: string | integer): (string) | (nil, Failure)
+  local read = Data.read(text)
+  if read.fault ~= nil then return nil, Failure.new(name .. ":" .. read.fault) end
+  local new = if value is string then '"' .. value:gsub('[\\"\n\t\r]', { ["\\"] = "\\\\", ['"'] = '\\"', ["\n"] = "\\n", ["\t"] = "\\t", ["\r"] = "\\r" }) .. '"' else tostring(value) end
+  local path = table.concat(steps, ".")
+  local from, last = read.froms[path], read.lasts[path]
+  if from ~= nil and last ~= nil then return read.text:sub(1, from - 1) .. new .. read.text:sub(last + 1) end
+  -- The value is not there yet. It begins the innermost table that is.
+  for depth = #steps - 1, 0, -1 do
+    local brace = read.froms[table.concat(steps, ".", 1, depth)]
+    if brace ~= nil then
+      for i = #steps, depth + 2, -1 do
+        new = "{ " .. steps[i]! .. " = " .. new .. " }"
+      end
+      return read.text:sub(1, brace) .. " " .. steps[depth + 1]! .. " = " .. new .. "," .. read.text:sub(brace + 1)
+    end
+  end
+  return nil, Failure.new(name .. ": it holds no table")
 end
 
 return Data

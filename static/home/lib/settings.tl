@@ -1,0 +1,55 @@
+--- The person's file `settings.tl`. Apps read it with [`Settings.now`] and change it with [`Settings.set`].
+
+local Data = require("lib.data")
+local type Failure = require("cosmic.failure")
+local Fs = require("cosmic.fs")
+local Own = require("lib.own")
+local Shape = require("cosmic.shape")
+
+local record Settings
+  record Page
+    --- The number of columns in view, if they fit.
+    columns?: integer
+  end
+  record Column
+    --- The words in the tag of a new column.
+    tag?: string
+  end
+  record Agent
+    --- The words in the tag of a new agent.
+    tag?: string
+    --- The model and the effort that a new `Agent` starts with, or "".
+    model?: string
+    effort?: string
+  end
+  record File
+    page?: Page
+    column?: Column
+    agent?: Agent
+  end
+end
+
+local FILE_NAME <const> = "settings.tl"
+local FILE_SHAPE <const> = Shape.record_of("Settings.File"):strict()
+
+--- Returns the errors in the person's settings.
+function Settings.faults(): {string}
+  return Data.file(FILE_NAME, Own.text(FILE_NAME), FILE_SHAPE.spec).faults
+end
+
+--- Returns the settings, which have all values. If the person's file has an error, they are those that came with cosmic.
+function Settings.now(): Settings.File
+  local came = Data.file(FILE_NAME, assert(Fs.read(Own.CAME .. "/" .. FILE_NAME)), FILE_SHAPE.spec)
+  local mine = Data.file(FILE_NAME, Own.text(FILE_NAME), FILE_SHAPE.spec)
+  return assert(FILE_SHAPE:into(if #mine.faults == 0 then Data.over(came.values, mine.values) else came.values end))
+end
+
+--- Writes the value `name` of `whose`, such as `model` of `agent`. The rest of the file stays as it is, with its comments. Returns nil and a Failure if
+--- the file has an error or cannot be written.
+function Settings.set(whose: string, name: string, value: string | integer): (true) | (nil, Failure)
+  local new, why = Data.set(FILE_NAME, Own.text(FILE_NAME), { whose, name }, value)
+  if new == nil then return nil, why end
+  return Fs.write(Own.HOME .. "/" .. FILE_NAME, new)
+end
+
+return Settings

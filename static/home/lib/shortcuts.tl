@@ -1,13 +1,15 @@
---- Reads the person's file `shortcuts.txt`. Each line has keys, such as `Cmd+Shift+Z`, and an action.
+--- Reads the person's file `shortcuts.tl`, which has an action for each key, such as `Cmd+Shift+Z`.
 
+local Data = require("lib.data")
+local Shape = require("cosmic.shape")
 local String = require("cosmic.string")
 
 local record Shortcuts
   --- The result of reading the file.
   record Read
-    --- The action for each key name.
+    --- The action for each key name. If there is an error, this is empty.
     does: {string: string}
-    --- The error for each invalid line, with its line number.
+    --- The errors, each with its line.
     faults: {string}
   end
 end
@@ -44,23 +46,13 @@ end
 
 --- Reads the shortcuts from `text`.
 function Shortcuts.read(text: string): Shortcuts.Read
+  local file = Data.file("shortcuts.tl", text, Shape.map(Shape.string))
   local known: mut {string: string} = {}
-  local faults: mut {string} = {}
-  local n = 0
-  for line in String.lines(text) do
-    n = n + 1
-    local bare = String.trim(line)
-    if bare ~= "" and bare:sub(1, 1) ~= "#" then
-      local keys, does = bare:match("^(%S+)%s+(.+)$")
-      local name = if keys ~= nil then named(keys) else nil end
-      if name ~= nil and does ~= nil then
-        known[name] = does
-      else
-        faults[#faults + 1] = "shortcuts.txt:" .. tostring(n) .. ": write the keys, such as Cmd+S, a space, and the action"
-      end
-    end
+  for keys, does in pairs(file.values) do
+    local name = named(keys)
+    if name == nil then file:fault(keys, "write the keys, such as Cmd+S") elseif does is string then known[name] = does end
   end
-  return { does = known, faults = faults }
+  return { does = if #file.faults == 0 then known else {} end, faults = file:sorted() }
 end
 
 return Shortcuts

@@ -51,6 +51,7 @@ local Kinds = require("lib.kinds")
 local Lines = require("lib.lines")
 local Net = require("cosmic.net")
 local Own = require("lib.own")
+local Settings = require("lib.settings")
 local Shortcuts = require("lib.shortcuts")
 local Theme = require("lib.theme")
 local Poll = require("cosmic.poll")
@@ -341,7 +342,7 @@ end
 
 --- The names of the available views.
 local views: mut {string: boolean} = {}
---- How to show each kind of file (~/kinds.txt).
+--- How to show each kind of file (~/kinds.tl).
 local kinds: {Kinds.Kind} = {}
 
 --- Returns how to show the file `name`: `markdown`, `image`, the name of a view, or "" for its source.
@@ -865,7 +866,7 @@ local function told(part: Part)
 end
 
 local function new_column(): Part
-  local column: Part = { id = new_id(), tag = Own.setting("column", "tag") .. " | ", size = 1, offered = "", windows = {}, body = "", rendered = false, changed = false, followers = {} }
+  local column: Part = { id = new_id(), tag = Settings.now().column!.tag! .. " | ", size = 1, offered = "", windows = {}, body = "", rendered = false, changed = false, followers = {} }
   parts[column.id] = column
   columns[#columns + 1] = column
   laid()
@@ -2146,7 +2147,7 @@ end
 --- Returns the names that a person can say in a window: its files, the windows, the commands, and names in the visible texts.
 local function said_names(window: Part): Heard.Names
   local names: mut {string: string} = {}
-  Heard.own(names, Own.text("words.txt"))
+  local _ = Heard.own(names, Own.text("words.tl"))
   for _, one in pairs(parts) do
     Heard.add(names, (halves(one.tag)))
   end
@@ -2505,7 +2506,7 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     if name ~= "" then plumb(window, name, at, Units.dotted(window.body, at)) end
     return true
   end,
-  -- `key WHAT STATE` handles the shortcuts Run, Now and Shell (~/shortcuts.txt). STATE is JSON: `here`, whether the cursor is in the tag; `asking`, whether
+  -- `key WHAT STATE` handles the shortcuts Run, Now and Shell (~/shortcuts.tl). STATE is JSON: `here`, whether the cursor is in the tag; `asking`, whether
   -- the tag waits for the words of a note; and `words`, whether it has some. The page then does what `act` says.
   key = function(window: Part, rest: string): (true) | (nil, Failure)
     local what, text = rest:match("^(%a+) (.*)$")
@@ -3081,7 +3082,7 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
       if n == nil or n < 1 or (word == "column" and n > #columns) then
         return nil, Failure.new(word .. ": write a number" .. (if word == "column" then " from 1 to " .. tostring(#columns) else ", such as columns 3" end))
       end
-      if word == "columns" then return Own.set("page", "columns", tostring(n)) end
+      if word == "columns" then return Settings.set("page", "columns", n) end
       tell({ kind = "column", n = n })
       return true
     end
@@ -3686,9 +3687,9 @@ Poll.run(function()
   kinds = Kinds.read(Own.text("kinds.txt"))
   local listener = assert(Net.listen(Net.tcp("127.0.0.1", 0)))
   going.port = assert(listener.address.port)
-  --- Returns the number of columns that `settings.txt` names.
+  --- Returns the number of columns that `settings.tl` names.
   local function wanted(): integer
-    return math.max(math.tointeger(tonumber(Own.setting("page", "columns"))) or 2, 1)
+    return math.max(Settings.now().page!.columns!, 1)
   end
   going.count = wanted()
   -- The first layout already needs the sizes. The loop below reports the errors, because no column is there yet.
