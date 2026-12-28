@@ -1,4 +1,4 @@
---- Serves the page from this tree while a person or an agent edits it: `bin/cosmic cmd/dev/main.tl [PORT]`, from the root of this repository.
+--- Serves the page from this tree while a person or an agent edits it: `bin/cosmic cmd/dev [PORT]`, from the root of this repository.
 ---
 --- The files are served as they are, without a version. dev.js in the page follows this server. A saved stylesheet takes the place of the old one.
 --- A saved app, view or text of the home folder goes to the running page, and the windows that use it show the new one. Any other saved file loads the page again. The Teal of the page is checked beside that, and the page shows its faults.
@@ -285,7 +285,7 @@ local function serve(port: integer)
         if own then
           own_trouble = refused({ "check" })
           if own_trouble == "" and cosmic then
-            own_trouble = refused({ "cmd/site/main.tl", "make" })
+            own_trouble = refused({ "cmd/site", "make" })
           end
           if own_trouble == "" then
             -- A program saved since the check can have a fault, and would not start. The next turn checks it.
@@ -333,13 +333,13 @@ local function serve(port: integer)
       end)
     end,
   } }))
-  if again then error(tostring(Proc.exec({ TOOL, "cmd/dev/main.tl", tostring(port) }))) end
+  if again then error(tostring(Proc.exec({ TOOL, "cmd/dev", tostring(port) }))) end
 end
 
 return function(argv: {string}): integer
   local port = math.tointeger(tonumber(argv[1] or "8190"))
   if port == nil or #argv > 1 then
-    local _, _ = Fs.stderr:write("usage: cmd/dev/main.tl [PORT]\n")
+    local _, _ = Fs.stderr:write("usage: cmd/dev [PORT]\n")
     return 2
   end
   serve(port)

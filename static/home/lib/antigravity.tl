@@ -59,7 +59,7 @@ function Antigravity.prompt(talk: Bridge.Talk, words: string): (true) | (nil, Fa
   local id = Json.string_of(agent["id"]) or ""
   if agent["program"] ~= "antigravity" then
     local _, _ = Bridge.ask("DELETE", "/" .. id)
-    return nil, Failure.new("this bridge has no Antigravity. Start a newer version of cmd/bridge/main.tl")
+    return nil, Failure.new("this bridge has no Antigravity. Start a newer version of cmd/bridge")
   end
   local lines: Channel.Queue<Object> = Channel.new({ capacity = 1 << 20 })
   Poll.spawn(function() Bridge.follow(id, lines) end)

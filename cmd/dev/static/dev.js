@@ -1,4 +1,4 @@
-// What the dev server adds to each page (cmd/dev/main.tl). A saved file loads the page again. A saved stylesheet takes the place of the old one, and a saved
+// What the dev server adds to each page (cmd/dev). A saved file loads the page again. A saved stylesheet takes the place of the old one, and a saved
 // file of the home folder goes to the program that holds the windows. The faults of Teal are shown until they are fixed.
 const here = new URL(import.meta.url), seen = here.searchParams.get('page'), told = document.createElement('pre');
 let css = here.searchParams.get('css'), came = Number(here.searchParams.get('came')), sending = Promise.resolve();

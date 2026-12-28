@@ -16,7 +16,7 @@ end
 --- all at once. It loads any other part of cosmic when a program reads it, and the program waits for it. tests/first_load.cjs counts those waits.
 local FIRST <const>: {string} = {
   "cmd.cosmic.machine", "cmd.cosmic.verb_list", "cosmic.agent.keys", "cosmic.highlight", "cosmic.markdown", "cosmic.measure", "cosmic.net", "cosmic.regex",
-  "cosmic.removed", "cosmic.time", "internal.build.clock", "internal.build.code_identity", "internal.build.link_index", "internal.build.page_tool", "internal.build.run_stamp",
+  "cosmic.removed", "cosmic.time", "internal.build.clock", "internal.build.code_identity", "internal.build.link_index", "internal.build.page_tool", "internal.build.program_folder", "internal.build.run_stamp",
   "internal.build.standalone", "internal.build.work", "internal.cosmic.measure_tables",
 }
 --- The file that says from what [`Files.OUT`] was made.
