@@ -212,15 +212,19 @@ local record Going
   mut stated: function(window: Part)
   --- The programs of the shell that run, by process id. A window can have none of them, or be gone.
   children: mut {integer: boolean}
+  --- Whether the input has ended, so that this program ends too.
+  mut over: boolean
 end
 local going: Going = {
-  fresh = {}, children = {},
+  fresh = {}, children = {}, over = false,
   unkept = false, full = false, source = Own.source("windows"), port = 0, status = "", undressed = false, first = "", fits = 1, shares = "{}", count = 0,
   keep = function() end, strip = function() end, reported = function(_: Part, _: {string}) end, stated = function(_: Part)
   end,
 }
 
 local function tell(what: Host.Message)
+  -- The page can have closed its windows already, and a message would show them again.
+  if going.over then return end
   assert(Fs.stdout:write(assert(Json.encode_any(what)) .. "\n"))
 end
 
@@ -3713,6 +3717,7 @@ Poll.run(function()
   ticking:cancel()
   dressing:cancel()
   keep()
+  going.over = true
   -- The programs end with this one. Each has a moment to end by itself.
   --- Sends `signal` to all programs of the shell and what they started. Returns whether there were any.
   local function told_all(signal: integer): boolean
