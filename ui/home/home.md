@@ -197,7 +197,7 @@ The page shows a full time such as `2026-12-27T21:42:53Z` as the time since then
 
 Press a link or an address to jump to it. You can type there at once. To return, press `Back` in the tag of the page, or the Back button of the browser. When you close a window, you return to the place that you came from.
 
-Hold Cmd or Ctrl and click any word to follow it. The name of a file opens the file. For any other word, the page goes to the next place in the text that has the word. `Cmd+G` or `Look` goes to the next one after that, and `Look WORDS` after the bar searches for the words. The app [plumb](apps/plumb/main.tl) decides what a word means. After you change it and press `Put`, the page uses your version.
+Hold Cmd or Ctrl and click any word to follow it. The name of a file opens the file. For any other word, the page goes to the next place in the text that has the word. Click again without moving the mouse, or press `Cmd+G`, to go to the next one, and `Look WORDS` after the bar searches for the words. The app [plumb](apps/plumb/main.tl) decides what a word means. After you change it and press `Put`, the page uses your version.
 
 ## windows as files
 
@@ -335,6 +335,7 @@ You can install this page as an app. On an iPhone, press Share, then Add to Home
 
 This browser stores your files and windows. To lock them with a passkey, write `Lock` in the tag at the top and press it. The page then asks for the passkey each time it loads.
 
+- The first lock asks for the passkey twice: once to create it, and once to check it. The page then opens with the locked files.
 - The first lock copies all files to a locked store and then deletes the old files. During the copy, it needs as much free space as the files take.
 - Only the page's own copy of `style.css` stays readable.
 - Without the passkey, nobody can open the files, and there is no recovery. Keep the passkey safe.

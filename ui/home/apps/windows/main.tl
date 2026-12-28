@@ -130,6 +130,8 @@ local record Part
   mut grown?: {Units.Unit}
   --- The selection on the page, or the cursor, as the page sent it with the last action: JSON with `start`, `end` and `text`.
   mut selected?: {string: Json.Value}
+  --- The text that a click last searched for.
+  mut sought?: string
   --- The unit that a Shift-click extends: the first unit that a click or `more` selected, its text, and the number of clicks that select such a unit.
   mut anchor?: Anchor
   --- Set in the notes window while the person writes about a quote: whether the notes were rendered before.
@@ -1434,6 +1436,7 @@ local function search(window: Part, text: string, at: integer): boolean
   local body = if window.rendered then window.body:gsub("%]%b()", function(link: string): string return "]" .. (" "):rep(#link - 1) end) else window.body end
   local from = body:find(text, at + 1, true) or body:find(text, 1, true)
   if from == nil then return false end
+  window.sought = text
   shows(window, { from = from, past = from + #text })
   return from > at or from + #text <= at
 end
@@ -2110,11 +2113,12 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     return true
   end,
   -- `look AT` follows the word at a position, or the selection if it contains the position. The plumber decides what the word means. If it names no
-  -- file, the page goes to its next occurrence. Without AT, only looks for the next occurrence of the selection.
+  -- file, the page goes to its next occurrence. `look AT again` is another click at the same spot of the page, which now shows another part of the
+  -- text: it goes to the next occurrence of the word that was searched for. Without AT, only looks for the next occurrence of the selection.
   look = function(window: Part, rest: string): (true) | (nil, Failure)
     local dot = dot_of(window)
     local text = window.body:sub(dot.from, dot.past - 1)
-    if rest == "" then
+    if rest == "" or (rest:find("again", 1, true) ~= nil and text ~= "" and text == window.sought) then
       if text == "" then text = Units.name(window.body, dot.from) end
       if text ~= "" then search(window, text, dot.past - 1) end
       return true
