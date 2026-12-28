@@ -38,6 +38,6 @@ Nothing runs before you press Enter or that button.
 
 A computer needs a graphics chip for `Talk`, and downloads a model of about 300 MB once. The sound does not leave the computer. An iPhone uses its own speech recognition.
 
-`Talk` knows the names of your files and windows: "plan dot md" becomes `plan.md`. Add other words in [words.txt](~/words.txt).
+`Talk` knows the names of your files and windows: "plan dot md" becomes `plan.md`. Add other words in [words.tl](~/words.tl).
 
 Next: [An agent](07-agents.md)

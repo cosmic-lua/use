@@ -177,6 +177,8 @@ local class Page
     self:line("home.md", "(" .. line .. ") 2>&1; echo " .. last)
     self:is("the end of " .. line, "its.all('textarea').some(it => it.value.includes(" .. assert(Json.encode(last)) .. "))", true)
     local text = assert(Json.string_of(self:get("last => its.all('textarea').map(it => it.value).find(it => it.includes(last)).split(last)[0]", last)))
+    -- The windows change their sizes at its end.
+    self:is("the end", "its.all('.window').some(it => it.querySelector('textarea')?.value.includes(" .. assert(Json.encode(last)) .. ") && it.querySelector('.tag').textContent.includes(' Stop '))", false)
     return String.trim(text)
   end
 

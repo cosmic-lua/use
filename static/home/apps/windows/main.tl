@@ -51,7 +51,7 @@ local Kinds = require("lib.kinds")
 local Lines = require("lib.lines")
 local Net = require("cosmic.net")
 local Own = require("lib.own")
-local Shortcuts = require("lib.shortcuts")
+local Settings = require("lib.settings")
 local Theme = require("lib.theme")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
@@ -216,8 +216,10 @@ local record Going
   mut port: integer
   --- The Markdown at the right of the page's tag.
   mut status: string
-  --- Whether the page needs the shortcuts again.
-  mut unkeyed: boolean
+  --- The last shortcuts without an error, by key.
+  mut shortcuts?: {string: string}
+  --- The last text of words.tl without an error.
+  mut words: string
   --- The last theme without an error.
   mut theme?: Host.Theme
   --- Sends the theme that `text` sets, or the last one if `text` has an error. Returns the errors.
@@ -249,7 +251,7 @@ local record Going
 end
 local going: Going = {
   fresh = {}, asker = "", children = {}, over = false,
-  unkept = false, full = false, source = Own.source("windows"), port = 0, status = "", unkeyed = false, first = "", fits = 1, shares = "{}", count = 0,
+  unkept = false, full = false, source = Own.source("windows"), port = 0, status = "", words = "", first = "", fits = 1, shares = "{}", count = 0,
   dress = function(_: string): {string} return {} end, keep = function() end, strip = function() end, reported = function(_: Part, _: {string})
   end, stated = function(_: Part)
   end,
@@ -353,7 +355,7 @@ end
 
 --- The names of the available views.
 local views: mut {string: boolean} = {}
---- How to show each kind of file (~/kinds.txt).
+--- How to show each kind of file (~/kinds.tl).
 local kinds: {Kinds.Kind} = {}
 
 --- Returns how to show the file `name`: `markdown`, `image`, the name of a view, or "" for its source.
@@ -881,7 +883,7 @@ local function told(part: Part)
 end
 
 local function new_column(): Part
-  local column: Part = { id = new_id(), tag = Own.setting("column", "tag") .. " | ", size = 1, offered = "", windows = {}, body = "", rendered = false, changed = false, followers = {} }
+  local column: Part = { id = new_id(), tag = Settings.now().column!.tag! .. " | ", size = 1, offered = "", windows = {}, body = "", rendered = false, changed = false, followers = {} }
   parts[column.id] = column
   columns[#columns + 1] = column
   laid()
@@ -2198,7 +2200,7 @@ end
 --- Returns the names that a person can say in a window: its files, the windows, the commands, and names in the visible texts.
 local function said_names(window: Part): Heard.Names
   local names: mut {string: string} = {}
-  Heard.own(names, Own.text("words.txt"))
+  local _ = Heard.own(names, going.words)
   for _, one in pairs(parts) do
     Heard.add(names, (halves(one.tag)))
   end
@@ -2557,7 +2559,7 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     if name ~= "" then plumb(window, name, at, Units.dotted(window.body, at)) end
     return true
   end,
-  -- `key WHAT STATE` handles the shortcuts Run, Now and Shell (~/shortcuts.txt). STATE is JSON: `here`, whether the cursor is in the tag; `asking`, whether
+  -- `key WHAT STATE` handles the shortcuts Run, Now and Shell (~/shortcuts.tl). STATE is JSON: `here`, whether the cursor is in the tag; `asking`, whether
   -- the tag waits for the words of a note; and `words`, whether it has some. The page then does what `act` says.
   key = function(window: Part, rest: string): (true) | (nil, Failure)
     local what, text = rest:match("^(%a+) (.*)$")
@@ -3158,7 +3160,7 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
       if n == nil or n < 1 or (word == "column" and n > #columns) then
         return nil, Failure.new(word .. ": write a number" .. (if word == "column" then " from 1 to " .. tostring(#columns) else ", such as columns 3" end))
       end
-      if word == "columns" then return Own.set("page", "columns", tostring(n)) end
+      if word == "columns" then return Settings.set("page", "columns", n) end
       tell({ kind = "column", n = n })
       return true
     end
@@ -3377,7 +3379,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
     changed({ kind = "tag", id = "page", text = page_tag })
     worded("page", page_tag, false)
     tell({ kind = "status", id = "page", html = Shown.line(going.status) })
-    going.unkeyed = true
+    if going.shortcuts ~= nil then tell({ kind = "shortcuts", shortcuts = going.shortcuts }) end
     tell({ kind = "ready" })
     return true
   end
@@ -3669,7 +3671,7 @@ end
 going.keep = keep
 
 going.dress = function(text: string): {string}
-  local came = assert(Fs.read(Own.CAME .. "/theme.tl"))
+  local came = Own.original("theme.tl")
   local its = Theme.read(came, text)
   going.theme = its.theme or going.theme or Theme.read(came, came).theme
   tell({ kind = "theme", theme = going.theme })
@@ -3760,12 +3762,14 @@ end
 
 Poll.run(function()
   presses = Channel.new({ capacity = 64, overflow = "close" })
-  kinds = Kinds.read(Own.text("kinds.txt"))
+  local kinds_text = Own.text("kinds.tl")
+  local first_kinds = Kinds.read(kinds_text)
+  kinds = if #first_kinds.faults == 0 then first_kinds.kinds else Kinds.read(Own.original("kinds.tl")).kinds end
   local listener = assert(Net.listen(Net.tcp("127.0.0.1", 0)))
   going.port = assert(listener.address.port)
-  --- Returns the number of columns that `settings.txt` names.
+  --- Returns the number of columns that `settings.tl` names.
   local function wanted(): integer
-    return math.max(math.tointeger(tonumber(Own.setting("page", "columns"))) or 2, 1)
+    return math.max(Settings.now().page!.columns!, 1)
   end
   going.count = wanted()
   -- The first layout already needs the sizes. The loop below reports the errors, because no column is there yet.
@@ -3834,47 +3838,72 @@ Poll.run(function()
   end)
   -- The page gets the theme and the shortcuts whenever a window, a program or an agent changes them.
   local dressing = Poll.spawn(function()
-    local short_ones: string? = nil
-    local kinds_text, checked = Own.text("kinds.txt"), ""
+    local Shortcuts = require("lib.shortcuts")
+    --- The text of each file when it was read last.
+    local seen: mut {string: string} = { ["theme.tl"] = themed }
+    -- With an error, the loop reads the kinds again and reports it.
+    if #first_kinds.faults == 0 then seen["kinds.tl"] = kinds_text end
+    --- Returns the text of the file `name` if it has changed.
+    local function anew(name: string): string?
+      local text = Own.text(name)
+      if seen[name] == text then return nil end
+      seen[name] = text
+      return text
+    end
+    local function told_faults(faults: {string})
+      if #faults > 0 then trouble(active_column(), table.concat(faults, "\n")) end
+    end
+    told_faults(theme_faults)
+    local checked = false
     repeat
       addressed()
-      if going.unkeyed then short_ones, going.unkeyed = nil, false end
-      local now, keys = Own.text("theme.tl"), Own.text("shortcuts.txt")
-      if now ~= themed then
-        themed, theme_faults = now, going.dress(now)
+      local theme, keys, its = anew("theme.tl"), anew("shortcuts.tl"), anew("kinds.tl")
+      if theme ~= nil then told_faults(going.dress(theme)) end
+      if keys ~= nil then
+        local found = Shortcuts.read(keys)
+        -- After an error, the last shortcuts stay.
+        if #found.faults == 0 then
+          going.shortcuts = found.does
+        elseif going.shortcuts == nil then
+          going.shortcuts = Shortcuts.read(Own.original("shortcuts.tl")).does
+        end
+        tell({ kind = "shortcuts", shortcuts = going.shortcuts })
+        told_faults(found.faults)
       end
-      if #theme_faults > 0 then
-        trouble(active_column(), table.concat(theme_faults, "\n"))
-        theme_faults = {}
-      end
-      if keys ~= short_ones then
-        local got_ones = Shortcuts.read(keys)
-        tell({ kind = "shortcuts", shortcuts = got_ones.does })
-        if #got_ones.faults > 0 then
-          trouble(active_column(), table.concat(got_ones.faults, "\n"))
+      if anew("settings.tl") ~= nil then told_faults(Settings.faults()) end
+      local words = anew("words.tl")
+      if words ~= nil then
+        local faults = Heard.own({}, words)
+        told_faults(faults)
+        if #faults == 0 then
+          going.words = words
+        elseif going.words == "" then
+          going.words = Own.original("words.tl")
         end
       end
-      short_ones = keys
       if wanted() ~= going.count then
         going.count = wanted()
         tell({ kind = "strip", count = going.count })
       end
-      local its = Own.text("kinds.txt")
-      if its ~= kinds_text then
-        kinds_text, kinds = its, Kinds.read(its)
-        for _, one in pairs(parts) do
-          if one.windows == nil and not prints(one) then
-            if kind_of(name_of(one)) == "" then one.rendered = false end
-            stated(one)
+      if its ~= nil then
+        local found = Kinds.read(its)
+        told_faults(found.faults)
+        if #found.faults == 0 then
+          kinds, checked = found.kinds, false
+          for _, one in pairs(parts) do
+            if one.windows == nil and not prints(one) then
+              if kind_of(name_of(one)) == "" then one.rendered = false end
+              stated(one)
+            end
           end
         end
       end
       -- The names of the views are known only after the program of the views has started.
-      if its ~= checked and next(views) ~= nil then
-        checked = its
+      if not checked and next(views) ~= nil then
+        checked = true
         for _, one in ipairs(kinds) do
           if one.how ~= "markdown" and one.how ~= "image" and views[one.how] ~= true then
-            trouble(active_column(), "kinds.txt:" .. tostring(one.line) .. ": there is no view " .. one.how .. ". Write markdown, image or the name of a file in views/")
+            trouble(active_column(), "kinds.tl:" .. tostring(one.line) .. ": there is no view " .. one.how .. ". Write markdown, image or the name of a file in views/")
             break
           end
         end

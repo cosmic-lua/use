@@ -154,7 +154,7 @@ local function test_a_scroll_goes_through_the_windows()
   Page.run({}, function(it: Page)
     for _, name in ipairs({ "a.txt", "b.txt", "c.txt" }) do
       it:line("page", "New " .. name)
-      it:window(name)
+      it:is("the new window is active", "its.current()", name)
     end
     it:still()
     local order = assert(Json.array_of(it:get("its.names()")))
