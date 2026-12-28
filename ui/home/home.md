@@ -223,7 +223,7 @@ The box at the left of a tag moves its window or column:
 - Drag it to change the size, or to put it in another place.
 - Click it to give the most room to that window or column. Click it again to share the room equally.
 
-Where the columns do not fit, the page shows some of them. Scroll to the side for the others. `Map` zooms out to all windows: press one to go into it, or press `Map` or Escape to go back. The least width of a column is `--column` in `style.css`.
+Where the columns do not fit, the page shows some of them. Scroll to the side for the others. `Map` zooms out to all windows: press one to go into it, or press `Map` or Escape to go back. Drag a window there to put it in another place, or a column by the bar above it. The least width of a column is `--column` in `style.css`.
 
 On a phone, or in a narrow window of the browser, one window fills the page, and its tag is at the bottom.
 

@@ -115,6 +115,9 @@ details > summary, div.fold { position: relative; padding-left: 16px; } details 
 .map .page > .parts, .map .column > .parts { overflow: visible; scroll-snap-type: none; } .map .page > .parts { transform-origin: 0 0; pointer-events: auto; background: none; }
 .map .page { background: var(--column); } .map .page > .line { position: relative; z-index: 3; } .map .edge { display: none; }
 .map .window { cursor: pointer; background: var(--paper); outline: calc(1px/var(--zoom)) solid var(--line); } .map .window > * { pointer-events: none; } .map .window:hover, .map .window.current { outline: calc(2px/var(--zoom)) solid var(--link); z-index: 1; }
+.map .page > .parts { touch-action: none; user-select: none; -webkit-user-select: none; } .map .column { cursor: grab; } .map .column > * { cursor: inherit; }
+.map .column::before { content: ''; position: absolute; left: 0; right: 0; bottom: calc(100% + 3px/var(--zoom)); height: calc(16px/var(--zoom)); border-radius: calc(3px/var(--zoom)); background: var(--tag); outline: calc(1px/var(--zoom)) solid var(--line); outline-offset: calc(-1px/var(--zoom)); } .map .column:hover:not(:has(.window:hover))::before { background: var(--top); }
+.map .dragged { z-index: 5 !important; opacity: .8; cursor: grabbing; } .drop { position: fixed; z-index: 9; border-radius: 2px; background: var(--link); pointer-events: none; }
 .map .window::after { content: attr(data-name); position: absolute; z-index: 2; left: 50%; top: 50%; translate: -50% -50%; max-width: 96%; padding: .3em .7em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: var(--round); background: var(--tag); color: var(--ink); font: calc(13px/var(--zoom))/1.4 var(--mono); pointer-events: none; }
 /* On a phone one window fills the page. A swipe to the side goes to the next column, and one up or down, beyond the end of a text or on a tag, to the next window. */
 @media (max-width: 600px) {
