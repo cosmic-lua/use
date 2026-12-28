@@ -24,7 +24,9 @@ public final class Page: NSView, Owner {
   private(set) weak var current: WindowView?
   private(set) lazy var tag_ = Tag(look: look, owner: self)
   private let bar = Plain(), under = Plain(), area = Plain(), numbers: Numbers, status: Status
-  private var failure: Failure?, edges: [Edge] = []
+  private var failure: Failure?
+  /// The lines between the columns and between the windows.
+  private(set) var edges: [Edge] = []
   private var shortcuts: [String: String] = [:]
   /// Whether the program has sent its first state.
   public private(set) var ready = false

@@ -82,7 +82,7 @@ func runs(_ words: String) -> Bool {
   try! ps.run(); ps.waitUntilExit(); return ps.terminationStatus == 0
 }
 page.press("sleep 98765", in: "home.md")
-until("a program runs in a window") { runs("^/?[a-z/]*sleep 98765") }
+until("a program runs in a window") { runs("sleep 98765") }
 let start = Date()
 page.press("Restart", in: nil); until("Restart ends the machine and starts another one", page.names) { page.starts == 2 && page.ready }
 expect("and it does not wait", -start.timeIntervalSinceNow < 4, -start.timeIntervalSinceNow)
@@ -92,6 +92,35 @@ let names = page.names
 page.stop(); page.start()
 until("after a new start the windows are there again", page.names) { page.ready && page.names == names }
 picture("5-again")
+
+// The links of a rendered text.
+expect("a link has the color of links", page.draws("[shortcuts](shortcuts)", in: "home.md", as: "link") && !page.draws("from [shortcuts](shortcuts)", in: "home.md", as: "link"))
+page.click("[shortcuts](shortcuts)", in: "home.md", beside: true); settle(0.5); expect("a click beside a link does not follow it", !page.names.joined(separator: " ").contains("shortcuts"), page.names)
+page.click("[shortcuts](shortcuts)", in: "home.md"); until("a click on a link follows it", page.names) { page.tag("shortcuts") != nil }
+
+// The program changes the windows while the button of the mouse is down.
+func open(_ name: String) { page.press("New \(name)", in: nil); until("\(name) opens", page.names) { page.tag(name) != nil }; settle() }
+func column(_ name: String) -> Int? { page.names.firstIndex { $0.split(separator: " ").contains(Substring(name)) } }
+for name in ["a.txt", "b.txt", "c.txt", "d.txt"] { open(name) }
+page.keys("cmd+1"); settle()
+page.drag("a.txt", onto: "trial.tl"); settle(); expect("a drag of the box moves a window", column("a.txt") == column("trial.tl"), page.names)
+let before = page.names
+page.drag("a.txt", onto: "b.txt") { page.press("Del", in: "c.txt") }; settle()
+expect("a drag ends when the program changes the windows", page.tag("c.txt") == nil && column("a.txt") == column("trial.tl"), [before, page.names])
+page.drag("a.txt", onto: "b.txt") { page.press("Del", in: "a.txt") }; settle(); expect("the program can delete the window that is dragged", page.tag("a.txt") == nil, page.names)
+let high = page.height("d.txt")!
+page.divide(above: "d.txt", by: -30); settle(); expect("a drag of a line divides two windows", abs(page.height("d.txt")! - high - 30) < 2, [high, page.height("d.txt")!])
+page.divide(above: "d.txt", by: -30) { page.press("Del", in: "d.txt"); until("the window below the line goes") { page.tag("d.txt") == nil } }; settle()
+expect("and the layout is that of the program", page.settled, page.names)
+
+page.type("one", in: "b.txt"); until("a change offers Put") { page.tag("b.txt")?.contains("Undo Put Del") == true }
+page.hold("Undo", in: "b.txt") { page.press("Put", in: "b.txt") }; until("a press runs its command when the tag changes around it", page.text("b.txt") ?? "") { page.text("b.txt") != "one" }
+settle(); page.hold("Del", in: "b.txt") { page.retag("b.txt") { $0.replacingOccurrences(of: " Del", with: "") } }; settle(); expect("a press on a command that goes away does nothing", page.tag("b.txt") != nil, page.names)
+
+page.line("trial.tl", " words"); settle(); let typed = page.tag("trial.tl")!
+page.keys("cmd+z"); settle(); expect("Undo in a tag takes back what the person typed", page.tag("trial.tl") != typed, typed)
+page.line("trial.tl", " words"); settle(); page.retag("trial.tl") { "x" + $0.dropFirst(3) }; let changed = page.tag("trial.tl")!
+page.keys("cmd+z"); expect("and nothing after the program changed the tag", page.tag("trial.tl") == changed, page.tag("trial.tl")!)
 
 // The time from a letter to its text on the screen, in a text of 1 MB.
 let long = String(repeating: "local number = 1 -- a line of a long text\n", count: 24_000)

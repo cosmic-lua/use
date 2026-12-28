@@ -34,7 +34,8 @@ final class Body: Text {
     let (kind, end) = colors.color(at: at)
     if let effectiveRange { effectiveRange.pointee = NSRange(location: at, length: max(min(NSMaxRange(effectiveRange.pointee), end) - at, 1)) }
     guard let kind else { return attributes }
-    return attributes.merging([.foregroundColor: look.color(of: kind)]) { $1 }
+    // A rendered text has the color of links, and a source has that of its syntax.
+    return attributes.merging([.foregroundColor: owner?.rendered == true ? look.link : look.color(of: kind)]) { $1 }
   }
   override func drawBackground(in rect: NSRect) {
     super.drawBackground(in: rect)

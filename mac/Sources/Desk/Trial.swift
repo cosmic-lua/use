@@ -42,18 +42,59 @@ extension Page {
     let (sign, code) = codes[parts.last!]!, event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: parts.dropLast().reduce(into: []) { $0.insert(flags[$1]!) }, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window!.windowNumber, context: nil, characters: sign, charactersIgnoringModifiers: sign, isARepeat: false, keyCode: code)!
     if !shortcut(event) { NSLog("no shortcut for %@", name) }
   }
-  /// Clicks on `words` in the text of a window.
-  public func click(_ words: String, in name: String, times: Int = 1, flags: NSEvent.ModifierFlags = []) {
-    guard let one = named(name), let window else { return }
+  private func mouse(_ kind: NSEvent.EventType, _ at: NSPoint, _ flags: NSEvent.ModifierFlags = [], clicks: Int = 1) -> NSEvent {
+    NSEvent.mouseEvent(with: kind, location: at, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window!.windowNumber, context: nil, eventNumber: 0, clickCount: clicks, pressure: 1)!
+  }
+  /// Clicks on the first letter of `words` in the text of a window, or in the same line at its right end.
+  public func click(_ words: String, in name: String, times: Int = 1, flags: NSEvent.ModifierFlags = [], beside: Bool = false) {
+    guard let one = named(name) else { return }
     let at = one.body.content.range(of: words); one.body.sight(at); layoutSubtreeIfNeeded()
     guard let box = one.body.boxes(NSRange(location: at.location, length: 1)).first else { return }
-    let point = one.body.convert(NSPoint(x: box.midX, y: box.midY), to: nil)
-    let event = { (kind: NSEvent.EventType, n: Int) in NSEvent.mouseEvent(with: kind, location: point, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: n, pressure: 1)! }
+    let point = one.body.convert(NSPoint(x: beside ? one.body.bounds.maxX - 4 : box.midX, y: box.midY), to: nil)
     for n in 1...times {
       // The text view waits for the button to go up, so that event must be there before.
-      NSApp.postEvent(event(.leftMouseUp, n), atStart: false); one.body.mouseDown(with: event(.leftMouseDown, n))
+      NSApp.postEvent(mouse(.leftMouseUp, point, flags, clicks: n), atStart: false); one.body.mouseDown(with: mouse(.leftMouseDown, point, flags, clicks: n))
       if let up = NSApp.nextEvent(matching: .leftMouseUp, until: nil, inMode: .eventTracking, dequeue: true) { one.body.mouseUp(with: up) }
     }
+  }
+  /// Presses the button on `view` at `from`, does `during`, and lets the button go at `to` half a second later.
+  private func hold(_ view: NSView, from: NSPoint, to: NSPoint, during: @escaping () -> Void) {
+    let half = NSPoint(x: (from.x + to.x) / 2, y: (from.y + to.y) / 2)
+    var all: [(Double, () -> Void)] = [(0.1, during), (0.5, { NSApp.postEvent(self.mouse(.leftMouseUp, to), atStart: false) })]
+    if from != to { all += [(0.05, half), (0.4, to)].map { time, at in (time, { NSApp.postEvent(self.mouse(.leftMouseDragged, at), atStart: false) }) } }
+    for (time, does) in all { RunLoop.main.add(Timer(timeInterval: time, repeats: false) { _ in does() }, forMode: .common) }
+    view.mouseDown(with: mouse(.leftMouseDown, from))
+    // A drag that ended early leaves its last events.
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.6))
+    while NSApp.nextEvent(matching: [.leftMouseUp, .leftMouseDragged], until: nil, inMode: .eventTracking, dequeue: true) != nil {}
+  }
+  /// Drags the box of a window to the middle of another one.
+  public func drag(_ name: String, onto other: String, during: @escaping () -> Void = {}) {
+    guard let one = named(name), let other = named(other) else { return }
+    let middle = { (view: NSView) in view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil) }
+    hold(one.handle, from: middle(one.handle), to: middle(other), during: during)
+  }
+  /// Presses the button on a word in the tag of a window.
+  public func hold(_ word: String, in name: String, during: @escaping () -> Void = {}) {
+    guard let tag = named(name)?.tag_, let box = tag.boxes(tag.content.range(of: word)).first else { return }
+    let at = tag.convert(NSPoint(x: box.midX, y: box.midY), to: nil); hold(tag, from: at, to: at, during: during)
+  }
+  /// Drags the line above a window by `by` points down.
+  public func divide(above name: String, by: Double, during: () -> Void = {}) {
+    guard let one = named(name), let line = edges.first(where: { !$0.across && abs($0.frame.midY - convert(one.frame.origin, from: one.superview).y) < 4 && $0.frame.minX <= one.frame.maxX && $0.frame.maxX >= one.frame.minX }) else { return }
+    let from = line.convert(NSPoint(x: line.bounds.midX, y: line.bounds.midY), to: nil), half = NSPoint(x: from.x, y: from.y - by / 2), to = NSPoint(x: from.x, y: from.y - by)
+    line.mouseDown(with: mouse(.leftMouseDown, from)); line.mouseDragged(with: mouse(.leftMouseDragged, half)); layoutSubtreeIfNeeded()
+    during()
+    line.mouseDragged(with: mouse(.leftMouseDragged, to)); layoutSubtreeIfNeeded(); line.mouseUp(with: mouse(.leftMouseUp, to))
+  }
+  /// Changes the tag of a window as the program does.
+  public func retag(_ name: String, _ change: (String) -> String) { if let tag = named(name)?.tag_ { tag.put(change(tag.text)) } }
+  /// Whether the text of a window draws `words` in the color that the style calls `color`.
+  public func draws(_ words: String, in name: String, as color: String) -> Bool {
+    guard let one = named(name), let want = look.style.color(color, dark: look.dark) else { return false }
+    let at = one.body.content.range(of: words).location; if at == NSNotFound { return false }
+    let has = one.body.layoutManager(one.body.layoutManager!, shouldUseTemporaryAttributes: one.body.attributes, forDrawingToScreen: true, atCharacterIndex: at, effectiveRange: nil)?[.foregroundColor] as? NSColor
+    return has == NSColor(srgbRed: want[0], green: want[1], blue: want[2], alpha: want[3])
   }
   /// Moves a window to a point of the page, from 0 to 1 in both directions, as a drag of its box does.
   public func move(_ name: String, x: Double, y: Double) {
