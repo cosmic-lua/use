@@ -20,8 +20,8 @@ body { user-select: none; -webkit-user-select: none; }
 .page > .parts { overflow: auto hidden; scrollbar-width: none; overscroll-behavior: none; margin-top: -80px; padding-top: 80px; pointer-events: none; } .page > .parts::-webkit-scrollbar { display: none; } .page > .parts > * { pointer-events: auto; }
 .page > .parts { scroll-snap-type: x mandatory; } .column { border-left: 1px solid var(--line); scroll-snap-align: start; } .column.leads { border-left-color: transparent; }
 /* The numbers of the columns. Those in view stand out. The last one is a new column, and appears during a drag. */
-.numbers { flex: none; display: none; padding: 6px 8px 6px 0; } .numbers.some, .dragging .numbers { display: flex; }
-.numbers > button { min-width: 22px; margin: 0; padding: 0 6px; border: 0; border-radius: var(--round); background: none; color: var(--soft); font: var(--mono-size)/1.5 var(--mono); cursor: pointer; }
+.numbers { flex: 0 1 auto; position: relative; min-width: 0; overflow-x: auto; scrollbar-width: none; display: none; padding: 6px 8px 6px 0; } .numbers.some, .dragging .numbers { display: flex; }
+.numbers > button { flex: none; min-width: 22px; margin: 0; padding: 0 6px; border: 0; border-radius: var(--round); background: none; color: var(--soft); font: var(--mono-size)/1.5 var(--mono); cursor: pointer; }
 .numbers > .seen { background: var(--tag); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); } .numbers > :is(:hover, .onto) { background: var(--link); color: var(--paper); } .numbers > .next { display: none; } .dragging .numbers > .next { display: block; }
 .window { min-height: 34px; }
 .line { flex: none; display: flex; background: var(--tag); border-bottom: 1px solid var(--line); }
@@ -30,11 +30,11 @@ body { user-select: none; -webkit-user-select: none; }
 .column > .line { background: var(--column); } .page > .line { background: var(--top); }
 .tag { flex: 1; min-width: 0; padding: 6px 12px 6px 8px; color: var(--ink); font: var(--mono-size)/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; outline: 0; }
 /* The box at the left of a tag, which drags its window or column. */
-.handle { flex: none; width: 14px; height: 14px; margin: calc(6px + (var(--mono-size)*1.5 - 14px)/2) 0 0 12px; padding: 0; border: 2px solid var(--line); border-radius: 0; background: var(--paper); cursor: grab; touch-action: none; }
+.handle { flex: none; width: 14px; height: 14px; margin: calc(6px + (var(--mono-size)*1.5 - 14px)/2) 0 0 12px; padding: 0; border: 2px solid var(--soft); border-radius: 0; background: var(--paper); cursor: grab; touch-action: none; }
 .column > .line > .handle { width: auto; min-width: 16px; padding: 0 2px; font: 600 10px/10px var(--mono); color: var(--ink); text-align: center; }
 .handle:hover, .held { border-color: var(--link); }
 .dragging, .dragging * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
-.page > .line > .tag { padding-left: var(--pad); }
+.page > .line > .tag { padding-left: var(--pad); min-width: min(300px, 75%); }
 /* The line between two columns or two windows. A drag of it changes their sizes. */
 .column { position: relative; overflow: visible; } .window { position: relative; }
 .edge { position: absolute; z-index: 2; touch-action: none; } .column > .edge { top: 0; bottom: 0; left: -4px; width: 8px; cursor: col-resize; } .window > .edge { top: 0; left: 0; right: 0; height: 5px; cursor: row-resize; }

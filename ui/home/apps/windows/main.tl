@@ -188,9 +188,16 @@ local record Going
   --- The id of the first column in view, the number of columns in view, and the number that the person wants to see.
   mut first: string
   mut fits: integer
+  --- The widths of the columns, as the page reports them, in JSON.
+  mut shares: string
+  --- Tells the page the columns to show.
+  mut strip: function()
   mut count: integer
 end
-local going: Going = { unkept = false, full = false, keep = function() end, source = Own.source("windows"), undressed = false, first = "", fits = 1, count = 0 }
+local going: Going = {
+  unkept = false, full = false, source = Own.source("windows"), undressed = false, first = "", fits = 1, shares = "{}", count = 0,
+  keep = function() end, strip = function() end,
+}
 
 local function tell(what: {string: Json.Value})
   assert(Fs.stdout:write(assert(Json.encode(what)) .. "\n"))
@@ -803,11 +810,6 @@ end
 local function new_column(): Part
   local column: Part = { id = new_id(), tag = Own.setting("column", "tag") .. " | ", size = 1, offered = "", windows = {}, body = "", rendered = false, changed = false, followers = {} }
   parts[column.id] = column
-  -- The new column takes two fifths of the last one, if the page shows both.
-  local last = columns[#columns]
-  if last ~= nil and #columns < going.count then
-    column.size, last.size = (last.size * 2) / 5, (last.size * 3) / 5
-  end
   columns[#columns + 1] = column
   laid()
   told(column)
@@ -3038,7 +3040,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
       tell({ restart = true })
       return true
     end
-    tell({ strip = { count = going.count, first = going.first } })
+    going.strip()
     laid()
     for _, part in pairs(parts) do
       if part.waits ~= nil then continue end
@@ -3082,7 +3084,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
   if person and path == "page/view" then
     local said, why = Json.decode_object(data)
     if said == nil then return nil, why end
-    going.first, going.fits, going.unkept = Json.string_of(said["first"]) or "", Json.integer_of(said["fits"]) or 1, true
+    going.first, going.fits, going.shares, going.unkept = Json.string_of(said["first"]) or "", Json.integer_of(said["fits"]) or 1, Json.string_of(said["shares"]) or "{}", true
     return true
   end
   by_person = person
@@ -3321,7 +3323,7 @@ local function keep()
     all[#all + 1] = { away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, noted = part.noted or "", input = part.input == true, offered = part.offered, steps = steps_out(part.steps), undone = steps_out(part.undone), ran = part.ran or "", rendered = part.rendered, changed = part.changed, where = part.where or "",
       column = part.windows ~= nil, body = if part.changed or prints(part) or name_of(part) == "" then part.body else false end }
   end
-  local ok, why = Fs.write(KEPT, assert(Json.encode({ began = "with Talk", tag = page_tag, first = going.first, layout = layout(), parts = Json.array(all), places = places_out(), trail = trail_out() })))
+  local ok, why = Fs.write(KEPT, assert(Json.encode({ began = "with Talk", tag = page_tag, first = going.first, shares = going.shares, layout = layout(), parts = Json.array(all), places = places_out(), trail = trail_out() })))
   if ok ~= nil then
     going.full = false
     return
@@ -3334,6 +3336,11 @@ local function keep()
 end
 going.keep = keep
 
+--- Tells the page how many columns to show, the first one, and their widths.
+going.strip = function()
+  tell({ strip = { count = going.count, first = going.first, shares = going.shares } })
+end
+
 --- Returns the string in `value`, or nil if it is empty.
 local function some(value: Json.Value?): string?
   local text = if value ~= nil then Json.string_of(value) or "" else "" end
@@ -3344,9 +3351,13 @@ end
 local function back(): boolean
   local text = Fs.read(KEPT)
   local kept = if text ~= nil then Json.decode_object(text) else nil end
+  if kept ~= nil then
+    going.first, going.shares = Json.string_of(kept["first"]) or "", Json.string_of(kept["shares"]) or "{}"
+  end
+  -- The page needs these before the first columns.
+  going.strip()
   if kept == nil then return false end
   page_tag = Json.string_of(kept["tag"]) or page_tag
-  going.first = Json.string_of(kept["first"]) or ""
   -- The commands in the tag of older stored pages.
   page_tag = page_tag:gsub("^Newcol Home Agent Back ", "Newcol Back "):gsub("^Newcol Back ", "Back Newcol Tidy ")
   if kept["began"] == "with Map" then
@@ -3386,7 +3397,7 @@ local function back(): boolean
       parts[id] = nil
     end
   end
-  -- An earlier version could hide a window. Such windows move to a column of their own.
+  -- A hidden window whose program is gone could not come back, so such windows move to a column of their own.
   local apart: Part? = nil
   for _, one in ipairs(ordered()) do
     if ok ~= nil and one.away == true then
@@ -3418,7 +3429,6 @@ Poll.run(function()
   end
   going.count = wanted()
   local was = back()
-  tell({ strip = { count = going.count, first = going.first } })
   if was then
     for _, part in pairs(parts) do
       if part.waits ~= nil then continue end

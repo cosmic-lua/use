@@ -234,7 +234,7 @@ To change a window:
 - `win write k3f9a/body WORDS` replaces the body. Without words, it reads the standard input.
 - `win write k3f9a/tag "plan.md Del Note make |"` sets the tag. The words become commands.
 - `win write k3f9a/status "14:46"` shows a short text at the right of the tag. It is Markdown, so it can contain a button: `[Stop](!Stop)`.
-- `win write k3f9a/ctl del` closes the window, as `Del` does. Other lines for `ctl` are `move 3`, `show`, `view`, `edit`, `get`, `put`, `stop`, `undo`, `redo`, `open FILE`, `new FILE`, `press WORD` and `run LINE`. `press` does what a press on that word does. `run` runs a line as if you typed it.
+- `win write k3f9a/ctl del` closes the window, as `Del` does. Other lines for `ctl` are `move 3`, `hide`, `show`, `view`, `edit`, `get`, `put`, `stop`, `undo`, `redo`, `open FILE`, `new FILE`, `press WORD` and `run LINE`. `press` does what a press on that word does. `run` runs a line as if you typed it. `hide` takes the window of a running program off the page, and `List` can show it again.
 - `win plumb home.md:5` shows line 5 of that text, as a press on the address does.
 
 To run programs and talk to them:

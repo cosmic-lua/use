@@ -272,6 +272,7 @@ class Parts {
     this.measure();
     const {least, seen} = this, spare = seen.every(one => one === part || one.size <= least + 1);
     for (const one of seen) one.size = spare ? 1 : one === part ? Math.max(this.box.room - least * (seen.length - 1), least) : least;
+    if (this.across) view.shares = seen.map(({size}) => size);
     this.lay(); keep();
   }
 }
@@ -307,8 +308,8 @@ function handle(part, into) {
       const to = into(event) ?? part.within;
       hold(to); back();
       const from = [...before].find(([, was]) => was.some(([one]) => one === part))[0];
-      if (to.across && view.more) view.put(part, event.clientX);
-      else if (from.all.length > 1 || from !== to) { from.remove(part); to.put(part, to.across ? event.clientX : event.clientY); }
+      if (to.across) view.put(part, event.clientX);
+      else if (from.all.length > 1 || from !== to) { from.remove(part); to.put(part, event.clientY); }
       for (const parts of before.keys()) parts.lay();
     };
     addEventListener('pointermove', move, {signal});
@@ -329,7 +330,7 @@ function edge(part) {
     const drag = new AbortController(), {signal} = drag, was = before.size, both = was + part.size, at = event => across ? event.clientX : event.clientY;
     line.classList.add('held'); before.sized = part.sized = true;
     for (const one of [before, part]) one.element.style.maxHeight = '';
-    line.addEventListener('pointermove', event => { before.size = Math.max(least, Math.min(both - least, was + at(event) - at(down))); part.size = both - before.size; within.lay(); }, {signal});
+    line.addEventListener('pointermove', event => { before.size = Math.max(least, Math.min(both - least, was + at(event) - at(down))); part.size = both - before.size; if (across) view.shares = seen.map(({size}) => size); within.lay(); }, {signal});
     for (const type of ['pointerup', 'pointercancel']) line.addEventListener(type, () => { drag.abort(); line.classList.remove('held'); keep(); }, {signal});
   });
   return line;
@@ -351,8 +352,8 @@ CSS.registerProperty?.({name: '--column-width', syntax: '<length>', inherits: tr
 const view = {
   /** The number of columns that the person wants to see, and the first column in view. */
   count: 2, first: undefined,
-  /** The share of each place, the ids that had these shares, and the number of columns that wait at the left. */
-  shares: [], had: '', left: 0,
+  /** The shares of the places, for each number of places that the page has shown, and the number of columns that wait at the left. */
+  known: {}, left: 0,
   /** Where the view moves now, if a command moves it, and the time at which that must be over. */
   goal: undefined,
   numbers: made('numbers'),
@@ -362,6 +363,9 @@ const view = {
   /** Returns how many columns are out of view. */
   get more() { return columns.all.length - this.fits; },
   get seen() { const {all} = columns, {at, fits} = this; return Array.from({length: fits}, (_, n) => all[(at + n) % all.length]); },
+  /** The share of each place on the page. */
+  get shares() { const {fits} = this; return this.known[fits] ?? (fits === 2 ? [.6, .4] : Array(fits).fill(1 / fits)); },
+  set shares(shares) { const all = shares.reduce((sum, one) => sum + one, 0); this.known[shares.length] = shares.map(one => Math.round(one / all * 1e4) / 1e4); },
   /** Returns how many columns wait at the left while the view stands still: half of them, or a single one if its number is lower. */
   get side() { return this.more === 1 ? Number(mod(this.at - 1, columns.all.length) < this.at) : Math.floor(this.more / 2); },
   /** Returns the width of each place, in pixels. */
@@ -372,14 +376,15 @@ const view = {
   /** Places all columns, after a change of the columns, their sizes or the width of the page. */
   lay() {
     const {all} = columns;
-    if (!all.length) { this.first = undefined; this.had = ''; this.draw(); return; }
-    this.first = all[this.at];
-    const {seen} = this, ids = seen.map(({id}) => id).join();
-    // Another column in a place gets the width of that place.
-    if (this.had !== '' && ids !== this.had && this.shares.length === seen.length) seen.forEach((one, n) => { one.size = this.shares[n]; });
-    const sum = seen.reduce((sum, {size}) => sum + size, 0) || 1;
-    this.shares = seen.map(({size}) => size / sum); this.had = ids;
-    this.place(); this.draw(); this.tell();
+    // If all columns fit, they are in the order of their numbers.
+    this.first = all[this.more ? this.at : 0];
+    if (all.length) this.place();
+    this.draw(); this.tell();
+  },
+  /** Makes the column `by` places further the first one in view. The widths go along. */
+  shift(by) {
+    const {all} = columns, {shares} = this;
+    this.first = all[mod(this.at + by, all.length)]; this.shares = shares.map((_, n) => shares[mod(n + by, shares.length)]);
   },
   /** Puts the columns in a row, with `left` of them to the left of the view. `by` is the distance in pixels that the view keeps from its place. */
   place(left = this.side, by = 0) {
@@ -397,12 +402,11 @@ const view = {
   },
   /** Moves the view by `by` columns, around the ring. */
   turn(by, behavior = 'smooth') {
-    const {all} = columns, {more, at, left, shares} = this, wide = this.widths(), strip = columns.element;
+    const {all} = columns, {more, left} = this, wide = this.widths(), strip = columns.element;
     if (!more || !by || map.on) return;
     // The distance that the view has now from its place, while it still moves.
     const off = strip.scrollLeft - sum(wide, -left, 0);
-    this.first = all[mod(at + by, all.length)]; this.shares = shares.map((_, n) => shares[mod(n + by, shares.length)]);
-    this.seen.forEach((one, n) => { one.size = this.shares[n]; }); this.had = this.seen.map(({id}) => id).join();
+    this.shift(by);
     strip.style.scrollSnapType = 'none';
     // The columns that were in view stay in the row until the view has moved.
     const rest = this.side, to = this.place(by > 0 ? Math.max(by, rest) : Math.min(more + by, rest), off + (by > 0 ? -sum(wide, 0, by) : sum(wide, by, 0)));
@@ -443,10 +447,7 @@ const view = {
     if (this.goal && Math.abs(strip.scrollLeft - this.goal.to) > 2) { if (performance.now() < this.goal.until) settles(); else this.rest(); return; }
     for (let n = -this.left, at = 0; n < all.length - this.left; at += wide[mod(n++, wide.length)]) {
       if (Math.abs(at - strip.scrollLeft) > 2) continue;
-      if (n) {
-        const {shares} = this; this.first = all[mod(this.at + n, all.length)]; this.shares = shares.map((_, k) => shares[mod(k + n, shares.length)]);
-        this.seen.forEach((one, k) => { one.size = this.shares[k]; }); this.had = this.seen.map(({id}) => id).join();
-      }
+      if (n) this.shift(n);
       this.rest(); if (n) { this.draw(); this.tell(); if (!small.matches) this.meet(); }
       return;
     }
@@ -481,7 +482,7 @@ const view = {
     let n = 0, side = columns.element.getBoundingClientRect().left;
     while (n < wide.length - 1 && x >= side + wide[n]) side += wide[n++];
     ring.splice(n, 0, part);
-    columns.all = ring.map((_, k) => ring[mod(k - at, ring.length)]); this.first = part === ring[0] ? part : ring[0];
+    columns.all = ring.map((_, k) => ring[mod(k - at, ring.length)]); this.first = ring[0];
   },
   /** Draws the numbers of the columns at the top of the page. */
   draw() {
@@ -491,13 +492,14 @@ const view = {
       const one = document.createElement('button'), n = numbers.children.length + 1; one.textContent = one.dataset.n = n; one.tabIndex = -1;
       one.addEventListener('mousedown', event => event.preventDefault()); one.addEventListener('click', () => this.go(n)); numbers.append(one);
     }
-    [...numbers.children].forEach((one, n) => { one.classList.toggle('seen', seen.includes(all[n])); one.classList.toggle('next', n === all.length); one.ariaLabel = n === all.length ? 'A new column' : `Column ${n + 1}`; });
+    [...numbers.children].forEach((one, n) => { const shows = seen.includes(all[n]); one.classList.toggle('seen', shows); one.ariaCurrent = shows ? 'true' : null; one.classList.toggle('next', n === all.length); one.ariaLabel = n === all.length ? 'A new column' : `Column ${n + 1}`; });
     numbers.classList.toggle('some', all.length > 1);
+    const one = numbers.children[this.at]; numbers.scrollLeft = one.offsetLeft - (numbers.clientWidth - one.offsetWidth) / 2;
   },
-  /** Reports the columns in view, which windows/main.tl uses to place a new window. */
+  /** Reports the columns in view, which windows/main.tl uses to place a new window, and the widths, which it stores. */
   tell() {
     if (!this.first) return;
-    const now = JSON.stringify({first: this.first.id, fits: this.fits}); if (now !== this.told) write('page/view', this.told = now);
+    const now = JSON.stringify({first: this.first.id, fits: this.fits, shares: JSON.stringify(this.known)}); if (now !== this.told) write('page/view', this.told = now);
   },
 };
 /** Returns the total of the widths `wide` of the places from `from` to before `to`. The widths repeat. */
@@ -1242,6 +1244,9 @@ class Window {
 function lay(rows) {
   const seen = new Set(), known = columns.all.length > 0;
   const part = ({id, size}, Kind) => { if (!parts.has(id)) parts.set(id, new Kind(id)); const it = parts.get(id); it.size = size; seen.add(id); return it; };
+  // If the first column in view is gone, the next one that is left takes its place.
+  const {at} = view, before = columns.all, left = new Set(rows.map(({id}) => id));
+  view.first = before.map((_, n) => before[(at + n) % before.length]).find(({id}) => left.has(id));
   columns.all = rows.map(row => { const column = part(row, Column); column.windows.all = row.windows.map(one => part(one, Window)); return column; });
   if (typeof first === 'string') { view.first = columns.all.find(({id}) => id === first); first = undefined; }
   for (const column of columns.all) column.windows.lay(); columns.lay();
@@ -1402,7 +1407,7 @@ columns.element.addEventListener('wheel', event => {
   const {deltaX, deltaY, deltaMode, target} = event, x = deltaX * (deltaMode ? 16 : 1);
   if (Math.abs(deltaX) <= Math.abs(deltaY) || map.on || !view.more || event.ctrlKey) return;
   // Code that is wider than its window scrolls first.
-  for (let one = target; one !== columns.element && !view.pull?.off; one = one.parentElement) if (one.scrollWidth > one.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(one).overflowX) && (x < 0 ? one.scrollLeft > 0 : one.scrollLeft + one.clientWidth < one.scrollWidth - 1)) return;
+  for (let one = target; one !== columns.element && !(view.pull && performance.now() - view.pull.at < 120); one = one.parentElement) if (one.scrollWidth > one.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(one).overflowX) && (x < 0 ? one.scrollLeft > 0 : one.scrollLeft + one.clientWidth < one.scrollWidth - 1)) return;
   event.preventDefault(); view.drag(x);
 }, {passive: false});
 /** The keyboard of a phone covers the page, so set the height of the page to the visible part. */
@@ -1510,7 +1515,7 @@ const heard = ({data: {path, data, add, html, words, name, at, times, entered, a
   if (light !== undefined) { parts.get(light)?.light(start, end); return; }
   if (latest !== undefined) { const one = parts.get(latest); if (one) { one.follows = true; one.follow_end(); } return; }
   if (maps) { map.open(); return; }
-  if (strip !== undefined) { view.count = strip.count; if (strip.first) first = strip.first; view.lay(); room(); return; }
+  if (strip !== undefined) { view.count = strip.count; if (strip.first) first = strip.first; Object.assign(view.known, JSON.parse(strip.shares ?? '{}')); view.lay(); room(); return; }
   if (turn !== undefined) { view.turn(turn); return; }
   if (column !== undefined) { view.go(column); return; }
   if (finds !== undefined) { parts.get(finds)?.matched(at); return; }
