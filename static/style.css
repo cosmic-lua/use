@@ -6,7 +6,8 @@
 /* The colors, fonts and sizes are in home/style.css. Each person has a copy that they can change. */
 :root { font: var(--size)/var(--spacing) var(--sans); color: var(--text); background: var(--paper); font-kerning: normal; -webkit-font-smoothing: antialiased; }
 * { box-sizing: border-box; }
-html, body { height: 100%; margin: 0; }
+/* The page itself never scrolls: a scroll on a tag does nothing. */
+html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior-y: none; }
 /* Only the text of the active window can be selected, so a selection never covers several windows (app.js). */
 body { user-select: none; -webkit-user-select: none; }
 .tag, .secret, .current .typed, .current > .body { user-select: text; -webkit-user-select: text; }
@@ -18,9 +19,9 @@ body { user-select: none; -webkit-user-select: none; }
 .column > .parts { flex-direction: column; }
 /* If the columns do not all fit, the page shows some of them and scrolls sideways. */
 .page > .parts { overflow: auto hidden; scrollbar-width: none; overscroll-behavior: none; } .page > .parts::-webkit-scrollbar { display: none; }
-.page > .parts { scroll-snap-type: x mandatory; } .column { border-left: 1px solid var(--line); scroll-snap-align: start; } .column.leads { border-left-color: transparent; }
+.page > .parts { scroll-snap-type: x mandatory; } .column { border-left: 1px solid var(--line); scroll-snap-align: start; scroll-snap-stop: always; } .column.leads { border-left-color: transparent; }
 /* The numbers of the columns. Those in view stand out. The last one is a new column, and appears during a drag. */
-.numbers { flex: 0 1 auto; position: relative; min-width: 0; overflow-x: auto; scrollbar-width: none; display: none; padding: 6px 8px 6px 0; } .numbers.some, .dragging .numbers { display: flex; }
+.numbers { flex: 0 1 auto; position: relative; min-width: 0; overflow-x: auto; overscroll-behavior: none; scrollbar-width: none; display: none; padding: 6px 8px 6px 0; } .numbers.some, .dragging .numbers { display: flex; }
 .numbers > button { flex: none; min-width: 22px; margin: 0; padding: 0 6px; border: 0; border-radius: var(--round); background: none; color: var(--soft); font: var(--mono-size)/1.5 var(--mono); cursor: pointer; }
 .numbers > .seen { background: var(--tag); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); } .numbers > :is(:hover, .onto) { background: var(--link); color: var(--paper); } .numbers > .next { display: none; } .dragging .numbers > .next { display: block; }
 .window { min-height: 34px; }
@@ -159,7 +160,6 @@ details > summary, div.fold { position: relative; padding-left: 16px; } details 
 .map .window::after { content: attr(data-name); position: absolute; z-index: 2; left: 50%; top: 50%; translate: -50% -50%; max-width: 96%; padding: .3em .7em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: var(--round); background: var(--tag); color: var(--ink); font: calc(13px/var(--zoom))/1.4 var(--mono); pointer-events: none; }
 /* On a phone, one window fills the page. A sideways swipe moves to the next column. A vertical swipe on a tag, or past the end of a text, moves to the next window. */
 @media (max-width: 600px) {
-  html, body { overflow: hidden; overscroll-behavior: none; }
   .parts { scrollbar-width: none; overscroll-behavior: none; } .parts::-webkit-scrollbar { display: none; }
   .column > .parts { overflow: hidden auto; overscroll-behavior: auto none; scroll-snap-type: y mandatory; }
   .column, .window { flex: 0 0 100% !important; min-width: 0; max-height: none !important; scroll-snap-align: start; scroll-snap-stop: always; }

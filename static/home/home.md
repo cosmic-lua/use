@@ -419,10 +419,10 @@ You can install this page as an app. On an iPhone, press Share, then Add to Home
 
 You can have as many columns as you want. The page shows two of them, and the others wait at the left and the right. To put a window out of the way, move it to a column that waits. Its program continues to run.
 
-Each column has a number. The numbers are at the top right, and those in view stand out. The columns are a ring: after the last one comes the first one.
+Each column has a number. The numbers are at the top right, and those in view stand out. The columns in view follow one another: with four columns, the page shows 1 and 2, 2 and 3, or 3 and 4.
 
 - Press a number, or Cmd and the number, to go to that column.
-- Cmd+. shows the next column at the right, and Cmd+, the next one at the left. You can also scroll sideways.
+- Cmd+. shows the next column at the right, and Cmd+, the next one at the left. You can also scroll or swipe sideways, one column at a time.
 - Drag the box of a window onto a number to move the window there. The last number, which appears during the drag, makes a new column. You can also write `Move 3` in the tag.
 - `Columns 3` in any tag shows three columns. If they do not fit, the page shows fewer. `--column-width` in `style.css` sets the minimum width of a column.
 
