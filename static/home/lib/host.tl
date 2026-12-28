@@ -8,6 +8,8 @@
 --- the `cursor`, and the matches in the `status`, as links to `!Complete N`. A press on one is the call `press Complete N`. `how` can also be `last`
 --- (Shift+Tab), `back` (Escape) or `end` (the cursor leaves the tag).
 ---
+--- Up and Down in the bar of a tag are the calls `past up` and `past down`. The answer is a new `tag` and the place of the cursor.
+---
 --- The program sends `ready` after its first state. It answers each call except `page/measure` with `did`, which has the number of the call, or 0.
 ---
 --- A position in a text is a number of UTF-16 units, from 0. A range has `from` and `to`, the position after its end. An `id` is that of a window or of

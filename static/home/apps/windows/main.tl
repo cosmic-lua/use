@@ -52,6 +52,7 @@ local Kinds = require("lib.kinds")
 local Lines = require("lib.lines")
 local Net = require("cosmic.net")
 local Own = require("lib.own")
+local Past = require("lib.past")
 local Settings = require("lib.settings")
 local Theme = require("lib.theme")
 local Poll = require("cosmic.poll")
@@ -136,6 +137,8 @@ local record Part
   mut undone?: mut {Step}
   --- The line that was last run here.
   mut ran?: string
+  --- The lines that ran from the bar of the tag. In a window of output, the oldest one is the line that made it.
+  mut past?: Past.Lines
   --- Whether `New` made the window without a file. Its tag can have the name of a folder, but it does not show that folder.
   mut blank?: boolean
   --- Whether the body has unsaved changes.
@@ -224,6 +227,17 @@ local record Going
   mut full: boolean
   --- Stores the state.
   mut keep: function()
+  --- The time when the person last ran a line.
+  mut spoke?: integer
+  --- The window that the last line of the shell started.
+  mut begun: string
+  --- The lines that ran from the bar of the page's tag.
+  mut past: Past.Lines
+  --- Changes the tag of a part, or of the page.
+  mut retag: function(part: Part?, tag: string)
+  mut recall: function(part: Part?, how: string): (true) | (nil, Failure)
+  --- Remembers that `line` ran from the tag of a part, or from the tag of the page.
+  mut ran: function(part: Part?, line: string)
   --- The source when this program started.
   source: string
   --- The port at which programs call this one.
@@ -268,6 +282,9 @@ local record Going
   mut complete: function(part: Part?, text: string): (true) | (nil, Failure)
 end
 local going: Going = {
+  begun = "", past = Past.new(), retag = function(_: Part?, _: string) end, ran = function(_: Part?, _: string)
+  end,
+  recall = function(_: Part?, _: string): (true) | (nil, Failure) return true end,
   fresh = {}, asker = "", children = {}, over = false,
   unkept = false, full = false, source = Own.source("windows"), port = 0, status = "", words = "", first = "", fits = 1, shares = "{}", count = 0,
   dress = function(_: string): {string} return {} end, keep = function() end, strip = function() end, reported = function(_: Part, _: {string})
@@ -1547,12 +1564,6 @@ local function shell_env(cwd: string, id: string): mut {string: string}
   return env
 end
 
---- The time when the person last ran a line.
-local spoke: integer? = nil
-
---- The window that the last line of the shell started.
-local begun = ""
-
 going.stated = function(window: Part)
   local first = State.first(window.records or {})
   told_status(window)
@@ -1573,7 +1584,7 @@ going.reported = function(window: Part, reports: {string})
   going.stated(window)
 end
 
---- Runs `line` in the shell. The output gets its own window. The tag of that window contains the line, so that the person can run it again.
+--- Runs `line` in the shell. The output gets its own window. Up in the tag of that window brings back the line, so that the person can run it again.
 ---
 --- `cd DIR && ls` runs `ls` in the folder DIR, so that its window belongs to that folder. With `again`, the line starts again in its own window `from`.
 local function shell(from: Part, typed: string, apart?: boolean, values?: {string: Json.Value}, input?: string, again?: boolean)
@@ -1602,17 +1613,28 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
   end
   local window = if from.windows == nil and prints(from) and apart ~= true and not moves then from
     elseif known ~= nil then known
-    else made_window(free_name(called) .. " | " .. line) end
+    else made_window(free_name(called) .. " | ") end
   if window ~= from and window ~= known then window.waits = from.waits or from.id end
-  if window == known and window ~= from and after_bar(window) ~= line then
-    window.tag = halves(window.tag):gsub("%s*$", "") .. " | " .. line
-    tagged(window)
+  -- A name that came from the line follows the line.
+  if window == from and window.ran ~= nil and window.ran ~= line and name_of(window) ~= called then
+    local old = "+" .. (window.ran!:match("^[%w_.-]+") or "sh")
+    local base = Fs.basename(name_of(window))
+    if (base == old or (String.starts_with(base, old) and base:sub(#old + 1):find("^%d+$") ~= nil)) and "+" .. (line:match("^[%w_.-]+") or "sh") ~= old then
+      local name, count = called, 1
+      while called_so(name, HOME) ~= nil do
+        count = count + 1
+        name = called .. tostring(count)
+      end
+      window.tag = window.tag:gsub("^%s*%S+", (name:gsub("%%", "%%%%")), 1)
+      tagged(window)
+    end
   end
+  if again ~= true then going.ran(window, if window == from then typed else line end) end
   if window ~= from then from.output = window.id end
   if window.running ~= nil then stop(window) end
-  begun = window.id
+  going.begun = window.id
   -- If the person ran the line and output follows soon, the page scrolls to it.
-  if by_person then spoke = Clock.monotonic_ns() end
+  if by_person then going.spoke = Clock.monotonic_ns() end
   if by_person and window ~= from then
     window.goes = Clock.monotonic_ns()
     if window.waits == nil then tell({ kind = "came", id = window.id }) end
@@ -2674,7 +2696,7 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
   end,
   -- Puts the cursor at the end of the tag, if the person started the program of this window just now.
   cursor = function(window: Part): (true) | (nil, Failure)
-    if Clock.monotonic_ns() - (spoke or 0) < Clock.seconds(5) then
+    if Clock.monotonic_ns() - (going.spoke or 0) < Clock.seconds(5) then
       tell({ kind = "cursor", id = window.id })
     end
     return true
@@ -2684,7 +2706,7 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
   end,
   plumb = function(from: Part, rest: string): (true) | (nil, Failure)
     -- A page of the documentation that opens soon after the person ran a line is an answer to that line, so `Back` returns from it.
-    if Docs.holds(rest) and Clock.monotonic_ns() - (spoke or 0) < Clock.seconds(5) then
+    if Docs.holds(rest) and Clock.monotonic_ns() - (going.spoke or 0) < Clock.seconds(5) then
       by_person = true
     end
     plumb(from, rest)
@@ -2855,6 +2877,11 @@ local function enter(part: Part?, text: string, does: Does): (true) | (nil, Fail
   local held = if what["held"] ~= nil then Json.object_of(what["held"]) else nil end
   local text_held = if held ~= nil then Json.string_of(held["text"]) or "" else "" end
   local fresh_line = what["fresh"] == true
+  --- Remembers the line, and empties the bar if the person has just typed the line there. Other words stay, as they can be there for clicks.
+  local function used()
+    going.ran(part, line)
+    if fresh_line then going.retag(part, String.trim((halves(tag))) .. " | ") end
+  end
   --- Adds a note with the line and the selection. One of the two can be missing.
   local function give(): (true) | (nil, Failure)
     local window = assert(part)
@@ -2887,6 +2914,7 @@ local function enter(part: Part?, text: string, does: Does): (true) | (nil, Fail
     local words = text_command(line)
     if words ~= nil and (line:sub(1, 4) ~= "Edit" or text_held == "" or Edit.is_command(words)) then
       tell({ kind = "entered", id = part.id, how = "run" })
+      used()
       return edited(part, words)
     end
   end
@@ -2898,6 +2926,7 @@ local function enter(part: Part?, text: string, does: Does): (true) | (nil, Fail
     if takes then return give() end
   end
   if part ~= nil and is_window then tell({ kind = "entered", id = part.id, how = "run" }) end
+  if chosen == "" then used() end
   return does(part, "run " .. if chosen ~= "" then chosen else line end)
 end
 
@@ -3031,7 +3060,7 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
       return nil, Failure.new("run: write the number of a column and a line, such as --column 3 Claude")
     end
     shell(part, what, true)
-    local window = assert(parts[begun])
+    local window = assert(parts[going.begun])
     if window.waits ~= nil then
       -- The column of a number that is not there yet is made for the first window that needs it.
       local column, wanted = columns[at], tostring(at)
@@ -3053,6 +3082,7 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     return enter(part, rest, control)
   end
   if word == "complete" then return going.complete(part, rest) end
+  if word == "past" then return going.recall(part, rest) end
   local match = if word == "press" then rest:match("^Complete (%d+)$") else nil end
   if match ~= nil then return going.complete(part, '{"match":' .. match .. "}") end
   if word == "run" or word == "press" then
@@ -3115,7 +3145,7 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
         local heard = happened(part, event)
         if input and by_person then
           spoken = part.id
-          spoke = Clock.monotonic_ns()
+          going.spoke = Clock.monotonic_ns()
           tell({ kind = "latest", id = part.id })
         end
         if input and not heard then wake(part, event) end
@@ -3232,6 +3262,42 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
   return does(part, rest)
 end
 
+going.retag = function(part: Part?, tag: string)
+  if part ~= nil then
+    part.tag = tag
+    tagged(part)
+    if part.windows == nil then
+      colored(part)
+      happened(part, { kind = "tag", typed = by_person })
+    end
+  else
+    page_tag = tag
+    changed({ kind = "tag", id = "page", text = page_tag })
+    worded("page", page_tag, false)
+  end
+end
+
+going.ran = function(part: Part?, line: string)
+  if part == nil then
+    Past.add(going.past, line)
+  else
+    part.past = part.past or Past.new()
+    Past.add(part.past!, line)
+  end
+end
+
+--- `past up` writes the line that ran before the one in the bar, and `past down` the one after it. The answer is the tag and the position of the cursor.
+going.recall = function(part: Part?, how: string): (true) | (nil, Failure)
+  local left, right = halves(if part ~= nil then part.tag else page_tag end)
+  local past = if part ~= nil then part.past else going.past end
+  local line = if past ~= nil then Past.step(past, String.trim(right), how == "up") else nil end
+  if line == nil then return true end
+  local tag = left:gsub("%s*$", "") .. " | " .. line
+  going.retag(part, tag)
+  tell({ kind = "cursor", id = if part ~= nil then part.id else "page" end, to = Lines.units(tag, #tag) })
+  return true
+end
+
 going.completed = function()
   local was = going.completing
   if was == nil then return end
@@ -3269,18 +3335,7 @@ going.complete = function(part: Part?, text: string): (true) | (nil, Failure)
   --- Writes `word` in the place of the typed word.
   local function fill(now: Complete.Going, word: string)
     now.tag = now.before .. word .. now.after
-    if part ~= nil then
-      part.tag = now.tag
-      tagged(part)
-      if part.windows == nil then
-        colored(part)
-        happened(part, { kind = "tag", typed = by_person })
-      end
-    else
-      page_tag = now.tag
-      changed({ kind = "tag", id = id, text = page_tag })
-      worded(id, page_tag, false)
-    end
+    going.retag(part, now.tag)
     now.cursor = Lines.units(now.tag, #now.before + #word)
     tell({ kind = "cursor", id = id, to = now.cursor })
   end
@@ -3747,9 +3802,9 @@ local function serve(conn: Net.Conn)
       end
       reply(if data ~= nil then { data = data } else { error = tostring(why) } end)
     elseif Json.string_of(call["write"]) ~= nil then
-      begun = ""
+      going.begun = ""
       local ok, why = write(Json.string_of(call["write"]) or "", Json.string_of(call["data"]) or "", false, asker, Json.string_of(call["ask"]))
-      reply(if ok ~= nil then { data = "", began = begun } else { error = tostring(why) } end)
+      reply(if ok ~= nil then { data = "", began = going.begun } else { error = tostring(why) } end)
     else
       local name = Json.string_of(call["follow"]) or ""
       local found: (false | Part)? = if name ~= "page" then find(name .. "/event", asker) else false end
@@ -3843,10 +3898,10 @@ local function keep()
     if (part.waits ~= nil and part.away ~= true) or (part.away == true and part.ran ~= nil and part.input ~= true) then
       continue
     end
-    all[#all + 1] = { away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, noted = part.noted or "", input = part.input == true, offered = part.offered, steps = steps_out(part.steps), undone = steps_out(part.undone), ran = part.ran or "", rendered = part.rendered, changed = part.changed, blank = part.blank == true, where = part.where or "",
+    all[#all + 1] = { away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, noted = part.noted or "", input = part.input == true, offered = part.offered, steps = steps_out(part.steps), undone = steps_out(part.undone), ran = part.ran or "", past = Json.array(if part.past ~= nil then part.past!.lines else {} end), rendered = part.rendered, changed = part.changed, blank = part.blank == true, where = part.where or "",
       column = part.windows ~= nil, body = if part.changed or part.blank == true or prints(part) or name_of(part) == "" then part.body else false end }
   end
-  local ok, why = Fs.write(KEPT, assert(Json.encode({ began = "with Talk", tag = page_tag, first = going.first, shares = going.shares, layout = assert(Json.encode_any(layout())), parts = Json.array(all), places = places_out(), trail = trail_out() })))
+  local ok, why = Fs.write(KEPT, assert(Json.encode({ began = "with Talk", tag = page_tag, past = Json.array(going.past.lines), first = going.first, shares = going.shares, layout = assert(Json.encode_any(layout())), parts = Json.array(all), places = places_out(), trail = trail_out() })))
   if ok ~= nil then
     going.full = false
     return
@@ -3889,6 +3944,16 @@ local function back(): boolean
   going.strip()
   if kept == nil then return false end
   page_tag = Json.string_of(kept["tag"]) or page_tag
+  --- Returns the stored lines of a history.
+  local function lines_in(value: Json.Value?): Past.Lines
+    local all: mut {string} = {}
+    local none: {Json.Value} = {}
+    for _, one in ipairs(if value ~= nil then Json.array_of(value) or none else none end) do
+      all[#all + 1] = Json.string_of(one) or ""
+    end
+    return Past.new(all)
+  end
+  going.past = lines_in(kept["past"])
   -- The commands in the tag of older stored pages.
   page_tag = page_tag:gsub("^Newcol Home Agent Back ", "Newcol Back "):gsub("^Newcol Back ", "Back Newcol Tidy ")
   if kept["began"] == "with Map" then
@@ -3900,7 +3965,7 @@ local function back(): boolean
     local one = Json.object_of(row) or {}
     local column = one["column"] == true
     local part: Part = { id = Json.string_of(one["id"]) or "", tag = Json.string_of(one["tag"]) or "", size = Json.number_of(one["size"]) or 1, offered = Json.string_of(one["offered"]) or "",
-      windows = if column then {} else nil end, body = Json.string_of(one["body"]) or "", rendered = one["rendered"] == true, changed = one["changed"] == true, blank = one["blank"] == true, noted = some(one["noted"]), input = one["input"] == true or one["asks"] == true, where = some(one["where"]), ran = if one["ran"] == "agent" then "Agent" else some(one["ran"]) end, steps = steps_in(one["steps"]), undone = steps_in(one["undone"]), followers = {} }
+      windows = if column then {} else nil end, body = Json.string_of(one["body"]) or "", rendered = one["rendered"] == true, changed = one["changed"] == true, blank = one["blank"] == true, noted = some(one["noted"]), input = one["input"] == true or one["asks"] == true, where = some(one["where"]), ran = if one["ran"] == "agent" then "Agent" else some(one["ran"]) end, past = lines_in(one["past"]), steps = steps_in(one["steps"]), undone = steps_in(one["undone"]), followers = {} }
     if not column and one["body"] == false then
       local data, why = got(name_of(part))
       -- The pages of the documentation are not written yet.

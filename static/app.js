@@ -98,6 +98,9 @@ class Tag {
         event.preventDefault(); if (!owner.seeking) this.complete(event.shiftKey ? 'last' : 'next');
         return;
       }
+      if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey && !owner.seeking && !owner.asking && this.ends(event.key === 'ArrowUp')) {
+        event.preventDefault(); this.fresh = true; this.does('past', event.key === 'ArrowUp' ? 'up' : 'down'); return;
+      }
       if (event.key === 'Escape' && this.completes) { event.preventDefault(); this.complete('back'); return; }
       if (event.key === 'Escape' && this.barred) { event.preventDefault(); this.unbar(); return; }
       if (event.key !== 'Enter') return;
@@ -154,6 +157,13 @@ class Tag {
     before.selectNodeContents(element); if (here) before.setEnd(here.startContainer, here.startOffset);
     const from = before.toString().length;
     this.does('enter', `${JSON.stringify({from, to: from + (here ? here.toString().length : 0), note, fresh, asking, held: held && {text: held.text, start: held.start, end: held.end, jumped: held.jumped}})}`);
+  }
+  /** Whether the cursor is after the bar, in the first visual row of the line (`up`) or in the last one. */
+  ends(up) {
+    const node = this.element.firstChild, bar = this.element.textContent.indexOf('|') + 1, {focusNode, focusOffset: at} = getSelection();
+    if (!bar || focusNode !== node || at < bar) return false;
+    const range = new Range(); range.setStart(node, up ? bar : at); range.setEnd(node, up ? at : node.length);
+    return new Set([...range.getClientRects()].map(({top}) => Math.round(top))).size < 2;
   }
   /** Whether the right end of the tag lists the matches of a completion. */
   get completes() { return Boolean(this.owner.status?.querySelector('a[href^="!Complete"]')); }
