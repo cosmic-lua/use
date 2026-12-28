@@ -41,7 +41,7 @@ local function test_the_bridge_of_an_app()
     assert(free:close())
     local cosmic <const> = ROOT .. "/bin/cosmic"
     local bridge = assert(Child.start({ cosmic, ROOT .. "/cmd/bridge/main.tl", port }, {
-      env = { HOME = home, XDG_CACHE_HOME = Env.get("XDG_CACHE_HOME") or (Env.get("HOME") or "") .. "/.cache", COSMIC = cosmic, PATH = ROOT .. "/tests/bridge:" .. (Env.get("PATH") or ""), BRIDGE_SESSION = secret },
+      env = { HOME = home, XDG_CACHE_HOME = Env.get("XDG_CACHE_HOME") or ((Env.get("HOME") or "") .. "/.cache"), COSMIC = cosmic, PATH = ROOT .. "/tests/bridge:" .. (Env.get("PATH") or ""), BRIDGE_SESSION = secret },
       stdin = "stream", stdout = "stream", ends_with_parent = true, timeout_ns = Child.FOREVER,
     }))
     for _ in Stream.lines(assert(bridge.stdout_stream)):each() do
