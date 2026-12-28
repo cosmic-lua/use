@@ -14,7 +14,7 @@ const agents = name => fs.readdirSync('/proc').filter(pid => { try { return fs.r
   const bridge = spawn(cosmic, [`${root}/cmd/bridge/main.tl`, String(port)], {env: {...env, HOME: folder, PATH: `${__dirname}/data:${process.env.PATH}`, BRIDGE_SESSION}, stdio: ['pipe', 'pipe', 'inherit']});
   let machine;
   try {
-    await new Promise(done => bridge.stdout.once('data', done));
+    await new Promise((done, fail) => { bridge.stdout.once('data', done); bridge.once('exit', code => fail(new Error(`the bridge ended with ${code}`))); });
     const status = authorization => fetch(`${BRIDGE}/agents`, {headers: {authorization}}).then(got => got.status);
     const got = [await status('Bearer '), await status('Bearer x'), await status(`Bearer ${BRIDGE_SESSION}`)];
     await until('only the secret opens it', () => got.join() === '401,401,200');
