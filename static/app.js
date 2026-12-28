@@ -575,7 +575,10 @@ class Column {
 function signed(heading, {clientX: x, clientY: y}) {
   const words = new Range(); words.selectNodeContents(heading);
   const last = [...words.getClientRects()].at(-1);
-  return last && x > last.right && x < last.right + 45 && y > last.top - 6 && y < last.bottom + 6;
+  if (!last) return false;
+  const {left, bottom} = heading.getBoundingClientRect();
+  // If the words fill the line, the sign is on the next one.
+  return (x > last.right && x < last.right + 45 && y > last.top - 6 && y < last.bottom + 6) || (y > last.bottom && y < bottom && x > left && x < left + 45);
 }
 /** Returns the letters and digits of `text`, which Markdown shows unchanged, with the position of each. */
 function letters(text) {
@@ -831,6 +834,8 @@ class Window {
       const from = event.shiftKey && this.held && this.find(this.held);
       if (from) getSelection().setBaseAndExtent(from.startContainer, from.startOffset, from.endContainer, from.endOffset);
       this.before = this.held; this.held = null; lit();
+      // A drag over the words can end on the sign, so the press must begin there too.
+      this.pressed = event.target.dataset.fold !== undefined && signed(event.target, event);
     });
     // The window follows the output of a program while its end is almost visible, until the person scrolls up. The state survives a change of the
     // size.
@@ -867,7 +872,7 @@ class Window {
     });
     this.body.addEventListener('click', event => {
       const {target} = event;
-      if (target.dataset.fold !== undefined && target.parentElement === this.body && signed(target, event)) { this.fold(this.heads()[this.elements().indexOf(target)].at, event.altKey); return; }
+      if (target.dataset.fold !== undefined && target.parentElement === this.body && this.pressed && signed(target, event)) { this.fold(this.heads()[this.elements().indexOf(target)].at, event.altKey); return; }
       // With Option, a press on a link selects its text (see count).
       if (event.altKey) { event.preventDefault(); return; }
       const time = event.target.closest('time');
@@ -1253,7 +1258,7 @@ class Window {
       for (const [n, {at, end}] of all.entries()) {
         const {from, to} = section(text, all, n), closed = folds.includes(at);
         if (to <= from || parts.some(one => at >= one.from && at < one.to)) continue;
-        const sign = made('sign'), last = box(end - 1, end); Object.assign(sign.dataset, {at, fold: closed ? 'closed' : 'open'}); Object.assign(sign.style, {top: `${last.top - top}px`, left: `${last.right - left}px`, height: `${last.height}px`}); out.push(sign);
+        const sign = made('sign'), under = text.lastIndexOf('\n', end - 1), past = under > at ? under : end, last = box(past - 1, past); Object.assign(sign.dataset, {at, fold: closed ? 'closed' : 'open'}); Object.assign(sign.style, {top: `${last.top - top}px`, left: `${last.right - left}px`, height: `${last.height}px`}); out.push(sign);
       }
       signs.replaceChildren(...out); this.level();
     });
