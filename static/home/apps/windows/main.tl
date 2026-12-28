@@ -1320,12 +1320,14 @@ local function smaller(window: Part)
   selects(window, unit)
 end
 
---- Returns the window in which the next page of the documentation opens: `from`, or another window that shows the documentation.
-local function reader_of(from: Part): Part?
-  if from.windows == nil and Docs.holds(name_of(from)) and not from.changed then return from end
+--- Returns the window in which the next page of `book` (lib/docs.tl) opens: `from`, or another window that shows one of its pages.
+local function reader_of(from: Part, book: string): Part?
+  if from.windows == nil and Docs.book(place(name_of(from))) == book and not from.changed then
+    return from
+  end
   for _, column in ipairs(columns) do
     for _, one in ipairs(column.windows or {}) do
-      if Docs.holds(name_of(one)) and not one.changed then return one end
+      if Docs.book(place(name_of(one))) == book and not one.changed then return one end
     end
   end
   return nil
@@ -1378,13 +1380,15 @@ local function open(from: Part, address: string, begin?: boolean, apart?: boolea
     return nil, Failure.new(called .. ": there is no such file. To create it, run the line: New " .. called)
   end
   if data == nil and not begins then return nil, why end
-  local reader = if Docs.holds(path) and apart ~= true then reader_of(from) else nil end
+  local book = Docs.book(path)
+  local reader = if book ~= nil and apart ~= true and not begins then reader_of(from, book) else nil end
   if reader ~= nil then
     -- The page stores the position in the old text first, for `Back`.
     tell({ leaves = reader.id })
     local _, rest = reader.tag:match("^%s*(%S+)(.*)$")
     reader.tag = called .. (rest or " | ")
     reader.steps, reader.undone, reader.where = nil, nil, nil
+    reader.hidden = nil
     tagged(reader)
   end
   local window = reader or new_window(if from.windows ~= nil then from else column_of(from) end, called .. " | ", if from.windows == nil then from else nil end)
@@ -2720,8 +2724,8 @@ local function went(n: integer): (true) | (nil, Failure)
   if at == nil then return true end
   local id, name = Json.string_of(at["id"]) or "", Json.string_of(at["name"]) or ""
   local window = parts[id]
-  -- The window of the documentation can show another page now.
-  if window ~= nil and Docs.holds(name) and name_of(window) ~= name then
+  -- The window of a book can show another page now.
+  if window ~= nil and Docs.book(place(name)) ~= nil and name_of(window) ~= name then
     by_person = false
     local ok, why = open(window, name)
     if ok == nil then return nil, why end
