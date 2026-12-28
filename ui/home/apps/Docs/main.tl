@@ -75,7 +75,7 @@ end
 local function start(): string
   local guides = assert(Fs.read(Docs.ROOT .. "/guides.md"))
   return "Type words, such as `read a file`, or a name, such as `Fs.read`. Enter opens the first result.\n\n" ..
-    "[Modules](/docs/modules.md) · [Commands](/docs/help.md) · [Errors](/docs/errors.md)\n\n## Guides\n\n" ..
+    "[Modules](" .. Docs.ROOT .. "/modules.md) · [Commands](" .. Docs.ROOT .. "/help.md) · [Errors](" .. Docs.ROOT .. "/errors.md)\n\n## Guides\n\n" ..
     (guides:match("\n(%- .*)$") or "")
 end
 

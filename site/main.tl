@@ -3,7 +3,6 @@
 --- - `../bin/cosmic main.tl make` puts in ../out the parts of cosmic that the page runs, and the pages of the documentation;
 --- - `../bin/cosmic main.tl lay DIR` lays out in DIR the files of the site, with Cloudflare's rules for them, and prints the version;
 --- - `../bin/cosmic main.tl keep DIR SITE` adds the version that the page at SITE has now, for people who have it open;
---- - `../bin/cosmic main.tl digest` prints a hash of ../out, to compare two of them;
 --- - `../bin/cosmic main.tl check` checks the Teal programs of the page, each app as a tree of its own.
 ---
 --- The page and all that it loads lie in a folder named by a hash of their content, their version. So a browser never mixes the files of two
@@ -77,7 +76,14 @@ end
 
 --- Makes the folder of this version in `dir`, unless it is there. Returns its name.
 local function version_in(dir: string): string
-  local ours, made = assert(Fs.walk(UI)), assert(Fs.walk(OUT .. "/page"))
+  local made = assert(Fs.walk(OUT .. "/page"))
+  local ours: mut {string} = {}
+  for _, name in ipairs((assert(Fs.walk(UI)))) do
+    -- The page does not load its tests, nor what a run of them keeps.
+    if not String.starts_with(name, "home/tests/") and not String.starts_with(name, "home/o/") then
+      ours[#ours + 1] = name
+    end
+  end
   local version = Hash.hex_sha256(held(UI, ours) .. "\n" .. held(".", BESIDE) .. "\n" .. held(OUT .. "/page", made)):sub(1, 10)
   local to = dir .. "/" .. version
   if assert(Fs.status(to)).exists then return version end
@@ -195,10 +201,8 @@ elseif what == "lay" and dir ~= nil then
   print(lay(dir))
 elseif what == "keep" and dir ~= nil and from ~= nil then
   print(keep(dir, from))
-elseif what == "digest" then
-  print("program=" .. Hash.hex_sha256(held(OUT, (assert(Fs.walk(OUT))))))
 elseif what == "check" then
   assert(Apps.check(UI))
 else
-  error("usage: main.tl make | lay DIR | keep DIR SITE | digest | check", 0)
+  error("usage: main.tl make | lay DIR | keep DIR SITE | check", 0)
 end
