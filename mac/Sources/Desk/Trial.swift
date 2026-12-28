@@ -84,6 +84,27 @@ extension Page {
     guard let tag = named(name)?.tag_, let box = tag.boxes(tag.content.range(of: word)).first else { return }
     let at = tag.convert(NSPoint(x: box.midX, y: box.midY), to: nil); hold(tag, from: at, to: at, during: during)
   }
+  /// Presses the number of a column.
+  public func go(_ n: Int) { go(column: n) }
+  /// Whether the map is open, and its zoom has ended.
+  public var mapped: Bool { map?.part == 1 }
+  public var maps: Bool { map != nil }
+  /// Clicks in the map on a window or on the bar of the column with a number, or drags it to the lower part of a window or to the right half of a column.
+  public func pick(_ name: String, to other: String? = nil, during: @escaping () -> Void = {}) {
+    guard let map else { return }
+    func box(_ name: String) -> NSRect? {
+      if let n = Int(name), map.columns.indices.contains(n - 1) { let box = map.columns[n - 1].box; return NSRect(x: box.minX, y: box.minY - 18, width: box.width, height: 14) }
+      return map.windows.first { $0.name == name }?.box
+    }
+    guard let one = box(name) else { return }
+    let to = other.flatMap(box).map { NSPoint(x: $0.minX + $0.width * 0.7, y: $0.minY + $0.height * 0.8) } ?? NSPoint(x: one.midX, y: one.midY)
+    hold(map, from: map.convert(NSPoint(x: one.midX, y: one.midY), to: nil), to: map.convert(to, to: nil), during: during)
+  }
+  /// Presses Escape in the map.
+  public func leave() { if let map { map.keyDown(with: key("\u{1b}", 53)) } }
+  /// Presses Escape while the button of the mouse is down.
+  public func escapes() { NSApp.postEvent(key("\u{1b}", 53), atStart: false) }
+  private func key(_ sign: String, _ code: UInt16) -> NSEvent { NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window!.windowNumber, context: nil, characters: sign, charactersIgnoringModifiers: sign, isARepeat: false, keyCode: code)! }
   /// Drags the line above a window by `by` points down.
   public func divide(above name: String, by: Double, during: () -> Void = {}) {
     guard let one = named(name), let line = edges.first(where: { !$0.across && abs($0.frame.midY - convert(one.frame.origin, from: one.superview).y) < 4 && $0.frame.minX <= one.frame.maxX && $0.frame.maxX >= one.frame.minX }) else { return }
