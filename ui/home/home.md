@@ -198,6 +198,20 @@ Press a link or an address to jump to it. You can type there at once. To return,
 
 Hold Cmd or Ctrl and click any word to follow it. The name of a file opens the file. For any other word, the page goes to the next place in the text that has the word. Click again without moving the mouse, or press `Cmd+G`, to go to the next one, and `Look WORDS` after the bar searches for the words. The app [plumb](apps/plumb/main.tl) decides what a word means. After you change it and press `Put`, the page uses your version.
 
+## finding
+
+Press `Cmd+F` to search in a window. `Look` appears after the bar of its tag. Type the words there. The page highlights all matches while you type, and the right side of the tag counts them.
+
+- Enter or `Cmd+G` goes to the next match, and Shift+Enter goes to the previous one.
+- Escape ends the search. The match stays selected.
+- A capital letter in the words makes the search exact. Without one, it ignores case.
+
+To use the search of the browser instead, delete the line `Cmd+F` from [shortcuts](shortcuts).
+
+## images
+
+Paste an image, or drop a file on a window. The page stores it in the folder of that window and opens it in a new window. To show an image in a Markdown text, write `![a plan](plan.png)`. If the file changes, press `Get` to see the new version.
+
 ## windows as files
 
 A program reads and changes the windows with the command `win`. Each window has an id, such as `k3f9a`. You can use its name in place of the id.

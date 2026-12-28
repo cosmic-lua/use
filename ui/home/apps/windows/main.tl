@@ -31,6 +31,7 @@ local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
 local Env = require("cosmic.env")
 local Failure = require("cosmic.failure")
+local Codec = require("cosmic.codec")
 local Edit = require("lib.edit")
 local Fragment = require("lib.fragment")
 local Heard = require("lib.heard")
@@ -130,8 +131,9 @@ local record Part
   mut grown?: {Units.Unit}
   --- The selection on the page, or the cursor, as the page sent it with the last action: JSON with `start`, `end` and `text`.
   mut selected?: {string: Json.Value}
-  --- The text that a click last searched for.
+  --- The text that a click or `Look` last searched for, and the number of the match, such as `2 of 5`, while the person types there.
   mut sought?: string
+  mut finds?: string
   --- The unit that a Shift-click extends: the first unit that a click or `more` selected, its text, and the number of clicks that select such a unit.
   mut anchor?: Anchor
   --- Set in the notes window while the person writes about a quote: whether the notes were rendered before.
@@ -393,6 +395,21 @@ local function block_of(window: Part, at: integer, name: string, text: string): 
   return if before ~= nil and #before.fields == 0 then before else nil end
 end
 
+--- Returns the path of the file `name`, relative to the folder of the file `beside`.
+local function place(name: string, beside?: string): string
+  if String.starts_with(name, "/") then return name end
+  if name == "~" or String.starts_with(name, "~/") then return HOME .. name:sub(2) end
+  local folder = if beside == nil or beside == "" then HOME
+    elseif String.ends_with(beside, "/") then place(beside) else Fs.dirname(place(beside)) end
+  return (folder:gsub("/$", "")) .. "/" .. (name:gsub("^%./", ""))
+end
+
+--- Returns true if the name is that of an image that the page can show.
+local function is_picture(name: string): boolean
+  local kind = name:lower():match("%.(%a+)$") or ""
+  return index_of({ "png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "ico", "svg" }, kind) ~= nil
+end
+
 --- Sends the page the rendered text, or the syntax colors of a source text.
 local function drawn(window: Part)
   window.stale = nil
@@ -413,6 +430,14 @@ local function drawn(window: Part)
     end
     blocks[#blocks + 1] = one
     return '<form class="block" data-block="' .. tostring(at) .. '" data-view="' .. name .. '">' .. one.html .. "</form>"
+  end, function(address: string): string, string
+    if not is_picture(address) then return "", "" end
+    local path = place(address:gsub("%%(%x%x)", function(hex: string): string
+      return string.char(tonumber(hex, 16) or 0)
+    end), name_of(window))
+    local there = Fs.stat(path)
+    if there == nil then return "", "" end
+    return path, tostring(there.mtime_ns)
   end)
   -- The page keeps the old text until all blocks are ready, which prevents a flash.
   window.awaits = missing
@@ -440,7 +465,7 @@ end
 
 --- Tells the page the status at the right of a window's tag.
 local function told_status(window: Part)
-  local status, talks = if window.quoting == true then "Cmd+Enter: back" else window.status or "" end, window.talks or ""
+  local status, talks = window.finds or if window.quoting == true then "Cmd+Enter: back" else window.status or "" end, window.talks or ""
   tell({ status = window.id, data = Shown.line(status .. (if status ~= "" and talks ~= "" then " · " else "" end) .. talks) })
 end
 
@@ -791,15 +816,6 @@ local function appear(window: Part)
   window.goes = nil
 end
 
---- Returns the path of the file `name`, relative to the folder of the file `beside`.
-local function place(name: string, beside?: string): string
-  if String.starts_with(name, "/") then return name end
-  if name == "~" or String.starts_with(name, "~/") then return HOME .. name:sub(2) end
-  local folder = if beside == nil or beside == "" then HOME
-    elseif String.ends_with(beside, "/") then place(beside) else Fs.dirname(place(beside)) end
-  return (folder:gsub("/$", "")) .. "/" .. (name:gsub("^%./", ""))
-end
-
 --- Returns the folder of a window, which its name implies, as in Acme. Commands run in that folder, and relative names start there.
 local function folder_of(part: Part): string
   local name = name_of(part)
@@ -856,6 +872,10 @@ local function got(name: string): (string) | (nil, Failure)
     end
     return table.concat(out, "\n") .. "\n"
   end
+  -- The text of a window with an image is Markdown that shows the image.
+  if is_picture(path) and String.ends_with(path:lower(), ".svg") == false then
+    return "![" .. Fs.basename(path) .. "](<" .. Fs.basename(path) .. ">)\n"
+  end
   local data, unread = Fs.read(path)
   if data == nil then return nil, unread end
   if String.as_utf8(data) ~= data then return nil, Failure.new(name .. ": the file is not text") end
@@ -872,7 +892,7 @@ local function get(window: Part): (true) | (nil, Failure)
   window.changed = false
   -- Record the old text, so that the person can undo the loss of unsaved changes.
   remember(window, data, false)
-  if data ~= window.body then set_body(window, data) end
+  if data ~= window.body then set_body(window, data) elseif is_picture(name) then drawn(window) end
   offer(window)
   return true
 end
@@ -881,6 +901,9 @@ local function put(window: Part): (true) | (nil, Failure)
   local name = name_of(window)
   if name == "" then
     return nil, Failure.new("Put: the tag contains no file name. Type one at its start")
+  end
+  if is_picture(name) and window.rendered then
+    return nil, Failure.new("Put: the window shows the image " .. name .. ", and its text is not the image. Change the name to one that ends in .md")
   end
   local path = place(name)
   local made, why = Fs.mkdirs(Fs.dirname(path))
@@ -1240,7 +1263,7 @@ local function open(from: Part, address: string, begin?: boolean): (true) | (nil
   end
   if data == nil and not begins then return nil, why end
   local window = new_window(if from.windows ~= nil then from else column_of(from) end, called .. " | ", if from.windows == nil then from else nil end)
-  window.rendered = not begins and (String.ends_with(called, ".md") or String.ends_with(called, "/"))
+  window.rendered = not begins and (String.ends_with(called, ".md") or String.ends_with(called, "/") or (is_picture(called) and not String.ends_with(called:lower(), ".svg")))
   -- The file does not exist until the first `Put`.
   window.changed = begins
   stated(window)
@@ -1258,6 +1281,48 @@ local function begin(from: Part, names: string): (true) | (nil, Failure)
   for name in names:gmatch("%S+") do
     local ok, why = open(from, name, true)
     if ok == nil then return nil, why end
+  end
+  return true
+end
+
+--- Stores a file that the person pasted or dropped, in the folder of a window, and opens it in a new window. `text` is JSON with the `name`, the `data`
+--- in base64, and the id of the `window`.
+local function dropped(text: string): (true) | (nil, Failure)
+  local what, why = Json.decode_object(text)
+  if what == nil then return nil, why end
+  local from = parts[Json.string_of(what["window"]) or ""] or active_column()
+  --- Stores the file. Returns its path.
+  local function stored(): (string) | (nil, Failure)
+    -- A name in a tag is one word. macOS puts a narrow space into the names of screenshots.
+    local name = (Json.string_of(what["name"]) or ""):gsub("\u{202f}", "-"):gsub("\u{a0}", "-"):gsub("[%s/|:#<>]+", "-")
+    if name == "" then name = "pasted" end
+    if what["fault"] ~= nil then
+      return nil, Failure.new(name .. ": the browser cannot read it: " .. (Json.string_of(what["fault"]) or "") .. ". Drop files, not folders")
+    end
+    local data, invalid = Codec.unbase64(Json.string_of(what["data"]) or "")
+    if data == nil then return nil, invalid end
+    local folder = folder_of(from):gsub("/$", "")
+    local made, unmade = Fs.mkdirs(folder .. "/")
+    if made == nil then return nil, unmade end
+    local first, kind = name:match("^(.+)(%.[^.]*)$")
+    local path, n = folder .. "/" .. name, 1
+    while Fs.lstat(path) ~= nil do
+      n = n + 1
+      path = folder .. "/" .. (first or name) .. "-" .. tostring(n) .. (kind or "")
+    end
+    local ok, unwritten = Fs.write(path, data)
+    if ok == nil then return nil, unwritten end
+    return path
+  end
+  local path, unstored = stored()
+  if path == nil then
+    trouble(from, tostring(unstored))
+    return nil, unstored
+  end
+  local ok, unopened = open(from, path)
+  if ok == nil then
+    trouble(from, "The file is stored, but the page cannot show it. " .. tostring(unopened))
+    return nil, unopened
   end
   return true
 end
@@ -1427,16 +1492,59 @@ local function shows(window: Part, at: Edit.Range)
   tell({ show = window.id, start = units_of(window.body, at.from - 1), ["end"] = units_of(window.body, at.past - 1), jump = by_person })
 end
 
+--- The maximum number of matches that the page highlights.
+local MATCHES_MOST <const> = 2000
+
+--- Returns a pattern for the words of `text`. Between two words it allows any space, and also the signs of Markdown if `rendered` is true. Returns nil
+--- if there are too many words for a pattern.
+local function pattern_of(text: string, rendered: boolean): string?
+  local words: mut {string} = {}
+  for word in text:gmatch("%S+") do
+    words[#words + 1] = (word:gsub("%p", "%%%0"))
+  end
+  if #words == 0 or #words > 50 then return nil end
+  return table.concat(words, if rendered then "[%s*_`~>]+" else "%s+" end)
+end
+
+--- Returns true if the whole of `found` is a match of `text`.
+local function matches_at(found: string, text: string): boolean
+  local pattern = pattern_of(text:lower(), true)
+  return pattern ~= nil and found:lower():find("^" .. pattern .. "$") ~= nil
+end
+
+--- Returns the places of `text` in a window. If `text` has no capital letters, the search ignores case.
+local function matches(window: Part, text: string): {Edit.Range}
+  -- The target of a link does not show in a rendered text.
+  local body = if window.rendered then window.body:gsub("%]%b()", function(link: string): string return "]" .. (" "):rep(#link - 1) end) else window.body end
+  if text == text:lower() then body = body:lower() end
+  local pattern = pattern_of(text, window.rendered)
+  local out: mut {Edit.Range} = {}
+  if text == "" then return out end
+  local at = 1
+  while true do
+    local from, to = body:find(pattern or text, at, pattern == nil)
+    if from == nil or to == nil then break end
+    out[#out + 1] = { from = from, past = to + 1 }
+    at = to + 1
+  end
+  return out
+end
+
 --- Selects the next occurrence of `text` after the byte `at`, or the first one if there is none after it. Returns false if the text does not occur
 --- at any other position than `at`.
 local function search(window: Part, text: string, at: integer): boolean
-  -- The target of a link does not show in a rendered text.
-  local body = if window.rendered then window.body:gsub("%]%b()", function(link: string): string return "]" .. (" "):rep(#link - 1) end) else window.body end
-  local from = body:find(text, at + 1, true) or body:find(text, 1, true)
-  if from == nil then return false end
+  local all = matches(window, text)
+  local its = all[1]
+  for _, one in ipairs(all) do
+    if one.from > at then
+      its = one
+      break
+    end
+  end
+  if its == nil then return false end
   window.sought = text
-  shows(window, { from = from, past = from + #text })
-  return from > at or from + #text <= at
+  shows(window, its)
+  return its.from > at or its.past - 1 <= at
 end
 
 --- Replaces the bytes `at` of a window with `text`. The person can undo it.
@@ -2109,13 +2217,55 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     window.selected = what
     return true
   end,
+  -- `find HOW WORDS` highlights all matches of the words and selects one: the first from the position HOW, the `next` one after the selection, or the
+  -- `last` one before it. The status shows its number. `find end` removes the highlights.
+  find = function(window: Part, rest: string): (true) | (nil, Failure)
+    local how, typed = rest:match("^(%S+)%s*(.*)$")
+    local words = typed or ""
+    local body, all = window.body, matches(window, words)
+    local flat: mut {Json.Value} = {}
+    local byte, unit = 1, 0
+    for i, one in ipairs(all) do
+      if i > MATCHES_MOST then break end
+      for _, at in ipairs({ one.from, one.past }) do
+        local gap = body:sub(byte, at - 1)
+        unit = unit + units_of(gap, #gap)
+        byte = at
+        flat[#flat + 1] = unit
+      end
+    end
+    tell({ finds = window.id, at = Json.array(flat) })
+    window.finds = if words == "" then nil else "no match" end
+    if #all > 0 then
+      local dot = dot_of(window)
+      local n = if how == "last" then #all else 1 end
+      local start = if how == "next" then dot.past else byte_of(body, numbers(how or "")[1] or 0) + 1 end
+      for i, one in ipairs(all) do
+        if how == "last" then
+          if one.past <= dot.from then n = i end
+        elseif one.from >= start then
+          n = i
+          break
+        end
+      end
+      window.sought, window.finds = words, tostring(n) .. " of " .. tostring(#all)
+      local its = assert(all[n])
+      caught_up(window)
+      tell({ show = window.id, start = units_of(body, its.from - 1), ["end"] = units_of(body, its.past - 1) })
+    end
+    told_status(window)
+    return true
+  end,
   -- `look AT` follows the word at a position, or the selection if it contains the position. The plumber decides what the word means. If it names no
   -- file, the page goes to its next occurrence. `look AT again` is another click at the same spot of the page, which now shows another part of the
   -- text: it goes to the next occurrence of the word that was searched for. Without AT, only looks for the next occurrence of the selection.
   look = function(window: Part, rest: string): (true) | (nil, Failure)
     local dot = dot_of(window)
     local text = window.body:sub(dot.from, dot.past - 1)
-    if rest == "" or (rest:find("again", 1, true) ~= nil and text ~= "" and text == window.sought) then
+    local sought = window.sought or ""
+    local same = text ~= "" and (text:lower() == sought:lower() or (sought ~= "" and matches_at(text, sought)))
+    if rest == "" or (rest:find("again", 1, true) ~= nil and same) then
+      if same then text = sought end
       if text == "" then text = Units.name(window.body, dot.from) end
       if text ~= "" then search(window, text, dot.past - 1) end
       return true
@@ -2555,7 +2705,7 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     if command ~= nil then return command(part, "") end
     local sought = if part.windows == nil then rest:match("^Look%s+(.+)$") else nil end
     if sought ~= nil then
-      if not search(part, sought, dot_of(part).past - 1) and not part.body:find(sought, 1, true) then
+      if not search(part, sought, dot_of(part).past - 1) and #matches(part, sought) == 0 then
         return nil, Failure.new("Look: there is no match for " .. sought)
       end
       return true
@@ -2585,6 +2735,12 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
         if window ~= nil then window.where = assert(Json.encode(one)) end
       end
       unkept = true
+      return true
+    end
+    if word == "picture" then
+      local data, why = Fs.read(rest)
+      if data == nil then return nil, why end
+      tell({ picture = rest, data = Codec.base64(data) })
       return true
     end
     if word == "go" then return went((math.tointeger(tonumber(rest)) or 0) + 1) end
@@ -2755,6 +2911,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
     return true
   end
   by_person = person
+  if path == "page/drop" then return dropped(data) end
   --- The first byte and the length of new text in a body that someone other than the person changed.
   local new_at, new_bytes = 0, 0
   local part, file = find(path, asker)

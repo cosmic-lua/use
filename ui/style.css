@@ -52,6 +52,8 @@ body { user-select: none; -webkit-user-select: none; }
 /* The selection while the cursor is in a tag, and the marks of a program. */
 ::highlight(held) { background: var(--pick); }
 ::highlight(marked) { background: var(--marked); }
+/* All matches of the words after `Look`. The current one is the selection. */
+::highlight(found) { background: var(--marked); }
 /* A brief highlight of a change by someone else: the new words, or the position of a deletion. */
 ::highlight(new) { background: var(--new); }
 .gone { position: fixed; z-index: 1; background: var(--gone); pointer-events: none; }
@@ -61,6 +63,8 @@ body { user-select: none; -webkit-user-select: none; }
 .body > * { max-width: var(--width); }
 /* The browser avoids a short last line in a paragraph. The last paragraph of a running program is excluded, because its words would move when more text arrives. */
 .body :is(p, li, h2, h3, blockquote) { text-wrap: pretty; } h1 { text-wrap: balance; } .works > .body > :last-child, .works > .body > :last-child * { text-wrap: wrap; }
+/* An image in a text, and one that fills its own paragraph. */
+.body img { max-width: 100%; height: auto; vertical-align: top; } .body > p:has(> img:only-child) { max-width: none; }
 .plain { position: relative; flex: 1; min-height: 0; background: var(--paper); }
 .typed, .under { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 14px var(--pad); border: 0; outline: 0; resize: none; background: none; color: inherit; font: var(--mono-size)/var(--spacing) var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; overflow-y: auto; scrollbar-gutter: stable; }
 /* A line break at the end of the colored text begins a last line, as it does in the field. Both are then equally high. */

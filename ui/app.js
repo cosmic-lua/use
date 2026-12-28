@@ -60,11 +60,13 @@ class Tag {
     const element = made('tag');
     Object.assign(element, {contentEditable: 'plaintext-only', role: 'textbox', ariaLabel: 'Tag', spellcheck: false, autocapitalize: 'off', enterKeyHint: 'go'});
     Object.assign(this, {element, owner}); Tag.all.add(this);
-    element.addEventListener('input', () => { this.fresh = true; Tag.mark(); write(`${owner.id}/tag`, element.textContent.replaceAll('\n', ' ')); });
+    element.addEventListener('input', () => { this.fresh = true; Tag.mark(); write(`${owner.id}/tag`, element.textContent.replaceAll('\n', ' ')); if (owner.seeking) owner.seeks(); });
     element.addEventListener('keydown', event => {
-      if (event.key !== 'Enter' || event.isComposing || event.defaultPrevented) return;
+      if (event.isComposing || event.defaultPrevented) return;
+      if (event.key === 'Escape' && owner.seeking) { event.preventDefault(); owner.unseek(); return; }
+      if (event.key !== 'Enter') return;
       event.preventDefault();
-      this.enter();
+      if (owner.seeking) owner.seeks(event.shiftKey ? 'last' : 'next'); else this.enter();
     });
     element.addEventListener('pointermove', event => { if (event.pointerType === 'mouse') button.follow(this, event); });
     element.addEventListener('pointerleave', () => { button.leave(); Tag.mark(); });
@@ -129,6 +131,8 @@ class Tag {
     if (here && what === 'All' && !(owner.asking && !this.line)) return this.all();
     if (here && (what === 'Undo' || what === 'Redo')) return false;
     if (what === 'All') return window && owner.all();
+    if (what === 'Find') return window && owner.seek();
+    if (what === 'Look' && here && owner.seeking) return owner.seeks('next');
     if (what === 'More' || what === 'Less') return window && owner.grow(what === 'More');
     if (what === 'Run' || what === 'Now' || what === 'Shell') { if (!window) return false; owner.sent = owner.typed.value; return this.does('key', `${what} ${JSON.stringify({here, asking: !!owner.asking, words: !!this.line})}`); }
     this.press(what);
@@ -405,6 +409,17 @@ class Places {
     });
     return some ? range : undefined;
   }
+  /** Returns the visible range of each part of the source. The parts are in order and do not overlap. */
+  each(parts) {
+    const out = []; let n = 0, range;
+    for (const {node, in: inside, of} of this.pieces) inside.forEach((at, k) => {
+      while (n < parts.length && of[k] >= parts[n].end) { n++; range = undefined; }
+      if (n === parts.length || of[k] < parts[n].start) return;
+      if (!range) { range = new Range(); range.setStart(node, at); out.push(range); }
+      range.setEnd(node, at + 1);
+    });
+    return out;
+  }
   /** Returns the range that shows `text`: at `start` to `end` of the source, or else at the nearest position with that text. */
   find({text = '', start, end}) {
     let first, last;
@@ -488,6 +503,42 @@ addEventListener('copy', event => {
   event.preventDefault(); event.clipboardData.setData('text/plain', text);
 });
 
+/** The images in the texts, by path: the time of the last change of the file, and the address of its bytes in this page. */
+const pictures = new Map();
+/** Gives an `img` its picture. If the file is new or has changed, requests it. */
+function pictured(img) {
+  const {file, stamp} = img.dataset, known = pictures.get(file);
+  if (known?.url) img.src = known.url;
+  if (known?.stamp === stamp) return;
+  pictures.set(file, {stamp, url: known?.url}); write('page/ctl', `picture ${file}`);
+}
+/** Shows the bytes of an image file, which came as base64. */
+function picture(file, data) {
+  const known = pictures.get(file) ?? {}, type = /\.svg$/i.test(file) ? 'image/svg+xml' : ''; if (known.url) URL.revokeObjectURL(known.url);
+  known.url = URL.createObjectURL(new Blob([Uint8Array.fromBase64(data)], {type}));
+  for (const img of document.querySelectorAll('img[data-file]')) if (img.dataset.file === file) img.src = known.url;
+}
+/** Stores files from outside, and opens each in a new window beside the window `id`. */
+async function bring(files, id = current?.id) {
+  for (const file of files) {
+    const its = {name: file.name, window: id};
+    try { its.data = new Uint8Array(await file.arrayBuffer()).toBase64(); } catch (error) { its.fault = error.message; }
+    write('page/drop', JSON.stringify(its));
+  }
+}
+// An image that is pasted opens in a new window. If the clipboard also has text, such as cells of a table, the text is pasted.
+addEventListener('paste', event => {
+  const files = [...event.clipboardData?.files ?? []], text = event.clipboardData?.getData('text/plain') ?? '';
+  if (!files.length || (text && !files.some(({name}) => text.includes(name)))) return;
+  event.preventDefault(); event.stopPropagation(); bring(files);
+}, true);
+// A file that is dropped on a window opens beside it.
+for (const type of ['dragover', 'drop']) addEventListener(type, event => {
+  if (!event.dataTransfer.types.includes('Files')) return;
+  event.preventDefault(); event.stopPropagation(); event.dataTransfer.dropEffect = 'copy';
+  if (type === 'drop') bring([...event.dataTransfer.files], [...parts.values()].find(({element}) => element?.contains(event.target) && element.matches('.window'))?.id ?? current?.id);
+}, true);
+
 /** The ranges of each kind of word in all windows. style.css sets their colors. */
 const COLORS = Object.fromEntries(['comment', 'constant', 'function', 'keyword', 'number', 'operator', 'property', 'string', 'type', 'emphasis', 'heading', 'link', 'mark', 'quote', 'strong'].map(kind => { const all = new Highlight(); all.priority = -1; CSS.highlights?.set(`c-${kind}`, all); return [kind, all]; }));
 
@@ -504,6 +555,7 @@ class Window {
     this.element = made('window', made('line', handle(this, under), this.tag.element, this.status), this.body, this.plain, edge(this));
     this.tag.element.addEventListener('focusout', () => {
       // If the person typed no words, restore the previous line.
+      if (this.seeking) this.tag.does('find', 'end');
       if (this.asking && !this.tag.line) { const {line} = this.asking; this.asking = null; this.tag.put(line, false); }
     });
     this.typed.addEventListener('scroll', () => this.level());
@@ -709,6 +761,30 @@ class Window {
   look(at, {clientX: x, clientY: y}) {
     const {text, start, end} = this.held ?? this.before ?? {}, {looked} = this; this.looked = {x, y};
     write(`${this.id}/ctl`, `held ${JSON.stringify({text, start, end})}\nlook ${at}${looked && Math.hypot(x - looked.x, y - looked.y) < 4 ? ' again' : ''}`);
+  }
+  /** Writes `Look` in the tag, with the selected words. The page then shows the matches while the person types. The previous line returns on Escape. */
+  seek() {
+    const {tag, held, asking, box} = this, {element} = tag, here = document.activeElement === element, {left, top} = box.getBoundingClientRect();
+    const words = !here && held?.text && held.text.length < 200 && !held.text.includes('\n') ? held.text.trim() : /^Look\s+(.*)$/.exec(tag.line)?.[1] ?? '';
+    // The search starts at the selection, at the cursor, or at the first visible line.
+    if (!here || !this.seeking) this.seeking = {line: this.seeking?.line ?? asking?.line ?? tag.line, from: held?.start ?? (document.activeElement === this.typed ? this.typed.selectionStart : this.under_mouse({clientX: left + 24, clientY: top + 24})) ?? 0};
+    this.asking = null; tag.put(`Look ${words}`);
+    const node = element.firstChild; getSelection().setBaseAndExtent(node, node.length - words.length, node, node.length);
+  }
+  /** Searches for the words after `Look`: from the start of the search, or for the `next` or the `last` match before it. */
+  seeks(how = this.seeking.from) {
+    const {tag} = this, words = /^Look(?:\s+(.*))?$/.exec(tag.line);
+    if (!words) { this.seeking = null; tag.does('find', 'end'); return; }
+    tag.does('find', `${how} ${words[1] ?? ''}`);
+  }
+  /** Ends the search. The match stays selected. */
+  unseek() { const {line} = this.seeking; this.seeking = null; this.tag.put(line, false); this.tag.does('find', 'end'); this.box.focus(); }
+  /** Highlights the matches, given as the start and the end of each. */
+  matched(at) {
+    const all = []; for (let n = 0; n < at.length; n += 2) all.push({start: at[n], end: at[n + 1]});
+    const its = this.places(), node = this.under.firstChild;
+    const ranges = this.rendered ? its.each(all) : all.map(({start, end}) => { const range = new Range(); range.setStart(node, start); range.setEnd(node, end); return range; });
+    CSS.highlights?.set('found', new Highlight(...ranges));
   }
   /** Returns the destination of speech, which is the destination of typed text. */
   hears() {
@@ -935,6 +1011,7 @@ class Window {
   draw(html) {
     const coming = document.createElement('template'); coming.innerHTML = html;
     this.text = this.latest;
+    coming.content.querySelectorAll('img[data-file]').forEach(pictured);
     const old = [...this.body.children], next = [...coming.content.children];
     let from = 0, end = 0;
     // Keep the open state of each `details`.
@@ -1162,7 +1239,7 @@ function restart() {
 function locks({data: {lock, locked: opens, again}}) { if (again) restart(); else if (opens) unlock(opens.id); else if (lock) lock_up(); }
 machine.addEventListener('message', locks);
 
-machine.onmessage = ({data: {path, data, add, html, words, name, at, times, entered, act, as, line, place, focus, write: writes_in, show, select, mine, light, latest, came, talk: talks, hush, said, body, map: maps, start, end, jump: jumps, browse, style, shortcuts: keys, status, colors, units, did, error, failed, faults, whole}}) => {
+machine.onmessage = ({data: {path, data, add, html, words, name, at, times, entered, act, as, line, place, focus, write: writes_in, show, select, mine, light, latest, came, talk: talks, hush, said, body, map: maps, finds, picture: shot, start, end, jump: jumps, browse, style, shortcuts: keys, status, colors, units, did, error, failed, faults, whole}}) => {
   if (failed) {
     fresh = null;
     // If the person has changed that program, a link starts the original one, in which they can repair it.
@@ -1178,6 +1255,8 @@ machine.onmessage = ({data: {path, data, add, html, words, name, at, times, ente
   if (light !== undefined) { parts.get(light)?.light(start, end); return; }
   if (latest !== undefined) { const one = parts.get(latest); if (one) { one.follows = true; one.follow_end(); } return; }
   if (maps) { map.open(); return; }
+  if (finds !== undefined) { parts.get(finds)?.matched(at); return; }
+  if (shot !== undefined) { picture(shot, data); return; }
   if (talks !== undefined) { speak(talks === 'page' ? page : parts.get(talks)); return; }
   if (hush) { if (talk.live) talk.stop(); return; }
   if (said !== undefined) { parts.get(said)?.said(body, at); return; }
