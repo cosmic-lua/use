@@ -122,7 +122,8 @@ local function document(book: Pages.Book, address: string, page: Pages.Page): st
 <meta property="og:site_name" content="cosmic">
 <meta property="og:title" content="]] .. safe(page.title) .. [[">
 <meta property="og:description" content="]] .. safe(about) .. [[">
-<link rel="icon" href="/icon-192.png">
+<link rel="icon" href="/cosmic-192.png" sizes="192x192">
+<link rel="icon" href="/cosmic.svg" sizes="any" type="image/svg+xml">
 <link rel="alternate" type="text/markdown" href="/]] .. safe(address) .. [[.md">
 <link rel="stylesheet" href="/home/style.css">
 <link rel="stylesheet" href="/pages.css">
