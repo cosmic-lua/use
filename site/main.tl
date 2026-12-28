@@ -77,7 +77,12 @@ end
 
 --- Makes the folder of this version in `dir`, unless it is there. Returns its name.
 local function version_in(dir: string): string
-  local ours, made = assert(Fs.walk(UI)), assert(Fs.walk(OUT .. "/page"))
+  local made = assert(Fs.walk(OUT .. "/page"))
+  local ours: mut {string} = {}
+  for _, name in ipairs((assert(Fs.walk(UI)))) do
+    -- The page does not load its tests, nor what a run of them keeps.
+    if not String.starts_with(name, "home/tests/") and not String.starts_with(name, "home/o/") then ours[#ours + 1] = name end
+  end
   local version = Hash.hex_sha256(held(UI, ours) .. "\n" .. held(".", BESIDE) .. "\n" .. held(OUT .. "/page", made)):sub(1, 10)
   local to = dir .. "/" .. version
   if assert(Fs.status(to)).exists then return version end
