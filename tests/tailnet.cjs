@@ -23,8 +23,13 @@ require('./try.cjs')(async (page, url) => {
   await shows('The last try failed');
   same('a public site goes by the browser', await run('cosmic fetch https://public.example/'), 'public');
   same('the keys are not in the machine', await run("grep -rl 'page[.]control' ~ /disk 2>/dev/null | wc -l"), '0');
-  await page.waitForTimeout(500); await page.reload(); await ready();
-  await shows('The last try failed'); console.log('ok  it starts again with the page');
+  // A connection to an address that is none ends no other one, and does not end the node.
+  same('no address', await run(`cosmic -e 'local Net = require("cosmic.net"); for _, one in ipairs({ Net.tcp("a b", 80), Net.tcp("machine", 0) }) do print(Net.connect(one) == nil) end'`), 'true\ntrue');
+  same('the node runs on', nodes, 1);
+  await run('win write +Tailnet/ctl del');
+  // Nothing in the page asks for the node now, so it starts by itself. A resumed page would show its old text in a window.
+  await page.waitForTimeout(500); const starts = page.waitForRequest(asked => asked.url().endsWith('/tailnet.tl')); await page.reload(); await ready(); await starts; console.log('ok  it starts again with the page');
+  await run('win run Tailnet'); await shows('The last try failed');
   await page.locator('.window', {has: page.locator('.tag', {hasText: /^\+Tailnet /})}).locator('.body').getByText('Leave', {exact: true}).click(); await shows('not on a tailnet');
   same('it left', await run('Tailnet status'), 'not on a tailnet');
   await page.waitForTimeout(500); await page.reload(); await ready();

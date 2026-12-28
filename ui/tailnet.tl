@@ -3,18 +3,20 @@
 ---
 --- It listens at two ports, which only tailnet.js reaches:
 ---
---- - `WAYS` takes a connection of a program. The first line names where it goes: `tcp HOST PORT`, or `tls HOST PORT` for one whose TLS is this
+--- - `WAYS` takes a connection of a program. The first line names where it goes: `ID tcp HOST PORT`, or `ID tls HOST PORT` for one whose TLS is this
 ---   program's. ` any` at the end means that a rule for all hosts let the program connect, and not one that names HOST. The answer is a line too:
 ---   `open`, then the bytes of the connection, `browser` if no part of the tailnet leads to HOST, or `failed WHY`.
 --- - `ASKS` takes the requests that a program sends to the socket of tailscaled: those of `cosmic tailscale status`, `whois` and `ping`, and
 ---   those of the app Tailnet, under `/page`.
 ---
 --- /kept.json holds the state of an earlier page. A line of JSON on the standard output tells the page the state to keep (`keep`) and whether the page
---- is on a tailnet (`on`).
+--- is on a tailnet (`on`), or that the connection ID came to its end and was not cut (`whole`).
 
 local Clock = require("cosmic.clock")
 local Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
+local HostName = require("cosmic.net.host_name")
+local Ip = require("cosmic.net.ip")
 local Json = require("cosmic.json")
 local type Key = require("cosmic.key")
 local Net = require("cosmic.net")
@@ -91,8 +93,28 @@ local function noted(line: string)
   local _, _ = Fs.stderr:write("tailnet: " .. line .. "\n")
 end
 
---- Returns a node with the person's choices. `auth_key` joins without a person.
-local function made(auth_key: string): (Tailnet.Node) | (nil, Failure)
+--- The state as the node of one join uses it. After the page left, it refuses: control can still answer that node, which must not bring back the keys
+--- that the person deleted, or replace those of the next join.
+local class Lent is Tailnet.State
+  mut over: boolean
+
+  function read(self, name: string): (string | false) | (nil, Failure)
+    if self.over then return nil, Failure.new("the page left the tailnet") end
+    return kept:read(name)
+  end
+
+  function write(self, name: string, value: string): (true) | (nil, Failure)
+    if self.over then return nil, Failure.new("the page left the tailnet") end
+    return kept:write(name, value)
+  end
+end
+
+local lent: Lent = { over = true }
+--- What joins, while the node has not joined.
+local joining: Poll.Task? = nil
+
+--- Returns a node with the person's choices, which keeps its keys in `state`. `auth_key` joins without a person.
+local function made(state: Lent, auth_key: string): (Tailnet.Node) | (nil, Failure)
   local control = kept:chosen("control")
   local public: Key.Public? = nil
   if kept:chosen("control_key") ~= "" then
@@ -102,44 +124,58 @@ local function made(auth_key: string): (Tailnet.Node) | (nil, Failure)
   end
   -- The address of the exit node stays with that machine. Another one could take its name.
   local exit = kept:chosen("exit_address")
-  return Tailnet.new({ hostname = kept:chosen("name"), state = kept, control_url = control, control_key = public, auth_key = auth_key,
-    derp_http = control:find("^http://") ~= nil, exit_node = if exit ~= "" then exit else nil end, log = noted,
-    on_login_url = function(url: string) login = url end })
+  return Tailnet.new({
+    hostname = kept:chosen("name"),
+    state = state,
+    control_url = control,
+    control_key = public,
+    auth_key = auth_key,
+    derp_http = control:find("^http://") ~= nil,
+    exit_node = if exit ~= "" then exit else nil end,
+    log = noted,
+    on_login_url = function(url: string)
+      if not state.over then login = url end
+    end,
+  })
+end
+
+local function stop()
+  local was, task = node, joining
+  node, joining, joined, login, trouble = nil, nil, false, "", ""
+  lent.over = true
+  if was ~= nil then was:close() end
+  -- The node closes no connection on which it still waits for the person's approval.
+  if task ~= nil then task:kill() end
 end
 
 --- Joins the tailnet, and tries again until that succeeds or the page leaves.
 local function join(auth_key: string): (true) | (nil, Failure)
-  local first, why = made(auth_key)
+  stop()
+  local state: Lent = { over = false }
+  local first, why = made(state, auth_key)
   if first == nil then return nil, why end
-  node, joined, login, trouble = first, false, "", ""
-  Poll.spawn(function()
+  node, lent = first, state
+  joining = Poll.spawn(function()
     local mine, pause = first, RETRY
     while true do
       local up, lost = mine:up()
-      if node ~= mine then return end
+      if state.over then return end
       login = ""
       if up ~= nil then
-        joined, trouble = true, ""
+        joining, joined, trouble = nil, true, ""
         -- A later page knows the names of the tailnet by this, before its node has joined.
         kept:choose({ suffix = mine:suffix() })
         return
       end
       trouble = lost.message
       mine:close()
-      if Clock.sleep(pause) == nil then return end
-      if node ~= mine then return end
+      if Clock.sleep(pause) == nil or state.over then return end
       pause = math.min(pause * 2, RETRY_MOST)
-      mine = assert(made(auth_key))
+      mine = assert(made(state, auth_key))
       node = mine
     end
   end)
   return true
-end
-
-local function stop()
-  local was = node
-  node, joined, login, trouble = nil, false, "", ""
-  if was ~= nil then was:close() end
 end
 
 --- Returns the tailnet as a network of the page, while the page is on one.
@@ -162,7 +198,13 @@ local function reach(scheme: string, host: string, port: integer, any: boolean):
     if Clock.sleep(Clock.ms(50)) == nil then break end
   end
   taken, own = led()
-  if not taken then return false end
+  if not taken then
+    -- Such a name is meant for the tailnet, and nobody else should hear it.
+    if HostName.is_local(host) and Ip.address(host) == nil and not HostName.under(host, "localhost") then
+      return nil, Failure.new("no machine of the tailnet is named " .. host)
+    end
+    return false
+  end
   if own and any then
     return nil, Failure.new(host .. " is a machine of the tailnet, which a rule for all hosts does not include")
   end
@@ -185,26 +227,19 @@ local function reach(scheme: string, host: string, port: integer, any: boolean):
   return conn
 end
 
---- Copies what `from` sends to `to`, until one of them ends. Then closes both.
-local function carry(from: Net.Conn, to: Net.Conn)
-  local _, _ = Stream.copy(from, to)
-  local _, _ = to:close()
-  local _, _ = from:close()
+--- Copies what `from` sends to `to`, until one of them ends. Returns whether `from` came to its end, and was not cut.
+local function carry(from: Net.Conn, to: Net.Conn): boolean
+  local copied, _ = Stream.copy(from, to)
+  return copied ~= nil
 end
 
---- Serves one connection of a program.
-local function lead(from: Net.Conn)
-  local near <close> = from
-  local line = ""
-  while line:sub(-1) ~= "\n" do
-    local more = near:read()
-    if more == nil or more == false then return end
-    line = line .. more
-  end
-  local scheme, host, port, any = line:match("^(%l+) (%S+) (%d+)( ?%l*)\n$")
+--- Leads one connection of a program to its goal, which `line` names.
+local function lead(near: Net.Conn, line: string)
+  local id, scheme, host, port, any = line:match("^(%d+) (%l+) (.-) (%d+)( ?%l*)$")
   local number = math.tointeger(tonumber(port or ""))
-  if scheme == nil or host == nil or number == nil then
-    error("tailnet: a line that names no connection")
+  if id == nil or scheme == nil or host == nil or host == "" or host:find("[%s%c]") ~= nil or number == nil or number < 1 or number > 65535 then
+    local _, _ = near:write("failed this is no address\n")
+    return
   end
   local far, why = reach(scheme, host:match("^%[(.*)%]$") or host, number, any == " any")
   if far == nil then
@@ -214,13 +249,29 @@ local function lead(from: Net.Conn)
     local _, _ = near:write("browser\n")
     return
   end
-  if near:write("open\n") == nil then
-    local _, _ = far:close()
-    return
+  local open <close> = far
+  if near:write("open\n") == nil then return end
+  local out = Poll.spawn(function()
+    local _ = carry(near, open)
+    local _, _ = open:close()
+  end)
+  -- Without this line, tailnet.js tells the program that the connection was cut.
+  if carry(open, near) then assert(Fs.stdout:write('{"whole":' .. id .. "}\n")) end
+  local _, _ = near:close()
+  local _, _ = out:join()
+end
+
+--- Serves one connection of a program. A fault in it ends no other one.
+local function serve(from: Net.Conn)
+  local near <close> = from
+  local line = ""
+  while line:sub(-1) ~= "\n" do
+    local more = near:read()
+    if more == nil or more == false then return end
+    line = line .. more
   end
-  local back = Poll.spawn(function() carry(near, far) end)
-  carry(far, near)
-  local _, _ = back:join()
+  local fine, why = pcall(lead, near, line:sub(1, -2))
+  if not fine then noted(tostring(why)) end
 end
 
 local function strings(list: {string}): Json.Value
@@ -337,12 +388,11 @@ local PAGE <const>: {string: function(ask: Object): (true) | (nil, Failure)} = {
       return nil, Failure.new("this page is a machine of " .. before .. ": run `Tailnet forget` first")
     end
     local name = Json.string_of(ask["name"]) or kept:chosen("name")
-    local key = Json.string_of(ask["control_key"]) or kept:chosen("control_key")
+    local key = Json.string_of(ask["control_key"]) or (if control == before then kept:chosen("control_key") else "" end)
     if key ~= "" then
       local fine, why = TailKey.parse_public("machine", key)
       if fine == nil then return nil, why end
     end
-    stop()
     kept:choose({ on = "yes", control = control, control_key = key, name = if name ~= "" then name else "cosmic" end })
     return join(Json.string_of(ask["auth_key"]) or "")
   end,
@@ -422,7 +472,7 @@ local function begin()
   Poll.spawn(function()
     while true do
       local conn = assert(listener:accept())
-      Poll.spawn(function() lead(conn) end)
+      Poll.spawn(function() serve(conn) end)
     end
   end)
   assert(Fs.stdout:write('{"ready":true}\n'))

@@ -6,7 +6,7 @@ import {Keys} from './keys.mjs';
 import {fetching} from './worker_http.mjs';
 import {Measures} from './measure.js';
 import {OPEN, alone, lock, passkey} from './lock.js';
-import {Tailnet} from './tailnet.js';
+import {KEPT, Tailnet} from './tailnet.js';
 
 const DISK = '/disk', HOME_FILES = ['agent.md', 'apps/Agent/main.tl', 'apps/Claude/main.tl', 'apps/Clock/main.tl', 'apps/Counter/main.tl', 'apps/Demo/main.tl', 'apps/Docs/main.tl', 'apps/GPT/main.tl', 'apps/Gemini/main.tl', 'apps/List/main.tl', 'apps/Measure/main.tl', 'apps/OpenRouter/main.tl', 'apps/Script/main.tl', 'apps/Tailnet/main.tl', 'apps/plumb/main.tl', 'apps/win/main.tl', 'apps/windows/main.tl', 'home.md', 'kinds', 'lib/app.tl', 'lib/docs.tl', 'lib/edit.tl', 'lib/fragment.tl', 'lib/heard.tl', 'lib/kinds.tl', 'lib/lines.tl', 'lib/link.tl', 'lib/own.tl', 'lib/parts.tl', 'lib/shortcuts.tl', 'lib/shown.tl', 'lib/speed.tl', 'lib/units.tl', 'lib/views.tl', 'settings', 'shortcuts', 'start.sh', 'style.css', 'themes/acme.css', 'themes/night.css', 'views/chart.tl', 'views/form.tl', 'views/meter.tl', 'views/steps.tl', 'words'];
 // The name of this worker is the query of the page.
@@ -17,7 +17,7 @@ const WINDOWS = 'windows';
  * The person's keys. They stay outside the machine, so that no program or agent in it can read them. A program uses `key:HOST` in place of the key
  * for HOST.
  */
-const open_keys = key => Keys.open('keys.json', {key}), keep = (site, key) => keys.keep(site, key.trim());
+const open_keys = key => Keys.open('keys.json', {key}), keep = async (site, key) => { if (site === KEPT) throw new Error('this name is that of the tailnet'); await keys.keep(site, key.trim()); };
 let host, keys, tailnet, faults = '', locking = null;
 /** The key of a locked machine, once the passkey in the page has given it. */
 const given = Promise.withResolvers();

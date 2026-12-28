@@ -4,7 +4,7 @@
 import {Host} from './host.mjs';
 
 /** The name of the node's state among the person's keys. No site has such a name, so no request takes this value as a key. */
-const KEPT = 'tailnet.invalid';
+export const KEPT = 'tailnet.invalid';
 /** The socket at which a program finds tailscaled, and the ports of the node (tailnet.tl). */
 const SOCKET = '/var/run/tailscale/tailscaled.sock', WAYS = 1, ASKS = 2;
 /** The number of bytes that wait for the node before the machine makes a program wait (`UNSENT_MOST` in host.mjs). */
@@ -15,10 +15,10 @@ const encoder = new TextEncoder(), decoder = new TextDecoder();
 export class Tailnet {
   /** `cosmic` is the program with which the node runs. `fault` hears the lines that the node logs. */
   constructor({keys, module, cosmic, fault}) {
+    Object.assign(this, {keys, module, cosmic, fault, kept: '{}', on: false, running: null, last: 0, whole: new Set()});
     const text = keys.all.get(KEPT);
-    Object.assign(this, {keys, module, cosmic, fault, kept: text ? decoder.decode(Uint8Array.fromBase64(text)) : '{}', running: null});
-    /** Whether the page is on a tailnet, also while the node starts. */
-    this.on = JSON.parse(this.kept)['page.on'] === 'yes';
+    // `on` says whether the page is on a tailnet, also while the node starts. A fault in the state must not stop the page.
+    try { if (text) { const kept = decoder.decode(Uint8Array.fromBase64(text)); this.on = JSON.parse(kept)['page.on'] === 'yes'; this.kept = kept; } } catch (error) { fault(`tailnet: ${error.message}`); }
   }
   /** Starts the node if the page is on a tailnet. */
   wake() { if (this.on) this.node().catch(() => {}); }
@@ -37,6 +37,7 @@ export class Tailnet {
     const said = lines(line => {
       const what = JSON.parse(line);
       if (what.ready) return listens(host);
+      if (what.whole) return void this.whole.add(what.whole);
       this.on = what.on; this.kept = JSON.stringify(what.keep);
       this.keys.keep(KEPT, Object.keys(what.keep).length ? encoder.encode(this.kept).toBase64() : null).catch(error => this.fault(`tailnet: ${error.message}`));
     }), logged = lines(this.fault);
@@ -47,11 +48,11 @@ export class Tailnet {
   }
   /**
    * Returns the handler of the scheme `scheme` (host.mjs), whose connections go to the port `port` of the node. `first` returns the line that names the
-   * goal of a connection. The node answers such a line. If it leaves the connection to the browser, `other` takes it.
+   * goal of a connection, without its number. The node answers such a line. If it leaves the connection to the browser, `other` takes it.
    */
   leads(port, first, other) {
     return Object.assign((url, stream, held, named) => {
-      const line = first(url, named), changed = () => stream.host.shared.changed();
+      const line = first(url, named), id = ++this.last, changed = () => stream.host.shared.changed();
       let near = null, closed = false, open = false, head = new Uint8Array(), wakes = null;
       // The node takes the bytes in its own machine, which does not wake a program that waits for room in this one.
       const waits = () => { wakes ??= setInterval(() => { if (near.unsent() >= ROOM && !closed) return; clearInterval(wakes); wakes = null; changed(); }, 5); };
@@ -73,12 +74,16 @@ export class Tailnet {
           else if (other) { closed = true; stream.handler = other(url, stream, held, named); }
           else refused('a page reaches the public internet only by https, unless its tailnet has an exit node');
         },
-        end: () => { if (closed) return; if (open) stream.end(); else refused('the node of the tailnet ended'); },
+        end: () => {
+          const whole = this.whole.delete(id) || line === null;
+          if (closed) return;
+          if (!open) refused('the node of the tailnet ended'); else if (whole) stream.end(); else stream.fail('the connection was cut');
+        },
       };
       this.node().then(host => {
         if (closed) return;
         near = host.connect(port, far);
-        if (line === null) begins(); else near.write(encoder.encode(line));
+        if (line === null) begins(); else near.write(encoder.encode(`${id} ${line}`));
       }).catch(error => { if (!closed) refused(error.message); });
       return handler;
     }, {direct: true});

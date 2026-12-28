@@ -220,12 +220,12 @@ local COMMANDS <const>: {string: Flags.Command} = {
       end
       local state, why = does("join", ask)
       if state == nil then fails(why) end
-      while not state.joined and state.login == "" and state.trouble == "" do
+      while state.on and not state.joined and state.login == "" and state.trouble == "" do
         assert(Clock.sleep(Clock.ms(200)))
         state = assert(does("look", {}))
       end
       print_state(state)
-      return if state.trouble ~= "" then 1 else 0 end
+      return if state.trouble ~= "" or not state.on then 1 else 0 end
     end,
   },
   exit = command("exit", "reach the internet through a machine of the tailnet, or without a name no longer", "[name]"),
