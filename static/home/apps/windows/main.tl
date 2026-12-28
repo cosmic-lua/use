@@ -141,6 +141,10 @@ local record Part
   --- Whether the body has unsaved changes.
   mut changed: boolean
   mut running?: Child.Handle
+  --- Whether the program started only now. The tag shows `Stop` after a short time, so that it does not flash for a program that ends at once.
+  mut begins?: boolean
+  --- Whether the body is still that of the program before. The first output of this one replaces it.
+  mut old?: boolean
   --- The key that a program asks for here: its host, the start of the key, and a prompt.
   mut hidden?: string
   --- The connections that follow `event`.
@@ -401,7 +405,7 @@ local function offer(window: Part)
   if is_free(window) or (not prints(window) and kind_of(name_of(window)) ~= "" and not String.ends_with(name_of(window), "/") and not is_picture(window)) then
     out[1] = if window.rendered then "Edit" else "View" end
   end
-  if window.running ~= nil then out[#out + 1] = "Stop" end
+  if window.running ~= nil and window.begins ~= true then out[#out + 1] = "Stop" end
   if not prints(window) then
     out[#out + 1] = "Get"
   end
@@ -692,7 +696,7 @@ local function remember(window: Part, body: string, person: boolean)
 end
 
 local function set_body(window: Part, body: string)
-  window.body = body
+  window.body, window.old = body, nil
   changed({ kind = "body", id = window.id, text = body })
   drawn(window)
 end
@@ -703,6 +707,11 @@ local function marked(window: Part)
 end
 
 local function add_output(window: Part, text: string)
+  if window.old == true then
+    set_body(window, String.as_utf8(text))
+    tell({ kind = "top", id = window.id })
+    return
+  end
   local first = window.body == ""
   local said = String.as_utf8(text)
   if #window.body + #said > MOST.body then
@@ -1592,7 +1601,9 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
   -- Reuse a window whose program has ended if it ran the same line, or a line with the same first word.
   local known: Part? = nil
   for _, one in pairs(parts) do
-    if name_of(one) ~= called or not is_over(one) then continue end
+    if name_of(one) ~= called or not (is_over(one) or (one.begins == true and one.ran == line and one.input ~= true)) then
+      continue
+    end
     if one.ran == line then
       known = one
       break
@@ -1633,7 +1644,7 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
   window.ran = line
   if window.input ~= true then
     window.steps, window.undone = nil, nil
-    set_body(window, "")
+    if window.rendered or window.body == "" then set_body(window, "") else window.old = true end
   end
   if handle == nil then
     appear(window)
@@ -1641,7 +1652,7 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
     return
   end
   going.children[handle.pid] = true
-  window.running, window.rendered = handle, false
+  window.running, window.rendered, window.begins = handle, false, true
   if window.records ~= nil then
     window.records = nil
     told_status(window)
@@ -1649,6 +1660,12 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
   window.rest = nil
   stated(window)
   listed()
+  Poll.spawn(function()
+    if Clock.sleep(Clock.ms(300)) ~= nil and window.running == handle and window.begins == true then
+      window.begins = nil
+      if parts[window.id] == window then stated(window) end
+    end
+  end)
   -- The window of a running command stays hidden, but the person can find it in List and stop it. The window appears when the command prints or
   -- draws something.
   Poll.spawn(function()
@@ -1680,8 +1697,9 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
     going.children[handle.pid] = nil
     Speed.took("command", line, started, result == nil or Child.shell_status(result) ~= 0)
     if window.running ~= handle then return end
-    window.running, window.hidden, window.stops = nil, nil, nil
+    window.running, window.hidden, window.stops, window.begins = nil, nil, nil, nil
     if parts[window.id] == nil then return end
+    if window.old == true then set_body(window, "") end
     -- The start of a report that did not come is output.
     if #(window.rest or "") > 0 and #window.rest! < 7 then
       appear(window)
@@ -3694,7 +3712,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
     else
       remember(part, data, person)
     end
-    part.body = data
+    part.body, part.old = data, nil
     if not person and asker ~= part.id and data ~= "" then new_at, new_bytes = at, #now end
     if data == "" and is_notes(part) then forget(folder_of(part)) end
     if not prints(part) then

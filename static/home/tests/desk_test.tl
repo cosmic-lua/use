@@ -62,3 +62,28 @@ local function test_new_opens_a_window_in_the_same_folder()
     later:close()
   end, { files = { ["sub/one.txt"] = "one\n" } })
 end
+
+local function test_output_replaces_the_old_output_in_one_step()
+  Desk.run(function(desk)
+    local id = desk:id_of("home.md")
+    desk:write(id .. "/tag", "home.md Del cat |")
+    desk:write(id .. "/ctl", "run echo one")
+    desk:text("+echo", "one")
+    local out = desk:id_of("+echo")
+    desk:over("+echo")
+    local before = #desk.said
+    desk:write(id .. "/ctl", "run echo two")
+    desk:text("+echo", "two")
+    desk:over("+echo")
+    for i = before + 1, #desk.said do
+      local one = desk.said[i]!
+      assert(not (one.kind == "body" and one.id == out and one.text == ""), "the window was empty in between")
+      assert(not (one.kind == "tag" and one.id == out), "the tag changed to " .. tostring(one.text))
+    end
+    -- A run without output still closes the window.
+    desk:write(id .. "/ctl", "run echo three >/dev/null")
+    desk:wait("no window", function(): true?
+      return if desk:has(out) == nil then true else nil end
+    end)
+  end)
+end
