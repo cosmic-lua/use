@@ -1,6 +1,9 @@
+local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Page = require("page")
+local Server = require("cosmic.http.server")
 local Test = require("cosmic.test")
+local Browser = require("cosmic.browser")
 
 Test.policy{ timeout = 120, loopback = { "127.0.0.1" }, env = { "PATH", "HOME", "COSMIC_BROWSER" }, requires = { "env:COSMIC_BROWSER" } }
 
@@ -54,5 +57,33 @@ local function test_addresses()
     it:go("your/desk")
     it:is("an address of the earlier desktop", "location.pathname", "/")
     it:is("no redirects", "await Promise.all(['/your/desk', '/invite', '/nothing'].map(at => fetch(at, {redirect: 'manual'}).then(it => it.status)))", { 200, 200, 404 })
+  end, true)
+end
+
+--- What a first visit waits for. The programs of a start come compiled (site/builds.tl), and the parts of cosmic that they use come first and all at
+--- once (`FIRST` in site/main.tl). A program waits for each other part that it reads, for one after the other. This counts those.
+local function test_a_first_visit_waits_for_few_parts()
+  Page.run({}, function(it: Page)
+    -- The worker loads the parts by fetch, and a program that waits for one uses an XMLHttpRequest. The fetches of the
+    -- parts after the start wait here for the message `drawn`, so all other requests for these parts come from programs.
+    local MARK <const> = [[
+      const PART = /program\/(\d+)\.wasm/, real = self.fetch, drawn = new Promise(done => { new BroadcastChannel('drawn').onmessage = done; });
+      self.fetch = async (what, ...more) => { if (Number(PART.exec(what.url ?? what)?.[1] ?? 0) >= FIRST) await drawn; return real(what, ...more); };
+    ]]
+    local first, late = 0, 0
+    assert(it.page:answer("*/host.mjs", function(request: Browser.Request): Browser.Reply?
+      local folder = "../site-out" .. assert(request.url:match("^https?://[^/]+(/.*)host%.mjs$"))
+      first = assert(Json.integer_of(assert(Json.decode_object(assert(Fs.read(folder .. "cosmic/program/index.json"))))["start"]))
+      return { headers = { ["Content-Type"] = "text/javascript" }, body = MARK:gsub("FIRST", tostring(first)) .. assert(Fs.read(folder .. "host.mjs")) }
+    end))
+    it.asked = function(request: Server.Request)
+      local part = request.path:match("/program/(%d+)%.wasm$")
+      if part ~= nil and assert(math.tointeger(tonumber(part))) >= first then late = late + 1 end
+    end
+    it:go()
+    it.asked = nil
+    it:js("new BroadcastChannel('drawn').postMessage('')")
+    assert(first > 1 and late <= 6, "a start loads " .. tostring(first) .. " parts, and waits for " .. tostring(late) .. " more")
+    assert(#it.page.console == 0, it.page.console[1])
   end, true)
 end

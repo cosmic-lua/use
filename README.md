@@ -8,6 +8,7 @@ way of the editor Acme. The machine behind it is [cosmic](https://github.com/cos
 - `ui/home/` has the files that a person finds in their home folder, among them all programs of the page: `apps/windows` holds the windows, and
   each other folder of `apps` is an app. `home.md` is the first text that a person sees. A person can change each file in the page.
 - `site/` makes what is published, with the pages of the documentation: `/docs`, `/errors`, `/guides` and `/help`. `main.tl` says what each command does.
+- `cmd/bridge/` lets the Claude Code or the Antigravity of a computer be the agent in a window (cmd/bridge/README.md).
 - `site/sign_in/` and `site/cmd/sign_in/` are the Worker that passes the sign-in to GitHub on, because a page cannot read the answers of github.com. It stores nothing.
 - `ui/home/tests/` has the tests of these programs. `tests/` has the few tests that need a browser.
 - `bin/cosmic` is the cosmic that makes and runs all of this. The file `cosmic.pin` beside it names the release.
@@ -23,6 +24,8 @@ cd ../tests
 ```
 
 The page is then at http://localhost:8190. After a change in `ui/` or `site/`, `lay` is enough. After a new pin, run `make` first.
+
+`lay` also compiles the programs that each start runs (`site/builds.tl`), so that a browser does not have to.
 
 ## Check it
 

@@ -7,14 +7,6 @@ Test.policy{ timeout = 120, loopback = { "127.0.0.1" }, env = { "PATH", "HOME", 
 
 local HEADERS <const>: {string: string} = { ["access-control-allow-origin"] = "*", ["access-control-allow-headers"] = "*", ["content-type"] = "text/plain" }
 
---- Gives the page the passkeys of a device that is played.
-local function passkeys(it: Page)
-  assert(it.page:send("WebAuthn.enable"))
-  assert(it.page:send("WebAuthn.addVirtualAuthenticator", { options = {
-    protocol = "ctap2", ctap2Version = "ctap2_1", transport = "internal", hasResidentKey = true, hasUserVerification = true, isUserVerified = true, hasPrf = true, automaticPresenceSimulation = true,
-  } }))
-end
-
 --- The names of what the browser stores for the page.
 local NAMES <const> = "(await (async () => { const all = []; for await (const [name] of (await navigator.storage.getDirectory()).entries()) all.push(name); return all.sort(); })())"
 
@@ -77,7 +69,7 @@ end
 --- `Lock` with a passkey: the files move to the locked store, a load asks once, and a lock that was cut short is taken back.
 local function test_lock()
   Page.run({}, function(it: Page)
-    passkeys(it)
+    it:passkeys()
     -- A person who ends the ask, as the device that is played cannot refuse one and then allow the next.
     assert(it.page:send("Page.addScriptToEvaluateOnNewDocument", { source = "for (const name of ['create', 'get']) { const real = navigator.credentials[name].bind(navigator.credentials); navigator.credentials[name] = how => (localStorage.asks = (localStorage.asks ?? '') + name + ' ', localStorage.refuses) ? Promise.reject(new DOMException('The operation was not allowed.', 'NotAllowedError')) : real(how); }" }))
     local signed: mut {string} = {}
@@ -139,7 +131,7 @@ end
 --- A lock that finds no room says so, and the machine starts again with all files.
 local function test_a_lock_without_room()
   Page.run({}, function(it: Page)
-    passkeys(it)
+    it:passkeys()
     local origin = it.url:sub(1, -2)
     local used = assert(Json.number_of(it:get("async () => (await navigator.storage.estimate()).usage")))
     assert(it.page:send("Storage.overrideQuotaForOrigin", { origin = origin, quotaSize = used + 2000000 }))

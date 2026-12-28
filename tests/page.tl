@@ -80,9 +80,11 @@ local class Page
   page: Browser.Page
   server: Net.Server
   --- The address of the site, with a `/` at its end.
-  url: string
+  mut url: string
   --- The number of files that the test wrote, and lines that it ran.
   mut puts: integer
+  --- Gets each request for a file of the site before the answer. It can wait.
+  mut asked?: function(request: Server.Request)
 
   --- Runs `script` in the page, a JavaScript expression or a function for the values that follow, and returns its value.
   function get(self, script: string, ...: Json.Value): Json.Value
@@ -144,7 +146,7 @@ local class Page
 
   --- Waits until the window `name` contains `text`, in its source or as it shows.
   function text(self, name: string, text: string)
-    self:is(name .. " with " .. text, "!!its.text(" .. assert(Json.encode(name)) .. ")?.includes(" .. assert(Json.encode(text)) .. ")", true)
+    self:is(name .. " with " .. text, "(it => it?.includes(" .. assert(Json.encode(text)) .. ") ? true : it?.slice(-800) ?? 'no window')(its.text(" .. assert(Json.encode(name)) .. "))", true)
   end
 
   --- Puts `words` after the bar of the tag of `name`, a window, `page` or `column 1`, and presses Enter there.
@@ -183,6 +185,14 @@ local class Page
     self:line("home.md", "echo " .. Codec.base64(text) .. " | base64 -d > " .. name .. " && echo " .. said)
     self:text("+echo", said)
     self:over("+echo")
+  end
+
+  --- Gives the page the passkeys of a device that is played.
+  function passkeys(self)
+    assert(self.page:send("WebAuthn.enable"))
+    assert(self.page:send("WebAuthn.addVirtualAuthenticator", { options = {
+      protocol = "ctap2", ctap2Version = "ctap2_1", transport = "internal", hasResidentKey = true, hasUserVerification = true, isUserVerified = true, hasPrf = true, automaticPresenceSimulation = true,
+    } }))
   end
 
   --- Presses the first command `word` with the mouse.
@@ -252,7 +262,12 @@ end
 --- Runs `does` with the site in a page of `options`. The page shows home.md, unless `fresh` is true: then it is at no address yet. A test that
 --- uses `it.page:answer` needs that, because the call waits for the worker of the page, and that one waits for its programs.
 function Page.run(options: Browser.PageOptions, does: function(it: Page), fresh?: boolean)
-  local faults = assert(Server.serving({ handle = Site.answers() }, function(address: Net.Address, server: Net.Server)
+  local answer = Site.answers()
+  local one: Page? = nil
+  local faults = assert(Server.serving({ handle = function(request: Server.Request): Server.Reply
+    if one ~= nil and one!.asked ~= nil then one!.asked!(request) end
+    return answer(request)
+  end }, function(address: Net.Address, server: Net.Server)
     local args: mut {string} = {}
     -- A machine without a mouse gives the page none.
     if options.phone ~= true then
@@ -263,7 +278,8 @@ function Page.run(options: Browser.PageOptions, does: function(it: Page), fresh?
     local browser <close> = assert(Browser.start({ args = args }))
     local page = assert(browser:page({ width = options.width or 1000, height = options.height or 700, scale = options.scale, phone = options.phone, timeout_ns = options.timeout_ns or 40000000000 }))
     assert(page:send("Page.addScriptToEvaluateOnNewDocument", { source = "(() => {" .. ITS .. "})()" }))
-    local it: Page = { browser = browser, page = page, server = server, url = "http://localhost:" .. tostring(address.port) .. "/", puts = 0 }
+    local it: Page = { browser = browser, page = page, server = server, url = "http://localhost:" .. tostring(address.port) .. "/", puts = 0, asked = nil }
+    one = it
     if fresh ~= true then it:go() end
     does(it)
     assert(#page.errors == 0, page.errors[1])
