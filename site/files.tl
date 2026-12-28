@@ -21,7 +21,7 @@ local record Files
 end
 
 Files.UI, Files.OUT, Files.SITE, Files.REDIRECTS = "static", "o/parts", "o/site", "site/_redirects"
-Files.AT_ROOT = { ["app.webmanifest"] = true, ["cosmic.svg"] = true, ["cosmic-192.png"] = true, ["cosmic-512.png"] = true, ["cosmic-square-512.png"] = true, ["sw.js"] = true }
+Files.AT_ROOT = { ["app.webmanifest"] = true, ["cosmic.svg"] = true, ["cosmic-glyph.svg"] = true, ["cosmic-192.png"] = true, ["cosmic-512.png"] = true, ["cosmic-square-512.png"] = true, ["sw.js"] = true }
 Files.PAGES = { ["index.html"] = true, ["sign-in.html"] = true }
 -- The two `Cross-Origin` lines separate the page from other sites, which a browser requires for memory that workers share.
 Files.HEADERS = [[
