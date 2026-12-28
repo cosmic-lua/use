@@ -6,6 +6,7 @@
 #   Shell  runs the selection, or the line at the cursor, in a text that you edit
 #   More   selects the next larger unit, and Less returns to the previous one
 #   All    selects the whole text of the window
+#   Look   selects the next occurrence of the selection
 #   Back   returns to the position before a jump
 # Cmd also means Ctrl, except on a Mac: there Ctrl+A, Ctrl+E, Ctrl+K and similar keys work as in a shell.
 # Alt means Option. The other names are Shift, Up, Down, Left, Right, Enter, Escape, Tab, Space and F1 to F12.
@@ -18,6 +19,7 @@ Cmd+Shift+Z    Redo
 Cmd+A          All
 Alt+Up         More
 Alt+Down       Less
+Cmd+G          Look
 Alt+Space      Talk
 # Cmd+S        Put
 # Alt+N        New
