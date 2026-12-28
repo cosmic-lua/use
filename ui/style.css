@@ -48,7 +48,10 @@ body { user-select: none; -webkit-user-select: none; }
   .column:has(.window) > .line:is(:hover, :focus-within, :has(.held)) { clip-path: inset(0); transition: clip-path 0s .15s; } .column:has(.window) > .line:is(:hover, :focus-within, :has(.held)) > * { opacity: 1; transition: opacity 0s .15s; }
 }
 /* The status that a program writes at the right of a tag. */
-.status { flex: none; max-width: 50%; padding: 6px 12px 6px 0; color: var(--ink); font: var(--mono-size)/1.5 var(--mono); white-space: pre; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; } .status:empty { display: none; } 
+.status { flex: none; max-width: 50%; padding: 6px 12px 6px 0; color: var(--ink); font: var(--mono-size)/1.5 var(--mono); white-space: pre; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; } .status:empty { display: none; }
+/* The state that a program reports, and the mark of a column out of view with such a window. */
+.says { flex: 0 1 auto; min-width: 5em; max-width: 45%; padding: 6px 12px 6px 0; color: var(--ink); font: var(--mono-size)/1.5 var(--mono); white-space: pre; overflow: hidden; text-overflow: ellipsis; } .says:empty { display: none; }
+.numbers > [data-state]::after { margin-left: 1px; color: var(--ink); } .numbers > [data-state=blocked]::after { content: '?'; } .numbers > [data-state=error]::after { content: '!'; } .numbers > [data-state=done]::after { content: '✓'; } .numbers > [data-state=working]::after { content: '…'; }
 /* The commands in a tag (app.js). */
 ::highlight(command) { color: var(--link); }
 /* The commands in inactive windows are paler, so that the names stand out. */
@@ -142,7 +145,7 @@ details > summary, div.fold { position: relative; padding-left: 16px; } details 
   .column, .window { flex: 0 0 100% !important; min-width: 0; max-height: none !important; scroll-snap-align: start; scroll-snap-stop: always; }
   .numbers > button { min-width: 30px; line-height: 1.7; }
   .column { padding: 0 !important; border: 0 !important; } .column > .line, .handle, .edge { display: none; }
-  .tag { padding: 9px 12px 9px var(--pad); line-height: 1.7; } .status { padding: 9px 12px 9px 0; line-height: 1.7; }
+  .tag { padding: 9px 12px 9px var(--pad); line-height: 1.7; } :is(.status, .says) { padding: 9px 12px 9px 0; line-height: 1.7; }
   .page > .line > .tag, .page > .line > .status { padding-block: 6px; }
   .map .page > .parts, .map .column > .parts { gap: 28px; }
 }

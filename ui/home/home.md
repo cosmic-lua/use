@@ -145,7 +145,7 @@ The tag of an agent has these commands:
 - `Read` gives the notes to the model. `Take` does the same and empties `+Notes`.
 - `Model`, `Effort` and `Key` change the model, its effort and the key.
 
-The transcript shows the actions of an agent as one line. Click the line to see each action. The line is a `steps` block, which [a view](views/steps.tl) draws. While the agent works, its tag shows "working".
+The transcript shows the actions of an agent as one line. Click the line to see each action. The line is a `steps` block, which [a view](views/steps.tl) draws. The tag shows the state of the agent: "working", "done" when your answer is ready, "blocked" when it needs you, or "idle".
 
 Text that an agent changes is highlighted for a moment. To reverse the change, press `Undo` in the tag of that window. You can write notes about the transcript too.
 
@@ -223,9 +223,10 @@ A program reads and changes the windows with the command `win`. Each window has 
 
 To read:
 
-- `win ls` lists the windows, each with its id, name and status.
+- `win ls` lists the windows, each with its id, name and state.
 - `win cat k3f9a/body` prints the body, and `win cat k3f9a/tag` prints the tag.
 - `win take +Notes/body` prints the body and empties the window.
+- `win cat k3f9a/state` prints what its program reported, as JSON.
 - `win cat k3f9a/values` prints the values of its forms, as JSON.
 - `win follow k3f9a` prints each event of the window. `win follow page` prints the events of all windows.
 
@@ -241,7 +242,18 @@ To run programs and talk to them:
 
 - `win run LINE` runs a line of the shell in its own window. Use it for a program that continues to run, such as a clock. `win run -i LINE` also prints the id of the window. `win run --column 3 LINE` opens the window in column 3, and the page keeps its view.
 - `win say +Claude WORDS` sends words to the program of a window, such as an agent. `win ask +Claude WORDS` also waits for the answer and prints it.
-- `win wait +Claude` waits until the agent is idle or its program ends.
+- `win wait +Claude` waits until the program does not work any more, or ends, and prints its state.
+
+Any program can report what it does. In a script, `win state` does this:
+
+```sh
+win state working 40% Pushing image
+win state done Image pushed
+```
+
+A program in Teal calls `State.working("Pushing image", 40)`, `State.blocked`, `State.done`, `State.failed` or `State.idle` of [lib/state.tl](lib/state.tl). Both print a line that the window does not show, by the [Program Status Protocol](https://www.superlogical.com/rex/docs/build/program-status), so other programs that follow the protocol work here too.
+
+The state is `working`, `blocked`, `done`, `error` or `idle`. The tag shows it with the message. The number of a column out of view shows it too: `…` for working, `?` for blocked, `✓` for done and `!` for an error. `done` and `error` stay until you go to the window. This is how agents and other programs in the page know when a program is ready.
 
 A program can leave out the id of its own window: `win write body WORDS`. After `win write ctl input`, it receives each line that you type there as an event `line`.
 

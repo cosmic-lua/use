@@ -1,6 +1,6 @@
 --- `win` reads and changes the windows. apps/windows/main.tl lists the paths.
 ---
----     win ls                    lists the windows: id, name and status, such as `working`
+---     win ls                    lists the windows: id, name and state, such as `working`
 ---     win cat PATH              prints a file, such as k3f9a/body, +ls/tag or page/tag
 ---     win take PATH             prints a file and empties it
 ---     win write PATH [WORDS]    writes the words, or the standard input if there are none
@@ -10,7 +10,8 @@
 ---     win run --column 3 LINE   does the same, and the window appears in column 3; also with -i
 ---     win say NAME WORDS        sends words to the program of a window, such as an agent
 ---     win ask NAME WORDS        does the same, waits for the answer and prints it
----     win wait NAME             waits until the program ends or is idle, and prints its status
+---     win wait NAME             waits until the program ends or does not work any more, and prints its state
+---     win state STATE [N%] [WORDS]   reports the state of this program, such as `win state working 40% Pushing image`
 ---     win follow [ID]           prints each event of a window as a line of JSON; `page` means all windows
 ---
 --- A path without an id, such as `body`, is a file of the window that shows this program.
@@ -19,12 +20,15 @@ local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Link = require("lib.link")
 local Proc = require("cosmic.proc")
+local State = require("lib.state")
 local Stream = require("cosmic.stream")
 
 local function fail(why: string)
   local _, _ = Fs.stderr:write("win: " .. why .. "\n")
   Proc.exit(1)
 end
+
+local STATES <const>: {string: boolean} = { working = true, blocked = true, done = true, error = true, idle = true, clear = true }
 
 local verb, path = arg[1] or "", arg[2] or ""
 local full = if path:find("/", 1, true) ~= nil then path else Link.own .. "/" .. path end
@@ -71,6 +75,10 @@ elseif (verb == "say" or verb == "ask") and path ~= "" then
 elseif verb == "wait" and path ~= "" then
   local status, why = Link.wait(path)
   if status == nil then fail(tostring(why)) else assert(Fs.stdout:write(status .. "\n")) end
+elseif verb == "state" and STATES[path] == true then
+  local percent = (arg[3] or ""):match("^(%d+)%%$")
+  local words = table.concat(arg, " ", if percent ~= nil then 4 else 3 end)
+  State.tell(path, { msg = words, progress = if percent ~= nil then math.tointeger(tonumber(percent)) else nil end })
 elseif verb == "follow" then
   local events, why = Link.follow(if path == "" then Link.own else path end)
   if events == nil then
@@ -81,5 +89,5 @@ elseif verb == "follow" then
     end
   end
 else
-  fail("usage: win ls, win cat PATH, win take PATH, win write PATH [WORDS], win plumb ADDRESS, win run [-i] [--column N] LINE, win say NAME WORDS, win ask NAME WORDS, win wait NAME, win follow [ID]")
+  fail("usage: win ls, win cat PATH, win take PATH, win write PATH [WORDS], win plumb ADDRESS, win run [-i] [--column N] LINE, win say NAME WORDS, win ask NAME WORDS, win wait NAME, win state working|blocked|done|error|idle|clear [N%] [WORDS], win follow [ID]")
 end

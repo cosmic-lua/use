@@ -30,6 +30,7 @@ local Own = require("lib.own")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local type Provider = require("cosmic.agent.provider")
+local State = require("lib.state")
 local String = require("cosmic.string")
 local Time = require("cosmic.time")
 local Tools = require("cosmic.agent.tools")
@@ -138,8 +139,10 @@ local works, waits = false, 0
 --- Whether the model must stop now.
 local halted = false
 
---- Sets the status of the agent at the right of the tag, for the person and for other agents.
-local function doing(text: string) assert(Link.write(own .. "/status", text)) end
+--- Reports the state of the agent (lib/state.tl), for the person and for other agents.
+local function doing(state: string, msg?: string, kind?: string)
+  State.tell(state, { msg = msg, kind = kind })
+end
 
 --- The windows whose new notes the agent receives automatically.
 local watched: mut {string: boolean} = {}
@@ -343,12 +346,14 @@ local TOOLS <const>: {Tools.Tool} = {
       count = count + 1
       local needs: string? = nil
       if count % 20 == 0 then
-        local its, _ = Link.read(name .. "/status")
-        needs = (its or ""):match("^needs .*")
+        local its, _ = Link.state(name)
+        if its ~= nil and its.state == "blocked" then
+          needs = if its.msg ~= "" then its.msg else "waits for the person" end
+        end
       end
       if answer == nil and (fresh or halted or needs ~= nil) then
         left = true
-        return good("No answer yet: " .. (if needs ~= nil then "the agent " .. needs .. ", which the person must enter in its window" else "a message for you arrived first" end) .. ". You receive the answer automatically.")
+        return good("No answer yet: " .. (if needs ~= nil then "the agent " .. needs .. ", and only the person can help, in its window" else "a message for you arrived first" end) .. ". You receive the answer automatically.")
       end
     end
     if failed then return bad(answer or "") end
@@ -613,7 +618,7 @@ end
 local function ready(events: Events): Backend?
   if model == "" then
     menu()
-    doing("needs a model")
+    doing("blocked", "needs a model", "question")
   end
   local asked = ""
   while true do
@@ -626,7 +631,7 @@ local function ready(events: Events): Backend?
     local company = if model == "" then "" else Choice.provider(model) or "" end
     if company ~= asked then
       asked = company
-      doing("needs a key")
+      doing("blocked", "needs a key", "auth")
       tell("**" .. model .. "** needs a key of " .. (CALLED[company] or company) .. ". The browser stores the key and sends it only to " .. (Own.HOSTS[company] or "") .. ". No program or agent can read it.")
       assert(Link.write(own .. "/ctl", "hidden " .. (Own.HOSTS[company] or "") .. " " .. (Own.BEGINS[company] or "") .. " Type a key of " .. (CALLED[company] or company) .. " and press Enter"))
     end
@@ -701,7 +706,7 @@ local function serve()
         if works and event["now"] == true then halted = true end
         if works then
           waits = waits + 1
-          doing("working, " .. tostring(waits) .. " waiting")
+          doing("working", tostring(waits) .. " waiting")
         end
         local _, _ = queue:try_send(event)
       end
@@ -819,6 +824,8 @@ local function serve()
         local now = backend()
         if now ~= nil then agent.sign = now.sign end
         said = ""
+        -- The result is for the person, unless another program asked for it.
+        local result, says = if event["from"] == nil then "done" else "idle" end, ""
         works, waits, halted = true, 0, false
         doing("working")
         local whole = words .. "\n\n(The time: " .. now_text() .. ". The windows now: " .. windows() .. ")"
@@ -833,9 +840,11 @@ local function serve()
         flush()
         if halted then
           said = "The person stopped the turn."
+          result = "idle"
           speak((if last == "words" then "\n\n" else "" end) .. "*stopped*")
         elseif ok == nil then
           said = "The turn failed: " .. tostring(why)
+          result, says = "error", String.split(said, "\n")[1] or ""
           speak("**The turn failed:** " .. tostring(why) .. "\n\nTo use " .. (if bridge then "another model, press `Model`" else "another key or another model, press `Key` or `Model`" end) .. " in the tag.")
         end
         waiting, last = waiting .. apart(), "none"
@@ -845,7 +854,7 @@ local function serve()
           assert(Link.answer(ask, said))
         end
         asks, works = {}, false
-        doing("idle")
+        doing(result, says)
         for name in pairs(watched) do
           if before[name] == nil then later[#later + 1] = { kind = "body", name = name } end
         end

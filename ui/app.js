@@ -344,6 +344,8 @@ const mod = (n, of) => (n % of + of) % of;
 // The minimum width of a column, which style.css can give in any unit, is read in pixels.
 CSS.registerProperty?.({name: '--column-width', syntax: '<length>', inherits: true, initialValue: '320px'});
 
+/** The states of a program that a column shows while it is out of view, the most urgent first. */
+const URGENT = ['blocked', 'error', 'done', 'working'];
 /**
  * The columns that the page shows. They are a part of a ring of all columns, and the others wait at the left and the right. Every column keeps its
  * number, which is its place in `columns.all`. The widths belong to the places on the page, and not to the columns: so the columns in view always fill the
@@ -492,7 +494,12 @@ const view = {
       const one = document.createElement('button'), n = numbers.children.length + 1; one.textContent = one.dataset.n = n; one.tabIndex = -1;
       one.addEventListener('mousedown', event => event.preventDefault()); one.addEventListener('click', () => this.go(n)); numbers.append(one);
     }
-    [...numbers.children].forEach((one, n) => { const shows = seen.includes(all[n]); one.classList.toggle('seen', shows); one.ariaCurrent = shows ? 'true' : null; one.classList.toggle('next', n === all.length); one.ariaLabel = n === all.length ? 'A new column' : `Column ${n + 1}`; });
+    [...numbers.children].forEach((one, n) => {
+      const shows = seen.includes(all[n]);
+      // A column out of view shows the most urgent state of its windows.
+      const state = shows ? '' : URGENT.find(state => all[n]?.windows.all.some(({now}) => now === state)) ?? ''; one.dataset.state = state;
+      one.classList.toggle('seen', shows); one.ariaCurrent = shows ? 'true' : null; one.classList.toggle('next', n === all.length); one.ariaLabel = n === all.length ? 'A new column' : `Column ${n + 1}${state ? `, ${state}` : ''}`;
+    });
     numbers.classList.toggle('some', all.length > 1);
     const one = numbers.children[this.at]; numbers.scrollLeft = one.offsetLeft - (numbers.clientWidth - one.offsetWidth) / 2;
   },
@@ -756,8 +763,8 @@ class Window {
     // The layer with the same text behind the field, because a field cannot show highlights.
     this.under = made('under'); this.under.ariaHidden = 'true'; this.under.inert = true; this.plain = made('plain', this.under, this.typed);
     const under = event => columns.all.find(({element}) => { const {left, right} = element.getBoundingClientRect(); return event.clientX >= left && event.clientX < right; })?.windows;
-    this.status = made('status'); this.status.addEventListener('click', event => this.follow(event));
-    this.element = made('window', made('line', handle(this, under), this.tag.element, this.status), this.body, this.plain, edge(this));
+    this.status = made('status'); this.status.addEventListener('click', event => this.follow(event)); this.says = made('says');
+    this.element = made('window', made('line', handle(this, under), this.tag.element, this.says, this.status), this.body, this.plain, edge(this));
     this.tag.element.addEventListener('focusout', () => {
       // If the person typed no words, restore the previous line.
       if (this.seeking) this.tag.does('find', 'end');
@@ -848,6 +855,8 @@ class Window {
   choose() {
     if (current !== this) current?.element?.classList.remove('current');
     const other = current !== this; if (other && current?.quoting) current.noted(); current = this; const column = columns.all.find(({windows}) => windows === this.within); if (column) column.was = this; this.element.classList.add('current'); if (other) Tag.mark();
+    // The person has now seen a result.
+    if (this.now === 'done' || this.now === 'error') this.tag.does('seen', '');
   }
   /** Returns whether text is selected in the rendered body. A selection that starts in this window also ends in it, wherever the mouse is. */
   selected() {
@@ -1036,6 +1045,8 @@ class Window {
   /** Returns the position in this window: the selection and the visible part. */
   where() { const {held} = this; return {id: this.id, name: this.name, held: held && {text: held.text, start: held.start, end: held.end}, top: this.box.scrollTop, follows: this.follows}; }
   /** Stores the position in this text, because another text replaces it. */
+  /** Shows the state that the program reported, in words. */
+  works(state, words) { if (this.now === state && this.says.textContent === words) return; this.now = state; this.says.textContent = this.says.title = words; this.element.classList.toggle('works', state === 'working'); view.draw(); }
   leave() { this.leaving = this.where(); this.held = null; this.follows = false; this.box.scrollTop = 0; lit(); }
   /** Restores such a position. */
   back({held, top, follows}, cursor = true) {
@@ -1500,7 +1511,7 @@ machine.onmessage = event => {
   // Most messages take less, and say nothing about speed.
   if (ms >= 1) measures.add('draw', KINDS.find(kind => kind in data) ?? data.path?.split('/')[1] ?? 'other', ms);
 };
-const heard = ({data: {path, data, add, html, words, name, at, times, entered, act, as, line, place, focus, write: writes_in, show, select, mine, light, latest, came, talk: talks, hush, said, body, map: maps, finds, leaves, cursor, top, picture: shot, restart, start, end, jump: jumps, browse, style, shortcuts: keys, status, colors, units, strip, turn, column, did, error, failed, faults, whole}}) => {
+const heard = ({data: {path, data, add, html, words, name, at, times, entered, act, as, line, place, focus, write: writes_in, show, select, mine, light, latest, came, talk: talks, hush, said, body, map: maps, finds, leaves, cursor, top, picture: shot, restart, start, end, jump: jumps, browse, style, shortcuts: keys, status, colors, units, strip, turn, column, state, says, did, error, failed, faults, whole}}) => {
   if (restart) { goes_on = false; location.reload(); return; }
   if (failed) {
     goes_on = false;
@@ -1544,7 +1555,7 @@ const heard = ({data: {path, data, add, html, words, name, at, times, entered, a
   if (html !== undefined) { parts.get(html)?.draw(data); return; }
   if (words !== undefined) { const one = words === 'page' ? page : parts.get(words); if (one) { one.name = name; one.tag.words = at; Tag.mark(); } return; }
   if (colors !== undefined) { parts.get(colors)?.color(at, units); return; }
-  if (status !== undefined) { const one = status === 'page' ? page : parts.get(status); if (one) { one.status.innerHTML = data; one.element?.classList.toggle('works', /^working/.test(one.status.textContent)); Tag.mark(); } return; }
+  if (status !== undefined) { const one = status === 'page' ? page : parts.get(status); if (one) { one.status.innerHTML = data; if (one !== page) one.works(state ?? '', says ?? ''); Tag.mark(); } return; }
   if (times !== undefined) { for (const time of document.querySelectorAll('time')) time.dataset.short = times[time.dateTime] ?? time.dataset.short; return; }
   if (path === undefined || writing.has(path)) return;
   if (path === 'page/layout') return lay(JSON.parse(data));

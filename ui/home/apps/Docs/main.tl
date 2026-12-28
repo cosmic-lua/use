@@ -14,6 +14,7 @@ local Link = require("lib.link")
 local Own = require("lib.own")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
+local State = require("lib.state")
 local String = require("cosmic.string")
 
 local own = Link.own
@@ -58,7 +59,10 @@ if arg[1] == "--try" then
 end
 
 -- The page writes the files a few seconds after it loads. This writes them now if they are missing, and waits.
-if Docs.names() == nil then assert(Link.write("page/ctl", "docs")) end
+if Docs.names() == nil then
+  State.working("Writing the documentation")
+  assert(Link.write("page/ctl", "docs"))
+end
 local all = assert(Docs.names())
 
 --- Returns one line of a list.
@@ -158,6 +162,7 @@ local function find(words: string, still: function(): boolean)
   best = ""
   if words == "" then
     show(start())
+    State.idle()
     return
   end
   local seen: mut {string: boolean} = {}
@@ -175,8 +180,10 @@ local function find(words: string, still: function(): boolean)
   add(named(words))
   -- Show the names at once. The search takes longer.
   if #out > 0 then show(table.concat(out)) end
+  State.working("Searching")
   local more = searched(words)
   if not still() then return end
+  State.idle()
   add(more)
   show(if #out > 0 then table.concat(out) else "Nothing matches " .. words:gsub("[%p]", "\\%0") .. ". Try fewer or other words.\n" end)
 end
@@ -190,9 +197,11 @@ end
 
 -- If the window of a search is already open, use it. If its program ended with an earlier page, this window takes its place.
 for line in String.lines(assert(Link.read(""))) do
-  local id, name, status = line:match("^(%S+) ?(%S*) ?(.*)$")
+  local id, name = line:match("^(%S+) ?(%S*)")
   if id == nil or id == own or name == nil or name:find("^%+Docs%d*$") == nil then continue end
-  if (status or ""):find("running", 1, true) == nil then
+  local ctl, _ = Link.read(id .. "/ctl")
+  local its, _ = Json.decode_object(ctl or "")
+  if (its or {})["running"] ~= true then
     assert(Link.write(id .. "/ctl", "del"))
     local tag = assert(Link.read(own .. "/tag"))
     assert(Link.write(own .. "/tag", (tag:gsub("^%+Docs%d+", "+Docs"))))

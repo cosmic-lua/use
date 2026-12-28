@@ -23,7 +23,10 @@ local record Link
   ask: function(name: string, words: string): (string) | (nil, Failure)
   --- Answers the request `ask`, which came with a line for this window.
   answer: function(ask: string, words: string): (true) | (nil, Failure)
-  --- Waits until the program of the window `name` ends or its status is not `working`, and returns the status.
+  --- Returns what the program of the window `name` reported last (lib/state.tl). The state is "" if it reported nothing.
+  state: function(name: string): ({state: string, msg: string}) | (nil, Failure)
+  --- Waits until the program of the window `name` ends or reports another state than `working`. Returns the state, such as `idle` or
+  --- `blocked: needs a key`, or "" if there is none.
   wait: function(name: string): (string) | (nil, Failure)
   --- Returns an iterator over the events of the window `id`.
   follow: function(id: string): (function(): {string: Json.Value}?) | (nil, Failure)
@@ -135,15 +138,26 @@ function Link.ask(name: string, words: string): (string) | (nil, Failure)
   return nil, Failure.new(name .. ": the program ended without an answer")
 end
 
+function Link.state(name: string): ({state: string, msg: string}) | (nil, Failure)
+  local all, why = Link.read(name .. "/state")
+  if all == nil then return nil, why end
+  local records = assert(Json.decode_array(all))
+  if #records == 0 then return { state = "", msg = "" } end
+  local first = Json.object_of(records[1]!) or {}
+  return { state = Json.string_of(first["state"]) or "", msg = Json.string_of(first["msg"]) or "" }
+end
+
 function Link.wait(name: string): (string) | (nil, Failure)
   local followed, conn, lines = call({ follow = name })
   if followed == nil then return nil, conn end
   local each = lines:each()
   while true do
-    local status, why = Link.read(name .. "/status")
-    if status == nil then return nil, why end
+    local now, why = Link.state(name)
+    if now == nil then return nil, why end
+    local state = now.state
+    local status = state .. (if now.msg ~= "" then ": " .. now.msg else "" end)
     local ctl, _ = Link.read(name .. "/ctl")
-    if object(ctl or "")["running"] ~= true or (status ~= "" and status:match("^working") == nil) then
+    if object(ctl or "")["running"] ~= true or (state ~= "" and state ~= "working") then
       local _, _ = conn:close()
       return status
     end
@@ -152,7 +166,7 @@ function Link.wait(name: string): (string) | (nil, Failure)
       local line = each()
       if line == nil then return status end
       kind = Json.string_of(object(line)["kind"]) or ""
-    until kind == "status" or kind == "ended"
+    until kind == "state" or kind == "ended"
   end
 end
 
