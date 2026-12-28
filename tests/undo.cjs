@@ -22,7 +22,7 @@ require('./try.cjs')(async (page, url, {tags}) => {
   await page.reload(); await page.waitForSelector('.body h1'); await wait(500); await word('a.txt', 'Undo'); await word('a.txt', 'Undo'); same('also after a reload', await value('a.txt'), 'one éand a two\nthree\n');
   await word('a.txt', 'Redo'); same('redo', await value('a.txt'), 'one éand a two\nfour five\n');
   // Rendered, and Get, which loses what is not saved.
-  await line('home.md', 'win cat home.md/body > x; sed s/strip:/paints:/ x > y; win write home.md/body < y'); for (let n = 0; n < 60 && !(await lights())[0].includes('paints:'); n++) await wait(50); same('in a rendered text', (await lights())[0].includes('paints:'), true);
+  await line('home.md', 'win cat home.md/body > x; sed "s/its windows:/its paints:/" x > y; win write home.md/body < y'); for (let n = 0; n < 60 && !(await lights())[0].includes('paints:'); n++) await wait(50); same('in a rendered text', (await lights())[0].includes('paints:'), true);
   await word('a.txt', 'Get'); same('Get', await value('a.txt'), 'one é two\nthree\n'); await word('a.txt', 'Undo'); same('and back', await value('a.txt'), 'one éand a two\nfour five\n');
   // Notes that a program took come back.
   await win('a.txt').locator('.typed').evaluate(it => { it.focus(); it.setSelectionRange(0, 3); it.dispatchEvent(new Event('select')); }); await wait(100); await line('a.txt', 'why'); await win('+Notes').waitFor(); await wait(300);

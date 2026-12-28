@@ -310,7 +310,7 @@ end
 
 --- The names of the available views.
 local views: mut {string: boolean} = {}
---- How to show each kind of file (~/kinds).
+--- How to show each kind of file (~/kinds.txt).
 local kinds: {Kinds.Kind} = {}
 
 --- Returns how to show the file `name`: `markdown`, `image`, the name of a view, or "" for its source.
@@ -1321,6 +1321,9 @@ local function open(from: Part, address: string, begin?: boolean, apart?: boolea
       end
     end
   end
+  -- The name of a folder ends with a slash, so that its window shows links and works in the folder.
+  local there, _ = Fs.status(place(name, name_of(from)))
+  if there ~= nil and there.is_dir and not String.ends_with(name, "/") then name = name .. "/" end
   local path = place(name, name_of(from))
   local shown = window_of(name, name_of(from))
   if shown ~= nil then
@@ -1514,7 +1517,7 @@ local function shell(from: Part, line: string, apart?: boolean, values?: {string
     local word = name:gsub("[^%w_]", "_")
     if word:find("^[%a_]") ~= nil then env[word] = tostring(value) end
   end
-  local script = assert(env["COMMANDS"]) .. line
+  local script = assert(env["COMMANDS"]) .. Lines.listing(line)
   local started = Clock.monotonic_ns()
   local handle, why = Child.start({ assert(Proc.executable()), "sh", "-c", script },
     { cwd = cwd, env = env, stdin = if input == nil then "null" else nil end, input = input, stdout = "stream", stderr = "stdout", timeout_ns = Child.FOREVER })
@@ -2118,7 +2121,7 @@ local saying: Saying? = nil
 --- Returns the names that a person can say in a window: its files, the windows, the commands, and names in the visible texts.
 local function said_names(window: Part): Heard.Names
   local names: mut {string: string} = {}
-  Heard.own(names, Own.text("words"))
+  Heard.own(names, Own.text("words.txt"))
   for _, one in pairs(parts) do
     Heard.add(names, (halves(one.tag)))
   end
@@ -2426,7 +2429,7 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     if name ~= "" then plumb(window, name, at, Units.dotted(window.body, at)) end
     return true
   end,
-  -- `key WHAT STATE` handles the shortcuts Run, Now and Shell (~/shortcuts). STATE is JSON: `here`, whether the cursor is in the tag; `asking`, whether
+  -- `key WHAT STATE` handles the shortcuts Run, Now and Shell (~/shortcuts.txt). STATE is JSON: `here`, whether the cursor is in the tag; `asking`, whether
   -- the tag waits for the words of a note; and `words`, whether it has some. The page then does what `act` says.
   key = function(window: Part, rest: string): (true) | (nil, Failure)
     local what, text = rest:match("^(%a+) (.*)$")
@@ -3549,10 +3552,10 @@ end
 
 Poll.run(function()
   presses = Channel.new({ capacity = 64, overflow = "close" })
-  kinds = Kinds.read(Own.text("kinds"))
+  kinds = Kinds.read(Own.text("kinds.txt"))
   local listener = assert(Net.listen(Net.tcp("127.0.0.1", 0)))
   port = assert(listener.address.port)
-  --- Returns the number of columns that `settings` names.
+  --- Returns the number of columns that `settings.txt` names.
   local function wanted(): integer
     return math.max(math.tointeger(tonumber(Own.setting("page", "columns"))) or 2, 1)
   end
@@ -3622,11 +3625,11 @@ Poll.run(function()
   local dressing = Poll.spawn(function()
     local style: string? = nil
     local short_ones: string? = nil
-    local kinds_text, checked = Own.text("kinds"), ""
+    local kinds_text, checked = Own.text("kinds.txt"), ""
     repeat
       addressed()
       if going.undressed then style, short_ones, going.undressed = nil, nil, false end
-      local now, keys = Own.text("style.css"), Own.text("shortcuts")
+      local now, keys = Own.text("style.css"), Own.text("shortcuts.txt")
       if now ~= style then tell({ style = now }) end
       if keys ~= short_ones then
         local got_ones = Shortcuts.read(keys)
@@ -3640,7 +3643,7 @@ Poll.run(function()
         going.count = wanted()
         tell({ strip = { count = going.count } })
       end
-      local its = Own.text("kinds")
+      local its = Own.text("kinds.txt")
       if its ~= kinds_text then
         kinds_text, kinds = its, Kinds.read(its)
         for _, one in pairs(parts) do
@@ -3655,7 +3658,7 @@ Poll.run(function()
         checked = its
         for _, one in ipairs(kinds) do
           if one.how ~= "markdown" and one.how ~= "image" and views[one.how] ~= true then
-            trouble(active_column(), "kinds:" .. tostring(one.line) .. ": there is no view " .. one.how .. ". Write markdown, image or the name of a file in views/")
+            trouble(active_column(), "kinds.txt:" .. tostring(one.line) .. ": there is no view " .. one.how .. ". Write markdown, image or the name of a file in views/")
             break
           end
         end

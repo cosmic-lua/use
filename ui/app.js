@@ -680,7 +680,7 @@ function lit() {
   CSS.highlights?.set('new', new Highlight(...[...parts.values()].map(one => one.lighted && one.find(one.lighted)).filter(Boolean)));
 }
 
-/** The action of each key, such as `cmd+shift+z`, from the person's file `shortcuts` (shortcuts.tl). */
+/** The action of each key, such as `cmd+shift+z`, from the person's file `shortcuts.txt` (shortcuts.tl). */
 let shortcuts = {};
 /** On a Mac, Ctrl has the keys of readline in every text, such as Ctrl+E and Ctrl+K. So Ctrl does not mean Cmd there. */
 const mac = /^(Mac|iP)/.test(navigator.platform);
@@ -1047,8 +1047,9 @@ class Window {
     if (box.scrollHeight > box.clientHeight + 1) return box.scrollHeight;
     if (this.rendered) return body.lastElementChild ? body.lastElementChild.getBoundingClientRect().bottom - body.getBoundingClientRect().top + body.scrollTop + 14 : 14;
     this.mirror();
-    const range = new Range(); range.selectNodeContents(under);
-    return range.getBoundingClientRect().height + 28;
+    // Without a height of its own, the layer reports the height of its text, including empty lines at the end.
+    under.style.height = '0'; const tall = under.scrollHeight; under.style.height = '';
+    return tall;
   }
   /** Returns the position in this window: the selection and the visible part. */
   where() { const {held} = this; return {id: this.id, name: this.name, held: held && {text: held.text, start: held.start, end: held.end}, top: this.box.scrollTop, follows: this.follows}; }

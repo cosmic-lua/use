@@ -21,5 +21,7 @@ require('./try.cjs')(async (page, url, {hit, tags}) => {
   await pick('proj/plan.md', 'Plan'); await page.keyboard.type('hello'); await page.keyboard.press('Enter'); await page.waitForFunction(() => [...document.querySelectorAll('.typed')].some(one => one.value.includes('TOOK'))); console.log('took:', await text('proj/+win'), 'left:', JSON.stringify(await text('proj/+Notes')));
   await line('proj/plan.md', 'Claude'); await win('proj/+Claude').waitFor(); await page.waitForSelector('input.secret'); console.log('asks:', await text('proj/+Claude'));
   await line('proj/b.md', 'nosuch'); await wait(900); await win('proj/b.md').locator('.tag').evaluate(it => { it.textContent = 'proj/gone.md Get | '; it.dispatchEvent(new Event('input')); it.focus(); getSelection().collapse(it.firstChild, 14); }); await page.keyboard.press('Enter'); await win('proj/+Errors').waitFor(); await wait(200); console.log('error:', JSON.stringify(await text('proj/+Errors')));
+  // A folder is rendered, also if its name has no slash.
+  await line('home.md', 'win plumb views'); await win('views/').waitFor(); await wait(300); const kept = await win('views/').locator('.body').isVisible() && await win('views/').locator('a:text-is("chart.tl")').count(); console.log(kept === 1 ? 'ok' : 'NOT', 'a folder without a slash is rendered');
   console.log(await tags());
 });

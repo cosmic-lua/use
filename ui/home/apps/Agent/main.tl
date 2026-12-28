@@ -406,7 +406,7 @@ local TOOLS <const>: {Tools.Tool} = {
   end),
 }
 
--- A choice of a model writes `settings`, so a new version does not replace that file. An unchanged old value in it is not a choice of the person.
+-- A choice of a model writes `settings.txt`, so a new version does not replace that file. An unchanged old value in it is not a choice of the person.
 if Own.setting("agent", "tag") == "Read Take Model Effort Key" then
   assert(Own.set("agent", "tag", "+Notes Read Take Model Effort Key"))
 end

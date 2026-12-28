@@ -51,14 +51,14 @@ function Own.source(name: string): string
   return table.concat(all, "\0")
 end
 
---- Returns the value of `name` for `whose` in the person's `settings`, or "" if it is not set.
+--- Returns the value of `name` for `whose` in the person's `settings.txt`, or "" if it is not set.
 function Own.setting(whose: string, name: string): string
-  return Settings.kept(Own.text("settings"), whose, name) or ""
+  return Settings.kept(Own.text("settings.txt"), whose, name) or ""
 end
 
---- Writes a value to `settings`.
+--- Writes a value to `settings.txt`.
 function Own.set(whose: string, name: string, value: string): (true) | (nil, Failure)
-  return Fs.write(Own.HOME .. "/settings", Settings.keep(Own.text("settings"), whose, name, value))
+  return Fs.write(Own.HOME .. "/settings.txt", Settings.keep(Own.text("settings.txt"), whose, name, value))
 end
 
 --- Returns the folder of the app `name`, which contains its `main.tl`.

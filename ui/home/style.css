@@ -57,7 +57,7 @@
   /* The space beside a text, the maximum width of a line, and the radius of the corners. */
   --pad: 16px;
   --width: 40em;
-  /* The minimum width of a column. The page shows fewer columns than `settings` says if they do not fit. */
+  /* The minimum width of a column. The page shows fewer columns than `settings.txt` says if they do not fit. */
   --column-width: 20em;
   /* The side of the tag of a window: 0 is the top, and 1 is the bottom. */
   --tag-side: 0;
