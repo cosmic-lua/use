@@ -58,6 +58,30 @@ local function test_a_quick_change_of_an_empty_field_finds_its_place()
   end, { files = { ["f.md"] = "```slow\ntask: a\nnote: \n```\n", ["views/slow.tl"] = SLOW } })
 end
 
+local function test_quick_changes_find_the_nearest_of_two_steps_with_one_name()
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb f.md")
+    desk:drawn("f.md", "<input")
+    fill(desk, "f.md", 1, 4, "x", "longer", "t")
+    fill(desk, "f.md", 1, #"t: x\ns: [ ]\ns: " + 1, "[ ]", "[x]", "s")
+    desk:text("f.md", "t: longer\ns: [ ]\ns: [x]")
+    fill(desk, "f.md", 1, #"t: x\ns: " + 1, "[ ]", "[x]", "s")
+    desk:text("f.md", "t: longer\ns: [x]\ns: [x]")
+  end, { files = { ["f.md"] = "```slow\nt: x\ns: [ ]\ns: [ ]\n```\n", ["views/slow.tl"] = SLOW } })
+end
+
+local function test_a_change_of_an_empty_field_after_that_of_a_program_changes_no_other_line()
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb f.md")
+    desk:drawn("f.md", "<input")
+    desk:line("home.md", "printf '```slow\\nnew: yes\\na: x\\nb: \\n```\\n' | win write " .. desk:window("f.md").id .. "/body")
+    desk:text("f.md", "new: yes")
+    fill(desk, "f.md", 1, #"a: x\nb: " + 1, "", "Q", "b")
+    desk:drawn("f.md", 'data-was="yes"')
+    desk:text("f.md", "new: yes\na: x\nb: \n")
+  end, { files = { ["f.md"] = "```slow\na: x\nb: \n```\n", ["views/slow.tl"] = SLOW:gsub("400", "1500") } })
+end
+
 local function test_a_fault_in_a_view_shows_in_its_block()
   Desk.run(function(desk)
     desk:line("home.md", "win plumb g.md")
