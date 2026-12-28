@@ -6,7 +6,9 @@ way of the editor Acme. The machine behind it is [cosmic](https://github.com/cos
 - `static/` is the page. `app.js` draws the windows and reports what a person does. `worker.js` starts the machine. `github.js` signs in to GitHub.
   `tailnet.js` starts the node of a tailnet (`tailnet.tl`) beside the machine, and leads the connections of programs to it.
 - `static/home/` has the files that a person finds in their home folder, among them all programs of the page: `apps/windows` holds the windows,
-  and each other folder of `apps` is an app. `home.md` is the first text that a person sees. A person can change each file in the page.
+  and each other folder of `apps` is an app. `home.md` is the first text that a person sees. It lists the parts of the guide in `guide/`,
+  and `practice/` has the file that the guide works with. If you change what the page does, change the part of the guide that describes it. A person
+  can change each file in the page.
 - [`static/home/lib/host.tl`] names each message between the program of the windows and the page, for another host or a test.
 - `mac/` is the same page as an app for the Mac, in Swift. It runs the machine as a normal program, and draws the windows itself.
 - `static/home/tests/` has the tests of these programs. `tests/` has the tests that need a browser.

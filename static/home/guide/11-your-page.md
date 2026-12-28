@@ -1,0 +1,38 @@
+# 11. your page
+
+The page is made of files in your home folder. Open one, change it and click `Put`. Agents can change these files too, so you can ask an agent for a change.
+
+## colors
+
+[theme.tl](~/theme.tl) sets the colors, the fonts and the sizes, such as the smallest width of a column (`column_width`). `tags = "bottom"` puts the tag of each window at the bottom. A change applies at once. The file is Teal, but it can hold only values, and it never runs. Try a theme. Acme is light, the original is dark, and the other one follows your computer:
+
+[Acme](<!cp ~/themes/acme.tl ~/theme.tl>) [Day and night](<!cp ~/themes/day-night.tl ~/theme.tl>) [Original](<!cp /use/theme.tl ~/theme.tl>)
+
+To make a theme, change `theme.tl` and keep a copy in [~/themes/](~/themes/).
+
+## the other files
+
+- [settings.txt](~/settings.txt) sets the number of columns, the commands in new tags, and the model for new agents.
+- [shortcuts.txt](~/shortcuts.txt) sets the keys. Each line has a key and what it does. Add the line `F2 Put`, and F2 saves the text where you type.
+- [kinds.txt](~/kinds.txt) sets which files open as rendered Markdown or as images. The line `.meter meter` opens each file `NAME.meter` with the view [meter](~/views/meter.tl).
+- [words.txt](~/words.txt) has the words that `Talk` must know.
+- [agent.md](~/agent.md) has the instructions for new agents.
+- [start.sh](~/start.sh) runs when the machine starts.
+- [~/apps/](~/apps/) and [~/lib/](~/lib/) have the programs. The app [windows](~/apps/windows/main.tl) draws this page and runs the commands in the tags. The app [plumb](~/apps/plumb/main.tl) decides what opens when you click a link or a word.
+
+## go back to the original
+
+The folder `/use` has the original of each file. A new version of the page replaces only the files that you did not change. If you changed one file of an app, the whole app stays as it is.
+
+- Run `diff /use/theme.tl ~/theme.tl` to see what you changed.
+- Run `cp /use/theme.tl ~/theme.tl` to restore a file. If you delete a file, `Restart` also restores it.
+- If the page does not work after a change, add `?plain` to its address. The page then uses the originals and keeps your files, so that you can correct them.
+
+## install the page
+
+You can install the page as an app, and start it without a network.
+
+- In Chrome, click Install in the address bar.
+- On an iPhone, press Share, then Add to Home Screen. The app and Safari keep separate files there.
+
+Next: [Connections](12-connections.md)
