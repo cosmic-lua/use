@@ -47,7 +47,7 @@ for event in events do
     if code ~= nil and address ~= nil then
       show("Enter this code at [" .. address:gsub("^https://", "") .. "](" .. address .. "):\n\n# " .. code .. "\n\nThis window shows when you are signed in. The code is valid for 15 minutes.")
     elseif why ~= nil then
-      show("**You are not signed in.** " .. why .. ".\n\n[Try again](!again)")
+      show("**The sign-in did not finish.** " .. why .. ".\n\n[Try again](!again)")
     elseif text == "done" and not signed_in() then
       show("**GitHub refused the new token.**\n\n[Try again](!again)")
     end

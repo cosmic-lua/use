@@ -2,8 +2,11 @@
 // stay in the file of the person's keys (keys.mjs), outside the machine. A program sends `key:api.github.com` in place of the token.
 
 const HOST = 'api.github.com', NAME = `key:${HOST}`;
-/** The name in the file of the keys for what this module stores, as JSON: `refresh`, the token that makes a new one, `ends`, the time in ms at which the token ends, and `asked`, a sign-in that waits for the person. */
-const KEPT = 'github.com';
+/**
+ * The name in the file of the keys for what this module stores, as JSON: `token`, `refresh`, the token that makes a new one, `ends`, the time in ms at
+ * which the token ends, and `asked`, a sign-in that waits for the person. It has a space, so it is not the name of a host with a key.
+ */
+const KEPT = 'github sign-in';
 /** The client id of cosmic's App at GitHub, which is not secret, and the Worker that passes requests to github.com (site/sign_in/relay.tl). */
 const CLIENT = 'Iv23liCPmlDYIj5DvZkK', RELAY = 'https://cosmic-sign-in.cosmic-as.workers.dev';
 /** How long before its end a token is renewed, and the time between two tries, in ms. */
@@ -35,23 +38,28 @@ export class Github {
   /** Puts the token of the answer `got` in place of the old one. */
   static take(got, kept, all) {
     all.set(HOST, got.access_token);
-    Object.assign(kept, {refresh: got.refresh_token, ends: got.expires_in && Date.now() + got.expires_in * 1000});
+    Object.assign(kept, {token: got.access_token, refresh: got.refresh_token, ends: got.expires_in && Date.now() + got.expires_in * 1000});
   }
   /** Starts a sign-in for the window `id`. */
   async start(id) {
+    let got, before;
+    try { got = await post('/login/device/code', {}); } catch (error) { return this.tell(id, `failed GitHub did not answer: ${error.message}`); }
+    if (!got.device_code) return this.tell(id, `failed GitHub gave no code: ${got.error}`);
     try {
-      const got = await post('/login/device/code', {});
-      if (!got.device_code) throw new Error(got.error ?? 'there is no code in the answer');
-      const before = this.kept.asked, asked = {id, device: got.device_code, every: got.interval ?? 5, until: Date.now() + (got.expires_in ?? 900) * 1000};
-      await this.change(kept => { kept.asked = asked; });
+      const asked = {id, device: got.device_code, every: got.interval ?? 5, until: Date.now() + (got.expires_in ?? 900) * 1000};
+      await this.change(kept => { before = kept.asked; kept.asked = asked; });
       if (before && before.id !== id) this.tell(before.id, 'failed Another window started a sign-in');
       this.tell(id, `code ${got.user_code} ${got.verification_uri}`);
-      await this.wait(asked);
-    } catch (error) { this.tell(id, `failed GitHub did not answer: ${error.message}`); }
+      await this.waits(asked);
+    } catch (error) { this.tell(id, `failed The browser could not store the sign-in: ${error.message}`); }
   }
-  /** Waits until the person has entered the code. It is stored, so the page can load again meanwhile: a phone often drops a page while another one is in front. */
-  async wait(asked = this.kept.asked) {
-    if (!asked) return;
+  /** Goes on with a sign-in that an earlier load of the page started. A phone often drops a page while the person is at another one. */
+  async resume() {
+    const {asked} = this.kept;
+    try { if (asked) await this.waits(asked); } catch (error) { this.tell(asked.id, `failed The browser could not store the sign-in: ${error.message}`); }
+  }
+  /** Waits until the person has entered the code. */
+  async waits(asked) {
     const mine = kept => kept.asked?.device === asked.device, ends = async (words, edit) => {
       let was = false;
       await this.change((kept, all) => { was = mine(kept); if (!was) return false; delete kept.asked; edit?.(kept, all); });
@@ -71,8 +79,9 @@ export class Github {
   }
   /** Renews a token that ends soon. If GitHub refuses, the person is no longer signed in. */
   async renew() {
-    const {refresh, ends} = this.kept, now = Date.now();
-    if (!ends || now < ends - EARLY || (now < ends && now < this.later)) return;
+    const {token: old, refresh, ends} = this.kept, now = Date.now();
+    // The person can have typed a token of their own.
+    if (!ends || this.keys.all.get(HOST) !== old || now < ends - EARLY || (now < ends && now < this.later)) return;
     let got = {};
     try { if (refresh) got = await token({grant_type: 'refresh_token', refresh_token: refresh}); } catch (error) {
       this.later = now + AGAIN;
@@ -81,7 +90,7 @@ export class Github {
     }
     if (!got.access_token) console.warn(`GitHub did not renew the sign-in: ${got.error}`);
     // The person can have signed in again meanwhile.
-    await this.change((kept, all) => { if (kept.refresh !== refresh || kept.ends !== ends) return false; if (got.access_token) Github.take(got, kept, all); else { all.delete(HOST); delete kept.refresh; delete kept.ends; } });
+    await this.change((kept, all) => { if (all.get(HOST) !== old) return false; if (got.access_token) Github.take(got, kept, all); else { all.delete(HOST); for (const name of ['token', 'refresh', 'ends']) delete kept[name]; } });
   }
   /** Returns `reach` with the person's keys, as `Keys.signed` does. A request to GitHub with the name of the token goes without it if the person is not signed in, because anyone can read what is public. */
   signed(reach) {

@@ -43,6 +43,9 @@ require('./try.cjs')(async (page, url) => {
   same('it knows only the name', await said('echo $GITHUB_TOKEN'), 'key:api.github.com');
   same('no file has a token', await said(`grep -rlE 'gh[ur]_[0-9]|dc-secre[t]' /home /disk /tmp /use; echo none`), 'none');
 
+  // A token that the person types is theirs: it stays when the one of the sign-in ends. Then they sign in again.
+  await line('win write home.md/ctl "hidden api.github.com ghp_ Type a token"'); await page.locator('input.secret').fill('ghp_0123456789'); await page.keyboard.press('Enter'); await page.locator('input.secret').waitFor({state: 'detached'});
+  await ask('GET', '/repos/a/b'); same('a typed token is used', got.splice(0), ['GET /repos/a/b Bearer ghp_0123456789']);
   // The next one ends soon, and GitHub refuses to renew it.
   refuses = true; await win('+GitHub').locator('a, button', {hasText: 'Sign in again'}).first().click(); await win('+GitHub').locator('text=refused the new token').waitFor();
   got.length = 0; await ask('GET', '/repos/a/b'); same('after a refusal nobody is signed in', got.splice(0), ['GET /repos/a/b ']);
