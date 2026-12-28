@@ -47,6 +47,9 @@ local function mark_words(it: Page, name: string, words: string)
   it:js("(name, words) => { const it = its.field(name), at = it.value.indexOf(words); it.focus(); it.setSelectionRange(at, at + words.length); it.dispatchEvent(new Event('select')); }", name, words)
 end
 
+--- The place of the sign after the words of the section `words` of a rendered text.
+local BESIDE <const> = "(name, title) => { const words = new Range(); words.selectNodeContents([...its.window(name).querySelectorAll('h2')].find(it => it.textContent === title)); const {right, top} = words.getBoundingClientRect(); return {x: right + 14, y: top + 10}; }"
+
 --- Sections of Markdown collapse at their headings in the rendered text, and stay so.
 local function test_sections_collapse()
   Page.run({}, function(it: Page)
@@ -54,7 +57,7 @@ local function test_sections_collapse()
     it:line("home.md", "win plumb p.md")
     it:is("p.md", "its.all('h2').length > 2 && !!its.window('p.md')?.querySelector('h2')", true)
     local LINES <const> = "its.window('p.md').querySelector('.body').innerText.split('\\n').filter(Boolean)"
-    it:click(it:at("() => { const words = new Range(); words.selectNodeContents([...its.window('p.md').querySelectorAll('h2')].find(it => it.textContent === 'One')); const {right, top} = words.getBoundingClientRect(); return {x: right + 14, y: top + 10}; }"))
+    it:click(it:at(BESIDE, "p.md", "One"))
     it:is("with the sections in it", LINES, { "Plan", "Begin.", "One", "Two", "second code", "Three", "last words" })
     it:reload()
     it:is("it stays so after a reload", LINES, { "Plan", "Begin.", "One", "Two", "second code", "Three", "last words" })
@@ -165,12 +168,17 @@ local function test_line_breaks_of_windows()
     it:type("X")
     shows(it, "typed", "r.txt", "one\ntwo\nXthree")
     has(it, "typed", "r.txt", "one\ntwo\nXthree")
-    open(it, "a.md", "# A\r\nx\r\n## B\r\nlast")
-    sign(it, "a.md", 2)
-    shows(it, "collapsed", "a.md", "# A\nx\n## B")
-    mark(it, "a.md", 10, 10)
-    it:type(" C")
-    shows(it, "typed in the heading", "a.md", "# A\nx\n## B C")
-    has(it, "typed in the heading", "a.md", "# A\nx\n## B C\nlast")
+    -- In such a source nothing is collapsed, also if a section of the rendered text is.
+    it:put("a.md", "# A\r\nx\r\n## B\r\nlast")
+    it:line("home.md", "win plumb a.md")
+    it:is("a.md", "!!its.window('a.md')?.querySelector('h2')", true)
+    it:click(it:at(BESIDE, "a.md", "B"))
+    it:is("collapsed", "its.window('a.md').querySelector('.body').innerText.includes('last')", false)
+    it:command("a.md", "Edit")
+    shows(it, "the source", "a.md", "# A\nx\n## B\nlast")
+    mark(it, "a.md", 11, 11)
+    it:type("X")
+    shows(it, "typed below", "a.md", "# A\nx\n## B\nXlast")
+    has(it, "typed below", "a.md", "# A\nx\n## B\nXlast")
   end)
 end
