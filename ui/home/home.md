@@ -232,4 +232,6 @@ On a phone, or in a narrow window of the browser, one window fills the page, and
 - `Map` at the top, or two fingers that come together, zooms out to all windows. Press one to go into it.
 - Hold a word to select it, then press beside the words in the tag to type a note about it.
 
+This page can be an app. On an iPhone press Share, then Add to Home Screen. In Chrome press Install in the bar of the address. The app starts without a network too. On an iPhone it has files of its own, apart from those in Safari.
+
 Your files and windows are kept in this browser.

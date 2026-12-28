@@ -132,3 +132,6 @@ details > summary, div.fold { position: relative; padding-left: 16px; } details 
   .page > .line > .tag, .page > .line > .status { padding-block: 6px; }
   .map .page > .parts, .map .column > .parts { gap: 28px; }
 }
+/* An app on a phone: what the phone draws at the edges of the screen stays free. */
+.page { padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); box-sizing: border-box; } .page > .line { padding-top: env(safe-area-inset-top); }
+@media (max-width: 600px) { :root:not(.typing, .map) .window > .line { padding-bottom: env(safe-area-inset-bottom); } }

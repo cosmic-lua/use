@@ -4,7 +4,12 @@
 /** An element with a class, and what stands in it. */
 const made = (name, ...inside) => { const it = document.createElement('div'); it.className = name; it.append(...inside); return it; };
 
-const machine = new Worker(`worker.js${location.search}`, {type: 'module'});
+const machine = new Worker('worker.js', {type: 'module', name: location.search});
+// An app on a home screen starts without a network, and the browser does not clear its files by itself.
+if (new URLSearchParams(location.search).has('app')) {
+  navigator.serviceWorker?.register('offline.js');
+  navigator.storage?.persist?.();
+}
 /** What was written and is not confirmed yet, by its path: what comes for it meanwhile is older. */
 const writing = new Map();
 /** The last write that the program has done. */
@@ -874,7 +879,10 @@ function lay(rows) {
 /** The person's own style.css, over the one that came with the page. The browser keeps it, so that the page has it before the program runs. `?plain` leaves it out. */
 const own = new CSSStyleSheet();
 document.adoptedStyleSheets = [own];
-function dress(text) { if (new URLSearchParams(location.search).has('plain')) return; localStorage.setItem('style', text); own.replaceSync(text); room(); }
+function dress(text) { if (new URLSearchParams(location.search).has('plain')) return; localStorage.setItem('style', text); own.replaceSync(text); room(); shade(); }
+/** The bar of a phone or of an app's window has the color of the page's tag. */
+function shade() { const line = document.querySelector('.page > .line'); if (line) document.querySelector('meta[name=theme-color]').content = getComputedStyle(line).backgroundColor; }
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', shade); addEventListener('load', shade);
 dress(localStorage.getItem('style') ?? '');
 
 /** How high the bar is over a column of the map, by which it is dragged, as style.css has it. */
@@ -1003,6 +1011,8 @@ columns.element.addEventListener('scroll', event => {
 }, true);
 /** The keyboard of a phone lies over the page, which is as high as what is left. */
 function fit() {
+  // The room that a phone wants free at the bottom is there while its keyboard is not.
+  document.documentElement.classList.toggle('typing', visualViewport.height < innerHeight - 100);
   document.documentElement.style.setProperty('--high', small.matches ? `${visualViewport.height}px` : '100%'); if (map.on) map.fit();
   if (small.matches) scrollTo(0, 0);
 }
