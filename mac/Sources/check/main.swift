@@ -142,11 +142,11 @@ until("after a new start the windows are there again", page.names) { page.ready 
 picture("5-again")
 
 // The links of a rendered text.
-open("own.md"); page.insert("# Own\n\n## Links\n\nThe keys come from [shortcuts](shortcuts.txt), and each window has tags.\n", in: "own.md"); settle(); page.press("Put", in: "own.md"); page.press("View", in: "own.md")
+open("own.md"); page.insert("# Own\n\n## Links\n\nThe keys come from [shortcuts](shortcuts.tl), and each window has tags.\n", in: "own.md"); settle(); page.press("Put", in: "own.md"); page.press("View", in: "own.md")
 until("a text of its own is rendered", page.tag("own.md") ?? "") { page.tag("own.md")?.contains("Edit") == true && page.shown("own.md")?.contains("Links") == true }; settle()
-expect("a rendered text shows no Markdown", page.shown("own.md")?.contains("](shortcuts.txt)") == false && page.shown("own.md")?.contains("## ") == false)
+expect("a rendered text shows no Markdown", page.shown("own.md")?.contains("](shortcuts.tl)") == false && page.shown("own.md")?.contains("## ") == false)
 expect("a link has the color of links", page.draws("shortcuts", in: "own.md", as: "link") && !page.draws("from", in: "own.md", as: "link"))
-page.click("shortcuts", in: "own.md"); until("a click on a link follows it", page.names) { page.tag("shortcuts.txt") != nil }
+page.click("shortcuts", in: "own.md"); until("a click on a link follows it", page.names) { page.tag("shortcuts.tl") != nil }
 picture("6-links")
 page.select("tags", in: "own.md"); map(); expect("the map takes the keyboard from a rendered text", !page.types(in: "own.md"))
 page.leave(); until("after the map the keyboard goes back to the rendered text") { !page.maps && page.types(in: "own.md") }
@@ -319,7 +319,17 @@ final class Spoken: Sound {
   }
   func stop() { stopped = true }
 }
-let spoken = Spoken(); page.hear(spoken)
+/// Stands for the speech recognition of macOS, which a virtual Mac does not have. It hears the words of `spoken`, one more with each piece of sound.
+final class Hears: Ears {
+  func ready() async throws -> String? { nil }
+  func hear() async throws -> Hearing {
+    let all = spoken.words, parts = all.split(separator: " "), (words, out) = AsyncThrowingStream<(String, final: Bool), Error>.makeStream()
+    nonisolated(unsafe) var count = 0
+    return Hearing(take: { _ in count += 1; if count < parts.count { out.yield((parts[..<count].joined(separator: " "), final: false)) } }, finish: { out.yield((all, final: true)); out.finish() }, words: words)
+  }
+}
+let spoken = Spoken()
+if #available(macOS 26, *), Recognizer.isAvailable { page.hear(spoken) } else { print("     this Mac has no speech recognition: a stand-in hears the words"); page.hear(spoken, Hears()) }
 spoken.words = "The quick brown fox jumps over the lazy dog."
 open("said.md"); page.type("Hear: ", in: "said.md"); settle(); page.put(cursor: 6, in: "said.md")
 page.press("Talk", in: "said.md"); until("Talk starts, or offers the model of macOS", page.status("said.md")) { page.waves("said.md") > 0 || page.status("said.md").contains("Load the model") }
@@ -464,5 +474,6 @@ page.type("", in: "long.tl"); page.insert(long, in: "long.tl"); settle(1)
 let times = (0..<40).map { _ in let from = ContinuousClock.now; page.type("x", in: "long.tl"); page.picture(URL(fileURLWithPath: "/dev/null")); return Double((ContinuousClock.now - from).components.attoseconds) / 1e15 }.sorted()
 print(String(format: "     a letter in a text of 1 MB takes %.1f ms with a picture of the page, at most %.1f ms", times[20], times[39]))
 settle(1); expect("the program has the long text", page.settled)
-page.stop()
+let errors = page.text("+Errors"); page.stop()
+if wrong > 0, let errors { print("     +Errors: \(errors)") }
 print(wrong == 0 ? "all passed" : "\(wrong) failed"); exit(wrong == 0 ? 0 : 1)

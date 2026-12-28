@@ -424,7 +424,7 @@ public final class Page: NSView, Owner {
     let name = names[key] ?? ((0xF704...0xF70F).contains(sign.value) ? "f\(sign.value - 0xF703)" : key), flags = event.modifierFlags
     return [(NSEvent.ModifierFlags.command, "cmd"), (.control, "ctrl"), (.option, "alt"), (.shift, "shift")].filter { flags.contains($0.0) }.map(\.1).joined(separator: "+") + (flags.intersection([.command, .control, .option, .shift]).isEmpty ? "" : "+") + name
   }
-  /// Does what the person's file `shortcuts.txt` says about these keys: for the tag or window with the cursor, or else for the active window. Returns false if
+  /// Does what the person's file `shortcuts.tl` says about these keys: for the tag or window with the cursor, or else for the active window. Returns false if
   /// it says nothing about them.
   public func shortcut(_ event: NSEvent) -> Bool {
     let at = window?.firstResponder
