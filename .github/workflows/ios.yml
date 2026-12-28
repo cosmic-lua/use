@@ -74,15 +74,11 @@
         },
         {name: "compile", if: "inputs.what == 'build'", run: "bin/cosmic cmd/ios/main.tl build"},
         {name: "use it in a simulator", if: "inputs.what == 'test'", run: "bin/cosmic cmd/ios/main.tl test"},
+        # A thread in the cloud reads logs, and cannot download an artifact.
         {
-          name: "take the pictures of the test",
+          name: "print why it failed, and the pictures as base64",
           if: "always() && inputs.what == 'test'",
-          run: "xcrun xcresulttool export attachments --path o/ios/test.xcresult --output-path o/ios/pictures",
-        },
-        {
-          if: "always() && inputs.what == 'test'",
-          uses: "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9", # v7.0.2
-          with: {name: "pictures", path: "o/ios/pictures", "retention-days": 7, overwrite: true},
+          run: "xcrun xcresulttool get test-results tests --path o/ios/test.xcresult | grep '\"name\"' | cut -c1-600; xcrun xcresulttool export attachments --path o/ios/test.xcresult --output-path o/ios/pictures; cd o/ios/pictures && jq -r '.[].attachments[] | [.exportedFileName, .suggestedHumanReadableName] | @tsv' manifest.json | while IFS=$'\\t' read -r file name; do sips -Z 1000 -s format jpeg -s formatOptions 50 \"$file\" --out one.jpg >/dev/null && echo \"PICTURE $name $(base64 -i one.jpg)\"; done",
         },
         {
           name: "sign it and send it to TestFlight",
