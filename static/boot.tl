@@ -145,9 +145,12 @@ if given ~= nil then
   assert(assert(Volume.open(DISK .. "/docs.db")):mount("/docs"))
 end
 carry()
--- Older home folders have this path, and the person's files can contain it. This link keeps it valid for all programs.
-local disk = assert(Volume.open(DISK .. "/machine.db"))
-assert(disk:mount("/home"))
+-- Older home folders of the page have this path, and the person's files can contain it. This keeps it valid for all programs. Another host has no such
+-- folders, and its disk can be encrypted, with a key that this program does not have.
+if given == nil then
+  local disk = assert(Volume.open(DISK .. "/machine.db"))
+  assert(disk:mount("/home"))
+end
 files()
 -- The person can edit keys.json, so an error in it must not stop the start.
 local fine, why = pcall(keys)

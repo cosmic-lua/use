@@ -34,7 +34,7 @@ final class Map: NSView {
     windows = []; columns = []
     var x = 0.0
     for (n, column) in strip.columns.enumerated() {
-      let all = column.windows.map { page.windows[$0.id]! }, sizes = divided(room.height - ColumnView.strip, shares: column.windows.map(\.size), least: Strip.lowest, most: all.map { $0.most }); var y = ColumnView.strip
+      let all = column.windows.map { page.windows[$0.id]! }, above = page.columns[column.id]!.barHeight, sizes = divided(room.height - above, shares: column.windows.map(\.size), least: Strip.lowest, most: all.map { $0.most }); var y = above
       for (k, one) in all.enumerated() {
         one.isHidden = false; one.frame = NSRect(x: x + 1, y: y.rounded(), width: wide[n] - 1, height: (y + sizes[k]).rounded() - y.rounded()); y += sizes[k]
         windows.append(Part(id: one.id, column: n, box: one.frame, name: String(one.tag_.text.prefix { !$0.isWhitespace && $0 != "|" })))

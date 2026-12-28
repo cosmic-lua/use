@@ -1,17 +1,14 @@
 import AppKit
 
-/// The tag of a column. Only a strip of it is in sight. All of it appears while the mouse is on the strip or the cursor is in the tag, and covers the tag of
-/// the page, so that no window moves. The tag of a column without windows is always in sight.
+/// The tag of a column, above its windows.
 final class ColumnView: Plain, Owner {
-  static let strip: CGFloat = 8
   let id: String
   weak var page: Page?
   let handle: Handle
   private(set) lazy var tag_ = Tag(look: handle.look, owner: self)
   private let under = Plain()
-  private var over = false, wait: Timer?
-  /// The place of the column on the page, and whether it has windows.
-  var place = NSRect.zero, full = false
+  /// The place of the column on the page.
+  var place = NSRect.zero
   /// The window where the person was last.
   weak var last: WindowView?
 
@@ -20,26 +17,21 @@ final class ColumnView: Plain, Owner {
     super.init(frame: .zero)
     for one in [handle, tag_, under] { addSubview(one) }
     handle.pressed = { [weak self] event in if let self { self.page?.drag(self.id, event) } }
-    addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
     dress()
   }
   required init?(coder: NSCoder) { fatalError() }
   func dress() { guard let look = page?.look else { return }; color = look.column; under.color = look.line; handle.look = look; tag_.look = look }
 
   var active: Bool { true }
-  var open: Bool { !full || over || tag_.isFocused }
   var barHeight: CGFloat { tag_.height(in: max(place.width - 34, 60)) + 1 }
-  /// Takes its place: at the top of the column, or over the tag of the page.
+  /// Takes its place.
   func stand() {
-    let high = open ? barHeight : Self.strip
-    frame = NSRect(x: place.minX, y: full ? place.minY + Self.strip - high : place.minY, width: place.width, height: high)
-    handle.isHidden = !open; tag_.isHidden = !open
+    let high = barHeight
+    frame = NSRect(x: place.minX, y: place.minY, width: place.width, height: high)
     let wide = max(16, handle.label.count * 7 + 8)
     handle.frame = NSRect(x: 12, y: 6 + ((handle.look.tall - 14) / 2).rounded(), width: CGFloat(wide), height: 14)
     tag_.setFrameOrigin(NSPoint(x: 12 + CGFloat(wide), y: 0)); under.frame = NSRect(x: 0, y: high - 1, width: place.width, height: 1)
   }
-  override func mouseEntered(with event: NSEvent) { wait = .scheduledTimer(withTimeInterval: 0.15, repeats: false) { [weak self] _ in self?.over = true; self?.stand() } }
-  override func mouseExited(with event: NSEvent) { wait?.invalidate(); over = false; stand() }
 }
 
 /// The line between two columns or two windows. A drag of it divides their space.

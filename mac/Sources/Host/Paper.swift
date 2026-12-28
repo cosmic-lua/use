@@ -5,7 +5,7 @@ import Foundation
 public struct Paper {
   /// How words look. `color` is a name in the style, and nil is the color of a text.
   public struct Face: Hashable {
-    public var size = 1.0, bold = false, italic = false, struck = false, mono = false, color: String?
+    public var size = 1.0, bold = false, italic = false, struck = false, mono = false, code = false, color: String?
     /// The address of a link, the address that the program found in the words, and whether the link is a button.
     public var link: String?, open: String?, button = false
     /// The full time behind a short one, and the number of the fold that a click opens.
@@ -45,6 +45,8 @@ public struct Paper {
   }
 
   public private(set) var text = NSMutableString(), runs: [Run] = [], lines: [Line] = [], items: [Item] = [], known: [Known] = [], made: [Made] = [], times: Set<String> = []
+  /// The parts that open folds show, with the number of each fold.
+  public private(set) var folds: [(fold: Int, range: NSRange)] = []
   /// The space that the element wants below it.
   public private(set) var below = 0.0
   private var place: Place, short: [String: String], left = 0.0, boxes: [Box] = [], sign: (text: String, face: Face)?, fold: Int, block = 0, hidden = false
@@ -93,7 +95,7 @@ public struct Paper {
     case "b", "strong": face.bold = true; if face.color != "soft" { face.color = "ink" }
     case "em", "i": face.italic = true
     case "del", "s": face.struck = true
-    case "code", "kbd": face.mono = true
+    case "code", "kbd": face.mono = true; face.code = node.name == "code"
     case "br": return put("\u{2028}", face)
     case "time":
       let full = node.words, now = node["datetime"].flatMap { short[$0] } ?? node["data-short"] ?? full, from = end
@@ -237,7 +239,8 @@ public struct Paper {
       var line = Line(high: 1.5), head = face; line.cut = its; head.fold = n; sign = (open ? "▾" : "▸", head)
       hidden = block > 0; left += 1; paragraph(wanted, head, line); left -= 1; hidden = false
     }
-    let rest = node.elements.filter { $0.name != "summary" }
+    let rest = node.elements.filter { $0.name != "summary" }, from = end
     if !open { fold += rest.reduce(0) { $0 + $1.count("details") } } else if its { space(0.25); box(.fold) { for one in rest { $0.stack(one, face, gap: 0.125) } } } else { flow(rest, face) }
+    if open { folds.append((n, NSRange(location: from, length: end - from))) }
   }
 }
