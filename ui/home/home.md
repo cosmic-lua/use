@@ -155,7 +155,16 @@ Text that an agent changes is highlighted for a moment. To reverse the change, p
 
 The browser stores each key outside the machine in this page, so no program or agent can read it. A program has only the name of the key, such as `key:api.openai.com`. When a program sends that name to that host, the browser replaces it with the key. An agent can use the key at that company, but it cannot show the key or send it to another host.
 
-This works for any host and any program. Run `win write ctl "hidden api.example.com sk- Type a key of Example"` to type a key. Then `curl -H "authorization: Bearer key:api.example.com"` uses it. If you write a key into `keys.json`, the page moves it to the browser at the next load.
+This works for any host and any program. Run `win write ctl "hidden api.example.com sk- Type a key of Example"` to type a key. A program then sends the header `authorization: Bearer key:api.example.com`. If you write a key into `keys.json`, the page moves it to the browser at the next load.
+
+## GitHub
+
+Run [GitHub](<!GitHub>) in any tag to sign in. It shows a code, which you enter at github.com. Then choose the repositories that this page can use.
+
+- `cosmic git clone https://github.com/OWNER/NAME` copies a repository. `cosmic git push` and `cosmic git pr` push a branch and open a pull request as you. `cosmic git --help` lists all commands.
+- A program or an agent can use the API of GitHub too, such as with `cosmic.github`: the variable `GITHUB_TOKEN` is the token to send. It contains only the name of the token, `key:api.github.com`.
+
+The browser keeps the token as it keeps your other keys, and renews it. You can clone a public repository without a sign-in.
 
 ## forms, meters and charts
 
@@ -269,6 +278,7 @@ An app is a folder in [apps/](apps/) with a Teal program, `main.tl`. The name of
 - [windows](apps/windows/main.tl) holds the windows. After you change it, load the page again. If it does not start, the page shows the error and offers to start the original.
 - [plumb](apps/plumb/main.tl) decides what a press on a text means.
 - [win](apps/win/main.tl) is the command `win`.
+- [GitHub](apps/GitHub/main.tl) signs in to GitHub.
 - [Clock](apps/Clock/main.tl) shows the time at the top of the page. Start it with `win run Clock`. Its window has a form for the time zone and the format.
 - [List](apps/List/main.tl) lists the windows.
 - [Measure](apps/Measure/main.tl) shows what is slow.
