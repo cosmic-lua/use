@@ -54,7 +54,7 @@ local function draw()
   for _, row in ipairs(rows()) do
     -- The name of a window links to it.
     local name = "`" .. called(row):gsub("`", "'") .. "`"
-    local text = "- " .. (if row.hidden or row.name == "" then name else "[" .. name .. "](<" .. row.name .. ">)" end) .. " " .. (if row.status ~= "" then "*" .. row.status:gsub("%p", "\\%0") .. "* " else "" end)
+    local text = "- " .. (if row.hidden or row.name == "" then name else "[" .. name .. "](<" .. row.name .. ">)" end) .. " " .. row.id .. " " .. (if row.status ~= "" then "*" .. row.status:gsub("%p", "\\%0") .. "* " else "" end)
     if row.hidden then
       hidden[#hidden + 1] = text .. "[Show](<!show " .. row.id .. ">) [Del](<!del " .. row.id .. ">)\n"
     else

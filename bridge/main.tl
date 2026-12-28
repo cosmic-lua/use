@@ -32,9 +32,9 @@ local KEY <const>, WORK <const> = FOLDER .. "/key", FOLDER .. "/work"
 --- The code that lets the first sign-in choose the passkey.
 local CODE <const> = assert(Oauth.random(16))
 
---- Claude Code without its own tools. The server `machine` of MCP is the page: its messages are lines like all others.
+--- Claude Code without its own tools. It would still read a file that a message names as `@/path`, so `Read` is denied too. The server `machine` of MCP is the page: its messages are lines like all others.
 local CLAUDE <const>: {string} = { "-p", "--input-format=stream-json", "--output-format=stream-json", "--verbose", "--include-partial-messages",
-  "--setting-sources=user", "--tools=", "--strict-mcp-config", "--allowedTools=mcp__machine__*",
+  "--setting-sources=user", "--tools=", "--strict-mcp-config", '--settings={"permissions":{"deny":["Read"]}}', "--allowedTools=mcp__machine__*",
   '--mcp-config={"mcpServers":{"machine":{"type":"sdk","name":"machine"}}}' }
 --- The fields of a request for an agent, and the options that they become.
 local OPTIONS <const>: {string: string} = { model = "model", effort = "effort", resume = "resume", system = "system-prompt" }
@@ -162,8 +162,6 @@ local function handle(request: Server.Request): Server.Reply
   local id = path:match("^/agents/(%d+)$")
   if method == "GET" and path ~= "/agents" then return site(request.target) end
   if path ~= "/sign-in" and path ~= "/agents" and id == nil then return reply(404) end
-  local origin = request.headers["origin"]
-  if origin ~= nil and origin ~= ORIGIN then return reply(403) end
   local body, unread = Stream.read_all(request.body)
   if body == nil then return reply(400, tostring(unread)) end
   local given = Json.decode_object(if body ~= "" and id == nil then body else "{}" end)
@@ -171,7 +169,8 @@ local function handle(request: Server.Request): Server.Reply
   if method == "POST" and path == "/sign-in" then
     return sign_in(Json.string_of(given["key"]) or "", Json.string_of(given["code"]) or "")
   end
-  if sessions[Cookies.parse(request.headers["cookie"])[COOKIE] or ""] ~= true then
+  -- The browser also sends the cookie for a page of another port of localhost, and says so in this header.
+  if request.headers["sec-fetch-site"] ~= "same-origin" or sessions[Cookies.parse(request.headers["cookie"])[COOKIE] or ""] ~= true then
     return reply(401, "Sign in at " .. ORIGIN .. "/sign-in")
   end
   if method == "GET" then
@@ -186,13 +185,13 @@ local function handle(request: Server.Request): Server.Reply
     return json({ id = made })
   end
   local agent = agents[id or ""]
-  if agent == nil then return reply(404, "this agent has ended") end
+  if agent == nil then return reply(404, "Claude Code ended. The terminal of the bridge shows why") end
   if method == "DELETE" then
     agents[id or ""] = nil
     local _, _ = agent.process:stop()
   else
     local ok, _ = assert(agent.process.stdin_stream):write(body .. "\n")
-    if ok == nil then return reply(404, "this agent has ended") end
+    if ok == nil then return reply(404, "Claude Code ended. The terminal of the bridge shows why") end
   end
   return reply(204)
 end

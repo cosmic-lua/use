@@ -59,6 +59,14 @@ function State.read(rest: string, data: string): State.Output
   local from = 1
   while true do
     local at, last = all:find(INTRO, from, true)
+    -- A reset of the terminal removes the records too.
+    local reset = all:find("\27c", from, true)
+    if reset ~= nil and (at == nil or reset < at) then
+      out[#out + 1] = all:sub(from, reset - 1)
+      reports[#reports + 1] = "state=clear"
+      from = reset + 2
+      continue
+    end
     if at == nil or last == nil then break end
     out[#out + 1] = all:sub(from, at - 1)
     local stop = all:find("%c", last + 1)
@@ -107,12 +115,22 @@ local function is_id(id: string): boolean
   return true
 end
 
+--- Returns whether `body` is a report that changes something.
+function State.right(body: string): boolean
+  local none: State.Records = {}
+  return State.apply(none, body)
+end
+
 --- Applies the report `body` to `records`, of which the last one changed last. Returns true if they changed.
 function State.apply(records: State.Records, body: string): boolean
   local keys: mut {string: string} = {}
   for _, pair in ipairs(String.split(body, ":")) do
     local key, value = pair:match("^%s*(%l+)%s*=%s*([%w_.,+/=-]*)%s*$")
-    if key == nil or value == nil then continue end
+    if key == nil or value == nil then
+      -- Without its id, the report of a task would replace that of the program.
+      if pair:find("^%s*id%s*=") ~= nil then return false end
+      continue
+    end
     if #key > KEY_MOST then return false end
     keys[key] = value
   end
@@ -200,17 +218,13 @@ function State.seen(records: State.Records, runs: boolean): boolean
   return changed
 end
 
---- The name of this program in its reports: that of its app, if it is one.
-local APP <const> = (arg[0] or ""):match("apps/([%w_.+-]+)/main%.tl$") or ""
-
---- Reports `state` for this program on its standard output, as the functions below do. A task of the program has its own `id`.
-function State.tell(state: string, more?: State.Told)
+--- Returns the body of the report `state`. A task of the program has its own `id`.
+function State.report(state: string, more?: State.Told): string
   local its: State.Told = more or { msg = "" }
   local out: mut {string} = { "state=" .. state }
   local function add(key: string, value: string?)
     if value ~= nil and value ~= "" then out[#out + 1] = key .. "=" .. value end
   end
-  add("app", if APP ~= "win" then APP else nil end)
   add("id", its.id)
   add("kind", its.kind)
   add("progress", if its.progress ~= nil then tostring(its.progress) else nil end)
@@ -219,7 +233,12 @@ function State.tell(state: string, more?: State.Told)
   local msg = ((its.msg or ""):gsub("%c+", " "))
   if #msg > 2000 then msg = msg:sub(1, 1997):gsub("[\xC0-\xFF]?[\x80-\xBF]*$", "") .. "…" end
   add("msg", Codec.base64(msg))
-  assert(Fs.stdout:write(INTRO .. table.concat(out, ":") .. "\27\\"))
+  return table.concat(out, ":")
+end
+
+--- Reports `state` for this program on its standard output, as the functions below do.
+function State.tell(state: string, more?: State.Told)
+  assert(Fs.stdout:write(INTRO .. State.report(state, more) .. "\27\\"))
 end
 
 --- Reports that the program works. `progress` is a percentage.

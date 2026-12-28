@@ -43,6 +43,7 @@ end
 local BRIDGE <const> = "https://bridge.internal/agents"
 
 --- Sends a request to the bridge and returns the body of its answer. While the page loads again, no request succeeds, so this tries for 10 seconds.
+--- If only the answer was lost, the bridge gets the request twice.
 local function ask(method: string, path: string, body?: string): (string) | (nil, Failure)
   local trouble: Failure? = nil
   for _ = 1, 20 do
@@ -91,7 +92,7 @@ function ClaudeCode.prompt(talk: ClaudeCode.Talk, words: string): (true) | (nil,
   local made, unmade = ask("POST", "", assert(Json.encode({ model = talk.model, effort = talk.effort, resume = talk.session, system = talk.system })))
   if made == nil then return nil, unmade end
   local id = Json.string_of(assert(Json.decode_object(made))["id"]) or ""
-  local lines: Channel.Queue<Object> = Channel.new({ capacity = 256 })
+  local lines: Channel.Queue<Object> = Channel.new({ capacity = 1 << 20 })
   Poll.spawn(function() follow(id, lines) end)
 
   --- Why the turn failed. If a line was not sent, the last lines of the process can still give a better reason.
@@ -114,6 +115,10 @@ function ClaudeCode.prompt(talk: ClaudeCode.Talk, words: string): (true) | (nil,
   end
 
   local stopped, over, lost = false, false, false
+  --- Returns the words that arrived. When the turn stops, they wait for the next one.
+  local function heard(): {string}
+    return if stopped or talk.stopping() then {} else talk.steering() end
+  end
   --- Handles one line. Returns the failure of the turn, if it failed.
   local function take(line: Object): Failure?
     local kind = line["type"]
@@ -133,7 +138,7 @@ function ClaudeCode.prompt(talk: ClaudeCode.Talk, words: string): (true) | (nil,
       elseif not stopped then
         local result = Tools.dispatch(talk.tools, Json.string_of(params["name"]) or "", Json.object_of(params["arguments"]) or {}, { cwd = talk.cwd })
         -- Claude Code gives these words to the model together with the result.
-        for _, more in ipairs(talk.steering()) do
+        for _, more in ipairs(heard()) do
           say(more)
         end
         mcp(line, message, { content = Json.array({ { type = "text", text = String.as_utf8(result.text) } }), isError = result.is_error })
@@ -160,7 +165,7 @@ function ClaudeCode.prompt(talk: ClaudeCode.Talk, words: string): (true) | (nil,
       lost = why:find("No conversation found", 1, true) ~= nil
       if not stopped and line["is_error"] == true then return Failure.new(why) end
       -- Words that arrived during the last answer start another turn.
-      local more = talk.steering()
+      local more = heard()
       over, stopped = #more == 0, false
       if not over then say(table.concat(more, "\n\n")) end
     end
@@ -176,7 +181,7 @@ function ClaudeCode.prompt(talk: ClaudeCode.Talk, words: string): (true) | (nil,
     end
     local line, late = lines:receive(Clock.ms(100))
     if line == false then
-      trouble = unsent or Failure.new("Claude Code ended. The bridge shows why in its terminal")
+      trouble = unsent or Failure.new("Claude Code ended. The terminal of the bridge shows why")
     elseif line ~= nil then
       trouble = take(line)
     elseif late.kind ~= "timeout" then
