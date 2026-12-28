@@ -52,11 +52,11 @@ body { user-select: none; -webkit-user-select: none; }
 .numbers > [data-state]::after { margin-left: 1px; color: var(--ink); } .numbers > [data-state=blocked]::after { content: '?'; } .numbers > [data-state=error]::after { content: '!'; } .numbers > [data-state=done]::after { content: '✓'; }
 /* The sign of work: the icon in one color. The planet (`::after`) travels around the c (`::before`), and the sun (`b`) stands still. A gap in the color
    behind the sign keeps the planet apart from the c. Only `transform` changes, so the browser moves the planet without drawing the page again. */
-.orbit { --one: color-mix(in srgb, var(--link) 50%, var(--paper)); --behind: var(--tag); --side: calc(var(--mono-size)*1.15); display: none; flex: none; position: relative; width: var(--side); height: var(--side); }
+.orbit { --one: color-mix(in srgb, var(--link) 50%, var(--paper)); --behind: var(--tag); --side: calc(var(--mono-size)*1.15); display: none; flex: none; position: relative; isolation: isolate; width: var(--side); height: var(--side); }
 .orbit::before, .orbit::after, .orbit > b { content: ''; position: absolute; inset: 0; }
 .orbit::before { inset: 7%; background: conic-gradient(var(--one) 21deg, #0000 22deg 119deg, var(--one) 120deg); mask: radial-gradient(farthest-side, #0000 60%, #000 calc(60% + .7px) calc(100% - .7px), #0000); }
 .orbit::after { background: radial-gradient(circle closest-side at 79% 28.5%, var(--one) 54%, var(--behind) calc(54% + .7px) 80%, #0000 calc(80% + .7px)); animation: orbit 2s linear infinite; }
-.orbit > b { inset: 27%; background: var(--one); clip-path: polygon(50% 0%, 57% 32%, 78% 22%, 68% 43%, 100% 50%, 68% 57%, 78% 78%, 57% 68%, 50% 100%, 43% 68%, 22% 78%, 32% 57%, 0% 50%, 32% 43%, 22% 22%, 43% 32%); }
+.orbit > b { z-index: 1; inset: 27%; background: var(--one); clip-path: polygon(50% 0%, 57% 32%, 78% 22%, 68% 43%, 100% 50%, 68% 57%, 78% 78%, 57% 68%, 50% 100%, 43% 68%, 22% 78%, 32% 57%, 0% 50%, 32% 43%, 22% 22%, 43% 32%); }
 @keyframes orbit { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: reduce) { .orbit::after { animation: none; } }
 .works > .line > .orbit { display: block; margin: calc(6px + var(--mono-size)*.175) 7px 0 0; }
