@@ -75,7 +75,7 @@ Its tag has three more words. `Model` chooses another model, `Effort` says how h
 
 Three more words are for your notes. `+Notes` opens that window, or goes to it where it is open. `Take` gives them to the model and empties `+Notes`, and `Read` leaves them there.
 
-What an agent did, such as the files that it read, is one line. Click it for all of them. It is a block `steps`, which [a view](views/steps.tl) draws. While the agent works a ring turns.
+What an agent did, such as the files that it read, is one line. Click it for all of them. It is a block `steps`, which [a view](views/steps.tl) draws. While the agent works its tag says so.
 
 What an agent changes lights up for a moment. `Undo` in the tag of that window takes it back. You can make notes in the transcript too.
 
@@ -118,7 +118,7 @@ Each name is a program in [views/](views/): [form](views/form.tl), [meter](views
 
 ## Times
 
-A time that is written in full in a text, such as `2026-12-27T21:42:53Z`, shows as how long ago it is. Point at it for the whole time, or click it. A transcript has one where you say something, and one where the agent is done.
+A time that is written in full in a text, such as `2026-12-27T21:42:53Z`, shows as how long ago it is. Point at it for the whole time, or click it. A transcript has one where you say something.
 
 ## Jumps
 
