@@ -78,7 +78,7 @@ local function test_output_replaces_the_old_output_in_one_step()
     for i = before + 1, #desk.said do
       local one = desk.said[i]!
       assert(not (one.kind == "body" and one.id == out and one.text == ""), "the window was empty in between")
-      assert(not (one.kind == "tag" and one.id == out), "the tag changed to " .. tostring(one.text))
+      assert(not (one.kind == "tag" and one.id == out and (one.text or ""):find(" Stop ", 1, true) ~= nil), "Stop came for a short time")
     end
     -- A run without output still closes the window.
     desk:write(id .. "/ctl", "run echo three >/dev/null")

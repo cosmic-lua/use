@@ -276,7 +276,7 @@ class Parts {
       part.within = this; if (!this.across) part.element.style.flex = `${Math.max(part.size, .001) * 1000} 1 0`; // If the shares add up to less than 1, the browser leaves space blank.
       if (this.element.children[at] !== part.element) {
         // An element loses its scroll position when it moves.
-        const scrolled = [...part.element.querySelectorAll('.body')].map(body => [body, body.scrollTop]);
+        const scrolled = [...part.element.querySelectorAll('.body, .typed')].map(body => [body, body.scrollTop]);
         this.element.insertBefore(part.element, this.element.children[at] ?? null);
         for (const [body, top] of scrolled) body.scrollTop = top;
       }
@@ -655,6 +655,8 @@ function signed(heading, {clientX: x, clientY: y}) {
   // If the words fill the line, the sign is on the next one.
   return (x > last.right && x < last.right + last.height * 1.8 && y > last.top - 6 && y < last.bottom + 6) || (y > last.bottom && y < bottom && x > left && x < left + last.height * 1.8);
 }
+/** Returns the box of the letter `at` in the text `node`. */
+function spot(node, at) { const range = new Range(); range.setStart(node, at); range.setEnd(node, Math.min(at + 1, node.length)); return range.getBoundingClientRect(); }
 /** Returns the letters and digits of `text`, which Markdown shows unchanged, with the position of each. */
 function letters(text) {
   const at = []; let bare = '';
@@ -924,11 +926,18 @@ class Window {
     this.follows = true;
     for (const box of [this.body, this.typed]) {
       let top = 0; box.addEventListener('scroll', () => { if (box === this.box) { if (this.near) this.follows = true; else if (box.scrollTop < top) this.follows = false; } top = box.scrollTop; });
-      new ResizeObserver(() => { if (box === this.box) this.follow_end(); }).observe(box);
+      // With another width, the lines break at other places, and the first line in view stays the first one.
+      let wide = 0;
+      new ResizeObserver(() => {
+        if (box !== this.box) return;
+        const {line} = this, {clientWidth} = box, turned = wide && clientWidth && wide !== clientWidth; wide = clientWidth;
+        if (turned && line?.node.isConnected && line.at < line.node.length && box.scrollTop) box.scrollTop += spot(line.node, line.at).top - box.getBoundingClientRect().top - line.y;
+        this.follow_end();
+      }).observe(box);
     }
     // Store the position in the text, so that it can be restored when the window opens again.
     let telling;
-    for (const box of [this.body, this.typed]) box.addEventListener('scroll', () => { clearTimeout(telling); telling = setTimeout(() => { if (parts.has(id)) write(`${id}/where`, JSON.stringify(this.where())); }, 150); });
+    for (const box of [this.body, this.typed]) box.addEventListener('scroll', () => { clearTimeout(telling); telling = setTimeout(() => { if (!parts.has(id)) return; write(`${id}/where`, JSON.stringify(this.where())); if (box !== this.box) return; const its = this.first(); this.line = its && {...its, y: spot(its.node, its.at).top - box.getBoundingClientRect().top}; }, 150); });
     for (const box of [this.body, this.typed]) box.addEventListener('mousedown', event => this.count(event));
     document.addEventListener('selectionchange', () => {
       if (this.selected()) this.hold();
@@ -1222,6 +1231,46 @@ class Window {
     if (held && !this.rendered && this.text.slice(held.start, held.end) === held.text) this.point(held.start, held.end);
     this.held = held; this.box.scrollTop = top; lit();
   }
+  /** Makes the window active again where it stands, because the active one was closed. The person can have scrolled it since the last jump. */
+  again() { sees(this, 'smooth'); this.box.focus({preventScroll: true}); this.choose(); }
+  /** Returns the first letter in view, as its node and its place there. */
+  first() {
+    const {box, body, under, rendered} = this, top = box.getBoundingClientRect().top + 1;
+    if (!rendered) this.mirror();
+    const node_in = root => {
+      const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      for (let node; (node = walk.nextNode());) { if (!node.data.trim()) continue; const its = new Range(); its.selectNodeContents(node); const {height, bottom} = its.getBoundingClientRect(); if (height && bottom > top) return node; }
+    };
+    let node = rendered ? undefined : under.firstChild;
+    if (rendered) for (const one of body.children) if (!one.hidden && one.getBoundingClientRect().bottom > top && (node = node_in(one))) break;
+    if (!node?.length) return undefined;
+    // A line break and some spaces have no place of their own, so the next letter counts.
+    const next = n => { while (n < node.length && (!node.data[n].trim() || !spot(node, n).height)) n++; return n; };
+    let low = 0, high = node.length;
+    while (low < high) { const middle = (low + high) >> 1, at = next(middle); if (at === node.length || spot(node, at).bottom > top) high = middle; else low = middle + 1; }
+    const at = next(low); return at < node.length ? {node, at} : undefined;
+  }
+  /** Returns what must keep its height in view when `Edit` or `View` changes the form of the text: the selection or the cursor if it is in view, else the first line. */
+  anchor() {
+    const {box, held, rendered, stays} = this, {top, bottom} = box.getBoundingClientRect();
+    // Without a scroll in between, the way back is exact.
+    if (stays && Math.abs(stays.top - box.scrollTop) < 1) return stays;
+    const at = held?.start ?? (rendered ? undefined : this.cursor[0]), its = at === undefined ? undefined : this.place_of(at), first = its && its.top >= top && its.bottom <= bottom ? undefined : this.first();
+    if (its && !first) return {at, y: its.top - top};
+    return first && {at: rendered ? this.places().from(first.node, first.at) : this.visible.in(first.at), y: spot(first.node, first.at).top - top};
+  }
+  /** Returns the box of the letter at the position `at` of the source, or of the next one that is visible. */
+  place_of(at) {
+    if (!this.rendered) { this.mirror(); const node = this.under.firstChild; for (let n = this.visible.out(at); n < node.length; n++) { const its = spot(node, n); if (its.height) return its; } return undefined; }
+    for (const {node, in: inside, of} of this.places().pieces) if (of.length && of.at(-1) >= at) { const its = spot(node, inside[of.findIndex(one => one >= at)]); if (its.height) return its; }
+    return undefined;
+  }
+  /** Scrolls so that the text of `anchor` has its height again. */
+  stay(anchor) {
+    const {box} = this, its = this.place_of(anchor.at);
+    if (its) box.scrollTop += its.top - box.getBoundingClientRect().top - anchor.y;
+    this.stays = {...anchor, top: box.scrollTop};
+  }
   /** Makes the tag ready for words, which begin with `text`. The previous line returns afterwards. */
   begin(text = '', note = false) { this.asking ??= {line: this.tag.line}; this.asking.note ||= note; this.tag.put(text); }
   /**
@@ -1491,9 +1540,14 @@ class Window {
     this.fits = fits;
     this.free = free;
     this.ask(hidden);
+    const turns = this.shown && !this.body.hidden !== rendered && this.latest, anchor = turns ? this.anchor() : undefined;
     this.rendered = rendered; this.body.hidden = !rendered; this.plain.hidden = rendered; this.mapped = null;
     this.set(this.latest); this.follow_end();
     if (rendered) this.collapse([...this.body.children]);
+    if (anchor) {
+      if (!rendered && this.held && this.text.slice(this.held.start, this.held.end) === this.held.text) this.point(this.held.start, this.held.end);
+      this.stay(anchor);
+    }
     if (!rendered && this.letters !== undefined) {
       this.reveal(this.text.length);
       const {typed, letters} = this, gap = !typed.value || typed.value.endsWith('\n\n') ? '' : typed.value.endsWith('\n') ? '\n' : '\n\n'; this.letters = undefined;
@@ -1544,6 +1598,8 @@ class Window {
     for (const one of next.slice(from, next.length - end)) this.body.insertBefore(one, before);
     this.mapped = null;
     lit(); this.found(); this.follow_end();
+    // The rendered text can come after the state of the window.
+    if (this.rendered && this.stays && Math.abs(this.stays.top - this.body.scrollTop) < 1) this.stay(this.stays);
   }
 }
 
@@ -1886,7 +1942,7 @@ const heard = {
     if (element && !finger) { tag.element.focus(); getSelection().collapse(tag.element.firstChild, tag.element.firstChild.length); }
   },
   write(_, one) { if (one) jump(one, () => one.write()); },
-  place({data, how}, one) { if (!one || (how === 'lost' && current)) return; const at = JSON.parse(data); if (how === 'before') one.before = at; else one.back(at); },
+  place({data, how}, one) { if (!one || (how === 'lost' && current)) return; const at = JSON.parse(data); if (how === 'before') one.before = at; else if (how === 'lost') one.again(); else one.back(at); },
   leaves(_, one) { one?.leave(); },
   act({how}, one) { one?.tag.act(how); },
   entered({how, text}, one) { one?.entered?.(how, text); },
