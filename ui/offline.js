@@ -1,5 +1,5 @@
-// The service worker of the app on a home screen: each file comes from the network, and from what was kept of it where there is no network.
-// The parts of cosmic are kept by worker.js, which reads them itself.
+// The service worker of the app on a home screen. It takes each file from the network, or from its stored copy if there is no network. worker.js
+// stores the parts of cosmic and reads them itself.
 addEventListener('install', () => skipWaiting());
 addEventListener('activate', event => event.waitUntil(clients.claim()));
 async function got(request) {
@@ -10,7 +10,7 @@ async function got(request) {
   const tag = answer.headers.get('etag');
   if (answer.ok && !(tag && tag === kept?.headers.get('etag'))) {
     const copy = answer.clone(), {origin, pathname} = new URL(request.url);
-    // The page and the parts that it asks for by another address are one file.
+    // Store one copy for each file, whatever the query is.
     await cache.delete(request, {ignoreSearch: true}); await cache.put(origin + pathname, copy);
   }
   return answer;

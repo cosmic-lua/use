@@ -1,4 +1,4 @@
---- `Gemini [MODEL] [EFFORT]`: an agent of one company. It is the app Agent, which then does not ask for the model.
+--- `Gemini [MODEL] [EFFORT]` starts the app Agent for this company, without the question about the model.
 
 local App = require("lib.app")
 

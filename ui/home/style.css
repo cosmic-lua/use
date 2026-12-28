@@ -8,7 +8,7 @@
 :root {
   color-scheme: light dark;
 
-  /* The tags: of the page, of a column, of a window. */
+  /* Tags: of the page, of a column and of a window. */
   --top: light-dark(#bfd9e1, #0a0e12);
   --column: light-dark(#d3e6ec, #0d1319);
   --tag: light-dark(#e8f4f8, #17202a);
@@ -16,20 +16,20 @@
   --paper: light-dark(#fffff4, #111);
   --line: light-dark(#9cc4cf, #2c3b4a);
 
-  /* Letters: of a tag or a heading, of a text, of what matters less, of links and commands. */
+  /* Text: tags and headings, body text, less important text, links and commands. */
   --ink: light-dark(#111, #fafafa);
   --text: light-dark(#222, #d4d4d4);
   --soft: light-dark(#666, #a3a3a3);
   --link: light-dark(#0059b3, #69b1ff);
 
-  /* What lies behind code, what you selected, what a program marked, what somebody else wrote, and where they took something out. */
+  /* Backgrounds: code, your selection, marks of a program, new text by someone else, and the position of a deletion. */
   --field: light-dark(#f1f1e2, #1d1d1d);
   --pick: light-dark(#eeee9e, #26466d);
   --marked: light-dark(#ffdfb0, #5a3d12);
   --new: light-dark(#bfe8bf, #1f5130);
   --gone: light-dark(#c0392b, #ff7b6b);
 
-  /* The parts of code, and of Markdown that you edit. */
+  /* Syntax colors, for code and for Markdown that you edit. */
   --c-comment: light-dark(#6e7781, #7d8590);
   --c-keyword: light-dark(#a626a4, #c792ea);
   --c-string: light-dark(#2e7d32, #9ccc8a);
@@ -46,17 +46,17 @@
   --c-quote: light-dark(#666, #a3a3a3);
   --c-mark: light-dark(#999, #6b7480);
 
-  /* Fonts: of a rendered text, and of tags, code and what you edit. */
+  /* Fonts: of a rendered text, and of tags, code and plain text. */
   --sans: Plex, system-ui, sans-serif;
   --mono: "Plex Mono", ui-monospace, Menlo, monospace;
   --size: 16px;
   --mono-size: 14px;
   --spacing: 1.4;
 
-  /* The room beside a text, its widest line, and how round a corner is. */
+  /* The space beside a text, the maximum width of a line, and the radius of the corners. */
   --pad: 16px;
   --width: 40em;
-  /* The least width of a column. Where all of them do not fit, the page shows some, and `Map` shows all. */
-  --column: 20em;
+  /* The minimum width of a column. If the columns do not all fit, the page shows some of them, and `Map` shows all. */
+  --column-width: 20em;
   --round: 3px;
 }

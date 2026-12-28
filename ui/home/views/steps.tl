@@ -1,9 +1,10 @@
---- What a program did, a line of Markdown each, as an agent writes it. It shows as one line that says how much, and opens for all.
+--- Shows the actions of a program, such as an agent. Each line of the block is one action, in Markdown. The block shows as one summary line, which
+--- opens to show each action.
 
 local Parts = require("lib.parts")
 local String = require("cosmic.string")
 
---- What several lines that begin with the same word are called.
+--- The noun for several lines that start with the same word.
 local MANY <const>: {string: string} = { ran = "commands", read = "texts", changed = "places", wrote = "files", showed = "places" }
 
 return function(text: string): Parts.Node
@@ -16,7 +17,7 @@ return function(text: string): Parts.Node
     if String.trim(line) == "" then continue end
     last = line
     kids[#kids + 1] = { kind = "words", text = line }
-    if String.starts_with(line, "it did not work") then
+    if String.starts_with(line, "failed: ") then
       failed = failed + 1
       continue
     end
@@ -27,7 +28,7 @@ return function(text: string): Parts.Node
     end
     counts[word] = (counts[word] or 0) + 1
   end
-  -- One line opens only where it may not fit in the window.
+  -- A single line opens only if it might not fit in the window.
   if #kids <= 1 then
     return { kind = "fold", text = last, kids = if #last > 50 then kids else nil end }
   end
@@ -36,6 +37,6 @@ return function(text: string): Parts.Node
     local count = counts[word] or 0
     out[#out + 1] = if count == 1 then first[word] or "" else word .. " " .. tostring(count) .. " " .. (MANY[word] or "times") end
   end
-  if failed > 0 then out[#out + 1] = tostring(failed) .. " did not work" end
+  if failed > 0 then out[#out + 1] = tostring(failed) .. " failed" end
   return { kind = "fold", text = table.concat(out, ", "), value = last, kids = kids }
 end

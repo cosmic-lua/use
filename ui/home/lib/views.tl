@@ -1,5 +1,5 @@
---- Serves the views in ~/views to the program of the windows: each line that comes is JSON with the `name` of a view and the `text` of a block, and gets a line back.
---- The program that calls this is made by the windows, with a `require` for each view there is.
+--- Serves the views in ~/views to apps/windows/main.tl. Each input line is JSON with the `name` of a view and the `text` of a block, and gets one
+--- line in return. apps/windows/main.tl generates the program that calls this function, with a `require` for each view.
 
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
@@ -26,7 +26,7 @@ function Views.serve(all: {string: Parts.View})
     local call, _ = Json.decode_object(line)
     local name, text = Json.string_of((call or {})["name"]) or "", Json.string_of((call or {})["text"]) or ""
     local view = all[name]
-    local out: {string: Json.Value} = { error = "no view " .. name }
+    local out: {string: Json.Value} = { error = "there is no view " .. name }
     if view ~= nil then
       local fine, fault = pcall(function() out = drawn(view, text) end)
       if not fine then out = { error = tostring(fault) } end

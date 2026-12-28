@@ -1,26 +1,28 @@
---- Finds a part of a text again, when lines have moved or other words around it have changed. It is the text fragment of Chrome's "Copy link to highlight"
---- (https://wicg.github.io/scroll-to-text-fragment/), and [`Fragment.make`] goes by the steps that Chrome uses to make one:
+--- Finds a selected text again after the text around it has changed. It uses the text fragments of Chrome's "Copy link to highlight"
+--- (https://wicg.github.io/scroll-to-text-fragment/), and [`Fragment.make`] follows the steps that Chrome uses to make one:
 ---
 ---     home.md:9#:~:text=[before-,]first words[,last words][,-after]
 ---
---- The words themselves are enough where they are long and there only once. A short text, or one that is there again, gets the words around it, three at first and
---- then one more on each side, until it is the only one. A long text, or one of several lines, is said by its first and last words.
+--- A long text that occurs once needs no context. A short text, or a text that occurs again, gets three words of context on each side. One more word
+--- is added on each side until the fragment is unique. A long text, or a text of several lines, is given by its first and last words.
 ---
---- Only letters and digits count, so that a fragment means the same in Markdown and in what that shows. `markdown` says that a text is Markdown, where the targets of links do not count.
+--- Only letters and digits count, so a fragment matches both the Markdown source and the rendered text. `markdown` says that a text is Markdown, in
+--- which link targets do not count.
 
 local record Fragment
-  --- A part of a text, by its first and last byte.
+  --- A range of a text, by its first and last byte.
   record Place
     from: integer
     to: integer
   end
 end
 
---- The most letters of a text that is said whole, the least of one that needs nothing around it, and how many words are added first, all as in Chrome.
+--- The limits that Chrome uses: the maximum number of letters in a text that is given in full, the minimum number of letters that needs no context,
+--- and the number of context words to start with.
 local WHOLE_MOST <const>, ALONE_LEAST <const>, WORDS_FIRST <const> = 300, 20, 3
 local WORD <const> = "[%w\128-\255]+"
 
---- A fragment, each part as it is in the text.
+--- The parts of a fragment, as they are in the text.
 local record Parts
   before: string
   first: string
@@ -28,16 +30,16 @@ local record Parts
   after: string
 end
 
---- `text` with a space for each byte that does not count.
+--- Returns `text` with a space in place of each byte that does not count.
 local function plain(text: string, markdown: boolean): string
   if not markdown then return text end
   return (text:gsub("%]%b()", function(link: string): string return "]" .. (" "):rep(#link - 1) end))
 end
 
---- The letters and digits of `text`, one after another.
+--- Returns the letters and digits of `text` without anything between them, in lower case.
 local function letters(text: string): string return (text:gsub("[^%w\128-\255]", ""):lower()) end
 
---- The byte of `text` where its letter number `n` is.
+--- Returns the byte position in `text` of its letter number `n`.
 local function byte_at(text: string, n: integer): integer
   local seen = 0
   for from, word in text:gmatch("()(" .. WORD .. ")") do
@@ -49,7 +51,7 @@ local function byte_at(text: string, n: integer): integer
   return #text
 end
 
---- Every place where the parts are in `bare`, the letters of a text: the first and the last letter of each. At most `most` of them.
+--- Returns up to `most` places in `bare` (the letters of a text) that match the parts. Each place is the index of its first and last letter.
 local function places(bare: string, parts: Parts, most: integer): {{integer}}
   local before, first, last, after = letters(parts.before), letters(parts.first), letters(parts.last), letters(parts.after)
   local out: mut {{integer}} = {}
@@ -71,7 +73,7 @@ local function places(bare: string, parts: Parts, most: integer): {{integer}}
   return out
 end
 
---- `text` as it stands in a fragment: what would end a part or a link is written as in an address.
+--- Percent-encodes `text` for a fragment, including the characters that end a part or a link.
 local function encoded(text: string): string
   return (text:gsub("%s+", " "):gsub("[^%w%._~!%*'\128-\255]", function(one: string): string
     return ("%%%02X"):format(one:byte()!)
@@ -98,7 +100,7 @@ local function parsed(fragment: string): Parts
   return { before = decoded(before or ""), first = decoded(first or text), last = decoded(last or ""), after = decoded(after or "") }
 end
 
---- The first `count` words of `text`, or the last, with what stands between them.
+--- Returns the first `count` words of `text` with the characters between them.
 local function first_words(text: string, count: integer): string
   local ends = 0
   local n = 0
@@ -109,6 +111,7 @@ local function first_words(text: string, count: integer): string
   end
   return (text:sub(1, ends):gsub("^[^%w\128-\255]+", ""))
 end
+--- Returns the last `count` words of `text` with the characters between them.
 local function last_words(text: string, count: integer): string
   local starts: mut {integer} = {}
   for from in text:gmatch("()" .. WORD) do
@@ -118,7 +121,7 @@ local function last_words(text: string, count: integer): string
   return (text:sub(starts[math.max(#starts - count + 1, 1)] or 1):gsub("[^%w\128-\255]+$", ""))
 end
 
---- The last line of `text` that has a word, or the first one.
+--- Returns the last line of `text` that contains a word.
 local function last_line(text: string): string
   return text:match("([^\n]*[%w\128-\255][^\n]*)[^%w\128-\255]*$") or ""
 end
@@ -126,7 +129,7 @@ local function first_line(text: string): string
   return text:match("^[^%w\128-\255]*([^\n]*)") or ""
 end
 
---- The fragment for the bytes `from` to `to` of `body`, or "" where no letter is among them. The words at its ends are taken whole.
+--- Returns the fragment for the bytes `from` to `to` of `body`, extended to whole words. Returns "" if the range contains no letter or digit.
 function Fragment.make(body: string, from: integer, to: integer, markdown: boolean): string
   local text = plain(body, markdown)
   while from > 1 and text:find("^[%w\128-\255][%w\128-\255]", from - 1) ~= nil do
@@ -138,7 +141,7 @@ function Fragment.make(body: string, from: integer, to: integer, markdown: boole
   local bare = letters(text)
   local first_letter = #letters(text:sub(1, from - 1)) + 1
   local last_letter = first_letter + #letters(chosen) - 1
-  -- Whether the parts mean this place and no other. The end of a range is the nearest one after its first words.
+  -- Returns true if the parts match this place and no other. A range ends at the nearest match after its first words.
   local function alone(one: Parts): boolean
     local found = places(bare, one, 2)
     local place = found[1]
@@ -158,7 +161,7 @@ function Fragment.make(body: string, from: integer, to: integer, markdown: boole
     local first, last = chosen, ""
     if not whole then
       first, last = first_words(head, words), last_words(tail, words)
-      -- The two may not share a word.
+      -- The first and the last words must not overlap.
       if not chosen:find("\n", 1, true) then
         local _, count = chosen:gsub(WORD, "")
         first, last = first_words(chosen, math.min(words, count - 1)), last_words(chosen, math.min(words, math.max(count - words, 1)))
@@ -172,8 +175,8 @@ function Fragment.make(body: string, from: integer, to: integer, markdown: boole
   return written(parts)
 end
 
---- Where `fragment` is in `body`: its first and last byte. Of several places it is the one nearest to the byte `near`. When its words were changed, it is what is still
---- there of them. Nil where too little is left.
+--- Returns the range of `body` that `fragment` matches. If several places match, it returns the one nearest to byte `near`. If the words changed, it
+--- returns the part that remains, or nil if too little remains.
 function Fragment.find(body: string, fragment: string, near: integer, markdown: boolean): Fragment.Place?
   local text = plain(body, markdown)
   local bare, parts = letters(text), parsed(fragment)
@@ -190,7 +193,7 @@ function Fragment.find(body: string, fragment: string, near: integer, markdown: 
   end
   local exact = nearest(parts)
   if exact ~= nil then return exact end
-  -- What stood around it may be other words now, or one end of it.
+  -- The context on one or both sides can have changed.
   local long = #letters(parts.first) >= ALONE_LEAST
   for _, one in ipairs({
       { before = parts.before, first = parts.first, last = parts.last, after = "" }, { before = "", first = parts.first, last = parts.last, after = parts.after },
@@ -201,7 +204,7 @@ function Fragment.find(body: string, fragment: string, near: integer, markdown: 
       if found ~= nil then return found end
     end
   end
-  -- The line that has most of its words, if that is half of them.
+  -- Look for the line that contains the most of its words, and require at least half of them.
   local wanted: mut {string: boolean} = {}
   local count = 0
   for word in (parts.first .. " " .. parts.last):lower():gmatch(WORD) do

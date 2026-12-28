@@ -1,4 +1,4 @@
---- Runs one app from another, so that an app can be another one with some words before.
+--- Runs one app as another app with extra arguments.
 
 local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
@@ -9,7 +9,7 @@ local sys = require("cosmic.sys")
 local record App
 end
 
---- Becomes the app `name` with `words`.
+--- Replaces this program with the app `name`, run with the arguments `words`.
 function App.become(name: string, words: {string})
   local folder = Own.app(name)
   Own.link(folder)

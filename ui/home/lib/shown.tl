@@ -1,4 +1,4 @@
---- What a page shows of a Markdown text: HTML, where each address such as `home.md:5` is a link, and each time that is written in full shows how long ago it is.
+--- Renders Markdown as HTML for the page. An address such as `home.md:5` becomes a link, and a full time shows how long ago it is.
 
 local Clock = require("cosmic.clock")
 local Highlight = require("cosmic.highlight")
@@ -8,12 +8,12 @@ local String = require("cosmic.string")
 local Time = require("cosmic.time")
 
 local record Shown
-  --- A text as HTML, and the times in it.
+  --- The HTML of a text, and the times that it contains.
   record Page
     html: string
     times: {string}
   end
-  --- The zone of the person, UTC until the page says it, and the times that a click has shown whole.
+  --- The person's time zone, which is UTC until the page sends it, and the times that the person clicked to see in full.
   mut zone: Time.Zone
   whole: mut {string: boolean}
 end
@@ -23,7 +23,7 @@ Shown.whole = {}
 local DAYS <const>: {string} = { "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday" }
 local MONTHS <const>: {string} = { "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December" }
 
---- The whole of the time `text`, on the calendar of the person.
+--- Formats the time `text` in full, in the person's time zone.
 function Shown.long(text: string): string
   local at, _ = Time.parse_rfc3339(text)
   if at == nil then return text end
@@ -32,7 +32,7 @@ function Shown.long(text: string): string
   return ("%s, %s %d, %d at %d:%02d:%02d %s %s"):format(assert(DAYS[its.weekday]), assert(MONTHS[its.month]), its.day, its.year, hour, its.minute, its.second, if its.hour < 12 then "AM" else "PM" end, its.abbreviation)
 end
 
---- How long ago the time `text` is, or how long until then: `now`, `5m ago`, `in 3h`, and a date where that is over a week.
+--- Formats the time `text` relative to now: `now`, `5m ago` or `in 3h`. Returns a date if the distance is more than a week.
 function Shown.short(text: string): string
   if Shown.whole[text] == true then return Shown.long(text) end
   local at, _ = Time.parse_rfc3339(text)
@@ -48,7 +48,7 @@ function Shown.short(text: string): string
   return assert(MONTHS[its.month]):sub(1, 3) .. " " .. tostring(its.day) .. (if its.year == now.year then "" else ", " .. tostring(its.year) end)
 end
 
---- `text`, a piece of HTML with no tag in it, with a link for each address.
+--- Returns `text`, which is HTML without tags, with a link for each address.
 local function linked(text: string): string
   if text:find(":%d") == nil then return text end
   local out: mut {string} = {}
@@ -70,12 +70,12 @@ local function linked(text: string): string
   return table.concat(out) .. text:sub(from)
 end
 
---- The text that `html` with no tag in it stands for.
+--- Unescapes `html`, which contains no tags.
 local function plain(html: string): string
   return (html:gsub("&quot;", '"'):gsub("&#39;", "'"):gsub("&lt;", "<"):gsub("&gt;", ">"):gsub("&amp;", "&"))
 end
 
---- `html`, the escaped text of a block of code in `language`, with a `span` for each part that has a color.
+--- Adds a `span` with a color class to each token of `html`, the escaped code of a block in `language`.
 local function colored(html: string, language: string): string
   local known = Highlight.language(language)
   if known == nil then return html end
@@ -91,13 +91,14 @@ local function colored(html: string, language: string): string
   return table.concat(out)
 end
 
---- What a line of Markdown shows, with no paragraph around it.
+--- Renders a line of Markdown without a paragraph around it.
 function Shown.line(text: string): string
   local html = String.trim(Html.raw(Markdown.html(String.trim(text))))
   return html:match("^<p>(.*)</p>$") or html
 end
 
---- `text`, which still grows, with what is begun in its last lines ended, so that no sign shows for a moment and then turns into something else.
+--- Closes the Markdown syntax that is still open in the last lines of `text`, which is still growing. Without this, the page shows characters for a
+--- moment that then disappear.
 function Shown.settled(text: string): string
   local open = false
   for line in String.lines(text) do
@@ -110,7 +111,7 @@ function Shown.settled(text: string): string
     if past == nil then break end
     from = past + 1
   end
-  -- Signs alone in a line may become a heading, a list or a rule.
+  -- A line that contains only markup characters can still become a heading, a list or a rule.
   local last = text:sub(from):gsub("[^\n]*$", function(line: string): string
     return if line:find("^[%s%-=*_#>`~+]+$") ~= nil then "" else line end
   end):gsub("%s+$", "")
@@ -128,12 +129,12 @@ function Shown.settled(text: string): string
   return text:sub(1, from - 1) .. last .. (if stars % 2 == 1 then "**" else "" end)
 end
 
---- What the page shows of `text`. A block of code whose language `view` knows shows as the HTML that `view` gives for it.
+--- Renders `text` as a page. For a code block, `view` can return the HTML to show in place of the code.
 function Shown.page(text: string, view?: function(name: string, text: string): string?): Shown.Page
   local html = Html.raw(Markdown.html(text))
   local out: mut {string} = {}
   local times: mut {string} = {}
-  -- In a link, in a block of code and in a time stands no address.
+  -- Do not link an address inside a link, a code block or a time.
   local inside = 0
   local language = ""
   local from = 1
@@ -171,7 +172,7 @@ function Shown.page(text: string, view?: function(name: string, text: string): s
   return { html = table.concat(out), times = times }
 end
 
---- What a line of Markdown shows, with a link for each address in it.
+--- Renders a line of Markdown with a link for each address in it.
 function Shown.linked_line(text: string): string
   local html = String.trim(Shown.page(String.trim(text)).html)
   return html:match("^<p>(.*)</p>$") or html

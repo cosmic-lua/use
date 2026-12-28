@@ -1,4 +1,5 @@
---- A window that a program draws: `Counter` in a tag. It writes Markdown to its body, and each press on a button comes to it as an event, with what stands in the form.
+--- An example of a program that draws its own window: run `Counter` in a tag. It writes Markdown to its body and receives each press on a button as
+--- an event, with the values of the form.
 
 local Json = require("cosmic.json")
 local Link = require("lib.link")

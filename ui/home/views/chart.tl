@@ -1,4 +1,4 @@
---- A bar for each line: a name and then a number, as in `Monday 12` or in CSV, `Monday,12`. A line without a number shows nothing.
+--- Draws a bar for each line that has a name and a number, such as `Monday 12`, or `Monday,12` in CSV. It ignores a line without a number.
 
 local Parts = require("lib.parts")
 local String = require("cosmic.string")

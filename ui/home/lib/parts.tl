@@ -1,7 +1,8 @@
---- What a view makes of the text of a block: a tree of parts. The parts are data, and here they become HTML, so no view writes markup.
+--- The parts that a view returns for the text of a block. A view returns a tree of parts as data, and this module turns it into HTML, so a view does
+--- not write markup.
 ---
---- A part that the person can change says which piece of the text of the block it stands for, by `from` and `was`: what they make of it goes there, so the text
---- always says what shows. A part with a `name` gives its value to a press on a button in the window.
+--- A part that the person can change gives its place in the text of the block with `from` and `was`. A change replaces that range, so the text always
+--- matches the display. A part with a `name` gives its value to a press on a button in the window.
 
 local Html = require("cosmic.html")
 local Shown = require("lib.shown")
@@ -9,19 +10,20 @@ local String = require("cosmic.string")
 local Svg = require("cosmic.svg")
 
 local record Parts
-  --- A part, by its `kind`:
+  --- A part. Its `kind` decides which fields it uses:
   ---
-  ---     row, column    their `kids`, beside or below one another
+  ---     row, column    `kids`, side by side or one below another
   ---     text           `text`
-  ---     words          `text`, a line of Markdown, where an address such as `a.md:5` is a link
-  ---     fold           its `kids`, which show once the person opens it, below the line `text`. While the program of the window works and this is the last thing
-  ---                    there, the line is `value`. Both are lines of Markdown. With no `kids` it is only that line
-  ---     field          a line to type in, after `text`, with `was` in it
-  ---     check          a box after `text`, `on` or not
-  ---     choice         one of `options`, after `text`: `value`
-  ---     meter          `part` of a whole, from 0 to 1, after `text`
-  ---     button         `text`, and what a press on it says or runs: `value`
-  ---     picture        a picture, as cosmic.svg makes it
+  ---     words          `text`, a line of Markdown in which an address such as `a.md:5` is a link
+  ---     fold           `text`, a line that shows `kids` when the person opens it. If the program of the window
+  ---                    is working and this is the last part, the line is `value`. Both are Markdown. Without
+  ---                    `kids`, it is only the line
+  ---     field          an input with the label `text` and the value `was`
+  ---     check          a checkbox with the label `text`, checked if `on` is true
+  ---     choice         radio buttons with the label `text`, one for each of `options`; `value` is selected
+  ---     meter          a bar with the label `text`, filled to `part`, from 0 to 1
+  ---     button         a button with the label `text`; a press sends or runs `value`
+  ---     picture        an image from cosmic.svg
   record Node
     kind: string
     text?: string
@@ -32,35 +34,35 @@ local record Parts
     options?: {string}
     kids?: {Node}
     picture?: Svg.Node
-    --- The first byte in the text of the block, and what stands there.
+    --- The first byte of the range in the text of the block, and its present contents.
     from?: integer
     was?: string
-    --- What is to stand there: for a box when it is off and when it is on, and for a choice for each of its options.
+    --- The new contents of the range. For a checkbox: unchecked, then checked. For a choice: one for each option.
     becomes?: {string}
   end
-  --- A piece of the text that the person can change.
+  --- A range of the text that the person can change.
   record Field
     name: string
     from: integer
     was: string
   end
-  --- A view: from the text of a block to what it shows.
+  --- Converts the text of a block to a part.
   type View = function(text: string): Node
   html: function(node: Node): string
   values: function(node: Node): {string: string | boolean}
   fields: function(node: Node): {Field}
 end
 
---- `text` for an element or for an attribute.
+--- Escapes `text` for an element or an attribute.
 local function safe(text?: string): string return Html.raw(Html.escape(text or "")) end
 
---- The attributes that say which piece of the text a part stands for.
+--- Returns the attributes that give the range of the text for a part.
 local function place(node: Parts.Node): string
   if node.from == nil then return " disabled" end
   return ' data-from="' .. tostring(node.from) .. '" data-was="' .. safe(node.was) .. '" data-name="' .. safe(node.name) .. '"'
 end
 
---- A label and what it is for.
+--- Returns `what` with the label of the part.
 local function labeled(node: Parts.Node, what: string): string
   return "<label><span>" .. safe(node.text) .. "</span>" .. what .. "</label>"
 end
@@ -98,10 +100,10 @@ function Parts.html(node: Parts.Node): string
   elseif node.kind == "picture" and node.picture ~= nil then
     return Html.raw(Svg.html(node.picture))
   end
-  return "<span>" .. safe("no part " .. node.kind) .. "</span>"
+  return "<span>" .. safe("there is no part " .. node.kind) .. "</span>"
 end
 
---- What the parts with a name hold.
+--- Returns the values of the named parts.
 function Parts.values(node: Parts.Node): {string: string | boolean}
   local out: mut {string: string | boolean} = {}
   local function walk(one: Parts.Node)
@@ -121,7 +123,7 @@ function Parts.values(node: Parts.Node): {string: string | boolean}
   return out
 end
 
---- The pieces of the text that the person can change.
+--- Returns the ranges of the text that the person can change.
 function Parts.fields(node: Parts.Node): {Parts.Field}
   local out: mut {Parts.Field} = {}
   local function walk(one: Parts.Node)

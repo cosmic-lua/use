@@ -1,4 +1,4 @@
-// Gives voice.js the sound of the microphone, a twentieth of a second at a time.
+// Sends the sound of the microphone to voice.js, in pieces of a twentieth of a second.
 registerProcessor('ear', class extends AudioWorkletProcessor {
   constructor() { super(); this.part = new Float32Array(800); this.size = 0; }
   process([[sound]]) {

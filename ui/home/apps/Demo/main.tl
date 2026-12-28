@@ -1,4 +1,5 @@
---- Shows how work with an agent goes, one step for each press on Next. It does by the files of the windows what a person does by hand.
+--- Demonstrates the work with an agent, one step for each press on Next. It does everything through the files of the windows (`win`), as any other
+--- program can.
 
 local Clock = require("cosmic.clock")
 local Env = require("cosmic.env")
@@ -26,7 +27,7 @@ Who feeds the cat?
 
 local function rest(ms: integer) assert(Clock.sleep(Clock.ms(ms))) end
 
---- The window called `name`, or "".
+--- Returns the id of the window `name`, or "".
 local function window(name: string): string
   for line in String.lines(assert(Link.read(""))) do
     local id, called = line:match("^(%S+) (.*)$")
@@ -35,20 +36,20 @@ local function window(name: string): string
   return ""
 end
 
---- Waits until a window is there, 10 seconds at most.
+--- Waits up to 10 seconds for a window to appear.
 local function awaited(name: string): string
   for _ = 1, 100 do
     local id = window(name)
     if id ~= "" then return id end
     rest(100)
   end
-  error("no window " .. name)
+  error("the window " .. name .. " did not appear")
 end
 
---- The window of the agent of this demo, which has its own.
+--- The id of the window of the demo's own agent.
 local agent = ""
 
---- Waits until the transcript holds `text` after the byte `from`.
+--- Waits until the transcript contains `text` after byte `from`.
 local function answered(text: string, from: integer)
   for _ = 1, 150 do
     if assert(Link.read(agent .. "/body")):find(text, from, true) ~= nil then return end
@@ -56,7 +57,7 @@ local function answered(text: string, from: integer)
   end
 end
 
---- Types `words` into the tag of a window, as a person does.
+--- Types `words` into the tag of a window, letter by letter.
 local function typed(id: string, words: string)
   for n = 1, #words do
     assert(Link.write(id .. "/ctl", "line " .. words:sub(1, n)))
@@ -65,12 +66,12 @@ local function typed(id: string, words: string)
   rest(500)
 end
 
---- Selects `text` in a window, types `words`, and makes a note of both.
+--- Selects `text` in a window, types `words`, and adds a note with both.
 local function point(id: string, text: string, words: string)
   assert(Link.write(id .. "/marks", text))
   rest(900)
   typed(id, words)
-  -- The text of this demo has one unit for each byte, as a note counts.
+  -- The demo text is ASCII, so a byte position equals the UTF-16 position that a note needs.
   local at = assert(Link.read(id .. "/body")):find(text, 1, true) or 1
   assert(Link.write(id .. "/ctl", "line\nnote " .. assert(Json.encode({ words = words, text = text, start = at - 1, ["end"] = at - 1 + #text }))))
   assert(Link.write(id .. "/marks", ""))
@@ -105,7 +106,7 @@ local function columns(): {Column}
   return out
 end
 
---- Puts the windows `moved` in the last columns, by their ids, and gives those columns nearly all of the room.
+--- Moves the windows in `moved` to the new columns, by their ids, and gives those columns most of the width.
 local function lay(fresh: {string}, moved: {string: string})
   local out: mut {Json.Value} = {}
   local all = columns()
@@ -146,12 +147,12 @@ end
 
 local fresh: mut {string} = {}
 local events = assert(Link.follow(own))
--- This gives the demo its window, before it lays out the others.
+-- This write gives the demo its window before the layout is changed.
 assert(Link.write(own .. "/tag", "+demo | "))
 local before = assert(Link.read("page/layout"))
 local place = (Env.get("HOME") or "/home") .. "/" .. PLAN
 
---- Each step: what the window says while it goes, and what it does.
+--- A step: its title, the text that the window shows, and the action.
 local record Step
   title: string
   text: string
@@ -160,8 +161,8 @@ end
 
 local steps <const>: {Step} = {
   {
-    title = "Point, then talk",
-    text = "You **select** words in a window and **type**. What you type goes into the tag of that window. **Enter** makes a **note** of it.\n\nThe note is in `+Notes` of the folder of that text, which is only text: an address, your selection, and your words.",
+    title = "Select, then comment",
+    text = "You **select** words in a window and **type**. The words that you type appear in the tag of that window. **Enter** adds them as a **note**.\n\nThe note goes to the window `+Notes` of the same folder. It is plain text: an address, your selection, and your words.",
     run = function()
       assert(Fs.mkdirs(Fs.dirname(place)))
       assert(Fs.write(place, TEXT))
@@ -171,8 +172,8 @@ local steps <const>: {Step} = {
     end,
   },
   {
-    title = "Notes collect",
-    text = "I make two more in `demo/plan.md`. A press on an **address** in `+Notes` shows the place, also when lines have moved there.",
+    title = "Collect notes",
+    text = "I add two more notes in `demo/plan.md`. A press on an **address** in `+Notes` shows the place, even if its lines have moved.",
     run = function()
       local file = awaited(PLAN)
       point(file, "the museum, then the river", "swap these if it rains")
@@ -181,20 +182,20 @@ local steps <const>: {Step} = {
     end,
   },
   {
-    title = "Any agent can read them",
-    text = "In the tag of an agent I type `read +Notes`. It reads the notes and **empties** the window, in one step.\n\nNo agent owns the notes. Any program can do the same, with `win take +Notes/body`.",
+    title = "Let an agent read them",
+    text = "I type `read +Notes` in the tag of an agent. The agent reads the notes and **empties** the window, in one step.\n\nThe notes do not belong to one agent. Any program can take them with `win take +Notes/body`.",
     run = function()
       local from = #assert(Link.read(agent .. "/body"))
       typed(agent, "read +Notes")
       assert(Link.write(agent .. "/ctl", "run read +Notes"))
-      answered("work through them here.", from)
+      answered("work through the notes here.", from)
     end,
   },
 }
 
---- Puts the page as it was. This ends the demo too.
+--- Restores the page, which also ends the demo.
 local function finish()
-  -- What was there before goes back to where it was, and the two columns of the demo go with what is in them.
+  -- The original windows return to their places. The two columns of the demo close with their windows.
   local rows = assert(Json.decode_array(before))
   local all: mut {Json.Value} = {}
   for _, row in ipairs(rows) do
@@ -222,14 +223,14 @@ end
 
 for _ = 1, 2 do
   assert(Link.write("page/ctl", "newcol"))
-  -- It is the last one.
+  -- A new column is always the last one.
   local all = columns()
   fresh[#fresh + 1] = assert(all[#all]).id
 end
 local moved: {string: string} = { [own] = assert(fresh[1]) }
 lay(fresh, moved)
 assert(Link.write(assert(fresh[2]) .. "/ctl", "run Script"))
--- It gets its window when it first says something.
+-- The agent gets its window with its first output.
 for _ = 1, 100 do
   for _, column in ipairs(columns()) do
     if column.id == fresh[2] then agent = column.windows[1] or "" end
@@ -240,7 +241,7 @@ end
 assert(Link.write(agent .. "/tag", "demo/+Agent | "))
 assert(Link.write(own .. "/ctl", "view\nline"))
 local total = tostring(#steps)
-show("# Work with an agent\n\nI show you " .. total .. " steps, with the windows here. Press Next for each.\n\nThe agent in it is a script, with fixed answers.", "[Next](!next) [Close](!close)")
+show("# Work with an agent\n\nThis demo has " .. total .. " steps and uses the windows of this page. Press Next for each step.\n\nThe agent here is a script with fixed answers.", "[Next](!next) [Close](!close)")
 local at = 0
 for event in events do
   local text = Json.string_of(event["text"])
@@ -256,7 +257,7 @@ for event in events do
     if at < #steps then
       show(said, "[Next](!next) [Close](!close)")
     else
-      show(said .. "\n\n**Now you.** Select something in `demo/plan.md`, type, and press Enter. For an agent with a real model, run `Agent`.", "[Close the demo](!close)")
+      show(said .. "\n\n**Now you.** Select words in `demo/plan.md`, type a comment, and press Enter. To start an agent with a real model, run `Agent`.", "[Close the demo](!close)")
     end
   end
 end

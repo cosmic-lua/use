@@ -1,5 +1,5 @@
-# How to write what speech recognition gets wrong, for `Talk`: what is heard, a colon, and what you mean.
-# A word alone is written as it stands here. The names of files, windows and commands on the page are known already.
+# Corrections for `Talk`. Each line has the words that speech recognition writes, a colon, and the text that you want.
+# A line for one word can also set its capital letters. `Talk` already knows the names of files, windows and commands on the page.
 get status: git status
 get commit: git commit
 get diff: git diff
