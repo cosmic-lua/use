@@ -7,7 +7,7 @@ const HOST = 'api.github.com', NAME = `key:${HOST}`;
  * which the token ends, and `asked`, a sign-in that waits for the person. It has a space, so it is not the name of a host with a key.
  */
 const KEPT = 'github sign-in';
-/** The client id of cosmic's App at GitHub, which is not secret, and the Worker that passes requests to github.com (site/sign_in/relay.tl). */
+/** The client id of cosmic's App at GitHub, which is not secret, and the Worker that passes requests to github.com (cmd/sign_in/relay.tl). */
 const CLIENT = 'Iv23liCPmlDYIj5DvZkK', RELAY = 'https://cosmic-sign-in.cosmic-as.workers.dev';
 /** How long before its end a token is renewed, and the time between two tries, in ms. */
 const EARLY = 300_000, AGAIN = 60_000;

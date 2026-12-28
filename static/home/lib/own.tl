@@ -57,14 +57,14 @@ local function said(line: string): string
   return String.trim(bare)
 end
 
---- Returns the thing, the name and the value of a line of `settings`, or three empty strings if the line holds no setting.
+--- Returns the thing, the name and the value of a line of `settings.txt`, or three empty strings if the line holds no setting.
 local function parts(line: string): (string, string, string)
   local whose, name, value = said(line):match("^([^#:%s][^:]-)%s*:%s*([^%s#]%S*)%s*(.*)$")
   if whose == nil or name == nil or value == nil then return "", "", "" end
   return whose, name, value
 end
 
---- Returns the value that `text`, in the form of `settings`, gives to `name` for `whose`, or nil if it gives none. The last line counts.
+--- Returns the value that `text`, in the form of `settings.txt`, gives to `name` for `whose`, or nil if it gives none. The last line counts.
 function Own.kept(text: string, whose: string, name: string): string?
   local found: string? = nil
   for line in String.lines(text) do
@@ -74,12 +74,12 @@ function Own.kept(text: string, whose: string, name: string): string?
   return found
 end
 
---- Returns the value of `name` for `whose` in the person's `settings`, or "" if it is not set.
+--- Returns the value of `name` for `whose` in the person's `settings.txt`, or "" if it is not set.
 function Own.setting(whose: string, name: string): string
-  return Own.kept(Own.text("settings"), whose, name) or ""
+  return Own.kept(Own.text("settings.txt"), whose, name) or ""
 end
 
---- Writes a value to `settings`, in the place of the first line that sets it. A comment on that line stays, and later lines that set it are removed.
+--- Writes a value to `settings.txt`, in the place of the first line that sets it. A comment on that line stays, and later lines that set it are removed.
 --- Returns nil and a Failure if the file cannot be written.
 function Own.set(whose: string, name: string, value: string): (true) | (nil, Failure)
   -- The value must stay on its line, and no part of it may read as a comment.
@@ -89,7 +89,7 @@ function Own.set(whose: string, name: string, value: string): (true) | (nil, Fai
   end
   local wanted: string? = whose .. ": " .. name .. " " .. String.trim(plain)
   local lines: mut {string} = {}
-  for line in String.lines(Own.text("settings")) do
+  for line in String.lines(Own.text("settings.txt")) do
     local its, set = parts(line)
     if its ~= whose or set ~= name then
       lines[#lines + 1] = line
@@ -100,7 +100,7 @@ function Own.set(whose: string, name: string, value: string): (true) | (nil, Fai
   end
   if lines[#lines] == "" then lines[#lines] = nil end
   if wanted ~= nil then lines[#lines + 1] = wanted end
-  return Fs.write(Own.HOME .. "/settings", table.concat(lines, "\n") .. "\n")
+  return Fs.write(Own.HOME .. "/settings.txt", table.concat(lines, "\n") .. "\n")
 end
 
 --- Returns the folder of the app `name`, which contains its `main.tl`.

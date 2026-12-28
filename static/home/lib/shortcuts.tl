@@ -1,4 +1,4 @@
---- Reads the person's file `shortcuts`. Each line has keys, such as `Cmd+Shift+Z`, and an action.
+--- Reads the person's file `shortcuts.txt`. Each line has keys, such as `Cmd+Shift+Z`, and an action.
 
 local String = require("cosmic.string")
 
@@ -56,7 +56,7 @@ function Shortcuts.read(text: string): Shortcuts.Read
       if name ~= nil and does ~= nil then
         known[name] = does
       else
-        faults[#faults + 1] = "shortcuts:" .. tostring(n) .. ": write the keys, such as Cmd+S, a space, and the action"
+        faults[#faults + 1] = "shortcuts.txt:" .. tostring(n) .. ": write the keys, such as Cmd+S, a space, and the action"
       end
     end
   end

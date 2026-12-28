@@ -15,7 +15,7 @@ public struct Places: Sendable {
   public init(disk: URL, cosmic: URL, boot: URL, files: URL, lock: URL) { self.disk = disk; self.cosmic = cosmic; self.boot = boot; self.files = files; self.lock = lock }
   /// The variables for `cosmic`.
   var environment: [String: String] {
-    ProcessInfo.processInfo.environment.merging(["USE_DISK": disk.path, "USE_FILES": files.path, "COSMIC_BUILD_HOME": "\(disk.path)/builds", "XDG_CACHE_HOME": "\(disk.path)/cache", "COSMIC_MEASURE": "\(disk.path)/measures.db", "TERM": "dumb"]) { $1 }
+    ProcessInfo.processInfo.environment.merging(["DISK": disk.path, "USE_FILES": files.path, "COSMIC_BUILD_HOME": "\(disk.path)/builds", "XDG_CACHE_HOME": "\(disk.path)/cache", "COSMIC_MEASURE": "\(disk.path)/measures.db", "TERM": "dumb"]) { $1 }
   }
 }
 
