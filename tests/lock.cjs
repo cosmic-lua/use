@@ -41,7 +41,7 @@ require('./try.cjs')(async (page, url) => {
   await page.waitForTimeout(500); at = Date.now(); await page.reload(); await ready(); console.log('loaded and opened in', Date.now() - at, 'ms'); same('a load asks once', await asks(), 'get ');
   // Deletion that was cut short.
   await page.evaluate(async () => { await (await navigator.storage.getDirectory()).getDirectoryHandle('machine', {create: true}); });
-  await verified(false); await page.waitForTimeout(500); load = page.waitForEvent('load'); await press(); await load; await page.waitForSelector('button');
+  await verified(false); await page.waitForTimeout(500); load = page.waitForEvent('load'); await press(); await load; await page.waitForSelector('button:not([data-n])');
   same('what was left is gone', await names(), ['keys.json', 'locked', 'locked.json']); same('it says', await page.evaluate(() => document.body.innerText.split('\n').filter(Boolean).slice(0, 2)), ['Locked', 'Unlock']);
-  await verified(true); await page.click('button'); await ready(); same('its files', (await run('sha256sum big kept')).split('\n').slice(0, 2), sum);
+  await verified(true); await page.click('button:not([data-n])'); await ready(); same('its files', (await run('sha256sum big kept')).split('\n').slice(0, 2), sum);
 });
