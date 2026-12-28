@@ -16,10 +16,15 @@ Test.policy{ timeout = 60, profiles = { "cosmic" }, grants = { { path = "o/bin",
   { path = "cmd/node", letters = "r" }, { path = "node", letters = "r" },
   { path = "fixtures", letters = "r" } } }
 
---- Builds the program in `tmp`: its path.
+--- Builds the program in `tmp`: its path. It builds from a copy, as a sandboxed test on Linux may read the folders above and not list the tree.
 local function built(tmp: string): string
+  local tree = tmp .. "/tree"
+  assert(Fs.mkdirs(tree .. "/cmd"))
+  for _, folder in ipairs({ "cmd/node", "node", "fixtures" }) do
+    assert(Fs.copy_tree(folder, tree .. "/" .. folder))
+  end
   local started = Test.cosmic({ "build", "--host", "-o", tmp .. "/out", "cmd/node" },
-    { env = { COSMIC_BUILD_HOME = tmp .. "/build" }, stdout = "capture", timeout_ns = Clock.seconds(25) })
+    { cwd = tree, env = { COSMIC_BUILD_HOME = tmp .. "/build" }, stdout = "capture", timeout_ns = Clock.seconds(25) })
   assert(assert(Child.run(started.argv, started.options)).ok)
   return tmp .. "/out/node"
 end

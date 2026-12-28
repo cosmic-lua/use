@@ -12,7 +12,7 @@ await t.run('ls');assert.match(await t.run('cosmic sql "SELECT count(*) FROM sta
 await t.ctx.close();t=await L.open(d);await t.idle();assert.equal(await version(),'/'+a+'/app.js');
 // A new version.
 const v2=L.dir+'/v2';fs.rmSync(v2,{recursive:true,force:true});fs.cpSync(tree+page,v2,{recursive:true,dereference:true});fs.appendFileSync(v2+'/stars.js','// 2\n');const b=sh(`${tree}/bin/cosmic site.tl lay ${site} ${v2}`);await up();
-assert.match(await t.run('cosmic desktop status'),new RegExp(`version +(of no release|\\d{8}-\\w{40}\\S*), page ${a}\\nupdates +a newer version`));await t.run('echo kept > a.txt');await t.run('edit a.txt');await t.p.locator('.window .editor textarea').fill('a draft');
+assert.match(await t.run('cosmic desktop status'),new RegExp(`version +(\\d{8}-\\w{40}\\S*), page ${a}\\nupdates +a newer version`));await t.run('echo kept > a.txt');await t.run('edit a.txt');await t.p.locator('.window .editor textarea').fill('a draft');
 // What runs is told, and ends once the person says so. A message that is not sent comes back.
 await t.run('open chat');await t.compose('not sent');await t.p.locator('.live .entry').first().focus();await t.run('open terminal');await t.p.waitForFunction(()=>document.querySelectorAll('.term').length===2);await t.idle();
 const first=t.p.locator('.live .entry').first();await first.fill('sleep 700 &');await first.press('Enter');await t.p.waitForFunction(()=>tab.desk.windows().some(w=>tab.desk.runs(w).length));await first.fill('sleep 600');await first.press('Enter');await t.p.locator('.live .entry').last().focus();

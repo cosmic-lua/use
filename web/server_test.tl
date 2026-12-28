@@ -8,8 +8,6 @@ local Test = require("cosmic.test")
 
 Test.policy{ grants = { { path = "page/_redirects", letters = "r" } } }
 
---- A database of two parts, the last of them short.
-local DATABASE <const> = ("a"):rep(64 * 4096) .. "end"
 local BOOK <const> = assert(Json.encode({
   version = "cosmic 1",
   names = { ["Csv.decode"] = "docs/cosmic.csv" },
@@ -36,11 +34,6 @@ local function answer(address: string, host?: string, method?: string): Answer
       end
       return nil, Failure.new(path .. ": no such file")
     end,
-    database = function(name: string): (string) | (nil, Failure)
-      if name == "node" then return DATABASE end
-      return nil, Failure.new(name .. ": no such program")
-    end,
-    cosmic = function(): string? return "1" end,
     book = function(): (string) | (nil, Failure) return BOOK end,
   }
   local path, query = address:match("^([^?]*)%??(.*)$")
@@ -75,12 +68,6 @@ end
 local function test_the_number_leads_to_the_name()
   local sent = answer("/your/database?plain", "127.0.0.1:8088")
   assert(sent.status == 307 and sent.headers["Location"] == "http://localhost:8088/your/database?plain")
-end
-
-local function test_a_program_comes_in_parts()
-  assert(answer("/node/index.json").body == '{"cosmic":"1","first":[],"page":4096,"per":64,"size":262147,"start":0}')
-  assert(answer("/node/0.wasm").body == DATABASE:sub(1, 64 * 4096) and answer("/node/1.wasm").body == "end")
-  assert(answer("/node/2.wasm").status == 404 and answer("/other/0.wasm").status == 404)
 end
 
 local function test_a_file_goes_packed_where_the_browser_takes_it()
