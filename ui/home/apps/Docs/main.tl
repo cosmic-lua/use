@@ -27,7 +27,10 @@ end
 
 if arg[1] == "--try" then
   local name = arg[2] or ""
-  local source = assert(Fs.read(Docs.ROOT .. "/try/" .. name .. ".tl"))
+  local example = Docs.ROOT .. "/try/" .. name .. ".tl"
+  -- After a fresh start the pages can still be missing.
+  if Fs.stat(example) == nil then assert(Docs.lay()) end
+  local source = assert(Fs.read(example))
   local file = name:gsub("^cosmic%.", ""):gsub("[^%w_]", "-") .. ".tl"
   local path = Own.HOME .. "/try/" .. file
   -- The person's changes to an example stay.

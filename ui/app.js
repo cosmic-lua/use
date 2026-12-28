@@ -12,14 +12,26 @@ import {askPasskey, makePasskey} from './passkey.mjs';
 
 /** The time at which this script started. */
 const scripted = performance.now();
-const begin = () => new Worker('worker.js', {type: 'module', name: location.search});
+const begin = () => new Worker(new URL('worker.js', import.meta.url), {type: 'module', name: location.search});
 let machine = begin();
 const measures = new Measures(records => machine.postMessage({path: 'page/measure', data: JSON.stringify(records)}), ['draw', 'size']);
 watch(measures);
-// An app on a home screen starts without a network, and the browser keeps its files until the person deletes them.
-if (new URLSearchParams(location.search).has('app')) {
-  navigator.serviceWorker?.register('offline.js');
+/** The version of the page: the folder with its files (site/main.tl), or undefined on a server without versions. */
+const version = new URL(import.meta.url).pathname.match(/^\/([0-9a-f]{10})\//)?.[1];
+// While this page is open, sw.js keeps the files of its version.
+if (version) navigator.locks?.request(`version ${version}`, {mode: 'shared'}, () => new Promise(() => {}));
+/** Prepares an app on a home screen to start without a network. The browser keeps the person's files until they delete them. */
+async function installed() {
   navigator.storage?.persist?.();
+  if (!version || !navigator.serviceWorker) return;
+  await navigator.serviceWorker.register('/sw.js'); (await navigator.serviceWorker.ready).active.postMessage({keep: version});
+}
+/** Runs an example of the documentation if the address names one: `?try=cosmic.csv.decode`. */
+function tried() {
+  const name = new URLSearchParams(location.search).get('try');
+  if (!name) return;
+  history.replaceState(history.state, '', '/');
+  if (/^[\w.]+$/.test(name)) write('page/ctl', `run Docs --try ${name}`);
 }
 /** The writes that are not confirmed yet, by path. An update that arrives for such a path is outdated. */
 const writing = new Map();
@@ -1271,7 +1283,7 @@ const KINDS = ['html', 'colors', 'words', 'status', 'times', 'show', 'select'];
 let ready = false;
 machine.onmessage = event => {
   const {data} = event, start = performance.now();
-  if (data.ready && !ready) { ready = true; requestAnimationFrame(() => setTimeout(started)); }
+  if (data.ready && !ready) { ready = true; requestAnimationFrame(() => setTimeout(started)); tried(); if (new URLSearchParams(location.search).has('app')) installed(); }
   if (data.did !== undefined && sent.has(data.did)) {
     const {name, at} = sent.get(data.did); sent.delete(data.did);
     measures.add('round', name, start - at); measures.add('act', name, data.took);

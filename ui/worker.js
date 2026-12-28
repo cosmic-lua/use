@@ -1,15 +1,15 @@
 // Hosts the machine of the page. `cosmic machine` runs here with its disk, one SQLite database in the browser's storage. It runs boot.tl, which
 // becomes the program that holds the windows (home/apps/windows/main.tl). The JSON lines of that program are the messages of this worker. Each
 // program runs in its own worker.
-import {Host, PartedBytes, PrivateFiles, loadProgram} from './host.mjs';
+import {Host, PrivateFiles, loadProgram} from './host.mjs';
 import {Keys} from './keys.mjs';
 import {fetching} from './worker_http.mjs';
 import {Measures} from './measure.js';
 import {OPEN, alone, lock, passkey} from './lock.js';
 
 const DISK = '/disk', HOME_FILES = ['agent.md', 'apps/Agent/main.tl', 'apps/Claude/main.tl', 'apps/Clock/main.tl', 'apps/Counter/main.tl', 'apps/Demo/main.tl', 'apps/Docs/main.tl', 'apps/GPT/main.tl', 'apps/Gemini/main.tl', 'apps/List/main.tl', 'apps/Measure/main.tl', 'apps/OpenRouter/main.tl', 'apps/Script/main.tl', 'apps/plumb/main.tl', 'apps/win/main.tl', 'apps/windows/main.tl', 'home.md', 'kinds', 'lib/app.tl', 'lib/docs.tl', 'lib/edit.tl', 'lib/fragment.tl', 'lib/heard.tl', 'lib/kinds.tl', 'lib/lines.tl', 'lib/link.tl', 'lib/own.tl', 'lib/parts.tl', 'lib/shortcuts.tl', 'lib/shown.tl', 'lib/speed.tl', 'lib/units.tl', 'lib/views.tl', 'settings', 'shortcuts', 'start.sh', 'style.css', 'themes/acme.css', 'themes/night.css', 'views/chart.tl', 'views/form.tl', 'views/meter.tl', 'views/steps.tl', 'words'];
-// The name of this worker is the query of the page, because a copy that offline.js stored has the address of the file without a query.
-const encoder = new TextEncoder(), early = [], PLAIN = new URLSearchParams(name).has('plain'), APP = new URLSearchParams(name).has('app');
+// The name of this worker is the query of the page.
+const encoder = new TextEncoder(), early = [], PLAIN = new URLSearchParams(name).has('plain');
 /** The id of the window program in the machine. */
 const WINDOWS = 'windows';
 /**
@@ -84,37 +84,6 @@ async function before(disk, module) {
   return PrivateFiles.open('ui', {key: OPEN, module, wait: 5000, spare: 0});
 }
 
-/** Returns the names of the parts of cosmic. */
-const names = index => Array.from({length: Math.ceil(index.size / (index.page * index.per))}, (_, n) => `/cosmic/program/${n}.wasm`);
-/** Returns all parts that an app has stored, or nothing if they belong to another version of cosmic. */
-async function kept_parts(index) {
-  const cache = await caches.open('cosmic'), of = await cache.match('/cosmic/of');
-  if (await of?.text() !== JSON.stringify(index)) return undefined;
-  const parts = await Promise.all(names(index).map(async name => (await cache.match(name))?.blob()));
-  return parts.every(Boolean) ? parts : undefined;
-}
-/** Stores the parts and the files of this start, so that the next start needs no network. */
-async function keep_parts(index) {
-  const page = await caches.open('page');
-  // During the first start, offline.js was not active yet.
-  for (const name of ['/', '/app.js', '/worker.js', '/cosmic/core.wasm', '/host.mjs', '/worker_http.mjs', '/keys.mjs', '/lock.js', '/measure.js', '/passkey.mjs', '/talk.js', '/voice.js', '/voice-worker.js', '/voice-ear.js', '/style.css', '/cosmic/program/index.json', '/boot.tl', ...HOME_FILES.map(name => `/home/${name}`), ...['Mono-Regular', 'Mono-SemiBold', 'Sans-Regular', 'Sans-SemiBold'].map(name => `/fonts/IBMPlex${name}.woff2`)]) if (!await page.match(name)) await page.add(name);
-  await caches.delete('cosmic');
-  const cache = await caches.open('cosmic'), coming = names(index);
-  await Promise.all(Array.from({length: 6}, async () => { for (let name; (name = coming.shift());) await cache.add(name); }));
-  await cache.put('/cosmic/of', new Response(JSON.stringify(index)));
-}
-
-/** Loads cosmic. An app reads the stored parts when it needs them. */
-async function cosmic() {
-  const url = new URL('cosmic', location.href).href;
-  if (!APP) return loadProgram(url);
-  const index = await fetch('cosmic/program/index.json').then(got => got.json()), kept = await kept_parts(index);
-  if (kept) return {module: await WebAssembly.compileStreaming(fetch('cosmic/core.wasm')), bytes: new PartedBytes({...index, url: `${url}/program`}, kept)};
-  const came = await loadProgram(url);
-  came.rest.then(() => keep_parts(index)).catch(error => console.warn(`cosmic could not be stored: ${error.message}`));
-  return came;
-}
-
 /** Opens the disk of the machine and the keys. If the machine is locked, first waits for the key. */
 async function opened(module) {
   await alone();
@@ -127,7 +96,7 @@ async function opened(module) {
 }
 
 try {
-  const [{module, bytes}, boot, ...came] = await Promise.all([cosmic(),
+  const [{module, bytes}, boot, ...came] = await Promise.all([loadProgram(new URL('cosmic', location.href).href),
     ...['boot.tl', ...HOME_FILES.map(name => `home/${name}`)].map(name => fetch(name).then(async got => new Uint8Array(await got.arrayBuffer())))]);
   reached('files'); const disk = await opened(module), old = await before(disk, module);
   reached('disk');

@@ -2,8 +2,8 @@
 {
   name: "site",
 
-  # The desktop. A pull request runs its checks and its browser tests. On main the same runs, and where it passes
-  # the desktop goes to use.cosmic.as: when a change lands, and by hand. It takes the cosmic that bin/cosmic.pin names.
+  # The page at use.cosmic.as. A pull request runs its checks and its browser tests. On main the same jobs run, and if they pass,
+  # the site is published: when a change lands, and by hand. The cosmic is the one that bin/cosmic.pin names.
   "on": {
     pull_request: {},
     push: {branches: ["main"]},
@@ -12,12 +12,12 @@
 
   permissions: {contents: "read"},
 
-  # On main one run at a time, so that none puts back an older desktop. Of those that wait GitHub keeps the newest.
+  # On main one run at a time, so that no run publishes an older site. Of the runs that wait, GitHub keeps the newest.
   concurrency: {group: "site-${{ github.ref }}", "cancel-in-progress": "${{ github.ref != 'refs/heads/main' }}"},
 
   jobs: {
-    # It holds no secret. All it runs from elsewhere is Playwright, by the digests of its lock file, in the Chrome of the
-    # runner's image, which is what a visitor has. The programs that go up are made in a job without it (`site`).
+    # This job has no secret. The only code from elsewhere is Playwright, by the digests of its lock file, with the Chrome of the
+    # runner's image. The files that are published are made in a job without Playwright (`site`).
     test: {
       "runs-on": "ubuntu-24.04",
       "timeout-minutes": 40,
@@ -30,28 +30,18 @@
         {
           name: "make the programs",
           id: "programs",
-          run: "bin/cosmic programs.tl && bin/cosmic site.tl digest >> \"$GITHUB_OUTPUT\"",
+          "working-directory": "site",
+          run: "../bin/cosmic main.tl make && ../bin/cosmic main.tl digest >> \"$GITHUB_OUTPUT\" && ../bin/cosmic main.tl lay ../site-out",
         },
-        {name: "check", run: "bin/cosmic check ."},
-        {name: "test", run: "bin/cosmic test"},
+        {name: "check", "working-directory": "site", run: "../bin/cosmic check && ../bin/cosmic main.tl check"},
         {
           name: "fetch Playwright",
           run: "mkdir \"$RUNNER_TEMP/playwright\" && cp tests/package.json tests/package-lock.json \"$RUNNER_TEMP/playwright\" && cd \"$RUNNER_TEMP/playwright\" && npm ci --ignore-scripts --no-audit --no-fund && printf '%s\\n' \"CHROME=$(command -v google-chrome)\" \"NODE_PATH=$RUNNER_TEMP/playwright/node_modules\" >> \"$GITHUB_ENV\" && google-chrome --version",
         },
         {name: "run the browser tests", run: "node tests/run.mjs"},
-        {
-          name: "draw the previews of the addresses",
-          if: "github.ref == 'refs/heads/main'",
-          run: "mkdir \"$RUNNER_TEMP/previews\" && node cards.mjs \"$RUNNER_TEMP/previews\" page/index.html",
-        },
-        {
-          if: "github.ref == 'refs/heads/main'",
-          uses: "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9", # v7.0.2
-          with: {name: "previews", path: "${{ runner.temp }}/previews/cards", "retention-days": 1, "if-no-files-found": "error", overwrite: true},
-        },
       ],
     },
-    # Lays out what goes up, from programs of its own that are those that were tested.
+    # Lays out the site that is published. It makes the programs again, and compares them with those that were tested.
     site: {
       needs: "test",
       if: "github.ref == 'refs/heads/main'",
@@ -62,29 +52,25 @@
           uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", # v7.0.1
           with: {"persist-credentials": false},
         },
-        {name: "make the programs", run: "bin/cosmic programs.tl"},
+        {name: "make the programs", "working-directory": "site", run: "../bin/cosmic main.tl make"},
         {
-          name: "hold them to what was tested",
+          name: "compare them with those that were tested",
+          "working-directory": "site",
           env: {TESTED: "${{ needs.test.outputs.program }}"},
-          run: "made=$(bin/cosmic site.tl digest); echo \"tested $TESTED; here: $made\"; printf '%s\\n' \"$made\" | grep -qx \"program=$TESTED\"",
+          run: "made=$(../bin/cosmic main.tl digest); echo \"tested $TESTED; here: $made\"; printf '%s\\n' \"$made\" | grep -qx \"program=$TESTED\"",
         },
-        {
-          uses: "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333", # v8.0.2
-          with: {name: "previews", path: "site/cards"},
-        },
-        {name: "take pictures alone from that job", run: "test -z \"$(find site/cards ! -type d ! \\( -type f -name '*.png' \\))\""},
-        {name: "lay out the site", run: "bin/cosmic site.tl lay site && echo \"$GITHUB_SHA\" > site/commit.txt"},
-        # Without it, who has the page of that version open starts anew: no reason to hold a mend back.
-        {name: "keep the version that is up now beside it", "continue-on-error": true, run: "bin/cosmic site.tl keep site https://use.cosmic.as/"},
+        {name: "lay out the site", "working-directory": "site", run: "../bin/cosmic main.tl lay ../site-out && echo \"$GITHUB_SHA\" > ../site-out/commit.txt"},
+        # Without this version, a person who has its page open must load the page again. That is no reason to stop.
+        {name: "keep the version that is published now beside it", "continue-on-error": true, "working-directory": "site", run: "../bin/cosmic main.tl keep ../site-out https://use.cosmic.as/"},
         {
           uses: "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9", # v7.0.2
-          with: {name: "site", path: "site", "retention-days": 1, "if-no-files-found": "error", overwrite: true},
+          with: {name: "site", path: "site-out", "retention-days": 1, "if-no-files-found": "error", overwrite: true},
         },
       ],
     },
     deploy: {
       needs: "site",
-      # Main alone gets the token: the environment gives it to no other branch.
+      # Only main gets the token: the environment gives it to no other branch.
       if: "github.ref == 'refs/heads/main'",
       environment: {name: "cloudflare", deployment: false},
       "runs-on": "ubuntu-24.04",
@@ -96,26 +82,23 @@
         },
         {
           uses: "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333", # v8.0.2
-          with: {name: "site", path: "site"},
+          with: {name: "site", path: "site-out"},
         },
-        # A run that is started once more keeps its commit, and a newer one may be up since. What is not in main's history holds nothing back.
+        # A run that is started again keeps its commit, but a newer one can be published by then. A published commit that is not in the history of main does not count.
         {
-          name: "put no older desktop in place of a newer one",
+          name: "do not replace a newer site by an older one",
           env: {GH_TOKEN: "${{ github.token }}"},
-          run: "cd \"$RUNNER_TEMP\"; code=$(curl -sS --retry 5 -o up -w '%{http_code}' https://use.cosmic.as/commit.txt); [ \"$code\" != 404 ] || { echo 'what is up names no commit'; exit 0; }; [ \"$code\" = 200 ]; up=$(tr -cd 0-9a-f < up | cut -c1-40); how=$(gh api \"repos/$GITHUB_REPOSITORY/compare/$up...$GITHUB_SHA\" --jq .status 2> why) || { cat why; grep -q 'HTTP 404' why; how=unknown; }; echo \"$GITHUB_SHA is $how of $up\"; [ \"$how\" != behind ]",
+          run: "cd \"$RUNNER_TEMP\"; code=$(curl -sS --retry 5 -o up -w '%{http_code}' https://use.cosmic.as/commit.txt); [ \"$code\" != 404 ] || { echo 'the published site names no commit'; exit 0; }; [ \"$code\" = 200 ]; up=$(tr -cd 0-9a-f < up | cut -c1-40); how=$(gh api \"repos/$GITHUB_REPOSITORY/compare/$up...$GITHUB_SHA\" --jq .status 2> why) || { cat why; grep -q 'HTTP 404' why; how=unknown; }; echo \"$GITHUB_SHA is $how of $up\"; [ \"$how\" != behind ]",
         },
         {
-          name: "put it at Cloudflare",
+          name: "publish it at Cloudflare",
+          "working-directory": "site",
           env: {CLOUDFLARE_ACCOUNT_ID: "${{ vars.CLOUDFLARE_ACCOUNT_ID }}", CLOUDFLARE_API_TOKEN: "${{ secrets.CLOUDFLARE_API_TOKEN }}"},
-          run: "bin/cosmic cmd/deploy/main.tl",
-        },
-        {
-          name: "see the store refuse who does not sign",
-          run: "for try in 1 2 3 4 5 6; do code=$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' \"https://cosmic-boxes.cosmic-as.workers.dev/1/$(printf '%064d' 0)\") || true; [ \"$code\" != 401 ] || exit 0; sleep 10; done; echo \"the store answers $code\"; exit 1",
+          run: "../bin/cosmic deploy.tl",
         },
         {
           name: "see it at its address",
-          run: "version=$(grep -o '[0-9a-f]\\{10\\}/app.js' site/index.html); for try in 1 2 3 4 5 6 7 8 9 10 11 12; do curl -s \"https://use.cosmic.as/?$GITHUB_RUN_ID-$try\" | grep -q \"$version\" && echo \"$version is up\" && exit 0; sleep 10; done; echo \"use.cosmic.as does not show $version\"; exit 1",
+          run: "version=$(grep -o '[0-9a-f]\\{10\\}/app.js' site-out/index.html); for try in 1 2 3 4 5 6 7 8 9 10 11 12; do curl -s \"https://use.cosmic.as/?$GITHUB_RUN_ID-$try\" | grep -q \"$version\" && echo \"$version is up\" && exit 0; sleep 10; done; echo \"use.cosmic.as does not show $version\"; exit 1",
         },
       ],
     },
