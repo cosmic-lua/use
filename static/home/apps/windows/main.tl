@@ -3134,7 +3134,7 @@ going.came = function(text: string): (true) | (nil, Failure)
     local mine, made, new = HOME .. "/" .. name, HOME .. "/.made/" .. name, Json.string_of(value) or ""
     if Own.path(name) ~= mine or Fs.read(mine) ~= Fs.read(made) or Fs.write(mine, new) == nil or Fs.write(made, new) == nil then
       going.keep()
-      tell({ restart = true })
+      tell({ kind = "restart" })
       return true
     end
     paths[mine] = true
