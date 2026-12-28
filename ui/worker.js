@@ -107,8 +107,8 @@ async function build(disk, loading, sum) {
     if (data) bytes.write(data, 0);
   };
   const says = async text => { remove('/built'); await create('/built', 'file', 0o644, encoder.encode(text)); disk.commit(); };
-  /** Removes the files in all build directories. cosmic makes them again. A journal of an old database must not stay beside a new one. */
-  const clear = () => { for (const [path, {kind}] of [...files]) if (kind === 'file' && path.startsWith('/builds/')) remove(path); };
+  /** Removes the files in `folder` and below. A journal of an old database must not stay beside a new one. */
+  const clear = folder => { for (const [path, {kind}] of [...files]) if (kind === 'file' && path.startsWith(`${folder}/`)) remove(path); };
   let all, list, start;
   try {
     all = await loading.all;
@@ -116,32 +116,45 @@ async function build(disk, loading, sum) {
     if (list.reduce((size, one) => size + one.size, start) !== all.length) throw new Error('they did not load completely');
   } catch (error) {
     console.warn(`the programs are compiled here: ${error.message}`);
-    if (before === CUT) clear();
+    // cosmic makes all of them again.
+    if (before === CUT) clear('/builds');
     return says(sum);
   }
+  const folders = [...new Set(list.map(({path}) => `/builds/${path.split('/')[0]}`))];
   try {
     await says(CUT);
-    clear();
+    folders.forEach(clear);
     await create('/builds', 'dir', 0o755);
-    for (const folder of new Set(list.map(({path}) => `/builds/${path.split('/')[0]}`))) { await create(folder, 'dir', 0o700); await create(`${folder}/runs`, 'dir', 0o755); }
+    for (const folder of folders) { await create(folder, 'dir', 0o700); await create(`${folder}/runs`, 'dir', 0o755); }
     let at = start;
     for (const {path, size} of list) await create(`/builds/${path}`, 'file', 0o644, all.subarray(at, at += size));
     disk.commit();
     await says(sum);
   } catch (error) {
     // The browser can have no space for them.
-    clear();
+    folders.forEach(clear);
     remove('/built');
     throw error;
   }
 }
-/** Loads the build directories. `all` is a promise of their bytes. They are not worth a longer wait than a part of cosmic. */
+/** How long the build directories may send nothing, in ms. To compile the programs takes far more data, so a slow line has all the time that it needs. */
+const SILENT = 20000;
+/** Loads the build directories. `all` is a promise of their bytes, and `stop` ends the load. */
 function builds() {
-  const stop = new AbortController(), signal = AbortSignal.any([stop.signal, AbortSignal.timeout(60000)]);
-  const all = fetch('cosmic/builds.wasm', {signal}).then(async got => { if (!got.ok) throw new Error(`they did not load (${got.status})`); return new Uint8Array(await got.arrayBuffer()); });
+  const end = new AbortController();
+  const all = (async () => {
+    let timer; const parts = [], waits = () => { clearTimeout(timer); timer = setTimeout(() => end.abort(new Error(`nothing came for ${SILENT / 1000} s`)), SILENT); };
+    try {
+      waits();
+      const got = await fetch('cosmic/builds.wasm', {signal: end.signal});
+      if (!got.ok) throw new Error(`they did not load (${got.status})`);
+      for (const reader = got.body.getReader(); ;) { const {done, value} = await reader.read(); if (done) break; waits(); parts.push(value); }
+      return new Uint8Array(await new Blob(parts).arrayBuffer());
+    } finally { clearTimeout(timer); }
+  })();
   // The disk is not open yet when this can fail.
   all.catch(() => {});
-  return {all, stop: () => stop.abort()};
+  return {all, stop: () => end.abort()};
 }
 
 /** Opens the disk of the machine and the keys. If the machine is locked, first waits for the key. */
