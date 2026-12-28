@@ -2879,6 +2879,19 @@ local function change(window: Part, rest: string): (true) | (nil, Failure)
   end
   local body = window.body:sub(1, start + from - 2) .. now .. window.body:sub(start + from + #was - 1)
   if body == window.body then return true end
+  -- Give the parts of this block their new places. The view does this too, but later. A choice that the person makes before that would not find its
+  -- place. Other windows with the same text share the drawing, so change a copy.
+  local blocks: mut {Drawn} = {}
+  for i, its in ipairs(window.blocks or {}) do
+    local fields: mut {{string: Json.Value}} = {}
+    for n, field in ipairs(its.fields) do
+      local first = Json.integer_of(field["from"]) or 1
+      fields[n] = if i ~= at or first < from then field
+        else { name = Json.string_of(field["name"]) or "", from = if first == from then from else first + #now - #was end, was = if first == from then now else Json.string_of(field["was"]) or "" end } end
+    end
+    blocks[i] = { html = its.html, values = its.values, fields = fields }
+  end
+  window.blocks = blocks
   remember(window, body, true)
   set_body(window, body)
   if not prints(window) then window.changed = true end

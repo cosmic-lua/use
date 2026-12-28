@@ -1,6 +1,7 @@
 --- Blocks in a text that a view draws: forms, meters and charts, and the values of a form.
 
 local Desk = require("tests.desk")
+local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Test = require("cosmic.test")
 
@@ -31,6 +32,20 @@ local function test_a_form_keeps_its_values_in_the_text()
     end
     desk:text("f.md", "task: fix flakes")
   end, { files = { ["f.md"] = FORM } })
+end
+
+local function test_a_choice_right_after_typing_keeps_its_place()
+  -- This view never ends for a changed text. Until a view has drawn the new text, the page names the old places.
+  local slow, count = assert(Fs.read("views/form.tl")):gsub("return function%(text: string%): Parts.Node\n", "%0  while text:find('and more', 1, true) ~= nil do end\n")
+  assert(count == 1)
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb f.md")
+    desk:drawn("f.md", "<input")
+    fill(desk, "f.md", 1, 7, "fix flakes", "fix flakes and more", "task")
+    fill(desk, "f.md", 1, #"task: fix flakes\nmodel: " + 1, "(x) opus ( ) haiku", "( ) opus (x) haiku", "model")
+    fill(desk, "f.md", 1, #"task: fix flakes\nmodel: ( ) opus (x) haiku\nkeep: " + 1, "[ ]", "[x]", "keep")
+    desk:text("f.md", "task: fix flakes and more\nmodel: ( ) opus (x) haiku\nkeep: [x]")
+  end, { files = { ["views/form.tl"] = slow, ["f.md"] = FORM } })
 end
 
 local function test_a_fault_in_a_view_shows_in_its_block()
