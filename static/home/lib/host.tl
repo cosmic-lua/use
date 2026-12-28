@@ -27,9 +27,9 @@ local record Host
     "status"
     --- How to show the window `id`, in `state`.
     "state"
-    --- The text of the window `id`, in `text`.
+    --- The text of the window `id`, in `text`, and the number `n` of this update of it.
     "body"
-    --- More `text` at the end of the window `id`.
+    --- More `text` at the end of the window `id`, and the number `n` of this update of its text.
     "more"
     --- The rendered text of the window `id`, in `html`.
     "html"
@@ -72,7 +72,7 @@ local record Host
     "latest"
     --- Scroll to the start of the window `id`.
     "top"
-    --- Put the cursor at the end of the tag of `id`.
+    --- Put the cursor at the end of the tag of `id`, or of its text if its state has `console`.
     "cursor"
     --- Go to the window `id`, and put the cursor at the end of its text.
     "write"
@@ -136,6 +136,8 @@ local record Host
     free: boolean
     --- Whether it is only as high as its text.
     fits: boolean
+    --- Whether a program takes the lines that the person types at the end of its text.
+    console: boolean
     --- Whether the person writes about a quote.
     quoting: boolean
     --- The key that a program asks for: its host, the start of the key, and a prompt. Or "".
@@ -273,6 +275,11 @@ local record Host
   --- A line of the host: the person wrote `data` to `path`. The paths are those of apps/windows/main.tl.
   record Call
     n?: integer
+    --- For a text that the person changed: the number of the last update of it (`body` or `more`) that the host has shown. The program then keeps
+    --- what others changed after that.
+    on?: integer
+    --- For the text of a console: the number of lines that Enter or a paste ended. They run.
+    lines?: integer
     path: string
     data: string
   end

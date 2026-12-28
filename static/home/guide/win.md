@@ -25,7 +25,8 @@ Each window has an id, such as `k3f9a`. You can use its name in place of the id.
   - `open FILE`, `new FILE` and `move 3` do what the lines in a tag do.
   - `press WORD` does what a click on that word does. `run LINE` runs a line as if the person typed it.
   - `hide` takes the window of a running program off the page, and `show` returns it.
-  - `input` lets the program receive each line that the person types there, as an event `line`.
+  - `input` lets the program receive each line that the person types after the bar, as an event `line`.
+  - `console` lets the program receive the lines that the person types in the text of the window, as [Shell](~/apps/Shell/main.tl) does. Output goes in before the text that is typed.
   - `talk` starts to listen, and `hush` stops.
   - `level 0.2 0.7` adds two bars to a sound wave in the tag. A level is between 0 and 1.
 
