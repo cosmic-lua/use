@@ -3041,21 +3041,19 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
   return does(part, rest)
 end
 
--- The dev server of the page sends these files. A file that the person changed stays (boot.tl). The windows that run a changed app run it again, and those
--- that show a changed file show the new text.
+-- The dev server of the page sends these files. The windows that run a changed app by its name run it again, and those that show a changed file show the new
+-- text. If the person changed or deleted one of the files, the page loads again, and boot.tl decides what stays.
 going.came = function(text: string): (true) | (nil, Failure)
   local files, why = Json.decode_object(text)
   if files == nil then return nil, why end
   local apps: mut {string: boolean} = {}
   local paths: mut {string: boolean} = {}
   for name, value in pairs(files) do
-    local mine, made = HOME .. "/" .. name, HOME .. "/.made/" .. name
-    local now, _ = Fs.read(mine)
-    local before, _ = Fs.read(made)
-    if now ~= before then continue end
-    for _, path in ipairs({ mine, made }) do
-      local ok, unwritten = Fs.write(path, Json.string_of(value) or "")
-      if ok == nil then return nil, unwritten end
+    local mine, made, new = HOME .. "/" .. name, HOME .. "/.made/" .. name, Json.string_of(value) or ""
+    if Own.path(name) ~= mine or Fs.read(mine) ~= Fs.read(made) or Fs.write(mine, new) == nil or Fs.write(made, new) == nil then
+      going.keep()
+      tell({ restart = true })
+      return true
     end
     paths[mine] = true
     local app = name:match("^apps/([^/]+)/")

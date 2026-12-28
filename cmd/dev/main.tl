@@ -94,11 +94,13 @@ local function looked(root: string?): Look?
   return { files = files, folders = list }
 end
 
---- Returns the name in the home folder of the file at `path` if the running page can take a new version of it, or nil. The program that holds the windows and
---- the modules in lib/ need a new start.
+--- The apps and files of the home folder that other programs use too, so the page loads again after a change.
+local WHOLE <const>: {string: boolean} = { windows = true, Agent = true, win = true, ["agent.md"] = true, ["start.sh"] = true }
+
+--- Returns the name in the home folder of the file at `path` if the running page can take a new version of it, or nil.
 local function home_name(path: string): string?
   local name = path:match("^" .. Files.UI .. "/home/(.+)$")
-  if name == nil or String.starts_with(name, "lib/") or String.starts_with(name, "apps/windows/") or name == "start.sh" then
+  if name == nil or String.starts_with(name, "lib/") or WHOLE[name:match("^apps/(%w+)/") or name] == true then
     return nil
   end
   return name
