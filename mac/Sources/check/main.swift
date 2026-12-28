@@ -128,6 +128,9 @@ page.keys("cmd+z"); settle(); expect("Undo in a tag takes back what the person t
 page.line("trial.tl", " words"); settle(); page.retag("trial.tl") { "x" + $0.dropFirst(3) }; let changed = page.tag("trial.tl")!
 page.keys("cmd+z"); expect("and nothing after the program changed the tag", page.tag("trial.tl") == changed, page.tag("trial.tl")!)
 
+page.press("Docs", in: nil); until("Docs shows the documentation", page.text("+Docs") ?? "") { page.text("+Docs")?.contains("[Modules]") == true }
+expect("no program reports an error", page.text("+Errors") == nil, page.text("+Errors") ?? "")
+
 // The time from a letter to its text on the screen, in a text of 1 MB.
 let long = String(repeating: "local number = 1 -- a line of a long text\n", count: 24_000)
 page.line(nil, "New long.tl"); page.enter(); until("a window for a long text opens") { page.tag("long.tl") != nil }

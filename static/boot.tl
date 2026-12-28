@@ -145,7 +145,11 @@ local function keys()
 end
 
 local given = Env.get("USE_FILES")
-if given ~= nil then lay(given) end
+if given ~= nil then
+  lay(given)
+  -- The root folder of the page takes new folders, and that of another host does not. So the documentation gets a volume (lib/docs.tl).
+  assert(assert(Volume.open(DISK .. "/docs.db")):mount("/docs"))
+end
 carry()
 -- Older home folders have this path, and the person's files can contain it. This link keeps it valid for all programs.
 local disk = assert(Volume.open(DISK .. "/machine.db"))
