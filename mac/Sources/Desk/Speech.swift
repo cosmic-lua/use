@@ -1,0 +1,247 @@
+import AppKit
+import AVFoundation
+import Host
+import Speech
+
+/// Where the sound of a person comes from.
+@MainActor public protocol Sound: AnyObject {
+  /// Waits until the sound can start, such as for the person's permission.
+  func ready() async throws
+  /// Gives each piece of sound to `take`, on any thread, until `stop`.
+  func start(_ take: @escaping @Sendable (AVAudioPCMBuffer) -> Void) throws
+  func stop()
+}
+
+/// The microphone of this computer.
+public final class Microphone: Sound {
+  private var engine: AVAudioEngine?
+  public init() {}
+  public func ready() async throws { if !(await AVCaptureDevice.requestAccess(for: .audio)) { throw Fault("allow the microphone for this app in System Settings, Privacy & Security") } }
+  public func start(_ take: @escaping @Sendable (AVAudioPCMBuffer) -> Void) throws {
+    let engine = AVAudioEngine(), format = engine.inputNode.outputFormat(forBus: 0)
+    guard format.channelCount > 0, format.sampleRate > 0 else { throw Fault("this computer has no microphone") }
+    engine.inputNode.installTap(onBus: 0, bufferSize: 4096, format: format) { sound, _ in take(sound) }
+    try engine.start(); self.engine = engine
+  }
+  public func stop() { engine?.inputNode.removeTap(onBus: 0); engine?.stop(); engine = nil }
+}
+
+/// Writes down what a person says. The window program puts the words in the place of typed ones. macOS recognizes them, and the sound does not leave the
+/// computer. This is the native form of static/talk.js.
+@MainActor final class Talk {
+  private let tell: (WindowView, String) -> Void
+  /// Where the sound comes from. The tests have their own.
+  var sound: Sound = Microphone()
+  /// The window that listens, and the work that recognizes the words.
+  private(set) weak var one: WindowView?
+  private var work: Task<Void, Never>?, finish: () -> Void = {}, words = "", count = 0, stopping = false, loading = false
+  /// An action that waits for the last words.
+  private var then: (() -> Void)?
+  /// The last words about the sound, the time of its first piece, and the loudest one.
+  private var said: String?, began: Date?, loudest = 0.0
+  /// The longest time for the last words, in seconds.
+  private static let last = 10.0
+  /// If the sound never gets louder than `silent` in the first seconds, the window says that the microphone gives no sound.
+  private static let silent = 0.002, patience = 3.0
+
+  init(tell: @escaping (WindowView, String) -> Void) { self.tell = tell }
+  var live: Bool { work != nil }
+  private func says(_ one: WindowView, _ text: String) { tell(one, "talks \(text)") }
+  /// Whether spoken words are still to come in the window `one`, or an action that waits for them.
+  func hears(_ one: WindowView?) -> Bool { one != nil && self.one === one && (live || then != nil) }
+
+  /// Starts to listen for a window, or stops.
+  func press(_ one: WindowView) {
+    if live { return stop() }
+    guard #available(macOS 26, *) else { return says(one, "speech recognition needs macOS 26") }
+    count += 1; let mine = count
+    self.one = one; words = ""; stopping = false; then = nil; said = nil; began = nil; loudest = 0
+    work = Task { [weak self] in
+      var why = ""
+      do { why = try await self?.listen(one, mine) ?? "" } catch { why = "speech recognition failed: \(error.localizedDescription)" }
+      self?.ends(mine, why)
+    }
+  }
+  /// Stops after the last words have arrived. Once these words are in the window, `then` runs, in place of an earlier one.
+  func stop(_ then: (() -> Void)? = nil) {
+    if let then, hears(one) { self.then = then }
+    guard live, !stopping, let one else { return }
+    stopping = true; one.wave.clear(); let mine = count
+    says(one, "writing"); sound.stop(); finish()
+    after(Self.last) { [weak self] in self?.ends(mine, "the last words did not arrive in time") }
+  }
+  /// The last words are in the window.
+  func done() { let then = then; self.then = nil; then?() }
+  /// Takes no more words, because the text has changed. An action that waits for them runs with this text.
+  func hush() { let then = then; quit(); then?() }
+  /// Stops at once, and discards the words that are still to come. If the window is still there, `there` is true, and its program is told.
+  func quit(there: Bool = true) {
+    then = nil; if live { count += 1; clear() }
+    if there, let one { tell(one, "quiet") }
+    one = nil
+  }
+  private func clear() { sound.stop(); finish(); work?.cancel(); work = nil; finish = {}; one?.wave.clear(); one?.unspoken() }
+  /// Shows how loud a piece of sound is.
+  private func level(_ loud: Double, _ mine: Int) {
+    guard mine == count, live, !stopping, let one else { return }
+    // 0 is the noise of a quiet room, and a loud voice is almost 1.
+    one.wave.add([max(0, 1 + log10(max(loud, 1e-6)) / 2.5)]); if began == nil { began = Date() }; loudest = max(loudest, loud)
+    let now = loudest < Self.silent && -began!.timeIntervalSinceNow > Self.patience ? "no sound from the microphone" : ""
+    if now != said { said = now; says(one, now) }
+  }
+  private func after(_ seconds: Double, _ then: @escaping @MainActor () -> Void) { Task { try? await Task.sleep(for: .seconds(seconds)); then() } }
+  private func ends(_ mine: Int, _ why: String) {
+    guard mine == count, live else { return }
+    // Words that are not complete are not sent.
+    if !why.isEmpty { then = nil }
+    let one = one; clear()
+    if let one { hears(one, last: true); if !why.isEmpty { says(one, why) } }
+  }
+  private func hears(_ one: WindowView, last: Bool = false) { tell(one, "heard \(json(["text": words].merging(last ? ["last": true] : [:]) { $1 } as [String: Any]))") }
+
+  @available(macOS 26, *) private static func transcriber() async -> SpeechTranscriber? {
+    guard SpeechTranscriber.isAvailable, let locale = await SpeechTranscriber.supportedLocale(equivalentTo: .current) else { return nil }
+    return SpeechTranscriber(locale: locale, preset: .progressiveTranscription)
+  }
+  /// Recognizes the sound until it ends. Returns what the person must know, if anything.
+  @available(macOS 26, *) private func listen(_ one: WindowView, _ mine: Int) async throws -> String {
+    guard let transcriber = await Self.transcriber() else { return "this computer has no speech recognition for \(Locale.current.identifier)" }
+    // The model is part of macOS, but not of each Mac. The person decides about the download. Without a request, nothing is missing.
+    if try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) != nil { return "[Load the model for speech](!Load_speech)" }
+    let analyzer = SpeechAnalyzer(modules: [transcriber]), (inputs, input) = AsyncStream<AnalyzerInput>.makeStream()
+    guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else { return "the speech model takes no sound" }
+    try await sound.ready()
+    // The person can have stopped meanwhile, such as while macOS asked about the microphone.
+    guard mine == count, !stopping else { return "" }
+    finish = { input.finish() }
+    let turn = Turn(to: format)
+    try sound.start { [weak self] piece in
+      let loud = Self.loudness(piece); Task { @MainActor in self?.level(loud, mine) }
+      if let sound = turn.convert(piece) { input.yield(AnalyzerInput(buffer: sound)) }
+    }
+    tell(one, "talk \(json(one.hears()))")
+    // The results end when the analyzer has read all sound, or when it fails.
+    let reads = Task {
+      do { if let last = try await analyzer.analyzeSequence(inputs) { try await analyzer.finalizeAndFinish(through: last) } else { await analyzer.cancelAndFinishNow() } }
+      catch { await analyzer.cancelAndFinishNow(); throw error }
+    }
+    defer { reads.cancel() }
+    var final = ""
+    for try await result in transcriber.results {
+      guard mine == count else { return "" }
+      let text = String(result.text.characters)
+      words = (final + text).trimmingCharacters(in: .whitespacesAndNewlines)
+      if result.isFinal { final += text }
+      hears(one)
+    }
+    try await reads.value
+    return ""
+  }
+  /// Returns the loudness of a piece of sound: the root of the mean of the squares, from 0 to 1.
+  nonisolated private static func loudness(_ sound: AVAudioPCMBuffer) -> Double {
+    guard sound.frameLength > 0 else { return 0 }; let count = Int(sound.frameLength), step = sound.stride
+    if let all = sound.floatChannelData?[0] { var sum = 0.0; for n in 0..<count { let one = Double(all[n * step]); sum += one * one }; return (sum / Double(count)).squareRoot() }
+    if let all = sound.int16ChannelData?[0] { var sum = 0.0; for n in 0..<count { let one = Double(all[n * step]) / 32768; sum += one * one }; return (sum / Double(count)).squareRoot() }
+    return 0
+  }
+  /// Loads the model that macOS needs for the language of the person.
+  func load(_ one: WindowView) {
+    guard !loading, #available(macOS 26, *) else { return }
+    loading = true
+    Task {
+      defer { loading = false }
+      do {
+        guard let transcriber = await Self.transcriber() else { return says(one, "this computer has no speech recognition for \(Locale.current.identifier)") }
+        if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
+          let watch = request.progress.observe(\.fractionCompleted) { progress, _ in let part = Int(progress.fractionCompleted * 100); Task { @MainActor in if self.loading { self.says(one, "loading \(part)%") } } }
+          defer { watch.invalidate() }
+          try await request.downloadAndInstall()
+        }
+        says(one, "ready: press Talk and speak")
+      } catch { says(one, "the speech model did not load: \(error.localizedDescription). [Load again](!Load_speech)") }
+    }
+  }
+}
+
+/// Converts pieces of sound to the format of the model.
+private final class Turn: @unchecked Sendable {
+  private let format: AVAudioFormat; private var converter: AVAudioConverter?
+  init(to format: AVAudioFormat) { self.format = format }
+  func convert(_ sound: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
+    if converter?.inputFormat != sound.format { converter = AVAudioConverter(from: sound.format, to: format); converter?.primeMethod = .none }
+    guard let converter, let out = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(Double(sound.frameLength) * format.sampleRate / sound.format.sampleRate) + 64) else { return nil }
+    var given = false
+    converter.convert(to: out, error: nil) { _, status in
+      if given { status.pointee = .noDataNow; return nil }
+      given = true; status.pointee = .haveData; return sound
+    }
+    return out.frameLength > 0 ? out : nil
+  }
+}
+
+extension WindowView {
+  /// Returns the place for words that the person says, as they would type them: at the cursor in the text, at the end of a text that belongs only to the
+  /// person, or in the tag.
+  func hears() -> [String: Any] {
+    let inside = window?.firstResponder === body && !rendered, end = body.content.length
+    ended = nil
+    if inside {
+      // The words replace the selection.
+      let at = body.selectedRange(); hold(NSRange(location: at.location, length: 0)); return ["body": true, "start": at.location, "end": NSMaxRange(at)]
+    }
+    if state.free && asking == nil && held == nil { return ["body": true, "start": end, "end": end] }
+    // The words are a comment on the selection.
+    if let held, !held.jumped, asking == nil { asking = (tag_.line, false); tag_.enters("") }
+    defer { tag_.fresh = true }
+    return ["fresh": tag_.fresh || asking != nil, "asking": asking != nil]
+  }
+  /// Marks the words that came so far, and moves the cursor behind them, so that the person can continue by hand.
+  func spoken(_ inBody: Bool, _ from: Int, _ to: Int) {
+    guard from <= to, to <= (inBody ? body.content : tag_.content).length else { return }
+    let part = NSRange(location: from, length: to - from)
+    if !inBody {
+      tag_.spoken = part; if ended != to, tag_.isFocused { tag_.setSelectedRange(NSRange(location: to, length: 0)) }
+      ended = to; return
+    }
+    let its = rendered ? sheet.letters.shows(part) : part; view.spoken = its
+    if ended == to { return }
+    ended = to; if window?.firstResponder === body { quietly { body.setSelectedRange(NSRange(location: to, length: 0)) } }
+    if let its { view.sight(NSRange(location: NSMaxRange(its), length: 0)) }
+  }
+  func unspoken() { body.spoken = nil; sheet.spoken = nil; tag_.spoken = nil }
+  /// Moves the cursor behind the last words.
+  func said(_ inBody: Bool, _ at: Int) {
+    if inBody { if window?.firstResponder === body, at <= body.content.length { body.setSelectedRange(NSRange(location: at, length: 0)) } } else {
+      tag_.fresh = true
+      // By now the person can work in another window.
+      if active { tag_.focus() }
+    }
+  }
+}
+extension Page {
+  /// Listens for a window or for the active one, or stops.
+  func speak(_ one: WindowView?) {
+    guard let one = one ?? current ?? strip.seen.flatMap({ strip.columns[$0].windows }).first.flatMap({ windows[$0.id] }) else { return }
+    one.choose(); talk.press(one)
+  }
+  /// Takes the sound of a person from `sound` in place of the microphone.
+  public func hear(_ sound: Sound) { talk.sound = sound }
+}
+
+/// A sound wave in the tag of a window, which moves to the left with each new level. It disappears when no more levels arrive.
+final class Wave: Plain {
+  private var levels: [Double] = [], rest: Timer?
+  var ink = NSColor.linkColor
+  /// Adds levels between 0 and 1.
+  func add(_ more: [Double]) {
+    levels = Array((levels + more).suffix(max(Int(bounds.width / 3) + 1, 1))); isHidden = false; needsDisplay = true
+    rest?.invalidate(); rest = .scheduledTimer(withTimeInterval: 1, repeats: false) { [weak self] _ in self?.clear() }
+  }
+  func clear() { rest?.invalidate(); levels = []; isHidden = true }
+  /// The number of levels in sight.
+  var count: Int { levels.count }
+  override func draw(_ dirty: NSRect) {
+    ink.setFill()
+    for (n, level) in levels.enumerated() { let tall = max(2, min(level, 1) * bounds.height); NSRect(x: bounds.width - Double(levels.count - n) * 3, y: (bounds.height - tall) / 2, width: 2, height: tall).fill() }
+  }
+}
