@@ -94,6 +94,11 @@ local function looked(root: string?): Look?
   return { files = files, folders = list }
 end
 
+--- Whether the file at `path` belongs to this program.
+local function ours(path: string): boolean
+  return String.starts_with(path, "cmd/dev/") or String.starts_with(path, "site/")
+end
+
 --- Returns the files that are new, changed or gone.
 local function changed(before: {string: string}, now: {string: string}): {string}
   local out: mut {string} = {}
@@ -234,11 +239,11 @@ local function serve(port: integer)
         end)
       end)
 
-      --- Whether the parts of cosmic must be made again before a restart.
-      local cosmic = false
+      --- Whether this must start itself again, and whether the parts of cosmic must be made before that.
+      local own, cosmic = false, false
       --- Acts on the files in `paths`, which changed.
       local function took(paths: {string})
-        local own, teal, page = false, false, false
+        local teal, page = false, false
         for _, path in ipairs(paths) do
           print("changed: " .. path)
           if STYLES[path] == true then
@@ -250,7 +255,7 @@ local function serve(port: integer)
             page = true
           else
             own = true
-            if path == "site/made.tl" or path == "site/pages.tl" or (not String.starts_with(path, "cmd/dev/") and not String.starts_with(path, "site/")) then
+            if path == "site/made.tl" or path == "site/pages.tl" or not ours(path) then
               cosmic = true
             end
           end
@@ -261,6 +266,11 @@ local function serve(port: integer)
             own_trouble = refused({ "cmd/site/main.tl", "make" })
           end
           if own_trouble == "" then
+            -- A program saved since the check can have a fault, and would not start. The next turn checks it.
+            local is = looked(root)
+            for _, path in ipairs(if is ~= nil then changed(look.files, is.files) else { "site/" } end) do
+              if ours(path) then return end
+            end
             again = true
             server:stop()
             return
