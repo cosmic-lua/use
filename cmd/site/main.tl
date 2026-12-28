@@ -4,8 +4,8 @@
 --- - `bin/cosmic cmd/site check` checks the Teal programs of the page.
 ---
 --- `cosmic pack --page --app` writes the parts of cosmic there, and what the page needs to start without a network: `files.json`, the list of the files
---- with their hashes, and the service worker `offline.js`, which keeps these files in the browser of each visitor. So a load gets only the files that
---- changed, and never mixes the files of two versions.
+--- with their hashes, and the service worker `offline.js`, which keeps these files in the browser of each visitor. A later load gets only the files
+--- whose hash changed. builds.wasm is always one of them, because its bytes differ from run to run (site/builds.tl).
 
 local Apps = require("site.apps")
 local Builds = require("site.builds")
@@ -23,7 +23,6 @@ https://cosmic-desktop.cosmic-as.workers.dev/*
 local PAGES <const>: {string} = { "/", "/index.html", "/invite", "/your*", "/try/*", "/docs*", "/errors*", "/guides*", "/help*", "/sign-in*" }
 
 local function put(path: string, data: string)
-  assert(#data <= FILE_MOST, path .. " is too large for Cloudflare")
   assert(Fs.mkdirs(Fs.dirname(path)))
   assert(Fs.write(path, data))
 end
@@ -61,6 +60,9 @@ local function make()
     online[#online + 1] = name
   end
   Made.pack(making, { "--app", "--online", table.concat(online, ",") })
+  for _, name in ipairs((assert(Fs.walk(making)))) do
+    assert(assert(Fs.stat(making .. "/" .. name)).size <= FILE_MOST, name .. " is too large for Cloudflare")
+  end
   assert(Fs.remove_tree(Files.SITE))
   assert(Fs.rename(making, Files.SITE))
 end

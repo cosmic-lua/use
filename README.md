@@ -12,9 +12,11 @@ way of the editor Acme. The machine behind it is [cosmic](https://github.com/cos
   the documentation: `/docs`, `/errors`, `/guides` and `/help`. `cmd/deploy` publishes it. `cmd/sign_in` is the Worker that passes the sign-in to
   GitHub on, because a page cannot read the answers of github.com. It stores nothing. `site/` has the modules of these programs.
 - `cmd/bridge/` lets the Claude Code or the Antigravity of a computer be the agent in a window (cmd/bridge/README.md).
+- `ios/` is the app for the iPhone and the iPad, for now one screen. `cmd/ios` compiles it and sends it to TestFlight.
 - `icon/` has the drawings of the app's icon. `app.svg` has round corners, for [`static/cosmic-192.png`] and [`static/cosmic-512.png`]. `square.svg` is
   for [`static/cosmic-square-512.png`]: iPhone and Android cut the corners themselves. A browser tab shows [`static/cosmic.svg`], a simpler drawing
   for small sizes, or the PNG if it cannot read SVG.
+  [`static/cosmic-glyph.svg`] is the icon in one color: that of the text around it if the SVG stands in the HTML itself, and black in an `<img>`. `glyph-small.svg` is the same without the sun, for less than 16 pixels.
 - [`bin/cosmic`] is the cosmic that makes and runs all of this. The file `cosmic.pin` beside it names the release.
 
 ## Change it and look at it
@@ -62,15 +64,26 @@ compiles them itself.
 
 A push to `main` runs the workflow `site`. It runs the checks and the tests without a browser, and publishes the site if they pass. A pull
 request also runs the browser tests. https://use.cosmic.as/commit.txt
-names the commit that is published. A person who has the page open keeps the version that they have until they load the page again.
+names the commit that is published. After that, a page that is open can need a new load.
 The browser of each visitor keeps the files of the page (`cosmic pack --page --app`), so the page also starts without a network.
+
+The workflow `ios` sends the app to TestFlight when a person or an agent starts it, not at a push. App Store Connect must have the app first, with the
+bundle ID that the Xcode project names, and an internal group in its TestFlight tab, which then gets each build. The environment `testflight` holds its key
+of App Store Connect ([`cmd/ios/main.tl`] names the variables):
+
+```sh
+gh workflow run ios.yml                 # sign the app and send it
+gh workflow run ios.yml -f what=build   # only compile it
+```
 
 A commit message that says "cosmic PR N" means pull request N of cosmic.
 
 [`bin/cosmic`]: bin/cosmic
+[`cmd/ios/main.tl`]: cmd/ios/main.tl
 [`site/builds.tl`]: site/builds.tl
 [`static/cosmic-192.png`]: static/cosmic-192.png
 [`static/cosmic-512.png`]: static/cosmic-512.png
+[`static/cosmic-glyph.svg`]: static/cosmic-glyph.svg
 [`static/cosmic-square-512.png`]: static/cosmic-square-512.png
 [`static/cosmic.svg`]: static/cosmic.svg
 [`tests/package.json`]: tests/package.json
