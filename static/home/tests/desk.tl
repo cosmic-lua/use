@@ -42,6 +42,8 @@ local record Part
   id: string
   mut tag: string
   mut body: string
+  --- The number of the last update of the body.
+  mut on?: integer
   --- Whether the program has sent the body, which follows the tag of a new window.
   mut full: boolean
   --- The rendered text, and the status at the right of the tag, as HTML.
@@ -148,9 +150,9 @@ local class Desk
       if kind == "tag" then
         part.tag = text
       elseif kind == "body" then
-        part.full, part.body = true, text
+        part.full, part.body, part.on = true, text, said.n
       elseif kind == "more" then
-        part.full, part.body = true, part.body .. text
+        part.full, part.body, part.on = true, part.body .. text, said.n
       elseif kind == "state" then
         part.state = said.state
       elseif kind == "marks" then
@@ -225,11 +227,11 @@ local class Desk
   end
 
   --- Writes to a path as the page does, and waits until the program has done it. An error is in `refused`.
-  function write(self, path: string, data: string)
+  function write(self, path: string, data: string, on?: integer, lines?: integer)
     self.sent = self.sent + 1
     local n = self.sent
     self.asked = n
-    assert(self.writer:write(assert(Json.encode({ n = n, path = path, data = data })) .. "\n"))
+    assert(self.writer:write(assert(Json.encode({ n = n, path = path, data = data, on = on or Json.null, lines = lines or Json.null })) .. "\n"))
     self:wait("the end of " .. path .. ": " .. data:sub(1, 200), function(): true?
       return if self.did >= n then true else nil end
     end)
@@ -422,22 +424,30 @@ local class Desk
     self:ctl(id, "enter " .. assert(Json.encode(what)))
   end
 
-  --- Writes the whole text of a window, as a person who types there.
-  function type(self, name: string, text: string)
+  --- Writes the whole text of a window, as a person who types there. `on` is the number of an earlier update of the text, if the page did not have
+  --- the later ones yet. `lines` is the number of lines that end in it, if the person pasted them.
+  function type(self, name: string, text: string, on?: integer, lines?: integer)
+    -- A new window shows its name before its text.
     local part = self:window(name)
+    if on == nil then self:settle() end
+    local had = on or part.on
     part.body = text
-    self:write(part.id .. "/body", text)
+    self:write(part.id .. "/body", text, had, lines)
+  end
+
+  --- Types `words` at the end of the text of a window. A `\n` is Enter.
+  function types(self, name: string, words: string)
+    local part = self:window(name)
+    self:settle()
+    local _, lines = words:gsub("\n", "")
+    self:type(name, part.body .. words, part.on, if lines > 0 then lines else nil end)
   end
 
   --- Selects the first `text` in the source of a window. An empty `text` removes the selection.
   function select(self, name: string, text: string)
     local part = self:window(name)
     -- The program can select a text that it has just changed. An answer to a message comes after that.
-    self:room()
-    local n = self.sent
-    self:wait("an answer of the program", function(): true?
-      return if self.did >= n then true else nil end
-    end)
+    self:settle()
     if text == "" then
       part.held = nil
       return
@@ -456,6 +466,15 @@ local class Desk
   function put(self, name: string, text: string)
     assert(Fs.mkdirs(Fs.dirname(self.home .. "/" .. name)))
     assert(Fs.write(self.home .. "/" .. name, text))
+  end
+
+  --- Waits until the page has what the program sent before now.
+  function settle(self)
+    self:room()
+    local n = self.sent
+    self:wait("an answer of the program", function(): true?
+      return if self.did >= n then true else nil end
+    end)
   end
 
   --- Reports the size of each part, as the page does after each change of the layout. A line of text is 20 pixels high.

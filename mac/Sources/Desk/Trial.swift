@@ -23,6 +23,7 @@ extension Page {
   /// The words of the status of the page, and those of its tag.
   public var says: String { status.pieces.map(\.text).joined() }
   public var says_: String { tag_.text }
+  public func status(_ name: String) -> String { named(name)?.status.pieces.map(\.text).joined() ?? "" }
   /// Shows the first place of `words` in the source, as the program does.
   public func show(_ words: String, in name: String) { if let one = named(name) { let at = (one.text as NSString).range(of: words); one.show(at.location, NSMaxRange(at)) } }
   /// The numbers of the open folds of a rendered text.
@@ -42,6 +43,8 @@ extension Page {
     let tag = name.flatMap(named)?.tag_ ?? tag_
     tag.focus(); tag.insertText(words, replacementRange: NSRange(location: NSNotFound, length: 0))
   }
+  /// Runs a line in the tag of a window, in place of the words that are there.
+  public func ask(_ name: String, _ words: String) { if let tag = named(name)?.tag_ { tag.enters(""); line(name, words); enter() } }
   /// Whether the text of a window has the keyboard.
   public func types(in name: String) -> Bool { named(name).map { window?.firstResponder === $0.view } == true }
   /// The font of the first letter of `words` in the text of a window.

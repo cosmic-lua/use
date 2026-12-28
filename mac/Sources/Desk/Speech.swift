@@ -7,23 +7,28 @@ import Speech
 @MainActor public protocol Sound: AnyObject {
   /// Waits until the sound can start, such as for the person's permission.
   func ready() async throws
-  /// Gives each piece of sound to `take`, on any thread, until `stop`.
-  func start(_ take: @escaping @Sendable (AVAudioPCMBuffer) -> Void) throws
+  /// Gives each piece of sound to `take`, on any thread, until `stop`. Calls `lost` if the sound ends before that.
+  func start(_ take: @escaping @Sendable (AVAudioPCMBuffer) -> Void, lost: @escaping @MainActor () -> Void) throws
   func stop()
 }
 
 /// The microphone of this computer.
 public final class Microphone: Sound {
-  private var engine: AVAudioEngine?
+  private var engine: AVAudioEngine?, watch: NSObjectProtocol?
   public init() {}
   public func ready() async throws { if !(await AVCaptureDevice.requestAccess(for: .audio)) { throw Fault("allow the microphone for this app in System Settings, Privacy & Security") } }
-  public func start(_ take: @escaping @Sendable (AVAudioPCMBuffer) -> Void) throws {
+  public func start(_ take: @escaping @Sendable (AVAudioPCMBuffer) -> Void, lost: @escaping @MainActor () -> Void) throws {
     let engine = AVAudioEngine(), format = engine.inputNode.outputFormat(forBus: 0)
     guard format.channelCount > 0, format.sampleRate > 0 else { throw Fault("this computer has no microphone") }
     engine.inputNode.installTap(onBus: 0, bufferSize: 4096, format: format) { sound, _ in take(sound) }
-    try engine.start(); self.engine = engine
+    // The engine stops itself when the person connects or removes a microphone. Go on with the one that is there now.
+    watch = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
+      MainActor.assumeIsolated { guard let self, self.engine === engine else { return }; self.stop(); do { try self.start(take, lost: lost) } catch { lost() } }
+    }
+    self.engine = engine
+    do { try engine.start() } catch { stop(); throw error }
   }
-  public func stop() { engine?.inputNode.removeTap(onBus: 0); engine?.stop(); engine = nil }
+  public func stop() { if let watch { NotificationCenter.default.removeObserver(watch) }; watch = nil; engine?.inputNode.removeTap(onBus: 0); engine?.stop(); engine = nil }
 }
 
 /// Writes down what a person says. The window program puts the words in the place of typed ones. macOS recognizes them, and the sound does not leave the
@@ -35,6 +40,8 @@ public final class Microphone: Sound {
   /// The window that listens, and the work that recognizes the words.
   private(set) weak var one: WindowView?
   private var work: Task<Void, Never>?, finish: () -> Void = {}, words = "", count = 0, stopping = false, loading = false
+  /// Whether the program of the windows knows that the person speaks.
+  private var told = false
   /// An action that waits for the last words.
   private var then: (() -> Void)?
   /// The last words about the sound, the time of its first piece, and the loudest one.
@@ -55,7 +62,7 @@ public final class Microphone: Sound {
     if live { return stop() }
     guard #available(macOS 26, *) else { return says(one, "speech recognition needs macOS 26") }
     count += 1; let mine = count
-    self.one = one; words = ""; stopping = false; then = nil; said = nil; began = nil; loudest = 0
+    self.one = one; words = ""; stopping = false; told = false; then = nil; said = nil; began = nil; loudest = 0
     work = Task { [weak self] in
       var why = ""
       do { why = try await self?.listen(one, mine) ?? "" } catch { why = "speech recognition failed: \(error.localizedDescription)" }
@@ -95,7 +102,11 @@ public final class Microphone: Sound {
     // Words that are not complete are not sent.
     if !why.isEmpty { then = nil }
     let one = one; clear()
-    if let one { hears(one, last: true); if !why.isEmpty { says(one, why) } }
+    guard let one else { return }
+    if told { hears(one, last: true); if !why.isEmpty { says(one, why) }; return }
+    // The sound never started, so no words come, and the program answers nothing.
+    self.one = nil
+    if why.isEmpty { tell(one, "quiet"); done() } else { says(one, why) }
   }
   private func hears(_ one: WindowView, last: Bool = false) { tell(one, "heard \(json(["text": words].merging(last ? ["last": true] : [:]) { $1 } as [String: Any]))") }
 
@@ -118,8 +129,8 @@ public final class Microphone: Sound {
     try sound.start { [weak self] piece in
       let loud = Self.loudness(piece); Task { @MainActor in self?.level(loud, mine) }
       if let sound = turn.convert(piece) { input.yield(AnalyzerInput(buffer: sound)) }
-    }
-    tell(one, "talk \(json(one.hears()))")
+    } lost: { [weak self] in if mine == self?.count { self?.stop() } }
+    told = true; tell(one, "talk \(json(one.hears()))")
     // The results end when the analyzer has read all sound, or when it fails.
     let reads = Task {
       do { if let last = try await analyzer.analyzeSequence(inputs) { try await analyzer.finalizeAndFinish(through: last) } else { await analyzer.cancelAndFinishNow() } }
