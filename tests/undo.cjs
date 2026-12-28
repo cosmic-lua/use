@@ -28,5 +28,5 @@ require('./try.cjs')(async (page, url, {tags}) => {
   await win('a.txt').locator('.typed').evaluate(it => { it.focus(); it.setSelectionRange(0, 3); it.dispatchEvent(new Event('select')); }); await wait(100); await line('a.txt', 'why'); await win('+Notes').waitFor(); await wait(300);
   await line('home.md', 'win take +Notes/body'); await wait(900); const text = () => win('+Notes').locator('.body').innerText(); same('taken', (await text()).trim(), ''); await word('+Notes', 'Undo'); same('the notes are back', (await text()).includes('why'), true);
   // Its own program draws the counter, which has nothing to take back.
-  await line('home.md', 'Counter'); await wait(1500); await win('+Counter').locator('a:text-is("More")').click(); await wait(300); same('a program that draws', await words('+Counter'), '+Counter Stop Hide Del');
+  await line('home.md', 'Counter'); await wait(1500); await win('+Counter').locator('a:text-is("More")').click(); await wait(300); same('a program that draws', await words('+Counter'), '+Counter Stop Del');
 });

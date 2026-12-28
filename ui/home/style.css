@@ -1,50 +1,51 @@
 /* How the page looks. Change a value here and press Put: the page takes it at once.
 
-   light-dark(A, B) is A by day and B by night, as your computer says. Any other rule of CSS works here too,
-   and a font of your computer by its name. A value that you leave out is the one that came with this.
+   The colors are those of Pierre Dark for people who see red and green alike (pierre-dark-protanopia-deuteranopia 2.1.0
+   of @pierre/theme, Apache-2.0). Any other rule of CSS works here too, and a font of your computer by its name. A value
+   that you leave out is the one that came with this.
 
    Other themes are in themes/. `cp themes/acme.css style.css` puts one on, and `cp /use/style.css style.css` brings this one back.
    If you cannot see the page any more, open it with ?plain at the end of its address. */
 :root {
-  color-scheme: light dark;
+  color-scheme: dark;
 
   /* Tags: of the page, of a column and of a window. */
-  --top: light-dark(#bfd9e1, #0a0e12);
-  --column: light-dark(#d3e6ec, #0d1319);
-  --tag: light-dark(#e8f4f8, #17202a);
+  --top: #101010;
+  --column: #101010;
+  --tag: #171717;
   /* The body, and the lines between the parts. */
-  --paper: light-dark(#fffff4, #111);
-  --line: light-dark(#9cc4cf, #2c3b4a);
+  --paper: #0a0a0a;
+  --line: #333;
 
   /* Text: tags and headings, body text, less important text, links and commands. */
-  --ink: light-dark(#111, #fafafa);
-  --text: light-dark(#222, #d4d4d4);
-  --soft: light-dark(#666, #a3a3a3);
-  --link: light-dark(#0059b3, #69b1ff);
+  --ink: #fafafa;
+  --text: #fafafa;
+  --soft: #a3a3a3;
+  --link: #009fff;
 
   /* Backgrounds: code, your selection, marks of a program, new text by someone else, and the position of a deletion. */
-  --field: light-dark(#f1f1e2, #1d1d1d);
-  --pick: light-dark(#eeee9e, #26466d);
-  --marked: light-dark(#ffdfb0, #5a3d12);
-  --new: light-dark(#bfe8bf, #1f5130);
-  --gone: light-dark(#c0392b, #ff7b6b);
+  --field: #1d1d1d;
+  --pick: #009fff4d;
+  --marked: #ffde8040;
+  --new: #97c4ff40;
+  --gone: #fe8c2c;
 
   /* Syntax colors, for code and for Markdown that you edit. */
-  --c-comment: light-dark(#6e7781, #7d8590);
-  --c-keyword: light-dark(#a626a4, #c792ea);
-  --c-string: light-dark(#2e7d32, #9ccc8a);
-  --c-number: light-dark(#b35900, #f0a868);
-  --c-constant: light-dark(#b35900, #f0a868);
-  --c-function: light-dark(#0b5cad, #82aaff);
-  --c-type: light-dark(#8a6100, #e5c07b);
-  --c-property: light-dark(#a3293d, #e58a8a);
-  --c-operator: light-dark(#555, #a8b3bf);
-  --c-heading: light-dark(#0b5cad, #82aaff);
-  --c-link: light-dark(#0059b3, #69b1ff);
-  --c-strong: light-dark(#111, #fafafa);
-  --c-emphasis: light-dark(#a626a4, #c792ea);
-  --c-quote: light-dark(#666, #a3a3a3);
-  --c-mark: light-dark(#999, #6b7480);
+  --c-comment: #737373;
+  --c-keyword: #b969f3;
+  --c-string: #97c4ff;
+  --c-number: #96d9f6;
+  --c-constant: #ffcc81;
+  --c-function: #ba8ffd;
+  --c-type: #e290f0;
+  --c-property: #ffa359;
+  --c-operator: #08c0ef;
+  --c-heading: #ffa359;
+  --c-link: #ba8ffd;
+  --c-strong: #ffcc81;
+  --c-emphasis: #b969f3;
+  --c-quote: #737373;
+  --c-mark: #737373;
 
   /* Fonts: of a rendered text, and of tags, code and plain text. */
   --sans: Plex, system-ui, sans-serif;
@@ -56,7 +57,9 @@
   /* The space beside a text, the maximum width of a line, and the radius of the corners. */
   --pad: 16px;
   --width: 40em;
-  /* The minimum width of a column. If the columns do not all fit, the page shows some of them, and `Map` shows all. */
+  /* The minimum width of a column. The page shows fewer columns than `settings` says if they do not fit. */
   --column-width: 20em;
+  /* The side of the tag of a window: 0 is the top, and 1 is the bottom. */
+  --tag-side: 0;
   --round: 3px;
 }

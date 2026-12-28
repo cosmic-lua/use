@@ -16,7 +16,7 @@ These commands are for a window:
 - `Get` loads the file. `Put` saves the body to the file. `Put` appears when you change something.
 - `Undo` reverses the last change to the text, including a change by a program. `Redo` makes that change again. You can also press Cmd+Z and Cmd+Shift+Z.
 - `Del` closes the window. `Stop` ends the program that runs in it.
-- `Hide` removes the window from the page. Its program continues to run.
+- `Move 3` moves the window to column 3. A number after the last column makes a new column.
 
 These commands are for a column. Its tag is a thin strip: rest the pointer on the strip to see the words.
 
@@ -30,7 +30,7 @@ These commands are for the page. They are in the tag at the top:
 - `Newcol` makes a column.
 - `Tidy` closes each empty column and each window whose program has ended. It keeps your texts, your notes and the agents.
 - `Restart` ends all programs, loads the page again and runs `start.sh`. If you only reload the page, your programs continue. `Restart` is not in the tag at first: write it there.
-- `List` lists all windows, with buttons to show, hide and close each window.
+- `List` lists the windows of each column. Press a name to go to the window.
 - `Map` shows all windows at once, small.
 - `Talk` writes down what you say.
 
@@ -234,7 +234,7 @@ To change a window:
 - `win write k3f9a/body WORDS` replaces the body. Without words, it reads the standard input.
 - `win write k3f9a/tag "plan.md Del Note make |"` sets the tag. The words become commands.
 - `win write k3f9a/status "14:46"` shows a short text at the right of the tag. It is Markdown, so it can contain a button: `[Stop](!Stop)`.
-- `win write k3f9a/ctl del` closes the window, as `Del` does. Other lines for `ctl` are `hide`, `show`, `view`, `edit`, `get`, `put`, `stop`, `undo`, `redo`, `open FILE`, `new FILE`, `press WORD` and `run LINE`. `press` does what a press on that word does. `run` runs a line as if you typed it.
+- `win write k3f9a/ctl del` closes the window, as `Del` does. Other lines for `ctl` are `move 3`, `show`, `view`, `edit`, `get`, `put`, `stop`, `undo`, `redo`, `open FILE`, `new FILE`, `press WORD` and `run LINE`. `press` does what a press on that word does. `run` runs a line as if you typed it.
 - `win plumb home.md:5` shows line 5 of that text, as a press on the address does.
 
 To run programs and talk to them:
@@ -245,7 +245,7 @@ To run programs and talk to them:
 
 A program can leave out the id of its own window: `win write body WORDS`. After `win write ctl input`, it receives each line that you type there as an event `line`.
 
-The page has files too. `page/tag` is the tag at the top, and `page/status` is the text at its right. `win write page/ctl newcol` makes a column. The lines `tidy`, `map`, `lock` and `restart` do what the words `Tidy`, `Map`, `Lock` and `Restart` do.
+The page has files too. `page/tag` is the tag at the top, and `page/status` is the text at its right. `win write page/ctl newcol` makes a column, and `column 3`, `left` and `right` bring columns into view. The lines `tidy`, `map`, `lock` and `restart` do what the words `Tidy`, `Map`, `Lock` and `Restart` do.
 
 In the window of an agent, `run` sends the line to the model: `win write +Agent/ctl "run ls"` tells the model "ls". To start a program, use `win run`.
 
@@ -296,14 +296,14 @@ You configure the page with files in the home folder, [~/](~/). Open a file, cha
 - [style.css](style.css) sets the colors, fonts and sizes. The page applies a change at once.
 - [apps/](apps/) and [lib/](lib/) hold the apps and the modules that they share.
 - [start.sh](start.sh) runs each time the machine starts: after `Restart`, or with a new version of the page.
-- [settings](settings) sets the words in the tag of a new column or agent, and the first model and effort of `Agent`.
+- [settings](settings) sets the number of columns in view, the words in the tag of a new column or agent, and the first model and effort of `Agent`.
 - [agent.md](agent.md) holds the instructions for each new agent.
 - [kinds](kinds) sets how a window shows each kind of file, such as `.md` as Markdown and `.svg` as an image.
 - [shortcuts](shortcuts) sets the keys. A shortcut can run any word of a tag or any line of the shell.
 - `keys.json` holds the names of the keys that you gave.
 - [home.md](home.md) is this text.
 
-A theme is a `style.css`. Press one to use it: [Acme](<!cp themes/acme.css style.css>) [Night](<!cp themes/night.css style.css>) [Original](<!cp /use/style.css style.css>). To make a theme, change `style.css` and keep a copy in [themes/](themes/).
+A theme is a `style.css`. Press one to use it: [Acme](<!cp themes/acme.css style.css>) [Day and night](<!cp themes/day-night.css style.css>) [Original](<!cp /use/style.css style.css>). The original has the colors of Pierre Dark for people who see red and green alike. To make a theme, change `style.css` and keep a copy in [themes/](themes/).
 
 A new version of this page replaces only the files that you did not change. If you changed one file of an app, the whole app stays as it is. The folder `/use` holds the original of each file:
 
@@ -350,7 +350,7 @@ Cmd+A in a body selects the whole text. In a tag it first selects one side of th
 The page chooses a place for a new window, as Acme does:
 
 - A file opens in the current column. It takes a large blank space below a text if there is one, or else half of the current window or of the largest window.
-- Output and notes go to the last column.
+- Output and notes go to the last column in view.
 - When you close a window, the window below it takes the space.
 
 To change the width of two columns, drag the line between them. To change the height of a window, drag its upper edge.
@@ -360,14 +360,12 @@ The box at the left of a tag moves the window or the column:
 - Drag it to change the size or the place.
 - Click it to give that window or column the most space. Click it again to share the space equally.
 
-If the columns do not fit, the page shows some of them. Scroll sideways to see the others. `Map` shows all windows at once:
+`Map` shows all windows at once:
 
 - Press a window to go to it, or press `Map` or Escape to go back.
 - Drag a window to move it. Drag the bar above a column to move the column.
 
-`--column-width` in `style.css` sets the minimum width of a column.
-
-On a phone, or in a narrow browser window, one window fills the page. Its tag is at the bottom.
+On a phone, or in a narrow browser window, one window fills the page. `--tag-side: 1` in `style.css` puts the tag of each window at the bottom.
 
 - Swipe sideways to go to the next column.
 - Swipe up or down on the tag to go to the next window of the column. At the end of a text, you can swipe on the text too.
@@ -375,6 +373,19 @@ On a phone, or in a narrow browser window, one window fills the page. Its tag is
 - To write a note, hold a word to select it, then press the empty part of the tag and type.
 
 You can install this page as an app. On an iPhone, press Share, then Add to Home Screen. In Chrome, press Install in the address bar. The app also starts without a network. On an iPhone, the app and Safari keep separate files.
+
+## more columns
+
+You can have as many columns as you want. The page shows two of them, and the others wait at the left and the right. To put a window out of the way, move it to a column that waits. Its program continues to run.
+
+Each column has a number. The numbers are at the top right, and those in view stand out. The columns are a ring: after the last one comes the first one.
+
+- Press a number, or Cmd and the number, to go to that column.
+- Cmd+. shows the next column at the right, and Cmd+, the next one at the left. You can also scroll sideways.
+- Drag the box of a window onto a number to move the window there. The last number, which appears during the drag, makes a new column. You can also write `Move 3` in the tag.
+- `Columns 3` in any tag shows three columns. If they do not fit, the page shows fewer. `--column-width` in `style.css` sets the minimum width of a column.
+
+A browser can use Cmd and a number for its own tabs. In that case, install the page as an app, or change the keys in [shortcuts](shortcuts).
 
 ## locking your files
 

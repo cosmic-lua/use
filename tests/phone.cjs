@@ -2,7 +2,7 @@
 const {chromium, devices} = require('playwright');
 require('./try.cjs')(async (first, url) => {
   let bad = 0; const same = (what, is, wanted) => { const ok = JSON.stringify(is) === JSON.stringify(wanted); if (!ok) bad++; console.log(ok ? 'ok' : 'NOT', what, ok ? '' : `\n   is     ${JSON.stringify(is)}\n   wanted ${JSON.stringify(wanted)}`); };
-  const context = await first.context().browser().newContext({...devices['iPhone 15'], userAgent: undefined}), page = await context.newPage(), wait = ms => page.waitForTimeout(ms); page.setDefaultTimeout(6000); page.on('pageerror', error => { bad++; console.log('PAGE', error.message); });
+  const context = await first.context().browser().newContext({...devices['iPhone 15'], userAgent: undefined}), page = await context.newPage(), wait = ms => page.waitForTimeout(ms); page.setDefaultTimeout(20000); page.on('pageerror', error => { bad++; console.log('PAGE', error.message); });
   const touch = await context.newCDPSession(page);
   const swipe = async (x, y, dx, dy) => { const at = n => [{x: x + dx * n / 10, y: y + dy * n / 10}]; await touch.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: at(0)}); for (let n = 1; n <= 10; n++) { await touch.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: at(n)}); await wait(16); } await touch.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []}); await wait(900); };
   const here = () => page.evaluate(() => { const {width, height} = document.querySelector('.page > .parts').getBoundingClientRect(); return [...document.querySelectorAll('.window')].filter(it => { const box = it.getBoundingClientRect(); return box.left > -5 && box.right < width + 5 && box.top > 0 && box.bottom < innerHeight + 5; }).map(it => it.querySelector('.tag').textContent.split(' ')[0]).join(); });
@@ -10,12 +10,13 @@ require('./try.cjs')(async (first, url) => {
   const type = async (name, words) => { await page.evaluate(name => { const it = [...document.querySelectorAll('.tag')].find(it => it.textContent.startsWith(name)); it.textContent = it.textContent.split('|')[0] + '| '; it.dispatchEvent(new Event('input')); it.focus(); getSelection().collapse(it.firstChild, it.firstChild.length); }, name); await page.keyboard.type(words); await page.keyboard.press('Enter'); await wait(900); };
   await page.goto(url); await page.waitForSelector('.body h1'); await wait(700); same('home fills the page', await here(), 'home.md');
   await type('home.md', '+Notes'); same('a new window shows', await here(), '+Notes');
-  await type('home.md', 'echo hi'); same('and one of a program', await here(), '+echo');
+  await swipe(40, 400, 300, 0); await type('home.md', 'echo hi'); same('and one of a program', await here(), '+echo');
   await page.evaluate(() => document.activeElement.blur()); await wait(200);
-  await swipe(200, 400, 0, 400); same('up', await here(), '+Notes'); await swipe(40, 400, 300, 0); same('to the left column', await here(), 'home.md'); same('the person is there', await page.evaluate(() => document.querySelector('.current .tag').textContent.split(' ')[0]), 'home.md');
+  same('the tag is at the top', await page.evaluate(() => { const it = document.querySelector('.current'); return Math.abs(it.firstChild.getBoundingClientRect().top - it.getBoundingClientRect().top) < 3; }), true);
+  await swipe(200, 400, 0, 400); same('up', await here(), 'home.md'); same('the person is there', await page.evaluate(() => document.querySelector('.current .tag').textContent.split(' ')[0]), 'home.md');
   await swipe(200, 500, 0, -300); same('a text scrolls', [await here(), await page.locator('.body').first().evaluate(it => it.scrollTop > 200)], ['home.md', true]);
-  await swipe(330, 400, -290, 0); same('to the right', await here(), '+Notes'); await swipe(200, 400, 0, -500); same('down', await here(), '+echo');
-  await swipe(150, 635, 0, 300); same('down on a tag goes up', await here(), '+Notes'); await swipe(150, 635, 0, -300); same('and back', await here(), '+echo');
+  await swipe(330, 400, -290, 0); same('to the right', await here(), '+Notes'); await swipe(40, 400, 300, 0); same('to the left', await here(), 'home.md');
+  await swipe(200, 72, 0, -66); same('up on the tag goes down', await here(), '+echo'); await swipe(150, 58, 0, 300); same('down on the tag goes up', await here(), 'home.md'); await swipe(200, 72, 0, -66); same('and back', await here(), '+echo');
   await word('+echo', 'Del'); await wait(700); same('a finger on Del, no keyboard', [await page.evaluate(() => [...document.querySelectorAll('.tag')].some(it => it.textContent.startsWith('+echo'))), await page.evaluate(() => document.activeElement.className)].map(String)[0], 'false'); console.log(await here(), await page.evaluate(() => document.activeElement.className));
   await word('Back', 'List'); await wait(3500); same('List lists the windows', await here(), '+List');
   await page.locator('.current .body a', {hasText: 'home.md'}).first().tap(); await wait(700); same('a press goes there', await here(), 'home.md');

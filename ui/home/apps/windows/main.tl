@@ -5,7 +5,7 @@
 --- Paths are below `/dev/windows`. `ID` is the id of a window, such as `k3f9a`, or its name, such as `+Notes`, relative to the folder of the program
 --- that asks:
 --- - `page/tag`, `page/ctl`, `page/status` and `page/event` are the tag, the commands, the status and the events of the whole page. `page/layout`
----   lists the columns, their windows and the share of each.
+---   lists the columns, their windows and the share of each. The number of a column is its place in that list.
 --- - `ID/tag` and `ID/ctl` belong to a column or a window. A write to `ctl` runs one command for each line, and a read returns the state.
 --- - `ID/body` is the text of a window. A write to `ID/add` appends to it. A read with `take` also empties the body, in one step.
 --- - `ID/event` has the events of a window, for the program that follows it.
@@ -126,7 +126,7 @@ local record Part
   mut waits?: string
   --- The time when the person ran the line, if the page must then show this window.
   mut goes?: integer
-  --- Whether the window has no place on the page, because someone hid it or because its program has not printed anything yet. The app List shows such
+  --- Whether the window has no place on the page, because its program works without a window or has not printed anything yet. The app List shows such
   --- windows.
   mut away?: boolean
   --- Whether the window is hidden only until its program has output.
@@ -185,8 +185,12 @@ local record Going
   source: string
   --- Whether the page needs the style and the shortcuts again.
   mut undressed: boolean
+  --- The id of the first column in view, the number of columns in view, and the number that the person wants to see.
+  mut first: string
+  mut fits: integer
+  mut count: integer
 end
-local going: Going = { unkept = false, full = false, keep = function() end, source = Own.source("windows"), undressed = false }
+local going: Going = { unkept = false, full = false, keep = function() end, source = Own.source("windows"), undressed = false, first = "", fits = 1, count = 0 }
 
 local function tell(what: {string: Json.Value})
   assert(Fs.stdout:write(assert(Json.encode(what)) .. "\n"))
@@ -219,7 +223,7 @@ local function after_bar(part: Part): string
   return String.trim(right)
 end
 
-local WORDS <const>: {string: boolean} = { Edit = true, View = true, Get = true, Put = true, Stop = true, Del = true, New = true, Sort = true, Delcol = true, Newcol = true, Note = true, Undo = true, Redo = true, Send = true, Now = true, Hide = true, Tidy = true, Map = true, Talk = true, Look = true }
+local WORDS <const>: {string: boolean} = { Edit = true, View = true, Get = true, Put = true, Stop = true, Del = true, New = true, Sort = true, Delcol = true, Newcol = true, Note = true, Undo = true, Redo = true, Send = true, Now = true, Tidy = true, Map = true, Talk = true, Look = true }
 
 --- Returns the name of a window: the first word of its tag, unless that word is a command.
 local function name_of(part: Part): string
@@ -241,7 +245,7 @@ local function index_of(words: {string}, word: string): integer?
 end
 
 --- The commands that this program adds to a tag, in their order.
-local OFFERED <const>: {string} = { "Edit", "View", "Stop", "Hide", "Get", "Undo", "Redo", "Put", "Del", "Send", "Now" }
+local OFFERED <const>: {string} = { "Edit", "View", "Stop", "Get", "Undo", "Redo", "Put", "Del", "Send", "Now" }
 
 --- A command in a tag, with its first and last byte.
 local record Command
@@ -305,10 +309,7 @@ local function offer(window: Part)
   if is_free(window) or (not prints(window) and kind_of(name_of(window)) ~= "" and not String.ends_with(name_of(window), "/") and not is_picture(window)) then
     out[1] = if window.rendered then "Edit" else "View" end
   end
-  if window.running ~= nil then
-    out[#out + 1] = "Stop"
-    if window.input ~= true then out[#out + 1] = "Hide" end
-  end
+  if window.running ~= nil then out[#out + 1] = "Stop" end
   if not prints(window) then
     out[#out + 1] = "Get"
   end
@@ -326,8 +327,8 @@ local function offer(window: Part)
   local left, right = halves(window.tag)
   local words: mut {string} = {}
   for word in left:gmatch("%S+") do
-    -- `Note` is no longer added, so remove it from stored tags.
-    if (index_of(OFFERED, word) == nil and (word ~= "Note" or index_of(before, word) == nil)) or index_of(out, word) ~= nil then
+    -- `Note` and `Hide` are no longer added, so remove them from stored tags.
+    if (index_of(OFFERED, word) == nil and ((word ~= "Note" and word ~= "Hide") or index_of(before, word) == nil)) or index_of(out, word) ~= nil then
       words[#words + 1] = word
     end
   end
@@ -757,6 +758,8 @@ local function take(all: mut {Part}, part: Part)
   for i, one in ipairs(all) do
     if one == part then
       table.remove(all, i)
+      -- A column from outside the view takes the place of a column.
+      if part.windows ~= nil and #all >= going.fits then return end
       local heir = all[i] or all[i - 1]
       if heir ~= nil then heir.size = heir.size + part.size end
       return
@@ -800,28 +803,41 @@ end
 local function new_column(): Part
   local column: Part = { id = new_id(), tag = Own.setting("column", "tag") .. " | ", size = 1, offered = "", windows = {}, body = "", rendered = false, changed = false, followers = {} }
   parts[column.id] = column
-  -- The new column takes two fifths of the last one.
+  -- The new column takes two fifths of the last one, if the page shows both.
   local last = columns[#columns]
-  if last ~= nil then column.size, last.size = (last.size * 2) / 5, (last.size * 3) / 5 end
+  if last ~= nil and #columns < going.count then
+    column.size, last.size = (last.size * 2) / 5, (last.size * 3) / 5
+  end
   columns[#columns + 1] = column
   laid()
   told(column)
   return column
 end
 
---- The column where the person last did something.
-local active = ""
-local function active_column(): Part
-  local part = parts[active]
-  if part ~= nil and part.windows ~= nil then return part end
-  return columns[#columns] or new_column()
+--- Returns the column in view at the place `n`, or the last one in view if `n` is greater. The columns are a ring, so the first one follows the last.
+local function in_view(n: integer): Part
+  local first = 0
+  for i, one in ipairs(columns) do
+    if one.id == going.first then first = i - 1 end
+  end
+  if #columns == 0 then return new_column() end
+  return assert(columns[(first + math.min(n, going.fits, #columns) - 1) % #columns + 1])
 end
 
---- Returns the last column, for program output and notes. If there is only one column, adds a second one, unless the page is too narrow.
+--- The column where the person last did something, or the first one in view if that one is out of view.
+local active = ""
+local function active_column(): Part
+  for n = 1, math.min(going.fits, #columns) do
+    if in_view(n).id == active then return in_view(n) end
+  end
+  return in_view(1)
+end
+
+--- Returns the last column in view, for program output and notes. If there is only one column, adds a second one, unless the page is too narrow.
 local function output_column(): Part
   -- On a phone, one window fills the page, so another column takes no space there.
   if #columns == 1 and (page_width <= 600 or page_width >= 700) then return new_column() end
-  return columns[#columns] or new_column()
+  return in_view(#columns)
 end
 
 local function made_window(tag: string): Part
@@ -1040,7 +1056,7 @@ local function close(window: Part)
   end
 end
 
---- Removes a window from the page. Its program and its text stay, and the app List has a button that shows it again.
+--- Removes a window from the page, for a program that works without one. The app List has a button that shows the window.
 local function hide(window: Part, quiet?: boolean)
   if window.waits == nil then
     local column = column_of(window)
@@ -2385,6 +2401,20 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     hide(window)
     return true
   end,
+  -- `move N` moves the window to the column N. The number after the last column makes a new one, which stays out of view if the page is full.
+  move = function(window: Part, rest: string): (true) | (nil, Failure)
+    local n = math.tointeger(tonumber(rest))
+    if n == nil or n < 1 then
+      return nil, Failure.new("Move: write the number of a column, such as Move 3")
+    end
+    local from = column_of(window)
+    local to = columns[n] or new_column()
+    if to == from then return true end
+    take(assert(from.windows), window)
+    put_in(to, window)
+    laid()
+    return true
+  end,
   show = function(window: Part): (true) | (nil, Failure)
     appear(window)
     grow(column_of(window), window)
@@ -2719,6 +2749,13 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
   end
   if word == "enter" then return enter(part, rest, control) end
   if word == "run" or word == "press" then
+    local view, n = rest:match("^(%u%l+)%s*(%d*)$")
+    if (n == "" and (view == "Left" or view == "Right")) or (n ~= "" and n ~= nil and (view == "Column" or view == "Columns")) then
+      return control(nil, rest:lower())
+    end
+    if part ~= nil and part.windows == nil and n ~= "" and n ~= nil and view == "Move" then
+      return control(part, "move " .. n)
+    end
     if part == nil then
       if rest == "Newcol" then return control(nil, "newcol") end
       if rest == "Tidy" then return control(nil, "tidy") end
@@ -2831,6 +2868,19 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     end
     if word == "go" then return went((math.tointeger(tonumber(rest)) or 0) + 1) end
     if word == "new" then return begin(active_column(), rest) end
+    if word == "left" or word == "right" then
+      tell({ turn = if word == "left" then -1 else 1 end })
+      return true
+    end
+    if word == "column" or word == "columns" then
+      local n = math.tointeger(tonumber(rest))
+      if n == nil or n < 1 or (word == "column" and n > #columns) then
+        return nil, Failure.new(word .. ": write a number" .. (if word == "column" then " from 1 to " .. tostring(#columns) else ", such as columns 3" end))
+      end
+      if word == "columns" then return Own.set("page", "columns", tostring(n)) end
+      tell({ column = n })
+      return true
+    end
     if word == "map" then
       -- The page shows all windows small, and the person selects one there.
       tell({ map = true })
@@ -2988,6 +3038,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
       tell({ restart = true })
       return true
     end
+    tell({ strip = { count = going.count, first = going.first } })
     laid()
     for _, part in pairs(parts) do
       if part.waits ~= nil then continue end
@@ -3028,6 +3079,12 @@ local function write(path: string, data: string, person: boolean, asker?: string
     end
     return true
   end
+  if person and path == "page/view" then
+    local said, why = Json.decode_object(data)
+    if said == nil then return nil, why end
+    going.first, going.fits, going.unkept = Json.string_of(said["first"]) or "", Json.integer_of(said["fits"]) or 1, true
+    return true
+  end
   by_person = person
   if path == "page/drop" then return dropped(data) end
   --- The first byte and the length of new text in a body that someone other than the person changed.
@@ -3051,7 +3108,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
       local ok, why = control(if part == false then nil else part end, line)
       if ok == nil then
         if person then
-          trouble(if part == false then columns[#columns] or new_column() else part end, tostring(why))
+          trouble(if part == false then active_column() else part end, tostring(why))
         end
         return nil, why
       end
@@ -3264,7 +3321,7 @@ local function keep()
     all[#all + 1] = { away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, noted = part.noted or "", input = part.input == true, offered = part.offered, steps = steps_out(part.steps), undone = steps_out(part.undone), ran = part.ran or "", rendered = part.rendered, changed = part.changed, where = part.where or "",
       column = part.windows ~= nil, body = if part.changed or prints(part) or name_of(part) == "" then part.body else false end }
   end
-  local ok, why = Fs.write(KEPT, assert(Json.encode({ began = "with Talk", tag = page_tag, layout = layout(), parts = Json.array(all), places = places_out(), trail = trail_out() })))
+  local ok, why = Fs.write(KEPT, assert(Json.encode({ began = "with Talk", tag = page_tag, first = going.first, layout = layout(), parts = Json.array(all), places = places_out(), trail = trail_out() })))
   if ok ~= nil then
     going.full = false
     return
@@ -3289,6 +3346,7 @@ local function back(): boolean
   local kept = if text ~= nil then Json.decode_object(text) else nil end
   if kept == nil then return false end
   page_tag = Json.string_of(kept["tag"]) or page_tag
+  going.first = Json.string_of(kept["first"]) or ""
   -- The commands in the tag of older stored pages.
   page_tag = page_tag:gsub("^Newcol Home Agent Back ", "Newcol Back "):gsub("^Newcol Back ", "Back Newcol Tidy ")
   if kept["began"] == "with Map" then
@@ -3328,6 +3386,16 @@ local function back(): boolean
       parts[id] = nil
     end
   end
+  -- An earlier version could hide a window. Such windows move to a column of their own.
+  local apart: Part? = nil
+  for _, one in ipairs(ordered()) do
+    if ok ~= nil and one.away == true then
+      local to = apart or new_column()
+      apart = to
+      one.away, one.waits = nil, nil
+      put_in(to, one)
+    end
+  end
   for _, one in ipairs(ordered()) do
     if is_over(one) and String.trim(one.body) == "" and one.waits == nil then
       take(assert(column_of(one).windows), one)
@@ -3344,7 +3412,14 @@ Poll.run(function()
   kinds = Kinds.read(Own.text("kinds"))
   local listener = assert(Net.listen(Net.tcp("127.0.0.1", 0)))
   port = assert(listener.address.port)
-  if back() then
+  --- Returns the number of columns that `settings` names.
+  local function wanted(): integer
+    return math.max(math.tointeger(tonumber(Own.setting("page", "columns"))) or 2, 1)
+  end
+  going.count = wanted()
+  local was = back()
+  tell({ strip = { count = going.count, first = going.first } })
+  if was then
     for _, part in pairs(parts) do
       if part.waits ~= nil then continue end
       told(part)
@@ -3422,6 +3497,10 @@ Poll.run(function()
         end
       end
       style, short_ones = now, keys
+      if wanted() ~= going.count then
+        going.count = wanted()
+        tell({ strip = { count = going.count } })
+      end
       local its = Own.text("kinds")
       if its ~= kinds_text then
         kinds_text, kinds = its, Kinds.read(its)
