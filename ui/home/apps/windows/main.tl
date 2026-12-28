@@ -910,7 +910,7 @@ local function got(name: string): (string) | (nil, Failure)
       if one:sub(1, 1) ~= "." then
         local shown = if assert(Fs.status(path .. "/" .. one)).is_dir then one .. "/" else one end
         -- The page decodes the address of a link.
-        local address = (path:gsub("/$", "") .. "/" .. shown):gsub("%%", "%%%%25")
+        local address = (path:gsub("/$", "") .. "/" .. shown):gsub("%%", "%%25")
         out[#out + 1] = "- [" .. shown .. "](<" .. address .. ">)"
       end
     end
@@ -3352,10 +3352,15 @@ Poll.run(function()
     end
   else
     -- If the stored state was refused, its texts stay in a file.
-    if Fs.stat(KEPT) ~= nil then assert(Fs.rename(KEPT, KEPT .. ".old")) end
+    local unread = ""
+    if Fs.stat(KEPT) ~= nil then
+      local moved, why = Fs.rename(KEPT, KEPT .. ".old")
+      if moved == nil then unread = tostring(why) end
+    end
     local column = new_column()
     local ok, why = open(column, "home.md")
     if ok == nil then trouble(column, tostring(why)) end
+    if unread ~= "" then trouble(column, unread) end
   end
   changed("page/tag", page_tag)
   worded("page", page_tag, false)

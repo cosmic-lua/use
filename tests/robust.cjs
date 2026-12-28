@@ -14,5 +14,7 @@ require('./try.cjs')(async (page, url, {hit}) => {
   await page.setViewportSize({width: 1000, height: 700}); await page.waitForSelector('a:text-is("one")'); same('a very low page', await wrong(), false);
   await page.click('a:text-is("one")'); await wait(1200);
   await page.click('a:text-is("two")'); await page.waitForFunction(() => [...document.querySelectorAll('.window .tag')].some(one => one.textContent.startsWith('100%.md')));
+  await page.evaluate(() => { const it = document.querySelector('.window .tag'); it.focus(); it.textContent = it.textContent.split('|')[0] + '| '; it.dispatchEvent(new Event('input')); getSelection().collapse(it.firstChild, it.firstChild.length); });
+  await page.keyboard.type('mkdir odd; echo inside > odd/50%.md; win plumb odd/'); await page.keyboard.press('Enter'); await page.click('a:text-is("50%.md")'); await page.waitForSelector('text=inside'); same('a name with % in a folder', true, true);
   same('a link runs no command', await page.evaluate(() => [...document.querySelectorAll('.tag')].some(one => one.textContent.startsWith('+touch'))), false);
 });

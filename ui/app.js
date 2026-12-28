@@ -1303,7 +1303,7 @@ const heard = ({data: {path, data, add, html, words, name, at, times, entered, a
     goes_on = false;
     fresh = null;
     // If the person has changed that program, a link starts the original one, in which they can repair it.
-    const text = document.createElement('pre'), link = document.createElement('a'); text.textContent = faults ?? ''; Object.assign(link, whole ? {href: location.search || '/', textContent: 'Reload the page'} : {href: '?plain', textContent: 'Start with the original files. Your files stay in ~/'});
+    const text = document.createElement('pre'), link = document.createElement('a'); text.textContent = faults ?? ''; Object.assign(link, whole ? {href: location.pathname + location.search, textContent: 'Reload the page'} : {href: '?plain', textContent: 'Start with the original files. Your files stay in ~/'});
     page.tag.set(failed); columns.element.replaceChildren(made('body', link, text)); return;
   }
   if (did !== undefined) { seen = did; for (const [one, n] of writing) if (n <= did) writing.delete(one); if (error) console.warn(error); return; }

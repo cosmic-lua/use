@@ -69,7 +69,10 @@ local function files()
   for _, name in ipairs(names) do
     came[name] = true
     local mine = text_of(HOME .. "/" .. name)
-    if mine ~= nil and mine ~= text_of(MADE .. "/" .. name) then changed[whole(name)] = true end
+    -- A start that was interrupted can leave a file that came with the page and has no copy in MADE yet.
+    if mine ~= nil and mine ~= text_of(MADE .. "/" .. name) and mine ~= text_of(CAME .. "/" .. name) then
+      changed[whole(name)] = true
+    end
   end
   for _, name in ipairs(names) do
     if changed[whole(name)] ~= true then

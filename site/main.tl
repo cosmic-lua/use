@@ -41,7 +41,7 @@ local HEADERS <const> = [[
 https://cosmic-desktop.cosmic-as.workers.dev/*
   X-Robots-Tag: noindex
 ]]
-local PAGES <const>: {string} = { "/", "/index.html", "/docs*", "/errors*", "/guides*", "/help*" }
+local PAGES <const>: {string} = { "/", "/index.html", "/invite", "/your*", "/try/*", "/docs*", "/errors*", "/guides*", "/help*" }
 
 --- Runs this cosmic with `words` and returns its output.
 local function ran(words: {string}): string
