@@ -1,9 +1,11 @@
 --- Writes the documentation of cosmic as files in the folder /docs, one for each module, guide, command and error. The files are Markdown, so that
---- they open, link and search like any other text. The folder is in memory, and the page writes it again each time it loads.
+--- they open, link and search like any other text. The folder is in memory, and the page writes it again each time it loads. A test names its own
+--- folder in DOCS.
 
 local Child = require("cosmic.child")
 local type Failure = require("cosmic.failure")
 local Clock = require("cosmic.clock")
+local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Own = require("lib.own")
@@ -20,7 +22,7 @@ local record Docs
     about: string
   end
 end
-Docs.ROOT = "/docs"
+Docs.ROOT = Env.get("DOCS") or "/docs"
 
 --- The file with a line for each name: the name, its address and the first sentence, with tabs between them.
 local NAMES <const> = Docs.ROOT .. "/names.tsv"
@@ -223,7 +225,7 @@ function Docs.ready(): (true) | (nil, Failure)
     local ok, why = Clock.sleep(Clock.ms(20))
     if ok == nil then return nil, why end
   end
-  if state == "done" then return true end
+  if state == "done" or Fs.stat(NAMES) ~= nil then return true end
   state = "started"
   local folder = Own.app("Docs")
   Own.link(folder)

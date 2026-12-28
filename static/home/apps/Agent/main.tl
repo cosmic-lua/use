@@ -128,6 +128,8 @@ local said = ""
 --- The events that wait for the agent. `fresh` is true if an event arrived after the model last received events.
 local inbox: Channel.Queue<{string: Json.Value}>? = nil
 local fresh = false
+--- Whether the person asked for the result of this turn, and not only other programs.
+local for_person = false
 --- Whether the model is working, and the number of events that arrived since then.
 local works, waits = false, 0
 --- Whether the model must stop now.
@@ -326,12 +328,12 @@ local TOOLS <const>: {Tools.Tool} = {
     local name, words = word(input, "name"), word(input, "words")
     step("asked [" .. name .. "](<" .. name .. ">): " .. words:gsub("\n", " "))
     local answer: string? = nil
-    local failed, left = false, false
+    local failed, left, person = false, false, for_person
     Poll.spawn(function()
       local text, why = Link.ask(name, words)
       answer, failed = text or tostring(why), text == nil
       if left then
-        local _, _ = assert(inbox):try_send({ kind = "answer", name = name, text = answer or "" })
+        local _, _ = assert(inbox):try_send({ kind = "answer", name = name, text = answer or "", person = person })
       end
     end)
     local count = 0
@@ -656,6 +658,11 @@ local function words_in_tag()
   end
 end
 
+--- Returns whether an event comes from the person. The answer of another agent belongs to the one who caused the question.
+local function asked_by_person(event: {string: Json.Value}): boolean
+  return if event["kind"] == "answer" then event["person"] == true else event["from"] == nil end
+end
+
 --- Runs the agent in this window.
 local function serve()
   local events, all = assert(Link.follow(own)), assert(Link.follow("page"))
@@ -751,8 +758,6 @@ local function serve()
   end
   --- The model receives lines at its next step. Notes and settings wait until the end of its turn.
   agent.stopping = function(): boolean return halted end
-  --- Whether the person asked for the result of this turn, and not only other programs.
-  local for_person = false
   agent.steering = function(): {string}
     local out: mut {string} = {}
     fresh = false
@@ -768,8 +773,7 @@ local function serve()
       else
         -- The line that interrupted the model reaches it here.
         if event["now"] == true then halted = false end
-        -- An answer belongs to the turn that asked for it.
-        if event["from"] == nil and event["kind"] ~= "answer" then for_person = true end
+        if asked_by_person(event) then for_person = true end
         local words = heard(event)
         if words ~= "" then out[#out + 1] = words end
       end
@@ -805,7 +809,7 @@ local function serve()
         if now ~= nil then agent.sign = now.sign end
         said = ""
         local result, says = "", ""
-        if event["kind"] ~= "answer" then for_person = event["from"] == nil end
+        for_person = asked_by_person(event)
         works, waits, halted = true, 0, false
         doing("working")
         local ok, why = agent:prompt(words .. "\n\n(The time: " .. now_text() .. ". The windows now: " .. windows() .. ")")
