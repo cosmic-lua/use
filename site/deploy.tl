@@ -1,4 +1,5 @@
---- Puts the site at Cloudflare, https://use.cosmic.as, from the folder `../site-out`, where `main.tl lay` lays it out. The workflow `site` runs it.
+--- Puts the site at Cloudflare, https://use.cosmic.as, from the folder `../site-out`, where `main.tl lay` lays it out, and the Worker that its sign-in
+--- to GitHub needs (sign_in/relay.tl). The workflow `site` runs it.
 
 local Cloudflare = require("cosmic.cloudflare")
 local Fs = require("cosmic.fs")
@@ -13,5 +14,12 @@ return function(argv: {string}): integer
     return 5
   end
   -- With HTML handling, Cloudflare redirects `NAME.html` to `NAME`, and a browser refuses a redirected answer from a service worker.
-  return Cloudflare.main({ name = "cosmic", workers = { { name = "cosmic-desktop", files = FILES, html_handling = "none", not_found_handling = "404-page" } } }, argv)
+  return Cloudflare.main({
+    name = "cosmic",
+    workers = {
+      -- The Worker comes first, because a new page can need a new version of it.
+      { name = "cosmic-sign-in", program = "cmd/sign_in", copies = "near" },
+      { name = "cosmic-desktop", files = FILES, html_handling = "none", not_found_handling = "404-page" },
+    },
+  }, argv)
 end
