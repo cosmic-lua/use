@@ -23,7 +23,8 @@ The page and the bridge have the same origin, `http://localhost:PORT`. The brows
 - `GET` of any path but `/agents` returns the file of SITE.
 - `POST /sign-in` with `{"key", "code"}` returns 204 and the cookie of a session, or 403. `key` comes from the passkey (`ui/sign-in.js`). The
   bridge stores its hash. If it has none, it accepts the first key that comes with the code that it printed.
-- All other requests need the cookie. Without it, the answer is 401, and its text says where to sign in.
+- All other requests need the cookie and the header `Sec-Fetch-Site: same-origin`, which the browser sends for the page. Without them, the answer is
+  401, and its text says where to sign in.
 - `POST /agents` with `{"model", "effort", "resume", "system"}` starts Claude Code and returns `{"id": "1"}`. It ignores other fields, so
   the page cannot give Claude Code a tool of the computer. An empty field counts as absent.
 - `POST /agents/ID` writes its body to the process, as one line. It returns 204, or 404 if the process has ended.

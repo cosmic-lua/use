@@ -791,7 +791,7 @@ local function serve()
     return out
   end
   agent.stopping, agent.steering = stopping, steering
-  local talk: ClaudeCode.Talk = { session = session, model = "", effort = "", system = SYSTEM .. "\n\n" .. where, tools = TOOLS, cwd = cwd, on = comes,
+  local talk: ClaudeCode.Talk = { session = session, model = "", effort = "", system = SYSTEM .. "\n\n" .. where, tools = TOOLS, together = { ask = true, read = true }, cwd = cwd, on = comes,
     steering = steering, stopping = stopping, begun = function(id: string)
       session = id
       keep(messages)

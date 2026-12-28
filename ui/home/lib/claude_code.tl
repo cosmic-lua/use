@@ -16,6 +16,8 @@ local Tools = require("cosmic.agent.tools")
 
 local type Object = {string: Json.Value}
 local NONE <const>: Object = {}
+--- Claude Code tells the model about the computer that it runs on, and has no option to leave that out.
+local HERE <const> = "\n\nOther messages can name the folder, the shell and the operating system of another computer. Your tools do not reach it. They work in the machine of this page."
 
 local record ClaudeCode
   --- One conversation, which a program makes and changes.
@@ -29,6 +31,8 @@ local record ClaudeCode
     --- The system prompt.
     system: string
     tools: {Tools.Tool}
+    --- The tools whose calls can run at the same time. Claude Code waits for the end of each call of the others.
+    together: {string: boolean}
     cwd: string
     --- Receives the text of the model: each piece as it arrives (`delta`), and then each whole text (`text`).
     mut on: function(kind: string, text: string)
@@ -89,7 +93,7 @@ end
 
 --- Runs one turn of `talk` with `words`, and with the words that `steering` returns meanwhile.
 function ClaudeCode.prompt(talk: ClaudeCode.Talk, words: string): (true) | (nil, Failure)
-  local made, unmade = ask("POST", "", assert(Json.encode({ model = talk.model, effort = talk.effort, resume = talk.session, system = talk.system })))
+  local made, unmade = ask("POST", "", assert(Json.encode({ model = talk.model, effort = talk.effort, resume = talk.session, system = talk.system .. HERE })))
   if made == nil then return nil, unmade end
   local id = Json.string_of(assert(Json.decode_object(made))["id"]) or ""
   local lines: Channel.Queue<Object> = Channel.new({ capacity = 1 << 20 })
@@ -117,7 +121,7 @@ function ClaudeCode.prompt(talk: ClaudeCode.Talk, words: string): (true) | (nil,
   local stopped, over, lost = false, false, false
   --- Returns the words that arrived. When the turn stops, they wait for the next one.
   local function heard(): {string}
-    return if stopped or talk.stopping() then {} else talk.steering() end
+    return if over or stopped or talk.stopping() then {} else talk.steering() end
   end
   --- Handles one line. Returns the failure of the turn, if it failed.
   local function take(line: Object): Failure?
@@ -130,18 +134,20 @@ function ClaudeCode.prompt(talk: ClaudeCode.Talk, words: string): (true) | (nil,
       elseif message["method"] == "tools/list" then
         local list: mut {Json.Value} = {}
         for _, tool in ipairs(talk.tools) do
-          list[#list + 1] = { name = tool.name, description = tool.description, inputSchema = tool.schema }
+          list[#list + 1] = { name = tool.name, description = tool.description, inputSchema = tool.schema, annotations = { readOnlyHint = talk.together[tool.name] == true } }
         end
         mcp(line, message, { tools = Json.array(list) })
       elseif message["method"] ~= "tools/call" then
         mcp(line, message, {})
       elseif not stopped then
-        local result = Tools.dispatch(talk.tools, Json.string_of(params["name"]) or "", Json.object_of(params["arguments"]) or {}, { cwd = talk.cwd })
-        -- Claude Code gives these words to the model together with the result.
-        for _, more in ipairs(heard()) do
-          say(more)
-        end
-        mcp(line, message, { content = Json.array({ { type = "text", text = String.as_utf8(result.text) } }), isError = result.is_error })
+        Poll.spawn(function()
+          local result = Tools.dispatch(talk.tools, Json.string_of(params["name"]) or "", Json.object_of(params["arguments"]) or {}, { cwd = talk.cwd })
+          -- Claude Code gives these words to the model together with the result.
+          for _, more in ipairs(heard()) do
+            say(more)
+          end
+          mcp(line, message, { content = Json.array({ { type = "text", text = String.as_utf8(result.text) } }), isError = result.is_error })
+        end)
       end
     elseif kind == "system" and line["subtype"] == "init" then
       local session = Json.string_of(line["session_id"]) or ""
