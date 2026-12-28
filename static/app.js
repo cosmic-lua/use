@@ -1534,6 +1534,8 @@ function started() {
 let ready = false;
 machine.onmessage = event => {
   const {data} = event, {kind} = data, start = performance.now();
+  // While the machine locks, the page has no windows. What the programs wrote before they ended would show them again.
+  if (fresh && kind !== 'failed') return;
   if (kind === 'ready' && !ready) { ready = true; requestAnimationFrame(() => setTimeout(started)); tried(); if (new URLSearchParams(location.search).has('app') || matchMedia('(display-mode: standalone)').matches) installed(); }
   if (kind === 'did' && sent.has(data.n)) {
     const {name, at} = sent.get(data.n); sent.delete(data.n);
