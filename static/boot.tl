@@ -3,6 +3,9 @@
 ---
 --- A new version replaces each file that the person did not change. An app or `lib` is replaced as a whole: if the person changed one of its files,
 --- none of them is replaced.
+---
+--- The host can set two variables. `USE_DISK` is the folder with the disk of the machine, `/disk` in the page. `USE_FILES` is a folder with the files
+--- that came with the host. The machine then has them in /use, and no program can change that folder. In the page they are in /use from the start.
 
 local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
@@ -19,8 +22,30 @@ local HOME <const>, CAME <const> = Own.HOME, Own.CAME
 --- The copies as this program wrote them. A file that differs from its copy was changed by the person.
 local MADE <const> = HOME .. "/.made"
 
+local DISK <const> = Env.get("USE_DISK") or "/disk"
+
 --- The home folder in the old storage, which worker.js mounts until its files are copied, and the file that marks the copy as complete.
-local BEFORE <const>, CARRIED <const> = "/before", "/disk/carried"
+local BEFORE <const>, CARRIED <const> = "/before", DISK .. "/carried"
+
+--- Puts the files in the folder `from` at /use, as they are now.
+local function lay(from: string)
+  local volume = assert(Volume.open(DISK .. "/use.db"))
+  assert(volume:mount(CAME))
+  local names = assert(Fs.walk(from))
+  local wanted: mut {string: boolean} = {}
+  for _, name in ipairs(names) do
+    wanted[name] = true
+    local text = assert(Fs.read(from .. "/" .. name))
+    local path = CAME .. "/" .. name
+    if Fs.read(path) ~= text then
+      assert(Fs.mkdirs(Fs.dirname(path)))
+      assert(Fs.write(path, text))
+    end
+  end
+  for _, name in ipairs(assert(Fs.walk(CAME))) do
+    if wanted[name] ~= true then assert(Fs.remove(CAME .. "/" .. name)) end
+  end
+end
 
 --- Copies the files of the old storage to the home folder, and keeps the originals. Nothing else runs on this disk before the copy is complete. If
 --- the copy is interrupted, the next start repeats it.
@@ -119,9 +144,11 @@ local function keys()
   end
 end
 
+local given = Env.get("USE_FILES")
+if given ~= nil then lay(given) end
 carry()
 -- Older home folders have this path, and the person's files can contain it. This link keeps it valid for all programs.
-local disk = assert(Volume.open("/disk/machine.db"))
+local disk = assert(Volume.open(DISK .. "/machine.db"))
 assert(disk:mount("/home"))
 files()
 -- The person can edit keys.json, so an error in it must not stop the start.
