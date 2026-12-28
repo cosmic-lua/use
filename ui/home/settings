@@ -1,0 +1,4 @@
+# The initial settings of a new column and a new agent. Each line has the thing, a colon, the name of the setting and its value.
+column: tag New Sort Delcol
+agent: tag +Notes Read Take Model Effort Key
+# `Model` and `Effort` in the tag of an agent write lines such as these: agent: model opus, agent: effort high

@@ -1,0 +1,133 @@
+--- The first program of the machine. It copies the files that came with the page (in /use) to the home folder, where the person can change them. It
+--- then runs the program that holds the windows: the person's version, or the original with `PLAIN=1`.
+---
+--- A new version replaces each file that the person did not change. An app or `lib` is replaced as a whole: if the person changed one of its files,
+--- none of them is replaced.
+
+local Env = require("cosmic.env")
+local Fs = require("cosmic.fs")
+local Json = require("cosmic.json")
+local Keys = require("cosmic.agent.keys")
+local Own = require("lib.own")
+local Proc = require("cosmic.proc")
+local Settings = require("cosmic.settings")
+local String = require("cosmic.string")
+local sys = require("cosmic.sys")
+local Volume = require("cosmic.volume")
+
+local HOME <const>, CAME <const> = Own.HOME, Own.CAME
+--- The copies as this program wrote them. A file that differs from its copy was changed by the person.
+local MADE <const> = HOME .. "/.made"
+
+--- The home folder in the old storage, which worker.js mounts until its files are copied, and the file that marks the copy as complete.
+local BEFORE <const>, CARRIED <const> = "/before", "/disk/carried"
+
+--- Copies the files of the old storage to the home folder, and keeps the originals. Nothing else runs on this disk before the copy is complete. If
+--- the copy is interrupted, the next start repeats it.
+local function carry()
+  if Fs.stat(CARRIED) ~= nil then return end
+  if Fs.stat(BEFORE) ~= nil then
+    for _, name in ipairs(assert(Fs.list(HOME))) do
+      assert(Fs.remove_tree(HOME .. "/" .. name))
+    end
+    for _, name in ipairs(assert(Fs.list(BEFORE))) do
+      -- The cache is not copied, because programs build it again outside this disk.
+      if name == ".cache" then continue end
+      assert(Fs.copy_tree(BEFORE .. "/" .. name, HOME .. "/" .. name))
+    end
+  end
+  assert(Fs.save(CARRIED, ""))
+end
+
+local function text_of(path: string): string?
+  local text, _ = Fs.read(path)
+  return text
+end
+
+local function put(path: string, text: string)
+  assert(Fs.mkdirs(Fs.dirname(path)))
+  assert(Fs.write(path, text))
+end
+
+--- Returns the group that is replaced together with the file `name`: its app, `lib`, or the file alone.
+local function whole(name: string): string
+  return name:match("^apps/[^/]+") or name:match("^lib/") or name
+end
+
+local function files()
+  -- Older home folders hold the plumber as plumb.tl.
+  local plumber = text_of(HOME .. "/plumb.tl")
+  if plumber ~= nil and plumber ~= text_of(MADE .. "/plumb.tl") and Fs.stat(HOME .. "/apps/plumb/main.tl") == nil then
+    put(HOME .. "/apps/plumb/main.tl", plumber)
+    assert(Fs.remove(HOME .. "/plumb.tl"))
+  end
+  local names = assert(Fs.walk(CAME, { skip = function(entry: string): boolean
+    return entry == "boot.tl"
+  end }))
+  local came: mut {string: boolean} = {}
+  local changed: mut {string: boolean} = {}
+  for _, name in ipairs(names) do
+    came[name] = true
+    local mine = text_of(HOME .. "/" .. name)
+    -- A start that was interrupted can leave a file that came with the page and has no copy in MADE yet.
+    if mine ~= nil and mine ~= text_of(MADE .. "/" .. name) and mine ~= text_of(CAME .. "/" .. name) then
+      changed[whole(name)] = true
+    end
+  end
+  for _, name in ipairs(names) do
+    if changed[whole(name)] ~= true then
+      local first = assert(text_of(CAME .. "/" .. name))
+      if text_of(HOME .. "/" .. name) ~= first then put(HOME .. "/" .. name, first) end
+      if text_of(MADE .. "/" .. name) ~= first then put(MADE .. "/" .. name, first) end
+    end
+  end
+  -- Removes unchanged files that this version of the page does not have.
+  local made, _ = Fs.walk(MADE)
+  for _, name in ipairs(made or {}) do
+    if came[name] ~= true then
+      if text_of(HOME .. "/" .. name) == text_of(MADE .. "/" .. name) then
+        assert(Fs.remove(HOME .. "/" .. name))
+      end
+      assert(Fs.remove(MADE .. "/" .. name))
+    end
+  end
+end
+
+--- Moves each key in keys.json to the browser, and leaves the name of the key in its place.
+local function keys()
+  -- Older home folders hold the keys and the model here.
+  local before = HOME .. "/.config/cosmic"
+  if Fs.stat(Own.KEYS) == nil and Fs.stat(before .. "/agent-keys.json") ~= nil then
+    assert(Fs.rename(before .. "/agent-keys.json", Own.KEYS))
+  end
+  local model = Settings.kept(text_of(before .. "/settings") or "", "agent", "model")
+  if model ~= nil then
+    assert(Own.set("agent", "model", model))
+    assert(Fs.remove(before .. "/settings"))
+  end
+  if Fs.stat(Own.KEYS) ~= nil then assert(Fs.chmod(Own.KEYS, 0x180)) end
+  for company, key in pairs(assert(Keys.read(Own.KEYS))) do
+    local host = Own.HOSTS[company]
+    if host ~= nil and not String.starts_with(key, "key:") then
+      -- The browser refuses such a key, and this file is its only copy.
+      if key:find("^%s*[!-~]+%s*$") == nil then
+        error("the stored key of " .. company .. " contains a character that is not allowed in a key")
+      end
+      assert(Fs.stdout:write(assert(Json.encode({ keep = { host = host, key = key } })) .. "\n"))
+      assert(Keys.keep(Own.KEYS, company, "key:" .. host))
+    end
+  end
+end
+
+carry()
+-- Older home folders have this path, and the person's files can contain it. This link keeps it valid for all programs.
+local disk = assert(Volume.open("/disk/machine.db"))
+assert(disk:mount("/home"))
+files()
+-- The person can edit keys.json, so an error in it must not stop the start.
+local fine, why = pcall(keys)
+if not fine then assert(Fs.stderr:write("keys.json: " .. tostring(why) .. "\n")) end
+local folder = Own.app("windows")
+Own.link(folder)
+assert(sys.chdir(folder))
+error(tostring(Proc.exec({ assert(Proc.executable()), "main.tl" }, { env = Env.all() })))

@@ -1,0 +1,7 @@
+# Each line has the ends of file names, then how a window shows such a file:
+#   markdown   as rendered Markdown
+#   image      as an image
+#   NAME       as the view views/NAME.tl draws it, such as meter or chart
+# `Edit` in the tag shows the source of the file, and `View` shows it this way again. Any other file opens as its source.
+.md .markdown   markdown
+.png .jpg .jpeg .gif .webp .avif .bmp .ico .svg   image

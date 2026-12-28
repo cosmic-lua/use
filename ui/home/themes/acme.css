@@ -1,0 +1,8 @@
+/* The colors of Acme in Plan 9, for day and night. Every other value comes from /use/style.css. */
+:root {
+  color-scheme: light;
+  --top: #eaffff; --column: #eaffff; --tag: #eaffff; --paper: #ffffea; --line: #8888cc;
+  --ink: #000; --text: #000; --soft: #55553a; --link: #000099;
+  --field: #f4f4d2; --pick: #eeee9e; --marked: #ffd9a0; --new: #cdeecd; --gone: #aa0000;
+  --round: 0px;
+}

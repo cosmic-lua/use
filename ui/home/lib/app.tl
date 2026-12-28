@@ -1,0 +1,27 @@
+--- Runs one app as another app with extra arguments.
+
+local Env = require("cosmic.env")
+local Fs = require("cosmic.fs")
+local Own = require("lib.own")
+local Proc = require("cosmic.proc")
+local sys = require("cosmic.sys")
+
+local record App
+end
+
+--- Replaces this program with the app `name`, run with the arguments `words`.
+function App.become(name: string, words: {string})
+  local folder = Own.app(name)
+  Own.link(folder)
+  assert(sys.chdir(folder))
+  local env = Env.all()
+  env["PWD"] = folder
+  local argv: mut {string} = { assert(Proc.executable()), "main.tl" }
+  for _, word in ipairs(words) do
+    argv[#argv + 1] = word
+  end
+  local _, _ = Fs.stderr:write(name .. ": " .. tostring(Proc.exec(argv, { env = env })) .. "\n")
+  Proc.exit(1)
+end
+
+return App

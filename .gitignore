@@ -1,5 +1,3 @@
 /*.png
 /out/
-/bin/cosmic
-/cmd/use/static/
-/site/
+/site-out/
