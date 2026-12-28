@@ -35,7 +35,7 @@ local MESSAGE <const> = Shape.record_of("lib.host.Message"):strict()
 local PATIENCE <const> = Clock.seconds(40)
 
 --- What the home folder begins with. The policy of a module of tests grants the same.
-local FILES <const>: {string} = { "agent.md", "apps", "home.md", "kinds.tl", "lib", "settings.tl", "shortcuts.tl", "start.sh", "theme.tl", "themes", "views", "words.tl" }
+local FILES <const>: {string} = { "agent.md", "apps", "guide", "home.md", "kinds.tl", "lib", "practice", "settings.tl", "shortcuts.tl", "start.sh", "theme.tl", "themes", "views", "words.tl" }
 
 --- A window or a column, as the page shows it.
 local record Part

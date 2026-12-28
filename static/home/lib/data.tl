@@ -21,6 +21,8 @@ local class Checked
   lines: {string: integer}
   --- The errors, each with the name of the file and the line.
   faults: mut {string}
+  --- The first byte of each value, by its path.
+  froms: {string: integer}
 
   --- Adds the error `why` of the value at `path`. Only the first error of a value counts.
   function fault(self, path: string, why: string)
@@ -29,6 +31,18 @@ local class Checked
       if String.starts_with(one, begins) then return end
     end
     self.faults[#self.faults + 1] = begins .. why
+  end
+
+  --- Returns the names of the values of the table in the order of the file.
+  function names(self): {string}
+    local out: mut {string} = {}
+    for name in pairs(self.values) do
+      out[#out + 1] = name
+    end
+    table.sort(out, function(a: string, b: string): boolean
+      return (self.froms[a] or 0) < (self.froms[b] or 0)
+    end)
+    return out
   end
 
   --- Returns the errors in the order of their lines.
@@ -240,9 +254,9 @@ function Data.file<T>(name: string, text: string, spec: Shape.Spec<T>): Data.Fil
   local read = Data.read(text)
   local value = read.value
   if value == nil then
-    return { name = name, values = {}, lines = read.lines, faults = { name .. ":" .. (read.fault or "") } }
+    return { name = name, values = {}, lines = read.lines, faults = { name .. ":" .. (read.fault or "") }, froms = read.froms }
   end
-  local file: Checked = { name = name, values = Json.object_of(value) or {}, lines = read.lines, faults = {} }
+  local file: Checked = { name = name, values = Json.object_of(value) or {}, lines = read.lines, faults = {}, froms = read.froms }
   local all = spec.misses
   if all ~= nil then
     for _, miss in ipairs(all(value)) do
@@ -284,13 +298,14 @@ function Data.set(name: string, text: string, steps: {string}, value: string | i
   for depth = #steps - 1, 0, -1 do
     local brace = read.froms[table.concat(steps, ".", 1, depth)]
     if brace ~= nil then
+      if read.text:sub(brace, brace) ~= "{" then break end
       for i = #steps, depth + 2, -1 do
         new = "{ " .. steps[i]! .. " = " .. new .. " }"
       end
       return read.text:sub(1, brace) .. " " .. steps[depth + 1]! .. " = " .. new .. "," .. read.text:sub(brace + 1)
     end
   end
-  return nil, Failure.new(name .. ": it holds no table")
+  return nil, Failure.new(name .. ": " .. path .. " needs a table")
 end
 
 return Data

@@ -48,8 +48,8 @@ end
 function Shortcuts.read(text: string): Shortcuts.Read
   local file = Data.file("shortcuts.tl", text, Shape.map(Shape.string))
   local known: mut {string: string} = {}
-  for keys, does in pairs(file.values) do
-    local name = named(keys)
+  for _, keys in ipairs(file:names()) do
+    local name, does = named(keys), file.values[keys]
     if name == nil then
       file:fault(keys, "write the keys, such as Cmd+S")
     elseif does is string then

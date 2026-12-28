@@ -33,7 +33,8 @@ end
 function Heard.own(names: mut {string: string}, text: string): {string}
   local file = Data.file("words.tl", text, Shape.map(Shape.string))
   if #file.faults > 0 then return file:sorted() end
-  for said, meant in pairs(file.values) do
+  for _, said in ipairs(file:names()) do
+    local meant = file.values[said]
     if meant is string then names[key_of(said)] = meant end
   end
   return {}

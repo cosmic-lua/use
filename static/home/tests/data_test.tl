@@ -1,6 +1,7 @@
 --- Tests of [`lib/data.tl`]: a value that an app changes in a file of the person.
 
 local Data = require("lib.data")
+local Shortcuts = require("lib.shortcuts")
 
 local TEXT <const> = '-- Mine.\nlocal a: T = {\n  -- The first.\n  agent = { model = "", tag = "x" }, -- here\n}\nreturn a\n'
 
@@ -19,6 +20,18 @@ local function test_a_value_that_is_not_there_is_added()
   assert(Data.read(text).fault == nil, text)
   text = assert(Data.set("a.tl", "local a: T = {}\nreturn a\n", { "page", "columns" }, 3))
   assert(Data.read(text).fault == nil, text)
+end
+
+local function test_a_value_goes_only_into_a_table()
+  for _, page in ipairs({ "3", "true", '"two"' }) do
+    local text, why = Data.set("a.tl", "local a: T = { page = " .. page .. " }\nreturn a\n", { "page", "columns" }, 4)
+    assert(text == nil and tostring(why):find("page.columns needs a table", 1, true) ~= nil, text or tostring(why))
+  end
+end
+
+local function test_of_two_names_for_one_thing_the_last_one_counts()
+  local does = Shortcuts.read('local a: T = { ["Alt+Up"] = "A", x = "C", ["Option+Up"] = "B" }\nreturn a\n').does
+  assert(does["alt+arrowup"] == "B" and does["x"] == "C")
 end
 
 local function test_a_file_with_an_error_is_not_changed()

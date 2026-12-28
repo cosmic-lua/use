@@ -85,6 +85,8 @@ local record Drawn
   html: string
   values: {string: Json.Value}
   fields: {{string: Json.Value}}
+  --- The text that `fields` fits.
+  text: string
 end
 
 --- The unit that a Shift-click extends.
@@ -213,7 +215,9 @@ local record Going
   --- The Markdown at the right of the page's tag.
   mut status: string
   --- The last shortcuts without an error, by key.
-  mut shortcuts: {string: string}
+  mut shortcuts?: {string: string}
+  --- The last text of words.tl without an error.
+  mut words: string
   --- The last theme without an error.
   mut theme?: Host.Theme
   --- Sends the theme that `text` sets, or the last one if `text` has an error. Returns the errors.
@@ -236,12 +240,16 @@ local record Going
   mut reported: function(window: Part, reports: {string})
   --- Tells the page and the followers of a window that its state changed.
   mut stated: function(window: Part)
+  --- The programs of the shell that run, by process id. A window can have none of them, or be gone.
+  children: mut {integer: boolean}
+  --- Whether the input has ended, so that this program ends too.
+  mut over: boolean
   --- Takes new versions of files that came with the page: a JSON object with the text of each, by its name.
   mut came: function(text: string): (true) | (nil, Failure)
 end
 local going: Going = {
-  fresh = {}, asker = "",
-  unkept = false, full = false, source = Own.source("windows"), port = 0, status = "", shortcuts = {}, first = "", fits = 1, shares = "{}", count = 0,
+  fresh = {}, asker = "", children = {}, over = false,
+  unkept = false, full = false, source = Own.source("windows"), port = 0, status = "", words = "", first = "", fits = 1, shares = "{}", count = 0,
   dress = function(_: string): {string} return {} end, keep = function() end, strip = function() end, reported = function(_: Part, _: {string})
   end, stated = function(_: Part)
   end,
@@ -249,6 +257,8 @@ local going: Going = {
 }
 
 local function tell(what: Host.Message)
+  -- The page can have closed its windows already, and a message would show them again.
+  if going.over then return end
   assert(Fs.stdout:write(assert(Json.encode_any(what)) .. "\n"))
 end
 
@@ -546,9 +556,16 @@ local function drawn(window: Part)
   window.times = its.times
   tell({ kind = "html", id = window.id, html = its.html })
 end
---- Sends the page the rendered text, unless the page already has it.
-local function caught_up(window: Part)
-  if window.stale == true then drawn(window) end
+--- Sends the page the rendered text, unless the page already has it. With `later`, marks the text as changed and sends it a moment later.
+local function caught_up(window: Part, later?: boolean)
+  if later ~= true then
+    if window.stale == true then drawn(window) end
+  elseif window.stale ~= true then
+    window.stale = true
+    Poll.spawn(function()
+      if Clock.sleep(Clock.ms(30)) ~= nil and window.stale == true then drawn(window) end
+    end)
+  end
 end
 
 --- Tells the page the text of the times in the windows, or only of the time `one`.
@@ -672,11 +689,8 @@ local function add_output(window: Part, text: string)
     -- Fast output is drawn only a few times each second.
     if first then
       drawn(window)
-    elseif window.rendered and window.stale ~= true then
-      window.stale = true
-      Poll.spawn(function()
-        if Clock.sleep(Clock.ms(30)) ~= nil then caught_up(window) end
-      end)
+    elseif window.rendered then
+      caught_up(window, true)
     end
   end
 end
@@ -1333,12 +1347,14 @@ local function smaller(window: Part)
   selects(window, unit)
 end
 
---- Returns the window in which the next page of the documentation opens: `from`, or another window that shows the documentation.
-local function reader_of(from: Part): Part?
-  if from.windows == nil and Docs.holds(name_of(from)) and not from.changed then return from end
+--- Returns the window in which the next page of `book` (lib/docs.tl) opens: `from`, or another window that shows one of its pages.
+local function reader_of(from: Part, book: string): Part?
+  if from.windows == nil and Docs.book(place(name_of(from))) == book and not from.changed then
+    return from
+  end
   for _, column in ipairs(columns) do
     for _, one in ipairs(column.windows or {}) do
-      if Docs.holds(name_of(one)) and not one.changed then return one end
+      if Docs.book(place(name_of(one))) == book and not one.changed then return one end
     end
   end
   return nil
@@ -1391,13 +1407,15 @@ local function open(from: Part, address: string, begin?: boolean, apart?: boolea
     return nil, Failure.new(called .. ": there is no such file. To create it, run the line: New " .. called)
   end
   if data == nil and not begins then return nil, why end
-  local reader = if Docs.holds(path) and apart ~= true then reader_of(from) else nil end
+  local book = Docs.book(path)
+  local reader = if book ~= nil and apart ~= true and not begins then reader_of(from, book) else nil end
   if reader ~= nil then
     -- The page stores the position in the old text first, for `Back`.
     tell({ kind = "leaves", id = reader.id })
     local _, rest = reader.tag:match("^%s*(%S+)(.*)$")
     reader.tag = called .. (rest or " | ")
     reader.steps, reader.undone, reader.where = nil, nil, nil
+    reader.hidden = nil
     tagged(reader)
   end
   local window = reader or new_window(if from.windows ~= nil then from else column_of(from) end, called .. " | ", if from.windows == nil then from else nil end)
@@ -1576,6 +1594,7 @@ local function shell(from: Part, line: string, apart?: boolean, values?: {string
     add_output(window, tostring(why) .. "\n")
     return
   end
+  going.children[handle.pid] = true
   window.running, window.rendered = handle, false
   if window.records ~= nil then
     window.records = nil
@@ -1612,6 +1631,7 @@ local function shell(from: Part, line: string, apart?: boolean, values?: {string
       end
     end
     local result = handle:wait()
+    going.children[handle.pid] = nil
     Speed.took("command", line, started, result == nil or Child.shell_status(result) ~= 0)
     if window.running ~= handle then return end
     window.running, window.hidden, window.stops = nil, nil, nil
@@ -1774,11 +1794,13 @@ local function piped(window: Part, line: string, at: Edit.Range): (true) | (nil,
   local handle, why = Child.start({ assert(Proc.executable()), "sh", "-c", assert(env["COMMANDS"]) .. rest },
     { cwd = cwd, env = env, input = if how == "|" then old else "" end, stdout = "capture", stderr = "capture", timeout_ns = Child.FOREVER })
   if handle == nil then return nil, why end
+  going.children[handle.pid] = true
   if window.running == nil then window.running = handle end
   stated(window)
   local person = by_person
   Poll.spawn(function()
     local result, lost = handle:wait()
+    going.children[handle.pid] = nil
     if window.running == handle then window.running = nil end
     if parts[window.id] == nil then return end
     stated(window)
@@ -1947,15 +1969,15 @@ local function viewing()
     asked_for[key] = nil
     local got_it, why = answer(one.name, one.text)
     local fault = if got_it == nil then why elseif got_it["error"] ~= nil then Json.string_of(got_it["error"]) or "" else nil end
-    local its: Drawn = { html = "", values = {}, fields = {} }
+    local its: Drawn = { html = "", values = {}, fields = {}, text = one.text }
     if fault ~= nil or got_it == nil then
-      its = { html = '<pre class="fault">' .. Html.raw(Html.escape(tostring(fault))) .. "</pre><pre>" .. Html.raw(Html.escape(one.text)) .. "</pre>", values = {}, fields = {} }
+      its = { html = '<pre class="fault">' .. Html.raw(Html.escape(tostring(fault))) .. "</pre><pre>" .. Html.raw(Html.escape(one.text)) .. "</pre>", values = {}, fields = {}, text = one.text }
     else
       local fields: mut {{string: Json.Value}} = {}
       for i, field in ipairs(Json.array_of(got_it["fields"]) or {}) do
         fields[i] = Json.object_of(field) or {}
       end
-      its = { html = Json.string_of(got_it["html"]) or "", values = Json.object_of(got_it["values"]) or {}, fields = fields }
+      its = { html = Json.string_of(got_it["html"]) or "", values = Json.object_of(got_it["values"]) or {}, fields = fields, text = one.text }
     end
     made_count = made_count + 1
     if made_count > 1000 then drawings, made_count = {}, 1 end
@@ -2153,7 +2175,7 @@ end
 --- Returns the names that a person can say in a window: its files, the windows, the commands, and names in the visible texts.
 local function said_names(window: Part): Heard.Names
   local names: mut {string: string} = {}
-  local _ = Heard.own(names, Own.text("words.tl"))
+  local _ = Heard.own(names, going.words)
   for _, one in pairs(parts) do
     Heard.add(names, (halves(one.tag)))
   end
@@ -2742,8 +2764,8 @@ local function went(n: integer): (true) | (nil, Failure)
   if at == nil then return true end
   local id, name = Json.string_of(at["id"]) or "", Json.string_of(at["name"]) or ""
   local window = parts[id]
-  -- The window of the documentation can show another page now.
-  if window ~= nil and Docs.holds(name) and name_of(window) ~= name then
+  -- The window of a book can show another page now.
+  if window ~= nil and Docs.book(place(name)) ~= nil and name_of(window) ~= name then
     by_person = false
     local ok, why = open(window, name)
     if ok == nil then return nil, why end
@@ -2884,27 +2906,50 @@ local function change(window: Part, rest: string): (true) | (nil, Failure)
   local was, now = Json.string_of(what["was"]) or "", (Json.string_of(what["now"]) or ""):gsub("[\r\n]+", " ")
   local start = if not prints(window) and views[kind_of(name_of(window))] == true then 1 else place_of(window.body, at) end
   if start == nil then return nil, Failure.new("the text of that part has changed. Try again") end
-  if window.body:sub(start + from - 1, start + from + #was - 2) ~= was then
-    local its = (window.blocks or {})[at]
-    local none: {{string: Json.Value}} = {}
-    local wanted = from
-    local found = false
-    -- Of several parts with this name, take the nearest one.
-    for _, field in ipairs(if its ~= nil then its.fields else none end) do
-      local first, old = Json.integer_of(field["from"]) or 1, Json.string_of(field["was"]) or ""
-      if field["name"] == what["name"] and (not found or math.abs(first - wanted) < math.abs(from - wanted)) and window.body:sub(start + first - 1, start + first + #old - 2) == old then
-        from, was, found = first, old, true
-      end
-    end
-    if not found then
-      drawn(window)
-      return true
+  -- The text can have changed since the page got this block, so the name of the part and its last known place count first.
+  local its = (window.blocks or {})[at]
+  local none: {{string: Json.Value}} = {}
+  -- If the text has changed in another way, nothing tells where an empty part is now.
+  local known = its ~= nil and window.body:sub(start, start + #its.text - 1) == its.text
+  local page_from, page_was, best = from, was, -1.0
+  for _, field in ipairs(if its ~= nil then its.fields else none end) do
+    local first, old = Json.integer_of(field["from"]) or 1, Json.string_of(field["was"]) or ""
+    if field["name"] == what["name"] and (known or old ~= "") and window.body:sub(start + first - 1, start + first + #old - 2) == old then
+      -- Several parts can have one name. The best one has the same text, and then the nearest place in the text that was drawn.
+      local fits = (if old == page_was then 1 else 0 end) + 1 / (1 + math.abs((Json.integer_of(field["drawn"]) or first) - page_from))
+      if fits > best then from, was, best = first, old, fits end
     end
   end
+  if best < 0 and (was == "" or window.body:sub(start + from - 1, start + from + #was - 2) ~= was) then
+    caught_up(window, true)
+    return true
+  end
   local body = window.body:sub(1, start + from - 2) .. now .. window.body:sub(start + from + #was - 1)
-  if body == window.body then return true end
+  -- The page can have the block as it was before this change. The person's next change in it must still find its place.
+  local blocks = window.blocks
+  local block = if blocks ~= nil then blocks[at] else nil end
+  if blocks ~= nil and block ~= nil then
+    local fields: mut {{string: Json.Value}} = {}
+    for i, field in ipairs(block.fields) do
+      local first = Json.integer_of(field["from"]) or 1
+      fields[i] = { name = Json.string_of(field["name"]) or "", drawn = Json.integer_of(field["drawn"]) or first, from = if first > from then first + #now - #was else first end, was = if first == from then now else Json.string_of(field["was"]) or "" end }
+    end
+    local all: mut {Drawn} = {}
+    for i, one in ipairs(blocks) do
+      all[i] = if i == at then { html = one.html, values = one.values, fields = fields, text = if known then one.text:sub(1, from - 1) .. now .. one.text:sub(from + #was) else one.text end } else one end
+    end
+    window.blocks = all
+  end
+  if body == window.body then
+    caught_up(window, true)
+    return true
+  end
   remember(window, body, true)
-  set_body(window, body)
+  window.body = body
+  changed({ kind = "body", id = window.id, text = body })
+  -- The page takes a new form only after it has heard that this change came, and a press waits for the new values.
+  window.awaits = true
+  caught_up(window, true)
   if not prints(window) then window.changed = true end
   offer(window)
   happened(window, { kind = "body", typed = true })
@@ -3791,7 +3836,7 @@ Poll.run(function()
         -- After an error, the last shortcuts stay.
         if #found.faults == 0 then
           going.shortcuts = found.does
-        elseif next(going.shortcuts) == nil then
+        elseif going.shortcuts == nil then
           going.shortcuts = Shortcuts.read(Own.original("shortcuts.tl")).does
         end
         tell({ kind = "shortcuts", shortcuts = going.shortcuts })
@@ -3799,7 +3844,15 @@ Poll.run(function()
       end
       if anew("settings.tl") ~= nil then told_faults(Settings.faults()) end
       local words = anew("words.tl")
-      if words ~= nil then told_faults(Heard.own({}, words)) end
+      if words ~= nil then
+        local faults = Heard.own({}, words)
+        told_faults(faults)
+        if #faults == 0 then
+          going.words = words
+        elseif going.words == "" then
+          going.words = Own.original("words.tl")
+        end
+      end
       if wanted() ~= going.count then
         going.count = wanted()
         tell({ kind = "strip", count = going.count })
@@ -3834,7 +3887,9 @@ Poll.run(function()
       told_times()
     end
   end)
-  for line in Stream.lines(Stream.from_fd(0), 64 << 20):each() do
+  -- Outside of a page, a read that waits would stop all other tasks.
+  assert(sys.set_nonblocking(0, true))
+  for line in Stream.lines(Stream.from_fd(0, { nonblocking = true }), 64 << 20):each() do
     local call = called(line)
     local path, data = Json.string_of(call["path"]) or "", Json.string_of(call["data"]) or ""
     if path == "page/measure" then
@@ -3853,6 +3908,19 @@ Poll.run(function()
   ticking:cancel()
   dressing:cancel()
   keep()
-  -- The programs in the windows run until the machine ends them, and this program does not wait for them.
+  going.over = true
+  -- The programs end with this one. Each has a moment to end by itself.
+  --- Sends `signal` to all programs of the shell and what they started. Returns whether there were any.
+  local function told_all(signal: integer): boolean
+    for pid in pairs(going.children) do
+      local _, _ = sys.kill(-pid, signal)
+    end
+    return next(going.children) ~= nil
+  end
+  for n = 1, 50 do
+    if not told_all(if n == 1 then sys.SIGTERM else 0 end) then break end
+    assert(Clock.sleep(Clock.ms(10)))
+  end
+  told_all(sys.SIGKILL)
   Proc.exit(0)
 end)

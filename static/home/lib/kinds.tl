@@ -23,14 +23,12 @@ end
 function Kinds.read(text: string): Kinds.Read
   local file = Data.file("kinds.tl", text, Shape.map(Shape.string))
   local out: mut {Kinds.Kind} = {}
-  for ending, how in pairs(file.values) do
+  for _, ending in ipairs(file:names()) do
+    local how = file.values[ending]
     if how is string then
       out[#out + 1] = { ending = ending:lower(), how = how, line = file.lines[ending] or 1 }
     end
   end
-  table.sort(out, function(a: Kinds.Kind, b: Kinds.Kind): boolean
-    return if a.line == b.line then a.ending < b.ending else a.line < b.line end
-  end)
   return { kinds = out, faults = file:sorted() }
 end
 
