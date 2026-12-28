@@ -368,7 +368,8 @@ local TOOLS <const>: {Tools.Tool} = {
   }, function(input: Tools.Object): Tools.Result
     local line = word(input, "line")
     step("ran `` " .. (String.split(line, "\n")[1] or "") .. " ``")
-    local script = (Env.get("COMMANDS") or "") .. line
+    -- `win state` in this line prints the report of the line, so that it does not replace the state of the agent.
+    local script = "export REPORTS=print; " .. (Env.get("COMMANDS") or "") .. line
     local handle, why = Child.start({ assert(Proc.executable()), "sh", "-c", script }, { stdin = "null", stdout = "stream", stderr = "stdout", timeout_ns = Clock.seconds(120) })
     if handle == nil then return bad(why) end
     local pieces: mut {string} = {}
@@ -474,8 +475,9 @@ local function heard(event: {string: Json.Value}): string
   local ask = word(event, "ask")
   if ask ~= "" then asks[#asks + 1] = ask end
   if from ~= "" then
-    quoted("[" .. from .. "](<" .. from .. ">): " .. words)
-    return "From the program or agent in the window " .. from .. ", not from the person" .. (if ask ~= "" then ". It receives the last text of this turn automatically" else "" end) .. ":\n\n" .. words
+    local name = word(event, "name")
+    quoted("[" .. name .. "](<" .. name .. ">): " .. words)
+    return "From the program or agent " .. from .. " in the window " .. name .. ", not from the person" .. (if ask ~= "" then ". It receives the last text of this turn automatically" else "" end) .. ":\n\n" .. words
   end
   local of = word(event, "of")
   if of ~= "" then
@@ -507,7 +509,7 @@ local function windows(): string
         local _, count = (text or ""):gsub("%]%(<%./", "")
         name = name .. " with " .. String.counted(count, "note")
       end
-      out[#out + 1] = name .. (if (does or "") ~= "" then " (" .. (does or "") .. ")" else "" end)
+      out[#out + 1] = id .. " " .. name .. (if (does or "") ~= "" then " (" .. (does or "") .. ")" else "" end)
     end
   end
   return table.concat(out, ", ")
@@ -730,7 +732,7 @@ local function serve()
   if held == nil then answers(first.model) end
   local cwd = assert(sys.getcwd())
   local agent = Agent.new({ provider = first.provider, sign = first.sign, base_url = first.base, model = first.model, effort = level(first.model), cwd = cwd, tools = TOOLS, system = SYSTEM,
-    where = "Your window is " .. own .. ". Your folder is " .. cwd .. ". A name without a / at the start is relative to it.", messages = messages })
+    where = "Your id is " .. own .. ", which is also the id of your window. Your folder is " .. cwd .. ". A name without a / at the start is relative to it.", messages = messages })
   messages = agent.messages
   keep(messages)
   local streamed = false
@@ -749,6 +751,8 @@ local function serve()
   end
   --- The model receives lines at its next step. Notes and settings wait until the end of its turn.
   agent.stopping = function(): boolean return halted end
+  --- Whether the person asked for the result of this turn, and not only other programs.
+  local for_person = false
   agent.steering = function(): {string}
     local out: mut {string} = {}
     fresh = false
@@ -764,6 +768,8 @@ local function serve()
       else
         -- The line that interrupted the model reaches it here.
         if event["now"] == true then halted = false end
+        -- An answer belongs to the turn that asked for it.
+        if event["from"] == nil and event["kind"] ~= "answer" then for_person = true end
         local words = heard(event)
         if words ~= "" then out[#out + 1] = words end
       end
@@ -798,8 +804,8 @@ local function serve()
         local now = backend()
         if now ~= nil then agent.sign = now.sign end
         said = ""
-        -- The result is for the person, unless another program asked for it.
-        local result, says = if event["from"] == nil then "done" else "idle" end, ""
+        local result, says = "", ""
+        if event["kind"] ~= "answer" then for_person = event["from"] == nil end
         works, waits, halted = true, 0, false
         doing("working")
         local ok, why = agent:prompt(words .. "\n\n(The time: " .. now_text() .. ". The windows now: " .. windows() .. ")")
@@ -820,7 +826,7 @@ local function serve()
           assert(Link.answer(ask, said))
         end
         asks, works = {}, false
-        doing(result, says)
+        doing(if result ~= "" then result elseif for_person then "done" else "idle" end, says)
         for name in pairs(watched) do
           if before[name] == nil then later[#later + 1] = { kind = "body", name = name } end
         end

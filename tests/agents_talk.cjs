@@ -48,7 +48,7 @@ require('./try.cjs')(async (page, url, {hit, tags}) => {
   await line('+OpenRouter', 'ask it'); await wait(1300); same('both work', await doing(), ['working', 'working']); await wait(2500);
   same('the answer', await end('+OpenRouter', 2), ['asked +OpenRouter2: What is the secret word?', 'It says: heron']); same('who asked', await end('+OpenRouter2', 2), ['+OpenRouter: What is the secret word?', 'heron']);
   await line('+OpenRouter', 'cross'); await wait(5000);
-  console.log((await text('+OpenRouter')).slice(-700)); console.log('--- 2\n' + (await text('+OpenRouter2')).slice(-500)); same('nothing hangs', await doing(), ['idle', 'idle']);
+  console.log((await text('+OpenRouter')).slice(-700)); console.log('--- 2\n' + (await text('+OpenRouter2')).slice(-500)); same('nothing hangs', await doing(), ['done', 'idle']);
   same('its answer comes later', (await end('+OpenRouter', 1))[0], 'Late: It says: I am the first.');
   console.log(told.join('\n')); console.log(bad ? `FAILED ${bad}` : 'all ok');
 });

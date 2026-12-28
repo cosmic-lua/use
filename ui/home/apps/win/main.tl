@@ -16,6 +16,7 @@
 ---
 --- A path without an id, such as `body`, is a file of the window that shows this program.
 
+local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Link = require("lib.link")
@@ -78,7 +79,14 @@ elseif verb == "wait" and path ~= "" then
 elseif verb == "state" and STATES[path] == true then
   local percent = (arg[3] or ""):match("^(%d+)%%$")
   local words = table.concat(arg, " ", if percent ~= nil then 4 else 3 end)
-  State.tell(path, { msg = words, progress = if percent ~= nil then math.tointeger(tonumber(percent)) else nil end })
+  local more: State.Told = { msg = words, progress = if percent ~= nil then math.tointeger(tonumber(percent)) else nil end }
+  if Env.get("REPORTS") == "print" then
+    State.tell(path, more)
+  else
+    -- This works in a pipe too, where a report in the output would not reach the window.
+    local ok, why = Link.write(Link.own .. "/state", State.report(path, more))
+    if ok == nil then fail(tostring(why)) end
+  end
 elseif verb == "follow" then
   local events, why = Link.follow(if path == "" then Link.own else path end)
   if events == nil then

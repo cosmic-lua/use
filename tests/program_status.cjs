@@ -38,6 +38,14 @@ require('./try.cjs')(async (page, url) => {
   await state('a report replaces the one before', [osc(`state=blocked:kind=auth:msg=${b64('Sign in')}`), osc('state=working:kind=auth')], [{state: 'working'}]);
   await state('tasks', [osc('state=done:id=a/1'), osc('state=working:id=a'), osc(`state=blocked:id=b:kind=question:title=${b64('Tests')}`)], [{state: 'blocked', id: 'b', kind: 'question', title: 'Tests'}, {state: 'done', id: 'a/1'}, {state: 'working', id: 'a'}]);
   await state('clear takes the tasks below too', [osc('state=working:id=a'), osc('state=working:id=a/1'), osc('state=working:id=ab'), osc('state=clear:id=a')], [{state: 'working', id: 'ab'}]);
+  await state('a wrong id does not change the program itself', [osc('state=working'), osc('state=done:id=a b')], [{state: 'working'}]);
+  await state('a reset removes all', ['x\\033cy', osc('state=working:id=a'), '\\033c', osc('state=idle')], [{state: 'idle'}], 'xy');
   await state('another sequence is output', ['x\\033]7502;a\\007y', osc('state=idle')], [{state: 'idle'}]);
+  // A report before the first output, from inside a pipe, and a result that the person sees and leaves.
+  await run('home.md', 'List'); await page.waitForFunction(() => [...document.querySelectorAll('.tag')].some(one => one.textContent.startsWith('+List')));
+  const listed = words => page.waitForFunction(words => [...document.querySelectorAll('.window')].find(it => it.querySelector('.tag').textContent.startsWith('+List')).querySelector('.body').textContent.includes(words), words, {timeout: 9000}).then(() => console.log('ok List shows', words), () => { bad++; console.log('NOT List shows', words); });
+  await file('early.sh', ['x=$(win state working 5% early; echo out)', 'sleep 0.5', 'echo $x', step(5), 'win state done ready', 'sleep 30'].join('\n')); await run('home.md', 'sh early.sh'); await until('+sh', 'working 5%: early');
+  await wait(900); same('the report is not in the pipe', await body('+sh'), 'out\n'); await go(5); await until('+sh', 'done: ready'); await listed('done: ready');
+  await win('+sh').locator('textarea').click(); await until('+sh', 'idle'); await listed('idle');
   console.log(bad ? `FAILED ${bad}` : 'all ok'); process.exitCode = bad ? 1 : 0;
 });

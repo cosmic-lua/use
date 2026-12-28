@@ -419,12 +419,16 @@ const view = {
   },
   /** Puts as many columns at the left as at the right, once the view stands still. */
   rest() { this.goal = undefined; columns.element.style.scrollSnapType = ''; this.place(); },
-  /** Brings `column` into view, by the shorter way. */
+  /**
+   * Brings `column` into view. The view moves as little as possible, to columns that follow each other by number: only a scroll, `Left` and `Right` show the last
+   * column beside the first one. A page with one column goes the shorter way around the ring.
+   */
   show(column, behavior) {
     const {all} = columns, {fits} = this, far = mod(all.indexOf(column) - this.at, all.length);
     if (far < fits) return;
-    const right = far - fits + 1, left = all.length - far;
-    this.turn(right <= left ? right : -left, behavior);
+    const right = far - fits + 1, left = all.length - far, n = all.indexOf(column);
+    if (fits > 1) this.turn((n < this.at ? Math.min(n, all.length - fits) : n - fits + 1) - this.at, behavior);
+    else this.turn(right <= left ? right : -left, behavior);
   },
   /** Goes to the column with the number `n`: to the window in it where the person was last. */
   go(n) {
@@ -853,12 +857,15 @@ class Window {
     if (to.startsWith('!')) this.tag.press(decoded(to.slice(1)));
     else write(`${this.id}/ctl`, `${event.metaKey || event.ctrlKey ? 'apart' : 'plumb'} ${link.dataset.open ?? (/^(https?|mailto):/.test(to) ? to : to.replace(/^\.\//, '').replace(/^[^#]*/, decoded))}`);
   }
+  /** Shows the state that the program reported, in words. */
+  works(state, words) { if (this.now === state && this.says.textContent === words) return; this.now = state; this.says.textContent = this.says.title = words; this.element.classList.toggle('works', state === 'working'); view.draw(); }
+  /** Reports that the person has seen the result of the program. */
+  saw() { if (this.now === 'done' || this.now === 'error') this.tag.does('seen', ''); }
   /** Makes this window active. Only the active window has a selection. */
   choose() {
     if (current !== this) current?.element?.classList.remove('current');
-    const other = current !== this; if (other && current?.quoting) current.noted(); current = this; const column = columns.all.find(({windows}) => windows === this.within); if (column) column.was = this; this.element.classList.add('current'); if (other) Tag.mark();
-    // The person has now seen a result.
-    if (this.now === 'done' || this.now === 'error') this.tag.does('seen', '');
+    const other = current !== this; if (other && current?.quoting) current.noted(); if (other) current?.saw(); current = this; const column = columns.all.find(({windows}) => windows === this.within); if (column) column.was = this; this.element.classList.add('current'); if (other) Tag.mark();
+    this.saw();
   }
   /** Returns whether text is selected in the rendered body. A selection that starts in this window also ends in it, wherever the mouse is. */
   selected() {
@@ -1055,8 +1062,6 @@ class Window {
   }
   /** Returns the position in this window: the selection and the visible part. */
   where() { const {held} = this; return {id: this.id, name: this.name, held: held && {text: held.text, start: held.start, end: held.end}, top: this.box.scrollTop, follows: this.follows}; }
-  /** Shows the state that the program reported, in words. */
-  works(state, words) { if (this.now === state && this.says.textContent === words) return; this.now = state; this.says.textContent = this.says.title = words; this.element.classList.toggle('works', state === 'working'); view.draw(); }
   /** Stores the position in this text, because another text replaces it. */
   leave() { this.leaving = this.where(); this.held = null; this.follows = false; this.box.scrollTop = 0; lit(); }
   /** Restores such a position. */
