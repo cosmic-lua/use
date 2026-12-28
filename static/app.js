@@ -270,6 +270,14 @@ class Parts {
     over.size = Math.max(Math.min(place - from, whole - least), least); part.size = Math.max(whole - over.size, least);
     this.all.splice(at + 1, 0, part);
   }
+  /** Gives `part` half of the space if it has less. Each of the others gives in proportion to what it can spare. */
+  raise(part) {
+    this.measure();
+    const {least, seen} = this, more = this.box.room / 2 - part.size, spare = seen.reduce((sum, one) => sum + (one === part ? 0 : Math.max(one.size - least, 0)), 0);
+    if (more < 1 || !spare) return;
+    for (const one of seen) if (one !== part) one.size -= Math.max(one.size - least, 0) * Math.min(1, more / spare);
+    part.size += Math.min(more, spare); this.lay(); keep();
+  }
   /** Gives `part` all the space that the others can spare. If it already has that space, makes all parts equal. */
   most(part) {
     this.measure();
@@ -349,6 +357,15 @@ CSS.registerProperty?.({name: '--column-width', syntax: '<length>', inherits: tr
 
 /** The states of a program that a column shows while it is out of view, the most urgent first. */
 const URGENT = ['blocked', 'error', 'done', 'working'];
+/**
+ * Returns whether the step `x` of a scroll at the time `now` belongs to one that has moved the view: what the fingers still do, and what a trackpad
+ * sends after they have left. A scroll that became much slower and then faster is a new one.
+ */
+function spent(pull, x, now) {
+  if (!pull?.turned || now - pull.at >= 120 || (Math.sign(x) !== pull.way && Math.abs(x) >= 4) || (pull.slows && Math.abs(x) >= Math.abs(pull.last) * 1.5 + 20)) return false;
+  pull.most = Math.max(pull.most, Math.abs(x)); pull.slows ||= Math.abs(x) < pull.most / 2; pull.at = now; pull.last = x;
+  return true;
+}
 /**
  * The columns that the page shows. They follow one another in the order of their numbers, and the others wait at the left and the right. The number of
  * a column is its place in `columns.all`. The widths belong to the places on the page, and not to the columns: so the columns in view always fill the
@@ -448,9 +465,7 @@ const view = {
   /** Moves the view with a scroll by `x` pixels, by at most one column. After a third of a column, the view goes on by itself. */
   drag(x) {
     const wide = this.widths(), now = performance.now(), {at, more, pull} = this, strip = columns.element;
-    // After the view has moved, the rest of the scroll does nothing: what the fingers still do, and what a trackpad sends after they have left. A scroll that
-    // became much slower and then faster is a new one.
-    if (pull?.turned && now - pull.at < 120 && (Math.sign(x) === pull.way || Math.abs(x) < 4) && (!pull.slows || Math.abs(x) < Math.abs(pull.last) * 1.5 + 20)) { pull.most = Math.max(pull.most, Math.abs(x)); pull.slows ||= Math.abs(x) < pull.most / 2; pull.at = now; pull.last = x; return; }
+    if (spent(pull, x, now)) return;
     if (!pull || pull.done || now - pull.at > 120) { if (this.goal) this.rest(); clearTimeout(pull?.timer); this.pull = {off: 0, most: 0}; }
     // Nothing is at the left of the first column and at the right of the last one.
     const its = this.pull, least = at ? -wide.at(-1) : 0, most = at < more ? wide[0] : 0;
@@ -458,6 +473,20 @@ const view = {
     strip.style.scrollSnapType = 'none'; strip.scrollLeft = this.start + its.off;
     clearTimeout(its.timer);
     if (its.off && Math.abs(its.off) >= (its.off < 0 ? -least : most) / 3) { its.done = its.turned = true; this.turn(its.way); } else its.timer = setTimeout(() => { its.done = true; this.slide(); }, 120);
+  },
+  /** A scroll up or down with Cmd or Option, as `pull` is for one to a side. */
+  climb: undefined,
+  /** Goes to the next window of `column` below or above, after a scroll by `y` pixels: one window for each scroll. */
+  step(column, y) {
+    const now = performance.now(), {all} = column.windows;
+    if (spent(this.climb, y, now)) return;
+    if (!this.climb || this.climb.turned || now - this.climb.at > 120) this.climb = {off: 0, most: 0};
+    const its = this.climb; its.at = now; its.last = y; its.off += y; its.way = Math.sign(its.off); its.most = Math.max(its.most, Math.abs(y));
+    if (Math.abs(its.off) < 30) return;
+    its.turned = true;
+    const one = all[all.indexOf(this.last(column)) + its.way];
+    if (!one) return;
+    column.windows.raise(one); one.box.focus({preventScroll: true}); one.choose(); write(`${one.id}/where`, JSON.stringify(one.where()));
   },
   /** Moves the row until the view is at its place, fast at first and then slower. */
   slide(behavior = 'smooth') {
@@ -1574,7 +1603,12 @@ columns.element.addEventListener('scroll', event => { if (!map.on && event.targe
 // A finger takes over from a move that still goes on.
 columns.element.addEventListener('touchstart', () => { if (view.goal) { view.goal = undefined; columns.element.style.scrollSnapType = ''; } }, {passive: true});
 columns.element.addEventListener('wheel', event => {
-  const {deltaX, deltaY, deltaMode, target} = event, x = deltaX * (deltaMode ? 16 : 1);
+  const {deltaX, deltaY, deltaMode, target} = event, unit = deltaMode ? 16 : 1, x = deltaX * unit, column = columns.all.find(({element}) => element.contains(target));
+  // With Cmd or Option, the scroll moves between windows and columns, and never the text below the pointer.
+  if ((event.metaKey || event.altKey) && !event.ctrlKey && !map.on && column) {
+    event.preventDefault(); if (Math.abs(deltaX) <= Math.abs(deltaY)) view.step(column, deltaY * unit); else if (view.more) view.drag(x);
+    return;
+  }
   if (Math.abs(deltaX) <= Math.abs(deltaY) || map.on || !view.more || event.ctrlKey) return;
   // Code that is wider than its window scrolls first.
   for (let one = target; one !== columns.element && !(view.pull && performance.now() - view.pull.at < 120); one = one.parentElement) if (one.scrollWidth > one.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(one).overflowX) && (x < 0 ? one.scrollLeft > 0 : one.scrollLeft + one.clientWidth < one.scrollWidth - 1)) return;
