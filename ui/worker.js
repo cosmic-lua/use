@@ -4,9 +4,10 @@
 import {Host, PartedBytes, PrivateFiles, loadProgram} from './host.mjs';
 import {Keys} from './keys.mjs';
 import {fetching} from './worker_http.mjs';
+import {Measures} from './measure.js';
 import {OPEN, alone, lock, passkey} from './lock.js';
 
-const DISK = '/disk', HOME_FILES = ['agent.md', 'apps/Agent/main.tl', 'apps/Claude/main.tl', 'apps/Clock/main.tl', 'apps/Counter/main.tl', 'apps/Demo/main.tl', 'apps/Docs/main.tl', 'apps/GPT/main.tl', 'apps/Gemini/main.tl', 'apps/List/main.tl', 'apps/OpenRouter/main.tl', 'apps/Script/main.tl', 'apps/plumb/main.tl', 'apps/win/main.tl', 'apps/windows/main.tl', 'home.md', 'kinds', 'lib/app.tl', 'lib/docs.tl', 'lib/edit.tl', 'lib/fragment.tl', 'lib/heard.tl', 'lib/kinds.tl', 'lib/lines.tl', 'lib/link.tl', 'lib/own.tl', 'lib/parts.tl', 'lib/shortcuts.tl', 'lib/shown.tl', 'lib/units.tl', 'lib/views.tl', 'settings', 'shortcuts', 'start.sh', 'style.css', 'themes/acme.css', 'themes/night.css', 'views/chart.tl', 'views/form.tl', 'views/meter.tl', 'views/steps.tl', 'words'];
+const DISK = '/disk', HOME_FILES = ['agent.md', 'apps/Agent/main.tl', 'apps/Claude/main.tl', 'apps/Clock/main.tl', 'apps/Counter/main.tl', 'apps/Demo/main.tl', 'apps/Docs/main.tl', 'apps/GPT/main.tl', 'apps/Gemini/main.tl', 'apps/List/main.tl', 'apps/Measure/main.tl', 'apps/OpenRouter/main.tl', 'apps/Script/main.tl', 'apps/plumb/main.tl', 'apps/win/main.tl', 'apps/windows/main.tl', 'home.md', 'kinds', 'lib/app.tl', 'lib/docs.tl', 'lib/edit.tl', 'lib/fragment.tl', 'lib/heard.tl', 'lib/kinds.tl', 'lib/lines.tl', 'lib/link.tl', 'lib/own.tl', 'lib/parts.tl', 'lib/shortcuts.tl', 'lib/shown.tl', 'lib/speed.tl', 'lib/units.tl', 'lib/views.tl', 'settings', 'shortcuts', 'start.sh', 'style.css', 'themes/acme.css', 'themes/night.css', 'views/chart.tl', 'views/form.tl', 'views/meter.tl', 'views/steps.tl', 'words'];
 // The name of this worker is the query of the page, because a copy that offline.js stored has the address of the file without a query.
 const encoder = new TextEncoder(), early = [], PLAIN = new URLSearchParams(name).has('plain'), APP = new URLSearchParams(name).has('app');
 /** The id of the window program in the machine. */
@@ -23,10 +24,33 @@ const given = Promise.withResolvers();
 const lines = take => { const decoder = new TextDecoder(); let rest = ''; return Object.assign(bytes => { const all = (rest + decoder.decode(bytes, {stream: true})).split('\n'); rest = all.pop(); all.forEach(take); }, {rest: () => rest, back: text => { rest = text; }}); };
 const request = what => host.stdin.push(encoder.encode(JSON.stringify({id: WINDOWS, ...what}) + '\n'));
 const ask = call => request({input: encoder.encode(JSON.stringify(call) + '\n').toBase64()});
+/** The file with the measurements. It is not in the volume, where each write costs more. */
+const MEASURES = `${DISK}/measures.db`;
+const measures = new Measures(records => { if (host) ask({path: 'page/measure', data: JSON.stringify(records)}); }, ['commit']);
+/** The time at which the start of the machine reached each step, and how long it waited for the passkey, in ms. */
+let passkey_ms = 0;
+const steps = {}, reached = step => { steps[step] ??= performance.now(); };
+/**
+ * Returns the name of a program: the path of a Teal file, or else the verb of cosmic. The first field of COSMIC_VOLUMES is the folder of a program
+ * that starts in the volume.
+ */
+function called(args, env) {
+  const word = args[args[1] === '--database' ? 3 : 1] ?? 'cosmic';
+  if (!word.endsWith('.tl')) return word;
+  const [, size, rest] = /^;(\d+):(.*)$/s.exec(env.COSMIC_VOLUMES ?? '') ?? [], folder = size ? new TextDecoder().decode(encoder.encode(rest).subarray(0, size)) : '';
+  return (word.startsWith('/') ? word : `${folder}/${word}`).replace(/^\/(machine|home)\//, '');
+}
+/** Records what the host of the programs reports: the start and the end of each program, and each write to the storage of the browser. */
+function hosted({kind, at, ms, args, env, code, idle, calls, bytes}) {
+  if (kind === 'commit') measures.add(kind, 'disk', ms, {at, ...ms >= 50 && {bytes}});
+  else if (kind === 'load') measures.add(kind, called(args, env), ms, {at});
+  // A program without a code became another one.
+  else measures.add(kind, called(args, env), ms, {at, idle, calls, failed: code !== undefined && code !== 0});
+}
 const fault = text => { faults = (faults + text + '\n').slice(-8000); console.error(text); };
-/** When this page resumed the machine, until the window program answers. */
-let waits_since = null;
-const said = lines(line => { const what = JSON.parse(line); if (waits_since !== null && what.did === 0) { waits_since = null; if (what.error) postMessage({restart: true}); } if (what.keep) keep(what.keep.host, what.keep.key).catch(error => fault(error.message)); else postMessage(what); }), troubled = lines(fault);
+/** When this page resumed the machine, until the window program answers, and whether it resumed one. */
+let waits_since = null, woken = false;
+const said = lines(line => { const what = JSON.parse(line); if (waits_since !== null && what.did === 0) { waits_since = null; if (what.error) postMessage({restart: true}); } if (what.ready) { reached('ready'); measures.add('machine', woken ? 'resume' : 'start', steps.ready - passkey_ms, {at: performance.timeOrigin, passkey: passkey_ms, ...steps}); } if (what.keep) keep(what.keep.host, what.keep.key).catch(error => fault(error.message)); else postMessage(what); }), troubled = lines(fault);
 const happened = lines(line => {
   const {output, fd, exit, error} = JSON.parse(line);
   if (output !== undefined) (fd === 1 ? said : troubled)(Uint8Array.fromBase64(output));
@@ -44,7 +68,7 @@ onmessage = async ({data}) => {
   }
   if (data.key) return given.resolve(data.key);
   // The window program stores its state when its input ends, and then the machine ends.
-  if (data.lock) { locking = data.lock; return request({eof: true}); }
+  if (data.lock) { locking = data.lock; measures.flush(); return request({eof: true}); }
   // The key stays here. The program receives only its name.
   if (data.keep) { const {id, host: site, key} = data.keep; try { await keep(site, key); } catch { return postMessage({status: id, data: 'The browser could not store this key'}); } data = {n: 0, path: `${id}/ctl`, data: `typed key:${site}`}; }
   if (host) ask(data); else early.push(data);
@@ -73,7 +97,7 @@ async function kept_parts(index) {
 async function keep_parts(index) {
   const page = await caches.open('page');
   // During the first start, offline.js was not active yet.
-  for (const name of ['/', '/app.js', '/worker.js', '/cosmic/core.wasm', '/host.mjs', '/worker_http.mjs', '/keys.mjs', '/lock.js', '/passkey.mjs', '/talk.js', '/voice.js', '/voice-worker.js', '/voice-ear.js', '/style.css', '/cosmic/program/index.json', '/boot.tl', ...HOME_FILES.map(name => `/home/${name}`), ...['Mono-Regular', 'Mono-SemiBold', 'Sans-Regular', 'Sans-SemiBold'].map(name => `/fonts/IBMPlex${name}.woff2`)]) if (!await page.match(name)) await page.add(name);
+  for (const name of ['/', '/app.js', '/worker.js', '/cosmic/core.wasm', '/host.mjs', '/worker_http.mjs', '/keys.mjs', '/lock.js', '/measure.js', '/passkey.mjs', '/talk.js', '/voice.js', '/voice-worker.js', '/voice-ear.js', '/style.css', '/cosmic/program/index.json', '/boot.tl', ...HOME_FILES.map(name => `/home/${name}`), ...['Mono-Regular', 'Mono-SemiBold', 'Sans-Regular', 'Sans-SemiBold'].map(name => `/fonts/IBMPlex${name}.woff2`)]) if (!await page.match(name)) await page.add(name);
   await caches.delete('cosmic');
   const cache = await caches.open('cosmic'), coming = names(index);
   await Promise.all(Array.from({length: 6}, async () => { for (let name; (name = coming.shift());) await cache.add(name); }));
@@ -96,7 +120,8 @@ async function opened(module) {
   await alone();
   const locked = await passkey();
   if (locked) postMessage({locked});
-  const key = locked ? await given.promise : null, disk = await PrivateFiles.open(locked ? 'locked' : 'machine', {key: key ?? OPEN, module, wait: 5000});
+  const asked = performance.now(), key = locked ? await given.promise : null; passkey_ms = performance.now() - asked;
+  const disk = await PrivateFiles.open(locked ? 'locked' : 'machine', {key: key ?? OPEN, module, wait: 5000, measure: hosted});
   keys = await open_keys(key);
   return disk;
 }
@@ -104,10 +129,11 @@ async function opened(module) {
 try {
   const [{module, bytes}, boot, ...came] = await Promise.all([cosmic(),
     ...['boot.tl', ...HOME_FILES.map(name => `home/${name}`)].map(name => fetch(name).then(async got => new Uint8Array(await got.arrayBuffer())))]);
-  const disk = await opened(module), old = await before(disk, module);
-  const made = new Host({args: ['cosmic', '--database', '/cosmic.db', 'machine', `${DISK}/machine.db`], workers: crossOriginIsolated,
+  reached('files'); const disk = await opened(module), old = await before(disk, module);
+  reached('disk');
+  const made = new Host({measure: hosted, args: ['cosmic', '--database', '/cosmic.db', 'machine', `${DISK}/machine.db`], workers: crossOriginIsolated,
     files: {'/cosmic.db': bytes, '/boot/main.tl': boot, '/boot/lib/own.tl': came[HOME_FILES.indexOf('lib/own.tl')], ...Object.fromEntries(HOME_FILES.map((name, n) => [`/use/${name}`, came[n]]))},
-    env: {PATH: '/bin', TERM: 'dumb', COSMIC_BUILD_HOME: `${DISK}/builds`, XDG_CACHE_HOME: `${DISK}/cache`, ...PLAIN && {PLAIN: '1'}}, schemes: {tls: fetching(keys.signed(fetch))}, out: (fd, bytes) => (fd === 1 ? happened : broken)(bytes)});
+    env: {PATH: '/bin', TERM: 'dumb', COSMIC_BUILD_HOME: `${DISK}/builds`, XDG_CACHE_HOME: `${DISK}/cache`, COSMIC_MEASURE: MEASURES, ...PLAIN && {PLAIN: '1'}}, schemes: {tls: fetching(keys.signed(fetch))}, out: (fd, bytes) => (fd === 1 ? happened : broken)(bytes)});
   made.mount(DISK, disk);
   if (old) made.mount('/before', old);
   made.stdin.opened();
@@ -120,7 +146,7 @@ try {
   // If the window program did not answer the last page in 5 seconds, it hangs, and the machine starts again.
   const resumed = await made.resume(disk, module, note => note.sum === sum && !note.hangs);
   host = made;
-  if (resumed) { waits_since = performance.now(); resumed.note.rests.forEach((rest, n) => streams[n].back(rest)); ask({n: 0, path: 'page/again', data: ''}); } else request({start: {words: ['/boot/main.tl']}});
+  if (resumed) { woken = true; waits_since = performance.now(); resumed.note.rests.forEach((rest, n) => streams[n].back(rest)); ask({n: 0, path: 'page/again', data: ''}); } else request({start: {words: ['/boot/main.tl']}});
   early.splice(0).forEach(ask);
   const ends = made.run(module);
   begun.resolve();

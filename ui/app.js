@@ -2,6 +2,7 @@
 // a tag and windows, and a window has a tag and a body. A tag is text, and its words can be commands. The page makes no decisions. It writes its
 // changes to the same paths as any program.
 
+import {Measures, browser, named, watch} from './measure.js';
 import {Talk} from './talk.js';
 
 /** Returns an element with a class and its children. */
@@ -9,8 +10,12 @@ const made = (name, ...inside) => { const it = document.createElement('div'); it
 
 import {askPasskey, makePasskey} from './passkey.mjs';
 
+/** The time at which this script started. */
+const scripted = performance.now();
 const begin = () => new Worker('worker.js', {type: 'module', name: location.search});
 let machine = begin();
+const measures = new Measures(records => machine.postMessage({path: 'page/measure', data: JSON.stringify(records)}), ['draw', 'size']);
+watch(measures);
 // An app on a home screen starts without a network, and the browser keeps its files until the person deletes them.
 if (new URLSearchParams(location.search).has('app')) {
   navigator.serviceWorker?.register('offline.js');
@@ -21,9 +26,12 @@ const writing = new Map();
 /** The number of the last write that the program has processed. */
 let seen = 0;
 let writes = 0;
+/** The name and the time of each write that the program has not processed yet, by number. */
+const sent = new Map();
 function write(path, data) {
   // A line of `ctl` does not change a text here, so it needs no confirmation.
   if (!path.endsWith('/ctl')) writing.set(path, ++writes); else ++writes;
+  sent.set(writes, {name: named(path, data), at: performance.now()});
   machine.postMessage({n: writes, path, data});
 }
 
@@ -1211,14 +1219,16 @@ document.querySelector('.page').append(made('line', page.tag.element, page.statu
 let locked = false, locking = false;
 /** The key from the passkey that has just locked the machine. The next start uses it, so that the person is not asked again. */
 let fresh = null;
+/** How long the page waited for the passkey, in ms. */
+let waited = 0;
 /** Asks for the passkey `id`, whose key opens the machine. Some browsers require a press first, and the person can cancel the question. */
 async function unlock(id) {
   locked = true;
   if (fresh) { machine.postMessage({key: fresh}); fresh = null; return; }
   page.tag.set('Locked');
-  const again = document.createElement('button'), why = made('why');
+  const again = document.createElement('button'), why = made('why'), asked = performance.now();
   const ask = async () => {
-    try { const {key} = await askPasskey({id}); columns.element.replaceChildren(); page.tag.set('Loading cosmic'); machine.postMessage({key}); }
+    try { const {key} = await askPasskey({id}); waited = performance.now() - asked; columns.element.replaceChildren(); page.tag.set('Loading cosmic'); machine.postMessage({key}); }
     catch (error) { why.textContent = error.message; columns.element.replaceChildren(made('body', again, why)); }
   };
   again.textContent = 'Unlock'; again.addEventListener('click', ask); await ask();
@@ -1231,7 +1241,7 @@ async function lock_up() {
   locking = true;
   try {
     const lock = await makePasskey(`cosmic ${new Date().toLocaleString()}`);
-    columns.element.replaceChildren(); page.tag.set('Locking'); fresh = lock.key; machine.postMessage({lock});
+    columns.element.replaceChildren(); page.tag.set('Locking'); fresh = lock.key; measures.flush(); machine.postMessage({lock});
   } catch (error) { locking = false; write('page/status', `Not locked: ${error.message}`); }
 }
 
@@ -1241,12 +1251,36 @@ function restart() {
   machine.terminate(); machine = next;
   // Reset what a reload would reset.
   document.activeElement?.blur?.(); talk.quit(); if (map.on) { map.on = false; map.turn(false); }
-  lay([]); writing.clear(); seen = 0; page.status.textContent = ''; page.tag.set('Loading cosmic');
+  lay([]); writing.clear(); sent.clear(); seen = 0; page.status.textContent = ''; page.tag.set('Loading cosmic');
 }
 function locks({data: {lock, locked: opens, again}}) { if (again) restart(); else if (opens) unlock(opens.id); else if (lock) lock_up(); }
 machine.addEventListener('message', locks);
 
-machine.onmessage = ({data: {path, data, add, html, words, name, at, times, entered, act, as, line, place, focus, write: writes_in, show, select, mine, light, latest, came, talk: talks, hush, said, body, map: maps, finds, leaves, cursor, top, picture: shot, restart, start, end, jump: jumps, browse, style, shortcuts: keys, status, colors, units, did, error, failed, faults, whole}}) => {
+/** Records the start, once the first windows are drawn, and the size of the page then and every 5 minutes. */
+function started() {
+  const [loaded] = performance.getEntriesByType('navigation'), sizes = async () => {
+    const {usage = 0} = await navigator.storage?.estimate?.() ?? {};
+    measures.add('size', 'page', undefined, {memory: performance.memory?.usedJSHeapSize ?? 0, stored: usage, elements: document.getElementsByTagName('*').length, windows: parts.size});
+  };
+  measures.add('page', loaded?.type ?? 'navigate', performance.now() - waited, {at: performance.timeOrigin, html: loaded?.responseEnd ?? 0, script: scripted, passkey: waited, ...browser()});
+  sizes(); setInterval(() => { if (!document.hidden) sizes(); }, 300_000);
+}
+/** The messages whose drawing is recorded by kind. */
+const KINDS = ['html', 'colors', 'words', 'status', 'times', 'show', 'select'];
+let ready = false;
+machine.onmessage = event => {
+  const {data} = event, start = performance.now();
+  if (data.ready && !ready) { ready = true; requestAnimationFrame(() => setTimeout(started)); }
+  if (data.did !== undefined && sent.has(data.did)) {
+    const {name, at} = sent.get(data.did); sent.delete(data.did);
+    measures.add('round', name, start - at); measures.add('act', name, data.took);
+  }
+  heard(event);
+  const ms = performance.now() - start;
+  // Most messages take less, and say nothing about speed.
+  if (ms >= 1) measures.add('draw', KINDS.find(kind => kind in data) ?? data.path?.split('/')[1] ?? 'other', ms);
+};
+const heard = ({data: {path, data, add, html, words, name, at, times, entered, act, as, line, place, focus, write: writes_in, show, select, mine, light, latest, came, talk: talks, hush, said, body, map: maps, finds, leaves, cursor, top, picture: shot, restart, start, end, jump: jumps, browse, style, shortcuts: keys, status, colors, units, did, error, failed, faults, whole}}) => {
   if (restart) { goes_on = false; location.reload(); return; }
   if (failed) {
     goes_on = false;

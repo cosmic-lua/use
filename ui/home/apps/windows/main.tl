@@ -39,6 +39,7 @@ local Heard = require("lib.heard")
 local Highlight = require("cosmic.highlight")
 local Html = require("cosmic.html")
 local Shown = require("lib.shown")
+local Speed = require("lib.speed")
 local Units = require("lib.units")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
@@ -369,6 +370,7 @@ local function colored(window: Part)
       window.colored = nil
       return
     end
+    local _ <close> = Speed.span("color")
     local at: mut {string: mut {Json.Value}} = {}
     local last: mut {string: integer} = {}
     local plain, byte, unit = text:find("[\128-\255]") == nil, 1, 0
@@ -436,6 +438,7 @@ local function drawn(window: Part)
     colored(window)
     return
   end
+  local _ <close> = Speed.span("render")
   local kind = if prints(window) then "markdown" else kind_of(name_of(window)) end
   if kind == "image" and not is_picture(window) then
     -- The image is the text of the window, which can have unsaved changes.
@@ -1428,6 +1431,7 @@ local function shell(from: Part, line: string, apart?: boolean, values?: {string
     if word:find("^[%a_]") ~= nil then env[word] = tostring(value) end
   end
   local script = assert(env["COMMANDS"]) .. line
+  local started = Clock.monotonic_ns()
   local handle, why = Child.start({ assert(Proc.executable()), "sh", "-c", script },
     { cwd = cwd, env = env, stdin = if input == nil then "null" else nil end, input = input, stdout = "stream", stderr = "stdout", timeout_ns = Child.FOREVER })
   -- A program that takes lines keeps its text when it restarts, as an agent keeps its transcript.
@@ -1454,15 +1458,21 @@ local function shell(from: Part, line: string, apart?: boolean, values?: {string
   end)
   Poll.spawn(function()
     local out = assert(handle.stdout_stream)
+    local first = true
     while true do
       local data = out:read(65536)
       if data == nil or data == false then break end
+      if first then
+        first = false
+        Speed.took("output", line, started, false)
+      end
       if parts[window.id] ~= nil and window.running == handle then
         if window.away ~= true or window.quiet == true then appear(window) end
         add_output(window, data)
       end
     end
     local result = handle:wait()
+    Speed.took("command", line, started, result == nil or Child.shell_status(result) ~= 0)
     if window.running ~= handle then return end
     window.running, window.hidden, window.stops = nil, nil, nil
     if parts[window.id] == nil then return end
@@ -3239,6 +3249,7 @@ local function trail_out(): Json.Value
 end
 
 local function keep()
+  local _ <close> = Speed.span("keep")
   local all: mut {Json.Value} = {}
   for id, part in pairs(parts) do
     -- A program ends with the machine, so store its window only if it contains text.
@@ -3417,9 +3428,15 @@ Poll.run(function()
   end)
   for line in Stream.lines(Stream.from_fd(0), 64 << 20):each() do
     local call = called(line)
-    local ok, why = write(Json.string_of(call["path"]) or "", Json.string_of(call["data"]) or "", true)
+    local path, data = Json.string_of(call["path"]) or "", Json.string_of(call["data"]) or ""
+    if path == "page/measure" then
+      Speed.store(data)
+      continue
+    end
+    local began = Clock.monotonic_ns()
+    local ok, why = write(path, data, true)
     -- The page can have made changes since it sent this line. The number tells it which updates are older than those changes.
-    tell({ did = Json.integer_of(call["n"]) or 0, error = if ok == nil then tostring(why) else Json.null end })
+    tell({ did = Json.integer_of(call["n"]) or 0, took = (Clock.monotonic_ns() - began) / 1000000, error = if ok == nil then tostring(why) else Json.null end })
   end
   serving:cancel()
   pipes:cancel()
