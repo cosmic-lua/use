@@ -24,9 +24,9 @@ const lines = take => { const decoder = new TextDecoder(); let rest = ''; return
 const request = what => host.stdin.push(encoder.encode(JSON.stringify({id: WINDOWS, ...what}) + '\n'));
 const ask = call => request({input: encoder.encode(JSON.stringify(call) + '\n').toBase64()});
 const fault = text => { faults = (faults + text + '\n').slice(-8000); console.error(text); };
-/** How many pages in a row took the machine back and got no answer from the window program. */
-let tries = 0;
-const said = lines(line => { const what = JSON.parse(line); if (tries && what.did === 0) { tries = 0; if (what.error) postMessage({restart: true}); } if (what.keep) keep(what.keep.host, what.keep.key).catch(error => fault(error.message)); else postMessage(what); }), troubled = lines(fault);
+/** When this page resumed the machine, until the window program answers. */
+let waits_since = null;
+const said = lines(line => { const what = JSON.parse(line); if (waits_since !== null && what.did === 0) { waits_since = null; if (what.error) postMessage({restart: true}); } if (what.keep) keep(what.keep.host, what.keep.key).catch(error => fault(error.message)); else postMessage(what); }), troubled = lines(fault);
 const happened = lines(line => {
   const {output, fd, exit, error} = JSON.parse(line);
   if (output !== undefined) (fd === 1 ? said : troubled)(Uint8Array.fromBase64(output));
@@ -116,11 +116,11 @@ try {
   // If the page has closed already, the saved machine stays for the next page.
   if (left) await new Promise(() => {});
   const begun = Promise.withResolvers();
-  leaves = async () => { await begun.promise; if (!locking) await made.save(disk, () => ({sum, tries, rests: streams.map(one => one.rest())})); };
-  // If the window program answered neither of the last two pages, it hangs, and the machine starts again.
-  const resumed = await made.resume(disk, module, note => note.sum === sum && note.tries < 2);
+  leaves = async () => { await begun.promise; if (!locking) await made.save(disk, () => ({sum, hangs: waits_since !== null && performance.now() - waits_since > 5000, rests: streams.map(one => one.rest())})); };
+  // If the window program did not answer the last page in 5 seconds, it hangs, and the machine starts again.
+  const resumed = await made.resume(disk, module, note => note.sum === sum && !note.hangs);
   host = made;
-  if (resumed) { tries = resumed.note.tries + 1; resumed.note.rests.forEach((rest, n) => streams[n].back(rest)); ask({n: 0, path: 'page/again', data: ''}); } else request({start: {words: ['/boot/main.tl']}});
+  if (resumed) { waits_since = performance.now(); resumed.note.rests.forEach((rest, n) => streams[n].back(rest)); ask({n: 0, path: 'page/again', data: ''}); } else request({start: {words: ['/boot/main.tl']}});
   early.splice(0).forEach(ask);
   const ends = made.run(module);
   begun.resolve();

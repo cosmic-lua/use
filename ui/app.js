@@ -1121,7 +1121,8 @@ async function unlock(id) {
 }
 /** Locks the machine until the passkey is given again. Creates the passkey if the machine has none. */
 async function lock_up() {
-  if (locked) return location.reload();
+  // A page that starts asks for the passkey, and no program continues.
+  if (locked) return write('page/ctl', 'restart');
   if (locking) return;
   locking = true;
   try {

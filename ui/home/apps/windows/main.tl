@@ -1434,7 +1434,7 @@ local function viewing()
   end
   --- Returns the result for one block, or the error.
   local function answer(name: string, text: string): ({string: Json.Value}) | (nil, string)
-    for _ = 1, 20 do
+    for try = 1, 20 do
       if broken[name] ~= nil then return nil, broken[name] or "" end
       if running == nil then
         local ok, why = start()
@@ -1472,7 +1472,7 @@ local function viewing()
         end
       end
       -- One that ended without a word was stopped with the last page, and starts again.
-      if not found and said ~= "" then return nil, said end
+      if not found and (said ~= "" or try > 1) then return nil, said end
     end
     return nil, "the program of the views did not start"
   end
