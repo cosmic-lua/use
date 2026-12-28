@@ -384,7 +384,7 @@ func image(_ name: String, _ wide: Int, _ high: Int, _ colors: [[Double]], _ fra
 let dots = { (n: Int) in [kCGImagePropertyDPIWidth: n, kCGImagePropertyDPIHeight: n] as [CFString: Any] }, hues = [[1.0, 0, 0], [0, 1, 0], [0, 0, 1]]
 let gif = { (loops: Int) in [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: loops]] as [CFString: Any] }, short = [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: 0.05]] as [CFString: Any]
 let shots = [image("dense.png", 400, 200, [hues[0]], dots(144)), image("plain.png", 400, 200, [hues[1]], [:]), image("print.png", 400, 200, [hues[2]], dots(300)), image("ever.gif", 120, 60, hues, short, gif(0)), image("once.gif", 120, 60, hues, short, gif(1))]
-page.drop(shots, on: "home.md"); until("dropped files open", page.names) { shots.allSatisfy { page.tag($0.lastPathComponent) != nil } }
+let dropped = page.drop(shots, on: "home.md"); until("dropped files open", [dropped, page.status("home.md"), page.text("+Errors") ?? ""] + page.names) { shots.allSatisfy { page.tag($0.lastPathComponent) != nil } }
 for one in shots { page.press("Del", in: one.lastPathComponent) }; settle()
 open("shots.md"); page.insert("Pictures\n\n" + shots.enumerated().map { ($0 == 3 ? String(repeating: "words\n\n", count: 10) : "") + "![](\($1.lastPathComponent))\n\n" }.joined() + String(repeating: "words\n\n", count: 80), in: "shots.md"); settle(); page.box("shots.md"); page.press("View", in: "shots.md")
 let sizes = { page.pictures("shots.md").map { [Double($0.size.width), Double($0.size.height)] } }, full = [400.0, 200], small = [120.0, 60]
