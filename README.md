@@ -25,6 +25,8 @@ node tests/serve.cjs 8190
 
 The page is then at http://localhost:8190. After a change in `ui/` or `site/`, `lay` is enough. After a new pin, run `make` first.
 
+`lay` also compiles the programs that each start runs (`site/builds.tl`), so that a browser does not have to.
+
 ## Check it
 
 ```sh

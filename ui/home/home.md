@@ -103,15 +103,20 @@ Any program or agent can read the notes. `win take +Notes/body` reads them and e
 
 ## talk
 
-Press `Talk`, or Alt+Space, and speak. Press it again to stop. The words go to the place where typed words would go:
+Press `Talk`, or Alt+Space, and speak. The window that listens shows a sound wave below its tag, with two buttons:
+
+- `Stop` ends the speech, and you can change the words. Alt+Space and Escape do the same.
+- `Run`, `Note` or `Send` ends the speech, waits for the last words, and uses them at once. Its name says what happens. Enter in the tag does the same.
+
+The words go to the place where typed words would go:
 
 - If the cursor is in a text that you edit, they go to the cursor.
 - If something is selected, they become a note about it.
 - In all other cases, they go after the bar of the current window, for the shell or for its agent.
 
-Nothing runs before you press Enter, in the tag or with the button at its right. If you type, the page stops listening.
+The page marks the words until you stop, because they can still change. Nothing runs before you press Enter or that button. If you type, the page stops listening.
 
-An iPhone uses the speech recognition of iOS. A computer needs a graphics chip, and downloads a model of about 300 MB once. The sound does not leave the computer.
+An iPhone uses the speech recognition of iOS, and shows the word `listening` in place of the sound wave. A computer needs a graphics chip, and downloads a model of about 300 MB once. The sound does not leave the computer.
 
 The page corrects the names of files, windows and commands: "home dot md" becomes `home.md`. Add other words to the file [words](words). A program starts to listen with `win write ID/ctl talk` and stops with `hush`.
 
@@ -244,6 +249,7 @@ To change a window:
 - `win write k3f9a/body WORDS` replaces the body. Without words, it reads the standard input.
 - `win write k3f9a/tag "plan.md Del Note make |"` sets the tag. The words become commands.
 - `win write k3f9a/status "14:46"` shows a short text at the right of the tag. It is Markdown, so it can contain a button: `[Stop](!Stop)`.
+- `win write k3f9a/ctl "level 0.2 0.7"` adds two bars to a sound wave in the tag. A level is between 0 and 1. The wave goes away one second after the last level.
 - `win write k3f9a/ctl del` closes the window, as `Del` does. Other lines for `ctl` are `move 3`, `hide`, `show`, `view`, `edit`, `get`, `put`, `stop`, `undo`, `redo`, `open FILE`, `new FILE`, `press WORD` and `run LINE`. `press` does what a press on that word does. `run` runs a line as if you typed it. `hide` takes the window of a running program off the page, and `List` can show it again.
 - `win plumb home.md:5` shows line 5 of that text, as a press on the address does.
 
