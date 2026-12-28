@@ -977,7 +977,12 @@ local function byte_of(text: string, units: integer): integer
     local middle = (low + high) // 2
     if units_of(piece, middle) < left then low = middle + 1 else high = middle end
   end
-  return math.min(at + low, #text)
+  -- A letter of several bytes counts from its first one, so the rest of it is still to pass.
+  local past = math.min(at + low, #text)
+  while (text:byte(past + 1) or 0) // 64 == 2 do
+    past = past + 1
+  end
+  return past
 end
 
 --- Which line of `text` the byte `at` is on, and the first byte of the line `line`.
