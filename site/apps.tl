@@ -1,5 +1,5 @@
 --- Checks the Teal programs of the page. The home folder is not a tree of Teal alone, so its programs are copied to one: `lib` once, the apps and
---- the views that require it, and boot.tl.
+--- the views that require it, boot.tl and tailnet.tl.
 
 local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
@@ -7,7 +7,6 @@ local Failure = require("cosmic.failure")
 local Files = require("site.files")
 local Fs = require("cosmic.fs")
 local Proc = require("cosmic.proc")
-local String = require("cosmic.string")
 
 local record Apps
 end
@@ -17,13 +16,13 @@ local TREE <const> = "o/check"
 
 --- Returns the text of each file of the tree, by its path there.
 local function programs(): {string: string}
-  local home = Files.UI .. "/home"
-  local out: mut {string: string} = { ["boot.tl"] = assert(Fs.read(Files.UI .. "/boot.tl")) }
+  local out: mut {string: string} = { ["boot.tl"] = assert(Fs.read(Files.UI .. "/boot.tl")), ["tailnet.tl"] = assert(Fs.read(Files.UI .. "/tailnet.tl")) }
   -- The page makes a program of the views, one for each file.
   local views: mut {string} = { 'local Views = require("lib.views")\n', "Views.serve({" }
-  for _, name in ipairs((assert(Fs.walk(home)))) do
-    if String.ends_with(name, ".tl") then
-      out[name] = assert(Fs.read(home .. "/" .. name))
+  for _, path in ipairs(Files.page()) do
+    local name = path:match("^home/(.+%.tl)$")
+    if name ~= nil then
+      out[name] = assert(Fs.read(Files.UI .. "/" .. path))
       local view = name:match("^views/(.+)%.tl$")
       if view ~= nil then
         views[#views + 1] = "  " .. view .. ' = require("views.' .. view .. '"),'
