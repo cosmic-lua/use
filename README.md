@@ -49,8 +49,8 @@ The app for the Mac needs a Mac with Apple's command line tools. `bin/cosmic cmd
 bin/cosmic cmd/mac/main.tl make && open o/mac/cosmic.app
 ```
 
-It keeps its files in `~/Library/Application Support/use`, and the keys of a person in the keychain. It cannot
-listen, show the map or lock the machine.
+It keeps its files in `~/Library/Application Support/use`, and the keys of a person in the keychain. `Lock` encrypts its files with a key
+that only Touch ID or the password of this Mac gives. It cannot listen.
 
 ## Check it
 

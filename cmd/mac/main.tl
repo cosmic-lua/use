@@ -52,6 +52,7 @@ local function lay(to: string)
   copy("static/boot.tl", to .. "/boot/main.tl")
   -- The first program runs before the files are in the machine, so it has its own copy of this module.
   copy("static/home/lib/own.tl", to .. "/boot/lib/own.tl")
+  copy("mac/lock.tl", to .. "/lock.tl")
   copy(assert(Proc.executable()), to .. "/cosmic")
   assert(Fs.chmod(to .. "/cosmic", 0x1ed))
 end

@@ -13,7 +13,9 @@ public final class Page: NSView, Owner {
   public let id = "page"
   var page: Page? { self }
   var active: Bool { true }
-  private let places: Places, keys: Keys
+  private let places: Places, keys: Keys, seal: Seal, vault: Vault
+  /// The key of a locked disk, from its first use until the person locks the machine again.
+  private var key: Data?
   private var machine: Machine?
   private(set) var look: Look
   private var style: Style
@@ -46,8 +48,8 @@ public final class Page: NSView, Owner {
   /// Counts the layouts of the program. A drag ends when a new one comes, because it can name other windows.
   private var layouts = 0
 
-  public init(_ places: Places, keys: Keys) {
-    self.places = places; self.keys = keys
+  public init(_ places: Places, keys: Keys, seal: Seal) {
+    self.places = places; self.keys = keys; self.seal = seal; vault = Vault(places)
     style = Style((try? String(contentsOf: places.files.appendingPathComponent("style.css"), encoding: .utf8)) ?? "")
     look = Look(style, dark: true); numbers = Numbers(look: look); status = Status(look: look)
     super.init(frame: .zero)
@@ -64,11 +66,26 @@ public final class Page: NSView, Owner {
 
   // MARK: The machine
 
-  /// Starts the machine. With `plain` it runs the original of each program.
+  /// Starts the machine. With `plain` it runs the original of each program. A locked machine first asks the person.
   public func start(plain: Bool = false) {
-    map?.removeFromSuperview(); map = nil; failure?.removeFromSuperview(); failure = nil; starts += 1
-    lay([]); strip.first = nil; (writing, calls, seen, step, told, ready) = ([:], 0, 0, 0, "", false); status.pieces = []; tag_.put("Loading cosmic"); tag_.words = []
-    let machine = Machine(places, plain: plain); self.machine = machine
+    failure?.removeFromSuperview(); failure = nil; starts += 1; empty()
+    strip.first = nil; (writing, calls, seen, step, told, ready) = ([:], 0, 0, 0, "", false); status.pieces = []; tag_.put("Loading cosmic"); tag_.words = []
+    let start = starts
+    guard let record = vault.record, key == nil else { return run(plain) }
+    tag_.put("The machine is locked")
+    Task { @MainActor [weak self, seal] in
+      let key = await Result { try await seal.open(record) }
+      guard let self, start == self.starts else { return }
+      switch key {
+      case .success(let key): self.key = key; self.run(plain)
+      case .failure(let error): self.closed("The machine is locked: \(error.localizedDescription)")
+      }
+    }
+  }
+  /// Takes away all windows, and the map.
+  private func empty() { map?.removeFromSuperview(); map = nil; lay([]) }
+  private func run(_ plain: Bool) {
+    let machine = Machine(places, plain: plain, key: vault.record == nil ? nil : key); self.machine = machine
     machine.heard = { [weak self, weak machine] all in guard let self else { return }
       // A message can end this machine.
       for one in all where machine === self.machine { self.heard(one) }
@@ -77,16 +94,40 @@ public final class Page: NSView, Owner {
     machine.failed = { [weak self, weak machine] why, faults in if let self, machine === self.machine { self.failed(why, faults) } }
     do {
       try FileManager.default.createDirectory(at: places.disk, withIntermediateDirectories: true)
-      try machine.start(keys: keys.all())
+      try vault.clean(); try machine.start(keys: keys.all())
       room()
     } catch { failed("the machine did not start: \(error.localizedDescription)", "") }
   }
   /// Ends the machine, after its programs have stored their state.
   public func stop() { let machine = machine; self.machine = nil; machine?.stop() }
   private func failed(_ why: String, _ faults: String) {
-    machine = nil; tag_.put(why); lay([]); needsLayout = true
-    let view = Failure(look: look, faults: faults); failure = view; addSubview(view)
+    // A change of the person in one of the programs can be the reason. The original programs can repair it.
+    ended(why, faults, [Piece(text: "Start again", link: "!again"), Piece(text: " "), Piece(text: "Start with the original files", link: "!plain"), Piece(text: " Your files stay in ~/")])
+  }
+  /// Says why there is no machine, and gives the ways to start it.
+  private func ended(_ why: String, _ faults: String, _ ways: [Piece]) {
+    machine = nil; tag_.put(why); empty(); needsLayout = true; failure?.removeFromSuperview()
+    let view = Failure(look: look, faults: faults, ways); failure = view; addSubview(view)
     view.start = { [weak self] plain in self?.start(plain: plain) }
+  }
+  private func closed(_ why: String) { ended(why, "", [Piece(text: "Unlock", link: "!unlock")]) }
+  /// Locks the machine and ends its programs. The first time, this encrypts the disk.
+  func lock() {
+    if vault.record != nil { key = nil; stop(); starts += 1; return closed("The machine is locked") }
+    let start = starts
+    Task { @MainActor [weak self, seal] in
+      let made = await Result { try await seal.make() }
+      guard let self, start == self.starts else { return }
+      switch made {
+      case .failure(let error): self.write("page/status", "The machine is not locked: \(error.localizedDescription)")
+      case .success(let made):
+        self.stop(); self.starts += 1; self.empty(); self.status.pieces = []; self.tag_.put("Locking your files"); self.tag_.words = []
+        let vault = self.vault, now = self.starts, done = await Task.detached { Result { try vault.lock(key: made.key, record: made.record) } }.value
+        guard now == self.starts else { return }
+        if case .failure(let error) = done, vault.record == nil { return self.failed("The machine is not locked, and its files are unchanged", error.localizedDescription) }
+        self.key = made.key; self.start()
+      }
+    }
   }
 
   /// Writes `data` to `path`, as a program does.
@@ -129,7 +170,7 @@ public final class Page: NSView, Owner {
     case "ready": ready = true
     case "keep": if let host = it.host, let key = it.key { keep(key, for: host) }
     case "restart": stop(); start()
-    case "lock": lacks("lock the machine")
+    case "lock": lock()
     case "map": show_map()
     case "talk": lacks("listen")
 
@@ -408,19 +449,22 @@ public final class Page: NSView, Owner {
   }
 }
 
-/// What the page shows when the machine has ended: two ways to start it again, and what its programs wrote.
+/// What the page shows when there is no machine: the ways to start it, and what its programs wrote.
 private final class Failure: Plain {
   var start: (_ plain: Bool) -> Void = { _ in }
   private let line: Status, text: Text, scroll = NSScrollView()
-  init(look: Look, faults: String) {
+  init(look: Look, faults: String, _ ways: [Piece]) {
     line = Status(look: look); text = Text(look: look)
     super.init(frame: .zero)
     color = look.paper; scroll.documentView = text; scroll.hasVerticalScroller = true; scroll.drawsBackground = false; text.autoresizingMask = .width; text.isEditable = false; text.put(faults)
-    // A change of the person in one of the programs can be the reason. The original programs can repair it.
-    line.pieces = [Piece(text: "Start again", link: "!again"), Piece(text: " "), Piece(text: "Start with the original files", link: "!plain"), Piece(text: " Your files stay in ~/")]
+    line.pieces = ways
     line.follow = { [weak self] piece, _ in self?.start(piece.link == "!plain") }
     addSubview(line); addSubview(scroll)
   }
   required init?(coder: NSCoder) { fatalError() }
   override func layout() { super.layout(); line.frame = NSRect(x: 16, y: 8, width: bounds.width - 32, height: 36); scroll.frame = NSRect(x: 16, y: 52, width: max(bounds.width - 32, 0), height: max(bounds.height - 60, 0)) }
+}
+
+private extension Result where Failure == Error {
+  init(_ value: () async throws -> Success) async { do { self = .success(try await value()) } catch { self = .failure(error) } }
 }

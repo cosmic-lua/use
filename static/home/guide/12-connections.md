@@ -34,6 +34,7 @@ Type `Lock` in the tag at the top and press Enter. The page asks for a passkey, 
 - The first lock asks for the passkey twice: to make it, and to check it.
 - The first lock copies all files, so it needs as much free space as they take.
 - Later, `Lock` ends all programs and locks the page again.
+- In the app for the Mac, Touch ID or the password of the Mac takes the place of the passkey. Only that Mac can open the files: a backup on another Mac does not help. Compiled copies of your programs stay readable outside of the lock.
 
 ## speed
 
