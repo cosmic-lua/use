@@ -229,7 +229,14 @@ function Docs.ready(): (true) | (nil, Failure)
   state = "started"
   local folder = Own.app("Docs")
   Own.link(folder)
-  local result, why = Child.run({ assert(Proc.executable()), "main.tl", "--lay" }, { cwd = folder, timeout_ns = Child.FOREVER, stdout = "capture", stderr = "capture" })
+  local function lay(): (Child.Result) | (nil, Failure)
+    return Child.run({ assert(Proc.executable()), "main.tl", "--lay" }, { cwd = folder, timeout_ns = Child.FOREVER, stdout = "capture", stderr = "capture" })
+  end
+  local result, why = lay()
+  -- A reload of the page while the files are written can end this program, so try once more.
+  if result == nil or Child.shell_status(result) ~= 0 then
+    result, why = lay()
+  end
   state = if result ~= nil and Child.shell_status(result) == 0 then "done" else "" end
   if result == nil then return nil, why end
   if state == "" then
