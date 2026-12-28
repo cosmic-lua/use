@@ -1,0 +1,54 @@
+import AppKit
+import Desk
+import Host
+import Security
+
+/// Keeps the keys in the person's keychain, where the programs of the machine cannot read them.
+final class Keychain: Keys {
+  private let its: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: "as.cosmic.use"]
+  func all() -> [String: String] {
+    var found: CFTypeRef?
+    guard SecItemCopyMatching(its.merging([kSecMatchLimit: kSecMatchLimitAll, kSecReturnAttributes: true]) { $1 } as CFDictionary, &found) == errSecSuccess, let items = found as? [[CFString: Any]] else { return [:] }
+    var out: [String: String] = [:]
+    for host in items.compactMap({ $0[kSecAttrAccount] as? String }) {
+      var data: CFTypeRef?
+      if SecItemCopyMatching(its.merging([kSecAttrAccount: host, kSecReturnData: true]) { $1 } as CFDictionary, &data) == errSecSuccess, let data = data as? Data { out[host] = String(decoding: data, as: UTF8.self) }
+    }
+    return out
+  }
+  func keep(_ key: String, for host: String) throws {
+    let one = its.merging([kSecAttrAccount: host]) { $1 }, data = [kSecValueData: Data(key.utf8)]
+    var status = SecItemUpdate(one as CFDictionary, data as CFDictionary)
+    if status == errSecItemNotFound { status = SecItemAdd(one.merging(data) { $1 } as CFDictionary, nil) }
+    if status != errSecSuccess { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
+  }
+}
+
+final class App: NSObject, NSApplicationDelegate {
+  private var desk: Desk?
+  func applicationDidFinishLaunching(_: Notification) {
+    let bundle = Bundle.main.resourceURL!, disk = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("use")
+    let desk = Desk(Places(disk: disk, cosmic: bundle.appendingPathComponent("cosmic"), boot: bundle.appendingPathComponent("boot"), files: bundle.appendingPathComponent("home")), keys: Keychain(), fonts: bundle.appendingPathComponent("fonts"))
+    self.desk = desk
+    desk.window.setFrameAutosaveName("page"); desk.window.makeKeyAndOrderFront(nil); NSApp.activate(); desk.page.start()
+  }
+  func applicationShouldTerminateAfterLastWindowClosed(_: NSApplication) -> Bool { true }
+  func applicationWillTerminate(_: Notification) { desk?.page.stop() }
+}
+
+/// The menus. The commands of the windows are in their tags, and their keys in the file `shortcuts`, so the menus have only what every app has.
+func menus() -> NSMenu {
+  let all = NSMenu()
+  func menu(_ title: String, _ items: [(String, Selector, String)]) {
+    let one = NSMenuItem(), its = NSMenu(title: title); one.submenu = its; all.addItem(one)
+    for (name, action, key) in items { its.addItem(withTitle: name, action: action, keyEquivalent: key) }
+  }
+  menu("cosmic", [("Hide cosmic", #selector(NSApplication.hide(_:)), "h"), ("Quit cosmic", #selector(NSApplication.terminate(_:)), "q")])
+  menu("Edit", [("Cut", #selector(NSText.cut(_:)), "x"), ("Copy", #selector(NSText.copy(_:)), "c"), ("Paste", #selector(NSText.paste(_:)), "v"), ("Select All", #selector(NSText.selectAll(_:)), "a")])
+  menu("Window", [("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"), ("Zoom", #selector(NSWindow.performZoom(_:)), "")])
+  return all
+}
+
+let app = NSApplication.shared, delegate = App()
+app.setActivationPolicy(.regular); app.mainMenu = menus(); app.delegate = delegate
+app.run()

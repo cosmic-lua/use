@@ -1,0 +1,115 @@
+import AppKit
+import Host
+
+/// The actions of a person and what they see, for the tests.
+extension Page {
+  /// The window whose name is `name`.
+  func named(_ name: String) -> WindowView? { windows.values.first { $0.name == name } }
+  public func text(_ name: String) -> String? { named(name)?.text }
+  public func tag(_ name: String) -> String? { named(name)?.tag_.text }
+  public var names: [String] { strip.columns.map { $0.windows.map { windows[$0.id]?.name ?? "" }.joined(separator: " ") } }
+  public var numbersInView: [Int] { strip.seen.map { $0 + 1 } }
+  public func selection(_ name: String) -> String? { named(name)?.held?.text }
+  public var active_: String? { current?.name }
+  public func scrolled(_ name: String) -> Double? { named(name)?.top }
+  public func scroll(_ name: String, to top: Double) { named(name)?.top = top }
+  public func height(_ name: String) -> Double? { (named(name)?.frame.height).map { Double($0) } }
+  /// The color of the letters of `words` in the text of a window, as the name of its kind.
+  public func kind(_ words: String, in name: String) -> String? { guard let one = named(name) else { return nil }; let at = one.body.content.range(of: words); return at.location == NSNotFound ? nil : one.body.colors.color(at: at.location).kind }
+  public func marked(_ name: String) -> [String] { guard let one = named(name) else { return [] }; return one.body.marks.map { one.body.content.substring(with: $0) } }
+  public func found(_ name: String) -> Int { named(name)?.body.finds.count ?? 0 }
+
+  /// Puts the cursor in the tag of a window, after its bar, or in the tag of the page.
+  public func line(_ name: String?, _ words: String) {
+    let tag = name.flatMap(named)?.tag_ ?? tag_
+    tag.focus(); tag.insertText(words, replacementRange: NSRange(location: NSNotFound, length: 0))
+  }
+  public func enter() { (window?.firstResponder as? NSTextView)?.doCommand(by: #selector(NSResponder.insertNewline(_:))) }
+  public func escape() { (window?.firstResponder as? NSTextView)?.doCommand(by: #selector(NSResponder.cancelOperation(_:))) }
+  /// Types into the text of a window at the position after `words`, or at its start.
+  public func type(_ letters: String, in name: String, after words: String = "") {
+    guard let one = named(name) else { return }
+    window?.makeFirstResponder(one.body); let at = one.body.content.range(of: words); one.body.setSelectedRange(NSRange(location: words.isEmpty ? 0 : NSMaxRange(at), length: 0))
+    for letter in letters { one.body.insertText(String(letter), replacementRange: NSRange(location: NSNotFound, length: 0)) }
+  }
+  /// Puts `text` at the cursor of a window, as a paste does.
+  public func insert(_ text: String, in name: String) { named(name)?.body.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0)) }
+  public func press(_ command: String, in name: String?) { (name.flatMap(named)?.tag_ ?? tag_).press(command) }
+  /// Presses the keys of a shortcut, such as `cmd+f`.
+  public func keys(_ name: String) {
+    let parts = name.split(separator: "+").map(String.init), flags: [String: NSEvent.ModifierFlags] = ["cmd": .command, "ctrl": .control, "alt": .option, "shift": .shift]
+    let codes: [String: (String, UInt16)] = ["enter": ("\r", 36), "arrowup": ("\u{f700}", 126), "arrowdown": ("\u{f701}", 125), "a": ("a", 0), "z": ("z", 6), "f": ("f", 3), "g": ("g", 5), "1": ("1", 18), "2": ("2", 19), "3": ("3", 20), ",": (",", 43), ".": (".", 47)]
+    let (sign, code) = codes[parts.last!]!, event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: parts.dropLast().reduce(into: []) { $0.insert(flags[$1]!) }, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window!.windowNumber, context: nil, characters: sign, charactersIgnoringModifiers: sign, isARepeat: false, keyCode: code)!
+    if !shortcut(event) { NSLog("no shortcut for %@", name) }
+  }
+  private func mouse(_ kind: NSEvent.EventType, _ at: NSPoint, _ flags: NSEvent.ModifierFlags = [], clicks: Int = 1) -> NSEvent {
+    NSEvent.mouseEvent(with: kind, location: at, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window!.windowNumber, context: nil, eventNumber: 0, clickCount: clicks, pressure: 1)!
+  }
+  /// Clicks on the first letter of `words` in the text of a window, or in the same line at its right end.
+  public func click(_ words: String, in name: String, times: Int = 1, flags: NSEvent.ModifierFlags = [], beside: Bool = false) {
+    guard let one = named(name) else { return }
+    let at = one.body.content.range(of: words); one.body.sight(at); layoutSubtreeIfNeeded()
+    guard let box = one.body.boxes(NSRange(location: at.location, length: 1)).first else { return }
+    let point = one.body.convert(NSPoint(x: beside ? one.body.bounds.maxX - 4 : box.midX, y: box.midY), to: nil)
+    for n in 1...times {
+      // The text view waits for the button to go up, so that event must be there before.
+      NSApp.postEvent(mouse(.leftMouseUp, point, flags, clicks: n), atStart: false); one.body.mouseDown(with: mouse(.leftMouseDown, point, flags, clicks: n))
+      if let up = NSApp.nextEvent(matching: .leftMouseUp, until: nil, inMode: .eventTracking, dequeue: true) { one.body.mouseUp(with: up) }
+    }
+  }
+  /// Presses the button on `view` at `from`, does `during`, and lets the button go at `to` half a second later.
+  private func hold(_ view: NSView, from: NSPoint, to: NSPoint, during: @escaping () -> Void) {
+    let half = NSPoint(x: (from.x + to.x) / 2, y: (from.y + to.y) / 2)
+    var all: [(Double, () -> Void)] = [(0.1, during), (0.5, { NSApp.postEvent(self.mouse(.leftMouseUp, to), atStart: false) })]
+    if from != to { all += [(0.05, half), (0.4, to)].map { time, at in (time, { NSApp.postEvent(self.mouse(.leftMouseDragged, at), atStart: false) }) } }
+    for (time, does) in all { RunLoop.main.add(Timer(timeInterval: time, repeats: false) { _ in does() }, forMode: .common) }
+    view.mouseDown(with: mouse(.leftMouseDown, from))
+    // A drag that ended early leaves its last events.
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.6))
+    while NSApp.nextEvent(matching: [.leftMouseUp, .leftMouseDragged], until: nil, inMode: .eventTracking, dequeue: true) != nil {}
+  }
+  /// Clicks on the box of a window.
+  public func box(_ name: String, during: @escaping () -> Void = {}) {
+    guard let handle = named(name)?.handle else { return }
+    let at = handle.convert(NSPoint(x: handle.bounds.midX, y: handle.bounds.midY), to: nil); hold(handle, from: at, to: at, during: during)
+  }
+  /// Drags the box of a window to the middle of another one.
+  public func drag(_ name: String, onto other: String, during: @escaping () -> Void = {}) {
+    guard let one = named(name), let other = named(other) else { return }
+    let middle = { (view: NSView) in view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil) }
+    hold(one.handle, from: middle(one.handle), to: middle(other), during: during)
+  }
+  /// Presses the button on a word in the tag of a window.
+  public func hold(_ word: String, in name: String, during: @escaping () -> Void = {}) {
+    guard let tag = named(name)?.tag_, let box = tag.boxes(tag.content.range(of: word)).first else { return }
+    let at = tag.convert(NSPoint(x: box.midX, y: box.midY), to: nil); hold(tag, from: at, to: at, during: during)
+  }
+  /// Drags the line above a window by `by` points down.
+  public func divide(above name: String, by: Double, during: () -> Void = {}) {
+    guard let one = named(name), let line = edges.first(where: { !$0.across && abs($0.frame.midY - convert(one.frame.origin, from: one.superview).y) < 4 && $0.frame.minX <= one.frame.maxX && $0.frame.maxX >= one.frame.minX }) else { return }
+    let from = line.convert(NSPoint(x: line.bounds.midX, y: line.bounds.midY), to: nil), half = NSPoint(x: from.x, y: from.y - by / 2), to = NSPoint(x: from.x, y: from.y - by)
+    line.mouseDown(with: mouse(.leftMouseDown, from)); line.mouseDragged(with: mouse(.leftMouseDragged, half)); layoutSubtreeIfNeeded()
+    during()
+    line.mouseDragged(with: mouse(.leftMouseDragged, to)); layoutSubtreeIfNeeded(); line.mouseUp(with: mouse(.leftMouseUp, to))
+  }
+  /// Changes the tag of a window as the program does.
+  public func retag(_ name: String, _ change: (String) -> String) { if let tag = named(name)?.tag_ { tag.put(change(tag.text)) } }
+  /// Whether the text of a window draws `words` in the color that the style calls `color`.
+  public func draws(_ words: String, in name: String, as color: String) -> Bool {
+    guard let one = named(name), let want = look.style.color(color, dark: look.dark) else { return false }
+    let at = one.body.content.range(of: words).location; if at == NSNotFound { return false }
+    let has = one.body.layoutManager(one.body.layoutManager!, shouldUseTemporaryAttributes: one.body.attributes, forDrawingToScreen: true, atCharacterIndex: at, effectiveRange: nil)?[.foregroundColor] as? NSColor
+    return has == NSColor(srgbRed: want[0], green: want[1], blue: want[2], alpha: want[3])
+  }
+  /// Moves a window to a point of the page, from 0 to 1 in both directions, as a drag of its box does.
+  public func move(_ name: String, x: Double, y: Double) {
+    guard let one = named(name) else { return }
+    measured(); drop(one.id, at: NSPoint(x: bounds.width * x, y: bounds.height * y), from: strip); needsLayout = true; layoutSubtreeIfNeeded(); keep()
+  }
+  /// Writes a picture of the page.
+  public func picture(_ file: URL) {
+    layoutSubtreeIfNeeded()
+    guard let rep = bitmapImageRepForCachingDisplay(in: bounds) else { return }
+    cacheDisplay(in: bounds, to: rep); try? rep.representation(using: .png, properties: [:])?.write(to: file)
+  }
+}

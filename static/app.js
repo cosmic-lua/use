@@ -1703,6 +1703,8 @@ function started() {
 let ready = false;
 machine.onmessage = event => {
   const {data} = event, {kind} = data, start = performance.now();
+  // While the machine locks, the page has no windows. What the programs wrote before they ended would show them again.
+  if (fresh && kind !== 'failed') return;
   if (kind === 'ready' && !ready) { ready = true; requestAnimationFrame(() => setTimeout(started)); tried(); kept();
     // The browser keeps the person's files until they delete them.
     if (new URLSearchParams(location.search).has('app') || matchMedia('(display-mode: standalone)').matches) navigator.storage?.persist?.(); }
