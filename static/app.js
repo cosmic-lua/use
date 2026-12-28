@@ -27,8 +27,8 @@ async function kept() {
   if (!navigator.serviceWorker) return;
   // A server can have no such worker, as cmd/dev. The files then come from the network at each load.
   try { await navigator.serviceWorker.register('/offline.js'); } catch (error) { return console.info(`the page does not start without a network: ${error.message}`); }
-  await navigator.serviceWorker.ready;
-  // What the earlier workers of this address kept.
+  // An earlier worker of this address stays until the new one has all files. What it kept goes at the next load.
+  if (!(await navigator.serviceWorker.ready).active.scriptURL.endsWith('/offline.js')) return;
   for (const name of await caches.keys()) if (/^(use|desk)-/.test(name)) await caches.delete(name);
 }
 /** Runs an example of the documentation if the address names one: `/try/cosmic.csv.decode`. The address becomes that of the page. */
