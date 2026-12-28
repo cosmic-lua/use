@@ -21,8 +21,6 @@ local record Data
   end
 end
 
---- How deep tables can be in one another.
-local DEEPEST <const> = 100
 local ESCAPES <const>: {string: string} = { n = "\n", t = "\t", r = "\r", ["\\"] = "\\", ['"'] = '"', ["'"] = "'" }
 
 --- Reads `text`, the content of the file.
@@ -50,7 +48,7 @@ function Data.read(text: string): Data.Read
         if last == nil then return refused("this comment has no end") end
         at = last + 1
       else
-        at = (text:find("\n", at, true) or #text) + 1
+        at = (text:find("[\r\n]", at) or #text) + 1
       end
     end
   end
@@ -66,8 +64,8 @@ function Data.read(text: string): Data.Read
     local from = at + 1
     local out: mut {string} = {}
     while true do
-      local stop = text:find("[\\\n" .. quote .. "]", from)
-      if stop == nil or text:sub(stop, stop) == "\n" then
+      local stop = text:find("[\\\r\n" .. quote .. "]", from)
+      if stop == nil or text:find("^[\r\n]", stop) ~= nil then
         refused("this string has no end")
         return nil
       end
@@ -88,10 +86,10 @@ function Data.read(text: string): Data.Read
 
   -- The two functions below call each other.
   local record Walk
-    fields: function(path: string, depth: integer): Json.Value?
-    value: function(path: string, depth: integer): Json.Value?
+    fields: function(path: string): Json.Value?
+    value: function(path: string): Json.Value?
   end
-  function Walk.fields(path: string, depth: integer): Json.Value?
+  function Walk.fields(path: string): Json.Value?
     local named: mut {string: Json.Value} = {}
     local listed: mut {Json.Value} = {}
     while true do
@@ -121,7 +119,7 @@ function Data.read(text: string): Data.Read
         return nil
       end
       skip()
-      local one = Walk.value(its, depth + 1)
+      local one = Walk.value(its)
       if one == nil then return nil end
       if name ~= nil then named[name] = one else listed[#listed + 1] = one end
       if next(named) ~= nil and #listed > 0 then
@@ -136,14 +134,14 @@ function Data.read(text: string): Data.Read
     end
     return if #listed > 0 then Json.array(listed) else named end
   end
-  function Walk.value(path: string, depth: integer): Json.Value?
-    if depth > DEEPEST then
-      refused("the tables are too deep in one another")
+  function Walk.value(path: string): Json.Value?
+    if text:find("^[\"']", at) ~= nil then return quoted() end
+    if took("{") then return Walk.fields(path) end
+    if text:find("^%[=*%[", at) ~= nil then
+      refused("write this string in quotes")
       return nil
     end
-    if text:find("^[\"']", at) ~= nil then return quoted() end
-    if took("{") then return Walk.fields(path, depth) end
-    local word = text:match("^%-?[%w_.]+", at) or text:sub(at, at)
+    local word = text:match("^%-?[%w_.]+[eEpP][+-]%d+", at) or text:match("^%-?[%w_.]+", at) or text:match(utf8.charpattern, at) or ""
     local number = if word:find("^%-?%.?%d") ~= nil then tonumber(word) else nil end
     if number == nil and word ~= "true" and word ~= "false" then
       refused((if word == "" then "a value is missing" else "`" .. word .. "` is no value" end) .. ". This file can hold only strings, numbers, true, false and tables")
@@ -163,15 +161,25 @@ function Data.read(text: string): Data.Read
     at = last + 1
     return found
   end
-  while words("(local)%s+[%a_][%w_]*%s*=%s*require%s*%(%s*[\"'][%w_.]+[\"']%s*%)") ~= nil do end
-  local name = words("local%s+([%a_][%w_]*)%s*:%s*[%a_][%w_.]*%s*=")
+  -- What is not UTF-8 could not go to the host.
+  local _, wrong = utf8.len(text)
+  if wrong ~= nil then
+    at = wrong
+    refused("this is not UTF-8")
+    return { lines = lines, fault = fault }
+  end
+  local const, is = "%s*<const>", "%s*=%s*require%s*%(%s*[\"'][%w_.]+[\"']%s*%)"
+  while (words("(local)%s+[%a_][%w_]*" .. is) or words("(local)%s+[%a_][%w_]*" .. const .. is)) ~= nil do
+  end
+  local its = "%s*:%s*[%a_][%w_.]*%s*="
+  local name = words("local%s+([%a_][%w_]*)" .. its) or words("local%s+([%a_][%w_]*)" .. const .. its)
   local out: Json.Value? = nil
   if name == nil then
     refused("write `local NAME: TYPE = {` and the values. This file can hold only one table of values")
   else
     skip()
     if text:sub(at, at) ~= "{" then refused("write a table, which begins with {") end
-    if fault == nil then out = Walk.value("", 1) end
+    if fault == nil then out = Walk.value("") end
     if out ~= nil and words("return%s+([%a_][%w_]*)") ~= name then
       refused("end with `return " .. name .. "`, and nothing else after the table")
     end

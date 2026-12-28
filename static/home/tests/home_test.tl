@@ -69,6 +69,24 @@ local function test_the_page_takes_a_changed_theme_at_once()
   end)
 end
 
+local function test_a_theme_with_an_error_does_not_stop_the_start()
+  Desk.run(function(desk)
+    desk:text("+Errors", "theme.tl:1: this is not UTF-8")
+    local themes = 0
+    for _, said in ipairs(desk.said) do
+      if said.kind == "theme" then
+        themes = themes + 1
+        assert(said.theme!.colors!.paper == "#0a0a0a")
+      end
+    end
+    assert(themes == 1, "the theme came " .. tostring(themes) .. " times")
+    -- A page that loads again gets the theme first too.
+    local before = #desk.said
+    desk:write("page/again", "")
+    assert(desk.said[before + 1]!.kind == "theme", "a page that loads again gets another message first")
+  end, { files = { ["theme.tl"] = "\xFF" } })
+end
+
 local function test_the_settings_name_the_words_of_a_new_column()
   Desk.run(function(desk)
     desk:press("page", "Newcol")

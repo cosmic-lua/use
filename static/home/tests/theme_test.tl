@@ -39,8 +39,9 @@ end
 
 local function test_a_file_holds_values()
   holds(file("{}"), "{}")
-  holds('-- A.\nlocal Host = require("lib.host")\n--[==[ B ]]\n]==] local _x1: Host.Theme = { a = 1, [\'b c\'] = -2.5; c = { "x", \'y\\\'\\n\', }, d = true, e = {{}} } -- C\nreturn _x1 -- D',
-    '{"a":1,"b c":-2.5,"c":["x","y\'\\n"],"d":true,"e":[{}]}')
+  holds('-- A.\nlocal Host = require("lib.host")\n--[==[ B ]]\n]==] local _x1: Host.Theme = { a = 1, [\'b c\'] = -2.5; c = { "x", \'y\\\'\\n\', }, d = true, e = {{}}, -- C\r f = 1e+1 }\nreturn _x1 -- D',
+    '{"a":1,"b c":-2.5,"c":["x","y\'\\n"],"d":true,"e":[{}],"f":10.0}')
+  holds('local Host <const> = require("lib.host")\nlocal a <const>: Host.Theme = {}\nreturn a', "{}")
 end
 
 local function test_code_is_refused()
@@ -69,7 +70,9 @@ local function test_a_broken_file_is_refused_with_its_line()
   refused(file("{ a = 1, 2 }"), "1: this table has values with a name and values without one")
   refused(file("{ --[[ a }"), "1: this comment has no end")
   refused(file("{ a = '\\065' }"), "1: a string can have only the escapes")
-  refused(file(string.rep("{", 1000)), "1: the tables are too deep")
+  refused(file("{ a = \u{201C}x\u{201D} }"), "1: `\u{201C}` is no value.")
+  refused(file("{ a = [[x]] }"), "1: write this string in quotes")
+  refused("-- a\n" .. file("{ a = \"\xFF\" }"), "2: this is not UTF-8")
 end
 
 local function test_the_themes_that_came_are_valid()
@@ -88,15 +91,22 @@ local function test_a_missing_value_is_the_one_that_came()
   assert(sizes.size == 20 and sizes.mono_size == 14 and theme.mono![1] == "Plex Mono" and theme.tags == "top")
 end
 
+local function test_the_night_is_there_exactly_if_the_scheme_is_both()
+  assert(Theme.read(CAME, file('{ scheme = "both" }')).theme!.night!.paper == "#0a0a0a")
+  assert(Theme.read(CAME, file('{ night = { paper = "#fff" } }')).theme!.night == nil)
+end
+
 local function test_a_wrong_value_is_named_with_its_line()
-  faults(file('{\n  colors = {\n    paper = "red",\n    ink = 3,\n  },\n  sizes = { size = 0,\n    pad = "x" },\n}'), {
+  faults(file('{\n  colors = {\n    paper = "red",\n    ink = 3,\n  },\n  sizes = { size = -1,\n    pad = "x" },\n}'), {
     "theme.tl:3: colors.paper: write a color such as #0059b3",
     "theme.tl:4: colors.ink: want string, got integer",
-    "theme.tl:6: sizes.size: write a number of 0.5 or more",
+    "theme.tl:6: sizes.size: write a number of 0 or more",
     "theme.tl:7: sizes.pad: want number, got string",
   })
   faults(file('{\n  colour = 1 }'), { "theme.tl:2: colour: unknown key" })
   faults(file('{ scheme = "night" }'), { "theme.tl:1: scheme: want one of \"both\", \"dark\", \"light\", got \"night\"" })
   faults(file("{ sans = {} }"), { "theme.tl:1: sans: write the name of a font" })
+  faults(file('{ scheme = "both",\n  colors = { paper = "red" },\n  night = { ink = "#fff" } }'), { "theme.tl:2: colors.paper: write a color such as #0059b3" })
+  faults(file('{ "dark" }'), { "theme.tl:1: want record, got array" })
   faults(file("{ colors = 3 }"), { "theme.tl:1: colors: want record, got integer" })
 end
