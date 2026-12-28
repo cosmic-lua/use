@@ -42,7 +42,7 @@ local function test_a_form_in_a_text()
   end)
 end
 
---- The keys of the file `shortcuts`, and a change of it that the page takes at once.
+--- The keys of the file `shortcuts.txt`, and a change of it that the page takes at once.
 local function test_shortcuts()
   Page.run({}, function(it: Page)
     it:put("a.txt", "one\necho two-$((1+1))\n")
@@ -69,8 +69,8 @@ local function test_shortcuts()
     it:press("Control+a")
     it:is("All", PICKED, { 0, 22 })
     -- Another file, in which one line says nothing.
-    it:put("shortcuts", "Cmd+S Put\nAlt+N New\nCtrl+Shift+L echo hi-$((3+4))\nfoo\n")
-    it:text("+Errors", "shortcuts:4:")
+    it:put("shortcuts.txt", "Cmd+S Put\nAlt+N New\nCtrl+Shift+L echo hi-$((3+4))\nfoo\n")
+    it:text("+Errors", "shortcuts.txt:4:")
     it:click(it:part("a.txt", 'textarea'))
     it:press("Control+End")
     it:type("kept")

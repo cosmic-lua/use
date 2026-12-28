@@ -18,7 +18,7 @@ These commands are for a window:
 - `Del` closes the window. `Stop` ends the program that runs in it.
 - `Move 3` moves the window to column 3. A number after the last column makes a new column.
 
-These commands are for a column. Its tag is a thin strip: rest the pointer on the strip to see the words.
+These commands are in the tag of a column, the line above its windows:
 
 - `New` opens a window without a name. Write a name at the start of its tag.
 - `Sort` sorts the windows by name.
@@ -79,7 +79,7 @@ A window works in the folder of its file. The window `proj/plan.md` works in `pr
 
 Windows that come from there are named after the folder too:
 
-- The output of `ls` goes to `proj/+ls`.
+- The output of `ls` goes to `proj/+ls`. A slash marks each folder.
 - Errors go to `proj/+Errors`.
 - Your notes go to `proj/+Notes`.
 
@@ -118,7 +118,7 @@ The page marks the words until you stop, because they can still change. Nothing 
 
 An iPhone uses the speech recognition of iOS, and shows the word `listening` in place of the sound wave. A computer needs a graphics chip, and downloads a model of about 300 MB once. The sound does not leave the computer.
 
-The page corrects the names of files, windows and commands: "home dot md" becomes `home.md`. Add other words to the file [words](words). A program starts to listen with `win write ID/ctl talk` and stops with `hush`.
+The page corrects the names of files, windows and commands: "home dot md" becomes `home.md`. Add other words to the file [words.txt](words.txt). A program starts to listen with `win write ID/ctl talk` and stops with `hush`.
 
 ## writing to an agent
 
@@ -221,7 +221,7 @@ Press `Cmd+F` to search in a window. `Look` appears after the bar of its tag. Ty
 - Escape ends the search. The match stays selected.
 - A capital letter in the words makes the search exact. Without one, it ignores case.
 
-To use the search of the browser instead, delete the line `Cmd+F` from [shortcuts](shortcuts).
+To use the search of the browser instead, delete the line `Cmd+F` from [shortcuts.txt](shortcuts.txt).
 
 ## images
 
@@ -229,7 +229,7 @@ Paste an image, or drop a file on a window. The page stores it in the folder of 
 
 An SVG is text too: `Edit` shows its source, and `View` shows the image, including changes that you have not saved.
 
-The file [kinds](kinds) sets which files open as an image, as Markdown or as a view of [views/](views/). To show each file `NAME.meter` as meters, add the line `.meter meter`.
+The file [kinds.txt](kinds.txt) sets which files open as an image, as Markdown or as a view of [views/](views/). To show each file `NAME.meter` as meters, add the line `.meter meter`.
 
 ## windows as files
 
@@ -335,10 +335,10 @@ You configure the page with files in the home folder, [~/](~/). Open a file, cha
 - [style.css](style.css) sets the colors, fonts and sizes. The page applies a change at once.
 - [apps/](apps/) and [lib/](lib/) hold the apps and the modules that they share.
 - [start.sh](start.sh) runs each time the machine starts: after `Restart`, or with a new version of the page.
-- [settings](settings) sets the number of columns in view, the words in the tag of a new column or agent, and the first model and effort of `Agent`.
+- [settings.txt](settings.txt) sets the number of columns in view, the words in the tag of a new column or agent, and the first model and effort of `Agent`.
 - [agent.md](agent.md) holds the instructions for each new agent.
-- [kinds](kinds) sets how a window shows each kind of file, such as `.md` as Markdown and `.svg` as an image.
-- [shortcuts](shortcuts) sets the keys. A shortcut can run any word of a tag or any line of the shell.
+- [kinds.txt](kinds.txt) sets how a window shows each kind of file, such as `.md` as Markdown and `.svg` as an image.
+- [shortcuts.txt](shortcuts.txt) sets the keys. A shortcut can run any word of a tag or any line of the shell.
 - `keys.json` holds the names of the keys that you gave.
 - [home.md](home.md) is this text.
 
@@ -424,7 +424,7 @@ Each column has a number. The numbers are at the top right, and those in view st
 - Drag the box of a window onto a number to move the window there. The last number, which appears during the drag, makes a new column. You can also write `Move 3` in the tag.
 - `Columns 3` in any tag shows three columns. If they do not fit, the page shows fewer. `--column-width` in `style.css` sets the minimum width of a column.
 
-A browser can use Cmd and a number for its own tabs. In that case, install the page as an app, or change the keys in [shortcuts](shortcuts).
+A browser can use Cmd and a number for its own tabs. In that case, install the page as an app, or change the keys in [shortcuts.txt](shortcuts.txt).
 
 ## locking your files
 

@@ -58,12 +58,8 @@ local ITS <const> = [=[
     box: range => { const {left, right, top, bottom} = range.getBoundingClientRect(); return {left, right, top, bottom, x: (left + right) / 2, y: (top + bottom) / 2}; },
     /** The middle of the word `word` of a tag. */
     word(name, word) { const node = its.tag(name).firstChild, at = node.data.indexOf(word), range = new Range(); range.setStart(node, at); range.setEnd(node, at + word.length); return middle(range); },
-    /** The middle of the first command `word`, and before it where the mouse has to rest, as the tag of a column shows then. */
-    command(word) {
-      const range = commands().find(it => it.toString() === word); if (!range) return null;
-      const line = range.startContainer.parentElement.closest('.column > .line'), at = middle(range);
-      return line && getComputedStyle(line).position === 'absolute' ? [{x: at.x, y: line.getBoundingClientRect().bottom - 3}, at] : [at];
-    },
+    /** The middle of the first command `word`. */
+    command(word) { const range = commands().find(it => it.toString() === word); return range ? middle(range) : null; },
   };
 ]=]
 
@@ -199,14 +195,7 @@ local class Page
   function hit(self, word: string)
     self:still()
     assert(self.page:wait("word => its.command(word)", word))
-    local places = assert(Json.array_of(self:get("word => its.command(word)", word)))
-    for i, at in ipairs(places) do
-      assert(self.page:move(point(at).x, point(at).y))
-      if i < #places then
-        self:is("the tag of the column", "getComputedStyle(document.elementFromPoint(" .. tostring(point(at).x) .. ", " .. tostring(point(at).y) .. ").closest('.line').querySelector('.tag')).opacity", "1")
-      end
-    end
-    assert(self.page:click(point(places[#places]!)))
+    assert(self.page:click(point(self:get("word => its.command(word)", word))))
   end
 
   --- Returns the place that `script` gives, once nothing moves.

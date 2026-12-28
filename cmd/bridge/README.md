@@ -13,8 +13,8 @@ It prints the address where you sign in. The first time, you create a passkey th
 SITE is https://use.cosmic.as if you do not give them. For a page that you laid out yourself, give its address as SITE. The programs
 `claude` and `agy` must be in the PATH.
 
-The guide `bridge` of cosmic has the same server in Python, for a computer without cosmic. It has only Claude Code. `node tests/run.mjs bridge` tests `main.tl`, and
-`BRIDGE="python3 FILE" node tests/run.mjs bridge` tests another one.
+The guide `bridge` of cosmic has the same server in Python, for a computer without cosmic. It has only Claude Code. `tests/bridge_test.tl` tests `main.tl`. In `tests/`,
+`BRIDGE="python3 FILE" COSMIC_BROWSER=google-chrome COSMIC_TEST_SANDBOX=0 ../bin/cosmic test bridge_test.tl:test_claude_code_by_the_bridge` tests another one.
 
 ## The protocol
 

@@ -43,10 +43,6 @@ local function test_drag_a_column()
     it:js("its.all('.column > .line .tag').forEach((it, n) => { it.textContent = `c${n} |`; it.dispatchEvent(new Event('input')); })")
     local NAMES <const> = "its.all('.column > .line .tag').map(it => it.textContent.slice(0, 2)).join()"
     local function drag(n: integer, x: number)
-      assert(it.page:move(500, 400))
-      local strip = it:at("n => { const {x, y} = its.all('.column')[n].getBoundingClientRect(); return {x: x + 60, y: y + 2}; }", n)
-      assert(it.page:move(strip.x, strip.y))
-      it:is("the tag of the column", "getComputedStyle(its.tag('column " .. tostring(n + 1) .. "')).opacity", "1")
       it:drag(it:at("n => its.middle(its.all('.column > .line .handle')[n])", n), { x = x, y = 300 })
     end
     it:click(number(it, 1))
@@ -183,26 +179,27 @@ local function test_how_many_columns_show()
   end)
 end
 
---- The tag of a column is a strip until the mouse rests there. `New` and `Delcol` work there.
-local function test_the_strip_of_a_column()
+--- The tag of a column stands above its windows. `Delcol` moves them, and what runs there goes on. Short output is not scrolled.
+local function test_the_tag_of_a_column()
   Page.run({}, function(it: Page)
-    it:line("home.md", "echo one")
-    it:text("+echo", "one\n")
-    it:still()
-    local SHOWN <const> = "getComputedStyle(its.tag('column 1')).opacity"
-    local top = it:at("() => ({x: 60, y: its.window('home.md').getBoundingClientRect().top})").y
-    assert(it.page:move(400, 400))
-    it:is("hidden", SHOWN, "0")
-    assert(it.page:move(60, top - 3))
-    it:is("shown", SHOWN, "1")
-    it:is("the window does not move", "its.window('home.md').getBoundingClientRect().top", top)
-    assert(it.page:move(400, 400))
-    it:is("hidden again", SHOWN, "0")
+    it:is("it stands between the tag of the page and the windows", "(({top, bottom}) => [top >= document.querySelector('.page > .line').getBoundingClientRect().bottom - 1, bottom - top > 20, Math.abs(bottom - its.window('home.md').getBoundingClientRect().top) < 2])(document.querySelector('.column > .line').getBoundingClientRect())", { true, true, true })
+    -- Empty lines at the end count too, so that no scrollbar appears.
+    for _, line in ipairs({ "seq 7", "printf 'a\\n\\n\\n'" }) do
+      it:line("home.md", line)
+      local name = "+" .. (line:match("^%a+") or "")
+      it:over(name)
+      it:still()
+      it:is(line .. " is not scrolled", "(it => [it.value.length > 3, it.scrollTop, it.scrollHeight <= it.clientHeight])(its.field('" .. name .. "'))", { true, 0, true })
+    end
     it:hit("New")
-    it:is("New", "its.all('.window').length", 3)
-    local names = it:get("its.names().filter(it => it.length > 4).sort()")
+    it:is("New", "its.all('.window').length", 4)
+    it:line("home.md", "win run 'echo goes; while [ ! -e go ]; do sleep 0.1; done; echo went on'")
+    it:is("it runs", "its.all('textarea').some(it => it.value === 'goes\\n')", true)
+    local names = it:get("its.names().filter(Boolean).sort()")
     it:command("column 2", "Delcol")
-    it:is("Delcol keeps the windows", "[its.all('.column').length, its.names().filter(it => it.length > 4).sort()]", { 1, names })
+    it:is("Delcol keeps the windows", "[its.all('.column').length, its.names().filter(Boolean).sort()]", { 1, names })
+    it:line("home.md", "echo > go")
+    it:is("and what runs", "its.all('textarea').some(it => it.value.includes('went on'))", true)
   end)
 end
 

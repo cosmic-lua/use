@@ -6,12 +6,14 @@ local Http = require("cosmic.http")
 local Json = require("cosmic.json")
 local Net = require("cosmic.net")
 local Page = require("page")
+local Proc = require("cosmic.proc")
 local Stream = require("cosmic.stream")
+local String = require("cosmic.string")
 local Test = require("cosmic.test")
 
-Test.policy{ timeout = 240, loopback = { "127.0.0.1" }, env = { "PATH", "HOME", "COSMIC_BROWSER" }, requires = { "env:COSMIC_BROWSER" } }
+Test.policy{ timeout = 240, loopback = { "127.0.0.1" }, env = { "PATH", "HOME", "COSMIC_BROWSER", "BRIDGE" }, requires = { "env:COSMIC_BROWSER" } }
 
---- A bridge (cmd/bridge/main.tl) in a home folder of its own, whose Claude Code and Antigravity are the stand-ins of the folder `bridge`.
+--- A bridge (cmd/bridge/main.tl, or the command in the variable BRIDGE) in a home folder of its own, whose Claude Code and Antigravity are the stand-ins of the folder `bridge`.
 local class Bridge
   home: string
   port: integer
@@ -23,7 +25,15 @@ local class Bridge
   function start(self): string
     local here = assert(Fs.absolute("."))
     local cosmic = here .. "/../bin/cosmic"
-    local process = assert(Child.start({ cosmic, here .. "/../cmd/bridge/main.tl", tostring(self.port), self.site }, {
+    local words: mut {string} = { cosmic, here .. "/../cmd/bridge/main.tl" }
+    local other = Env.get("BRIDGE")
+    if other ~= nil then
+      words = { table.unpack(String.split(other, " ")) }
+      words[1] = assert(Proc.find(words[1]!))
+    end
+    words[#words + 1] = tostring(self.port)
+    words[#words + 1] = self.site
+    local process = assert(Child.start(words, {
       env = { HOME = self.home, XDG_CACHE_HOME = self.home .. "/cache", COSMIC = cosmic, PATH = here .. "/bridge:" .. (Env.get("PATH") or "") },
       stdout = "stream", ends_with_parent = true, timeout_ns = Child.FOREVER,
     }))
