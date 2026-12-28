@@ -10,6 +10,7 @@ way of the editor Acme. The machine behind it is [cosmic](https://github.com/cos
 - `static/home/tests/` has the tests of these programs. `tests/` has the tests that need a browser.
 - `cmd/` has the programs of this repository. `cmd/site` makes what is published, with the pages of the documentation: `/docs`, `/errors`, `/guides` and `/help`. `cmd/deploy` publishes it.
   `cmd/sign_in` is the Worker that passes the sign-in to GitHub on, because a page cannot read the answers of github.com. It stores nothing. `site/` has the modules of these programs.
+- `cmd/bridge/` lets the Claude Code of a computer be the agent in a window (cmd/bridge/README.md).
 - [`bin/cosmic`] is the cosmic that makes and runs all of this. The file `cosmic.pin` beside it names the release.
 
 ## Make it and look at it
@@ -21,6 +22,8 @@ node tests/serve.cjs 8190
 ```
 
 The page is then at http://localhost:8190. After a change in `static/` or `site/`, `lay` is enough. After a new pin, run `make` first.
+
+`lay` also compiles the programs that each start runs ([`site/builds.tl`]), so that a browser does not have to.
 
 ## Check it
 
@@ -48,4 +51,5 @@ names the commit that is published. A person who has the page open keeps the ver
 A commit message that says "cosmic PR N" means pull request N of cosmic.
 
 [`bin/cosmic`]: bin/cosmic
+[`site/builds.tl`]: site/builds.tl
 [`tests/package.json`]: tests/package.json
