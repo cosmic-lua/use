@@ -82,6 +82,13 @@ let (nine, twelve) = (page.place("Programs", in: "home.md"), page.place("Connect
 expect("numbers of one and two digits stand beside their words", nine != nil && nine!.minX == twelve?.minX && twelve!.minY - nine!.minY < 3.5 * nine!.height, [nine, twelve])
 expect("code in a line has space beside it", { let (before, code) = (page.place("type", in: "home.md"), page.place("~/home.md", in: "home.md")); return before != nil && code != nil && code!.minX - before!.minX - before!.width > 7 }(), [page.place("type", in: "home.md"), page.place("~/home.md", in: "home.md")])
 
+// A line that is longer than the tag.
+let words = String(repeating: "words of a long line ", count: 12)
+for name in ["home.md", nil] {
+  page.line(name, words); settle(); expect("a tag grows with the rows of its line, and the text moves down (\(name ?? "the page"))", page.rows(name).count > 1 && page.rows(name).whole, page.rows(name))
+  if name != nil { picture("rows") }
+  page.clear(name); settle(); expect("and has one row again without it", page.rows(name) == (1, true), page.rows(name))
+}
 page.line("home.md", "echo hello from the mac"); page.enter()
 until("a typed line runs", page.names) { page.text("+echo")?.contains("hello from the mac") == true }
 until("the window of the output is only as high as its text", page.height("+echo") ?? -1) { (page.height("+echo") ?? 999) < 200 }

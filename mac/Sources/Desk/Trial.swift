@@ -6,8 +6,18 @@ extension Page {
   /// The window whose name is `name`.
   func named(_ name: String) -> WindowView? { windows.values.first { $0.name == name } }
   public func text(_ name: String) -> String? { named(name)?.text }
+<<<<<<< HEAD
   /// Forgets the key of the disk, as an app that starts.
   public func forgets() { key = nil }
+=======
+  /// The rows of the tag of a window, or of the page, and whether its background holds them all with the text below them.
+  public func rows(_ name: String?) -> (count: Int, whole: Bool) {
+    guard let name else { let high = tag_.textHeight; return (Int((high / look.tall).rounded()), area.frame.minY >= high + 12) }
+    guard let one = named(name) else { return (0, false) }
+    let high = one.tag_.textHeight, tag = one.convert(one.tag_.bounds, from: one.tag_)
+    return (Int((high / look.tall).rounded()), one.bar.frame.height >= high + 12 && one.scroll.frame.minY >= tag.minY + high + 12)
+  }
+>>>>>>> origin/main
   public func tag(_ name: String) -> String? { named(name)?.tag_.text }
   /// Whether a command in the tag of a window has something to do.
   public func offers(_ command: String, in name: String) -> Bool? { named(name).map { one in one.tag_.words.contains { one.tag_.content.substring(with: $0) == command } } }
@@ -88,6 +98,8 @@ extension Page {
     let tag = name.flatMap(named)?.tag_ ?? tag_
     tag.focus(); tag.insertText(words, replacementRange: NSRange(location: NSNotFound, length: 0))
   }
+  /// Deletes the line of a tag.
+  public func clear(_ name: String?) { (name.flatMap(named)?.tag_ ?? tag_).enters("") }
   /// Runs a line in the tag of a window, in place of the words that are there.
   public func ask(_ name: String, _ words: String) { if let tag = named(name)?.tag_ { tag.enters(""); line(name, words); enter() } }
   /// Whether the text of a window has the keyboard.
