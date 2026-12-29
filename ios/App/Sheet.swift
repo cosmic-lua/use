@@ -6,7 +6,7 @@ import UIKit
 final class Sheet: Reader, UIGestureRecognizerDelegate {
   /// An element, the place that its look depends on, how it looks, and its words.
   private struct Part { var node: Node, place: Paper.Place, paper: Paper, words: NSAttributedString }
-  private var parts: [Part] = [], nodes: [Node] = [], source = "", works = false
+  private var parts: [Part] = [], nodes: [Node] = [], source = "", works = false, sections: [Section] = []
   /// The folds that are open, by their number, and the present short forms of times.
   private var open: Set<Int> = [], short: [String: String] = [:]
   private let tap = UITapGestureRecognizer()
@@ -36,8 +36,11 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
 
   // MARK: The program
 
-  /// Shows `html`, which the program made from `source`.
-  func draw(_ html: String, source: String) { self.source = source; short = [:]; mapped = nil; nodes = tree(html).filter { !$0.name.isEmpty || !$0.text.allSatisfy(\.isWhitespace) }; make() }
+  /// Shows `html`, which the program made from `source`, with its sections.
+  func draw(_ html: String, source: String, _ sections: [Section]) { self.source = source; self.sections = sections; short = [:]; mapped = nil; nodes = tree(html).filter { !$0.name.isEmpty || !$0.text.allSatisfy(\.isWhitespace) }; make() }
+  /// Shows the open sections. The rendered text can be older than them, and then the next one comes.
+  func outline(_ new: [Section]) { sections = new; make() }
+  private static func isHeading(_ node: Node) -> Bool { ["h1", "h2", "h3", "h4", "h5", "h6"].contains(node.name) }
   /// Shows other short forms of times.
   func tell(_ times: [String: String]) {
     let mine = times.filter { time, _ in parts.contains { $0.paper.times.contains(time) } }
@@ -56,9 +59,17 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
 
   private func make(again: (Part) -> Bool = { _ in false }) {
     let all = works && !nodes.isEmpty ? nodes + [Node("works")] : nodes, last = nodes.count - 1
+    // Without one element for each heading, it is not clear which section belongs to an element.
+    let known = nodes.filter(Self.isHeading).count == sections.count; var section = 0, past = 0, hidden = Set<Int>(), heads: [(n: Int, its: Section)] = []
+    if known {
+      for (n, node) in nodes.enumerated() {
+        if Self.isHeading(node) { let its = sections[section]; section += 1; if its.at >= past { past = 0; if its.to > its.from { heads.append((n, its)); if its.closed { past = its.to } }; continue } }
+        if past > 0 { hidden.insert(n) }
+      }
+    }
     /// Returns the place of the element `n`, after `folds` folds and `above` points of space.
     func spot(_ n: Int, _ folds: Int, _ above: Double) -> Paper.Place {
-      var one = Paper.Place(); one.first = n == 0; one.last = n == last; one.works = works && n == last; one.above = above
+      var one = Paper.Place(); one.first = n == 0; one.last = n == last; one.works = works && n == last; one.above = above; one.hidden = hidden.contains(n)
       one.quoted = n + 1 < all.count && all[n + 1].name == "blockquote" && Paper.isTime(all[n]); one.timed = n > 0 && all[n].name == "blockquote" && Paper.isTime(all[n - 1])
       one.fold = folds; one.open = (0..<all[n].count("details")).map { open.contains(folds + $0) }; return one
     }
@@ -69,6 +80,8 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
       else { let paper = Paper(node, its, short: short); new.append(Part(node: node, place: its, paper: paper, words: string(paper, n))) }
       folds += its.open.count; above = new[n].paper.below
     }
+    var ats: [Int] = [], at = 0; for one in new { ats.append(at); at += one.words.length }
+    signs = heads.compactMap { n, its in new[n].words.length > 1 ? Sign(at: its.at, after: ats[n] + new[n].words.length - 2, closed: its.closed) : nil }
     // The elements from the end that did not change stay too, so that a long transcript does not jump.
     var ends = 0
     while ends < min(parts.count, new.count) - same, case let a = parts[parts.count - 1 - ends], case let b = new[new.count - 1 - ends], a.node == b.node && a.place == b.place && !again(a) { ends += 1 }
@@ -79,7 +92,8 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
     parts = new; mapped = nil
     let top = contentOffset
     if let owner { owner.quietly { replace(range, with: words) } } else { replace(range, with: words) }
-    contentOffset = top; place(); owner?.drawn()
+    if let owner, owner.page?.full?.superview === owner { owner.page?.full?.removeFromSuperview() }
+    contentOffset = top; place(); setNeedsLayout(); owner?.drawn()
   }
 
   // MARK: The look
@@ -101,6 +115,8 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
       if face.italic { its[.obliqueness] = 0.2 }
       if face.struck { its[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
       if face.link != nil, !face.button { its[.underlineStyle] = NSUnderlineStyle.single.rawValue; if face.color == "soft" { its[.underlineColor] = look.line } }
+      // The dots say that a tap shows more.
+      if face.title != nil { its[.underlineStyle] = NSUnderlineStyle.single.union(.patternDot).rawValue }
       out.addAttributes(its, range: run.range)
     }
     // Code in a paragraph has space on both sides, where the page draws its box.
@@ -308,11 +324,18 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
     }
     guard let face = textStorage.attribute(Self.face, at: at, effectiveRange: nil) as? Paper.Face else { return nil }
     if let link = face.link { return { owner.follow(link, open: face.open) } }
-    if let time = face.time { return { owner.page?.write("\(owner.id)/ctl", "whole \(time)") } }
+    if let full = face.title, let page = owner.page {
+      let from = whole_(at) { $0.time == face.time && $0.title == full }, was = page.full?.superview === owner ? page.full?.time : nil
+      return { [weak self] in
+        guard let self, was != from.location, let box = self.boxes(from).first else { return }
+        page.full = Full(full, time: from.location, at: self.convert(box, to: owner), in: owner, self.look)
+      }
+    }
     if let fold = face.fold { return { [weak self] in self?.open.formSymmetricDifference([fold]); self?.make(); owner.page?.room() } }
     return nil
   }
-  @objc private func tapped(_ tap: UITapGestureRecognizer) { owner?.choose(); does(tap.location(in: self))?() }
+  // What the tap does depends on the box that is open now, and the choice of the window closes that.
+  @objc private func tapped(_ tap: UITapGestureRecognizer) { let does = does(tap.location(in: self)); owner?.choose(); does?() }
   // Only the tap runs beside the taps of the text. This view also answers for its own scroll, which must not move the page too.
   func gestureRecognizer(_ one: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith _: UIGestureRecognizer) -> Bool { one === tap }
   override func copy(_ sender: Any?) { if selectedRange.length > 0 { UIPasteboard.general.string = letters.words(selectedRange) } }

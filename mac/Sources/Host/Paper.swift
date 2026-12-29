@@ -41,6 +41,8 @@ public struct Paper {
     public var first = true, last = true, works = false, quoted = false, timed = false, above = 0.0
     /// The number of the first fold in it, and whether each of its folds is open.
     public var fold = 0, open: [Bool] = []
+    /// Whether a closed section hides it. Then it has no words.
+    public var hidden = false
     public init() {}
   }
 
@@ -54,7 +56,7 @@ public struct Paper {
   /// `short` has the present short form of times.
   public init(_ node: Node, _ place: Place, short: [String: String] = [:]) {
     self.place = place; self.short = short; fold = place.fold; below = place.above
-    block(node, Face(), top: true)
+    if !place.hidden { block(node, Face(), top: true) }
   }
 
   /// Whether `node` is a paragraph with only a time. In the transcript of an agent it belongs to the quote below it.
