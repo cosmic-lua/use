@@ -23,7 +23,7 @@ struct Lines {
 
 /// A service that the person can sign in to with a program of the machine: a line of static/home/services.json, which lib/services.tl there explains.
 public struct Service: Codable, Sendable {
-  public let name: String, host: String, code: String, token: String, variable: String
+  public let name: String, host: String, code: String, token: String, variable: String, how: String?
   /// Returns the services in the folder `home`, with the files that a person finds in their home folder at first.
   public static func all(in home: URL) throws -> [Service] { try JSONDecoder().decode([Service].self, from: Data(contentsOf: home.appendingPathComponent("services.json"))) }
   /// The name by which the app keeps what the machine knows of the sign-in to `host`, beside the keys. No host has a space in its name.
@@ -121,6 +121,7 @@ public final class Machine {
     for one in goes_on ? [] : carrier.services {
       var its = ["name": one.name, "host": one.host, "code": one.code, "token": one.token]
       its["state"] = keys[Service.kept(one.host)]
+      its["how"] = one.how
       ask(["id": "", "service": its])
     }
     // The window program sends all that it shows.
