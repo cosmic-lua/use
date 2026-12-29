@@ -276,7 +276,8 @@ final class WindowView: UIView, Owner {
   /// The first point of the text in sight.
   var top: Double {
     get { view.contentOffset.y }
-    set { view.contentOffset.y = max(0, min(newValue, max(textHeight + view.contentInset.bottom - view.bounds.height, 0))) }
+    // The free space below the end is only for a text that is higher than the window.
+    set { let room = view.bounds.height, high = textHeight; view.contentOffset.y = max(0, min(newValue, high <= room + 1 ? 0 : high + view.contentInset.bottom - room)) }
   }
   func scrolled() {
     if view.isDragging || view.isDecelerating {

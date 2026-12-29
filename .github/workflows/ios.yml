@@ -59,7 +59,6 @@
     },
     app: {
       needs: "machine",
-      strategy: {"fail-fast": false, matrix: {part: ["probe", "sim"]}},
       "runs-on": "xcode-27",
       "timeout-minutes": 20,
       # It holds the key of App Store Connect.
@@ -73,8 +72,8 @@
           uses: "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333", # v8.0.2
           with: {name: "machine", path: "o/ios/machine"},
         },
-        {name: "compile", if: "inputs.what == 'build'", run: "bash ios/look.sh ${{ matrix.part }}"},
-        {name: "use it in a simulator", if: "inputs.what == 'test'", "timeout-minutes": 14, run: "bash ios/look.sh ${{ matrix.part }}"},
+        {name: "compile", if: "inputs.what == 'build'", run: "bin/cosmic cmd/ios/main.tl build"},
+        {name: "use it in a simulator", if: "inputs.what == 'test'", run: "bin/cosmic cmd/ios/main.tl test"},
         # A thread in the cloud reads logs, and cannot download an artifact.
         {
           name: "print why it failed, and the pictures as base64",
