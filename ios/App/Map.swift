@@ -35,6 +35,7 @@ final class Map: UIView {
       let its = sizes[n], box = CGRect(x: x, y: y, width: its.width * size, height: its.height * size)
       column.isHidden = false; column.small = small && !all.isEmpty
       column.bounds = CGRect(origin: .zero, size: its); column.center = CGPoint(x: box.midX, y: box.midY); column.transform = CGAffineTransform(scaleX: size, y: size)
+      all.forEach { $0.isHidden = false }
       if !small { all.forEach { $0.widen(its.width) } }
       let heights = small ? all.map { _ in room.height } : divided(room.height - column.barHeight(in: its.width), shares: strip.columns[n].windows.map(\.size), least: Strip.lowest, most: all.map { $0.most }).map { CGFloat($0) }
       column.stand(all, heights, line: false, map: gap)

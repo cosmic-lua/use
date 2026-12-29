@@ -39,8 +39,8 @@ final class WindowView: UIView, Owner {
   private var completing = false
   /// The text when the person pressed the keys that can send it.
   var sent = ""
-  /// Whether the person set the height of the window, whether it follows the end of its text, and the position for a text that has not come yet.
-  var sized = false, follows = true, before: Where?
+  /// What the program gives the window: `all` the space, only its `tag`, or nothing. Whether it follows the end of its text, and the position for a text that has not come yet.
+  var how: String?, follows = true, before: Where?
   private var shown = false, last = 0.0, telling: Timer?, dark: Timer?, selecting = false
   /// The marks and the matches, as the program sent them.
   private var marking = "", matches: [[Int]] = []
@@ -53,7 +53,7 @@ final class WindowView: UIView, Owner {
     super.init(frame: .zero)
     body.owner = self; sheet.owner = self; clipsToBounds = true
     for one in [bar, handle, tag_, says, status, body, sheet, under] { addSubview(one) }
-    handle.addAction(UIAction { [weak self] _ in if let self { self.choose(); self.page?.most(self.id) } }, for: .touchUpInside)
+    handle.addAction(UIAction { [weak self] _ in if let self { self.choose(); self.page?.write("\(self.id)/ctl", "size") } }, for: .touchUpInside)
     sheet.isHidden = true
     for one in [status, says] { one.follow = { [weak self] piece in self?.follow(piece.link!, open: piece.open) } }
     dress()
@@ -84,7 +84,7 @@ final class WindowView: UIView, Owner {
   /// The height of the whole text, with the space around it.
   var textHeight: CGFloat { view.textHeight + 28 }
   /// The height that the window has at most: one with the output of a program is not higher than its text.
-  var most: CGFloat { state.fits && !sized ? barHeight + max(textHeight, 76) + 1 : .infinity }
+  var most: CGFloat { how == "tag" ? barHeight : state.fits && how == nil ? barHeight + max(textHeight, 76) + 1 : .infinity }
   /// Takes the width that the window will have, so that the heights are right before the window has its place.
   func widen(_ width: CGFloat) { if bounds.width != width { frame.size = CGSize(width: width, height: max(bounds.height, Strip.lowest)); layoutSubviews() } }
   override func layoutSubviews() {
