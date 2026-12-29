@@ -19,7 +19,7 @@
   concurrency: {group: "ios-${{ inputs.what == 'upload' && 'upload' || github.run_id }}", "cancel-in-progress": false},
 
   # The commit of cosmic that the app has in it.
-  env: {COSMIC: "3716fa82857c13487693a2c2686c8d933f57b14f"},
+  env: {COSMIC: "bb716e3ae8588f40ffa1ab77beed744ef3e97bda"},
 
   jobs: {
     # The library and the database of cosmic, which need no Mac.
@@ -78,7 +78,7 @@
         {
           name: "print why it failed, and the pictures as base64",
           if: "always() && inputs.what == 'test'",
-          run: "xcrun xcresulttool get test-results tests --path o/ios/test.xcresult | grep '\"name\"' | cut -c1-600; xcrun xcresulttool export attachments --path o/ios/test.xcresult --output-path o/ios/pictures; cd o/ios/pictures && jq -r '.[].attachments[] | [.exportedFileName, .suggestedHumanReadableName] | @tsv' manifest.json | while IFS=$'\\t' read -r file name; do sips -Z 1000 -s format jpeg -s formatOptions 50 \"$file\" --out one.jpg >/dev/null && echo \"PICTURE $name $(base64 -i one.jpg)\"; done",
+          run: "xcrun xcresulttool get test-results tests --path o/ios/test.xcresult | grep '\"name\"' | cut -c1-600; xcrun xcresulttool export attachments --path o/ios/test.xcresult --output-path o/ios/pictures; cd o/ios/pictures && jq -r '.[].attachments[] | [.exportedFileName, .suggestedHumanReadableName] | @tsv' manifest.json | while IFS=$'\\t' read -r file name; do case \"$file\" in *.txt) grep -A60 '^Process: *cosmic ' \"$file\" | cut -c1-200 || true; continue;; *.mp4) continue;; esac; sips -Z 1000 -s format jpeg -s formatOptions 50 \"$file\" --out one.jpg >/dev/null && echo \"PICTURE $name $(base64 -i one.jpg)\"; done",
         },
         {
           name: "sign it and send it to TestFlight",
