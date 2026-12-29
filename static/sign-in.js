@@ -1,10 +1,10 @@
 // Signs in to a bridge (cmd/bridge/README.md) with a passkey. The bridge receives a key that comes from the passkey, and stores only the hash of it. The
-// first sign-in makes the passkey. It needs the code that the bridge printed, which the address has after `#`.
-import {askPasskey, makePasskey} from './passkey.mjs';
+// first sign-in makes the passkey, if `Lock` has not made one. It needs the code that the bridge printed, which the address has after `#`.
+import {known, other, passkey, remember} from './one-passkey.js';
 
 const button = document.querySelector('#sign-in'), says = document.querySelector('#says'), code = location.hash.slice(1), encoder = new TextEncoder();
 if (location.hostname !== 'localhost') { says.textContent = 'This page is for a bridge on your own computer. See /guides/bridge.'; button.hidden = true; }
-if (code) button.textContent = 'Create a passkey';
+if (code && !known()) button.textContent = 'Create a passkey';
 
 /** Returns a key for the bridge alone. The same passkey can lock the machine of the page, and that key must not leave the page. */
 async function derived(key) {
@@ -14,10 +14,11 @@ async function derived(key) {
 button.onclick = async () => {
   button.disabled = true;
   try {
-    const known = localStorage.bridge, {id, key} = code ? await makePasskey(`bridge ${location.host}`) : await askPasskey({id: known && Uint8Array.fromBase64(known)});
+    const {id, key} = await passkey(!!code);
     const got = await fetch('/sign-in', {method: 'POST', body: JSON.stringify({key: await derived(key), code})});
+    if (!got.ok && !code) other();
     if (!got.ok) throw new Error(code ? 'the bridge printed another code later' : 'the bridge does not know this passkey. For a new one, open the address that the bridge printed for it');
-    localStorage.bridge = id.toBase64();
+    remember(id);
     location.replace('/');
   } catch (error) { says.textContent = `Not signed in: ${error.message}`; button.disabled = false; }
 };
