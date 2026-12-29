@@ -106,6 +106,11 @@ extension Page {
   }
   /// Deletes the line of a tag.
   public func clear(_ name: String?) { (name.flatMap(named)?.tag_ ?? tag_).enters("") }
+  /// Types a word before the bar in the tag of a window.
+  public func adds(_ word: String, in name: String) {
+    guard let tag = named(name)?.tag_ else { return }
+    tag.focus(); tag.insertText(word + " ", replacementRange: NSRange(location: tag.content.range(of: "|").location, length: 0))
+  }
   /// Runs a line in the tag of a window, in place of the words that are there.
   public func ask(_ name: String, _ words: String) { if let tag = named(name)?.tag_ { tag.enters(""); line(name, words); enter() } }
   /// Whether the text of a window has the keyboard.
