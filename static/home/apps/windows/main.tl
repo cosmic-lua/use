@@ -42,6 +42,7 @@ local Failure = require("cosmic.failure")
 local Codec = require("cosmic.codec")
 local Docs = require("lib.docs")
 local Edit = require("lib.edit")
+local Folder = require("lib.folder")
 local Fragment = require("lib.fragment")
 local Heard = require("lib.heard")
 local Highlight = require("cosmic.highlight")
@@ -1097,25 +1098,12 @@ local function trouble(from: Part, text: string)
   add_output(window, text .. "\n")
 end
 
---- Returns the content of a file, or the entries of a folder as links.
+--- Returns the content of a file, or the entries of a folder (lib/folder.tl).
 local function got(name: string): (string) | (nil, Failure)
   local path = place(name)
   local there, why = Fs.status(path)
   if there == nil then return nil, why end
-  if there.is_dir then
-    local names, unread = Fs.list(path)
-    if names == nil then return nil, unread end
-    local out: mut {string} = {}
-    for _, one in ipairs(names) do
-      if one:sub(1, 1) ~= "." then
-        local shown = if assert(Fs.status(path .. "/" .. one)).is_dir then one .. "/" else one end
-        -- The page decodes the address of a link.
-        local address = (path:gsub("/$", "") .. "/" .. shown):gsub("%%", "%%25")
-        out[#out + 1] = "- [" .. shown .. "](<" .. address .. ">)"
-      end
-    end
-    return table.concat(out, "\n") .. "\n"
-  end
+  if there.is_dir then return Folder.text(path) end
   local data, unread = Fs.read(path)
   if data == nil then return nil, unread end
   if String.as_utf8(data) ~= data then

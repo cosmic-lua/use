@@ -1,6 +1,7 @@
 --- Windows on files: new ones, those of a folder, and the kinds of file.
 
 local Desk = require("tests.desk")
+local Fs = require("cosmic.fs")
 local Test = require("cosmic.test")
 
 Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
@@ -63,6 +64,26 @@ local function test_a_folder_is_shown_as_links()
     desk:drawn("proj/", ">sub/</a>")
     desk:line("home.md", "win plumb proj/")
     assert(#desk:ids() == 2, desk:picture())
+    -- Folders are first. A name can contain signs of Markdown.
+    local body = desk:window("proj/").body:gsub("%d+%-%d+%-%d+T%d+:%d+:%d+Z", "TIME"):gsub("%(<.-/proj/", "(<")
+    assert(body == [[
+| size | changed | name |
+| ---: | --- | --- |
+| 1 item | TIME | [sub/](<sub/>) |
+| 1.5K | TIME | [a\_b\*.txt](<a_b*.txt>) |
+| 5 | TIME | [b.sh](<b.sh>) |
+]], body)
+    desk:drawn("proj/", '<td align="right">1.5K</td>')
+    desk:drawn("proj/", 'data-short="now"')
+    desk:follow("proj/", "a_b*.txt")
+    desk:text("proj/a_b*.txt", "xxx")
+    -- Such entries do not stop the program.
+    assert(Fs.set_mtime(desk.home .. "/proj/b.sh", 15032385535))
+    desk:put("proj/bad\xFFname", "")
+    desk:press("proj/", "Get")
+    desk:text("proj/", "| 5 |  | [b.sh]")
+    desk:text("proj/", "/bad%FFname>)")
+    assert(Fs.remove(desk.home .. "/proj/bad\xFFname"))
     -- A line that is only `ls` marks folders, but not links and programs.
     desk:line("home.md", "ln -s sub proj/link; chmod +x proj/b.sh; echo made")
     desk:text("+ln", "made")
@@ -74,7 +95,7 @@ local function test_a_folder_is_shown_as_links()
     desk:over("proj/+ls")
     desk:line("proj/", "ls | cat")
     desk:text("proj/+ls", "b.sh\nlink\nsub\n")
-  end, { files = { ["proj/b.sh"] = "echo\n", ["proj/sub/c.md"] = "one\n" } })
+  end, { files = { ["proj/b.sh"] = "echo\n", ["proj/sub/c.md"] = "one\n", ["proj/a_b*.txt"] = ("x"):rep(1536) } })
 end
 
 local function test_a_program_waits_for_a_note_and_takes_it()
