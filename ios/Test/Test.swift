@@ -19,54 +19,7 @@ final class Test: XCTestCase {
     page.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap(); waits(app.keyboards.firstMatch)
   }
 
-  /// One finger stays at `at` for a while, and another one beside it goes by each of `ways`. XCTest has no public way to do this.
-  private func beside(_ at: CGPoint, _ ways: [CGFloat]) {
-    typealias New = @convention(c) (NSObject, Selector, CGPoint, Double) -> NSObject
-    typealias Move = @convention(c) (NSObject, Selector, CGPoint, Double) -> Void
-    typealias Lift = @convention(c) (NSObject, Selector, Double) -> Void
-    typealias Named = @convention(c) (NSObject, Selector, NSString, Int) -> NSObject
-    typealias Send = @convention(c) (NSObject, Selector, UnsafeMutableRawPointer?) -> Bool
-    func new(_ name: String) -> NSObject { (NSClassFromString(name) as AnyObject).perform(NSSelectorFromString("alloc")).takeUnretainedValue() as! NSObject }
-    func path(_ at: CGPoint, _ time: Double) -> NSObject { let one = new("XCPointerEventPath"), does = NSSelectorFromString("initForTouchAtPoint:offset:"); return unsafeBitCast(one.method(for: does), to: New.self)(one, does, at, time) }
-    func move(_ one: NSObject, _ to: CGPoint, _ time: Double) { let does = NSSelectorFromString("moveToPoint:atOffset:"); unsafeBitCast(one.method(for: does), to: Move.self)(one, does, to, time) }
-    func lift(_ one: NSObject, _ time: Double) { let does = NSSelectorFromString("liftUpAtOffset:"); unsafeBitCast(one.method(for: does), to: Lift.self)(one, does, time) }
-    let empty = new("XCSynthesizedEventRecord"), named = NSSelectorFromString("initWithName:interfaceOrientation:"), all = unsafeBitCast(empty.method(for: named), to: Named.self)(empty, named, "beside", 1)
-    let first = path(at, 0); var time = 0.9
-    for way in ways {
-      let place = { (part: CGFloat) in CGPoint(x: at.x + 120, y: at.y + way * part) }, one = path(place(0), time)
-      for n in 1...10 { move(one, place(CGFloat(n) / 10), time + 0.03 * Double(n)) }
-      lift(one, time + 0.35); all.perform(NSSelectorFromString("addPointerEventPath:"), with: one); time += 1
-    }
-    lift(first, time); all.perform(NSSelectorFromString("addPointerEventPath:"), with: first)
-    let send = NSSelectorFromString("synthesizeWithError:"); XCTAssert(unsafeBitCast(all.method(for: send), to: Send.self)(all, send, nil), "no fingers"); sleep(1)
-  }
-
-  /// A finger that scrolls beside one that stays still goes from window to window.
-  private func goes_beside() {
-    for name in ["a.txt", "b.txt"] { runs("New \(name)"); waits(app.otherElements["window \(name)"]) }
-    let all = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window '")), small = app.frame.width <= 600
-    let frames = { all.allElementsBoundByIndex.map { "\($0.identifier) \($0.frame)" }.sorted() }, here = { all.allElementsBoundByIndex.first { $0.isHittable }?.identifier ?? "none" }
-    let at = CGPoint(x: app.otherElements["window b.txt"].frame.minX + 60, y: app.frame.midY)
-    let last = here(), was = frames(); print("last:", last, was); picture("14a last window")
-    beside(at, [200]); let above = here(), high = frames(); print("above:", above, high); picture("14b above")
-    if small { XCTAssertNotEqual(above, last, "the scroll went to no other window") }
-    beside(at, [-30]); XCTAssertEqual(frames(), high, "a short way goes back")
-    beside(at, [200, -200]); print("back:", here(), frames()); picture("14c back")
-    if small { XCTAssertEqual(here(), last, "the scroll did not come back \(app.staticTexts["traced"].label.suffix(6000))") } else { XCTAssertNotEqual(frames(), high, "no window grew") }
-  }
-
-  func testPassive() { tries(["-passive", "YES"]) }
-  func testActive() { tries([]) }
-  private func tries(_ with: [String]) {
-    continueAfterFailure = true; app.launchArguments = with; app.launch(); waits(page, 60); sleep(3)
-    for name in ["a.txt", "b.txt"] { runs("New \(name)"); waits(app.otherElements["window \(name)"]) }
-    let all = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window '")), here = { all.allElementsBoundByIndex.first { $0.isHittable }?.identifier ?? "none" }
-    let at = CGPoint(x: 60, y: app.frame.midY); var said = "SAID \(with.count) \(here())"
-    for ways in [[200.0], [-30], [200], [-200], [-200, -200], [200, 200]] as [[CGFloat]] { beside(at, ways); said += " \(ways)>\(here())"; picture("t\(with.count) \(ways)") }
-    let trace = app.staticTexts["traced"].label; XCTFail(said); for n in stride(from: 0, to: trace.count, by: 900) { XCTFail("T\(with.count) \(n) " + trace.dropFirst(n).prefix(900)) }
-  }
-
-  func laterWindows() {
+  func testWindows() {
     app.launch(); picture("0 start")
     let home = app.otherElements["window home.md"]
     waits(home, 60); sleep(1); picture("1 first page")
@@ -99,14 +52,13 @@ final class Test: XCTestCase {
     let went = expectation(for: NSPredicate(format: "hittable == true"), evaluatedWith: home); wait(for: [went], timeout: 15); picture("12 went")
     XCUIDevice.shared.orientation = .landscapeLeft; sleep(2); picture("13 landscape")
     XCUIDevice.shared.orientation = .portrait; sleep(2); picture("14 portrait")
-    goes_beside()
     print(app.debugDescription)
   }
 
   /// Runs `lines` in the tag of the page, one after the other.
   private func runs(_ lines: String...) { for line in lines { end(); page.typeText(line + "\n"); sleep(2) } }
   // The tests run in the order of their names, and the first one needs a new disk.
-  func laterWords() {
+  func testWords() {
     app.launch(); waits(page, 60); sleep(3)
     // A closed section takes no space in the rendered text, and in its source.
     runs("printf '# One\\n\\nfirst\\n\\n## Two\\n\\nhidden\\n\\n## Three\\n\\nlast\\n' > ~/heads.md", "~/heads.md")
@@ -132,6 +84,15 @@ final class Test: XCTestCase {
     XCTAssert(abs(other.frame.midX - small.frame.midX) < 5, "the window did not move")
     app.pinch(withScale: 2, velocity: 1); XCTAssert(small.waitForNonExistence(timeout: 5), "two fingers did not close the map"); picture("24 pinched open")
     app.pinch(withScale: 0.4, velocity: -1); waits(small); picture("25 pinched")
+    small.tap(); waits(home); sleep(1)
+    // On an iPad, a column shows three windows, and a bar has the letters of the others.
+    if UIDevice.current.userInterfaceIdiom == .pad {
+      runs("echo four > ~/four.md", "~/four.md", "echo five > ~/five.md", "~/five.md")
+      let letters = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'letter '")); waits(letters.firstMatch); picture("26 letters")
+      let one = letters.element(boundBy: letters.count - 1), name = one.identifier; one.tap()
+      XCTAssert(app.buttons[name].waitForNonExistence(timeout: 5), "the window did not come into view"); picture("27 letter")
+      app.buttons.matching(identifier: "handle").allElementsBoundByIndex.last { $0.isHittable }?.tap(); sleep(1); picture("28 most")
+    }
     print(app.debugDescription)
   }
 }

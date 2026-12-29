@@ -46,7 +46,7 @@
     app: {
       needs: "machine",
       "runs-on": "xcode-27",
-      "timeout-minutes": 35,
+      "timeout-minutes": 30,
       # It holds the key of App Store Connect.
       environment: "${{ inputs.what == 'upload' && 'apple' || '' }}",
       steps: [

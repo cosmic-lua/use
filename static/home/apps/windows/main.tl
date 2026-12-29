@@ -4873,11 +4873,16 @@ local function write(path: string, data: string, person: boolean, asker?: string
       local single = said["single"] == true
       if view.width ~= sizes.page or view.least ~= least or view.single ~= single or view.reported ~= nil then
         local was = Json.encode_any(going.layout())
+        local last = parts[going.recently]
+        local mine = if last ~= nil and last.windows == nil and last.waits == nil then index_of_part(columns, column_of(last)) else 0 end
+        local seen = view:has(mine)
         view.width, view.least, view.single, view.reported = sizes.page, least, single, nil
         view:settle()
         for _, column in ipairs(columns) do
           local _ = view:reveal(column.id, going.recently)
         end
+        -- The column of the person stays in view when the page gets narrow.
+        if seen and not view:has(mine) then view.first = view.columns[mine - view:fits() + 1]! end
         if Json.encode_any(going.layout()) ~= was then going.shows() end
       end
     end
