@@ -24,7 +24,7 @@ Agents can start other agents, send them messages and wait for them. So you can 
 
 > Start two agents in column 3. One finds what the weather is like in spring, the other proposes three museums. Wait for both, then write a short plan for the trip.
 
-The first agent chooses the program for the others, often `Claude`. If you have no key of Anthropic, name your company and model in the message.
+The first agent usually starts others of its own kind. To get other ones, name them in the message, such as `Claude` or `Gemini neon`.
 
 The new agents stay in a column that waits. Your view does not change. The number of that column at the top right shows how they do:
 

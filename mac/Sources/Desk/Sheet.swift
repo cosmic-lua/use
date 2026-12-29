@@ -310,6 +310,16 @@ final class Sheet: Reader {
     // The next change replaces this content.
     for one in controls where one === control || (input.kind == .radio && one.input.kind == .radio && one.input.block == input.block && one.input.from == from) { one.input.was = now; one.input.on = one === control ? control.input.on : false; one.show() }
   }
+  /// The pictures of files in the text, each with its place.
+  var images: [(file: String, box: CGRect)] {
+    let manager = layoutManager!, origin = textContainerOrigin; var out: [(String, CGRect)] = []
+    textStorage!.enumerateAttribute(.attachment, in: NSRange(location: 0, length: content.length)) { one, range, _ in
+      guard let gap = (one as? NSTextAttachment)?.attachmentCell as? Gap, case .image(let file, _, _) = gap.what else { return }
+      let box = manager.boundingRect(forGlyphRange: manager.glyphRange(forCharacterRange: range, actualCharacterRange: nil), in: textContainer!).offsetBy(dx: origin.x, dy: origin.y)
+      out.append((file, CGRect(x: box.minX, y: box.maxY - gap.size.height, width: gap.size.width, height: gap.size.height)))
+    }
+    return out
+  }
   /// The controls, for the tests.
   var fields: [Control] { controls }
 }

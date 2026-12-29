@@ -55,7 +55,8 @@ Click a command in a tag, or type it after the bar and press Enter. It does the 
 ## apps
 
 - `Shell`: open a shell in the folder of the window. There, `Stop` ends only the command that runs, and `exit` closes the window.
-- `Agent`, `Claude`, `Gemini`, `GPT`, `OpenRouter`: start an agent. If you open the page from a bridge, a small server on your own computer, `Claude` and `Antigravity` use the programs of these names there.
+- `Agent`, `Gemini`, `GPT`, `OpenRouter`: start an agent that uses the API of a company with your key. `Agent anthropic` uses that of Anthropic.
+- `Claude`, `Antigravity`: start an agent that is the program of that name on your computer. This needs the app for the Mac, or a page that comes from a bridge, a small server on your computer.
 - `Docs WORDS`: search the documentation.
 - `GitHub`, `Tailnet`: connect the page.
 - `Measure`: show what is slow. `Measure SQL` runs a query on the records.
@@ -82,7 +83,7 @@ On a computer that is not a Mac, use Ctrl for Cmd and Alt for Option. [shortcuts
 - Option+Space: `Talk`, to start and to stop.
 - Cmd+1 to Cmd+9: `Column 1` to `Column 9`. Cmd+, and Cmd+. are `Left` and `Right`.
 
-Some keys have no line there: Tab completes the word at the cursor in a tag or in a `Shell`, Up and Down in a tag bring back the lines that ran there, Escape ends a search or the speech, and Cmd and a click follow the word at the mouse.
+Some keys have no line there: Tab completes the word at the cursor in a tag or in a `Shell`, Up and Down in a tag or in the last line of a `Shell` bring back the lines that ran there, Escape ends a search or the speech, and Cmd and a click follow the word at the mouse.
 
 ## the mouse
 
