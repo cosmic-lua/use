@@ -7,6 +7,8 @@ extension Page {
   func named(_ name: String) -> WindowView? { windows.values.first { $0.name == name } }
   public func text(_ name: String) -> String? { named(name)?.text }
   public func tag(_ name: String) -> String? { named(name)?.tag_.text }
+  /// Whether a command in the tag of a window has something to do.
+  public func offers(_ command: String, in name: String) -> Bool? { named(name).map { one in one.tag_.words.contains { one.tag_.content.substring(with: $0) == command } } }
   public var names: [String] { strip.columns.map { $0.windows.map { windows[$0.id]?.name ?? "" }.joined(separator: " ") } }
   public var numbersInView: [Int] { strip.seen.map { $0 + 1 } }
   public func selection(_ name: String) -> String? { named(name)?.held?.text }
@@ -23,6 +25,29 @@ extension Page {
   /// The words of the status of the page, and those of its tag.
   public var says: String { status.pieces.map(\.text).joined() }
   public var says_: String { tag_.text }
+  /// Whether the tag of a window is below its text.
+  public func below(_ name: String) -> Bool? { layoutSubtreeIfNeeded(); return named(name).map { $0.convert($0.tag_.bounds, from: $0.tag_).minY >= $0.scroll.frame.maxY } }
+  public func status(_ name: String) -> String { named(name)?.status.pieces.map(\.text).joined() ?? "" }
+  /// Drops files on a window. The clipboard of a virtual Mac can hold no files: then the window gets them without it.
+  public func drop(_ files: [URL], on name: String) {
+    let board = NSPasteboard.withUniqueName(); defer { board.releaseGlobally() }
+    board.writeObjects(files as [NSURL])
+    if board.types?.isEmpty != false { print("     the clipboard of this Mac holds no files: the window gets them without it"); bring(files, beside: named(name)) } else { _ = bring(board, beside: named(name)) }
+  }
+  private func gaps(_ name: String) -> [(at: Int, gap: Gap)] {
+    guard let view = named(name)?.sheet else { return [] }; var all: [(Int, Gap)] = []
+    view.textStorage!.enumerateAttribute(.attachment, in: NSRange(location: 0, length: view.content.length)) { one, range, _ in if let gap = (one as? NSTextAttachment)?.attachmentCell as? Gap, gap.picture != nil { all.append((range.location, gap)) } }
+    return all
+  }
+  /// The size of each picture in a rendered text, and the number of its frames so far.
+  public func pictures(_ name: String) -> [(size: NSSize, frames: Int)] { gaps(name).map { ($0.gap.size, $0.gap.picture!.frames) } }
+  /// Draws the page, and returns the color in the middle of the picture `n` of a text, or nil if it is out of sight.
+  public func middle(_ n: Int, in name: String) -> [Double]? {
+    guard let view = named(name)?.sheet, case let all = gaps(name), n < all.count, let box = view.boxes(NSRange(location: all[n].at, length: 1)).first, let rep = bitmapImageRepForCachingDisplay(in: bounds) else { return nil }
+    cacheDisplay(in: bounds, to: rep); let point = NSPoint(x: box.midX, y: box.midY), at = convert(point, from: view), scale = Double(rep.pixelsWide) / bounds.width
+    guard view.visibleRect.contains(point), let color = rep.colorAt(x: Int(at.x * scale), y: Int(at.y * scale)) else { return nil }
+    return [color.redComponent, color.greenComponent, color.blueComponent].map { Double($0) }
+  }
   /// Shows the first place of `words` in the source, as the program does.
   public func show(_ words: String, in name: String) { if let one = named(name) { let at = (one.text as NSString).range(of: words); one.show(at.location, NSMaxRange(at)) } }
   /// The numbers of the open folds of a rendered text.
@@ -42,6 +67,8 @@ extension Page {
     let tag = name.flatMap(named)?.tag_ ?? tag_
     tag.focus(); tag.insertText(words, replacementRange: NSRange(location: NSNotFound, length: 0))
   }
+  /// Runs a line in the tag of a window, in place of the words that are there.
+  public func ask(_ name: String, _ words: String) { if let tag = named(name)?.tag_ { tag.enters(""); line(name, words); enter() } }
   /// Whether the text of a window has the keyboard.
   public func types(in name: String) -> Bool { named(name).map { window?.firstResponder === $0.view } == true }
   /// The font of the first letter of `words` in the text of a window.
@@ -51,6 +78,25 @@ extension Page {
   }
   /// Whether the microphone is in use.
   public var listens: Bool { talk.live }
+  /// The number of levels in the sound wave of a window, and the words that are marked as spoken.
+  public func waves(_ name: String) -> Int { named(name).map { $0.wave.isHidden ? 0 : $0.wave.count } ?? 0 }
+  public func spoken(_ name: String) -> String? { named(name).flatMap { one in one.view.spoken.map { one.view.content.substring(with: $0) } ?? one.tag_.spoken.map { one.tag_.content.substring(with: $0) } } }
+  /// Whether the tags of all columns in view are in sight, each directly above the first window.
+  public var topped: Bool {
+    strip.seen.allSatisfy { n in
+      let column = strip.columns[n], tag = columns[column.id]!, first = column.windows.first.map { windows[$0.id]! }
+      return !tag.isHidden && !tag.tag_.isHidden && tag.frame.height >= look.tall && !tag.tag_.text.isEmpty && (first == nil || abs(convert(first!.bounds, from: first!).minY - convert(tag.bounds, from: tag).maxY) < 1.5)
+    }
+  }
+  /// The color of the page `off` points left of the first letter of `words` in the text of a window, from 0 to 1 for each part.
+  public func behind(_ words: String, in name: String, off: Double = 1) -> [Double] {
+    guard let view = named(name)?.view, case let at = view.content.range(of: words), at.location != NSNotFound else { return [] }
+    view.sight(at); layoutSubtreeIfNeeded()
+    guard let box = view.boxes(NSRange(location: at.location, length: 1)).first, let rep = bitmapImageRepForCachingDisplay(in: bounds) else { return [] }
+    cacheDisplay(in: bounds, to: rep); let point = convert(NSPoint(x: box.minX - off, y: box.midY), from: view), scale = Double(rep.pixelsWide) / bounds.width
+    guard let color = rep.colorAt(x: Int(point.x * scale), y: Int((isFlipped ? point.y : bounds.height - point.y) * scale)) else { return [] }
+    return [color.redComponent, color.greenComponent, color.blueComponent].map { Double($0) }
+  }
   public func enter(in name: String) { named(name)?.tag_.enter() }
   /// Puts the cursor in the text of a window.
   public func put(cursor at: Int, in name: String) { if let one = named(name) { window?.makeFirstResponder(one.body); one.body.setSelectedRange(NSRange(location: at, length: 0)) } }
@@ -68,7 +114,7 @@ extension Page {
   /// Presses the keys of a shortcut, such as `cmd+f`.
   public func keys(_ name: String) {
     let parts = name.split(separator: "+").map(String.init), flags: [String: NSEvent.ModifierFlags] = ["cmd": .command, "ctrl": .control, "alt": .option, "shift": .shift]
-    let codes: [String: (String, UInt16)] = ["enter": ("\r", 36), "arrowup": ("\u{f700}", 126), "arrowdown": ("\u{f701}", 125), "a": ("a", 0), "z": ("z", 6), "f": ("f", 3), "g": ("g", 5), "1": ("1", 18), "2": ("2", 19), "3": ("3", 20), ",": (",", 43), ".": (".", 47)]
+    let codes: [String: (String, UInt16)] = ["enter": ("\r", 36), "escape": ("\u{1b}", 53), "arrowup": ("\u{f700}", 126), "arrowdown": ("\u{f701}", 125), "a": ("a", 0), "z": ("z", 6), "f": ("f", 3), "g": ("g", 5), "1": ("1", 18), "2": ("2", 19), "3": ("3", 20), ",": (",", 43), ".": (".", 47)]
     let (sign, code) = codes[parts.last!]!, event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: parts.dropLast().reduce(into: []) { $0.insert(flags[$1]!) }, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window!.windowNumber, context: nil, characters: sign, charactersIgnoringModifiers: sign, isARepeat: false, keyCode: code)!
     if !shortcut(event) { NSLog("no shortcut for %@", name) }
   }

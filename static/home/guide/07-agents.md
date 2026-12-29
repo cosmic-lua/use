@@ -1,0 +1,45 @@
+# 7. an agent
+
+An agent is a program that gives your words to a model, and does the work that the model decides on. It can read and change your files and windows, run commands, and write programs. It does this without asking first. You can undo its changes to texts in windows. You cannot undo what its commands do, such as deleting a file.
+
+## start one
+
+You need a key of a company that has models: Anthropic, Google, OpenAI or OpenRouter.
+
+1. Open [practice/plan.md](~/practice/plan.md). An agent works in the folder of the window that starts it.
+2. Type `Agent` after the bar of its tag and press Enter. The window `practice/+Agent` opens and lists the models. The word stays in the tag, as each line that you run does.
+3. Click a model. For a model of OpenRouter, type its name after the bar of the tag of the agent.
+4. A field for the key appears in the body of the window. Type your key there and press Enter.
+
+If the agent says that a request failed, its message gives the reason, such as an account without credit. `Key` and `Model` in its tag let you choose again.
+
+The browser keeps the key outside the reach of programs. An agent can use the key, but it cannot read it or send it to another place.
+
+`Claude`, `Gemini`, `GPT` and `OpenRouter` start an agent of that company. You can add a model and an effort, such as `Claude opus high`.
+
+## give it work
+
+Type after the bar of the agent's tag and press Enter. Try these lines, one after the other:
+
+- `Which of the things to bring does a cat like?`
+- `Add a section about the weather to the plan.`
+
+The page highlights what the agent changes. `Undo` in the tag of the plan reverses the last change, and each further click the change before it. The agent sees that you did this.
+
+Now write two notes about the plan, as in [Notes](06-notes.md). Then type `work through my notes` in the tag of the agent. The agent takes the notes, and `+Notes` is empty again.
+
+## see what it does
+
+The body of its window is the transcript. The actions of the agent are one line there. Click the line to see each action. For a longer task, the agent also shows a list of its steps: `○` waits, `▸` is in progress, `✓` is done and `?` needs you. Click a sign to set a step to done, or back. The agent sees your change.
+
+You can select words in the transcript and write notes about them too.
+
+The right side of the tag shows the state: `working`, `done` when an answer is ready, `blocked` when the agent needs you, or `idle`.
+
+- `Stop` ends the current step. If the agent is idle, `Stop` ends the agent.
+- `Read` gives your notes to the agent. `Take` also empties `+Notes`.
+- `Model`, `Effort` and `Key` change what you chose at the start. `Effort` is how much the model thinks before it answers.
+
+The file [agent.md](~/agent.md) has the instructions that each new agent gets. Add your own preferences there.
+
+Next: [Several agents](08-several-agents.md)

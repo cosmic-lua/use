@@ -18,6 +18,7 @@ local Choice = require("cosmic.agent.choice")
 local Antigravity = require("lib.antigravity")
 local Bridge = require("lib.bridge")
 local ClaudeCode = require("lib.claude_code")
+local Complete = require("lib.complete")
 local Clock = require("cosmic.clock")
 local Env = require("cosmic.env")
 local Failure = require("cosmic.failure")
@@ -29,11 +30,13 @@ local Link = require("lib.link")
 local OpenAI = require("cosmic.agent.openai")
 local OpenRouter = require("cosmic.agent.openrouter")
 local Own = require("lib.own")
+local Settings = require("lib.settings")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local type Provider = require("cosmic.agent.provider")
 local State = require("lib.state")
 local String = require("cosmic.string")
+local Todo = require("lib.todo")
 local Time = require("cosmic.time")
 local Tools = require("cosmic.agent.tools")
 local sys = require("cosmic.sys")
@@ -66,11 +69,11 @@ local FIRST <const>: {string: string} = { anthropic = Agent.MODEL, antigravity =
 local model = ""
 --- The effort of the model, or "" for the default of the model.
 local effort = ""
-local EFFORTS <const>: {string} = { "low", "medium", "high", "xhigh", "max" }
+local EFFORTS <const> = Complete.EFFORTS
 
 --- Returns the model that was last chosen in any window, or "" if there is none.
 local function chosen(): string
-  return Own.setting("agent", "model")
+  return Settings.now().agent!.model!
 end
 
 --- Returns the company of the model `name`, or nil if no company has it.
@@ -173,6 +176,59 @@ local halted = false
 --- Reports the state of the agent (lib/state.tl), for the person and for other agents.
 local function doing(state: string, msg?: string, kind?: string)
   State.tell(state, { msg = msg, kind = kind })
+end
+
+--- The todo list of the agent as it wrote it or last read it, or "", its name in the transcript, and whether it belongs to this turn.
+local listed, list_name, lists = "", "", false
+--- What the person changed in the list at the end of a turn, for the next one.
+local owed = ""
+
+--- Reports that the agent works, with the present step of its list. `says` stands before the step.
+local function busy(says?: string)
+  local step_now: string? = nil
+  local progress: integer? = nil
+  if lists then
+    step_now, progress = Todo.current(listed), Todo.percent(listed)
+  end
+  State.working(if says ~= nil and step_now ~= nil then says .. ", " .. step_now else says or step_now end, progress)
+end
+
+--- Returns words for the model if the person changed the list or removed it since the agent last saw it.
+local function relisted(): string?
+  if listed == "" then return nil end
+  local now = Todo.last(assert(Link.read(own .. "/body")), list_name)
+  if now == nil then
+    listed, lists = "", false
+    return "The person removed your todo list."
+  end
+  if now.text == listed then return nil end
+  listed = now.text
+  return "The person changed your todo list. It is now:\n\n" .. listed
+end
+
+--- Returns the number that is the name of a list, or 0.
+local function number(name: string): integer return math.tointeger(tonumber(name)) or 0 end
+
+--- Shows `block` as the list of this turn: in the place of the list, or as a new one at the end.
+local function list(block: string)
+  flush()
+  local body = assert(Link.read(own .. "/body"))
+  local change = if lists then Todo.change(body, block, list_name) else nil end
+  if change ~= nil then
+    assert(Link.write(own .. "/ctl", change))
+  else
+    local before = Todo.last(body, "%d+")
+    list_name = tostring(math.max(number(list_name), if before ~= nil then number(before.name) else 0 end) + 1)
+    waiting, last = waiting .. apart() .. "```todo " .. list_name .. "\n" .. block .. "\n```\n\n", "none"
+    flush()
+  end
+  listed, lists = block, true
+end
+
+--- Sets the step in progress back to waiting, because the turn is over.
+local function rest()
+  local text = Todo.rested(listed)
+  if text ~= listed then list(text) end
 end
 
 --- The windows whose new notes the agent receives automatically.
@@ -400,6 +456,21 @@ local TOOLS <const>: {Tools.Tool} = {
     step("said to [" .. name .. "](<" .. name .. ">): " .. words:gsub("\n", " "))
     return good("Done.")
   end),
+  tool("todo", "Shows the person the steps of your task as a list in your transcript, with the state of each. Give the whole list each time: it replaces the one before. Use it for a task of three or more steps. Call it at the start, and again as soon as the state of a step changes.", {
+    steps = "string: one step on each line, after its mark: `[ ]` waits, `[~]` is in progress, `[x]` is done, `[!]` needs the person",
+  }, function(input: Tools.Object): Tools.Result
+    local block = Todo.block(word(input, "steps"))
+    if block == "" then
+      return bad("`steps` is empty. Write one step on each line, such as [ ] Read the file")
+    end
+    local changed = relisted()
+    if changed ~= nil then
+      return bad(changed .. "\n\nCall `todo` again if the task still needs a list, and keep their changes")
+    end
+    list(block)
+    busy()
+    return good("Done.")
+  end),
   tool("run", "Runs a line of the shell in your folder and returns its output. The line is stopped after 120 seconds.", {
     line = "string: the line",
   }, function(input: Tools.Object): Tools.Result
@@ -441,12 +512,8 @@ local TOOLS <const>: {Tools.Tool} = {
   end),
 }
 
--- A choice of a model writes `settings.txt`, so a new version does not replace that file. An unchanged old value in it is not a choice of the person.
-if Own.setting("agent", "tag") == "Read Take Model Effort Key" then
-  assert(Own.set("agent", "tag", "+Notes Read Take Model Effort Key"))
-end
 --- The words that this program adds to its tag.
-local WORDS <const>: {string} = String.split(Own.setting("agent", "tag"), " ")
+local WORDS <const>: {string} = String.split(Settings.now().agent!.tag!, " ")
 --- The words that it added before.
 local offered: mut {string: boolean} = {}
 
@@ -459,7 +526,7 @@ local function keep(messages: {Json.Value})
   for name in pairs(watched) do
     names[#names + 1] = name
   end
-  assert(Fs.write(KEPT, assert(Json.encode({ model = model, effort = effort, session = session, session_by = session_by, messages = Json.array(messages), words = Json.array(WORDS), watched = Json.array(names) }))))
+  assert(Fs.write(KEPT, assert(Json.encode({ model = model, effort = effort, session = session, session_by = session_by, messages = Json.array(messages), words = Json.array(WORDS), watched = Json.array(names), listed = listed, list_name = list_name, owed = owed }))))
 end
 
 --- Restores the stored state and returns the conversation, or nil if nothing is stored.
@@ -468,6 +535,7 @@ local function back(): ({Json.Value})?
   local kept = if text ~= nil then Json.decode_object(text) else nil end
   if kept == nil then return nil end
   model, effort, session, session_by = word(kept, "model"), word(kept, "effort"), word(kept, "session"), word(kept, "session_by")
+  listed, list_name, owed = word(kept, "listed"), word(kept, "list_name"), word(kept, "owed")
   for _, one in ipairs(Json.array_of(kept["words"]) or {}) do
     offered[Json.string_of(one) or ""] = true
   end
@@ -577,10 +645,10 @@ local function buttons(names: {string}, what: string): string
   return table.concat(out, " ")
 end
 local MENU <const>: {string: string} = {
-  anthropic = "Claude: " .. buttons({ "opus", "sonnet", "haiku" }, "model"),
+  anthropic = "Claude: " .. buttons(Complete.MODELS["anthropic"]!, "model"),
   antigravity = "Antigravity, on a page that comes from a bridge: " .. buttons(Antigravity.CHOICES, "model"),
-  gemini = "Gemini: " .. buttons({ "helium", "neon", "carbon", "lite" }, "model"),
-  openai = "GPT: " .. buttons({ "sol", "astra", "terra", "luna" }, "model"),
+  gemini = "Gemini: " .. buttons(Complete.MODELS["gemini"]!, "model"),
+  openai = "GPT: " .. buttons(Complete.MODELS["openai"]!, "model"),
   openrouter = "OpenRouter: type the name of a model, such as `" .. OpenRouter.MODEL .. "`",
 }
 
@@ -596,6 +664,13 @@ local function menu()
   tell("**Which model?**\n\n" .. table.concat(out, "\n"))
 end
 
+--- Writes the setting `name` for the next `Agent`.
+local function remember(name: string, value: string)
+  if COMPANY ~= "any" then return end
+  local ok, why = Settings.set("agent", name, value)
+  if ok == nil then tell("The next agent does not start with it: " .. tostring(why)) end
+end
+
 --- Sets the model to `name`, or reports that it is unknown. The next `Agent` starts with the same model.
 local function pick(given: string)
   local name = full(given)
@@ -604,7 +679,7 @@ local function pick(given: string)
     return
   end
   model, choosing = name, false
-  if COMPANY == "any" then assert(Own.set("agent", "model", name)) end
+  remember("model", name)
 end
 
 --- Sets the effort to `name`, or reports that it is unknown.
@@ -612,7 +687,7 @@ local function think(name: string)
   for _, one in ipairs(EFFORTS) do
     if one == name then
       effort = name
-      if COMPANY == "any" then assert(Own.set("agent", "effort", name)) end
+      remember("effort", name)
       return
     end
   end
@@ -630,6 +705,17 @@ local function setting(event: {string: Json.Value}): (string, string) | (nil)
     end
   elseif event["kind"] == "line" and (choosing or model == "") and company_of(full(text)) ~= nil and not text:find("%s") then
     return "model", text
+  elseif event["kind"] == "line" then
+    -- `Model NAME` and `Effort NAME` are commands if a company has such a model: OpenRouter has each name with a slash. Any other line is for the model.
+    local what, value = text:match("^(%u%l+)%s+(%S+)$")
+    if what == "Model" and value ~= nil and company_of(full(value)) ~= nil then
+      return "model", value
+    end
+    if what == "Effort" and value ~= nil then
+      for _, one in ipairs(EFFORTS) do
+        if one == value then return "effort", value end
+      end
+    end
   end
   return nil
 end
@@ -710,6 +796,17 @@ local function serve()
   local queue: Events = Channel.new({ capacity = 256, overflow = "close" })
   inbox = queue
   local held = back()
+  owed = relisted() or owed
+  -- If this program ended in the middle of a turn, the list of that turn is newer than the stored one.
+  local left = Todo.last(assert(Link.read(own .. "/body")), "%d+")
+  if left ~= nil and number(left.name) > number(list_name) then
+    listed, list_name = left.text, left.name
+  end
+  if listed ~= "" then
+    lists = true
+    rest()
+    lists = false
+  end
   if held == nil or model == "" then
     local last_one = chosen()
     local named = arg[2] or ""
@@ -721,7 +818,7 @@ local function serve()
     if (arg[3] or "") ~= "" then
       think(arg[3] or "")
     elseif COMPANY == "any" then
-      effort = Own.setting("agent", "effort")
+      effort = Settings.now().agent!.effort!
     end
     if model == "" and COMPANY ~= "any" then model = FIRST[COMPANY] or "" end
   end
@@ -747,7 +844,7 @@ local function serve()
         if works and event["now"] == true then halted = true end
         if works then
           waits = waits + 1
-          doing("working", tostring(waits) .. " waiting")
+          busy(tostring(waits) .. " waiting")
         end
         local _, _ = queue:try_send(event)
       end
@@ -811,7 +908,12 @@ local function serve()
     fresh = false
     if waits > 0 then
       waits = 0
-      doing("working")
+      busy()
+    end
+    local changed = relisted()
+    if changed ~= nil then
+      out[#out + 1] = changed
+      busy()
     end
     while true do
       local event = queue:receive(0)
@@ -870,6 +972,10 @@ local function serve()
         for_person = asked_by_person(event)
         works, waits, halted, fresh = true, 0, false, false
         doing("working")
+        local changed = relisted() or owed
+        owed = ""
+        if changed ~= "" then words = words .. "\n\n(" .. changed .. ")" end
+        lists = false
         local whole = words .. "\n\n(The time: " .. now_text() .. ". The windows now: " .. windows() .. ")"
         local ok: true? = nil
         local why: Failure? = nil
@@ -897,6 +1003,11 @@ local function serve()
         end
         waiting, last = waiting .. apart(), "none"
         flush()
+        -- Nothing is in progress after the turn.
+        if lists then
+          owed = relisted() or ""
+          if lists then rest() end
+        end
         keep(messages)
         for _, ask in ipairs(asks) do
           assert(Link.answer(ask, said))

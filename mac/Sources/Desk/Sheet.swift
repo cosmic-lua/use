@@ -47,6 +47,12 @@ final class Sheet: Reader {
   func working(_ now: Bool) { if works != now { works = now; make() } }
   /// Draws the parts with a picture again, because its file came.
   func pictured(_ file: String) { make(again: { $0.paper.items.contains { if case .image(file, _, _) = $0.what { true } else { false } } }) }
+  /// Draws the next frame of a moving picture.
+  func moved(_ picture: Picture) {
+    textStorage!.enumerateAttribute(.attachment, in: NSRange(location: 0, length: content.length)) { one, range, _ in
+      if ((one as? NSTextAttachment)?.attachmentCell as? Gap)?.picture === picture { layoutManager!.invalidateDisplay(forCharacterRange: range) }
+    }
+  }
   override func dressed() {
     font = look.sans; insertionPointColor = look.text; selectedTextAttributes = [.backgroundColor: look.pick]; textContainerInset = NSSize(width: look.pad, height: 14)
     if textContainer?.widthTracksTextView == false { fit(); make(again: { _ in true }) }
@@ -96,15 +102,15 @@ final class Sheet: Reader {
       if let title = face.title { its[.toolTip] = title }
       out.addAttributes(its, range: run.range)
     }
-    var frames: [ObjectIdentifier: NSTextBlock] = [:], widths: [ObjectIdentifier: [CGFloat]] = [:], tables: [ObjectIdentifier: NSTextTable] = [:]
+    var frames: [ObjectIdentifier: NSTextBlock] = [:], widths: [ObjectIdentifier: [CGFloat]] = [:], tables: [ObjectIdentifier: (NSTextTable, gap: CGFloat)] = [:]
     for line in paper.lines {
       for case let .cell(_, column, table) in line.boxes.map(\.kind) {
         let id = ObjectIdentifier(table); if widths[id] == nil { widths[id] = [CGFloat](repeating: 0, count: table.columns) }
-        widths[id]![column] = max(widths[id]![column], out.attributedSubstring(from: line.range).size().width.rounded(.up) + 15 + line.left * size)
+        widths[id]![column] = max(widths[id]![column], out.attributedSubstring(from: line.range).size().width.rounded(.up) + 1 + line.left * size)
       }
     }
     for line in paper.lines {
-      let style = NSMutableParagraphStyle(), size_ = (out.attribute(Self.face, at: line.range.location, effectiveRange: nil) as? Paper.Face)?.size ?? 1, high = (line.high * size_ * size).rounded()
+      let style = NSMutableParagraphStyle(), size_ = (out.attribute(Self.face, at: line.range.location, effectiveRange: nil) as? Paper.Face)?.size ?? 1, high = ((line.high ?? look.style.number("spacing", 1.4)) * size_ * size).rounded()
       style.minimumLineHeight = high; if !line.items { style.maximumLineHeight = high }
       style.paragraphSpacingBefore = line.above * size; style.headIndent = line.left * size; style.firstLineHeadIndent = line.hangs ? max(line.left - 1.1, 0) * size : line.left * size
       if line.hangs { style.tabStops = [NSTextTab(textAlignment: .left, location: line.left * size)] } else if let tab = line.tab { style.tabStops = [NSTextTab(textAlignment: .left, location: (line.left + tab) * size)] }
@@ -122,20 +128,26 @@ final class Sheet: Reader {
     for (n, item) in paper.items.enumerated() { let one = NSTextAttachment(); one.attachmentCell = Gap(item.what, control(item.what, n), self); out.addAttribute(.attachment, value: one, range: NSRange(location: item.at, length: 1)) }
     return out
   }
-  private func frame(_ box: Paper.Box, room: CGFloat, widths: inout [ObjectIdentifier: [CGFloat]], tables: inout [ObjectIdentifier: NSTextTable]) -> NSTextBlock {
+  private func frame(_ box: Paper.Box, room: CGFloat, widths: inout [ObjectIdentifier: [CGFloat]], tables: inout [ObjectIdentifier: (NSTextTable, gap: CGFloat)]) -> NSTextBlock {
     let size = look.size, one: NSTextBlock
     func edge(_ side: NSRectEdge, _ width: CGFloat, _ color: NSColor) { one.setWidth(width, type: .absoluteValueType, for: .border, edge: side); one.setBorderColor(color, for: side) }
     func pad(_ side: NSRectEdge, _ width: CGFloat) { one.setWidth(width, type: .absoluteValueType, for: .padding, edge: side) }
     switch box.kind {
     case .cell(let row, let column, let table):
-      let id = ObjectIdentifier(table), all: NSTextTable
-      if let known = tables[id] { all = known } else {
-        all = NSTextTable(); all.numberOfColumns = table.columns; all.layoutAlgorithm = .fixedLayoutAlgorithm; all.collapsesBorders = false; tables[id] = all
-        widths[id] = divided(wants: widths[id]!, room: room - box.left * size)
+      let id = ObjectIdentifier(table), all: NSTextTable, gap: CGFloat
+      if let known = tables[id] { (all, gap) = known } else {
+        all = NSTextTable(); all.numberOfColumns = table.columns; all.layoutAlgorithm = .fixedLayoutAlgorithm; all.collapsesBorders = false
+        // The space between two columns, which is smaller if the table has too little room.
+        let wants = widths[id]!, its = room - box.left * size, breaks = CGFloat(table.columns - 1)
+        gap = wants.reduce(0, +) + 28 * breaks > its ? 14 : 28; tables[id] = (all, gap)
+        widths[id] = divided(wants: wants, room: max(its - gap * breaks, 1))
       }
       let cell = NSTextTableBlock(table: all, startingRow: row, rowSpan: 1, startingColumn: column, columnSpan: 1); one = cell
-      cell.setContentWidth(max(widths[id]![column] - 14, 1), type: .absoluteValueType); cell.verticalAlignment = .topAlignment
-      pad(.minY, 3); pad(.maxY, 3); pad(.maxX, 14); edge(.maxY, 1, look.line)
+      let first = row == 0, last = row == table.rows - 1
+      cell.setContentWidth(max(widths[id]![column], 1), type: .absoluteValueType); cell.verticalAlignment = .topAlignment
+      // A line above the table, one below, and a thinner one under its heading, as in style.css.
+      pad(.minY, row < 2 ? 7 : 5); pad(.maxY, first || last ? 7 : 5); pad(.maxX, column < table.columns - 1 ? gap : 0)
+      if first { edge(.minY, 2, look.line) }; if first || last { edge(.maxY, last ? 2 : 1, look.line) }
     case .code: one = Round(look); pad(.minX, 14); pad(.maxX, 14); pad(.minY, 10); pad(.maxY, 10)
     case .words, .quote: one = NSTextBlock(); edge(.minX, 3, box.kind == .words ? look.link : look.line); pad(.minX, 14); pad(.minY, 0.3 * size); pad(.maxY, 0.3 * size)
     case .fold: one = NSTextBlock(); edge(.minX, 1, look.line); pad(.minX, 11)
@@ -184,7 +196,7 @@ final class Sheet: Reader {
       // Code in a paragraph.
       if face.code, !face.button {
         look.text.withAlphaComponent(0.13).setFill(); let high = (face.size * look.size * 1.3).rounded()
-        for box in boxes(range) { NSBezierPath(roundedRect: NSRect(x: box.minX - 2, y: box.maxY - high, width: box.width + 4, height: high), xRadius: 3, yRadius: 3).fill() }
+        for box in boxes(range) { NSBezierPath(roundedRect: NSRect(x: box.minX - 2, y: box.maxY - high, width: box.width + 4, height: high), xRadius: look.round, yRadius: look.round).fill() }
       }
       guard face.button, let box = button(range, face) else { return }
       look.tag.setFill(); look.line.setStroke(); let edge = NSBezierPath(rect: box.insetBy(dx: 0.5, dy: 0.5)); edge.fill(); edge.stroke()
@@ -212,7 +224,7 @@ final class Sheet: Reader {
     // The position is that of the nearest letter, which a click beside a line does not mean.
     let point = convert(event.locationInWindow, from: nil)
     func hit(_ right: (Paper.Face) -> Bool) -> Bool { boxes(whole(at, right)).contains { $0.contains(point) } }
-    if let link = face.link { if hit({ $0.link == link }) { owner.follow(link, open: face.open, event); return true } }
+    if let link = face.link { if hit({ $0.link == link }) { owner.follow(link, open: face.open); return true } }
     if event.modifierFlags.contains(.command) { return false }
     if let time = face.time, hit({ $0.time == time }) { owner.page?.write("\(owner.id)/ctl", "whole \(time)"); return true }
     if let fold = face.fold { open.formSymmetricDifference([fold]); make(); owner.page?.room(); return true }
@@ -327,7 +339,7 @@ private final class Frame: NSView {
   required init?(coder: NSCoder) { fatalError() }
   override func setFrameSize(_ size: NSSize) { super.setFrameSize(size); let high = field.intrinsicContentSize.height; field.frame = NSRect(x: 7, y: ((size.height - high) / 2).rounded(.down) - 1, width: max(size.width - 14, 0), height: high) }
   override func draw(_ rect: NSRect) {
-    let round = look.style.number("round", 3), edge = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: round, yRadius: round)
+    let round = look.round, edge = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: round, yRadius: round)
     look.field.setFill(); edge.fill(); (field.currentEditor() == nil ? look.line : look.link).setStroke(); edge.stroke()
   }
 }
@@ -335,20 +347,19 @@ private final class Frame: NSView {
 /// The place of a picture, a field or an amount in a text.
 final class Gap: NSTextAttachmentCell {
   let what: Paper.Thing, control: Control?, size: NSSize
-  private let picture: NSImage?, look: Look
+  /// The picture of a file, or a drawing of the text itself.
+  let picture: Picture?
+  private let drawing: NSImage?, look: Look
   init(_ what: Paper.Thing, _ control: Control?, _ sheet: Sheet) {
     self.what = what; self.control = control; look = sheet.look
     let wide = sheet.textContainer!.size.width, em = look.size, room = min(max(wide - 8 * em, 6 * em), 24 * em)
-    switch what {
-    case .image(let file, let stamp, _): picture = sheet.owner?.page?.picture(file, stamp)
-    case .drawing(let node): picture = NSImage(data: Data(node.xml(look.drawn).utf8))
-    default: picture = nil
-    }
+    if case .image(let file, let stamp, _) = what { picture = sheet.owner?.page?.picture(file, stamp) } else { picture = nil }
+    if case .drawing(let node) = what { drawing = NSImage(data: Data(node.xml(look.drawn).utf8)) } else { drawing = nil }
     switch what {
     case .input(let input): size = input.kind == .text ? NSSize(width: room, height: look.tall + 8) : NSSize(width: 18, height: 18)
     case .amount: size = NSSize(width: room - 3 * em, height: 10)
     default:
-      let own = picture?.size ?? NSSize(width: 1, height: 1), part = min(1, wide / max(own.width, 1)); size = NSSize(width: own.width * part, height: own.height * part)
+      let own = picture?.size ?? drawing?.size ?? NSSize(width: 1, height: 1), part = min(1, wide / max(own.width, 1)); size = NSSize(width: own.width * part, height: own.height * part)
     }
     super.init()
   }
@@ -360,10 +371,10 @@ final class Gap: NSTextAttachmentCell {
   }
   override func draw(withFrame frame: NSRect, in view: NSView?) {
     if case .amount(let part) = what {
-      look.field.setFill(); NSBezierPath(roundedRect: frame, xRadius: 3, yRadius: 3).fill()
-      look.link.setFill(); NSBezierPath(roundedRect: NSRect(x: frame.minX, y: frame.minY, width: frame.width * max(0, min(part, 1)), height: frame.height), xRadius: 3, yRadius: 3).fill()
+      look.field.setFill(); NSBezierPath(roundedRect: frame, xRadius: look.round, yRadius: look.round).fill()
+      look.link.setFill(); NSBezierPath(roundedRect: NSRect(x: frame.minX, y: frame.minY, width: frame.width * max(0, min(part, 1)), height: frame.height), xRadius: look.round, yRadius: look.round).fill()
     }
-    picture?.draw(in: frame, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+    picture?.draw(in: frame); drawing?.draw(in: frame, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
   }
   override func wantsToTrackMouse() -> Bool { false }
 }
@@ -371,7 +382,7 @@ final class Gap: NSTextAttachmentCell {
 /// The box of a code block, with round corners.
 private final class Round: NSTextBlock {
   private let color: NSColor, radius: CGFloat
-  init(_ look: Look) { color = look.field; radius = look.style.number("round", 3); super.init() }
+  init(_ look: Look) { color = look.field; radius = look.round; super.init() }
   required init?(coder: NSCoder) { fatalError() }
   override func drawBackground(withFrame frame: NSRect, in view: NSView?, characterRange: NSRange, layoutManager: NSLayoutManager) {
     // The frame has the space above the box and at its left.

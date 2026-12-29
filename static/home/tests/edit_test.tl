@@ -1,9 +1,10 @@
 --- Changes of a text: commands, Undo and Redo, selections by clicks, and searches.
 
 local Desk = require("tests.desk")
+local String = require("cosmic.string")
 local Test = require("cosmic.test")
 
-Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.txt", letters = "r" }, { path = "lib", letters = "r" }, { path = "settings.txt", letters = "r" }, { path = "shortcuts.txt", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "style.css", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.txt", letters = "r" } }, loopback = { "127.0.0.1" } }
+Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
 
 local LIST <const> = "pear\napple\nfig two\napple pie\n"
 
@@ -14,12 +15,53 @@ local function is(desk: Desk, name: string, text: string)
   end)
 end
 
+local function test_undo_redo_and_put_keep_their_place()
+  Desk.run(function(desk)
+    --- Waits until the window has this tag, and until its commands `dim` have nothing to do.
+    local function has(name: string, tag: string, dim: string)
+      desk:wait(tag .. " with " .. dim, function(): true?
+        local part = desk:has(name)
+        return if part ~= nil and String.starts_with(part.tag, tag) and table.concat(part.dim, " ") == dim then true else nil end
+      end)
+    end
+    desk:line("home.md", "win plumb l.txt")
+    has("l.txt", "l.txt Get Del Undo Redo Put |", "Undo Redo Put")
+    desk:type("l.txt", LIST .. "x")
+    has("l.txt", "l.txt Get Del Undo Redo Put |", "Redo")
+    desk:press("l.txt", "Put")
+    has("l.txt", "l.txt Get Del Undo Redo Put |", "Redo Put")
+    desk:press("l.txt", "Undo")
+    has("l.txt", "l.txt Get Del Undo Redo Put |", "Undo")
+    -- A command that someone removed comes back when it has something to do again.
+    desk:press("l.txt", "Put")
+    has("l.txt", "l.txt Get Del Undo Redo Put |", "Undo Put")
+    desk:write(desk:window("l.txt").id .. "/tag", "l.txt |")
+    desk:type("l.txt", LIST .. "y")
+    has("l.txt", "l.txt Undo Put |", "")
+    desk:press("l.txt", "Put")
+    has("l.txt", "l.txt Undo Put |", "Put")
+    -- With another name, `Put` makes a new file.
+    local part = desk:window("l.txt")
+    part.tag = "m.txt Undo Put |"
+    desk:write(part.id .. "/tag", part.tag)
+    has("m.txt", "m.txt Undo Put |", "")
+    desk:press("m.txt", "Put")
+    has("m.txt", "m.txt Undo Put |", "Put")
+    -- A rendered text cannot be typed in, so its tag has only the commands that do something.
+    has("home.md", "home.md Edit Get Del |", "")
+    desk:press("home.md", "Edit")
+    has("home.md", "home.md View Get Del Undo Redo Put |", "Undo Redo Put")
+    desk:press("home.md", "View")
+    has("home.md", "home.md Edit Get Del |", "")
+  end, { files = { ["l.txt"] = LIST } })
+end
+
 local function test_a_command_of_the_shell_changes_a_text()
   Desk.run(function(desk)
     desk:line("home.md", "win plumb l.txt")
     desk:line("l.txt", "|sort")
     is(desk, "l.txt", "apple\napple pie\nfig two\npear\n")
-    desk:commands("l.txt", "Get Undo Put Del")
+    desk:commands("l.txt", "Get Del Undo Put")
     desk:press("l.txt", "Undo")
     is(desk, "l.txt", LIST)
     desk:select("l.txt", "two")
@@ -73,8 +115,14 @@ local function test_a_typed_line_about_a_selection_is_a_command_or_a_note()
     desk:text("c.md", "One cat HERE.")
     assert(desk:has("+Notes") == nil, desk:picture())
     desk:click("c.md", "there", 2)
-    desk:line("c.md", "Edit the second")
+    desk:comment("c.md", "Edit the second")
     desk:text("+Notes", "Edit the second")
+    -- A line that the person types in the tag itself runs, also if text is selected.
+    desk:click("c.md", "again", 2)
+    desk:selected("c.md", "again")
+    desk:line("c.md", "echo a line")
+    desk:text("+echo", "a line")
+    assert(desk:window("+Notes").body:find("echo a line", 1, true) == nil, desk:picture())
   end, { files = { ["c.md"] = CATS } })
 end
 
@@ -109,10 +157,10 @@ local function test_undo_takes_back_changes_of_anybody()
     -- What is typed without a pause is one change.
     desk:type("a.txt", "one éa two\nthree\n")
     desk:type("a.txt", "one éab two\nthree\n")
-    desk:commands("a.txt", "Get Undo Put Del")
+    desk:commands("a.txt", "Get Del Undo Put")
     desk:press("a.txt", "Undo")
     is(desk, "a.txt", "one é two\nthree\n")
-    desk:commands("a.txt", "Get Redo Del")
+    desk:commands("a.txt", "Get Del Redo")
     desk:press("a.txt", "Redo")
     is(desk, "a.txt", "one éab two\nthree\n")
     desk:line("home.md", "win write a.txt/ctl 'edit s/three/four/'")
@@ -133,7 +181,7 @@ local function test_places_count_in_letters_of_several_bytes()
     desk:click("a.txt", "echo", 2)
     desk:selected("a.txt", "echo")
     desk:select("a.txt", "né")
-    desk:line("a.txt", "nice")
+    desk:comment("a.txt", "nice")
     local notes = desk:text("+Notes", "nice")
     assert(notes.body:find("> né\n", 1, true) ~= nil, notes.body)
   end, { files = { ["a.txt"] = "né 😀 echo done\n" } })

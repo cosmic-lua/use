@@ -9,14 +9,15 @@ require('./try.cjs')(async (page, url) => {
   const file = text => `echo ${Buffer.from(text).toString('base64')} | base64 -d`;
   const CLOCK = `local Clock = require("cosmic.clock")\nlocal Link = require("lib.link")\nprint(Clock.ms(1), arg[1] or "")\nassert(Link.write("page/status", "14:46 · **b** [Stop](<!echo pressed>)"))\n`;
   same('a new app', await said(`mkdir -p apps/Clock2 proj; ${file(CLOCK)} > apps/Clock2/main.tl; echo made`, '+mkdir'), 'made\n');
-  same('it runs from another folder', await said('cd proj; Clock2 x; pwd', '+cd', 1800), '1000000\tx\n/machine/proj\n');
+  same('it runs from another folder', await said('cd proj; Clock2 x; pwd', 'proj/+Clock2', 1800), '1000000\tx\n/machine/proj\n');
   same('the status', await page.locator('.page > .line .status').innerText(), '14:46 · b Stop');
   await page.locator('.page > .line .status a').click(); await win('+echo').first().waitFor(); await wait(300); same('a button there', await win('+echo').first().locator('textarea').inputValue(), 'pressed\n');
   same('in a script', await said(`printf 'win ls | head -1; Clock2 y' > proj/s.sh; cd proj; sh s.sh | tail -1`, '+printf', 3000), '1000000\ty\n');
   const ids = (await said('win ls', '+win')).trim().split('\n').map(one => one.split(' ')[0]); same('ids', ids.every(one => /^[a-z][a-z0-9]{4}$/.test(one) && /\d/.test(one)), true); console.log('  ', ids.join(' '));
   same('a window by its id', await said(`win write ${ids[0]}/status '*hi*'; win cat ${ids[0]}/status`, '+win'), '*hi*');
   // A plain program in the home folder has the module, too.
-  same('lib.link from a file', (await said(`${file('local Link = require("lib.link")\nprint(#assert(Link.read("page/tag")) > 0)\n')} > c.tl; cosmic c.tl`, '+echo', 9000)).includes('true'), true); console.log(await win('+echo').first().locator('textarea').inputValue());
+  // The first program that uses a module of ~/lib waits until the checker has read them all.
+  await line('home.md', `${file('local Link = require("lib.link")\nprint(#assert(Link.read("page/tag")) > 0)\n')} > c.tl; cosmic c.tl`); await page.waitForFunction(() => [...document.querySelectorAll('textarea')].some(it => it.value.includes('true')), null, {timeout: 60000}); console.log('ok lib.link from a file');
   // A changed app stays, and one that was not changed becomes the present one.
   await said(`sed -i 's/# Count/# MINE/' apps/Counter/main.tl; echo old > apps/win/x.tl; echo old > .made/apps/win/x.tl; echo -n old > lib/app.tl; echo -n old > .made/lib/app.tl; echo 'win write page/status started' > start.sh; echo k`, '+sed').catch(() => ''); await wait(500);
   await page.locator(".page > .line .tag").first().evaluate(it => { it.focus(); it.textContent = it.textContent.split("|")[0] + "| "; it.dispatchEvent(new Event("input")); getSelection().collapse(it.firstChild, it.firstChild.length); }); await page.keyboard.type("Restart"); await page.keyboard.press("Enter"); await page.waitForEvent("load"); await page.waitForSelector(".body h1"); await wait(2500); same('start.sh', await page.locator('.page > .line .status').innerText(), 'started');

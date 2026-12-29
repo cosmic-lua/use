@@ -1,4 +1,4 @@
---- Serves the page from this tree while a person or an agent edits it: `bin/cosmic cmd/dev/main.tl [PORT]`, from the root of this repository.
+--- Serves the page from this tree while a person or an agent edits it: `bin/cosmic cmd/dev [PORT]`, from the root of this repository.
 ---
 --- The files are served as they are, without a version. dev.js in the page follows this server. A saved stylesheet takes the place of the old one.
 --- A saved app, view or text of the home folder goes to the running page, and the windows that use it show the new one. Any other saved file loads the page again. The Teal of the page is checked beside that, and the page shows its faults.
@@ -29,7 +29,7 @@ local COSMIC <const>: {string} = { "cmd", "cosmic", "internal", "js", "lang" }
 --- What the server adds to each page.
 local SCRIPT <const> = "cmd/dev/static/dev.js"
 --- The stylesheets that a page of the site links.
-local STYLES <const>: {string: boolean} = { [Files.UI .. "/style.css"] = true, [Files.UI .. "/home/style.css"] = true, [Files.UI .. "/pages.css"] = true }
+local STYLES <const>: {string: boolean} = { [Files.UI .. "/style.css"] = true, [Files.UI .. "/pages.css"] = true }
 --- An editor writes a file in more than one step. This is how long the server waits for the rest.
 local SETTLE_NS <const> = Clock.ms(10)
 
@@ -181,9 +181,6 @@ local function serve(port: integer)
 
   --- Returns the file here for `name` of the site, or nil.
   local function file_of(name: string): string?
-    if Files.AT_ROOT[name] == true or Files.PAGES[name] == true then
-      return Files.UI .. "/" .. name
-    end
     local here = files()[name]
     if here ~= nil then return here end
     local page = Files.OUT .. "/pages/" .. name
@@ -200,7 +197,7 @@ local function serve(port: integer)
     local shown = path or file_of(((Fs.dirname(to) .. "/404.html"):gsub("^/+", ""))) or (Files.UI .. "/index.html")
     if String.ends_with(shown, ".html") then
       local script = ('<script type="module" src="/dev/dev.js?page=%d&amp;css=%d&amp;came=%d"></script>\n'):format(now.page, now.css, came)
-      local html = Files.placed(assert(Fs.read(shown)), files(), "/"):gsub('<link rel="icon"', script .. "%0", 1)
+      local html = assert(Fs.read(shown)):gsub('<link rel="icon"', script .. "%0", 1)
       local all: mut {string: string} = { ["Content-Type"] = "text/html; charset=utf-8", ["Cache-Control"] = "no-store" }
       for name, value in pairs(headers) do
         all[name] = value
@@ -208,7 +205,7 @@ local function serve(port: integer)
       return { status = if path == nil then 404 else 200 end, headers = all, body = html }
     end
     -- The address of a part of cosmic ends with its hash.
-    return Web.file(req, shown, { headers = headers, cache_control = if String.starts_with(to, "/cosmic/") and req.query_string ~= "" then "max-age=31536000, immutable" else "no-cache" end })
+    return Web.file(req, shown, { headers = headers, cache_control = if String.starts_with(to, "/program/") and req.query_string ~= "" then "max-age=31536000, immutable" else "no-cache" end })
   end
 
   local app = Web.app({
@@ -277,7 +274,7 @@ local function serve(port: integer)
             page = true
           else
             own = true
-            if path == "site/made.tl" or path == "site/pages.tl" or not ours(path) then
+            if path == "site/made.tl" or path == "site/pages.tl" or path == "site/theme.tl" or not ours(path) then
               cosmic = true
             end
           end
@@ -285,7 +282,7 @@ local function serve(port: integer)
         if own then
           own_trouble = refused({ "check" })
           if own_trouble == "" and cosmic then
-            own_trouble = refused({ "cmd/site/main.tl", "make" })
+            own_trouble = refused({ "cmd/site", "make" })
           end
           if own_trouble == "" then
             -- A program saved since the check can have a fault, and would not start. The next turn checks it.
@@ -333,13 +330,13 @@ local function serve(port: integer)
       end)
     end,
   } }))
-  if again then error(tostring(Proc.exec({ TOOL, "cmd/dev/main.tl", tostring(port) }))) end
+  if again then error(tostring(Proc.exec({ TOOL, "cmd/dev", tostring(port) }))) end
 end
 
 return function(argv: {string}): integer
   local port = math.tointeger(tonumber(argv[1] or "8190"))
   if port == nil or #argv > 1 then
-    local _, _ = Fs.stderr:write("usage: cmd/dev/main.tl [PORT]\n")
+    local _, _ = Fs.stderr:write("usage: cmd/dev [PORT]\n")
     return 2
   end
   serve(port)

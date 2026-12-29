@@ -37,6 +37,8 @@ end
 
 --- The address of the bridge that the app around this machine started, or that which the page sends to its own bridge (bridge.js).
 local BRIDGE <const> = (Env.get("BRIDGE") or "https://bridge.internal") .. "/agents"
+--- Whether that app starts its bridge beside the machine, so that the bridge can answer later than the first program asks.
+local COMES <const> = Env.get("BRIDGE") ~= nil
 --- The secret of the app. A page has a cookie in its place.
 local HEADERS <const>: {string: string} = { authorization = "Bearer " .. (Env.get("BRIDGE_SESSION") or "") }
 
@@ -56,15 +58,33 @@ function Bridge.ask(method: string, path: string, body?: string): (string) | (ni
   return nil, Failure.new("the bridge does not answer: " .. tostring(trouble))
 end
 
-local found = false
---- Returns whether this page comes from a bridge.
+local found: boolean? = nil
+--- Returns whether there is a bridge that can start Claude Code.
 function Bridge.here(): boolean
-  if not found then
+  local tries = 0
+  while found == nil do
+    tries = tries + 1
     local reply, _ = Http.request("GET", BRIDGE, { timeout_ns = Clock.seconds(10), headers = HEADERS })
+    if reply == nil and COMES and tries < 40 then
+      assert(Clock.sleep(Clock.ms(500)))
+      continue
+    end
     -- A bridge that waits for the sign-in answers with 401.
-    found = reply ~= nil and (reply.status == 200 or reply.status == 401)
+    if reply == nil or (reply.status ~= 200 and reply.status ~= 401) then return false end
+    -- Another bridge than cmd/bridge can leave this out.
+    local said, _ = Json.decode_object(reply.body)
+    local programs = if said ~= nil then Json.object_of(said["programs"]) else nil end
+    found = programs == nil or programs["claude"] == true
   end
-  return found
+  return found!
+end
+
+--- The last words of the agents that ended with an error, by id.
+local whys: mut {string: string} = {}
+--- Returns the failure of the agent `id`, whose program is called `name`, after its process has ended.
+function Bridge.ended(id: string, name: string): Failure
+  local why = whys[id] or ""
+  return Failure.new(name .. " ended" .. (if why ~= "" then ": " .. why else ". The terminal of the bridge shows why" end))
 end
 
 --- Queues the lines of the agent `id` in `lines` until its process ends. One request always waits, so that the page notices if this program ends.
@@ -80,7 +100,10 @@ function Bridge.follow(id: string, lines: Channel.Queue<Object>)
       local what = Json.decode_object(Json.string_of(line) or "")
       if what ~= nil then local _, _ = lines:send(what) end
     end
-    if came["ended"] == true then break end
+    if came["ended"] == true then
+      whys[id] = Json.string_of(came["why"]) or ""
+      break
+    end
   end
   lines:close()
 end

@@ -35,13 +35,15 @@ local MESSAGE <const> = Shape.record_of("lib.host.Message"):strict()
 local PATIENCE <const> = Clock.seconds(40)
 
 --- What the home folder begins with. The policy of a module of tests grants the same.
-local FILES <const>: {string} = { "agent.md", "apps", "home.md", "kinds.txt", "lib", "settings.txt", "shortcuts.txt", "start.sh", "style.css", "themes", "views", "words.txt" }
+local FILES <const>: {string} = { "agent.md", "apps", "guide", "home.md", "kinds.tl", "lib", "practice", "settings.tl", "shortcuts.tl", "start.sh", "theme.tl", "themes", "views", "words.tl" }
 
 --- A window or a column, as the page shows it.
 local record Part
   id: string
   mut tag: string
   mut body: string
+  --- The number of the last update of the body.
+  mut on?: integer
   --- Whether the program has sent the body, which follows the tag of a new window.
   mut full: boolean
   --- The rendered text, and the status at the right of the tag, as HTML.
@@ -52,8 +54,9 @@ local record Part
   --- The last state of a window.
   mut state?: Host.State
   mut marks: string
-  --- The words of the tag that are commands.
+  --- The words of the tag that are commands, without those that have nothing to do now, which are in `dim`.
   mut words: {string}
+  mut dim: {string}
   --- The selection, which goes with each action.
   mut held?: Held
 end
@@ -86,7 +89,7 @@ end
 local function part_of(parts: mut {string: Part}, id: string): Part
   local part = parts[id]
   if part == nil then
-    part = { id = id, tag = "", body = "", full = false, html = "", status = "", says = "", marks = "", words = {} }
+    part = { id = id, tag = "", body = "", full = false, html = "", status = "", says = "", marks = "", words = {}, dim = {} }
     parts[id] = part
   end
   return part
@@ -148,9 +151,9 @@ local class Desk
       if kind == "tag" then
         part.tag = text
       elseif kind == "body" then
-        part.full, part.body = true, text
+        part.full, part.body, part.on = true, text, said.n
       elseif kind == "more" then
-        part.full, part.body = true, part.body .. text
+        part.full, part.body, part.on = true, part.body .. text, said.n
       elseif kind == "state" then
         part.state = said.state
       elseif kind == "marks" then
@@ -160,11 +163,17 @@ local class Desk
       elseif kind == "status" then
         part.status, part.says = html, said.says or ""
       elseif kind == "words" then
-        local all: mut {string} = {}
-        for _, range in ipairs(assert(said.ranges)) do
-          all[#all + 1] = units(part.tag, range[1]!, range[2]!)
+        local all, dim: mut {string}, mut {string} = {}, {}
+        for _, range in ipairs(assert(said.dim)) do
+          dim[#dim + 1] = units(part.tag, range[1]!, range[2]!)
         end
-        part.words = all
+        for _, range in ipairs(assert(said.ranges)) do
+          local word = units(part.tag, range[1]!, range[2]!)
+          if (" " .. table.concat(dim, " ") .. " "):find(" " .. word .. " ", 1, true) == nil then
+            all[#all + 1] = word
+          end
+        end
+        part.words, part.dim = all, dim
       elseif kind == "select" or kind == "show" then
         -- A place that the program shows is not a selection of the person.
         local from, to = assert(said.from), assert(said.to)
@@ -225,11 +234,11 @@ local class Desk
   end
 
   --- Writes to a path as the page does, and waits until the program has done it. An error is in `refused`.
-  function write(self, path: string, data: string)
+  function write(self, path: string, data: string, on?: integer, lines?: integer)
     self.sent = self.sent + 1
     local n = self.sent
     self.asked = n
-    assert(self.writer:write(assert(Json.encode({ n = n, path = path, data = data })) .. "\n"))
+    assert(self.writer:write(assert(Json.encode({ n = n, path = path, data = data, on = on or Json.null, lines = lines or Json.null })) .. "\n"))
     self:wait("the end of " .. path .. ": " .. data:sub(1, 200), function(): true?
       return if self.did >= n then true else nil end
     end)
@@ -362,8 +371,8 @@ local class Desk
     self:ctl(name, "press " .. word)
   end
 
-  --- Presses the link whose text is `text` in the rendered body or the status of a window. `apart` is a press with Cmd.
-  function follow(self, name: string, text: string, apart?: boolean)
+  --- Presses the link whose text is `text` in the rendered body or the status of a window.
+  function follow(self, name: string, text: string)
     local to = self:wait("the link " .. text .. " in " .. name, function(): string?
       local part = self:has(name)
       if part == nil then return nil end
@@ -380,7 +389,7 @@ local class Desk
     if String.starts_with(to, "!") then
       self:press(name, to:sub(2))
     else
-      self:ctl(name, (if apart == true then "apart" else "plumb" end) .. " " .. (to:gsub("^%./", "")))
+      self:ctl(name, "plumb " .. (to:gsub("^%./", "")))
     end
   end
 
@@ -401,8 +410,14 @@ local class Desk
     return length(body:sub(1, assert(body:find(text, 1, true)) - 1))
   end
 
-  --- Types `words` after the bar of a tag, and presses Enter there. The tag must have a command word.
-  function line(self, name: string, words: string)
+  --- Types `words` over the selection in the body of a window, and presses Enter. The words are a note.
+  function comment(self, name: string, words: string)
+    self:line(name, words, true)
+  end
+
+  --- Types `words` after the bar of a tag, and presses Enter there. The tag must have a command word. If `asking` is true, the person typed the words in
+  --- the body.
+  function line(self, name: string, words: string, asking?: boolean)
     local id = self:id_of(name)
     -- The program adds the command words of a new window after its text. What is typed before that would remove them.
     if self:has(id) ~= nil then
@@ -419,25 +434,34 @@ local class Desk
     local at = length(tag)
     local what: mut {string: Json.Value} = { from = at, to = at, note = false, fresh = true }
     if part ~= nil and part.held ~= nil then what["held"] = part.held! end
+    if asking == true then what["asking"] = { line = "" } end
     self:ctl(id, "enter " .. assert(Json.encode(what)))
   end
 
-  --- Writes the whole text of a window, as a person who types there.
-  function type(self, name: string, text: string)
+  --- Writes the whole text of a window, as a person who types there. `on` is the number of an earlier update of the text, if the page did not have
+  --- the later ones yet. `lines` is the number of lines that end in it, if the person pasted them.
+  function type(self, name: string, text: string, on?: integer, lines?: integer)
+    -- A new window shows its name before its text.
     local part = self:window(name)
+    if on == nil then self:settle() end
+    local had = on or part.on
     part.body = text
-    self:write(part.id .. "/body", text)
+    self:write(part.id .. "/body", text, had, lines)
+  end
+
+  --- Types `words` at the end of the text of a window. A `\n` is Enter.
+  function types(self, name: string, words: string)
+    local part = self:window(name)
+    self:settle()
+    local _, lines = words:gsub("\n", "")
+    self:type(name, part.body .. words, part.on, if lines > 0 then lines else nil end)
   end
 
   --- Selects the first `text` in the source of a window. An empty `text` removes the selection.
   function select(self, name: string, text: string)
     local part = self:window(name)
     -- The program can select a text that it has just changed. An answer to a message comes after that.
-    self:room()
-    local n = self.sent
-    self:wait("an answer of the program", function(): true?
-      return if self.did >= n then true else nil end
-    end)
+    self:settle()
     if text == "" then
       part.held = nil
       return
@@ -456,6 +480,15 @@ local class Desk
   function put(self, name: string, text: string)
     assert(Fs.mkdirs(Fs.dirname(self.home .. "/" .. name)))
     assert(Fs.write(self.home .. "/" .. name, text))
+  end
+
+  --- Waits until the page has what the program sent before now.
+  function settle(self)
+    self:room()
+    local n = self.sent
+    self:wait("an answer of the program", function(): true?
+      return if self.did >= n then true else nil end
+    end)
   end
 
   --- Reports the size of each part, as the page does after each change of the layout. A line of text is 20 pixels high.

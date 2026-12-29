@@ -3,7 +3,7 @@
 local Desk = require("tests.desk")
 local Test = require("cosmic.test")
 
-Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.txt", letters = "r" }, { path = "lib", letters = "r" }, { path = "settings.txt", letters = "r" }, { path = "shortcuts.txt", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "style.css", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.txt", letters = "r" } }, loopback = { "127.0.0.1" } }
+Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
 
 --- An app that repeats what it hears, and answers.
 local ECHO <const> = [[
@@ -102,6 +102,34 @@ local function test_a_program_gets_the_presses_on_the_words_of_its_tag()
   end, { files = { ["apps/Two/main.tl"] = TWO } })
 end
 
+local function test_a_button_in_a_text_runs_its_line_also_with_a_colon()
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb b.md")
+    desk:follow("b.md", "Say")
+    desk:text("+echo", "a: b, 100% c:d\n")
+    -- `%ad` is no letter, so the line stays as it is.
+    desk:wait("the line with signs", function(): true?
+      return if desk:window("b.md").html:find("--format=%25ad%3A%25s", 1, true) ~= nil then true else nil end
+    end)
+    desk:follow("b.md", "Other")
+    desk:text("+printf", "e:f")
+    -- The address of a link that is no button is still checked.
+    assert(desk:window("b.md").html:find("about:invalid", 1, true) ~= nil, desk:window("b.md").html)
+    -- A button in the tag of a window, too.
+    desk:line("home.md", "win write b.md/status '[Third](<!date; echo g:h>)'")
+    desk:follow("b.md", "Third")
+    desk:text("+date", "g:h")
+  end, { files = { ["b.md"] = "[Say](<!echo a: b, 100% c:d>)\n\n[Log](<!echo --format=%ad:%s>)\n\n- **[Other](!printf%20e:f)**\n\n[Bad](javascript:x)\n" } })
+end
+
+local function test_back_is_a_command_of_the_page()
+  Desk.run(function(desk)
+    desk:line("page", "Back")
+    desk:heard("back", function(_): boolean return true end)
+    assert(desk:has("+Back") == nil and desk:has("+Errors") == nil, desk:picture())
+  end)
+end
+
 local function test_a_word_that_a_person_writes_in_a_tag_is_a_button()
   Desk.run(function(desk)
     local id = desk:window("home.md").id
@@ -110,7 +138,7 @@ local function test_a_word_that_a_person_writes_in_a_tag_is_a_button()
     desk:text("+ls", "hello.sh")
     desk:press("home.md", "Edit")
     desk:type("home.md", "changed")
-    desk:commands("home.md", "View Get Undo Put ls Del")
+    desk:commands("home.md", "View Get ls Del Undo Put")
   end, { files = { ["hello.sh"] = "echo built\n" } })
 end
 
@@ -129,9 +157,9 @@ local function test_a_program_that_takes_lines_begins_again_for_a_line()
     desk:line(id, "second")
     local part = desk:text(id, '"second"')
     assert(part.body:find('"Stop"', 1, true) ~= nil, part.body)
-    -- What is typed about a selection is a note, and does not go to the program.
+    -- What is typed over a selection is a note, and does not go to the program.
     desk:select(id, '"second"')
-    desk:line(id, "about this")
+    desk:comment(id, "about this")
     desk:text("+Notes", "about this")
     assert(part.body:find("about this", 1, true) == nil, part.body)
   end, { files = { ["in.sh"] = "win write ctl input\nwin follow\n" } })
@@ -165,7 +193,7 @@ local function test_the_counter_counts()
     end
     desk:drawn("+Counter", "Count: 3")
     -- The program draws this text, so there is nothing to take back.
-    desk:commands("+Counter", "Stop Del")
+    desk:commands("+Counter", "Del Stop")
     desk:press("+Counter", "Stop")
     desk:over("+Counter")
   end)

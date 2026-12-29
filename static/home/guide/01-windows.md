@@ -1,0 +1,60 @@
+# 1. windows
+
+Each window has two parts:
+
+- The **tag** is the line at the top.
+- The **body** is the text below it.
+
+A tag is text. Click in it and type. The guide uses the names of the keys of a Mac. On other computers, Cmd is Ctrl and Option is Alt.
+
+Look at the tag of this window. It has three parts:
+
+- The first word is the **name** of the window. Here it is the name of a file.
+- The words after the name are **commands**. Click a word to run it.
+- After the **bar** (`|`) is space for you. Type a line there and press Enter to run it.
+
+If this window is small, click the small box at the left of its tag. The window then gets the most space.
+
+## try it
+
+1. Click `Edit` in the tag of this window. The body shows the source of this text, and `View` replaces `Edit`. Click `View` to return.
+2. Click after the bar of this tag, type `echo hello`, and press Enter. A new window, `guide/+echo`, shows the output.
+3. The line stays in the tag, so you can run it again with Enter. To run another line, replace it: change it to `echo again` and press Enter.
+4. Click `Del` in the tag of `guide/+echo`. The window closes.
+
+The part of a name before the slash is a folder. If the part after it starts with `+`, the window is not a file. It is the output of a program, or a text that you did not save.
+
+If you delete the bar by accident, type `|` again. The page then knows where your line begins.
+
+## let the page complete a word
+
+Type the start of a word in a tag and press Tab. The page completes the word:
+
+- The first word after the bar becomes a command, a program or a command of the shell.
+- A later word becomes the name of a file or a folder. After `Move`, `Column` or `Model` it becomes a value for that command.
+- A word that starts with `+` becomes the name of a window.
+
+If several names match, Tab writes the part that they share, and the right side of the tag lists them. Press Tab again to go through the list, and Shift+Tab to go back, or click a name. Escape returns the word that you typed.
+
+## commands that light up
+
+A command is dim while it has nothing to do. These commands are after `Del` in a window where you can type:
+
+- `Put` saves a text to its file. `Undo` reverses a change, and `Redo` makes it again.
+- When you change a text, `Put` and `Undo` light up. `Undo` also reverses the changes of programs and agents.
+- `Stop` appears while a program runs in the window. It ends the program.
+
+## your own commands
+
+You can write any word before the bar. The word is then a command that you can click:
+
+- The name of a file opens the file.
+- Any other word is a line for the shell, such as `date`.
+
+Type `date` after `Del` in this tag, and click it. To remove the word, delete it as you delete any text.
+
+The line at the top of the page is a tag too. Its commands are for the whole page. The line above the windows of a column is the tag of that column.
+
+If you do not know a command, find it in [the list of all commands](commands.md).
+
+Next: [Files](02-files.md)
