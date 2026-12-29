@@ -871,7 +871,9 @@ local function told_status(window: Part)
   local sends = window.listens
   if sends ~= nil then
     status = ""
-    if talks ~= Heard.STATES["writing"] then talks = String.trim(talks .. " [■](!Talk \"Stop\") " .. sends) end
+    if talks ~= Heard.STATES["writing"] then
+      talks = String.trim(talks .. " [■](!Talk \"Stop\") " .. sends)
+    end
   end
   local first = State.first(window.records or {})
   -- While a word is completed, the matches have the whole place.
@@ -3086,10 +3088,12 @@ end
 local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (nil, Failure)} = {
   talk = talk,
   heard = words_came,
-  -- `hears STATE` says how the speech goes (`Heard.STATES`), and `talks TEXT` why there is none.
+  -- `hears STATE` says how the speech goes ([`lib.heard.STATES`]), and `talks TEXT` why there is none.
   hears = function(window: Part, rest: string): (true) | (nil, Failure)
     local words = Heard.STATES[rest]
-    if words == nil then return nil, Failure.new("hears: `" .. rest .. "` is no state of a speech") end
+    if words == nil then
+      return nil, Failure.new("hears: `" .. rest .. "` is no state of a speech")
+    end
     window.talks = words
     told_status(window)
     return true
