@@ -90,6 +90,8 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
   /// The width of the words.
   private var room: CGFloat { max(min(bounds.width - 2 * look.pad, look.style.number("width", 640)), 40) }
 
+  /// The space beside code in a paragraph.
+  private static func space(_ face: Paper.Face, _ size: CGFloat) -> CGFloat { 0.3 * face.size * size }
   /// Returns the words of the part `number` with their fonts, colors and boxes.
   private func string(_ paper: Paper, _ number: Int) -> NSAttributedString {
     let out = NSMutableAttributedString(string: paper.text as String, attributes: attributes), size = look.size
@@ -100,6 +102,11 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
       if face.struck { its[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
       if face.link != nil, !face.button { its[.underlineStyle] = NSUnderlineStyle.single.rawValue; if face.color == "soft" { its[.underlineColor] = look.line } }
       out.addAttributes(its, range: run.range)
+    }
+    // Code in a paragraph has space on both sides, where the page draws its box.
+    for run in paper.runs where run.face.code && !run.face.button {
+      let first = run.range.location, last = NSMaxRange(run.range) - 1
+      for at in [first - 1, last] where at >= 0 && at < out.length && out.mutableString.character(at: at) != 10 { out.addAttribute(.kern, value: Self.space(run.face, size), range: NSRange(location: at, length: 1)) }
     }
     for (k, item) in paper.items.enumerated() {
       let its = NSTextAttachment(), (picture, box) = drawn(item.what, "\(number) \(k)"); its.image = picture; its.bounds = box
@@ -245,9 +252,9 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
     // Code in a paragraph, and buttons.
     textStorage.enumerateAttribute(Self.face, in: seen) { value, range, _ in
       guard let face = value as? Paper.Face, face.code || face.button else { return }
-      let high = (face.size * look.size * 1.3).rounded() + (face.button ? 6 : 0)
+      let high = (face.size * look.size * 1.3).rounded() + (face.button ? 6 : 0), space = face.button ? 0 : Self.space(face, look.size)
       for box in boxes(face.button ? whole_(range.location) { $0.button && $0.link == face.link } : range) {
-        let place = CGRect(x: box.minX - (face.button ? 0 : 2), y: box.maxY - high + (face.button ? 3 : 0), width: box.width + (face.button ? 0 : 4), height: high)
+        let place = CGRect(x: box.minX - space, y: box.maxY - high + (face.button ? 3 : 0), width: box.width + space, height: high)
         if !face.button { look.text.withAlphaComponent(0.13).setFill(); UIBezierPath(roundedRect: place, cornerRadius: look.round).fill(); continue }
         look.tag.setFill(); look.line.setStroke(); let edge = UIBezierPath(rect: place.insetBy(dx: 0.5, dy: 0.5)); edge.fill(); edge.stroke()
       }

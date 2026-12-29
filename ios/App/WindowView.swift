@@ -94,7 +94,7 @@ final class WindowView: UIView, Owner {
   }
 
   /// Leaves `floor` points free below the end of the text. Without `bounces`, a swipe past the end of the text moves the page.
-  func rest(_ floor: CGFloat, bounces: Bool) { for one in [body, sheet] { one.contentInset.bottom = 24 + floor; one.bounces = bounces } }
+  func rest(_ floor: CGFloat, bounces: Bool) { for one in [body, sheet] { one.contentInset.bottom = 24 + floor; one.verticalScrollIndicatorInsets.bottom = floor; one.bounces = bounces } }
 
   // MARK: The program
 

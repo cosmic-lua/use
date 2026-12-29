@@ -12,6 +12,8 @@ class Reader: Text, UITextViewDelegate {
   override init(look: Look) {
     super.init(look: look); delegate = self; alwaysBounceVertical = false; keyboardDismissMode = .interactive
     contentInset.bottom = 24
+    // iOS would add the space of the clock at the top once more.
+    automaticallyAdjustsScrollIndicatorInsets = false
   }
   required init?(coder: NSCoder) { fatalError("use init(look:)") }
   override func dressed() { super.dressed(); textContainerInset = UIEdgeInsets(top: 14, left: look.pad, bottom: 14, right: look.pad) }
