@@ -123,7 +123,7 @@ final class Sheet: Reader {
       style.paragraphSpacingBefore = line.above * size; style.headIndent = line.left * size; style.firstLineHeadIndent = line.left * size
       // The sign of a list, such as `1.`, stands left of the text.
       let sign = line.hangs ? NSRange(location: line.range.location, length: max(out.mutableString.range(of: "\t", range: line.range).location - line.range.location, 0)) : NSRange()
-      let its = out.attributedSubstring(from: sign).size().width.rounded(.up) + 4, hang = max(1.1 * size, its), wide = line.hangs && its > line.left * size
+      let its = line.step ? line.left * size : out.attributedSubstring(from: sign).size().width.rounded(.up) + 4, hang = max(1.1 * size, its), wide = line.hangs && its > line.left * size
       if line.hangs { style.firstLineHeadIndent = max(line.left * size - hang, 0); style.tabStops = [NSTextTab(textAlignment: .left, location: line.left * size)] } else if let tab = line.tab { style.tabStops = [NSTextTab(textAlignment: .left, location: (line.left + tab) * size)] }
       style.alignment = line.side == .right ? .right : line.side == .middle ? .center : .left; style.tighteningFactorForTruncation = 0; style.lineBreakMode = line.cut ? .byTruncatingTail : .byWordWrapping
       var room = textContainer!.size.width
@@ -325,6 +325,11 @@ final class Sheet: Reader {
       let box = manager.boundingRect(forGlyphRange: manager.glyphRange(forCharacterRange: range, actualCharacterRange: nil), in: textContainer!).offsetBy(dx: origin.x, dy: origin.y)
       if control.view.superview !== self { addSubview(control.view) }
       control.view.frame = NSRect(x: box.minX, y: (box.maxY - gap.size.height).rounded(), width: gap.size.width, height: gap.size.height); used.append(control)
+      if let mark = control.view as? Mark {
+        // The tab behind the sign has the baseline of the words.
+        let next = manager.glyphIndexForCharacter(at: range.location + 1), line = manager.lineFragmentRect(forGlyphAt: next, effectiveRange: nil).offsetBy(dx: 0, dy: origin.y)
+        mark.frame = NSRect(x: box.minX, y: line.minY, width: gap.size.width, height: line.height); mark.base = manager.location(forGlyphAt: next).y
+      }
     }
     controls.filter { one in !used.contains { $0 === one } }.forEach { $0.view.removeFromSuperview() }; controls = used
   }
@@ -352,6 +357,10 @@ final class Control: NSObject, NSTextFieldDelegate {
 
   init(_ input: Paper.Input, _ n: Int, _ sheet: Sheet) {
     self.input = input; self.n = n; self.sheet = sheet
+    if input.kind == .step {
+      let one = Mark(sheet.look); (field, button, view) = (nil, nil, one)
+      super.init(); one.press = { [weak self] in self?.click() }; show(); return
+    }
     if input.kind == .text {
       let one = Field(string: input.value), box = Frame(sheet.look, one); one.font = sheet.look.mono; one.textColor = sheet.look.text; one.isBordered = false; one.drawsBackground = false; one.focusRingType = .none; one.usesSingleLineMode = true
       (field, button, view) = (one, nil, box)
@@ -363,7 +372,7 @@ final class Control: NSObject, NSTextFieldDelegate {
     super.init()
     field?.delegate = self; field?.isEnabled = input.from != nil; button?.isEnabled = input.from != nil; button?.target = self; button?.action = #selector(pressed); show()
   }
-  func show() { button?.state = input.on ? .on : .off }
+  func show() { button?.state = input.on ? .on : .off; if let mark = view as? Mark { mark.state = input.value; mark.toolTip = input.value } }
   /// Takes the state that the program knows. A field in which the person types keeps its words until the program has them.
   func take(_ new: Paper.Input) {
     if let field, field.currentEditor() != nil, telling > (sheet?.owner?.page?.seen ?? 0) { return }
@@ -376,9 +385,29 @@ final class Control: NSObject, NSTextFieldDelegate {
   }
   /// Does what the person does, for the tests.
   func type(_ words: String) { field?.stringValue = words; sheet?.changed(self, to: words) }
-  func click() { button?.performClick(nil) }
+  func click() {
+    if input.kind == .step { sheet?.changed(self, to: input.on ? input.off : input.yes) } else { button?.performClick(nil) }
+  }
 }
 
+/// The sign of a step, as in style.css. A click sets the step to done, or back to waiting.
+final class Mark: Plain {
+  private let look: Look
+  var state = "" { didSet { if state != oldValue { needsDisplay = true } } }
+  /// The place of the baseline of the words beside it.
+  var base: CGFloat = 0 { didSet { if base != oldValue { needsDisplay = true } } }
+  var press: () -> Void = {}
+  init(_ look: Look) { self.look = look; super.init(frame: .zero) }
+  required init?(coder: NSCoder) { fatalError() }
+  var sign: String { ["done": "\u{2713}", "working": "\u{25b8}", "blocked": "?"][state] ?? "\u{25cb}" }
+  override func draw(_ dirty: NSRect) {
+    let words = NSAttributedString(string: sign, attributes: [.font: look.face(look.size, bold: false, mono: false), .foregroundColor: state == "working" || state == "blocked" ? look.link : look.soft])
+    words.draw(with: NSRect(x: (bounds.width - words.size().width) / 2, y: base, width: 0, height: 0), options: [])
+  }
+  override func mouseDown(with event: NSEvent) {}
+  override func mouseUp(with event: NSEvent) { if bounds.contains(convert(event.locationInWindow, from: nil)) { press() } }
+  override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
+}
 /// A field for words. Its frame shows whether it has the cursor.
 private final class Field: NSTextField {
   override func becomeFirstResponder() -> Bool { superview?.needsDisplay = true; return super.becomeFirstResponder() }
@@ -407,6 +436,7 @@ final class Gap: NSTextAttachmentCell {
     if case .image(let file, let stamp, _) = what { picture = sheet.owner?.page?.picture(file, stamp) } else { picture = nil }
     if case .drawing(let node) = what { drawing = NSImage(data: Data(node.xml(look.drawn).utf8)) } else { drawing = nil }
     switch what {
+    case .input(let input) where input.kind == .step: size = NSSize(width: 1.1 * em, height: 1)
     case .input(let input): size = input.kind == .text ? NSSize(width: room, height: look.tall + 8) : NSSize(width: 18, height: 18)
     case .amount: size = NSSize(width: room - 3 * em, height: 10)
     default:
@@ -417,7 +447,7 @@ final class Gap: NSTextAttachmentCell {
   required init(coder: NSCoder) { fatalError() }
   override func cellSize() -> NSSize { size }
   override func cellBaselineOffset() -> NSPoint {
-    if case .input(let input) = what { return NSPoint(x: 0, y: input.kind == .text ? -8 : -4) }
+    if case .input(let input) = what, input.kind != .step { return NSPoint(x: 0, y: input.kind == .text ? -8 : -4) }
     return .zero
   }
   override func draw(withFrame frame: NSRect, in view: NSView?) {
