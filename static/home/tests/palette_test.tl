@@ -1,6 +1,11 @@
 --- What a few letters find in the list below `Go` and `Do`.
 
+local Desk = require("tests.desk")
 local Palette = require("lib.palette")
+local String = require("cosmic.string")
+local Test = require("cosmic.test")
+
+Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
 
 --- Returns the texts of the best of `names`, with spaces between them.
 local function best(query: string, names: {string}): string
@@ -28,4 +33,68 @@ end
 local function test_all_words_must_fit_and_equal_ones_keep_their_order()
   assert(best("guide md", { "guide/a.md", "guide/b.md", "lib/c.md" }) == "guide/a.md guide/b.md")
   assert(best("", { "z", "a", "m", "b" }) == "z a m")
+end
+
+--- Returns the list that the page shows now, with a `>` before the chosen line, and "" without a list.
+local function listed(desk: Desk): string
+  local out: mut {string} = {}
+  for i = #desk.said, 1, -1 do
+    local one = desk.said[i]!
+    if one.kind == "choices" then
+      for n, choice in ipairs(one.choices or {}) do
+        out[n] = (if n == one.at then ">" else "" end) .. choice.text
+      end
+      break
+    end
+  end
+  return table.concat(out, " ")
+end
+
+--- Types `line` after the bar of `id`.
+local function types(desk: Desk, id: string, line: string)
+  local tag = (if id == "page" then desk.page_tag else desk.parts[id]!.tag end):match("^[^|]*")! .. "| " .. line
+  if id == "page" then desk.page_tag = tag else desk.parts[id]!.tag = tag end
+  desk:write(id .. "/tag", tag)
+end
+
+local function test_go_finds_windows_and_files()
+  Desk.run(function(desk)
+    desk:line("home.md", "New sub/plan.md")
+    local plan = desk:window("sub/plan.md").id
+    local home = desk:window("home.md").id
+    desk:ctl(home, "press Go")
+    assert(String.ends_with(desk.page_tag, " | Go "), desk.page_tag)
+    -- Enter goes to the window where the person was before.
+    assert(String.starts_with(listed(desk), ">sub/plan.md home.md "), listed(desk))
+    types(desk, "page", "Go zet")
+    assert(listed(desk) == ">sub/zeta.txt", listed(desk))
+    desk:ctl("page", "pick 1")
+    desk:window("sub/zeta.txt")
+    assert(listed(desk) == "" and String.ends_with(desk.page_tag, " | "), desk.page_tag)
+    -- A typed line does the same, also in the tag of a window.
+    types(desk, plan, "Go sub/pla")
+    assert(listed(desk) == ">sub/plan.md sub/plane.md", listed(desk))
+    desk:ctl(plan, "pick down")
+    desk:ctl(plan, "pick write")
+    assert(String.ends_with(desk.parts[plan]!.tag, "| Go sub/plane.md"), desk.parts[plan]!.tag)
+    desk.focused = ""
+    desk:line(plan, "Go zeta")
+    assert(desk.focused == desk:window("sub/zeta.txt").id and listed(desk) == "")
+  end, { files = { ["sub/plan.md"] = "", ["sub/plane.md"] = "", ["sub/zeta.txt"] = "zeta" } })
+end
+
+local function test_do_runs_a_command_and_escape_brings_back_the_line()
+  Desk.run(function(desk)
+    local home = desk:window("home.md").id
+    types(desk, "page", "echo hi")
+    desk:ctl(home, "press Do")
+    types(desk, "page", "Do newc")
+    assert(listed(desk) == ">Newcol", listed(desk))
+    desk:ctl("page", "pick end")
+    assert(listed(desk) == "" and String.ends_with(desk.page_tag, " | echo hi"), desk.page_tag)
+    local columns = #desk.columns
+    types(desk, "page", "Do newc")
+    desk:ctl("page", "pick 1")
+    assert(#desk.columns == columns + 1)
+  end)
 end

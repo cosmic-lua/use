@@ -65,6 +65,7 @@ local Kinds = require("lib.kinds")
 local Lines = require("lib.lines")
 local Net = require("cosmic.net")
 local Own = require("lib.own")
+local Palette = require("lib.palette")
 local Past = require("lib.past")
 local Settings = require("lib.settings")
 local Sheet = require("lib.sheet")
@@ -180,6 +181,8 @@ local record Part
   mut into?: string
   --- The time when the person ran the line, if the page must then show this window.
   mut goes?: integer
+  --- When the person last did something here, as a number that grows.
+  mut turn?: integer
   --- Whether the window has no place on the page, because its program works without a window or has not printed anything yet. The app List shows such
   --- windows.
   mut away?: boolean
@@ -327,6 +330,13 @@ local record Going
   --- The completion in progress in a tag, and the function that ends it. `complete` handles a line `complete` of `ctl`.
   mut completing?: Complete.Going
   mut completed: function()
+  --- The list below `Go` or `Do` in a tag. `pick` handles its lines of `ctl`, and `picks` follows what the person types.
+  mut picking?: Palette.Going
+  mut pick: function(part: Part?, text: string): (true) | (nil, Failure)
+  mut picks: function(part: Part?)
+  mut picked: function(id: string)
+  mut choices: function(word: string, folder: string): {Palette.Item}
+  mut turns: integer
   --- Returns the commands that have nothing to do in a window now, with a space between them.
   mut none: function(window: Part): string
   mut complete: function(part: Part?, text: string): (true) | (nil, Failure)
@@ -351,6 +361,10 @@ local going: Going = {
   completed = function() end, nearest = function(_: Part, _: boolean) end, column = function(_: string): Part?
     return nil
   end,
+  turns = 0, picked = function(_: string) end, choices = function(_: string, _: string): {Palette.Item}
+    return {}
+  end, picks = function(_: Part?)
+  end, pick = function(_: Part?, _: string): (true) | (nil, Failure) return true end,
   none = function(_: Part): string return "" end,
   complete = function(_: Part?, _: string): (true) | (nil, Failure) return true end,
 }
@@ -3489,6 +3503,7 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
   end
   if word == "complete" then return going.complete(part, rest) end
   if word == "past" then return going.recall(part, rest) end
+  if word == "pick" then return going.pick(part, rest) end
   local match = if word == "press" then rest:match("^Complete (%d+)$") else nil end
   if match ~= nil then return going.complete(part, '{"match":' .. match .. "}") end
   -- `runs JSON` runs the selected `text`, which can have several lines.
@@ -3504,7 +3519,7 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     local first = rest:match("^%S+") or ""
     local mine = Own.mine(first)
     local its = if mine then nil else Words.of(rest) end
-    if its ~= nil and (its.name == "Left" or its.name == "Right" or its.name == "Column" or its.name == "Columns" or its.name == "Move") then
+    if its ~= nil and (its.name == "Left" or its.name == "Right" or its.name == "Column" or its.name == "Columns" or its.name == "Move" or (word == "press" and (its.name == "Go" or its.name == "Do"))) then
       return control(if its.page then nil else part end, its.does)
     end
     if part == nil then
@@ -3761,6 +3776,141 @@ going.recall = function(part: Part?, how: string): (true) | (nil, Failure)
   going.retag(part, tag)
   tell({ kind = "cursor", id = if part ~= nil then part.id else "page" end, to = Lines.units(tag, #tag) })
   return true
+end
+
+--- Shows the list, or takes it away if there is none.
+going.picked = function(id: string)
+  local now = going.picking
+  local shown: mut {Host.Choice} = {}
+  local none: {Palette.Item} = {}
+  for n, one in ipairs(if now ~= nil then now.shown else none end) do
+    shown[n] = { text = one.text, note = one.note }
+  end
+  tell({ kind = "choices", id = id, choices = if #shown > 0 then shown else nil end, at = if now ~= nil then now.at else nil end })
+end
+
+--- Returns all that `Go` or `Do` can choose. The window where the person is comes after the other windows, so that Enter goes to the one before.
+going.choices = function(word: string, folder: string): {Palette.Item}
+  if word == "Do" then return Palette.commands(HOME, going.shortcuts or {}, #columns) end
+  local all: mut {Palette.Item} = {}
+  local windows: mut {Part} = {}
+  local open_now: mut {string: boolean} = {}
+  for _, one in ipairs(ordered()) do
+    if one.away ~= true and one.waits == nil then windows[#windows + 1] = one end
+  end
+  local order: mut {string: integer} = {}
+  for n, one in ipairs(windows) do
+    order[one.id] = if one.id == going.recently then 1000 else n - 1000 * (one.turn or 0) end
+  end
+  table.sort(windows, function(a: Part, b: Part): boolean return order[a.id]! < order[b.id]! end)
+  for _, one in ipairs(windows) do
+    local name = name_of(one)
+    if name ~= "" then open_now[place(name)] = true end
+    all[#all + 1] = { text = if name ~= "" then short(place(name)) else String.trim((halves(one.tag))) end, note = "column " .. tostring(index_of_part(columns, column_of(one))), does = one.id }
+  end
+  for _, root in ipairs(if folder == HOME or String.starts_with(folder, HOME .. "/") then { HOME } else { folder, HOME } end) do
+    for _, name in ipairs(Palette.files(root, 3000)) do
+      local path = root .. "/" .. name
+      if open_now[path] ~= true then all[#all + 1] = { text = short(path), does = path } end
+    end
+  end
+  return all
+end
+
+--- Follows the line that the person types in a tag: after `Go` or `Do` and a space, the tag has a list. The words for an agent have none.
+going.picks = function(part: Part?)
+  local id = if part ~= nil then part.id else "page" end
+  local _, line = halves(if part ~= nil then part.tag else page_tag end)
+  local word, query = line:match("^%s*(%a%a)%s+(.*)$")
+  local was = going.picking
+  if (word ~= "Go" and word ~= "Do") or (part ~= nil and part.input == true) or Own.mine(word!) then
+    if was ~= nil then
+      going.picking = nil
+      going.picked(was.id)
+    end
+    return
+  end
+  if was ~= nil and was.id ~= id then
+    going.picking = nil
+    going.picked(was.id)
+    was = nil
+  end
+  local now: Palette.Going = if was ~= nil and was.word == word then was else {
+    id = id, word = assert(word), line = "", items = going.choices(assert(word), folder_of(part or going.recent() or active_column())), shown = {}, at = 1, query = "",
+  } end
+  now.query, now.at = String.trim(assert(query)), 1
+  now.shown = Palette.best((now.query:gsub(":%d+$", "")), now.items, 9)
+  going.picking = now
+  going.picked(id)
+end
+
+--- `pick WHAT` handles the list below `Go` and `Do`:
+--- - `Go` or `Do`: writes that word in the tag of the page, with its list
+--- - `Go WORDS` or `Do WORDS`: takes the chosen line, or the best one for these words
+--- - `up`, `down`: chooses another line
+--- - `write`: writes the chosen line in the tag
+--- - a number: takes that line
+--- - `end`: takes the list away, and brings back the line that was in the tag of the page
+going.pick = function(part: Part?, text: string): (true) | (nil, Failure)
+  local word, query = text:match("^(%a%a)%s*(.*)$")
+  local now = going.picking
+  if word == "Go" or word == "Do" then
+    if now == nil or now.word ~= word or now.query ~= query then
+      if query == "" then
+        local left, right = halves(page_tag)
+        local line = if now ~= nil and now.id == "page" then now.line else String.trim(right) end
+        going.picking = nil
+        going.retag(nil, String.trim(left) .. " | " .. word .. " ")
+        going.picks(nil)
+        if going.picking ~= nil then going.picking!.line = line end
+        tell({ kind = "cursor", id = "page" })
+        return true
+      end
+      local items = going.choices(word!, folder_of(going.recent() or active_column()))
+      now = { id = if now ~= nil then now.id else "page" end, word = assert(word), line = "", items = items, shown = Palette.best((query!:gsub(":%d+$", "")), items, 1), at = 1, query = assert(query) }
+    end
+  end
+  -- The page can answer to a list that is gone.
+  if now == nil or (word == nil and now.id ~= (if part ~= nil then part.id else "page" end)) then
+    return true
+  end
+  local its = parts[now.id]
+  local count = #now.shown
+  if (text == "up" or text == "down") and count > 0 then
+    now.at = (now.at - 1 + (if text == "up" then -1 else 1 end)) % count + 1
+    going.picked(now.id)
+    return true
+  end
+  local one = now.shown[math.tointeger(tonumber(text)) or now.at]
+  if text == "write" then
+    if one ~= nil then
+      local tag = String.trim((halves(if its ~= nil then its.tag else page_tag end))) .. " | " .. now.word .. " " .. one.text
+      going.retag(its, tag)
+      tell({ kind = "cursor", id = now.id, to = Lines.units(tag, #tag) })
+      going.picks(its)
+    end
+    return true
+  end
+  going.picking = nil
+  going.picked(now.id)
+  if text == "up" or text == "down" then return true end
+  -- The bar can be empty already, or have another line if a program did this.
+  local left, right = halves(if its ~= nil then its.tag else page_tag end)
+  if String.starts_with(String.trim(right) .. " ", now.word .. " ") then
+    going.retag(its, String.trim(left) .. " | " .. if text == "end" then now.line else "" end)
+  end
+  if text == "end" then return true end
+  if one == nil then
+    return nil, Failure.new(now.word .. ": " .. (if now.word == "Go" then "no window or file" else "no command" end) .. " has the letters " .. now.query)
+  end
+  if now.word == "Do" then return control(its, "run " .. one.does) end
+  local line = now.query:match(":%d+$")
+  local window = parts[one.does]
+  if window ~= nil and line == nil then
+    focus(window)
+    return true
+  end
+  return open(its or going.recent() or active_column(), (if window ~= nil then place(name_of(window)) else one.does end) .. (line or ""))
 end
 
 going.completed = function()
@@ -4216,7 +4366,10 @@ local function write(path: string, data: string, person: boolean, asker?: string
   end
   if person and part ~= false then
     active = if part.windows ~= nil then part.id else column_of(part).id end
-    if part.windows == nil then going.recently = part.id end
+    if part.windows == nil then
+      going.recently, going.turns = part.id, going.turns + 1
+      part.turn = going.turns
+    end
   end
   if file == "ctl" then
     for line in String.lines(data) do
@@ -4277,6 +4430,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
     if going.completing ~= nil and going.completing!.id == its and not going.completing!.body and going.completing!.tag ~= tag then
       going.completed()
     end
+    if person then going.picks(if part == false then nil else part end) end
   elseif part == false then
     if file == "layout" then return lay(data, not person) end
     return nil, Failure.new(path .. ": cannot be written")

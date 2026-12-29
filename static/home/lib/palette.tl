@@ -2,6 +2,7 @@
 
 local Fs = require("cosmic.fs")
 local String = require("cosmic.string")
+local Words = require("lib.words")
 
 local record Palette
   --- One line of the list.
@@ -12,6 +13,21 @@ local record Palette
     note?: string
     --- What it does: a line for `control`, or an id of a window, or a name of a file.
     does: string
+  end
+  --- The list that the person sees now.
+  record Going
+    --- The id of the window of the tag, or `page`.
+    id: string
+    --- `Go` or `Do`.
+    word: string
+    --- The line that was in the tag before. Escape brings it back.
+    mut line: string
+    --- All that can be chosen, what the page shows of it, and the number of the chosen one.
+    items: {Palette.Item}
+    mut shown: {Palette.Item}
+    mut at: integer
+    --- What the person typed after the word.
+    mut query: string
   end
 end
 
@@ -81,6 +97,55 @@ function Palette.files(folder: string, most: integer): {string}
       end
     end
     at = at + 1
+  end
+  return out
+end
+
+--- Returns the first sentence of what the program `name` says about itself, or "".
+local function about(home: string, name: string): string
+  local text, _ = Fs.read(home .. "/apps/" .. name .. "/main.tl")
+  local first = (text or ""):match("^%-%-%- ([^\n]*)") or ""
+  return first:match("^(.-)[.:]%s") or first:match("^(.-)[.:]?$") or ""
+end
+
+--- Returns the commands: the words of the tags, the columns, and the programs in ~/apps. `keys` has the line of each key.
+function Palette.commands(home: string, keys: {string: string}, columns: integer): {Palette.Item}
+  local key_of: mut {string: string} = {}
+  for key, line in pairs(keys) do
+    local shown = key:gsub("%a+", function(one: string): string
+      return one:sub(1, 1):upper() .. one:sub(2)
+    end)
+    -- The shortest of several keys, and else the first one.
+    local was = key_of[line]
+    if was == nil or #shown < #was or (#shown == #was and shown < was) then key_of[line] = shown end
+  end
+  local out: mut {Palette.Item} = {}
+  local known: mut {string: boolean} = { Go = true, Do = true }
+  local function add(line: string, name: string)
+    known[line] = true
+    local item: Palette.Item = { text = line, note = key_of[line] or about(home, name), does = line }
+    out[#out + 1] = item
+  end
+  for _, word in ipairs(Words.ALL) do
+    if word.takes ~= "must" and known[word.name] ~= true then add(word.name, word.name) end
+  end
+  for n = 1, columns do
+    add("Column " .. tostring(n), "Column")
+  end
+  -- What the person's own keys do.
+  local lines: mut {string} = {}
+  for line in pairs(key_of) do
+    if known[line] ~= true and line:match("^Column %d+$") == nil then lines[#lines + 1] = line end
+  end
+  table.sort(lines)
+  for _, line in ipairs(lines) do
+    add(line, "")
+  end
+  local names, _ = Fs.list(home .. "/apps")
+  for _, name in ipairs(names or {}) do
+    if known[name] ~= true and name ~= "windows" and name ~= "Column" and name ~= "Columns" and name ~= "Move" and Fs.stat(home .. "/apps/" .. name .. "/main.tl") ~= nil then
+      add(name, name)
+    end
   end
   return out
 end

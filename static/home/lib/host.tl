@@ -51,6 +51,9 @@ local record Host
     "colors"
     --- The matches of a search in the window `id`, as pairs of positions in `ranges`.
     "finds"
+    --- The list below the tag of `id`, in `choices`, and the number of the chosen one, `at`. Without lines there is no list. The host sends the keys of
+    --- the list and a press on a line to `ctl`, as `pick up`, `pick down`, `pick write` for Tab, `pick end` for Escape, or `pick N`.
+    "choices"
     --- The short forms of the times in the rendered texts, in `times`.
     "times"
     --- The colors, fonts and sizes, in `theme`. The first one comes before the first `layout`.
@@ -284,6 +287,12 @@ local record Host
   end
 
   --- A line of the program. The fields that go with each `kind` are above.
+  --- A line of the list below a tag, and the words at its right end, such as a key.
+  record Choice
+    text: string
+    note?: string
+  end
+
   record Message
     kind: Kind
     id?: string
@@ -309,6 +318,8 @@ local record Host
     tool?: string
     colors?: {string: {integer}}
     units?: integer
+    choices?: {Choice}
+    at?: integer
     times?: {string: string}
     theme?: Theme
     shortcuts?: {string: string}

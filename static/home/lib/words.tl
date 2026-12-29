@@ -28,6 +28,7 @@ local function add(page: boolean, takes: string, words: {string})
 end
 
 add(true, "", { "Back", "Left", "Right", "Newcol", "Tidy", "Map", "Restart", "Lock" })
+add(true, "some", { "Go pick Go", "Do pick Do" })
 add(true, "must", { "Column", "Columns" })
 add(false, "", { "Get", "Put", "Undo", "Redo", "View", "Stop", "Del", "Delcol", "Send", "Talk", "Draw" })
 add(false, "", { "Next does Next", "Previous does Previous", "More does More", "Less does Less", "All does All", "Bar does Bar", "Run does Run", "Now does Now", "Comment does Comment", "Note does Note" })

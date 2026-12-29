@@ -30,6 +30,7 @@ Click a command in a tag, or type it after the bar and press Enter. It does the 
 
 ## in the tag of the page
 
+- `Go plan`: go to the window or the file whose name fits the letters best. `Do undo` does the command that fits best. Both show a list while you type.
 - `Back`: return to the place before a jump. It works in the tag of a window too.
 - `Newcol`: make a column.
 - `Tidy`: close empty columns and the output of programs that ended.
@@ -65,6 +66,8 @@ On a computer that is not a Mac, use Ctrl for Cmd and Alt for Option. [shortcuts
 - Cmd+Shift+Enter: `Now`.
 - Cmd+Option+M: `Comment`.
 - Cmd+K: `Bar`. Press it again, or press Escape, to return to the text.
+- Cmd+P: `Go`, a list of the windows and files. Type a few letters, choose with Up and Down, and press Enter. Tab writes the chosen name, and Escape ends it.
+- Cmd+Shift+P: `Do`, the same list for commands and programs, with the key of each.
 - Cmd+N: `New`. In a tab, browsers keep this key for themselves. It works in the page as an installed app of Chrome.
 - Cmd+Z, Cmd+Shift+Z: `Undo` and `Redo`.
 - Cmd+A: `All`. In a tag, select one side of the bar, then the whole tag.

@@ -82,7 +82,7 @@ const button = {
 };
 /** The tag of `owner`, which has an `id` and a `kind`. */
 class Tag {
-  words = []; dim = [];
+  words = []; dim = []; choices = [];
   static all = new Set();
   /** Colors the commands in all tags. */
   static mark() {
@@ -97,8 +97,8 @@ class Tag {
     const element = made('tag');
     Object.assign(element, {contentEditable: 'plaintext-only', role: 'textbox', ariaLabel: 'Tag', spellcheck: false, autocapitalize: 'off', enterKeyHint: 'go'});
     Object.assign(this, {element, owner}); Tag.all.add(this);
-    element.addEventListener('blur', () => { if (this.completing || this.completes) this.complete('end'); });
-    element.addEventListener('focus', () => this.stays());
+    element.addEventListener('blur', () => { if (this.completing || this.completes) this.complete('end'); this.shows(); });
+    element.addEventListener('focus', () => { this.stays(); this.shows(); });
     element.addEventListener('input', event => {
       this.fresh = true; Tag.mark(); write(`${owner.id}/tag`, element.textContent.replaceAll('\n', ' '));
       // A typed `Look` searches as the shortcut does. In the tag of an agent, the words are a message, and over a selection they are a note.
@@ -108,6 +108,8 @@ class Tag {
     element.addEventListener('keydown', event => {
       if (event.isComposing || event.defaultPrevented) return;
       if (event.key === 'Escape' && owner.seeking) { event.preventDefault(); owner.unseek(); return; }
+      const picks = this.choices.length && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey && {ArrowUp: 'up', ArrowDown: 'down', Tab: 'write', Escape: 'end'}[event.key];
+      if (picks) { event.preventDefault(); this.does('pick', picks); if (picks === 'end' && owner === page) this.unbar(); return; }
       if (event.key === 'Tab' && !event.metaKey && !event.ctrlKey && !event.altKey) {
         // Without a completion in progress, Shift+Tab leaves the tag, as elsewhere.
         if (event.shiftKey && !this.completes) return;
@@ -189,6 +191,26 @@ class Tag {
     if (!start || focusNode !== node || focusOffset < start - 1) return false;
     const range = new Range(); range.setStart(node, up ? start : at); range.setEnd(node, up ? at : node.length);
     return new Set([...range.getClientRects()].map(({top}) => Math.round(top))).size < 2;
+  }
+  /** Shows the list of the program below the line after the bar, while the cursor is in the tag. */
+  shows() {
+    const {element, choices, at} = this, here = choices.length > 0 && document.activeElement === element;
+    if (!here) { this.list?.remove(); this.list = undefined; return; }
+    if (!this.list) {
+      this.list = Object.assign(made('choices'), {popover: 'manual', role: 'listbox'});
+      // A press on a line leaves the cursor in the tag.
+      this.list.addEventListener('mousedown', event => event.preventDefault());
+      this.list.addEventListener('click', event => { const n = [...this.list.children].indexOf(event.target.closest('.choice')); if (n >= 0) this.does('pick', String(n + 1)); });
+      element.after(this.list); this.list.showPopover();
+    }
+    this.list.replaceChildren(...choices.map(({text, note}, n) => {
+      const one = made('choice', Object.assign(made('text'), {textContent: text}), Object.assign(made('note'), {textContent: note ?? ''}));
+      one.role = 'option'; one.ariaSelected = String(n + 1 === at); return one;
+    }));
+    const range = new Range(), node = element.firstChild; range.setStart(node, Math.min(this.start, node.length)); range.collapse(true);
+    const {left} = range.getBoundingClientRect(), {top, bottom} = element.getBoundingClientRect(), {offsetWidth: width, offsetHeight: height} = this.list;
+    this.list.style.left = `${Math.max(4, Math.min(left - 9, innerWidth - width - 4))}px`;
+    this.list.style.top = `${bottom + height > innerHeight ? Math.max(4, top - height) : bottom}px`;
   }
   /** Whether the right end of the tag lists the matches of a completion. */
   get completes() { return Boolean(this.owner.status?.querySelector('a[href^="!Complete"]')); }
@@ -296,7 +318,8 @@ class Tag {
   set(text) {
     const {element} = this, old = element.textContent, at = getSelection();
     if (old === text) return;
-    const inside = element.contains(at.focusNode) && at.focusNode.nodeType === Node.TEXT_NODE ? at.focusOffset : -1;
+    // The selection can still be in a tag that has lost the cursor. To move it would bring the cursor back.
+    const inside = document.activeElement === element && element.contains(at.focusNode) && at.focusNode.nodeType === Node.TEXT_NODE ? at.focusOffset : -1;
     element.textContent = text;
     if (inside >= 0) {
       let same = 0;
@@ -2059,6 +2082,7 @@ const heard = {
   drawing({marks, tool}, one) { if (one === page) sketch(); else if (one) { one.drawing.set(marks, tool); Tag.mark(); } },
   marks({text}, one) { one?.mark(text); },
   colors({colors, units}, one) { one?.color(colors, units); },
+  choices({choices = [], at}, one) { if (one) { Object.assign(one.tag, {choices, at}); one.tag.shows(); } },
   finds({ranges}, one) { one?.matched(ranges); },
   times({times}) { for (const time of document.querySelectorAll('time')) time.dataset.short = times[time.dateTime] ?? time.dataset.short; },
   theme({theme}) { wear(dress(theme)); },
@@ -2077,7 +2101,7 @@ const heard = {
     if (body) { if (one?.placed && document.activeElement === one.typed) one.point(to, to); return; }
     if (to !== undefined) { if (tag) { tag.fresh = true; if (document.activeElement === tag.element) getSelection().collapse(tag.element.firstChild, Math.min(to, tag.element.textContent.length)); } return; }
     if (one?.console) { if (!finger || document.activeElement === one.typed) { one.typed.focus({preventScroll: true}); one.write(); one.follows = true; } return; }
-    if (element && !finger) { tag.element.focus(); getSelection().collapse(tag.element.firstChild, tag.element.firstChild.length); }
+    if (tag && !finger) { tag.element.focus(); getSelection().collapse(tag.element.firstChild, tag.element.firstChild.length); }
   },
   write(_, one) { if (one) jump(one, () => one.write()); },
   place({data, how}, one) { if (!one || (how === 'lost' && current)) return; const at = JSON.parse(data); if (how === 'before') one.before = at; else if (how === 'lost') one.again(); else one.back(at); },
