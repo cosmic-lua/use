@@ -31,10 +31,16 @@ function Files.beside(name: string): boolean
   return name == "home/tests" or name == "home/o"
 end
 
+--- Returns true for a file that an editor or the system puts beside others, such as `.main.tl.swp`.
+function Files.stray(name: string): boolean
+  local base = Fs.basename(name)
+  return base:find("^[.#]") ~= nil or base:find("~$") ~= nil or base == "4913"
+end
+
 --- Returns the names of the files of the page. Its tests, and what a run of them keeps, are not among them.
 function Files.page(): {string}
   return (assert(Fs.walk(Files.UI, { skip = function(name: string): boolean
-    return Files.beside(name)
+    return Files.beside(name) or Files.stray(name)
   end })))
 end
 

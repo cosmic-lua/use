@@ -65,9 +65,7 @@ local function looked(root: string?): Look?
       return false
     end })
     for _, name in ipairs(names or {}) do
-      local base = Fs.basename(name)
-      -- The others are what an editor puts beside an open file.
-      if wanted(name) and base:find("^[.#]") == nil and base:find("~$") == nil and base ~= "4913" then
+      if wanted(name) and not Files.stray(name) then
         add(folder .. "/" .. name)
       end
     end
