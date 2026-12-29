@@ -348,7 +348,10 @@ final class WindowView: Plain, Owner {
   // MARK: A console
 
   /// Reports Enter in the text of a console, or a command that can mean it. The cursor then goes to the end, unless the person has pressed a key since.
-  func enters(_ key: String? = nil, here: Bool = false) { placed = true; if let key { tag_.enter(key, here: here) } else { tag_.does("enter", json(["body": true])) } }
+  func enters(_ key: String? = nil, here: Bool = false) {
+    if let key { placed = true; tag_.enter(key, here: here); return }
+    tag_.does("enter", json(["body": true])); body.setSelectedRange(NSRange(location: body.content.length, length: 0))
+  }
   /// Whether the last line of a console has the text from `at`.
   func isLast(_ at: Int) -> Bool { state.console && body.content.range(of: "\n", range: NSRange(location: at, length: body.content.length - at)).location == NSNotFound }
   /// Whether the right end of the tag lists the matches of a completion.
