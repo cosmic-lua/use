@@ -4,6 +4,10 @@
 ---     {"kind":"show","id":"k3f9a","from":120,"to":140,"jump":true}
 ---     {"n":7,"path":"k3f9a/ctl","data":"press Put"}
 ---
+--- `Tab` in a tag is the call `complete {"at":9,"how":"next"}` to the `ctl` of the window, the column or the page. The answer is a new `tag`, the place of
+--- the `cursor`, and the matches in the `status`, as links to `!Complete N`. A press on one is the call `press Complete N`. `how` can also be `last`
+--- (Shift+Tab), `back` (Escape) or `end` (the cursor leaves the tag).
+---
 --- The program sends `ready` after its first state. It answers each call except `page/measure` with `did`, which has the number of the call, or 0.
 ---
 --- A position in a text is a number of UTF-16 units, from 0. A range has `from` and `to`, the position after its end. An `id` is that of a window or of
@@ -72,7 +76,8 @@ local record Host
     "latest"
     --- Scroll to the start of the window `id`.
     "top"
-    --- Put the cursor at the end of the tag of `id`, or of its text if its state has `console`.
+    --- Put the cursor at the end of the tag of `id`, or of its text if its state has `console`. With `to`, put it at that position of the tag, if the tag
+    --- has the cursor already.
     "cursor"
     --- Go to the window `id`, and put the cursor at the end of its text.
     "write"
