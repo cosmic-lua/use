@@ -4,7 +4,7 @@
 
 import {Measures, browser, named, watch} from './measure.js';
 import {Drawing} from './drawing.js';
-import {Shown, change, headings, hidden, lined, moved, section} from './folds.js';
+import {Shown, change, hidden, moved} from './folds.js';
 import {Talk, Wave} from './talk.js';
 
 /** Returns an element with a class and its children. */
@@ -51,13 +51,13 @@ let seen = 0;
 let writes = 0;
 /** The name and the time of each write that the program has not processed yet, by number. */
 const sent = new Map();
-export function write(path, data, lines) {
+export function write(path, data, lines, at) {
   // A line of `ctl` does not change a text here, so it needs no confirmation.
   if (!path.endsWith('/ctl')) writing.set(path, ++writes); else ++writes;
   // The number of the last update of the text that this change was made in.
   const [, id] = /^(.+)\/body$/.exec(path) ?? [], on = parts.get(id)?.on;
   sent.set(writes, {name: named(path, data), at: performance.now()});
-  machine.postMessage({n: writes, path, data, on, lines}); return writes;
+  machine.postMessage({n: writes, path, data, on, lines, at}); return writes;
 }
 
 /** Returns whether the mouse is on a word with the rectangle `box`. */
@@ -1198,7 +1198,7 @@ class Window {
     // Another text in the field would end the word that an input method composes. The program sends the text again after the next change.
     this.typed.addEventListener('compositionstart', () => { this.composing = true; });
     // A field that moves in the page loses the focus without a `compositionend`.
-    for (const type of ['compositionend', 'blur']) this.typed.addEventListener(type, () => { this.composing = false; if (this.missed) write(`${this.id}/body`, this.text); this.missed = false; });
+    for (const type of ['compositionend', 'blur']) this.typed.addEventListener(type, () => { this.composing = false; if (this.missed) write(`${this.id}/body`, this.text); this.missed = false; if (this.coming) this.outline(this.coming.sections, this.coming.units); });
     // Only the visible text is in the field, so a copy adds the collapsed sections.
     for (const type of ['copy', 'cut']) this.typed.addEventListener(type, event => {
       const [from, to] = this.cursor;
@@ -1271,7 +1271,7 @@ class Window {
     });
     this.body.addEventListener('click', event => {
       const {target} = event;
-      if (target.dataset.fold !== undefined && target.parentElement === this.body && this.pressed && signed(target, event)) { this.fold(this.heads()[this.elements().indexOf(target)].at, event.altKey); return; }
+      if (target.dataset.fold !== undefined && target.parentElement === this.body && this.pressed && signed(target, event)) { this.fold(this.sections[this.elements().indexOf(target)].at, event.altKey); return; }
       // With Option, a press on a link selects its text (see count).
       if (event.altKey) { event.preventDefault(); return; }
       const time = event.target.closest('time');
@@ -1435,7 +1435,7 @@ class Window {
     if (held?.text) { write(`${this.id}/ctl`, `${how} ${JSON.stringify({text: held.text, start: held.start, end: held.end})}`); this.held = null; if (!this.rendered) typed.setSelectionRange(typed.selectionEnd, typed.selectionEnd); lit(); return; }
     const free = this.free && !this.rendered && this.text, more = free && this.text.startsWith(before) ? this.text.slice(before.length) : '';
     if (more) write(`${this.id}/body`, before);
-    if (free) { this.folds = []; this.text = this.latest = more; this.visible = new Shown(more, []); typed.value = more; this.mapped = null; this.on = undefined; if (this.colored) this.mirror(); this.sign(); lit(); }
+    if (free) { this.sections = []; this.text = this.latest = more; this.visible = new Shown(more, []); typed.value = more; this.mapped = null; this.on = undefined; if (this.colored) this.mirror(); this.sign(); lit(); }
     write(`${this.id}/ctl`, how);
     if (more) write(`${this.id}/body`, more);
   }
@@ -1509,7 +1509,6 @@ class Window {
   /** Marks the words that were spoken so far, and moves the cursor behind them. */
   spoken(body, start, end) {
     const node = this.tag.element.firstChild; let range;
-    if (body) this.reveal(end);
     if (body) range = this.find({start, end, ...(this.rendered ? {} : {text: this.text.slice(start, end)})});
     else if (node && end <= node.length) { range = new Range(); range.setStart(node, start); range.setEnd(node, end); }
     CSS.highlights?.set('spoken', new Highlight(...range ? [range] : []));
@@ -1522,7 +1521,7 @@ class Window {
   }
   /** Moves the cursor behind the final words. On a phone this would open the keyboard, so the cursor does not move there. */
   said(body, at) {
-    if (body) { this.reveal(at); if (document.activeElement === this.typed) this.point(at, at); return; }
+    if (body) { if (document.activeElement === this.typed) this.point(at, at); return; }
     const {element} = this.tag; this.tag.fresh = true;
     // By now the person can work in another window.
     if (!finger && current === this) { element.focus(); getSelection().collapse(element.firstChild, element.firstChild.data.length); }
@@ -1558,11 +1557,9 @@ class Window {
    */
   fit() { const {how} = this, tag = this.tag.room ?? this.element.firstChild.offsetHeight; this.element.style.maxHeight = how === 'tag' ? `${tag}px` : this.fits && !this.sized && how !== 'all' ? `${tag + Math.max(this.height, 76) + 2}px` : ''; }
   /** Returns the position in this window: the selection and the visible part. */
-  where() { const {held} = this; return {id: this.id, name: this.name, held: held && {text: held.text, start: held.start, end: held.end, jumped: held.jumped}, top: this.box.scrollTop, follows: this.follows, ...(this.folds.length ? {folds: this.folds} : {})}; }
+  where() { const {held} = this; return {id: this.id, name: this.name, held: held && {text: held.text, start: held.start, end: held.end, jumped: held.jumped}, top: this.box.scrollTop, follows: this.follows}; }
   /** Restores such a position. */
-  back({held, top, follows, name, folds = []}, cursor = true) {
-    this.folded = name;
-    if (String(folds) !== String(this.folds)) this.refold(folds);
+  back({held, top, follows}, cursor = true) {
     if (follows === false) this.follows = false;
     if (cursor) { sees(this, 'smooth'); this.box.focus({preventScroll: true}); this.choose(); }
     if (held && !this.rendered && this.text.slice(held.start, held.end) === held.text) this.point(held.start, held.end);
@@ -1655,31 +1652,22 @@ class Window {
   get cursor() { const {typed: {selectionStart: from, selectionEnd: to}, visible: shown} = this; return [shown.in(from), to > from ? shown.end(from, to) : shown.in(to)]; }
   /** Selects a part of the source. */
   point(start, end) { this.typed.setSelectionRange(this.visible.out(start), this.visible.out(end)); }
-  /** The positions of the collapsed headings, and the source without their sections, which is the text of the field. */
-  folds = []; visible = new Shown('', []);
+  /** The headings of the text and their sections (`sections` in home/lib/host.tl), those that came for the next text, and the source without the closed ones, which is the text of the field. */
+  sections = []; coming = null; visible = new Shown('', []);
   /** Sets the visible text for the source `text`. Positions in a text with `\r` differ from those in the field, so nothing is hidden there. */
-  look_at(text) { this.visible = new Shown(text, text.includes('\r') ? [] : this.folds); }
+  look_at(text) { this.visible = new Shown(text, text.includes('\r') ? [] : hidden(this.sections)); }
   /** Takes what the person typed. While an input method works (`composing`), the text of the field stays as it is. */
   edited(composing) {
     const {typed, text: old, visible: {parts}} = this;
     // Without a collapsed section, the field has the whole text. The browser has changed all line breaks in it to `\n`.
-    const edit = parts.length ? this.visible.typed(typed.value, typed.selectionEnd, this.began) : {...(this.folds.length ? change(old, typed.value) : {from: 0, text: ''}), all: typed.value}, {all, from, text} = edit, at = from + text.length;
+    const edit = parts.length ? this.visible.typed(typed.value, typed.selectionEnd, this.began) : {...(this.sections.length ? change(old, typed.value) : {from: 0, past: 0, text: ''}), all: typed.value}, {all, from, text} = edit;
+    const at = parts.length ? from + text.length : typed.selectionEnd, closed = this.sections.some(one => one.closed);
     this.began = undefined;
     this.text = this.latest = all; this.held = this.lighted = null; this.mapped = null;
-    if (this.folds.length || parts.length) {
-      const {folds: was, visible: shown} = this; this.folds = moved(was, all, edit);
-      // After a deletion at the end of a collapsed heading, open the section, because the change is below its hidden text.
-      if (all !== old && !text && parts.some(({to}) => to === from)) this.folds = this.folds.filter(one => !hidden(all, [one]).some(its => its.to === from));
-      this.look_at(all);
-      if (this.visible.text !== typed.value && composing) this.visible = shown.after(edit);
-      else if (this.visible.text !== typed.value) {
-        // The new words are in a collapsed section, so open it.
-        this.folds = this.folds.filter(one => !hidden(all, [one]).some(its => its.from <= at && its.to >= from)); this.look_at(all);
-        if (this.visible.text !== typed.value) { typed.value = this.visible.text; this.point(at, at); }
-      }
-      if (String(was) !== String(this.folds)) this.tell();
-    } else this.visible = new Shown(all, []);
-    if (all !== old) write(`${this.id}/body`, all, this.ends);
+    this.sections = old.includes('\r') ? [] : moved(this.sections, edit); this.look_at(all);
+    if (this.visible.text !== typed.value && !composing) { typed.value = this.visible.text; this.point(at, at); }
+    // The program opens the section that hides the new words.
+    if (all !== old) write(`${this.id}/body`, all, this.ends, closed ? at : undefined);
     this.ends = undefined;
     if (this.colored) this.mirror(); this.sign(); lit();
   }
@@ -1702,45 +1690,46 @@ class Window {
     const {text, cursor: [from]} = this, start = text.lastIndexOf('\n') + 1;
     write(`${this.id}/ctl`, `complete ${JSON.stringify({at: Math.max(from - start, 0), how, tag: text.slice(start), body: true})}`);
   }
-  /** Returns the headings of the text, and their elements in the rendered text. */
-  heads() { return headings(this.latest); }
+  /** Returns the elements of the headings in the rendered text. */
   elements() { return [...this.body.children].filter(one => /^H[1-6]$/.test(one.nodeName)); }
   /** Collapses or opens the section of the heading at `at`. With `all`, does the same to each section whose heading has that level. */
-  fold(at, all) {
-    const list = this.heads(), {level} = list.find(one => one.at === at) ?? {}, opens = this.folds.includes(at);
-    if (!level) return;
-    const those = all ? list.filter(one => one.level === level).map(one => one.at) : [at];
-    this.folded = this.name;
-    this.refold(opens ? this.folds.filter(one => !those.includes(one)) : [...new Set([...this.folds, ...those])]); this.tell();
-  }
+  fold(at, all) { write(`${this.id}/ctl`, `fold ${at}${all ? ' all' : ''}`); }
   /** Opens the sections that hide the position `at`. */
   reveal(at) {
-    const {latest, folds} = this, left = folds.filter(one => !hidden(latest, [one]).some(({from, to}) => at > from && at <= to));
-    if (left.length < folds.length) { this.refold(left); this.tell(); }
+    const hides = one => one.closed && at > one.from && at <= one.to;
+    if (!this.sections.some(hides)) return;
+    this.sections = this.sections.map(one => hides(one) ? {...one, closed: false} : one); this.refold(); write(`${this.id}/ctl`, `reveal ${at}`);
   }
-  /** Sets the collapsed headings. The cursor and the visible part stay. */
-  refold(folds) {
-    const {box, rendered, typed, latest} = this, [start, end] = this.cursor, {scrollTop} = box, kept = new Set(headings(latest).map(({at}) => at));
-    this.folds = latest ? folds.filter(at => kept.has(at)) : folds;
-    if (rendered) this.collapse([...this.body.children]);
-    else { this.look_at(this.text); typed.value = this.visible.text; this.point(start, end); this.mirror(); const {last} = this; if (this.colored && last?.text === this.text) this.color(last.at, last.units); this.sign(); }
+  /** Takes the sections of the text that has `units` letters. An input method must keep its text in the field, so they wait for its end. */
+  outline(sections, units) {
+    this.coming = units !== this.latest.length || this.composing ? {sections, units} : null;
+    if (!this.coming) { this.sections = sections; this.refold(); }
+  }
+  /** Shows the open sections and hides the closed ones. The cursor and the visible part stay. */
+  refold() {
+    const {box, rendered, typed} = this, [start, end] = this.cursor, {scrollTop} = box;
+    // The rendered text can be older than the sections. It then comes next.
+    if (rendered) { if (this.elements().length === this.sections.length) this.collapse([...this.body.children]); }
+    else {
+      this.look_at(this.text); this.sign();
+      if (this.visible.text === typed.value) return;
+      typed.value = this.visible.text; this.point(start, end); this.mirror(); const {last} = this; if (this.colored && last?.text === this.text) this.color(last.at, last.units);
+    }
     box.scrollTop = scrollTop; this.mapped = null; room(); lit();
   }
-  /** Stores the collapsed headings with the position in the text. */
-  tell() { write(`${this.id}/where`, JSON.stringify(this.where())); }
-  /** Hides the elements of the collapsed sections in `all`, the elements of the rendered text, and marks each heading. */
+  /** Hides the elements of the closed sections in `all`, the elements of the rendered text, and marks each heading. */
   collapse(all) {
-    const list = headings(this.latest), heads = all.filter(one => /^H[1-6]$/.test(one.nodeName)); let least = 7, n = 0;
-    // Without one element for each heading, it is not clear which section belongs to a fold.
-    const known = heads.length === list.length;
+    const heads = all.filter(one => /^H[1-6]$/.test(one.nodeName)); let n = 0, past = 0;
+    // Without one element for each heading, it is not clear which section belongs to an element.
+    const known = heads.length === this.sections.length;
     for (const [i, one] of all.entries()) {
-      const level = heads[n] === one ? +one.nodeName[1] : 0;
-      if (level && level <= least) least = 7;
-      one.hidden = least < 7;
-      if (!level) continue;
-      const {at} = known ? list[n] : {}, next = all[i + 1], some = known && next && !(+(/^H([1-6])$/.exec(next.nodeName)?.[1] ?? 7) <= level); n++;
-      if (some) one.dataset.fold = this.folds.includes(at) ? 'closed' : 'open'; else delete one.dataset.fold;
-      if (some && least === 7 && this.folds.includes(at)) least = level;
+      const its = known && heads[n] === one ? this.sections[n++] : undefined;
+      if (its && its.at >= past) past = 0;
+      one.hidden = past > 0;
+      if (!its) { delete one.dataset.fold; continue; }
+      const next = all[i + 1], some = next && !(heads[n] === next && this.sections[n].at >= its.to);
+      if (some) one.dataset.fold = its.closed ? 'closed' : 'open'; else delete one.dataset.fold;
+      if (some && !past && its.closed) past = its.to;
     }
   }
   /** Draws the signs of the headings over the field, each after the words of its heading. */
@@ -1749,15 +1738,14 @@ class Window {
     // In a long text, wait for a pause.
     const later = this.text.length > 50_000 ? does => setTimeout(does, 300) : requestAnimationFrame;
     this.signing = later(() => {
-      this.signing = undefined; const {signs, plain, text, folds, typed} = this;
+      this.signing = undefined; const {signs, plain, text, sections, typed} = this;
       if (this.rendered || !this.markdown || text.includes('\r')) { signs.replaceChildren(); return; }
-      const all = headings(text), top = plain.getBoundingClientRect().top - typed.scrollTop; this.mirror();
+      const top = plain.getBoundingClientRect().top - typed.scrollTop; this.mirror();
       const {parts} = this.visible, {firstChild: node} = this.under, out = [], left = plain.getBoundingClientRect().left;
       const box = (start, end) => { const range = new Range(); range.setStart(node, this.visible.out(start)); range.setEnd(node, this.visible.out(end)); return range.getBoundingClientRect(); };
-      for (const [n, {at, end}] of all.entries()) {
-        const {from, to} = section(text, all, n), closed = folds.includes(at);
+      for (const {at, from, to, closed} of sections) {
         if (to <= from || parts.some(one => at >= one.from && at < one.to)) continue;
-        const sign = made('sign'), under = text.lastIndexOf('\n', end - 1), past = under > at ? under : end, last = box(past - 1, past); Object.assign(sign.dataset, {at, fold: closed ? 'closed' : 'open'}); Object.assign(sign.style, {top: `${last.top - top}px`, left: `${last.right - left}px`, height: `${last.height}px`}); out.push(sign);
+        const sign = made('sign'), under = text.lastIndexOf('\n', from - 1), past = under > at ? under : from, last = box(past - 1, past); Object.assign(sign.dataset, {at, fold: closed ? 'closed' : 'open'}); Object.assign(sign.style, {top: `${last.top - top}px`, left: `${last.right - left}px`, height: `${last.height}px`}); out.push(sign);
       }
       signs.replaceChildren(...out); this.level();
     });
@@ -1788,7 +1776,6 @@ class Window {
   /** Briefly highlights a change by someone else: the new words, or a line at the position of a deletion. */
   light(start, end) {
     const {text, box} = this;
-    if (this.folds.length) this.reveal(start);
     if (!this.rendered) this.point(end, end);
     this.held = null; this.gone?.remove();
     if (start < end) {
@@ -1818,14 +1805,9 @@ class Window {
   }
   /** Sets the text. If the window is rendered, the HTML follows separately. */
   set(text) {
-    const {folds, latest} = this;
-    if (folds.length && text !== latest) {
-      const its = change(latest, text), other = this.name && this.folded && this.name !== this.folded && (its.past - its.from) * 2 > latest.length;
-      // With a new name and mostly new text, the window shows another file, where no sections are collapsed.
-      this.folds = other ? [] : moved(folds, text, lined(latest, its)); this.folded = this.name;
-    }
+    const {coming, latest, sections} = this;
+    if (text !== latest && (sections.length || coming)) { this.sections = coming?.units === text.length ? coming.sections : moved(sections, change(latest, text)); this.coming = null; }
     this.latest = text;
-    if (String(folds) !== String(this.folds)) this.tell();
     if (this.rendered) return;
     let at = this.cursor;
     // A change above the cursor moves it with its words. Without this, the output of a console moves it into another line.
@@ -2306,6 +2288,7 @@ const heard = {
   drawing({marks, tool}, one) { if (one === page) sketch(); else if (one) { one.drawing.set(marks, tool); Tag.mark(); } },
   marks({text}, one) { one?.mark(text); },
   colors({colors, units}, one) { one?.color(colors, units); },
+  sections({sections, units}, one) { one?.outline(sections, units); },
   choices({choices = [], at}, one) { if (one) { Object.assign(one.tag, {choices, chosen: at}); one.tag.shows(); } },
   finds({ranges}, one) { one?.matched(ranges); },
   times({times}) { for (const time of document.querySelectorAll('time')) time.dataset.short = times[time.dateTime] ?? time.dataset.short; },
