@@ -127,6 +127,70 @@ local function test_a_comment_follows_its_words_and_stays_after_a_reload()
   end, { files = { ["s.md"] = TEXT } })
 end
 
+local function test_unsent_words_keep_a_closed_comment()
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb s.md")
+    desk:window("s.md")
+    assert(comment(desk, "s.md", { text = "beans", words = "which?" }) == nil, desk.refused)
+    --- Closes the comment as a script does, and returns it as the host gets it then.
+    local function closed(all: string): {Host.Remark}
+      local after = #desk.said
+      desk:line("home.md", "Comments close s.md#c1")
+      return desk:heard("drawing", function(said): boolean
+        local now: mut {string} = {}
+        for i, one in ipairs(said.comments or {}) do
+          now[i] = says(one)
+        end
+        return table.concat(now, "\n") == all
+      end, after).comments!
+    end
+    assert(comment(desk, "s.md", { id = "c1", draft = "the wh" }) == nil)
+    local kept = closed("you: which?")
+    assert(kept[1]!.closed == true and kept[1]!.draft == "the wh")
+    -- The answer opens it again, and is not a draft any more.
+    assert(comment(desk, "s.md", { id = "c1", words = "the white ones" }) == nil)
+    local open = talks(desk, "s.md", "c1 you: which?; you: the white ones").comments![1]!
+    assert(open.closed == nil and open.draft == nil)
+    -- Without words in its field, it goes.
+    assert(comment(desk, "s.md", { id = "c1", draft = "x" }) == nil and comment(desk, "s.md", { id = "c1", draft = " " }) == nil)
+    assert(#closed("") == 0)
+    -- So does a comment whose file is gone, also when its first letter comes after that.
+    assert(comment(desk, "s.md", { text = "beans", words = "how many?" }) == nil, desk.refused)
+    talks(desk, "s.md", "c2 you: how many?")
+    local before = #desk.said
+    desk:line("home.md", "rm s.md.marks.svg")
+    desk:heard("drawing", function(said): boolean return #(said.comments or {}) == 0 end, before)
+    assert(comment(desk, "s.md", { id = "c2", draft = "t" }) == nil)
+    local late = desk:heard("drawing", function(said): boolean
+      return #(said.comments or {}) == 1
+    end, before).comments![1]!
+    assert(late.closed == true and late.draft == "t" and late.id == "c2")
+    -- It moves with its words, and comes back with them after the person deleted the name in the tag for a moment.
+    local from = late.on.from
+    before = #desk.said
+    desk:type("s.md", "New\n" .. desk:window("s.md").body)
+    desk:line("home.md", "Comments add s.md Cook when?")
+    local moved = desk:heard("drawing", function(said): boolean
+      return #(said.comments or {}) == 2
+    end, before).comments!
+    assert(moved[1]!.id == "c3" and moved[2]!.id == "c2" and moved[2]!.on.from == from + 4, tostring(moved[2]!.on.from) .. " " .. tostring(from))
+    local id = desk:id_of("s.md")
+    assert(comment(desk, "s.md", { id = moved[1]!.id, draft = "so" }) == nil)
+    before = #desk.said
+    desk:write(id .. "/tag", " | ")
+    desk:heard("drawing", function(said): boolean return #(said.comments or {}) == 0 end, before)
+    before = #desk.said
+    desk:write(id .. "/tag", "s.md | ")
+    local again = desk:heard("drawing", function(said): boolean
+      return #(said.comments or {}) > 0
+    end, before).comments![1]!
+    assert(again.id == moved[1]!.id and again.draft == "so", again.id)
+    -- Words that cannot be added go back into the field.
+    assert(comment(desk, "s.md", { id = "c9", words = "lost" }) ~= nil)
+    desk:heard("answer", function(said): boolean return said.how == "c9" and said.text == "lost" end)
+  end, { files = { ["s.md"] = TEXT } })
+end
+
 local function test_a_script_finds_answers_and_closes_comments()
   Desk.run(function(desk)
     desk:line("home.md", "win plumb s.md")
