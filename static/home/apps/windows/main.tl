@@ -701,6 +701,11 @@ local function set_body(window: Part, body: string)
   window.body, going.unkept = body, true
   sent_body(window)
   drawn(window)
+  -- As in a tag, a completion ends when something else changes the line.
+  local its = going.completing
+  if its ~= nil and its.id == window.id and its.body and body:sub((window.console or #body) + 1) ~= its.tag then
+    going.completed()
+  end
 end
 
 --- Adds output to a console, before the text that the person types.
@@ -3326,7 +3331,7 @@ end
 --- - `how`: `next` for `Tab`, `last` for `Shift+Tab`, `back` to return to the typed word, or `end` to keep the tag as it is
 --- - `asking`: whether the tag waits for the words of a note
 --- - `match`: the number of a match, instead of `how`
---- - `body`: whether the word is in the last line of a console. That line then takes the place of the tag.
+--- - `body`: whether the word is in the last line of a console. `tag` is then that line, and what the person typed in it takes the place of the tag.
 ---
 --- The answer is the tag, the position of the cursor (`cursor`) and the matches in the `status`.
 going.complete = function(part: Part?, text: string): (true) | (nil, Failure)
@@ -3337,7 +3342,7 @@ going.complete = function(part: Part?, text: string): (true) | (nil, Failure)
   local console = if part ~= nil then part.console else nil end
   local in_body = console ~= nil and (what["body"] == true or (match ~= nil and going.completing ~= nil and going.completing!.body))
   local function tag_now(): string
-    if part ~= nil and in_body then return part.body:match("[^\n]*$") or "" end
+    if part ~= nil and in_body then return part.body:sub(assert(part.console) + 1) end
     return if part ~= nil then part.tag else page_tag end
   end
   local tag = tag_now()
@@ -3350,7 +3355,7 @@ going.complete = function(part: Part?, text: string): (true) | (nil, Failure)
     now.tag = now.before .. word .. now.after
     if part ~= nil and in_body then
       local body = part.body:sub(1, -#old - 1) .. now.tag
-      remember(part, body, true)
+      remember(part, body, false)
       set_body(part, body)
       offer(part)
       now.cursor = Lines.units(now.tag, #now.before + #word)
@@ -3397,10 +3402,17 @@ going.complete = function(part: Part?, text: string): (true) | (nil, Failure)
     going.completed()
     return true
   end
+  local seen, cursor = Json.string_of(what["tag"]) or "", Json.integer_of(what["at"]) or 0
+  if in_body and String.ends_with(seen, tag) then
+    -- The output before the typed text, such as the prompt, does not count.
+    cursor = cursor - Lines.units(seen, #seen - #tag)
+    seen = tag
+    if cursor < 0 then return true end
+  end
   -- A second quick Tab can come before the page shows the answer to the first one.
-  local late = Json.string_of(what["tag"]) ~= tag
+  local late = seen ~= tag
   if late and was == nil then return true end
-  if was ~= nil and not late and Json.integer_of(what["at"]) ~= was.cursor then
+  if was ~= nil and not late and cursor ~= was.cursor then
     going.completed()
   elseif was ~= nil then
     local count = #was.matches
@@ -3409,7 +3421,7 @@ going.complete = function(part: Part?, text: string): (true) | (nil, Failure)
     list(was)
     return true
   end
-  local at = Lines.byte(tag, Json.integer_of(what["at"]) or 0)
+  local at = Lines.byte(tag, cursor)
   local is_window = part ~= nil and part.windows == nil
   local folder = if part ~= nil then folder_of(part) else HOME end
   local names: mut {string} = {}
@@ -3439,12 +3451,8 @@ going.complete = function(part: Part?, text: string): (true) | (nil, Failure)
   local held = if part ~= nil then part.selected or none else none end
   local about = String.trim(Json.string_of(held["text"]) or "") ~= "" and held["jumped"] ~= true
   local before = tag:sub(1, at)
-  if part ~= nil and in_body then
-    -- What the person types starts after the output, such as the prompt. For the shell that reads it, the window has no commands.
-    local start = math.max(assert(console) - (#part.body - #tag), 0)
-    if at < start then return true end
-    before, commands_here = "|" .. tag:sub(start + 1, at), {}
-  end
+  -- For the shell that reads the line, the window has no commands.
+  if in_body then before, commands_here = "|" .. before, {} end
   local found = Complete.find({
     before = before,
     note = about or what["asking"] == true,

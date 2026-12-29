@@ -58,7 +58,7 @@ local record Complete
     mut cursor: integer
     --- The number of the match in the tag, or 0.
     mut at: integer
-    --- The tag as the completion left it. If `body` is true, the word is in the last line of the text, and this is that line.
+    --- The tag as the completion left it. If `body` is true, the word is in the text of a console, and this is what the person typed.
     mut tag: string
     body: boolean
   end

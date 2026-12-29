@@ -868,6 +868,8 @@ class Window {
       if (key === 'Escape' && tag.completes) { event.preventDefault(); this.complete('back'); }
       // As in a tag, Shift+Tab leaves the text if there is no completion.
       if (key !== 'Tab' || (shiftKey && !tag.completes)) return;
+      // Above the last line there is nothing to complete, and Tab leaves the text too.
+      if (this.text.includes('\n', this.cursor[0])) return;
       event.preventDefault(); this.complete(shiftKey ? 'last' : 'next');
     });
     this.typed.addEventListener('blur', () => { if (this.console && (this.completing || this.tag.completes)) this.complete('end'); });
@@ -1283,9 +1285,10 @@ class Window {
   }
   /** Completes the word at the cursor in the last line of a console, as Tab does in a tag. */
   complete(how) {
-    const {text, cursor: [from, to]} = this, start = text.lastIndexOf('\n') + 1;
-    this.completing = how === 'next' || how === 'last';
-    if (this.completing && (from !== to || from < start)) return;
+    const {typed} = this; this.completing = how === 'next' || how === 'last';
+    // As with typing, the completion replaces selected text.
+    if (this.completing && typed.selectionStart !== typed.selectionEnd) { typed.setRangeText('', typed.selectionStart, typed.selectionEnd, 'end'); this.edited(); }
+    const {text, cursor: [from]} = this, start = text.lastIndexOf('\n') + 1;
     write(`${this.id}/ctl`, `complete ${JSON.stringify({at: Math.max(from - start, 0), how, tag: text.slice(start), body: true})}`);
   }
   /** Returns the headings of the text, and their elements in the rendered text. */
