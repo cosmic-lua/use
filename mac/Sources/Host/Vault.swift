@@ -1,6 +1,6 @@
 import Foundation
 
-/// Makes and opens the key of a locked disk, which the app stores nowhere.
+/// Makes and opens a key that the app stores nowhere, such as that of a locked disk.
 public protocol Seal: AnyObject {
   /// Makes a key, and a record with which `open` gets the key again. The record is not secret. The person has to confirm, so that a record that does not work is
   /// found before anything depends on it.

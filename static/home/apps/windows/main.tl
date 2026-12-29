@@ -4654,9 +4654,10 @@ local function write(path: string, data: string, person: boolean, asker?: string
   if path == "page/drop" then return dropped(data) end
   if person and path == "page/came" then return going.came(data) end
   if person and path == "page/bridge" then
-    -- An app gives the key that the passkey of the person made in their browser.
+    -- An app gives its key. If the bridge does not know it, the app gives it again with the code that the bridge printed.
     Poll.spawn(function()
       local ok, why = require("lib.bridge").sign_in(data)
+      if ok == false then return tell({ kind = "browse", text = require("lib.bridge").NEW }) end
       going.status = if ok == nil then "Not signed in to the bridge: " .. tostring(why) else "Signed in to the bridge" end
       tell({ kind = "status", id = "page", html = Shown.line(going.status) })
     end)

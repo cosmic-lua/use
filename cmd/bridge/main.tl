@@ -26,7 +26,7 @@ local PORT <const> = math.tointeger(tonumber(arg[1] or "8100")) or 8100
 local SITE <const> = arg[2] or "https://use.cosmic.as"
 local ORIGIN <const> = "http://localhost:" .. tostring(PORT)
 local COOKIE <const> = "bridge-" .. tostring(PORT)
---- The folder with the hash of the key of the passkey, and the empty folder that Claude Code runs in.
+--- The folder with the hashes of the keys that can sign in, one on each line of `key`, and the empty folder that Claude Code runs in.
 local FOLDER <const> = (Env.get("HOME") or ".") .. "/.use-bridge"
 local KEY <const>, WORK <const> = FOLDER .. "/key", FOLDER .. "/work"
 --- The folder that Antigravity runs in. It holds only the files that describe its agents.
@@ -37,7 +37,7 @@ local APP <const> = Env.get("BRIDGE_SESSION")
 -- The agents do not need it.
 assert(Env.set("BRIDGE_SESSION", nil))
 
---- The code that lets the first sign-in choose the passkey.
+--- The code with which a new key can sign in. After that, the key needs no code.
 local CODE <const> = assert(Oauth.random(16))
 
 --- Claude Code without its own tools and commands. Such a command, for example `/config`, can change the settings of this computer. It would still read a file that a message names as `@/path`, so `Read` is denied too. The server `machine` of MCP is the page: its messages are lines like all others.
@@ -293,15 +293,19 @@ local class Lines is Stream.Reader
   end
 end
 
---- Signs the page in with `key`, which comes from the passkey (static/sign-in.js). The first key needs `CODE`, and is then the only one.
+--- Signs a page or an app in with `key`, which comes from a passkey (static/sign-in.js) or from the app. The first time, a key needs `CODE`.
 local function sign_in(key: string, code: string): Server.Reply
   local hash = Hash.hex_sha256(key)
-  if Fs.stat(KEY) == nil and Hash.equal(code, CODE) then
-    assert(Fs.mkdirs(FOLDER))
-    assert(Fs.write(KEY, hash))
+  local kept, _ = Fs.read(KEY)
+  local known = false
+  for one in (kept or ""):gmatch("%x+") do
+    known = Hash.equal(one, hash) or known
   end
-  local known, _ = Fs.read(KEY)
-  if known == nil or not Hash.equal(known, hash) then return reply(403) end
+  if not known then
+    if not Hash.equal(code, CODE) then return reply(403) end
+    assert(Fs.mkdirs(FOLDER))
+    assert(Fs.save(KEY, if kept ~= nil then kept .. "\n" .. hash else hash end))
+  end
   local session = assert(Oauth.random(32))
   sessions[session] = true
   return { status = 204, headers = { ["Set-Cookie"] = assert(Cookies.format(COOKIE, session, { same_site = "Strict" })) } }
@@ -440,7 +444,7 @@ return function(_: {string}): integer
           Proc.exit(0)
         end)
       end
-      print(ORIGIN .. "/sign-in" .. (if Fs.stat(KEY) == nil then "#" .. CODE else "" end))
+      print(ORIGIN .. "/sign-in" .. (if Fs.stat(KEY) == nil then "#" .. CODE else "" end) .. "\nThe code for an app: " .. CODE)
     end,
     on_stop = function(_: Net.Server)
       -- A signal ends the bridge while the app is there.
