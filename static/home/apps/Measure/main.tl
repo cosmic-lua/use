@@ -139,7 +139,8 @@ local function spread(heading: string, all: mut {Work}, named: function(one: Wor
   local out: mut {string} = { "```chart", heading }
   for i, one in ipairs(all) do
     if i > 8 then break end
-    out[#out + 1] = flat(named(one), 60) .. " " .. ms(one.half) .. " " .. ms(one.most_under) .. " " .. ms(one.most)
+    -- The chart leaves out the middle of a name that does not fit.
+    out[#out + 1] = (if one.name == "" then flat(named(one) .. " other", 200) else flat(named(one), 200) end) .. " " .. ms(one.half) .. " " .. ms(one.most_under) .. " " .. ms(one.most)
   end
   return table.concat(out, "\n") .. "\n```\n"
 end
@@ -208,7 +209,8 @@ local function report(db: Sqlite.Handle, since: integer): string
   if #errors > 0 then
     say("\n## Errors of the page\n")
     for _, row in ipairs(errors) do
-      say("- " .. row:text(1) .. " " .. row:text(2) .. " " .. cell(row:text(3)) .. " " .. "`" .. flat(steps(row:text(4)), 300) .. "`")
+      local more = flat(steps(row:text(4)), 300)
+      say("- " .. row:text(1) .. " " .. row:text(2) .. " " .. cell(row:text(3)) .. (if more == "" then "" else " `" .. more .. "`" end))
     end
   end
   return table.concat(out, "\n") .. "\n"
