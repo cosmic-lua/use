@@ -15,7 +15,7 @@ public struct Style: Equatable, Codable, Sendable {
     guard let n = sizes[name] else { return other }
     return name == "width" || name == "column_width" ? n * number("size", 16) : n
   }
-  /// Returns a size in a rendered text (`Host.Rendered`), in times of the font.
+  /// Returns a size in a rendered text (`Host.Rendered`), in times of the font. It is 1 for a theme that was stored before the program sent these sizes.
   public func rendered(_ name: String) -> Double { rendered?[name] ?? 1 }
   /// Returns a color as red, green, blue and opacity, from 0 to 1.
   public func color(_ name: String, dark: Bool) -> [Double]? {
