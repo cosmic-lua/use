@@ -1,4 +1,5 @@
 --- The messages for the Mac app and the iPhone app (tests/swift.tl). No Mac is here, so this finds what the compiler of Swift would find later.
+--- The files of the apps are not in this tree, so run it with `--all` if only they changed.
 
 local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")

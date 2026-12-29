@@ -416,7 +416,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   func move(_ id: String, _ column: Int, _ at: Int) {
     if windows[id] != nil {
       strip.move(window: id, into: column, at: at)
-      if let n = strip.column(of: id), let k = strip.columns[n].windows.firstIndex(where: { $0.id == id }) { strip.columns[n].windows[k].seen = nil }
+      if let n = strip.column(of: id), let k = strip.columns[n].windows.firstIndex(where: { $0.id == id }) { strip.columns[n].windows[k].seen = false }
     } else { strip.move(column: id, to: column); strip.first = strip.columns[min(strip.at, max(strip.more, 0))].id }
     // The same places stay in view.
     for n in strip.columns.indices {
