@@ -152,6 +152,13 @@ local function asked(desk: Desk, query: string): string
   return table.concat(out, "\n")
 end
 
+--- Waits until the database says `wanted` to `query`. An answer is in the window a moment before it is in the database.
+local function stored(desk: Desk, query: string, wanted: string)
+  desk:wait(wanted .. " from " .. query, function(): true?
+    return if asked(desk, query) == wanted then true else nil end
+  end)
+end
+
 --- The conversation of [`turns`] is in the session `id`: the words of the person, the calls and their results, and the answers.
 local function recorded(desk: Desk, id: integer)
   local all = asked(desk, "SELECT message ->> '$.role' || ' ' || (message ->> '$.content') FROM messages WHERE session = " .. tostring(id) .. " ORDER BY seq")
@@ -194,7 +201,8 @@ local function test_claude_code_by_the_bridge()
     desk:status("+Claude", "done")
     local again = Desk.again(desk)
     say(again, "+Claude", "later", "You said later.")
-    assert(asked(again, "SELECT count(*) FROM sessions") == "1" and asked(again, "SELECT count(*) FROM messages WHERE message LIKE '%You said later.%'") == "1", asked(again, "SELECT id FROM sessions"))
+    stored(again, "SELECT count(*) FROM messages WHERE message LIKE '%You said later.%'", "1")
+    stored(again, "SELECT count(*) FROM sessions", "1")
     again:close()
   end)
 end
@@ -231,8 +239,9 @@ local function test_antigravity_by_the_bridge()
     end)
     say(desk, "+Claude", "claude/haiku", "claude/haiku answers here by Claude Code")
     say(desk, "+Claude", "recall", "I know recall.")
-    assert(asked(desk, "SELECT count(DISTINCT session) FROM messages WHERE message LIKE '%hello neon%'") == "1" and
-        asked(desk, "SELECT count(DISTINCT session) FROM messages WHERE message LIKE '%hello neon%' OR message LIKE '%I know recall.%'") == "2", "each program has a session of its own")
+    -- Each program has a session of its own.
+    stored(desk, "SELECT count(DISTINCT session) FROM messages WHERE message LIKE '%hello neon%' OR message LIKE '%I know recall.%'", "2")
+    stored(desk, "SELECT count(DISTINCT session) FROM messages WHERE message LIKE '%hello neon%'", "1")
     runs(desk, bridge, "agy", 0)
     assert(#assert(Fs.list(folder .. "/.agents/agents")) == 0, "no file of an agent stays")
   end)
