@@ -125,85 +125,84 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
 
   private func heard(_ it: Message) {
     // A text that the person has changed since is outdated.
-    if let file = ["tag": "tag", "body": "body", "more": "body", "cursor": it.body == true ? "body" : "tag"][it.kind], writing["\(it.id ?? "page")/\(file)"] != nil { return }
+    if let file = ([.tag: "tag", .body: "body", .more: "body", .cursor: it.body == true ? "body" : "tag"] as [Message.Kind: String])[it.kind], writing["\(it.id ?? "page")/\(file)"] != nil { return }
     let one = it.id.flatMap { windows[$0] }, column = it.id.flatMap { columns[$0] }, its = it.id == "page" ? tag_ : one?.tag_ ?? column?.tag_
     switch it.kind {
-    case "did":
+    case .did:
       seen = it.n ?? 0; writing = writing.filter { $0.value > seen }
       if let error = it.error { NSLog("%@", error) }
       if let rows = later, settled { later = nil; lay(rows) }
-    case "ready": accessibilityIdentifier = "ready"
-    case "keep": if let host = it.host, let key = it.key { keep(key, for: host) }
-    case "restart": stop(); start()
-    case "lock": say("This app cannot lock the machine yet")
-    case "map": show_map()
-    case "talk": say("This app cannot listen or speak yet")
-    case "hush", "spoken", "level", "said": break
+    case .ready: accessibilityIdentifier = "ready"
+    case .keep: if let host = it.host, let key = it.key { keep(key, for: host) }
+    case .restart: stop(); start()
+    case .lock: say("This app cannot lock the machine yet")
+    case .map: show_map()
+    case .talk: say("This app cannot listen or speak yet")
+    case .hush, .spoken, .level, .said, .drawing: break
 
-    case "layout":
+    case .layout:
       if settled { lay(it.columns ?? [], next: it.id) } else {
         later = it.columns
         // A new window gets its text next, so it must be there. The column in view stays that of the swipe.
         if writing["page/layout"] == nil { let first = strip.first; lay(it.columns ?? [], next: it.id, first: first) }
       }
-    case "strip": rows = it.rows ?? rows
-    case "tag":
+    case .strip: rows = it.rows ?? rows
+    case .tag:
       // A line that the program puts there was not typed now.
       if let its { let line = its.line; its.put(it.text ?? ""); if its.line != line { its.fresh = false } }
-    case "words":
+    case .words:
       let ranges = { (all: [[Int]]?) in (all ?? []).compactMap { $0.count == 2 && $0[0] <= $0[1] && $0[1] <= its!.content.length ? NSRange(location: $0[0], length: $0[1] - $0[0]) : nil } }
       if let its { its.dim = ranges(it.dim); its.words = ranges(it.ranges).filter { !its.dim.contains($0) } }
       one?.name = it.name ?? ""
-    case "choices": its?.choices = it.choices ?? []; its?.chosen = it.at ?? 0; setNeedsLayout()
-    case "status":
+    case .choices: its?.choices = it.choices ?? []; its?.chosen = it.at ?? 0; setNeedsLayout()
+    case .status:
       if it.id == "page" { status.pieces = pieces(it.html ?? "") }
       if let id = it.id, let one = columns[id] { one.status.pieces = pieces(it.html ?? ""); setNeedsLayout() }
       if let one { one.status.pieces = pieces(it.html ?? ""); one.work = it.work ?? ""; one.says.pieces = (it.says ?? "").isEmpty ? [] : [Piece(text: it.says!)]; one.setNeedsLayout() }
-    case "state": if let state = it.state { one?.take(state) }
-    case "body":
+    case .state: if let state = it.state { one?.take(state) }
+    case .body:
       // The output of another run shows from its start, and the window follows it.
       if it.anew == true { one?.follows = true; one?.top = 0 }
       one?.set(it.text ?? "", n: it.n); room()
-    case "more": one?.add(it.text ?? "", n: it.n); room()
-    case "html": one?.draw(it.html ?? "", it.places ?? []); room()
-    case "times": windows.values.forEach { $0.sheet.tell(it.times?.all ?? [:]) }
-    case "picture":
+    case .more: one?.add(it.text ?? "", n: it.n); room()
+    case .html: one?.draw(it.html ?? "", it.places ?? []); room()
+    case .times: windows.values.forEach { $0.sheet.tell(it.times?.all ?? [:]) }
+    case .picture:
       if let file = it.name {
         let data = it.data.flatMap { Data(base64Encoded: $0) }, image = data.flatMap { UIImage(data: $0) }
         pictures[file]?.image = image; pictures[file]?.xml = image == nil ? data.flatMap { String(data: $0, encoding: .utf8) }.flatMap { $0.contains("<svg") ? $0 : nil } : nil
         windows.values.forEach { $0.sheet.pictured() }
       }
-    case "marks": one?.mark(it.text ?? "")
-    case "colors": one?.color(it.colors?.all, units: it.units)
-    case "info": write("page/info", Facts.text("app for the iPhone and iPad", size: bounds.size, scale: Double(traitCollection.displayScale), disk: root.appendingPathComponent("disk"), locked: false, keys: keys.all().keys.filter { !$0.contains(" ") }.sorted()))
-    case "sections": one?.outline(it.sections ?? [], units: it.units)
-    case "finds": one?.found((it.ranges ?? []).filter { $0.count == 2 })
-    case "theme": if let theme = it.theme { style = theme }
-    case "shortcuts": shortcuts = it.shortcuts?.all ?? [:]; theirs = Set(it.own ?? [])
+    case .marks: one?.mark(it.text ?? "")
+    case .colors: one?.color(it.colors?.all, units: it.units)
+    case .info: write("page/info", Facts.text("app for the iPhone and iPad", size: bounds.size, scale: Double(traitCollection.displayScale), disk: root.appendingPathComponent("disk"), locked: false, keys: keys.all().keys.filter { !$0.contains(" ") }.sorted()))
+    case .sections: one?.outline(it.sections ?? [], units: it.units)
+    case .finds: one?.found((it.ranges ?? []).filter { $0.count == 2 })
+    case .theme: if let theme = it.theme { style = theme }
+    case .shortcuts: shortcuts = it.shortcuts?.all ?? [:]; theirs = Set(it.own ?? [])
 
-    case "focus": if let one { jump(one) }
+    case .focus: if let one { jump(one) }
     // The program has brought it into view.
-    case "came": if map == nil { if let one, small { jump(one) } else { meet(one) } }
-    case "show": if let one, let from = it.from, let to = it.to { if it.jump == true { jump(one) { one.show(from, to) } } else { one.show(from, to) } }
-    case "select": if let from = it.from, let to = it.to { one?.chosen(from, to, mine: it.mine == true) }
-    case "light": if let from = it.from, let to = it.to { one?.light(from, to) }
-    case "latest": one?.latest()
-    case "top": if let one { one.follows = false; one.top = 0; one.place() }
-    case "cursor":
+    case .came: if map == nil { if let one, small { jump(one) } else { meet(one) } }
+    case .show: if let one, let from = it.from, let to = it.to { if it.jump == true { jump(one) { one.show(from, to) } } else { one.show(from, to) } }
+    case .select: if let from = it.from, let to = it.to { one?.chosen(from, to, mine: it.mine == true) }
+    case .light: if let from = it.from, let to = it.to { one?.light(from, to) }
+    case .latest: one?.latest()
+    case .top: if let one { one.follows = false; one.top = 0; one.place() }
+    case .cursor:
       // With a place, the cursor is in the text already.
       if let to = it.to { if it.body != true { its?.fresh = true }; if let text = it.body == true ? one?.body : its, text.isFirstResponder { text.selectedRange = NSRange(location: min(to, text.content.length), length: 0) } }
       else if let one, one.state.console { one.write(); one.follows = true }
       else { its?.focus() }
-    case "place":
+    case .place:
       guard let one, !(it.how == "lost" && current != nil), let place = it.data.flatMap({ try? JSONDecoder().decode(Where.self, from: Data($0.utf8)) }) else { return }
       if it.how == "before" { one.before = place } else if it.how == "lost", !visible(one) { write("\(one.id)/ctl", "focus") } else { one.restore(place) }
-    case "back": back()
-    case "act": one?.tag_.acts(it.how ?? "")
+    case .back: back()
+    case .act: one?.tag_.acts(it.how ?? "")
     // A command that needs the page. The words of a comment that the person types now belong to it.
-    case "does": _ = its?.act(it.how ?? "", here: one?.asking != nil && its?.isFirstResponder == true, asked: true)
-    case "entered": one?.entered(it.how ?? "", it.text ?? "")
-    case "browse": if let url = it.text.flatMap(URL.init(string:)) { UIApplication.shared.open(url) }
-    default: NSLog("the app does not know the message %@", it.kind)
+    case .does: _ = its?.act(it.how ?? "", here: one?.asking != nil && its?.isFirstResponder == true, asked: true)
+    case .entered: one?.entered(it.how ?? "", it.text ?? "")
+    case .browse: if let url = it.text.flatMap(URL.init(string:)) { UIApplication.shared.open(url) }
     }
   }
 
@@ -283,7 +282,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     for (n, column) in strip.columns.enumerated() where !shown.contains(n) { columns[column.id]!.isHidden = true }
     for (place, n) in shown.enumerated() {
       let column = strip.columns[n], width = place == shown.count - 1 ? room.width - x : widths[place].rounded(), view = columns[column.id]!, line = place > 0, wide = width - (line ? 1 : 0)
-      let first = column.windows.firstIndex { $0.seen == true } ?? 0, last = column.windows.lastIndex { $0.seen == true } ?? column.windows.count - 1, its = column.windows.isEmpty ? [] : Array(column.windows[first...last]), all = its.map { windows[$0.id]! }
+      let first = column.windows.firstIndex { $0.seen } ?? 0, last = column.windows.lastIndex { $0.seen } ?? column.windows.count - 1, its = column.windows.isEmpty ? [] : Array(column.windows[first...last]), all = its.map { windows[$0.id]! }
       let letters = { (from: Int, to: Int) -> [Others.One] in
         (from..<max(from, to)).map { n in let id = column.windows[n].id, work = self.windows[id]!.work; return Others.One(id: id, letter: letter(n), state: Numbers.states.contains(work) ? work : nil) }
       }
@@ -337,7 +336,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   /// Moves the view by `by` columns.
   private func turn(by: Int) { write("page/ctl", "turn \(by)") }
   /// Whether a window is in view. On a phone, each one of the column is.
-  func visible(_ one: WindowView) -> Bool { strip.seen.contains { strip.columns[$0].windows.contains { $0.id == one.id && (small || $0.seen == true) } } }
+  func visible(_ one: WindowView) -> Bool { strip.seen.contains { strip.columns[$0].windows.contains { $0.id == one.id && (small || $0.seen) } } }
   /// Goes to the column with the number `n`, from 1: to the window in it where the person was last.
   func go(column n: Int) {
     guard strip.columns.indices.contains(n - 1) else { return }
@@ -354,7 +353,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     guard map == nil, let current, !visible(current) else { return }
     let all = strip.seen.compactMap { n -> WindowView? in
       let column = strip.columns[n]; if let one = last(column), visible(one) { return one }
-      return column.windows.first { $0.seen == true }.flatMap { windows[$0.id] }
+      return column.windows.first { $0.seen }.flatMap { windows[$0.id] }
     }
     if let one = one.flatMap({ visible($0) ? $0 : nil }) ?? all.first { choose(one); one.place() }
   }
@@ -417,11 +416,11 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   func move(_ id: String, _ column: Int, _ at: Int) {
     if windows[id] != nil {
       strip.move(window: id, into: column, at: at)
-      if let n = strip.column(of: id), let k = strip.columns[n].windows.firstIndex(where: { $0.id == id }) { strip.columns[n].windows[k].seen = nil }
+      if let n = strip.column(of: id), let k = strip.columns[n].windows.firstIndex(where: { $0.id == id }) { strip.columns[n].windows[k].seen = false }
     } else { strip.move(column: id, to: column); strip.first = strip.columns[min(strip.at, max(strip.more, 0))].id }
     // The same places stay in view.
     for n in strip.columns.indices {
-      let all = strip.columns[n].windows, many = small ? all.count : min(all.count, rows), from = min(all.firstIndex { $0.seen == true } ?? 0, all.count - many)
+      let all = strip.columns[n].windows, many = small ? all.count : min(all.count, rows), from = min(all.firstIndex { $0.seen } ?? 0, all.count - many)
       strip.columns[n].seen = strip.seen.contains(n); for k in all.indices { strip.columns[n].windows[k].seen = k >= from && k < from + many }
     }
     setNeedsLayout(); keep()
@@ -431,7 +430,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     room()
     let share = { (size: Double) in max(size, 0.001) }, seen = strip.seen, widths = strip.widths, all = max(widths.reduce(0, +), 1)
     write("page/layout", json(strip.columns.enumerated().map { n, one in
-      let windows = one.windows.map { one in ["id": one.id, "size": share(one.size), "seen": one.seen == true].merging(one.how.map { ["how": $0] } ?? [:]) { $1 } as [String: Any] }
+      let windows = one.windows.map { one in ["id": one.id, "size": share(one.size), "seen": one.seen].merging(one.how.map { ["how": $0] } ?? [:]) { $1 } as [String: Any] }
       return ["id": one.id, "size": share(seen.firstIndex(of: n).map { widths[$0] / all } ?? 0), "seen": seen.contains(n), "windows": windows] as [String: Any]
     }))
   }

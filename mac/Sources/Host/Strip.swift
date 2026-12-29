@@ -20,7 +20,7 @@ public struct Strip {
 
   /// Takes the columns of the program. `first` stays the first one in view if it is there.
   public mutating func lay(_ rows: [Column], first: String? = nil) {
-    let shown = rows.filter { $0.seen == true }; columns = rows
+    let shown = rows.filter { $0.seen }; columns = rows
     self.first = rows.first { $0.id == first }?.id ?? shown.first?.id ?? rows.first?.id
     if !shown.isEmpty { shares = shown.map { max($0.size, 0.0001) } }
   }
@@ -52,7 +52,7 @@ public struct Strip {
     let count = columns[n].windows.count, at = max(0, min(first, count - rows))
     for k in 0..<count { columns[n].windows[k].seen = k >= at && k < at + rows }
   }
-  private func shown(_ n: Int) -> [Int] { columns[n].windows.indices.filter { columns[n].windows[$0].seen == true } }
+  private func shown(_ n: Int) -> [Int] { columns[n].windows.indices.filter { columns[n].windows[$0].seen } }
   /// Moves the window `id` into the column with the number `to`, at the height `y` of the windows in view, which have `room` points. It takes the rest of the
   /// window at that place. A column shows `rows` windows. The sizes of both columns must be in points.
   public mutating func put(window id: String, into to: Int, y: Double, room: Double, rows: Int) {

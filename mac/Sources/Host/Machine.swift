@@ -185,7 +185,7 @@ public final class Machine {
         do { all.append(try JSONDecoder().decode(Message.self, from: line)) } catch { wrong.append("the app cannot read a message of the window program: \(error)") }
       }
     }
-    if let awaited, all.contains(where: { $0.kind == "did" && ($0.n ?? 0) >= awaited.n }) { awaited.done.signal(); self.awaited = nil }
+    if let awaited, all.contains(where: { $0.kind == .did && ($0.n ?? 0) >= awaited.n }) { awaited.done.signal(); self.awaited = nil }
     // Without the window program the machine has nothing to do. It ends when its input ends.
     if exit != nil { writing.async { [carrier] in carrier.close() } }
     DispatchQueue.main.async { [all, wrong, exit] in

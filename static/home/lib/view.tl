@@ -87,7 +87,7 @@ local class View
   --- The width of the host, or 0 until it reports one, and the minimum width of a column.
   mut width: number
   mut least: number
-  --- Whether the host shows one column, however wide it is: a phone.
+  --- Whether the host shows one column, however wide it is, and all the windows of it: a phone.
   mut single: boolean
   --- The ids of all columns, and of the first one in view.
   mut columns: {string}
@@ -100,15 +100,11 @@ local class View
   mut windows: {string: {string}}
   mut tops: mut {string: string}
   given: mut {string: Given}
-  --- How many columns a host shows that holds the view itself (`page/view`).
-  mut reported?: integer
 
   --- Returns how many columns the host shows.
   function fits(self): integer
     local most = self.count
-    if self.reported ~= nil then
-      most = self.reported!
-    elseif self.single then
+    if self.single then
       most = 1
     elseif self.width > 0 then
       most = math.min(most, math.floor((self.width + 1) / math.max(math.min(self.least, self.width), 1)))
@@ -118,8 +114,6 @@ local class View
 
   --- Returns the place of the first column in view. The columns in view always fill the page.
   function at(self): integer
-    -- Such a host can go round from the last column to the first.
-    if self.reported ~= nil then return place_of(self.columns, self.first) or 1 end
     return math.max(math.min(place_of(self.columns, self.first) or 1, #self.columns - self:fits() + 1), 1)
   end
 
@@ -165,14 +159,9 @@ local class View
     return widths[turned(n - self:at(), #widths) + 1] or 1
   end
 
-  --- Whether the host shows all windows of a column, and scrolls through them if it must.
-  function whole(self): boolean
-    return self.single or self.reported ~= nil
-  end
-
   --- Returns whether the window at the place `n` of a column is in view.
   function shows(self, column: string, n: integer): boolean
-    if self:whole() then return true end
+    if self.single then return true end
     local first, last = range_of(self.windows[column] or {}, self.tops[column], self.rows)
     return n >= first and n <= last
   end
@@ -180,7 +169,7 @@ local class View
   --- Brings the window `id` of `column` into view. The view moves as little as possible. Returns whether it moved.
   function reveal(self, column: string, id: string): boolean
     local all = self.windows[column] or {}
-    if self:whole() or place_of(all, id) == nil then return false end
+    if self.single or place_of(all, id) == nil then return false end
     local first = first_with(all, self.tops[column], self.rows, id)
     if first == (range_of(all, self.tops[column], self.rows)) then return false end
     self.tops[column] = all[first]!
@@ -209,7 +198,7 @@ local class View
           top = ids[first_with(ids, top, self.rows, stays!)]
         end
       end
-      if not self:whole() then top = ids[(range_of(ids, top, self.rows))] end
+      if not self.single then top = ids[(range_of(ids, top, self.rows))] end
       if top ~= nil then tops[column] = top end
     end
     self.windows, self.tops = columns, tops
@@ -258,8 +247,8 @@ local class View
     for _, id in ipairs(before) do
       if place_of(columns, id) ~= nil then left = left + 1 end
     end
-    if #before == 0 or (self.reported ~= nil and place_of(columns, self.first) ~= nil) then
-      -- The id of the first one comes from the last run, or from the host.
+    if #before == 0 then
+      -- The id of the first one comes from the last run.
     elseif left == #before and #before == #columns then
       self.first = columns[at] or ""
     else
@@ -347,7 +336,7 @@ end
 
 --- Returns the view of a host that has not reported its width yet.
 function View.new(count: integer): View
-  return { count = count, width = 0, least = 320, single = false, columns = {}, first = "", shares = {}, rows = 3, windows = {}, tops = {}, given = {}, reported = nil }
+  return { count = count, width = 0, least = 320, single = false, columns = {}, first = "", shares = {}, rows = 3, windows = {}, tops = {}, given = {} }
 end
 
 --- Returns the sizes of the windows in view after the window `n` of them has come forward: it has two thirds of the space `room`, or `most` if its

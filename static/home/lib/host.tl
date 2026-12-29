@@ -27,7 +27,7 @@
 local record Host
   enum Kind
     -- Messages that say how something is now. A newer one replaces an older one of the same kind and id.
-    -- Three are different: `more` adds to a text, `times` changes only the times that it names, and `strip` changes only the fields that it has.
+    -- Two are different: `more` adds to a text, and `times` changes only the times that it names.
 
     --- The columns and their windows, in `columns`, and which columns are in view. What is not in it is gone. The host draws the columns with `seen`
     --- beside each other. The others wait at their left and right, in the same order. If only the view changed, the host moves the columns there.
@@ -37,9 +37,9 @@ local record Host
     --- however wide it is. `page/ctl` moves the view: `left`, `right`, `turn BY`, which is also for a move that the host has made itself, and
     --- `column N`. `ID/ctl` has `size` for a click on the handle of a column or a window, `raise` after a scroll to a window, and `focus` for a window that
     --- is out of view. After a drag, the host writes `page/layout` in the form of this message. For each window, `page/room` has the height of its tag,
-    --- `tag`, and of all its text, `text`, its height now, `high`, and its maximum height if it has one, `most`. If the program gets a `page/view` with `first`, the host holds the view itself.
+    --- `tag`, and of all its text, `text`, its height now, `high`, and its maximum height if it has one, `most`.
     "layout"
-    --- How many windows a column shows, in `rows`. For a host that holds the view itself also `count`, the number of columns in view, and `first` and `shares`, which it sent (`page/view`).
+    --- How many windows a column shows, in `rows`.
     "strip"
     --- The tag of `id`, in `text`.
     "tag"
@@ -132,15 +132,8 @@ local record Host
     "hush"
     --- Show all windows small.
     "map"
-    --- Move the columns by one, to the left if `by` is -1 and to the right if it is 1. Only for a host that holds the view itself.
-    "turn"
     --- Return to the place before the last jump.
     "back"
-    --- Give the window `id` a size in its column. `how` is `all` for all the space, `tag` for only its tag, or `share` for its share from before. Only for
-    --- a host that holds the view itself.
-    "size"
-    --- Show the column number `n`. Only for a host that holds the view itself.
-    "column"
     --- The picture `name`, in base64 in `data`.
     "picture"
     --- Open the address `text` outside of the page.
@@ -474,10 +467,7 @@ local record Host
     jump?: boolean
     mine?: boolean
     columns?: {Column}
-    count?: integer
     rows?: integer
-    first?: string
-    shares?: string
     state?: State
     work?: string
     says?: string
@@ -497,7 +487,6 @@ local record Host
     own?: {string}
     how?: string
     body?: boolean
-    by?: integer
     n?: integer
     --- For `body`: this is the output of another run, so show it from its start and follow it.
     anew?: boolean
