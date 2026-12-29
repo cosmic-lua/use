@@ -147,6 +147,8 @@ local record Part
   mut running?: Child.Handle
   --- Whether the program started only now. The tag shows `Stop` after a short time, so that it does not flash for a program that ends at once.
   mut begins?: boolean
+  --- Quick clicks on a line run it several times in one window, which shows the last run. These are the earlier ones that still work.
+  mut earlier?: mut {Child.Handle}
   --- Whether the body is still that of the program before. The first output of this one replaces it.
   mut old?: boolean
   --- The key that a program asks for here: its host, the start of the key, and a prompt.
@@ -669,14 +671,14 @@ local function remember(window: Part, body: string, person: boolean)
   end
 end
 
---- Sends the page the body of a window, or only `more`, the text that is new at its end.
-local function sent_body(window: Part, more?: string)
+--- Sends the page the body of a window, or only `more`, the text that is new at its end. `anew` says that it is the output of another run.
+local function sent_body(window: Part, more?: string, anew?: boolean)
   local updates = window.updates or Updates.new()
   window.updates = updates
   if more ~= nil then
     updates:took(window.body, { at = #window.body - #more + 1, was = "", now = more })
   end
-  tell({ kind = if more ~= nil then "more" else "body" end, id = window.id, text = more or window.body, n = updates:sent(window.body) })
+  tell({ kind = if more ~= nil then "more" else "body" end, id = window.id, text = more or window.body, n = updates:sent(window.body), anew = anew })
 end
 
 --- A window whose program takes the lines that the person types in the text.
@@ -697,12 +699,12 @@ function Console.moved(window: Part, body: string)
   window.console = math.max(Console.start(window, body), #(body:match("^.*\n") or ""))
 end
 
-local function set_body(window: Part, body: string)
+local function set_body(window: Part, body: string, anew?: boolean)
   -- The field of the page has no other line breaks, and its text must be that of the console.
   if window.console ~= nil then body = body:gsub("\r\n?", "\n") end
   Console.moved(window, body)
   window.body, window.old, going.unkept = body, nil, true
-  sent_body(window)
+  sent_body(window, nil, anew)
   drawn(window)
 end
 
@@ -760,8 +762,7 @@ end
 
 local function add_output(window: Part, text: string)
   if window.old == true then
-    set_body(window, String.as_utf8(text))
-    tell({ kind = "top", id = window.id })
+    set_body(window, String.as_utf8(text), true)
     return
   end
   local first = window.body == ""
@@ -1173,6 +1174,9 @@ end
 local function stop(window: Part)
   local handle = window.running
   if handle ~= nil then local _, _ = sys.kill(-handle.pid, sys.SIGINT) end
+  for _, one in ipairs(window.earlier or {}) do
+    local _, _ = sys.kill(-one.pid, sys.SIGINT)
+  end
 end
 
 --- Returns true if the window collects notes.
@@ -1678,7 +1682,13 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
     tagged(window)
   end
   if window ~= from then from.output = window.id end
-  if window.running ~= nil then stop(window) end
+  if window.running ~= nil and window.begins == true and window.ran == line and window ~= from then
+    local earlier = window.earlier or {}
+    earlier[#earlier + 1] = window.running!
+    window.earlier = earlier
+  elseif window.running ~= nil then
+    stop(window)
+  end
   begun = window.id
   -- If the person ran the line and output follows soon, the page scrolls to it.
   if by_person then spoke = Clock.monotonic_ns() end
@@ -1722,6 +1732,10 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
     if Clock.sleep(Clock.ms(300)) ~= nil and window.running == handle and window.begins == true then
       window.begins = nil
       if parts[window.id] == window then stated(window) end
+      -- The old text does not stay under a program that works for longer.
+      if Clock.sleep(Clock.ms(700)) ~= nil and window.running == handle and window.old == true then
+        set_body(window, "")
+      end
     end
   end)
   -- The window of a running command stays hidden, but the person can find it in List and stop it. The window appears when the command prints or
@@ -1754,6 +1768,12 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
     local result = handle:wait()
     going.children[handle.pid] = nil
     Speed.took("command", line, started, result == nil or Child.shell_status(result) ~= 0)
+    for i, one in ipairs(window.earlier or {}) do
+      if one == handle then
+        table.remove(window.earlier!, i)
+        break
+      end
+    end
     if window.running ~= handle then return end
     window.running, window.hidden, window.stops, window.begins = nil, nil, nil, nil
     if parts[window.id] == nil then return end

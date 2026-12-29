@@ -536,7 +536,7 @@ const view = {
     clearTimeout(its.timer);
     // The first scroll over a column that is not active goes to the window where the person was last.
     const here = current?.within === windows, last = here ? current : small.matches ? shown() : this.last(column), one = here || small.matches ? all[all.indexOf(last) + its.way] : last;
-    if (one !== its.one) { its.end?.(); its.one = one; its.sizes = one && !small.matches ? windows.raised(one) : undefined; its.part = 0; }
+    if (one !== its.one) { its.end?.(); if (its.sizes && its.part) windows.blend(its.sizes, 0); its.one = one; its.sizes = one && !small.matches ? windows.raised(one) : undefined; its.part = 0; }
     /** Moves the sizes to `part` of the way. If another scroll or change comes before the end, it calls `its.end`. */
     const glide = part => {
       const {sizes, part: from} = its, began = performance.now(), count = all.length; let over = false;
@@ -931,13 +931,15 @@ class Window {
       new ResizeObserver(() => {
         if (box !== this.box) return;
         const {line} = this, {clientWidth} = box, turned = wide && clientWidth && wide !== clientWidth; wide = clientWidth;
-        if (turned && line?.node.isConnected && line.at < line.node.length && box.scrollTop) box.scrollTop += spot(line.node, line.at).top - box.getBoundingClientRect().top - line.y;
+        // Chrome keeps the place of the field itself, and the layer behind it must have that place before it is measured.
+        if (turned && !this.rendered) this.level();
+        if (turned && line?.box === box && line.node.isConnected && line.at < line.node.length && box.scrollTop) box.scrollTop += spot(line.node, line.at).top - box.getBoundingClientRect().top - line.y;
         this.follow_end();
       }).observe(box);
     }
     // Store the position in the text, so that it can be restored when the window opens again.
     let telling;
-    for (const box of [this.body, this.typed]) box.addEventListener('scroll', () => { clearTimeout(telling); telling = setTimeout(() => { if (!parts.has(id)) return; write(`${id}/where`, JSON.stringify(this.where())); if (box !== this.box) return; const its = this.first(); this.line = its && {...its, y: spot(its.node, its.at).top - box.getBoundingClientRect().top}; }, 150); });
+    for (const box of [this.body, this.typed]) box.addEventListener('scroll', () => { clearTimeout(telling); telling = setTimeout(() => { if (!parts.has(id)) return; write(`${id}/where`, JSON.stringify(this.where())); if (box === this.box) this.lines(); }, 150); });
     for (const box of [this.body, this.typed]) box.addEventListener('mousedown', event => this.count(event));
     document.addEventListener('selectionchange', () => {
       if (this.selected()) this.hold();
@@ -1250,6 +1252,8 @@ class Window {
     while (low < high) { const middle = (low + high) >> 1, at = next(middle); if (at === node.length || spot(node, at).bottom > top) high = middle; else low = middle + 1; }
     const at = next(low); return at < node.length ? {node, at} : undefined;
   }
+  /** Remembers the first line in view, for a change of the width. */
+  lines() { const {box} = this, its = this.first(); this.line = its && {...its, box, y: spot(its.node, its.at).top - box.getBoundingClientRect().top}; }
   /** Returns what must keep its height in view when `Edit` or `View` changes the form of the text: the selection or the cursor if it is in view, else the first line. */
   anchor() {
     const {box, held, rendered, stays} = this, {top, bottom} = box.getBoundingClientRect();
@@ -1269,7 +1273,8 @@ class Window {
   stay(anchor) {
     const {box} = this, its = this.place_of(anchor.at);
     if (its) box.scrollTop += its.top - box.getBoundingClientRect().top - anchor.y;
-    this.stays = {...anchor, top: box.scrollTop};
+    if (!this.rendered) this.level();
+    this.stays = {...anchor, top: box.scrollTop}; this.lines();
   }
   /** Makes the tag ready for words, which begin with `text`. The previous line returns afterwards. */
   begin(text = '', note = false) { this.asking ??= {line: this.tag.line}; this.asking.note ||= note; this.tag.put(text); }
@@ -1917,7 +1922,7 @@ const heard = {
   words({name, ranges}, one) { if (one) { one.name = name; one.tag.words = ranges; Tag.mark(); } },
   status({html, work, says, listens}, one) { if (one) { one.status.innerHTML = html; if (one.kind === 'window') { one.element.classList.toggle('listens', Boolean(listens)); one.works(work ?? '', says ?? ''); } Tag.mark(); } },
   state({state}, one) { one?.state(state); },
-  body({text, n}, one) { if (one) { room(); one.on = n; one.set(text); } },
+  body({text, n, anew}, one) { if (one) { room(); one.on = n; if (anew) { one.box.scrollTop = 0; one.follows = true; } one.set(text); } },
   more({text, n}, one) { if (one) { room(); one.on = n; one.set(one.latest + text); } },
   html({html}, one) { one?.draw(html); },
   marks({text}, one) { one?.mark(text); },
