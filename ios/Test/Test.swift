@@ -42,21 +42,17 @@ final class Test: XCTestCase {
   }
 
   /// A finger that scrolls beside one that stays still goes from window to window.
-  func testBeside() {
-    app.launch(); let home = app.otherElements["window home.md"]; waits(home, 60); sleep(1)
-    // Both windows are in one column.
-    for name in ["a.txt", "b.txt"] {
-      page.tap(); waits(app.keyboards.firstMatch); page.typeText("New \(name)\n"); waits(app.otherElements["window \(name)"]); sleep(1)
-    }
-    let all = ["home.md", "a.txt", "b.txt"], frames = { all.map { self.app.otherElements["window \($0)"].exists ? self.app.otherElements["window \($0)"].frame : .zero } }
-    // On a phone, the window in view. On an iPad, the highest one.
-    let here = { () -> String in let its = frames(); return self.app.frame.width <= 600 ? all.first { self.app.otherElements["window \($0)"].isHittable } ?? "none" : zip(all, its).max { $0.1.height < $1.1.height }!.0 }
+  private func goes_beside() {
+    for name in ["a.txt", "b.txt"] { runs("New \(name)"); waits(app.otherElements["window \(name)"]) }
+    let all = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window '")), small = app.frame.width <= 600
+    let frames = { all.allElementsBoundByIndex.map { "\($0.identifier) \($0.frame)" }.sorted() }, here = { all.allElementsBoundByIndex.first { $0.isHittable }?.identifier ?? "none" }
     let at = CGPoint(x: app.otherElements["window b.txt"].frame.minX + 60, y: app.frame.midY)
-    print("before:", here(), frames()); picture("b1 before")
-    beside(at, [200, 200, 200]); let first = here(), high = frames(); print("first:", first, high); picture("b2 first")
+    let last = here(), was = frames(); print("last:", last, was); picture("14a last window")
+    beside(at, [200]); let above = here(), high = frames(); print("above:", above, high); picture("14b above")
+    if small { XCTAssertNotEqual(above, last, "the scroll went to no other window") }
     beside(at, [-30]); XCTAssertEqual(frames(), high, "a short way goes back")
-    beside(at, [-200]); let second = here(); print("second:", second, frames()); picture("b3 second"); XCTAssertNotEqual(second, first)
-    beside(at, [200]); print("back:", here(), frames()); picture("b4 back"); XCTAssertEqual(here(), first)
+    beside(at, [200, -200, -200]); print("back:", here(), frames()); picture("14c back")
+    if small { XCTAssertEqual(here(), last, "the scroll did not come back") } else { XCTAssertNotEqual(frames(), was, "no window grew") }
   }
 
   func testWindows() {
@@ -92,6 +88,7 @@ final class Test: XCTestCase {
     let went = expectation(for: NSPredicate(format: "hittable == true"), evaluatedWith: home); wait(for: [went], timeout: 15); picture("12 went")
     XCUIDevice.shared.orientation = .landscapeLeft; sleep(2); picture("13 landscape")
     XCUIDevice.shared.orientation = .portrait; sleep(2); picture("14 portrait")
+    goes_beside()
     print(app.debugDescription)
   }
 
@@ -114,6 +111,16 @@ final class Test: XCTestCase {
     let words = clock.textViews.element(boundBy: 1); words.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 30, dy: 26)).tap(); sleep(1); picture("19 time")
     XCTAssert(clock.staticTexts["full time"].exists, "no box with the full time")
     runs("Info"); sleep(2); picture("20 info")
+    // The map shows all windows, and a tap opens one.
+    let home = app.otherElements["window home.md"]
+    app.buttons["Map"].firstMatch.tap(); let small = app.buttons["map home.md"]; waits(small); picture("21 map")
+    small.tap(); XCTAssert(small.waitForNonExistence(timeout: 5), "the map is still there"); waits(home); picture("22 from map"); XCTAssert(home.isHittable, "not at the window")
+    // A drag moves a window to the first column.
+    app.buttons["Map"].firstMatch.tap(); waits(small); let other = app.buttons["map time.md"]; waits(other)
+    other.press(forDuration: 0.1, thenDragTo: small); sleep(2); picture("23 map moved")
+    XCTAssert(abs(other.frame.midX - small.frame.midX) < 5, "the window did not move")
+    app.pinch(withScale: 2, velocity: 1); XCTAssert(small.waitForNonExistence(timeout: 5), "two fingers did not close the map"); picture("24 pinched open")
+    app.pinch(withScale: 0.4, velocity: -1); waits(small); picture("25 pinched")
     print(app.debugDescription)
   }
 }

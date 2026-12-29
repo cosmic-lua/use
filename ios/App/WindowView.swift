@@ -17,7 +17,7 @@ struct Where: Decodable {
 final class WindowView: UIView, Owner {
   let id: String
   weak var page: Page?
-  let body: Body, sheet: Sheet, status: Status, says: Status
+  let body: Body, sheet: Sheet, status: Status, says: Status, handle: Handle
   private(set) lazy var tag_ = Tag(look: body.look, owner: self)
   private let bar = UIView(), under = UIView()
   private var secret: UITextField?
@@ -49,10 +49,11 @@ final class WindowView: UIView, Owner {
 
   init(id: String, page: Page) {
     self.id = id; self.page = page
-    body = Body(look: page.look); sheet = Sheet(look: page.look); status = Status(look: page.look); says = Status(look: page.look)
+    body = Body(look: page.look); sheet = Sheet(look: page.look); status = Status(look: page.look); says = Status(look: page.look); handle = Handle(look: page.look)
     super.init(frame: .zero)
     body.owner = self; sheet.owner = self; clipsToBounds = true
-    for one in [bar, tag_, says, status, body, sheet, under] { addSubview(one) }
+    for one in [bar, handle, tag_, says, status, body, sheet, under] { addSubview(one) }
+    handle.addAction(UIAction { [weak self] _ in if let self { self.choose(); self.page?.most(self.id) } }, for: .touchUpInside)
     sheet.isHidden = true
     for one in [status, says] { one.follow = { [weak self] piece in self?.follow(piece.link!, open: piece.open) } }
     dress()
@@ -69,14 +70,14 @@ final class WindowView: UIView, Owner {
   func dress() {
     guard let look = page?.look else { return }
     backgroundColor = look.paper; bar.backgroundColor = look.tag; under.backgroundColor = look.line
-    body.look = look; sheet.look = look; tag_.look = look; status.look = look; says.look = look; setNeedsLayout()
+    body.look = look; sheet.look = look; tag_.look = look; status.look = look; says.look = look; handle.look = look; setNeedsLayout()
   }
 
   // MARK: Layout
 
   private var free: CGFloat { min(status.wide, bounds.width * 0.5) + min(says.wide, bounds.width * 0.45) }
   /// The height of the tag for the present width, with the line under it.
-  var barHeight: CGFloat { tag_.height(in: max(bounds.width - free, 60)) + 1 + foot }
+  var barHeight: CGFloat { tag_.height(in: max(bounds.width - free - Handle.wide, 60)) + 1 + foot }
   /// The space at the end of the screen, and the part of it that a tag below the text takes.
   private var floor = 0.0
   private var foot: CGFloat { page?.look.style.tags == "bottom" ? floor : 0 }
@@ -90,7 +91,7 @@ final class WindowView: UIView, Owner {
     super.layoutSubviews()
     let high = barHeight, row = high - 1 - foot, wide = bounds.width, right = min(status.wide, wide * 0.5), middle = min(says.wide, wide * 0.45), below = page?.look.style.tags == "bottom", top = below ? max(bounds.height - high, 0) : 0, line = below ? 1.0 : 0
     bar.frame = CGRect(x: 0, y: top, width: wide, height: high); under.frame = CGRect(x: 0, y: below ? top : high - 1, width: wide, height: 1)
-    tag_.frame = CGRect(x: 0, y: top + line, width: max(wide - right - middle, 60), height: row)
+    handle.frame = CGRect(x: 0, y: top + line, width: Handle.wide, height: row); tag_.frame = CGRect(x: Handle.wide, y: top + line, width: max(wide - right - middle - Handle.wide, 60), height: row)
     says.frame = CGRect(x: wide - right - middle, y: top + line, width: max(middle - 8, 0), height: row); status.frame = CGRect(x: wide - right, y: top + line, width: max(right - 8, 0), height: row)
     let gap = secret == nil ? 0 : 54.0, start = below ? 0 : high; secret?.frame = CGRect(x: 16, y: start + 10, width: max(wide - 32, 0), height: 38)
     let place = CGRect(x: 0, y: start + gap, width: wide, height: max(bounds.height - high - gap, 0))

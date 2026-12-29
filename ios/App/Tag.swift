@@ -41,7 +41,7 @@ final class Tag: Text, UITextViewDelegate {
   override init(look: Look) { fatalError("use init(look:owner:)") }
   required init?(coder: NSCoder) { fatalError("use init(look:owner:)") }
   override var attributes: [NSAttributedString.Key: Any] { [.font: look.mono, .foregroundColor: look.ink] }
-  override func dressed() { super.dressed(); textContainerInset = UIEdgeInsets(top: 7, left: look.pad, bottom: 7, right: 8); color() }
+  override func dressed() { super.dressed(); textContainerInset = UIEdgeInsets(top: 7, left: owner is Page ? look.pad : 0, bottom: 7, right: 8); color() }
   /// The height of the tag in `width` points.
   func height(in width: CGFloat) -> CGFloat {
     if bounds.width != width { bounds.size.width = width }

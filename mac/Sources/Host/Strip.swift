@@ -142,6 +142,9 @@ public struct Strip {
   }
 }
 
+/// Returns the letter of the window at the place `n` of its column, from 0: a to z, then aa, ab and so on.
+public func letter(_ n: Int) -> String { (n < 26 ? "" : letter(n / 26 - 1)) + String(UnicodeScalar(UInt8(97 + n % 26))) }
+
 /// Divides `room` among parts by their shares. No part gets less than `least`, or more than its `most`. This is the rule of a flex box in a page.
 public func divided(_ room: Double, shares: [Double], least: Double, most: [Double]) -> [Double] {
   var sizes = shares.map { _ in 0.0 }, open = Set(shares.indices)
