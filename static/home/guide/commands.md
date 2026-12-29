@@ -59,6 +59,7 @@ Click a command in a tag, or type it after the bar and press Enter. It does the 
 - `Docs WORDS`: search the documentation.
 - `GitHub`, `Tailnet`: connect the page.
 - `Measure`: show what is slow. `Measure SQL` runs a query on the records.
+- `Info`: show the versions, the system, the disk and the connections, for a report of a fault. `Help` opens the list of the guide.
 - `win run Clock`: show the time at the top.
 - `Guide`, `Guide 2`: show a part of the guide, step by step.
 - `Counter`, `Demo`: examples.

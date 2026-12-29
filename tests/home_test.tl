@@ -74,3 +74,12 @@ local function test_a_broken_program_of_the_windows()
     assert(said:find("Mine: write a place", 1, true) ~= nil, "the program of the person: " .. said)
   end)
 end
+
+--- The page and its worker tell what they are.
+local function test_info_has_the_facts_of_the_page()
+  Page.run({}, function(it: Page)
+    it:line("home.md", "Info")
+    it:text("+Info", "- **Keys**: ")
+    it:is("the facts", "[/\\*\\*App\\*\\*: page, http/, /\\*\\*Version\\*\\*: \\[[0-9a-f]{12}\\]/, /\\*\\*Browser\\*\\*: \\w+ \\d+/, /\\*\\*Disk\\*\\*: .* used, .* free, not locked/, /\\*\\*Tailnet\\*\\*: off/].map(one => one.test(its.text('+Info')))", { true, true, true, true, true })
+  end)
+end

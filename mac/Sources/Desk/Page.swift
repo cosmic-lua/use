@@ -192,6 +192,7 @@ public final class Page: NSView, Owner {
     case "keep": if let host = it.host, let key = it.key { keep(key, for: host) }
     case "restart": stop(); start()
     case "lock": lock()
+    case "info": write("page/info", Facts.text("app for the Mac", size: bounds.size, scale: window?.backingScaleFactor, disk: places.disk, locked: key != nil, keys: keys.all().keys.sorted()))
     case "map": show_map()
     case "talk": speak(one)
     case "hush": if it.how == "now" { talk.hush() } else { talk.stop() }

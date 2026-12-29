@@ -141,6 +141,12 @@ local class Desk
     self.said[#self.said + 1] = said
     local kind, id = said.kind, said.id or ""
     local text, html = said.text or "", said.html or ""
+    if kind == "info" then
+      self.sent = self.sent + 1
+      local facts = assert(Json.encode({ app = "test", commit = ("ab"):rep(20), width = self.width, height = self.height, used = 2500000, locked = false, keys = Json.array({ "api.example.com" }), tailnet = false }))
+      assert(self.writer:write(assert(Json.encode({ n = self.sent, path = "page/info", data = facts })) .. "\n"))
+      return
+    end
     if id == "page" then
       if kind == "tag" then self.page_tag = text end
       if kind == "status" then self.page_status = html end
