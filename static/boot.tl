@@ -6,6 +6,8 @@
 ---
 --- The host can set two variables. `DISK` is the folder with the disk of the machine, `/disk` in the page. `USE_FILES` is a folder with the files
 --- that came with the host. Each start puts them in /use as they are there. In the page they are in /use from the start.
+---
+--- The words after the path of this program name what the host can do, such as `Lock Talk`. They are in the variable `ABLE` of all programs (lib/able.tl).
 
 local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
@@ -158,4 +160,6 @@ if not fine then assert(Fs.stderr:write("keys.json: " .. tostring(why) .. "\n"))
 local folder = Own.app("windows")
 Own.link(folder)
 assert(sys.chdir(folder))
-error(tostring(Proc.exec({ assert(Proc.executable()), "main.tl" }, { env = Env.all() })))
+local env = Env.all()
+env["ABLE"] = table.concat(arg, " ")
+error(tostring(Proc.exec({ assert(Proc.executable()), "main.tl" }, { env = env })))

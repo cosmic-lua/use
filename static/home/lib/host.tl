@@ -21,6 +21,9 @@
 --- `{"kind":"input","name":"keydown","ms":31.5,"at":1798515474926,"more":{"waited":2}}`. `at` is in ms since 1970. Only `kind`, `name` and `at` are
 --- necessary.
 ---
+--- A host names what it can do when it starts the machine: some of `Draw`, `Lock`, `Talk` and `Tailnet` (lib/able.tl). Without `Lock`, `Talk` or `Draw`, the
+--- messages for these need not do anything.
+---
 --- A link in the HTML of a message has the attribute `data-press` or `data-open`. A click on it is the call `press` or `plumb` to `ctl`, with the value of that
 --- attribute.
 ---

@@ -43,6 +43,7 @@
 local Channel = require("cosmic.channel")
 local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
+local Able = require("lib.able")
 local Complete = require("lib.complete")
 local Env = require("cosmic.env")
 local Failure = require("cosmic.failure")
@@ -333,6 +334,8 @@ local record Going
   mut layout: function(): {Host.Column}
   --- Sends the page the columns, their windows and the view. `id` is the part that the next message goes to.
   mut shows: function(id?: string)
+  --- The commands that are not in the tag of the page because the host lacks them ([`Able.tag`]).
+  mut lacking: {string}
   --- Tells the host what the numbers of the columns and the letters of the windows show, if that changed. `signed` is what it has.
   mut signs: function()
   mut signed: string
@@ -407,7 +410,7 @@ local going: Going = {
   unkept = false, full = false, stir = function() end, source = Own.source("windows"), port = 0, status = "", notice = function(_: string)
   end, noticed = 0, words = "", view = View.new(2), layout = function(): {Host.Column}
     return {}
-  end, shows = function() end, signs = function() end, signed = "", bring = function(_: string)
+  end, shows = function() end, lacking = {}, signs = function() end, signed = "", bring = function(_: string)
   end, turn = function(_: integer): (true) | (nil, Failure) return true end, last_in = function(_: Part): Part?
     return nil
   end, follow = function() end, heights = function(_: Part): {string: number} return {} end, sized = function(_: Part, _?: string)
@@ -3868,6 +3871,8 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     if its == nil then return nil, Failure.new(rest .. ": there is no such word") end
     return control(going.target(part, its), its.does)
   end
+  local able, lack = Able.does(word)
+  if able == nil then return nil, lack end
   if word == "run" or word == "press" then
     rest = String.trim(rest)
     -- A word of the tags does the same wherever it is typed. A person's own version comes first, and runs as any other app.
@@ -4583,7 +4588,7 @@ going.complete = function(part: Part?, text: string): (true) | (nil, Failure)
   local known = if part == nil then { "New", "Back", "Newcol", "Tidy", "Map", "Lock", "Talk", "Draw", "Restart" }
     elseif is_window then { "New", "Look", "Next", "Previous", "More", "Less", "All", "Run", "Comment", "Bar", "Back", "Edit", "View", "Get", "Put", "Undo", "Redo", "Send", "Now", "Stop", "Del", "Map", "Talk" }
     else { "New", "Sort", "Map", "Delcol" } end
-  for _, one in ipairs(known) do
+  for _, one in ipairs(Able.of(known)) do
     commands_here[#commands_here + 1] = one
   end
   for _, one in ipairs({ "Left", "Right", "Column" }) do
@@ -4611,7 +4616,7 @@ going.complete = function(part: Part?, text: string): (true) | (nil, Failure)
     end,
     programs = function(): {string}
       local all: mut {string} = {}
-      for _, name in ipairs(Own.apps()) do
+      for _, name in ipairs(Able.of(Own.apps())) do
         all[#all + 1] = name
       end
       local shells, unread = Complete.shell()
@@ -5261,7 +5266,7 @@ local function keep()
     all[#all + 1] = { away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, input = part.input == true, console = part.console or Json.null, folder = part.folder or Json.null, entered = Json.array(if part.entered ~= nil then part.entered!.lines else {} end), offered = part.offered, steps = Updates.stored(part.steps), undone = Updates.stored(part.undone), ran = part.ran or "", past = Json.array(if part.past ~= nil then part.past!.lines else {} end), asker = part.asker or Json.null, holds = part.holds or "", order = part.order or "", rendered = part.rendered, changed = part.changed, blank = part.blank == true, where = if part.sections ~= nil then Outline.place(part) else part.where or "" end,
       column = part.windows ~= nil, body = if part.changed or part.blank == true or prints(part) or name_of(part) == "" then part.body else false end }
   end
-  local ok, why = Fs.write(KEPT, assert(Json.encode({ began = "with Draw", tag = if going.line ~= "" then String.trim((halves(page_tag))) .. " | " .. going.line else page_tag end, past = Json.array(going.past.lines), first = going.view.first, shares = going.view:stored(), width = going.view.width, least = going.view.least, single = going.view.single, layout = assert(Json.encode_any(going.layout())), parts = Json.array(all), places = places_out(), trail = trail_out(), tops = going.view.tops })))
+  local ok, why = Fs.write(KEPT, assert(Json.encode({ began = "with Draw", lacking = Json.array(going.lacking), tag = if going.line ~= "" then String.trim((halves(page_tag))) .. " | " .. going.line else page_tag end, past = Json.array(going.past.lines), first = going.view.first, shares = going.view:stored(), width = going.view.width, least = going.view.least, single = going.view.single, layout = assert(Json.encode_any(going.layout())), parts = Json.array(all), places = places_out(), trail = trail_out(), tops = going.view.tops })))
   if ok ~= nil then
     going.full = false
     return
@@ -5308,7 +5313,11 @@ local function back(): boolean
   end
   -- The page needs these before the first columns.
   going.strip()
-  if kept == nil then return false end
+  if kept == nil then
+    local fresh_tag = Able.tag(page_tag, {})
+    page_tag, going.lacking = fresh_tag.text, fresh_tag.lacking
+    return false
+  end
   page_tag = Json.string_of(kept["tag"]) or page_tag
   --- Returns the stored lines of a history.
   local function lines_in(value: Json.Value?): Past.Lines
@@ -5330,6 +5339,12 @@ local function back(): boolean
   if kept["began"] ~= "with Draw" then
     page_tag = page_tag:gsub("^(Back Newcol Tidy List Map Talk) ", "%1 Draw ")
   end
+  local gone: mut {string} = {}
+  for i, one in ipairs(Json.array_of(kept["lacking"]) or {}) do
+    gone[i] = Json.string_of(one) or ""
+  end
+  local offers = Able.tag(page_tag, gone)
+  page_tag, going.lacking = offers.text, offers.lacking
   for _, row in ipairs(Json.array_of(kept["parts"]) or {}) do
     local one = Json.object_of(row) or {}
     local column = one["column"] == true
