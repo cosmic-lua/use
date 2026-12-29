@@ -1,3 +1,4 @@
+#if os(macOS)
 import Foundation
 
 /// The bridge (cmd/bridge), a child process beside the machine. It runs the Claude Code and the Antigravity of this computer as the agents of windows. It listens
@@ -5,7 +6,7 @@ import Foundation
 public final class Bridge {
   private let port: Int, secret: String, process = Process(), input = Pipe(), asks: Bool
   /// The variables that tell the machine about this bridge.
-  var environment: [String: String] { ["BRIDGE": "http://localhost:\(port)", "BRIDGE_SESSION": secret] }
+  public var environment: [String: String] { ["BRIDGE": "http://localhost:\(port)", "BRIDGE_SESSION": secret] }
 
   /// `variables` are for the agents, in place of the question to the shell where their programs are.
   public init?(_ places: Places, variables: [String: String]? = nil) {
@@ -57,3 +58,4 @@ public final class Bridge {
     return nil
   }
 }
+#endif
