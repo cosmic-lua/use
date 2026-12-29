@@ -6,6 +6,8 @@ final class ColumnView: UIView, Owner {
   let id: String
   weak var page: Page?
   private(set) lazy var tag_ = Tag(look: page!.look, owner: self)
+  /// The matches of a completion in the tag.
+  private(set) lazy var status = Status(look: page!.look)
   /// The windows stand in this.
   let rows = Pages()
   private let bar = UIView(), under = UIView(), side = UIView()
@@ -15,20 +17,23 @@ final class ColumnView: UIView, Owner {
 
   init(id: String, page: Page) {
     self.id = id; self.page = page; super.init(frame: .zero); clipsToBounds = true
-    for one in [bar, tag_, under, rows, side] { addSubview(one) }
+    for one in [bar, tag_, status, under, rows, side] { addSubview(one) }
+    status.follow = { [weak self] piece in if let to = piece.link, to.hasPrefix("!") { self?.tag_.press(to.dropFirst().removingPercentEncoding ?? String(to.dropFirst())) } }
     rows.delegate = page; dress()
   }
   required init?(coder: NSCoder) { fatalError() }
-  func dress() { guard let look = page?.look else { return }; bar.backgroundColor = look.column; under.backgroundColor = look.line; side.backgroundColor = look.line; tag_.look = look }
+  func dress() { guard let look = page?.look else { return }; bar.backgroundColor = look.column; under.backgroundColor = look.line; side.backgroundColor = look.line; tag_.look = look; status.look = look }
 
   var active: Bool { true }
-  func barHeight(in width: CGFloat) -> CGFloat { small ? 0 : tag_.height(in: max(width, 60)) + 1 }
+  private func right(_ width: CGFloat) -> CGFloat { min(status.wide, width * 0.5) }
+  func barHeight(in width: CGFloat) -> CGFloat { small ? 0 : tag_.height(in: max(width - right(width), 60)) + 1 }
   /// Puts the windows `all` below each other. `sizes` has their heights.
   func stand(_ all: [WindowView], _ sizes: [CGFloat], line: Bool) {
-    let high = barHeight(in: bounds.width), left = line ? 1.0 : 0, wide = bounds.width - left
-    for one in [bar, tag_, under] { one.isHidden = small }
+    let high = barHeight(in: bounds.width - (line ? 1 : 0)), left = line ? 1.0 : 0, wide = bounds.width - left
+    for one in [bar, tag_, status, under] { one.isHidden = small }; let right = right(wide)
     side.isHidden = !line; side.frame = CGRect(x: 0, y: 0, width: 1, height: bounds.height)
-    bar.frame = CGRect(x: left, y: 0, width: wide, height: high); under.frame = CGRect(x: left, y: high - 1, width: wide, height: 1); tag_.frame = CGRect(x: left, y: 0, width: wide, height: max(high - 1, 0))
+    bar.frame = CGRect(x: left, y: 0, width: wide, height: high); under.frame = CGRect(x: left, y: high - 1, width: wide, height: 1); tag_.frame = CGRect(x: left, y: 0, width: max(wide - right, 60), height: max(high - 1, 0))
+    status.frame = CGRect(x: left + wide - right, y: 0, width: max(right - 8, 0), height: max(high - 1, 0))
     let place = CGRect(x: left, y: high, width: wide, height: max(bounds.height - high, 0))
     rows.stands { rows.frame = place; rows.contentSize = CGSize(width: wide, height: small ? CGFloat(all.count) * place.height : place.height) }
     rows.isScrollEnabled = small && all.count > 1
@@ -71,7 +76,7 @@ final class Pages: UIScrollView {
     let to = CGFloat(goal) * one, place = across ? CGPoint(x: to, y: 0) : CGPoint(x: 0, y: to)
     if place == contentOffset { return done() }
     turning = true; setContentOffset(contentOffset, animated: false)
-    UIView.animate(withDuration: 0.14, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) { self.contentOffset = place } completion: { _ in self.turning = false; if !self.isTracking { done() } }
+    UIView.animate(withDuration: 0.14, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) { self.contentOffset = place } completion: { _ in self.turning = false; done() }
   }
 }
 

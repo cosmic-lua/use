@@ -31,7 +31,7 @@ final class Test: XCTestCase {
     app.swipeLeft(); sleep(1); picture("5 swiped")
     app.swipeRight(); sleep(1); picture("6 back")
     // A shell takes the lines at the end of its text.
-    end(); page.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 15) + "Shell\n")
+    end(); page.typeText("Shell\n")
     let shell = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window ' AND identifier CONTAINS 'Shell'")).firstMatch
     waits(shell); sleep(2); picture("7 shell")
     let text = shell.textViews.element(boundBy: 1); text.tap(); text.typeText("echo $((6 * 7))\n"); sleep(2); picture("8 answer")

@@ -43,7 +43,7 @@ final class Tag: Text, UITextViewDelegate {
   /// Keeps the cursor in view in a row that moves to the side.
   func textViewDidChangeSelection(_: UITextView) {
     guard isFirstResponder, superview is Slide else { return }
-    DispatchQueue.main.async { if self.isFirstResponder, let end = self.selectedTextRange?.end, let slide = self.superview as? Slide { slide.scrollRectToVisible(self.caretRect(for: end).insetBy(dx: -30, dy: 0), animated: false) } }
+    DispatchQueue.main.async { self.owner?.page?.layoutIfNeeded(); if self.isFirstResponder, let end = self.selectedTextRange?.end, let slide = self.superview as? Slide { slide.scrollRectToVisible(self.caretRect(for: end).insetBy(dx: -30, dy: 0), animated: false) } }
   }
   /// Gives the commands their color. `Put` says that a text is not saved, so it stands out in each window.
   func color() {
@@ -147,8 +147,11 @@ final class Tag: Text, UITextViewDelegate {
     if let look = what.wholeMatch(of: /Look(?:\s+(.*))?/) { one.seek(look.1.map { String($0) }); return true }
     switch what {
     case "Next", "Previous": if one.seeking != nil && isFirstResponder { one.seeks(what == "Next" ? "next" : "last") } else { does(what.lowercased(), "") }
-    case "All": one.view.selectAll(nil)
+    // iOS shows a selection only in the text with the focus.
+    case "All": one.view.becomeFirstResponder(); one.view.selectAll(nil)
     case "More", "Less": one.grow(what == "More")
+    // In a console, this sends the typed line, as Enter does.
+    case "Run" where !here && one.state.console && !one.rendered && (one.held?.text ?? "").isEmpty && one.asking == nil: one.enters()
     case "Run", "Now", "Comment": one.sent = one.text; does("key", "\(what) \(json(["here": here, "asking": one.asking != nil, "words": !line.isEmpty]))")
     default: return nil
     }

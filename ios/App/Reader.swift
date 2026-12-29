@@ -81,8 +81,9 @@ final class Body: Reader {
     if let owner, owner.state.console, owner.ends == 0, markedTextRange == nil {
       if text == "\n" { owner.enters(); return false }
       if text == "\t" { if owner.isLast(range.location) { owner.complete("next") }; return false }
+      if text.utf16.contains(13) { insertText(text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")); return false }
       // The lines that end in pasted text run, if it goes to the last line.
-      if owner.isLast(NSMaxRange(range)) { owner.ends = text.filter(\.isNewline).count }
+      if owner.isLast(NSMaxRange(range)) { owner.ends = text.filter { $0 == "\n" }.count }
     }
     return super.textView(view, shouldChangeTextIn: range, replacementText: text)
   }

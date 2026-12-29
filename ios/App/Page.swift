@@ -140,9 +140,13 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
       one?.name = it.name ?? ""
     case "status":
       if it.id == "page" { status.pieces = pieces(it.html ?? "") }
+      if let id = it.id, let one = columns[id] { one.status.pieces = pieces(it.html ?? ""); setNeedsLayout() }
       if let one { one.status.pieces = pieces(it.html ?? ""); one.work = it.work ?? ""; one.says.pieces = (it.says ?? "").isEmpty ? [] : [Piece(text: it.says!)]; one.setNeedsLayout() }
     case "state": if let state = it.state { one?.take(state) }
-    case "body": one?.set(it.text ?? "", n: it.n); room()
+    case "body":
+      // The output of another run shows from its start, and the window follows it.
+      if it.anew == true { one?.follows = true; one?.top = 0 }
+      one?.set(it.text ?? "", n: it.n); room()
     case "more": one?.add(it.text ?? "", n: it.n); room()
     case "html": one?.draw(it.html ?? ""); room()
     case "times": windows.values.forEach { $0.sheet.tell(it.times?.all ?? [:]) }

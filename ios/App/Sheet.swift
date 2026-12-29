@@ -106,7 +106,7 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
     // Code in a paragraph has space on both sides, where the page draws its box.
     for run in paper.runs where run.face.code && !run.face.button {
       let first = run.range.location, last = NSMaxRange(run.range) - 1
-      for at in [first - 1, last] where at >= 0 && at < out.length && out.mutableString.character(at: at) != 10 { out.addAttribute(.kern, value: Self.space(run.face, size), range: NSRange(location: at, length: 1)) }
+      for at in [first - 1, last] where at >= 0 && at < out.length && out.mutableString.character(at: at) != 10 { out.addAttribute(.kern, value: Self.space(run.face, size), range: out.mutableString.rangeOfComposedCharacterSequence(at: at)) }
     }
     for (k, item) in paper.items.enumerated() {
       let its = NSTextAttachment(), (picture, box) = drawn(item.what, "\(number) \(k)"); its.image = picture; its.bounds = box
@@ -152,9 +152,9 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
           if !after.contains(where: { $0 === box }) { foot += one.foot }
         }
         style.minimumLineHeight = high; if !line.items { style.maximumLineHeight = high }
-        let own = left + line.left * size
         // A sign with more letters, such as `10.`, needs more space before the words.
         let sign = line.hangs ? out.mutableString.range(of: "\t", range: line.range).location : NSNotFound, hang = sign == NSNotFound ? 1.1 * size : max(1.1 * size, out.attributedSubstring(from: NSRange(location: line.range.location, length: sign - line.range.location)).size().width + 0.35 * size)
+        let own = max(left + line.left * size, line.hangs && line.left > 0 ? left + hang : 0)
         style.paragraphSpacingBefore = above; style.paragraphSpacing = foot; style.headIndent = own; style.firstLineHeadIndent = !tabs.isEmpty ? own + first : line.hangs ? max(own - hang, left) : own
         if boxes.contains(where: { $0.kind == .code }) { style.tailIndent = -14 }
         if !tabs.isEmpty { style.tabStops = tabs } else if line.hangs { style.tabStops = [NSTextTab(textAlignment: .left, location: own)] } else if let tab = line.tab { style.tabStops = [NSTextTab(textAlignment: .left, location: own + tab * size)] }
