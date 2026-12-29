@@ -14,6 +14,8 @@ final class Tag: Text {
   weak var owner: Owner?
   /// The parts of the text that are commands, according to the program.
   var words: [NSRange] = [] { didSet { needsDisplay = true } }
+  /// The commands that have nothing to do now, which are not in `words`.
+  var dim: [NSRange] = [] { didSet { needsDisplay = true } }
   /// Whether the person typed in the tag since the last line of it ran.
   var fresh = false
   /// The line that returns after a search that replaces it.
@@ -55,10 +57,11 @@ final class Tag: Text {
 
   override func changes(_ range: NSRange, _ length: Int) {
     // The program sends the new places of the commands after its answer. Until then they move with their words.
-    words = words.compactMap { one in
+    let moves = { (one: NSRange) -> NSRange? in
       let (from, to) = moved((one.location, NSMaxRange(one)), at: range.location, was: range.length, now: length)
       return to - from == one.length ? NSRange(location: from, length: one.length) : nil
     }
+    words = words.compactMap(moves); dim = dim.compactMap(moves)
     under = nil
   }
   override func didChangeText() {
@@ -81,9 +84,12 @@ final class Tag: Text {
   }
 
   override func layoutManager(_ manager: NSLayoutManager, shouldUseTemporaryAttributes attributes: [NSAttributedString.Key: Any], forDrawingToScreen: Bool, atCharacterIndex at: Int, effectiveRange: NSRangePointer?) -> [NSAttributedString.Key: Any]? {
-    let one = words.first { NSLocationInRange(at, $0) }, end = one.map(NSMaxRange) ?? words.map(\.location).filter { $0 > at }.min() ?? .max
+    let all = words + dim, one = all.first { NSLocationInRange(at, $0) }, end = one.map(NSMaxRange) ?? all.map(\.location).filter { $0 > at }.min() ?? .max
     if let effectiveRange { effectiveRange.pointee = NSRange(location: at, length: max(min(NSMaxRange(effectiveRange.pointee), end) - at, 1)) }
-    return one == nil ? attributes : attributes.merging([.foregroundColor: owner?.active == true ? look.link : look.soft]) { $1 }
+    guard let one else { return attributes }
+    // `Put` says that a text is not saved, so it stands out in each window.
+    let color = dim.contains(one) ? look.soft.withAlphaComponent(0.45) : owner?.active == true || (window_ != nil && content.substring(with: one) == "Put") ? look.link : look.soft
+    return attributes.merging([.foregroundColor: color]) { $1 }
   }
   override func drawBackground(in rect: NSRect) {
     super.drawBackground(in: rect)
