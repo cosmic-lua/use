@@ -126,6 +126,18 @@ page.keys("cmd+f"); settle(); page.line("trial.tl", ""); page.escape(); settle()
 page.press("Put", in: "trial.tl"); until("Put saves the file", page.tag("trial.tl") ?? "") { page.offers("Put", in: "trial.tl") == false }
 page.keys("cmd+z"); until("Undo takes back a change") { page.text("trial.tl") != source.replacingOccurrences(of: "😀", with: "😀x") }
 
+// The lists of `Go` and `Do`.
+page.line(nil, "half a line"); page.keys("cmd+p"); until("Cmd+P lists the windows in the place of the tag", page.listed() as Any) { page.listed().map { $0.line == "Go " && $0.lines.contains { $0.hasPrefix("home.md\t") } } == true }; picture("go")
+page.line(nil, "e"); until("letters choose among them", page.listed() as Any) { page.listed().map { $0.line == "Go e" && $0.lines.count > 1 && $0.chosen == 1 } == true }
+page.arrow(#selector(NSResponder.moveDown(_:))); until("Down chooses the next one", page.listed() as Any) { page.listed()?.chosen == 2 }
+page.clear(nil); page.line(nil, "Go home.md"); until("the typed word has the list too", page.listed() as Any) { page.listed()?.lines.first?.hasPrefix("home.md") == true }
+page.enter(); until("Enter goes to the window, and the list ends", (page.listed() as Any, page.at)) { page.listed() == nil && page.at == "home.md" }
+page.line(nil, "half a line"); page.keys("cmd+shift+p"); until("Cmd+Shift+P lists the commands", page.listed() as Any) { page.listed().map { $0.line == "Do " && $0.lines.count > 5 } == true }
+page.escape(); until("Escape ends it, and the line comes back", (page.listed() as Any, page.line_)) { page.listed() == nil && page.line_ == "half a line" }
+page.keys("cmd+p"); until("the list comes again") { page.listed() != nil }; page.take(0); until("a click takes a line", page.listed() as Any) { page.listed() == nil }; page.clear(nil)
+page.line("+echo", ""); page.arrow(#selector(NSResponder.moveUp(_:))); until("Up brings back the line before", page.tag("+echo") ?? "") { page.tag("+echo")?.hasSuffix("| echo hello from the mac") == true }
+page.arrow(#selector(NSResponder.moveDown(_:))); until("and Down the empty line", page.tag("+echo") ?? "") { page.tag("+echo")?.hasSuffix("| ") == true }
+
 page.line("trial.tl", "seq 1 3000"); page.enter()
 until("a long output arrives") { page.text("+seq")?.hasSuffix("3000\n") == true }
 settle(0.5); expect("its window follows the end", (page.scrolled("+seq") ?? 0) > 1000, page.scrolled("+seq") ?? -1)

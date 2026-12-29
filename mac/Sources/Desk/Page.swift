@@ -85,6 +85,8 @@ public final class Page: NSView, Owner {
   public override var isFlipped: Bool { true }
 
   let hand = Hand()
+  /// The list below `Go` and `Do`.
+  let list = Choices()
   /// Records how long things take. The machine keeps the records.
   private(set) lazy var speed = Speed(self, disk: places.disk) { [weak self] records in
     guard let machine = self?.machine else { return false }
@@ -239,6 +241,7 @@ public final class Page: NSView, Owner {
       if let shares = it.shares, let known = try? JSONDecoder().decode([String: [Double]].self, from: Data(shares.utf8)) { for (n, all) in known { if let n = Int(n), all.count == n { strip.known[n] = all } } }
       room()
     // The new words can take another number of rows.
+    case "choices": its?.choose(it.choices ?? [], it.at ?? 0)
     case "tag": its?.put(it.text ?? ""); needsLayout = true
     case "words":
       let ranges = { (all: [[Int]]?) in (all ?? []).compactMap { $0.count == 2 && $0[0] <= $0[1] && $0[1] <= its!.content.length ? NSRange(location: $0[0], length: $0[1] - $0[0]) : nil } }
@@ -340,7 +343,7 @@ public final class Page: NSView, Owner {
   public override func viewDidMoveToWindow() { dress() }
   public override func setFrameSize(_ size: NSSize) { super.setFrameSize(size); hand.forget(); strip.width = size.width; strip.settle(); needsLayout = true; room() }
 
-  public override func layout() { speed.timed(Speed.layout) { super.layout(); place() } }
+  public override func layout() { speed.timed(Speed.layout) { super.layout(); place(); list.stand() } }
   private func place() {
     let wide = bounds.width, right = min(status.wide, wide * 0.6), middle = min(numbers.wide, wide * 0.4), high = tag_.height(in: max(wide - 8 - right - middle, 60)) + 1
     bar.frame = NSRect(x: 0, y: 0, width: wide, height: high); under.frame = NSRect(x: 0, y: high - 1, width: wide, height: 1)

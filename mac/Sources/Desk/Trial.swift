@@ -133,6 +133,14 @@ extension Page {
   }
   /// Runs a line in the tag of a window, in place of the words that are there.
   public func ask(_ name: String, _ words: String) { if let tag = named(name)?.tag_ { tag.enters(""); line(name, words); enter() } }
+  /// The list below `Go` or `Do`, the chosen line, and the letters in sight of the tag of the page.
+  public func listed() -> (lines: [String], chosen: Int, line: String)? { layoutSubtreeIfNeeded(); return list.superview == nil ? nil : (list.said.lines, list.said.chosen, tag_.content.substring(from: tag_.hides)) }
+  /// The line of the tag of the page, and the name of the active window.
+  public var line_: String { tag_.line }
+  public var at: String { current?.name ?? "" }
+  public func take(_ n: Int) { list.take(n) }
+  /// Presses an arrow key without a modifier, or Tab.
+  public func arrow(_ how: Selector) { (window?.firstResponder as? NSTextView)?.doCommand(by: how) }
   /// Deletes the line in the tag of a window.
   public func empties(_ name: String) { named(name)?.tag_.enters("") }
   /// Whether the text of a window has the keyboard.
@@ -205,7 +213,7 @@ extension Page {
   /// Presses the keys of a shortcut, such as `cmd+f`.
   public func keys(_ name: String) {
     let parts = name.split(separator: "+").map(String.init), flags: [String: NSEvent.ModifierFlags] = ["cmd": .command, "ctrl": .control, "alt": .option, "shift": .shift]
-    let codes: [String: (String, UInt16)] = ["enter": ("\r", 36), "escape": ("\u{1b}", 53), "arrowup": ("\u{f700}", 126), "arrowdown": ("\u{f701}", 125), "a": ("a", 0), "z": ("z", 6), "f": ("f", 3), "g": ("g", 5), "k": ("k", 40), "space": (" ", 49), "1": ("1", 18), "2": ("2", 19), "3": ("3", 20), ",": (",", 43), ".": (".", 47)]
+    let codes: [String: (String, UInt16)] = ["enter": ("\r", 36), "escape": ("\u{1b}", 53), "arrowup": ("\u{f700}", 126), "arrowdown": ("\u{f701}", 125), "a": ("a", 0), "z": ("z", 6), "f": ("f", 3), "g": ("g", 5), "k": ("k", 40), "p": ("p", 35), "space": (" ", 49), "1": ("1", 18), "2": ("2", 19), "3": ("3", 20), ",": (",", 43), ".": (".", 47)]
     let (sign, code) = codes[parts.last!]!, event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: parts.dropLast().reduce(into: []) { $0.insert(flags[$1]!) }, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window!.windowNumber, context: nil, characters: sign, charactersIgnoringModifiers: sign, isARepeat: false, keyCode: code)!
     if !shortcut(event) { NSLog("no shortcut for %@", name) }
   }
