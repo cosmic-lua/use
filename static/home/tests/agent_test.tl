@@ -371,8 +371,16 @@ local function test_now_interrupts_a_command_and_a_request()
     desk:type("+Plan", "and now this")
     desk:ctl("+Plan", "now")
     hears("and now this")
-    over = true
     desk:status("+OpenRouter", "done")
+    -- A setting ends the turn too, and changes the next one.
+    desk:type("+Plan", "hang once more")
+    desk:ctl("+Plan", "send")
+    hears("hang once more")
+    desk:type("+Plan", "Effort high")
+    desk:ctl("+Plan", "now")
+    desk:text("+OpenRouter", "with high effort")
+    over = true
+    desk:status("+OpenRouter", "idle")
     -- Stop ends the turn, and then the program, which begins again for a line.
     desk:line("+OpenRouter", "sleep again")
     desk:status("+OpenRouter", "working")

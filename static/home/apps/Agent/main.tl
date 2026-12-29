@@ -899,7 +899,11 @@ local function serve()
           assert(Link.write(own .. "/ctl", "line"))
         end
         local kind = kind_of(event)
-        if kind ~= "setting" then arrived = arrived + 1 end
+        if kind ~= "setting" then
+          arrived = arrived + 1
+        elseif works and event["now"] == true then
+          inbox:stop()
+        end
         put(event, kind)
         if works then busy() end
       end
@@ -1086,9 +1090,8 @@ local function serve()
         said = ""
         local result, says = "", ""
         for_person = asked_by_person(event)
-        works = true
+        works, given = true, arrived
         inbox:begin()
-        if inbox:count() == 0 then given = arrived end
         doing("working")
         local changed = relisted() or owed
         owed = ""
