@@ -15,7 +15,7 @@ public enum Facts {
     #if os(macOS)
     its["system"] = "macOS \(process.operatingSystemVersionString)"; its["device"] = name("hw.model")
     // An app for the iPhone must tell Apple why it asks for this.
-    its["free"] = (try? disk.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?.volumeAvailableCapacityForImportantUsage.map(Double.init)
+    its["free"] = (try? disk.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?.volumeAvailableCapacityForImportantUsage.map { Double($0) }
     #else
     its["system"] = "iOS \(process.operatingSystemVersionString)"; its["device"] = name("hw.machine")
     #endif

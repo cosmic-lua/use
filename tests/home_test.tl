@@ -79,7 +79,7 @@ end
 local function test_info_has_the_facts_of_the_page()
   Page.run({}, function(it: Page)
     it:line("home.md", "Info")
-    it:text("+Info", "- **Keys**: ")
-    it:is("the facts", "[/\\*\\*App\\*\\*: page, http/, /\\*\\*Version\\*\\*: \\[[0-9a-f]{12}\\]/, /\\*\\*Browser\\*\\*: \\w+ \\d+/, /\\*\\*Disk\\*\\*: .* used, .* free, not locked/, /\\*\\*Tailnet\\*\\*: off/].map(one => one.test(its.text('+Info')))", { true, true, true, true, true })
+    it:text("+Info", "Nothing of this was sent")
+    it:is("the facts", "[/App: page, http/, /Version: [0-9a-f]{12}/, /Browser: \\w+ \\d+/, /Disk: .* used, .* free, not locked/, /Keys: none/, /Tailnet: off/].map(one => one.test(its.text('+Info')))", { true, true, true, true, true, true })
   end)
 end

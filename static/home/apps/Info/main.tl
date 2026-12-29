@@ -47,8 +47,8 @@ end
 
 --- Returns the names of the agents that the bridge can start.
 local function agents(): string
-  local programs = Bridge.programs()
-  if programs == nil then return "no bridge" end
+  local programs = Bridge.programs(true)
+  if programs == nil then return "no bridge answers" end
   local names: mut {string} = {}
   for name, there in pairs(programs) do
     if there then names[#names + 1] = name end
