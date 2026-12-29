@@ -46,6 +46,7 @@ Click a command in a tag, or type it after the bar and press Enter. It does the 
 - `Show 3 Columns`: show three columns. `Show 3 Windows`: show three windows in each column. `Column 3` goes to column 3, and `Left` and `Right` go to the next column.
 - `Restart`: end all programs, and start the page again.
 - `Lock`: lock your files with a passkey.
+- `Switch work`: open the environment `work`, with its own files, keys and windows. `Switch` lists all of them.
 
 ## in the tag of an agent
 

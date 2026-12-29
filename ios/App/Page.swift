@@ -137,6 +137,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     case .ready: accessibilityIdentifier = "ready"
     case .keep: if let host = it.host, let key = it.key { keep(key, for: host) }
     case .restart: stop(); start()
+    case .switch: write("page/status", "This app cannot switch yet")
     case .map: show_map()
     // The app does not say that it can do these (`able`).
     case .lock, .talk, .hush, .spoken, .level, .said, .drawing: break

@@ -178,6 +178,9 @@ local record Host
     "restart"
     --- Lock the machine.
     "lock"
+    --- Open the environment `name`, or the first one with an empty name, and make it if it is new. It has a disk, keys and a lock of its own. The machine of
+    --- this one is saved before, if the host can do that. The name has only small letters, digits, `_`, `-` and `.`.
+    "switch"
     --- Say how the host is now: it writes [`Facts`] in JSON to `page/info`.
     "info"
   end
@@ -484,6 +487,9 @@ local record Host
     --- The site of the page, and whether the browser runs it as an installed app.
     address?: string
     installed?: boolean
+    --- The name of the open environment, or "" for the first one, and the names of all that exist, without the first one (message `switch`).
+    name?: string
+    names?: {string}
     --- The version of an app, with the number of its build.
     version?: string
     --- The commit of cosmic-lua/use from which the host and the files of the home folder were made, and that of the site as it is published now.

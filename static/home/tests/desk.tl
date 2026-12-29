@@ -153,7 +153,7 @@ local class Desk
     local text, html = said.text or "", said.html or ""
     if kind == "info" then
       self.sent = self.sent + 1
-      local facts = assert(Json.encode({ app = "test", commit = ("ab"):rep(20), width = self.width, height = self.height, used = 2500000, locked = false, keys = Json.array({ "api.example.com" }), tailnet = false }))
+      local facts = assert(Json.encode({ app = "test", commit = ("ab"):rep(20), width = self.width, height = self.height, used = 2500000, locked = false, keys = Json.array({ "api.example.com" }), name = "home", names = Json.array({ "work", "home" }), tailnet = false }))
       assert(self.writer:write(assert(Json.encode({ n = self.sent, path = "page/info", data = facts })) .. "\n"))
       return
     end

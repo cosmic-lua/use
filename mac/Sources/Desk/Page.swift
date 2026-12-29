@@ -249,6 +249,7 @@ public final class Page: NSView, Owner {
     case .ready: ready = true; speed.ready(goes ? "resume" : "start")
     case .keep: if let host = it.host, let key = it.key { keep(key, for: host) }
     case .restart: stop(); start()
+    case .switch: write("page/status", "This app cannot switch yet")
     case .lock: lock()
     case .info: write("page/info", Facts.text("app for the Mac", size: bounds.size, scale: window.map { Double($0.backingScaleFactor) }, disk: places.disk, locked: key != nil, keys: keys.all().keys.filter { !$0.contains(" ") }.sorted()))
     case .map: show_map()
