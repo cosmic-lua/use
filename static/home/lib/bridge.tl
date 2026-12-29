@@ -76,25 +76,46 @@ function Bridge.ask(method: string, path: string, body?: string): (string) | (ni
   return answer
 end
 
-local found: boolean? = nil
---- Returns whether there is a bridge that can start Claude Code.
-function Bridge.here(): boolean
-  local tries = 0
-  while found == nil do
-    tries = tries + 1
-    local reply, _ = Http.request("GET", BRIDGE, { timeout_ns = Clock.seconds(10), headers = HEADERS })
-    if reply == nil and COMES and tries < 40 then
-      assert(Clock.sleep(Clock.ms(500)))
-      continue
-    end
-    -- A bridge that waits for the sign-in answers with 401.
-    if reply == nil or (reply.status ~= 200 and reply.status ~= 401) then return false end
-    -- Another bridge than cmd/bridge can leave this out.
-    local said, _ = Json.decode_object(reply.body)
-    local programs = if said ~= nil then Json.object_of(said["programs"]) else nil end
-    found = programs == nil or programs["claude"] == true
+--- How often to ask a bridge that does not answer. Only the first question waits for a bridge that starts.
+local patience = if COMES then 40 else 1 end
+--- Whether the bridge answered once.
+local answered = false
+
+--- Returns which programs the bridge can start, `claude` and `antigravity`, or nil if no bridge answers. It asks each time, because a program can come
+--- later.
+function Bridge.programs(): {string: boolean}?
+  local reply: Http.Reply? = nil
+  while reply == nil and patience > 0 do
+    reply = Http.request("GET", BRIDGE, { timeout_ns = Clock.seconds(10), headers = HEADERS })
+    patience = patience - 1
+    if reply == nil and patience > 0 then assert(Clock.sleep(Clock.ms(500))) end
   end
-  return found!
+  patience = 1
+  if reply == nil or (reply.status ~= 200 and reply.status ~= 401) then return nil end
+  answered = true
+  -- A bridge that waits for the sign-in answers with 401. The first turn then says where to sign in.
+  if reply.status == 401 then return { claude = true, antigravity = true } end
+  local said, _ = Json.decode_object(reply.body)
+  local programs = if said ~= nil then Json.object_of(said["programs"]) else nil end
+  -- Another bridge than cmd/bridge can leave this out, and then has only Claude Code.
+  if programs == nil then return { claude = true } end
+  return { claude = programs["claude"] == true, antigravity = programs["antigravity"] == true }
+end
+
+--- Returns why no bridge can start `program`, whose command is `command`, and what the person can do.
+function Bridge.missing(program: string, command: string): string
+  local programs = Bridge.programs()
+  if programs == nil then
+    if COMES then
+      return "The part of this app that starts it does not answer. Start the app again."
+    end
+    if answered then return "The bridge does not answer any more. Start it again." end
+    return "The app for the Mac can start it, and so can a page that comes from a bridge, a small server on your computer. This page cannot."
+  end
+  if programs[program] == nil then
+    return "This bridge cannot start it. Use a newer version of cmd/bridge."
+  end
+  return "This computer has no program `" .. command .. "` in its PATH. Install it" .. (if COMES then ", and start this app again if that does not help." else "." end)
 end
 
 --- The last words of the agents that ended with an error, by id.

@@ -60,7 +60,7 @@ end
 --- A changed program of the windows runs after a reload. If it is broken, the page says so and starts with the original files.
 local function test_a_broken_program_of_the_windows()
   Page.run({}, function(it: Page)
-    it:line("home.md", "sed -i 's/Move: write the number/Mine: write the number/' apps/windows/main.tl; echo 'x (' >> apps/windows/main.tl; echo k")
+    it:line("home.md", "sed -i 's/Move: write a place/Mine: write a place/' apps/windows/main.tl; echo 'x (' >> apps/windows/main.tl; echo k")
     it:text("+sed", "k\n")
     assert(it.page:reload())
     it:is("the page says so", "/ended with/.test(document.body.innerText)", true)
@@ -70,7 +70,7 @@ local function test_a_broken_program_of_the_windows()
     it:line("home.md", "sed -i '$d' apps/windows/main.tl; echo mended")
     it:text("+sed", "mended")
     it:go()
-    local said = it:sh("win write home.md/ctl 'move x'")
-    assert(said:find("Mine: write the number", 1, true) ~= nil, "the program of the person: " .. said)
+    local said = it:sh("win write home.md/ctl move")
+    assert(said:find("Mine: write a place", 1, true) ~= nil, "the program of the person: " .. said)
   end)
 end
