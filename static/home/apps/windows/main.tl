@@ -1352,7 +1352,9 @@ local function column_of(window: Part): Part
 end
 
 going.placed = function(window: Part, column: Part?, at: integer): (true) | (nil, Failure)
-  if column == nil or window.waits ~= nil then return nil, Failure.new("move: write the id of a column and a place in it") end
+  if column == nil or window.waits ~= nil then
+    return nil, Failure.new("move: write the id of a column and a place in it")
+  end
   local from = column_of(window)
   if from == column then
     going.rank(assert(from.windows), window, at)
@@ -3521,7 +3523,9 @@ local COLUMN <const>: {string: function(column: Part, rest: string): (true) | (n
   -- `move N` moves the column to the place N, from 1, among the other columns.
   move = function(column: Part, rest: string): (true) | (nil, Failure)
     local at = math.tointeger(tonumber(rest))
-    if at == nil or at < 1 then return nil, Failure.new("move: write the new number of the column") end
+    if at == nil or at < 1 then
+      return nil, Failure.new("move: write the new number of the column")
+    end
     going.rank(columns, column, at)
     laid(column.id)
     return true
