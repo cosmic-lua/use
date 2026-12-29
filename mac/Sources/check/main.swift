@@ -111,6 +111,7 @@ for _ in 0..<10 where !recorded() {
   page.line("home.md", "Measure \"SELECT kind, name FROM summary UNION SELECT kind, name FROM event\""); page.enter(); settle(1); page.lags(0.1)
 }
 expect("the machine has the records of the app", recorded(), page.text("+Measure") ?? "")
+page.press("Del", in: "+Measure"); until("Del closes a window", page.names) { page.tag("+Measure") == nil }; settle()
 
 let source = "local word = \"é 😀\" -- a comment\n\nlocal function two(): integer\n  return 2\nend\n"
 page.line(nil, "New trial.tl"); page.enter()
