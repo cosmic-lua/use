@@ -39,9 +39,11 @@ local function values(text: string): ({string: Json.Value}, {string})
     end
     mine[name] = full
   end
-  for key, one in pairs(Json.object_of(mine["sizes"]) or {}) do
-    if one is number and not (one >= 0 and one < math.huge) then
-      file:fault("sizes." .. key, "write a number of 0 or more")
+  for _, name in ipairs({ "sizes", "rendered" }) do
+    for key, one in pairs(Json.object_of(mine[name]) or {}) do
+      if one is number and not (one >= 0 and one < math.huge) then
+        file:fault(name .. "." .. key, "write a number of 0 or more")
+      end
     end
   end
   for _, name in ipairs({ "sans", "mono" }) do

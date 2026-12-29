@@ -562,7 +562,7 @@ final class Full: UIView {
   /// `time` is the place of the words in their text.
   init(_ text: String, time: Int, at box: CGRect, in window: UIView, _ look: Look) {
     self.time = time; self.text = text; place = box; super.init(frame: .zero)
-    let words = UILabel(), space = 4.0; words.text = text; words.font = look.face(look.size * 0.82, bold: false, mono: false); words.textColor = look.text; words.numberOfLines = 0; words.accessibilityIdentifier = "full time"
+    let words = UILabel(), space = 4.0; words.text = text; words.font = look.face(look.size * look.style.rendered("time"), bold: false, mono: false); words.textColor = look.text; words.numberOfLines = 0; words.accessibilityIdentifier = "full time"
     let size = words.sizeThatFits(CGSize(width: window.bounds.width - 2 * space - 18, height: .greatestFiniteMagnitude)), wide = size.width.rounded(.up) + 18, high = size.height.rounded(.up) + 10
     backgroundColor = look.paper; layer.borderColor = look.line.cgColor; layer.borderWidth = 1; layer.cornerRadius = look.round; layer.shadowOpacity = 0.25; layer.shadowRadius = 8; layer.shadowOffset = CGSize(width: 0, height: 4)
     words.frame = CGRect(x: 9, y: 5, width: wide - 18, height: high - 10); addSubview(words)

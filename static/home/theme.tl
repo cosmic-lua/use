@@ -71,6 +71,29 @@ local theme: Host.Theme = {
     column_width = 20,
   },
 
+  -- A rendered text. Fonts are in times of the text around them, lines and spaces in times of their own font.
+  rendered = {
+    -- The fonts of headings, of code in a block, of times, and of the actions of a program.
+    h1 = 1.5,
+    h2 = 1.19,
+    h3 = 1.06,
+    code = 0.9,
+    time = 0.82,
+    fold = 0.88,
+    -- The height of a line in the first heading, the other headings and an action.
+    h1_line = 1.2,
+    heading_line = 1.3,
+    fold_line = 1.5,
+    -- The space above and below a heading, below a paragraph and a block such as a form, and above a rule or your words to an agent.
+    heading_above = 1.2,
+    heading_below = 0.3,
+    paragraph = 1,
+    block = 0.9,
+    section = 1.8,
+    -- How far a list stands to the right.
+    list = 1.5,
+  },
+
   -- The side of the tag of a window: "top" or "bottom".
   tags = "top",
 }

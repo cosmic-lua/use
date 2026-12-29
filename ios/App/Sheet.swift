@@ -73,7 +73,7 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
       let its = spot(n, folds, above)
       if n == same, n < parts.count, parts[n].node == node, parts[n].place == its, !again(parts[n]) { new.append(parts[n]); same += 1 }
       else if case let late = parts.count - (all.count - n), late >= same, parts.indices.contains(late), parts[late].node == node, parts[late].place == its, !again(parts[late]) { new.append(parts[late]) }
-      else { let paper = Paper(node, its, short: short); new.append(Part(node: node, place: its, paper: paper, words: string(paper, n))) }
+      else { let paper = Paper(node, its, look.style, short: short); new.append(Part(node: node, place: its, paper: paper, words: string(paper, n))) }
       folds += its.open.count; above = new[n].paper.below
     }
     var ats: [Int] = [], at = 0; for one in new { ats.append(at); at += one.words.length }
@@ -351,7 +351,7 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
     var papers: [Paper] = [], count = 0, folds: [(fold: Int, range: NSRange)] = [], at = 0; let shown = NSMutableString()
     for node in nodes {
       var its = Paper.Place(); its.fold = count; its.open = Array(repeating: true, count: node.count("details")); count += its.open.count
-      let paper = Paper(node, its); papers.append(paper); shown.append(paper.text as String)
+      let paper = Paper(node, its, look.style); papers.append(paper); shown.append(paper.text as String)
       folds += paper.folds.map { ($0.fold, NSRange(location: $0.range.location + at, length: $0.range.length)) }; at += paper.text.length
     }
     guard !Set(0..<count).isSubset(of: open), let found = Letters(shown, papers, places: places, source: source).find(part) else { return nil }

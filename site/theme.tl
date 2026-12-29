@@ -19,6 +19,7 @@ local record Theme
     sans: {string}
     mono: {string}
     sizes: {string: number}
+    rendered: {string: number}
     tags: string
   end
 end
@@ -59,6 +60,9 @@ function Theme.css(theme: Theme.File): string
   end
   for name, size in pairs(theme.sizes) do
     add(name, string.format("%g", size) .. (UNITS[name] or "px"))
+  end
+  for name, size in pairs(theme.rendered) do
+    add("rendered_" .. name, string.format("%g", size))
   end
   for name, fonts in pairs({ sans = theme.sans, mono = theme.mono }) do
     local all: mut {string} = {}
