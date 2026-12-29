@@ -176,6 +176,7 @@ local function test_many_agents_of_a_bridge()
     local function name(n: integer): string
       return "+Claude" .. (if n > 1 then tostring(n) else "" end)
     end
+    it:line("home.md", "Show 9 Windows")
     for n = 1, 8 do
       it:line("home.md", "Claude")
       it:text(name(n), "answers here")

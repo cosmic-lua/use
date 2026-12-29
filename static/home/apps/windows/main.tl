@@ -303,6 +303,16 @@ local record Going
   mut first: string
   mut fits: integer
   mut count: integer
+  --- How many windows a column shows, and the ids of the windows out of view, as the page last reported.
+  mut rows: integer
+  mut off: {string: boolean}
+  --- Whether the page reports them. The page of the Mac app shows all windows of a column.
+  mut folds: boolean
+  --- The id of the first window in view of each column.
+  mut tops: mut {string}
+  mut put_at: function(column: Part, window: Part, at: integer)
+  mut puts: function(all: mut {Part}, at: integer, one: Part)
+  mut swaps: function(column: Part, n?: integer): (true) | (nil, Failure)
   --- The widths of the columns, as the page reports them, in JSON.
   mut shares: string
   --- The speech in progress.
@@ -349,7 +359,11 @@ local going: Going = {
   end,
   recall = function(_: Part?, _: string): (true) | (nil, Failure) return true end,
   fresh = {}, asker = "", children = {}, over = false,
-  unkept = false, full = false, source = Own.source("windows"), port = 0, status = "", words = "", first = "", fits = 1, shares = "{}", count = 0,
+  unkept = false, full = false, source = Own.source("windows"), port = 0, status = "", words = "", first = "", fits = 1, shares = "{}", count = 0, rows = 3, off = {}, folds = false, tops = {}, put_at = function(_: Part, _: Part, _: integer)
+  end,
+  puts = function(_: mut {Part}, _: integer, _: Part)
+  end,
+  swaps = function(_: Part, _n?: integer): (true) | (nil, Failure) return true end,
   dress = function(_: string): {string} return {} end, keep = function() end, lists = function(_: string): boolean
     return false
   end, strip = function() end, reported = function(_: Part, _: {string})
@@ -988,9 +1002,18 @@ local function index_of_part(all: {Part}, part: Part): integer
   return 0
 end
 
---- Sets the shares of the windows of `column` to their heights in pixels.
+--- Returns the windows of `column` that are in view, as the page last reported. The others are only letters in a bar.
+local function seen_in(column: Part): {Part}
+  local out: mut {Part} = {}
+  for _, one in ipairs(column.windows or {}) do
+    if going.off[one.id] ~= true then out[#out + 1] = one end
+  end
+  return if #out > 0 then out else column.windows or {} end
+end
+
+--- Sets the shares of the windows of `column` to their heights in pixels. The windows out of view do not count.
 local function in_pixels(column: Part)
-  local windows, sum = assert(column.windows), 0.0
+  local windows, sum = seen_in(column), 0.0
   for _, one in ipairs(windows) do
     sum = sum + one.size
   end
@@ -1002,7 +1025,7 @@ end
 --- Enlarges `window` as Acme does: it takes lines from the windows below and above, the nearest first, and at most half of each.
 local function grow(column: Part, window: Part)
   in_pixels(column)
-  local windows, at = assert(column.windows), 0
+  local windows, at = seen_in(column), 0
   for i, one in ipairs(windows) do
     if one == window then at = i end
   end
@@ -1022,12 +1045,13 @@ end
 --- Puts a new `window` into `column` by the rules of Acme. It uses the largest blank space below a text if that space is large enough. Otherwise it
 --- halves the window `from`, where the person is. If `from` is much smaller than the largest window, it halves the largest one.
 local function put_in(column: Part, window: Part, from?: Part)
-  local windows = assert(column.windows)
-  if #windows == 0 then
-    windows[1] = window
+  local all = assert(column.windows)
+  if #all == 0 then
+    all[1] = window
     return
   end
   in_pixels(column)
+  local windows = seen_in(column)
   local function body(one: Part): number return one.size - tag_height(one) end
   local function blank(one: Part): number
     local room = rooms[one.id]
@@ -1048,6 +1072,8 @@ local function put_in(column: Part, window: Part, from?: Part)
     local here = windows[own]
     if here ~= nil and here.size > (largest.size * 2) / 3 then at = own end
   end
+  -- In a full column, another window leaves the view for the new one. It is not the one where the person is.
+  if going.folds and own > 0 and #windows >= going.rows then at, share = own, 0 end
   local before = assert(windows[at])
   if body(before) <= 3 * MOST.line then grow(column, before) end
   if share == 0 then share = before.size / 2 end
@@ -1056,8 +1082,42 @@ local function put_in(column: Part, window: Part, from?: Part)
   if room ~= nil then share = math.min(share, tag_height(before) + room.text) end
   share = math.max(math.min(share, before.size - MOST.tag - 2 * MOST.line), math.min(tag_height(before), before.size / 2))
   window.size, before.size = before.size - share, share
-  table.insert(windows, at + 1, window)
+  table.insert(all, index_of_part(all, before) + 1, window)
   if window.size < MOST.tag + 2 * MOST.line then grow(column, window) end
+end
+
+--- Puts `window` at the place `at` of `column`, or at its end. It gets half of the space of the window there.
+going.put_at = function(column: Part, window: Part, at: integer)
+  local all = assert(column.windows)
+  local there = all[at] or all[#all]
+  if there == nil then
+    put_in(column, window)
+    return
+  end
+  in_pixels(column)
+  if there.size < 2 * MOST.tag + 4 * MOST.line then grow(column, there) end
+  there.size = there.size / 2
+  window.size = there.size
+  table.insert(all, math.min(at, #all + 1), window)
+end
+
+--- Puts `one` into the place `at` of `all`, instead of the part there.
+going.puts = function(all: mut {Part}, at: integer, one: Part)
+  table.remove(all, at)
+  table.insert(all, at, one)
+end
+
+--- Exchanges `column` and the column with the number `n`.
+going.swaps = function(column: Part, n?: integer): (true) | (nil, Failure)
+  local other = if n ~= nil then columns[n] else nil end
+  if n == nil or other == nil then
+    return nil, Failure.new("Swap: write the number of a column that is there, such as Swap 1")
+  end
+  local here = index_of_part(columns, column)
+  going.puts(columns, here, other)
+  going.puts(columns, n, column)
+  laid()
+  return true
 end
 
 --- Removes `part` from `all`. The next part gets its space, or the previous one if there is no next part.
@@ -1065,8 +1125,10 @@ local function take(all: mut {Part}, part: Part)
   for i, one in ipairs(all) do
     if one == part then
       table.remove(all, i)
-      -- A column from outside the view takes the place of a column.
-      if part.windows ~= nil and #all >= going.fits then return end
+      -- A column or a window from outside the view takes its place.
+      if (part.windows ~= nil or going.folds) and #all >= (if part.windows ~= nil then going.fits else going.rows end) then
+        return
+      end
       local heir = all[i] or all[i - 1]
       if heir ~= nil then heir.size = heir.size + part.size end
       return
@@ -3067,15 +3129,46 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
   -- `move N` moves the window to the column with the number or the id N. The number after the last column makes a new one, which stays out of view if
   -- the page is full.
   move = function(window: Part, rest: string): (true) | (nil, Failure)
-    local n, named = math.tointeger(tonumber(rest)), going.column(rest)
-    if named == nil and (n == nil or n < 1) then
-      return nil, Failure.new("Move: write the number of a column, such as Move 3")
+    local spot, named = Lines.spot(rest), going.column(rest)
+    local n, at = spot.column, spot.at
+    if named ~= nil then at = nil end
+    local column = named or (if n == nil then column_of(window) else columns[n] end)
+    -- A letter after the last window means the end, but `to` is a word.
+    if named == nil and ((n == nil and at == nil) or (at ~= nil and at > 26 and (column == nil or at > #column.windows!))) then
+      return nil, Failure.new("Move: write a place, such as 3 for a column, b for a window, or 3b for both")
     end
     local from = column_of(window)
-    local to = named or new_column()
-    if to == from then return true end
-    take(assert(from.windows), window)
-    put_in(to, window)
+    local to = column or new_column()
+    if to == from then
+      if at == nil then return true end
+      -- In its own column, a window keeps its size.
+      local all = assert(to.windows)
+      local was = index_of_part(all, window)
+      table.remove(all, was)
+      table.insert(all, math.min(if was < at then at - 1 else at end, #all + 1), window)
+    else
+      take(assert(from.windows), window)
+      if at == nil then put_in(to, window) else going.put_at(to, window, at) end
+    end
+    laid()
+    return true
+  end,
+  swap = function(window: Part, rest: string): (true) | (nil, Failure)
+    local spot = Lines.spot(rest)
+    local n, at = spot.column, spot.at
+    local from = column_of(window)
+    if n ~= nil and at == nil then return going.swaps(from, n) end
+    local to = if n ~= nil then columns[n] else from end
+    local other = if to ~= nil and at ~= nil then to.windows![at] else nil end
+    if other == nil then
+      return nil, Failure.new("Swap: write the place of a window, such as 3b, or the number of a column")
+    end
+    -- Each takes the place and the size of the other one.
+    local mine, its = assert(from.windows), assert(assert(to).windows)
+    local here, there = index_of_part(mine, window), index_of_part(its, other)
+    going.puts(mine, here, other)
+    going.puts(its, there, window)
+    window.size, other.size = other.size, window.size
     laid()
     return true
   end,
@@ -3204,6 +3297,10 @@ local COLUMN <const>: {string: function(column: Part, rest: string): (true) | (n
   new = begin,
   open = function(column: Part, rest: string): (true) | (nil, Failure)
     return open(column, rest)
+  end,
+  swap = function(column: Part, rest: string): (true) | (nil, Failure)
+    local spot = Lines.spot(rest)
+    return going.swaps(column, if spot.at == nil then spot.column else nil end)
   end,
   sort = function(column: Part): (true) | (nil, Failure)
     table.sort(assert(column.windows), function(a: Part, b: Part): boolean
@@ -3513,6 +3610,24 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     -- The window of an earlier run of this line is on the page already.
     return control(window, "move " .. wanted)
   end
+  if word == "size" and part ~= nil and part.windows == nil then
+    if rest ~= "all" and rest ~= "share" and rest ~= "tag" then
+      return nil, Failure.new("size: write all, share or tag")
+    end
+    tell({ kind = "size", id = part.id, how = rest })
+    return true
+  end
+  -- `window b` goes to the second window of this column.
+  if word == "window" and part ~= nil then
+    local column = if part.windows ~= nil then part else column_of(part) end
+    local n = Lines.place(rest)
+    local one = if n ~= nil then column.windows![n] else nil end
+    if one == nil then
+      return nil, Failure.new("window: write the letter of a window in this column, such as b")
+    end
+    tell({ kind = "focus", id = one.id })
+    return true
+  end
   if word == "enter" then
     going.completed()
     return enter(part, rest, control)
@@ -3540,7 +3655,7 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     local first = rest:match("^%S+") or ""
     local mine = Own.mine(first)
     local its = if mine then nil else Words.of(rest) end
-    if its ~= nil and (its.name == "Left" or its.name == "Right" or its.name == "Column" or its.name == "Columns" or its.name == "Move") then
+    if its ~= nil and its.soon and (word == "run" or its.page or its.takes == "must") then
       return control(going.target(part, its), its.does)
     end
     if part == nil then
@@ -3661,12 +3776,12 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
       tell({ kind = "back" })
       return true
     end
-    if word == "column" or word == "columns" then
+    if word == "column" or word == "columns" or word == "windows" then
       local n = math.tointeger(tonumber(rest))
       if n == nil or n < 1 or (word == "column" and n > #columns) then
-        return nil, Failure.new(word .. ": write a number" .. (if word == "column" then " from 1 to " .. tostring(#columns) else ", such as columns 3" end))
+        return nil, Failure.new(word .. ": write a number" .. (if word == "column" then " from 1 to " .. tostring(#columns) else ", such as " .. word .. " 3" end))
       end
-      if word == "columns" then return Settings.set("page", "columns", n) end
+      if word ~= "column" then return Settings.set("page", word, n) end
       tell({ kind = "column", n = n })
       return true
     end
@@ -3748,6 +3863,7 @@ end
 going.target = function(part: Part?, word: Words.Word): Part?
   local does = word.does:match("^%S+")!
   if word.page or (part == nil and (does == "talk" or does == "draw")) then return nil end
+  if does == "swap" and part == nil then return going.recent() end
   if does == "delcol" or word.does == "sort" then
     return if part == nil then active_column() elseif part.windows ~= nil then part else column_of(part) end
   end
@@ -3919,12 +4035,12 @@ going.complete = function(part: Part?, text: string): (true) | (nil, Failure)
   table.sort(names)
   local commands_here: mut {string} = {}
   local known = if part == nil then { "New", "Back", "Newcol", "Tidy", "Map", "Lock", "Talk", "Draw", "Restart" }
-    elseif is_window then { "New", "Look", "Next", "Previous", "More", "Less", "All", "Run", "Comment", "Bar", "Back", "Edit", "View", "Get", "Put", "Undo", "Redo", "Note", "Send", "Now", "Stop", "Del", "Map", "Talk", "Move" }
+    elseif is_window then { "New", "Look", "Next", "Previous", "More", "Less", "All", "Run", "Comment", "Bar", "Back", "Edit", "View", "Get", "Put", "Undo", "Redo", "Note", "Send", "Now", "Stop", "Del", "Map", "Talk" }
     else { "New", "Sort", "Map", "Delcol" } end
   for _, one in ipairs(known) do
     commands_here[#commands_here + 1] = one
   end
-  for _, one in ipairs({ "Left", "Right", "Column", "Columns" }) do
+  for _, one in ipairs({ "Left", "Right", "Column" }) do
     commands_here[#commands_here + 1] = one
   end
   -- The other words that are in this tag already, such as `Model`.
@@ -4239,6 +4355,15 @@ local function write(path: string, data: string, person: boolean, asker?: string
     local said, why = Json.decode_object(data)
     if said == nil then return nil, why end
     going.first, going.fits, going.shares, going.unkept = Json.string_of(said["first"]) or "", Json.integer_of(said["fits"]) or 1, Json.string_of(said["shares"]) or "{}", true
+    local off: mut {string: boolean} = {}
+    for _, id in ipairs(Json.array_of(said["off"]) or {}) do
+      off[Json.string_of(id) or ""] = true
+    end
+    going.off, going.folds = off, said["off"] ~= nil
+    going.tops = {}
+    for _, id in ipairs(Json.array_of(said["tops"]) or {}) do
+      table.insert(going.tops, Json.string_of(id) or "")
+    end
     return true
   end
   local by = parts[asker or ""]
@@ -4512,7 +4637,7 @@ local function keep()
     all[#all + 1] = { away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, noted = part.noted or "", input = part.input == true, console = part.console or Json.null, folder = part.folder or Json.null, entered = Json.array(if part.entered ~= nil then part.entered!.lines else {} end), offered = part.offered, steps = Updates.stored(part.steps), undone = Updates.stored(part.undone), ran = part.ran or "", past = Json.array(if part.past ~= nil then part.past!.lines else {} end), asker = part.asker or Json.null, holds = part.holds or "", order = part.order or "", rendered = part.rendered, changed = part.changed, blank = part.blank == true, where = part.where or "",
       column = part.windows ~= nil, body = if part.changed or part.blank == true or prints(part) or name_of(part) == "" then part.body else false end }
   end
-  local ok, why = Fs.write(KEPT, assert(Json.encode({ began = "with Draw", tag = page_tag, past = Json.array(going.past.lines), first = going.first, shares = going.shares, layout = assert(Json.encode_any(layout())), parts = Json.array(all), places = places_out(), trail = trail_out() })))
+  local ok, why = Fs.write(KEPT, assert(Json.encode({ began = "with Draw", tag = page_tag, past = Json.array(going.past.lines), first = going.first, shares = going.shares, layout = assert(Json.encode_any(layout())), parts = Json.array(all), places = places_out(), trail = trail_out(), tops = Json.array(going.tops) })))
   if ok ~= nil then
     going.full = false
     return
@@ -4535,7 +4660,7 @@ end
 
 --- Tells the page how many columns to show, the first one, and their widths.
 going.strip = function()
-  tell({ kind = "strip", count = going.count, first = going.first, shares = going.shares })
+  tell({ kind = "strip", count = going.count, rows = going.rows, first = going.first, tops = going.tops, shares = going.shares })
 end
 
 --- Returns the string in `value`, or nil if it is empty.
@@ -4550,6 +4675,9 @@ local function back(): boolean
   local kept = if text ~= nil then Json.decode_object(text) else nil end
   if kept ~= nil then
     going.first, going.shares = Json.string_of(kept["first"]) or "", Json.string_of(kept["shares"]) or "{}"
+    for _, id in ipairs(Json.array_of(kept["tops"]) or {}) do
+      table.insert(going.tops, Json.string_of(id) or "")
+    end
   end
   -- The page needs these before the first columns.
   going.strip()
@@ -4664,7 +4792,7 @@ Poll.run(function()
   local function wanted(): integer
     return math.max(Settings.now().page!.columns!, 1)
   end
-  going.count = wanted()
+  going.count, going.rows = wanted(), math.max(Settings.now().page!.windows!, 1)
   -- The first layout already needs the sizes. The loop below reports the errors, because no column is there yet.
   local themed = Own.text("theme.tl")
   local theme_faults = going.dress(themed)
@@ -4803,6 +4931,10 @@ Poll.run(function()
       if reads and wanted() ~= going.count then
         going.count = wanted()
         tell({ kind = "strip", count = going.count })
+      end
+      if math.max(Settings.now().page!.windows!, 1) ~= going.rows then
+        going.rows = math.max(Settings.now().page!.windows!, 1)
+        tell({ kind = "strip", rows = going.rows })
       end
       if its ~= nil then
         local found = Kinds.read(its)

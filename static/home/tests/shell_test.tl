@@ -316,8 +316,8 @@ local function test_tab_completes_the_line()
     is(tab(desk, "next"), "$ sha256sum my\\ file []")
     is(tab(desk, "next", 20), "$ sha256sum my\\ file []")
     desk:press("+Shell", "Undo")
-    desk:types("+Shell", " | Colum")
-    assert(tab(desk, "next"):find("Column[Column Columns]", 1, true) ~= nil, desk:picture())
+    desk:types("+Shell", " | Mo")
+    assert(tab(desk, "next"):find("Mo[More Move]", 1, true) ~= nil, desk:picture())
   end)
 end
 
@@ -408,13 +408,13 @@ end
 
 local function test_each_word_works_in_each_tag()
   for _, one in ipairs(Words.ALL) do
-    local line = one.name .. (if one.takes == "must" then " 1" else "" end)
+    local line = if one.takes == "must" then one.like else one.name end
     assert((assert(Words.of(line)).name == one.name and Words.of(one.name .. " and more words") == nil) or one.takes ~= "", one.name)
     assert(assert(Fs.read("apps/" .. one.name .. "/main.tl")):find('Link.' .. (if one.name == "New" then "does(" else 'word("' .. one.name .. '")' end), 1, true) ~= nil, one.name)
   end
   Desk.run(function(desk)
     for _, one in ipairs(Words.ALL) do
-      local line = one.name .. (if one.takes == "must" then " 1" else "" end)
+      local line = if one.takes == "must" then one.like else one.name end
       for _, place in ipairs({ "window", "column", "page" }) do
         -- The words that close something need a window again.
         if desk:has("home.md") == nil then desk:line("page", "home.md") end

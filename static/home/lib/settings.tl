@@ -10,6 +10,8 @@ local record Settings
   record Page
     --- The number of columns in view, if they fit.
     columns?: integer
+    --- The number of windows in view in each column.
+    windows?: integer
   end
   record Column
     --- The words in the tag of a new column.

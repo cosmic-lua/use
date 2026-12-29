@@ -114,7 +114,7 @@ end
 function Link.word(name: string)
   local line = table.concat({ name, table.unpack(arg) }, " ")
   if Words.of(line) == nil then
-    local _, _ = Fs.stderr:write(if #arg > 0 then name .. " takes no other words\n" else name .. " needs a number, such as " .. name .. " 3\n" end)
+    local _, _ = Fs.stderr:write(Words.wrong(name) .. "\n")
     Proc.exit(1)
   end
   Link.does(if Link.from ~= "" then Link.from else "page" end, "word " .. line)
