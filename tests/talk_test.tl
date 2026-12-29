@@ -109,7 +109,7 @@ local function test_talk_a_line()
     it:js("() => { ear.onerror({error: 'not-allowed'}); }")
     it:is("a fault", "its.status('home.md').includes('allow the microphone')", true)
     it:js("() => { globalThis.waved = false; const look = () => { waved ||= " .. WAVE .. "; requestAnimationFrame(look); }; look(); }")
-    it:line("home.md", "win write home.md/ctl 'level 0.2 0.9 1'")
+    it:line("home.md", "win write home.md/ctl 'level -9 0.2 0.9 1 7'")
     it:is("the wave of a program comes and goes", "[waved, " .. WAVE .. "]", { true, false })
     -- What hears has to be loaded first.
     it:js("() => { self.need = 3e8; its.put('home.md', ''); }")

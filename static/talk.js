@@ -27,7 +27,7 @@ export class Wave {
     this.dots = this.dots.slice(-Math.max(most, 1));
     // This also erases the canvas.
     element.width = wide * scale; element.height = high * scale; brush.scale(scale, scale); brush.fillStyle = getComputedStyle(element).color;
-    this.dots.forEach((level, n) => { brush.beginPath(); brush.arc(wide - (this.dots.length - n - .5) * WIDE, high / 2, (LEAST + Math.min(level, 1) * (MOST - LEAST)) / 2, 0, 2 * Math.PI); brush.fill(); });
+    this.dots.forEach((level, n) => { brush.beginPath(); brush.arc(wide - (this.dots.length - n - .5) * WIDE, high / 2, (LEAST + Math.max(0, Math.min(level, 1)) * (MOST - LEAST)) / 2, 0, 2 * Math.PI); brush.fill(); });
   }
   clear() { clearTimeout(this.rests); this.dots = []; this.count = 0; this.element.hidden = true; }
 }
