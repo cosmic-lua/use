@@ -521,6 +521,8 @@ class Parts {
 
 /** Ends the sizes that `size` gave: the person has set other ones. */
 function loose(parts) { if (!parts.across) for (const one of parts.all) if (one.how) { one.how = undefined; one.fit(); } }
+/** Returns the column with the windows `parts`. */
+const column_of = parts => columns.all.find(({windows}) => windows === parts);
 /** The drag of a window or a column that goes on now, so that a layout of the program can come during it (`lay`). */
 let dragged;
 /** Returns the box that drags `part`. `into(event)` returns the Parts under the pointer. */
@@ -530,7 +532,7 @@ function handle(part, into) {
     if (down.button !== 0) return;
     down.preventDefault();
     const drag = new AbortController(), {signal} = drag, before = new Map();
-    let moved = false, {first} = view, onto;
+    let moved = false, {first} = view, onto, to = part.within;
     const hold = parts => { if (!before.has(parts)) { view.climb?.end?.(); parts.measure(); before.set(parts, {was: parts.all.map(one => [one, one.size, one.how]), from: parts.first}); } };
     hold(part.within);
     // Restore the original layout before each move, so that the path of the pointer has no effect on the result.
@@ -553,7 +555,7 @@ function handle(part, into) {
       // On the number of a column, the window waits for the release of the button.
       onto?.classList.remove('onto'); onto = part.kind === 'window' ? document.elementFromPoint(event.clientX, event.clientY)?.closest('.numbers > button') : undefined; onto?.classList.add('onto');
       if (onto) { back(); for (const parts of before.keys()) parts.lay(); return; }
-      const to = into(event) ?? part.within;
+      to = into(event) ?? part.within;
       hold(to); back(); for (const parts of before.keys()) loose(parts);
       const from = [...before].find(([, {was}]) => was.some(([one]) => one === part))[0];
       if (to.across) view.put(part, event.clientX);
@@ -561,7 +563,7 @@ function handle(part, into) {
       for (const parts of before.keys()) parts.lay();
     };
     addEventListener('pointermove', move, {signal});
-    addEventListener('pointerup', () => { end(); if (onto) write(`${part.id}/ctl`, `move ${onto.dataset.n}`); else if (moved) keep(); else press(); }, {signal});
+    addEventListener('pointerup', () => { end(); if (onto) write(`${part.id}/ctl`, `move ${onto.dataset.n}`); else if (!moved) press(); else if (to.across) write(`${part.id}/ctl`, `move ${columns.all.indexOf(part) + 1}`); else write(`${part.id}/ctl`, `drop ${column_of(to).id} ${Math.round(last.clientY - to.box.start)}`); }, {signal});
     addEventListener('pointercancel', () => { end(); back(); for (const parts of before.keys()) parts.lay(); }, {signal});
   });
   box.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); press(); } });
@@ -580,7 +582,7 @@ function edge(part) {
     line.classList.add('held'); before.sized = part.sized = true; loose(within);
     for (const one of [before, part]) one.element.style.maxHeight = '';
     line.addEventListener('pointermove', event => { before.size = Math.max(least, Math.min(both - least, was + at(event) - at(down))); part.size = both - before.size; if (across) { wide[n - 1] = before.size; wide[n] = part.size; const all = sum(wide, 0, wide.length); view.places = wide.map(one => one / all); } within.lay(); }, {signal});
-    for (const type of ['pointerup', 'pointercancel']) line.addEventListener(type, () => { drag.abort(); line.classList.remove('held'); keep(); }, {signal});
+    for (const type of ['pointerup', 'pointercancel']) line.addEventListener(type, () => { drag.abort(); line.classList.remove('held'); write(`${part.id}/ctl`, `divide ${before.size}`); }, {signal});
   });
   return line;
 }
@@ -680,7 +682,7 @@ const view = {
       if (Math.abs(at - strip.scrollLeft) > 2) continue;
       const by = n - this.at;
       // The columns are there already, so the page does not wait for the program.
-      if (by) { const {shares} = this; this.first = all[n]; if (!small.matches) this.places = shares.map((_, at) => shares[mod(at + by, shares.length)]); this.sure = write('page/ctl', `turn ${by}`); }
+      if (by) { const {shares} = this; this.first = all[n]; if (!small.matches) this.places = shares.map((_, at) => shares[mod(at + by, shares.length)]); this.mine = all[n].id; write(`${this.mine}/ctl`, 'first'); }
       this.rest(); if (by) { this.draw(); if (!small.matches) this.meet(); }
       return;
     }
@@ -704,8 +706,8 @@ const view = {
   },
   /** A scroll up or down with Cmd, as `pull` is for one to a side. `rises` is the one that waits for the sizes of the program. */
   climb: undefined, rises: undefined,
-  /** The number of the last write of a move that the page has made already. The layouts that come before its answer have an older view. */
-  sure: undefined,
+  /** The id of the first column in view after a move with a finger, until the program answers it. The layouts that come before have an older view. */
+  mine: undefined,
   /**
    * Goes to the next window of `column` below or above, after a scroll by `y` pixels: one window for each scroll. The window grows with resistance, as
    * the columns follow in `drag`, and then quickly to its new size. With `touch`, a finger is `y` pixels from its start, and `falls` ends its scroll.
@@ -842,16 +844,6 @@ function room() {
   }, 60);
 }
 new ResizeObserver(() => { view.lay(); write('page/room', JSON.stringify(space())); room(); }).observe(columns.element);
-/** What the layout that the page wrote last shows. */
-let wrote;
-/** Writes the current layout, after the person changed it here. */
-function keep() {
-  room();
-  const {seen} = view, wide = view.widths(), all = sum(wide, 0, wide.length);
-  const rows = columns.all.map(column => ({id: column.id, size: Math.max((wide[seen.indexOf(column)] ?? 0) / all, .001), seen: seen.includes(column), windows: column.windows.all.map(one => ({id: one.id, size: Math.max(one.size, .001), seen: column.windows.chosen.includes(one), how: one.how}))}));
-  wrote = outline(rows); write('page/layout', JSON.stringify(rows));
-}
-
 /** Returns the right end of the tag of `owner`. */
 function status(owner) {
   const element = made('status');
@@ -1294,7 +1286,7 @@ class Window {
   /** Makes this window active. Only the active window has a selection. */
   choose() {
     if (current !== this) current?.element?.classList.remove('current');
-    const other = current !== this; if (other) current?.saw(); current = this; const column = columns.all.find(({windows}) => windows === this.within); if (column) column.was = this; this.element.classList.add('current'); if (other) { Tag.mark(); view.draw(); }
+    const other = current !== this; if (other) current?.saw(); current = this; const column = column_of(this.within); if (column) column.was = this; this.element.classList.add('current'); if (other) { Tag.mark(); view.draw(); }
     // A command in the tag of the page is for the window where the person is, also after only a click there.
     if (other) write(`${this.id}/ctl`, `held ${JSON.stringify(this.dot)}`);
     this.saw();
@@ -2003,7 +1995,8 @@ function lay(rows, next) {
     return column;
   });
   const shown = rows.filter(({seen}) => seen);
-  if (!view.sure || !columns.all.includes(view.first)) { view.first = parts.get(shown[0]?.id); view.places = shown.map(({size}) => size); }
+  if (view.mine === next || !columns.all.includes(view.first)) view.mine = undefined;
+  if (!view.mine) { view.first = parts.get(shown[0]?.id); view.places = shown.map(({size}) => size); }
   for (const column of columns.all) column.windows.lay();
   for (const one of fitted) one.fit();
   if (same && view.first !== was && !map.on && !dragged) view.lay(from); else { view.swiped = away && same && view.first === was && !map.on; columns.lay(); view.swiped = false; }
@@ -2104,7 +2097,7 @@ const map = {
       const by = element.style.translate; end(); if (!this.on) return;
       if (!place) { this.close(part); return; }
       // It stays where the person left it until the program has moved it.
-      element.style.translate = by; this.dropped = write(`${part.id}/ctl`, `move ${place.to === columns ? '' : `${columns.all.find(({windows}) => windows === place.to).id} `}${place.at + 1}`);
+      element.style.translate = by; this.dropped = write(`${part.id}/ctl`, `move ${place.to === columns ? '' : `${column_of(place.to).id} `}${place.at + 1}`);
       this.from = undefined; this.drops = () => { this.drops = undefined; element.style.translate = ''; };
     }, {signal});
     addEventListener('pointercancel', end, {signal});
@@ -2323,7 +2316,7 @@ function restart() {
   machine.terminate(); machine = next;
   // Reset what a reload would reset.
   document.activeElement?.blur?.(); talk.quit(false); if (map.on) { map.on = false; map.turn(false); }
-  later = wrote = view.sure = view.rises = undefined;
+  view.mine = view.rises = undefined;
   lay([]); writing.clear(); sent.clear(); seen = 0; page.status.textContent = ''; tell('Loading cosmic', true);
 }
 function locks({data: {kind, id}}) { if (kind === 'again') restart(); else if (kind === 'locked') unlock(id); else if (kind === 'lock') lock_up(); }
@@ -2339,10 +2332,6 @@ function started() {
   sizes(); setInterval(() => { if (!document.hidden) sizes(); }, 300_000);
 }
 const OLD = '~/apps/windows/main.tl is of an older version, whose messages this page does not know';
-/** A layout that came before the program had the one that the page wrote. */
-let later;
-/** Returns what shows of the layout `rows`, to compare it with another one. */
-const outline = rows => JSON.stringify(rows.map(({id, size, seen, windows}) => [id, seen ? size.toFixed(3) : 0, windows.map(({id, size, seen, how}) => [id, seen, size.toFixed(2), how])]));
 /** Returns what the page knows about itself and the system (`Host.Facts` in home/lib/host.tl). `cmd/site make` writes the commit into index.html. */
 async function facts() {
   const commit = document.querySelector('meta[name=commit]')?.content, {browser: its, cores, width, height} = browser();
@@ -2369,7 +2358,6 @@ machine.onmessage = event => {
   const one = parts.get(data.id), text = kind === 'cursor' && data.body ? 'body' : TEXTS[kind], waits = text === 'body' && one?.composing;
   if (waits) one.missed = true;
   // A text that the person has changed since is outdated.
-  if (kind === 'layout' && (view.sure || writing.has('page/layout'))) { if (!writing.has('page/layout')) wrote = undefined; later = data; }
   if (!waits && !(text && writing.has(`${data.id ?? 'page'}/${text}`))) heard[kind]?.(data, data.id === 'page' ? page : parts.get(data.id));
   // The person has changed that program, so an update did not replace it.
   if (!kind) heard.failed({text: OLD});
@@ -2390,7 +2378,7 @@ const heard = {
     const output = document.createElement('pre'), link = document.createElement('a'); output.textContent = faults ?? ''; Object.assign(link, whole || NEW ? {href: location.pathname + location.search, textContent: 'Reload the page'} : {href: '?plain', textContent: 'Start with the original files. Your files stay in ~/'});
     tell(text); columns.element.replaceChildren(made('body', link, output));
   },
-  did({n, error}) { seen = n; if (n >= map.dropped) map.drops?.(); for (const one of parts.values()) one.drawing?.did(n); for (const [path, last] of writing) if (last <= n) writing.delete(path); if (view.sure <= n) view.sure = undefined; if (later && !view.sure && !writing.has('page/layout')) { const {columns} = later; later = undefined; if (outline(columns) !== wrote) lay(columns); } if (error) console.warn(error); },
+  did({n, error}) { seen = n; if (n >= map.dropped) map.drops?.(); for (const one of parts.values()) one.drawing?.did(n); for (const [path, last] of writing) if (last <= n) writing.delete(path); if (error) console.warn(error); },
 
   layout({columns, id}) { document.querySelector('.page').classList.remove('loads'); lay(columns, id); },
   strip({rows}) { if (rows) view.rows = rows; },
