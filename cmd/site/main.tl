@@ -45,6 +45,7 @@ local function make()
     assert(count == 1, "index.html has no title")
     put(making .. "/index.html", html)
   end
+  put(making .. "/home.js", Files.home())
   -- An address without a page shows this page too.
   put(making .. "/404.html", html)
   put(making .. "/theme.css", assert(Fs.read(Files.OUT .. "/page/theme.css")))
