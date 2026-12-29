@@ -4,9 +4,10 @@
 --- A new version replaces each file that the person did not change. An app or `lib` is replaced as a whole: if the person changed one of its files,
 --- none of them is replaced.
 ---
---- The host can set two variables. `DISK` is the folder with the disk of the machine, `/disk` in the page. `USE_FILES` is a folder with the files
---- that came with the host. Each start puts them in /use as they are there. In the page they are in /use from the start. This program sets all other
---- variables that are the same in each host.
+--- The host can set these variables. `DISK` is the folder with the disk of the machine, `/disk` in the page. `USE_FILES` is a folder with the files
+--- that came with the host. Each start puts them in /use as they are there. In the page they are in /use from the start. `PLAIN`
+--- is above. `XDG_CACHE_HOME` and `COSMIC_COMPILED` (site/builds.tl) are for this program too, so it cannot set them. It sets the others that are the
+--- same in each host.
 ---
 --- The words after the path of this program name what the host can do, such as `Lock Talk`. They are in the variable `ABLE` of all programs (lib/able.tl).
 
@@ -24,7 +25,7 @@ local HOME <const>, CAME <const> = Own.HOME, Own.CAME
 --- The copies as this program wrote them. A file that differs from its copy was changed by the person.
 local MADE <const> = HOME .. "/.made"
 
---- The folder of the disk. The programs are also compiled where there is no disk (site/builds.tl).
+--- The folder of the disk.
 local DISK <const> = Env.get("DISK") or "/disk"
 --- The home folder in the old storage, which worker.js mounts until its files are copied, and the file that marks the copy as complete.
 local BEFORE <const>, CARRIED <const> = "/before", DISK .. "/carried"
@@ -164,5 +165,5 @@ assert(sys.chdir(folder))
 local env = Env.all()
 env["ABLE"], env["TERM"] = table.concat(arg, " "), "dumb"
 -- What programs keep on the disk, but not in the home folder. The file with the measurements is not in a volume, where each write costs more.
-env["COSMIC_BUILD_HOME"], env["XDG_CACHE_HOME"], env["COSMIC_MEASURE"] = DISK .. "/builds", DISK .. "/cache", DISK .. "/measures.db"
+env["COSMIC_BUILD_HOME"], env["COSMIC_MEASURE"] = DISK .. "/builds", DISK .. "/measures.db"
 error(tostring(Proc.exec({ assert(Proc.executable()), "main.tl" }, { env = env })))
