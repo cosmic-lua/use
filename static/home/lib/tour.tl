@@ -55,7 +55,8 @@ local record Tour
   complete: function(name: string)
   --- Writes to the file `file` of a window, such as `ctl`.
   write: function(name: string, file: string, data: string)
-  --- Return the text and the tag of a window, or "" if there is no such window.
+  --- Return the text and the tag of a window, or "" if there is no such window. The text of an output, such as `+grep`, is that of all its windows,
+  --- also of `+grep2`: a person who runs a command soon after the tour gets a second one.
   body: function(name: string): string
   tag: function(name: string): string
   --- Returns whether a window shows rendered text.
@@ -128,6 +129,24 @@ local function at(name: string): string
   return if name:sub(1, 1) == "+" then "~/" .. folder .. "/" .. name else name end
 end
 
+--- Returns the ids of the windows whose name matches the pattern `like`.
+local function windows(like: string): {string}
+  local out: mut {string} = {}
+  for line in String.lines(read("")) do
+    local id = line:match("^%S+")
+    if id ~= nil and id ~= own and (read(id .. "/tag"):match("^%s*([^%s|]+)") or ""):find(like) ~= nil then
+      out[#out + 1] = id
+    end
+  end
+  return out
+end
+
+--- Returns the ids of the windows with the output `name`. A command that runs while its earlier output is not at its end gets one with a number, such
+--- as `+grep2`.
+local function outputs(name: string): {string}
+  return windows("^" .. folder .. "/%" .. name .. "%d*$")
+end
+
 --- Notes that the window `id` belongs to the tour.
 local function mine(id: string)
   local all = assert(left)
@@ -153,7 +172,14 @@ function Tour.write(name: string, file: string, data: string)
   write(at(name) .. "/" .. file, data)
 end
 
-function Tour.body(name: string): string return read(at(name) .. "/body") end
+function Tour.body(name: string): string
+  if name:sub(1, 1) ~= "+" then return read(at(name) .. "/body") end
+  local out: mut {string} = {}
+  for _, id in ipairs(outputs(name)) do
+    out[#out + 1] = read(id .. "/body")
+  end
+  return table.concat(out)
+end
 
 function Tour.tag(name: string): string return read(at(name) .. "/tag") end
 
@@ -164,7 +190,9 @@ end
 
 function Tour.close(names: {string})
   for _, name in ipairs(names) do
-    Tour.write(name, "ctl", "del")
+    for _, id in ipairs(if name:sub(1, 1) == "+" then outputs(name) else { name } end) do
+      write(id .. "/ctl", "del")
+    end
   end
 end
 
@@ -232,18 +260,6 @@ end
 
 --- Replaces the text of the window of the tour. A link such as `[Skip](!next)` is a button, and a press on it comes back as an event.
 local function show(text: string) write(own .. "/body", text .. "\n") end
-
---- Returns the ids of the windows whose name matches the pattern `like`.
-local function windows(like: string): {string}
-  local out: mut {string} = {}
-  for line in String.lines(read("")) do
-    local id = line:match("^%S+")
-    if id ~= nil and id ~= own and (read(id .. "/tag"):match("^%s*([^%s|]+)") or ""):find(like) ~= nil then
-      out[#out + 1] = id
-    end
-  end
-  return out
-end
 
 --- Closes what a tour made, and restores the layout. A window or a file that became the person's stays. The record goes last, because the next tour
 --- waits for that.
