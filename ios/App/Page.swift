@@ -464,10 +464,11 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
 
   /// The column where it scrolls, its windows on a phone, and whether the scroll has gone to another window.
   private var scroll: (column: String, rows: Pages?, done: Bool)?
-  /// The text below the finger that stays still, and its cursor then.
+  /// The window below the finger that stays still, its text, and the cursor then.
+  private weak var held: WindowView?
   private var below: (text: Reader, at: Int, typed: Bool)?
   private func rested(_ at: CGPoint) {
-    let text = windows.values.first { $0.window != nil && !$0.isHidden && $0.superview?.superview?.isHidden == false && $0.bounds.contains($0.convert(at, from: across)) }?.view
+    held = windows.values.first { $0.window != nil && !$0.isHidden && $0.superview?.superview?.isHidden == false && $0.bounds.contains($0.convert(at, from: across)) }; let text = held?.view
     below = text.flatMap { $0.selectedRange.length == 0 ? ($0, $0.selectedRange.location, $0.isFirstResponder) : nil }
   }
   /// The scrolls that iOS does, which stop for that time. iOS stops them only for the first swipe of the second finger.
@@ -476,6 +477,8 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     if halted.isEmpty {
       halted = ([across] + columns.values.map(\.rows) + windows.values.flatMap { [$0.body, $0.sheet] as [UIScrollView] }).map(\.panGestureRecognizer).filter(\.isEnabled)
       halted.forEach { $0.isEnabled = false }
+      // On an iPad, a scroll starts from that window, as in the page. iOS makes it active only after a long press.
+      if !small, map == nil, let held { choose(held) }
     }
     // The finger that stays still has selected a word or moved the cursor, which is not what the person wants here.
     if let (text, at, typed) = below {

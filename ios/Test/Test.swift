@@ -49,12 +49,15 @@ final class Test: XCTestCase {
   private func goes_beside() {
     runs("seq 300 > ~/b.txt", "~/b.txt")
     let all = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window '")), b = app.otherElements["window b.txt"], small = app.frame.width <= 600; waits(b)
-    let at = CGPoint(x: b.frame.minX + 60, y: app.frame.midY)
+    func on(_ one: XCUIElement) -> CGPoint { CGPoint(x: one.frame.minX + 60, y: min(one.frame.midY, app.frame.height * 0.8)) }
+    let at = on(b)
     func here() -> String { let its = all.allElementsBoundByIndex.filter { small ? $0.isHittable : $0.frame.minX <= at.x && $0.frame.maxX > at.x }; return its.max { $0.frame.height < $1.frame.height }?.identifier ?? "none" }
     let was = b.frame; beside(at, [32]); XCTAssertEqual(b.frame, was, "a short way does not go back")
     beside(at, [100]); picture("14a window above"); XCTAssertNotEqual(here(), "window b.txt"); XCTAssertNotEqual(here(), "none")
-    beside(at, [-100]); picture("14b window below"); XCTAssertEqual(here(), "window b.txt")
+    beside(on(app.otherElements[here()]), [-100]); picture("14b window below"); XCTAssertEqual(here(), "window b.txt")
     XCTAssertFalse(app.buttons["map b.txt"].exists, "the fingers opened the map")
+    // The other tests need the space.
+    b.buttons["Del"].tap(); XCTAssert(b.waitForNonExistence(timeout: 5), "the window did not close")
   }
 
   func testWindows() {
