@@ -286,7 +286,7 @@ public final class Page: NSView, Owner {
     case .state: if let state = it.state { one?.take(state) }
     case .body: if it.anew == true, let one { one.top = -.greatestFiniteMagnitude; one.follows = true }; one?.set(it.text ?? "", n: it.n); room()
     case .more: one?.add(it.text ?? "", n: it.n); room()
-    case .html: one?.draw(it.html ?? ""); room()
+    case .html: one?.draw(it.html ?? "", it.places ?? []); room()
     case .times: windows.values.forEach { $0.sheet.tell(it.times?.all ?? [:]) }
     case .picture: if let file = it.name { took(file, it.data.flatMap { Data(base64Encoded: $0) }) }
     case .marks: one?.mark(it.marked ?? [])
