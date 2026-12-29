@@ -203,7 +203,7 @@ function Shown.page(text: string, view?: function(name: string, text: string): s
     local time = if name == "time" then tag:match('datetime="([^"]*)"') else nil end
     if time ~= nil then
       times[#times + 1] = time
-      tag = String.cut(tag, #tag - 1) .. ' data-short="' .. Shown.short(time) .. '" title="' .. Shown.long(time) .. '">'
+      tag = String.cut(tag, #tag - 1) .. ' data-short="' .. Shown.short(time) .. '" data-long="' .. Shown.long(time) .. '" tabindex="0">'
     end
     out[#out + 1] = tag
     from = close + 1

@@ -42,7 +42,8 @@ struct Look {
     func hex(_ color: NSColor) -> String { let one = color.usingColorSpace(.sRGB) ?? color; return String(format: "#%02x%02x%02x", Int(one.redComponent * 255), Int(one.greenComponent * 255), Int(one.blueComponent * 255)) }
     switch kind {
     case "bar": return ["fill": hex(link)]
-    case "at": return ["fill": hex(soft), "font-family": sans.familyName ?? "Helvetica", "font-size": "11", "text-anchor": "middle"]
+    case "line": return ["stroke": hex(link)]
+    case "at": return ["fill": hex(soft), "font-family": sans.familyName ?? "Helvetica", "font-size": "11"]
     case "axis": return ["stroke": hex(line)]
     default: return [:]
     }

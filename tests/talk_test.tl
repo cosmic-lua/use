@@ -179,7 +179,7 @@ local function test_talk_in_a_text()
     says(it, "echo")
     it:is("in the tag", "[its.after('b.txt'), " .. VALUE .. "]", { "echo", "one two" })
     it:press("Escape")
-    it:is("the end in the tag", "its.status('b.txt')", "Run")
+    it:is("the end in the tag", "its.status('b.txt')", "►")
     it:js("its.put('b.txt', '')")
     -- Speech without words leaves the selection. Undo restores what the speech replaced.
     cursor(it, "b.txt", 0, 3)

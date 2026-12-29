@@ -85,7 +85,7 @@ Open [practice/form.md](~/practice/form.md). It has a form and a button. Change 
 
 A button in the same window gets the values. A line of the shell gets them as variables, and an app gets them as `values` in the event.
 
-The other two blocks show numbers:
+The other blocks show numbers. A chart has a line for each name, with its number:
 
 ```meter
 done 3/4
@@ -94,6 +94,24 @@ done 3/4
 ```chart
 Monday 12
 Tuesday 30
+```
+
+If the names are times, it draws a line over time. A line without a number is the heading:
+
+```chart
+minutes to the office
+2026-12-01T08:00:00Z 31
+2026-12-02T08:00:00Z 28
+2026-12-04T08:00:00Z 44
+2026-12-07T08:00:00Z 26
+```
+
+Three numbers show how far the values of a name spread: half of them are up to the first number, 95% up to the second one, and the third one is the most.
+
+```chart
+minutes on the way
+bus 24 41 55
+bicycle 19 23 26
 ```
 
 [Counter](<!Counter>) is an app with a form and a meter. Its program is [apps/Counter/main.tl](~/apps/Counter/main.tl). A block `todo` shows a list of steps, as an agent does: write each step on a line such as `[x] Build` or `[ ] Test`. To add a kind of block, write a program in [~/views/](~/views/), such as [meter.tl](~/views/meter.tl).

@@ -1,7 +1,9 @@
 --- Blocks in a text that a view draws: forms, meters and charts, and the values of a form.
 
+local Chart = require("views.chart")
 local Desk = require("tests.desk")
 local Fs = require("cosmic.fs")
+local Parts = require("lib.parts")
 local Test = require("cosmic.test")
 
 Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
@@ -35,6 +37,51 @@ local function test_a_form_keeps_its_values_in_the_text()
     end
     desk:text("f.md", "task: fix flakes")
   end, { files = { ["f.md"] = FORM } })
+end
+
+--- Returns the texts in the chart of `text`, in order.
+local function words(text: string): string
+  local out: mut {string} = {}
+  for word in Parts.html(Chart(text)):gmatch("<text[^>]*>([^<]*)</text>") do
+    out[#out + 1] = word
+  end
+  return table.concat(out, "|")
+end
+
+local function test_what_a_chart_contains_decides_its_form()
+  local function same(text: string, wanted: string)
+    local is = words(text)
+    assert(is == wanted, is)
+  end
+  same("Monday 12\nTuesday,30.5\n\n", "Monday|12|Tuesday|30.5")
+  same("money\na -2\nb 0", "money|a|-2|b|0")
+  -- The numbers of a spread are at the right, below what they mean.
+  same("bus 24 41 55\nline 5 1 2 3", "half|95%|max|bus|24|41|55|line 5|1|2|3")
+  same("bus 24 41 55\nb 3", "bus 24 41|55|b|3")
+  -- What does not fit has no middle, and a long number is shorter.
+  same("frame app.js Window.draw.other 1", "frame app.js W…ow.draw.other|1")
+  same(("字"):rep(30) .. " 1", ("字"):rep(8) .. "…" .. ("字"):rep(7) .. "|1")
+  same(("ab "):rep(40) .. "\na 1234.56789", ("ab "):rep(11) .. "a…" .. (" ab"):rep(11) .. "|a|1234.57")
+  same("a\255b 1\n" .. ("9"):rep(400) .. " " .. ("9"):rep(400), ("9"):rep(34) .. "…" .. ("9"):rep(33) .. "|a?b|1")
+  same("a 1784483611\nb 1234567.8\nc 12345678901234", "a|1784483611|b|1234568|c|1.23457e+13")
+  same("1700-01-01T00:00:00Z 1\n2200-01-01T00:00:00Z 1", "0|0.5|1|1|1700-01-01|2200-01-01")
+  -- The rows can be in any order. The last one has its number.
+  same("ms\n2026-12-29T01:00:00Z 40\n2026-12-28T20:00:00Z 7", "ms|0|10|20|30|40|40|2026-12-28 20:00|2026-12-29 1:00")
+  same("2026-12-28T20:00:00Z 7", "0|2|4|6|8|7|2026-12-28 20:00")
+  same("2026-12-28T20:00:00Z 0\n2026-12-28T20:05:00Z 0", "0|1|0|2026-12-28 20:00|20:05")
+  same("2026-12-28T20:00:00Z -5\n2027-01-20T20:05:00Z 5", "-5|0|5|5|2026-12-28|2027-01-20")
+  same("", "")
+  same("no numbers", "no numbers")
+  assert(Parts.html(Chart("2026-12-28T20:00:00Z 7")):find('class="line"', 1, true) ~= nil)
+end
+
+local function test_a_chart_shows_the_time_of_the_person()
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb c.md")
+    desk:drawn("c.md", "2026-12-28 20:00")
+    desk:write("page/room", '{"width":1000,"zone":"America/Los_Angeles","parts":[]}')
+    desk:drawn("c.md", "2026-12-28 12:00")
+  end, { files = { ["c.md"] = "```chart\n2026-12-28T20:00:00Z 7\n```\n" } })
 end
 
 local function test_quick_changes_in_a_form_all_find_their_places()
