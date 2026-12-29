@@ -4,17 +4,11 @@ import Foundation
 public struct Places: Sendable {
   /// The folder with the disk of the machine, its cache and its builds.
   public var disk: URL
-  /// The program `cosmic`, which runs `lock` and `bridge` beside the machine.
+  /// The program `cosmic`, which runs `bridge` beside the machine.
   public var cosmic: URL
-  /// The program that locks the disk (mac/lock.tl).
-  public var lock: URL
   /// The program that runs the agents of this computer (cmd/bridge/main.tl).
   public var bridge: URL
-  public init(disk: URL, cosmic: URL, lock: URL, bridge: URL) { self.disk = disk; self.cosmic = cosmic; self.lock = lock; self.bridge = bridge }
-  /// The variables for `lock`.
-  var environment: [String: String] {
-    ProcessInfo.processInfo.environment.merging(["COSMIC_BUILD_HOME": "\(disk.path)/builds", "XDG_CACHE_HOME": "\(disk.path)/cache", "COSMIC_MEASURE": "\(disk.path)/measures.db", "TERM": "dumb"]) { $1 }
-  }
+  public init(disk: URL, cosmic: URL, bridge: URL) { self.disk = disk; self.cosmic = cosmic; self.bridge = bridge }
 }
 
 /// Collects bytes, and returns each complete line of them.
@@ -29,27 +23,33 @@ struct Lines {
   }
 }
 
-/// What runs `cosmic machine` and carries its bytes: the native host of cosmic in this process (mac/Sources/Inside).
+/// What runs a program, such as `cosmic machine`, and carries its bytes: the native host of cosmic in this process (mac/Sources/Inside).
 public protocol Carrier: AnyObject {
-  /// Starts the machine. Each function is called on any thread: with bytes of the output and of the errors, and once with the status when it has ended.
+  /// Starts the program. Each function is called on any thread: with bytes of the output and of the errors, and once with the status, after the last bytes.
   func start(output: @escaping (Data) -> Void, errors: @escaping (Data) -> Void, ended: @escaping (Int) -> Void) throws
   /// Writes to the input. This waits while the input is full.
   func write(_ bytes: Data)
-  /// Ends the input, so that the machine ends when its programs have ended.
+  /// Ends the input. A machine then ends when its programs have ended.
   func close()
-  /// Ends the machine now.
+  /// Ends the program now.
   func end()
 }
 
-/// Prepares a machine. With `plain` it runs the original of each program, and not the person's version. With `locked` its disk is encrypted, and `variables` are
-/// more variables for its programs.
-public typealias Carry = (_ plain: Bool, _ locked: Bool, _ variables: [String: String]) throws -> Carrier
+/// Prepares a program that runs in this process.
+public struct Carry {
+  /// Prepares a machine. With `plain` it runs the original of each program, and not the person's version. With `locked` its disk is encrypted, and `variables`
+  /// are more variables for its programs.
+  public let machine: (_ plain: Bool, _ locked: Bool, _ variables: [String: String]) throws -> Carrier
+  /// Prepares the program that locks the disk (mac/lock.tl). `copy` is the name of the copy that it makes.
+  public let lock: (_ copy: String) throws -> Carrier
+  public init(machine: @escaping (_ plain: Bool, _ locked: Bool, _ variables: [String: String]) throws -> Carrier, lock: @escaping (_ copy: String) throws -> Carrier) { self.machine = machine; self.lock = lock }
+}
 
-/// Calls `took` with the bytes that come from `pipe`, until its end.
-public func read(_ pipe: Pipe, _ took: @escaping (Data) -> Void) {
+/// Calls `took` with the bytes that come from `pipe`, and `ended` after the last ones.
+public func read(_ pipe: Pipe, _ took: @escaping (Data) -> Void, ended: @escaping () -> Void = {}) {
   pipe.fileHandleForReading.readabilityHandler = { file in
     let bytes = file.availableData
-    if bytes.isEmpty { file.readabilityHandler = nil } else { took(bytes) }
+    if bytes.isEmpty { file.readabilityHandler = nil; ended() } else { took(bytes) }
   }
 }
 

@@ -25,22 +25,16 @@ public struct Vault {
     if try record == nil { return }
     for name in ["machine.db", "machine.db-wal", "machine.db-shm", "machine.db-journal"] where FileManager.default.fileExists(atPath: file(name).path) { try FileManager.default.removeItem(at: file(name)) }
   }
-#if os(macOS)
   /// Copies the open disk to a locked one (mac/lock.tl), and compares both. The machine must have ended. If this fails, the open disk is as it was.
-  public func lock(key: Data, record: Data) throws {
-    let process = Process(), input = Pipe(), output = Pipe(), errors = Pipe()
-    process.executableURL = URL(fileURLWithPath: "/bin/sh"); process.arguments = ["-c", "exec \"$0\" \"$@\"", places.cosmic.path, places.lock.path, places.disk.path, Self.copy + UUID().uuidString]
-    process.environment = places.environment; (process.standardInput, process.standardOutput, process.standardError) = (input, output, errors)
-    try process.run()
-    try input.fileHandleForWriting.write(contentsOf: key)
-    // The program says that the copy is ready. If this app ends before, its record does not come, and the copy is not used.
-    if !output.fileHandleForReading.availableData.isEmpty { try input.fileHandleForWriting.write(contentsOf: record) }
-    try input.fileHandleForWriting.close()
-    let why = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self); process.waitUntilExit()
-    if process.terminationStatus != 0 { throw Fault(why.trimmingCharacters(in: .whitespacesAndNewlines)) }
+  public func lock(key: Data, record: Data, by carry: Carry) throws {
+    let program = try carry.lock(Self.copy + UUID().uuidString), end = DispatchSemaphore(value: 0), one = NSLock(); var errors = Data(), status = 0
+    // The program says that the copy is ready, and then waits for the record. If this app ends before, its record does not come, and the copy is not used.
+    try program.start(output: { _ in program.write(record); program.close() }, errors: { more in one.withLock { errors += more } }, ended: { now in one.withLock { status = now }; end.signal() })
+    program.write(key); end.wait()
+    let (code, why) = one.withLock { (status, String(decoding: errors, as: UTF8.self)) }
+    if code != 0 { throw Fault(why.trimmingCharacters(in: .whitespacesAndNewlines)) }
     try clean()
   }
-#endif
 }
 
 /// A failure, in words.

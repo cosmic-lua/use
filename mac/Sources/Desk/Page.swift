@@ -56,7 +56,7 @@ public final class Page: NSView, Owner {
   /// Counts the layouts of the program. A drag ends when a new one comes, because it can name other windows.
   private var layouts = 0
 
-  public init(_ places: Places, keys: Keys, seal: Seal, bridge: Bridge?, carry: @escaping Carry) {
+  public init(_ places: Places, keys: Keys, seal: Seal, bridge: Bridge?, carry: Carry) {
     self.places = places; self.keys = keys; self.seal = seal; vault = Vault(places); self.bridge = bridge; self.carry = carry
     style = Style()
     look = Look(style, dark: true); numbers = Numbers(look: look); status = Status(look: look)
@@ -100,7 +100,7 @@ public final class Page: NSView, Owner {
     let carrier: Carrier
     do {
       try FileManager.default.createDirectory(at: places.disk, withIntermediateDirectories: true)
-      try vault.clean(); carrier = try carry(plain, key != nil, bridge?.environment ?? [:])
+      try vault.clean(); carrier = try carry.machine(plain, key != nil, bridge?.environment ?? [:])
     } catch { return failed("the machine did not start: \(error.localizedDescription)", "") }
     let machine = Machine(carrier, first: "/boot/main.tl", key: key); self.machine = machine
     machine.heard = { [weak self, weak machine] all in guard let self else { return }
@@ -139,7 +139,7 @@ public final class Page: NSView, Owner {
       case .failure(let error): self.write("page/status", "The machine is not locked: \(error.localizedDescription)")
       case .success(let made):
         self.stop(); self.starts += 1; self.empty(); self.status.pieces = []; self.tag_.put("Locking your files"); self.tag_.words = []
-        let vault = self.vault, now = self.starts, done = await Task.detached { Result { try vault.lock(key: made.key, record: made.record) } }.value
+        let vault = self.vault, carry = self.carry, now = self.starts, done = await Task.detached { Result { try vault.lock(key: made.key, record: made.record, by: carry) } }.value
         guard now == self.starts else { return }
         if case .failure(let error) = done, (try? vault.record) == nil { return self.failed("The machine is not locked, and its files are unchanged", error.localizedDescription) }
         self.key = made.key; self.start()

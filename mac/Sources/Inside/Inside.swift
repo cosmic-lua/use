@@ -2,7 +2,7 @@ import CosmicHost
 import Foundation
 import Host
 
-/// `cosmic machine` in this process, by the native host of cosmic (core/native/host.h there). Its programs see only the folders that are given here.
+/// A program of cosmic in this process, by the native host of cosmic (core/native/host.h there). Its programs see only the folders that are given here.
 public final class Inside: Carrier {
   private let host: OpaquePointer, input: Pipe, output: Pipe, errors: Pipe
   private let lock = NSLock()
@@ -10,14 +10,27 @@ public final class Inside: Carrier {
 
   /// Prepares a machine with its files in the folder `root`. `parts` is the folder that `cmd/mac/main.tl` lays out, with cosmic itself, the first program and the
   /// files that a person finds in their home folder at first. With `disk`, the disk of the machine is in that folder, and each start copies the files to it.
-  public init(root: URL, parts: URL, disk: URL? = nil, plain: Bool = false, locked: Bool = false, variables more: [String: String] = [:]) throws {
+  public convenience init(root: URL, parts: URL, disk: URL? = nil, plain: Bool = false, locked: Bool = false, variables more: [String: String] = [:]) throws {
+    try self.init(["machine"] + (locked ? ["--encrypted", "/disk/locked.db"] : ["/disk/machine.db"]), root: root, parts: parts,
+      variables: ["PWD=/", "COSMIC_MEASURE=/disk/measures.db"] + (plain ? ["PLAIN=1"] : []) + (disk == nil ? [] : ["DISK=/disk", "USE_FILES=/came"]) + more.map { "\($0)=\($1)" },
+      places: [("/boot", parts.appendingPathComponent("boot")), (disk == nil ? "/use" : "/came", parts.appendingPathComponent("home"))] + (disk.map { [("/disk", $0)] } ?? []))
+  }
+  /// Prepares the program that locks the disk in the folder `disk` (mac/lock.tl). `copy` is the name of the copy that it makes.
+  public convenience init(locking disk: URL, copy: String, root: URL, parts: URL) throws {
+    try self.init(["lock.tl", "/disk", copy], root: root, parts: parts, variables: ["PWD=/lock"], places: [("/lock", parts.appendingPathComponent("lock")), ("/disk", disk)])
+  }
+  /// Returns what runs the programs of an app with its disk in the folder `disk`.
+  public static func carry(disk: URL, parts: URL) -> Carry {
+    let root = disk.appendingPathComponent("root")
+    return Carry(machine: { try Inside(root: root, parts: parts, disk: disk, plain: $0, locked: $1, variables: $2) }, lock: { try Inside(locking: disk, copy: $0, root: root, parts: parts) })
+  }
+  private init(_ words: [String], root: URL, parts: URL, variables more: [String], places: [(String, URL)]) throws {
     // Each program takes about ten descriptors, and an app gets 256.
     var files = rlimit(); getrlimit(RLIMIT_NOFILE, &files)
     if files.rlim_cur < 8192 { files.rlim_cur = min(8192, files.rlim_max); setrlimit(RLIMIT_NOFILE, &files) }
-    for name in disk == nil ? ["disk", "tmp"] : ["tmp"] { try FileManager.default.createDirectory(at: root.appendingPathComponent(name), withIntermediateDirectories: true) }
-    let words = ["cosmic", "--database", "/bin/cosmic", "machine"] + (locked ? ["--encrypted", "/disk/locked.db"] : ["/disk/machine.db"])
-    let variables = ["PATH=/bin", "PWD=/", "TERM=dumb", "TMPDIR=/tmp", "COSMIC_BUILD_HOME=/disk/builds", "XDG_CACHE_HOME=/disk/cache", "COSMIC_MEASURE=/disk/measures.db"] + (plain ? ["PLAIN=1"] : []) + (disk == nil ? [] : ["DISK=/disk", "USE_FILES=/came"]) + more.map { "\($0)=\($1)" }
-    let places = [("/", root), ("/bin/cosmic", parts.appendingPathComponent("cosmic.db")), ("/boot", parts.appendingPathComponent("boot")), (disk == nil ? "/use" : "/came", parts.appendingPathComponent("home"))] + (disk.map { [("/disk", $0)] } ?? [])
+    for name in ["disk", "tmp"] { try FileManager.default.createDirectory(at: root.appendingPathComponent(name), withIntermediateDirectories: true) }
+    let words = ["cosmic", "--database", "/bin/cosmic"] + words, variables = ["PATH=/bin", "TERM=dumb", "TMPDIR=/tmp", "COSMIC_BUILD_HOME=/disk/builds", "XDG_CACHE_HOME=/disk/cache"] + more
+    let places = [("/", root), ("/bin/cosmic", parts.appendingPathComponent("cosmic.db"))] + places
     // The host copies all of these.
     var held: [UnsafeMutablePointer<CChar>] = []; defer { held.forEach { free($0) } }
     func text(_ one: String) -> UnsafePointer<CChar>? { let copy = strdup(one)!; held.append(copy); return UnsafePointer(copy) }
@@ -32,17 +45,18 @@ public final class Inside: Carrier {
     guard let made else { throw Fault(why.map { String(cString: $0) } ?? "the host did not start") }
     (host, self.input, self.output, self.errors) = (made, input, output, errors)
   }
-  // The thread of the machine holds this object, so the machine has ended.
+  // The thread of the program holds this object, so the program has ended.
   deinit { cosmic_host_free(host) }
 
   public func start(output took: @escaping (Data) -> Void, errors failed: @escaping (Data) -> Void, ended gone: @escaping (Int) -> Void) throws {
-    read(output, took); read(errors, failed)
+    let rest = DispatchGroup()
+    for (pipe, took) in [(output, took), (errors, failed)] { rest.enter(); read(pipe, took, ended: rest.leave) }
     let thread = Thread { [self] in
       let end = cosmic_host_run(host)
       lock.withLock { ended = true }
       // The readers above see the end only when nobody can write any more.
       try? output.fileHandleForWriting.close(); try? errors.fileHandleForWriting.close(); try? input.fileHandleForReading.close()
-      gone(end.signal >= 0 ? 128 + Int(end.signal) : Int(end.code))
+      rest.wait(); gone(end.signal >= 0 ? 128 + Int(end.signal) : Int(end.code))
     }
     thread.name = "machine"; thread.stackSize = 1 << 20; thread.start()
   }

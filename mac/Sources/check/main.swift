@@ -47,10 +47,10 @@ final class Stand: Seal {
 }
 let seal = Stand(), root = URL(fileURLWithPath: CommandLine.arguments[1]), out = URL(fileURLWithPath: CommandLine.arguments[2]), disk = out.appendingPathComponent("disk"), keys = Held()
 NSApplication.shared.setActivationPolicy(.prohibited)
-let places = Places(disk: disk, cosmic: root.appendingPathComponent("cosmic"), lock: root.appendingPathComponent("lock.tl"), bridge: root.appendingPathComponent("bridge.tl"))
+let places = Places(disk: disk, cosmic: root.appendingPathComponent("cosmic"), bridge: root.appendingPathComponent("bridge.tl"))
 /// Stand-ins for Claude Code and Antigravity, which need Node (tests/data). They keep their files in a home folder of this test.
 let stand = URL(fileURLWithPath: CommandLine.arguments[3]).path, person = out.appendingPathComponent("person"), agents = ["HOME": person.path, "PATH": out.path + "/programs:" + stand + ":" + (ProcessInfo.processInfo.environment["PATH"] ?? "")]
-let desk = Desk(places, keys: keys, seal: seal, bridge: Bridge(places, variables: agents), carry: { try Inside(root: disk.appendingPathComponent("root"), parts: root, disk: disk, plain: $0, locked: $1, variables: $2) }, fonts: root.appendingPathComponent("fonts")), page = desk.page
+let desk = Desk(places, keys: keys, seal: seal, bridge: Bridge(places, variables: agents), carry: Inside.carry(disk: disk, parts: root), fonts: root.appendingPathComponent("fonts")), page = desk.page
 
 /// Waits until `right` is true, for 30 seconds at most.
 @discardableResult func until(_ what: String, _ is_: @autoclosure () -> Any = "", within limit: Double = 30, _ right: () -> Bool) -> Bool {
@@ -153,11 +153,10 @@ page.press("Back", in: nil); until("Back to a place without a selection clears t
 
 // The lock.
 /// Runs the program that locks the disk, with a key and without a record.
-func locks(_ copy: String) -> (status: Int32, output: String, errors: String) {
-  let one = Process(), input = Pipe(), output = Pipe(), errors = Pipe(); one.executableURL = URL(fileURLWithPath: "/bin/sh"); one.arguments = ["-c", "exec \"$0\" \"$@\"", places.cosmic.path, places.lock.path, disk.path, copy]
-  one.environment = ProcessInfo.processInfo.environment.merging(["COSMIC_BUILD_HOME": disk.path + "/builds", "COSMIC_MEASURE": ""]) { $1 }; one.standardInput = input; one.standardOutput = output; one.standardError = errors
-  try! one.run(); try! input.fileHandleForWriting.write(contentsOf: seal.key); try! input.fileHandleForWriting.close(); one.waitUntilExit()
-  let said = [output, errors].map { String(decoding: $0.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self) }; return (one.terminationStatus, said[0], said[1])
+func locks(_ copy: String) -> (status: Int, output: String, errors: String) {
+  let one = try! Inside(locking: disk, copy: copy, root: disk.appendingPathComponent("root"), parts: root), end = DispatchSemaphore(value: 0); var said = (status: -1, output: "", errors: "")
+  try! one.start(output: { said.output += String(decoding: $0, as: UTF8.self) }, errors: { said.errors += String(decoding: $0, as: UTF8.self) }, ended: { said.status = $0; end.signal() })
+  one.write(seal.key); one.close(); end.wait(); return said
 }
 /// All rows of the open disk. Its file alone is not enough, because the last changes can still be in the log beside it.
 func rows() -> Data {
