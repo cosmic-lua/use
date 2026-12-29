@@ -154,6 +154,10 @@ local record Part
   --- Whether the body has unsaved changes.
   mut changed: boolean
   mut running?: Child.Handle
+  --- Whether the program started only now. The tag shows `Stop` after a short time, so that it does not flash for a program that ends at once.
+  mut begins?: boolean
+  --- Whether the body is still that of the program before. The first output of this one replaces it.
+  mut old?: boolean
   --- The key that a program asks for here: its host, the start of the key, and a prompt.
   mut hidden?: string
   --- The connections that follow `event`.
@@ -465,7 +469,7 @@ local function offer(window: Part)
       out[#out + 1] = word
     end
   end
-  if window.running ~= nil then out[#out + 1] = "Stop" end
+  if window.running ~= nil and window.begins ~= true then out[#out + 1] = "Stop" end
   -- During a drawing, these are about the marks.
   if (if draws then #window.sheet!.past else #(window.steps or {}) end) > 0 then
     out[#out + 1] = "Undo"
@@ -713,14 +717,14 @@ local function remember(window: Part, body: string, person: boolean)
   end
 end
 
---- Sends the page the body of a window, or only `more`, the text that is new at its end.
-local function sent_body(window: Part, more?: string)
+--- Sends the page the body of a window, or only `more`, the text that is new at its end. `anew` says that it is the output of another run.
+local function sent_body(window: Part, more?: string, anew?: boolean)
   local updates = window.updates or Updates.new()
   window.updates = updates
   if more ~= nil then
     updates:took(window.body, { at = #window.body - #more + 1, was = "", now = more })
   end
-  tell({ kind = if more ~= nil then "more" else "body" end, id = window.id, text = more or window.body, n = updates:sent(window.body) })
+  tell({ kind = if more ~= nil then "more" else "body" end, id = window.id, text = more or window.body, n = updates:sent(window.body), anew = anew })
   if window.sheet ~= nil then window.sheet!:follow(window.body) end
 end
 
@@ -742,12 +746,12 @@ function Console.moved(window: Part, body: string)
   window.console = math.max(Console.start(window, body), #(body:match("^.*\n") or ""))
 end
 
-local function set_body(window: Part, body: string)
+local function set_body(window: Part, body: string, anew?: boolean)
   -- The field of the page has no other line breaks, and its text must be that of the console.
   if window.console ~= nil then body = body:gsub("\r\n?", "\n") end
   Console.moved(window, body)
-  window.body, going.unkept = body, true
-  sent_body(window)
+  window.body, window.old, going.unkept = body, nil, true
+  sent_body(window, nil, anew)
   drawn(window)
   -- As in a tag, a completion ends when something else changes the line.
   local its = going.completing
@@ -809,6 +813,10 @@ local function marked(window: Part)
 end
 
 local function add_output(window: Part, text: string)
+  if window.old == true then
+    set_body(window, String.as_utf8(text), true)
+    return
+  end
   local first = window.body == ""
   local said = String.as_utf8(text)
   if window.console ~= nil then
@@ -1722,7 +1730,9 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
   -- Reuse a window whose program has ended if it ran the same line, or a line with the same first word.
   local known: Part? = nil
   for _, one in pairs(parts) do
-    if name_of(one) ~= called or not is_over(one) then continue end
+    if name_of(one) ~= called or not is_over(one) then
+      continue
+    end
     if one.ran == line then
       known = one
       break
@@ -1765,7 +1775,7 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
   window.ran = line
   if window.input ~= true and window.console == nil then
     window.steps, window.undone = nil, nil
-    set_body(window, "")
+    if window.rendered or window.body == "" then set_body(window, "") else window.old = true end
   end
   if handle == nil then
     appear(window)
@@ -1773,7 +1783,7 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
     return
   end
   going.children[handle.pid] = true
-  window.running, window.rendered = handle, false
+  window.running, window.rendered, window.begins = handle, false, true
   if window.records ~= nil then
     window.records = nil
     told_status(window)
@@ -1781,6 +1791,16 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
   window.rest = nil
   stated(window)
   listed()
+  Poll.spawn(function()
+    if Clock.sleep(Clock.ms(300)) ~= nil and window.running == handle and window.begins == true then
+      window.begins = nil
+      if parts[window.id] == window then stated(window) end
+      -- The old text does not stay under a program that works for longer.
+      if Clock.sleep(Clock.ms(700)) ~= nil and window.running == handle and window.old == true then
+        set_body(window, "")
+      end
+    end
+  end)
   -- The window of a running command stays hidden, but the person can find it in List and stop it. The window appears when the command prints or
   -- draws something.
   Poll.spawn(function()
@@ -1812,8 +1832,9 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
     going.children[handle.pid] = nil
     Speed.took("command", line, started, result == nil or Child.shell_status(result) ~= 0)
     if window.running ~= handle then return end
-    window.running, window.hidden, window.stops = nil, nil, nil
+    window.running, window.hidden, window.stops, window.begins = nil, nil, nil, nil
     if parts[window.id] == nil then return end
+    if window.old == true then set_body(window, "") end
     -- The start of a report that did not come is output.
     if #(window.rest or "") > 0 and #window.rest! < 7 then
       appear(window)
@@ -3932,6 +3953,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
       part.updates = part.updates or Updates.new()
       body = part.updates!:typed(data, part.body, on)
     end
+    part.old = nil
     if part.body == body then return true end
     -- A program that draws its own window does not need this.
     local its = Updates.difference(part.body, body)
@@ -3951,6 +3973,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
       part.body = body
     end
     if person and part.sheet ~= nil then part.sheet!:follow(body) end
+    part.old = nil
     if not person and asker ~= part.id and data ~= "" then new_at, new_bytes = at, #now end
     if data == "" and is_notes(part) then forget(folder_of(part)) end
     if not prints(part) then
