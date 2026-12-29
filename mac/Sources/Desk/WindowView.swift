@@ -82,7 +82,7 @@ final class WindowView: Plain, Owner {
   func dress() {
     guard let look = page?.look else { return }
     color = look.paper; bar.color = look.tag; under.color = look.line
-    body.look = look; sheet.look = look; tag_.look = look; says.look = look; status.look = look; handle.look = look; wave.ink = look.tag.blended(withFraction: 0.28, of: look.link) ?? look.link; ink.again()
+    body.look = look; sheet.look = look; tag_.look = look; says.look = look; status.look = look; handle.look = look; wave.ink = look.tag.blended(withFraction: 0.18, of: look.link) ?? look.link; ink.again()
     needsLayout = true
   }
 
@@ -114,7 +114,7 @@ final class WindowView: Plain, Owner {
     handle.frame = NSRect(x: 12, y: top + 6 + ((look.tall - 14) / 2).rounded(), width: 14, height: 14)
     tag_.setFrameOrigin(NSPoint(x: 26, y: top)); status.frame = NSRect(x: wide - right, y: top, width: right, height: high - 1); says.frame = NSRect(x: wide - right - middle, y: top, width: middle, height: high - 1)
     // The wave hangs from the top edge of the tag, behind the words, and takes no space.
-    wave.frame = NSRect(x: 0, y: top, width: wide, height: look.tall + 6)
+    wave.frame = NSRect(x: 0, y: top, width: wide, height: Wave.high)
     let gap = secret == nil ? 0 : 48.0; secret?.frame = NSRect(x: look.pad, y: (below ? 0 : high) + 14, width: max(wide - 2 * look.pad, 0), height: 28)
     let place = NSRect(x: 0, y: (below ? 0 : high) + gap, width: wide, height: max(room - gap, 0))
     if scroll.frame != place {

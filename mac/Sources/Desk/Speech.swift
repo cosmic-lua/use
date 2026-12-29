@@ -280,20 +280,24 @@ extension Page {
   public func hear(_ sound: Sound, _ ears: Ears? = nil) { talk.sound = sound; talk.ears = ears }
 }
 
-/// The lower half of a sound wave, which hangs from the top edge of the tag of a window and moves to the left with each new level. It disappears when no more levels arrive.
+/// The lower half of a sound wave in coarse blocks, which hangs from the top edge of the tag of a window and moves to the left. A block is the loudest of `each` levels. The wave disappears when no more levels arrive.
 final class Wave: Plain {
-  private var levels: [Double] = [], rest: Timer?
+  /// The number of levels in a block, the points from one block to the next, and the points between two heights.
+  private static let each = 4, wide = 10.0, step = 4.0
+  static let high = 16.0
+  private var blocks: [Double] = [], added = 0, rest: Timer?
   var ink = NSColor.linkColor
   /// Adds levels between 0 and 1.
   func add(_ more: [Double]) {
-    levels = Array((levels + more).suffix(max(Int(bounds.width / 3) + 1, 1))); isHidden = false; needsDisplay = true
+    for level in more { if added % Self.each > 0, let last = blocks.popLast() { blocks.append(max(last, level)) } else { blocks.append(level) }; added += 1 }
+    blocks = Array(blocks.suffix(max(Int(bounds.width / Self.wide) + 1, 1))); isHidden = false; needsDisplay = true
     rest?.invalidate(); rest = .scheduledTimer(withTimeInterval: 1, repeats: false) { [weak self] _ in self?.clear() }
   }
-  func clear() { rest?.invalidate(); levels = []; isHidden = true }
-  /// The number of levels in sight.
-  var count: Int { levels.count }
+  func clear() { rest?.invalidate(); blocks = []; added = 0; isHidden = true }
+  /// The number of blocks in sight.
+  var count: Int { blocks.count }
   override func draw(_ dirty: NSRect) {
     ink.setFill()
-    for (n, level) in levels.enumerated() { let tall = max(2, min(level, 1) * bounds.height); NSRect(x: bounds.width - Double(levels.count - n) * 3, y: 0, width: 2, height: tall).fill() }
+    for (n, level) in blocks.enumerated() { NSRect(x: bounds.width - Double(blocks.count - n) * Self.wide, y: 0, width: Self.wide - 2, height: max(1, (min(level, 1) * bounds.height / Self.step).rounded()) * Self.step).fill() }
   }
 }
