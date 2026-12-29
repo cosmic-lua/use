@@ -1,9 +1,9 @@
-// Tests the windows of the app without a person: `check ROOT OUT`. ROOT is the folder that `cmd/mac/main.tl` lays out, and OUT gets a disk and pictures.
+// Tests the windows of the app without a person: `check ROOT OUT DOOR`. ROOT is the folder that `cmd/mac/main.tl` lays out, OUT gets a disk and pictures, and DOOR is
+// the address of a bridge, with its code.
 // It shows no window on the screen, so it also works while the screen is locked.
 import AppKit
 import ImageIO
 import AVFoundation
-import CryptoKit
 import Desk
 import Host
 import Inside
@@ -78,10 +78,9 @@ final class Kept: Safe { var key: Data?; func put(_ key: Data) { self.key = key 
 let safe = Kept()
 let seal = Stand(), pass = Stand(), root = URL(fileURLWithPath: CommandLine.arguments[1]), out = URL(fileURLWithPath: CommandLine.arguments[2]), disk = out.appendingPathComponent("disk"), keys = Held()
 NSApplication.shared.setActivationPolicy(.prohibited)
-let places = Places(disk: disk, cosmic: root.appendingPathComponent("cosmic"), bridge: root.appendingPathComponent("bridge.tl"))
-/// Stand-ins for Claude Code and Antigravity (tests/bridge), which `COSMIC` runs. They keep their files in a home folder of this test.
-let stand = URL(fileURLWithPath: CommandLine.arguments[3]).path, person = out.appendingPathComponent("person"), agents = ["HOME": person.path, "COSMIC": root.appendingPathComponent("cosmic").path, "PATH": out.path + "/programs:" + stand + ":" + (ProcessInfo.processInfo.environment["PATH"] ?? "")]
-let helper = Bridge(places, variables: agents)!, desk = Desk(places, keys: keys, seal: seal, pass: pass, bridge: helper, carry: Inside.carry(disk: disk, parts: root), nap: Nap(places, build: "1", safe: safe), fonts: root.appendingPathComponent("fonts")), page = desk.page
+/// The address that the bridge printed, with its code. Its agents are stand-ins for Claude Code and Antigravity (cmd/mac/main.tl).
+let door = CommandLine.arguments[3], places = Places(disk: disk, bridge: String(door.split(separator: "/sign-in")[0]))
+let desk = Desk(places, keys: keys, seal: seal, pass: pass, carry: Inside.carry(disk: disk, parts: root), nap: Nap(places, build: "1", safe: safe), fonts: root.appendingPathComponent("fonts")), page = desk.page
 
 /// Waits until `right` is true, for 30 seconds at most.
 @discardableResult func until(_ what: String, _ is_: @autoclosure () -> Any = "", within limit: Double = 30, _ right: () -> Bool) -> Bool {
@@ -91,14 +90,6 @@ let helper = Bridge(places, variables: agents)!, desk = Desk(places, keys: keys,
 }
 func settle(_ seconds: Double = 0.3) { RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)); let end = Date(timeIntervalSinceNow: 10); while !page.settled && Date() < end { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01)) } }
 func picture(_ name: String) { settle(); page.picture(out.appendingPathComponent("\(name).png")) }
-
-// Another run of this program is an app that ends while its agent works, or that something kills.
-if CommandLine.arguments.count > 4 {
-  page.start(); until("the machine starts") { page.ready && page.tag("home.md") != nil }
-  page.ask("home.md", "Claude sonnet low"); until("an agent answers") { page.text("+Claude")?.contains("answers here by Claude Code") == true }; settle()
-  page.ask("+Claude", "wait"); until("it works") { page.tag("+Claude")?.contains("Stop") == true }; settle(1)
-  print("works"); fflush(stdout); _ = readLine(); page.stop(); exit(0)
-}
 
 let began = Date()
 page.start()
@@ -699,60 +690,30 @@ page.appearance = NSAppearance(named: .darkAqua); until("by night it has the col
 page.ask("home.md", "cp ~/themes/acme.tl ~/theme.tl"); until("a program changes the theme", sees()) { paper([1, 1, 0xea / 255.0]) }; picture("acme")
 page.ask("home.md", "cp /use/theme.tl ~/theme.tl"); until("the first theme comes back", sees()) { paper(ten) }
 
+// The app signs in to the bridge that the person started. The bridge does not know the key of the app at first.
+let signs = URL(string: places.bridge + "/sign-in")!; var codes = 0, code = " http://localhost:8100/sign-in#wrong\n"; page.code = { codes += 1; return code }
+page.browse(signs); until("the first sign-in asks for the code, and a wrong one does not open the bridge", page.says) { page.says == "Not signed in to the bridge: this is not the code that it printed last" && codes == 1 && pass.asked == 1 }
+page.press("win write page/status hello", in: nil); until("the status is another one", page.says) { page.says == "hello" }
+page.browse(signs); until("a key that the bridge does not know needs the code, and asks for the passkey only once", [page.says, codes, pass.asked] as [Any]) { page.says.hasPrefix("Not signed in") && codes == 2 && pass.asked == 2 }
+code = door; page.browse(URL(string: signs.absoluteString + "#new")!); until("a person can ask for a new key, and the right code opens the bridge", [page.says, codes, pass.asked] as [Any]) { page.says == "Signed in to the bridge" && codes == 3 && pass.asked == 3 }
+page.press("win write page/status hello", in: nil); until("the status is another one again", page.says) { page.says == "hello" }
+page.browse(signs); until("a key that it knows opens it", page.says) { page.says == "Signed in to the bridge" }; expect("without the code", codes == 3 && pass.asked == 4, [codes, pass.asked])
+
 // The agents of this computer.
 for (words, name, by) in [("Claude sonnet low", "+Claude", "Claude Code"), ("Antigravity helium low", "+Antigravity", "Antigravity")] {
   page.ask("home.md", words); until("\(by) answers in a window", [page.text(name) ?? "", page.tag("home.md") ?? ""] + page.names) { page.text(name)?.contains("answers here by \(by)") == true }; settle(0.5)
   page.ask(name, "run echo $((6*7))"); until("and runs a line in the machine", page.text(name) ?? "") { page.text(name)?.contains("It printed 42.") == true }
 }
 page.box("+Claude"); picture("agent")
-/// The numbers of all processes that began from the process `of`, with their lines.
-func children(_ of: Int32) -> [(Int32, String)] {
-  let ps = Process(), output = Pipe(); ps.executableURL = URL(fileURLWithPath: "/bin/ps"); ps.arguments = ["-axo", "pid=,ppid=,command="]; ps.standardOutput = output; try! ps.run()
-  let all = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).split(separator: "\n").map { $0.split(separator: " ", maxSplits: 2).map(String.init) }.filter { $0.count == 3 }
-  var those: [(Int32, String)] = [], next = [of]
-  while let one = next.popLast() { for row in all where Int32(row[1]) == one { those.append((Int32(row[0])!, row[2])); next.append(Int32(row[0])!) } }
-  return those
-}
-for kill_ in [false, true] {
-  let app = Process(), input = Pipe(), output = Pipe(), folder = out.appendingPathComponent(kill_ ? "killed" : "ended"); try! FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-  app.executableURL = Bundle.main.executableURL; app.arguments = [root.path, folder.path, stand, "app"]; (app.standardInput, app.standardOutput) = (input, output); try! app.run()
-  var said = ""; while !said.contains("works\n") { let more = output.fileHandleForReading.availableData; if more.isEmpty { break }; said += String(decoding: more, as: UTF8.self) }
-  var its: [(Int32, String)] = []; until("another app has a bridge and an agent", its.map(\.1)) { its = children(app.processIdentifier); return its.contains { $0.1.contains("bridge.tl") } && its.contains { $0.1.contains(stand + "/claude") } }
-  if kill_ { kill(app.processIdentifier, SIGKILL) } else { input.fileHandleForWriting.write(Data("\n".utf8)) }
-  let left = { its.filter { kill($0.0, 0) == 0 } }
-  until(kill_ ? "nothing is left of an app that something killed" : "nothing is left of an app that ended", left(), within: 10) { left().isEmpty }
-}
 
 /// Writes a program for the shell and returns its path.
 func script(_ name: String, _ lines: String) -> String {
   let file = out.appendingPathComponent("programs/\(name)"); try! FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
   try! Data("#!/bin/sh\n\(lines)\n".utf8).write(to: file); chmod(file.path, 0o755); return file.path
 }
-// The app of TestFlight signs in to the bridge that the person started. The bridge of this test has no such key at first.
-let door = URL(string: helper.environment["BRIDGE"]! + "/sign-in")!; var codes = 0; page.code = { codes += 1; return " http://localhost:8100/sign-in#wrong\n" }
-page.browse(door); until("the first sign-in asks for the code, and a wrong one does not open the bridge", page.says) { page.says == "Not signed in to the bridge: this is not the code that it printed last" && codes == 1 && pass.asked == 1 }
-page.press("win write page/status hello", in: nil); until("the status is another one", page.says) { page.says == "hello" }
-page.browse(door); until("a key that the bridge does not know needs the code, and asks for the passkey only once", [page.says, codes, pass.asked] as [Any]) { page.says.hasPrefix("Not signed in") && codes == 2 && pass.asked == 2 }
-page.browse(URL(string: door.absoluteString + "#new")!); until("a person can ask for a new key", [codes, pass.asked]) { codes == 3 && pass.asked == 3 }
-let doors = person.appendingPathComponent(".use-bridge"); try! FileManager.default.createDirectory(at: doors, withIntermediateDirectories: true)
-let hex = { (data: any Sequence<UInt8>) in data.map { String(format: "%02x", $0) }.joined() }; try! Data(("00\n" + hex(SHA256.hash(data: Data(hex(pass.key).utf8)))).utf8).write(to: doors.appendingPathComponent("key"))
-page.browse(door); until("a key that it knows opens it", page.says) { page.says == "Signed in to the bridge" }; expect("without the code", codes == 3 && pass.asked == 4, [codes, pass.asked])
-
 page.press("Del", in: "+Claude"); until("the window of the agent goes") { page.tag("+Claude") == nil }
 let broken = script("claude", "echo 'no model' >&2; exit 3"); page.ask("home.md", "Claude sonnet low"); until("a window for another agent opens") { page.tag("+Claude") != nil }; settle(0.5)
 page.ask("+Claude", "hello"); until("an agent that ends says why", page.text("+Claude") ?? "") { page.text("+Claude")?.contains("Claude Code ended: no model") == true }; try! FileManager.default.removeItem(atPath: broken)
-
-// The shell of the person says where their programs are.
-let says = "PATH=/one:/two /bin/sh -c \"$2\"", pid = { (name: String) in (try? String(contentsOfFile: out.path + "/programs/" + name, encoding: .utf8)).flatMap { Int32($0.trimmingCharacters(in: .whitespacesAndNewlines)) } ?? 0 }
-let shells = [("a shell that prints more says the PATH", script("prints", "echo $$ > \"$0.pid\"; echo before; \(says); echo after"), "/one:/two"),
-  ("a shell whose program holds the output says the PATH", script("holds", "echo $$ > \"$0.pid\"; /bin/sleep 60 & echo $! > \"$0.sleep\"; \(says); wait"), "/one:/two"),
-  ("a shell that hangs says nothing", script("hangs", "trap '' TERM; echo $$ > \"$0.pid\"; echo before; exec /bin/sleep 60"), nil)]
-for (what, shell, path) in shells {
-  let start = Date(), found = Bridge.path(shell, within: 1), took = -start.timeIntervalSinceNow
-  expect(what, found == path && took < 1.5, [found ?? "nothing", took]); let one = pid(shell.split(separator: "/").last! + ".pid")
-  until("and it is gone", one, within: 2) { one > 0 && kill(one, 0) != 0 }
-}
-kill(pid("holds.sleep"), SIGKILL)
 
 // This asks GitHub itself for a code.
 page.press("GitHub", in: nil); until("GitHub shows a code", page.text("+GitHub") ?? "\(page.names)") { page.text("+GitHub")?.contains("Enter this code at") == true }
