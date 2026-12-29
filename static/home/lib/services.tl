@@ -94,7 +94,7 @@ function Services.window(name: string, about: function(token: string): (string) 
   local function signed_in(): boolean
     local text, why = about("key:" .. service.host)
     if text == "" then return false end
-    show(if text ~= nil then text .. "\n\n[Sign in again](!again)" else "**" .. name .. " did not answer:** " .. tostring(why) .. "\n\n[Try again](!again)" end)
+    show(if text ~= nil then text .. "\n\n[Sign in again](!again)" else "**" .. name .. " did not answer:** " .. tostring(why) .. "\n\n[Try again](!look)" end)
     return true
   end
   local function start()
@@ -111,7 +111,7 @@ function Services.window(name: string, about: function(token: string): (string) 
   assert(Link.write(own .. "/ctl", "view"))
   if not signed_in() then start() end
   for event in events do
-    if event["kind"] == "press" and event["text"] == "again" then start() end
+    if event["kind"] == "press" and (event["text"] == "again" or event["text"] == "look" and not signed_in()) then start() end
   end
 end
 
