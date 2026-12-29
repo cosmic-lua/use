@@ -53,15 +53,16 @@ class Text: NSTextView, NSLayoutManagerDelegate {
     if end > 0 && UTF16.isTrailSurrogate(a[a.count - end]) { end -= 1 }
     replace(NSRange(location: from, length: a.count - from - end), with: new.substring(with: NSRange(location: from, length: b.count - from - end)))
   }
-  /// Replaces a part of the text for the program. The cursor stays beside the same words, and at the end of the text if it was there.
+  /// Replaces a part of the text for the program. The cursor stays before the same words, and at the end of the text if it was there.
   func replace(_ range: NSRange, with text: String) { replace(range, with: NSAttributedString(string: text, attributes: attributes)) }
   final func replace(_ range: NSRange, with text: NSAttributedString) {
     let was = selectedRange(), last = was.length == 0 && was.location == storage.length, now = text.length
     changes(range, now)
     storage.replaceCharacters(in: range, with: text)
-    let place = { (n: Int) in n <= range.location ? n : n >= NSMaxRange(range) ? n + now - range.length : min(n, range.location + now) }
-    let from = last ? storage.length : place(was.location)
-    setSelectedRange(NSRange(location: from, length: last ? 0 : max(place(NSMaxRange(was)) - from, 0)))
+    // At an insertion, the cursor and the start of a selection move behind the new words, and the end of a selection stays before them.
+    let place = { (n: Int, end: Bool) in n < range.location || end && n == range.location ? n : n >= NSMaxRange(range) ? n + now - range.length : min(n, range.location + now) }
+    let from = last ? storage.length : place(was.location, false)
+    setSelectedRange(NSRange(location: from, length: was.length == 0 ? 0 : max(place(NSMaxRange(was), true) - from, 0)))
     needsDisplay = true
   }
   /// Is called before `length` units replace the part `range` of the text.
