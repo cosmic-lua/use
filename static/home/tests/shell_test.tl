@@ -156,10 +156,20 @@ local function test_a_word_of_the_tag_is_an_app()
     desk:line(desk.column_ids[3]!, "New d.txt")
     desk:press(desk.column_ids[3]!, "Delcol")
     desk:window("d.txt")
+    -- The words for one window are for the window of the shell.
+    desk:line("home.md", "Shell")
+    desk:types("+Shell", "Sort size\n")
+    desk:text("+Shell", "this window does not show a folder")
+    desk:types("+Shell", "echo $?\n")
+    desk:text("+Shell", "\n1\n")
+    desk:types("+Shell", "Del\n")
+    desk:wait("the end of the shell", function(): true?
+      return if desk:has("+Shell") == nil then true else nil end
+    end)
     -- The person's own version comes first.
     desk:line("home.md", [[mkdir -p apps/Newcol; printf 'local Link = require("lib.link")\nLink.does(Link.from, "new mine.txt")\n' > apps/Newcol/main.tl]])
     desk:wait("the program", function(): true?
-      return if #desk.columns == 2 and desk:has("+mkdir") == nil then true else nil end
+      return if #desk.columns == 2 and (desk:file("apps/Newcol/main.tl") or ""):find("mine.txt\")\n", 1, true) ~= nil then true else nil end
     end)
     desk:press("page", "Newcol")
     desk:window("mine.txt")
@@ -273,8 +283,10 @@ local function test_tab_completes_the_line()
     desk:types("+Shell", "ls d/p")
     is(tab(desk, "next"), "$ ls d/plan[plan.md plane.md]")
     desk:press("+Shell", "Undo")
-    desk:settle()
-    assert(desk:window("+Shell").status == "" and String.ends_with(desk:window("+Shell").body, "$ ls d/p"), desk:picture())
+    desk:wait("the text before the completion", function(): true?
+      local its = desk:window("+Shell")
+      return if its.status == "" and String.ends_with(its.body, "$ ls d/p") then true else nil end
+    end)
     -- Output and the prompt that come before the line leave the list as it is.
     desk:type("+Shell", "$ sleep 1")
     desk:types("+Shell", "\n")

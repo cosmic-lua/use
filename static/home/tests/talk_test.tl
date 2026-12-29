@@ -42,7 +42,9 @@ local function test_spoken_words_go_to_the_cursor_as_one_change()
     local said = desk:heard("said", function(): boolean return true end)
     assert(desk:window("b.txt").body == "one and a half two" and said.to == 14, desk:picture())
     desk:press("b.txt", "Undo")
-    assert(desk:window("b.txt").body == "one two", desk:picture())
+    desk:wait("the text before the words", function(): true?
+      return if desk:window("b.txt").body == "one two" then true else nil end
+    end)
     -- Who types ends it.
     desk:ctl("b.txt", 'talk {"body":true,"start":7,"end":7}')
     heard(desk, "b.txt", "wrong", false)

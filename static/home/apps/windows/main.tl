@@ -293,7 +293,8 @@ local record Going
   mut sheet: function(window: Part): Sheet.Sheet
   --- Tells the page these marks and the tool. If the person is `done` with the drawing, tells the followers of the window too.
   mut drawn: function(window: Part, done: boolean)
-  --- Runs a word (lib/own.tl) for the person or a program. The words of the person run one after the other, so that quick presses keep their order.
+  --- Runs a line for the person or a program. A line of the person waits until the words (lib/own.tl) before it have ended, so that quick presses keep
+  --- their order, and a command after `Put` reads the new file.
   mut word: function(part: Part, line: string, values?: {string: Json.Value})
   --- Takes new versions of files that came with the page: a JSON object with the text of each, by its name.
   mut came: function(text: string): (true) | (nil, Failure)
@@ -1963,7 +1964,7 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
   end)
 end
 
---- A word that waits until those before it have ended.
+--- A line that waits until the words before it have ended.
 local record Waiting
   part: Part
   column: Part
@@ -1974,7 +1975,7 @@ end
 do
   local queue: mut {Waiting} = {}
   local busy = false
-  --- Runs the first word of the queue, and the next one after it has ended, or after a second.
+  --- Runs the first line of the queue, and the next one at once, or after a word has ended, but at most a second later.
   local function next_word()
     local one = table.remove(queue, 1)
     busy = one ~= nil
@@ -1987,10 +1988,14 @@ do
       shell(parts[one.column.id] or active_column(), one.line, nil, one.values, nil, nil, folder_of(one.part))
     end
     local window = parts[begun]
-    local handle = if window ~= nil then window.running else nil end
+    local handle = if window ~= nil and Own.word(one.line:match("^%S+") or "") then window.running else nil end
+    if handle == nil then
+      next_word()
+      return
+    end
     Poll.spawn(function()
       for _ = 1, 500 do
-        if handle == nil or going.children[handle.pid] == nil or Clock.sleep(Clock.ms(2)) == nil then
+        if going.children[handle.pid] == nil or Clock.sleep(Clock.ms(2)) == nil then
           break
         end
       end
@@ -2970,6 +2975,18 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     close(window)
     return true
   end,
+  -- `sort COLUMN` sorts the files in the window of a folder.
+  sort = function(window: Part, rest: string): (true) | (nil, Failure)
+    if not going.lists(name_of(window)) then
+      return nil, Failure.new("Sort: this window does not show a folder")
+    end
+    local order = Folder.turned(window.order or "name", rest)
+    if order == nil then
+      return nil, Failure.new("Sort: there is no column " .. rest .. ". Write size, changed or name")
+    end
+    window.order = order
+    return get(window)
+  end,
   -- `seen` reports that the person went to the window, which showed a result.
   seen = function(window: Part): (true) | (nil, Failure)
     if State.seen(window.records or {}, window.running ~= nil) then going.stated(window) end
@@ -3487,15 +3504,6 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
       end
       return true
     end
-    local column = if part.windows == nil and going.lists(name_of(part)) then rest:match("^Sort%s+(.+)$") else nil end
-    if column ~= nil then
-      local order = Folder.turned(part.order or "name", column)
-      if order == nil then
-        return nil, Failure.new("Sort: there is no column " .. column .. ". Write size, changed or name")
-      end
-      part.order = order
-      return get(part)
-    end
     if goes_to(rest, part) then return true end
     if is_file(rest, folder_of(part) .. "/") then return open(part, rest) end
     if part.console ~= nil then
@@ -3503,7 +3511,7 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
       Console.enters(part, rest, false)
       return true
     end
-    shell(part, rest, nil, values)
+    going.word(part, rest, values)
     return true
   end
   if part == nil then
@@ -3611,6 +3619,10 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     if ok ~= nil then return true end
     if word ~= "draw" then going.drawn(part, false) end
     return nil, why
+  end
+  -- Without words, `sort` in a window is for its column, as `delcol` always is.
+  if part.windows == nil and (word == "delcol" or (word == "sort" and rest == "")) then
+    return control(column_of(part), word)
   end
   local does = (if part.windows ~= nil then COLUMN else WINDOW end)[word]
   if does == nil then return nil, Failure.new(word .. ": there is no such command of ctl") end
