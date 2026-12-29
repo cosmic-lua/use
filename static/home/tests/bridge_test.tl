@@ -163,10 +163,10 @@ local function test_claude_code_by_the_bridge()
     desk:text("+Claude", "no longer has the earlier conversation")
     desk:text("+Claude", "You said anew.")
     -- The program stores its records with the first one that comes a second after the last ones.
-    say(desk, "+Claude", "run sleep 1.1; echo stored", "It printed stored.")
+    say(desk, "+Claude", "run sleep 4.1; echo stored", "It printed stored.")
     say(desk, "+Claude", "last", "You said last.")
-    -- A request does not count the wait for the agent, which was longer than a second.
-    desk:line("home.md", "Measure \"SELECT name, sum(failed), max(most) < 1000 FROM summary WHERE kind IN ('request', 'span') AND (name = 'localhost' OR name LIKE 'bridge %') GROUP BY name ORDER BY name\"")
+    -- A request does not count the wait for the agent, which was longer than 4 seconds.
+    desk:line("home.md", "Measure \"SELECT name, sum(failed), max(most) < 4000 FROM summary WHERE kind IN ('request', 'span') AND (name = 'localhost' OR name LIKE 'bridge %') GROUP BY name ORDER BY name\"")
     desk:text("+Measure", "bridge send\t0\t1\nbridge start\t0\t1\nbridge stop\t0\t1\nlocalhost\t0\t1\n")
   end)
 end

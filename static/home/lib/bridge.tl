@@ -48,7 +48,8 @@ local HEADERS <const>: {string: string} = { authorization = "Bearer " .. (Env.ge
 local function sent(method: string, path: string, body?: string): (string) | (nil, Failure)
   local trouble: Failure? = nil
   for _ = 1, 20 do
-    local reply, why = Http.request(method, BRIDGE .. path, { timeout_ns = Http.FOREVER, headers = HEADERS, body = body, max_bytes = 1 << 30 })
+    -- An agent can be quiet for longer than a request can by default.
+    local reply, why = Http.request(method, BRIDGE .. path, { timeout_ns = Http.FOREVER, low_speed_bytes = 0, headers = HEADERS, body = body, max_bytes = 1 << 30 })
     if reply ~= nil then
       if reply.status < 300 then return reply.body end
       return nil, Failure.new(if reply.body ~= "" then reply.body else "the bridge answered " .. tostring(reply.status) end)
