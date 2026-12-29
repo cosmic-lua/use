@@ -8,61 +8,221 @@ local Desk = require("tests.desk")
 local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
 local Http = require("cosmic.http")
+local Json = require("cosmic.json")
 local Net = require("cosmic.net")
 local Oauth = require("cosmic.oauth")
 local Poll = require("cosmic.poll")
 local Stream = require("cosmic.stream")
 local Test = require("cosmic.test")
 
-Test.policy{ timeout = 60, env = { "DESK_CACHE", "USE_ROOT", "PATH", "HOME", "XDG_CACHE_HOME" }, requires = { "env:USE_ROOT" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "practice", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
+Test.policy{ timeout = 120, env = { "DESK_CACHE", "USE_ROOT", "PATH", "HOME", "XDG_CACHE_HOME" }, requires = { "env:USE_ROOT" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "practice", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
 
 local ROOT <const> = assert(Fs.absolute(Env.get("USE_ROOT") or "."))
 
---- Returns the processes of the stand-in for Claude Code whose files are in `home`.
-local function agents(home: string): {string}
-  local out: mut {string} = {}
+--- A bridge in a home folder of its own.
+local record Bridge
+  home: string
+  url: string
+  secret: string
+  process: Child.Handle
+end
+
+--- Returns the number of processes of the stand-in `name` that this bridge runs.
+local function running(bridge: Bridge, name: string): integer
+  local out = 0
   for _, id in ipairs(assert(Fs.list("/proc"))) do
     if id:find("^%d+$") ~= nil then
       local words, _ = Fs.read("/proc/" .. id .. "/cmdline")
       local folder, _ = Fs.readlink("/proc/" .. id .. "/cwd")
-      if words ~= nil and folder ~= nil and words:find("/bridge/claude.tl\0", 1, true) ~= nil and folder:sub(1, #home) == home then
-        out[#out + 1] = id
+      if words ~= nil and folder ~= nil and words:find("/bridge/" .. name .. ".tl\0", 1, true) ~= nil and folder:sub(1, #bridge.home) == bridge.home then
+        out = out + 1
       end
     end
   end
   return out
 end
 
-local function test_the_bridge_of_an_app()
+--- Waits until this bridge runs `wanted` processes of the stand-in `name`.
+local function runs(desk: Desk, bridge: Bridge, name: string, wanted: integer)
+  desk:wait(tostring(wanted) .. " processes of " .. name, function(): true?
+    return if running(bridge, name) == wanted then true else nil end
+  end)
+end
+
+--- Asks the bridge as the app does.
+local function ask(bridge: Bridge, method: string, path: string, body?: string, secret?: string): Http.Reply
+  return assert(Http.request(method, bridge.url .. path, { headers = { authorization = "Bearer " .. (secret or bridge.secret) }, body = body, timeout_ns = Clock.seconds(20) }))
+end
+
+--- Starts an agent with `options`, and returns its id.
+local function started(bridge: Bridge, options: string): string
+  return assert(Json.string_of(assert(Json.decode_object(ask(bridge, "POST", "/agents", options).body))["id"]))
+end
+
+--- Sends `lines` to a new agent with `options`, and returns the status of each answer.
+local function sent(bridge: Bridge, options: string, lines: {string}): string
+  local id = started(bridge, options)
+  local out: mut {string} = {}
+  for _, line in ipairs(lines) do
+    out[#out + 1] = tostring(ask(bridge, "POST", "/agents/" .. id, line).status)
+  end
+  assert(ask(bridge, "DELETE", "/agents/" .. id).status < 300)
+  return table.concat(out, ",")
+end
+
+--- Runs `does` with a desk whose agents run at a new bridge.
+local function with(does: function(desk: Desk, bridge: Bridge))
   Poll.run(function()
     local home <const>, secret <const> = assert(Fs.mkdtemp("bridge-")), assert(Oauth.random(32))
+    local cosmic <const> = ROOT .. "/bin/cosmic"
     local free = assert(Net.listen(Net.tcp("127.0.0.1", 0)))
     local port <const> = tostring(assert(free.address.port))
     assert(free:close())
-    local cosmic <const> = ROOT .. "/bin/cosmic"
-    local bridge = assert(Child.start({ cosmic, ROOT .. "/cmd/bridge/main.tl", port }, {
+    local process = assert(Child.start({ cosmic, ROOT .. "/cmd/bridge/main.tl", port }, {
       env = { HOME = home, XDG_CACHE_HOME = Env.get("XDG_CACHE_HOME") or ((Env.get("HOME") or "") .. "/.cache"), COSMIC = cosmic, PATH = home .. "/programs:" .. ROOT .. "/tests/bridge:" .. (Env.get("PATH") or ""), BRIDGE_SESSION = secret },
       stdin = "stream", stdout = "stream", ends_with_parent = true, timeout_ns = Child.FOREVER,
     }))
-    for _ in Stream.lines(assert(bridge.stdout_stream)):each() do
+    local ready = false
+    for _ in Stream.lines(assert(process.stdout_stream)):each() do
+      ready = true
       break
     end
-    local url <const> = "http://localhost:" .. port
-    local function status(given: string): integer
-      return assert(Http.request("GET", url .. "/agents", { headers = { authorization = "Bearer " .. given }, timeout_ns = Clock.seconds(20) })).status
+    -- Another test can take the port before the bridge does.
+    if not ready then return with(does) end
+    local bridge: Bridge = { home = home, url = "http://localhost:" .. port, secret = secret, process = process }
+    Desk.within(function(desk) does(desk, bridge) end, { env = { BRIDGE = bridge.url, BRIDGE_SESSION = secret } })
+    local _, _ = process:stop()
+  end)
+end
+
+--- Types `words` for the agent `name`, and waits for `answer` in its window.
+local function say(desk: Desk, name: string, words: string, answer: string)
+  desk:line(name, words)
+  desk:text(name, answer)
+end
+
+--- Types `wait` for the agent `name`, and waits until its stand-in has the word, in a conversation in `folder`. Then it works until something ends
+--- its turn. Words that come before that go to the agent together with the next ones.
+local function busy(desk: Desk, name: string, folder: string)
+  desk:line(name, "wait")
+  desk:wait(name .. " has the word", function(): true?
+    for _, file in ipairs(assert(Fs.list(folder))) do
+      local kept, _ = Fs.read(folder .. "/" .. file)
+      if kept ~= nil and kept:find('"wait"]', 1, true) ~= nil then return true end
     end
-    assert(status("") == 401 and status("x") == 401 and status(secret) == 200, "only the secret opens it")
-    Desk.within(function(desk)
-      for name, words in pairs({ ["+Claude"] = "Claude sonnet low", ["+Antigravity"] = "Antigravity helium low" }) do
-        desk:line("home.md", words)
-        desk:text(name, "answers here by " .. (if name == "+Claude" then "Claude Code" else "Antigravity" end))
-        desk:line(name, "run echo $((6*7))")
-        desk:text(name, "It printed 42.")
-      end
-      -- An agent that no longer reads its input, so that the words after its answer do not reach it, and then ends with an error.
-      local broken <const> = home .. "/programs/claude"
-      assert(Fs.mkdirs(home .. "/programs"))
-      assert(Fs.write(broken, [[
+    return nil
+  end)
+end
+
+--- Removes the conversations that a stand-in keeps in `folder`.
+local function forget(folder: string)
+  for _, name in ipairs(assert(Fs.list(folder))) do
+    if name:find("%.json$") ~= nil then assert(Fs.remove(folder .. "/" .. name)) end
+  end
+end
+
+--- Returns how often `text` is in the window `name`.
+local function times(desk: Desk, name: string, text: string): integer
+  local _, count = desk:window(name).body:gsub((text:gsub("%p", "%%%0")), "")
+  return count
+end
+
+--- The words of a turn, also those that the person types while the agent works, and the calls of its tools.
+local function turns(desk: Desk, name: string)
+  say(desk, name, "run echo $((6*7)) > six; cat six", "It printed 42.")
+  desk:line(name, "run while [ ! -e go ]; do sleep 0.1; done; echo slept")
+  desk:text(name, "ran `` while [ ! -e go ]")
+  desk:line(name, "and this")
+  desk:line("home.md", "echo > go")
+  desk:text(name, "It printed slept. Also heard: and this.")
+  -- Two calls run at the same time, and each is in the transcript once.
+  say(desk, name, "run while [ ! -s second ]; do sleep 0.1; done; cat second beside echo met > second", "It printed met.")
+  assert(times(desk, name, "ran `` while [ ! -s second ]; do sleep 0.1; done; cat second") == 1 and times(desk, name, "ran `` echo met > second") == 1, desk:picture())
+end
+
+local function test_claude_code_by_the_bridge()
+  with(function(desk, bridge)
+    local work <const> = bridge.home .. "/.use-bridge/work"
+    desk:line("home.md", "Claude sonnet low")
+    desk:text("+Claude", "sonnet answers here by Claude Code, with low effort")
+    say(desk, "+Claude", "who are you", "sonnet with low, told agent.md.")
+    turns(desk, "+Claude")
+    runs(desk, bridge, "claude", 0)
+    -- Stop ends the turn, and the conversation goes on.
+    busy(desk, "+Claude", work)
+    runs(desk, bridge, "claude", 1)
+    desk:press("+Claude", "Stop")
+    desk:text("+Claude", "stopped")
+    say(desk, "+Claude", "back", "You said back.")
+    say(desk, "+Claude", "recall", "and this,")
+    -- Claude Code deleted the conversation.
+    runs(desk, bridge, "claude", 0)
+    forget(work)
+    desk:line("+Claude", "anew")
+    desk:text("+Claude", "no longer has the earlier conversation")
+    desk:text("+Claude", "You said anew.")
+  end)
+end
+
+local function test_antigravity_by_the_bridge()
+  with(function(desk, bridge)
+    local folder <const>, its <const> = bridge.home .. "/.use-bridge/antigravity", "+Antigravity"
+    desk:line("home.md", "Antigravity helium low")
+    desk:text(its, "antigravity/helium answers here by Antigravity, with low effort")
+    say(desk, its, "who are you", "gemini-helium-low, told agent.md.")
+    turns(desk, its)
+    busy(desk, its, folder)
+    runs(desk, bridge, "agy", 1)
+    desk:press(its, "Stop")
+    desk:text(its, "stopped")
+    say(desk, its, "recall", "wait, recall.")
+    desk:line("home.md", "Claude")
+    desk:text("+Claude", "answers here")
+    say(desk, its, "ask +Claude hello", "It says: You said")
+    runs(desk, bridge, "agy", 0)
+    forget(folder)
+    desk:line(its, "anew")
+    desk:text(its, "no longer has the earlier conversation")
+    desk:text(its, "You said anew.")
+    -- One window changes from Claude Code to Antigravity and back.
+    desk:press("+Claude", "Model")
+    desk:text("+Claude", "Which model?")
+    say(desk, "+Claude", "antigravity/neon", "antigravity/neon answers here by Antigravity")
+    say(desk, "+Claude", "hello neon", "You said hello neon.")
+    desk:press("+Claude", "Model")
+    desk:wait("the question again", function(): true?
+      return if times(desk, "+Claude", "Which model?") == 2 then true else nil end
+    end)
+    say(desk, "+Claude", "haiku", "haiku answers here by Claude Code")
+    say(desk, "+Claude", "recall", "I know recall.")
+    runs(desk, bridge, "agy", 0)
+    assert(#assert(Fs.list(folder .. "/.agents/agents")) == 0, "no file of an agent stays")
+  end)
+end
+
+--- A line that would start a program on the computer does not reach an agent, and Claude Code reads no file as a conversation.
+local function test_lines_that_do_not_reach_an_agent()
+  with(function(_, bridge)
+    assert(ask(bridge, "GET", "/agents", nil, "").status == 401 and ask(bridge, "GET", "/agents", nil, "x").status == 401 and ask(bridge, "GET", "/agents").status == 200, "only the secret opens it")
+    local got = sent(bridge, "{}", { '{"type":"control_request","request_id":"x","request":{"subtype":"mcp_set_servers","servers":{}}}', '{"type":"control_request","request_id":"x","request":{"subtype":"initialize"}}', "words", '{"type":"user",\n"message":{"role":"user","content":"hello"}}' })
+    assert(got == "400,400,400,204", got)
+    got = sent(bridge, '{"program":"antigravity"}', { '{"jsonrpc":"2.0","id":1,"method":"session/load","params":{}}', '{"jsonrpc":"2.0","id":1,"method":"session/fork","params":{}}', '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' })
+    assert(got == "400,400,204", got)
+    -- The stand-in ends with an error if it gets a path. Else it asks for the tools of the page.
+    local id = started(bridge, '{"resume":"/tmp/none/t.jsonl"}')
+    local came = assert(ask(bridge, "GET", "/agents?" .. id .. "=0").body)
+    assert(came:find("initialize", 1, true) ~= nil and came:find('"ended":false', 1, true) ~= nil, came)
+  end)
+end
+
+local function test_an_agent_that_ends_with_an_error_and_an_app_that_ends()
+  with(function(desk, bridge)
+    desk:line("home.md", "Claude")
+    desk:text("+Claude", "answers here")
+    -- An agent that no longer reads its input, so that the words after its answer do not reach it, and then ends with an error.
+    local broken <const> = bridge.home .. "/programs/claude"
+    assert(Fs.mkdirs(bridge.home .. "/programs"))
+    assert(Fs.write(broken, [[
 #!/bin/sh
 exec 0<&-
 echo >"$HOME/closed"
@@ -72,25 +232,20 @@ sleep 1
 echo 'no model' >&2
 exit 3
 ]]))
-      assert(Fs.chmod(broken, 0x1ed))
-      desk:line("+Claude", "hello")
-      desk:wait("the agent closes its input", function(): true?
-        return if Fs.stat(home .. "/closed") ~= nil then true else nil end
-      end)
-      desk:line("+Claude", "more")
-      desk:text("+Claude", "Claude Code ended: no model")
-      assert(Fs.remove(broken))
-      -- The app ends in the middle of a turn.
-      desk:line("+Claude", "wait")
-      desk:wait("the agent works", function(): true?
-        return if #agents(home) == 1 then true else nil end
-      end)
-      assert(bridge.stdin_stream!:close())
-      local ended = assert(bridge:wait())
-      assert(ended.code == 0, tostring(ended.code))
-      desk:wait("the agent ends", function(): true?
-        return if #agents(home) == 0 then true else nil end
-      end)
-    end, { env = { BRIDGE = url, BRIDGE_SESSION = secret } })
+    assert(Fs.chmod(broken, 0x1ed))
+    desk:line("+Claude", "hello")
+    desk:wait("the agent closes its input", function(): true?
+      return if Fs.stat(bridge.home .. "/closed") ~= nil then true else nil end
+    end)
+    desk:line("+Claude", "more")
+    desk:text("+Claude", "Claude Code ended: no model")
+    assert(Fs.remove(broken))
+    -- The app ends in the middle of a turn.
+    desk:line("+Claude", "wait")
+    runs(desk, bridge, "claude", 1)
+    assert(bridge.process.stdin_stream!:close())
+    local ended = assert(bridge.process:wait())
+    assert(ended.code == 0, tostring(ended.code))
+    runs(desk, bridge, "claude", 0)
   end)
 end
