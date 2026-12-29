@@ -82,13 +82,31 @@ local class Sheet
   mut warned: boolean
   --- The comments that show only their sign, by id. This is not in the file, because it is only how this window looks.
   mut folded: mut {string: boolean}
+  --- The words that the person has typed for a comment and not sent yet, by its id.
+  mut drafts: mut {string: string}
+  --- Those of the other files that this window has shown, by path. The person can delete the name in the tag for a moment.
+  others: mut {string: mut {string: string}}
+  --- The comments as the host got them last. One that is no longer in the file, such as after `rm`, stays while it has such words.
+  mut sent: {Drawing.Mark}
 
   --- Returns the marks for the page.
   function for_page(self): {Host.Mark} return Drawing.sent(self.marks, self.of) end
 
   --- Returns the open comments for the page. `html` renders a text of one.
   function talks(self, html: function(text: string): string): {Host.Remark}
-    return Drawing.talks(self.marks, self.of, html, self.folded)
+    local all: mut {Drawing.Mark} = {}
+    local there: mut {string: boolean} = {}
+    for i, one in ipairs(self.marks) do
+      all[i] = one
+      there[one.id] = true
+    end
+    for _, one in ipairs(self.sent) do
+      if one.kind == "comment" and there[one.id] == nil then
+        all[#all + 1] = { id = one.id, kind = one.kind, on = one.on, says = one.says, closed = true }
+      end
+    end
+    self.sent = all
+    return Drawing.talks(all, self.of, html, self.folded, self.drafts)
   end
 
   --- Moves the marks with their words after a change of the text. The host moves them too, so it has to know only what more has changed.
@@ -104,6 +122,7 @@ local class Sheet
         local now = Drawing.moved(self.marks, its, body, known)
         self.marks, self.moved, touched = now.marks, Clock.monotonic_ns(), now.touched
       end
+      if #self.sent > 0 then self.sent = Drawing.moved(self.sent, its, body, known).marks end
       -- `Undo` and `Redo` have the marks at the present places of their words.
       local function follows(steps: {{Drawing.Mark}}): mut {{Drawing.Mark}}
         local out: mut {{Drawing.Mark}} = {}
@@ -134,9 +153,10 @@ local class Sheet
     local path = if whole == "" then "" else whole .. ".marks.svg" end
     if path ~= self.path then
       local had = #self.marks > 0 or self.tool ~= nil
+      self.others[self.path] = self.drafts
       self.name, self.path, self.stamp, self.marks, self.of, self.tool = name, path, "", {}, body, nil
       self.past, self.undone, self.moved, self.unread, self.warned = {}, {}, nil, nil, false
-      self.early, self.folded = false, {}
+      self.early, self.folded, self.drafts, self.sent = false, {}, self.others[path] or {}, {}
       if had then Hook.told(self.id, false) end
     end
     self:follow(body)
@@ -249,7 +269,12 @@ local class Sheet
 
   --- Adds a comment on the bytes of the text from `from` to before `past`. Returns its id.
   function comment(self, body: string, from: integer, past: integer, said: Drawing.Said): (string) | (nil, Failure)
-    local mark = Drawing.comment(self.marks, body, from, past, said)
+    -- A comment that is gone but has unsent words keeps its id.
+    local all: mut {Drawing.Mark} = { table.unpack(self.marks) }
+    for _, one in ipairs(self.sent) do
+      if self.drafts[one.id] ~= nil then all[#all + 1] = one end
+    end
+    local mark = Drawing.comment(all, body, from, past, said)
     local ok, why = self:set(Drawing.put(self.marks, mark), false)
     if ok == nil then return nil, why end
     return mark.id
@@ -259,6 +284,17 @@ local class Sheet
   function fold(self, id: string, folded: boolean, all: boolean)
     for _, one in ipairs(self.marks) do
       if one.kind == "comment" and (all or one.id == id) then self.folded[one.id] = folded end
+    end
+    self:tell()
+  end
+
+  --- Stores the words `draft` that the person has typed for the comment `id`. A closed comment comes back with the first of them, and goes with the last.
+  function keep(self, id: string, draft: string)
+    local had, some = self.drafts[id] ~= nil, String.trim(draft) ~= ""
+    if some then self.drafts[id] = draft else self.drafts[id] = nil end
+    if had == some then return end
+    for _, one in ipairs(self.marks) do
+      if one.id == id and one.closed ~= true then return end
     end
     self:tell()
   end
@@ -389,7 +425,7 @@ Module.COMMANDS = COMMANDS
 function Module.on(told: function(id: string, done: boolean)) Hook.told = told end
 
 function Module.new(id: string): Sheet
-  return { id = id, name = "", path = "", stamp = "", marks = {}, of = "", early = false, late = false, past = {}, undone = {}, warned = false, folded = {}, tool = nil, moved = nil, unread = nil, wrote = nil, placed = nil }
+  return { id = id, name = "", path = "", stamp = "", marks = {}, of = "", early = false, late = false, past = {}, undone = {}, warned = false, folded = {}, drafts = {}, others = {}, sent = {}, tool = nil, moved = nil, unread = nil, wrote = nil, placed = nil }
 end
 
 return Module

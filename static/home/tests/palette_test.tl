@@ -118,34 +118,29 @@ local function test_do_runs_a_command_and_the_line_of_the_page_comes_back()
       assert(listed(desk) == "" and String.ends_with(desk.page_tag, "| " .. wanted), desk.page_tag)
     end
     types(desk, "page", "echo hi")
-    desk:ctl("page", "pick over echo hi")
     types(desk, "page", "Do ")
     types(desk, "page", "Do")
-    desk:ctl("page", "pick gone")
+    desk:ctl("page", "leaves")
     line("echo hi")
-    desk:ctl("page", "pick over echo hi")
     types(desk, "page", "Do newc")
     assert(listed(desk) == ">Newcol", listed(desk))
-    desk:ctl("page", "pick end")
+    desk:ctl("page", "escape")
     line("echo hi")
     local columns = #desk.columns
-    desk:ctl("page", "pick over echo hi")
     types(desk, "page", "Do newc")
     desk:ctl("page", "pick 1")
     assert(#desk.columns == columns + 1)
     line("echo hi")
     -- Also if nothing fits, and if the cursor goes elsewhere.
-    desk:ctl("page", "pick over echo hi")
     types(desk, "page", "Do zzqq")
     assert(listed(desk) == "nothing fits", listed(desk))
-    desk:ctl("page", "pick gone")
+    desk:ctl("page", "leaves")
     line("echo hi")
-    -- A person who types the word has no line that comes back.
-    desk:ctl("page", "pick over echo hi")
+    -- A line that the person has deleted does not come back.
     for _, one in ipairs({ "Go ", "foo", "", "D", "Do", "Do ", "Do ma" }) do
       types(desk, "page", one)
     end
-    desk:ctl("page", "pick end")
+    desk:ctl("page", "escape")
     line("")
   end)
 end
@@ -202,8 +197,35 @@ local function test_the_word_leaves_the_tag_with_its_list()
   Desk.run(function(desk)
     local home = desk:window("home.md").id
     types(desk, home, "Do zzqq")
-    desk:ctl(home, "pick gone")
+    desk:ctl(home, "leaves")
     assert(String.ends_with(desk.parts[home]!.tag, " | ") and listed(desk) == "", desk.parts[home]!.tag)
+  end)
+end
+
+--- `Go` over a typed line in the tag of a window gives the line back when its list ends.
+local function test_a_line_returns_to_the_tag_of_a_window()
+  Desk.run(function(desk)
+    local home = desk:window("home.md").id
+    for _, how in ipairs({ "escape", "leaves" }) do
+      types(desk, home, "echo one")
+      types(desk, home, "Go ")
+      assert(listed(desk) ~= "", "a list")
+      desk:ctl(home, how)
+      assert(String.ends_with(desk.parts[home]!.tag, " | echo one") and listed(desk) == "", desk.parts[home]!.tag)
+      types(desk, home, "")
+    end
+  end)
+end
+
+--- So does the line of the page, also after a restart.
+local function test_a_line_of_the_page_returns_after_a_restart()
+  Desk.run(function(desk)
+    types(desk, "page", "half a line")
+    local again = Desk.again(desk)
+    types(again, "page", "Go ")
+    again:ctl("page", "escape")
+    assert(String.ends_with(again.page_tag, " | half a line"), again.page_tag)
+    again:close()
   end)
 end
 
@@ -219,7 +241,7 @@ local function test_no_word_that_the_host_lacks()
     assert(listed(desk):find("Talk", 1, true) == nil and listed(desk):find("Tailnet", 1, true) == nil, listed(desk))
     types(desk, "page", "Do Loc")
     assert(String.starts_with(listed(desk), ">Do Lock") or String.starts_with(listed(desk), ">Lock"), listed(desk))
-    desk:ctl("page", "pick gone")
+    desk:ctl("page", "leaves")
     desk:ctl("page", "talk")
     assert((desk.refused or ""):find("Talk: this app cannot do that yet", 1, true) ~= nil, desk.refused)
     desk:ctl("home.md", "draw")
@@ -233,7 +255,7 @@ local function test_no_word_that_the_host_lacks()
     desk:put("apps/Talk/main.tl", "print('mine')\n")
     types(desk, "page", "Do Tal")
     assert(String.starts_with(listed(desk), ">Talk"), listed(desk))
-    desk:ctl("page", "pick gone")
+    desk:ctl("page", "leaves")
     assert(Fs.remove(desk.home .. "/apps/Talk/main.tl"))
     desk:ctl("page", "lock")
     desk:heard("lock", function(): boolean return true end)

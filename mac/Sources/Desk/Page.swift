@@ -214,8 +214,8 @@ public final class Page: NSView, Owner {
     // A line of `ctl` does not change a text here, so it needs no confirmation.
     if !path.hasSuffix("/ctl") { writing[path] = calls }
     var more = lines > 0 ? ["lines": lines] : [:]; if let at { more["at"] = at }
-    // The last update of the text in which the person made this change. The program keeps what others have added since.
-    if path.hasSuffix("/body"), let on = windows[String(path.dropLast(5))]?.on { more["on"] = on }
+    // The last update of the text in which the person made this change or this selection. The program keeps what others have added since.
+    if path.hasSuffix("/body") || path.hasSuffix("/ctl"), let on = windows[String(path.prefix { $0 != "/" })]?.on { more["on"] = on }
     machine?.call(path, data, n: calls, more)
   }
   /// The pictures in the texts, by path, with the version of each file.
@@ -284,6 +284,7 @@ public final class Page: NSView, Owner {
     case .drawing: one?.ink.set(it.marks ?? [], it.tool); one?.groups.set(it.comments ?? [])
     case .sections: one?.outline(it.sections ?? [], units: it.units)
     case .colors: one?.color(it.colors?.all, units: it.units)
+    case .mode: its?.means(it.how, it.jump == true)
     case .finds: one?.found((it.ranges ?? []).filter { $0.count == 2 })
     case .theme: if let theme = it.theme { style = theme }
     case .shortcuts: shortcuts = it.shortcuts?.all ?? [:]; theirs = Set(it.own ?? [])
@@ -310,10 +311,9 @@ public final class Page: NSView, Owner {
       if it.how == "before" { one.before = place } else { one.restore(place) }
     // The app has no history of its own.
     case .back: break
-    case .act: one?.tag_.acts(it.how ?? "")
+    case .answer: one?.groups.open(it.how ?? "", it.text)
     // A command that needs the page. The words of a comment that the person types now belong to it.
-    case .does: if let one { _ = one.tag_.act(it.how ?? "", here: one.asking != nil && one.tag_.isFocused, asked: true) } else if it.id == "page" { _ = tag_.act(it.how ?? "", asked: true) }
-    case .entered: one?.entered(it.how ?? "", it.text ?? "")
+    case .does: if let one { _ = one.tag_.act(it.how ?? "", here: one.asking && one.tag_.isFocused, asked: true) } else if it.id == "page" { _ = tag_.act(it.how ?? "", asked: true) }
     case .browse: if let url = it.text.flatMap(URL.init(string:)) { browse(url) }
     }
   }
@@ -643,7 +643,7 @@ public final class Page: NSView, Owner {
     let at = window?.firstResponder
     if event.keyCode == 53 { full.shuts() }
     // Escape stops the microphone, unless it ends something else first.
-    if event.keyCode == 53, talk.live, map == nil, (at as? Tag)?.window_?.seeking == nil, (at as? NSTextView)?.hasMarkedText() != true { talk.stop(); return true }
+    if event.keyCode == 53, talk.live, map == nil, (at as? Tag)?.mode != "look", (at as? NSTextView)?.hasMarkedText() != true { talk.stop(); return true }
     guard let does = Self.name(event).flatMap({ shortcuts[$0] }) else { return false }
     if let text = at as? NSTextView, text.hasMarkedText() || text.isFieldEditor { return false }
     if let answer = at as? Answer { return answer.undo(does) }

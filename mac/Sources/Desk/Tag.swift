@@ -20,9 +20,6 @@ final class Tag: Text {
   var dim: [NSRange] = [] { didSet { needsDisplay = true } }
   /// Whether the person typed in the tag since the last line of it ran.
   var fresh = false
-  /// The line that returns after a search that replaces it.
-  private(set) var was = ""
-  private func stays() { if line.firstMatch(of: /^Look\b/) == nil { was = line } }
   private var under: NSRange?, down = false
   // Each tag takes back its own changes. After a change by the program, the places of the earlier ones are not right any more.
   private let undoes = UndoManager()
@@ -53,15 +50,15 @@ final class Tag: Text {
   private var choices: [Message.Choice] = [], chosen = 0
   /// The number of letters at the start that are not in sight: while the line has a list, only the line is.
   private(set) var hides = 0
-  /// Whether the cursor is here, and whether a shortcut wrote `Go` or `Do` over the line.
-  private var has = false, over = false
+  /// What the words after the bar are for: `look` for a search, `comment` or `words` for the text, `list` for the choice in a list, or nil for a line to
+  /// run. The program says it.
+  var mode: String?
+  /// Whether the cursor is here.
+  private var has = false
   /// The place of the first letter after the bar and its space, or 0 without a bar.
   private var start: Int { let past = bar + 1; return past > content.length ? 0 : past < content.length && content.character(at: past) == 32 ? past + 1 : past }
   /// Whether the line has a list of the program. The list itself can come a little later.
-  private var lists: Bool {
-    guard let page = owner?.page, let what = text.firstMatch(of: /^[^|]*\|\s*(Go|Do)\s/)?.1 else { return false }
-    return !page.theirs.contains(String(what)) && window_?.state.input != true && window_?.asking == nil
-  }
+  private var lists: Bool { mode == "list" }
   func choose(_ all: [Message.Choice], _ at: Int) { choices = all; chosen = at; shows() }
   /// Shows the line alone and the list, while the cursor is in the tag.
   private func shows() {
@@ -86,12 +83,17 @@ final class Tag: Text {
     super.setSelectedRanges(first == 0 ? ranges : ranges.map { let one = $0.rangeValue, from = max(one.location, first); return NSValue(range: NSRange(location: from, length: max(NSMaxRange(one), from) - from)) }, affinity: affinity, stillSelecting: stillSelecting)
   }
   /// Reports a key of the list, or the number of a line. The program answers.
-  func picks(_ how: String) { does("pick", how); if how == "end" || Int(how) != nil && owner === owner?.page { unbar() } }
-  /// Writes `Go` or `Do` in the line, which comes back after the list.
-  private func ask(_ what: String) {
-    if !lists && !over { over = true; does("pick", "over \(line)") }
-    enters("\(what) "); fresh = true; barred = true
+  func picks(_ how: String) { does("pick", how) }
+  /// The program says what the words are for. With `jump`, the cursor comes here, or goes back to the text.
+  func means(_ how: String?, _ jump: Bool) {
+    // The person has typed `Look`.
+    if how == "look" && mode != "look" { window_?.sought() }
+    mode = how; shows()
+    if let one = window_, one.status.comment != (how == "comment") { one.status.comment = how == "comment"; one.needsLayout = true }
+    if jump { if how != nil { focus() } else { unbar() } }
   }
+  /// Writes `Go` or `Do` in the line, which comes back after the list.
+  private func ask(_ what: String) { mode = "list"; enters("\(what) "); fresh = true; barred = true }
 
   var text: String { content as String }
   private var bar: Int { let at = content.range(of: "|").location; return at == NSNotFound ? content.length : at }
@@ -119,16 +121,10 @@ final class Tag: Text {
   }
   override func didChangeText() {
     super.didChangeText(); fresh = true; wrote()
-    guard let one = window_ else { return }
-    // A typed `Look` searches as the shortcut does. In the tag of an agent, the words are a message, and over a selection they are a comment.
-    if one.seeking == nil, one.asking == nil, !one.state.input, text.contains(/\|\s*Look\s/) { one.sought() }
-    if one.seeking != nil { one.seeks() }
   }
   /// Reports the text.
   private func wrote() {
     guard let owner else { return }
-    if line.wholeMatch(of: /(G|D|(Go|Do)\b.*)?/) == nil { over = false }
-    shows()
     owner.page?.write("\(owner.id)/tag", text.replacingOccurrences(of: "\n", with: " ")); owner.page?.needsLayout = true
   }
   override func shouldChangeText(in range: NSRange, replacementString text: String?) -> Bool {
@@ -171,9 +167,13 @@ final class Tag: Text {
   private func point(_ range: NSRange?) { if under != range { under = range; needsDisplay = true } }
   override func mouseMoved(with event: NSEvent) { super.mouseMoved(with: event); point(owner?.page?.map == nil ? command(at: event) : nil); if under != nil { NSCursor.pointingHand.set() } }
   override func mouseExited(with event: NSEvent) { super.mouseExited(with: event); point(nil); hovers = false }
+  /// Returns the command that a press runs.
+  private func pressed(by event: NSEvent) -> NSRange? { event.modifierFlags.intersection([.shift, .option]).isEmpty ? command(at: event) : nil }
   override func mouseDown(with event: NSEvent) {
     window_?.choose()
-    guard let word = command(at: event), owner?.page?.hand.isFirst(event) == true, event.modifierFlags.intersection([.shift, .option]).isEmpty else { return super.mouseDown(with: event) }
+    guard let word = pressed(by: event) else { return super.mouseDown(with: event) }
+    // The second press of a double click runs nothing.
+    guard owner?.page?.hand.isFirst(event) == true else { return }
     // A press runs the command when the button goes up on it. A drag from it selects text.
     let start = event.locationInWindow, name = content.substring(with: word)
     down = true; point(word); needsDisplay = true
@@ -185,20 +185,22 @@ final class Tag: Text {
       owner?.page?.speed.hears(next); break
     }
     down = false; needsDisplay = true
+    // From another window, the cursor goes to the text of this one. `Talk` itself goes to the last cursor here.
+    if let one = window_, name != "Talk", (window?.firstResponder as? NSView)?.isDescendant(of: one) != true { window?.makeFirstResponder(one.view) }
     // The program can change the tag while the button is down.
     if words.contains(where: { content.substring(with: $0) == name }) { if let owner { owner.page?.hand.asks((owner.id, name)) }; press(name) }
   }
 
-  override func becomeFirstResponder() -> Bool { let did = super.becomeFirstResponder(); if did { stays(); has = true; needsDisplay = true; window_?.inText = false; window_?.choose(); shows() }; return did }
-  /// A press on `Talk` leaves the cursor where it is, because the words go there. A window asks for this before it gives a press to a view.
+  override func becomeFirstResponder() -> Bool { let did = super.becomeFirstResponder(); if did { has = true; needsDisplay = true; window_?.inText = false; window_?.choose(); shows() }; return did }
+  /// A press on a command leaves the cursor where it is, so that the person goes on in the text. A window asks for this before it gives a press to a view.
   override var acceptsFirstResponder: Bool {
-    if let event = NSApp.currentEvent, event.type == .leftMouseDown, event.window === window, let word = command(at: event), content.substring(with: word) == "Talk" { return false }
+    if let event = NSApp.currentEvent, event.type == .leftMouseDown, event.window === window, pressed(by: event) != nil { return false }
     return super.acceptsFirstResponder
   }
   override func resignFirstResponder() -> Bool { let did = super.resignFirstResponder(); if did { left() }; return did }
   private func left() {
-    has = false; needsDisplay = true; barred = false; if completing || completes { complete("end") }
-    if lists || over { over = false; does("pick", "gone") }
+    has = false; needsDisplay = true; barred = false
+    if let owner { owner.page?.write("\(owner.id)/ctl", "leaves") }
     shows(); window_?.leftTag()
   }
 
@@ -216,15 +218,14 @@ final class Tag: Text {
     case #selector(moveUp(_:)) where lists: picks("up")
     case #selector(moveDown(_:)) where lists: picks("down")
     case #selector(insertTab(_:)) where lists: picks("write")
-    case #selector(cancelOperation(_:)) where lists: picks("end")
     case #selector(moveUp(_:)), #selector(moveDown(_:)): vertical(selector)
     case #selector(insertNewline(_:)), #selector(insertNewlineIgnoringFieldEditor(_:)), #selector(insertLineBreak(_:)):
-      if let one = window_, one.seeking != nil, selectedRange().location > bar { one.seeks(NSApp.currentEvent?.modifierFlags.contains(.shift) == true ? "last" : "next") } else { let back = lists && owner === owner?.page; enter(); if back { unbar() } }
-    case #selector(cancelOperation(_:)) where window_?.seeking != nil: window_?.unseek()
+      enter(back: NSApp.currentEvent?.modifierFlags.contains(.shift) == true)
+    case #selector(cancelOperation(_:)) where mode == "look" || lists: does("escape", "")
     case #selector(cancelOperation(_:)) where completes: complete("back")
     case #selector(cancelOperation(_:)) where barred: unbar()
     case #selector(cancelOperation(_:)): break
-    case #selector(insertTab(_:)): if window_?.seeking == nil { complete("next") }
+    case #selector(insertTab(_:)): if mode != "look" { complete("next") }
     case #selector(insertBacktab(_:)): if completes { complete("last") }
     case #selector(moveToBeginningOfLine(_:)), #selector(moveToBeginningOfParagraph(_:)), #selector(moveToLeftEndOfLine(_:)): begin()
     default: super.doCommand(by: selector)
@@ -232,7 +233,7 @@ final class Tag: Text {
   }
   /// Moves the cursor by a row. From the first row of the line, Up brings back the line before, and from the last one, Down the line after.
   private func vertical(_ selector: Selector) {
-    let up = selector == #selector(moveUp(_:)), start = start, at = max(selectedRange().location, start), free = window_.map { $0.seeking == nil && $0.asking == nil } ?? true
+    let up = selector == #selector(moveUp(_:)), start = start, at = max(selectedRange().location, start), free = mode == nil
     guard free, start > 0, selectedRange().location >= start - 1 else { return super.doCommand(by: selector) }
     let rows = Set(boxes(up ? NSRange(location: start, length: at - start) : NSRange(location: at, length: content.length - at)).map { $0.minY.rounded() })
     if rows.count < 2 { return does("past", up ? "up" : "down") }
@@ -250,14 +251,13 @@ final class Tag: Text {
     barred = true
   }
   private func unbar() { barred = false; window?.makeFirstResponder((window_ ?? owner?.page?.current)?.view) }
-  private var completing = false
   private var completes: Bool { owner?.status.completes == true }
   /// Asks the program to complete the word at the cursor: the `next` or the `last` match, `back` to the typed word, or `end`.
   private func complete(_ how: String) {
-    completing = how == "next" || how == "last"
+    let completing = how == "next" || how == "last"
     // As with typing, the completion replaces selected text.
     if completing { if selectedRange().length > 0 { insertText("", replacementRange: selectedRange()) }; fresh = true }
-    does("complete", json(["at": selectedRange().location, "how": how, "tag": text.replacingOccurrences(of: "\n", with: " "), "asking": window_?.asking != nil]))
+    does("complete", json(["at": selectedRange().location, "how": how, "tag": text.replacingOccurrences(of: "\n", with: " ")]))
   }
   /// Moves the cursor to the start of its row, but not to the left of the bar. The next press moves it to the bar, and the one after that to the start.
   private func begin() {
@@ -274,16 +274,15 @@ final class Tag: Text {
     setSelectedRange(now.location <= from && NSMaxRange(now) >= to ? NSRange(location: 0, length: length) : NSRange(location: from, length: to - from))
   }
 
-  /// Reports Enter with everything that decides its meaning: the selection in the tag, whether the person typed there, and the selection in the window.
-  func enter(comment: Bool = false) {
+  /// Reports Enter, or the command `key`, with everything that decides its meaning: the selection in the tag, and whether the person typed there.
+  /// `back` is true for Shift.
+  func enter(_ key: String? = nil, here: Bool = true, back: Bool = false) {
     // Enter during speech means: these words, and then Enter.
-    if let one = window_, let talk = one.page?.talk, talk.hears(one) { return talk.stop { [weak self] in self?.enter(comment: comment) } }
+    if let one = window_, let talk = one.page?.talk, talk.hears(one) { return talk.stop { [weak self] in self?.enter(key, here: here, back: back) } }
     let at = isFocused ? selectedRange() : NSRange(location: content.length, length: 0)
-    var what: [String: Any] = ["from": at.location, "to": NSMaxRange(at), "comment": comment, "fresh": fresh]
-    if let asking = window_?.asking { what["asking"] = ["line": asking.line, "comment": asking.comment] }
-    if let held = window_?.held { what["held"] = held.json }
-    let line = line, own = isFocused && at.location >= start && start > 0 && (at.length == 0 || content.substring(with: at).trimmingCharacters(in: .whitespaces) == line), empties = fresh && !comment && window_?.asking == nil && own
-    stays(); does("enter", json(what))
+    let what: [String: Any] = ["from": at.location, "to": NSMaxRange(at), "here": here, "fresh": fresh, "back": back]
+    let line = line, own = isFocused && at.location >= start && start > 0 && (at.length == 0 || content.substring(with: at).trimmingCharacters(in: .whitespaces) == line), empties = fresh && key == nil && mode == nil && own
+    does(key.map { "key \($0)" } ?? "enter", json(what))
     // The program empties the bar when the line runs. The app does it at once, so that the next words do not join the line.
     if empties { let first = start; put(content.substring(to: first)); fresh = false; setSelectedRange(NSRange(location: first, length: 0)) }
   }
@@ -296,7 +295,7 @@ final class Tag: Text {
     case ("Talk", _) where !(owner is ColumnView): page.speak(window_)
     case ("Load_speech", let one?): page.talk.load(one)
     case ("Enter", .some): enter()
-    case ("Send", let one?): one.send("send")
+    case ("Send", let one?) where page.talk.hears(one): page.talk.stop { [weak self] in self?.press(what) }
     default: does("press", what)
     }
   }
@@ -312,13 +311,10 @@ final class Tag: Text {
     guard let one = window_ else { return nil }
     if let look = what.wholeMatch(of: /Look(?:\s+(.*))?/) { one.seek(look.1.map { String($0) }); return true }
     switch what {
-    case "Next", "Previous": if one.seeking != nil && isFocused { one.seeks(what == "Next" ? "next" : "last") } else { does(what.lowercased(), "") }
+    case "Next", "Previous": does(what.lowercased(), "")
     case "All": window?.makeFirstResponder(one.view); one.view.setSelectedRange(NSRange(location: 0, length: one.view.content.length))
     case "More", "Less": one.grow(what == "More")
-    case "Run", "Now", "Comment":
-      if page.talk.hears(one) { page.talk.stop { [weak self] in _ = self?.act(what, here: here, asked: true) }; return true }
-      if what == "Run" && !here && one.state.console && !one.rendered && one.held == nil && one.asking == nil { one.enters(); return true }
-      one.sent = one.text; does("key", "\(what) \(json(["here": here, "asking": one.asking != nil, "words": !line.isEmpty]))")
+    case "Run", "Now", "Comment": one.enters(what, here: here)
     default: return nil
     }
     return true
@@ -328,7 +324,7 @@ final class Tag: Text {
     guard owner?.page != nil else { return false }
     switch what {
     // If the cursor is in the tag, these shortcuts apply to the text of the tag, unless the tag waits for the words of a comment.
-    case "All" where here && !(window_?.asking != nil && line.isEmpty): selectSide()
+    case "All" where here && !(window_?.asking == true && line.isEmpty): selectSide()
     case "Undo" where here: undoManager?.undo()
     case "Redo" where here: undoManager?.redo()
     default:
@@ -336,17 +332,6 @@ final class Tag: Text {
       press(what)
     }
     return true
-  }
-  /// Does what the program answers to Run, Now and Comment.
-  func acts(_ how: String) {
-    guard let one = window_ else { return }
-    switch how {
-    case "run": one.run()
-    case "send", "now": one.send(how, before: one.sent)
-    case "comment": enter(comment: true)
-    // The app shows no card. The words in the tag are then an answer to the comment `c1` of `comment c1`.
-    default: one.groups.open(String(how.dropFirst("comment ".count)))
-    }
   }
   /// Writes a line of `ctl`, after the selection that it can apply to.
   func does(_ how: String, _ words: String) {

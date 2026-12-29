@@ -16,7 +16,7 @@ local function types(desk: Desk, name: string, text: string)
 end
 
 --- Presses Tab (`next`) or another key of the completion, and returns the tag with a `^` at the cursor, and the matches at its right.
-local function key(desk: Desk, name: string, how: string, at?: integer, asking?: boolean, seen?: string): string
+local function key(desk: Desk, name: string, how: string, at?: integer, seen?: string): string
   local id = desk:id_of(name)
   -- Without `at`, the cursor is where the program put it.
   local before = #desk.said
@@ -25,7 +25,7 @@ local function key(desk: Desk, name: string, how: string, at?: integer, asking?:
     if from == nil and desk.said[i]!.kind == "cursor" then from = desk.said[i]!.to end
   end
   local now = if id == "page" then desk.page_tag else desk.parts[id]!.tag end
-  desk:ctl(id, "complete " .. assert(Json.encode({ at = from or 0, tag = seen or now, how = how, asking = asking == true })))
+  desk:ctl(id, "complete " .. assert(Json.encode({ at = from or 0, tag = seen or now, how = how })))
   local tag = if id == "page" then desk.page_tag else desk.parts[id]!.tag end
   local cursor = from or 0
   for i = before + 1, #desk.said do
@@ -42,8 +42,9 @@ end
 --- Types `text` in the tag of `name`, presses Tab, and checks the result.
 local function tab(desk: Desk, name: string, text: string, wanted: string, asking?: boolean)
   local id = desk:id_of(name)
+  if asking == true then desk:ctl(id, "words {}") end
   types(desk, id, text)
-  local is = key(desk, id, "next", assert(text:find("^", 1, true)) - 1, asking)
+  local is = key(desk, id, "next", assert(text:find("^", 1, true)) - 1)
   assert(is == wanted, text .. "\n is     " .. is .. "\n wanted " .. wanted)
 end
 
@@ -106,9 +107,9 @@ local function test_tab_goes_through_several_matches()
     is(key(desk, id, "back"), "sub/zeta.txt Del | cat p^ x []")
     -- A quick second Tab, sent before the page showed the answer to the first one.
     tab(desk, id, "sub/zeta.txt Del | cat p^", "sub/zeta.txt Del | cat plan^ [1:plan.md 2:plane.md]")
-    is(key(desk, id, "next", 24, false, "sub/zeta.txt Del | cat p"), "sub/zeta.txt Del | cat plan.md^ [1:<b>plan.md</b> 2:plane.md]")
+    is(key(desk, id, "next", 24, "sub/zeta.txt Del | cat p"), "sub/zeta.txt Del | cat plan.md^ [1:<b>plan.md</b> 2:plane.md]")
     tab(desk, id, "sub/zeta.txt Del | cat de^", "sub/zeta.txt Del | cat deep/^ []")
-    key(desk, id, "next", 25, false, "sub/zeta.txt Del | cat de")
+    key(desk, id, "next", 25, "sub/zeta.txt Del | cat de")
     assert(desk:window(id).tag == "sub/zeta.txt Del | cat deep/", desk:picture())
     -- With the cursor at another word, Tab completes that one.
     tab(desk, id, "sub/zeta.txt Del | cat p^ de", "sub/zeta.txt Del | cat plan^ de [1:plan.md 2:plane.md]")

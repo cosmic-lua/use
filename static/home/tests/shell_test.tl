@@ -48,6 +48,22 @@ local function test_one_shell_runs_each_line_and_its_folder_and_variables_last()
   end)
 end
 
+--- The person types the next line before the host has the output of the last one, so its positions are those of an earlier text.
+local function test_a_line_typed_before_the_output_runs()
+  Desk.run(function(desk)
+    shell(desk)
+    reads(desk, "+Shell", "$ ")
+    local id = desk:id_of("+Shell")
+    local on = desk:window("+Shell").on
+    desk:types("+Shell", "echo aaaaaaaaaaaaaaaaaaaa\n")
+    reads(desk, "+Shell", "$ echo aaaaaaaaaaaaaaaaaaaa\naaaaaaaaaaaaaaaaaaaa\n$ ")
+    local typed = "$ echo aaaaaaaaaaaaaaaaaaaa\necho b"
+    desk:write(id .. "/body", typed, on)
+    desk:write(id .. "/ctl", 'held {"text":"","start":' .. tostring(#typed) .. ',"end":' .. tostring(#typed) .. '}\nenter {"body":true}', on)
+    reads(desk, "+Shell", "$ echo aaaaaaaaaaaaaaaaaaaa\naaaaaaaaaaaaaaaaaaaa\n$ echo b\nb\n$ ")
+  end)
+end
+
 local function test_enter_runs_the_line_at_the_cursor()
   Desk.run(function(desk)
     shell(desk)
@@ -56,7 +72,9 @@ local function test_enter_runs_the_line_at_the_cursor()
     -- In a line above: the changed line stays, and runs again at the end, after which the text that waits there stays.
     desk:types("+Shell", "ech")
     desk:type("+Shell", "$ echo two\none\n$ ech")
-    desk:write(desk:window("+Shell").id .. "/ctl", "again {\"line\": \"$ echo two\"}")
+    -- The cursor is in that line, or a word of it is selected.
+    desk:select("+Shell", "two")
+    desk:ctl("+Shell", 'enter {"body":true}')
     reads(desk, "+Shell", "$ echo two\none\n$ echo two\ntwo\n$ ech")
     desk:types("+Shell", "o three\n")
     reads(desk, "+Shell", "$ echo two\none\n$ echo two\ntwo\n$ echo three\nthree\n$ ")
@@ -542,7 +560,8 @@ local function test_up_and_down_bring_back_the_lines()
     past("up", before .. "echo two\ntwo\n$ echo one")
     -- A line above that runs again comes back without its prompt.
     desk:type("+Shell", before .. "echo two\ntwo\n$ ")
-    desk:ctl("+Shell", 'again {"line":"$ echo one"}')
+    desk:select("+Shell", "echo one")
+    desk:ctl("+Shell", 'enter {"body":true}')
     reads(desk, "+Shell", before .. "echo two\ntwo\n$ echo one\none\n$ ")
     past("up", before .. "echo two\ntwo\n$ echo one\none\n$ echo one")
     past("up", before .. "echo two\ntwo\n$ echo one\none\n$ echo two")
