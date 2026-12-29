@@ -148,9 +148,16 @@ local function test_columns_out_of_view()
     end
     drag("a.txt", 1)
     it:is("to a number", "its.order()", "home.md+a.txt//b.txt")
-    it:is("its letter", "its.window('a.txt').querySelector('.handle').textContent", "b")
+    -- In its column, only the order changes, and with it the letters.
+    it:press("Control+1")
+    it:still()
+    it:drag(it:at("() => its.middle(its.window('a.txt').querySelector('.handle'))"), it:at("() => { const {x, y} = its.middle(its.window('home.md').querySelector('.handle')); return {x: x + 40, y: y - 6}; }"))
+    it:is("above the other one", "its.order()", "a.txt+home.md//b.txt")
+    it:is("their letters", "['a.txt', 'home.md'].map(name => its.window(name).querySelector('.handle').textContent).join()", "a,b")
+    it:press("Control+2")
+    seen(it, "the last columns again", "2,3")
     drag("b.txt", 4)
-    it:is("to a new column", "its.order()", "home.md+a.txt///b.txt")
+    it:is("to a new column", "its.order()", "a.txt+home.md///b.txt")
     -- What a program reports in a column out of view shows on its number.
     it:press("Control+1")
     seen(it, "the first again", "1,2")
