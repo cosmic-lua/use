@@ -66,7 +66,8 @@ local Link = require("lib.link")
 local plan = assert(Link.write(Link.own .. "/ctl", "open ~/practice/plan.md"))
 -- Run a program in a new column.
 local column = assert(Link.write("page/ctl", "newcol"))
-local clock = assert(Link.run("Clock", column))
+local counter = assert(Link.run("Counter", column))
+assert(Link.write(counter .. "/ctl", "show"))
 -- Type in the tag of a window, letter by letter.
 assert(Link.type(plan, "hello", true))
 -- Store the layout, and restore it later.
