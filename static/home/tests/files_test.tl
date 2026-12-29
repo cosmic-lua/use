@@ -24,7 +24,9 @@ local function test_new_begins_a_file()
     desk:commands("lib/app.tl", "Get Del")
     local count = #desk:ids()
     desk:line("home.md", "New")
-    assert(#desk:ids() == count + 1, desk:picture())
+    desk:wait("an empty window", function(): true?
+      return if #desk:ids() == count + 1 then true else nil end
+    end)
     desk:line("home.md", "win write page/ctl new by-win.md")
     desk:window("by-win.md")
     desk:line("home.md", "win plumb none.md")

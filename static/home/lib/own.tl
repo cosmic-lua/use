@@ -59,6 +59,30 @@ function Own.app(name: string): string
   return Fs.dirname(Own.path("apps/" .. name .. "/main.tl"))
 end
 
+--- Returns true if there is an app with that name.
+function Own.has(name: string): boolean
+  return name:find("^[%a_][%w_-]*$") ~= nil and Fs.stat(Own.path("apps/" .. name .. "/main.tl")) ~= nil
+end
+
+--- Returns true if the app `name` is a word: a command for the page or for the window where it runs ([`Link.does`], [`Link.from`]). It shows no window of its own.
+function Own.word(name: string): boolean
+  if not Own.has(name) then return false end
+  local source = Own.text("apps/" .. name .. "/main.tl")
+  return (source:find("Link.does(", 1, true) ~= nil or source:find("Link.from", 1, true) ~= nil) and source:find("Link.own", 1, true) == nil
+end
+
+--- Returns the words of a line that only runs an app, without anything that a shell must read. Returns nil for another line.
+function Own.plain(line: string): {string}?
+  if line:find("[^%w%s_./:@%%+,=-]") ~= nil or line:find("\n", 1, true) ~= nil then return nil end
+  local all: mut {string} = {}
+  for word in line:gmatch("%S+") do
+    all[#all + 1] = word
+  end
+  local first = all[1]
+  if first == nil or not Own.has(first) then return nil end
+  return all
+end
+
 --- Links the shared modules into the app in `folder` as `lib`. Each app is a separate project, so an error in one app does not affect another.
 function Own.link(folder: string)
   if Fs.lstat(folder .. "/lib") == nil then

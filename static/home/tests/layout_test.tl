@@ -94,6 +94,9 @@ local function test_tidy_closes_the_output_of_programs_that_ended()
     desk:line("home.md", "+Plan")
     desk:type("+Plan", "keep this")
     desk:press("page", "Tidy")
+    desk:wait("the end of +echo", function(): true?
+      return if desk:has("+echo") == nil then true else nil end
+    end)
     columns(desk, "home.md | +Plan")
     desk:ctl("+Plan", "hide")
     columns(desk, "home.md |")
