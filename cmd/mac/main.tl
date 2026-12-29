@@ -158,7 +158,7 @@ local function bundle_for_store(app: string, number: string)
   local major, minor = assert(xcode, "Xcode is not selected"):match("^(%d+)%.?(%d*)")
   -- Xcode writes these for its own projects, and Apple asks for them.
   local more = "\n<key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>" ..
-    "\n<key>ITSAppUsesNonExemptEncryption</key><false/>\n<key>CFBundleSupportedPlatforms</key><array><string>MacOSX</string></array>"
+    "\n<key>CFBundleSupportedPlatforms</key><array><string>MacOSX</string></array>"
   for name, value in pairs({ DTPlatformName = "macosx", DTPlatformVersion = sdk, DTPlatformBuild = its_sdk, DTSDKName = "macosx" .. sdk, DTSDKBuild = its_sdk,
       DTXcodeBuild = its!, DTXcode = ("%02d%s0"):format(math.tointeger(tonumber(major!))!, if minor ~= "" then minor! else "0" end), BuildMachineOSBuild = said({ "/usr/bin/sw_vers", "-buildVersion" }) }) do
     more = more .. "\n<key>" .. name .. "</key><string>" .. value .. "</string>"
