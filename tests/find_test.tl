@@ -65,6 +65,8 @@ end
 --- An image or a text that is pasted or dropped becomes a file beside that of the window, and opens.
 local function test_pasted_and_dropped_files()
   Page.run({}, function(it: Page)
+    -- The test types in the tag of each window, so all stay in view.
+    it:line("home.md", "Show 9 Windows")
     it:line("home.md", "mkdir -p box; echo a text > box/c.md; win plumb box/c.md")
     it:is("the text", "!!its.words('box/c.md', 'a text')", true)
     it:click(it:at("() => its.middle(its.words('box/c.md', 'a text'))"))
