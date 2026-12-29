@@ -117,24 +117,31 @@ local function test_do_runs_a_command_and_the_line_of_the_page_comes_back()
       assert(listed(desk) == "" and String.ends_with(desk.page_tag, "| " .. wanted), desk.page_tag)
     end
     types(desk, "page", "echo hi")
+    desk:ctl("page", "pick over echo hi")
     types(desk, "page", "Do ")
     types(desk, "page", "Do")
+    desk:ctl("page", "pick gone")
+    line("echo hi")
+    desk:ctl("page", "pick over echo hi")
     types(desk, "page", "Do newc")
     assert(listed(desk) == ">Newcol", listed(desk))
     desk:ctl("page", "pick end")
     line("echo hi")
     local columns = #desk.columns
+    desk:ctl("page", "pick over echo hi")
     types(desk, "page", "Do newc")
     desk:ctl("page", "pick 1")
     assert(#desk.columns == columns + 1)
     line("echo hi")
     -- Also if nothing fits, and if the cursor goes elsewhere.
+    desk:ctl("page", "pick over echo hi")
     types(desk, "page", "Do zzqq")
     assert(listed(desk) == "nothing fits", listed(desk))
     desk:ctl("page", "pick gone")
     line("echo hi")
     -- A person who types the word has no line that comes back.
-    for _, one in ipairs({ "", "D", "Do", "Do ", "Do ma" }) do
+    desk:ctl("page", "pick over echo hi")
+    for _, one in ipairs({ "Go ", "foo", "", "D", "Do", "Do ", "Do ma" }) do
       types(desk, "page", one)
     end
     desk:ctl("page", "pick end")

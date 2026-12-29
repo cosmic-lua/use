@@ -60,6 +60,7 @@ Click a command in a tag, or type it after the bar and press Enter. It does the 
 - `GitHub`, `Tailnet`: connect the page.
 - `Measure`: show what is slow. `Measure SQL` runs a query on the records.
 - `win run Clock`: show the time at the top.
+- `Guide`, `Guide 2`: show a part of the guide, step by step.
 - `Counter`, `Demo`: examples.
 
 ## keys

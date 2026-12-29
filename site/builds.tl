@@ -14,8 +14,8 @@ local Proc = require("cosmic.proc")
 local record Builds
 end
 
---- The apps that a start runs, beside boot.tl.
-local APPS <const>: {string} = { "windows", "plumb" }
+--- The apps that this compiles, beside boot.tl.
+local APPS <const>: {string} = { "windows", "plumb", "Guide" }
 
 --- A file in the folder where cosmic keeps what it compiled, with its size in bytes.
 local record Kept

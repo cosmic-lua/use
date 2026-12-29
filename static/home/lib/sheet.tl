@@ -14,6 +14,20 @@ local STEPS_MOST <const> = 200
 local TOOLS <const>: {string} = { "Pen", "Arrow", "Box", "Text" }
 local COMMANDS <const>: {string} = { "Pen", "Arrow", "Box", "Text", "Erase", "Done" }
 
+--- The time and the distance in which a line of the pen belongs to the mark of the one before it, as in a written word.
+local SOON <const> = Clock.seconds(1.5)
+local NEAR <const> = 30
+
+--- The last line of the pen.
+local record Wrote
+  at: integer
+  id: string
+  path: string
+  box: {number}
+  --- The text at that time.
+  of: string
+end
+
 local record Hook
   --- Called with the id of the window after each change of its marks or its tool.
   mut told: function(id: string, done: boolean)
@@ -34,6 +48,11 @@ local function stamp_of(path: string): string
   return if there == nil then "" else tostring(there.mtime_ns) .. ":" .. tostring(there.size) end
 end
 
+--- Returns whether two rectangles touch, or almost.
+local function beside(a: {number}, b: {number}): boolean
+  return a[1]! < b[1]! + b[3]! + NEAR and a[1]! + a[3]! > b[1]! - NEAR and a[2]! < b[2]! + b[4]! + NEAR and a[2]! + a[4]! > b[2]! - NEAR
+end
+
 local class Sheet
   --- The id of the window, its name, and the file of the marks, or "" for a window without a name.
   id: string
@@ -51,6 +70,9 @@ local class Sheet
   --- The marks before each change, and those that were undone.
   mut past: mut {{Drawing.Mark}}
   mut undone: mut {{Drawing.Mark}}
+  mut wrote?: Wrote
+  --- When the host last got the places of the marks. It can have a newer text than they fit, so for a moment it gets them after each change.
+  mut placed?: integer
   --- When a change of the text moved the marks, until the file has their new places.
   mut moved?: integer
   --- Why the file cannot be read, and whether the person knows it.
@@ -60,7 +82,7 @@ local class Sheet
   --- Returns the marks for the page.
   function for_page(self): {Host.Mark} return Drawing.sent(self.marks, self.of) end
 
-  --- Moves the marks with their words after a change of the text. The page does the same, so it has to know only what more has changed.
+  --- Moves the marks with their words after a change of the text. The host moves them too, so it has to know only what more has changed.
   function follow(self, body: string)
     if self.of == body then return end
     local touched = false
@@ -85,7 +107,17 @@ local class Sheet
       self.past, self.undone = follows(self.past), follows(self.undone)
     end
     self.of = body
-    if touched then Hook.told(self.id, false) end
+    if touched then
+      self:tell()
+    elseif #self.marks > 0 and self.placed ~= nil and Clock.monotonic_ns() - self.placed! < Clock.seconds(1) then
+      Hook.told(self.id, false)
+    end
+  end
+
+  --- Tells the host the places of the marks.
+  function tell(self)
+    self.placed = Clock.monotonic_ns()
+    Hook.told(self.id, false)
   end
 
   --- Reads the marks if the file has changed, or if the window now has another name. `whole` is the path of the text, or "".
@@ -136,7 +168,7 @@ local class Sheet
       return nil
     end
     local ok, why = self:save()
-    Hook.told(self.id, false)
+    self:tell()
     return if ok == nil then why else nil end
   end
 
@@ -213,6 +245,34 @@ local class Sheet
     return true
   end
 
+  --- Adds what the person drew.
+  function draw(self, its: Host.Stroke, body: string): (true) | (nil, Failure)
+    local now, last = Clock.monotonic_ns(), self.wrote
+    local all = its
+    local joins: Drawing.Mark? = nil
+    if its.kind == "pen" and its.id == nil and last ~= nil and last.of == body and now - last.at < SOON and beside(Drawing.around(its.path or ""), last.box) then
+      for _, one in ipairs(self.marks) do
+        if one.id == last.id and one.path == last.path then
+          joins = one
+          all = { kind = "pen", id = one.id, path = last.path .. (its.path or ""), near = its.near }
+        end
+      end
+    end
+    local mark, why = Drawing.taken(self.marks, all, body)
+    if mark == nil then return nil, why end
+    local whole = mark
+    local near = its.near
+    if joins ~= nil and near ~= nil then
+      whole = { id = mark.id, kind = mark.kind, on = Drawing.joined(joins.on, mark.on, near, body), path = mark.path }
+    end
+    local ok, unset = self:set(Drawing.put(self.marks, whole))
+    if ok == nil then return nil, unset end
+    if its.kind == "pen" and its.id == nil and mark.path ~= nil then
+      self.wrote = { at = now, id = mark.id, path = mark.path!, box = Drawing.around(mark.path!), of = body }
+    end
+    return true
+  end
+
   --- Returns whether a press on `word` is about the marks now, and not about the text.
   function takes(self, word: string): boolean
     return self.tool ~= nil and (word == "Undo" or word == "Redo" or word == "Draw" or has(COMMANDS, word))
@@ -220,13 +280,13 @@ local class Sheet
 
   --- Does a line of `ctl`:
   --- - `draw` starts the drawing with the pen, or ends it. `draw box` starts it with that tool, and `draw done` ends it.
-  --- - `stroke MARK` adds a mark, or changes the one with the same id. MARK is JSON ([`Host.Mark`]).
+  --- - `stroke STROKE` adds a mark, or changes one. STROKE is JSON ([`Host.Stroke`]).
   --- - `erase ID...` removes marks.
   function control(self, word: string, rest: string, body: string): (true) | (nil, Failure)
     if word == "stroke" then
-      local marks, why = Drawing.taken(self.marks, rest, body)
-      if marks == nil then return nil, why end
-      return self:set(marks)
+      local its, why = Drawing.stroke(rest)
+      if its == nil then return nil, why end
+      return self:draw(its, body)
     end
     if word == "erase" then
       if rest == "" then return nil, Failure.new("erase: write the id of a mark") end
@@ -279,7 +339,7 @@ Module.COMMANDS = COMMANDS
 function Module.on(told: function(id: string, done: boolean)) Hook.told = told end
 
 function Module.new(id: string): Sheet
-  return { id = id, name = "", path = "", stamp = "", marks = {}, of = "", early = false, past = {}, undone = {}, warned = false, tool = nil, moved = nil, unread = nil }
+  return { id = id, name = "", path = "", stamp = "", marks = {}, of = "", early = false, past = {}, undone = {}, warned = false, tool = nil, moved = nil, unread = nil, wrote = nil, placed = nil }
 end
 
 return Module

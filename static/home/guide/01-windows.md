@@ -15,14 +15,19 @@ Look at the tag of this window. It has three parts:
 
 If this window is small, click the small box at the left of its tag. The window then gets the most space.
 
-## try it
+## see it, then do it
 
-1. Click `Edit` in the tag of this window. The body shows the source of this text, and `View` replaces `Edit`. Click `View` to return.
-2. Click after the bar of this tag, type `echo hello`, and press Enter. A new window, `guide/+echo`, shows the output.
-3. The bar is empty again, ready for another line. Press Up to bring back the last line, change it to `echo again`, and press Enter. Up goes further back, and Down returns to what you typed. In a window with output, the first line of this history is the one that made it.
-4. Click `Del` in the tag of `guide/+echo`. The window closes.
+[Show me](<!Guide 1>)
+
+The page shows each action in its own windows, and then you do it. The guide sees that, and goes on. You can go back, skip a step or stop at any time. Your windows return to their places at the end.
 
 If you prefer a window where you type one line after the other, as in a terminal, click [Shell](<!Shell>). [The next part](02-commands.md) begins with it.
+
+## the lines that ran
+
+After a line ran, the bar is empty again, ready for another line. Press Up to bring back the last line, change it and press Enter. Up goes further back, and Down returns to what you typed. In a window with output, the first line of this history is the one that made it.
+
+## names
 
 The part of a name before the slash is a folder. If the part after it starts with `+`, the window is not a file. It is the output of a program, or a text that you did not save.
 

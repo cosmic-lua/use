@@ -1,7 +1,6 @@
 --- The words of the tags, such as `Del` and `Newcol`. Each one is also an app in ~/apps with the same line of `ctl`, for a `Shell`, a script and an agent.
 --- In a tag, the window program does the word itself, which is faster than to start the app. If the person has an own version of the app, it runs instead.
 
-local Lines = require("lib.lines")
 local String = require("cosmic.string")
 
 local record Words
@@ -15,7 +14,7 @@ local record Words
     takes: string
     --- An example of the whole line, such as `Column 3`.
     like: string
-    --- Whether the page does the word also in the tag of a program that takes lines, such as an agent.
+    --- Whether the page does the typed word also in the tag of a program that takes lines, such as an agent.
     soon: boolean
   end
 
@@ -53,13 +52,13 @@ reads(true, "Show 3 Windows", function(rest: string): string?
   return if what == "Column" or what == "Columns" then "columns " .. n! elseif what == "Window" or what == "Windows" then "windows " .. n! else nil end
 end)
 reads(false, "Window a", function(rest: string): string?
-  return if Lines.place(rest) ~= nil then "window " .. rest else nil end
+  return if rest:find("^%l$") ~= nil then "window " .. rest else nil end
 end)
 --- Returns the command `does` for a place such as `3`, `b`, `3b` and `3 before b`. In `Move on`, the word is no place.
 local function spot(does: string): function(rest: string): string?
   return function(rest: string): string?
-    local at = Lines.spot(rest)
-    return if at.column ~= nil or (at.at ~= nil and rest:find("^%l%l$") == nil) then does .. " " .. rest else nil end
+    local one = rest:match("^%d*%s*(%l)$") or rest:match("^%d*%s*before%s+(%l)$") or rest:match("^%d+$")
+    return if one ~= nil then does .. " " .. rest else nil end
   end
 end
 reads(false, "Move 1", spot("move"))

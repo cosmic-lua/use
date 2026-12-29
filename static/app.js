@@ -57,7 +57,7 @@ export function write(path, data, lines) {
   // The number of the last update of the text that this change was made in.
   const [, id] = /^(.+)\/body$/.exec(path) ?? [], on = parts.get(id)?.on;
   sent.set(writes, {name: named(path, data), at: performance.now()});
-  machine.postMessage({n: writes, path, data, on, lines});
+  machine.postMessage({n: writes, path, data, on, lines}); return writes;
 }
 
 /** Returns whether the mouse is on a word with the rectangle `box`. */
@@ -97,10 +97,10 @@ class Tag {
     const element = made('tag');
     Object.assign(element, {contentEditable: 'plaintext-only', role: 'textbox', ariaLabel: 'Tag', spellcheck: false, autocapitalize: 'off', enterKeyHint: 'go'});
     Object.assign(this, {element, owner}); Tag.all.add(this);
-    element.addEventListener('blur', () => { if (this.completing || this.completes) this.complete('end'); if (this.lists && document.hasFocus()) this.does('pick', 'gone'); this.shows(); });
+    element.addEventListener('blur', () => { if (this.completing || this.completes) this.complete('end'); if ((this.lists || this.over) && document.hasFocus()) { this.over = false; this.does('pick', 'gone'); } this.shows(); });
     element.addEventListener('focus', () => { this.stays(); this.shows(); });
     element.addEventListener('input', event => {
-      this.fresh = true; Tag.mark(); write(`${owner.id}/tag`, element.textContent.replaceAll('\n', ' '));
+      this.fresh = true; if (!/^(G|D|(Go|Do)\b.*)?$/.test(this.line)) this.over = false; Tag.mark(); write(`${owner.id}/tag`, element.textContent.replaceAll('\n', ' '));
       // A typed `Look` searches as the shortcut does. In the tag of an agent, the words are a message, and over a selection they are a note.
       if (event.isTrusted && owner.kind === 'window' && !owner.seeking && !owner.asking && !owner.input && /\|\s*Look\s/.test(element.textContent)) owner.sought();
       if (owner.seeking) owner.seeks();
@@ -193,10 +193,10 @@ class Tag {
     return new Set([...range.getClientRects()].map(({top}) => Math.round(top))).size < 2;
   }
   /** Whether the line after the bar has a list of the program. The list itself can come a little later. */
-  get lists() { const {owner, element} = this, word = /^[^|]*\|\s*(Go|Do)\s/.exec(element.textContent)?.[1]; return Boolean(word) && !theirs.has(word) && !owner.input; }
+  get lists() { const {owner, element} = this, word = /^[^|]*\|\s*(Go|Do)\s/.exec(element.textContent)?.[1]; return Boolean(word) && !theirs.has(word) && !owner.input && !owner.asking; }
   /** Shows the list of the program below the line after the bar, while the cursor is in the tag. */
   shows() {
-    const {element, choices, chosen} = this, here = choices.length > 0 && document.activeElement === element;
+    const {element, choices, chosen} = this, here = this.lists && choices.length > 0 && document.activeElement === element;
     if (!here) { this.list?.remove(); this.list = undefined; return; }
     if (!this.list) {
       this.list = Object.assign(made('choices'), {popover: 'manual', role: 'listbox'});
@@ -244,7 +244,12 @@ class Tag {
     if (what === 'Back') { back(); return true; }
     if (what === 'Bar') { if (here && this.barred) this.unbar(); else this.bar(); return true; }
     // The program shows the list when it gets the tag.
-    if (what === 'Go' || what === 'Do') { page.tag.put(`${what} `); page.tag.fresh = page.tag.barred = true; return true; }
+    if (what === 'Go' || what === 'Do') {
+      const {tag} = page;
+      // The line in the bar comes back after the list.
+      if (!tag.lists && !tag.over) { tag.over = true; tag.does('pick', `over ${tag.line}`); }
+      tag.put(`${what} `); tag.fresh = tag.barred = true; return true;
+    }
     if (owner.kind !== 'window') return undefined;
     if (look) owner.seek(look[1]);
     else if (what === 'Next' || what === 'Previous') { if (owner.seeking && document.activeElement === this.element) owner.seeks(what === 'Next' ? 'next' : 'last'); else this.does(what.toLowerCase(), ''); }
@@ -918,13 +923,13 @@ class Places {
     });
     return some ? range : undefined;
   }
-  /** Returns the visible range of each part of the source. The parts are in order and do not overlap. */
+  /** Returns the visible range of each part of the source, with the part in `part`. The parts are in order and do not overlap. */
   each(parts) {
     const out = []; let n = 0, range;
     for (const {node, in: inside, of} of this.pieces) inside.forEach((at, k) => {
       while (n < parts.length && of[k] >= parts[n].end) { n++; range = undefined; }
       if (n === parts.length || of[k] < parts[n].start) return;
-      if (!range) { range = new Range(); range.setStart(node, at); out.push(range); }
+      if (!range) { range = new Range(); range.part = parts[n]; range.setStart(node, at); out.push(range); }
       range.setEnd(node, at + 1);
     });
     return out;
@@ -1879,7 +1884,7 @@ class Window {
 function lay(rows) {
   // The program knows better where the windows are, so the end of a scroll does not write that.
   view.climb?.end?.(false);
-  const seen = new Set(), known = columns.all.length > 0, shown = current?.within?.seen.includes(current);
+  const seen = new Set(), known = columns.all.length > 0, shown = current?.within?.seen.includes(current), here = current?.element.contains(document.activeElement);
   const part = ({id, size}, Kind) => { if (!parts.has(id)) parts.set(id, new Kind(id)); const it = parts.get(id); it.size = size; seen.add(id); return it; };
   // If the first column in view is gone, the next one that is left takes its place, or else the one before it.
   const {at} = view, before = columns.all, left = new Set(rows.map(({id}) => id));
@@ -1903,6 +1908,8 @@ function lay(rows) {
   // The program then sends the new active window.
   if (current && !parts.has(current.id)) current = undefined;
   if (map.on) map.fit(); else if (known) view.meet();
+  // An element that moves to another column loses the cursor.
+  if (here && document.activeElement === document.body) current?.box.focus({preventScroll: true});
 }
 /** The id of the first column in view and those of the first windows in view, until the columns arrive. */
 let first, tops = [];
@@ -2198,7 +2205,7 @@ const heard = {
     const output = document.createElement('pre'), link = document.createElement('a'); output.textContent = faults ?? ''; Object.assign(link, whole || NEW ? {href: location.pathname + location.search, textContent: 'Reload the page'} : {href: '?plain', textContent: 'Start with the original files. Your files stay in ~/'});
     tell(text); columns.element.replaceChildren(made('body', link, output));
   },
-  did({n, error}) { seen = n; for (const [path, last] of writing) if (last <= n) writing.delete(path); if (error) console.warn(error); },
+  did({n, error}) { seen = n; for (const one of parts.values()) one.drawing?.did(n); for (const [path, last] of writing) if (last <= n) writing.delete(path); if (error) console.warn(error); },
 
   layout({columns}) { document.querySelector('.page').classList.remove('loads'); lay(columns); },
   strip({count, rows, first: id, tops: ids, shares}) { if (ids) tops = ids; if (rows) { view.rows = rows; for (const column of columns.all) { const {windows, was} = column; windows.forget(); windows.lay(); if (windows.all.includes(was)) windows.show(was); } view.meet(); } if (count) view.count = count; if (id) first = id; Object.assign(view.known, JSON.parse(shares ?? '{}')); view.lay(); room(); },
