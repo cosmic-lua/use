@@ -67,7 +67,7 @@ function Testflight.send(archive: string, work: string, given: {string: string})
   local ok = Testflight.xcodebuild({ "-exportArchive", "-archivePath", archive, "-exportOptionsPlist", options, "-exportPath", work .. "/export",
     "-allowProvisioningUpdates", "-authenticationKeyPath", key, "-authenticationKeyID", given["ASC_KEY_ID"]!,
     "-authenticationKeyIssuerID", given["ASC_ISSUER_ID"]! })
-  local _ = Child.run({ "/bin/sh", "-c", "cd " .. work .. "/export && ls -la && pkgutil --expand-full *.pkg x && codesign -d --entitlements - --xml x/*/Payload/*.app x/Payload/*.app 2>/dev/null | plutil -convert xml1 -o - - ; codesign -dvv x/*/Payload/*.app; find x -name embedded.provisionprofile -exec security cms -D -i {} \\; | grep -A6 'Entitlements\\|associated'" }, { timeout_ns = Clock.seconds(120) })
+  local _, _ = Child.run({ "/bin/sh", "-c", "cd " .. work .. "/export && ls -la && pkgutil --expand-full *.pkg x && codesign -d --entitlements - --xml x/*/Payload/*.app x/Payload/*.app 2>/dev/null | plutil -convert xml1 -o - - ; codesign -dvv x/*/Payload/*.app; find x -name embedded.provisionprofile -exec security cms -D -i {} \\; | grep -A6 'Entitlements\\|associated'" }, { timeout_ns = Clock.seconds(120) })
   return ok
 end
 
