@@ -141,8 +141,6 @@ local function test_the_last_section_of_a_text()
     assert(it.page:send("Input.insertText", { text = "か" }))
     shows(it, "its final words", "b.md", "# A\nz\n## Bか")
     has(it, "its final words", "b.md", "# A\nz\n## Bか\nlast")
-    -- A line in home.md needs it in view, and a column shows three windows.
-    it:command("a.md", "Del")
     last("c.md")
     sign(it, "c.md", 1)
     shows(it, "all collapsed", "c.md", "# A")
