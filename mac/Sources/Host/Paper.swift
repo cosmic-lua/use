@@ -239,6 +239,7 @@ public struct Paper {
   }
   /// Writes a step of a list: its sign, and its words beside that. The value of the sign is the state of the step.
   private mutating func step(_ node: Node, _ face: Face) {
+    if sign != nil { var line = Line(); let from = end; signs(&line); ends(from, line, face) }
     var face = face, line = Line(); let from = end, state = node["data-state"] ?? ""; line.step = true; line.hangs = true
     face.bold = state == "working"; if state == "done" { face.color = "soft" }
     for one in node.elements where one.name == "input" { var its = input(one); its.kind = .step; its.value = state; item(.input(its), face) }

@@ -123,7 +123,7 @@ final class Sheet: Reader {
       style.paragraphSpacingBefore = line.above * size; style.headIndent = line.left * size; style.firstLineHeadIndent = line.left * size
       // The sign of a list, such as `1.`, stands left of the text.
       let sign = line.hangs ? NSRange(location: line.range.location, length: max(out.mutableString.range(of: "\t", range: line.range).location - line.range.location, 0)) : NSRange()
-      let its = line.step ? line.left * size : out.attributedSubstring(from: sign).size().width.rounded(.up) + 4, hang = max(1.1 * size, its), wide = line.hangs && its > line.left * size
+      let its = line.step ? 1.6 * size : out.attributedSubstring(from: sign).size().width.rounded(.up) + 4, hang = max(1.1 * size, its), wide = line.hangs && its > line.left * size
       if line.hangs { style.firstLineHeadIndent = max(line.left * size - hang, 0); style.tabStops = [NSTextTab(textAlignment: .left, location: line.left * size)] } else if let tab = line.tab { style.tabStops = [NSTextTab(textAlignment: .left, location: (line.left + tab) * size)] }
       style.alignment = line.side == .right ? .right : line.side == .middle ? .center : .left; style.tighteningFactorForTruncation = 0; style.lineBreakMode = line.cut ? .byTruncatingTail : .byWordWrapping
       var room = textContainer!.size.width
@@ -301,7 +301,9 @@ final class Sheet: Reader {
       if let mark = control.view as? Mark {
         // The tab behind the sign has the baseline of the words.
         let next = manager.glyphIndexForCharacter(at: range.location + 1), line = manager.lineFragmentRect(forGlyphAt: next, effectiveRange: nil).offsetBy(dx: 0, dy: origin.y)
-        mark.frame = NSRect(x: box.minX, y: line.minY, width: gap.size.width, height: line.height); mark.base = manager.location(forGlyphAt: next).y
+        let style = textStorage!.attribute(.paragraphStyle, at: range.location, effectiveRange: nil) as? NSParagraphStyle, high = min(style?.minimumLineHeight ?? line.height, line.height)
+        // The space above the first line belongs to the line.
+        mark.look = look; mark.frame = NSRect(x: box.minX, y: line.maxY - high, width: gap.size.width, height: high); mark.base = manager.location(forGlyphAt: next).y - line.height + high
       }
     }
     controls.filter { one in !used.contains { $0 === one } }.forEach { $0.view.removeFromSuperview() }; controls = used
@@ -365,7 +367,7 @@ final class Control: NSObject, NSTextFieldDelegate {
 
 /// The sign of a step, as in style.css. A click sets the step to done, or back to waiting.
 final class Mark: Plain {
-  private let look: Look
+  var look: Look { didSet { needsDisplay = true } }
   var state = "" { didSet { if state != oldValue { needsDisplay = true } } }
   /// The place of the baseline of the words beside it.
   var base: CGFloat = 0 { didSet { if base != oldValue { needsDisplay = true } } }
