@@ -180,8 +180,6 @@ function Complete.find(asked: Complete.Asked): Complete.Found
   local values: {string}? = nil
   if command == "Move" or command == "Column" then
     values = numbers(asked.columns + (if command == "Move" then 1 else 0 end))
-  elseif command == "Columns" then
-    values = numbers(4)
   elseif command == "Effort" then
     values = Complete.EFFORTS
   elseif command == "Model" then
@@ -194,6 +192,10 @@ function Complete.find(asked: Complete.Asked): Complete.Found
       end
     end
     values = all
+  end
+  local shown = lead:match("^%s*Show%s+(%d*)%s*$")
+  if bar ~= nil and shown ~= nil and not asked.note then
+    return { word = word, matches = plain(begin_with(if shown == "" then numbers(4) else { "Columns", "Windows" } end, word)) }
   end
   local takes = false
   for _, one in ipairs(asked.commands) do

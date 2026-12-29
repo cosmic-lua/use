@@ -108,4 +108,14 @@ function Lines.moved(line: string): (string, string) | (nil)
   return bare, rest
 end
 
+--- Returns the place of the window with the letter `name` in its column: `a` is 1, `z` is 26, `aa` is 27. Returns nil if it is no such letter.
+function Lines.place(name: string): integer?
+  if name:find("^%l%l?$") == nil then return nil end
+  local n = 0
+  for i = 1, #name do
+    n = n * 26 + name:byte(i)! - 96
+  end
+  return n
+end
+
 return Lines
