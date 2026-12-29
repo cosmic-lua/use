@@ -317,3 +317,32 @@ local function test_a_program_opens_in_a_column_by_number()
     desk:text("+win", "--column needs the number")
   end, { files = { ["one.sh"] = "echo tick; sleep 100", ["two.sh"] = "echo tick; sleep 100", ["three.sh"] = "echo tick; sleep 100", ["quiet.sh"] = "echo > quiet" } })
 end
+
+--- A page that reports no windows out of view shows all of them, as the Mac app does. There, the next window takes the space of one that closes, also in a
+--- full column.
+local function test_a_page_that_shows_all_windows_keeps_a_column_full()
+  Desk.run(function(desk)
+    local function height(): number
+      local sum = 0.0
+      for i = #desk.said, 1, -1 do
+        for _, column in ipairs(desk.said[i]!.columns or {}) do
+          for _, one in ipairs(column.windows) do
+            sum = sum + one.size
+          end
+        end
+        if sum > 0 then break end
+      end
+      return sum
+    end
+    for _, name in ipairs({ "a.txt", "b.txt", "c.txt", "d.txt" }) do
+      desk:line("home.md", "New " .. name)
+      desk:window(name)
+    end
+    local full = height()
+    desk:press("d.txt", "Del")
+    desk:wait("the end of the window", function(): true?
+      return if desk:has("d.txt") == nil then true else nil end
+    end)
+    assert(math.abs(height() - full) < 1, tostring(full) .. " is now " .. tostring(height()))
+  end)
+end

@@ -300,6 +300,8 @@ local record Going
   --- How many windows a column shows, and the ids of the windows out of view, as the page last reported.
   mut rows: integer
   mut off: {string: boolean}
+  --- Whether the page reports them. The page of the Mac app shows all windows of a column.
+  mut folds: boolean
   --- The id of the first window in view of each column.
   mut tops: mut {string}
   --- The widths of the columns, as the page reports them, in JSON.
@@ -347,7 +349,7 @@ local going: Going = {
   end,
   recall = function(_: Part?, _: string): (true) | (nil, Failure) return true end,
   fresh = {}, asker = "", children = {}, over = false,
-  unkept = false, full = false, source = Own.source("windows"), port = 0, status = "", words = "", first = "", fits = 1, shares = "{}", count = 0, rows = 3, off = {}, tops = {},
+  unkept = false, full = false, source = Own.source("windows"), port = 0, status = "", words = "", first = "", fits = 1, shares = "{}", count = 0, rows = 3, off = {}, folds = false, tops = {},
   dress = function(_: string): {string} return {} end, keep = function() end, lists = function(_: string): boolean
     return false
   end, strip = function() end, reported = function(_: Part, _: {string})
@@ -1057,7 +1059,7 @@ local function put_in(column: Part, window: Part, from?: Part)
     if here ~= nil and here.size > (largest.size * 2) / 3 then at = own end
   end
   -- In a full column, another window leaves the view for the new one. It is not the one where the person is.
-  if own > 0 and #windows >= going.rows then at, share = own, 0 end
+  if going.folds and own > 0 and #windows >= going.rows then at, share = own, 0 end
   local before = assert(windows[at])
   if body(before) <= 3 * MOST.line then grow(column, before) end
   if share == 0 then share = before.size / 2 end
@@ -1076,7 +1078,9 @@ local function take(all: mut {Part}, part: Part)
     if one == part then
       table.remove(all, i)
       -- A column or a window from outside the view takes its place.
-      if #all >= (if part.windows ~= nil then going.fits else going.rows end) then return end
+      if (part.windows ~= nil or going.folds) and #all >= (if part.windows ~= nil then going.fits else going.rows end) then
+        return
+      end
       local heir = all[i] or all[i - 1]
       if heir ~= nil then heir.size = heir.size + part.size end
       return
@@ -4241,7 +4245,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
     for _, id in ipairs(Json.array_of(said["off"]) or {}) do
       off[Json.string_of(id) or ""] = true
     end
-    going.off = off
+    going.off, going.folds = off, said["off"] ~= nil
     going.tops = {}
     for _, id in ipairs(Json.array_of(said["tops"]) or {}) do
       table.insert(going.tops, Json.string_of(id) or "")
