@@ -100,14 +100,14 @@ local function check()
   run({ program, OUT .. "/parts", OUT .. "/check", "tests/bridge" }, 12)
 end
 
---- Quits the app at `path`, and waits until it has ended. It needs no permission of the person, which AppleScript would.
+--- Quits the app, from where ever it was opened, as two of them would use one disk. Waits until it has ended. It needs no permission of the person, which AppleScript would.
 local QUIT <const> = [[
 ObjC.import('AppKit')
-function run([path]) {
-  const mine = () => ObjC.unwrap($.NSRunningApplication.runningApplicationsWithBundleIdentifier('as.cosmic.use')).filter(one => ObjC.unwrap(one.bundleURL.path) === path)
+function run() {
+  const mine = () => ObjC.unwrap($.NSRunningApplication.runningApplicationsWithBundleIdentifier('as.cosmic.use'))
   mine().forEach(one => one.terminate)
   for (let n = 0; n < 100 && mine().length; n++) $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(0.1))
-  if (mine().length) throw new Error('the app at ' + path + ' did not quit')
+  if (mine().length) throw new Error('the app that is open did not quit')
 }
 ]]
 
@@ -117,7 +117,7 @@ local function install(which?: string)
     local gh = assert(Proc.find("gh"))
     local number: string? = which
     if number == nil then
-      local found = assert(Child.run({ gh, "run", "list", "-R", "cosmic-lua/use", "--workflow", "mac.yml", "--branch", "main", "--status", "success", "--limit", "1",
+      local found = assert(Child.run({ gh, "run", "list", "-R", "cosmic-lua/use", "--workflow", "mac.yml", "--branch", "main", "--event", "push", "--status", "success", "--limit", "1",
         "--json", "databaseId", "--jq", ".[].databaseId" }, { timeout_ns = Clock.seconds(60), stdout = "capture" }))
       number = String.trim(found.stdout or "")
       assert(found.ok and number ~= "", "GitHub has no app of main that passed its tests")
@@ -141,7 +141,7 @@ local function install(which?: string)
   assert(Fs.mkdirs(folder))
   assert(Fs.remove_tree(next_))
   run({ "/usr/bin/ditto", from, next_ }, 2)
-  run({ "/usr/bin/osascript", "-l", "JavaScript", "-e", QUIT, to }, 1)
+  run({ "/usr/bin/osascript", "-l", "JavaScript", "-e", QUIT }, 1)
   assert(Fs.remove_tree(to))
   assert(Fs.rename(next_, to))
   run({ "/usr/bin/open", to }, 1)
