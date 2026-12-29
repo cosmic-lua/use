@@ -185,7 +185,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     // The program has brought it into view.
     case "came": if map == nil { if let one, small { jump(one) } else { meet(one) } }
     case "show": if let one, let from = it.from, let to = it.to { if it.jump == true { jump(one) { one.show(from, to) } } else { one.show(from, to) } }
-    case "select": if let from = it.from, let to = it.to { one?.chosen(from, to) }
+    case "select": if let from = it.from, let to = it.to { one?.chosen(from, to, mine: it.mine == true) }
     case "light": if let from = it.from, let to = it.to { one?.light(from, to) }
     case "latest": one?.latest()
     case "top": if let one { one.follows = false; one.top = 0; one.place() }
@@ -213,9 +213,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   private var settled: Bool { seen >= sure && writing["page/layout"] == nil }
   /// Shows exactly the columns and windows that `rows` lists. The program says which of them are in view. With `next`, the next message goes to that part.
   private func lay(_ rows: [Message.Column], next: String? = nil, first: String? = nil) {
-    let shown = rows.filter { $0.seen == true }; strip.columns = rows; strip.first = rows.first { $0.id == first }?.id ?? shown.first?.id ?? rows.first?.id
-    // The program knows the width, so its shares hold as they are.
-    strip.narrowest = 1; if !shown.isEmpty { strip.count = shown.count; strip.shares = shown.map { max($0.size, 0.0001) } }
+    strip.lay(rows, first: first)
     var left = Set(windows.keys).union(columns.keys)
     for row in rows {
       if columns[row.id] == nil { let one = ColumnView(id: row.id, page: self); columns[row.id] = one; across.addSubview(one) }

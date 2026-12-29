@@ -342,8 +342,13 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
     if let fold = face.fold { return { [weak self] in self?.open.formSymmetricDifference([fold]); self?.make(); owner.page?.room() } }
     return nil
   }
+  /// A tap in another part of the text removes the selection, unless this touch made it.
   // What the tap does depends on the box that is open now, and the choice of the window closes that.
-  @objc private func tapped(_ tap: UITapGestureRecognizer) { let does = does(tap.location(in: self)); owner?.choose(); does?() }
+  @objc private func tapped(_ tap: UITapGestureRecognizer) { let does = does(tap.location(in: self)); if let owner { owner.choose(); owner.drop(before) }; does?() }
+  override func acts(_ point: CGPoint, selected: Bool) -> Bool {
+    if selected, let at = letter(at: point), (textStorage.attribute(Self.thing, at: at, effectiveRange: nil) as? Thing) == nil { return false }
+    return does(point) != nil
+  }
   // Only the tap runs beside the taps of the text. This view also answers for its own scroll, which must not move the page too.
   func gestureRecognizer(_ one: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith _: UIGestureRecognizer) -> Bool { one === tap }
   override func copy(_ sender: Any?) { if selectedRange.length > 0 { UIPasteboard.general.string = letters.words(selectedRange) } }

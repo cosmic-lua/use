@@ -1,9 +1,7 @@
 import Foundation
 
-private func mod(_ n: Int, _ of: Int) -> Int { of == 0 ? 0 : (n % of + of) % of }
-
-/// The columns, their windows and the share of each. The columns stand in a ring, of which the page shows as many as fit. Each column keeps its
-/// number, its place in `columns`. The widths belong to the places on the page, and not to the columns. static/app.js has the same rules (`view`, `Parts`).
+/// The columns and their windows, as the program sent them, and the places on the page. The program says which columns and windows are in view, and how wide
+/// each place is (static/home/lib/view.tl). The app only draws this, and changes it during a drag.
 ///
 /// This is a value, so a drag can start again from the layout before it.
 public struct Strip {
@@ -11,99 +9,75 @@ public struct Strip {
   public typealias Row = Message.Row
 
   public var columns: [Column] = []
-  /// The number of columns that the person wants to see, and the id of the first one in view.
-  public var count = 2, first: String?
-  /// The shares of the places, for each number of places that the page has shown.
-  public var known: [Int: [Double]] = [:]
-  /// The width of the page, and the minimum width of a column and height of a window.
-  public var width = 0.0, narrowest = 320.0
+  /// The id of the first column in view, and the share of each place on the page.
+  public var first: String?, shares: [Double] = [1]
+  /// The width of the page.
+  public var width = 0.0
   /// Whether the page shows one column, however wide it is.
   public var single = false
   public static let lowest = 34.0
   public init() {}
 
-  public var at: Int { columns.firstIndex { $0.id == first } ?? 0 }
+  /// Takes the columns of the program. `first` stays the first one in view if it is there.
+  public mutating func lay(_ rows: [Column], first: String? = nil) {
+    let shown = rows.filter { $0.seen == true }; columns = rows
+    self.first = rows.first { $0.id == first }?.id ?? shown.first?.id ?? rows.first?.id
+    if !shown.isEmpty { shares = shown.map { max($0.size, 0.0001) } }
+  }
+
+  /// The place of the first column in view. The columns in view always fill the page.
+  public var at: Int { max(0, min(columns.firstIndex { $0.id == first } ?? 0, more)) }
   /// How many columns the page shows.
-  public var fits: Int { min(columns.count, single ? 1 : max(1, min(count, Int((width + 1) / least)))) }
+  public var fits: Int { min(columns.count, single ? 1 : shares.count) }
   /// How many columns are out of view.
   public var more: Int { columns.count - fits }
-  private var least: Double { max(1, min(narrowest, width)) }
   /// The numbers of the columns in view, from 0.
-  public var seen: [Int] { (0..<fits).map { mod(at + $0, columns.count) } }
-  public var shares: [Double] {
-    get { known[fits] ?? (fits == 2 ? [0.6, 0.4] : Array(repeating: 1 / Double(max(fits, 1)), count: fits)) }
-    set { let all = newValue.reduce(0, +); known[newValue.count] = newValue.map { ($0 / all * 1e4).rounded() / 1e4 } }
-  }
+  public var seen: [Int] { Array(at..<at + fits) }
   /// The width of each place, in points.
-  public var widths: [Double] {
-    let wide = shares.map { $0 * width }, short = wide.reduce(0) { $0 + max(least - $1, 0) }, spare = wide.reduce(0) { $0 + max($1 - least, 0) }
-    return short > 0 && spare > 0 ? wide.map { $0 < least ? least : $0 - ($0 - least) * min(1, short / spare) } : wide
-  }
+  public var widths: [Double] { let all = Array(shares.prefix(fits)), sum = all.reduce(0, +); return all.map { $0 / sum * width } }
 
   /// The number of the column that holds the window or is the column `id`.
   public func column(of id: String) -> Int? { columns.firstIndex { $0.id == id || $0.windows.contains { $0.id == id } } }
 
-  /// Puts the first column in view right after a change: if all columns fit, they are in the order of their numbers.
-  public mutating func settle() { if !columns.isEmpty { first = columns[more > 0 ? at : 0].id } }
-
-  /// Moves the view by `by` columns, around the ring. The widths go along.
-  public mutating func turn(by: Int) {
-    guard more > 0, by != 0 else { return }
-    let was = shares
-    first = columns[mod(at + by, columns.count)].id
-    shares = was.indices.map { was[mod($0 + by, was.count)] }
-  }
-
-  /// Brings the column with the number `n` into view, as near as possible, to columns that follow each other by number. A page with one column goes
-  /// the shorter way around the ring.
-  public mutating func show(_ n: Int) {
-    let far = mod(n - at, columns.count)
-    guard far >= fits else { return }
-    if fits > 1 { turn(by: (n < at ? min(n, more) : n - fits + 1) - at) } else { let left = columns.count - far; turn(by: far <= left ? far : -left) }
-  }
-
-  /// Takes the columns of the program. If the first column in view is gone, the next one that is left takes its place.
-  public mutating func lay(_ rows: [Column]) {
-    let start = at, left = Set(rows.map(\.id)), old = columns
-    if !old.isEmpty { first = old.indices.map { old[mod(start + $0, old.count)].id }.first { left.contains($0) } }
-    columns = rows
-    settle()
-  }
-
   /// Moves the column `id` to the place at `x`. The other columns in view make room, and every place keeps its width.
   public mutating func put(column id: String, x: Double) {
     guard let from = columns.firstIndex(where: { $0.id == id }) else { return }
-    let start = at, wide = widths, part = columns[from]
-    var ring = columns.indices.map { columns[mod(start + $0, columns.count)] }.filter { $0.id != id }, n = 0, side = 0.0
+    let start = at, wide = widths, part = columns.remove(at: from); var n = 0, side = 0.0
     while n < wide.count - 1 && x >= side + wide[n] { side += wide[n]; n += 1 }
-    ring.insert(part, at: n)
-    columns = ring.indices.map { ring[mod($0 - start, ring.count)] }; first = ring[0].id
+    columns.insert(part, at: min(start + n, columns.count)); first = columns[start].id
   }
 
-  /// Moves the window `id` into the column with the number `to`, at the height `y` of `room` points. It takes the rest of the window at that place.
-  /// The sizes of both columns must be in points.
-  public mutating func put(window id: String, into to: Int, y: Double, room: Double) {
+  /// Shows `rows` windows of the column with the number `n`, from the one at the place `first` on, or else the last ones.
+  public mutating func show(_ rows: Int, of n: Int, from first: Int) {
+    let count = columns[n].windows.count, at = max(0, min(first, count - rows))
+    for k in 0..<count { columns[n].windows[k].seen = k >= at && k < at + rows }
+  }
+  private func shown(_ n: Int) -> [Int] { columns[n].windows.indices.filter { columns[n].windows[$0].seen == true } }
+  /// Moves the window `id` into the column with the number `to`, at the height `y` of the windows in view, which have `room` points. It takes the rest of the
+  /// window at that place. A column shows `rows` windows. The sizes of both columns must be in points.
+  public mutating func put(window id: String, into to: Int, y: Double, room: Double, rows: Int) {
     guard let from = column(of: id), let was = columns[from].windows.firstIndex(where: { $0.id == id }), from != to || columns[from].windows.count > 1 else { return }
     var part = columns[from].windows.remove(at: was)
-    if !columns[from].windows.isEmpty { columns[from].windows[max(was - 1, 0)].size += part.size }
-    var all = columns[to].windows
-    let least = Self.lowest
-    if all.isEmpty { part.size = room; all = [part] }
+    let left = shown(from)
+    if !left.isEmpty { columns[from].windows[left[max(left.filter { $0 < was }.count - 1, 0)]].size += part.size }
+    if from != to { show(rows, of: from, from: left.first ?? 0) }
+    let seen = shown(to), least = Self.lowest, first = seen.first ?? 0; var all = columns[to].windows, at = all.count
+    if seen.isEmpty { part.size = room }
     else if y < least / 2 {
-      part.size = max(min(part.size, all[0].size - least), least); all[0].size = max(all[0].size - part.size, least)
-      all.insert(part, at: 0)
+      part.size = max(min(part.size, all[first].size - least), least); all[first].size = max(all[first].size - part.size, least); at = first
     } else {
       var start = 0.0, n = 0
-      while n < all.count - 1 && y >= start + all[n].size { start += all[n].size; n += 1 }
-      let whole = all[n].size
-      all[n].size = max(min(y - start, whole - least), least); part.size = max(whole - all[n].size, least)
-      all.insert(part, at: n + 1)
+      while n < seen.count - 1 && y >= start + all[seen[n]].size { start += all[seen[n]].size; n += 1 }
+      let whole = all[seen[n]].size
+      all[seen[n]].size = max(min(y - start, whole - least), least); part.size = max(whole - all[seen[n]].size, least); at = seen[n] + 1
     }
-    columns[to].windows = all
+    all.insert(part, at: at); columns[to].windows = all
+    // The view moves as little as possible.
+    let top = first + (at <= first ? 1 : 0); show(rows, of: to, from: at < top ? at : max(top, at - rows + 1))
   }
 
   /// The width of the column with the number `n`: that of its place, or for a column out of view, of the place where it would be.
-  public func width(of n: Int) -> Double { widths[mod(mod(n - at, columns.count), fits)] }
+  public func width(of n: Int) -> Double { let wide = widths; return wide[((n - at) % wide.count + wide.count) % wide.count] }
 
   /// Moves the window `id` to the place `at` among the other windows of the column with the number `to`. In another column it takes half of the space of the window beside it.
   public mutating func move(window id: String, into to: Int, at: Int) {
@@ -119,23 +93,11 @@ public struct Strip {
   /// Moves the column `id` to the number `to` among the others.
   public mutating func move(column id: String, to: Int) {
     guard let from = columns.firstIndex(where: { $0.id == id }) else { return }
-    let part = columns.remove(at: from); columns.insert(part, at: min(to, columns.count)); settle()
+    let part = columns.remove(at: from); columns.insert(part, at: min(to, columns.count))
   }
 
-  /// Gives the window or the column in view `id` all the space that the others can spare. If it already has that space, makes all equal. The sizes must be in points.
-  public mutating func most(_ id: String) {
-    func grown(_ sizes: [Double], _ n: Int, _ least: Double, _ room: Double) -> [Double] {
-      let spare = sizes.indices.allSatisfy { $0 == n || sizes[$0] <= least + 1 }
-      return sizes.indices.map { spare ? 1 : $0 == n ? max(room - least * Double(sizes.count - 1), least) : least }
-    }
-    guard let n = column(of: id) else { return }
-    if columns[n].id == id { if let place = seen.firstIndex(of: n) { shares = grown(widths, place, least, width) }; return }
-    let sizes = columns[n].windows.map(\.size), its = columns[n].windows.firstIndex { $0.id == id }!
-    for (k, size) in grown(sizes, its, Self.lowest, sizes.reduce(0, +)).enumerated() { columns[n].windows[k].size = size }
-  }
-
-  /// Divides the space of two places beside each other: the first of them gets `size` points.
-  public mutating func divide(place n: Int, size: Double) {
+  /// Divides the space of two places beside each other: the first of them gets `size` points. No column is narrower than `least`.
+  public mutating func divide(place n: Int, size: Double, least: Double) {
     var wide = widths; guard n + 1 < wide.count else { return }
     let both = wide[n] + wide[n + 1]
     wide[n] = max(least, min(both - least, size)); wide[n + 1] = both - wide[n]; shares = wide

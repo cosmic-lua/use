@@ -1836,6 +1836,10 @@ end
 local function selects(window: Part, unit: Units.Unit)
   caught_up(window)
   Outline.open(window, unit.from - 1)
+  if by_person then
+    -- The next tap can come before the page has the answer.
+    window.selected = { text = window.body:sub(unit.from, unit.past - 1), start = Lines.units(window.body, unit.from - 1), ["end"] = Lines.units(window.body, unit.past - 1) }
+  end
   tell({ kind = "select", id = window.id, from = Lines.units(window.body, unit.from - 1), to = Lines.units(window.body, unit.past - 1), mine = by_person })
 end
 
@@ -1887,8 +1891,9 @@ local function click(window: Part, rest: string): (true) | (nil, Failure)
   return true
 end
 
---- `more START END` selects the next larger unit around the selection. `less` returns to the previous one.
-local function larger(window: Part, rest: string): (true) | (nil, Failure)
+--- `more START END` selects the next larger unit around the selection. `less` returns to the previous one. With `as_click`, the unit is the one that one
+--- more click selects, and nothing stays selected if there is no larger one.
+local function larger(window: Part, rest: string, as_click?: boolean): (true) | (nil, Failure)
   local all = numbers(rest)
   local start, after = all[1], all[2]
   if start == nil then
@@ -1902,8 +1907,11 @@ local function larger(window: Part, rest: string): (true) | (nil, Failure)
   else
     grown[1] = { from = from, past = past, level = 2 }
   end
-  local unit = Units.larger(window.body, sort_of(window), from, past, window.rendered)
-  if unit == nil then return true end
+  local unit = (if as_click == true then Units.wider else Units.larger end)(window.body, sort_of(window), from, past, window.rendered)
+  if unit == nil then
+    if as_click == true then selects(window, { from = past, past = past, level = 2 }) end
+    return true
+  end
   grown[#grown + 1] = unit
   window.grown = grown
   anchored(window, unit, unit.level)
@@ -3098,6 +3106,24 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
   end,
   select = click,
   reach = reach,
+  -- `tap AT` is a tap of a finger on the selection, or the second of two quick taps. On the selection, it selects the next larger unit, and otherwise the
+  -- word at AT.
+  tap = function(window: Part, rest: string): (true) | (nil, Failure)
+    local at, its = numbers(rest)[1], window.selected or {}
+    if at == nil then
+      return nil, Failure.new("tap: the position is missing. Write a line such as `tap 120`")
+    end
+    local from, past = Json.integer_of(its["start"]) or 0, Json.integer_of(its["end"]) or 0
+    if from < past and at >= from and at <= past then
+      return larger(window, ("%d %d"):format(from, past), true)
+    end
+    if String.trim(window.body) == "" then
+      -- The page waits for an answer to each tap.
+      selects(window, { from = 1, past = 1, level = 2 })
+      return true
+    end
+    return click(window, ("%d 2"):format(at))
+  end,
   -- `fold AT` collapses the section of the heading at a position, or opens it, and `fold AT all` does so with all of its level.
   fold = function(window: Part, rest: string): (true) | (nil, Failure)
     Outline.of(window):turn(Lines.byte(window.body, numbers(rest)[1] or 0) + 1, String.ends_with(rest, " all"))

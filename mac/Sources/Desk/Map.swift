@@ -15,9 +15,14 @@ final class Map: NSView {
   private(set) var part = 1.0
   private var anchor: (id: String, box: NSRect)?, clock: Timer?
   private var closing = false
+  /// The part to which the map zooms in when the program has brought it into view, and whether the person chose it.
+  private(set) var goes: String?
+  private var chosen = false
+  /// The first column in view when the map opened.
+  private let first: String?
 
   init(_ page: Page) {
-    self.page = page; super.init(frame: page.area.frame)
+    self.page = page; first = page.strip.first; super.init(frame: page.area.frame)
     addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
   }
   required init?(coder: NSCoder) { fatalError() }
@@ -35,6 +40,9 @@ final class Map: NSView {
     var x = 0.0
     for (n, column) in strip.columns.enumerated() {
       let all = column.windows.map { page.windows[$0.id]! }, above = page.columns[column.id]!.barHeight, sizes = divided(room.height - above, shares: column.windows.map(\.size), least: Strip.lowest, most: all.map { $0.most }); var y = above
+      // The tag of the column is in the map too, scaled like the windows.
+      let tag = page.columns[column.id]!; if tag.superview !== area { area.addSubview(tag) }
+      tag.isHidden = false; tag.above.isHidden = true; tag.below.isHidden = true; tag.handle.label = String(n + 1); tag.place = NSRect(x: x + 1, y: 0, width: wide[n] - 1, height: room.height); tag.stand()
       for (k, one) in all.enumerated() {
         one.isHidden = false; one.frame = NSRect(x: x + 1, y: y.rounded(), width: wide[n] - 1, height: (y + sizes[k]).rounded() - y.rounded()); y += sizes[k]
         windows.append(Part(id: one.id, column: n, box: one.frame, name: String(one.tag_.text.prefix { !$0.isWhitespace && $0 != "|" })))
@@ -49,7 +57,7 @@ final class Map: NSView {
     let zoom = room.width / seen.width
     let place = { (part: Part) in Part(id: part.id, column: part.column, box: NSRect(x: (part.box.minX - seen.minX) * zoom, y: (part.box.minY - seen.minY) * zoom, width: part.box.width * zoom, height: part.box.height * zoom), name: part.name) }
     windows = windows.map(place); columns = columns.map(place)
-    if let dragged { for one in moving(dragged.id) { page.windows[one]?.frame.origin.x += dragged.by.x / zoom; page.windows[one]?.frame.origin.y += dragged.by.y / zoom } }
+    if let dragged { for one in moving(dragged.id) { page.windows[one]?.frame.origin.x += dragged.by.x / zoom; page.windows[one]?.frame.origin.y += dragged.by.y / zoom }; page.columns[dragged.id]?.frame.origin.x += dragged.by.x / zoom; page.columns[dragged.id]?.frame.origin.y += dragged.by.y / zoom }
     area.needsDisplay = true; needsDisplay = true
   }
   /// The windows that move with the window or column `id`.
@@ -121,13 +129,21 @@ final class Map: NSView {
 
   /// Zooms out from the active window.
   func open(from one: WindowView) { anchor = (one.id, one.frame); go(from: 0, to: 1) }
-  /// Zooms in to the window or column `id`, or back to the active window.
+  /// Zooms in to the window or column `id`, or back to the active window. The program first brings its column into view.
   func close(_ id: String? = nil) {
     guard !closing, let page else { return }
+    if let to = id ?? page.current?.id, id != nil || moved || page.strip.first != first, !page.shows(to) {
+      goes = to; chosen = id != nil; page.write("\(to)/ctl", page.windows[to] == nil ? "show" : "focus"); return
+    }
+    zoom(id)
+  }
+  /// The program has brought the window or column `id` into view.
+  func came(_ id: String) { let own = goes == id && !chosen; goes = nil; if !closing { zoom(own ? nil : id) } }
+  private func zoom(_ id: String?) {
+    guard let page else { return }
     closing = true; mark = nil; over = nil
     let to = id ?? page.current?.id
     // The page lays out its columns for a moment, which gives the place at which the zoom ends.
-    if id != nil || moved, let to { page.bring(to) }
     page.map = nil; page.needsLayout = true; page.layoutSubtreeIfNeeded()
     anchor = to.flatMap { to in page.windows[to].map { (to, $0.frame) } ?? page.columns[to].map { (to, NSRect(x: $0.place.minX, y: 0, width: $0.place.width, height: page.area.frame.height)) } }
     page.map = self; page.needsLayout = true
@@ -154,15 +170,20 @@ extension Page {
   /// Shows the map, or closes it.
   func show_map() {
     if let map { return map.close() }
-    guard let one = current.flatMap({ windows[$0.id] }) ?? strip.seen.flatMap({ strip.columns[$0].windows }).first.flatMap({ windows[$0.id] }) else { return }
+    guard let one = current.flatMap({ windows[$0.id] }) ?? first else { return }
     needsLayout = true; layoutSubtreeIfNeeded()
     let map = Map(self); self.map = map; addSubview(map, positioned: .above, relativeTo: nil); window?.makeFirstResponder(map); map.open(from: one)
   }
   /// Moves a window to a place in the column `column`, or a column to the number `column`.
   func move(_ id: String, _ column: Int, _ at: Int) {
-    if windows[id] != nil { strip.move(window: id, into: column, at: at) } else { strip.move(column: id, to: column) }
+    if windows[id] != nil {
+      // Each column shows the windows from the first one that it had in view.
+      let from = strip.column(of: id), tops = strip.columns.map { $0.windows.first { $0.seen == true && $0.id != id }?.id }
+      strip.move(window: id, into: column, at: at)
+      for n in Set([from, column].compactMap { $0 }) { strip.show(rows, of: n, from: strip.columns[n].windows.firstIndex { $0.id == tops[n] } ?? 0) }
+    } else { strip.move(column: id, to: column) }
     needsLayout = true; keep()
   }
-  /// Brings the column of a window, or a column, into view.
-  func bring(_ id: String) { if let n = strip.column(of: id) { strip.show(n) } }
+  /// Whether a window or a column is in view.
+  func shows(_ id: String) -> Bool { windows[id].map(visible) ?? strip.seen.contains { strip.columns[$0].id == id } }
 }

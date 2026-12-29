@@ -103,6 +103,30 @@ local function test_a_drag_adds_text_only_on_its_side()
   end, { files = { ["l.md"] = LIST } })
 end
 
+local function test_taps_on_the_selection_select_more()
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb s.md")
+    --- Taps at `at`, and checks the selection.
+    local function tap(at: string, wanted: string)
+      desk:ctl("s.md", "tap " .. tostring(desk:place("s.md", at)))
+      assert(desk:held("s.md") == wanted, at .. ": " .. desk:held("s.md"))
+    end
+    desk:select("s.md", "")
+    tap("Two", "Two")
+    tap("Two", "Two (or b).")
+    tap("One", "One")
+    tap("One", "One a.")
+    tap("a.", "One a. Two (or b). Three c.")
+    tap("Three", "One a. Two (or b). Three c.\n\nFive e. Six f.")
+    tap("Three", "")
+    -- A selection by the handles need not be a unit.
+    desk:select("s.md", "wo (o")
+    tap("wo", "Two (or b).")
+    desk:select("s.md", "or")
+    tap("or", "Two (or b).")
+  end, { files = { ["s.md"] = "One a. Two (or b). Three c.\n\nFive e. Six f.\n" } })
+end
+
 local function test_a_click_with_shift_takes_whole_units()
   Desk.run(function(desk)
     desk:line("home.md", "win plumb s.md")

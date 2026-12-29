@@ -7,6 +7,8 @@ public final class Desk: NSObject, NSWindowDelegate {
   private var watch: Any?
 
   public init(_ places: Places, keys: Keys, seal: Seal, pass: Seal, bridge: Bridge?, carry: Carry, nap: Nap? = nil, fonts: URL?, size: NSSize = NSSize(width: 1280, height: 860)) {
+    // The letters are as thin as those of the page, which asks for `antialiased`. macOS reads this before it draws the first letter.
+    CFPreferencesSetAppValue("AppleFontSmoothing" as CFString, 0 as CFNumber, kCFPreferencesCurrentApplication)
     if let fonts { Look.fonts(in: fonts) }
     page = Page(places, keys: keys, seal: seal, pass: pass, bridge: bridge, carry: carry, nap: nap)
     window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)

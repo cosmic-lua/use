@@ -10,16 +10,16 @@ public struct Mark: Decodable, Sendable {
     public var range: NSRange { NSRange(location: max(from, 0), length: max(to - from, 0)) }
     /// Whether the words are gone, until the program sends the mark again.
     public var lost: Bool { from < 0 }
+    mutating func edited(at: Int, was: Int, now: Int) {
+      if to <= from { return }
+      (from, to) = moved((from, to), at: at, was: was, now: now); if to <= from { (from, to) = (-1, -1) }
+    }
   }
   public var id: String, kind: Kind, on: Spot, to: Spot?, points: [[Double]]?, path: String?, text: String?, lines: [String]?, pale: Bool?
 
   /// Moves the words behind a change of the text. If that is not enough, the program sends the marks again.
   public mutating func edited(at: Int, was: Int, now: Int) {
-    func move(_ spot: inout Spot) { 
-      if spot.to <= spot.from { return }
-      (spot.from, spot.to) = moved((spot.from, spot.to), at: at, was: was, now: now); if spot.to <= spot.from { (spot.from, spot.to) = (-1, -1) }
-    }
-    move(&on); if to != nil { move(&to!) }
+    on.edited(at: at, was: was, now: now); to?.edited(at: at, was: was, now: now)
   }
 
   /// Returns the shape of the mark. `on` and `end` are the present rectangles of its words and of those at the end of an arrow.

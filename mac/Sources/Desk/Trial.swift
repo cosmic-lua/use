@@ -31,6 +31,27 @@ extension Page {
     return out
   }
   public func tag(_ name: String) -> String? { named(name)?.tag_.text }
+  /// The lines of a window in sight that have a height, and the signs of its sections while the mouse is over it.
+  public func lines(_ name: String) -> [String] {
+    guard let view = named(name)?.view else { return [] }; var out: [String] = []; let manager = view.layoutManager!; manager.ensureLayout(for: view.textContainer!)
+    manager.enumerateLineFragments(forGlyphRange: NSRange(location: 0, length: manager.numberOfGlyphs)) { box, _, _, glyphs, _ in if box.height > 0 { out.append(view.content.substring(with: manager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)).trimmingCharacters(in: .newlines)) } }
+    return out
+  }
+  public func signs(_ name: String, over: Bool = true) -> [String] { guard let view = named(name)?.view else { return [] }; view.over = over; view.needsLayout = true; layoutSubtreeIfNeeded(); return view.buttons.map { $0.said.trimmingCharacters(in: .whitespaces) } }
+  /// Clicks on the sign `n` of a section, from 0.
+  public func folds(_ n: Int, in name: String) { _ = signs(name); if let all = named(name)?.view.buttons, n < all.count { all[n].does(nil) } }
+  /// The comments on a window: the sign of each, and its texts if it is open.
+  public func remarks(_ name: String) -> [String] { layoutSubtreeIfNeeded(); return named(name)?.groups.visible.map { ([$0.sign.said] + ($0.superview == nil ? [] : $0.said)).joined(separator: "; ") } ?? [] }
+  /// The space between the line of `above` and the first group, and between the group and the line of `below`.
+  public func room(_ above: String, _ below: String, in name: String) -> [Double] {
+    layoutSubtreeIfNeeded(); guard let one = named(name), let group = one.groups.visible.first(where: { $0.superview != nil }), let top = place(above, in: name), let foot = place(below, in: name) else { return [] }
+    return [Double(group.frame.minY - top.maxY), Double(foot.minY - group.frame.maxY)]
+  }
+  /// Types an answer to the comment `n`, or presses `Answer`, `Close` or its sign.
+  public func answer(_ words: String, to n: Int = 0, in name: String) { layoutSubtreeIfNeeded(); if let all = named(name)?.groups.visible, n < all.count { window?.makeFirstResponder(all[n].answer); all[n].answer.insertText(words, replacementRange: NSRange(location: NSNotFound, length: 0)) } }
+  public func remark(_ what: String, _ n: Int = 0, in name: String) { layoutSubtreeIfNeeded(); if let all = named(name)?.groups.visible, n < all.count { all[n].press(what) } }
+  /// The words in the field that has the cursor.
+  public var answering: String? { (window?.firstResponder as? Answer)?.string }
   /// Whether a command in the tag of a window has something to do.
   public func offers(_ command: String, in name: String) -> Bool? { named(name).map { one in one.tag_.words.contains { one.tag_.content.substring(with: $0) == command } } }
   public var names: [String] { strip.columns.map { $0.windows.map { windows[$0.id]?.name ?? "" }.joined(separator: " ") } }
@@ -164,8 +185,8 @@ extension Page {
   /// Whether the tags of all columns in view are in sight, each directly above the first window.
   public var topped: Bool {
     strip.seen.allSatisfy { n in
-      let column = strip.columns[n], tag = columns[column.id]!, first = column.windows.first.map { windows[$0.id]! }
-      return !tag.isHidden && !tag.tag_.isHidden && tag.frame.height >= look.tall && !tag.tag_.text.isEmpty && (first == nil || abs(convert(first!.bounds, from: first!).minY - convert(tag.bounds, from: tag).maxY) < 1.5)
+      let column = strip.columns[n], tag = columns[column.id]!, first = column.windows.first { $0.seen == true }.map { windows[$0.id]! }
+      return !tag.isHidden && !tag.tag_.isHidden && tag.frame.height >= look.tall && !tag.tag_.text.isEmpty && (first == nil || abs(convert(first!.bounds, from: first!).minY - convert(tag.bounds, from: tag).maxY - tag.above.high) < 1.5)
     }
   }
   /// The color of the page `off` points left of the first letter of `words` in the text of a window, from 0 to 1 for each part.
@@ -291,8 +312,38 @@ extension Page {
     guard let tag = named(name)?.tag_, let box = tag.boxes(tag.content.range(of: word)).first else { return }
     let at = tag.convert(NSPoint(x: box.midX, y: box.midY), to: nil); hold(tag, from: at, to: at, during: during)
   }
+  /// Goes to a window, which the program brings into view.
+  public func views(_ name: String) { if let one = named(name) { write("\(one.id)/ctl", "focus") } }
+  /// The windows of the column with the number `n` (from 0) in view, and the letters above and below them.
+  public func lettered(_ n: Int) -> (above: [String], seen: [String], below: [String]) {
+    layoutSubtreeIfNeeded(); guard strip.columns.indices.contains(n), let view = columns[strip.columns[n].id] else { return ([], [], []) }
+    return (view.above.all.map(\.letter), strip.columns[n].windows.compactMap { windows[$0.id] }.filter { !$0.isHidden }.map(\.name), view.below.all.map(\.letter))
+  }
+  /// Presses a letter below the windows of a column.
+  public func press(letter: String, of n: Int) { let bar = columns[strip.columns[n].id]!.below; if let n = bar.all.firstIndex(where: { $0.letter == letter }) { bar.pressed(n + 1) } }
+  /// Whether the windows in view and the letters fill a column without a gap.
+  public func filled(_ n: Int) -> Bool {
+    let view = columns[strip.columns[n].id]!, all = strip.columns[n].windows.compactMap { windows[$0.id] }.filter { !$0.isHidden }.map { convert($0.bounds, from: $0) }
+    return !all.isEmpty && zip(all, all.dropFirst()).allSatisfy { abs($0.maxY - $1.minY) < 1.5 } && abs(all.last!.maxY - (bounds.height - view.below.high)) < 1.5
+  }
   /// Presses the number of a column.
   public func go(_ n: Int) { go(column: n) }
+  /// Lets things move as on a screen, and says how far the columns are from their places.
+  public var motion: Bool { get { Glide.tried } set { Glide.tried = newValue } }
+  public var away: Double { slide }
+  /// The left edges of the windows that show, by name.
+  public var lefts: [String: Double] { layoutSubtreeIfNeeded(); return Dictionary(windows.values.filter { !$0.isHidden }.map { ($0.name, Double($0.frame.minX)) }, uniquingKeysWith: { a, _ in a }) }
+  public var tops: [String: Double] { layoutSubtreeIfNeeded(); return Dictionary(windows.values.filter { !$0.isHidden }.map { ($0.name, Double($0.frame.minY)) }, uniquingKeysWith: { a, _ in a }) }
+  /// Whether a window lies above all others.
+  public func above(_ name: String) -> Bool { area.subviews.last === named(name) }
+  /// Scrolls sideways by `x` points with Cmd, and lifts the fingers.
+  public func swipes(_ x: Int32, over name: String) {
+    guard let one = named(name) else { return }; puts(one.convert(NSPoint(x: one.bounds.midX, y: one.bounds.midY), to: nil))
+    for n in 0..<5 {
+      let its = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: 0, wheel2: n == 4 ? 0 : x / 4, wheel3: 0)!
+      its.setIntegerValueField(.scrollWheelEventScrollPhase, value: n == 0 ? 1 : n == 4 ? 4 : 2); its.flags = .maskCommand; _ = swiped(NSEvent(cgEvent: its)!)
+    }
+  }
   /// Whether the map is open, and its zoom has ended.
   public var mapped: Bool { map?.part == 1 }
   public var maps: Bool { map != nil }

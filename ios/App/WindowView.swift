@@ -202,9 +202,13 @@ final class WindowView: UIView, Owner {
       held = range.length == 0 ? nil : Held(text: body.content.substring(with: range), start: range.location, end: NSMaxRange(range), jumped: jumped)
     }
     // iOS shows a selection only in the view that has the keys.
-    if range.length > 0 { view.lighted = view.selectedRange }
+    if range.length > 0 { view.lighted = view.isFirstResponder ? nil : view.selectedRange }
   }
-  func chosen(_ start: Int, _ end: Int) { if let range = range(start, end) { reveal(start); hold(range) } }
+  func chosen(_ start: Int, _ end: Int, mine: Bool) {
+    // Each tap has an answer. It is ignored if the person has tapped beside the selection since.
+    if mine && tapping > 0 { tapping -= 1; if dropped > 0 { dropped -= 1; return } }
+    if let range = range(start, end) { reveal(start); hold(range); if range.length > 0 { view.offers() } }
+  }
   /// Lights up a change by someone else for a moment: the new words, or the position of a deletion.
   func light(_ start: Int, _ end: Int) {
     guard let part = range(start, end) else { return }; reveal(start)
@@ -231,8 +235,15 @@ final class WindowView: UIView, Owner {
     if completing { complete("end") }
     if missed { missed = false; page?.write("\(id)/body", text) }
   }
+  /// Selects again what a tap selected, after iOS has removed it. Returns whether there is such a selection, or whether its answer is still to come.
+  func keeps() -> Bool {
+    if selecting { return false }
+    if let held { if !rendered, range(held.start, held.end).map({ body.content.substring(with: $0) }) != held.text { return false }; hold(held.range) }
+    return held != nil || waiting
+  }
   func selected(_ from: Reader) {
     let range = from.selectedRange; guard !selecting, from === view else { return }
+    dropped = tapping
     if from.lighted != nil && dark?.isValid != true { from.lighted = nil }
     if rendered { held = range.length == 0 ? nil : sheet.letters.source(range).map { Held(text: sheet.letters.words(range), start: $0.location, end: NSMaxRange($0)) } }
     else if held?.range != range { held = range.length == 0 ? nil : Held(text: body.content.substring(with: range), start: range.location, end: NSMaxRange(range)) }
@@ -254,6 +265,17 @@ final class WindowView: UIView, Owner {
     if to.hasPrefix("!") { return tag_.press(Self.plain(String(to.dropFirst()))) }
     page?.write("\(id)/ctl", "plumb \(open ?? Self.address(to))")
   }
+  /// Reports a tap that selects, at a letter of the text in view. `was` is the selection when it began: in a text to edit, iOS can select the word itself at the
+  /// second of two quick taps, before this one is known.
+  func tap(_ at: Int, _ was: (held: Held?, waits: Bool)) {
+    // Until the program answers, it knows the selection better than the view.
+    page?.write("\(id)/ctl", (was.waits ? "" : "held \(json(was.held?.json ?? [:]))\n") + "tap \(rendered ? sheet.letters.from(at) : at)"); tapping += 1
+  }
+  /// Removes the selection `was`, if it is still there, after a tap beside it.
+  func drop(_ was: (held: Held?, waits: Bool)) { dropped = tapping; if let held, was.waits || was.held?.range == held.range { hold(NSRange()) } }
+  var waiting: Bool { tapping > dropped }
+  /// The number of taps without an answer yet, and how many of the next answers are too late.
+  private var tapping = 0, dropped = 0
   /// Requests the next larger unit, or the previous one.
   func grow(_ more: Bool) {
     let at = held?.range ?? NSRange(location: rendered ? sheet.letters.from(sheet.selectedRange.location) : body.selectedRange.location, length: 0)
