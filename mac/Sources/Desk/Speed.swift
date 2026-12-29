@@ -68,9 +68,9 @@ import Host
     let start = Self.now; does(); let ms = (Self.now - start) * 1000
     parts[part, default: 0] += ms; return ms
   }
-  /// The person pressed a key or a button.
+  /// The person pressed a key or a button, or let a button go. A loop that waits for the button itself calls this too.
   func hears(_ event: NSEvent) {
-    guard let name = [NSEvent.EventType.keyDown: "keydown", .leftMouseDown: "pointerdown"][event.type] else { return }
+    guard let name = [NSEvent.EventType.keyDown: "keydown", .leftMouseDown: "pointerdown", .leftMouseUp: "pointerup"][event.type] else { return }
     inputs.append((name, event.timestamp, Self.now))
   }
 
@@ -105,9 +105,20 @@ import Host
     if sizing == nil { sizing = .scheduledTimer(withTimeInterval: 300, repeats: true) { [weak self] _ in MainActor.assumeIsolated { if self?.page?.window?.isVisible == true { self?.sizes() } } } }
   }
   private func sizes() {
-    let files = (try? FileManager.default.contentsOfDirectory(at: disk, includingPropertiesForKeys: [.fileSizeKey])) ?? []
-    let stored = files.reduce(0) { $0 + ((try? $1.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0) }
-    records.add("size", "page", nil, ["memory": Self.memory, "stored": stored, "windows": page?.windows.count ?? 0])
+    let disk = disk
+    // The disk can have many files, so this does not keep the person waiting.
+    Task { @MainActor [weak self] in
+      let stored = await Task.detached(priority: .utility) { Self.size(of: disk) }.value
+      guard let self else { return }
+      self.records.add("size", "page", nil, ["memory": Self.memory, "stored": stored, "windows": self.page?.windows.count ?? 0])
+    }
+  }
+  /// The size of all files in a folder, in bytes.
+  private nonisolated static func size(of folder: URL) -> Int {
+    guard let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.fileSizeKey]) else { return 0 }
+    var all = 0
+    while let file = files.nextObject() as? URL { all += (try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0 }
+    return all
   }
   /// The memory of the app, with the programs of its machine, in bytes, as Activity Monitor shows it.
   private static var memory: Int {

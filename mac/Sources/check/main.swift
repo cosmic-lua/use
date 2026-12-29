@@ -89,11 +89,13 @@ until("a typed line runs", page.names) { page.text("+echo")?.contains("hello fro
 until("the window of the output is only as high as its text", page.height("+echo") ?? -1) { (page.height("+echo") ?? 999) < 200 }
 
 page.lags(0.1); settle()
-page.line("home.md", "Measure \"SELECT kind, name FROM summary UNION SELECT kind, name FROM event\""); page.enter()
-until("the machine has the records of the app", page.text("+Measure") ?? "") {
-  let its = page.text("+Measure") ?? ""
-  return ["page\tstart", "machine\tstart", "input\tkeydown", "frame\tkeydown", "round\troom", "act\troom", "size\tpage"].allSatisfy { its.contains($0 + "\n") }
+let kinds = ["page\tstart", "machine\tstart", "input\tkeydown", "frame\tkeydown", "round\troom", "act\troom", "size\tpage"]
+func recorded() -> Bool { let its = page.text("+Measure") ?? ""; return kinds.allSatisfy { its.contains($0 + "\n") } }
+// While another program writes its records, those of the app wait for the next time.
+for _ in 0..<10 where !recorded() {
+  page.line("home.md", "Measure \"SELECT kind, name FROM summary UNION SELECT kind, name FROM event\""); page.enter(); settle(1); page.lags(0.1)
 }
+expect("the machine has the records of the app", recorded(), page.text("+Measure") ?? "")
 
 let source = "local word = \"é 😀\" -- a comment\n\nlocal function two(): integer\n  return 2\nend\n"
 page.line(nil, "New trial.tl"); page.enter()

@@ -375,7 +375,7 @@ public final class Page: NSView, Owner {
     while let event = window?.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) {
       let at = event.locationInWindow
       if self.layouts != layouts && (moved || event.type != .leftMouseUp) { numbers.dragging = false; numbers.onto = nil; return }
-      if event.type == .leftMouseUp { break }
+      if event.type == .leftMouseUp { speed.hears(event); break }
       if !moved && hypot(at.x - down.locationInWindow.x, at.y - down.locationInWindow.y) < 4 { continue }
       moved = true; NSCursor.closedHand.set(); numbers.dragging = one != nil; drop(id, at: area.convert(at, from: nil), from: was)
       numbers.onto = one == nil ? nil : numbers.number(at: numbers.convert(at, from: nil))
