@@ -229,6 +229,8 @@ local record Going
   mut unkept: boolean
   --- Whether the last try to store the state failed.
   mut full: boolean
+  --- The commands of a window that need the page: its selection, its cursor or the search. The page does them for a shortcut, a typed line and a press.
+  acts: {string: boolean}
   --- Selects another occurrence of the selection.
   mut nearest: function(window: Part, back: boolean)
   --- Stores the state.
@@ -279,6 +281,7 @@ local record Going
   mut complete: function(part: Part?, text: string): (true) | (nil, Failure)
 end
 local going: Going = {
+  acts = { Look = true, Next = true, Previous = true, More = true, Less = true, All = true, Bar = true, Run = true, Now = true, Execute = true },
   fresh = {}, asker = "", children = {}, over = false,
   unkept = false, full = false, source = Own.source("windows"), port = 0, status = "", words = "", first = "", fits = 1, shares = "{}", count = 0,
   dress = function(_: string): {string} return {} end, keep = function() end, lists = function(_: string): boolean
@@ -3124,9 +3127,6 @@ local function ordered(): {Part}
   return out
 end
 
---- The commands of a window that need the page: its selection, its cursor or the search. The page does them for a shortcut, a typed line and a press.
-local ACTS <const>: {string: boolean} = { Look = true, Next = true, Previous = true, More = true, Less = true, All = true, Bar = true, Run = true, Now = true, Execute = true }
-
 --- Runs one line of the `ctl` of `part`, or of the page if `part` is nil.
 local function control(part: Part?, line: string): (true) | (nil, Failure)
   local word, rest = line:match("^(%S+)%s*(.-)%s*$")
@@ -3238,7 +3238,7 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
       end
     end
     if rest == "Back" then return control(nil, "back") end
-    if by_person and part.windows == nil and (ACTS[rest] == true or rest:find("^Look%s") ~= nil) then
+    if by_person and part.windows == nil and (going.acts[rest] == true or rest:find("^Look%s") ~= nil) then
       tell({ kind = "does", id = part.id, how = rest })
       return true
     end
