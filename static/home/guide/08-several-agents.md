@@ -14,7 +14,7 @@ A busy agent reads your message at its next step. `Now`, or Cmd+Shift+Enter, int
 
 The right side of the tag shows which agent gets the text. It is the agent that you wrote to last. To choose another one, write its name after the bar.
 
-You can send notes in the same way: `+Notes` has `Send` and `Now` too. Type `watch +Notes` to an agent, and it reads each new note when you add it.
+[Comments](06-comments.md) do not belong to one agent. Each agent can work on them: click `Comments` in its tag, or give each agent another folder, such as `Comments practice/`. Each answer has the name of the agent that wrote it.
 
 ## start more agents
 

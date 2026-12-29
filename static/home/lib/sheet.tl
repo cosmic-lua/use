@@ -80,13 +80,15 @@ local class Sheet
   --- Why the file cannot be read, and whether the person knows it.
   mut unread?: Failure
   mut warned: boolean
+  --- The comments that show only their sign, by id. This is not in the file, because it is only how this window looks.
+  mut folded: mut {string: boolean}
 
   --- Returns the marks for the page.
   function for_page(self): {Host.Mark} return Drawing.sent(self.marks, self.of) end
 
   --- Returns the open comments for the page. `html` renders a text of one.
   function talks(self, html: function(text: string): string): {Host.Remark}
-    return Drawing.talks(self.marks, self.of, html)
+    return Drawing.talks(self.marks, self.of, html, self.folded)
   end
 
   --- Moves the marks with their words after a change of the text. The host moves them too, so it has to know only what more has changed.
@@ -134,7 +136,7 @@ local class Sheet
       local had = #self.marks > 0 or self.tool ~= nil
       self.name, self.path, self.stamp, self.marks, self.of, self.tool = name, path, "", {}, body, nil
       self.past, self.undone, self.moved, self.unread, self.warned = {}, {}, nil, nil, false
-      self.early = false
+      self.early, self.folded = false, {}
       if had then Hook.told(self.id, false) end
     end
     self:follow(body)
@@ -251,6 +253,14 @@ local class Sheet
     local ok, why = self:set(Drawing.put(self.marks, mark), false)
     if ok == nil then return nil, why end
     return mark.id
+  end
+
+  --- Folds the comment `id` or opens it, and with `all` each comment.
+  function fold(self, id: string, folded: boolean, all: boolean)
+    for _, one in ipairs(self.marks) do
+      if one.kind == "comment" and (all or one.id == id) then self.folded[one.id] = folded end
+    end
+    self:tell()
   end
 
   --- Adds `said` to the comment `id`, if there is one, and closes the comment, opens it, or leaves it as it is.
@@ -379,7 +389,7 @@ Module.COMMANDS = COMMANDS
 function Module.on(told: function(id: string, done: boolean)) Hook.told = told end
 
 function Module.new(id: string): Sheet
-  return { id = id, name = "", path = "", stamp = "", marks = {}, of = "", early = false, late = false, past = {}, undone = {}, warned = false, tool = nil, moved = nil, unread = nil, wrote = nil, placed = nil }
+  return { id = id, name = "", path = "", stamp = "", marks = {}, of = "", early = false, late = false, past = {}, undone = {}, warned = false, folded = {}, tool = nil, moved = nil, unread = nil, wrote = nil, placed = nil }
 end
 
 return Module

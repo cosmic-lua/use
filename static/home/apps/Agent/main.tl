@@ -13,14 +13,15 @@
 --- Antigravity, Gemini, GPT and OpenRouter pass theirs.
 ---
 --- The agent asks for a model if none is chosen and the company does not imply one. It asks for a key if none is stored. `Model`, `Effort` and `Key`
---- in its tag ask again. `Take` gives the notes in +Notes to the model and empties that window. `Read` leaves the notes there, and `Read NAME` reads
---- another window or file. Any line that the person types goes to the model.
+--- in its tag ask again. `Comments` gives the open comments on the windows to the model, and `Comments practice/` those on all files of that folder.
+--- Any other line that the person types goes to the model.
 
 local Agent = require("cosmic.agent")
 local Anthropic = require("cosmic.agent.anthropic")
 local Auth = require("cosmic.agent.auth")
 local Channel = require("cosmic.channel")
 local Child = require("cosmic.child")
+local Comments = require("lib.comments")
 local Choice = require("cosmic.agent.choice")
 local Antigravity = require("lib.antigravity")
 local Bridge = require("lib.bridge")
@@ -51,6 +52,7 @@ local Tools = require("cosmic.agent.tools")
 local sys = require("cosmic.sys")
 
 local own = Link.own
+local cwd <const> = assert(sys.getcwd())
 --- What a restarted agent needs to continue. The conversation itself is in the database of the sessions (lib/session.tl).
 local KEPT <const> = (Env.get("HOME") or "/home") .. "/.agent-" .. own .. ".talk.json"
 --- The maximum number of lines that one read returns, unless the call gives `last`.
@@ -242,8 +244,6 @@ local function rest()
   if text ~= listed then list(text) end
 end
 
---- The windows whose new notes the agent receives automatically.
-local watched: mut {string: boolean} = {}
 --- Returns the text of `name`, and whether it comes from a window. A window has priority over a file. If `opens` is true, a file is first opened in a
 --- window.
 local function text_of(name: string, opens?: boolean): (string, boolean) | (nil, Failure)
@@ -338,18 +338,9 @@ local function tool(name: string, description: string, fields: {string: string},
     run = function(input: Tools.Object, _: Tools.Context): Tools.Result return run(input) end }
 end
 
---- Returns the number of notes in `text` in words, or the number of lines if it contains no notes.
-local function counted(text: string): string
-  local count = 0
-  for line in String.lines(text) do
-    if line:match("^%[[^%]]+%]%(<") ~= nil then count = count + 1 end
-  end
-  return if count > 0 then String.counted(count, "note") else String.counted(#String.split(String.trim(text), "\n"), "line") end
-end
-
 local TOOLS <const>: {Tools.Tool} = {
-  tool("read", "Reads a window or a file. If a window has unsaved changes, returns the changed text. Each line starts with its number and a tab. A read of +Notes leaves the notes there. To work through them, use `take`.", {
-    name = "string: the name of the window or file, such as plan.md, sub/a.tl, /use/home.md, +ls or +Notes",
+  tool("read", "Reads a window or a file. If a window has unsaved changes, returns the changed text. Each line starts with its number and a tab.", {
+    name = "string: the name of the window or file, such as plan.md, sub/a.tl, /use/home.md or +ls",
     first = "integer: optional: the first line, or -40 for the last 40 lines",
     last = "integer: optional: the last line",
   }, function(input: Tools.Object): Tools.Result
@@ -371,14 +362,39 @@ local TOOLS <const>: {Tools.Tool} = {
     end
     return good(table.concat(out, "\n") .. (if final < count then "\n(" .. tostring(count) .. " lines in total)" else "" end))
   end),
-  tool("take", "Reads a window and empties it in the same step, so that no note is lost. Use it on +Notes when you start to work through the notes.", {
-    name = "string: the name of the window, such as +Notes or sub/+Notes",
+  tool("comments", "Lists the open comments on the texts, the newest first, each with its id, its address, the words that it is on, and what was said.", {
+    where = "string: optional: a folder, for all files below it, or one text. Without it, these are the comments on the open windows",
+    all = "boolean: optional: true lists the closed ones too",
   }, function(input: Tools.Object): Tools.Result
-    local name = word(input, "name")
-    local whole, why = Link.take(name .. "/body")
-    if whole == nil then return bad(why) end
-    step("took [" .. name .. "](<" .. name .. ">), " .. counted(whole))
-    return good(if String.trim(whole) == "" then "The window is empty." else whole end)
+    local where = word(input, "where")
+    local found, unread = Comments.find(where, cwd, own)
+    if found == nil then return bad(unread) end
+    local text = Comments.listed(found, unread, input["all"] == true)
+    step("read the comments" .. (if where ~= "" then " in [" .. where .. "](<" .. where .. ">)" else "" end))
+    return good(if text == "" then "There are none." else text end)
+  end),
+  tool("comment", "Answers a comment, closes it, or makes a new one. Your name and the time go with it.", {
+    id = "string: the id of the comment, such as plan.md#c3. For a new comment, the name of the text",
+    words = "string: optional: what you say. To close a comment without an answer, leave it out",
+    on = "string: optional: for a new comment, the exact words of the text that it is on",
+    closed = "boolean: optional: true closes the comment, and false opens it again",
+  }, function(input: Tools.Object): Tools.Result
+    local id, words, on = word(input, "id"), word(input, "words"), word(input, "on")
+    if on ~= "" then
+      local ok, why = Comments.add(id, cwd, on, words)
+      if ok == nil then return bad(why) end
+      step("commented on [" .. id .. "](<" .. id .. ">): " .. words:gsub("\n", " "))
+      return good("Done.")
+    end
+    local closed = if input["closed"] == nil then nil else input["closed"] == true end
+    if closed == nil and String.trim(words) == "" then
+      return bad("`words` is empty. Write an answer, or close the comment")
+    end
+    local ok, why = Comments.change(id, cwd, words, closed)
+    if ok == nil then return bad(why) end
+    local name = id:match("^(.*)#") or id
+    step((if closed == true then "closed" elseif closed == false then "opened" else "answered" end) .. " the comment on [" .. name .. "](<" .. name .. ">)" .. (if words ~= "" then ": " .. words:gsub("\n", " ") else "" end))
+    return good("Done.")
   end),
   tool("change", "Replaces one text in a window or a file, and shows the new text to the person. Saves the file, unless the window contains unsaved changes of the person.", {
     name = "string: the name of the window or the file",
@@ -416,15 +432,6 @@ local TOOLS <const>: {Tools.Tool} = {
     local ok, why = show(address)
     if ok == nil then return bad(why) end
     step("showed " .. (if address:match(":%d+[%d,]*$") ~= nil then address else "[" .. address .. "](<" .. address .. ">)" end))
-    return good("Done.")
-  end),
-  tool("watch", "Sends you each new note in a window automatically, a few seconds after the person writes it. The window does not have to exist yet. You receive its current notes immediately.", {
-    name = "string: the window, such as +Notes or sub/+Notes",
-    off = "boolean: optional: true stops it",
-  }, function(input: Tools.Object): Tools.Result
-    local name = word(input, "name")
-    if input["off"] == true then watched[name:lower()] = nil else watched[name:lower()] = true end
-    step(if input["off"] == true then "stopped watching " .. name else "started watching " .. name end)
     return good("Done.")
   end),
   tool("ask", "Sends a message to another agent, or to any program that takes lines, and waits for its answer, which is the last text of its turn. If a message for you arrives first, you receive that message, and the answer follows later automatically.", {
@@ -554,11 +561,7 @@ end
 
 --- Stores the state of this program for its next start.
 local function keep()
-  local names: mut {Json.Value} = {}
-  for name in pairs(watched) do
-    names[#names + 1] = name
-  end
-  assert(Fs.write(KEPT, assert(Json.encode({ model = model, effort = effort, session = session, session_by = session_by, mine = numbers(mine), theirs = numbers(theirs), words = Json.array(WORDS), watched = Json.array(names), listed = listed, list_name = list_name, owed = owed }))))
+  assert(Fs.write(KEPT, assert(Json.encode({ model = model, effort = effort, session = session, session_by = session_by, mine = numbers(mine), theirs = numbers(theirs), words = Json.array(WORDS), listed = listed, list_name = list_name, owed = owed }))))
 end
 
 --- Restores the stored state and returns true, or returns false if nothing is stored.
@@ -571,9 +574,6 @@ local function back(): boolean
   listed, list_name, owed = word(kept, "listed"), word(kept, "list_name"), word(kept, "owed")
   for _, one in ipairs(Json.array_of(kept["words"]) or {}) do
     offered[Json.string_of(one) or ""] = true
-  end
-  for _, name in ipairs(Json.array_of(kept["watched"]) or {}) do
-    watched[Json.string_of(name) or ""] = true
   end
   return true
 end
@@ -600,13 +600,6 @@ end
 --- Returns the text that the model receives for an event, or "" if there is none. Also adds the event to the transcript.
 local function heard(event: {string: Json.Value}): string
   flush()
-  if event["kind"] == "body" then
-    local name = word(event, "name")
-    local notes, _ = Link.take(name .. "/body")
-    if notes == nil or String.trim(notes) == "" then return "" end
-    quoted(notes)
-    return "New notes from " .. name .. ", which is empty now:\n\n" .. notes
-  end
   local words = word(event, "text")
   local from = word(event, "from")
   if event["kind"] == "answer" then
@@ -626,31 +619,39 @@ local function heard(event: {string: Json.Value}): string
     quoted(words)
     return "The person sent you this from the window " .. of .. ":\n\n" .. words
   end
-  local how, named = words:match("^(%a+)%s*(%S*)$")
-  if event["kind"] == "press" and (how == "Read" or how == "Take") then
-    local name = if named == nil or named == "" then "+Notes" else named end
-    local text: string? = nil
-    if how == "Take" then text = Link.take(name .. "/body") else text = text_of(name) end
-    local empty = text == nil or String.trim(text) == ""
-    quoted(how .. " [" .. name .. "](<" .. name .. ">)" .. (if empty then ", which is empty" else ":\n\n" .. (text or "") end))
-    if empty then return "" end
-    return "The person sends you the text of " .. name .. (if how == "Take" then ", which is empty now" else ", which stays there" end) .. ". Do what the text asks, or comment on it:\n\n" .. (text or "")
+  -- `Comments` in the tag, with a folder or a text after it if the person typed one. A line that names none is a message.
+  local where = words:match("^Comments%s+(%S+)$") or if words == "Comments" then "" else nil end
+  local none: {string} = {}
+  local found, unread: {Comments.Found}?, {string} = nil, none
+  if where ~= nil then
+    local all, wrong = Comments.find(where, cwd, own)
+    if all ~= nil then found, unread = all, wrong end
+  end
+  if where ~= nil and found ~= nil then
+    local open: mut {string} = {}
+    for _, one in ipairs(found) do
+      if one.item.closed then continue end
+      local address = one.name .. ":" .. one.item.lines
+      open[#open + 1] = "- [" .. address .. "](<" .. one.of.path .. ":" .. one.item.lines .. one.item.fragment .. ">) " .. one.item.says[#one.item.says]!.text:gsub("\n", " ")
+    end
+    local count = String.counted(#open, "open comment") .. (if where ~= "" then " in " .. where else " on the open windows" end)
+    for _, one in ipairs(unread) do
+      open[#open + 1] = "- cannot read " .. one
+    end
+    quoted(count .. (if #open > 0 then ":\n\n" .. table.concat(open, "\n") else "" end))
+    if #open == 0 then return "" end
+    return "The person asks you to work on these comments:\n\n" .. Comments.listed(found, unread)
   end
   quoted(words)
   return words
 end
 
---- Lists the open windows with their status, and the number of notes in each notes window.
+--- Lists the open windows with their status.
 local function windows(): string
   local out: mut {string} = {}
   for line in String.lines(assert(Link.read(""))) do
     local id, name, does = line:match("^(%S+) (%S+) ?(.*)$")
     if id ~= nil and id ~= own and name ~= nil then
-      if Fs.basename(name):lower() == "+notes" then
-        local text, _ = Link.read(id .. "/body")
-        local _, count = (text or ""):gsub("%]%(<%./", "")
-        name = name .. " with " .. String.counted(count, "note")
-      end
       out[#out + 1] = id .. " " .. name .. (if (does or "") ~= "" then " (" .. (does or "") .. ")" else "" end)
     end
   end
@@ -910,9 +911,6 @@ local function serve()
   end)
   Poll.spawn(function()
     for event in all do
-      if event["kind"] == "body" and event["typed"] ~= true and watched[word(event, "name"):lower()] == true then
-        local _, _ = queue:try_send(event)
-      end
       local how, name = word(event, "how"), word(event, "name")
       if how ~= "" and touched[name] == true then
         local pressed = "The person pressed " .. (if how == "undo" then "Undo" else "Redo" end) .. " in " .. name .. ". This replaced `" .. word(event, "was"):sub(1, 300) .. "` with `" .. word(event, "now"):sub(1, 300) .. "`."
@@ -920,9 +918,6 @@ local function serve()
       end
     end
   end)
-  for name in pairs(watched) do
-    later[#later + 1] = { kind = "body", name = name }
-  end
   local first = ready(queue)
   if first == nil then return end
   local function level(name: string): string
@@ -939,7 +934,6 @@ local function serve()
   local function another(): string
     return "`win run -i Agent " .. (company_of(model) or "any") .. " " .. model .. (if effort ~= "" then " " .. effort else "" end) .. "` starts another agent of your kind."
   end
-  local cwd = assert(sys.getcwd())
   local where = "Your id is " .. own .. ", which is also the id of your window. Your folder is " .. cwd .. ". A name without a / at the start is relative to it. " .. another()
   --- Says that the conversation is not stored from now on.
   local function unstored(why: Failure)
@@ -991,7 +985,7 @@ local function serve()
   agent.on = function(event: Agent.Event)
     if event.kind == "delta" or event.kind == "text" then comes(event.kind, event.text) end
   end
-  --- The model receives lines at its next step. Notes and settings wait until the end of its turn.
+  --- The model receives lines at its next step. Settings wait until the end of its turn.
   local function stopping(): boolean return halted end
   local function steering(): {string}
     local out: mut {string} = {}
@@ -1008,7 +1002,7 @@ local function serve()
     while true do
       local event = queue:receive(0)
       if event == nil or event == false then break end
-      if event["kind"] == "body" or event["kind"] == "typed" or setting(event) ~= nil then
+      if event["kind"] == "typed" or setting(event) ~= nil then
         later[#later + 1] = event
       else
         -- The line that interrupted the model reaches it here.
@@ -1075,16 +1069,10 @@ local function serve()
       keep()
     elseif event["kind"] ~= "typed" then
       choosing = false
-      -- A person often writes several notes in a row.
-      if event["kind"] == "body" then assert(Clock.sleep(Clock.seconds(2))) end
       local words = heard(event)
       if words ~= "" then
         if #news > 0 then words = table.concat(news, "\n") .. "\n\n" .. words end
         while #news > 0 do table.remove(news) end
-        local before: mut {string: boolean} = {}
-        for name in pairs(watched) do
-          before[name] = true
-        end
         -- An agent in another window can have changed the key.
         local now = backend()
         if now ~= nil then agent.sign = now.sign end
@@ -1151,9 +1139,6 @@ local function serve()
         end
         asks, works = {}, false
         doing(if result ~= "" then result elseif for_person then "done" else "idle" end, says)
-        for name in pairs(watched) do
-          if before[name] == nil then later[#later + 1] = { kind = "body", name = name } end
-        end
       end
     end
   end

@@ -12,7 +12,7 @@ public struct Message: Decodable, Sendable {
     public init(id: String, size: Double, windows: [Row]) { self.id = id; self.size = size; self.windows = windows }
   }
   public struct State: Decodable, Equatable, Sendable {
-    public var rendered = false, running = false, changed = false, input = false, free = false, fits = false, console = false, quoting = false, hidden = ""
+    public var rendered = false, running = false, changed = false, input = false, free = false, fits = false, console = false, hidden = ""
     public init() {}
   }
 
