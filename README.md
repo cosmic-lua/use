@@ -20,7 +20,7 @@ way of the editor Acme. The machine behind it is [cosmic](https://github.com/cos
 - `ios/` is the app for the iPhone and the iPad, for now one screen. `cmd/ios` compiles it and sends it to TestFlight.
 - `icon/` has the drawings of the app's icon. `app.svg` has round corners, for [`static/cosmic-192.png`] and [`static/cosmic-512.png`]. `square.svg` is
   for [`static/cosmic-square-512.png`]: iPhone and Android cut the corners themselves.
-  A browser tab shows [`static/cosmic-glyph.svg`], the icon in one color: dark on a light tab, light on a dark one. `glyph-small.svg` is the same without the sun, for less than 16 pixels, in the color of the text around it.
+  A browser tab shows [`static/cosmic-glyph.svg`], the icon in one color: dark in light mode, light in dark mode. `glyph-small.svg` is the same without the sun, for less than 16 pixels, in the color of the text around it.
 - [`bin/cosmic`] is the cosmic that makes and runs all of this. The file `cosmic.pin` beside it names the release.
 
 ## Change it and look at it
