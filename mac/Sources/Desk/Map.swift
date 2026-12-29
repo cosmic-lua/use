@@ -10,7 +10,9 @@ final class Map: NSView {
   struct Part { let id: String, column: Int, box: NSRect, name: String }
   /// The windows and the columns, with their places in this view.
   private(set) var windows: [Part] = [], columns: [Part] = []
-  private(set) var mark: NSRect?, over: String?, dragged: (id: String, by: NSPoint)?, moved = false
+  private(set) var mark: NSRect?, over: String?, dragged: (id: String, by: NSPoint)?
+  /// The call for a drag that has ended. What was dragged stays where the person left it until the program has moved it.
+  private(set) var dropped: Int?
   /// The zoom goes from the page (0) to the map (1). `anchor` is the place on the page of the window from which it starts or at which it ends.
   private(set) var part = 1.0
   private var anchor: (id: String, box: NSRect)?, clock: Timer?
@@ -18,8 +20,8 @@ final class Map: NSView {
   /// The part to which the map zooms in when the program has brought it into view, and whether the person chose it.
   private(set) var goes: String?
   private var chosen = false
-  /// The first column in view when the map opened.
-  private let first: String?
+  /// The first column in view when the map opened, until a drag. If it is still there, the map closes to the same view.
+  private var first: String?
 
   init(_ page: Page) {
     self.page = page; first = page.strip.first; super.init(frame: page.area.frame)
@@ -106,10 +108,10 @@ final class Map: NSView {
   /// Follows the mouse that was pressed: a click opens the window or column under it, and a drag moves it. Escape ends the drag.
   override func mouseDown(with event: NSEvent) {
     guard !closing, let page else { return }
-    window?.makeFirstResponder(self)
+    window?.makeFirstResponder(self); drops()
     guard let id = hit(convert(event.locationInWindow, from: nil)) else { return close() }
     let start = convert(event.locationInWindow, from: nil); var to: (column: Int, at: Int, mark: NSRect)?
-    defer { dragged = nil; mark = nil; page.needsLayout = true }
+    defer { if dropped == nil { dragged = nil }; mark = nil; page.needsLayout = true }
     while let next = window?.nextEvent(matching: [.leftMouseDragged, .leftMouseUp, .keyDown]) {
       // The program can close what is dragged.
       guard (windows + columns).contains(where: { $0.id == id }) else { return }
@@ -121,8 +123,11 @@ final class Map: NSView {
       page.needsLayout = true; page.layoutSubtreeIfNeeded()
     }
     guard let to else { return close(id) }
-    moved = true; page.move(id, to.column, to.at)
+    // The place is among the others there, from 1.
+    page.write("\(id)/ctl", columns.contains { $0.id == id } ? "move \(to.column + 1)" : "move \(columns[to.column].id) \(to.at + 1)"); dropped = page.calls; first = nil
   }
+  /// The program has sent a layout, or it has done the call `n`.
+  func drops(_ n: Int = .max) { if let dropped, n >= dropped { self.dropped = nil; dragged = nil; page?.needsLayout = true } }
   override func keyDown(with event: NSEvent) { if event.keyCode == 53 { close() } else { super.keyDown(with: event) } }
 
   // MARK: The zoom
@@ -132,7 +137,7 @@ final class Map: NSView {
   /// Zooms in to the window or column `id`, or back to the active window. The program first brings its column into view.
   func close(_ id: String? = nil) {
     guard !closing, let page else { return }
-    if let to = id ?? page.current?.id, id != nil || moved || page.strip.first != first, !page.shows(to) {
+    if let to = id ?? page.current?.id, id != nil || page.strip.first != first, !page.shows(to) {
       goes = to; chosen = id != nil; page.write("\(to)/ctl", page.windows[to] == nil ? "show" : "focus"); return
     }
     zoom(id)
@@ -173,16 +178,6 @@ extension Page {
     guard let one = current.flatMap({ windows[$0.id] }) ?? first else { return }
     needsLayout = true; layoutSubtreeIfNeeded()
     let map = Map(self); self.map = map; addSubview(map, positioned: .above, relativeTo: nil); window?.makeFirstResponder(map); map.open(from: one)
-  }
-  /// Moves a window to a place in the column `column`, or a column to the number `column`.
-  func move(_ id: String, _ column: Int, _ at: Int) {
-    if windows[id] != nil {
-      // Each column shows the windows from the first one that it had in view.
-      let from = strip.column(of: id), tops = strip.columns.map { $0.windows.first { $0.seen && $0.id != id }?.id }
-      strip.move(window: id, into: column, at: at)
-      for n in Set([from, column].compactMap { $0 }) { strip.show(rows, of: n, from: strip.columns[n].windows.firstIndex { $0.id == tops[n] } ?? 0) }
-    } else { strip.move(column: id, to: column) }
-    needsLayout = true; keep()
   }
   /// Whether a window or a column is in view.
   func shows(_ id: String) -> Bool { windows[id].map(visible) ?? strip.seen.contains { strip.columns[$0].id == id } }

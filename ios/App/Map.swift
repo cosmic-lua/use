@@ -12,6 +12,8 @@ final class Map: UIView {
   /// The windows and the columns, with their places in this view.
   private var windows: [Part] = [], columns: [Part] = []
   private var mark: CGRect?, held: Part?, ghost: UIView?
+  /// The call for a drag that has ended. What was dragged stays where the person left it until the program has moved it.
+  private var dropped: Int?
 
   init(_ page: Page) {
     self.page = page; super.init(frame: .zero)
@@ -43,7 +45,7 @@ final class Map: UIView {
       columns.append(Part(id: column.id, column: n, box: box, name: String(n + 1))); x += box.width + gap * size
     }
     // The program can close what the finger holds.
-    if let id = held?.id, !(windows + columns).contains(where: { $0.id == id }) { drops() }
+    if let id = held?.id, !(windows + columns).contains(where: { $0.id == id }) { ends() }
     accessibilityElements = windows.map { part in
       let one = UIAccessibilityElement(accessibilityContainer: self); one.accessibilityLabel = part.name; one.accessibilityIdentifier = "map \(part.name)"; one.accessibilityTraits = .button; one.accessibilityFrameInContainerSpace = part.box; return one
     }
@@ -92,18 +94,24 @@ final class Map: UIView {
   @objc private func dragged(_ pan: UIPanGestureRecognizer) {
     let at = pan.location(in: self), by = pan.translation(in: self)
     if pan.state == .began, let part = hit(CGPoint(x: at.x - by.x, y: at.y - by.y)) {
-      held = part; ghost = page?.shape(of: part.id)?.snapshotView(afterScreenUpdates: false)
+      ends(); held = part; ghost = page?.shape(of: part.id)?.snapshotView(afterScreenUpdates: false)
       if let ghost { ghost.alpha = 0.8; ghost.layer.borderColor = page?.look.link.cgColor; ghost.layer.borderWidth = 1; addSubview(ghost) }
     }
     guard let held else { return }
     let to = place(held, at)
     switch pan.state {
     case .began, .changed: ghost?.frame = held.box.offsetBy(dx: by.x, dy: by.y); mark = to?.mark; setNeedsDisplay()
-    case .ended: drops(); if let to { page?.move(held.id, to.column, to.at) }
-    default: drops()
+    case .ended:
+      guard let page, let to else { return ends() }
+      // The place is among the others there, from 1.
+      page.write("\(held.id)/ctl", columns.contains { $0.id == held.id } ? "move \(to.column + 1)" : "move \(columns[to.column].id) \(to.at + 1)")
+      dropped = page.calls; self.held = nil; mark = nil; setNeedsDisplay()
+    default: ends()
     }
   }
-  private func drops() { ghost?.removeFromSuperview(); ghost = nil; held = nil; mark = nil; setNeedsDisplay() }
+  private func ends() { ghost?.removeFromSuperview(); ghost = nil; held = nil; mark = nil; dropped = nil; setNeedsDisplay() }
+  /// The program has sent a layout, or it has done the call `n`.
+  func drops(_ n: Int = .max) { if let dropped, n >= dropped { ends() } }
 }
 
 /// The box at the start of a tag, with the number of the column or the letter of the window.

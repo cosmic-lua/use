@@ -358,6 +358,16 @@ extension Page {
     let to = other.flatMap(box).map { NSPoint(x: $0.minX + $0.width * 0.7, y: $0.minY + $0.height * 0.8) } ?? NSPoint(x: one.midX, y: one.midY)
     hold(map, from: map.convert(NSPoint(x: one.midX, y: one.midY), to: nil), to: map.convert(to, to: nil), during: during)
   }
+  /// Drags in the map, and returns the time in ms from the end of the drag to the layout of the program.
+  public func drops(_ name: String, to other: String) -> Double {
+    var from: TimeInterval?, took = 0.0
+    let clock = Timer(timeInterval: 0.0005, repeats: true) { [weak self] _ in
+      let now = ProcessInfo.processInfo.systemUptime
+      if from == nil, self?.map?.dropped != nil { from = now } else if took == 0, let from, self?.map?.dropped == nil { took = (now - from) * 1000 }
+    }
+    RunLoop.main.add(clock, forMode: .common); defer { clock.invalidate() }
+    pick(name, to: other); return took
+  }
   /// Presses Escape in the map.
   public func leave() { if let map { map.keyDown(with: key("\u{1b}", 53)) } }
   /// Presses Escape while the button of the mouse is down.

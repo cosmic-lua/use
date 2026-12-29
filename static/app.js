@@ -1991,7 +1991,7 @@ function lay(rows, next) {
   if (rows.some(({seen}) => seen === undefined)) { heard.failed({text: OLD}); return; }
   // A scroll waits for this layout, and goes on from the sizes that show now.
   const rises = view.rises?.its.one.id === next ? view.rises : undefined, high = new Map(rises?.windows.all.filter(one => !one.element.classList.contains('off')).map(one => [one, one.element.getBoundingClientRect().height])), low = rises?.windows.seen;
-  if (rises) view.rises = undefined; view.climb?.end?.(); dragged?.back();
+  if (rises) view.rises = undefined; view.climb?.end?.(); dragged?.back(); map.drops?.();
   const seen = new Set(), known = columns.all.length > 0, here = current?.element.contains(document.activeElement);
   const part = ({id, size, letter}, Kind) => { if (!parts.has(id)) parts.set(id, new Kind(id)); const it = parts.get(id); it.size = size; it.letter = letter; seen.add(id); return it; }, fitted = [];
   // If only the view changed, the columns move there.
@@ -2086,22 +2086,12 @@ const map = {
     const {left, width, top} = box(to);
     return {to: to.windows, at, mark: {left, width, height: 4, top: (all[at] ? box(all[at]).top : all.length ? box(all[at - 1]).bottom : top) - 2}};
   },
-  /** Moves `part` there. In another column it takes half of the space of its neighbor. */
-  move(part, {to, at}) {
-    const from = part.within;
-    if (from === to) to.all.splice(to.all.indexOf(part), 1);
-    else {
-      from.remove(part);
-      const beside = to.all[at - 1] ?? to.all[at];
-      if (beside) { beside.size /= 2; part.size = beside.size; } else part.size = 1;
-    }
-    to.all.splice(at, 0, part); from.lay(); to.lay(); this.moved = true; keep(); this.fit();
-  },
   /** Follows a pointer that was pressed on `part`: a short press opens it, and a drag moves it. */
   drag(part, down) {
     const {element} = part, drag = new AbortController(), {signal} = drag, line = made('drop'), size = parseFloat(document.documentElement.style.getPropertyValue('--zoom'));
     let place;
     const end = () => { this.held = undefined; drag.abort(); line.remove(); element.classList.remove('dragged'); element.style.translate = ''; };
+    this.drops?.();
     addEventListener('pointermove', event => {
       const x = event.clientX - down.clientX, y = event.clientY - down.clientY;
       if (event.pointerId !== down.pointerId || !place && Math.hypot(x, y) < 6) return;
@@ -2111,12 +2101,17 @@ const map = {
     }, {signal});
     addEventListener('pointerup', event => {
       if (event.pointerId !== down.pointerId) return;
-      end(); if (!this.on) return;
-      if (place) this.move(part, place); else this.close(part);
+      const by = element.style.translate; end(); if (!this.on) return;
+      if (!place) { this.close(part); return; }
+      // It stays where the person left it until the program has moved it.
+      element.style.translate = by; this.dropped = write(`${part.id}/ctl`, `move ${place.to === columns ? '' : `${columns.all.find(({windows}) => windows === place.to).id} `}${place.at + 1}`);
+      this.from = undefined; this.drops = () => { this.drops = undefined; element.style.translate = ''; };
     }, {signal});
     addEventListener('pointercancel', end, {signal});
     this.held = end;
   },
+  /** Ends what a drag shows, once the program has done the call `dropped`. */
+  drops: undefined, dropped: 0,
   /** Zooms in to `part`, whose column the program has brought into view. */
   goes: undefined,
   came(part) { const {goes} = this; this.goes = undefined; this.close(goes?.to === part ? goes.one : part); },
@@ -2125,14 +2120,13 @@ const map = {
     if (!this.on) return;
     const to = one ?? (parts.has(current?.id) ? current : undefined);
     // The program first brings its column into view.
-    if (view.first !== this.from) this.moved = true;
-    if (to && (one || this.moved) && !visible(to)) { this.goes = {to, one}; write(`${to.id}/ctl`, to.kind === 'column' ? 'show' : 'focus'); return; }
+    const goes = one || view.first !== this.from;
+    if (to && goes && !visible(to)) { this.goes = {to, one}; write(`${to.id}/ctl`, to.kind === 'column' ? 'show' : 'focus'); return; }
     this.on = false;
     const small = columns.element.style.transform;
     this.turn(false);
     if (!to) return;
-    if (one || this.moved) sees(to);
-    this.moved = false;
+    if (goes) sees(to);
     const place = to.element.getBoundingClientRect(); this.turn(true);
     const end = this.near(to, place), way = this.go(small, end); columns.element.style.transform = end;
     way.finished.finally(() => { if (this.on) return; this.turn(false); if (one?.kind === 'window') jump(one, () => {}); });
@@ -2396,7 +2390,7 @@ const heard = {
     const output = document.createElement('pre'), link = document.createElement('a'); output.textContent = faults ?? ''; Object.assign(link, whole || NEW ? {href: location.pathname + location.search, textContent: 'Reload the page'} : {href: '?plain', textContent: 'Start with the original files. Your files stay in ~/'});
     tell(text); columns.element.replaceChildren(made('body', link, output));
   },
-  did({n, error}) { seen = n; for (const one of parts.values()) one.drawing?.did(n); for (const [path, last] of writing) if (last <= n) writing.delete(path); if (view.sure <= n) view.sure = undefined; if (later && !view.sure && !writing.has('page/layout')) { const {columns} = later; later = undefined; if (outline(columns) !== wrote) lay(columns); } if (error) console.warn(error); },
+  did({n, error}) { seen = n; if (n >= map.dropped) map.drops?.(); for (const one of parts.values()) one.drawing?.did(n); for (const [path, last] of writing) if (last <= n) writing.delete(path); if (view.sure <= n) view.sure = undefined; if (later && !view.sure && !writing.has('page/layout')) { const {columns} = later; later = undefined; if (outline(columns) !== wrote) lay(columns); } if (error) console.warn(error); },
 
   layout({columns, id}) { document.querySelector('.page').classList.remove('loads'); lay(columns, id); },
   strip({rows}) { if (rows) view.rows = rows; },

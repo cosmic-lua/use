@@ -330,6 +330,9 @@ local record Going
   mut raised: function(window: Part)
   mut put_at: function(column: Part, window: Part, at: integer)
   mut puts: function(all: mut {Part}, at: integer, one: Part)
+  mut rank: function(all: mut {Part}, one: Part, at: integer)
+  --- Moves a window to a place among the other windows of `column`.
+  mut placed: function(window: Part, column: Part?, at: integer): (true) | (nil, Failure)
   mut swaps: function(column: Part, n?: integer): (true) | (nil, Failure)
   mut layout: function(): {Host.Column}
   --- Sends the page the columns, their windows and the view. `id` is the part that the next message goes to.
@@ -419,6 +422,8 @@ local going: Going = {
   end,
   puts = function(_: mut {Part}, _: integer, _: Part)
   end,
+  rank = function(_: mut {Part}, _: Part, _: integer)
+  end, placed = function(_: Part, _: Part?, _: integer): (true) | (nil, Failure) return true end,
   swaps = function(_: Part, _n?: integer): (true) | (nil, Failure) return true end,
   dress = function(_: string): {string} return {} end, keep = function() end, lists = function(_: string): boolean
     return false
@@ -1132,9 +1137,10 @@ going.follow = function()
   going.view:fill(rows, going.recently)
 end
 
-local function laid()
+--- Sends the page the columns after a change of them. `id` is the part that an act was on.
+local function laid(id?: string)
   going.follow()
-  going.shows()
+  going.shows(id)
   listed()
 end
 
@@ -1290,6 +1296,12 @@ going.put_at = function(column: Part, window: Part, at: integer)
   table.insert(all, math.min(at, #all + 1), window)
 end
 
+--- Moves `one` to the place `at` among the others of `all`.
+going.rank = function(all: mut {Part}, one: Part, at: integer)
+  table.remove(all, index_of_part(all, one))
+  table.insert(all, math.max(1, math.min(at, #all + 1)), one)
+end
+
 --- Puts `one` into the place `at` of `all`, instead of the part there.
 going.puts = function(all: mut {Part}, at: integer, one: Part)
   table.remove(all, at)
@@ -1335,6 +1347,19 @@ local function column_of(window: Part): Part
     end
   end
   error("the window has no column")
+end
+
+going.placed = function(window: Part, column: Part?, at: integer): (true) | (nil, Failure)
+  if column == nil or window.waits ~= nil then return nil, Failure.new("move: write the id of a column and a place in it") end
+  local from = column_of(window)
+  if from == column then
+    going.rank(assert(from.windows), window, at)
+  else
+    take(assert(from.windows), window)
+    going.put_at(column, window, math.max(at, 1))
+  end
+  laid(window.id)
+  return true
 end
 
 --- Returns the heights of the windows of `column` in view as they show, by id: some are only as high as their text. The page reports them after each
@@ -3334,8 +3359,12 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     return true
   end,
   -- `move N` moves the window to the column with the number or the id N. The number after the last column makes a new one, which stays out of view if
-  -- the page is full.
+  -- the page is full. `move ID N` moves it to the place N, from 1, among the other windows of that column.
   move = function(window: Part, rest: string): (true) | (nil, Failure)
+    local into, rank = rest:match("^(%w+) (%d+)$")
+    if into ~= nil and rank ~= nil then
+      return going.placed(window, going.column(into), math.tointeger(tonumber(rank)) or 0)
+    end
     local spot, named = Lines.spot(rest), going.column(rest)
     local n, at = spot.column, spot.at
     if named ~= nil then at = nil end
@@ -3350,9 +3379,7 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
       if at == nil then return true end
       -- In its own column, a window keeps its size.
       local all = assert(to.windows)
-      local was = index_of_part(all, window)
-      table.remove(all, was)
-      table.insert(all, math.min(if was < at then at - 1 else at end, #all + 1), window)
+      going.rank(all, window, if index_of_part(all, window) < at then at - 1 else at end)
     else
       take(assert(from.windows), window)
       if at == nil then put_in(to, window) else going.put_at(to, window, at) end
@@ -3485,6 +3512,14 @@ local COLUMN <const>: {string: function(column: Part, rest: string): (true) | (n
   end,
   plumb = function(from: Part, rest: string): (true) | (nil, Failure)
     plumb(from, rest)
+    return true
+  end,
+  -- `move N` moves the column to the place N, from 1, among the other columns.
+  move = function(column: Part, rest: string): (true) | (nil, Failure)
+    local at = math.tointeger(tonumber(rest))
+    if at == nil or at < 1 then return nil, Failure.new("move: write the new number of the column") end
+    going.rank(columns, column, at)
+    laid(column.id)
     return true
   end,
   -- `show` brings the column into view.
@@ -4979,8 +5014,8 @@ local function write(path: string, data: string, person: boolean, asker?: string
     shower.goes = nil
     tell({ kind = "came", id = part.id })
   end
-  -- `where` also comes when a text scrolls by itself.
-  if person and part ~= false and file ~= "where" then
+  -- `where` also comes when a text scrolls by itself, and the person can move a window while they are in another one.
+  if person and part ~= false and file ~= "where" and (file ~= "ctl" or data:find("^move ") == nil) then
     active = if part.windows ~= nil then part.id else column_of(part).id end
     if part.windows == nil then
       going.recently, going.turns = part.id, going.turns + 1

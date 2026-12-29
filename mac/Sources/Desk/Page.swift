@@ -252,7 +252,7 @@ public final class Page: NSView, Owner {
     let one = it.id.flatMap { windows[$0] }, column = it.id.flatMap { columns[$0] }, its = it.id == "page" ? tag_ : one?.tag_ ?? column?.tag_
     switch it.kind {
     case .did:
-      seen = it.n ?? 0; speed.did(seen, it.took ?? 0); writing = writing.filter { $0.value > seen }; windows.values.forEach { $0.ink.did(seen) }
+      seen = it.n ?? 0; speed.did(seen, it.took ?? 0); writing = writing.filter { $0.value > seen }; windows.values.forEach { $0.ink.did(seen) }; map?.drops(seen)
       if let error = it.error { NSLog("%@", error) }
       if let rows = later, writing["page/layout"] == nil { later = nil; if outline(rows) != wrote { lay(rows) } }
       if it.n == 0, waits != nil { waits = nil; if it.error != nil { stop(); start() } }
@@ -368,7 +368,7 @@ public final class Page: NSView, Owner {
     // If only the view changed, the columns move there. After a scroll, the windows grow from the heights that show now.
     let was = strip, same = strip.columns.map(\.id) == rows.map(\.id) && map == nil && !numbers.dragging && rows.count > strip.fits
     let up = rising.flatMap { one in one.id == next ? strip.column(of: one.id) : nil }.map { n in (strip.columns[n].id, Dictionary(uniqueKeysWithValues: strip.columns[n].windows.compactMap { one in one.seen ? (one.id, Double(windows[one.id]!.frame.height)) : nil })) }
-    dawn?.removeFromSuperview(); dawn = nil
+    dawn?.removeFromSuperview(); dawn = nil; map?.drops()
     strip.lay(rows)
     if same, was.at != strip.at { slides(from: slide + (was.at < strip.at ? -1 : 1) * (min(was.at, strip.at)..<max(was.at, strip.at)).reduce(0) { $0 + strip.width(of: $1) }) } else if !same { glide.stop(); slide = 0 }
     if let up, map == nil { grows = (up.0, up.1, 0); climb.run(in: self) { [weak self] part in if part < 1 { self?.grows?.part = part } else { self?.grows = nil; self?.room() }; self?.needsLayout = true } }
