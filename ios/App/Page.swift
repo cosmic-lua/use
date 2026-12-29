@@ -126,7 +126,6 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     case "lock": say("This app cannot lock the machine yet")
     case "map": say("This app has no map yet")
     case "talk": say("This app cannot listen or speak yet")
-    // Without the answer, the program waits for ever.
     case "hush", "spoken", "level", "said": break
 
     case "layout": lay(it.columns ?? [])

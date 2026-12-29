@@ -559,7 +559,8 @@ let shows = page.text("+GitHub") ?? "", waits = keys.its["sign-in api.github.com
 expect("the app keeps the sign-in that waits, and there is no key yet", (waits["code"] as? String).map(shows.contains) == true && waits["device"] != nil && keys.its["api.github.com"] == nil, waits.keys.sorted())
 // The app asks GitHub every 5 seconds. A machine that does not know the code any more would say that it has expired.
 if let code = waits["code"] as? String {
-  page.stop(); page.start(); until("the next machine shows the same code", page.text("+GitHub") ?? "\(page.names)") { page.ready && page.text("+GitHub")?.contains(code) == true }
+  page.stop(); page.start(); until("the next machine starts") { page.ready && page.tag("home.md") != nil }
+  page.press("GitHub", in: nil); until("and shows the same code", page.text("+GitHub") ?? "\(page.names)") { page.text("+GitHub")?.contains(code) == true }
   settle(8); expect("and it still waits for the person", page.text("+GitHub")?.contains(code) == true, page.text("+GitHub") ?? "\(page.names)")
 }
 page.press("Docs", in: nil); until("Docs shows the documentation", page.text("+Docs") ?? "") { page.text("+Docs")?.contains("[Modules]") == true }
