@@ -238,9 +238,11 @@ extension WindowView {
       // The words replace the selection.
       let at = body.selectedRange(); hold(NSRange(location: at.location, length: 0)); return ["body": true, "start": at.location, "end": NSMaxRange(at)]
     }
-    if state.free && asking == nil && held == nil { return ["body": true, "start": end, "end": end] }
+    if state.free && asking == nil && held == nil { if window?.firstResponder !== view { window?.makeFirstResponder(view) }; return ["body": true, "start": end, "end": end] }
     // The words are a comment on the selection.
     if let held, !held.jumped, asking == nil { asking = (tag_.line, false); tag_.enters("") }
+    // The keyboard goes with the words, so that Enter runs them.
+    if !tag_.isFocused { tag_.focus() }
     defer { tag_.fresh = true }
     return ["fresh": tag_.fresh || asking != nil, "asking": asking != nil]
   }
