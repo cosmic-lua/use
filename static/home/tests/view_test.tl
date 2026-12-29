@@ -259,6 +259,23 @@ local function test_the_program_holds_the_view()
   end, { width = 1000 })
 end
 
+local function test_the_column_of_the_person_stays_when_the_page_gets_narrow()
+  Desk.run(function(desk)
+    desk:press("page", "Newcol")
+    desk:line("home.md", "New a.txt")
+    desk:window("a.txt")
+    desk:line("a.txt", "Move 2")
+    desk:write("page/ctl", "column 2")
+    desk:ctl("a.txt", "held 0")
+    desk:wait("both columns in view, not " .. desk.seen, function(): true?
+      return if desk.seen == "1,2" then true else nil end
+    end)
+    desk.width = 500
+    desk:room()
+    sees(desk, "2")
+  end)
+end
+
 local function test_a_drag_changes_the_view()
   Desk.run(function(desk)
     desk:press("page", "Newcol")
