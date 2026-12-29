@@ -91,7 +91,8 @@ local function link(folder: string, one: Entry): string
   local shown = one.name .. (if one.is_dir then "/" else "" end)
   local words = String.as_utf8(shown):gsub("%c", "?"):gsub("[\\`*_~%[%]<>|&!]", "\\%0")
   -- The page decodes the address of a link.
-  local address = (folder .. "/" .. shown):gsub("[%c%%<>|\\&]", function(sign: string): string
+  local signs = if String.as_utf8(shown) == shown then "[%c%%<>|\\&]" else "[%c%%<>|\\&\x80-\xFF]" end
+  local address = (folder .. "/" .. shown):gsub(signs, function(sign: string): string
     return ("%%%02X"):format(sign:byte()!)
   end)
   return "[" .. words .. "](<" .. address .. ">)"
