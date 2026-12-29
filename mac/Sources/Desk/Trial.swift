@@ -102,10 +102,11 @@ extension Page {
     guard let view = named(name)?.view, case let at = view.content.range(of: words), at.location != NSNotFound else { return [] }
     view.sight(at); layoutSubtreeIfNeeded()
     guard let first = view.boxes(at).first, let rep = bitmapImageRepForCachingDisplay(in: bounds) else { return [] }
-    cacheDisplay(in: bounds, to: rep); let box = convert(first, from: view), scale = Double(rep.pixelsWide) / bounds.width, top = isFlipped ? box.minY : bounds.height - box.maxY
-    let rows = (0..<Int(box.height * scale)).map { row in Set((Int(box.minX * scale)..<Int(box.maxX * scale)).map { x in rep.colorAt(x: x, y: Int(top * scale) + row)?.description ?? "" }).count > 1 || rep.colorAt(x: Int(box.midX * scale), y: Int(top * scale) + row) != rep.colorAt(x: Int(box.midX * scale), y: Int(top * scale)) }
+    cacheDisplay(in: bounds, to: rep); let box = convert(first, from: view), scale = CGFloat(rep.pixelsWide) / bounds.width, top = isFlipped ? box.minY : bounds.height - box.maxY
+    let left = Int(box.minX * scale), right = Int(box.maxX * scale), start = Int(top * scale), high = Int(box.height * scale), paper = rep.colorAt(x: left, y: start)
+    let rows: [Bool] = (start..<start + high).map { (y: Int) -> Bool in (left..<right).contains { (x: Int) -> Bool in rep.colorAt(x: x, y: y) != paper } }
     guard let last = rows.lastIndex(of: true), let above = rows[..<last].lastIndex(of: false), let letters = rows[..<above].lastIndex(of: true) else { return [] }
-    return [Double(above - letters) / scale, Double(last - above) / scale]
+    return [Double(above - letters) / Double(scale), Double(last - above) / Double(scale)]
   }
   public func enter(in name: String) { named(name)?.tag_.enter() }
   /// Puts the cursor in the text of a window.

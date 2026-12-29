@@ -131,7 +131,13 @@ private final class Manager: NSLayoutManager {
     }
     storage.enumerateAttributes(in: characterRange(forGlyphRange: range, actualGlyphRange: nil)) { its, part, _ in
       guard let font = its[.font] as? NSFont, let color = (its[.underlineColor] ?? its[.foregroundColor]) as? NSColor else { return }
-      let glyphs = glyphRange(forCharacterRange: part, actualCharacterRange: nil), box = boundingRect(forGlyphRange: glyphs, in: container)
+      var glyphs = glyphRange(forCharacterRange: part, actualCharacterRange: nil)
+      // The space at which a line breaks has no line below it.
+      if NSMaxRange(glyphs) >= NSMaxRange(lineFragmentGlyphRange) {
+        let last = storage.mutableString.rangeOfCharacter(from: CharacterSet.whitespacesAndNewlines.inverted, options: .backwards, range: part); if last.location == NSNotFound { return }
+        glyphs = glyphRange(forCharacterRange: NSRange(location: part.location, length: NSMaxRange(last) - part.location), actualCharacterRange: nil)
+      }
+      let box = boundingRect(forGlyphRange: glyphs, in: container)
       let y = (origin.y + line.minY + location(forGlyphAt: glyphs.location).y + font.pointSize * 0.2).rounded()
       color.setFill(); NSRect(x: origin.x + box.minX, y: y, width: box.width, height: 1).fill(using: .sourceOver)
     }
