@@ -23,7 +23,7 @@ public struct Paper {
   public enum Kind: Equatable { case code, words, quote, fold, rule, cell(row: Int, column: Int, table: Table) }
   /// A box around paragraphs.
   public final class Box { public let kind: Kind, above: Double, left: Double; init(_ kind: Kind, above: Double, left: Double) { self.kind = kind; self.above = above; self.left = left } }
-  public final class Table: Equatable { public var columns = 0; public static func == (a: Table, b: Table) -> Bool { a === b } }
+  public final class Table: Equatable { public var columns = 0, rows = 0; public static func == (a: Table, b: Table) -> Bool { a === b } }
   /// A part of a form that the person can change. `from` is its place in the text of the block, and a part without it cannot be changed.
   public struct Input: Equatable {
     public enum Kind { case text, check, radio }
@@ -202,11 +202,11 @@ public struct Paper {
     case "table":
       let table = Table(), above = below; var row = 0
       func rows(_ node: Node) -> [Node] { node.name == "tr" ? [node] : node.kids.flatMap(rows) }
-      let all = rows(node); table.columns = all.map(\.elements.count).max() ?? 0
+      let all = rows(node); table.columns = all.map(\.elements.count).max() ?? 0; table.rows = all.count
       for one in all {
         for column in 0..<table.columns {
           let cell = column < one.elements.count ? one.elements[column] : Node("td"); var its = face; if cell.name == "th" { its.bold = true; its.color = "ink" }
-          var line = Line(); line.side = cell["align"] == "right" ? .right : cell["align"] == "center" ? .middle : .left
+          var line = Line(); line.side = cell["align"] == "left" ? .left : cell["align"] == "center" ? .middle : .right
           below = row == 0 ? above : 0
           box(.cell(row: row, column: column, table: table)) { let from = $0.end; $0.flow(cell.kids, its, line); if $0.end == from { $0.ends(from, line, its, empty: true) } }
         }
