@@ -1003,7 +1003,12 @@ local function serve()
         elseif ok == nil then
           said = "The turn failed: " .. tostring(why)
           result, says = "error", String.split(said, "\n")[1] or ""
-          speak("**The turn failed:** " .. tostring(why) .. "\n\nTo use " .. (if by ~= "" then "another model, press `Model`" else "another key or another model, press `Key` or `Model`" end) .. " in the tag.")
+          local help = if by == "Claude Code" and ClaudeCode.signed_out(tostring(why)) then
+            "Claude Code on your computer needs a new sign-in. Run `claude` in a terminal there, type `/login`, and then send your message again."
+          else
+            "To use " .. (if by ~= "" then "another model, press `Model`" else "another key or another model, press `Key` or `Model`" end) .. " in the tag."
+          end
+          speak((if last == "words" then "\n\n" else "" end) .. "**The turn failed:** " .. tostring(why) .. "\n\n" .. help)
         end
         waiting, last = waiting .. apart(), "none"
         flush()
