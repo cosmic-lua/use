@@ -65,6 +65,8 @@ local class Sheet
   mut of: string
   --- Whether the file was read before the window had a text, in which the marks look for their words.
   mut early: boolean
+  --- Whether the file must be read again although it has not changed, because the window now has its text.
+  mut late: boolean
   --- The tool, while the person draws.
   mut tool?: string
   --- The marks before each change, and those that were undone.
@@ -87,7 +89,7 @@ local class Sheet
     if self.of == body then return end
     local touched = false
     if self.early then
-      self.early, self.stamp = false, ""
+      self.early, self.late, self.stamp = false, true, ""
     else
       local its = Updates.difference(self.of, body)
       local known: mut {Drawing.Place: Drawing.Place} = {}
@@ -131,6 +133,7 @@ local class Sheet
       if had then Hook.told(self.id, false) end
     end
     self:follow(body)
+    self.late = false
     local stamp = if path == "" then "" else stamp_of(path) end
     if stamp == self.stamp then return end
     local again = self.stamp == ""
@@ -339,7 +342,7 @@ Module.COMMANDS = COMMANDS
 function Module.on(told: function(id: string, done: boolean)) Hook.told = told end
 
 function Module.new(id: string): Sheet
-  return { id = id, name = "", path = "", stamp = "", marks = {}, of = "", early = false, past = {}, undone = {}, warned = false, tool = nil, moved = nil, unread = nil, wrote = nil, placed = nil }
+  return { id = id, name = "", path = "", stamp = "", marks = {}, of = "", early = false, late = false, past = {}, undone = {}, warned = false, tool = nil, moved = nil, unread = nil, wrote = nil, placed = nil }
 end
 
 return Module
