@@ -164,7 +164,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
       if it.anew == true { one?.follows = true; one?.top = 0 }
       one?.set(it.text ?? "", n: it.n); room()
     case .more: one?.add(it.text ?? "", n: it.n); room()
-    case .html: one?.draw(it.html ?? ""); room()
+    case .html: one?.draw(it.html ?? "", it.places ?? []); room()
     case .times: windows.values.forEach { $0.sheet.tell(it.times?.all ?? [:]) }
     case .picture:
       if let file = it.name {
