@@ -35,7 +35,7 @@ local Settings = require("lib.settings")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local type Provider = require("cosmic.agent.provider")
-local type Sessions = require("cosmic.agent.sessions")
+local Sessions = require("cosmic.agent.sessions")
 local State = require("lib.state")
 local String = require("cosmic.string")
 local Todo = require("lib.todo")
@@ -922,14 +922,18 @@ local function serve()
   local agent = Agent.new({ provider = first.provider, sign = first.sign, base_url = first.base, model = first.model, effort = level(first.model), cwd = cwd, tools = TOOLS, system = SYSTEM,
     where = where, messages = if stored ~= nil then stored.messages else nil end, restarts = if stored ~= nil then stored.restarts else nil end,
     ended = if stored ~= nil then stored.ended else nil end })
+  --- Lets the agent go on without the database.
+  local function alone(why: Failure)
+    agent.db, agent.id = nil, nil
+    unstored(why)
+    -- A call without a result would make the model refuse each later turn. Without a database this changes only the memory.
+    assert(agent:settle())
+  end
   if stored ~= nil then
     agent.db, agent.id = Session.db(), mine!.id
     -- The program can have ended while a tool ran.
     local ok, why = agent:settle()
-    if ok == nil then
-      agent.db, agent.id = nil, nil
-      unstored(why)
-    end
+    if ok == nil then alone(why) end
   end
   keep()
   local streamed = false
@@ -1058,7 +1062,7 @@ local function serve()
         end
         record()
         local its = if by == "" then mine else theirs end
-        local whole = words .. "\n\n(The time: " .. now_text() .. "." .. (if its ~= nil then " Your session: " .. tostring(its.id) .. "." else "" end) .. " The windows now: " .. windows() .. ")"
+        local whole = words .. "\n\n(The time: " .. now_text() .. "." .. (if stores and its ~= nil then " Your session: " .. tostring(its.id) .. "." else "" end) .. " The windows now: " .. windows() .. ")"
         local ok: true? = nil
         local why: Failure? = nil
         if by ~= "" then
@@ -1070,6 +1074,12 @@ local function serve()
           end
         else
           ok, why = agent:prompt(whole)
+          local db, id = agent.db, agent.id
+          if ok == nil and not halted and db ~= nil and id ~= nil then
+            -- The database, and not the model, can be the cause. Then the next turn does without it.
+            local marked, unmarked = Sessions.mark(db, id, 0, false)
+            if marked == nil then alone(unmarked) end
+          end
         end
         flush()
         if halted then

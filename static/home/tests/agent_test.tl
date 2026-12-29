@@ -80,6 +80,15 @@ local function test_an_agent_without_its_session()
     last:text("+OpenRouter", "I heard four")
     -- The system prompt and the words.
     assert(model.messages == 2, tostring(model.messages))
+    -- The database breaks while the agent has it open.
+    local broken = assert(Sessions.open(folder .. "/sessions.db"))
+    assert(broken:exec("ALTER TABLE sessions RENAME TO gone"))
+    assert(broken:close())
+    last:line("+OpenRouter", "five")
+    last:text("+OpenRouter", "This conversation is not stored: ")
+    last:status("+OpenRouter", "error: The turn failed: no such table: sessions")
+    last:line("+OpenRouter", "six")
+    last:text("+OpenRouter", "I heard six")
     last:close()
   end)
 end
