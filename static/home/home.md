@@ -2,7 +2,9 @@
 
 This page shows text windows, side by side in columns. You read, write and run things in them, and so do your programs and your agents. Everything here is text or a file that you can change.
 
-The guide teaches the page in twelve short parts. Do them in order, or open the one that you need. To return to this list, type `~/home.md` after the bar of any tag and press Enter.
+[Start the guide](<!Guide>)
+
+The guide shows you the page: it does something in a window, and then you do it. It has twelve short parts. The first two work in this way now, and the others are texts. Do them in order, or open the one that you need. To return to this list, type `~/home.md` after the bar of any tag and press Enter.
 
 First, the basics:
 

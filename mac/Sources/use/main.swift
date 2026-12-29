@@ -1,6 +1,7 @@
 import AppKit
 import Desk
 import Host
+import Inside
 import Security
 
 /// Keeps the keys in the person's keychain, where the programs of the machine cannot read them.
@@ -26,10 +27,12 @@ final class Keychain: Keys {
 
 final class App: NSObject, NSApplicationDelegate {
   private var desk: Desk?
+  /// The programs of the machine work in this app, so macOS must not slow it down while other windows cover it.
+  private let works = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "programs and agents work in the machine")
   func applicationDidFinishLaunching(_: Notification) {
     let bundle = Bundle.main.resourceURL!, disk = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("use")
-    let places = Places(disk: disk, cosmic: bundle.appendingPathComponent("cosmic"), boot: bundle.appendingPathComponent("boot"), files: bundle.appendingPathComponent("home"), lock: bundle.appendingPathComponent("lock.tl"), bridge: bundle.appendingPathComponent("bridge.tl"))
-    let desk = Desk(places, keys: Keychain(), seal: Enclave(), bridge: Bridge(places), fonts: bundle.appendingPathComponent("fonts"))
+    let places = Places(disk: disk, cosmic: bundle.appendingPathComponent("cosmic"), bridge: bundle.appendingPathComponent("bridge.tl"))
+    let desk = Desk(places, keys: Keychain(), seal: Enclave(), bridge: Bridge(places), carry: Inside.carry(disk: disk, parts: bundle), fonts: bundle.appendingPathComponent("fonts"))
     self.desk = desk
     if let style = UserDefaults.standard.data(forKey: "theme").flatMap({ try? JSONDecoder().decode(Style.self, from: $0) }) { desk.page.style = style }
     desk.window.setFrameAutosaveName("page"); desk.window.makeKeyAndOrderFront(nil); NSApp.activate(); desk.page.start()
