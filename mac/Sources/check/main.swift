@@ -95,6 +95,7 @@ let began = Date()
 page.start()
 until("the machine starts, and shows home.md") { page.ready && page.text("home.md")?.hasPrefix("# ") == true }
 print(String(format: "     it took %.2f s", -began.timeIntervalSinceNow))
+expect("the app has all programs of a start compiled", !FileManager.default.fileExists(atPath: disk.appendingPathComponent("cache/cosmic/standalone").path) || try! FileManager.default.contentsOfDirectory(atPath: disk.appendingPathComponent("cache/cosmic/standalone").path).isEmpty)
 picture("1-start")
 // home.md has a list with the numbers 9 to 12.
 let (nine, twelve) = (page.place("Programs", in: "home.md"), page.place("Connections", in: "home.md"))

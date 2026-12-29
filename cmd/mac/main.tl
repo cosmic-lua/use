@@ -9,7 +9,6 @@
 ---
 --- All of them need o/machine, the machine of the app and its library (cmd/machine). The app also has the files of the page that its machine needs.
 
-local Builds = require("site.builds")
 local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
 local Codec = require("cosmic.codec")
@@ -115,7 +114,7 @@ local function lay(to: string)
   assert(Fs.mkdirs(to .. "/lock"))
   copy("mac/lock.tl", to .. "/lock/lock.tl")
   copy(MACHINE .. "/cosmic.db", to .. "/cosmic.db")
-  Builds.make("static", to .. "/boot/compiled", MACHINE .. "/cosmic.db", { "mac/lock.tl" })
+  copy(MACHINE .. "/compiled", to .. "/boot/compiled")
 end
 
 --- Returns what a command writes, without the last line break.
