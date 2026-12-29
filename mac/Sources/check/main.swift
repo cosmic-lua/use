@@ -298,7 +298,7 @@ The end.
 open("rich.md"); page.insert(rendered, in: "rich.md"); settle(); page.press("View", in: "rich.md")
 until("a text with all kinds of elements is rendered", page.shown("rich.md") ?? "") { page.shown("rich.md")?.contains("ran 2 commands") == true && page.fields("rich.md").count == 4 }
 view("rich.md"); page.box("rich.md"); picture("7-rendered")
-let ground = { (words: String) in [1.0, 9].map { page.behind(words, in: "rich.md", off: $0) } }
+let ground = { (words: String) in [1.0, 14].map { page.behind(words, in: "rich.md", off: $0) } }
 expect("code in a line has a background", ground("code")[0] != ground("code")[1], ground("code")); expect("and the lines of a code block have none of their own", ground("local")[0] == ground("local")[1] && !ground("local")[0].isEmpty, ground("local"))
 expect("code in a heading has the font of code, in bold", page.font("code", in: "rich.md") == "IBMPlexMono-SmBld", page.font("code", in: "rich.md") ?? "")
 let under = page.line(under: "link", in: "rich.md"); expect("the line under a link is thin and stands below the letters", under.count == 2 && under[0] >= 2 && under[0] <= 4 && under[1] == 1, under)
@@ -318,9 +318,9 @@ page.press("Edit", in: "rich.md"); until("Edit shows the source") { page.shown("
 // The steps of an agent, and the state of a program that is longer than its room.
 open("steps.md"); page.insert("Steps:\n\n```todo\n[x] Read the file\n[~] Find where requests and startup are recorded, which takes more words than a line of this narrow window has room for\n[!] Ask\n[ ] Report\n```\n\n```form\nName: Ada\nOn: [x]\n```\n\nThe end.\n", in: "steps.md"); settle(); page.press("View", in: "steps.md")
 until("a list of steps has the signs of the page", page.steps("steps.md")) { page.steps("steps.md").signs == "\u{2713}\u{25b8}?\u{25cb}" }; settle(); expect("and little space between them", (0.5...4).contains(page.steps("steps.md").space), page.steps("steps.md"))
-page.ask("steps.md", "sleep 0.1; win state working 40% Find where the requests and the startup are recorded, and more words than a tag has room for; sleep 60")
-until("a long state gives way to the words of the tag, and is shortened", page.state("+sleep") ?? "no window") { page.state("+sleep").map { $0.rows == 1 && $0.short && $0.inside } == true }; picture("steps")
-page.press("Del", in: "+sleep")
+page.ask("steps.md", "printf now; sleep 0.1; win state working 40% Find where the requests and the startup are recorded, and more words than a tag has room for; sleep 60")
+until("a long state gives way to the words of the tag, and is shortened", page.state("+printf") ?? "no window") { page.state("+printf").map { $0.rows == 1 && $0.short && $0.inside } == true }; picture("steps")
+page.press("Del", in: "+printf")
 page.ticks(3, in: "steps.md"); until("a click on a sign sets the step to done", page.text("steps.md") ?? "") { page.text("steps.md")?.contains("[x] Report") == true }; until("and shows that") { page.steps("steps.md").signs.hasSuffix("\u{2713}") }
 page.ticks(0, in: "steps.md"); until("and another one sets it back", page.text("steps.md") ?? "") { page.text("steps.md")?.contains("[ ] Read the file") == true }
 page.press("Edit", in: "steps.md"); settle(); page.press("Put", in: "steps.md"); settle(); page.press("Del", in: "steps.md"); until("the window closes") { page.tag("steps.md") == nil }
@@ -338,6 +338,7 @@ let brief = page.codes("code.md").dropLast(), long_ = page.codes("code.md").last
 expect("short code goes to the next line as a whole", brief.allSatisfy { $0.boxes.count == 1 } && Set(brief.map { $0.boxes[0].minX.rounded() }).count > 10, brief.filter { $0.boxes.count != 1 })
 expect("each box is as wide as its letters", Set(brief.map { "\($0.words) \($0.boxes[0].width.rounded())" }).count == 2, Set(brief.map { "\($0.words) \($0.boxes[0].width.rounded())" }))
 expect("long code breaks at a space or after a slash, and fills its lines", long_.boxes.count > 1 && long_.boxes.count < 8 && long_.boxes.dropLast().allSatisfy { $0.width > long_.boxes.map(\.width).max()! * 0.7 }, long_)
+page.press("Edit", in: "code.md"); settle(); page.press("Put", in: "code.md"); settle(); page.press("Del", in: "code.md"); until("code.md closes", page.names) { page.tag("code.md") == nil }
 
 // Folds in folds.
 func fold(_ name: String, _ text: String) -> String { "<details>\n<summary>\(name)</summary>\n\n\(text)\n\n</details>\n" }
