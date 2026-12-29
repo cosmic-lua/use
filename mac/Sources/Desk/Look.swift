@@ -5,6 +5,8 @@ import Host
 struct Look {
   let style: Style, dark: Bool
   let top, column, tag, paper, line, ink, text, soft, link, field, pick, marked, new, gone, pen: NSColor
+  /// The quiet color of the frames of numbers and letters.
+  let frame: NSColor
   let mono, bold, sans: NSFont
   /// The size of a rendered text.
   let size: CGFloat
@@ -20,11 +22,12 @@ struct Look {
     (top, column, tag, paper, line) = (color("top", .windowBackgroundColor), color("column", .windowBackgroundColor), color("tag", .controlBackgroundColor), color("paper", .textBackgroundColor), color("line", .separatorColor))
     (ink, text, soft, link, field) = (color("ink", .labelColor), color("text", .textColor), color("soft", .secondaryLabelColor), color("link", .linkColor), color("field", .controlBackgroundColor))
     (pick, marked, new, gone, pen) = (color("pick", .selectedTextBackgroundColor), color("marked", .findHighlightColor), color("new", .findHighlightColor), color("gone", .systemOrange), color("pen", .systemOrange))
+    frame = soft.blended(withFraction: 0.5, of: paper) ?? soft
     syntax = Dictionary(uniqueKeysWithValues: ["comment", "constant", "function", "keyword", "number", "operator", "property", "string", "type", "emphasis", "heading", "link", "mark", "quote", "strong"].map { ($0, color("c_\($0)", .textColor)) })
     self.size = style.number("size", 16); sans = Self.font(style.sans, self.size, .regular, sans: true)
     let size = style.number("mono_size", 14)
     mono = Self.font(style.mono, size, .regular); bold = Self.font(style.mono, 10, .semibold)
-    high = (size * style.number("spacing", 1.4)).rounded(); tall = (size * 1.5).rounded(); pad = style.number("pad", 16); round = style.number("round", 3)
+    high = size * style.number("spacing", 1.4); tall = (size * 1.5).rounded(); pad = style.number("pad", 16); round = style.number("round", 3)
   }
   /// The color of a kind of word.
   func color(of kind: String) -> NSColor { syntax[kind] ?? text }
@@ -78,4 +81,6 @@ class Plain: NSView {
   var color: NSColor? { didSet { needsDisplay = true } }
   override var isFlipped: Bool { true }
   override func draw(_ dirty: NSRect) { if let color { color.setFill(); bounds.fill() } }
+  /// Gives a box that lies over the page its shadow, as in static/style.css.
+  func floats() { let one = NSShadow(); one.shadowColor = NSColor.black.withAlphaComponent(0.27); one.shadowOffset = NSSize(width: 0, height: -6); one.shadowBlurRadius = 20; wantsLayer = true; shadow = one }
 }

@@ -240,7 +240,7 @@ extension WindowView {
     }
     if state.free && asking == nil && held == nil { if window?.firstResponder !== view { window?.makeFirstResponder(view) }; return ["body": true, "start": end, "end": end] }
     // The words are a comment on the selection.
-    if let held, !held.jumped, asking == nil { asking = (tag_.line, false, nil); tag_.enters("") }
+    if let held, !held.jumped, asking == nil { asking = (tag_.line, false); tag_.enters("") }
     // The keyboard goes with the words, so that Enter runs them.
     if !tag_.isFocused { tag_.focus() }
     defer { tag_.fresh = true }
@@ -272,7 +272,7 @@ extension WindowView {
 extension Page {
   /// Listens for a window or for the active one, or stops.
   func speak(_ one: WindowView?) {
-    guard let one = one ?? current ?? strip.seen.flatMap({ strip.columns[$0].windows }).first.flatMap({ windows[$0.id] }) else { return }
+    guard let one = one ?? current ?? first else { return }
     one.choose(); talk.press(one)
   }
   /// Takes the sound of a person from `sound` in place of the microphone.

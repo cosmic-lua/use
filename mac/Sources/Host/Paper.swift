@@ -21,6 +21,8 @@ public struct Paper {
     public var hangs = false, cut = false, tab: Double?, items = false
     /// Whether it is a step of a list, whose sign the person can press.
     public var step = false
+    /// Whether it is only free space.
+    public var free = false
   }
   public enum Kind: Equatable { case code, words, quote, fold, rule, cell(row: Int, column: Int, table: Table) }
   /// A box around paragraphs.
@@ -45,6 +47,8 @@ public struct Paper {
     public var fold = 0, open: [Bool] = []
     /// Whether a closed section hides it. Then it has no words.
     public var hidden = false
+    /// The free space below its paragraphs, by their number, and with the number -1 below all of it.
+    public var rooms: [Int: Double] = [:]
     public init() {}
   }
 
@@ -58,7 +62,9 @@ public struct Paper {
   /// `short` has the present short form of times.
   public init(_ node: Node, _ place: Place, short: [String: String] = [:]) {
     self.place = place; self.short = short; fold = place.fold; below = place.above
-    if !place.hidden { block(node, Face(), top: true) }
+    if place.hidden { return }
+    block(node, Face(), top: true)
+    if let room = place.rooms[-1] { free(room, []) }
   }
 
   /// Whether `node` is a paragraph with only a time. In the transcript of an agent it belongs to the quote below it.
@@ -143,6 +149,12 @@ public struct Paper {
     put("\n", face)
     line.range = NSRange(location: from, length: end - from); line.above = below; line.left = left; line.boxes = boxes; line.items = !line.step && items.last.map { $0.at >= from } == true
     lines.append(line); below = 0
+    if !place.rooms.isEmpty, let room = place.rooms[lines.count { !$0.free } - 1] { free(room, boxes) }
+  }
+  /// Adds a paragraph that is only free space.
+  private mutating func free(_ room: Double, _ boxes: [Box]) {
+    if end == 0 { return }
+    var line = Line(high: room, boxes: boxes); line.range = NSRange(location: end, length: 1); line.free = true; make("\n", Face()); lines.append(line)
   }
   /// Writes the sign that waits for its paragraph.
   private mutating func signs(_ line: inout Line) { if let one = sign { sign = nil; make(one.text + "\t", one.face); line.hangs = true } }

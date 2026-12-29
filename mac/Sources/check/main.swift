@@ -16,12 +16,16 @@ func expect(_ what: String, _ right: Bool, _ is_: @autoclosure () -> Any = "") {
 expect("a flex box divides by shares", divided(100, shares: [1, 3], least: 10, most: [.infinity, .infinity]) == [25, 75])
 expect("a part keeps its minimum", divided(100, shares: [0.01, 1], least: 34, most: [.infinity, .infinity]) == [34, 66])
 expect("a part keeps its maximum", divided(100, shares: [1, 1], least: 10, most: [20, .infinity]) == [20, 80])
-var ring = Strip(); ring.width = 1000; ring.narrowest = 320; ring.count = 2; ring.lay((1...5).map { .init(id: "\($0)", size: 1, windows: []) })
-expect("the ring shows the first columns", ring.seen == [0, 1], ring.seen)
-ring.show(3); expect("a column comes into view with the one before it", ring.seen == [2, 3], ring.seen)
-ring.turn(by: 2); expect("the ring goes on after the last column", ring.seen == [4, 0], ring.seen)
-ring.show(2); expect("the way back is short", ring.seen == [2, 3] || ring.seen == [1, 2], ring.seen)
-ring.width = 400; ring.settle(); expect("a narrow page shows one column", ring.fits == 1)
+func rows_(_ count: Int, seen: Range<Int>) -> [Strip.Column] { (0..<count).map { n in var one = Strip.Column(id: "\(n)", size: 1, windows: []); one.seen = seen.contains(n); return one } }
+var strip = Strip(); strip.width = 1000; strip.lay(rows_(5, seen: 2..<4)); strip.shares = [0.6, 0.4]
+expect("the program says which columns are in view", strip.seen == [2, 3] && strip.more == 3 && strip.widths == [600, 400], (strip.seen, strip.widths))
+expect("a column out of view has the width of its place", (0..<5).map { strip.width(of: $0) } == [600, 400, 600, 400, 600])
+strip.put(column: "2", x: 700); expect("a column that is dragged changes its place, and the places stay", strip.columns.map(\.id) == ["0", "1", "3", "2", "4"] && strip.seen == [2, 3] && strip.first == "3", strip.columns.map(\.id))
+strip.divide(place: 0, size: 900, least: 320); expect("a drag of a line leaves each column its minimum", strip.widths.map { $0.rounded() } == [680, 320], strip.widths)
+func shown_(_ n: Int) -> [String] { strip.columns[n].windows.filter { $0.seen == true }.map { "\($0.id) \(Int($0.size))" } }
+for (n, names) in ["abcd", "xy"].enumerated() { strip.columns[2 + n].windows = names.map { .init(id: String($0), size: 100) }; strip.show(3, of: 2 + n, from: 0) }
+strip.put(window: "a", into: 3, y: 150, room: 200, rows: 3); expect("a window moves, and the next one of its column comes into view", shown_(2) == ["b 200", "c 100", "d 100"] && shown_(3) == ["x 100", "y 50", "a 50"], (shown_(2), shown_(3)))
+strip.put(window: "b", into: 3, y: 0, room: 200, rows: 3); expect("a column shows no more windows than before", shown_(3) == ["b 66", "x 34", "y 50"] && strip.columns[3].windows.count == 4, shown_(3))
 var colors = Colors(["string": [4, 3, 10, 2], "keyword": [0, 3]]); colors.edited(at: 5, was: 0, now: 2)
 expect("a color grows with its word, and the next ones move", colors.from == [0, 4, 16] && colors.to == [3, 9, 18], (colors.from, colors.to))
 
@@ -118,6 +122,10 @@ page.line("home.md", "echo hello from the mac"); page.enter()
 until("a typed line runs", page.names) { page.text("+echo")?.contains("hello from the mac") == true }
 until("the window of the output is only as high as its text", page.height("+echo") ?? -1) { (page.height("+echo") ?? 999) < 200 }
 
+page.line("home.md", "echo one after"); page.enter(); expect("Enter empties the line at once", page.tag("home.md")?.hasSuffix("| ") == true, page.tag("home.md") ?? "")
+page.line("home.md", "echo the other"); page.enter(); until("a line typed before the answer runs too, and goes", page.tag("home.md") ?? "") { page.text("+echo")?.contains("the other") == true && page.tag("home.md")?.hasSuffix("| ") == true }
+page.line("home.md", "echo hello from the mac"); page.enter(); until("the first line runs again") { page.text("+echo")?.contains("hello from the mac") == true }; settle()
+
 let source = "local word = \"é 😀\" -- a comment\n\nlocal function two(): integer\n  return 2\nend\n"
 page.line(nil, "New trial.tl"); page.enter()
 until("a new file opens", page.names) { page.tag("trial.tl") != nil }
@@ -162,7 +170,8 @@ settle(0.5); expect("its window follows the end", (page.scrolled("+seq") ?? 0) >
 page.line("+seq", ""); page.press("Look 1500", in: "+seq"); until("Look selects the match", page.selection("+seq") ?? "") { page.selection("+seq") == "1500" }
 picture("3-look")
 
-page.press("Newcol", in: nil); page.press("Newcol", in: nil); settle()
+// The tests below look at many windows of a column at once.
+page.press("Show 9 Windows", in: nil); page.press("Newcol", in: nil); page.press("Newcol", in: nil); settle()
 expect("there are more columns than fit", page.names.count > page.numbersInView.count, page.names)
 page.keys("cmd+1"); settle(); expect("Cmd+1 goes to the first column", page.numbersInView.first == 1, page.numbersInView)
 expect("one frame is around the numbers in view, and a number says what is in its column", page.says_numbers.frames == 1 && page.says_numbers.words.contains { $0.hasSuffix(": empty") } && page.says_numbers.words.contains { $0.contains("trial.tl") }, page.says_numbers)
@@ -173,6 +182,12 @@ page.keys("cmd+."); settle(); picture("4-columns"); expect("the tag of each colu
 func map() { page.press("Map", in: nil); until("the map opens") { page.mapped }; settle(0.1) }
 func number(_ name: String) -> Int? { page.names.firstIndex { $0.split(separator: " ").contains(Substring(name)) } }
 page.go(3); page.go(4); settle(); let views = page.numbersInView
+// The columns move to their places, and a short scroll moves them only for a moment.
+page.motion = true; let still_ = page.lefts, views_ = page.numbersInView
+page.swipes(40, over: page.active_!); expect("the columns follow a short scroll with resistance", page.away != 0 && abs(page.away) < 15 && page.lefts != still_, page.away)
+until("and go back", page.away) { page.away == 0 && page.lefts == still_ }; expect("to the same columns", page.numbersInView == views_, page.numbersInView)
+page.go(1); until("the columns move to the first one", page.away) { page.away != 0 }; until("and arrive", page.away) { page.settled }; expect("with it at the left", page.numbersInView.first == 1 && page.lefts.values.min() == 1, page.lefts)
+page.go(views_.last!); until("and back", page.numbersInView) { page.numbersInView == views_ && page.settled }; expect("to where they were", page.lefts == still_, [still_, page.lefts]); page.motion = false
 map(); picture("map")
 page.leave(); until("Escape closes the map") { !page.maps }; settle(); expect("and the page is as before", page.numbersInView == views && page.names.count == 4, [views, page.numbersInView])
 let far = number("home.md")!, order = page.names, last = order[far]
@@ -284,8 +299,8 @@ let once = seal.asked; expect("a program goes on after a locked machine was clos
 
 // The program changes the windows while the button of the mouse is down.
 func column(_ name: String) -> Int? { page.names.firstIndex { $0.split(separator: " ").contains(Substring(name)) } }
-/// Brings the column of a window into view.
-func view(_ name: String) { page.go(column(name)! + 1); settle() }
+/// Brings a window into view.
+func view(_ name: String) { page.views(name); settle() }
 func open(_ name: String) { page.press("New \(name)", in: nil); until("\(name) opens", page.names) { page.tag(name) != nil }; settle() }
 open("link.md"); page.type("[words](words)", in: "link.md"); settle(); page.press("View", in: "link.md"); until("the text is rendered") { page.tag("link.md")?.contains("Edit") == true }
 settle(); page.click("words", in: "link.md", beside: true); settle(0.5); expect("a click beside a link does not follow it", page.tag("words") == nil, page.names)
@@ -408,12 +423,14 @@ view("trial.tl")
 page.drag("a.txt", onto: "trial.tl"); settle(); expect("a drag of the box moves a window", column("a.txt") == column("trial.tl"), page.names)
 let before = page.names
 page.drag("a.txt", onto: "b.txt") { page.press("Del", in: "c.txt") }; settle()
-expect("a drag ends when the program changes the windows", page.tag("c.txt") == nil && column("a.txt") == column("trial.tl"), [before, page.names])
+expect("a drag goes on when the program changes the windows", page.tag("c.txt") == nil && column("a.txt") != column("trial.tl"), [before, page.names])
 page.drag("a.txt", onto: "b.txt") { page.press("Del", in: "a.txt") }; settle(); expect("the program can delete the window that is dragged", page.tag("a.txt") == nil, page.names)
 open("e.txt"); view("b.txt"); let low = page.height("b.txt")!
 page.box("b.txt") { page.press("Del", in: "e.txt"); until("a layout comes while the button is on a box") { page.tag("e.txt") == nil } }; settle()
 expect("a click on a box makes its window high, also then", page.height("b.txt")! > low + 100 && page.height("b.txt")! > 2 * page.height("d.txt")!, [low, page.height("b.txt")!, page.height("d.txt")!, page.names, page.numbersInView])
-view("b.txt"); page.box("b.txt"); settle(); expect("and a second click makes the windows equal", abs(page.height("b.txt")! - page.height("d.txt")!) < 2, [page.height("b.txt")!, page.height("d.txt")!])
+view("b.txt"); page.box("b.txt"); settle(); expect("a second click gives it its share", page.height("d.txt")! > 60 && page.height("b.txt")! > 60, [page.height("b.txt")!, page.height("d.txt")!])
+page.box("b.txt"); settle(); expect("and a third one leaves only its tag", page.height("b.txt")! < 36, page.height("b.txt")!)
+page.box("b.txt"); settle(); page.press("Share", in: "b.txt"); settle()
 view("b.txt"); let high = page.height("d.txt")!
 page.divide(above: "d.txt", by: -30); settle(); expect("a drag of a line divides two windows", abs(page.height("d.txt")! - high - 30) < 2, [high, page.height("d.txt")!])
 let there = page.names
@@ -446,6 +463,25 @@ open("noted.txt"); page.insert("two cups", in: "noted.txt"); settle(); page.sele
 page.line("noted.txt", "enough?"); page.enter(); until("the words of a comment are marked", page.marked("noted.txt")) { page.marked("noted.txt") == ["cups"] && !page.comments("noted.txt") }; page.put(cursor: 0, in: "noted.txt"); settle()
 page.keys("cmd+k"); let kept_ = page.types(in: "noted.txt"); page.keys("cmd+k"); expect("Cmd+K goes to the tag and back", !kept_ && page.types(in: "noted.txt")); page.press("Del", in: "noted.txt"); settle()
 
+// The sections of a text, and the comments on it. static/home/tests/sections_test.tl and comments_test.tl have the rules.
+open("plan.md"); page.insert("# Plan\n\nBegin.\n\n## One\n\nfirst words\n\n### Deep\n\ndeep words\n\n## Two\n\nsecond\n\n## Three\n\nlast words\n", in: "plan.md"); settle(); page.press("Put", in: "plan.md"); page.box("plan.md")
+until("each heading of the source has a sign", page.signs("plan.md")) { page.signs("plan.md") == ["▾", "▾", "▾", "▾", "▾"] }; expect("the signs show only below the mouse", page.signs("plan.md", over: false) == [], page.signs("plan.md", over: false))
+page.folds(1, in: "plan.md"); let short__ = ["# Plan", "", "Begin.", "", "## One", "## Two", "", "second", "", "## Three", "", "last words"]
+until("a closed section takes no space in the source", page.lines("plan.md")) { page.lines("plan.md") == short__ }; expect("and its sign stays", page.signs("plan.md", over: false) == ["▸ …"], page.signs("plan.md", over: false)); picture("sections-source")
+page.put(cursor: 23, in: "plan.md"); page.arrow(#selector(NSResponder.moveRight(_:))); expect("the cursor goes over it", page.rest("plan.md")?.hasPrefix("## Two") == true, page.rest("plan.md") ?? ""); page.arrow(#selector(NSResponder.moveLeft(_:))); expect("and back", page.rest("plan.md")?.hasPrefix("\n\nfirst") == true, page.rest("plan.md") ?? "")
+page.type(" it", in: "plan.md", after: "second"); settle(); expect("a letter below it leaves it closed", page.lines("plan.md").contains("second it") && !page.lines("plan.md").contains("first words"), page.lines("plan.md"))
+page.press("View", in: "plan.md"); until("it is closed in the rendered text too", page.shown("plan.md") ?? "") { page.shown("plan.md") == "Plan\nBegin.\nOne\nTwo\nsecond it\nThree\nlast words\n" }; expect("with signs", page.signs("plan.md") == ["▾", "▸ …", "▾", "▾"], page.signs("plan.md")); picture("sections")
+page.ask("plan.md", "Look deep words"); until("a search opens the section of its match", page.shown("plan.md") ?? "") { page.shown("plan.md")?.contains("deep words") == true }; page.escape(); settle()
+page.select("second", in: "plan.md"); page.press("Comment", in: "plan.md"); until("the tag asks for a comment") { page.comments("plan.md") }; page.line("plan.md", "enough?"); page.enter()
+until("a comment is a group", page.remarks("plan.md")) { page.remarks("plan.md") == ["▾1; you: enough?"] }; let gap__ = { page.room("second", "Three", in: "plan.md") }; expect("below its paragraph", gap__().count == 2 && gap__()[0] > 2 && gap__()[0] < 14 && gap__()[1] >= 8 && gap__()[1] < 50, gap__()); picture("comment")
+page.answer("for four\npeople", in: "plan.md"); expect("its field takes words", page.answering == "for four\npeople", page.answering ?? "none"); expect("and grows with them", gap__().count == 2 && gap__()[1] >= 8, gap__()); page.enter()
+until("Enter adds the answer", page.remarks("plan.md")) { page.remarks("plan.md") == ["▾2; you: enough?; you: for four people"] || page.remarks("plan.md") == ["▾2; you: enough?; you: for four\npeople"] }; until("and empties the field", page.answering ?? "none") { page.answering == "" }; picture("answer")
+page.answer("half", in: "plan.md"); page.ask("home.md", "Comments answer plan.md#c1 yes"); until("another answer comes", page.remarks("plan.md")) { page.remarks("plan.md").first?.hasPrefix("▾3") == true }; page.answer(" done", in: "plan.md"); expect("and the typed words stay", page.answering == "half done", page.answering ?? "none"); page.escape(); expect("Escape goes back to the text", page.types(in: "plan.md"))
+page.press("Edit", in: "plan.md"); until("the group is in the source too", gap__()) { page.lines("plan.md").contains("second it") && gap__().count == 2 && gap__()[0] >= 5 && gap__()[0] < 8 && gap__()[1] >= 10 }; picture("comment-source")
+page.remark("sign", in: "plan.md"); until("a press on the sign leaves only the sign", page.remarks("plan.md")) { page.remarks("plan.md") == ["▸3"] }; page.remark("sign", in: "plan.md"); until("and opens it again", page.remarks("plan.md")) { page.remarks("plan.md").first?.hasPrefix("▾3") == true }
+page.answer(" more", in: "plan.md"); settle(); page.keys("cmd+z"); expect("Cmd+Z takes back what was typed in the field", page.answering?.contains("more") == false, page.answering ?? "no field")
+page.remark("Close", in: "plan.md"); until("Close removes it", page.remarks("plan.md")) { page.remarks("plan.md") == [] }; page.press("Del", in: "plan.md"); settle()
+
 // The pointer goes along with a click, as in Acme. A stand-in moves, and not the mouse of this computer.
 let mouse_ = Still(); page.points(mouse_); let there_ = { page.pointed(mouse_) }
 open("way.txt"); page.insert("one apple\ntwo\nthree apple\nfour\napple five\nkinds.tl\n", in: "way.txt"); settle(); page.box("way.txt"); settle()
@@ -470,11 +506,24 @@ for _ in row_ { _ = page.swipe(120, over: row_[0]); settle(0.2) }
 let below_ = page.height(row_[1]) ?? 0, text_ = page.scrolled(row_[1])
 expect("the page takes a scroll with Cmd", page.swipe(-120, over: row_[1])); until("it goes to the next window", page.active_ ?? "") { page.active_ == row_[1] }
 until("which grows", [below_, page.height(row_[1]) as Any]) { (page.height(row_[1]) ?? 0) > below_ }; settle(); expect("and its text stays in place", page.scrolled(row_[1]) == text_, [text_, page.scrolled(row_[1])])
-expect("one more", page.swipe(-120, over: row_[1]) && page.active_ == row_[2], page.active_ ?? ""); settle()
+expect("one more", page.swipe(-120, over: row_[1])); until("goes on", page.active_ ?? "") { page.active_ == row_[2] }; settle()
 expect("a short one does nothing", page.swipe(40, over: row_[1]) && page.active_ == row_[2], page.active_ ?? "")
-expect("and back", page.swipe(120, over: row_[1]) && page.active_ == row_[1], page.active_ ?? ""); settle()
-expect("nothing is above the first one", page.swipe(120, over: row_[0]) && page.active_ == row_[0] && page.swipe(120, over: row_[0]) && page.active_ == row_[0], page.active_ ?? ""); settle()
+_ = page.swipe(120, over: row_[1]); until("and back", page.active_ ?? "") { page.active_ == row_[1] }; settle()
+for _ in 1...2 { _ = page.swipe(120, over: row_[0]); settle(0.4) }; expect("nothing is above the first one", page.active_ == row_[0], page.active_ ?? "")
 expect("without Cmd, the text scrolls", !page.swipe(-120, over: row_[1], held: false) && page.active_ == row_[0], page.active_ ?? ""); picture("scrolled")
+
+// A column shows as many windows as the person wants, and the letters of the others.
+let place_ = column("one.txt")!, many_ = row_.count
+page.press("Show 2 Windows", in: nil); until("a column shows two windows, and letters for the others", page.lettered(place_)) { page.lettered(place_).seen.count == 2 && page.lettered(place_).above.count + page.lettered(place_).below.count == many_ - 2 }
+expect("the active window stays in view", page.lettered(place_).seen.contains(row_[0]), page.lettered(place_)); picture("letters")
+let last_ = page.lettered(place_).below.last ?? ""; page.press(letter: last_, of: place_); until("a press on a letter shows its window", page.lettered(place_)) { page.lettered(place_).seen.last == row_.last && page.active_ == row_.last && page.lettered(place_).below.isEmpty }
+expect("the tag of the column is above the letters", page.topped); expect("and the windows fill the rest", page.filled(place_), page.lettered(place_))
+page.press("Collapse", in: row_.last!); until("Collapse leaves the tag", page.height(row_.last!) ?? 0) { page.height(row_.last!)! < 36 }; settle(); picture("collapsed")
+page.press("Maximize", in: row_.last!); until("Maximize gives a window all the space", page.height(row_.last!) ?? 0) { page.height(row_.last!)! > 300 }
+page.press("Show 9 Windows", in: nil); page.press("Collapse", in: row_[0]); until("the first one is a tag too", page.height(row_[0]) ?? 0) { page.height(row_[0])! < 36 }; settle()
+let under_ = page.tops[row_[1]] ?? -1; page.line(row_[0], words); settle(); expect("a long line in it lies over the next window", page.rows(row_[0]).whole && page.height(row_[0])! > 50 && page.tops[row_[1]] == under_ && page.above(row_[0]), [page.height(row_[0]) as Any, under_, page.tops]); picture("covers")
+page.clear(row_[0]); settle(); expect("and then it is one row again", page.height(row_[0])! < 36, page.height(row_[0]) as Any);
+until("all windows are in view again", page.lettered(place_)) { page.lettered(place_).seen.count == many_ }; settle()
 for name in ["one.txt", "two.txt", "three.txt"] { page.press("Del", in: name); until("\(name) closes", page.names) { page.tag(name) == nil } }
 settle(); page.points(nil)
 
@@ -735,6 +784,9 @@ page.line(nil, "New long.tl"); page.enter(); until("a window for a long text ope
 page.type("", in: "long.tl"); page.insert(long, in: "long.tl"); settle(1)
 let times = (0..<40).map { _ in let from = ContinuousClock.now; page.type("x", in: "long.tl"); page.picture(URL(fileURLWithPath: "/dev/null")); return Double((ContinuousClock.now - from).components.attoseconds) / 1e15 }.sorted()
 print(String(format: "     a letter in a text of 1 MB takes %.1f ms with a picture of the page, at most %.1f ms", times[20], times[39]))
+let turns = (0..<60).map { n in let from = ContinuousClock.now; page.scroll("long.tl", to: Double(n * 700)); page.picture(URL(fileURLWithPath: "/dev/null")); return Double((ContinuousClock.now - from).components.attoseconds) / 1e15 }.sorted()
+print(String(format: "     a scroll of a page in it takes %.1f ms with a picture, at most %.1f ms", turns[30], turns[59]))
+var usage = rusage(); getrusage(RUSAGE_SELF, &usage); print("     the app used at most \(usage.ru_maxrss / 1_048_576) MB")
 settle(1); expect("the program has the long text", page.settled)
 let errors = page.text("+Errors"); page.stop()
 if wrong > 0, let errors { print("     +Errors: \(errors)") }

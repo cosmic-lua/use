@@ -16,7 +16,7 @@ final class Choices: Plain {
     guard let page = tag.owner?.page else { return }
     tag_ = tag; self.all = all; self.chosen = chosen; over = nil
     if superview !== page { page.addSubview(self) } else if page.subviews.last !== self { page.addSubview(self, positioned: .above, relativeTo: nil) }
-    stand(); needsDisplay = true
+    if shadow == nil { floats() }; stand(); needsDisplay = true
   }
   /// Takes its place below the first letter of the line, or above the tag if there is no room below.
   func stand() {
