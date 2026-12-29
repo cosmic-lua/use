@@ -123,7 +123,7 @@ final class Sheet: Reader {
       style.paragraphSpacingBefore = line.above * size; style.headIndent = line.left * size; style.firstLineHeadIndent = line.left * size
       // The sign of a list, such as `1.`, stands left of the text.
       let sign = line.hangs ? NSRange(location: line.range.location, length: max(out.mutableString.range(of: "\t", range: line.range).location - line.range.location, 0)) : NSRange()
-      let hang = max(1.1 * size, out.attributedSubstring(from: sign).size().width.rounded(.up) + 4), wide = hang > line.left * size
+      let its = out.attributedSubstring(from: sign).size().width.rounded(.up) + 4, hang = max(1.1 * size, its), wide = line.hangs && its > line.left * size
       if line.hangs { style.firstLineHeadIndent = max(line.left * size - hang, 0); style.tabStops = [NSTextTab(textAlignment: .left, location: line.left * size)] } else if let tab = line.tab { style.tabStops = [NSTextTab(textAlignment: .left, location: (line.left + tab) * size)] }
       style.alignment = line.side == .right ? .right : line.side == .middle ? .center : .left; style.tighteningFactorForTruncation = 0; style.lineBreakMode = line.cut ? .byTruncatingTail : .byWordWrapping
       var room = textContainer!.size.width
