@@ -287,6 +287,8 @@ local record Going
   --- How many windows a column shows, and the ids of the windows out of view, as the page last reported.
   mut rows: integer
   mut off: {string: boolean}
+  --- The id of the first window in view of each column.
+  mut tops: mut {string}
   --- The widths of the columns, as the page reports them, in JSON.
   mut shares: string
   --- The speech in progress.
@@ -329,7 +331,7 @@ local going: Going = {
   end,
   recall = function(_: Part?, _: string): (true) | (nil, Failure) return true end,
   fresh = {}, asker = "", children = {}, over = false,
-  unkept = false, full = false, source = Own.source("windows"), port = 0, status = "", words = "", first = "", fits = 1, shares = "{}", count = 0, rows = 3, off = {},
+  unkept = false, full = false, source = Own.source("windows"), port = 0, status = "", words = "", first = "", fits = 1, shares = "{}", count = 0, rows = 3, off = {}, tops = {},
   dress = function(_: string): {string} return {} end, keep = function() end, lists = function(_: string): boolean
     return false
   end, strip = function() end, reported = function(_: Part, _: {string})
@@ -4114,6 +4116,10 @@ local function write(path: string, data: string, person: boolean, asker?: string
       off[Json.string_of(id) or ""] = true
     end
     going.off = off
+    going.tops = {}
+    for _, id in ipairs(Json.array_of(said["tops"]) or {}) do
+      table.insert(going.tops, Json.string_of(id) or "")
+    end
     return true
   end
   local by = parts[asker or ""]
@@ -4381,7 +4387,7 @@ local function keep()
     all[#all + 1] = { away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, noted = part.noted or "", input = part.input == true, console = part.console or Json.null, offered = part.offered, steps = Updates.stored(part.steps), undone = Updates.stored(part.undone), ran = part.ran or "", past = Json.array(if part.past ~= nil then part.past!.lines else {} end), asker = part.asker or Json.null, holds = part.holds or "", order = part.order or "", rendered = part.rendered, changed = part.changed, blank = part.blank == true, where = part.where or "",
       column = part.windows ~= nil, body = if part.changed or part.blank == true or prints(part) or name_of(part) == "" then part.body else false end }
   end
-  local ok, why = Fs.write(KEPT, assert(Json.encode({ began = "with Draw", tag = page_tag, past = Json.array(going.past.lines), first = going.first, shares = going.shares, layout = assert(Json.encode_any(layout())), parts = Json.array(all), places = places_out(), trail = trail_out() })))
+  local ok, why = Fs.write(KEPT, assert(Json.encode({ began = "with Draw", tag = page_tag, past = Json.array(going.past.lines), first = going.first, shares = going.shares, layout = assert(Json.encode_any(layout())), parts = Json.array(all), places = places_out(), trail = trail_out(), tops = Json.array(going.tops) })))
   if ok ~= nil then
     going.full = false
     return
@@ -4404,7 +4410,7 @@ end
 
 --- Tells the page how many columns to show, the first one, and their widths.
 going.strip = function()
-  tell({ kind = "strip", count = going.count, rows = going.rows, first = going.first, shares = going.shares })
+  tell({ kind = "strip", count = going.count, rows = going.rows, first = going.first, tops = going.tops, shares = going.shares })
 end
 
 --- Returns the string in `value`, or nil if it is empty.
@@ -4419,6 +4425,9 @@ local function back(): boolean
   local kept = if text ~= nil then Json.decode_object(text) else nil end
   if kept ~= nil then
     going.first, going.shares = Json.string_of(kept["first"]) or "", Json.string_of(kept["shares"]) or "{}"
+    for _, id in ipairs(Json.array_of(kept["tops"]) or {}) do
+      table.insert(going.tops, Json.string_of(id) or "")
+    end
   end
   -- The page needs these before the first columns.
   going.strip()

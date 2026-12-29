@@ -6,6 +6,7 @@ require('./try.cjs')(async (page, url, {tags}) => {
   const win = name => page.locator('.window', {has: page.locator(`.tag:text-matches("^${name.replace(/[+.]/g, '[$&]')} ")`)}).first();
   const line = async (name, words, ms = 1200) => { await win(name).locator('.tag').evaluate((it, words) => { it.textContent = it.textContent.split('|')[0] + '| ' + words; it.dispatchEvent(new Event('input')); it.focus(); getSelection().collapse(it.firstChild, it.firstChild.data.length); }, words); await page.keyboard.press('Enter'); await wait(ms); };
   const lit = name => page.evaluate(name => [...CSS.highlights.get(name) ?? []].map(String), name), status = name => win(name).locator('.status').textContent(), after = async name => (await win(name).locator('.tag').textContent()).split('|')[1].trim();
+  await line('home.md', 'Show 9 Windows', 3000);
   await line('home.md', `mkdir -p box; printf 'One **cat** here.\\n\\nTwo Cats there.\\n\\nA cat\\nagain, a [dog](cat.md).\\n' > box/c.md; echo ok`); await line('home.md', 'box/c.md');
   await win('box/c.md').locator('.body').click({position: {x: 5, y: 5}}); await page.keyboard.press('Control+f'); await wait(200);
   same('Look is in the tag', await after('box/c.md'), 'Look'); await page.keyboard.type('cat', {delay: 40}); await wait(500);

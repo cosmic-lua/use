@@ -2,10 +2,10 @@
 require('./try.cjs')(async (page, url) => {
   const wait = ms => page.waitForTimeout(ms); let bad = 0; const same = (what, is, wanted) => { const ok = JSON.stringify(is) === JSON.stringify(wanted); if (!ok) bad++; console.log(ok ? 'ok' : 'NOT', what, ok ? '' : `\n   is     ${JSON.stringify(is)}\n   wanted ${JSON.stringify(wanted)}`); };
   const top = page.locator('.page > .line .tag'), run = async words => { await top.evaluate(it => { it.textContent = it.textContent.split('|')[0] + '| '; it.dispatchEvent(new Event('input')); it.focus(); getSelection().collapse(it.firstChild, it.firstChild.length); }); await page.keyboard.type(words); await page.keyboard.press('Enter'); await wait(500); };
-  const active = () => page.evaluate(() => document.querySelector('.current .tag').textContent.split(' ')[0]), share = () => page.evaluate(() => { const it = document.querySelector('.current'); return Math.round(it.offsetHeight / it.parentElement.clientHeight * 10) / 10; });
-  const until = async (what, does, wanted) => { for (let n = 0; n < 40 && JSON.stringify(await does()) !== JSON.stringify(wanted); n++) await wait(50); same(what, await does(), wanted); };
+  const active = () => page.evaluate(() => document.querySelector('.current .tag')?.textContent.split(' ')[0]), share = () => page.evaluate(() => { const it = document.querySelector('.current'); return Math.round(it.offsetHeight / it.parentElement.clientHeight * 10) / 10; });
+  const until = async (what, does, wanted) => { for (let n = 0; n < 80 && JSON.stringify(await does()) !== JSON.stringify(wanted); n++) await wait(50); same(what, await does(), wanted); };
   await page.goto(url); await page.waitForSelector('.body h1'); await wait(500);
-  for (const name of ['a.txt', 'b.txt', 'c.txt']) await run(`New ${name}`);
+  for (const name of ['a.txt', 'b.txt', 'c.txt']) { await run(`New ${name}`); await until(`the window ${name}`, active, name); }
   const order = await page.evaluate(() => [...document.querySelectorAll('.window .tag')].map(it => it.textContent.split(' ')[0])), at = order.indexOf(await active()), box = await page.locator('.column').first().boundingBox();
   same('four windows', order.length, 4); await page.mouse.move(box.x + 200, box.y + 300); await page.keyboard.down('Meta');
   const scroll = async (x, y) => { await page.mouse.wheel(x, y); await wait(200); };

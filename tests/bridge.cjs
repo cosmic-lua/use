@@ -28,7 +28,7 @@ require('./try.cjs')(async (page, site) => {
     const status = (path, how) => fetch(url + path, how).then(got => got.status);
     same('no agent without the sign-in', await Promise.all([status('agents'), status('agents', {method: 'POST', body: '{}'}), status('sign-in', {method: 'POST', body: '{"key":"x","code":"y"}'})]), [401, 401, 403]);
     // A window of Claude says where to sign in, and does not ask for a key.
-    await page.goto(url); await page.waitForSelector('.body h1'); await line('home.md', 'Claude sonnet low'); await says('+Claude', 'sonnet answers here by Claude Code, with low effort'); await line('+Claude', 'early'); await says('+Claude', `Sign in at ${url}sign-in`);
+    await page.goto(url); await page.waitForSelector('.body h1'); await line('home.md', 'Show 9 Windows'); await wait(3000); await line('home.md', 'Claude sonnet low'); await says('+Claude', 'sonnet answers here by Claude Code, with low effort'); await line('+Claude', 'early'); await says('+Claude', `Sign in at ${url}sign-in`);
     await page.goto(first); await page.click('button'); await page.waitForURL(url); await page.waitForSelector('.body h1');
     same('the bridge keeps only a hash', /^[0-9a-f]{64}$/.test(fs.readFileSync(path.join(home, '.use-bridge/key'), 'utf8')), true);
     await line('+Claude', 'who are you'); await says('+Claude', 'sonnet with low, told agent.md.');

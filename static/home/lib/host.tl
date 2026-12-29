@@ -23,7 +23,7 @@ local record Host
 
     --- The columns and their windows, in `columns`. What is not in it is gone.
     "layout"
-    --- How many columns fit in the page, in `count`, and how many windows a column shows, in `rows`. At the start also the id of the first one, `first`, and `shares`, which the host sent (`page/view`).
+    --- How many columns fit in the page, in `count`, and how many windows a column shows, in `rows`. At the start also the id of the first one, `first`, those of the first window in view of each column, `tops`, and `shares`, which the host sent (`page/view`).
     "strip"
     --- The tag of `id`, in `text`.
     "tag"
@@ -297,6 +297,7 @@ local record Host
     count?: integer
     rows?: integer
     first?: string
+    tops?: {string}
     shares?: string
     state?: State
     work?: string
