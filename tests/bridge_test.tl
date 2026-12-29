@@ -210,6 +210,11 @@ local function test_many_agents_of_a_bridge()
       it:text(name(n), "It printed " .. tostring(n) .. tostring(n) .. ".")
     end
     say(it, "+Claude", "ask +Claude3 hello", "It says: You said")
+    -- The process of the page in Chrome 158 can crash when it leaves a page where so many programs run.
+    for n = 2, 8 do
+      it:command(name(n), "Del")
+      it:is(name(n) .. " is closed", "!!its.window(" .. assert(Json.encode(name(n))) .. ")", false)
+    end
     -- The person signs in with the same passkey, and the conversation is there.
     assert(bridge.process!:stop())
     local again = bridge:start()
