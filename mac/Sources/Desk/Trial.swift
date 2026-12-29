@@ -213,7 +213,14 @@ extension Page {
   /// Puts the cursor in the text of a window.
   public func put(cursor at: Int, in name: String) { if let one = named(name) { window?.makeFirstResponder(one.body); one.body.setSelectedRange(NSRange(location: at, length: 0)) } }
   public func enter() { (window?.firstResponder as? NSTextView)?.doCommand(by: #selector(NSResponder.insertNewline(_:))) }
-  public func pastes(_ text: String, in name: String) { if let one = named(name) { one.body.setSelectedRange(NSRange(location: one.body.content.length, length: 0)); one.body.pastes(text, one) } }
+  /// Puts `text` in the clipboard, as plain text or as `rich` text alone, and pastes it at the end of a window, as the menu does.
+  public func pastes(_ text: String, rich: Bool = false, in name: String) {
+    guard let one = named(name) else { return }
+    let board = NSPasteboard.general; board.clearContents()
+    if rich { board.setData(NSAttributedString(string: text).rtf(from: NSRange(location: 0, length: text.utf16.count)), forType: .rtf) } else { board.setString(text, forType: .string) }
+    window?.makeFirstResponder(one.view); if !one.rendered { one.body.setSelectedRange(NSRange(location: one.body.content.length, length: 0)) }
+    window?.firstResponder?.tryToPerform(#selector(NSText.paste(_:)), with: nil)
+  }
   public func tab() { (window?.firstResponder as? NSTextView)?.doCommand(by: #selector(NSResponder.insertTab(_:))) }
   /// Types at the end of the text of a window. With `composes`, an input method has not ended the word.
   public func end(_ name: String, _ text: String, composes: Bool = false) {

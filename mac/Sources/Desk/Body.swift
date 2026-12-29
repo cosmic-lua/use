@@ -90,7 +90,6 @@ final class Body: Reader {
     return kind.map { attributes.merging([.foregroundColor: look.color(of: $0)]) { $1 } } ?? attributes
   }
 
-  override var readablePasteboardTypes: [NSPasteboard.PasteboardType] { [.string] }
   // The window takes files that are dropped (WindowView).
   override var acceptableDragTypes: [NSPasteboard.PasteboardType] { isEditable ? [.string] : [] }
 }
