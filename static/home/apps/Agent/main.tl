@@ -541,27 +541,14 @@ local offered: mut {string: boolean} = {}
 
 --- The id of the conversation in Claude Code or Antigravity, or "", and which of them has it.
 local session, session_by = "", ""
---- The sessions of the conversation that this program holds, and of the one that Claude Code or Antigravity holds.
-local mine: Session? = nil
-local theirs: Session? = nil
+--- Who had the last turn of the session of this window: "" for the API, or Claude Code or Antigravity. It is nil before the first turn.
+local wrote: string? = nil
 --- Whether the conversation can be stored. If not, the agent works without it.
 local stores = true
 
---- Returns `one` as a value of JSON.
-local function numbers(one: Session?): Json.Value
-  return if one ~= nil then { id = one.id, began = one.began } else false end
-end
-
---- Returns the session that [`numbers`] made `value` from, or nil.
-local function session_of(value: Json.Value?): Session?
-  local one = Json.object_of(value) or {}
-  local id, began = Json.integer_of(one["id"]), Json.integer_of(one["began"])
-  return if id ~= nil and began ~= nil then { id = id, began = began } else nil end
-end
-
 --- Stores the state of this program for its next start.
 local function keep()
-  assert(Fs.write(KEPT, assert(Json.encode({ model = model, effort = effort, session = session, session_by = session_by, mine = numbers(mine), theirs = numbers(theirs), words = Json.array(WORDS), listed = listed, list_name = list_name, owed = owed }))))
+  assert(Fs.write(KEPT, assert(Json.encode({ model = model, effort = effort, session = session, session_by = session_by, wrote = wrote or false, words = Json.array(WORDS), listed = listed, list_name = list_name, owed = owed }))))
 end
 
 --- Restores the stored state and returns true, or returns false if nothing is stored.
@@ -570,7 +557,7 @@ local function back(): boolean
   local kept = if text ~= nil then Json.decode_object(text) else nil end
   if kept == nil then return false end
   model, effort, session, session_by = word(kept, "model"), word(kept, "effort"), word(kept, "session"), word(kept, "session_by")
-  mine, theirs = session_of(kept["mine"]), session_of(kept["theirs"])
+  wrote = Json.string_of(kept["wrote"])
   listed, list_name, owed = word(kept, "listed"), word(kept, "list_name"), word(kept, "owed")
   for _, one in ipairs(Json.array_of(kept["words"]) or {}) do
     offered[Json.string_of(one) or ""] = true
@@ -934,40 +921,27 @@ local function serve()
   local function another(): string
     return "`win run -i Agent " .. (company_of(model) or "any") .. " " .. model .. (if effort ~= "" then " " .. effort else "" end) .. "` starts another agent of your kind."
   end
-  local where = "Your id is " .. own .. ", which is also the id of your window. Your folder is " .. cwd .. ". A name without a / at the start is relative to it. " .. another()
+  local where = "Your id is " .. own .. ", which is also the id of your window and of your session. Your folder is " .. cwd .. ". A name without a / at the start is relative to it. " .. another()
   --- Says that the conversation is not stored from now on.
   local function unstored(why: Failure)
     if stores then tell("*This conversation is not stored: " .. tostring(why) .. "*") end
     stores = false
   end
-  --- Returns `one`, or nil if the person deleted it.
-  local function present(one: Session?): Session?
-    if one == nil then return nil end
-    local there, why = Session.exists(one)
-    if there == nil then unstored(why) end
-    return if there == false then nil else one end
+  --- Returns an agent with the backend `on`, which continues `stored`.
+  local function made(on: Backend, stored?: Sessions.Loaded): Agent.Session
+    return Agent.new({ provider = on.provider, sign = on.sign, base_url = on.base, model = on.model, effort = level(on.model), cwd = cwd, tools = TOOLS, system = SYSTEM,
+      where = where, messages = if stored ~= nil then stored.messages else nil end, restarts = if stored ~= nil then stored.restarts else nil end,
+      ended = if stored ~= nil then stored.ended else nil end })
   end
-  mine, theirs = present(mine), present(theirs)
-  local stored: Sessions.Loaded? = nil
-  if stores and mine ~= nil then
-    local loaded, why = Session.load(mine!)
-    if loaded == nil then unstored(why) else stored = loaded end
-  end
-  local agent = Agent.new({ provider = first.provider, sign = first.sign, base_url = first.base, model = first.model, effort = level(first.model), cwd = cwd, tools = TOOLS, system = SYSTEM,
-    where = where, messages = if stored ~= nil then stored.messages else nil end, restarts = if stored ~= nil then stored.restarts else nil end,
-    ended = if stored ~= nil then stored.ended else nil end })
+  local agent = made(first)
+  --- Whether `agent` holds the conversation of the session. Claude Code and Antigravity add to the session without it.
+  local joined = false
   --- Lets the agent go on without the database.
   local function alone(why: Failure)
     agent.db, agent.id = nil, nil
     unstored(why)
     -- A call without a result would make the model refuse each later turn. Without a database this changes only the memory.
     assert(agent:settle())
-  end
-  if stored ~= nil then
-    agent.db, agent.id = Session.db(), mine!.id
-    -- The program can have ended while a tool ran.
-    local ok, why = agent:settle()
-    if ok == nil then alone(why) end
   end
   keep()
   local streamed = false
@@ -982,7 +956,7 @@ local function serve()
       flush()
     end
   end
-  agent.on = function(event: Agent.Event)
+  local function hears(event: Agent.Event)
     if event.kind == "delta" or event.kind == "text" then comes(event.kind, event.text) end
   end
   --- The model receives lines at its next step. Settings wait until the end of its turn.
@@ -1014,41 +988,73 @@ local function serve()
     end
     return out
   end
-  agent.stopping, agent.steering = stopping, steering
+  agent.on, agent.stopping, agent.steering = hears, stopping, steering
   local talk: Bridge.Talk = { session = session, model = "", effort = "", system = SYSTEM .. "\n\n" .. where, tools = TOOLS, together = { ask = true, read = true }, cwd = cwd, on = comes,
     steering = steering, stopping = stopping, begun = function(id: string)
       session = id
       keep()
     end, said = function(_: string, _: Json.Value, _?: string) end, turned = function(_: Json.Value, _?: number, _?: string)
     end }
-  --- Starts a session if the conversation of the next turn has none, and lets Claude Code or Antigravity write to theirs.
-  local function record()
-    local now = if by == "" then mine else theirs end
-    if now == nil and stores then
-      local made, why = Session.start(cwd, agent.model)
-      if made == nil then
-        unstored(why)
-      elseif by == "" then
-        mine = made
-        agent.db, agent.id = Session.db(), made.id
-      else
-        theirs = made
-      end
-      now = made
-      keep()
+  --- Lets `agent` continue the session of this window.
+  local function join(): (true) | (nil, Failure)
+    local stored, unread = Session.load(own)
+    if stored == nil then return nil, unread end
+    local db, unopened = Session.db()
+    if db == nil then return nil, unopened end
+    local one = made({ provider = agent.provider, sign = agent.sign, base = agent.base_url or "", model = agent.model, by = "" }, stored)
+    one.on, one.stopping, one.steering, one.db, one.id = hears, stopping, steering, db, own
+    -- The program can have ended while a tool ran.
+    local settled, unsettled = one:settle()
+    if settled == nil then return nil, unsettled end
+    if wrote ~= nil and wrote ~= "" then
+      -- The calls of Claude Code and Antigravity are not in the form that each API takes.
+      local cleared, uncleared = one:clear()
+      if cleared == nil then return nil, uncleared end
     end
-    local its, began = now, Clock.now_ns()
+    agent, joined = one, true
+    return true
+  end
+  --- Lets the next turn go to the session of this window, whoever has the turn. Returns what the model learns if another program had the last turn.
+  local function record(): string
+    if stores then
+      local entered, why = Session.enter(own, cwd, agent.model)
+      if entered == nil then
+        alone(why)
+      elseif by == "" and not joined then
+        local ok, unjoined = join()
+        if ok == nil then alone(unjoined) end
+      end
+    end
+    if by ~= "" then joined = false end
+    local learns = ""
+    -- Without the database `wrote` stays, because the session does not have this turn.
+    if stores then
+      if wrote ~= nil and wrote ~= by then
+        learns = "Another program had the last turn in this window. `cosmic agent show --session " .. own .. " --full` prints what was said. "
+      end
+      if by == "" then wrote = by end
+    end
+    keep()
+    -- A late result can come after a change of the model.
+    local its, began = by, Clock.now_ns()
     talk.said = function(role: string, content: Json.Value, name?: string)
-      if its == nil or not stores then return end
-      local ok, why = Session.add(its, role, content, agent.model, name)
+      -- A call of Antigravity can end after the turn. In the conversation of an API its result would have no call.
+      if not stores or joined then return end
+      -- A program that did not start has no turn.
+      if wrote ~= its then
+        wrote = its
+        keep()
+      end
+      local ok, why = Session.add(own, role, content, agent.model, name)
       if ok == nil then unstored(why) end
     end
     talk.turned = function(line: Json.Value, cost?: number, failed?: string)
-      if its == nil or not stores then return end
-      local ok, why = Session.turn(its, { model = agent.model, effort = agent.effort, system = talk.system, began = began, line = line, cost = cost, error = failed })
+      if not stores then return end
+      local ok, why = Session.turn(own, { model = agent.model, effort = agent.effort, system = talk.system, began = began, line = line, cost = cost, error = failed })
       if ok == nil then unstored(why) end
       began = Clock.now_ns()
     end
+    return learns
   end
   while true do
     local event: ({string: Json.Value} | false)? = if #later > 0 then table.remove(later, 1) else queue:receive() end
@@ -1061,8 +1067,9 @@ local function serve()
         agent.model, agent.effort, by = now.model, level(now.model), now.by
         answers(now.model)
         turned = "The person changed your model or effort. Now " .. another() .. " "
-        if other and (mine ~= nil or session ~= "") then
-          tell("*Claude Code and Antigravity keep conversations of their own, so this model does not know what the last one said.*")
+        if if stores then now.by ~= (wrote or now.by) else other end then
+          tell("*" .. (if now.by == "" then "This model does not know what was said here before." else now.by .. " does not know what the last model said." end) ..
+              (if stores then " It can read it in the session of this window." else "" end) .. "*")
         end
       end
       agent.provider, agent.sign, agent.base_url = now.provider, now.sign, now.base
@@ -1087,12 +1094,10 @@ local function serve()
         lists = false
         -- The two do not know the conversations of each other.
         if by ~= "" and by ~= session_by then
-          session, talk.session, session_by, theirs = "", "", by, nil
+          session, talk.session, session_by = "", "", by
         end
-        record()
-        local its = if by == "" then mine else theirs end
-        local whole = words .. "\n\n(" .. turned .. "The time: " .. now_text() .. "." .. (if stores and its ~= nil then " Your session: " .. tostring(its.id) .. "." else "" end) .. " The windows now: " .. windows() .. ")"
-        turned = ""
+        local learns = record()
+        local whole = words .. "\n\n(" .. turned .. learns .. "The time: " .. now_text() .. ". The windows now: " .. windows() .. ")"
         local ok: true? = nil
         local why: Failure? = nil
         if by ~= "" then
@@ -1111,6 +1116,7 @@ local function serve()
             if marked == nil then alone(unmarked) end
           end
         end
+        if ok ~= nil or wrote == by then turned = "" end
         flush()
         if halted then
           said = "The person stopped the turn."
