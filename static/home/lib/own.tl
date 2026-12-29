@@ -134,4 +134,17 @@ function Own.apps(): {string}
   return out
 end
 
+--- Returns the shell functions that precede each line: one for each app. An app runs in its own folder and gets the original folder in FROM
+--- (lib/link.tl). Scripts get the same functions.
+function Own.commands(): string
+  local out: mut {string} = {}
+  for _, name in ipairs(Own.apps()) do
+    local folder = Own.app(name)
+    Own.link(folder)
+    out[#out + 1] = name .. '() { (cd ' .. folder .. ' && FROM="$OLDPWD" cosmic main.tl "$@"); }\n'
+  end
+  out[#out + 1] = 'sh() { case "$1" in -*|"") cosmic sh "$@" ;; */*) cosmic sh -c "$COMMANDS . \\"\\$0\\"" "$@" ;; *) cosmic sh -c "$COMMANDS . \\"./\\$0\\"" "$@" ;; esac; }\n'
+  return table.concat(out)
+end
+
 return Own

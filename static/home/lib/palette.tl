@@ -64,6 +64,10 @@ function Palette.best(query: string, items: {Palette.Item}, most: integer): {Pal
       local one = fit(word, item.text)
       score = if one ~= nil and score ~= nil then score + one else nil end
     end
+    -- In `show 1 w`, the last letter is the start of a word, although `Show` has one too.
+    if score ~= nil and item.text:lower():find(String.trim(query:lower()), 1, true) ~= nil then
+      score = score - 1
+    end
     if score ~= nil then all[#all + 1] = { item = item, score = score, n = n } end
   end
   table.sort(all, function(a: Scored, b: Scored): boolean
@@ -130,6 +134,15 @@ function Palette.commands(apps: {string}, folder: function(name: string): string
   end
   for n = 1, columns do
     add("Column " .. tostring(n), "Column")
+    add("Swap " .. tostring(n), "Swap")
+  end
+  -- The last one is a new column.
+  for n = 1, columns + 1 do
+    add("Move " .. tostring(n), "Move")
+  end
+  for n = 1, 3 do
+    add("Show " .. tostring(n) .. (if n == 1 then " Column" else " Columns" end), "Show")
+    add("Show " .. tostring(n) .. (if n == 1 then " Window" else " Windows" end), "Show")
   end
   -- What the person's own keys do.
   local lines: mut {string} = {}
@@ -141,7 +154,7 @@ function Palette.commands(apps: {string}, folder: function(name: string): string
     add(line, "")
   end
   for _, name in ipairs(apps) do
-    -- `Move` and `Column` need a number.
+    -- Words such as `Column` need a number.
     if known[name] ~= true and name ~= "windows" and not Words.has(name) then add(name, name) end
   end
   return out

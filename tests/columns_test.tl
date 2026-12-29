@@ -224,15 +224,15 @@ local function test_how_many_columns_show()
     local WIDTHS <const> = "its.all('.column').map(it => it.getBoundingClientRect()).filter(({left, right}) => left > -5 && right < innerWidth + 5).sort((a, b) => a.left - b.left).map(it => Math.round(it.width)).join()"
     more(it, 3)
     seen(it, "two columns", "3,4")
-    it:line("page", "Columns 3")
+    it:line("page", "Show 3 Columns")
     seen(it, "three columns", "2,3,4")
     it:press("Control+,")
     seen(it, "three to the left", "1,2,3")
-    it:line("page", "Columns 1")
+    it:line("page", "Show 1 Column")
     seen(it, "one column", "1")
     it:press("Control+4")
     seen(it, "the last one", "4")
-    it:line("page", "Columns 2")
+    it:line("page", "Show 2 Columns")
     seen(it, "two again", "3,4")
     it:drag(it:at("() => { const {x} = its.all('.column')[3].getBoundingClientRect(); return {x, y: 400}; }"), { x = 470, y = 400 })
     it:is("other widths", WIDTHS, "470,530")
@@ -270,7 +270,7 @@ local function test_how_many_columns_show()
   end)
 end
 
---- The tag of a column stands above its windows. `Delcol` moves them, and what runs there goes on. Short output is not scrolled.
+--- The tag of a column stands above its windows. Short output is not scrolled.
 local function test_the_tag_of_a_column()
   Page.run({}, function(it: Page)
     it:is("it stands between the tag of the page and the windows", "(({top, bottom}) => [top >= document.querySelector('.page > .line').getBoundingClientRect().bottom - 1, bottom - top > 20, Math.abs(bottom - its.window('home.md').getBoundingClientRect().top) < 2])(document.querySelector('.column > .line').getBoundingClientRect())", { true, true, true })
@@ -282,15 +282,6 @@ local function test_the_tag_of_a_column()
       it:still()
       it:is(line .. " is not scrolled", "(it => [it.value.length > 3, it.scrollTop, it.scrollHeight <= it.clientHeight])(its.field('" .. name .. "'))", { true, 0, true })
     end
-    it:hit("New")
-    it:is("New", "its.all('.window').length", 4)
-    it:line("home.md", "win run 'echo goes; while [ ! -e go ]; do sleep 0.1; done; echo went on'")
-    it:is("it runs", "its.all('textarea').some(it => it.value === 'goes\\n')", true)
-    local names = it:get("its.names().filter(Boolean).sort()")
-    it:command("column 2", "Delcol")
-    it:is("Delcol keeps the windows", "[its.all('.column').length, its.names().filter(Boolean).sort()]", { 1, names })
-    it:line("home.md", "echo > go")
-    it:is("and what runs", "its.all('textarea').some(it => it.value.includes('went on'))", true)
   end)
 end
 

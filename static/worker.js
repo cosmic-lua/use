@@ -11,7 +11,7 @@ import {Github} from './github.js';
 import {OPEN, alone, lock, passkey} from './lock.js';
 import {Tailnet} from './tailnet.js';
 
-const DISK = '/disk', HOME_FILES = ['agent.md', 'apps/Agent/main.tl', 'apps/All/main.tl', 'apps/Antigravity/main.tl', 'apps/Back/main.tl', 'apps/Bar/main.tl', 'apps/Claude/main.tl', 'apps/Clock/main.tl', 'apps/Column/main.tl', 'apps/Columns/main.tl', 'apps/Comment/main.tl', 'apps/Counter/main.tl', 'apps/Del/main.tl', 'apps/Delcol/main.tl', 'apps/Demo/main.tl', 'apps/Do/main.tl', 'apps/Docs/main.tl', 'apps/Draw/main.tl', 'apps/Edit/main.tl', 'apps/GPT/main.tl', 'apps/Gemini/main.tl', 'apps/Get/main.tl', 'apps/GitHub/main.tl', 'apps/Go/main.tl', 'apps/Left/main.tl', 'apps/Less/main.tl', 'apps/List/main.tl', 'apps/Lock/main.tl', 'apps/Look/main.tl', 'apps/Map/main.tl', 'apps/Measure/main.tl', 'apps/More/main.tl', 'apps/Move/main.tl', 'apps/New/main.tl', 'apps/Newcol/main.tl', 'apps/Next/main.tl', 'apps/Note/main.tl', 'apps/Now/main.tl', 'apps/OpenRouter/main.tl', 'apps/Previous/main.tl', 'apps/Put/main.tl', 'apps/Redo/main.tl', 'apps/Restart/main.tl', 'apps/Right/main.tl', 'apps/Run/main.tl', 'apps/Script/main.tl', 'apps/Send/main.tl', 'apps/Shell/main.tl', 'apps/Sort/main.tl', 'apps/Stop/main.tl', 'apps/Tailnet/main.tl', 'apps/Talk/main.tl', 'apps/Tidy/main.tl', 'apps/Undo/main.tl', 'apps/View/main.tl', 'apps/plumb/main.tl', 'apps/win/main.tl', 'apps/windows/main.tl', 'guide/01-windows.md', 'guide/02-commands.md', 'guide/03-files.md', 'guide/04-selecting.md', 'guide/05-columns.md', 'guide/06-notes.md', 'guide/07-agents.md', 'guide/08-several-agents.md', 'guide/09-programs.md', 'guide/10-apps.md', 'guide/11-your-page.md', 'guide/12-connections.md', 'guide/commands.md', 'guide/win.md', 'home.md', 'kinds.tl', 'lib/antigravity.tl', 'lib/app.tl', 'lib/bridge.tl', 'lib/claude_code.tl', 'lib/complete.tl', 'lib/data.tl', 'lib/docs.tl', 'lib/drawing.tl', 'lib/edit.tl', 'lib/folder.tl', 'lib/fragment.tl', 'lib/heard.tl', 'lib/host.tl', 'lib/kinds.tl', 'lib/lines.tl', 'lib/link.tl', 'lib/own.tl', 'lib/palette.tl', 'lib/parts.tl', 'lib/past.tl', 'lib/settings.tl', 'lib/sheet.tl', 'lib/shortcuts.tl', 'lib/shown.tl', 'lib/speed.tl', 'lib/state.tl', 'lib/theme.tl', 'lib/todo.tl', 'lib/units.tl', 'lib/updates.tl', 'lib/views.tl', 'lib/words.tl', 'practice/form.md', 'practice/plan.md', 'settings.tl', 'shortcuts.tl', 'start.sh', 'theme.tl', 'themes/acme.tl', 'themes/day-night.tl', 'views/chart.tl', 'views/form.tl', 'views/meter.tl', 'views/steps.tl', 'views/todo.tl', 'words.tl'];
+const DISK = '/disk', HOME_FILES = ['agent.md', 'apps/Agent/main.tl', 'apps/All/main.tl', 'apps/Antigravity/main.tl', 'apps/Back/main.tl', 'apps/Bar/main.tl', 'apps/Claude/main.tl', 'apps/Clock/main.tl', 'apps/Collapse/main.tl', 'apps/Column/main.tl', 'apps/Comment/main.tl', 'apps/Counter/main.tl', 'apps/Del/main.tl', 'apps/Delcol/main.tl', 'apps/Demo/main.tl', 'apps/Do/main.tl', 'apps/Docs/main.tl', 'apps/Draw/main.tl', 'apps/Edit/main.tl', 'apps/GPT/main.tl', 'apps/Gemini/main.tl', 'apps/Get/main.tl', 'apps/GitHub/main.tl', 'apps/Go/main.tl', 'apps/Left/main.tl', 'apps/Less/main.tl', 'apps/List/main.tl', 'apps/Lock/main.tl', 'apps/Look/main.tl', 'apps/Map/main.tl', 'apps/Maximize/main.tl', 'apps/Measure/main.tl', 'apps/More/main.tl', 'apps/Move/main.tl', 'apps/New/main.tl', 'apps/Newcol/main.tl', 'apps/Next/main.tl', 'apps/Note/main.tl', 'apps/Now/main.tl', 'apps/OpenRouter/main.tl', 'apps/Previous/main.tl', 'apps/Put/main.tl', 'apps/Redo/main.tl', 'apps/Restart/main.tl', 'apps/Right/main.tl', 'apps/Run/main.tl', 'apps/Script/main.tl', 'apps/Send/main.tl', 'apps/Share/main.tl', 'apps/Shell/main.tl', 'apps/Show/main.tl', 'apps/Sort/main.tl', 'apps/Stop/main.tl', 'apps/Swap/main.tl', 'apps/Tailnet/main.tl', 'apps/Talk/main.tl', 'apps/Tidy/main.tl', 'apps/Undo/main.tl', 'apps/View/main.tl', 'apps/Window/main.tl', 'apps/plumb/main.tl', 'apps/win/main.tl', 'apps/windows/main.tl', 'guide/01-windows.md', 'guide/02-commands.md', 'guide/03-files.md', 'guide/04-selecting.md', 'guide/05-columns.md', 'guide/06-notes.md', 'guide/07-agents.md', 'guide/08-several-agents.md', 'guide/09-programs.md', 'guide/10-apps.md', 'guide/11-your-page.md', 'guide/12-connections.md', 'guide/commands.md', 'guide/win.md', 'home.md', 'kinds.tl', 'lib/antigravity.tl', 'lib/app.tl', 'lib/bridge.tl', 'lib/claude_code.tl', 'lib/complete.tl', 'lib/data.tl', 'lib/docs.tl', 'lib/drawing.tl', 'lib/edit.tl', 'lib/folder.tl', 'lib/fragment.tl', 'lib/heard.tl', 'lib/host.tl', 'lib/kinds.tl', 'lib/lines.tl', 'lib/link.tl', 'lib/own.tl', 'lib/palette.tl', 'lib/parts.tl', 'lib/past.tl', 'lib/settings.tl', 'lib/sheet.tl', 'lib/shortcuts.tl', 'lib/shown.tl', 'lib/speed.tl', 'lib/state.tl', 'lib/theme.tl', 'lib/todo.tl', 'lib/units.tl', 'lib/updates.tl', 'lib/views.tl', 'lib/words.tl', 'practice/form.md', 'practice/plan.md', 'settings.tl', 'shortcuts.tl', 'start.sh', 'theme.tl', 'themes/acme.tl', 'themes/day-night.tl', 'views/chart.tl', 'views/form.tl', 'views/meter.tl', 'views/steps.tl', 'views/todo.tl', 'words.tl'];
 // The name of this worker is the query of the page.
 const encoder = new TextEncoder(), early = [], PLAIN = new URLSearchParams(name).has('plain');
 /** Whether this is a new machine that ends with the page (`?new`). Its disk and its keys are only in memory, and it opens nothing that the browser stores. */
@@ -95,7 +95,9 @@ async function before(disk, module) {
   return PrivateFiles.open('ui', {key: OPEN, module, wait: 5000, spare: 0});
 }
 
-/** Returns the files of the build directories that `loading` (`builds`) gives: the path of each in `/disk/builds`, and its bytes. */
+/** Where cosmic keeps what it compiled, on the disk. */
+const KEPT = '/cache/cosmic/standalone';
+/** Returns the compiled programs that `loading` (`builds`) gives: the name of each file in `KEPT`, and its bytes. */
 async function compiled(loading) {
   const all = await loading.all, start = all.indexOf(10) + 1, list = JSON.parse(new TextDecoder().decode(all.subarray(0, start)));
   if (list.reduce((size, one) => size + one.size, start) !== all.length) throw new Error('they did not load completely');
@@ -106,59 +108,48 @@ async function compiled(loading) {
 async function first(loading) {
   // boot.tl needs the folder of the disk, and there are no files to copy.
   const files = {[`${DISK}/carried`]: new Uint8Array()};
-  try { for (const {path, data} of await compiled(loading)) files[`${DISK}/builds/${path}`] = data; } catch (error) { console.warn(`the programs are compiled here: ${error.message}`); }
+  try { for (const {path, data} of await compiled(loading)) files[`${DISK}${KEPT}/${path}`] = data; } catch (error) { console.warn(`the programs are compiled here: ${error.message}`); }
   return files;
 }
 
-/** The text of `/built` while the build directories are not complete. */
-const CUT = 'cut';
 /**
- * Puts the build directories of the programs that a start runs on the disk, so that this start does not compile them (site/builds.tl). `loading`
- * is what `builds` returns. `sum` names the version of cosmic and of the programs. The file `/built` has the one for which this was done last. If they do not load,
+ * Puts the compiled programs that a start runs on the disk, so that this start does not compile them (site/builds.tl). `loading` is what `builds`
+ * returns. `sum` names the version of cosmic and of the programs. The file `/compiled` has the one for which this was done last. If they do not load,
  * cosmic compiles the programs. The next start does not try again, because a change of the disk would end the saved machine.
+ * It first removes all that cosmic compiled before, so that the disk does not grow with each version. cosmic compiles a person's own programs again.
  */
 async function build(disk, loading, sum) {
-  const files = new Map(disk.list().map(({path, kind, bytes}) => [path, {kind, bytes}])), mark = files.get('/built')?.bytes, was = new Uint8Array(mark?.size ?? 0);
+  const files = new Map(disk.list().map(({path, kind, bytes}) => [path, {kind, bytes}])), mark = files.get('/compiled')?.bytes, was = new Uint8Array(mark?.size ?? 0);
   mark?.read(was, 0);
-  const before = new TextDecoder().decode(was);
-  if (before === sum) return loading.stop();
-  const remove = path => { const {bytes} = files.get(path) ?? {}; if (bytes) { disk.remove(bytes, path); disk.release(bytes); files.delete(path); } };
+  if (new TextDecoder().decode(was) === sum) return loading.stop();
+  const remove = path => { const {bytes} = files.get(path); disk.remove(bytes, path); disk.release(bytes); files.delete(path); };
   const create = async (path, kind, mode, data) => {
-    if (kind === 'dir' && files.has(path)) return;
+    if (files.has(path)) { if (kind === 'dir') return; remove(path); }
     if (disk.low) await disk.refill();
     const bytes = disk.create(path, kind, mode);
     files.set(path, {kind, bytes});
     if (data) bytes.write(data, 0);
   };
-  const says = async text => { remove('/built'); await create('/built', 'file', 0o644, encoder.encode(text)); disk.commit(); };
-  /** Removes the files in `folder` and below. A journal of an old database must not stay beside a new one. */
-  const clear = folder => { for (const [path, {kind}] of [...files]) if (kind === 'file' && path.startsWith(`${folder}/`)) remove(path); };
-  let list;
-  try { list = await compiled(loading); } catch (error) {
-    console.warn(`the programs are compiled here: ${error.message}`);
-    // cosmic makes all of them again.
-    if (before === CUT) clear('/builds');
-    return says(sum);
-  }
-  const folders = [...new Set(list.map(({path}) => `/builds/${path.split('/')[0]}`))];
+  let list = [];
+  try { list = await compiled(loading); } catch (error) { console.warn(`the programs are compiled here: ${error.message}`); }
+  // Until 2026-12-29 these programs had build directories, of some MB for each version.
+  if (files.has('/built')) { for (const [path, {kind}] of [...files]) if (kind === 'file' && path.startsWith('/builds/')) remove(path); remove('/built'); }
+  const clear = () => { for (const [path, {kind}] of [...files]) if (kind === 'file' && path.startsWith(`${KEPT}/`)) remove(path); };
+  clear();
   try {
-    await says(CUT);
-    folders.forEach(clear);
-    await create('/builds', 'dir', 0o755);
-    for (const folder of folders) { await create(folder, 'dir', 0o700); await create(`${folder}/runs`, 'dir', 0o755); }
-    for (const {path, data} of list) await create(`/builds/${path}`, 'file', 0o644, data);
+    for (let at = KEPT.indexOf('/', 1); at > 0; at = KEPT.indexOf('/', at + 1)) await create(KEPT.slice(0, at), 'dir', 0o700);
+    await create(KEPT, 'dir', 0o700);
+    for (const {path, data} of list) await create(`${KEPT}/${path}`, 'file', 0o600, data);
     disk.commit();
-    await says(sum);
   } catch (error) {
-    // The browser can have no space for them.
-    folders.forEach(clear);
-    remove('/built');
+    // The browser can have no space for them. A file whose bytes are not there would run as an empty program.
+    clear();
     throw error;
-  }
+  } finally { await create('/compiled', 'file', 0o644, encoder.encode(sum)); disk.commit(); }
 }
-/** How long the build directories may send nothing, in ms. To compile the programs takes far more data, so a slow line has all the time that it needs. */
+/** How long the compiled programs may send nothing, in ms. To compile the programs takes far more data, so a slow line has all the time that it needs. */
 const SILENT = 20000;
-/** Loads the build directories. `all` is a promise of their bytes, and `stop` ends the load. */
+/** Loads the compiled programs. `all` is a promise of their bytes, and `stop` ends the load. */
 function builds() {
   const end = new AbortController();
   const all = (async () => {

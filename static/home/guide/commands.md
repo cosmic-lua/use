@@ -11,7 +11,10 @@ Click a command in a tag, or type it after the bar and press Enter. It does the 
 - `Stop`: end the program in the window.
 - `Send`, `Now`: send the text to an agent. `Now` interrupts the agent. You can add these words to any tag.
 - `New NAME`: open a file, or a new one. Without a name, open an empty window.
-- `Move 3`: move the window to column 3.
+- `Move 3`, `Move b`, `Move 3b`: move the window to column 3, before the window b, or both.
+- `Swap b`, `Swap 3b`: exchange the window with another one.
+- `Maximize`, `Share`, `Collapse`: give the window all the space, its share from before, or only its tag. A click on the handle does these in turn.
+- `Window b`: go to the window with that letter in the column.
 - `Look WORDS`: find the words ([Selecting and finding](04-selecting.md)).
 - `Next`, `Previous`: go to the next or the previous match, or place that has the selected text.
 - `More`, `Less`, `All`: select a larger part, a smaller part, or the whole text.
@@ -26,6 +29,7 @@ Click a command in a tag, or type it after the bar and press Enter. It does the 
 
 - `New`: open an empty window in the same folder.
 - `Sort`: sort the windows by name.
+- `Swap 1`: exchange the column with column 1.
 - `Delcol`: close the column. Its windows move to the column beside it.
 
 ## in the tag of the page
@@ -38,7 +42,7 @@ Click a command in a tag, or type it after the bar and press Enter. It does the 
 - `Map`: show all windows, small.
 - `Talk`: write down what you say.
 - `Draw`: draw on the active window. Its tag gets `Pen`, `Arrow`, `Box`, `Text`, `Erase` and `Done`.
-- `Columns 3`: show three columns. `Column 3` goes to column 3, and `Left` and `Right` go to the next column.
+- `Show 3 Columns`: show three columns. `Show 3 Windows`: show three windows in each column. `Column 3` goes to column 3, and `Left` and `Right` go to the next column.
 - `Restart`: end all programs, and start the page again.
 - `Lock`: lock your files with a passkey.
 

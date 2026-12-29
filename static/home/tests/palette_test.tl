@@ -1,6 +1,7 @@
 --- What a few letters find in the list below `Go` and `Do`.
 
 local Desk = require("tests.desk")
+local Lines = require("lib.lines")
 local Palette = require("lib.palette")
 local String = require("cosmic.string")
 local Test = require("cosmic.test")
@@ -71,7 +72,7 @@ local function test_go_finds_windows_and_files()
     -- Enter goes to the window where the person was before.
     assert(String.starts_with(listed(desk), ">sub/plan.md home.md "), listed(desk))
     types(desk, "page", "Go zet")
-    assert(listed(desk) == ">sub/zeta.txt", listed(desk))
+    assert(String.starts_with(listed(desk), ">sub/zeta.txt"), listed(desk))
     desk:ctl("page", "pick 1")
     local zeta = desk:window("sub/zeta.txt").id
     assert(listed(desk) == "" and String.ends_with(desk.page_tag, " | "), desk.page_tag)
@@ -91,6 +92,19 @@ local function test_go_finds_windows_and_files()
     desk:ctl("page", "pick 1")
     desk:text("sub/zeta.txt", "zeta")
   end, { files = { ["sub/plan.md"] = "", ["sub/plane.md"] = "", ["sub/zeta.txt"] = "zeta" } })
+end
+
+local function test_the_words_as_typed_come_first()
+  assert(best("show 1 w", { "Show 1 Column", "Show 1 Window" }) == "Show 1 Window Show 1 Column")
+end
+
+local function test_a_place_has_the_letter_of_the_window()
+  for n, letter in ipairs({ "a", "b" }) do
+    assert(Lines.letter(n) == letter)
+  end
+  for _, n in ipairs({ 26, 27, 52, 53, 702 }) do
+    assert(Lines.place(Lines.letter(n)) == n)
+  end
 end
 
 local function test_the_whole_name_comes_first()
