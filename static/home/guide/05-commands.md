@@ -6,13 +6,26 @@ A line after the bar of a tag runs in a shell. `ls`, `grep`, `sed` and many othe
 
 1. Open [practice/plan.md](~/practice/plan.md). Type `grep -n map *` after the bar of its tag and press Enter.
 2. The window `practice/+grep` shows the output. The line runs in the folder of the window, so `*` means the files in `practice`.
-3. Change the line to `grep -n snacks *` and press Enter. The same window shows the new output.
+3. Press Up, change the line to `grep -n snacks *` and press Enter. The same window shows the new output.
 
 A command runs in the folder of its window. `cd practice && ls` runs `ls` in `practice`, and its window is `practice/+ls`.
 
 If the output is long, scroll in its window: an error can begin above the part that you see. A line that prints nothing opens no window. If the page cannot do something, a window whose name ends with `+Errors` says why.
 
 A button in a text can run a line too: [Count slowly](<!for i in 1 2 3 4 5; do echo $i; sleep 1; done>). In Markdown, write it as `[Count slowly](<!sleep 5; echo done>)`.
+
+## a shell
+
+[Shell](<!Shell>) opens a shell in the folder of a window. Type a line after the `$` and press Enter. The output appears below it. One shell runs all lines, so folders and variables last.
+
+- To run a line again, click in it, change it if you want, and press Enter. It runs at the end.
+- `Stop` ends the command that runs, and not the shell. Lines that you typed or pasted after it still run.
+- `exit` closes the window.
+- The name of the window follows the folder: after `cd practice`, it is `practice/+Shell`.
+- If a command asks for text, such as `read`, it receives the lines that you type while it runs.
+- An app whose name begins with a capital letter, such as `Counter`, opens its own window.
+
+Programs that fill a whole terminal, such as `vim`, do not work there. To change a file, open it in a window.
 
 ## run lines from a text
 

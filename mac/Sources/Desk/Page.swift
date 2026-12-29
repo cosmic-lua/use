@@ -14,6 +14,9 @@ public final class Page: NSView, Owner {
   var page: Page? { self }
   var active: Bool { true }
   private let places: Places, keys: Keys, seal: Seal, vault: Vault
+  /// It goes on after a restart of the machine, and ends with the app.
+  private let bridge: Bridge?
+  private var bridged = false
   /// The key of a locked disk, from its first use until the person locks the machine again.
   private var key: Data?
   private var machine: Machine?
@@ -50,8 +53,8 @@ public final class Page: NSView, Owner {
   /// Counts the layouts of the program. A drag ends when a new one comes, because it can name other windows.
   private var layouts = 0
 
-  public init(_ places: Places, keys: Keys, seal: Seal) {
-    self.places = places; self.keys = keys; self.seal = seal; vault = Vault(places)
+  public init(_ places: Places, keys: Keys, seal: Seal, bridge: Bridge?) {
+    self.places = places; self.keys = keys; self.seal = seal; vault = Vault(places); self.bridge = bridge
     style = Style((try? String(contentsOf: places.files.appendingPathComponent("style.css"), encoding: .utf8)) ?? "")
     look = Look(style, dark: true); numbers = Numbers(look: look); status = Status(look: look)
     super.init(frame: .zero)
@@ -88,7 +91,7 @@ public final class Page: NSView, Owner {
   /// Takes away all windows and the map, and ends the speech.
   private func empty() { talk.quit(there: false); map?.removeFromSuperview(); map = nil; lay([]) }
   private func run(_ plain: Bool) {
-    let machine = Machine(places, plain: plain, key: key); self.machine = machine
+    let machine = Machine(places, plain: plain, key: key, bridge: bridge); self.machine = machine
     machine.heard = { [weak self, weak machine] all in guard let self else { return }
       // A message can end this machine.
       for one in all where machine === self.machine { self.heard(one) }
@@ -97,6 +100,7 @@ public final class Page: NSView, Owner {
     machine.failed = { [weak self, weak machine] why, faults in if let self, machine === self.machine { self.failed(why, faults) } }
     do {
       try FileManager.default.createDirectory(at: places.disk, withIntermediateDirectories: true)
+      if !bridged { bridged = true; bridge?.start() }
       try vault.clean(); try machine.start(keys: keys.all())
       room()
     } catch { failed("the machine did not start: \(error.localizedDescription)", "") }
@@ -218,7 +222,7 @@ public final class Page: NSView, Owner {
     case "place":
       guard let one, !(it.how == "lost" && current != nil), let place = it.data.flatMap({ try? JSONDecoder().decode(Where.self, from: Data($0.utf8)) }) else { return }
       if it.how == "before" { one.before = place } else { one.restore(place) }
-    case "leaves": one?.leave()
+    case "back": back()
     case "act": one?.tag_.act(it.how ?? "")
     case "entered": one?.entered(it.how ?? "", it.text ?? "")
     case "turn": turn(by: it.by ?? 0)
@@ -401,8 +405,7 @@ public final class Page: NSView, Owner {
   }
   /// Jumps to a window, which `go` shows. `Back` returns from there.
   func jump(_ to: WindowView, _ go: () -> Void = {}) {
-    let from = current.flatMap { windows[$0.id] == nil ? nil : $0 === to ? $0.leaving ?? $0.position : $0.position }
-    to.leaving = nil
+    let from = current.flatMap { windows[$0.id] == nil ? nil : $0.position }
     sees(to); go(); window?.makeFirstResponder(to.view); choose(to)
     guard let from else { return }
     write("page/ctl", "jumped \(json(["n": step, "from": from, "to": to.position]))"); step += 1

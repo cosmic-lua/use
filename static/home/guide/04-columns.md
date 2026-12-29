@@ -8,7 +8,7 @@ Each tag starts with a small box, the **handle**.
 
 - Drag the handle of a window to move the window.
 - Click the handle to give the window the most space. Click it again to share the space equally.
-- Hold Cmd or Option and scroll up or down over a column to go through its windows.
+- Hold Cmd or Option and scroll up or down over a column to go through its windows. The window that you reach grows.
 - Drag the line between two columns, or the upper edge of a window, to change the sizes.
 
 The tag of a column has its own commands. `New` opens an empty window, `Sort` sorts the windows by name, and `Delcol` closes the column. Its windows move to the column beside it.
@@ -36,7 +36,7 @@ Some browsers use Cmd and a number for their tabs. In that case, [install the pa
 ## try it
 
 1. Open [practice/plan.md](~/practice/plan.md) and click its handle, then click it again.
-2. Click in its text, so that nothing is selected. Type `Move 3` after the bar of its tag and press Enter. The window goes to column 3. If there are fewer columns, it goes to a new one after the last.
+2. Type `Move 3` after the bar of its tag and press Enter. The window goes to column 3. If there are fewer columns, it goes to a new one after the last.
 3. Click the last number at the top right to see it there. Type `Move 1` in its tag to bring it back.
 4. Click `Map`, and click this window to return.
 
@@ -46,7 +46,7 @@ One window fills the page.
 
 - Swipe sideways to go to the next column. Swipe up or down on the tag to go to the next window.
 - Click a word in a tag to run it. A phone has no Cmd or Option key, so use these words in place of keys.
-- To write a [note](06-notes.md), hold a word to select it. Then click the empty part of the tag and type.
+- To write a [note](06-notes.md), hold a word to select it. Then click the empty part of the tag and type. To run a line there, first click in the text, so that nothing is selected.
 - Click `Map`, or pinch with two fingers, to see all windows.
 
 Next: [Commands](05-commands.md)

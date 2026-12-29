@@ -1,6 +1,5 @@
 --- Completes the word at the cursor in a tag. The place of the word decides what it can become: a command, a file, a window or a value.
 
-local Antigravity = require("lib.antigravity")
 local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
 local type Failure = require("cosmic.failure")
@@ -64,7 +63,7 @@ local record Complete
   end
 end
 
-Complete.MODELS = { anthropic = { "opus", "sonnet", "haiku" }, antigravity = Antigravity.CHOICES, gemini = { "helium", "neon", "carbon", "lite" }, openai = { "sol", "astra", "terra", "luna" } }
+Complete.MODELS = { anthropic = { "opus", "sonnet", "haiku" }, gemini = { "helium", "neon", "carbon", "lite" }, openai = { "sol", "astra", "terra", "luna" } }
 Complete.EFFORTS = { "low", "medium", "high", "xhigh", "max" }
 
 --- The commands of the shell, which do not change.
@@ -187,7 +186,9 @@ function Complete.find(asked: Complete.Asked): Complete.Found
   elseif command == "Model" then
     local all: mut {string} = {}
     for _, company in ipairs({ "anthropic", "gemini", "openai", "antigravity" }) do
-      for _, name in ipairs(Complete.MODELS[company] or {}) do
+      -- That module needs much of cosmic, and the start of the page does not wait for it.
+      local its = if company == "antigravity" then require("lib.antigravity").CHOICES else Complete.MODELS[company] or {} end
+      for _, name in ipairs(its) do
         all[#all + 1] = name
       end
     end
