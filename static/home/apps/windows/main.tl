@@ -3602,8 +3602,8 @@ local function write(path: string, data: string, person: boolean, asker?: string
     if part == false then
       page_tag = tag
     else
-      -- The name of a window that shows no file, such as `+echo`, can change to that of a file.
-      if part.windows == nil and part.holds == nil and name_of(part) ~= "" then
+      -- A program can change the name of a window that shows no file, such as `+echo`, to that of a file.
+      if not person and part.windows == nil and prints(part) and Fs.basename(part.holds or "+"):sub(1, 1) == "+" then
         part.holds = name_of(part)
       end
       part.tag = tag
@@ -3780,7 +3780,7 @@ local function keep()
     if (part.waits ~= nil and part.away ~= true) or (part.away == true and part.ran ~= nil and part.input ~= true and part.console == nil) then
       continue
     end
-    all[#all + 1] = { away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, noted = part.noted or "", input = part.input == true, console = part.console or Json.null, offered = part.offered, steps = Updates.stored(part.steps), undone = Updates.stored(part.undone), ran = part.ran or "", asker = part.asker or "", holds = part.holds or "", rendered = part.rendered, changed = part.changed, blank = part.blank == true, where = part.where or "",
+    all[#all + 1] = { away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, noted = part.noted or "", input = part.input == true, console = part.console or Json.null, offered = part.offered, steps = Updates.stored(part.steps), undone = Updates.stored(part.undone), ran = part.ran or "", asker = part.asker or Json.null, holds = part.holds or "", rendered = part.rendered, changed = part.changed, blank = part.blank == true, where = part.where or "",
       column = part.windows ~= nil, body = if part.changed or part.blank == true or prints(part) or name_of(part) == "" then part.body else false end }
   end
   local ok, why = Fs.write(KEPT, assert(Json.encode({ began = "with Talk", tag = page_tag, first = going.first, shares = going.shares, layout = assert(Json.encode_any(layout())), parts = Json.array(all), places = places_out(), trail = trail_out() })))
@@ -3838,11 +3838,11 @@ local function back(): boolean
     local column = one["column"] == true
     local part: Part = { id = Json.string_of(one["id"]) or "", tag = Json.string_of(one["tag"]) or "", size = Json.number_of(one["size"]) or 1, offered = Json.string_of(one["offered"]) or "",
       windows = if column then {} else nil end, body = Json.string_of(one["body"]) or "", rendered = one["rendered"] == true, changed = one["changed"] == true, blank = one["blank"] == true, noted = some(one["noted"]), input = one["input"] == true or one["asks"] == true, where = some(one["where"]), ran = if one["ran"] == "agent" then "Agent" else some(one["ran"]) end, steps = Updates.restored(one["steps"]), undone = Updates.restored(one["undone"]), followers = {} }
-    part.console, part.asker, part.holds = Json.integer_of(one["console"]), some(one["asker"]), some(one["holds"])
+    part.console, part.asker, part.holds = Json.integer_of(one["console"]), Json.string_of(one["asker"]), some(one["holds"])
     if not column and one["body"] == false then
       local data, why = got(name_of(part))
       -- The pages of the documentation are not written yet.
-      part.holds = if data ~= nil then name_of(part) else nil end
+      part.holds = if data ~= nil or Docs.holds(name_of(part)) then name_of(part) else nil end
       part.body = data or if Docs.holds(name_of(part)) then "" else tostring(why) end
     end
     if name_of(part) == "+notes" then part.tag = part.tag:gsub("%+notes", NOTES) end

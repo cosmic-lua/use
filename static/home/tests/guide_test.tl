@@ -85,5 +85,14 @@ local function test_the_programs_of_the_guide_run()
     assert(desk:window("a.md").state!.rendered == true, desk:picture())
     desk:press("a.md", "Undo")
     desk:window("+echo")
+    -- Letters that the person types in the name are not files.
+    local typed = desk:window("+echo").id
+    for _, name in ipairs({ "b", "b.", "b.m", "b.md" }) do
+      desk:write(typed .. "/tag", name .. " Get Del Undo |")
+    end
+    desk:press(typed, "Get")
+    desk:text("b.md", "same")
+    desk:press(typed, "Undo")
+    assert(desk:window("+echo").id == typed, desk:picture())
   end, { files = { ["a.md"] = "same", ["b.md"] = "same", ["practice/bring.tl"] = program("guide/09-programs.md"), ["apps/Dice/main.tl"] = program("guide/10-apps.md"), ["apps/Go/main.tl"] = program("guide/10-apps.md", "Go") } })
 end
