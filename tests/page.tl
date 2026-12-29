@@ -9,9 +9,11 @@
 --- A test waits for a result (`is`, `text`, `window`), and never for a time.
 
 local Browser = require("cosmic.browser")
+local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
 local Codec = require("cosmic.codec")
 local Env = require("cosmic.env")
+local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Net = require("cosmic.net")
 local Server = require("cosmic.http.server")
@@ -65,6 +67,10 @@ local ITS <const> = [=[
     command(word) { const range = commands().find(it => it.toString() === word); return range ? middle(range) : null; },
   };
 ]=]
+
+local function log(text: string)
+  assert(Fs.append("/tmp/why.txt", text .. "\n"))
+end
 
 local type Point = Browser.Point
 
@@ -127,6 +133,17 @@ local class Page
   function is(self, what: string, script: string, wanted: Json.Value)
     local came, why = self.page:wait("async wanted => JSON.stringify(" .. script .. ") === JSON.stringify(wanted)", wanted)
     if came == nil then
+      for _ = 1, 2 do
+        local out = assert(Child.run({ "/bin/sh", "-c", "ps -eLo pid,tid,ppid,stat,wchan:20,rss,time,etimes,comm --sort=-time | head -30; ps -eo pid,ppid,stat,rss,time,args --sort=-rss | grep -v grep | cut -c1-230 | head -20; free -m; df -h /dev/shm /tmp" }, { timeout_ns = Clock.seconds(20) }))
+        log(assert(out.stdout))
+        assert(Clock.sleep(Clock.seconds(3)))
+      end
+      for _, name in ipairs({ "Page.getFrameTree", "Debugger.enable", "Debugger.pause", "Page.getNavigationHistory", "Performance.enable", "Performance.getMetrics", "Target.getTargets", "Runtime.enable" }) do
+        local got, bad = self.page:send(name)
+        log(name .. " " .. if got ~= nil then assert(Json.encode(got)):sub(1, 3000) else tostring(bad) end)
+      end
+      local shot, bad = self.page:run("document.body.innerText.slice(0, 500)")
+      log(tostring(shot) .. tostring(bad))
       local is = self.page:run("async () => JSON.stringify(" .. script .. ")")
       local shows = self.page:run("its.all('.tag').map(it => it.textContent).join('\\n') + `\\nthe current window: ${its.current()}, the cursor: ${document.activeElement?.className} of ${document.activeElement?.closest('.window') && its.name(document.activeElement.closest('.window'))}, the address: ${location.href} ${document.readyState}\\n` + (its.field('+Errors')?.value ?? '')")
       error(what .. ": " .. (if is ~= nil then tostring(is) else tostring(why) end) .. "\nwanted: " .. assert(Json.encode(wanted)) .. "\nthe tags:\n" .. tostring(shows), 2)
