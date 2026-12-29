@@ -21,6 +21,7 @@ final class Enclave: Seal {
       let its = try JSONDecoder().decode(Record.self, from: record), context = LAContext(); context.localizedReason = "open your files"
       let mine = try SecureEnclave.P256.KeyAgreement.PrivateKey(dataRepresentation: its.enclave, authenticationContext: context)
       let secret = try mine.sharedSecretFromKeyAgreement(with: P256.KeyAgreement.PublicKey(rawRepresentation: its.other))
+      // The text is a part of the key. With another one, nobody can open a disk that is locked.
       return secret.hkdfDerivedSymmetricKey(using: SHA256.self, salt: Data(), sharedInfo: Data("as.cosmic.use disk".utf8), outputByteCount: 32).withUnsafeBytes { Data($0) }
     }.value
   }

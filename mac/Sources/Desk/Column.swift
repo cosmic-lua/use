@@ -13,8 +13,6 @@ final class ColumnView: Plain, Owner {
   let status: Status
   /// The place of the column on the page.
   var place = NSRect.zero
-  /// The window where the person was last.
-  weak var last: WindowView?
 
   init(id: String, page: Page) {
     self.id = id; self.page = page; handle = Handle(look: page.look); status = Status(look: page.look); above = Others(look: page.look); below = Others(look: page.look); below.top = false
@@ -22,7 +20,7 @@ final class ColumnView: Plain, Owner {
     for one in [handle, tag_, status, under] { addSubview(one) }
     handle.pressed = { [weak self] event in if let self { self.page?.drag(self.id, event) } }
     for one in [above, below] { one.go = { [weak page] id in page?.hand.asks(); page?.write("\(id)/ctl", "focus") } }
-    status.follow = { [weak self] piece, _ in self?.tag_.press(piece.link!.dropFirst().removingPercentEncoding ?? "") }
+    status.follow = { [weak self] piece, _ in if let press = piece.press { self?.tag_.press(press) } }
     dress()
   }
   required init?(coder: NSCoder) { fatalError() }
@@ -75,8 +73,6 @@ final class Edge: NSView {
 
 /// Numbers of columns or letters of windows in a row, which look like buttons under the mouse. The state of a program has a form and not only a color.
 class Signs: Plain, NSViewToolTipOwner {
-  /// The states of the programs that a sign shows, the most urgent one first, and their words.
-  static let states = [("blocked", "waits for you"), ("error", "failed"), ("working", "works"), ("done", "is done")]
   var look: Look { didSet { changed() } }
   /// The sign under the mouse, from 0.
   private var over: Int? { didSet { if over != oldValue { needsDisplay = true } } }

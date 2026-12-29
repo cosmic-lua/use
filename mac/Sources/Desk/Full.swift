@@ -17,7 +17,7 @@ final class Full: Plain {
     if !stays && (same || shut.map { $0.sheet === sheet && $0.range == range } == true) { return }
     self.sheet = sheet; self.range = range; self.stays = stays; place = sheet.convert(box, to: page)
     let look = sheet.look, edge = sheet.owner!.convert(sheet.owner!.bounds, to: page)
-    words = NSAttributedString(string: title, attributes: [.font: look.face(0.82 * look.size, bold: false, mono: false), .foregroundColor: look.text])
+    words = NSAttributedString(string: title, attributes: [.font: look.face(look.style.rendered("time") * look.size, bold: false, mono: false), .foregroundColor: look.text])
     let size = words.size(), wide = min(size.width.rounded(.up) + 18, edge.width - 8), high = size.height.rounded(.up) + 8, above = place.minY - 4 - high
     frame = NSRect(x: max(edge.minX + 4, min(place.minX, edge.maxX - wide - 4)), y: above < edge.minY + 4 ? place.maxY + 4 : above, width: wide, height: high)
     if shadow == nil { floats() }; page.addSubview(self, positioned: .above, relativeTo: nil); needsDisplay = true

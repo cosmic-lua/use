@@ -6,7 +6,7 @@ import UIKit
 final class Sheet: Reader, UIGestureRecognizerDelegate {
   /// An element, the place that its look depends on, how it looks, and its words.
   private struct Part { var node: Node, place: Paper.Place, paper: Paper, words: NSAttributedString }
-  private var parts: [Part] = [], nodes: [Node] = [], source = "", works = false, sections: [Section] = []
+  private var parts: [Part] = [], nodes: [Node] = [], source = "", places: [[Int]] = [], works = false, sections: [Section] = []
   /// The folds that are open, by their number, and the present short forms of times.
   private var open: Set<Int> = [], short: [String: String] = [:]
   private let tap = UITapGestureRecognizer()
@@ -22,22 +22,13 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
 
   var letters: Letters {
     if let mapped { return mapped }
-    let new = letters(of: parts.map(\.paper), content.copy() as! NSString); mapped = new; return new
-  }
-  private func letters(of papers: [Paper], _ shown: NSString) -> Letters {
-    var known: [Paper.Known] = [], made: [Paper.Made] = [], at = 0
-    let move = { (range: NSRange) in NSRange(location: range.location + at, length: range.length) }
-    for paper in papers {
-      known += paper.known.map { Paper.Known(range: move($0.range), full: $0.full) }; made += paper.made.map { Paper.Made(range: move($0.range), copy: $0.copy) }
-      at += paper.text.length
-    }
-    return Letters(shown, known: known, made: made, source: source)
+    let new = Letters(content.copy() as! NSString, parts.map(\.paper), places: places, source: source); mapped = new; return new
   }
 
   // MARK: The program
 
-  /// Shows `html`, which the program made from `source`, with its sections.
-  func draw(_ html: String, source: String, _ sections: [Section]) { self.source = source; self.sections = sections; short = [:]; mapped = nil; nodes = tree(html).filter { !$0.name.isEmpty || !$0.text.allSatisfy(\.isWhitespace) }; make() }
+  /// Shows `html`, which the program made from `source`, with the places of its words there and its sections.
+  func draw(_ html: String, source: String, places: [[Int]], _ sections: [Section]) { self.source = source; self.places = places; self.sections = sections; short = [:]; mapped = nil; nodes = tree(html).filter { !$0.name.isEmpty || !$0.text.allSatisfy(\.isWhitespace) }; make() }
   /// Shows the open sections. The rendered text can be older than them, and then the next one comes.
   func outline(_ new: [Section]) { if nodes.filter(Self.isHeading).count == new.count { sections = new; make() } }
   private static func isHeading(_ node: Node) -> Bool { ["h1", "h2", "h3", "h4", "h5", "h6"].contains(node.name) }
@@ -82,7 +73,7 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
       let its = spot(n, folds, above)
       if n == same, n < parts.count, parts[n].node == node, parts[n].place == its, !again(parts[n]) { new.append(parts[n]); same += 1 }
       else if case let late = parts.count - (all.count - n), late >= same, parts.indices.contains(late), parts[late].node == node, parts[late].place == its, !again(parts[late]) { new.append(parts[late]) }
-      else { let paper = Paper(node, its, short: short); new.append(Part(node: node, place: its, paper: paper, words: string(paper, n))) }
+      else { let paper = Paper(node, its, look.style, short: short); new.append(Part(node: node, place: its, paper: paper, words: string(paper, n))) }
       folds += its.open.count; above = new[n].paper.below
     }
     var ats: [Int] = [], at = 0; for one in new { ats.append(at); at += one.words.length }
@@ -214,7 +205,7 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
       let part = min(1, wide / size.width); return (picture ?? UIImage(), CGRect(x: 0, y: 0, width: size.width * part, height: size.height * part))
     }
     switch what {
-    case .image(let file, let stamp, _): return fit(owner?.page?.picture(file, stamp), nil)
+    case .image(let file, let stamp, _, _): return fit(owner?.page?.picture(file, stamp), nil)
     case .drawing(let node):
       let xml = node.xml(look.drawn); return fit(owner?.page?.drawings.picture(xml, for: "\(owner?.id ?? "") \(place)"), Drawings.size(xml))
     case .input(let input) where input.kind == .text: return (UIImage(), CGRect(x: 0, y: -10, width: long, height: 34))
@@ -331,7 +322,7 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
       }
     }
     guard let face = textStorage.attribute(Self.face, at: at, effectiveRange: nil) as? Paper.Face else { return nil }
-    if let link = face.link { return { owner.follow(link, open: face.open) } }
+    if face.link != nil { return { owner.follow(press: face.press, open: face.open) } }
     if let full = face.title, let page = owner.page {
       let from = whole_(at) { $0.time == face.time && $0.title == full }, was = page.full?.superview === owner ? page.full?.time : nil
       return { [weak self] in
@@ -360,10 +351,10 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
     var papers: [Paper] = [], count = 0, folds: [(fold: Int, range: NSRange)] = [], at = 0; let shown = NSMutableString()
     for node in nodes {
       var its = Paper.Place(); its.fold = count; its.open = Array(repeating: true, count: node.count("details")); count += its.open.count
-      let paper = Paper(node, its); papers.append(paper); shown.append(paper.text as String)
+      let paper = Paper(node, its, look.style); papers.append(paper); shown.append(paper.text as String)
       folds += paper.folds.map { ($0.fold, NSRange(location: $0.range.location + at, length: $0.range.length)) }; at += paper.text.length
     }
-    guard !Set(0..<count).isSubset(of: open), let found = letters(of: papers, shown).find(part) else { return nil }
+    guard !Set(0..<count).isSubset(of: open), let found = Letters(shown, papers, places: places, source: source).find(part) else { return nil }
     open.formUnion(folds.filter { NSIntersectionRange($0.range, found).length > 0 }.map(\.fold)); make()
     return letters.find(part)
   }

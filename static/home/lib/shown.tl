@@ -4,13 +4,15 @@ local Clock = require("cosmic.clock")
 local Highlight = require("cosmic.highlight")
 local Html = require("cosmic.html")
 local Markdown = require("cosmic.markdown")
+local Places = require("lib.places")
 local String = require("cosmic.string")
 local Time = require("cosmic.time")
 
 local record Shown
-  --- The HTML of a text, and the times that it contains.
+  --- The HTML of a text, the places of its words in the text ([`Host.Places`]), and the times that it contains.
   record Page
     html: string
+    places: {{integer}}
     times: {string}
   end
   --- The person's time zone, which is UTC until the page sends it, and the times that the person clicked to see in full.
@@ -75,6 +77,35 @@ local function plain(html: string): string
   return (html:gsub("&quot;", '"'):gsub("&#39;", "'"):gsub("&lt;", "<"):gsub("&gt;", ">"):gsub("&amp;", "&"))
 end
 
+--- Returns `address` without its escapes, as one line. If a part of it is no escape, as in `100%.md`, it stays as it is.
+local function decoded(address: string): string
+  local whole, codes = address:gsub("%%(%x%x)", function(digits: string): string
+    return string.char(math.tointeger(tonumber(digits, 16)) or 0)
+  end)
+  local _, signs = address:gsub("%%", "")
+  return (((if signs == codes and utf8.len(whole) ~= nil then whole else address end):gsub("%s*\n%s*", " ")))
+end
+
+--- Returns the start of a link that presses the command `line`.
+function Shown.pressed(line: string): string
+  return '<a href="!' .. Html.raw(Html.escape(line)) .. '" data-press="' .. Html.raw(Html.escape(decoded(line))) .. '">'
+end
+
+--- Adds to each link of `html` what a click on it does: the command that it presses, or the address that it opens.
+local function ready(html: string): string
+  return (html:gsub('<a href="([^"]*)"', function(safe: string): string
+    local to = plain(safe)
+    if String.starts_with(to, "!") then
+      return '<a href="' .. safe .. '" data-press="' .. Html.raw(Html.escape(decoded(to:sub(2)))) .. '"'
+    end
+    if to:find("^https?:") == nil and to:find("^mailto:") == nil then
+      local path = to:match("^[^#]*") or ""
+      to = decoded((path:gsub("^%./", ""))) .. to:sub(#path + 1)
+    end
+    return '<a href="' .. safe .. '" data-open="' .. Html.raw(Html.escape(to)) .. '"'
+  end))
+end
+
 --- Adds a `span` with a color class to each token of `html`, the escaped code of a block in `language`.
 local function colored(html: string, language: string): string
   local known = Highlight.language(language)
@@ -92,7 +123,7 @@ local function colored(html: string, language: string): string
 end
 
 --- Closes the Markdown syntax that is still open in the last lines of `text`, which is still growing. Without this, the page shows characters for a
---- moment that then disappear.
+--- moment that then disappear. The places stay as in `text`, but behind the `[` of a link without its end they are one less.
 function Shown.settled(text: string): string
   local open = false
   for line in String.lines(text) do
@@ -124,7 +155,7 @@ function Shown.settled(text: string): string
 end
 
 --- Returns the HTML of a button, a link whose address `line` starts with `!`. `html` is the link as Markdown writes it. Markdown refuses a line with a
---- colon, because it could be the scheme of an address, so the line gets its colons as `%3A`. The page decodes a line only if all of it can be decoded.
+--- colon, because it could be the scheme of an address, so the line gets its colons as `%3A`. A line is decoded only if all of it can be.
 --- The `%` of any other line, such as `date +%H:%M`, becomes `%25`, so that the line stays as it is.
 local function button(line: string, html: Html.SafeHtml): Html.SafeHtml
   local before, after = Html.raw(html):match('^(<a href=")about:invalid(".*)$')
@@ -138,39 +169,75 @@ local function button(line: string, html: Html.SafeHtml): Html.SafeHtml
   return Html.trust(before .. Html.raw(Html.escape(address)) .. after)
 end
 
---- Returns the HTML of `text`. Markdown makes a link of each image. If `image` returns the path and the version of a file for its address, the page
---- shows the file there.
+--- Returns the HTML of `text`, with the signs of lib/places.tl. Markdown makes a link of each image. If `image` returns the path and the version of a
+--- file for its address, the page shows the file there.
 local function written(text: string, image?: function(address: string): string, string): string
-  if (image == nil or text:find("![", 1, true) == nil) and text:find("%]%(<?!") == nil then
-    return Html.raw(Markdown.html(text))
-  end
   local out: mut {string} = {}
   for _, block in ipairs(Markdown.read(text).blocks) do
+    local before = block.offset - 1
     local function draw(node: Markdown.Node, usual: function(node: Markdown.Node): Html.SafeHtml): Html.SafeHtml
-      local at = block.offset + node.offset - 1
-      if node.kind == "link" and String.starts_with(node.dest or "", "!") then
+      if node.kind == "text" then
+        local words = node.text or ""
+        return Html.trust(Places.sign(before + node.offset, node.length, #words) .. Html.raw(Html.escape(words)))
+      end
+      if node.kind ~= "link" then return usual(node) end
+      local at = before + node.offset
+      if String.starts_with(node.dest or "", "!") then
         return button(node.dest or "", usual(node))
       end
-      if image == nil or node.kind ~= "link" or text:sub(at, at) ~= "!" then return usual(node) end
+      if image == nil or text:sub(at, at) ~= "!" then return usual(node) end
       local path, version = image(node.dest or "")
       if path == "" then return usual(node) end
       local words = text:sub(at, at + node.length - 1):match("^!%[(.-)%]") or ""
-      return Html.trust('<img data-file="' .. Html.raw(Html.escape(path)) .. '" data-stamp="' .. version .. '" alt="' .. Html.raw(Html.escape(words)) .. '">')
+      return Html.trust(Places.sign(at, node.length, 0) .. '<img data-file="' .. Html.raw(Html.escape(path)) .. '" data-stamp="' .. version .. '" alt="' .. Html.raw(Html.escape(words)) .. '">')
     end
     out[#out + 1] = Html.raw(Markdown.write(block.node, draw))
   end
-  return table.concat(out, "\n")
+  return table.concat(out)
+end
+
+--- Returns `html` without a paragraph around it.
+local function inner(html: string): string
+  return html:match("^<p>(.*)</p>%s*$") or String.trim(html)
 end
 
 --- Renders a line of Markdown without a paragraph around it.
 function Shown.line(text: string): string
-  local html = String.trim(written(String.trim(text)))
-  return html:match("^<p>(.*)</p>$") or html
+  return inner(ready(Places.bare(written(String.trim(text)))))
 end
 
---- Renders `text` as a page. For a code block, `view` can return the HTML to show in place of the code. For the address of an image, `image`
---- returns the path and the version of its file, or two empty strings.
-function Shown.page(text: string, view?: function(name: string, text: string): string?, image?: function(address: string): string, string): Shown.Page
+--- Returns `drawn`, whose signs count from the start of the text of a code block, with the places of that text. `code` is its HTML with signs.
+local function moved(drawn: string, code: string): string
+  if drawn:find("<@", 1, true) == nil then return drawn end
+  local runs: mut {Places.Mark} = {}
+  local at = 1
+  for tag, text in code:gmatch("(%b<>)([^<]*)") do
+    local run = Places.read(tag)
+    if run ~= nil then
+      run.at = at
+      runs[#runs + 1] = run
+    end
+    at = at + #plain(text)
+  end
+  local n = 1
+  return (drawn:gsub("<@[%d,]+>", function(tag: string): string
+    local its = Places.read(tag)
+    if its == nil then return "" end
+    if n > 1 and its.from < runs[n]!.at then n = 1 end
+    while runs[n + 1] ~= nil and runs[n + 1]!.at <= its.from do
+      n = n + 1
+    end
+    local run = runs[n]
+    -- Spaces in place of a tab have no places of their own.
+    if run == nil or run.taken ~= run.long or its.from < run.at or its.from + its.taken > run.at + run.long then
+      return ""
+    end
+    return Places.sign(run.from + its.from - run.at, its.taken, its.long)
+  end))
+end
+
+--- Does the work of [`Shown.page`]. The signs go to `reader`. Without it, they stay in the HTML.
+local function paged(text: string, reader?: Places.Reader, view?: function(name: string, text: string): string?, image?: function(address: string): string, string): (string, {string})
   local html = written(text, image)
   local out: mut {string} = {}
   local times: mut {string} = {}
@@ -178,25 +245,57 @@ function Shown.page(text: string, view?: function(name: string, text: string): s
   local inside = 0
   local language = ""
   local from = 1
+  -- The text since the last tag, and the signs in it for a caller without a reader.
+  local between = ""
+  local marks: mut {Places.Mark} = {}
   while true do
     local open, close = html:find("%b<>", from)
     if open == nil or close == nil then break end
-    local between, tag = html:sub(from, open - 1), html:sub(open, close)
-    out[#out + 1] = if language ~= "" then colored(between, language) elseif inside > 0 then between else linked(between) end
+    if open > from then
+      local piece = html:sub(from, open - 1)
+      between = if between == "" then piece else between .. piece end
+      if reader ~= nil then reader:text(piece) end
+    end
+    from = close + 1
+    local tag = html:sub(open, close)
+    local mark = if html:byte(open + 1) == 64 then Places.read(tag) else nil end
+    if mark ~= nil then
+      if reader ~= nil then
+        reader:sign(mark.from, mark.taken, mark.long)
+      else
+        mark.at = #between + 1
+        marks[#marks + 1] = mark
+      end
+      continue
+    end
+    if between ~= "" or #marks > 0 then
+      local its = if language ~= "" then colored(between, language) elseif inside > 0 then between else linked(between) end
+      if #marks > 0 then
+        its = Places.put(its, marks)
+        marks = {}
+      end
+      out[#out + 1] = its
+      between = ""
+    end
     if tag == "<pre>" and view ~= nil and inside == 0 then
       local _, start, called = html:find('^<code class="language%-([%w_+.-]+)">', close + 1)
       local stop, past = html:find("</code></pre>", (start or close) + 1, true)
       if start ~= nil and called ~= nil and stop ~= nil and past ~= nil then
-        local drawn = view(called, plain(html:sub(start + 1, stop - 1)))
+        local code = html:sub(start + 1, stop - 1)
+        local drawn = view(called, plain(Places.bare(code)))
         if drawn ~= nil then
-          out[#out + 1] = drawn
+          local its = moved(drawn, code)
+          if reader ~= nil then its = reader:html(its) end
+          out[#out + 1] = its
           from = past + 1
           continue
         end
       end
     end
     local ends, name = tag:match("^<(/?)(%w+)")
+    if reader ~= nil then reader:tag(tag, ends or "", name or "") end
     language = if inside > 0 then tag:match('^<code class="language%-([%w_+.-]+)"') or "" else "" end
+    if name == "a" then tag = ready(tag) end
     if name == "a" or name == "pre" or name == "time" then
       inside = inside + (if ends == "/" then -1 else 1 end)
     end
@@ -206,16 +305,27 @@ function Shown.page(text: string, view?: function(name: string, text: string): s
       tag = String.cut(tag, #tag - 1) .. ' data-short="' .. Shown.short(time) .. '" data-long="' .. Shown.long(time) .. '" tabindex="0">'
     end
     out[#out + 1] = tag
-    from = close + 1
   end
   out[#out + 1] = html:sub(from)
-  return { html = table.concat(out), times = times }
+  return table.concat(out), times
 end
 
---- Renders a line of Markdown with a link for each address in it.
-function Shown.linked_line(text: string): string
-  local html = String.trim(Shown.page(String.trim(text)).html)
-  return html:match("^<p>(.*)</p>$") or html
+--- Renders `text` as a page. For a code block, `view` can return the HTML to show in place of the code, with signs that count from the start of the
+--- code. For the address of an image, `image` returns the path and the version of its file, or two empty strings.
+function Shown.page(text: string, view?: function(name: string, text: string): string?, image?: function(address: string): string, string): Shown.Page
+  local reader = Places.reader(text)
+  local html, times = paged(text, reader, view, image)
+  return { html = html, places = reader:places(), times = times }
+end
+
+--- Renders a line of Markdown with a link for each address in it. With `from`, the byte of the line in its text, the HTML has signs.
+function Shown.linked_line(text: string, from?: integer): string
+  local lead = #(text:match("^%s*") or "")
+  local html = inner((paged(String.trim(text))))
+  if from == nil or from < 1 then return Places.bare(html) end
+  return (html:gsub("<@(%d+)", function(at: string): string
+    return "<@" .. tostring((math.tointeger(tonumber(at)) or 1) + from + lead - 1)
+  end))
 end
 
 return Shown

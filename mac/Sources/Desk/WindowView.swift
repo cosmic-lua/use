@@ -29,6 +29,8 @@ final class WindowView: Plain, Owner {
 
   private(set) var state = Message.State()
   var name = ""
+  /// Whether it shows the output of a line, and not a file.
+  var prints = false
   var work = "" { didSet { sheet.working(work == "working"); if orbit.isHidden != (work != "working") { orbit.isHidden = work != "working"; needsLayout = true } } }
   /// The selection, and the last one that the program made after a press.
   /// Whether the last cursor in this window was in its text, and not in its tag.
@@ -54,7 +56,7 @@ final class WindowView: Plain, Owner {
   /// Whether the window listens. The end of the last words that were spoken.
   var listens = false, ended: Int?
   /// The marks and the matches, as the program sent them.
-  private var marking = "", matches: [[Int]] = []
+  private var marking: [Message.Marked] = [], matches: [[Int]] = []
   /// The sections of a text that has not come yet, and its length.
   private var coming: (sections: [Section], units: Int)?
 
@@ -70,7 +72,7 @@ final class WindowView: Plain, Owner {
     wave.isHidden = true; orbit.isHidden = true
     // A tag with several rows can be higher than a small window.
     clipsToBounds = true
-    status.follow = { [weak self] piece, _ in self?.follow(piece.link!, open: piece.open) }
+    status.follow = { [weak self] piece, _ in self?.follow(press: piece.press, open: piece.open) }
     handle.pressed = { [weak self] event in if let self { self.page?.drag(self.id, event) } }
     addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
     registerForDraggedTypes([.fileURL, .png, .tiff]); dress()
@@ -172,7 +174,7 @@ final class WindowView: Plain, Owner {
   /// Scrolls a stored window to its previous position when it receives its first text.
   private func first() { if view.content.length > 0 && !shown { shown = true; if let before { restore(before, cursor: false) } } }
   /// Shows the rendered text.
-  func draw(_ html: String) { sheet.draw(html, source: text, body.sections); if rendered { first(); followEnd() } }
+  func draw(_ html: String, _ places: [[Int]]) { sheet.draw(html, source: text, places: places, body.sections); if rendered { first(); followEnd() } }
   /// Changes a text without a change of what the person selected.
   func quietly(_ change: () -> Void) { let was = selecting; selecting = true; change(); selecting = was }
   /// Takes the sections of the text that has `units` letters. An input method must keep its text while it composes a word, so they wait for its end.
@@ -204,7 +206,7 @@ final class WindowView: Plain, Owner {
   }
   func take(_ state: Message.State) {
     let was = self.state; self.state = state
-    if was.hidden != state.hidden { ask(state.hidden) }
+    if was.asks != state.asks { ask(state.asks) }
     if was.rendered != state.rendered { turned() }
     told(); followEnd()
     if !state.rendered, let typed = letters {
@@ -225,15 +227,8 @@ final class WindowView: Plain, Owner {
     guard let colors else { body.colors = Colors(); return }
     if units == body.content.length { body.colors = Colors(colors) }
   }
-  /// Shows the marks: texts with an empty line between them. A text can have its position before it: `#120,#140 the text`.
-  func mark(_ marks: String) {
-    marking = marks; var all: [NSRange] = []
-    for mark in marks.replacing(/\n{2,}/, with: "\u{0}").split(separator: "\u{0}") {
-      if let found = mark.firstMatch(of: /^#(\d+),#(\d+) ([\s\S]*)$/), let start = Int(found.1), let end = Int(found.2), let one = find(String(found.3), start, end) { all.append(one) }
-      else if let one = find(String(mark), nil, nil) { all.append(one) }
-    }
-    view.marks = all.sorted { $0.location < $1.location }
-  }
+  /// Shows the marked texts.
+  func mark(_ marked: [Message.Marked]) { marking = marked; view.marks = marked.compactMap { find($0.text, $0.from, $0.to) }.sorted { $0.location < $1.location } }
   /// Returns the range in the view that shows `start` to `end` of the source if it has `text`, or else the nearest one that does.
   private func find(_ text: String, _ start: Int?, _ end: Int?) -> NSRange? {
     if rendered { return sheet.letters.find(start.flatMap { from in end.flatMap { range(from, $0) } }, text) }
@@ -336,18 +331,10 @@ final class WindowView: Plain, Owner {
     let point = event.locationInWindow, again = page?.hand.came != true && looked.map { hypot($0.x - point.x, $0.y - point.y) < 4 } == true; looked = point
     page?.write("\(id)/ctl", "held \(json(held?.json ?? [:]))\nlook \(at)\(again ? " again" : "")")
   }
-  /// Returns the address of a link without its escapes, as one line. A web address stays as it is.
-  static func address(_ to: String) -> String {
-    if to.firstMatch(of: /^(https?|mailto):/) != nil { return to }
-    let part = to.firstIndex(of: "#") ?? to.endIndex, path = to[..<part]
-    return plain(path.hasPrefix("./") ? String(path.dropFirst(2)) : String(path)) + to[part...]
-  }
-  private static func plain(_ text: String) -> String { (text.removingPercentEncoding ?? text).replacing(/\s*\n\s*/, with: " ") }
-  /// Follows a link, or runs its command.
-  func follow(_ to: String, open: String?) {
-    if to.hasPrefix("!") { let what = Self.plain(String(to.dropFirst())); page?.hand.asks((id, what)); return tag_.press(what) }
-    page?.hand.asks()
-    page?.write("\(id)/ctl", "plumb \(open ?? Self.address(to))")
+  /// Follows a link: presses a command, or opens an address.
+  func follow(press: String?, open: String?) {
+    if let press { page?.hand.asks((id, press)); return tag_.press(press) }
+    page?.hand.asks(); if let open { page?.write("\(id)/ctl", "plumb \(open)") }
   }
   /// Requests the next larger unit, or the previous one.
   func grow(_ more: Bool) {
@@ -493,7 +480,6 @@ final class WindowView: Plain, Owner {
   func place() { if page != nil { page?.write("\(id)/where", json(position)) } }
   /// Scrolls to the end if the window follows its text. If text is selected there, the window does not scroll.
   func followEnd() {
-    let prints = name.firstMatch(of: /(^|\/)\+[^\/]*$/) != nil
     if follows && prints && held == nil && (window?.firstResponder !== body || state.console && body.selectedRange().location == body.content.length) && !(state.fits && rendered) && textHeight + over.bottom > scroll.contentSize.height { top = .greatestFiniteMagnitude }
   }
   var position: [String: Any] {
@@ -515,19 +501,19 @@ final class WindowView: Plain, Owner {
 
   // MARK: Keys, files
 
-  /// Asks for the key that `hidden` describes: its host, the start of the key, and a prompt. The app keeps the key, and no program receives it.
-  private func ask(_ hidden: String) {
+  /// Asks for the key that a program needs. The app keeps the key, and no program receives it.
+  private func ask(_ asks: Message.Ask?) {
     secret?.removeFromSuperview(); secret = nil; needsLayout = true
-    guard let found = hidden.wholeMatch(of: /(\S+) (\S+) (.*)/), let look = page?.look else { return }
+    guard let asks, let look = page?.look else { return }
     let field = NSSecureTextField(); field.font = look.mono; field.textColor = look.text; field.backgroundColor = look.field
-    field.placeholderString = "\(found.3). The key goes only to \(found.1)"; field.target = self; field.action = #selector(given)
+    field.placeholderString = asks.prompt; field.target = self; field.action = #selector(given)
     addSubview(field); secret = field; window?.makeFirstResponder(field)
   }
   @objc private func given() {
-    guard let secret, let found = state.hidden.wholeMatch(of: /(\S+) (\S+) (.*)/) else { return }
-    let key = secret.stringValue.trimmingCharacters(in: .whitespacesAndNewlines), host = String(found.1); if key.isEmpty { return }
+    guard let secret, let asks = state.asks else { return }
+    let key = secret.stringValue.trimmingCharacters(in: .whitespacesAndNewlines), host = asks.host; if key.isEmpty { return }
     secret.stringValue = ""
-    guard key.range(of: "^(?:\(found.2))\\S{8,}$", options: .regularExpression) != nil else { secret.placeholderString = "This is not a valid key. \(found.3). The key goes only to \(host)"; return }
+    guard key.range(of: "^(?:\(asks.begins))\\S{8,}$", options: .regularExpression) != nil else { secret.placeholderString = asks.wrong; return }
     page?.keep(key, for: host) { [id, weak page] in page?.write("\(id)/ctl", "typed key:\(host)") }
   }
 

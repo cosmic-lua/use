@@ -358,6 +358,15 @@ extension Page {
     let to = other.flatMap(box).map { NSPoint(x: $0.minX + $0.width * 0.7, y: $0.minY + $0.height * 0.8) } ?? NSPoint(x: one.midX, y: one.midY)
     hold(map, from: map.convert(NSPoint(x: one.midX, y: one.midY), to: nil), to: map.convert(to, to: nil), during: during)
   }
+  /// Drags in the map, and returns the time in ms from the end of the drag to the layout of the program.
+  public func drops(_ name: String, to other: String) -> Double {
+    var from: TimeInterval?, took = 0.0
+    map?.waits = { waits in let now = ProcessInfo.processInfo.systemUptime; if waits { from = now } else if let from, took == 0 { took = (now - from) * 1000 } }
+    defer { map?.waits = nil }
+    pick(name, to: other); let end = Date(timeIntervalSinceNow: 5)
+    while took == 0 && Date() < end { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.001)) }
+    return took
+  }
   /// Presses Escape in the map.
   public func leave() { if let map { map.keyDown(with: key("\u{1b}", 53)) } }
   /// Presses Escape while the button of the mouse is down.
@@ -391,7 +400,7 @@ extension Page {
   /// Moves a window to a point of the page, from 0 to 1 in both directions, as a drag of its box does.
   public func move(_ name: String, x: Double, y: Double) {
     guard let one = named(name) else { return }
-    measured(); drop(one.id, at: NSPoint(x: bounds.width * x, y: bounds.height * y), from: strip); needsLayout = true; layoutSubtreeIfNeeded(); keep()
+    measured(); let act = drop(one.id, at: NSPoint(x: bounds.width * x, y: bounds.height * y), from: strip); needsLayout = true; layoutSubtreeIfNeeded(); asks(one.id, act)
   }
   /// The marks on a window: what each is, its words in the source, and how far its corners are from them: at the left, the top, the right and the bottom.
   public func marks(_ name: String) -> [String] {

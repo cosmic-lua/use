@@ -6,7 +6,7 @@ public struct Style: Equatable, Codable, Sendable {
   public private(set) var sans: [String] = [], mono: [String] = []
   /// The side of the tag of a window: `top` or `bottom`.
   public private(set) var tags = "top"
-  private var colors: [String: String] = [:], night: [String: String]?, sizes: [String: Double] = [:]
+  private var colors: [String: String] = [:], night: [String: String]?, sizes: [String: Double] = [:], rendered: [String: Double]?
   /// The style before the program has sent one.
   public init() {}
 
@@ -15,6 +15,8 @@ public struct Style: Equatable, Codable, Sendable {
     guard let n = sizes[name] else { return other }
     return name == "width" || name == "column_width" ? n * number("size", 16) : n
   }
+  /// Returns a size in a rendered text (`Host.Rendered`), in times of the font. It is 1 for a theme that was stored before the program sent these sizes.
+  public func rendered(_ name: String) -> Double { rendered?[name] ?? 1 }
   /// Returns a color as red, green, blue and opacity, from 0 to 1.
   public func color(_ name: String, dark: Bool) -> [Double]? {
     guard let text = (dark ? night?[name] : nil) ?? colors[name], text.hasPrefix("#") else { return nil }

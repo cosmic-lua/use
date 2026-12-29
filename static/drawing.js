@@ -8,10 +8,6 @@ import {change} from './folds.js';
 const NAMESPACE = 'http://www.w3.org/2000/svg';
 const node = (name, attributes = {}, ...inside) => { const it = document.createElementNS(NAMESPACE, name); for (const [key, value] of Object.entries(attributes)) it.setAttribute(key, value); it.append(...inside); return it; };
 const whole = n => Math.round(n * 10) / 10;
-/** An image in the source of a Markdown text. */
-const IMAGE = /!\[[^\]\n]*\]\((?:<([^>\n]*)>|([^)\s]*))[^)\n]*\)/g;
-/** Returns the last part of an address. */
-const last = address => { const name = address.split('/').pop(); try { return decodeURIComponent(name); } catch { return name; } };
 /** Returns `path`, the lines of a pen, with each point changed by `to`. */
 const each = (path, to) => path.replace(/(-?[\d.]+)[\s,]+(-?[\d.]+)/g, (_, x, y) => { const at = to({x: +x, y: +y}); return `${whole(at.x)} ${whole(at.y)}`; });
 /** Returns `marks` after their text changed from `was` to `now`. This only moves the words behind the change. If that is not enough, the program sends the marks again. Until then, a mark without its words is not visible. */
@@ -90,15 +86,6 @@ export class Drawing {
 
   /** The image that is the whole text of the window, if there is one. */
   get whole() { const all = this.one.rendered ? this.one.body.querySelectorAll('img') : []; return all.length === 1 && /\/body\.svg$/.test(all[0].dataset.file) ? all[0] : undefined; }
-  /** Returns the images of the rendered text, each with its place in the source. An image without a file, or in code, is only in the source. */
-  images() {
-    const {one} = this, source = [...one.text.matchAll(IMAGE)], out = []; let n = 0;
-    for (const img of one.body.querySelectorAll('img')) {
-      const name = last(img.dataset.file ?? img.src), at = source.findIndex(([, a, b], k) => k >= n && last(a ?? b) === name);
-      if (at >= 0) { out.push({img, its: source[at]}); n = at + 1; }
-    }
-    return out;
-  }
   /** Returns the box of a range of the screen, or undefined if it is not visible. */
   around(range) {
     const all = [...range?.getClientRects() ?? []].filter(({width, height}) => width && height); if (!all.length) return undefined;
@@ -106,7 +93,7 @@ export class Drawing {
     return this.box({left, top, width: Math.max(...all.map(one => one.right)) - left, height: Math.max(...all.map(one => one.bottom)) - top});
   }
   /** Returns the image of `spot`, if it is on one that the window shows. */
-  image({from, to, picture}) { return picture && (to > from ? this.one.rendered && this.images().find(({its}) => its.index === from)?.img : this.whole) || undefined; }
+  image({from, to, picture}) { return picture && (to > from ? this.one.rendered && this.one.places().images.find(one => one.from === from)?.img : this.whole) || undefined; }
   /** Returns the box of the words of `spot` now, or undefined if they are not visible. `scale` is that of an image. */
   words(spot) {
     const {one} = this, {from, to, picture, wide} = spot, image = from < 0 ? undefined : this.image(spot);
@@ -173,7 +160,7 @@ export class Drawing {
     if (picture) return {at: 0, text: '', words: [flat(0, 0, this.box(picture.getBoundingClientRect()))]};
     // One word above and one below are enough, but beside a table the browser can give another row.
     const ends = [this.source({x: 0, y: top - 30}) ?? 0, this.source({x: one.box.clientWidth, y: bottom + 30}) ?? text.length], half = at => at + (/[\uDC00-\uDFFF]/.test(text[at] ?? '') ? 1 : 0), at = half(Math.max(Math.min(...ends) - 200, 0)), past = half(Math.max(...ends) + 200), part = text.slice(at, past);
-    const images = one.rendered ? this.images().map(({img, its}) => ({from: its.index, to: its.index + its[0].length, img})).filter(({from, to}) => from >= at && to <= at + part.length) : [];
+    const images = one.rendered ? one.places().images.filter(({from, to}) => from >= at && to <= at + part.length) : [];
     const words = [...part.matchAll(/[\p{L}\p{N}_]+/gu)].map(its => ({start: at + its.index, end: at + its.index + its[0].length})).filter(({start}) => !images.some(({from, to}) => start >= from && start < to));
     const all = [...one.places().each(one.rendered ? words : words.map(({start, end}) => ({start: one.visible.out(start), end: one.visible.out(end), from: start, to: end}))).flatMap(range => { const box = this.around(range), {start, end, from = start, to = end} = range.part; return box ? [flat(from - at, to - at, box)] : []; }), ...images.map(({from, to, img}) => flat(from - at, to - at, this.box(img.getBoundingClientRect())))];
     return {at, text: part, words: all.sort((a, b) => a.from - b.from)};

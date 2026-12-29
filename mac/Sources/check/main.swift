@@ -1,9 +1,9 @@
-// Tests the windows of the app without a person: `check ROOT OUT`. ROOT is the folder that `cmd/mac/main.tl` lays out, and OUT gets a disk and pictures.
+// Tests the windows of the app without a person: `check ROOT OUT DOOR`. ROOT is the folder that `cmd/mac/main.tl` lays out, OUT gets a disk and pictures, and DOOR is
+// the address of a bridge, with its code.
 // It shows no window on the screen, so it also works while the screen is locked.
 import AppKit
 import ImageIO
 import AVFoundation
-import CryptoKit
 import Desk
 import Host
 import Inside
@@ -39,21 +39,26 @@ expect("a drag of a corner turns a box round", Placed(.box, [CGPoint(x: 0, y: 0)
 
 // A rendered text and its source.
 let html = "<h1>One <em>two</em></h1>\n\n<p>Some <strong>bold</strong> &amp; <a href=\"./a.md:3\" data-open=\"a.md:3\">a.md:3</a>\nwords</p>\n\n<ul>\n<li>first</li>\n<li>second\n<ul>\n<li>inner</li>\n</ul></li>\n</ul>"
-let its = tree(html).filter { !$0.name.isEmpty }.map { Paper($0, Paper.Place()) }
+let style = try! JSONDecoder().decode(Style.self, from: Data(##"{"scheme":"both","colors":{"paper":"#ffffff"},"night":{"paper":"#00000080"},"sans":["Plex"],"mono":["Menlo"],"sizes":{"size":20,"width":2},"rendered":{"list":1.5,"h1":2},"tags":"top"}"##.utf8))
+let its = tree(html).filter { !$0.name.isEmpty }.map { Paper($0, Paper.Place(), style) }
 expect("a rendered text has the words of its elements", its.map { String($0.text) } == ["One two\n", "Some bold & a.md:3 words\n", "•\tfirst\n•\tsecond\n•\tinner\n"], its.map { String($0.text) })
 expect("words keep their look", its[1].runs.first { $0.face.link != nil }?.face.open == "a.md:3" && its[1].runs.contains { $0.face.bold && $0.range == NSRange(location: 5, length: 4) }, its[1].runs)
+expect("the program gives the sizes", its[0].runs[0].face.size == 2, its[0].runs[0].face.size)
 expect("a list in a list stands further to the right", its[2].lines.map(\.left) == [1.5, 1.5, 3], its[2].lines.map(\.left))
-let letters = Letters(its[1].text, known: its[1].known, made: its[1].made, source: "# One *two*\n\nSome **bold** & a.md:3\nwords\n")
-expect("a rendered place has its place in the source", letters.from(5) == 20 && letters.source(NSRange(location: 5, length: 4)) == NSRange(location: 20, length: 4), letters.from(5))
-expect("a part of the source is found with its signs", letters.find(NSRange(location: 27, length: 8)).map { its[1].text.substring(with: $0) } == "& a.md:3", letters.find(NSRange(location: 27, length: 8)) ?? "none")
-expect("a text is found without its place", letters.find(nil, "**bold** &") == NSRange(location: 5, length: 4), letters.find(nil, "**bold** &") ?? "none")
+let all_ = its.map { String($0.text) }.joined() as NSString, source_ = "# One *two*\n\nSome **bold** & a.md:3\nwords\n\n- first\n- second\n  - inner\n"
+let letters = Letters(all_, its, places: [[0, 2, 4, 0, 1, 3], [0, 13, 5, 0, 2, 4, 0, 2, 15], [1, 45, 5, 1, 3, 6, 2, 5, 5]], source: source_)
+expect("a rendered place has its place in the source", letters.from(13) == 20 && letters.source(NSRange(location: 13, length: 4)) == NSRange(location: 20, length: 4), letters.from(13))
+expect("the end of a paragraph is not the next one", letters.from(7) == 10 && letters.from(33) == 45 && letters.source(NSRange(location: 52, length: 5)) == NSRange(location: 64, length: 5), (letters.from(7), letters.from(33), letters.source(NSRange(location: 52, length: 5)) as Any))
+expect("a part of the source is found with its signs", letters.find(NSRange(location: 27, length: 8)).map(all_.substring) == "& a.md:3", letters.find(NSRange(location: 27, length: 8)) ?? "none")
+let link_ = Letters("a b c\n" as NSString, tree("<p>a <a href=\"./x.md\">b</a> c</p>").map { Paper($0, Paper.Place(), style) }, places: [[0, 0, 2, 0, 1, 1, 0, 7, 2]], source: "a [b](x.md) c")
+expect("a part of the source with a link is found by its words there", link_.find(NSRange(location: 0, length: 13), "a [b](x.md) c") == NSRange(location: 0, length: 5), link_.find(NSRange(location: 0, length: 13), "a [b](x.md) c") ?? "none")
+expect("a text is found without its place", letters.find(nil, "**bold** &") == NSRange(location: 13, length: 4), letters.find(nil, "**bold** &") ?? "none")
 expect("a call has the name of its file or its command", [("a1/body", "x"), ("a1/ctl", "press Get x"), ("a1/ctl", "a\nplumb secret"), ("page/layout", "[]"), ("a1/ctl", "")].map { Measures.named($0, $1) } == ["body", "press Get", "plumb", "layout", ""], Measures.named("a1/ctl", ""))
 var kept: [String] = [], takes = false; let measures = Measures(quiet: ["draw"]) { if takes { kept.append($0) }; return takes }
 measures.add("round", "body", 1.234, at: Date(timeIntervalSince1970: 1)); measures.flush(); for n in 0..<1200 { measures.add("draw", "body", Double(n)) }
 takes = true; measures.flush(); measures.flush()
 expect("records wait for the machine, and too many are counted", kept.count == 1 && kept[0].hasPrefix(#"[{"at":1000,"kind":"round","ms":1.23,"name":"body"},"#) && kept[0].contains(#""kind":"lost","more":{"count":201}"#), kept.map { $0.prefix(80) + "..." + $0.suffix(120) })
-expect("the status has links", pieces("<a href=\"!Do%20it\">Do &amp; it</a> x") == [Piece(text: "Do & it", link: "!Do%20it"), Piece(text: " x")])
-let style = try! JSONDecoder().decode(Style.self, from: Data(##"{"scheme":"both","colors":{"paper":"#ffffff"},"night":{"paper":"#00000080"},"sans":["Plex"],"mono":["Menlo"],"sizes":{"size":20,"width":2},"tags":"top"}"##.utf8))
+expect("the status has links", pieces("<a href=\"!Do%20it\" data-press=\"Do it\">Do &amp; it</a> x") == [Piece(text: "Do & it", link: "!Do%20it", press: "Do it"), Piece(text: " x")])
 expect("the style has colors and sizes", style.color("paper", dark: false) == [1, 1, 1, 1] && style.color("paper", dark: true)?.last.map { abs($0 - 0.5) < 0.01 } == true && style.number("width", 0) == 40)
 
 final class Held: Keys {
@@ -73,10 +78,9 @@ final class Kept: Safe { var key: Data?; func put(_ key: Data) { self.key = key 
 let safe = Kept()
 let seal = Stand(), pass = Stand(), root = URL(fileURLWithPath: CommandLine.arguments[1]), out = URL(fileURLWithPath: CommandLine.arguments[2]), disk = out.appendingPathComponent("disk"), keys = Held()
 NSApplication.shared.setActivationPolicy(.prohibited)
-let places = Places(disk: disk, cosmic: root.appendingPathComponent("cosmic"), bridge: root.appendingPathComponent("bridge.tl"))
-/// Stand-ins for Claude Code and Antigravity (tests/bridge), which `COSMIC` runs. They keep their files in a home folder of this test.
-let stand = URL(fileURLWithPath: CommandLine.arguments[3]).path, person = out.appendingPathComponent("person"), agents = ["HOME": person.path, "COSMIC": root.appendingPathComponent("cosmic").path, "PATH": out.path + "/programs:" + stand + ":" + (ProcessInfo.processInfo.environment["PATH"] ?? "")]
-let helper = Bridge(places, variables: agents)!, desk = Desk(places, keys: keys, seal: seal, pass: pass, bridge: helper, carry: Inside.carry(disk: disk, parts: root), nap: Nap(places, build: "1", safe: safe), fonts: root.appendingPathComponent("fonts")), page = desk.page
+/// The address that the bridge printed, with its code. Its agents are stand-ins for Claude Code and Antigravity (cmd/mac/main.tl).
+let door = CommandLine.arguments[3], places = Places(disk: disk, bridge: String(door.split(separator: "/sign-in")[0]))
+let desk = Desk(places, keys: keys, seal: seal, pass: pass, carry: Inside.carry(disk: disk, parts: root), nap: Nap(places, build: "1", safe: safe), fonts: root.appendingPathComponent("fonts")), page = desk.page
 
 /// Waits until `right` is true, for 30 seconds at most.
 @discardableResult func until(_ what: String, _ is_: @autoclosure () -> Any = "", within limit: Double = 30, _ right: () -> Bool) -> Bool {
@@ -86,14 +90,6 @@ let helper = Bridge(places, variables: agents)!, desk = Desk(places, keys: keys,
 }
 func settle(_ seconds: Double = 0.3) { RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)); let end = Date(timeIntervalSinceNow: 10); while !page.settled && Date() < end { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01)) } }
 func picture(_ name: String) { settle(); page.picture(out.appendingPathComponent("\(name).png")) }
-
-// Another run of this program is an app that ends while its agent works, or that something kills.
-if CommandLine.arguments.count > 4 {
-  page.start(); until("the machine starts") { page.ready && page.tag("home.md") != nil }
-  page.ask("home.md", "Claude sonnet low"); until("an agent answers") { page.text("+Claude")?.contains("answers here by Claude Code") == true }; settle()
-  page.ask("+Claude", "wait"); until("it works") { page.tag("+Claude")?.contains("Stop") == true }; settle(1)
-  print("works"); fflush(stdout); _ = readLine(); page.stop(); exit(0)
-}
 
 let began = Date()
 page.start()
@@ -199,7 +195,9 @@ map(); page.pick("trial.tl", to: "home.md"); settle(); expect("a drag in the map
 let left = page.names
 page.pick("trial.tl", to: "+seq") { page.escapes() }; settle(); expect("Escape ends a drag, and the map stays", page.mapped && page.names == left, page.names)
 page.pick("1", to: "2"); settle(); expect("a drag of the bar moves a column", page.names == [left[1], left[0]] + left[2...], page.names)
-page.pick("2", to: "1"); settle(); page.pick("1", to: "2"); settle()
+// What was dragged waits for the program.
+let drops = (0..<8).map { _ in defer { settle() }; return page.drops("1", to: "2") }.sorted()
+print(String(format: "     from a drop in the map to the new layout: %.1f ms, at most %.1f ms", drops[4], drops[7])); expect("each drop has moved a column", drops[0] > 0, drops)
 picture("moved")
 page.press("Map", in: nil); until("Map closes the map") { !page.maps }; settle()
 let stands = page.names
@@ -360,7 +358,7 @@ let ground = { (words: String) in [1.0, 14].map { page.behind(words, in: "rich.m
 expect("code in a line has a background", ground("code")[0] != ground("code")[1], ground("code")); expect("and the lines of a code block have none of their own", ground("local")[0] == ground("local")[1] && !ground("local")[0].isEmpty, ground("local"))
 expect("code in a heading has the font of code, in bold", page.font("code", in: "rich.md") == "IBMPlexMono-SmBld", page.font("code", in: "rich.md") ?? "")
 let under = page.line(under: "link", in: "rich.md"); expect("the line under a link is thin and stands below the letters", under.count == 2 && under[0] >= 2 && under[0] <= 4 && under[1] == 1, under)
-let all_ = page.picks("title", "return", in: "rich.md"); picture("selection"); expect("a selection has areas, and its copy has all words", all_.areas.count > 8 && all_.copy.hasPrefix("title with code\n"), all_)
+let picks_ = page.picks("title", "return", in: "rich.md"); picture("selection"); expect("a selection has areas, and its copy has all words", picks_.areas.count > 8 && picks_.copy.hasPrefix("title with code\n"), picks_)
 let cells = page.picks("Name", "b\n3", in: "rich.md"), rows__ = cells.areas
 expect("a selected table has one area for each row, without a gap between them", rows__.count == 3 && Set(rows__.map { Int($0.minX.rounded()) }).count == 1 && Set(rows__.map { Int($0.width.rounded()) }).count == 1 && zip(rows__, rows__.dropFirst()).allSatisfy { abs($1.minY - $0.maxY) < 2.5 }, rows__)
 expect("and a copy of it has a line for each row, with tabs", cells.copy == "Name\tSize\na long name in a cell\t12\nb\t3", cells.copy)
@@ -420,7 +418,8 @@ expect("and no others", page.opened("folds.md") == [1, 2], page.opened("folds.md
 for name in ["code.md", "folds.md", "pressed.md", "link.md"] where page.tag(name) != nil {
   page.press("Edit", in: name); settle(); page.press("Put", in: name); settle(); page.press("Del", in: name); until("\(name) closes", page.names) { page.tag(name) == nil }
 }
-for name in ["a.txt", "b.txt", "c.txt", "d.txt"] { open(name) }
+// They open in the column of the active window, and `trial.tl` is in another one.
+view("shortcuts.tl"); for name in ["a.txt", "b.txt", "c.txt", "d.txt"] { open(name) }
 view("trial.tl")
 page.drag("a.txt", onto: "trial.tl"); settle(); expect("a drag of the box moves a window", column("a.txt") == column("trial.tl"), page.names)
 let before = page.names
@@ -508,7 +507,7 @@ for _ in row_ { _ = page.swipe(120, over: row_[0]); settle(0.2) }
 let below_ = page.height(row_[1]) ?? 0, text_ = page.scrolled(row_[1])
 expect("the page takes a scroll with Cmd", page.swipe(-120, over: row_[1])); until("it goes to the next window", page.active_ ?? "") { page.active_ == row_[1] }
 until("which grows", [below_, page.height(row_[1]) as Any]) { (page.height(row_[1]) ?? 0) > below_ }; settle(); expect("and its text stays in place", page.scrolled(row_[1]) == text_, [text_, page.scrolled(row_[1])])
-expect("one more", page.swipe(-120, over: row_[1])); until("goes on", page.active_ ?? "") { page.active_ == row_[2] }; settle()
+expect("one more", page.swipe(-120, over: row_[1])); until("goes on", page.active_ ?? "") { page.active_ == row_[2] }; settle(); expect("with the cursor", page.types(in: row_[2]))
 expect("a short one does nothing", page.swipe(40, over: row_[1]) && page.active_ == row_[2], page.active_ ?? "")
 _ = page.swipe(120, over: row_[1]); until("and back", page.active_ ?? "") { page.active_ == row_[1] }; settle()
 for _ in 1...2 { _ = page.swipe(120, over: row_[0]); settle(0.4) }; expect("nothing is above the first one", page.active_ == row_[0], page.active_ ?? "")
@@ -694,60 +693,30 @@ page.appearance = NSAppearance(named: .darkAqua); until("by night it has the col
 page.ask("home.md", "cp ~/themes/acme.tl ~/theme.tl"); until("a program changes the theme", sees()) { paper([1, 1, 0xea / 255.0]) }; picture("acme")
 page.ask("home.md", "cp /use/theme.tl ~/theme.tl"); until("the first theme comes back", sees()) { paper(ten) }
 
+// The app signs in to the bridge that the person started. The bridge does not know the key of the app at first.
+let signs = URL(string: places.bridge + "/sign-in")!; var codes = 0, code = " http://localhost:8100/sign-in#wrong\n"; page.code = { codes += 1; return code }
+page.browse(signs); until("the first sign-in asks for the code, and a wrong one does not open the bridge", page.says) { page.says == "Not signed in to the bridge: this is not the code that it printed last" && codes == 1 && pass.asked == 1 }
+page.press("win write page/status hello", in: nil); until("the status is another one", page.says) { page.says == "hello" }
+page.browse(signs); until("a key that the bridge does not know needs the code, and asks for the passkey only once", [page.says, codes, pass.asked] as [Any]) { page.says.hasPrefix("Not signed in") && codes == 2 && pass.asked == 2 }
+code = door; page.browse(URL(string: signs.absoluteString + "#new")!); until("a person can ask for a new key, and the right code opens the bridge", [page.says, codes, pass.asked] as [Any]) { page.says == "Signed in to the bridge" && codes == 3 && pass.asked == 3 }
+page.press("win write page/status hello", in: nil); until("the status is another one again", page.says) { page.says == "hello" }
+page.browse(signs); until("a key that it knows opens it", page.says) { page.says == "Signed in to the bridge" }; expect("without the code", codes == 3 && pass.asked == 4, [codes, pass.asked])
+
 // The agents of this computer.
 for (words, name, by) in [("Claude sonnet low", "+Claude", "Claude Code"), ("Antigravity helium low", "+Antigravity", "Antigravity")] {
   page.ask("home.md", words); until("\(by) answers in a window", [page.text(name) ?? "", page.tag("home.md") ?? ""] + page.names) { page.text(name)?.contains("answers here by \(by)") == true }; settle(0.5)
   page.ask(name, "run echo $((6*7))"); until("and runs a line in the machine", page.text(name) ?? "") { page.text(name)?.contains("It printed 42.") == true }
 }
 page.box("+Claude"); picture("agent")
-/// The numbers of all processes that began from the process `of`, with their lines.
-func children(_ of: Int32) -> [(Int32, String)] {
-  let ps = Process(), output = Pipe(); ps.executableURL = URL(fileURLWithPath: "/bin/ps"); ps.arguments = ["-axo", "pid=,ppid=,command="]; ps.standardOutput = output; try! ps.run()
-  let all = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).split(separator: "\n").map { $0.split(separator: " ", maxSplits: 2).map(String.init) }.filter { $0.count == 3 }
-  var those: [(Int32, String)] = [], next = [of]
-  while let one = next.popLast() { for row in all where Int32(row[1]) == one { those.append((Int32(row[0])!, row[2])); next.append(Int32(row[0])!) } }
-  return those
-}
-for kill_ in [false, true] {
-  let app = Process(), input = Pipe(), output = Pipe(), folder = out.appendingPathComponent(kill_ ? "killed" : "ended"); try! FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-  app.executableURL = Bundle.main.executableURL; app.arguments = [root.path, folder.path, stand, "app"]; (app.standardInput, app.standardOutput) = (input, output); try! app.run()
-  var said = ""; while !said.contains("works\n") { let more = output.fileHandleForReading.availableData; if more.isEmpty { break }; said += String(decoding: more, as: UTF8.self) }
-  var its: [(Int32, String)] = []; until("another app has a bridge and an agent", its.map(\.1)) { its = children(app.processIdentifier); return its.contains { $0.1.contains("bridge.tl") } && its.contains { $0.1.contains(stand + "/claude") } }
-  if kill_ { kill(app.processIdentifier, SIGKILL) } else { input.fileHandleForWriting.write(Data("\n".utf8)) }
-  let left = { its.filter { kill($0.0, 0) == 0 } }
-  until(kill_ ? "nothing is left of an app that something killed" : "nothing is left of an app that ended", left(), within: 10) { left().isEmpty }
-}
 
 /// Writes a program for the shell and returns its path.
 func script(_ name: String, _ lines: String) -> String {
   let file = out.appendingPathComponent("programs/\(name)"); try! FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
   try! Data("#!/bin/sh\n\(lines)\n".utf8).write(to: file); chmod(file.path, 0o755); return file.path
 }
-// The app of TestFlight signs in to the bridge that the person started. The bridge of this test has no such key at first.
-let door = URL(string: helper.environment["BRIDGE"]! + "/sign-in")!; var codes = 0; page.code = { codes += 1; return " http://localhost:8100/sign-in#wrong\n" }
-page.browse(door); until("the first sign-in asks for the code, and a wrong one does not open the bridge", page.says) { page.says == "Not signed in to the bridge: this is not the code that it printed last" && codes == 1 && pass.asked == 1 }
-page.press("win write page/status hello", in: nil); until("the status is another one", page.says) { page.says == "hello" }
-page.browse(door); until("a key that the bridge does not know needs the code, and asks for the passkey only once", [page.says, codes, pass.asked] as [Any]) { page.says.hasPrefix("Not signed in") && codes == 2 && pass.asked == 2 }
-page.browse(URL(string: door.absoluteString + "#new")!); until("a person can ask for a new key", [codes, pass.asked]) { codes == 3 && pass.asked == 3 }
-let doors = person.appendingPathComponent(".use-bridge"); try! FileManager.default.createDirectory(at: doors, withIntermediateDirectories: true)
-let hex = { (data: any Sequence<UInt8>) in data.map { String(format: "%02x", $0) }.joined() }; try! Data(("00\n" + hex(SHA256.hash(data: Data(hex(pass.key).utf8)))).utf8).write(to: doors.appendingPathComponent("key"))
-page.browse(door); until("a key that it knows opens it", page.says) { page.says == "Signed in to the bridge" }; expect("without the code", codes == 3 && pass.asked == 4, [codes, pass.asked])
-
 page.press("Del", in: "+Claude"); until("the window of the agent goes") { page.tag("+Claude") == nil }
 let broken = script("claude", "echo 'no model' >&2; exit 3"); page.ask("home.md", "Claude sonnet low"); until("a window for another agent opens") { page.tag("+Claude") != nil }; settle(0.5)
 page.ask("+Claude", "hello"); until("an agent that ends says why", page.text("+Claude") ?? "") { page.text("+Claude")?.contains("Claude Code ended: no model") == true }; try! FileManager.default.removeItem(atPath: broken)
-
-// The shell of the person says where their programs are.
-let says = "PATH=/one:/two /bin/sh -c \"$2\"", pid = { (name: String) in (try? String(contentsOfFile: out.path + "/programs/" + name, encoding: .utf8)).flatMap { Int32($0.trimmingCharacters(in: .whitespacesAndNewlines)) } ?? 0 }
-let shells = [("a shell that prints more says the PATH", script("prints", "echo $$ > \"$0.pid\"; echo before; \(says); echo after"), "/one:/two"),
-  ("a shell whose program holds the output says the PATH", script("holds", "echo $$ > \"$0.pid\"; /bin/sleep 60 & echo $! > \"$0.sleep\"; \(says); wait"), "/one:/two"),
-  ("a shell that hangs says nothing", script("hangs", "trap '' TERM; echo $$ > \"$0.pid\"; echo before; exec /bin/sleep 60"), nil)]
-for (what, shell, path) in shells {
-  let start = Date(), found = Bridge.path(shell, within: 1), took = -start.timeIntervalSinceNow
-  expect(what, found == path && took < 1.5, [found ?? "nothing", took]); let one = pid(shell.split(separator: "/").last! + ".pid")
-  until("and it is gone", one, within: 2) { one > 0 && kill(one, 0) != 0 }
-}
-kill(pid("holds.sleep"), SIGKILL)
 
 // This asks GitHub itself for a code.
 page.press("GitHub", in: nil); until("GitHub shows a code", page.text("+GitHub") ?? "\(page.names)") { page.text("+GitHub")?.contains("Enter this code at") == true }

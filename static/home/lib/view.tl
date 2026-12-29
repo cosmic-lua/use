@@ -81,6 +81,12 @@ local record Given
   was: {string: number}
 end
 
+--- The sizes of the windows in view after a drop, and the place of the window among them.
+local record Dropped
+  sizes: {number}
+  at: integer
+end
+
 local class View
   --- The number of columns that the person wants to see.
   mut count: integer
@@ -297,8 +303,24 @@ local class View
     self.shares[tostring(#widths)] = shares_of(now)
   end
 
-  --- Takes the view of a layout that a host or a program wrote: the id of the first column in view, and the widths of those in view. Widths that a host
-  --- only sent back do not count, because a narrow page can have changed them.
+  --- Gives the place at the left of the column `n` the width `size`, in points, and the column `n` what is left of both. A click on the line changes
+  --- nothing: a narrow page can have changed the widths that show. Returns false if no such place is in view.
+  function divide(self, n: integer, size: number): boolean
+    if not self:has(n) or not self:has(n - 1) or self.width <= 0 then return false end
+    local was, at = self:widths(), n - self:at()
+    local both = was[at]! + was[at + 1]!
+    if math.abs(was[at]! * self.width - size) < 1 then return true end
+    local left = View.divided(both * self.width, size, self.least) / self.width
+    local now: mut {number} = {}
+    for i, one in ipairs(was) do
+      now[i] = if i == at then left elseif i == at + 1 then both - left else one end
+    end
+    self.shares[tostring(#now)] = shares_of(now)
+    return true
+  end
+
+  --- Takes the view of a layout that a program wrote: the id of the first column in view, and the widths of those in view. Widths that did not
+  --- change do not count, because a narrow page can have changed them.
   function take(self, first: string, widths: {number})
     if place_of(self.columns, first) == nil then return end
     self.first = first
@@ -356,6 +378,34 @@ function View.raised(sizes: {number}, n: integer, came: boolean, most: number, r
     out[i] = if i == n then (if came then wanted else now + others - left end) else LOWEST + math.max(one - LOWEST, 0) * share end
   end
   return out
+end
+
+--- Returns the sizes of the windows in view after a window of the height `size` was dropped among them, at `y` points below the first one, and its place.
+--- It takes the rest of the window under it. Just below the top of the first window, it comes before that one. `room` is the space of an empty column.
+function View.dropped(sizes: {number}, size: number, y: number, room: number): Dropped
+  local out: mut {number} = { table.unpack(sizes) }
+  if #out == 0 then return { sizes = { room }, at = 1 } end
+  if y < LOWEST / 2 then
+    local mine = math.max(math.min(size, out[1]! - LOWEST), LOWEST)
+    out[1] = math.max(out[1]! - mine, LOWEST)
+    table.insert(out, 1, mine)
+    return { sizes = out, at = 1 }
+  end
+  local start, n = 0.0, 1
+  while n < #out and y >= start + out[n]! do
+    start, n = start + out[n]!, n + 1
+  end
+  local whole = out[n]!
+  local above = math.max(math.min(y - start, whole - LOWEST), LOWEST)
+  out[n] = above
+  table.insert(out, n + 1, math.max(whole - above, LOWEST))
+  return { sizes = out, at = n + 1 }
+end
+
+--- Returns the size of the first of two parts that share `both`, after the person gave it `size`. None gets less than `least`.
+function View.divided(both: number, size: number, least?: number): number
+  local low = least or LOWEST
+  return math.max(low, math.min(both - low, size))
 end
 
 return View

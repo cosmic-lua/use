@@ -152,8 +152,24 @@ local function test_the_page_changes_and_keeps_the_layout()
     local home, echo = desk:window("home.md").id, desk:window("+echo").id
     local first, last = desk.column_ids[1]!, desk.column_ids[2]!
     -- A person drags both windows into the last column.
-    desk:write("page/layout", string.format('[{"id":%q,"size":1,"windows":[]},{"id":%q,"size":3,"windows":[{"id":%q,"size":2},{"id":%q,"size":1}]}]', first, last, echo, home))
-    assert(desk.refused == nil, desk.refused)
+    desk:write(home .. "/ctl", "drop " .. last .. " 2000")
+    columns(desk, "| +echo home.md")
+    desk:write(echo .. "/ctl", "drop " .. first .. " 0")
+    columns(desk, "+echo | home.md")
+    desk:write(echo .. "/ctl", "drop " .. last .. " 0")
+    columns(desk, "| +echo home.md")
+    -- The only window of a column stays, and after a drop into a column that is gone the layout comes again, without an error for the
+    -- person.
+    desk:write(echo .. "/ctl", "drop " .. first .. " 0")
+    desk:write(echo .. "/ctl", "drop " .. first .. " 300")
+    columns(desk, "+echo | home.md")
+    desk:write(echo .. "/ctl", "drop " .. last .. " 0")
+    local said = #desk.said
+    desk:write(echo .. "/ctl", "drop gone 0")
+    assert(desk.refused ~= nil)
+    desk:heard("layout", function(_: Host.Message): boolean return true end, said)
+    assert(desk:has("+Errors") == nil, desk:picture())
+    columns(desk, "| +echo home.md")
     local again = Desk.again(desk)
     columns(again, "| +echo home.md")
     again:close()
@@ -198,6 +214,38 @@ local function test_a_window_moves_to_a_place_and_changes_places()
     desk:text("+Errors", "write the number of a column that is there")
     desk:line("home.md", "Move to")
     desk:text("+Move", "write it like this")
+  end)
+end
+
+local function test_a_drag_in_the_map_moves_a_window_or_a_column()
+  Desk.run(function(desk)
+    desk:line("home.md", "New a.md")
+    desk:window("a.md")
+    desk:line("a.md", "New b.md")
+    local b = desk:window("b.md").id
+    desk:press("page", "Newcol")
+    local first, last = desk.column_ids[1]!, desk.column_ids[2]!
+    desk:write(b .. "/ctl", "held {}")
+    -- The place is among the other windows of the column.
+    desk:write(b .. "/ctl", "move " .. first .. " 1")
+    columns(desk, "b.md home.md a.md |")
+    desk:write(b .. "/ctl", "move " .. first .. " 3")
+    columns(desk, "home.md a.md b.md |")
+    desk:write(desk:window("home.md").id .. "/ctl", "move " .. last .. " 1")
+    columns(desk, "a.md b.md | home.md")
+    desk:write(last .. "/ctl", "move 1")
+    columns(desk, "home.md | a.md b.md")
+    desk:write(last .. "/ctl", "move 2")
+    columns(desk, "a.md b.md | home.md")
+    -- The person can move a window while they are in another one, and a command in the tag of the page is for that one.
+    desk:line("page", "Collapse")
+    desk:wait("the active window is small", function(): true?
+      return if desk:row("b.md").how == "tag" then true else nil end
+    end)
+    desk:write(b .. "/ctl", "move nothing 1")
+    assert((desk.refused or ""):find("write the id of a column and a place in it", 1, true) ~= nil, desk.refused)
+    desk:write(last .. "/ctl", "move up")
+    assert((desk.refused or ""):find("write the new number of the column", 1, true) ~= nil, desk.refused)
   end)
 end
 
@@ -246,7 +294,7 @@ local function test_a_program_restores_the_layout()
       desk:ctl(name, "move 3")
     end
     desk:line("home.md", "win cat page/layout > before")
-    local before = desk:wait("the layout", function(): string?
+    desk:wait("the layout", function(): string?
       local text = desk:file("before") or ""
       return if text ~= "" then text else nil end
     end)
@@ -260,9 +308,6 @@ local function test_a_program_restores_the_layout()
     desk:ctl("+Far", "move 4")
     desk:ctl(desk.column_ids[3]!, "delcol")
     columns(desk, "home.md +Beside | +echo | +Far +Plan")
-    -- The page itself must name all windows.
-    desk:write("page/layout", before)
-    assert(desk.refused ~= nil, desk:picture())
     desk:line("home.md", "win write page/layout < before; rm before")
     desk:wait("the end of the line", function(): true?
       return if desk:file("before") == nil then true else nil end

@@ -53,7 +53,7 @@ local record Part
   mut says: string
   --- The last state of a window.
   mut state?: Host.State
-  mut marks: string
+  mut marked: {Host.Marked}
   --- The headings of the text and their sections.
   mut sections: {Host.Section}
   --- The words of the tag that are commands, without those that have nothing to do now, which are in `dim`.
@@ -91,7 +91,7 @@ end
 local function part_of(parts: mut {string: Part}, id: string): Part
   local part = parts[id]
   if part == nil then
-    part = { id = id, tag = "", body = "", full = false, html = "", status = "", says = "", marks = "", sections = {}, words = {}, dim = {} }
+    part = { id = id, tag = "", body = "", full = false, html = "", status = "", says = "", marked = {}, sections = {}, words = {}, dim = {} }
     parts[id] = part
   end
   return part
@@ -141,6 +141,8 @@ local class Desk
   mut refused?: string
   --- The id of the window that the program last gave the cursor, or "".
   mut focused: string
+  --- The id of the window that the program last made the active one, or "".
+  mut active: string
 
   --- Applies one line of the program, as app.js does.
   function take(self, said: Host.Message)
@@ -169,7 +171,7 @@ local class Desk
       elseif kind == "state" then
         part.state = said.state
       elseif kind == "marks" then
-        part.marks = text
+        part.marked = assert(said.marked)
       elseif kind == "html" then
         part.html = html
       elseif kind == "sections" then
@@ -193,7 +195,9 @@ local class Desk
         local from, to = assert(said.from), assert(said.to)
         part.held = { start = from, ["end"] = to, text = units(part.body, from, to), jumped = kind == "show" }
       elseif kind == "focus" then
-        self.focused = id
+        self.focused, self.active = id, id
+      elseif kind == "active" then
+        self.active = id
       end
     elseif kind == "layout" then
       while #self.columns > 0 do
@@ -428,21 +432,13 @@ local class Desk
       if part == nil then return nil end
       for attributes, inside in (part.html .. part.status):gmatch("<a%s([^>]*)>(.-)</a>") do
         if String.trim(plain(inside)) == text then
-          return plain(attributes:match('data%-open="([^"]*)"') or attributes:match('href="([^"]*)"') or "")
+          local press = attributes:match('data%-press="([^"]*)"')
+          return if press ~= nil then "press " .. plain(press) else "plumb " .. plain(attributes:match('data%-open="([^"]*)"') or "") end
         end
       end
       return nil
     end)
-    -- As app.js, which leaves the part after `#` as it is.
-    local file = (to:match("^[^#]*") or ""):gsub("%%(%x%x)", function(digits: string): string
-      return string.char(math.tointeger(tonumber(digits, 16)) or 0)
-    end)
-    to = file .. (to:match("#.*$") or "")
-    if String.starts_with(to, "!") then
-      self:press(name, to:sub(2))
-    else
-      self:ctl(name, "plumb " .. (to:gsub("^%./", "")))
-    end
+    self:ctl(name, to)
   end
 
   --- Clicks `times` in a window, at the first letter of `text`, and with `to` drags to the first letter of that text.
@@ -611,7 +607,7 @@ local function start(home: string, options: Desk.Options): Desk
   local started = Test.cosmic({ "main.tl" }, { cwd = home .. "/apps/windows", env = env, stdin = pipe.reader, stdout = "stream", stderr = "inherit", timeout_ns = Child.FOREVER })
   local child = assert(Child.start(started.argv, started.options))
   assert(sys.close(pipe.reader))
-  local desk: Desk = { home = home, env = options.env, parts = {}, columns = {}, seen = "", column_ids = {}, page_tag = "", page_status = "", said = {}, restart = false, child = child, input = pipe.writer, writer = Stream.to_fd(pipe.writer), ready = false, ended = false, sent = 0, did = 0, asked = 0, width = options.width or 1000, height = options.height or 700, refused = nil, focused = "" }
+  local desk: Desk = { home = home, env = options.env, parts = {}, columns = {}, seen = "", column_ids = {}, page_tag = "", page_status = "", said = {}, restart = false, child = child, input = pipe.writer, writer = Stream.to_fd(pipe.writer), ready = false, ended = false, sent = 0, did = 0, asked = 0, width = options.width or 1000, height = options.height or 700, refused = nil, focused = "", active = "" }
   Poll.spawn(function()
     for line in Stream.lines(assert(child.stdout_stream), 64 << 20):each() do
       local said = assert(MESSAGE:decode_into(line))

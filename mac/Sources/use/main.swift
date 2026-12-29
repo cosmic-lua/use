@@ -6,7 +6,7 @@ import Security
 
 /// Keeps the keys in the person's keychain, by the id of the app, where the programs of the machine cannot read them.
 final class Keychain: Keys {
-  private let its: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: Bundle.main.bundleIdentifier ?? "as.cosmic.use"]
+  private let its: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: Bundle.main.bundleIdentifier ?? "as.cosmic.app"]
   func all() -> [String: String] {
     var found: CFTypeRef?
     guard SecItemCopyMatching(its.merging([kSecMatchLimit: kSecMatchLimitAll, kSecReturnAttributes: true]) { $1 } as CFDictionary, &found) == errSecSuccess, let items = found as? [[CFString: Any]] else { return [:] }
@@ -58,8 +58,8 @@ final class App: NSObject, NSApplicationDelegate {
   private let works = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "programs and agents work in the machine")
   func applicationDidFinishLaunching(_: Notification) {
     let bundle = Bundle.main.resourceURL!, disk = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("use")
-    let places = Places(disk: disk, cosmic: bundle.appendingPathComponent("cosmic"), bridge: bundle.appendingPathComponent("bridge.tl"))
-    let desk = Desk(places, keys: Keychain(), seal: Enclave(), pass: Passkey(), bridge: Bridge(places), carry: Inside.carry(disk: disk, parts: bundle), nap: Nap(places, build: Closed.build, safe: Closed()), fonts: bundle.appendingPathComponent("fonts"))
+    let places = Places(disk: disk)
+    let desk = Desk(places, keys: Keychain(), seal: Enclave(), pass: Passkey(), carry: Inside.carry(disk: disk, parts: bundle), nap: Nap(places, build: Closed.build, safe: Closed()), fonts: bundle.appendingPathComponent("fonts"))
     self.desk = desk
     if let style = UserDefaults.standard.data(forKey: "theme").flatMap({ try? JSONDecoder().decode(Style.self, from: $0) }) { desk.page.style = style }
     desk.window.setFrameAutosaveName("page"); desk.window.makeKeyAndOrderFront(nil); NSApp.activate(); desk.page.start()
