@@ -457,8 +457,8 @@ end
 
 local function test_an_app_that_reads_the_window_gets_its_words_from_the_shell()
   Desk.run(function(desk)
-    desk:line("home.md", "Go pra* ~")
-    desk:text("+Go", "practice " .. desk.home)
+    desk:line("home.md", "Here pra* ~")
+    desk:text("+Here", "practice " .. desk.home)
     -- A file that a line of the shell changed is read again.
     shell(desk)
     desk:types("+Shell", "echo one > f.md; win plumb f.md; sleep 0.5; echo two > f.md; New f.md\n")
@@ -467,7 +467,7 @@ local function test_an_app_that_reads_the_window_gets_its_words_from_the_shell()
     desk:line("home.md", "win write " .. desk.column_ids[1]! .. "/ctl del")
     desk:text("+win", "no such command")
     assert(desk:has("home.md") ~= nil, desk:picture())
-  end, { files = { ["apps/Go/main.tl"] = 'local Link = require("lib.link")\nassert(Link.from ~= "")\nprint(table.concat(arg, " "))\n' } })
+  end, { files = { ["apps/Here/main.tl"] = 'local Link = require("lib.link")\nassert(Link.from ~= "")\nprint(table.concat(arg, " "))\n' } })
 end
 
 --- A name in a tag is one word, so it cannot show the folder `a b`. The windows there work in it all the same.

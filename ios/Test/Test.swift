@@ -1,0 +1,51 @@
+import XCTest
+
+/// Uses the app as a person does, from its first start on. Each step leaves a picture.
+final class Test: XCTestCase {
+  private let app = XCUIApplication()
+  override func setUp() { continueAfterFailure = false }
+  private func picture(_ name: String) {
+    let one = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); one.name = name; one.lifetime = .keepAlways; add(one)
+  }
+  private func waits(_ one: XCUIElement, _ seconds: Double = 20, _ line: UInt = #line) {
+    if !one.waitForExistence(timeout: seconds) { picture("missing"); XCTFail("\(one) is not there\n\(app.debugDescription)", line: line) }
+  }
+  private var page: XCUIElement { app.textViews["tag page"] }
+
+  /// Puts the cursor at the end of the tag of the page. On a phone, a swipe first brings the end into view.
+  private func end() {
+    let y = page.frame.midY, at = { (x: CGFloat) in self.app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)) }
+    at(200).press(forDuration: 0.05, thenDragTo: at(20)); sleep(1); picture("tag moved")
+    page.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap(); waits(app.keyboards.firstMatch)
+  }
+
+  func testWindows() {
+    app.launch(); picture("0 start")
+    let home = app.otherElements["window home.md"]
+    waits(home, 60); sleep(1); picture("1 first page")
+    // A command in the tag of the page runs in a window of its own.
+    page.tap(); waits(app.keyboards.firstMatch); page.typeText("date; pwd; ls /"); picture("2 typed"); page.typeText("\n")
+    let out = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window ' AND identifier CONTAINS '+'")).firstMatch
+    waits(out); sleep(2); picture("3 output")
+    app.buttons["column 1"].tap(); sleep(1); picture("4 first column")
+    app.swipeLeft(); sleep(1); picture("5 swiped")
+    app.swipeRight(); sleep(1); picture("6 back")
+    // A shell takes the lines at the end of its text.
+    end(); page.typeText("Shell\n")
+    let shell = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window ' AND identifier CONTAINS 'Shell'")).firstMatch
+    waits(shell); sleep(2); picture("7 shell")
+    let text = shell.textViews.element(boundBy: 1); text.tap(); text.typeText("echo $((6 * 7))\n"); sleep(2); picture("8 answer")
+    XCTAssert((text.value as? String)?.contains("42") == true, "\(text.value ?? "")")
+    // Empty columns have a tag of their own, with the command that closes them.
+    let columns = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'column '")), count = columns.count
+    for n in 1...4 { app.buttons["Newcol"].tap(); waits(app.buttons["column \(count + n)"]) }
+    picture("9 four new columns")
+    XCTAssert(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "the keyboard is over an empty column")
+    for n in (1...4).reversed() {
+      let close = app.buttons.matching(identifier: "Delcol").allElementsBoundByIndex.last { $0.isHittable }; if close == nil { picture("no Delcol"); XCTFail("no Delcol\n\(app.debugDescription)"); return }
+      close!.tap(); if !app.buttons["column \(count + n)"].waitForNonExistence(timeout: 10) { picture("not closed"); XCTFail("not closed") }
+    }
+    picture("10 closed")
+    print(app.debugDescription)
+  }
+}
