@@ -165,7 +165,7 @@ local function bundle_for_store(app: string, number: string, rights: string)
   local major, minor = assert(xcode, "Xcode is not selected"):match("^(%d+)%.?(%d*)")
   -- Xcode writes these for its own projects, and Apple asks for them.
   local more = "\n<key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>" ..
-    "\n<key>CFBundleSupportedPlatforms</key><array><string>MacOSX</string></array>"
+    "\n<key>ITSAppUsesNonExemptEncryption</key><false/>\n<key>CFBundleSupportedPlatforms</key><array><string>MacOSX</string></array>"
   for name, value in pairs({ DTPlatformName = "macosx", DTPlatformVersion = sdk, DTPlatformBuild = its_sdk, DTSDKName = "macosx" .. sdk, DTSDKBuild = its_sdk,
       DTXcodeBuild = its!, DTXcode = ("%02d%s0"):format(math.tointeger(tonumber(major!))!, if minor ~= "" then minor! else "0" end), BuildMachineOSBuild = said({ "/usr/bin/sw_vers", "-buildVersion" }) }) do
     more = more .. "\n<key>" .. name .. "</key><string>" .. value .. "</string>"
@@ -238,7 +238,7 @@ local function upload(given: {string: string}): boolean
   assert(Fs.write(archive .. "/Info.plist", (ARCHIVE:gsub("%f[%w]ID%f[%W]", STORE_ID):gsub("%f[%w]BUILD%f[%W]", given["BUILD_NUMBER"]!):gsub("%f[%w]TEAM%f[%W]", given["APPLE_TEAM_ID"]!))))
   local passed = Testflight.send(archive, work, given)
   assert(Fs.remove_tree(work))
-  return passed
+  return passed and Testflight.arrives("MAC_OS", given)
 end
 
 local function install(which?: string)

@@ -4,7 +4,8 @@
 --- - `bin/cosmic cmd/ios/main.tl build` compiles the app for the simulator and for a device, without a signature;
 --- - `bin/cosmic cmd/ios/main.tl test` tests it in the simulator. The result, with pictures, is in o/ios/test.xcresult;
 --- - `bin/cosmic cmd/ios/main.tl upload` signs it and sends it to TestFlight. The workflow `ios` runs this. It needs the variables of
----   cmd/ios/testflight.tl.
+---   cmd/ios/testflight.tl;
+--- - `bin/cosmic cmd/ios/main.tl builds` says what Apple did with the last builds, with the same variables.
 
 local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
@@ -67,7 +68,7 @@ local function upload(given: {string: string}): boolean
     "CURRENT_PROJECT_VERSION=" .. given["BUILD_NUMBER"]!, "CODE_SIGNING_ALLOWED=NO", "archive" })
   passed = passed and Testflight.send(archive, work, given)
   assert(Fs.remove_tree(work))
-  return passed
+  return passed and Testflight.arrives("IOS", given)
 end
 
 return function(argv: {string}): integer
@@ -75,12 +76,17 @@ return function(argv: {string}): integer
     return if build() then 0 else 1 end
   elseif argv[1] == "test" and #argv <= 2 then
     return if test(argv[2] or "iPhone 17") then 0 else 1 end
+  elseif argv[1] == "builds" and #argv == 1 then
+    local given = Testflight.given()
+    if given == nil then return 2 end
+    Testflight.report(given)
+    return 0
   elseif argv[1] == "upload" and #argv == 1 then
     local given = Testflight.given()
     if given == nil then return 2 end
     return if upload(given) then 0 else 1 end
   else
-    local _, _ = Fs.stderr:write("usage: cmd/ios/main.tl build | test [DEVICE] | upload\n")
+    local _, _ = Fs.stderr:write("usage: cmd/ios/main.tl build | test [DEVICE] | upload | builds\n")
     return 2
   end
 end
