@@ -6,10 +6,8 @@ extension Page {
   /// The window whose name is `name`.
   func named(_ name: String) -> WindowView? { windows.values.first { $0.name == name } }
   public func text(_ name: String) -> String? { named(name)?.text }
-<<<<<<< HEAD
   /// Forgets the key of the disk, as an app that starts.
   public func forgets() { key = nil }
-=======
   /// The rows of the tag of a window, or of the page, and whether its background holds them all with the text below them.
   public func rows(_ name: String?) -> (count: Int, whole: Bool) {
     guard let name else { let high = tag_.textHeight; return (Int((high / look.tall).rounded()), area.frame.minY >= high + 12) }
@@ -17,7 +15,6 @@ extension Page {
     let high = one.tag_.textHeight, tag = one.convert(one.tag_.bounds, from: one.tag_)
     return (Int((high / look.tall).rounded()), one.bar.frame.height >= high + 12 && one.scroll.frame.minY >= tag.minY + high + 12)
   }
->>>>>>> origin/main
   public func tag(_ name: String) -> String? { named(name)?.tag_.text }
   /// Whether a command in the tag of a window has something to do.
   public func offers(_ command: String, in name: String) -> Bool? { named(name).map { one in one.tag_.words.contains { one.tag_.content.substring(with: $0) == command } } }
