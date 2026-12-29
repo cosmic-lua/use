@@ -24,7 +24,8 @@ public final class Page: NSView, Owner {
   /// The theme. The app keeps it, so that the next start has its colors at once.
   public var style: Style { didSet { dress(); room() } }
 
-  var strip = Strip()
+  /// When other columns come into view, the place from which the pointer came is another part of the page.
+  var strip = Strip() { didSet { if strip.first != oldValue.first { hand.forget() } } }
   private(set) var windows: [String: WindowView] = [:], columns: [String: ColumnView] = [:]
   /// The active window.
   private(set) weak var current: WindowView?
@@ -412,7 +413,7 @@ public final class Page: NSView, Owner {
   // MARK: The view
 
   /// Moves the view by `by` columns.
-  func turn(by: Int) { if map != nil { return }; hand.forget(); strip.turn(by: by); needsLayout = true; layoutSubtreeIfNeeded(); meet() }
+  func turn(by: Int) { if map != nil { return }; strip.turn(by: by); needsLayout = true; layoutSubtreeIfNeeded(); meet() }
   /// Goes to the column with the number `n`, from 1: to the window in it where the person was last.
   func go(column n: Int) {
     guard strip.columns.indices.contains(n - 1) else { return }
