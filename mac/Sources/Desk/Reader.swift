@@ -76,6 +76,10 @@ class Reader: Text {
   }
   override func mouseUp(with event: NSEvent) { if press == nil { super.mouseUp(with: event) }; press = nil }
 
+  // The pointer keeps its look over a text on which the person draws.
+  override func mouseMoved(with event: NSEvent) { if owner?.ink.tool == nil { super.mouseMoved(with: event) } }
+  override func cursorUpdate(with event: NSEvent) { if owner?.ink.tool == nil { super.cursorUpdate(with: event) } }
+
   override func paste(_ sender: Any?) { if owner?.page?.pasted(owner) != true { pasteAsPlainText(sender) } }
   override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool { item.action == #selector(paste(_:)) || super.validateUserInterfaceItem(item) }
 

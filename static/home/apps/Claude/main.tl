@@ -1,5 +1,5 @@
---- `Claude [MODEL] [EFFORT]` starts the app Agent for this company, without the question about the model.
+--- `Claude [MODEL] [EFFORT]` starts the app Agent with the Claude Code of the person's computer. `Agent anthropic` uses the API of Anthropic with a key.
 
 local App = require("lib.app")
 
-App.become("Agent", { "anthropic", arg[1] or "", arg[2] or "" })
+App.become("Agent", { "claude", arg[1] or "", arg[2] or "" })

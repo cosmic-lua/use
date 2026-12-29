@@ -51,7 +51,14 @@ local function test_new_opens_a_window_in_the_same_folder()
     desk:text("sub/+pwd", "/sub\n")
     -- The empty window does not take the place of the folder.
     desk:line("home.md", "sub/")
-    desk:text("sub/", "one.txt")
+    local list = desk:wait("the folder", function(): string?
+      for _, id in ipairs(desk:ids()) do
+        local part = desk:has(id)
+        if part ~= nil and part.body:find("one.txt", 1, true) ~= nil then return id end
+      end
+      return nil
+    end)
+    assert(list ~= new.id, desk:picture())
     desk:line("home.md", "sub/")
     assert(#desk:ids() == 5, desk:picture())
     -- A window of the home folder gets no name, as before.

@@ -309,19 +309,47 @@ class Tag {
   gone() { Tag.all.delete(this); if (button.tag === this) button.leave(); Tag.mark(); }
 }
 
-/** Parts that share the space of one element: windows below each other, or columns side by side. */
+/** Returns the letter of the window at the place `n` of its column: a to z, then aa, ab and so on. */
+const letter = n => (n < 26 ? '' : letter(Math.floor(n / 26) - 1)) + String.fromCharCode(97 + n % 26);
+/**
+ * Parts that share the space of one element: windows below each other, or columns side by side. A column shows some of its windows (`view.rows`), one
+ * after the other from `first` on. The others wait `above` and `below`, where a thin bar has the letter of each.
+ */
 class Parts {
-  constructor(across) { Object.assign(this, {across, element: made('parts'), all: []}); }
+  constructor(across) {
+    Object.assign(this, {across, element: made('parts'), all: [], first: undefined});
+    if (!across) { this.above = made('others'); this.below = made('others'); }
+  }
   /** Returns the minimum size of a part, as set by the theme. */
   get least() { return this.across ? Math.min(parseFloat(getComputedStyle(this.element).getPropertyValue('--column-width')) || 320, this.element.clientWidth || Infinity) : 34; }
-  /** The parts that share the space: the columns in view, or all windows of a column. */
-  get seen() { return this.across ? view.seen : this.all; }
+  /** The parts that share the space: the columns or the windows in view. */
+  get seen() { return this.across ? view.seen : this.all.slice(this.at, this.at + this.fits); }
+  /** The place of the first window in view, and the number of windows in view. A phone has its own way to show one, and the map shows all. */
+  get at() { return Math.max(0, Math.min(this.all.indexOf(this.first), this.all.length - this.fits)); }
+  get fits() { return this.whole ? this.all.length : Math.min(this.all.length, view.rows); }
+  get whole() { return small.matches || document.documentElement.classList.contains('map'); }
+  /** Returns the place of the view that has the window `one`. The view moves as little as possible. */
+  to(one) { const {at, fits} = this, n = this.all.indexOf(one); return n < at ? n : Math.max(at, n - fits + 1); }
+  /** Brings the window `one` into view. */
+  show(one) {
+    view.climb?.end?.();
+    const to = this.to(one);
+    if (to === this.at) return;
+    this.first = this.all[to]; this.forget(); this.lay(); view.tell();
+  }
   /** Returns the start of the parts and their total space, in pixels. */
   get box() { const {left, top, width, height} = this.element.getBoundingClientRect(); return this.across ? {start: left, room: width} : {start: top, room: height}; }
   /** Places the parts in the order of `all`. The `size` of each part is its share. */
   lay() {
+    if (!this.across && !this.whole) this.first = this.all[this.at];
+    const {seen} = this, shown = this.moves ?? seen;
     this.all.forEach((part, at) => {
-      part.within = this; if (!this.across) part.element.style.flex = `${Math.max(part.size, .001) * 1000} 1 0`; // If the shares add up to less than 1, the browser leaves space blank.
+      part.within = this;
+      if (!this.across) {
+        // If the shares add up to less than 1, the browser leaves space blank. A window out of view keeps its place in its text.
+        part.element.style.flex = shown.includes(part) ? `${Math.max(part.size, .001) * 1000} 1 0` : '0 0 0px'; part.knob.textContent = letter(at);
+        part.element.classList.toggle('off', !shown.includes(part)); part.element.classList.toggle('moves', this.moves !== undefined && !(seen.includes(part) && this.next.includes(part))); part.element.classList.toggle('leads', part === shown[0]);
+      }
       if (this.element.children[at] !== part.element) {
         // An element loses its scroll position when it moves.
         const scrolled = [...part.element.querySelectorAll('.body, .typed')].map(body => [body, body.scrollTop]);
@@ -329,65 +357,114 @@ class Parts {
         for (const [body, top] of scrolled) body.scrollTop = top;
       }
     });
-    if (this.across) view.lay();
+    if (this.across) view.lay(); else this.draw();
   }
-  /** Sets each size to the current size in pixels. */
-  measure() { for (const part of this.all) { const box = part.element.getBoundingClientRect(); part.size = this.across ? box.width : box.height; } }
-  /** Removes `part`. The part before it gets the space, or the part after it if it was the first. */
+  /** Draws the letters of the windows out of view. */
+  draw() {
+    const {all, at, fits} = this;
+    for (const [bar, from, to] of [[this.above, 0, at], [this.below, at + fits, all.length]]) {
+      while (bar.children.length > to - from) bar.lastChild.remove();
+      while (bar.children.length < to - from) {
+        const one = document.createElement('button'), n = bar.children.length; one.tabIndex = -1; bar.append(one);
+        one.addEventListener('mousedown', event => event.preventDefault()); one.addEventListener('click', () => jump(this.all[(bar === this.above ? 0 : this.at + this.fits) + n], () => {}));
+      }
+      all.slice(from, to).forEach((part, n) => {
+        const one = bar.children[n], {name = '', now = ''} = part; one.textContent = letter(from + n); one.dataset.state = URGENT.includes(now) ? now : '';
+        one.title = name; one.ariaLabel = `Window ${letter(from + n)}: ${name}${one.dataset.state ? `, ${now}` : ''}`;
+      });
+    }
+  }
+  /** Sets each size to the current size in pixels. The sizes of the windows out of view keep their relation to the others. */
+  measure() {
+    const {seen, all} = this, sum = parts => parts.reduce((sum, one) => sum + one.size, 0), was = sum(seen);
+    for (const part of this.across ? all : seen) { const box = part.element.getBoundingClientRect(); part.size = this.across ? box.width : box.height; }
+    if (!this.across && was) for (const part of all) if (!seen.includes(part)) part.size *= sum(seen) / was;
+  }
+  /** Removes `part`. The part before it gets the space, or the part after it if it was the first. A drag can put it back here (`put`). */
   remove(part) {
-    const at = this.all.indexOf(part);
-    this.all.splice(at, 1);
-    const next = this.all[Math.max(at - 1, 0)];
+    const {seen} = this, at = seen.indexOf(part), left = seen.filter(one => one !== part), next = left[Math.max(at - 1, 0)];
+    if (part === this.first) this.first = left[0];
+    this.all = this.all.filter(one => one !== part); this.left = left;
     if (next) next.size += part.size;
   }
   /** Inserts `part` at `place`, in screen pixels. It takes the rest of the part at that place. */
   put(part, place) {
-    const {start, room} = this.box, {least} = this, total = this.all.reduce((sum, one) => sum + one.size, 0);
-    if (total === 0) { part.size = room; this.all.push(part); return; }
+    const {start, room} = this.box, {least} = this, seen = this.left ?? this.seen, total = seen.reduce((sum, one) => sum + one.size, 0), add = at => { this.all.splice(at, 0, part); this.left = undefined; this.first = this.all[this.to(part)]; };
+    if (total === 0) { part.size = room; add(this.all.length); return; }
     let from = start;
     if (place < start + least / 2) {
-      const first = this.all[0], most = first.size - least;
-      part.size = Math.max(Math.min(part.size, most), least); first.size = Math.max(first.size - part.size, least); this.all.unshift(part);
+      const first = seen[0], most = first.size - least;
+      part.size = Math.max(Math.min(part.size, most), least); first.size = Math.max(first.size - part.size, least); add(this.all.indexOf(first));
       return;
     }
-    const at = this.all.findIndex((one, n) => { if (place < from + one.size || n === this.all.length - 1) return true; from += one.size; return false; });
-    const over = this.all[at], whole = over.size;
+    const over = seen.find((one, n) => { if (place < from + one.size || n === seen.length - 1) return true; from += one.size; return false; }), whole = over.size;
     over.size = Math.max(Math.min(place - from, whole - least), least); part.size = Math.max(whole - over.size, least);
-    this.all.splice(at + 1, 0, part);
+    add(this.all.indexOf(over) + 1);
   }
   /**
-   * Returns the sizes at which `part` has two thirds of the space, or as much as its text needs, and the sizes now. Each of the others gives in
-   * proportion to what it can spare.
+   * Returns the windows in view after `part` has come into view, the sizes at which it has two thirds of the space, or as much as its text needs, and
+   * the sizes now. Each of the others gives in proportion to what it can spare.
    */
   raised(part) {
     this.measure();
-    const {least, all} = this, from = all.map(({size}) => size), its = all.indexOf(part), most = Math.min(this.box.room * 2 / 3, parseFloat(part.element.style.maxHeight) || Infinity), spare = from.map((size, n) => n === its ? 0 : Math.max(size - least, 0)), sum = spare.reduce((one, two) => one + two, 0), more = Math.min(most - from[its], sum);
-    return {from, to: more < 1 ? from : from.map((size, n) => n === its ? size + more : size - spare[n] * more / sum)};
+    const {least, all, seen} = this, at = this.to(part), next = all.slice(at, at + this.fits), from = all.map(one => seen.includes(one) ? one.size : 0), {room} = this.box;
+    const now = from[all.indexOf(part)], most = Math.min(room * 2 / 3, parseFloat(part.element.style.maxHeight) || Infinity), others = next.filter(one => one !== part), spare = one => Math.max(one.size - least, 0), sum = others.reduce((sum, one) => sum + spare(one), 0);
+    // What the others have now and what they get.
+    const have = now ? others.reduce((sum, one) => sum + one.size, 0) : room, get = now ? have - Math.max(0, Math.min(most - now, sum)) : room - most, share = sum ? Math.max(0, get - least * others.length) / sum : 0;
+    const to = all.map(one => one === part ? (now ? now + have - get : most) : others.includes(one) ? least + (one.size > least ? spare(one) * share : 0) : 0);
+    return {next, from, to: now && Math.abs(have - get) < 1 ? from : to, was: all.map(({size}) => size)};
   }
-  /** Shows the sizes on the way of `raised`, at `part` of it. */
-  blend({from, to}, part) { this.all.forEach((one, n) => { one.size = from[n] + (to[n] - from[n]) * part; }); this.lay(); }
+  /** Shows the sizes on the way of `raised`, at `part` of it. At its start and at its end, only the windows in view have a size. */
+  blend({next, from, to, was}, part) {
+    const {all, seen} = this, turns = next[0] !== seen[0];
+    all.forEach((one, n) => { one.size = from[n] + (to[n] - from[n]) * part; });
+    this.next = next; this.moves = turns && part > 0 && part < 1 ? all.filter(one => seen.includes(one) || next.includes(one)) : undefined;
+    if (part === 0 || part === 1) { const shown = part ? next : seen; all.forEach((one, n) => { if (!shown.includes(one)) one.size = was[n]; }); this.first = shown[0]; if (part) this.forget(); }
+    this.lay();
+  }
   /** Gives `part` all the space that the others can spare. If it already has that space, makes all parts equal. */
   most(part) {
     this.measure();
     const {least, seen} = this, spare = seen.every(one => one === part || one.size <= least + 1);
     for (const one of seen) one.size = spare ? 1 : one === part ? Math.max(this.box.room - least * (seen.length - 1), least) : least;
-    if (this.across) view.shares = seen.map(({size}) => size);
+    view.shares = seen.map(({size}) => size);
     this.lay(); keep();
   }
+  /**
+   * Gives the window `part` a size: `all` the space, only its `tag`, or the `share` that it had before. A click on the handle gives the next of these.
+   * From its share, a window first gets all the space, and after that only its tag.
+   */
+  give(part, how = {all: 'share', tag: 'all'}[part.how] ?? part.turn ?? 'all') {
+    this.show(part); this.measure();
+    const {least, seen} = this, {room} = this.box, others = seen.filter(one => one !== part), was = this.was ?? new Map(seen.map(one => [one, one.size]));
+    if (how === 'share') for (const one of seen) one.size = this.was?.get(one) ?? room / seen.length;
+    else if (how === 'all') { for (const one of others) one.size = least; part.size = Math.max(room - least * others.length, least); }
+    else {
+      const sum = others.reduce((sum, one) => sum + was.get(one), 0);
+      for (const one of others) one.size = Math.max((room - least) * was.get(one) / sum, least);
+      part.size = least;
+    }
+    const last = part.how; this.forget();
+    if (how !== 'share') { this.was = was; part.how = how; } else if (last === 'all') part.turn = 'tag';
+    for (const one of seen) one.fit();
+    this.lay(); keep();
+  }
+  /** Forgets the sizes from before `give`, as the person or a program has set other ones. */
+  forget() { this.was = undefined; for (const one of this.all) { const {how} = one; one.how = one.turn = undefined; if (how) one.fit(); } }
 }
 
 /** Returns the box that drags `part`. `into(event)` returns the Parts under the pointer. */
 function handle(part, into) {
-  const box = document.createElement('button'); box.className = 'handle'; box.ariaLabel = 'Drag to move, click to enlarge';
+  const box = document.createElement('button'), press = () => { if (part.within.across) part.within.most(part); else part.within.give(part); }; box.className = 'handle'; box.ariaLabel = 'Drag to move, click to change the size';
   box.addEventListener('pointerdown', down => {
     if (down.button !== 0) return;
     down.preventDefault();
     const drag = new AbortController(), {signal} = drag, before = new Map();
     let moved = false, {first} = view, onto;
-    const hold = parts => { if (!before.has(parts)) { parts.measure(); before.set(parts, parts.all.map(one => [one, one.size])); } };
+    const hold = parts => { if (!before.has(parts)) { view.climb?.end?.(); parts.measure(); before.set(parts, {was: parts.all.map(one => [one, one.size]), from: parts.first}); } };
     hold(part.within);
     // Restore the original layout before each move, so that the path of the pointer has no effect on the result.
-    const back = () => { for (const [parts, was] of before) { parts.all = was.map(([one, size]) => { one.size = size; return one; }); } view.first = first; };
+    const back = () => { for (const [parts, {was, from}] of before) { parts.all = was.map(([one, size]) => { one.size = size; return one; }); parts.first = from; parts.left = undefined; } view.first = first; };
     // While the pointer rests at a side of the page, the next column comes from there.
     let last, side = 0, since = 0; const onward = setInterval(() => {
       if (!moved || small.matches || !view.more) return;
@@ -406,16 +483,16 @@ function handle(part, into) {
       if (onto) { back(); for (const parts of before.keys()) parts.lay(); return; }
       const to = into(event) ?? part.within;
       hold(to); back();
-      const from = [...before].find(([, was]) => was.some(([one]) => one === part))[0];
+      const from = [...before].find(([, {was}]) => was.some(([one]) => one === part))[0];
       if (to.across) view.put(part, event.clientX);
       else if (from.all.length > 1 || from !== to) { from.remove(part); to.put(part, event.clientY); }
       for (const parts of before.keys()) parts.lay();
     };
     addEventListener('pointermove', move, {signal});
-    addEventListener('pointerup', () => { end(); if (onto) write(`${part.id}/ctl`, `move ${onto.dataset.n}`); else if (moved) { keep(); view.draw(); } else part.within.most(part); }, {signal});
+    addEventListener('pointerup', () => { end(); if (onto) write(`${part.id}/ctl`, `move ${onto.dataset.n}`); else if (moved) { for (const parts of before.keys()) if (!parts.across) parts.forget(); keep(); } else press(); }, {signal});
     addEventListener('pointercancel', () => { end(); back(); for (const parts of before.keys()) parts.lay(); }, {signal});
   });
-  box.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); part.within.most(part); } });
+  box.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); press(); } });
   return box;
 }
 
@@ -423,11 +500,12 @@ function handle(part, into) {
 function edge(part) {
   const line = made('edge');
   line.addEventListener('pointerdown', down => {
+    view.climb?.end?.();
     const {within} = part, {across, seen, least} = within, before = seen[seen.indexOf(part) - 1];
     if (down.button !== 0 || !before) return;
     down.preventDefault(); line.setPointerCapture(down.pointerId); within.measure();
     const drag = new AbortController(), {signal} = drag, was = before.size, both = was + part.size, wide = seen.map(({size}) => size), n = seen.indexOf(part), at = event => across ? event.clientX : event.clientY;
-    line.classList.add('held'); before.sized = part.sized = true;
+    line.classList.add('held'); before.sized = part.sized = true; if (!across) within.forget();
     for (const one of [before, part]) one.element.style.maxHeight = '';
     line.addEventListener('pointermove', event => { before.size = Math.max(least, Math.min(both - least, was + at(event) - at(down))); part.size = both - before.size; if (across) { wide[n - 1] = before.size; wide[n] = part.size; view.shares = wide; } within.lay(); }, {signal});
     for (const type of ['pointerup', 'pointercancel']) line.addEventListener(type, () => { drag.abort(); line.classList.remove('held'); keep(); }, {signal});
@@ -467,6 +545,8 @@ function spent(pull, x, now) {
 const view = {
   /** The number of columns that the person wants to see, and the first column in view. */
   count: 2, first: undefined,
+  /** The number of windows that the person wants to see in each column. */
+  rows: 3,
   /** The shares of the places, for each number of places that the page has shown. */
   known: {},
   /** Where the view moves now, if a command moves it, and the time at which that must be over. */
@@ -531,10 +611,11 @@ const view = {
   },
   /** Returns the window of `column` where the person was last. */
   last({windows: {all}, was}) { return all.includes(was) ? was : all[0]; },
-  /** If the active window left the view, makes a window in view active. */
-  meet() {
-    if (!parts.has(current?.id) || !current.within || this.seen.some(({windows}) => windows === current.within)) return;
-    const typed = current.element.contains(document.activeElement), one = this.seen.map(column => this.last(column)).find(Boolean);
+  /** If the active window left the view, makes a window in view active: `one`, or the last one of the person. */
+  meet(one) {
+    if (!parts.has(current?.id) || !current.within || this.seen.some(({windows}) => windows === current.within && windows.seen.includes(current))) return;
+    const typed = current.element.contains(document.activeElement);
+    one ??= this.seen.map(column => { const last = this.last(column), {seen} = column.windows; return seen.includes(last) ? last : seen[0]; }).find(Boolean);
     if (typed) document.activeElement.blur();
     if (!one) return;
     one.choose(); if (typed && !finger) one.box.focus({preventScroll: true});
@@ -579,21 +660,21 @@ const view = {
   step(column, y) {
     const now = performance.now(), {windows} = column, {all} = windows;
     if (spent(this.climb, y, now)) return;
-    if (!this.climb || this.climb.done || this.climb.column !== column || now - this.climb.at > 120) { this.climb?.end?.(); this.climb = {column, off: 0, most: 0}; }
+    if (!this.climb || this.climb.done || this.climb.all !== all || now - this.climb.at > 120) { this.climb?.end?.(); this.climb = {all, off: 0, most: 0}; }
     const its = this.climb; its.at = now; its.last = y; its.most = Math.max(its.most, Math.abs(y)); its.off = Math.max(-ENOUGH, Math.min(its.off + y, ENOUGH)); its.way = Math.sign(its.off);
     clearTimeout(its.timer);
     // The first scroll over a column that is not active goes to the window where the person was last.
     const here = current?.within === windows, last = here ? current : small.matches ? shown() : this.last(column), one = here || small.matches ? all[all.indexOf(last) + its.way] : last;
-    if (one !== its.one) { its.end?.(); if (its.sizes && its.part) windows.blend(its.sizes, 0); its.one = one; its.sizes = one && !small.matches ? windows.raised(one) : undefined; its.part = 0; }
+    if (one !== its.one) { its.end?.(); its.done = false; its.one = one; its.sizes = one && !small.matches ? windows.raised(one) : undefined; its.part = 0; }
     /** Moves the sizes to `part` of the way. If another scroll or change comes before the end, it calls `its.end`. */
     const glide = part => {
-      const {sizes, part: from} = its, began = performance.now(), count = all.length; let over = false;
+      const {sizes, part: from} = its, began = performance.now(); let over = false;
       if (!sizes) return;
-      its.end = () => { if (over) return; over = true; its.end = undefined; if (all.length === count) { windows.blend(sizes, part); keep(); } };
+      its.end = (keeps = true) => { if (over) return; over = true; its.end = undefined; if (windows.all === all) { windows.blend(sizes, part); if (keeps) keep(); } };
       const step = time => {
         if (over) return;
         const done = Math.min(1, Math.max(0, time - began) / QUICK);
-        if (done === 1 || all.length !== count) { its.end(); return; }
+        if (done === 1 || windows.all !== all) { its.end(); return; }
         windows.blend(sizes, from + (part - from) * (1 - (1 - done) ** 3)); requestAnimationFrame(step);
       };
       if (still.matches) its.end(); else requestAnimationFrame(step);
@@ -601,10 +682,15 @@ const view = {
     if (!one) return;
     if (Math.abs(its.off) < ENOUGH) {
       if (its.sizes && !still.matches) { its.part = Math.abs(its.off) / ENOUGH * RESIST; windows.blend(its.sizes, its.part); }
-      its.timer = setTimeout(() => { its.done = true; glide(0); }, 120); return;
+      its.timer = setTimeout(() => { its.done = true; glide(0); }, 120);
+      // Something else that changes the windows ends the scroll at once.
+      its.end = () => { clearTimeout(its.timer); its.end = undefined; its.done = true; if (its.part && windows.all === all) windows.blend(its.sizes, its.part = 0); };
+      return;
     }
+    // The focus needs a window that is in view.
+    if (one.element.classList.contains('off')) windows.blend(its.sizes, its.part = .01);
     its.done = its.turned = true; glide(1);
-    sees(one, 'smooth'); one.box.focus({preventScroll: true}); one.choose(); write(`${one.id}/where`, JSON.stringify(one.where()));
+    if (small.matches) sees(one, 'smooth'); one.box.focus({preventScroll: true}); one.choose(); write(`${one.id}/where`, JSON.stringify(one.where()));
   },
   /** Moves the row until the view is at its place, fast at first and then slower. */
   slide(behavior = 'smooth') {
@@ -628,13 +714,25 @@ const view = {
     while (n < wide.length - 1 && x >= side + wide[n]) side += wide[n++];
     others.splice(at + n, 0, part); columns.all = others; this.first = others[at];
   },
+  /** A drag of the number `n` onto another one exchanges the two columns. */
+  swap(n, down) {
+    if (down.button !== 0) return;
+    const {numbers} = this, drag = new AbortController(), {signal} = drag; let onto;
+    const end = () => { drag.abort(); onto?.classList.remove('onto'); };
+    addEventListener('pointermove', event => {
+      onto?.classList.remove('onto'); const one = document.elementFromPoint(event.clientX, event.clientY)?.closest('.numbers > button');
+      onto = one && one !== numbers.children[n - 1] ? one : undefined; onto?.classList.add('onto');
+    }, {signal});
+    addEventListener('pointerup', () => { const to = onto; end(); if (to) write(`${columns.all[n - 1].id}/ctl`, `swap ${to.dataset.n}`); }, {signal});
+    addEventListener('pointercancel', end, {signal});
+  },
   /** Draws the numbers of the columns at the top of the page. */
   draw() {
     const {all} = columns, {seen, numbers} = this;
     while (numbers.children.length > all.length + 1) numbers.lastChild.remove();
     while (numbers.children.length < all.length + 1) {
       const one = document.createElement('button'), n = numbers.children.length + 1; one.textContent = one.dataset.n = n; one.tabIndex = -1;
-      one.addEventListener('mousedown', event => event.preventDefault()); one.addEventListener('click', () => this.go(n)); one.addEventListener('mouseenter', () => { one.title = this.says(n); }); numbers.append(one);
+      one.addEventListener('mousedown', event => event.preventDefault()); one.addEventListener('click', () => this.go(n)); one.addEventListener('mouseenter', () => { one.title = this.says(n); }); one.addEventListener('pointerdown', down => this.swap(n, down)); numbers.append(one);
     }
     [...numbers.children].forEach((one, n) => {
       const shows = seen.includes(all[n]);
@@ -642,6 +740,7 @@ const view = {
       const state = URGENT.find(state => all[n]?.windows.all.some(one => one.now === state)) ?? ''; one.dataset.state = state;
       one.classList.toggle('seen', shows); one.classList.toggle('empty', all[n]?.windows.all.length === 0); one.ariaCurrent = shows ? 'true' : null; one.classList.toggle('next', n === all.length); one.ariaLabel = n === all.length ? 'A new column' : `Column ${n + 1}${state ? `, ${state}` : ''}`;
     });
+    for (const {windows} of all) windows.draw();
     numbers.classList.toggle('some', all.length > 1);
     this.frame();
     const one = numbers.children[this.at]; numbers.scrollLeft = one.offsetLeft - (numbers.clientWidth - one.offsetWidth) / 2;
@@ -660,7 +759,7 @@ const view = {
   tell() {
     // During the drag of a line, the widths change all the time.
     if (!this.first || columns.element.querySelector(':scope > .column > .edge.held')) return;
-    const now = JSON.stringify({first: this.first.id, fits: this.fits, shares: JSON.stringify(this.known)}); if (now !== this.told) write('page/view', this.told = now);
+    const now = JSON.stringify({first: this.first.id, fits: this.fits, shares: JSON.stringify(this.known), tops: columns.all.map(({windows}) => windows.first?.id).filter(Boolean), off: columns.all.flatMap(({windows}) => windows.all.filter(one => !windows.seen.includes(one)).map(({id}) => id))}); if (now !== this.told) write('page/view', this.told = now);
   },
 };
 /** Returns the total of the widths `wide` of the places from `from` to before `to`. The columns out of view have the same widths, again and again. */
@@ -700,7 +799,7 @@ class Column {
   constructor(id) {
     this.id = id; this.tag = new Tag(this); this.windows = new Parts(false); this.status = status(this);
     this.box = handle(this, () => columns);
-    this.element = made('column', made('line', this.box, this.tag.element, this.status), this.windows.element, edge(this));
+    this.element = made('column', made('line', this.box, this.tag.element, this.status), this.windows.above, this.windows.element, this.windows.below, edge(this));
   }
 }
 
@@ -950,7 +1049,7 @@ class Window {
     this.under = made('under'); this.under.ariaHidden = 'true'; this.under.inert = true; this.signs = made('signs'); this.plain = made('plain', this.under, this.typed, this.signs);
     const under = event => columns.all.find(({element}) => { const {left, right} = element.getBoundingClientRect(); return event.clientX >= left && event.clientX < right; })?.windows;
     this.status = status(this); this.says = made('says'); this.wave = new Wave();
-    this.element = made('window', made('line', handle(this, under), this.tag.element, this.wave.element, orbit(), this.says, this.status), this.body, this.plain, edge(this));
+    this.element = made('window', made('line', this.knob = handle(this, under), this.tag.element, this.wave.element, orbit(), this.says, this.status), this.body, this.plain, edge(this));
     this.drawing = new Drawing(this, line => write(`${id}/ctl`, line)); this.element.append(this.drawing.element);
     this.tag.element.addEventListener('focusout', () => {
       // If the person typed no words, restore the previous line.
@@ -974,6 +1073,11 @@ class Window {
       this.placed = false;
       if (!this.console || metaKey || ctrlKey || altKey || isComposing) return;
       if (key === 'Escape' && tag.completes) { event.preventDefault(); this.complete('back'); }
+      // In the last line, Up and Down bring back the lines that ran, as in a tag. Above it, they move the cursor.
+      if ((key === 'ArrowUp' || key === 'ArrowDown') && !shiftKey && !this.text.includes('\n', this.cursor[0])) {
+        event.preventDefault(); this.write(); this.placed = true; write(`${this.id}/ctl`, `past ${key === 'ArrowUp' ? 'up' : 'down'} body`);
+        return;
+      }
       // As in a tag, Shift+Tab leaves the text if there is no completion.
       if (key !== 'Tab' || (shiftKey && !tag.completes)) return;
       // Above the last line there is nothing to complete, and Tab leaves the text too.
@@ -1338,7 +1442,7 @@ class Window {
    * A window with the output of a program is not taller than its text, but has at least two lines. New text and its height come in the same
    * picture. Otherwise the text would not fit for a moment, and would move and show its scrollbar.
    */
-  fit() { this.element.style.maxHeight = this.fits && !this.sized ? `${this.element.firstChild.offsetHeight + Math.max(this.height, 76) + 2}px` : ''; }
+  fit() { const {how} = this, tag = this.element.firstChild.offsetHeight; this.element.style.maxHeight = how === 'tag' ? `${tag}px` : this.fits && !this.sized && how !== 'all' ? `${tag + Math.max(this.height, 76) + 2}px` : ''; }
   /** Returns the position in this window: the selection and the visible part. */
   where() { const {held} = this; return {id: this.id, name: this.name, held: held && {text: held.text, start: held.start, end: held.end, jumped: held.jumped}, top: this.box.scrollTop, follows: this.follows}; }
   /** Restores such a position. */
@@ -1731,22 +1835,37 @@ class Window {
 
 /** Shows exactly the columns and windows that `rows` lists. */
 function lay(rows) {
-  const seen = new Set(), known = columns.all.length > 0;
+  // The program knows better where the windows are, so the end of a scroll does not write that.
+  view.climb?.end?.(false);
+  const seen = new Set(), known = columns.all.length > 0, shown = current?.within?.seen.includes(current), here = current?.element.contains(document.activeElement);
   const part = ({id, size}, Kind) => { if (!parts.has(id)) parts.set(id, new Kind(id)); const it = parts.get(id); it.size = size; seen.add(id); return it; };
   // If the first column in view is gone, the next one that is left takes its place, or else the one before it.
   const {at} = view, before = columns.all, left = new Set(rows.map(({id}) => id));
   view.first = [...before.slice(at), ...before.slice(0, at).reverse()].find(({id}) => left.has(id));
-  columns.all = rows.map(row => { const column = part(row, Column); column.windows.all = row.windows.map(one => part(one, Window)); return column; });
+  columns.all = rows.map(row => {
+    const column = part(row, Column), {windows} = column, {all} = windows, at = Math.max(0, all.indexOf(windows.first)), now = row.windows.map(one => part(one, Window));
+    if (all.length === now.length && all.every((one, n) => one === now[n])) return column;
+    windows.all = now; windows.moves = undefined; windows.forget();
+    // As with the columns, the next window takes the place of one that is gone. If the windows only change places, the same places stay in view.
+    windows.first = known ? all.length === now.length ? now[at] : [...all.slice(at), ...all.slice(0, at).reverse()].find(one => now.includes(one)) : now.find(({id}) => tops.includes(id));
+    return column;
+  });
+  if (columns.all.length === before.length && before.every(({id}) => left.has(id))) view.first = columns.all[at];
   if (typeof first === 'string') { view.first = columns.all.find(({id}) => id === first); first = undefined; }
-  for (const column of columns.all) column.windows.lay(); columns.lay();
+  for (const column of columns.all) column.windows.lay();
+  // A new window of a program does not push the active one out of view.
+  if (shown && parts.has(current.id)) current.within.show(current);
+  columns.lay();
   room();
   for (const [id, one] of parts) if (!seen.has(id)) { one.element.remove(); one.uncolor?.(); if (talk.one === one) talk.quit(false); one.tag.gone(); parts.delete(id); }
   // The program then sends the new active window.
   if (current && !parts.has(current.id)) current = undefined;
   if (map.on) map.fit(); else if (known) view.meet();
+  // An element that moves to another column loses the cursor.
+  if (here && document.activeElement === document.body) current?.box.focus({preventScroll: true});
 }
-/** The id of the first column in view, until the columns arrive. */
-let first;
+/** The id of the first column in view and those of the first windows in view, until the columns arrive. */
+let first, tops = [];
 
 /** The person's theme in the form of CSS, applied after theme.css. The browser stores it, so that the page has it before the program runs. `?plain` ignores it. */
 const own = new CSSStyleSheet();
@@ -1776,7 +1895,7 @@ const map = {
   turn(on) {
     const strip = columns.element, all = columns.all.map(({windows}) => windows.element);
     if (on && !document.documentElement.classList.contains('map')) this.was = all.map(one => [one, one.scrollTop]);
-    document.documentElement.classList.toggle('map', on); strip.style.transform = ''; view.rest();
+    document.documentElement.classList.toggle('map', on); strip.style.transform = ''; for (const {windows} of columns.all) windows.lay(); view.rest();
     if (!on) for (const [one, top] of this.was) one.scrollTop = top;
   },
   /** Returns the transform that moves the position `from` to the position `to`. */
@@ -1852,8 +1971,9 @@ const map = {
     if (!this.on) return;
     this.on = false;
     const to = one ?? (parts.has(current?.id) ? current : undefined), small = columns.element.style.transform;
-    this.turn(false);
+    this.turn(false); view.tell();
     if (!to) return;
+    to.within?.show(to);
     if (one || this.moved) sees(to);
     this.moved = false;
     const place = to.element.getBoundingClientRect(); this.turn(true);
@@ -1866,6 +1986,7 @@ function sees(one, behavior = 'instant') {
   const column = one.kind === 'column' ? one : columns.all.find(({windows}) => windows === one.within);
   if (!column) return;
   view.show(column, behavior);
+  if (one !== column) column.windows.show(one);
   // Only on a phone does a column scroll.
   if (one !== column) { const strip = column.windows.element; strip.scrollBy({top: one.element.getBoundingClientRect().top - strip.getBoundingClientRect().top, behavior}); }
 }
@@ -1928,7 +2049,7 @@ function fit() {
   document.documentElement.style.setProperty('--high', small.matches ? `${visualViewport.height}px` : '100%'); if (map.on) map.fit();
   if (small.matches) scrollTo(0, 0);
 }
-visualViewport.addEventListener('resize', fit); small.addEventListener('change', () => { fit(); view.lay(); room(); }); fit();
+visualViewport.addEventListener('resize', fit); small.addEventListener('change', () => { fit(); for (const {windows} of columns.all) windows.lay(); if (current?.within) current.within.show(current); view.lay(); room(); }); fit();
 // An iPhone zooms in when the cursor enters small text, so prevent that.
 if (/iP(hone|ad|od)/.test(navigator.userAgent)) document.querySelector('meta[name=viewport]').content += ', maximum-scale=1';
 
@@ -2040,7 +2161,7 @@ const heard = {
   did({n, error}) { seen = n; for (const one of parts.values()) one.drawing?.did(n); for (const [path, last] of writing) if (last <= n) writing.delete(path); if (error) console.warn(error); },
 
   layout({columns}) { document.querySelector('.page').classList.remove('loads'); lay(columns); },
-  strip({count, first: id, shares}) { view.count = count; if (id) first = id; Object.assign(view.known, JSON.parse(shares ?? '{}')); view.lay(); room(); },
+  strip({count, rows, first: id, tops: ids, shares}) { if (ids) tops = ids; if (rows) { view.rows = rows; for (const column of columns.all) { const {windows, was} = column; windows.forget(); windows.lay(); if (windows.all.includes(was)) windows.show(was); } view.meet(); } if (count) view.count = count; if (id) first = id; Object.assign(view.known, JSON.parse(shares ?? '{}')); view.lay(); room(); },
   // A line that a program wrote is not one that the person typed.
   tag({text}, one) { if (!one) return; const {line} = one.tag; one.tag.set(text); if (one.tag.line !== line) one.tag.fresh = false; one.fit?.(); },
   words({name, ranges, dim}, one) { if (one) { one.name = name; one.tag.words = ranges; one.tag.dim = dim; Tag.mark(); } },
@@ -2058,9 +2179,10 @@ const heard = {
   theme({theme}) { wear(dress(theme)); },
   shortcuts({shortcuts: keys, own}) { shortcuts = keys; theirs = new Set(own); },
 
+  size({how}, one) { if (one?.within && !small.matches) one.within.give(one, how); },
   focus(_, one) { if (one) jump(one, () => {}); },
   // Scroll to the output of what the person started. On a phone, that window then becomes the active one.
-  came(_, one) { if (one && !map.on) { if (small.matches && one.kind === 'window') jump(one, () => {}); else sees(one, 'smooth'); } },
+  came(_, one) { if (one && !map.on) { if (small.matches && one.kind === 'window') jump(one, () => {}); else { sees(one, 'smooth'); view.meet(one.kind === 'window' ? one : undefined); } } },
   show({from, to, jump: jumps}, one) { const go = () => one.show(from, to); if (one) (jumps ? jump(one, go) : go()); },
   select({from, to, mine}, one) { one?.chosen({start: from, end: to}, mine); },
   light({from, to}, one) { one?.light(from, to); },

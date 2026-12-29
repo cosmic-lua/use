@@ -186,7 +186,7 @@ public final class Page: NSView, Owner {
     let one = it.id.flatMap { windows[$0] }, column = it.id.flatMap { columns[$0] }, its = it.id == "page" ? tag_ : one?.tag_ ?? column?.tag_
     switch it.kind {
     case "did":
-      seen = it.n ?? 0; writing = writing.filter { $0.value > seen }
+      seen = it.n ?? 0; writing = writing.filter { $0.value > seen }; windows.values.forEach { $0.ink.did(seen) }
       if let error = it.error { NSLog("%@", error) }
     case "ready": ready = true
     case "keep": if let host = it.host, let key = it.key { keep(key, for: host) }
@@ -207,7 +207,8 @@ public final class Page: NSView, Owner {
       if let first = it.first, !first.isEmpty { strip.first = first }
       if let shares = it.shares, let known = try? JSONDecoder().decode([String: [Double]].self, from: Data(shares.utf8)) { for (n, all) in known { if let n = Int(n), all.count == n { strip.known[n] = all } } }
       room()
-    case "tag": its?.put(it.text ?? "")
+    // The new words can take another number of rows.
+    case "tag": its?.put(it.text ?? ""); needsLayout = true
     case "words":
       let ranges = { (all: [[Int]]?) in (all ?? []).compactMap { $0.count == 2 && $0[0] <= $0[1] && $0[1] <= its!.content.length ? NSRange(location: $0[0], length: $0[1] - $0[0]) : nil } }
       if let its { its.dim = ranges(it.dim); its.words = ranges(it.ranges).filter { !its.dim.contains($0) } }
@@ -223,6 +224,8 @@ public final class Page: NSView, Owner {
     case "times": windows.values.forEach { $0.sheet.tell(it.times?.all ?? [:]) }
     case "picture": if let file = it.name { took(file, it.data.flatMap { Data(base64Encoded: $0) }) }
     case "marks": one?.mark(it.text ?? "")
+    case "drawing" where it.id == "page": if let one = current ?? strip.seen.flatMap({ strip.columns[$0].windows }).first.flatMap({ windows[$0.id] }) { one.choose(); one.tag_.does("draw", "") }
+    case "drawing": one?.ink.set(it.marks ?? [], it.tool)
     case "colors": one?.color(it.colors?.all, units: it.units)
     case "finds": one?.found((it.ranges ?? []).filter { $0.count == 2 })
     case "theme": if let theme = it.theme { style = theme }
@@ -330,6 +333,8 @@ public final class Page: NSView, Owner {
       var y = above
       for (k, one) in all.enumerated() {
         one.isHidden = false; one.frame = NSRect(x: x + left, y: y.rounded(), width: width - left, height: (y + sizes[k]).rounded() - y.rounded())
+        // A tag that needs another number of rows changes the parts of a window whose frame is the same.
+        one.fit()
         if k > 0 { lines.append((NSRect(x: x, y: high + y.rounded() - 3, width: width, height: 6), { [weak self] in self?.dividing(all[k - 1], one) ?? { _ in } }, false)) }
         y += sizes[k]
       }
