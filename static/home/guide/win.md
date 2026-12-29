@@ -35,7 +35,7 @@ Each window has an id, such as `k3f9a`. You can use its name in place of the id.
   - `console` lets the program receive the lines that the person types in the text of the window, as [Shell](~/apps/Shell/main.tl) does. Output goes in before the text that is typed.
   - `talk` starts to listen, and `hush` stops.
   - `draw` starts to draw. `draw pen`, `draw arrow`, `draw box` and `draw text` choose the tool, and `draw done` ends it. `erase m1` removes the mark `m1`.
-  - `level 0.2 0.7` moves the sound wave in the tag. A level is between 0 and 1.
+  - `level 0.2 0.7` moves the sound wave in the tag. A level is between 0 and 1, and four levels make a block.
 
 ## run programs and talk to them
 
