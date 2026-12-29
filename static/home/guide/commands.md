@@ -13,6 +13,7 @@ Click a command in a tag, or type it after the bar and press Enter.
 - `New NAME`: open a file, or a new one. Without a name, open an empty window.
 - `Move 3`: move the window to column 3.
 - `Look WORDS`: find the words.
+- `Sort size`, `Sort changed`, `Sort name`: sort a list of files. If the list has that order already, it turns around.
 - `|LINE`, `<LINE`, `>LINE`: use the text with a line of the shell ([Commands](05-commands.md)).
 - `Edit COMMAND`: change the text, such as `Edit s/old/new/g` ([lib/edit.tl](~/lib/edit.tl)).
 
