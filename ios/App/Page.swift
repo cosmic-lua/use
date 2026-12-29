@@ -406,13 +406,13 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     write("page/layout", json(strip.columns.map { ["id": $0.id, "size": share($0.size), "windows": $0.windows.map { ["id": $0.id, "size": share($0.size)] }] as [String: Any] }))
   }
   private var pinch: UIPinchGestureRecognizer?, fingers: [CGPoint] = []
-  /// Two fingers that go together show the map, and two that go apart open the window under them. Both must move: one finger that rests is another gesture.
+  /// Two fingers that go together show the map, and two that go apart open the window under them. On the page both must move, because one finger that rests is
+  /// another gesture.
   @objc private func pinched(_ pinch: UIPinchGestureRecognizer) {
     if pinch.state == .began { fingers = (0..<pinch.numberOfTouches).map { pinch.location(ofTouch: $0, in: self) } }
     guard pinch.state == .changed, fingers.count == 2, pinch.numberOfTouches == 2 else { return }
-    let now = (0..<2).map { pinch.location(ofTouch: $0, in: self) }
-    guard zip(fingers, now).allSatisfy({ hypot($0.x - $1.x, $0.y - $1.y) > 16 }) else { return }
-    if map == nil, pinch.scale < 0.75 { fingers = []; show_map() }
+    let now = (0..<2).map { pinch.location(ofTouch: $0, in: self) }, both = zip(fingers, now).allSatisfy { hypot($0.x - $1.x, $0.y - $1.y) > 10 }
+    if map == nil, both, pinch.scale < 0.75 { fingers = []; show_map() }
     else if let map, pinch.scale > 1.3 { let at = pinch.location(in: map); fingers = []; unmap(map.part(at: at)) }
   }
   func gestureRecognizer(_ one: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith _: UIGestureRecognizer) -> Bool { one === pinch }
