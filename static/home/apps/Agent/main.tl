@@ -18,7 +18,6 @@
 
 local Agent = require("cosmic.agent")
 local Anthropic = require("cosmic.agent.anthropic")
-local Auth = require("cosmic.agent.auth")
 local Channel = require("cosmic.channel")
 local Child = require("cosmic.child")
 local Comments = require("lib.comments")
@@ -31,18 +30,15 @@ local Clock = require("cosmic.clock")
 local Env = require("cosmic.env")
 local Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
-local Gemini = require("cosmic.agent.gemini")
 local Json = require("cosmic.json")
 local Keys = require("cosmic.agent.keys")
 local Link = require("lib.link")
-local OpenAI = require("cosmic.agent.openai")
-local OpenRouter = require("cosmic.agent.openrouter")
+local Models = require("cosmic.agent.models")
 local Own = require("lib.own")
 local Session = require("lib.session")
 local Settings = require("lib.settings")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
-local type Provider = require("cosmic.agent.provider")
 local Sessions = require("cosmic.agent.sessions")
 local State = require("lib.state")
 local String = require("cosmic.string")
@@ -61,21 +57,9 @@ local LINES_MOST <const> = 400
 --- The system prompt: the person's agent.md.
 local SYSTEM <const> = Own.text("agent.md")
 
---- A provider with its key and its model.
-local record Backend
-  provider: Provider
-  sign: Auth.Sign
-  base: string
-  model: string
-  --- The program on the person's computer that answers in place of the provider (lib/bridge.tl), or "".
-  by: string
-end
-
 --- The company of this agent, or "any".
 local COMPANY <const> = arg[1] or "any"
 local CALLED <const>: {string: string} = { anthropic = "Anthropic", antigravity = "Antigravity", claude = "Claude Code", gemini = "Google", openai = "OpenAI", openrouter = "OpenRouter" }
---- The default model of each company.
-local FIRST <const>: {string: string} = { anthropic = Agent.MODEL, antigravity = "antigravity/helium", claude = "claude/opus", gemini = Gemini.MODEL, openai = "sol", openrouter = OpenRouter.MODEL }
 --- The short name of this window's model, or "" if no model is chosen yet.
 local model = ""
 --- The effort of the model, or "" for the default of the model.
@@ -100,13 +84,19 @@ local function company_of(name: string): string?
   return if outside(name:match("^[^/]*") or "") then nil else Choice.provider(name) end
 end
 
+--- Returns the program on the person's computer that answers with `model` in place of an API (lib/bridge.tl), or "".
+local function outsider(): string
+  local company = company_of(model) or ""
+  return if outside(company) then CALLED[company]! else "" end
+end
+
 --- Returns the backend for `model`, or nil if no key of its company is stored, or if this machine cannot reach its program.
-local function backend(): Backend?
+local function backend(): Choice.Backend?
   local company = company_of(model) or ""
   if outside(company) then
     local there = Bridge.programs()
     if there == nil or there[company] ~= true then return nil end
-    return { provider = Anthropic.provider, sign = function(): {string: string} return {} end, base = "", model = model, by = CALLED[company]! }
+    return { provider = Anthropic.provider, sign = function(): {string: string} return {} end, base_url = "", model = model }
   end
   -- The file contains only names, so it is not secret, but [`Keys.read`] requires this mode.
   if Fs.stat(Own.KEYS) ~= nil then assert(Fs.chmod(Own.KEYS, 0x180)) end
@@ -115,15 +105,7 @@ local function backend(): Backend?
   local function env(name: string): string?
     return if name == Keys.VARIABLES[company] then keys[company] else Env.get(name) end
   end
-  if company == "gemini" then
-    return { provider = Gemini.provider, sign = assert(Gemini.sign(env)), base = Gemini.base_url(env), model = Gemini.MODELS[model] or model, by = "" }
-  elseif company == "openai" then
-    return { provider = OpenAI.provider, sign = assert(OpenAI.sign(env)), base = OpenAI.base_url(env), model = OpenAI.MODELS[model] or model, by = "" }
-  elseif company == "openrouter" then
-    return { provider = OpenRouter.provider, sign = assert(OpenRouter.sign(env)), base = OpenRouter.base_url(env), model = model, by = "" }
-  end
-  local whole = if model == "opus" then Agent.MODELS.opus elseif model == "sonnet" then Agent.MODELS.sonnet elseif model == "haiku" then Agent.MODELS.haiku else model end
-  return { provider = Anthropic.provider, sign = assert(Auth.from(env, Anthropic.provider.base_url)), base = Anthropic.provider.base_url, model = whole, by = "" }
+  return assert(Choice.backend(env, { provider = company, model = model }))
 end
 
 --- The kind of the last output, which decides how to separate the next one.
@@ -671,7 +653,7 @@ local MENU <const>: {string: string} = {
   antigravity = "Antigravity of this computer: " .. buttons(Antigravity.CHOICES, "model"),
   gemini = "Gemini: " .. buttons(Complete.MODELS["gemini"]!, "model"),
   openai = "GPT: " .. buttons(Complete.MODELS["openai"]!, "model"),
-  openrouter = "OpenRouter: type the name of a model, such as `" .. OpenRouter.MODEL .. "`",
+  openrouter = "OpenRouter: type the name of a model, such as `" .. Models.FIRST["openrouter"]! .. "`",
 }
 
 --- Whether the agent has asked for a model, so that a typed name chooses one.
@@ -771,7 +753,7 @@ local function unreached(company: string)
 end
 
 --- Asks for the model and its key until both are present, and returns the backend. Returns nil if the window closes.
-local function ready(events: Events): Backend?
+local function ready(events: Events): Choice.Backend?
   if model == "" then
     doing("blocked", "needs a model", "question")
     menu()
@@ -866,7 +848,9 @@ local function serve()
     elseif COMPANY == "any" then
       effort = Settings.now().agent!.effort!
     end
-    if model == "" and COMPANY ~= "any" then model = FIRST[COMPANY] or "" end
+    if model == "" and COMPANY ~= "any" then
+      model = Models.FIRST[COMPANY] or if COMPANY == ClaudeCode.COMPANY then "claude/opus" else "antigravity/helium" end
+    end
   end
   assert(Link.write(own .. "/ctl", "input\nstops\nview\nline"))
   words_in_tag()
@@ -910,7 +894,7 @@ local function serve()
   local function level(name: string): string
     return if effort ~= "" then effort else Agent.effort(name) end
   end
-  local by = first.by
+  local by = outsider()
   local function answers(name: string)
     tell("*" .. name .. " answers here by " .. (if by ~= "" then by else "the API of " .. CALLED[company_of(model) or ""]! end) .. ", with " .. level(name) .. " effort.*")
   end
@@ -928,8 +912,8 @@ local function serve()
     stores = false
   end
   --- Returns an agent with the backend `on`, which continues `stored`.
-  local function made(on: Backend, stored?: Sessions.Loaded): Agent.Session
-    return Agent.new({ provider = on.provider, sign = on.sign, base_url = on.base, model = on.model, effort = level(on.model), cwd = cwd, tools = TOOLS, system = SYSTEM,
+  local function made(on: Choice.Backend, stored?: Sessions.Loaded): Agent.Session
+    return Agent.new({ provider = on.provider, sign = on.sign, base_url = on.base_url, model = on.model, effort = level(on.model), cwd = cwd, tools = TOOLS, system = SYSTEM,
       where = where, messages = if stored ~= nil then stored.messages else nil end, restarts = if stored ~= nil then stored.restarts else nil end,
       ended = if stored ~= nil then stored.ended else nil end })
   end
@@ -1001,7 +985,7 @@ local function serve()
     if stored == nil then return nil, unread end
     local db, unopened = Session.db()
     if db == nil then return nil, unopened end
-    local one = made({ provider = agent.provider, sign = agent.sign, base = agent.base_url or "", model = agent.model, by = "" }, stored)
+    local one = made({ provider = agent.provider, sign = agent.sign, base_url = agent.base_url or "", model = agent.model }, stored)
     one.on, one.stopping, one.steering, one.db, one.id = hears, stopping, steering, db, own
     -- The program can have ended while a tool ran.
     local settled, unsettled = one:settle()
@@ -1062,17 +1046,18 @@ local function serve()
     if settings(event) then
       local now = ready(queue)
       if now == nil then break end
-      local other = now.by ~= by
+      local its = outsider()
+      local other = its ~= by
       if now.model ~= agent.model or level(now.model) ~= agent.effort or other then
-        agent.model, agent.effort, by = now.model, level(now.model), now.by
+        agent.model, agent.effort, by = now.model, level(now.model), its
         answers(now.model)
         turned = "The person changed your model or effort. Now " .. another() .. " "
-        if if stores then now.by ~= (wrote or now.by) else other end then
-          tell("*" .. (if now.by == "" then "This model does not know what was said here before." else now.by .. " does not know what the last model said." end) ..
+        if if stores then its ~= (wrote or its) else other end then
+          tell("*" .. (if its == "" then "This model does not know what was said here before." else its .. " does not know what the last model said." end) ..
               (if stores then " It can read it in the session of this window." else "" end) .. "*")
         end
       end
-      agent.provider, agent.sign, agent.base_url = now.provider, now.sign, now.base
+      agent.provider, agent.sign, agent.base_url = now.provider, now.sign, now.base_url
       keep()
     elseif event["kind"] ~= "typed" then
       choosing = false
