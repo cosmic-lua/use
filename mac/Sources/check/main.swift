@@ -89,7 +89,7 @@ page.click("function", in: "trial.tl", times: 2); until("two clicks select a wor
 picture("2-colors"); expect("a text stays in place when its width changes", page.scrolled("home.md") == 0, page.scrolled("home.md") ?? -1)
 page.keys("alt+arrowup"); until("More selects more", page.selection("trial.tl") ?? "") { (page.selection("trial.tl") ?? "").count > 8 }
 page.keys("cmd+f"); settle(); page.line("trial.tl", ""); page.escape(); settle()
-page.press("Put", in: "trial.tl"); until("Put saves the file", page.tag("trial.tl") ?? "") { page.tag("trial.tl")?.contains("Put") == false }
+page.press("Put", in: "trial.tl"); until("Put saves the file", page.tag("trial.tl") ?? "") { page.offers("Put", in: "trial.tl") == false }
 page.keys("cmd+z"); until("Undo takes back a change") { page.text("trial.tl") != source.replacingOccurrences(of: "😀", with: "😀x") }
 
 page.line("trial.tl", "seq 1 3000"); page.enter()
@@ -250,6 +250,7 @@ view("rich.md"); page.box("rich.md"); picture("7-rendered")
 let ground = { (words: String) in [1.0, 6].map { page.behind(words, in: "rich.md", off: $0) } }
 expect("code in a line has a background", ground("code")[0] != ground("code")[1], ground("code")); expect("and the lines of a code block have none of their own", ground("local")[0] == ground("local")[1] && !ground("local")[0].isEmpty, ground("local"))
 expect("code in a heading has the font of code, in bold", page.font("code", in: "rich.md") == "IBMPlexMono-SmBld", page.font("code", in: "rich.md") ?? "")
+let under = page.line(under: "link", in: "rich.md"); expect("the line under a link is thin and stands below the letters", under.count == 2 && under[0] >= 2 && under[0] <= 4 && under[1] == 1, under)
 page.click("bold", in: "rich.md", times: 2); until("two clicks select a word of a rendered text", page.selection("rich.md") ?? "") { page.selection("rich.md") == "bold" }
 expect("and its place is that in the source", page.held("rich.md").map { (rendered as NSString).substring(with: NSRange(location: $0[0], length: $0[1] - $0[0])) } == "bold", page.held("rich.md") ?? [])
 page.keys("alt+arrowup"); until("More selects more of it", page.selection("rich.md") ?? "") { (page.selection("rich.md") ?? "").count > 4 }; picture("8-selected")
@@ -292,7 +293,7 @@ let there = page.names
 page.divide(above: "d.txt", by: -30) { page.press("Del", in: "d.txt"); until("the window below the line goes") { page.tag("d.txt") == nil } }; settle()
 expect("and the layout is that of the program", page.names == there.map { $0.split(separator: " ").filter { $0 != "d.txt" }.joined(separator: " ") }, [there, page.names])
 
-page.type("one", in: "b.txt"); until("a change offers Put") { page.tag("b.txt")?.contains("Del Undo Put") == true }
+page.type("one", in: "b.txt"); until("a change offers Put") { page.tag("b.txt")?.contains("Del Undo Redo Put") == true }; settle()
 page.hold("Undo", in: "b.txt") { page.press("Put", in: "b.txt") }; until("a press runs its command when the tag changes around it", page.text("b.txt") ?? "") { page.text("b.txt") != "one" }
 settle(); page.hold("Del", in: "b.txt") { page.retag("b.txt") { $0.replacingOccurrences(of: " Del", with: "") } }; settle(); expect("a press on a command that goes away does nothing", page.tag("b.txt") != nil, page.names)
 

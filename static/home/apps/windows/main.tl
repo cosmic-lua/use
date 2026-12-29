@@ -14,6 +14,8 @@
 ---   one report, such as `state=done`. The followers receive an event `state` after each change.
 --- - `ID/marks` has the marked texts, with an empty line between them. A prefix such as `#120,#140 ` gives the position of a text that occurs more
 ---   than once.
+--- - `ID/drawing` is the SVG with the marks that are drawn on a window (lib/drawing.tl). For a window `plan.md` it is the file `plan.md.marks.svg`, and a
+---   change of either shows in the window.
 --- - `ID/values` is a JSON object with the values of the forms in the body. A press on a button in the body has the same `values`.
 --- - `ID/say` sends an event `line` to the program of the window, with the id of the sender in `from` and its name in `name`. An agent has no other id than that of its window. A sender that expects an answer adds a unique word as
 ---   `ask`. The program then writes the answer to its own `ID/answer` with the same `ask`, and the followers of the window receive an event `answer`.
@@ -60,6 +62,7 @@ local Lines = require("lib.lines")
 local Net = require("cosmic.net")
 local Own = require("lib.own")
 local Settings = require("lib.settings")
+local Sheet = require("lib.sheet")
 local Theme = require("lib.theme")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
@@ -119,6 +122,8 @@ local record Part
   mut size: number
   --- The commands that were last added to the tag.
   mut offered: string
+  --- The commands in the tag that have nothing to do now, with a space between them.
+  mut dim?: string
   --- Set only for a column.
   windows?: mut {Part}
   mut body: string
@@ -210,11 +215,13 @@ local record Part
   mut coloring?: boolean
   --- The person's last position in the text: the selection and the visible part.
   mut where?: string
+  --- The marks that are drawn on the window.
+  mut sheet?: Sheet.Sheet
 end
 
 local parts: mut {string: Part} = {}
 local columns: mut {Part} = {}
-local page_tag = "Back Newcol Tidy List Map Talk | "
+local page_tag = "Back Newcol Tidy List Map Talk Draw | "
 --- Speech in progress, and its destination: the body, or the line after the bar.
 local record Saying
   window: Part
@@ -276,6 +283,10 @@ local record Going
   children: mut {integer: boolean}
   --- Whether the input has ended, so that this program ends too.
   mut over: boolean
+  --- Returns the marks that are drawn on a window, as its file has them now.
+  mut sheet: function(window: Part): Sheet.Sheet
+  --- Tells the page these marks and the tool. If the person is `done` with the drawing, tells the followers of the window too.
+  mut drawn: function(window: Part, done: boolean)
   --- Takes new versions of files that came with the page: a JSON object with the text of each, by its name.
   mut came: function(text: string): (true) | (nil, Failure)
   --- Prepares a window for the text of another file, `name`.
@@ -283,6 +294,8 @@ local record Going
   --- The completion in progress in a tag, and the function that ends it. `complete` handles a line `complete` of `ctl`.
   mut completing?: Complete.Going
   mut completed: function()
+  --- Returns the commands that have nothing to do in a window now, with a space between them.
+  mut none: function(window: Part): string
   mut complete: function(part: Part?, text: string): (true) | (nil, Failure)
 end
 local going: Going = {
@@ -293,9 +306,13 @@ local going: Going = {
   end, strip = function() end, reported = function(_: Part, _: {string})
   end, stated = function(_: Part)
   end,
-  came = function(_: string): (true) | (nil, Failure) return true end, holds = function(_: Part, _: string)
+  came = function(_: string): (true) | (nil, Failure) return true end, sheet = function(window: Part): Sheet.Sheet
+    return window.sheet!
+  end, drawn = function(_: Part, _: boolean)
+  end, holds = function(_: Part, _: string)
   end,
   completed = function() end,
+  none = function(_: Part): string return "" end,
   complete = function(_: Part?, _: string): (true) | (nil, Failure) return true end,
 }
 
@@ -332,7 +349,7 @@ local function after_bar(part: Part): string
   return String.trim(right)
 end
 
-local WORDS <const>: {string: boolean} = { Edit = true, View = true, Get = true, Put = true, Stop = true, Del = true, New = true, Sort = true, Delcol = true, Newcol = true, Note = true, Undo = true, Redo = true, Send = true, Now = true, Tidy = true, Map = true, Talk = true, Look = true }
+local WORDS <const>: {string: boolean} = { Edit = true, View = true, Get = true, Put = true, Stop = true, Del = true, New = true, Sort = true, Delcol = true, Newcol = true, Note = true, Undo = true, Redo = true, Send = true, Now = true, Tidy = true, Map = true, Talk = true, Look = true, Draw = true }
 
 --- Returns the name of a window: the first word of its tag, unless that word is a command.
 local function name_of(part: Part): string
@@ -354,7 +371,7 @@ local function index_of(words: {string}, word: string): integer?
 end
 
 --- The commands that this program adds to a tag, in their order.
-local OFFERED <const>: {string} = { "Edit", "View", "Get", "Del", "Send", "Now", "Stop", "Undo", "Redo", "Put" }
+local OFFERED <const>: {string} = { "Edit", "View", "Get", "Del", "Send", "Now", "Undo", "Redo", "Put", "Stop" }
 
 --- A command in a tag, with its first and last byte.
 local record Command
@@ -374,14 +391,35 @@ local function commands(tag: string, window: boolean): {Command}
   return out
 end
 
---- Tells the page which words of a tag are commands, and the name of the window.
-local function worded(id: string, tag: string, window: boolean)
-  local all: mut {{integer}} = {}
-  for _, one in ipairs(commands(tag, window)) do
-    all[#all + 1] = Json.array({ Lines.units(tag, one.from - 1), Lines.units(tag, one.last) })
+going.none = function(window: Part): string
+  local out: mut {string} = {}
+  local draws = window.sheet ~= nil and window.sheet!.tool ~= nil
+  if (if draws then #window.sheet!.past else #(window.steps or {}) end) == 0 then
+    out[#out + 1] = "Undo"
+  end
+  if (if draws then #window.sheet!.undone else #(window.undone or {}) end) == 0 then
+    out[#out + 1] = "Redo"
+  end
+  local name = name_of(window)
+  if not window.changed and not prints(window) and (window.holds == name or name == "" or going.lists(name)) then
+    out[#out + 1] = "Put"
+  end
+  if window.running == nil then out[#out + 1] = "Stop" end
+  return table.concat(out, " ")
+end
+
+--- Tells the page which words of a tag are commands, which of them have nothing to do now, and the name of the window.
+local function worded(id: string, tag: string, window?: Part)
+  local all, dim: mut {{integer}}, mut {{integer}} = {}, {}
+  if window ~= nil then window.dim = going.none(window) end
+  local none = String.split(if window ~= nil then window.dim or "" else "" end, " ")
+  for _, one in ipairs(commands(tag, window ~= nil)) do
+    local range = Json.array({ Lines.units(tag, one.from - 1), Lines.units(tag, one.last) })
+    all[#all + 1] = range
+    if index_of(none, one.word) ~= nil then dim[#dim + 1] = range end
   end
   local first = tag:match("^%s*([^%s|]+)") or ""
-  tell({ kind = "words", id = id, name = if WORDS[first] == true then "" else first end, ranges = Json.array(all) })
+  tell({ kind = "words", id = id, name = if WORDS[first] == true then "" else first end, ranges = Json.array(all), dim = Json.array(dim) })
 end
 
 local function tagged(part: Part)
@@ -390,7 +428,7 @@ local function tagged(part: Part)
   if going.completing ~= nil and going.completing!.id == part.id and not going.completing!.body and going.completing!.tag ~= part.tag then
     going.completed()
   end
-  worded(part.id, part.tag, part.windows == nil)
+  worded(part.id, part.tag, if part.windows == nil then part else nil end)
 end
 
 --- Returns true if the text belongs to no file and no program, as in +Notes or +Plan. The person can then write and send it.
@@ -431,9 +469,15 @@ end
 --- Updates the commands in the tag of a window to those that apply now. Other words stay. A command that someone removed is added again only after it
 --- has stopped applying in between.
 local function offer(window: Part)
+  --- Returns the place of a command among the others, or nil for another word. Those for a drawing are last.
+  local function order_of(word: string): integer?
+    local tool = index_of(Sheet.COMMANDS, word)
+    return if tool ~= nil then #OFFERED + tool else index_of(OFFERED, word) end
+  end
   local out: mut {string} = {}
+  local draws = window.sheet ~= nil and window.sheet!.tool ~= nil
   if is_free(window) or (not prints(window) and kind_of(name_of(window)) ~= "" and not going.lists(name_of(window)) and not is_picture(window)) then
-    out[1] = if window.rendered then "Edit" else "View" end
+    out[#out + 1] = if window.rendered then "Edit" else "View" end
   end
   if not prints(window) then
     out[#out + 1] = "Get"
@@ -443,19 +487,37 @@ local function offer(window: Part)
     out[#out + 1] = "Send"
     out[#out + 1] = "Now"
   end
-  -- The words that come and go are last, so that the others stay in their place.
+  -- Where the person can type, `Undo`, `Redo` and `Put` are always there, so that the tag does not move at each key.
+  -- During a drawing, `Undo` and `Redo` are about the marks.
+  if draws or not window.rendered or #(window.steps or {}) > 0 then out[#out + 1] = "Undo" end
+  if draws or not window.rendered or #(window.undone or {}) > 0 then out[#out + 1] = "Redo" end
+  if (not window.rendered or window.changed) and not prints(window) then out[#out + 1] = "Put" end
   if window.running ~= nil and window.begins ~= true then out[#out + 1] = "Stop" end
-  if #(window.steps or {}) > 0 then out[#out + 1] = "Undo" end
-  if #(window.undone or {}) > 0 then out[#out + 1] = "Redo" end
-  if window.changed and not prints(window) then out[#out + 1] = "Put" end
-  local now, before = table.concat(out, " "), String.split(window.offered, " ")
-  if now == window.offered then return end
+  if draws then
+    for _, word in ipairs(Sheet.COMMANDS) do
+      out[#out + 1] = word
+    end
+  end
+  local was = String.split(window.dim or "", " ")
+  if window.dim ~= going.none(window) then worded(window.id, window.tag, window) end
+  local dim = String.split(window.dim or "", " ")
+  local now, lit = table.concat(out, " "), false
+  local before: mut {string} = {}
+  for _, word in ipairs(String.split(window.offered, " ")) do
+    -- A command that has something to do again counts as a new one, so that it comes back if someone removed it.
+    if index_of(was, word) ~= nil and index_of(dim, word) == nil then
+      lit = true
+    else
+      before[#before + 1] = word
+    end
+  end
+  if now == window.offered and not lit then return end
   window.offered = now
   local left, right = halves(window.tag)
   local words: mut {string} = {}
   for word in left:gmatch("%S+") do
-    -- `Note` and `Hide` are no longer added, so remove them from stored tags.
-    if (index_of(OFFERED, word) == nil and ((word ~= "Note" and word ~= "Hide") or index_of(before, word) == nil)) or index_of(out, word) ~= nil then
+    -- `Note` and `Hide` are no longer added, so remove them from stored tags. A tool such as `Text` can also be a word of a program.
+    if (index_of(OFFERED, word) == nil and ((word ~= "Note" and word ~= "Hide" and index_of(Sheet.COMMANDS, word) == nil) or index_of(before, word) == nil)) or index_of(out, word) ~= nil then
       words[#words + 1] = word
     end
   end
@@ -464,8 +526,8 @@ local function offer(window: Part)
       -- Insert the command after those that precede it in OFFERED, or directly after the name.
       local after = if name_of(window) == "" then 0 else 1 end
       for i, one in ipairs(words) do
-        local order = index_of(OFFERED, one)
-        if order ~= nil and order < assert(index_of(OFFERED, word)) then after = i end
+        local order = order_of(one)
+        if order ~= nil and order < assert(order_of(word)) then after = i end
       end
       table.insert(words, after + 1, word)
     end
@@ -695,6 +757,7 @@ local function sent_body(window: Part, more?: string, anew?: boolean)
     updates:took(window.body, { at = #window.body - #more + 1, was = "", now = more })
   end
   tell({ kind = if more ~= nil then "more" else "body" end, id = window.id, text = more or window.body, n = updates:sent(window.body), anew = anew })
+  if window.sheet ~= nil then window.sheet!:follow(window.body) end
 end
 
 --- A window whose program takes the lines that the person types in the text.
@@ -987,6 +1050,8 @@ local function told(part: Part)
     sent_body(part)
     drawn(part)
     marked(part)
+    local sheet = going.sheet(part)
+    if #sheet.marks > 0 or sheet.tool ~= nil then going.drawn(part, false) end
   end
 end
 
@@ -1291,6 +1356,8 @@ local function close(window: Part)
   end
   local name = name_of(window)
   if name ~= "" and not prints(window) then places[name] = window.where or "{}" end
+  -- The marks on the output of a program go with it.
+  if prints(window) and window.sheet ~= nil then window.sheet!:forget() end
   laid()
   -- The previous window becomes active again, at the position that the person left.
   local came, latest = 0, 0
@@ -1430,22 +1497,25 @@ local function reach(window: Part, rest: string): (true) | (nil, Failure)
   if at == nil then
     return nil, Failure.new("reach: the position is missing. Write a line such as `reach 120`")
   end
-  local body, anchor = window.body, window.anchor
-  local unit = Units.click(body, sort_of(window), Lines.byte(body, at) + 1, if anchor ~= nil then anchor.count else 2 end, window.rendered)
-  if unit == nil then return true end
+  local body, anchor, kind = window.body, window.anchor, sort_of(window)
+  local byte = Lines.byte(body, at) + 1
+  local unit: Units.Unit? = nil
   -- The text can have changed since the anchor was set.
   if anchor ~= nil and body:sub(anchor.unit.from, anchor.unit.past - 1) == anchor.text then
-    local first = anchor.unit
-    unit = { from = math.min(first.from, unit.from), past = math.max(first.past, unit.past), level = first.level }
+    unit = Units.reach(body, kind, anchor.unit, byte, anchor.count, window.rendered)
   else
-    anchored(window, unit, if anchor ~= nil then anchor.count else 2 end)
+    local count = if anchor ~= nil then anchor.count else 2 end
+    unit = Units.click(body, kind, byte, count, window.rendered)
+    if unit ~= nil then anchored(window, unit, count) end
   end
+  if unit == nil then return true end
   window.grown = { unit }
   selects(window, unit)
   return true
 end
 
---- `select AT COUNT [TO]` selects what COUNT clicks at AT select, extended to the same kind of unit at TO. The page gives positions in UTF-16 units.
+--- `select AT COUNT [TO]` selects what COUNT clicks at AT select, extended to the same kind of unit at TO. With `only` at the end, COUNT 3 is always a
+--- sentence and 4 a paragraph, as for a click with Option. The page gives positions in UTF-16 units.
 local function click(window: Part, rest: string): (true) | (nil, Failure)
   local all = numbers(rest)
   local at, times, to = all[1], all[2], all[3]
@@ -1453,15 +1523,11 @@ local function click(window: Part, rest: string): (true) | (nil, Failure)
     return nil, Failure.new("select: the position is missing. Write a line such as `select 120 2`")
   end
   local body, kind = window.body, sort_of(window)
-  local unit = Units.click(body, kind, Lines.byte(body, at) + 1, times or 2, window.rendered)
+  local unit = (if String.ends_with(rest, " only") then Units.only else Units.click end)(body, kind, Lines.byte(body, at) + 1, times or 2, window.rendered)
   if unit == nil then return true end
   anchored(window, unit, times or 2)
   if to ~= nil then
-    local byte = Lines.byte(body, to) + 1
-    local other = if byte >= unit.from and byte < unit.past then nil else Units.click(body, kind, byte, times or 2, window.rendered) end
-    if other ~= nil then
-      unit = { from = math.min(unit.from, other.from), past = math.max(unit.past, other.past), level = unit.level }
-    end
+    unit = Units.reach(body, kind, unit, Lines.byte(body, to) + 1, times or 2, window.rendered)
   end
   window.grown = { unit }
   selects(window, unit)
@@ -1505,6 +1571,18 @@ end
 --- or either with a fragment. If `begin` is true, the file can be missing.
 local function open(from: Part, address: string, begin?: boolean): (true) | (nil, Failure)
   local name, lines, fragment = address_of(address)
+  --- Returns whether `one` is the name of a file or of a window.
+  local function exists(one: string): boolean
+    return Fs.stat(place(one, name_of(from))) ~= nil or window_of(one, name_of(from)) ~= nil
+  end
+  if exists(address) then
+    -- The name itself can contain colons.
+    name, lines, fragment = address, "", ""
+  elseif begin ~= true and not exists(name) then
+    -- The address can be the start of a line that a program printed.
+    local found = Lines.address(address, exists)
+    if found ~= nil then name, lines, fragment = address_of(found) end
+  end
   if Docs.holds(name) then
     local person = by_person
     local ready, why = Docs.ready()
@@ -1843,11 +1921,13 @@ local record Press
   word?: string
   --- The byte of the text that was clicked, if the page can search for the text instead.
   at?: integer
+  --- The whole line that was clicked, in the output of a program.
+  line?: string
 end
 local presses: Channel.Queue<Press>? = nil
 
-local function plumb(from: Part, rest: string, at?: integer, word?: string)
-  local _, _ = assert(presses):try_send({ text = rest, window = from.waits or from.id, person = by_person, at = at, word = word })
+local function plumb(from: Part, rest: string, at?: integer, word?: string, line?: string)
+  local _, _ = assert(presses):try_send({ text = rest, window = from.waits or from.id, person = by_person, at = at, word = word, line = line })
 end
 
 --- Returns the selection of the page in a window, or an empty range at the cursor or the end. A program does not use the selection of the person.
@@ -2219,6 +2299,16 @@ local function plumbing()
       tell({ kind = "browse", text = what })
     elseif verb == "run" and what ~= nil then
       shell(from, what)
+    end
+    if ok == nil and press.line ~= nil then
+      -- A click on the text of a line such as `plan.md:8:- a map` goes to that place too.
+      local place_there = Lines.address(press.line!, function(name: string): boolean
+        local its, _ = Fs.status(place(name, name_of(from)))
+        return its ~= nil and not its.is_dir
+      end, true)
+      if place_there ~= nil then
+        ok, unopened = open(from, place_there)
+      end
     end
     if ok == nil and (press.at == nil or (not search(from, press.text, press.at!) and press.text:find(":%d") ~= nil)) then
       trouble(from, tostring(unopened))
@@ -2718,12 +2808,13 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
       return true
     end
     local at = Lines.byte(window.body, numbers(rest)[1] or 0) + 1
+    local line = if prints(window) then window.body:match("[ \t]*([^\n]*)", Lines.start(window.body, Lines.at(window.body, at))) else nil end
     if at >= dot.from and at < dot.past then
-      plumb(window, String.trim(text), dot.past - 1)
+      plumb(window, String.trim(text), dot.past - 1, nil, line)
       return true
     end
     local name = Units.name(window.body, at)
-    if name ~= "" then plumb(window, name, at, Units.dotted(window.body, at)) end
+    if name ~= "" then plumb(window, name, at, Units.dotted(window.body, at), line) end
     return true
   end,
   -- `key WHAT STATE` handles the shortcuts Run, Now and Shell (~/shortcuts.tl). STATE is JSON: `here`, whether the cursor is in the tag; `asking`, whether
@@ -3225,6 +3316,7 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
       if rest == "Map" then return control(nil, "map") end
       if rest == "Lock" then return control(nil, "lock") end
       if rest == "Talk" then return control(nil, "talk") end
+      if rest == "Draw" then return control(nil, "draw") end
       if rest == "Restart" then return control(nil, "restart") end
       if rest:match("^%S+") == "New" then
         return begin(active_column(), (rest:gsub("^New%s*", "")))
@@ -3235,6 +3327,10 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
       local column = active_column()
       shell(column, rest)
       return true
+    end
+    -- While the person draws, some words are about the marks.
+    if part.windows == nil and part.sheet ~= nil and part.sheet!:takes(rest) then
+      return going.sheet(part):press(rest, part.body, Json.string_of((part.selected or {})["mark"]))
     end
     local empty: {string: Json.Value} = {}
     local values = if word == "press" and part.windows == nil then values_in(part) else empty end
@@ -3278,6 +3374,7 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
         if input or (heard and pressed) then return true end
       end
     end
+    if rest == "Draw" and part.windows == nil then return control(part, "draw") end
     if command ~= nil then return command(part, "") end
     local sought = if part.windows == nil then rest:match("^Look%s+(.+)$") else nil end
     if sought ~= nil then
@@ -3382,6 +3479,10 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
       tell({ kind = "talk", id = "page" })
       return true
     end
+    if word == "draw" then
+      tell({ kind = "drawing", id = "page" })
+      return true
+    end
     if word == "tidy" then
       -- Close the output of programs that have ended, and empty columns.
       for _, one in ipairs(ordered()) do
@@ -3400,6 +3501,13 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     local column = new_column()
     tell({ kind = "came", id = column.id })
     return true
+  end
+  if part.windows == nil and (word == "draw" or word == "stroke" or word == "erase") then
+    local ok, why = going.sheet(part):control(word, rest, part.body)
+    -- The page shows what the person drew until it gets the marks again.
+    if ok ~= nil then return true end
+    if word ~= "draw" then going.drawn(part, false) end
+    return nil, why
   end
   local does = (if part.windows ~= nil then COLUMN else WINDOW end)[word]
   if does == nil then return nil, Failure.new(word .. ": there is no such command of ctl") end
@@ -3467,7 +3575,7 @@ going.complete = function(part: Part?, text: string): (true) | (nil, Failure)
     else
       page_tag = now.tag
       changed({ kind = "tag", id = id, text = page_tag })
-      worded(id, page_tag, false)
+      worded(id, page_tag)
     end
     now.cursor = Lines.units(now.tag, #now.before + #word)
     tell({ kind = "cursor", id = id, to = now.cursor })
@@ -3716,6 +3824,8 @@ local function read(path: string, asker?: string): (string) | (nil, Failure)
       if one ~= first then all[#all + 1] = State.plain(one) end
     end
     return assert(Json.encode(Json.array(all))) .. "\n"
+  elseif part.windows == nil and file == "drawing" then
+    return going.sheet(part):text()
   elseif part.windows == nil and file == "body" then
     return part.body
   elseif part.windows == nil and file == "ctl" then
@@ -3758,7 +3868,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
     end
     going.saying = nil
     changed({ kind = "tag", id = "page", text = page_tag })
-    worded("page", page_tag, false)
+    worded("page", page_tag)
     tell({ kind = "status", id = "page", html = Shown.line(going.status) })
     if going.shortcuts ~= nil then tell({ kind = "shortcuts", shortcuts = going.shortcuts }) end
     tell({ kind = "ready" })
@@ -3885,6 +3995,11 @@ local function write(path: string, data: string, person: boolean, asker?: string
     part.marks = data
     marked(part)
     return true
+  elseif part.windows == nil and file == "drawing" then
+    local ok, why = going.sheet(part):write(data, part.body)
+    if ok == nil then return nil, Failure.new(path .. ": " .. tostring(why)) end
+    if asker ~= nil or person then happened(part, { kind = file, typed = person }) end
+    return true
   elseif part.windows == nil and file == "body" then
     if String.as_utf8(data) ~= data then
       return nil, Failure.new(path .. ": the text is not valid UTF-8")
@@ -3913,6 +4028,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
       Console.moved(part, body)
       part.body = body
     end
+    if person and part.sheet ~= nil then part.sheet!:follow(body) end
     part.old = nil
     if not person and asker ~= part.id and data ~= "" then new_at, new_bytes = at, #now end
     if data == "" and is_notes(part) then forget(folder_of(part)) end
@@ -3933,7 +4049,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
     end
   end
   if file == "tag" then
-    worded(if part == false then "page" else part.id end, if part == false then page_tag else part.tag end, part ~= false and part.windows == nil)
+    worded(if part == false then "page" else part.id end, if part == false then page_tag else part.tag end, if part ~= false and part.windows == nil then part else nil end)
   end
   if part ~= false and (person or file == "tag") then colored(part) end
   if part ~= false and new_at > 0 then light(part, new_at, new_bytes) end
@@ -4025,22 +4141,21 @@ local function serve(conn: Net.Conn)
   end
 end
 
-local function places_out(): Json.Value
-  local out: mut {string: Json.Value} = {}
-  for name, where in pairs(places) do
-    out[name] = where
-  end
-  return out
-end
-local function trail_out(): Json.Value
-  local out: mut {string: Json.Value} = {}
-  for n, one in pairs(trail) do
-    out[tostring(n)] = one
-  end
-  return out
-end
-
 local function keep()
+  local function places_out(): Json.Value
+    local out: mut {string: Json.Value} = {}
+    for name, where in pairs(places) do
+      out[name] = where
+    end
+    return out
+  end
+  local function trail_out(): Json.Value
+    local out: mut {string: Json.Value} = {}
+    for n, one in pairs(trail) do
+      out[tostring(n)] = one
+    end
+    return out
+  end
   local _ <close> = Speed.span("keep")
   local all: mut {Json.Value} = {}
   for id, part in pairs(parts) do
@@ -4051,7 +4166,7 @@ local function keep()
     all[#all + 1] = { away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, noted = part.noted or "", input = part.input == true, console = part.console or Json.null, offered = part.offered, steps = Updates.stored(part.steps), undone = Updates.stored(part.undone), ran = part.ran or "", asker = part.asker or Json.null, holds = part.holds or "", order = part.order or "", rendered = part.rendered, changed = part.changed, blank = part.blank == true, where = part.where or "",
       column = part.windows ~= nil, body = if part.changed or part.blank == true or prints(part) or name_of(part) == "" then part.body else false end }
   end
-  local ok, why = Fs.write(KEPT, assert(Json.encode({ began = "with Talk", tag = page_tag, first = going.first, shares = going.shares, layout = assert(Json.encode_any(layout())), parts = Json.array(all), places = places_out(), trail = trail_out() })))
+  local ok, why = Fs.write(KEPT, assert(Json.encode({ began = "with Draw", tag = page_tag, first = going.first, shares = going.shares, layout = assert(Json.encode_any(layout())), parts = Json.array(all), places = places_out(), trail = trail_out() })))
   if ok ~= nil then
     going.full = false
     return
@@ -4098,8 +4213,11 @@ local function back(): boolean
   page_tag = page_tag:gsub("^Newcol Home Agent Back ", "Newcol Back "):gsub("^Newcol Back ", "Back Newcol Tidy ")
   if kept["began"] == "with Map" then
     page_tag = page_tag:gsub("^Back Newcol Tidy List Map ", "Back Newcol Tidy List Map Talk ")
-  elseif kept["began"] ~= "with Talk" then
+  elseif kept["began"] ~= "with Talk" and kept["began"] ~= "with Draw" then
     page_tag = page_tag:gsub("^Back Newcol Tidy ", "Back Newcol Tidy List "):gsub("^Back Newcol Tidy List List ", "Back Newcol Tidy List "):gsub("^Back Newcol Tidy List ", "Back Newcol Tidy List Map Talk ")
+  end
+  if kept["began"] ~= "with Draw" then
+    page_tag = page_tag:gsub("^(Back Newcol Tidy List Map Talk) ", "%1 Draw ")
   end
   for _, row in ipairs(Json.array_of(kept["parts"]) or {}) do
     local one = Json.object_of(row) or {}
@@ -4158,6 +4276,26 @@ local function back(): boolean
   return ok ~= nil and #columns > 0
 end
 
+going.sheet = function(window: Part): Sheet.Sheet
+  local name, sheet = name_of(window), window.sheet or Sheet.new(window.id)
+  window.sheet = sheet
+  -- A person can type the name of another file before the window has its text.
+  if name ~= "" and not prints(window) and window.holds ~= nil then name = window.holds! end
+  sheet:look(name, if name == "" then "" else place(name) end, window.body)
+  return sheet
+end
+going.drawn = function(window: Part, done: boolean)
+  local sheet = window.sheet
+  if sheet == nil or window.waits ~= nil then return end
+  tell({ kind = "drawing", id = window.id, marks = sheet:for_page(), tool = sheet.tool })
+  offer(window)
+  if done then happened(window, { kind = "drawing" }) end
+end
+Sheet.on(function(id: string, done: boolean)
+  local window = parts[id]
+  if window ~= nil then going.drawn(window, done) end
+end)
+
 Poll.run(function()
   presses = Channel.new({ capacity = 64, overflow = "close" })
   local kinds_text = Own.text("kinds.tl")
@@ -4193,7 +4331,7 @@ Poll.run(function()
     if unread ~= "" then trouble(column, unread) end
   end
   changed({ kind = "tag", id = "page", text = page_tag })
-  worded("page", page_tag, false)
+  worded("page", page_tag)
   tell({ kind = "ready" })
   local lines = Own.text("start.sh"):gsub("#[^\n]*", "")
   if String.trim(lines) ~= "" then shell(active_column(), ". " .. Own.path("start.sh")) end
@@ -4255,6 +4393,11 @@ Poll.run(function()
     local checked = false
     repeat
       addressed()
+      for _, one in ipairs(ordered()) do
+        if one.windows ~= nil or one.waits ~= nil then continue end
+        local fault = going.sheet(one):tend()
+        if fault ~= nil then trouble(one, tostring(fault)) end
+      end
       local theme, keys, its = anew("theme.tl"), anew("shortcuts.tl"), anew("kinds.tl")
       if theme ~= nil then told_faults(going.dress(theme)) end
       if keys ~= nil then

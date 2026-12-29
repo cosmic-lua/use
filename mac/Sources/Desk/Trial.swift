@@ -7,6 +7,8 @@ extension Page {
   func named(_ name: String) -> WindowView? { windows.values.first { $0.name == name } }
   public func text(_ name: String) -> String? { named(name)?.text }
   public func tag(_ name: String) -> String? { named(name)?.tag_.text }
+  /// Whether a command in the tag of a window has something to do.
+  public func offers(_ command: String, in name: String) -> Bool? { named(name).map { one in one.tag_.words.contains { one.tag_.content.substring(with: $0) == command } } }
   public var names: [String] { strip.columns.map { $0.windows.map { windows[$0.id]?.name ?? "" }.joined(separator: " ") } }
   public var numbersInView: [Int] { strip.seen.map { $0 + 1 } }
   public func selection(_ name: String) -> String? { named(name)?.held?.text }
@@ -94,6 +96,17 @@ extension Page {
     cacheDisplay(in: bounds, to: rep); let point = convert(NSPoint(x: box.minX - off, y: box.midY), from: view), scale = Double(rep.pixelsWide) / bounds.width
     guard let color = rep.colorAt(x: Int(point.x * scale), y: Int((isFlipped ? point.y : bounds.height - point.y) * scale)) else { return [] }
     return [color.redComponent, color.greenComponent, color.blueComponent].map { Double($0) }
+  }
+  /// The points between the letters of `words` in the text of a window and the line below them, and the height of that line. No letter may go below the others.
+  public func line(under words: String, in name: String) -> [Double] {
+    guard let view = named(name)?.view, case let at = view.content.range(of: words), at.location != NSNotFound else { return [] }
+    view.sight(at); layoutSubtreeIfNeeded()
+    guard let first = view.boxes(at).first, let rep = bitmapImageRepForCachingDisplay(in: bounds) else { return [] }
+    cacheDisplay(in: bounds, to: rep); let box = convert(first, from: view), scale = CGFloat(rep.pixelsWide) / bounds.width, top = isFlipped ? box.minY : bounds.height - box.maxY
+    let left = Int(box.minX * scale), right = Int(box.maxX * scale), start = Int(top * scale), high = Int(box.height * scale), paper = rep.colorAt(x: left, y: start)
+    let rows: [Bool] = (start..<start + high).map { (y: Int) -> Bool in (left..<right).contains { (x: Int) -> Bool in rep.colorAt(x: x, y: y) != paper } }
+    guard let last = rows.lastIndex(of: true), let above = rows[..<last].lastIndex(of: false), let letters = rows[..<above].lastIndex(of: true) else { return [] }
+    return [Double(above - letters) / Double(scale), Double(last - above) / Double(scale)]
   }
   public func enter(in name: String) { named(name)?.tag_.enter() }
   /// Puts the cursor in the text of a window.

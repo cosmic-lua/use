@@ -8,7 +8,7 @@ Each tag starts with a small box, the **handle**.
 
 - Drag the handle of a window to move the window.
 - Click the handle to give the window the most space. Click it again to share the space equally.
-- Hold Cmd or Option and scroll up or down over a column to go through its windows. The window that you reach grows.
+- Hold Cmd and scroll up or down over a column to go through its windows. The window that you reach grows.
 - Drag the line between two columns, or the upper edge of a window, to change the sizes.
 
 The tag of a column has its own commands. `New` opens an empty window, `Sort` sorts the windows by name, and `Delcol` closes the column. Its windows move to the column beside it.
@@ -20,7 +20,7 @@ You can have any number of columns. The page shows two, and the others wait at t
 The numbers at the top right are the columns. The bright ones are in view.
 
 - Click a number, or press Cmd and the number, to go to that column.
-- Cmd+. shows the next column at the right, and Cmd+, the next one at the left. You can also scroll or swipe sideways, one column at a time. Over wide code, hold Cmd or Option too, because the code scrolls first.
+- Cmd+. shows the next column at the right, and Cmd+, the next one at the left. You can also hold Cmd and scroll sideways, one column at a time. On other computers, hold Alt to scroll in these ways.
 - `Newcol` in the tag at the top makes a column.
 - Drag the handle of a window onto a number to move the window there, or type `Move 3` in its tag. The number after the last one makes a new column.
 - Type `Columns 3` in any tag to see three columns at once, if you have three. If the page is too narrow, it shows fewer. The page keeps this choice, and `Columns 2` reverses it.

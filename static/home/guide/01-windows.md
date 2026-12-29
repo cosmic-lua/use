@@ -38,12 +38,12 @@ Type the start of a word in a tag and press Tab. The page completes the word:
 
 If several names match, Tab writes the part that they share, and the right side of the tag lists them. Press Tab again to go through the list, and Shift+Tab to go back, or click a name. Escape returns the word that you typed.
 
-## commands come and go
+## commands that light up
 
-The page shows a command only when you can use it. These commands appear after `Del`:
+A command is dim while it has nothing to do. These commands are after `Del` in a window where you can type:
 
-- `Put` appears when you change a text. It saves the text to its file.
-- `Undo` appears after a change, and `Redo` after an undo. `Undo` also reverses the changes of programs and agents.
+- `Put` saves a text to its file. `Undo` reverses a change, and `Redo` makes it again.
+- When you change a text, `Put` and `Undo` light up. `Undo` also reverses the changes of programs and agents.
 - `Stop` appears while a program runs in the window. It ends the program.
 
 ## your own commands
