@@ -52,7 +52,7 @@ class Reader: Text {
     let times = event.clickCount + (option ? command ? 3 : 2 : 0), was = owner.held
     if command && !option { if owner.page?.hand.isFirst(event) == true {
       // As in a browser, the click ends when the button goes up.
-      while let next = window?.nextEvent(matching: [.leftMouseUp, .leftMouseDragged]), next.type != .leftMouseUp {}
+      while let next = window?.nextEvent(matching: [.leftMouseUp, .leftMouseDragged]) { if next.type == .leftMouseUp { owner.page?.speed.hears(next); break } }
       if !follows(here, event) { owner.look(at, event) }
     }; return }
     // A Shift-click after a whole unit extends the selection to the end of another unit of that kind.
