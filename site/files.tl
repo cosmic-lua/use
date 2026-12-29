@@ -1,6 +1,7 @@
 --- The files of the site: where each lies in this repository, and where in the site. Paths here begin at the root of the repository.
 
 local Fs = require("cosmic.fs")
+local Json = require("cosmic.json")
 
 local record Files
   --- The page.
@@ -35,6 +36,17 @@ function Files.page(): {string}
   return (assert(Fs.walk(Files.UI, { skip = function(name: string): boolean
     return Files.beside(name)
   end })))
+end
+
+--- Returns `home.js`, a module with the names of all files of the home folder, which the page takes to its disk. It is made and not stored, so a new
+--- file needs no change of a list.
+function Files.home(): string
+  local names: mut {string} = {}
+  for _, name in ipairs(Files.page()) do
+    local its = name:match("^home/(.+)$")
+    if its ~= nil then names[#names + 1] = its end
+  end
+  return "export const HOME_FILES = " .. assert(Json.encode(Json.array(names))) .. ";\n"
 end
 
 --- Returns the files that the page can load: the path here of each, by its name in the site. The pages of the documentation are not among them.

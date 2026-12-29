@@ -219,6 +219,13 @@ local function serve(port: integer)
       Web.get("/dev/events", function(req: Web.Request): Web.Response
         return Sse.EventStream(req, assert(hub:subscribe({ "now" })), { retry_ms = 200, initial = { told() } })
       end),
+      Web.get("/home.js", function(_: Web.Request): Web.Response
+        local all: mut {string: string} = { ["Content-Type"] = "text/javascript; charset=utf-8", ["Cache-Control"] = "no-cache" }
+        for name, value in pairs(headers) do
+          all[name] = value
+        end
+        return { status = 200, headers = all, body = Files.home() }
+      end),
       Web.get("/", answer),
       Web.get("/*path", answer),
     },
