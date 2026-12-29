@@ -104,6 +104,15 @@ class Tag {
       // A typed `Look` searches as the shortcut does. In the tag of an agent, the words are a message, and over a selection they are a note.
       if (event.isTrusted && owner.kind === 'window' && !owner.seeking && !owner.asking && !owner.input && /\|\s*Look\s/.test(element.textContent)) owner.sought();
       if (owner.seeking) owner.seeks();
+      this.alone();
+    });
+    // No key deletes the text that a list hides.
+    element.addEventListener('beforeinput', event => {
+      const [range] = this.lists ? event.getTargetRanges() : [], node = element.firstChild, {start} = this;
+      if (!range || (range.startContainer === node && range.startOffset >= start)) return;
+      event.preventDefault();
+      const end = range.endContainer === node ? range.endOffset : node.length;
+      if (end > start) { getSelection().setBaseAndExtent(node, start, node, end); document.execCommand('delete'); }
     });
     element.addEventListener('keydown', event => {
       if (event.isComposing || event.defaultPrevented) return;
@@ -131,6 +140,13 @@ class Tag {
       if (owner.seeking && getSelection().focusOffset > element.textContent.indexOf('|')) owner.seeks(event.shiftKey ? 'last' : 'next'); else { const lists = owner === page && this.lists; this.enter(); if (lists) this.unbar(); }
     });
     element.addEventListener('blur', () => { this.barred = false; });
+    // The cursor stays in the visible text. A tag that is gone has no focus.
+    document.addEventListener('selectionchange', () => {
+      if (document.activeElement !== element || !this.lists) return;
+      const node = element.firstChild, {start} = this, {anchorNode, anchorOffset, focusNode, focusOffset} = getSelection(), at = (one, offset) => one === node ? Math.max(offset, start) : offset ? node.length : start;
+      const from = at(anchorNode, anchorOffset), to = at(focusNode, focusOffset);
+      if (anchorNode !== node || focusNode !== node || from !== anchorOffset || to !== focusOffset) getSelection().setBaseAndExtent(node, from, node, to);
+    });
     element.addEventListener('pointermove', event => { if (event.pointerType === 'mouse') button.follow(this, event); });
     element.addEventListener('pointerleave', () => { button.leave(); Tag.mark(); });
     for (const type of ['pointerenter', 'focus', 'blur']) element.addEventListener(type, () => Tag.mark());
@@ -194,20 +210,33 @@ class Tag {
   }
   /** Whether the line after the bar has a list of the program. The list itself can come a little later. */
   get lists() { const {owner, element} = this, word = /^[^|]*\|\s*(Go|Do)\s/.exec(element.textContent)?.[1]; return Boolean(word) && !theirs.has(word) && !owner.input && !owner.asking; }
-  /** Shows the list of the program below the line after the bar, while the cursor is in the tag. */
+  /**
+   * While `Go` or `Do` is in the line, only the line is visible, in the place of the whole tag. The text before it stays in the tag, at the left of the
+   * edge, as its words are the name and the commands of the window.
+   */
+  alone() {
+    const {element} = this, {style} = element, alone = this.lists && document.activeElement === element;
+    element.classList.toggle('alone', alone); style.textIndent = '';
+    if (!alone) return;
+    const range = new Range(), node = element.firstChild; range.setStart(node, 0); range.setEnd(node, this.start);
+    // In one row, whatever its length.
+    style.whiteSpace = 'pre'; const {width} = range.getBoundingClientRect(); style.whiteSpace = ''; style.textIndent = `${-width}px`;
+  }
+  /** Shows the list of the program in the place of the tag, while the cursor is in the tag. */
   shows() {
+    this.alone();
     const {element, choices, chosen} = this, here = this.lists && choices.length > 0 && document.activeElement === element;
     if (!here) { this.list?.remove(); this.list = undefined; return; }
     if (!this.list) {
       this.list = Object.assign(made('choices'), {popover: 'manual', role: 'listbox'});
       // A press on a line leaves the cursor in the tag.
       this.list.addEventListener('mousedown', event => event.preventDefault());
-      this.list.addEventListener('click', event => { const n = [...this.list.children].indexOf(event.target.closest('.choice')); if (n < 0) return; this.does('pick', String(n + 1)); if (this.owner === page) this.unbar(); });
+      this.list.addEventListener('click', event => { const n = [...this.list.children].indexOf(event.target.closest('.found')); if (n < 0) return; this.does('pick', String(n + 1)); if (this.owner === page) this.unbar(); });
       element.after(this.list); this.list.showPopover();
     }
-    this.list.replaceChildren(...choices.map(({text, note}, n) => {
-      const one = made('choice', Object.assign(made('text'), {textContent: text}), Object.assign(made('note'), {textContent: note ?? ''}));
-      one.role = 'option'; one.ariaSelected = String(n + 1 === chosen); return one;
+    this.list.replaceChildren(...choices.map(({text, note, here}, n) => {
+      const one = made('found', Object.assign(made('text'), {textContent: text}), Object.assign(made('note'), {textContent: note ?? ''}));
+      one.role = 'option'; one.ariaSelected = String(n + 1 === chosen); one.classList.toggle('here', Boolean(here)); return one;
     }));
     const range = new Range(), node = element.firstChild; range.setStart(node, Math.min(this.start, node.length)); range.collapse(true);
     const {left} = range.getBoundingClientRect(), {top, bottom} = element.getBoundingClientRect(), {offsetWidth: width, offsetHeight: height} = this.list;
@@ -336,7 +365,7 @@ class Tag {
       // Keep the cursor beside the same words.
       at.collapse(element.firstChild ?? element, Math.max(0, Math.min(text.length, same === inside ? inside : inside + text.length - old.length)));
     }
-    this.stays(); Tag.mark();
+    this.stays(); Tag.mark(); this.alone();
   }
   gone() { Tag.all.delete(this); if (button.tag === this) button.leave(); Tag.mark(); }
 }

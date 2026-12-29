@@ -13,6 +13,13 @@ local record Palette
     note?: string
     --- What it does: a line for `control`, or an id of a window, or a name of a file.
     does: string
+    --- The id of the window, the column or the page that has this command in its tag.
+    on?: string
+  end
+  --- A tag, and the commands in it that have something to do now.
+  record Near
+    id: string
+    words: {string}
   end
   --- The list that the person sees now.
   record Going
@@ -111,8 +118,9 @@ local function about(folder: string): string
   return first:match("^(.-)[.:]%s") or first:match("^(.-)[.:]?$") or ""
 end
 
---- Returns the commands: the words of the tags, the columns, and the programs `apps`, of which `folder` returns the folder. `keys` has the line of each key.
-function Palette.commands(apps: {string}, folder: function(name: string): string, keys: {string: string}, columns: integer): {Palette.Item}
+--- Returns the commands: those in the tags `near`, all words of the tags, the columns, and the programs `apps`, of which `folder` returns the folder. `keys`
+--- has the line of each key.
+function Palette.commands(near: {Palette.Near}, apps: {string}, folder: function(name: string): string, keys: {string: string}, columns: integer): {Palette.Item}
   local key_of: mut {string: string} = {}
   for key, line in pairs(keys) do
     local shown = key:gsub("%a+", function(one: string): string
@@ -124,10 +132,15 @@ function Palette.commands(apps: {string}, folder: function(name: string): string
   end
   local out: mut {Palette.Item} = {}
   local known: mut {string: boolean} = { Go = true, Do = true }
-  local function add(line: string, name: string)
+  local function add(line: string, name: string, on?: string)
     known[line] = true
-    local item: Palette.Item = { text = line, note = key_of[line] or (if name == "" then "" else about(folder(name)) end), does = line }
+    local item: Palette.Item = { text = line, note = key_of[line] or (if name == "" then "" else about(folder(name)) end), does = line, on = on }
     out[#out + 1] = item
+  end
+  for _, one in ipairs(near) do
+    for _, word in ipairs(one.words) do
+      if known[word] ~= true then add(word, word, one.id) end
+    end
   end
   for _, word in ipairs(Words.ALL) do
     if word.takes ~= "must" and known[word.name] ~= true then add(word.name, word.name) end

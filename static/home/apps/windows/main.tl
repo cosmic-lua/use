@@ -349,7 +349,7 @@ local record Going
   --- The line that the bar of the page had before the list.
   mut line: string
   mut picked: function(id: string)
-  mut choices: function(word: string, folder: string): {Palette.Item}
+  mut choices: function(word: string, part?: Part): {Palette.Item}
   mut turns: integer
   --- Returns the commands that have nothing to do in a window now, with a space between them.
   mut none: function(window: Part): string
@@ -381,7 +381,7 @@ local going: Going = {
   completed = function() end, nearest = function(_: Part, _: boolean) end, column = function(_: string): Part?
     return nil
   end,
-  turns = 0, picked = function(_: string) end, choices = function(_: string, _: string): {Palette.Item}
+  turns = 0, picked = function(_: string) end, choices = function(_: string, _?: Part): {Palette.Item}
     return {}
   end, line = "", picking_word = function(_: string): boolean
     return false
@@ -3898,15 +3898,31 @@ going.picked = function(id: string)
   local shown: mut {Host.Choice} = {}
   local none: {Palette.Item} = {}
   for n, one in ipairs(if now ~= nil then now.shown else none end) do
-    shown[n] = { text = one.text, note = one.note }
+    shown[n] = { text = one.text, note = one.note, here = if one.on ~= nil then true else nil end }
   end
   tell({ kind = "choices", id = id, choices = if #shown > 0 then shown else nil end, at = if now == nil then nil elseif #shown == 0 then 0 else now.at end })
 end
 
---- Returns all that `Go` or `Do` can choose. The window where the person is comes after the other windows, so that Enter goes to the one before.
-going.choices = function(word: string, folder: string): {Palette.Item}
+--- Returns all that `Go` or `Do` can choose in the tag of `part`, or of the page. The list is in the place of that tag, so `Do` begins with the commands of
+--- the tag. In the page, those of the window where the person was come before them. With `Go`, the window where the person is comes after the other windows, so that Enter goes to the one before.
+going.choices = function(word: string, part?: Part): {Palette.Item}
+  local folder = folder_of(part or going.recent() or active_column())
   if word == "Do" then
-    return Palette.commands(Own.apps(), Own.app, going.shortcuts or {}, #columns)
+    local near: mut {Palette.Near} = {}
+    local function add(id: string, tag: string, window?: Part)
+      local words: mut {string} = {}
+      local none = String.split(if window ~= nil then going.none(window) else "" end, " ")
+      for _, one in ipairs(commands(tag, window ~= nil)) do
+        if index_of(none, one.word) == nil then words[#words + 1] = one.word end
+      end
+      near[#near + 1] = { id = id, words = words }
+    end
+    local window = part or going.recent()
+    if window ~= nil then
+      add(window.id, window.tag, if window.windows == nil then window else nil end)
+    end
+    if part == nil then add("page", page_tag) end
+    return Palette.commands(near, Own.apps(), Own.app, going.shortcuts or {}, #columns)
   end
   local all: mut {Palette.Item} = {}
   local windows: mut {Part} = {}
@@ -3955,9 +3971,9 @@ going.picks = function(part: Part?)
     now = nil
   end
   if not lists then return end
-  local list: Palette.Going = if now ~= nil and now.word == word then now else { id = id, word = assert(word), items = going.choices(assert(word), folder_of(part or going.recent() or active_column())), shown = {}, at = 1, query = "" } end
+  local list: Palette.Going = if now ~= nil and now.word == word then now else { id = id, word = assert(word), items = going.choices(assert(word), part), shown = {}, at = 1, query = "" } end
   list.query, list.at = String.trim(assert(query)), 1
-  list.shown = Palette.best((list.query:gsub(":%d+$", "")), list.items, 9)
+  list.shown = Palette.best((list.query:gsub(":%d+$", "")), list.items, 12)
   going.picking = list
   going.picked(id)
 end
@@ -3998,7 +4014,7 @@ going.pick = function(part: Part?, text: string): (true) | (nil, Failure)
       tell({ kind = "does", id = "page", how = word })
       return true
     end
-    local items = going.choices(word!, folder_of(going.recent() or active_column()))
+    local items = going.choices(word!)
     now = { id = "page", word = word!, items = items, shown = Palette.best((query!:gsub(":%d+$", "")), items, 1), at = 1, query = assert(query) }
   end
   local list = now!
@@ -4034,7 +4050,12 @@ going.pick = function(part: Part?, text: string): (true) | (nil, Failure)
   if one == nil then
     return nil, Failure.new(list.word .. ": " .. (if list.word == "Go" then "no window or file" else "no command" end) .. " has the letters " .. list.query)
   end
-  if list.word == "Do" then return control(its, "run " .. one.does) end
+  if list.word == "Do" then
+    local on = one.on or list.id
+    -- The window of the command can have closed in the meantime.
+    if on ~= "page" and parts[on] == nil then return true end
+    return control(parts[on], "run " .. one.does)
+  end
   local window = parts[one.does]
   if window ~= nil and line == "" then
     focus(window)

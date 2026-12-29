@@ -148,3 +148,23 @@ local function test_do_runs_a_command_and_the_line_of_the_page_comes_back()
     line("")
   end)
 end
+
+local function test_do_begins_with_the_commands_of_the_tag()
+  Desk.run(function(desk)
+    local home = desk:window("home.md").id
+    types(desk, home, "Do ")
+    assert(String.starts_with(listed(desk), ">Edit Get Del Left "), listed(desk))
+    types(desk, home, "")
+    -- In the page, the commands of the window where the person was are first, and they are for that window.
+    desk:line("home.md", "New plan.md")
+    local plan = desk:window("plan.md").id
+    desk:write(plan .. "/tag", (desk.parts[plan]!.tag:gsub(" |", " date |")))
+    desk:ctl(plan, "held {}")
+    types(desk, "page", "Do ")
+    assert(listed(desk):find("Del .*date Back Newcol Tidy List Map Talk Draw") ~= nil and listed(desk):find("Undo", 1, true) == nil, listed(desk))
+    types(desk, "page", "Do del")
+    assert(listed(desk) == ">Del Delcol", listed(desk))
+    desk:ctl("page", "pick 1")
+    assert(desk:has("plan.md") == nil and desk:has("home.md") ~= nil, desk:picture())
+  end)
+end

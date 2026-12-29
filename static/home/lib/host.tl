@@ -331,6 +331,8 @@ local record Host
   record Choice
     text: string
     note?: string
+    --- Whether it is a command of a tag, which has the color of one.
+    here?: boolean
   end
 
   --- A line of the program. The fields that go with each `kind` are above.
