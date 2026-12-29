@@ -1675,11 +1675,13 @@ local function active_column(): Part
   return in_view(1)
 end
 
---- Returns the last column in view, for program output. If there is only one column, adds a second one, unless the page is too narrow.
-local function output_column(): Part
+--- Returns the column for the output of a program that the window or the column `from` started: that of `from`. Without it, or if it was closed, returns the last
+--- column in view. If there is only one column, adds a second one, unless the page is too narrow.
+local function output_column(from?: Part): Part
   -- On a phone, one window fills the page, so another column takes no space there.
   if #columns == 1 and (sizes.page <= 600 or sizes.page >= 700) then return new_column() end
-  return in_view(#columns)
+  if from == nil or parts[from.id] ~= from then return in_view(#columns) end
+  return if from.windows ~= nil then from else column_of(from) end
 end
 
 local function made_window(tag: string): Part
@@ -1724,7 +1726,7 @@ local function appear(window: Part)
     window.size = sum / #windows
     windows[#windows + 1] = window
   else
-    put_in(named or output_column(), window, from)
+    put_in(named or output_column(from), window, from)
   end
   laid()
   told(window)
@@ -1774,7 +1776,7 @@ end
 local function trouble(from: Part, text: string)
   local folder = folder_of(from)
   local window = called_so("+Errors", folder) or
-    new_window(output_column(), short(folder .. "/+Errors") .. " | ", from)
+    new_window(output_column(from), short(folder .. "/+Errors") .. " | ", from)
   appear(window)
   add_output(window, text .. "\n")
 end
@@ -3869,7 +3871,7 @@ local function goes_to(word: string, from: Part): boolean
   local folder = folder_of(from)
   local there = window_of(word, folder .. "/")
   if there ~= nil then appear(there) end
-  local window = there or new_window(output_column(), short(place(word, folder .. "/")) .. " | ")
+  local window = there or new_window(output_column(from), short(place(word, folder .. "/")) .. " | ", if from.windows == nil then from else nil end)
   focus(window)
   going.begun = window.id
   return true
@@ -4239,11 +4241,11 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     end
     if part == nil then
       if its ~= nil then return control(going.target(nil, its), its.does) end
-      if goes_to(rest, active_column()) then return true end
+      -- No window started a command of the page, so its output appears in the last column in view, or in a new one.
+      local last = in_view(#columns)
+      if goes_to(rest, last) then return true end
       if is_file(rest, HOME .. "/") then return open(active_column(), rest) end
-      -- Output for a command of the page appears in its last column, or in a new one.
-      local column = active_column()
-      shell(column, rest)
+      shell(last, rest)
       return true
     end
     -- While the person draws, some words are about the marks.
@@ -5436,7 +5438,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
       local ok, why = control(if part == false then nil else part end, line)
       if ok == nil then
         if person and QUIET[line:match("^%l*") or ""] == nil then
-          trouble(if part == false then active_column() else part end, tostring(why))
+          trouble(if part == false then in_view(#columns) else part end, tostring(why))
         end
         return nil, why
       end
@@ -5719,7 +5721,7 @@ local function keep()
   going.unkept = true
   if not going.full then
     going.full = true
-    trouble(active_column(), "The page is not stored, and its next start will show an older state: " .. tostring(why))
+    trouble(in_view(#columns), "The page is not stored, and its next start will show an older state: " .. tostring(why))
   end
 end
 going.keep = keep
@@ -5925,7 +5927,7 @@ Poll.run(function()
   worded("page", page_tag)
   tell({ kind = "ready" })
   local lines = Own.text("start.sh"):gsub("#[^\n]*", "")
-  if String.trim(lines) ~= "" then shell(active_column(), ". " .. Own.path("start.sh")) end
+  if String.trim(lines) ~= "" then shell(in_view(#columns), ". " .. Own.path("start.sh")) end
   local serving = Poll.spawn(function()
     while true do
       local conn = listener:accept()
@@ -5948,7 +5950,7 @@ Poll.run(function()
     end
     if #readers == 0 and Clock.sleep(Clock.seconds(6)) == nil then return end
     local ready, why = Docs.ready()
-    if ready == nil then trouble(active_column(), tostring(why)) end
+    if ready == nil then trouble(in_view(#columns), tostring(why)) end
     for _, one in ipairs(readers) do
       if parts[one.id] == one then local _, _ = get(one) end
     end
@@ -6004,7 +6006,7 @@ Poll.run(function()
       return text
     end
     local function told_faults(faults: {string})
-      if #faults > 0 then trouble(active_column(), table.concat(faults, "\n")) end
+      if #faults > 0 then trouble(in_view(#columns), table.concat(faults, "\n")) end
     end
     told_faults(theme_faults)
     local checked, owned = false, ""
@@ -6116,7 +6118,7 @@ Poll.run(function()
         checked = true
         for _, one in ipairs(kinds) do
           if one.how ~= "markdown" and one.how ~= "image" and views[one.how] ~= true then
-            trouble(active_column(), "kinds.tl:" .. tostring(one.line) .. ": there is no view " .. one.how .. ". Write markdown, image or the name of a file in views/")
+            trouble(in_view(#columns), "kinds.tl:" .. tostring(one.line) .. ": there is no view " .. one.how .. ". Write markdown, image or the name of a file in views/")
             break
           end
         end

@@ -1,6 +1,6 @@
 # 5. columns
 
-The page chooses a place for each new window. A file opens in the column where you work. Output opens in the last column that you see. You can move everything.
+The page chooses a place for each new window. A file opens in the column where you work. The output of a program opens in the column of the window that started it. If the page has only one column, the output opens in a new one. You can move everything.
 
 ## move and resize
 
