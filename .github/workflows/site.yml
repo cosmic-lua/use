@@ -46,7 +46,7 @@
         {
           name: "run the browser tests",
           env: {COSMIC_BROWSER: "google-chrome", COSMIC_TEST_SANDBOX: "0", PART: "${{ matrix.part }}"},
-          run: "google-chrome --version; nproc; for i in 1 2 3; do bin/cosmic test --jobs 3 --show-output --all tests/bridge_test.tl 2>\&1 | grep -v 'static asset'; done",
+          run: "google-chrome --version; nproc; for i in 1 2 3; do bin/cosmic test --jobs 3 --show-output --all tests/bridge_test.tl 2>&1 | grep -v 'static asset'; done",
         },
       ],
     },
