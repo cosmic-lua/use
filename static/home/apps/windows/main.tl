@@ -783,7 +783,7 @@ local function told_status(window: Part)
   local sends = window.listens
   if sends ~= nil then
     status = ""
-    if talks ~= "writing" then talks = String.trim(talks .. " [Stop](!Talk) " .. sends) end
+    if talks ~= "writing" then talks = String.trim(talks .. " [■](!Talk \"Stop\") " .. sends) end
   end
   local first = State.first(window.records or {})
   -- While a word is completed, the matches have the whole place.
@@ -2714,9 +2714,9 @@ local function talk(window: Part, rest: string): (true) | (nil, Failure)
   if what == nil then return nil, why end
   local in_body, sends = what["body"] == true, ""
   if in_body then
-    if is_free(window) then sends = "[Send](!Send)" end
+    if is_free(window) then sends = "[↑](!Send \"Send\")" end
   else
-    sends = "[" .. (if what["asking"] == true then "Note" elseif window.input == true then "Send" else "Run" end) .. "](!Enter)"
+    sends = if what["asking"] == true then "[+](!Enter \"Note\")" elseif window.input == true then "[↑](!Enter \"Send\")" else "[►](!Enter \"Run\")" end
   end
   window.talks, window.listens = "starting", sends
   told_status(window)
@@ -4500,7 +4500,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
       -- The search and the microphone are off in a new page.
       part.finds = nil
       told(part)
-      if part.listens ~= nil or not String.ends_with(part.talks or "", "](!Enter)") then
+      if part.listens ~= nil or (part.talks or ""):find("](!Enter ", 1, true) == nil then
         part.talks, part.listens = nil, nil
       end
       if part.windows == nil then told_status(part) end

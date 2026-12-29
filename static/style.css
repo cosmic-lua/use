@@ -56,7 +56,7 @@ body { user-select: none; -webkit-user-select: none; }
 /* The tag has the words of a note. */
 .asking > .line::after { content: 'note'; flex: none; padding: 6px 12px 6px 0; color: var(--link); font: var(--mono-size)/1.5 var(--mono); }
 /* The sound wave of a window that listens (talk.js). It hangs from the top edge of the tag, behind the words, and takes no space. */
-.window > .line { position: relative; isolation: isolate; } .wave { position: absolute; z-index: -1; top: 0; left: 0; width: 100%; height: calc(6px + var(--mono-size)*1.5); color: color-mix(in srgb, var(--link) 28%, var(--tag)); pointer-events: none; }
+.window > .line { position: relative; isolation: isolate; } .wave { position: absolute; z-index: -1; top: 0; left: 0; width: 100%; height: 16px; color: color-mix(in srgb, var(--link) 18%, var(--tag)); pointer-events: none; }
 /* During speech, the status is one short word and its buttons, which stay in view. */
 .listens > .line > .status { max-width: none; }
 /* The state that a program reports. */
