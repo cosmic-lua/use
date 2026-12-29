@@ -19,6 +19,44 @@ final class Test: XCTestCase {
     page.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap(); waits(app.keyboards.firstMatch)
   }
 
+  /// One finger stays at `at` for a while, and another one beside it goes by each of `ways`. XCTest has no public way to do this.
+  private func beside(_ at: CGPoint, _ ways: [CGFloat]) {
+    typealias New = @convention(c) (NSObject, Selector, CGPoint, Double) -> NSObject
+    typealias Move = @convention(c) (NSObject, Selector, CGPoint, Double) -> Void
+    typealias Lift = @convention(c) (NSObject, Selector, Double) -> Void
+    typealias Named = @convention(c) (NSObject, Selector, NSString, Int) -> NSObject
+    typealias Send = @convention(c) (NSObject, Selector, UnsafeMutableRawPointer?) -> Bool
+    func new(_ name: String) -> NSObject { (NSClassFromString(name) as AnyObject).perform(NSSelectorFromString("alloc")).takeUnretainedValue() as! NSObject }
+    func path(_ at: CGPoint, _ time: Double) -> NSObject { let one = new("XCPointerEventPath"), does = NSSelectorFromString("initForTouchAtPoint:offset:"); return unsafeBitCast(one.method(for: does), to: New.self)(one, does, at, time) }
+    func move(_ one: NSObject, _ to: CGPoint, _ time: Double) { let does = NSSelectorFromString("moveToPoint:atOffset:"); unsafeBitCast(one.method(for: does), to: Move.self)(one, does, to, time) }
+    func lift(_ one: NSObject, _ time: Double) { let does = NSSelectorFromString("liftUpAtOffset:"); unsafeBitCast(one.method(for: does), to: Lift.self)(one, does, time) }
+    let empty = new("XCSynthesizedEventRecord"), named = NSSelectorFromString("initWithName:interfaceOrientation:"), all = unsafeBitCast(empty.method(for: named), to: Named.self)(empty, named, "beside", 1)
+    // XCTest puts more events into a longer way, and lifts a finger that has no event when another one has. So all fingers go equally far in each step.
+    let add = NSSelectorFromString("addPointerEventPath:"), unit = 0.1, far = 4.0, first = path(at, 0); var step = 0
+    func rests(_ to: Int) { while step < to { step += 1; move(first, CGPoint(x: at.x + (step % 2 == 0 ? 0 : far), y: at.y), unit * Double(step)) } }
+    all.perform(add, with: first); rests(Int(0.6 / unit))
+    for way in ways {
+      let from = step, count = Int(abs(way) / far), one = path(CGPoint(x: at.x + 120, y: at.y), unit * Double(from))
+      for n in 1...count { move(one, CGPoint(x: at.x + 120, y: at.y + (way < 0 ? -far : far) * CGFloat(n)), unit * Double(from + n)) }
+      lift(one, unit * Double(from + count)); all.perform(add, with: one); rests(from + count + Int(0.3 / unit))
+    }
+    lift(first, unit * Double(step))
+    let send = NSSelectorFromString("synthesizeWithError:"); XCTAssert(unsafeBitCast(all.method(for: send), to: Send.self)(all, send, nil), "no fingers"); sleep(1)
+  }
+
+  /// A finger that scrolls beside one that stays still goes from window to window: into view on a phone, and to the largest size on an iPad. The texts are long,
+  /// so one finger that goes up would only scroll the text.
+  private func goes_beside() {
+    runs("seq 300 > ~/a.txt", "seq 300 > ~/b.txt", "~/a.txt", "~/b.txt")
+    let all = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window '")), b = app.otherElements["window b.txt"], small = app.frame.width <= 600; waits(b)
+    let at = CGPoint(x: b.frame.minX + 60, y: app.frame.midY)
+    func here() -> String { let its = all.allElementsBoundByIndex.filter { small ? $0.isHittable : $0.frame.minX <= at.x && $0.frame.maxX > at.x }; return its.max { $0.frame.height < $1.frame.height }?.identifier ?? "none" }
+    let was = b.frame; beside(at, [32]); XCTAssertEqual(b.frame, was, "a short way does not go back")
+    beside(at, [100]); picture("14a window above"); XCTAssertEqual(here(), "window a.txt")
+    beside(at, [-100]); picture("14b window below"); XCTAssertEqual(here(), "window b.txt")
+    XCTAssertFalse(app.buttons["map a.txt"].exists, "the fingers opened the map")
+  }
+
   func testWindows() {
     app.launch(); picture("0 start")
     let home = app.otherElements["window home.md"]
@@ -52,6 +90,7 @@ final class Test: XCTestCase {
     let went = expectation(for: NSPredicate(format: "hittable == true"), evaluatedWith: home); wait(for: [went], timeout: 15); picture("12 went")
     XCUIDevice.shared.orientation = .landscapeLeft; sleep(2); picture("13 landscape")
     XCUIDevice.shared.orientation = .portrait; sleep(2); picture("14 portrait")
+    goes_beside()
     print(app.debugDescription)
   }
 
