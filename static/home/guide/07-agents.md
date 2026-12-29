@@ -42,7 +42,7 @@ The right side of the tag shows the state: `working`, `done` when an answer is r
 
 ## find it again
 
-The machine stores each conversation as a session in the database of `cosmic agent`, also after you close the window. The database has all that the agent did, with the whole output of its commands. This is so for every company, and for Claude Code and Antigravity. Type these lines after the bar of the tag of `plan.md`:
+The machine stores each conversation as a session in the database of `cosmic agent`, also after you close the window. The database has your words, the answers, and each command with the output that the model received. This is so for every company, and for Claude Code and Antigravity. Type these lines after the bar of the tag of `plan.md`:
 
 - `cosmic agent sessions` lists the sessions of this folder, with their numbers.
 - `cosmic agent show --session 1 --full` shows session 1.

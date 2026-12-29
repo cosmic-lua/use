@@ -35,6 +35,7 @@ local Settings = require("lib.settings")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local type Provider = require("cosmic.agent.provider")
+local type Sessions = require("cosmic.agent.sessions")
 local State = require("lib.state")
 local String = require("cosmic.string")
 local Todo = require("lib.todo")
@@ -524,8 +525,23 @@ local offered: mut {string: boolean} = {}
 
 --- The id of the conversation in Claude Code or Antigravity, or "", and which of them has it.
 local session, session_by = "", ""
---- The ids in the database of the conversation that this program holds, and of the one that Claude Code or Antigravity holds, or 0.
-local held_id, bridged_id = 0, 0
+--- The sessions of the conversation that this program holds, and of the one that Claude Code or Antigravity holds.
+local mine: Session? = nil
+local theirs: Session? = nil
+--- Whether the conversation can be stored. If not, the agent works without it.
+local stores = true
+
+--- Returns `one` as a value of JSON.
+local function numbers(one: Session?): Json.Value
+  return if one ~= nil then { id = one.id, began = one.began } else false end
+end
+
+--- Returns the session that [`numbers`] made `value` from, or nil.
+local function session_of(value: Json.Value?): Session?
+  local one = Json.object_of(value) or {}
+  local id, began = Json.integer_of(one["id"]), Json.integer_of(one["began"])
+  return if id ~= nil and began ~= nil then { id = id, began = began } else nil end
+end
 
 --- Stores the state of this program for its next start.
 local function keep()
@@ -533,7 +549,7 @@ local function keep()
   for name in pairs(watched) do
     names[#names + 1] = name
   end
-  assert(Fs.write(KEPT, assert(Json.encode({ model = model, effort = effort, session = session, session_by = session_by, held_id = held_id, bridged_id = bridged_id, words = Json.array(WORDS), watched = Json.array(names), listed = listed, list_name = list_name, owed = owed }))))
+  assert(Fs.write(KEPT, assert(Json.encode({ model = model, effort = effort, session = session, session_by = session_by, mine = numbers(mine), theirs = numbers(theirs), words = Json.array(WORDS), watched = Json.array(names), listed = listed, list_name = list_name, owed = owed }))))
 end
 
 --- Restores the stored state and returns true, or returns false if nothing is stored.
@@ -542,7 +558,7 @@ local function back(): boolean
   local kept = if text ~= nil then Json.decode_object(text) else nil end
   if kept == nil then return false end
   model, effort, session, session_by = word(kept, "model"), word(kept, "effort"), word(kept, "session"), word(kept, "session_by")
-  held_id, bridged_id = Json.integer_of(kept["held_id"]) or 0, Json.integer_of(kept["bridged_id"]) or 0
+  mine, theirs = session_of(kept["mine"]), session_of(kept["theirs"])
   listed, list_name, owed = word(kept, "listed"), word(kept, "list_name"), word(kept, "owed")
   for _, one in ipairs(Json.array_of(kept["words"]) or {}) do
     offered[Json.string_of(one) or ""] = true
@@ -885,14 +901,35 @@ local function serve()
   if not held then answers(first.model) end
   local cwd = assert(sys.getcwd())
   local where = "Your id is " .. own .. ", which is also the id of your window. Your folder is " .. cwd .. ". A name without a / at the start is relative to it."
-  local stored = if held_id ~= 0 then Session.load(held_id) else nil end
+  --- Says that the conversation is not stored from now on.
+  local function unstored(why: Failure)
+    if stores then tell("*This conversation is not stored: " .. tostring(why) .. "*") end
+    stores = false
+  end
+  --- Returns `one`, or nil if the person deleted it.
+  local function present(one: Session?): Session?
+    if one == nil then return nil end
+    local there, why = Session.exists(one)
+    if there == nil then unstored(why) end
+    return if there == false then nil else one end
+  end
+  mine, theirs = present(mine), present(theirs)
+  local stored: Sessions.Loaded? = nil
+  if stores and mine ~= nil then
+    local loaded, why = Session.load(mine!)
+    if loaded == nil then unstored(why) else stored = loaded end
+  end
   local agent = Agent.new({ provider = first.provider, sign = first.sign, base_url = first.base, model = first.model, effort = level(first.model), cwd = cwd, tools = TOOLS, system = SYSTEM,
     where = where, messages = if stored ~= nil then stored.messages else nil end, restarts = if stored ~= nil then stored.restarts else nil end,
     ended = if stored ~= nil then stored.ended else nil end })
   if stored ~= nil then
-    agent.db, agent.id = Session.db(), held_id
+    agent.db, agent.id = Session.db(), mine!.id
     -- The program can have ended while a tool ran.
-    assert(agent:settle())
+    local ok, why = agent:settle()
+    if ok == nil then
+      agent.db, agent.id = nil, nil
+      unstored(why)
+    end
   end
   keep()
   local streamed = false
@@ -940,26 +977,41 @@ local function serve()
     return out
   end
   agent.stopping, agent.steering = stopping, steering
-  --- Returns the id of the conversation that Claude Code or Antigravity holds.
-  local function bridged(): integer
-    if bridged_id == 0 then
-      bridged_id = Session.start(cwd, agent.model)
-      keep()
-    end
-    return bridged_id
-  end
-  local began = 0
   local talk: Bridge.Talk = { session = session, model = "", effort = "", system = SYSTEM .. "\n\n" .. where, tools = TOOLS, together = { ask = true, read = true }, cwd = cwd, on = comes,
     steering = steering, stopping = stopping, begun = function(id: string)
       session = id
-      if id == "" then bridged_id = 0 end
       keep()
-    end, said = function(role: string, content: Json.Value, name?: string)
-      Session.add(bridged(), role, content, agent.model, name)
-    end, turned = function(line: Json.Value, cost?: number, why?: string)
-      Session.turn(bridged(), { model = agent.model, effort = agent.effort, system = SYSTEM .. "\n\n" .. where, began = began, line = line, cost = cost, error = why })
-      began = Clock.now_ns()
+    end, said = function(_: string, _: Json.Value, _?: string) end, turned = function(_: Json.Value, _?: number, _?: string)
     end }
+  --- Starts a session if the conversation of the next turn has none, and lets Claude Code or Antigravity write to theirs.
+  local function record()
+    local now = if by == "" then mine else theirs end
+    if now == nil and stores then
+      local made, why = Session.start(cwd, agent.model)
+      if made == nil then
+        unstored(why)
+      elseif by == "" then
+        mine = made
+        agent.db, agent.id = Session.db(), made.id
+      else
+        theirs = made
+      end
+      now = made
+      keep()
+    end
+    local its, began = now, Clock.now_ns()
+    talk.said = function(role: string, content: Json.Value, name?: string)
+      if its == nil or not stores then return end
+      local ok, why = Session.add(its, role, content, agent.model, name)
+      if ok == nil then unstored(why) end
+    end
+    talk.turned = function(line: Json.Value, cost?: number, failed?: string)
+      if its == nil or not stores then return end
+      local ok, why = Session.turn(its, { model = agent.model, effort = agent.effort, system = talk.system, began = began, line = line, cost = cost, error = failed })
+      if ok == nil then unstored(why) end
+      began = Clock.now_ns()
+    end
+  end
   while true do
     local event: ({string: Json.Value} | false)? = if #later > 0 then table.remove(later, 1) else queue:receive() end
     if event == nil or event == false then break end
@@ -970,7 +1022,7 @@ local function serve()
       if now.model ~= agent.model or level(now.model) ~= agent.effort or other then
         agent.model, agent.effort, by = now.model, level(now.model), now.by
         answers(now.model)
-        if other and (held_id ~= 0 or session ~= "") then
+        if other and (mine ~= nil or session ~= "") then
           tell("*Claude Code and Antigravity keep conversations of their own, so this model does not know what the last one said.*")
         end
       end
@@ -1000,17 +1052,13 @@ local function serve()
         owed = ""
         if changed ~= "" then words = words .. "\n\n(" .. changed .. ")" end
         lists = false
-        if by ~= "" then
-          -- The two do not know the conversations of each other.
-          if by ~= session_by then session, talk.session, session_by, bridged_id = "", "", by, 0 end
-          bridged()
-        elseif agent.id == nil then
-          held_id = Session.start(cwd, agent.model)
-          agent.db, agent.id = Session.db(), held_id
-          keep()
+        -- The two do not know the conversations of each other.
+        if by ~= "" and by ~= session_by then
+          session, talk.session, session_by, theirs = "", "", by, nil
         end
-        began = Clock.now_ns()
-        local whole = words .. "\n\n(The time: " .. now_text() .. ". Your session: " .. tostring(if by ~= "" then bridged_id else held_id end) .. ". The windows now: " .. windows() .. ")"
+        record()
+        local its = if by == "" then mine else theirs end
+        local whole = words .. "\n\n(The time: " .. now_text() .. "." .. (if its ~= nil then " Your session: " .. tostring(its.id) .. "." else "" end) .. " The windows now: " .. windows() .. ")"
         local ok: true? = nil
         local why: Failure? = nil
         if by ~= "" then

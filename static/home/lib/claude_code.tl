@@ -23,7 +23,8 @@ local record ClaudeCode
 end
 
 --- Runs one turn of `talk` with `words`, and with the words that `steering` returns meanwhile.
-function ClaudeCode.prompt(talk: Bridge.Talk, words: string): (true) | (nil, Failure)
+--- If `again` is true, the conversation already has `words`.
+function ClaudeCode.prompt(talk: Bridge.Talk, words: string, again?: boolean): (true) | (nil, Failure)
   local made, unmade = Bridge.ask("POST", "", assert(Json.encode({ model = talk.model, effort = talk.effort, resume = talk.session, system = talk.system .. HERE })))
   if made == nil then return nil, unmade end
   local id = Json.string_of(assert(Json.decode_object(made))["id"]) or ""
@@ -38,7 +39,6 @@ function ClaudeCode.prompt(talk: Bridge.Talk, words: string): (true) | (nil, Fai
     if ok == nil then unsent = unsent or why end
   end
   local function say(text: string)
-    talk.said("user", text)
     send({ type = "user", message = { role = "user", content = text } })
   end
   --- Answers the MCP message in the line `request`.
@@ -84,6 +84,7 @@ function ClaudeCode.prompt(talk: Bridge.Talk, words: string): (true) | (nil, Fai
           local result = Tools.dispatch(talk.tools, Json.string_of(params["name"]) or "", Json.object_of(params["arguments"]) or {}, { cwd = talk.cwd })
           -- Claude Code gives these words to the model together with the result.
           for _, more in ipairs(heard()) do
+            talk.said("user", more)
             say(more)
           end
           mcp(line, message, { content = Json.array({ { type = "text", text = String.as_utf8(result.text) } }), isError = result.is_error })
@@ -128,11 +129,15 @@ function ClaudeCode.prompt(talk: Bridge.Talk, words: string): (true) | (nil, Fai
       -- Words that arrived during the last answer start another turn.
       local more = heard()
       over, stopped = #more == 0, false
-      if not over then say(table.concat(more, "\n\n")) end
+      if not over then
+        talk.said("user", table.concat(more, "\n\n"))
+        say(table.concat(more, "\n\n"))
+      end
     end
     return nil
   end
 
+  if again ~= true then talk.said("user", words) end
   say(words)
   while not over and trouble == nil do
     if talk.stopping() and not stopped then
@@ -157,9 +162,8 @@ function ClaudeCode.prompt(talk: Bridge.Talk, words: string): (true) | (nil, Fai
   if why == nil then return true end
   if lost and talk.session ~= "" then
     talk.session = ""
-    talk.begun("")
     talk.on("delta", "*Claude Code no longer has the earlier conversation, so this is a new one.*\n\n")
-    return ClaudeCode.prompt(talk, words)
+    return ClaudeCode.prompt(talk, words, true)
   end
   return nil, why
 end
