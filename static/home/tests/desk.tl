@@ -435,9 +435,11 @@ local class Desk
       end
       return nil
     end)
-    to = (to:gsub("%%(%x%x)", function(digits: string): string
+    -- As app.js, which leaves the part after `#` as it is.
+    local file = (to:match("^[^#]*") or ""):gsub("%%(%x%x)", function(digits: string): string
       return string.char(math.tointeger(tonumber(digits, 16)) or 0)
-    end))
+    end)
+    to = file .. (to:match("#.*$") or "")
     if String.starts_with(to, "!") then
       self:press(name, to:sub(2))
     else
@@ -462,14 +464,34 @@ local class Desk
     return length(body:sub(1, assert(body:find(text, 1, true)) - 1))
   end
 
-  --- Types `words` over the selection in the body of a window, and presses Enter. The words are a note.
+  --- Types `words` over the selection in the body of a window, and presses Enter. The words are a comment.
   function comment(self, name: string, words: string)
     self:line(name, words, true)
   end
 
+  --- Waits until the page has an open comment on the window `name` whose last text is `words`, and returns the words that it is on.
+  function commented(self, name: string, words: string): string
+    return self:wait("the comment " .. words .. " on " .. name, function(): string?
+      local part = self:has(name)
+      if part == nil then return nil end
+      for i = #self.said, 1, -1 do
+        local said = self.said[i]!
+        if said.kind ~= "drawing" or said.id ~= part.id then continue end
+        for _, one in ipairs(said.comments or {}) do
+          if one.says[#one.says]!.text == words then
+            return units(part.body, one.on.from, one.on.to)
+          end
+        end
+        return nil
+      end
+      return nil
+    end)
+  end
+
   --- Types `words` after the bar of a tag, and presses Enter there. The tag must have a command word. If `asking` is true, the person typed the words in
   --- the body.
-  function line(self, name: string, words: string, asking?: boolean)
+  --- `answers` is the id of a comment, if a host without a field for answers asked for an answer to it.
+  function line(self, name: string, words: string, asking?: boolean, answers?: string)
     local id = self:id_of(name)
     -- The program adds the command words of a new window after its text. What is typed before that would remove them.
     if self:has(id) ~= nil then
@@ -484,9 +506,9 @@ local class Desk
     if id == "page" then self.page_tag = tag else part_of(self.parts, id).tag = tag end
     self:write(id .. "/tag", tag)
     local at = length(tag)
-    local what: mut {string: Json.Value} = { from = at, to = at, note = false, fresh = true }
+    local what: mut {string: Json.Value} = { from = at, to = at, comment = false, fresh = true }
     if part ~= nil and part.held ~= nil then what["held"] = part.held! end
-    if asking == true then what["asking"] = { line = "" } end
+    if asking == true then what["asking"] = { line = "", id = answers or "" } end
     self:ctl(id, "enter " .. assert(Json.encode(what)))
   end
 

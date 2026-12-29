@@ -1,6 +1,6 @@
 # 5. columns
 
-The page chooses a place for each new window. A file opens in the column where you work. Output and notes open in the last column that you see. You can move everything.
+The page chooses a place for each new window. A file opens in the column where you work. Output opens in the last column that you see. You can move everything.
 
 ## move and resize
 
@@ -42,7 +42,7 @@ Some browsers use Cmd and a number for their tabs. In that case, [install the pa
 
 - `Map` shows all windows at once, small. Click one to go to it. Drag windows and columns there to move them.
 - `List` shows a table of all windows, also of programs that have no window on the page.
-- `Tidy` closes empty columns and the output of programs that ended. Your texts, notes and agents stay.
+- `Tidy` closes empty columns and the output of programs that ended. Your texts and agents stay.
 
 ## try it
 
@@ -57,7 +57,7 @@ One window fills the page.
 
 - Swipe sideways to go to the next column. Swipe up or down on the tag to go to the next window.
 - Click a word in a tag to run it. A phone has no Cmd or Option key, so use these words in place of keys.
-- To write a [note](06-notes.md), hold a word to select it. Then click the empty part of the tag and type. To run a line there, first click in the text, so that nothing is selected.
+- To write a [comment](06-comments.md), hold a word to select it. Then click the empty part of the tag and type. To run a line there, first click in the text, so that nothing is selected.
 - Click `Map`, or pinch with two fingers, to see all windows.
 
-Next: [Notes](06-notes.md)
+Next: [Comments](06-comments.md)

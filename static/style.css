@@ -59,8 +59,8 @@ body { user-select: none; -webkit-user-select: none; }
 .edge:hover, .edge.held { background: color-mix(in srgb, var(--link) 45%, transparent); transition: background 0s .1s; }
 /* The status that a program writes at the right of a tag. */
 .status { flex: none; max-width: 50%; padding: 6px 12px 6px 0; color: var(--ink); font: var(--mono-size)/1.5 var(--mono); white-space: pre; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; } .status:empty { display: none; }
-/* The tag has the words of a note. */
-.asking > .line::after { content: 'note'; flex: none; padding: 6px 12px 6px 0; color: var(--link); font: var(--mono-size)/1.5 var(--mono); }
+/* The tag has the words of a comment. */
+.asking > .line::after { content: 'comment'; flex: none; padding: 6px 12px 6px 0; color: var(--link); font: var(--mono-size)/1.5 var(--mono); }
 /* The sound wave of a window that listens (talk.js). Its dots are in the free space above the words of the tag. */
 .window > .line { position: relative; isolation: isolate; } .wave { position: absolute; z-index: -1; top: 0; left: 0; width: 100%; height: 8px; color: color-mix(in srgb, var(--link) 45%, var(--tag)); pointer-events: none; }
 /* During speech, the status is one short word and its buttons, which stay in view. */
@@ -107,7 +107,7 @@ body { user-select: none; -webkit-user-select: none; }
 .gone { position: fixed; z-index: 5; background: var(--gone); pointer-events: none; }
 /* The field for a hidden text (app.js). */
 .secret { flex: none; margin: 14px var(--pad) 0; padding: 7px 10px; border: 1px solid var(--link); border-radius: var(--round); background: var(--field); color: inherit; font: var(--mono-size)/1.5 var(--mono); outline: 0; }
-.body { flex: 1; min-height: 0; overflow: auto; padding: 14px var(--pad) 40px; outline: 0; overflow-wrap: anywhere; }
+.body { position: relative; flex: 1; min-height: 0; overflow: auto; padding: 14px var(--pad) 40px; outline: 0; overflow-wrap: anywhere; }
 .body > * { max-width: var(--width); }
 /* The browser avoids a short last line in a paragraph. The last paragraph of a running program is excluded, because its words would move when more text arrives. */
 .body :is(p, li, h2, h3, blockquote) { text-wrap: pretty; } h1 { text-wrap: balance; } .works > .body > :last-child, .works > .body > :last-child * { text-wrap: wrap; }
@@ -129,6 +129,13 @@ body { user-select: none; -webkit-user-select: none; }
 .ink { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: visible; fill: none; stroke: var(--pen); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
 .ink .hit { stroke: transparent; stroke-width: 14; } .ink text { fill: var(--pen); stroke: none; font: var(--mono-size)/1.3 var(--mono); } .ink .paper { fill: var(--paper); stroke: var(--pen); stroke-width: 1; } .ink text.hit { fill: transparent; }
 .ink circle { fill: var(--paper); stroke-width: 2; } .ink .chosen > :first-child { filter: drop-shadow(0 0 3px var(--pen)); }
+/* The comments on a window (comments.js): a sign at the end of a line, with the number of the texts, and the group of these texts below the line. */
+.groups { position: absolute; z-index: 1; top: 0; left: 0; right: 0; width: auto; max-width: none; height: 0; font: var(--size)/1.45 var(--sans); } .body > .groups.groups + * { margin-top: 0; }
+.remark { position: absolute; margin: 0; padding: 0 3px; border: 0; border-radius: var(--round); background: none; color: var(--link); font: var(--mono-size)/1.4 var(--mono); white-space: nowrap; transform: translateY(-50%); cursor: pointer; } .remark:hover, .remark:focus-visible { background: var(--link); color: var(--paper); outline: 0; } .remark.pale { opacity: .5; } .remark::before { content: ''; position: absolute; inset: -4px 0; } @media (pointer: coarse) { .remark::before { inset: -10px -4px; } }
+.group { position: absolute; left: var(--pad); right: var(--pad); max-width: var(--width); box-sizing: border-box; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--round); background: var(--tag); color: var(--text); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.said + .said { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); } .said > .who { color: var(--soft); font: var(--mono-size)/1.4 var(--mono); } .said b { color: var(--ink); } .said > .text > * { margin: 4px 0 0; }
+.answer { display: block; box-sizing: border-box; width: 100%; margin: 8px 0 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--round); background: var(--field); color: inherit; font: inherit; resize: none; overflow: hidden; field-sizing: content; outline: 0; } .answer:focus { border-color: var(--link); }
+.does { display: flex; gap: 14px; margin-top: 6px; } .does > button { margin: 0; padding: 0; border: 0; background: none; color: var(--link); font: var(--mono-size)/1.5 var(--mono); cursor: pointer; } .group.closed > .does::after { content: 'closed meanwhile'; margin-left: auto; color: var(--soft); font: var(--mono-size)/1.5 var(--mono); }
 /* The words of the mark are deleted. */
 .ink .gone { opacity: .4; stroke-dasharray: 2 6; }
 .draws > .drawing .hit { pointer-events: stroke; } .draws > .drawing :is(text.hit, circle) { pointer-events: all; } .draws .mark { cursor: pointer; } .draws .chosen { cursor: move; } .draws circle { cursor: grab; }
