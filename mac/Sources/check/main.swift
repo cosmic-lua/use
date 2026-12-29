@@ -5,6 +5,7 @@ import ImageIO
 import AVFoundation
 import Desk
 import Host
+import Inside
 
 setvbuf(stdout, nil, _IOLBF, 0)
 var wrong = 0
@@ -46,10 +47,10 @@ final class Stand: Seal {
 }
 let seal = Stand(), root = URL(fileURLWithPath: CommandLine.arguments[1]), out = URL(fileURLWithPath: CommandLine.arguments[2]), disk = out.appendingPathComponent("disk"), keys = Held()
 NSApplication.shared.setActivationPolicy(.prohibited)
-let places = Places(disk: disk, cosmic: root.appendingPathComponent("cosmic"), boot: root.appendingPathComponent("boot"), files: root.appendingPathComponent("home"), lock: root.appendingPathComponent("lock.tl"), bridge: root.appendingPathComponent("bridge.tl"))
+let places = Places(disk: disk, cosmic: root.appendingPathComponent("cosmic"), lock: root.appendingPathComponent("lock.tl"), bridge: root.appendingPathComponent("bridge.tl"))
 /// Stand-ins for Claude Code and Antigravity, which need Node (tests/data). They keep their files in a home folder of this test.
 let stand = URL(fileURLWithPath: CommandLine.arguments[3]).path, person = out.appendingPathComponent("person"), agents = ["HOME": person.path, "PATH": out.path + "/programs:" + stand + ":" + (ProcessInfo.processInfo.environment["PATH"] ?? "")]
-let desk = Desk(places, keys: keys, seal: seal, bridge: Bridge(places, variables: agents), fonts: root.appendingPathComponent("fonts")), page = desk.page
+let desk = Desk(places, keys: keys, seal: seal, bridge: Bridge(places, variables: agents), carry: { try Inside(root: disk.appendingPathComponent("root"), parts: root, disk: disk, plain: $0, locked: $1, variables: $2) }, fonts: root.appendingPathComponent("fonts")), page = desk.page
 
 /// Waits until `right` is true, for 30 seconds at most.
 @discardableResult func until(_ what: String, _ is_: @autoclosure () -> Any = "", within limit: Double = 30, _ right: () -> Bool) -> Bool {
@@ -124,18 +125,10 @@ let stands = page.names
 page.stop(); page.start(); until("the program has the layout of the map", page.names) { page.ready && page.names == stands }
 page.keys("cmd+."); settle()
 
-/// Returns whether a process whose command has `words` runs.
-func runs(_ words: String) -> Bool {
-  let ps = Process(), out = Pipe(); ps.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep"); ps.arguments = ["-f", words]; ps.standardOutput = out
-  try! ps.run(); ps.waitUntilExit(); return ps.terminationStatus == 0
-}
-let nap = "sleep 9\(getpid())"
-page.press(nap, in: "home.md")
-until("a program runs in a window") { runs(nap) }
+page.press("sleep 90", in: "home.md"); settle(0.5)
 let names = page.names, start = Date(), first = page.starts
 page.press("Restart", in: nil); until("Restart ends the machine and starts another one", page.names) { page.starts == first + 1 && page.ready && !page.names.isEmpty }
 expect("and it does not wait", -start.timeIntervalSinceNow < 4, -start.timeIntervalSinceNow)
-until("a program in a window ends with its machine", within: 1) { !runs(nap) }
 
 page.stop(); page.start()
 until("after a new start the windows are there again", page.names) { page.ready && page.names == names }
@@ -306,11 +299,11 @@ page.keys("cmd+z"); expect("and nothing after the program changed the tag", page
 page.ask("home.md", "Shell"); let typed_ = { page.text("+Shell") ?? "\(page.names)" }
 until("Shell shows its prompt", typed_()) { typed_() == "$ " }; settle(); expect("and has the cursor at its end", page.types(in: "+Shell") && page.rest("+Shell") == "", page.rest("+Shell") ?? "")
 page.end("+Shell", "echo one"); page.enter(); until("Enter runs the line", typed_()) { typed_() == "$ echo one\none\n$ " }; settle(); expect("and the cursor stays at the end", page.rest("+Shell") == "", page.rest("+Shell") ?? "")
-page.end("+Shell", "/bin/sleep 1; echo late"); page.enter(); page.end("+Shell", "echo "); until("output comes before what the person types meanwhile", typed_()) { typed_().hasSuffix("late\nlate\n$ echo ") }
+page.end("+Shell", "sleep 1; echo late"); page.enter(); page.end("+Shell", "echo "); until("output comes before what the person types meanwhile", typed_()) { typed_().hasSuffix("late\nlate\n$ echo ") }
 settle(); expect("and the cursor stays behind it", page.rest("+Shell") == "", page.rest("+Shell") ?? ""); page.put(cursor: 4, in: "+Shell"); page.enter(); until("Enter in a line above runs it again", typed_()) { typed_().hasSuffix("$ echo one\none\n$ echo ") }
 settle(); page.end("+Shell", "prac"); page.tab(); until("Tab completes the name of a folder", typed_()) { typed_().hasSuffix("$ echo practice/") }; settle(); expect("and puts the cursor behind it", page.rest("+Shell") == "", page.rest("+Shell") ?? "")
 page.enter(); until("the completed line runs", typed_()) { typed_().hasSuffix("$ echo practice/\npractice/\n$ ") }; settle()
-page.end("+Shell", "/bin/sleep 1; echo more"); page.enter(); page.end("+Shell", "ni", composes: true); settle(2.5); expect("output does not end the word of an input method", typed_().hasSuffix("more\nni") || typed_().hasSuffix("more\n$ ni"), typed_())
+page.end("+Shell", "sleep 1; echo more"); page.enter(); page.end("+Shell", "ni", composes: true); settle(2.5); expect("output does not end the word of an input method", typed_().hasSuffix("more\nni") || typed_().hasSuffix("more\n$ ni"), typed_())
 page.end("+Shell", "\u{4f60}"); until("and comes after it", typed_()) { typed_().hasSuffix("more\nmore\n$ \u{4f60}") }; picture("shell")
 page.end("+Shell", ""); page.pastes("; echo two\r\necho three\r\n", in: "+Shell"); until("pasted lines run", typed_()) { typed_().contains("\ntwo\n") && typed_().hasSuffix("three\n$ ") }
 page.press("Del", in: "+Shell"); until("the shell closes", page.names) { page.tag("+Shell") == nil }; settle()

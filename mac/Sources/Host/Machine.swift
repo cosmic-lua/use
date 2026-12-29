@@ -1,23 +1,19 @@
 import Foundation
 
-/// The places on this computer that a machine uses.
+/// The places on this computer that the app uses beside the machine.
 public struct Places: Sendable {
   /// The folder with the disk of the machine, its cache and its builds.
   public var disk: URL
-  /// The program `cosmic`.
+  /// The program `cosmic`, which runs `lock` and `bridge` beside the machine.
   public var cosmic: URL
-  /// The folder of the first program, `main.tl` (static/boot.tl).
-  public var boot: URL
-  /// The folder with the files that a person finds in their home folder at first (static/home).
-  public var files: URL
   /// The program that locks the disk (mac/lock.tl).
   public var lock: URL
   /// The program that runs the agents of this computer (cmd/bridge/main.tl).
   public var bridge: URL
-  public init(disk: URL, cosmic: URL, boot: URL, files: URL, lock: URL, bridge: URL) { self.disk = disk; self.cosmic = cosmic; self.boot = boot; self.files = files; self.lock = lock; self.bridge = bridge }
-  /// The variables for `cosmic`.
+  public init(disk: URL, cosmic: URL, lock: URL, bridge: URL) { self.disk = disk; self.cosmic = cosmic; self.lock = lock; self.bridge = bridge }
+  /// The variables for `lock`.
   var environment: [String: String] {
-    ProcessInfo.processInfo.environment.merging(["DISK": disk.path, "USE_FILES": files.path, "COSMIC_BUILD_HOME": "\(disk.path)/builds", "XDG_CACHE_HOME": "\(disk.path)/cache", "COSMIC_MEASURE": "\(disk.path)/measures.db", "TERM": "dumb"]) { $1 }
+    ProcessInfo.processInfo.environment.merging(["COSMIC_BUILD_HOME": "\(disk.path)/builds", "XDG_CACHE_HOME": "\(disk.path)/cache", "COSMIC_MEASURE": "\(disk.path)/measures.db", "TERM": "dumb"]) { $1 }
   }
 }
 
@@ -33,8 +29,32 @@ struct Lines {
   }
 }
 
-/// `cosmic machine` as a child process, with the program that holds the windows (static/home/apps/windows/main.tl). It is the native form of
-/// static/worker.js. All functions and answers run on the main thread.
+/// What runs `cosmic machine` and carries its bytes: the native host of cosmic in this process (mac/Sources/Inside).
+public protocol Carrier: AnyObject {
+  /// Starts the machine. Each function is called on any thread: with bytes of the output and of the errors, and once with the status when it has ended.
+  func start(output: @escaping (Data) -> Void, errors: @escaping (Data) -> Void, ended: @escaping (Int) -> Void) throws
+  /// Writes to the input. This waits while the input is full.
+  func write(_ bytes: Data)
+  /// Ends the input, so that the machine ends when its programs have ended.
+  func close()
+  /// Ends the machine now.
+  func end()
+}
+
+/// Prepares a machine. With `plain` it runs the original of each program, and not the person's version. With `locked` its disk is encrypted, and `variables` are
+/// more variables for its programs.
+public typealias Carry = (_ plain: Bool, _ locked: Bool, _ variables: [String: String]) throws -> Carrier
+
+/// Calls `took` with the bytes that come from `pipe`, until its end.
+public func read(_ pipe: Pipe, _ took: @escaping (Data) -> Void) {
+  pipe.fileHandleForReading.readabilityHandler = { file in
+    let bytes = file.availableData
+    if bytes.isEmpty { file.readabilityHandler = nil } else { took(bytes) }
+  }
+}
+
+/// `cosmic machine` with the program that holds the windows (static/home/apps/windows/main.tl). It is the native form of static/worker.js. All functions and
+/// answers run on the main thread.
 public final class Machine {
   /// The id of the window program in the machine.
   private static let windows = "windows"
@@ -47,50 +67,31 @@ public final class Machine {
   /// The end of what the programs wrote to the standard error.
   public private(set) var faults = ""
 
-  private let process = Process(), input = Pipe(), output = Pipe(), errors = Pipe()
+  private let carrier: Carrier, first: String, key: Data?
   private let reading = DispatchQueue(label: "machine.read"), writing = DispatchQueue(label: "machine.write")
   private var events = Lines(), lines = Lines()
-  private var stopping = false
-  /// Is signalled when the process has ended.
+  private var started = false, stopping = false
+  /// Is signalled when the machine has ended.
   private let gone = DispatchSemaphore(value: 0)
 
-  /// Prepares a machine. With `plain` it runs the original of each program, and not the person's version. `key` opens a locked disk.
-  public init(_ places: Places, plain: Bool = false, key: Data? = nil, bridge: Bridge? = nil) {
-    self.key = key
+  /// Prepares a machine that `carrier` runs. `first` is the path of its first program (static/boot.tl), and `key` opens a locked disk.
+  public init(_ carrier: Carrier, first: String, key: Data? = nil) {
     signal(SIGPIPE, SIG_IGN)
-    let disk = places.disk.path
-    // The release of cosmic for all systems is also a shell script, which only a shell can start.
-    process.executableURL = URL(fileURLWithPath: "/bin/sh")
-    process.arguments = ["-c", "exec \"$0\" machine \"$@\"", places.cosmic.path] + (key == nil ? ["\(disk)/machine.db"] : ["--encrypted", "\(disk)/locked.db"])
-    var env = places.environment
-    env.merge(bridge?.environment ?? [:]) { $1 }
-    env["PLAIN"] = plain ? "1" : nil
-    process.environment = env
-    process.currentDirectoryURL = places.disk
-    (process.standardInput, process.standardOutput, process.standardError) = (input, output, errors)
-    first = places.boot.appendingPathComponent("main.tl").path
+    self.carrier = carrier; self.first = first; self.key = key
   }
-  private let first: String, key: Data?
 
   /// Starts the machine. `keys` are the person's keys by host, which its programs can use and cannot read.
   public func start(keys: [String: String]) throws {
-    output.fileHandleForReading.readabilityHandler = { [weak self] file in
-      let bytes = file.availableData
-      if bytes.isEmpty { file.readabilityHandler = nil }
-      self?.reading.async { self?.take(bytes) }
-    }
-    errors.fileHandleForReading.readabilityHandler = { [weak self] file in
-      let bytes = file.availableData
-      if bytes.isEmpty { file.readabilityHandler = nil } else { DispatchQueue.main.async { self?.fault(String(decoding: bytes, as: UTF8.self)) } }
-    }
-    process.terminationHandler = { [weak self, gone] process in
-      gone.signal()
-      // What the machine wrote last can still wait in its pipe.
-      DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { self?.ended("the machine ended with status \(process.terminationStatus)") }
-    }
-    try process.run()
+    try carrier.start(output: { [weak self] bytes in self?.reading.async { self?.take(bytes) } },
+      errors: { [weak self] bytes in DispatchQueue.main.async { self?.fault(String(decoding: bytes, as: UTF8.self)) } },
+      ended: { [weak self, gone] status in
+        gone.signal()
+        // What the machine wrote last can still wait in its pipe.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { self?.ended("the machine ended with status \(status)") }
+      })
+    started = true
     // The key of the disk comes before the first request.
-    if let key { let input = input; writing.async { try? input.fileHandleForWriting.write(contentsOf: key) } }
+    if let key { writing.async { [carrier] in carrier.write(key) } }
     for (host, key) in keys { keep(key, for: host) }
     ask(["id": Self.windows, "start": ["words": [first]]])
   }
@@ -106,19 +107,17 @@ public final class Machine {
 
   /// Ends the machine. The window program stores its state when its input ends.
   public func stop(wait seconds: Double = 5) {
-    guard !stopping else { return }
+    guard started, !stopping else { stopping = true; return }
     stopping = true
-    guard process.isRunning else { return }
     ask(["id": Self.windows, "eof": true])
     if gone.wait(timeout: .now() + seconds) == .success { return }
-    process.terminate()
-    if gone.wait(timeout: .now() + 1) == .timedOut { kill(process.processIdentifier, SIGKILL) }
+    carrier.end(); _ = gone.wait(timeout: .now() + 2)
   }
 
   /// Sends a request. A pipe that is full would stop the windows, so another thread writes.
   private func ask(_ request: [String: Any]) {
-    let line = Data((json(request) + "\n").utf8), input = input
-    writing.async { try? input.fileHandleForWriting.write(contentsOf: line) }
+    let line = Data((json(request) + "\n").utf8)
+    writing.async { [carrier] in carrier.write(line) }
   }
 
   private func take(_ bytes: Data) {
@@ -135,7 +134,7 @@ public final class Machine {
       }
     }
     // Without the window program the machine has nothing to do. It ends when its input ends.
-    if exit != nil { let input = input; writing.async { try? input.fileHandleForWriting.close() } }
+    if exit != nil { writing.async { [carrier] in carrier.close() } }
     DispatchQueue.main.async { [all, wrong, exit] in
       wrong.forEach { self.fault($0) }
       if !all.isEmpty { self.heard(all) }
@@ -149,7 +148,7 @@ public final class Machine {
   private func ended(_ why: String) {
     guard !stopping else { return }
     stopping = true
-    if process.isRunning { process.terminate() }
+    carrier.end()
     failed(why, faults)
   }
 }

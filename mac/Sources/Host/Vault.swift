@@ -25,6 +25,7 @@ public struct Vault {
     if try record == nil { return }
     for name in ["machine.db", "machine.db-wal", "machine.db-shm", "machine.db-journal"] where FileManager.default.fileExists(atPath: file(name).path) { try FileManager.default.removeItem(at: file(name)) }
   }
+#if os(macOS)
   /// Copies the open disk to a locked one (mac/lock.tl), and compares both. The machine must have ended. If this fails, the open disk is as it was.
   public func lock(key: Data, record: Data) throws {
     let process = Process(), input = Pipe(), output = Pipe(), errors = Pipe()
@@ -39,6 +40,7 @@ public struct Vault {
     if process.terminationStatus != 0 { throw Fault(why.trimmingCharacters(in: .whitespacesAndNewlines)) }
     try clean()
   }
+#endif
 }
 
 /// A failure, in words.

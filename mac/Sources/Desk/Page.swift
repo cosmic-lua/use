@@ -17,6 +17,7 @@ public final class Page: NSView, Owner {
   /// It goes on after a restart of the machine, and ends with the app.
   private let bridge: Bridge?
   private var bridged = false
+  private let carry: Carry
   /// The key of a locked disk, from its first use until the person locks the machine again.
   private var key: Data?
   private var machine: Machine?
@@ -55,8 +56,8 @@ public final class Page: NSView, Owner {
   /// Counts the layouts of the program. A drag ends when a new one comes, because it can name other windows.
   private var layouts = 0
 
-  public init(_ places: Places, keys: Keys, seal: Seal, bridge: Bridge?) {
-    self.places = places; self.keys = keys; self.seal = seal; vault = Vault(places); self.bridge = bridge
+  public init(_ places: Places, keys: Keys, seal: Seal, bridge: Bridge?, carry: @escaping Carry) {
+    self.places = places; self.keys = keys; self.seal = seal; vault = Vault(places); self.bridge = bridge; self.carry = carry
     style = Style()
     look = Look(style, dark: true); numbers = Numbers(look: look); status = Status(look: look)
     super.init(frame: .zero)
@@ -96,7 +97,12 @@ public final class Page: NSView, Owner {
   /// Takes away all windows and the map, and ends the speech.
   private func empty() { talk.quit(there: false); map?.removeFromSuperview(); map = nil; lay([]) }
   private func run(_ plain: Bool) {
-    let machine = Machine(places, plain: plain, key: key, bridge: bridge); self.machine = machine
+    let carrier: Carrier
+    do {
+      try FileManager.default.createDirectory(at: places.disk, withIntermediateDirectories: true)
+      try vault.clean(); carrier = try carry(plain, key != nil, bridge?.environment ?? [:])
+    } catch { return failed("the machine did not start: \(error.localizedDescription)", "") }
+    let machine = Machine(carrier, first: "/boot/main.tl", key: key); self.machine = machine
     machine.heard = { [weak self, weak machine] all in guard let self else { return }
       // A message can end this machine.
       for one in all where machine === self.machine { self.heard(one) }
@@ -104,9 +110,8 @@ public final class Page: NSView, Owner {
     }
     machine.failed = { [weak self, weak machine] why, faults in if let self, machine === self.machine { self.failed(why, faults) } }
     do {
-      try FileManager.default.createDirectory(at: places.disk, withIntermediateDirectories: true)
       if !bridged { bridged = true; bridge?.start() }
-      try vault.clean(); try machine.start(keys: keys.all())
+      try machine.start(keys: keys.all())
       room()
     } catch { failed("the machine did not start: \(error.localizedDescription)", "") }
   }

@@ -5,7 +5,7 @@
   # Compiles the app for the Mac (mac/) and tests its windows without a screen, for each pull request that changes what the app is made of. The
   # pictures of the tests and the app itself are in the artifact of the run.
   "on": {
-    pull_request: {paths: ["mac/**", "cmd/mac/**", "cmd/bridge/**", "static/boot.tl", "static/home/**", "!static/home/tests/**", "static/fonts/**", "tests/data/**", "bin/**", ".github/workflows/mac.yml"]},
+    pull_request: {paths: ["mac/**", "cmd/mac/**", "cmd/machine/**", "cmd/bridge/**", "static/boot.tl", "static/home/**", "!static/home/tests/**", "static/fonts/**", "tests/data/**", "bin/**", ".github/workflows/mac.yml", ".github/workflows/machine.yml"]},
     workflow_dispatch: {},
   },
 
@@ -14,13 +14,19 @@
   concurrency: {group: "mac-${{ github.ref }}", "cancel-in-progress": true},
 
   jobs: {
+    machine: {uses: "./.github/workflows/machine.yml"},
     mac: {
+      needs: "machine",
       "runs-on": "xcode-27",
       "timeout-minutes": 25,
       steps: [
         {
           uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", # v7.0.1
           with: {"persist-credentials": false},
+        },
+        {
+          uses: "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333", # v8.0.2
+          with: {name: "machine", path: "o/machine"},
         },
         {name: "make the app", run: "bin/cosmic cmd/mac/main.tl make && tar -czf o/mac/cosmic.app.tar.gz -C o/mac cosmic.app"},
         {name: "test", run: "/usr/bin/time -l bin/cosmic cmd/mac/main.tl check"},

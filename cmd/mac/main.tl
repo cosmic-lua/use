@@ -4,7 +4,8 @@
 --- - `bin/cosmic cmd/mac/main.tl check` makes it and tests its windows. The pictures of the tests are in o/mac/check. It needs
 ---   Node for the programs that stand in for Claude Code and Antigravity (tests/data).
 ---
---- The app has its own cosmic, the one that runs this program, and the files of the page that its machine needs.
+--- Both need o/machine, the machine of the app and its library (cmd/machine). The app also has the cosmic that runs this program, for the programs
+--- beside its machine, and the files of the page that its machine needs.
 
 local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
@@ -12,6 +13,7 @@ local Fs = require("cosmic.fs")
 local Proc = require("cosmic.proc")
 
 local OUT <const> = "o/mac"
+local MACHINE <const> = "o/machine"
 local APP <const> = OUT .. "/cosmic.app"
 local INFO <const> = [[
 <?xml version="1.0" encoding="UTF-8"?>
@@ -43,6 +45,9 @@ end
 
 --- Compiles a program of the package mac/ and returns its path.
 local function build(product: string): string
+  assert(Fs.stat(MACHINE) ~= nil, "there is no " .. MACHINE .. ": cmd/machine/main.tl says how to make it")
+  assert(Fs.remove_tree("mac/CosmicHost.xcframework"))
+  assert(Fs.copy_tree(MACHINE .. "/CosmicHost.xcframework", "mac/CosmicHost.xcframework"))
   run({ "/usr/bin/swift", "build", "-c", "release", "--package-path", "mac", "--product", product }, 15)
   return "mac/.build/release/" .. product
 end
@@ -61,6 +66,7 @@ local function lay(to: string)
   copy("static/home/lib/own.tl", to .. "/boot/lib/own.tl")
   copy("mac/lock.tl", to .. "/lock.tl")
   copy("cmd/bridge/main.tl", to .. "/bridge.tl")
+  copy(MACHINE .. "/cosmic.db", to .. "/cosmic.db")
   copy(assert(Proc.executable()), to .. "/cosmic")
   assert(Fs.chmod(to .. "/cosmic", 0x1ed))
 end

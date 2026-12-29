@@ -1,0 +1,50 @@
+# Flow-style YAML, as cosmic lays it out.
+{
+  name: "machine",
+
+  # Makes the machine of the apps (mac/, ios/) for the workflow that calls this one. It is in the artifact `machine` of that run.
+  "on": {workflow_call: {}},
+
+  permissions: {contents: "read"},
+
+  # The commit of cosmic that the apps have in them.
+  env: {COSMIC: "3716fa82857c13487693a2c2686c8d933f57b14f"},
+
+  jobs: {
+    # The library and the database of cosmic, which need no Mac.
+    machine: {
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 30,
+      steps: [
+        {
+          uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", # v7.0.1
+          with: {"persist-credentials": false},
+        },
+        {
+          id: "kept",
+          uses: "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9", # v6.1.0
+          with: {path: "o/machine", key: "machine-${{ env.COSMIC }}-${{ hashFiles('cmd/machine/main.tl') }}"},
+        },
+        {
+          if: "steps.kept.outputs.cache-hit != 'true'",
+          uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", # v7.0.1
+          with: {repository: "cosmic-lua/cosmic", ref: "${{ env.COSMIC }}", path: "o/cosmic", "persist-credentials": false},
+        },
+        {
+          name: "build cosmic's host and its database",
+          if: "steps.kept.outputs.cache-hit != 'true'",
+          run: "(cd o/cosmic && bin/zig build native-host --prefix \"$RUNNER_TEMP/native\") && o/cosmic/bin/cosmic cmd/machine/main.tl \"$RUNNER_TEMP/native\"",
+        },
+        {
+          if: "steps.kept.outputs.cache-hit != 'true'",
+          uses: "actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9", # v6.1.0
+          with: {path: "o/machine", key: "${{ steps.kept.outputs.cache-primary-key }}"},
+        },
+        {
+          uses: "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9", # v7.0.2
+          with: {name: "machine", path: "o/machine", "retention-days": 1, "if-no-files-found": "error", overwrite: true},
+        },
+      ],
+    },
+  },
+}
