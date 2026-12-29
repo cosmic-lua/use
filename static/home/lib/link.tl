@@ -11,6 +11,8 @@ local sys = require("cosmic.sys")
 local record Link
   --- The id of the window that shows this program, or "".
   own: string
+  --- The id of the window where the person ran the line of this program, or "" for the tag of a column or the page. It is `own` if they ran it in the window of the program.
+  from: string
   read: function(path: string): (string) | (nil, Failure)
   --- Reads a file and empties it in one step.
   take: function(path: string): (string) | (nil, Failure)
@@ -32,7 +34,7 @@ local record Link
   follow: function(id: string): (function(): {string: Json.Value}?) | (nil, Failure)
 end
 
-Link.own = Env.get("WINDOWID") or ""
+Link.own, Link.from = Env.get("WINDOWID") or "", Env.get("FROMID") or ""
 
 -- An app starts in its own folder, because its modules are there. It then changes to the folder where the person ran it.
 local from = Env.get("FROM") or ""

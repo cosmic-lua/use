@@ -147,12 +147,15 @@ local class Updates
   end
 end
 
---- One change of a body for `Undo`. `typed` is the time of the person's last keystroke in it, or 0.
+--- One change of a body for `Undo`. `typed` is the time of the person's last keystroke in it, or 0. If the text of another file replaced the body, `from`
+--- and `to` are the names of both files.
 local record Step
   mut at: integer
   was: string
   now: string
   typed: integer
+  mut from?: string
+  mut to?: string
 end
 
 --- Moves the changes `steps` that were made, or that were undone if `undone` is true, so that they fit the text after `change`. The last one fits the
@@ -174,7 +177,7 @@ end
 local function stored(steps?: {Step}): Json.Value
   local out: mut {Json.Value} = {}
   for _, one in ipairs(steps or {}) do
-    out[#out + 1] = { at = one.at, was = one.was, now = one.now }
+    out[#out + 1] = { at = one.at, was = one.was, now = one.now, from = one.from or Json.null, to = one.to or Json.null }
   end
   return Json.array(out)
 end
@@ -183,7 +186,7 @@ local function restored(value: Json.Value?): mut {Step}
   if value == nil then return out end
   for _, row in ipairs(Json.array_of(value) or {}) do
     local one = Json.object_of(row) or {}
-    out[#out + 1] = { at = Json.integer_of(one["at"]) or 1, was = Json.string_of(one["was"]) or "", now = Json.string_of(one["now"]) or "", typed = 0 }
+    out[#out + 1] = { at = Json.integer_of(one["at"]) or 1, was = Json.string_of(one["was"]) or "", now = Json.string_of(one["now"]) or "", typed = 0, from = Json.string_of(one["from"]), to = Json.string_of(one["to"]) }
   end
   return out
 end
