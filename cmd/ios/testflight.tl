@@ -146,7 +146,7 @@ function Testflight.arrives(platform: string, given: {string: string}): boolean
       print("testflight: the testers can install build " .. number)
       return true
     end
-    if last:find("MISSING_EXPORT_COMPLIANCE", 1, true) ~= nil or last:find("INVALID", 1, true) ~= nil or last:find("FAILED", 1, true) ~= nil or last:find("EXCEPTION", 1, true) ~= nil then
+    if asked and (last:find("MISSING_EXPORT_COMPLIANCE", 1, true) ~= nil or last:find("INVALID", 1, true) ~= nil or last:find("FAILED", 1, true) ~= nil or last:find("EXCEPTION", 1, true) ~= nil) then
       local _, _ = Fs.stderr:write("testflight: the testers cannot install build " .. number .. ": " .. last .. "\n")
       return false
     end
