@@ -70,8 +70,8 @@ function Builds.made(ui: string): string
       data[#data + 1] = bytes
     end
   end
-  -- A module for each file of `lib/`, and the programs.
-  assert(#list >= #all + #APPS + 1, "cosmic kept fewer files than it compiled")
+  -- A module for each file of `lib/`, the program that requires them, boot and the apps.
+  assert(#list >= #all + #APPS + 2, "cosmic kept fewer files than it compiled")
   return assert(Json.encode_any(list)) .. "\n" .. table.concat(data)
 end
 

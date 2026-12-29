@@ -116,7 +116,7 @@ async function first(loading) {
  * Puts the compiled programs that a start runs on the disk, so that this start does not compile them (site/builds.tl). `loading` is what `builds`
  * returns. `sum` names the version of cosmic and of the programs. The file `/compiled` has the one for which this was done last. If they do not load,
  * cosmic compiles the programs. The next start does not try again, because a change of the disk would end the saved machine.
- * The name of each file says what it was compiled from, so an old one does no harm. cosmic removes those that it did not use for a month.
+ * It first removes all that cosmic compiled for the version before, which nothing uses again.
  */
 async function build(disk, loading, sum) {
   const files = new Map(disk.list().map(({path, kind, bytes}) => [path, {kind, bytes}])), mark = files.get('/compiled')?.bytes, was = new Uint8Array(mark?.size ?? 0);
@@ -133,15 +133,19 @@ async function build(disk, loading, sum) {
   let list = [];
   try { list = await compiled(loading); } catch (error) { console.warn(`the programs are compiled here: ${error.message}`); }
   // Until 2026-12-29 these programs had build directories, of some MB for each version.
-  if (files.has('/built')) for (const [path, {kind}] of [...files]) if (kind === 'file' && (path === '/built' || path.startsWith('/builds/'))) remove(path);
+  if (files.has('/built')) { for (const [path, {kind}] of [...files]) if (kind === 'file' && path.startsWith('/builds/')) remove(path); remove('/built'); }
+  const clear = () => { for (const [path, {kind}] of [...files]) if (kind === 'file' && path.startsWith(`${KEPT}/`)) remove(path); };
+  clear();
   try {
     for (let at = KEPT.indexOf('/', 1); at > 0; at = KEPT.indexOf('/', at + 1)) await create(KEPT.slice(0, at), 'dir', 0o700);
     await create(KEPT, 'dir', 0o700);
     for (const {path, data} of list) await create(`${KEPT}/${path}`, 'file', 0o600, data);
-  } finally {
-    // The browser can have no space for all of them. Each one that is there is complete.
-    await create('/compiled', 'file', 0o644, encoder.encode(sum)); disk.commit();
-  }
+    disk.commit();
+  } catch (error) {
+    // The browser can have no space for them. A file whose bytes are not there would run as an empty program.
+    clear();
+    throw error;
+  } finally { await create('/compiled', 'file', 0o644, encoder.encode(sum)); disk.commit(); }
 }
 /** How long the compiled programs may send nothing, in ms. To compile the programs takes far more data, so a slow line has all the time that it needs. */
 const SILENT = 20000;
