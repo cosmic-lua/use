@@ -107,7 +107,8 @@ export class Drawing {
     const {one} = this, image = picture && (to > from ? one.rendered && this.images().find(({its}) => its.index === from)?.img : this.whole);
     if (image) { const box = this.box(image.getBoundingClientRect()); return {...box, scale: wide ? box.w / wide : 1}; }
     if (to <= from) return {x: 0, y: 0, w: 0, h: 0, scale: 1};
-    const box = !picture && this.around(one.rendered ? one.places().find({start: from, end: to}) : one.range(from, to));
+    // In the source, a program's mark on a picture is on its words.
+    const box = (!picture || !one.rendered && !wide) && this.around(one.rendered ? one.places().find({start: from, end: to}) : one.range(from, to));
     return box ? {...box, scale: 1} : undefined;
   }
   /** Returns `mark` with its numbers for the text as it is on the screen now, or undefined if its words are not visible. */

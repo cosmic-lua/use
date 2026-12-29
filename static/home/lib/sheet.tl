@@ -261,8 +261,9 @@ local class Sheet
     local mark, why = Drawing.taken(self.marks, all, body)
     if mark == nil then return nil, why end
     local whole = mark
-    if joins ~= nil then
-      whole = { id = mark.id, kind = mark.kind, on = Drawing.joined(joins.on, mark.on, body), path = mark.path }
+    local near = its.near
+    if joins ~= nil and near ~= nil then
+      whole = { id = mark.id, kind = mark.kind, on = Drawing.joined(joins.on, mark.on, near, body), path = mark.path }
     end
     local ok, unset = self:set(Drawing.put(self.marks, whole))
     if ok == nil then return nil, unset end

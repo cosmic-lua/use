@@ -292,18 +292,8 @@ end
 
 --- Returns whether `text` is the source of a picture, and nothing more.
 local function is_picture(text: string): boolean
-  return text:find("^!%[[^%]\n]*%]%([^\n]*%)$") ~= nil and text:find("%).*%]%(") == nil
-end
-
---- Returns the words of a mark on `was` to which the person has added a line on `now`, in the same text.
-function Drawing.joined(was: Drawing.Place, now: Drawing.Place, body: string): Drawing.Place
-  if was.box == nil or now.box == nil or was.past <= was.from or now.past <= now.from or is_picture(was.text) or is_picture(now.text) then
-    return was
-  end
-  local from, past = math.min(was.from, now.from), math.max(was.past, now.past)
-  local a, b = was.box!, now.box!
-  local x, y = math.min(a[1]!, b[1]!), math.min(a[2]!, b[2]!)
-  return { from = from, past = past, text = body:sub(from, past - 1), box = { x, y, math.max(a[1]! + a[3]!, b[1]! + b[3]!) - x, math.max(a[2]! + a[4]!, b[2]! + b[4]!) - y } }
+  local rest = text:match("^!%[[^%]\n]*%]%(([^\n]*)%)$")
+  return rest ~= nil and rest:find("](", 1, true) == nil
 end
 
 --- Reads the mark that the person drew, which the host sent as JSON.
@@ -328,6 +318,22 @@ local function spanned(near: Host.Near, first: integer, last: integer, body: str
   end
   -- The text has changed since the host sent this.
   return settled({ from = start, past = start, text = text, box = box }, body)
+end
+
+--- Returns the words of a mark on `was` to which the person has added a line on `now`, in the same text. `near` has the words near the new line. If it
+--- does not have all words from the first to the last one, the mark stays on `was`.
+function Drawing.joined(was: Drawing.Place, now: Drawing.Place, near: Host.Near, body: string): Drawing.Place
+  if was.past <= was.from or now.past <= now.from or is_picture(was.text) or is_picture(now.text) then
+    return was
+  end
+  local from, past = math.min(was.from, now.from), math.max(was.past, now.past)
+  local first: integer? = nil
+  for i = 1, #near.words do
+    local one = spanned(near, i, i, body)
+    if one.from == from then first = i end
+    if first ~= nil and one.past == past then return spanned(near, first, i, body) end
+  end
+  return was
 end
 
 --- Returns the place of the words that a stroke is on: those in the rectangle from `x1`, `y1` to `x2`, `y2`, or else the word that is nearest to its

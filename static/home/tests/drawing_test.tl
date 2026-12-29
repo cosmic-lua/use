@@ -161,6 +161,12 @@ local function test_a_stroke_beside_no_words_or_on_a_picture()
   assert(assert(Drawing.taken({}, { kind = "box", points = { -5, -5, 270, 120 }, near = picture }, body)).on.text == "![a](a.png)")
   local named = Drawing.sent({ one('<rect data-on="![a](a.png)"/>', body) }, body)[1]!
   assert(named.on.picture == true and named.on.wide == nil and named.points![2]![1] == 1)
+  -- Its description can contain parentheses. Two pictures are not one.
+  local function wide(text: string): number?
+    local on = assert(Drawing.taken({}, { kind = "box", points = { 1, 1, 9, 9 }, near = { at = 0, text = text, words = { { from = 0, to = #text, x = 0, y = 0, w = 50, h = 20 } } } }, text))
+    return Drawing.sent({ on }, text)[1]!.on.wide
+  end
+  assert(wide("![Plan (old)](plan.png)") == 50 and wide("![a](b (1).png)") == 50 and wide("![a](a.png) ![b](b.png)") == nil)
   local whole = assert(Drawing.taken({}, { kind = "pen", path = "M10 10L40 40", near = { at = 0, text = "", words = { { from = 0, to = 0, x = 5, y = 5, w = 300, h = 100 } } } }, body))
   local its = Drawing.sent({ whole }, body)[1]!
   assert(its.on.from == 0 and its.on.to == 0 and its.on.wide == 300 and its.path == "M5 5L35 35", its.path)
@@ -190,6 +196,20 @@ local function test_each_point_of_a_mark_stays_with_a_corner_of_its_words()
   assert(sent(one('<line data-on="Buy" data-to="Cook"/>', TEXT)).points == nil)
   its = sent(one('<rect data-on="two cups" x="7" y="8" width="10" height="10"/>', TEXT))
   assert(its.on.from == 0 and its.on.to == 0 and its.points![2]![3] == 17 and its.points![2]![1] == 0)
+end
+
+local function test_two_lines_on_two_rows_have_the_rectangle_of_all_words_between_them()
+  local body = "aa bb two\ncc dd cups ee"
+  local all = near(body)
+  local function on(path: string): Drawing.Place
+    return assert(Drawing.taken({}, { kind = "pen", path = path, near = all }, body)).on
+  end
+  local first, second = on("M60 21L90 21"), on("M60 41L100 41")
+  assert(first.text == "two" and second.text == "cups")
+  local both = Drawing.joined(first, second, all, body)
+  assert(both.text == "two\ncc dd cups" and table.concat(both.box!, " ") == "0 0 100 40", table.concat(both.box!, " "))
+  -- Without all of the words, the mark stays on the first ones.
+  assert(Drawing.joined(first, second, { at = 0, text = body, words = Json.array({ all.words[6]! }) }, body) == first)
 end
 
 local function test_a_moved_end_of_an_arrow_leaves_the_other_one()
@@ -365,17 +385,21 @@ local function test_lines_soon_after_each_other_are_one_mark()
   Desk.run(function(desk)
     desk:line("home.md", "win plumb s.md")
     desk:press("s.md", "Draw")
-    local from, words = desk:place("s.md", "two"), "two"
+    local from, text = desk:place("s.md", "two"), "two"
+    local words: {Host.Word} = { { from = 0, to = 3, x = 0, y = 0, w = 30, h = 20 } }
     local function line(path: string)
-      desk:ctl("s.md", "stroke " .. assert(Json.encode({ kind = "pen", path = path, near = { at = from, text = words, words = Json.array({ { from = 0, to = #words, x = 0, y = 0, w = 30, h = 20 } }) } })))
+      desk:ctl("s.md", "stroke " .. assert(Json.encode_any({ kind = "pen", path = path, near = { at = from, text = text, words = Json.array(words) } })))
       assert(desk.refused == nil, desk.refused)
     end
     line("M0 0L10 10")
-    from, words = from + 4, "cups"
+    text = "two cups"
+    words = { { from = 0, to = 3, x = 40, y = 0, w = 30, h = 20 }, { from = 4, to = 8, x = 0, y = 0, w = 30, h = 20 } }
     line("M10 0L0 10")
     local one_mark = drawn(desk, "s.md", "two cups")
     assert(one_mark.marks![1]!.path == "M0 0L10 10M10 0L0 10", one_mark.marks![1]!.path)
     -- One that is far away is another mark, and `Undo` takes back one line.
+    from, text = from + 4, "cups"
+    words = { { from = 0, to = 4, x = 0, y = 0, w = 30, h = 20 } }
     line("M200 0L210 10")
     drawn(desk, "s.md", "two cups cups")
     desk:press("s.md", "Undo")
