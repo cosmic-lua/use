@@ -107,7 +107,7 @@ extension Page {
     return (all.map(\.sign).joined(), all.count < 2 ? 0 : Double(all[1].frame.minY - all[0].frame.maxY))
   }
   /// Clicks the sign of the step `n`.
-  public func step(_ n: Int, in name: String) { let all = named(name)?.sheet.fields.filter { $0.view is Tick } ?? []; if n < all.count { all[n].click() } }
+  public func ticks(_ n: Int, in name: String) { let all = named(name)?.sheet.fields.filter { $0.view is Tick } ?? []; if n < all.count { all[n].click() } }
   /// The number of rows in the tag of a window, whether the state of its program has less room than it wants, and whether it ends in the window.
   public func state(_ name: String) -> (rows: Int, short: Bool, inside: Bool)? {
     layoutSubtreeIfNeeded(); return named(name).map { (Int((($0.barHeight - 13) / look.tall).rounded()), $0.says.frame.width < $0.says.wide, $0.says.frame.maxX <= $0.bounds.width + 0.5) }
