@@ -92,7 +92,7 @@ page.lags(0.1); settle()
 page.line("home.md", "Measure \"SELECT kind, name FROM summary UNION SELECT kind, name FROM event\""); page.enter()
 until("the machine has the records of the app", page.text("+Measure") ?? "") {
   let its = page.text("+Measure") ?? ""
-  return ["page\tstart", "machine\tstart", "input\tkeydown", "frame\tkeydown", "round\tlayout", "act\tlayout", "size\tpage"].allSatisfy { its.contains($0 + "\n") }
+  return ["page\tstart", "machine\tstart", "input\tkeydown", "frame\tkeydown", "round\troom", "act\troom", "size\tpage"].allSatisfy { its.contains($0 + "\n") }
 }
 
 let source = "local word = \"é 😀\" -- a comment\n\nlocal function two(): integer\n  return 2\nend\n"
