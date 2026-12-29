@@ -98,7 +98,7 @@ local function test_talk_a_line()
     -- A microphone without sound.
     begin(it)
     it:js("() => { ear.onlevel(0); const real = performance.now.bind(performance); performance.now = () => real() + 4000; ear.onlevel(0); }")
-    it:is("no sound", "its.status('home.md')", "no sound from the microphone Stop Run")
+    it:is("no sound", "its.status('home.md')", "no sound Stop Run")
     it:js("ear.onlevel(.1)")
     it:is("sound", "its.status('home.md')", "Stop Run")
     it:hit("Talk")

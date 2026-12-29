@@ -73,7 +73,7 @@ export class Talk {
       onlevel: loud => {
         if (!mine() || this.stopping === live) return;
         one.wave.add(height(loud)); began ||= performance.now(); loudest = Math.max(loudest, loud);
-        says(loudest < SILENT && performance.now() - began > SILENT_MS ? 'no sound from the microphone' : '');
+        says(loudest < SILENT && performance.now() - began > SILENT_MS ? 'no sound' : '');
       },
       onresult: ({results}) => { if (!mine()) return; words = [...results].map(one => one[0].transcript.trim()).filter(Boolean).join(' '); this.tell(one, `heard ${JSON.stringify({text: words})}`); },
       onerror: ({error}) => { if (!/^(no-speech|aborted)$/.test(error)) fault = `speech recognition failed: ${FAULTS[error] ?? error}`; if (fault) this.ends(fault); },
