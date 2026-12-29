@@ -69,7 +69,7 @@ final class Test: XCTestCase {
     word.tap(); sleep(2); picture("t4 paragraph")
     word.tap(); sleep(2); picture("t5 all")
     word.tap(); sleep(2); picture("t6 nothing")
-    word.press(forDuration: 1); sleep(1); picture("t7 long press")
+    word.press(forDuration: 0.6); sleep(1); picture("t7 long press")
     word.tap(); sleep(2); picture("t8 more")
     // The selection stays in sight while the cursor is in the tag.
     one.textViews.matching(NSPredicate(format: "identifier BEGINSWITH 'tag'")).firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap(); sleep(1); picture("t9 tag")

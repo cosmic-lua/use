@@ -39,6 +39,8 @@ class Reader: Text, UITextViewDelegate {
     if first.minY < contentOffset.y || first.maxY > contentOffset.y + bounds.height { owner?.top = first.minY - 60 }
   }
 
+  /// The selection when the present touch began.
+  fileprivate(set) var before: NSRange?
   /// Returns whether `point` is on the selection.
   func selects(_ point: CGPoint) -> Bool { owner?.held != nil && boxes(selectedRange).contains { $0.insetBy(dx: -4, dy: -4).contains(point) } }
   /// Returns whether a tap at `point` has an effect of its own, such as that of a link, or that of a box to tick, which it also has in a selection.
@@ -46,7 +48,7 @@ class Reader: Text, UITextViewDelegate {
   /// Handles the second of two quick taps, or a tap on the selection. The program selects the word, or the next larger unit.
   fileprivate func taps(_ point: CGPoint) {
     guard let owner, content.length > 0 else { return }
-    more.hides(); owner.choose(); if !isFirstResponder { becomeFirstResponder() }
+    more.hides(); owner.choose(); if !isFirstResponder { _ = becomeFirstResponder() }
     let place = CGPoint(x: point.x - textContainerInset.left, y: point.y - textContainerInset.top)
     owner.tap(layoutManager.characterIndexForGlyph(at: layoutManager.glyphIndex(for: place, in: textContainer)))
   }
@@ -78,16 +80,18 @@ class Reader: Text, UITextViewDelegate {
 
 /// The taps of a finger that select: the second of two quick taps, and each tap on the selection. All others fail at once, and so iOS handles them.
 private final class Taps: UIGestureRecognizer, UIGestureRecognizerDelegate {
-  private unowned let reader: Reader
-  private var down = CGPoint.zero, began = 0.0, last: (at: CGPoint, time: Double)?
+  private weak var reader: Reader?
+  private var down = CGPoint.zero, began = 0.0, last: (at: CGPoint, time: Double, top: CGFloat)?
   init(_ reader: Reader) { self.reader = reader; super.init(target: nil, action: nil); addTarget(self, action: #selector(taps)); delegate = self; delaysTouchesEnded = false }
-  @objc private func taps() { if state == .ended { reader.taps(down) } }
+  @objc private func taps() { if state == .ended { reader?.taps(down) } }
 
   override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
-    guard numberOfTouches == 1, let touch = touches.first, touch.type != .indirectPointer else { last = nil; state = .failed; return }
+    guard let reader else { state = .failed; return }
+    reader.before = reader.owner?.held?.range
+    guard event.touches(for: self)?.count == 1, let touch = touches.first, touch.type != .indirectPointer else { last = nil; state = .failed; return }
     down = touch.location(in: reader); began = touch.timestamp
-    let quick = last.map { began - $0.time < 0.35 && hypot(down.x - $0.at.x, down.y - $0.at.y) < 24 } ?? false, on = reader.selects(down)
-    last = (down, began)
+    let quick = last.map { began - $0.time < 0.35 && hypot(down.x - $0.at.x, down.y - $0.at.y) < 24 && $0.top == reader.contentOffset.y } ?? false, on = reader.selects(down)
+    last = (down, began, reader.contentOffset.y)
     if !(on || quick) || reader.acts(down, selected: on) { state = .failed }
   }
   override func touchesMoved(_ touches: Set<UITouch>, with _: UIEvent) {
@@ -100,14 +104,16 @@ private final class Taps: UIGestureRecognizer, UIGestureRecognizerDelegate {
 
   // The taps of iOS wait for this one. Its handles, its long press and the scroll go on beside it.
   private func isTap(_ one: UIGestureRecognizer) -> Bool { one is UITapGestureRecognizer || String(describing: type(of: one)).contains("Tap") }
-  func gestureRecognizer(_: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool { isTap(other) && (other.view === reader || other.view?.isDescendant(of: reader) == true) }
+  func gestureRecognizer(_: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool { isTap(other) && reader.map { other.view?.isDescendant(of: $0) == true } == true }
+  // A field in the text has taps of its own.
+  func gestureRecognizer(_: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool { !(touch.view is UITextField) }
   func gestureRecognizer(_: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { !isTap(other) }
   override func canBePrevented(by _: UIGestureRecognizer) -> Bool { false }
 }
 
 /// The menu for a selection by taps.
 private final class More: NSObject, UIEditMenuInteractionDelegate {
-  private unowned let reader: Reader
+  private weak var reader: Reader?
   private(set) lazy var shows = UIEditMenuInteraction(delegate: self)
   private var soon: Timer?
   init(_ reader: Reader) { self.reader = reader }
@@ -116,16 +122,17 @@ private final class More: NSObject, UIEditMenuInteractionDelegate {
   func waits() {
     soon?.invalidate()
     soon = .scheduledTimer(withTimeInterval: 0.5, repeats: false) { [weak self] _ in
-      guard let self, reader.isFirstResponder, reader.selectedRange.length > 0, let box = box else { return }
+      guard let self, let reader, reader.isFirstResponder, reader.selectedRange.length > 0, let box = box else { return }
       shows.presentEditMenu(with: UIEditMenuConfiguration(identifier: nil, sourcePoint: CGPoint(x: box.midX, y: box.minY)))
     }
   }
   /// The part of the selection in sight.
   private var box: CGRect? {
+    guard let reader else { return nil }
     let all = reader.boxes(reader.selectedRange).map { $0.intersection(reader.bounds) }.filter { !$0.isEmpty }
     return all.first.map { all.dropFirst().reduce($0) { $0.union($1) } }
   }
-  func editMenuInteraction(_: UIEditMenuInteraction, menuFor _: UIEditMenuConfiguration, suggestedActions: [UIMenuElement]) -> UIMenu? { reader.menu(suggestedActions) }
+  func editMenuInteraction(_: UIEditMenuInteraction, menuFor _: UIEditMenuConfiguration, suggestedActions: [UIMenuElement]) -> UIMenu? { reader?.menu(suggestedActions) }
   func editMenuInteraction(_: UIEditMenuInteraction, targetRectFor _: UIEditMenuConfiguration) -> CGRect { box ?? .null }
 }
 

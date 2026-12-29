@@ -127,6 +127,8 @@ local function test_taps_select_larger_units()
       it:is("a tap on " .. words, "its.held('home.md') ?? ''", wanted)
     end
     local FIRST <const>, ALL <const> = "This page shows text windows, side by side in columns.", "(it => [it.startsWith('This page shows'), it.endsWith('can change.')])(its.held('home.md') ?? '')"
+    -- A heading too, beside the sign that collapses it.
+    tap("use", "use", 2)
     tap("windows", "windows", 2)
     -- However slow the next tap is.
     assert(Clock.sleep(Clock.ms(600)))
@@ -136,6 +138,8 @@ local function test_taps_select_larger_units()
     swipe(it, 200, 500, 0, -60)
     it:is("a scroll keeps it", ALL, { true, true })
     tap("basics", "")
+    -- After the largest unit, nothing is selected. Taps can come faster than the answers.
+    tap("windows", "", 6)
     -- The same in the source.
     it:js("document.activeElement.blur()")
     it:command("home.md", "Edit")

@@ -1824,6 +1824,10 @@ end
 local function selects(window: Part, unit: Units.Unit)
   caught_up(window)
   Outline.open(window, unit.from - 1)
+  if by_person then
+    -- The next tap can come before the page has the answer.
+    window.selected = { text = window.body:sub(unit.from, unit.past - 1), start = Lines.units(window.body, unit.from - 1), ["end"] = Lines.units(window.body, unit.past - 1) }
+  end
   tell({ kind = "select", id = window.id, from = Lines.units(window.body, unit.from - 1), to = Lines.units(window.body, unit.past - 1), mine = by_person })
 end
 
@@ -3180,6 +3184,11 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     if at == nil then return nil, Failure.new("tap: the position is missing. Write a line such as `tap 120`") end
     local from, past = Json.integer_of(its["start"]) or 0, Json.integer_of(its["end"]) or 0
     if from < past and at >= from and at <= past then return larger(window, ("%d %d"):format(from, past), true) end
+    if String.trim(window.body) == "" then
+      -- The page waits for an answer to each tap.
+      selects(window, { from = 1, past = 1, level = 2 })
+      return true
+    end
     return click(window, ("%d 2"):format(at))
   end,
   quote = quote,

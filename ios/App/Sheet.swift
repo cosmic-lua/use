@@ -312,8 +312,8 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
     if let fold = face.fold { return { [weak self] in self?.open.formSymmetricDifference([fold]); self?.make(); owner.page?.room() } }
     return nil
   }
-  /// A tap in another part of the text removes the selection.
-  @objc private func tapped(_ tap: UITapGestureRecognizer) { owner?.choose(); if owner?.held != nil { owner?.hold(NSRange()) }; does(tap.location(in: self))?() }
+  /// A tap in another part of the text removes the selection, unless this touch made it.
+  @objc private func tapped(_ tap: UITapGestureRecognizer) { owner?.choose(); if let owner { owner.drop(before) }; does(tap.location(in: self))?() }
   override func acts(_ point: CGPoint, selected: Bool) -> Bool {
     if selected, let at = letter(at: point), (textStorage.attribute(Self.thing, at: at, effectiveRange: nil) as? Thing) == nil { return false }
     return does(point) != nil
