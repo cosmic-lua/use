@@ -37,12 +37,12 @@ document.addEventListener('pointerout', event => { if (at && !stays && time_of(e
 document.addEventListener('focusin', event => {
   const time = time_of(event); if (time) show(time, false);
 });
-// Only the keys give a time the focus. With the mouse, a drag that starts on it would select nothing, and the keys would no longer go to the text.
-document.addEventListener('pointerdown', event => {
-  const time = time_of(event); if (!time) return;
-  time.removeAttribute('tabindex');
-  for (const type of ['pointerup', 'pointercancel']) addEventListener(type, () => { time.tabIndex = 0; }, {once: true});
-}, true);
+// Only the keys give a time the focus. With the mouse, a drag that starts on it would select nothing, and the keys would no longer go to the text. After a
+// tap, the browser sets the focus when the finger has already left, so the time waits for the click.
+let pressed = null;
+const released = () => { if (pressed) pressed.tabIndex = 0; pressed = null; };
+document.addEventListener('pointerdown', event => { released(); pressed = time_of(event); pressed?.removeAttribute('tabindex'); }, true);
+for (const type of ['click', 'pointercancel', 'keydown']) addEventListener(type, released, true);
 document.addEventListener('focusout', event => { if (at && !stays && time_of(event) === at) hide(); });
 document.addEventListener('click', event => {
   if (box.contains(event.target)) return;
