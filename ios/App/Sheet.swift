@@ -253,13 +253,37 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
     textStorage.enumerateAttribute(Self.face, in: seen) { value, range, _ in
       guard let face = value as? Paper.Face, face.code || face.button else { return }
       let high = (face.size * look.size * 1.3).rounded() + (face.button ? 6 : 0), space = face.button ? 0 : Self.space(face, look.size)
-      for box in boxes(face.button ? whole_(range.location) { $0.button && $0.link == face.link } : range) {
-        let place = CGRect(x: box.minX - space, y: box.maxY - high + (face.button ? 3 : 0), width: box.width + space, height: high)
+      for box in face.button ? boxes(whole_(range.location) { $0.button && $0.link == face.link }) : pieces(range, space) {
+        let place = CGRect(x: box.minX, y: box.maxY - high + (face.button ? 3 : 0), width: box.width, height: high)
         if !face.button { look.text.withAlphaComponent(0.13).setFill(); UIBezierPath(roundedRect: place, cornerRadius: look.round).fill(); continue }
         look.tag.setFill(); look.line.setStroke(); let edge = UIBezierPath(rect: place.insetBy(dx: 0.5, dy: 0.5)); edge.fill(); edge.stroke()
       }
     }
     super.behind(seen, origin)
+  }
+  /// Returns the box of the code `range` in each line, which is as wide as its letters there and `space` on both sides.
+  private func pieces(_ range: NSRange, _ space: CGFloat) -> [CGRect] {
+    let manager = layoutManager, all = manager.glyphRange(forCharacterRange: range, actualCharacterRange: nil), at = textContainerInset; var out: [CGRect] = []
+    manager.enumerateLineFragments(forGlyphRange: all) { _, _, container, line, _ in
+      var its = manager.characterRange(forGlyphRange: NSIntersectionRange(line, all), actualGlyphRange: nil)
+      while its.length > 0, self.content.character(at: NSMaxRange(its) - 1) == 32 { its.length -= 1 }
+      if its.length == 0 { return }
+      let box = manager.boundingRect(forGlyphRange: manager.glyphRange(forCharacterRange: its, actualCharacterRange: nil), in: container)
+      // The last letter has the space at its right already.
+      let end = self.textStorage.attribute(.kern, at: NSMaxRange(its) - 1, effectiveRange: nil) == nil ? box.maxX + space : box.maxX
+      out.append(CGRect(x: box.minX - space, y: box.minY, width: end - box.minX + space, height: box.height).offsetBy(dx: at.left, dy: at.top))
+    }
+    return out
+  }
+  /// Code in a paragraph goes to the next line as a whole. If it is longer than a line, it breaks at a space or after a slash.
+  @objc(layoutManager:shouldBreakLineByWordBeforeCharacterAtIndex:) func breaks(_ manager: NSLayoutManager, before at: Int) -> Bool {
+    guard at > 0, at < content.length, let face = textStorage.attribute(Self.face, at: at, effectiveRange: nil) as? Paper.Face, face.code, !face.button else { return true }
+    let all = whole_(at) { $0.code && !$0.button }; if all.location == at { return true }
+    // The row of a table has a tab for each cell, and does not break.
+    guard let style = textStorage.attribute(.paragraphStyle, at: at, effectiveRange: nil) as? NSParagraphStyle, style.tabStops.allSatisfy({ $0.location == style.headIndent }) else { return true }
+    let words = NSMutableAttributedString(attributedString: textStorage.attributedSubstring(from: all)); words.removeAttribute(.paragraphStyle, range: NSRange(location: 0, length: words.length))
+    if words.size().width <= textContainer.size.width - style.headIndent + min(style.tailIndent, 0) { return false }
+    return [32, 47].contains(content.character(at: at - 1))
   }
   /// Returns the range around `at` in which all words satisfy `right`.
   private func whole_(_ at: Int, _ right: (Paper.Face) -> Bool) -> NSRange {
