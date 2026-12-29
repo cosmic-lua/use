@@ -147,8 +147,6 @@ local record Part
   mut running?: Child.Handle
   --- Whether the program started only now. The tag shows `Stop` after a short time, so that it does not flash for a program that ends at once.
   mut begins?: boolean
-  --- Quick clicks on a line run it several times in one window, which shows the last run. These are the earlier ones that still work.
-  mut earlier?: mut {Child.Handle}
   --- Whether the body is still that of the program before. The first output of this one replaces it.
   mut old?: boolean
   --- The key that a program asks for here: its host, the start of the key, and a prompt.
@@ -1175,9 +1173,6 @@ end
 local function stop(window: Part)
   local handle = window.running
   if handle ~= nil then local _, _ = sys.kill(-handle.pid, sys.SIGINT) end
-  for _, one in ipairs(window.earlier or {}) do
-    local _, _ = sys.kill(-one.pid, sys.SIGINT)
-  end
 end
 
 --- Returns true if the window collects notes.
@@ -1640,7 +1635,7 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
   -- Reuse a window whose program has ended if it ran the same line, or a line with the same first word.
   local known: Part? = nil
   for _, one in pairs(parts) do
-    if name_of(one) ~= called or not (is_over(one) or (one.begins == true and one.ran == line and one.input ~= true)) then
+    if name_of(one) ~= called or not is_over(one) then
       continue
     end
     if one.ran == line then
@@ -1659,13 +1654,7 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
     tagged(window)
   end
   if window ~= from then from.output = window.id end
-  if window.running ~= nil and window.begins == true and window.ran == line and window ~= from then
-    local earlier = window.earlier or {}
-    earlier[#earlier + 1] = window.running!
-    window.earlier = earlier
-  elseif window.running ~= nil then
-    stop(window)
-  end
+  if window.running ~= nil then stop(window) end
   begun = window.id
   -- If the person ran the line and output follows soon, the page scrolls to it.
   if by_person then spoke = Clock.monotonic_ns() end
@@ -1745,12 +1734,6 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
     local result = handle:wait()
     going.children[handle.pid] = nil
     Speed.took("command", line, started, result == nil or Child.shell_status(result) ~= 0)
-    for i, one in ipairs(window.earlier or {}) do
-      if one == handle then
-        table.remove(window.earlier!, i)
-        break
-      end
-    end
     if window.running ~= handle then return end
     window.running, window.hidden, window.stops, window.begins = nil, nil, nil, nil
     if parts[window.id] == nil then return end
@@ -3804,6 +3787,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
       part.updates = part.updates or Updates.new()
       body = part.updates!:typed(data, part.body, on)
     end
+    part.old = nil
     if part.body == body then return true end
     -- A program that draws its own window does not need this.
     local its = Updates.difference(part.body, body)
