@@ -175,7 +175,7 @@ public final class Page: NSView, Owner {
     let one = it.id.flatMap { windows[$0] }, column = it.id.flatMap { columns[$0] }, its = it.id == "page" ? tag_ : one?.tag_ ?? column?.tag_
     switch it.kind {
     case "did":
-      seen = it.n ?? 0; writing = writing.filter { $0.value > seen }
+      seen = it.n ?? 0; writing = writing.filter { $0.value > seen }; windows.values.forEach { $0.ink.did(seen) }
       if let error = it.error { NSLog("%@", error) }
     case "ready": ready = true
     case "keep": if let host = it.host, let key = it.key { keep(key, for: host) }
@@ -211,6 +211,8 @@ public final class Page: NSView, Owner {
     case "times": windows.values.forEach { $0.sheet.tell(it.times?.all ?? [:]) }
     case "picture": if let file = it.name { took(file, it.data.flatMap { Data(base64Encoded: $0) }) }
     case "marks": one?.mark(it.text ?? "")
+    case "drawing" where it.id == "page": if let one = current ?? strip.seen.flatMap({ strip.columns[$0].windows }).first.flatMap({ windows[$0.id] }) { one.choose(); one.tag_.does("draw", "") }
+    case "drawing": one?.ink.set(it.marks ?? [], it.tool)
     case "colors": one?.color(it.colors?.all, units: it.units)
     case "finds": one?.found((it.ranges ?? []).filter { $0.count == 2 })
     case "theme": if let theme = it.theme { style = theme }

@@ -6,7 +6,7 @@ final class Body: Reader {
   var colors = Colors() { didSet { needsDisplay = true } }
 
   override func changes(_ range: NSRange, _ length: Int) {
-    super.changes(range, length)
+    super.changes(range, length); owner?.ink.edited(at: range.location, was: range.length, now: length)
     if !colors.isEmpty { colors.edited(at: range.location, was: range.length, now: length) }
   }
   override func shouldChangeText(in range: NSRange, replacementString text: String?) -> Bool { owner?.types(); return super.shouldChangeText(in: range, replacementString: text) }

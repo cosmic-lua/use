@@ -4,7 +4,7 @@ import Host
 /// The colors, fonts and sizes of the windows, from the person's theme.tl.
 struct Look {
   let style: Style, dark: Bool
-  let top, column, tag, paper, line, ink, text, soft, link, field, pick, marked, new, gone: NSColor
+  let top, column, tag, paper, line, ink, text, soft, link, field, pick, marked, new, gone, pen: NSColor
   let mono, bold, sans: NSFont
   /// The size of a rendered text.
   let size: CGFloat
@@ -19,7 +19,7 @@ struct Look {
     }
     (top, column, tag, paper, line) = (color("top", .windowBackgroundColor), color("column", .windowBackgroundColor), color("tag", .controlBackgroundColor), color("paper", .textBackgroundColor), color("line", .separatorColor))
     (ink, text, soft, link, field) = (color("ink", .labelColor), color("text", .textColor), color("soft", .secondaryLabelColor), color("link", .linkColor), color("field", .controlBackgroundColor))
-    (pick, marked, new, gone) = (color("pick", .selectedTextBackgroundColor), color("marked", .findHighlightColor), color("new", .findHighlightColor), color("gone", .systemOrange))
+    (pick, marked, new, gone, pen) = (color("pick", .selectedTextBackgroundColor), color("marked", .findHighlightColor), color("new", .findHighlightColor), color("gone", .systemOrange), color("pen", .systemOrange))
     syntax = Dictionary(uniqueKeysWithValues: ["comment", "constant", "function", "keyword", "number", "operator", "property", "string", "type", "emphasis", "heading", "link", "mark", "quote", "strong"].map { ($0, color("c_\($0)", .textColor)) })
     self.size = style.number("size", 16); sans = Self.font(style.sans, self.size, .regular, sans: true)
     let size = style.number("mono_size", 14)

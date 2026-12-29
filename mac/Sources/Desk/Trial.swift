@@ -238,6 +238,45 @@ extension Page {
     guard let one = named(name) else { return }
     measured(); drop(one.id, at: NSPoint(x: bounds.width * x, y: bounds.height * y), from: strip); needsLayout = true; layoutSubtreeIfNeeded(); keep()
   }
+  /// The marks on a window: what each is, its words in the source, and how far its corners are from them: at the left, the top, the right and the bottom.
+  public func marks(_ name: String) -> [String] {
+    guard let one = named(name) else { return [] }
+    return one.ink.marks.map { mark in
+      let words = (one.text as NSString).substring(with: mark.on.range), placed = one.ink.all.first { $0.id == mark.id }
+      guard mark.kind == .box, let placed, let box = one.box(mark.on.range) else { return "\(mark.kind) \(words)\(placed == nil ? " hidden" : "")\(mark.lines.map { " \($0)" } ?? "")" }
+      return "box \(words) \([box.minX - placed.points[0].x, box.minY - placed.points[0].y, placed.points[1].x - box.maxX, placed.points[1].y - box.maxY].map { Int($0.rounded()) })\(mark.pale == true ? " pale" : "")"
+    }
+  }
+  public func tool(_ name: String) -> String? { named(name)?.ink.tool?.rawValue }
+  /// The selected mark, and whether the marks have the keyboard.
+  public func chosen(_ name: String) -> String? { named(name)?.ink.chosen }
+  public func inks(_ name: String) -> Bool { named(name).map { window?.firstResponder === $0.ink } == true }
+  /// Drags the tool on a window: from `off` points outside of the top left of the words `from` in the source to as many outside of the bottom right of `to`. The
+  /// drag goes through what lies there, as that of a person does.
+  public func stroke(_ name: String, from: String, to: String, off: NSPoint = NSPoint(x: 6, y: 4), during: @escaping () -> Void = {}) {
+    guard let one = named(name), let a = one.box((one.text as NSString).range(of: from)), let b = one.box((one.text as NSString).range(of: to)) else { return }
+    drag(one, NSPoint(x: a.minX - off.x, y: a.minY - off.y), NSPoint(x: b.maxX + off.x, y: b.maxY + off.y), during)
+  }
+  /// Drags the first mark on a window at its left edge, so that it comes to the same place at the words `to` as it has at `from`. Without them, clicks on it.
+  public func grab(_ name: String, from: String? = nil, to: String? = nil) {
+    guard let one = named(name), let mark = one.ink.all.first(where: { $0.id != nil }) else { return }
+    let place = { (words: String) in one.box((one.text as NSString).range(of: words))?.origin ?? .zero }, a = from.map(place) ?? .zero, b = to.map(place) ?? .zero
+    let at = NSPoint(x: mark.points[0].x, y: (mark.points[0].y + (mark.points.last?.y ?? 0)) / 2); drag(one, at, NSPoint(x: at.x + b.x - a.x, y: at.y + b.y - a.y))
+  }
+  private func drag(_ one: WindowView, _ from: NSPoint, _ to: NSPoint, _ during: @escaping () -> Void = {}) {
+    let from = one.view.convert(from, to: nil), to = one.view.convert(to, to: nil)
+    guard let view = window!.contentView!.superview!.hitTest(window!.contentView!.superview!.convert(from, from: nil)) else { return }
+    hold(view, from: from, to: to, during: during)
+  }
+  /// Clicks above the words of a window with the tool, types a text there and ends it with Enter.
+  public func label(_ name: String, at words: String, _ text: String) {
+    guard let one = named(name), let box = one.box((one.text as NSString).range(of: words)) else { return }
+    drag(one, NSPoint(x: box.maxX + 20, y: box.midY), NSPoint(x: box.maxX + 20, y: box.midY)); one.ink.field?.stringValue = text; one.ink.keep()
+  }
+  /// Presses a key with the keyboard at the marks or anywhere else.
+  public func key(_ code: UInt16) {
+    if let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window!.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: code) { window?.firstResponder?.keyDown(with: event) }
+  }
   /// Writes a picture of the page.
   public func picture(_ file: URL) {
     layoutSubtreeIfNeeded()
