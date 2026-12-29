@@ -121,10 +121,18 @@ class Text: NSTextView, NSLayoutManagerDelegate {
 private final class Manager: NSLayoutManager {
   override func fillBackgroundRectArray(_ boxes: UnsafePointer<NSRect>, count: Int, forCharacterRange range: NSRange, color: NSColor) {
     // This also draws the lines of tables and quotes, which keep their color.
-    guard let pick = (firstTextView as? Text)?.look.pick, [pick, .selectedTextBackgroundColor, .unemphasizedSelectedTextBackgroundColor].contains(color) else { return super.fillBackgroundRectArray(boxes, count: count, forCharacterRange: range, color: color) }
+    guard let pick = (firstTextView as? Text)?.look.pick, [pick, .selectedTextBackgroundColor, .unemphasizedSelectedTextBackgroundColor].contains(where: { $0 == color || Self.same($0, color) }) else { return super.fillBackgroundRectArray(boxes, count: count, forCharacterRange: range, color: color) }
+    // A rendered text draws its own.
+    if firstTextView is Sheet { return }
     pick.setFill()
     for n in 0..<count { boxes[n].fill(using: .sourceOver) }
   }
+  /// Whether two colors look the same. AppKit can give one of its own colors here in another form.
+  private static func same(_ a: NSColor, _ b: NSColor) -> Bool {
+    guard let a = a.usingColorSpace(.sRGB), let b = b.usingColorSpace(.sRGB) else { return false }
+    return abs(a.redComponent - b.redComponent) + abs(a.greenComponent - b.greenComponent) + abs(a.blueComponent - b.blueComponent) + abs(a.alphaComponent - b.alphaComponent) < 0.01
+  }
+  override func drawBackground(forGlyphRange glyphs: NSRange, at origin: NSPoint) { super.drawBackground(forGlyphRange: glyphs, at: origin); (firstTextView as? Sheet)?.pick() }
   /// Draws the line under a link as style.css does: one point thin, and a fifth of the size of the letters below them.
   override func drawUnderline(forGlyphRange range: NSRange, underlineType: NSUnderlineStyle, baselineOffset: CGFloat, lineFragmentRect line: NSRect, lineFragmentGlyphRange: NSRange, containerOrigin origin: NSPoint) {
     guard let storage = textStorage, let container = textContainer(forGlyphAt: range.location, effectiveRange: nil), storage.attribute(Sheet.face, at: characterIndexForGlyph(at: range.location), effectiveRange: nil) != nil else {

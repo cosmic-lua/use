@@ -302,6 +302,11 @@ let ground = { (words: String) in [1.0, 9].map { page.behind(words, in: "rich.md
 expect("code in a line has a background", ground("code")[0] != ground("code")[1], ground("code")); expect("and the lines of a code block have none of their own", ground("local")[0] == ground("local")[1] && !ground("local")[0].isEmpty, ground("local"))
 expect("code in a heading has the font of code, in bold", page.font("code", in: "rich.md") == "IBMPlexMono-SmBld", page.font("code", in: "rich.md") ?? "")
 let under = page.line(under: "link", in: "rich.md"); expect("the line under a link is thin and stands below the letters", under.count == 2 && under[0] >= 2 && under[0] <= 4 && under[1] == 1, under)
+let all_ = page.picks("title", "return", in: "rich.md"); picture("selection"); expect("a selection has areas, and its copy has all words", all_.areas.count > 8 && all_.copy.hasPrefix("title with code\n"), all_)
+let cells = page.picks("Name", "b\n3", in: "rich.md"), rows__ = cells.areas
+expect("a selected table has one area for each row, without a gap between them", rows__.count == 3 && Set(rows__.map { Int($0.minX.rounded()) }).count == 1 && Set(rows__.map { Int($0.width.rounded()) }).count == 1 && zip(rows__, rows__.dropFirst()).allSatisfy { abs($1.minY - $0.maxY) < 2.5 }, rows__)
+expect("and a copy of it has a line for each row, with tabs", cells.copy == "Name\tSize\na long name in a cell\t12\nb\t3", cells.copy)
+expect("a part of one cell is only as wide as its words", page.picks("long", "name", in: "rich.md").areas.count == 1 && page.picks("long", "name", in: "rich.md").areas[0].width < rows__[0].width / 2, page.picks("long", "name", in: "rich.md").areas)
 page.click("bold", in: "rich.md", times: 2); until("two clicks select a word of a rendered text", page.selection("rich.md") ?? "") { page.selection("rich.md") == "bold" }
 expect("and its place is that in the source", page.held("rich.md").map { (rendered as NSString).substring(with: NSRange(location: $0[0], length: $0[1] - $0[0])) } == "bold", page.held("rich.md") ?? [])
 page.keys("alt+arrowup"); until("More selects more of it", page.selection("rich.md") ?? "") { (page.selection("rich.md") ?? "").count > 4 }; picture("8-selected")

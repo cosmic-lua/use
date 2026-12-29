@@ -143,7 +143,8 @@ final class Tag: Text {
 
   /// Copies the text that is selected in the window if none is selected here, because the cursor can be in the tag after a selection.
   override func copy(_ sender: Any?) {
-    guard selectedRange().length == 0, let text = window_?.held?.text else { return super.copy(sender) }
+    guard selectedRange().length == 0, let one = window_, let held = one.held else { return super.copy(sender) }
+    let range = one.sheet.selectedRange(), text = one.rendered && range.length > 0 ? one.sheet.copied(range) : held.text
     NSPasteboard.general.clearContents(); NSPasteboard.general.setString(text, forType: .string)
   }
   override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool { item.action == #selector(copy(_:)) || super.validateUserInterfaceItem(item) }

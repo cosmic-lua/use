@@ -87,6 +87,7 @@ body { user-select: none; -webkit-user-select: none; }
 .button.down { background: color-mix(in srgb, var(--link) 34%, transparent); }
 /* The selection, and the marks of a program. */
 ::highlight(held) { background: var(--pick); }
+:is(th, td).picked { background: var(--pick); } code.picked { background: color-mix(in srgb, var(--text) 13%, var(--pick)); } .picked::highlight(held), .picked ::highlight(held) { background: transparent; }
 ::highlight(marked) { background: var(--marked); }
 /* The words that speech recognition writes now. They can still change. */
 ::highlight(spoken) { background: color-mix(in srgb, var(--link) 16%, transparent); }
