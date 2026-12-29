@@ -465,7 +465,7 @@ page.scroll("shots.md", to: 900); let more = watch(3, 1); expect("and moves agai
 // Drawing on a window. static/home/tests/drawing_test.tl has the rules for the words of a mark.
 open("soup.md"); page.insert("# Soup\n\nBuy **two** cups of beans.\n\nCook the beans.\n", in: "soup.md"); settle(); page.press("Put", in: "soup.md"); page.press("View", in: "soup.md"); page.box("soup.md")
 until("a text to draw on is rendered") { page.shown("soup.md")?.contains("Buy two cups") == true }; settle()
-page.press("Draw", in: nil); until("Draw begins with the pen", page.tag("soup.md") ?? "") { page.tool("soup.md") == "pen" && page.inks("soup.md") }
+page.press("Draw", in: nil); until("Draw begins with the pen", page.tag("soup.md") ?? "") { page.tool("soup.md") == "pen" && page.inks("soup.md") }; settle()
 expect("the tag has all rows of the tools", page.whole("soup.md") == true)
 page.press("Box", in: "soup.md"); until("a press in the tag changes the tool") { page.tool("soup.md") == "box" }
 page.stroke("soup.md", from: "two", to: "cups") { picture("draws") }; until("a box is on the words that it covers", page.marks("soup.md")) { page.marks("soup.md") == ["box two** cups [6, 4, 6, 4]"] }
@@ -479,7 +479,7 @@ page.press("Edit", in: "soup.md"); until("the marks are on the source too", page
 page.type("x\n", in: "soup.md"); expect("they move with a letter at once", page.marks("soup.md").first == "box two** cups [6, 4, 6, 4]", page.marks("soup.md")); settle()
 page.type("s", in: "soup.md", after: "cup"); page.select("two** cupss ", in: "soup.md"); page.insert("", in: "soup.md"); until("a mark without its words is pale", page.marks("soup.md")) { page.marks("soup.md").first?.hasSuffix("pale") == true }; picture("pale")
 page.keys("cmd+z"); page.keys("cmd+z"); until("and fits them again when they are back", page.marks("soup.md")) { page.marks("soup.md").first == "box two** cups [6, 4, 6, 4]" }
-page.press("Draw", in: "soup.md"); until("the person draws again") { page.tool("soup.md") != nil }; page.grab("soup.md"); page.key(51); until("Delete deletes a mark", page.marks("soup.md")) { page.marks("soup.md").count == 2 }
+page.press("Draw", in: "soup.md"); until("the person draws again") { page.tool("soup.md") != nil }; settle(); page.grab("soup.md"); page.key(51); until("Delete deletes a mark", page.marks("soup.md")) { page.marks("soup.md").count == 2 }
 page.press("Done", in: "soup.md"); until("Done ends the drawing") { page.tool("soup.md") == nil }; page.press("Del", in: "soup.md"); settle()
 
 // The theme of the person.
