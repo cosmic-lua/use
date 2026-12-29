@@ -13,19 +13,24 @@ const made = (name, ...inside) => { const it = document.createElement('div'); it
 /** Returns the sign of work, the icon in motion (style.css). It is visible only where the style shows it. */
 const orbit = () => { const it = made('orbit', document.createElement('b')); it.ariaHidden = 'true'; return it; };
 
-import {askPasskey, makePasskey} from './passkey.mjs';
+import {askPasskey} from './passkey.mjs';
+import {known, passkey, remember} from './one-passkey.js';
 
 /** The time at which this script started. */
 const scripted = performance.now();
 const query = new URLSearchParams(location.search);
 /** Whether the machine is a new one that ends with the page (worker.js). Such a page uses nothing that the browser stores for the normal one. */
 const NEW = query.has('new');
-const begin = () => new Worker(new URL('worker.js', import.meta.url), {type: 'module', name: location.search});
+/** The environment that the address names, as `/~work` does, or null at `/`. It has its own disk, keys and lock (lock.js). */
+const NAMED = /^\/~([\w.-]+)$/.exec(location.pathname)?.[1];
+if (NAMED) document.title = `${NAMED} - cosmic`;
+const THEME = NAMED ? `theme~${NAMED}` : 'theme';
+const begin = () => new Worker(new URL('worker.js', import.meta.url), {type: 'module', name: location.pathname + location.search});
 let machine = begin();
 const measures = new Measures(records => machine.postMessage({path: 'page/measure', data: JSON.stringify(records)}), ['draw', 'size']);
 watch(measures);
 // A tab that still shows the earlier desktop deletes all files of the browser's storage that it does not know, except those that such a lock names.
-for (const name of ['machine', 'locked', 'locked.json', 'keys.json']) navigator.locks?.request(`desk ${name}`, {mode: 'shared'}, () => new Promise(() => {}));
+for (const name of ['machine', 'locked', 'locked.json', 'keys.json'].flatMap(it => NAMED ? [it, `${it}~${NAMED}`] : [it])) navigator.locks?.request(`desk ${name}`, {mode: 'shared'}, () => new Promise(() => {}));
 /** Keeps the files of the page in the browser, so that a later load gets only what changed, and starts without a network too (`cosmic pack --help`). */
 async function kept() {
   if (!navigator.serviceWorker) return;
@@ -38,7 +43,7 @@ async function kept() {
 /** Runs an example of the documentation if the address names one: `/try/cosmic.csv.decode`. The address becomes that of the page. */
 function tried() {
   const name = /^\/try\/(.+)/.exec(location.pathname)?.[1];
-  if (location.pathname !== '/') history.replaceState(history.state, '', '/' + location.search);
+  if (!NAMED && location.pathname !== '/') history.replaceState(history.state, '', '/' + location.search);
   if (!name) return;
   if (/^[\w.]+$/.test(name)) write('page/ctl', `run Docs --try ${name}`);
 }
@@ -1921,11 +1926,11 @@ function dress({scheme, colors, night, sans, mono, sizes, rendered = {}, tags}) 
   return `:root { ${Object.entries(all).map(([name, value]) => `${name.startsWith('--') ? name.replaceAll('_', '-') : name}: ${value};`).join(' ')} }`;
 }
 /** Applies the style that `dress` returned. */
-function wear(style) { if (PLAIN) return; if (!NEW) localStorage.setItem('theme', style); own.replaceSync(style); room(); shade(); }
+function wear(style) { if (PLAIN) return; if (!NEW) localStorage.setItem(THEME, style); own.replaceSync(style); room(); shade(); }
 /** Gives the browser's bar on a phone or in an app window the color of the page's tag. */
 function shade() { const line = document.querySelector('.page > .line'); if (line) document.querySelector('meta[name=theme-color]').content = getComputedStyle(line).backgroundColor; }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', shade); addEventListener('load', shade);
-wear(NEW ? '' : localStorage.getItem('theme') ?? '');
+wear(NEW ? '' : localStorage.getItem(THEME) ?? '');
 
 /** The height of the bar above a column in the map, as set in style.css. A drag of the bar moves the column. */
 const BAR = 22;
@@ -2189,12 +2194,12 @@ async function unlock(id) {
   tell('Locked');
   const again = document.createElement('button'), why = made('why'), asked = performance.now();
   const ask = async () => {
-    try { const {key} = await askPasskey({id}); waited = performance.now() - asked; columns.element.replaceChildren(); tell('Loading cosmic', true); machine.postMessage({key}); }
+    try { const {key} = await askPasskey({id}); if (!known()) remember(id); waited = performance.now() - asked; columns.element.replaceChildren(); tell('Loading cosmic', true); machine.postMessage({key}); }
     catch (error) { why.textContent = error.message; columns.element.replaceChildren(made('body', again, why)); }
   };
   again.textContent = 'Unlock'; again.addEventListener('click', ask); await ask();
 }
-/** Locks the machine until the passkey is given again. Creates the passkey if the machine has none. */
+/** Locks the machine until the passkey is given again. Creates the passkey if the browser knows none of this site. */
 async function lock_up() {
   if (NEW) return write('page/status', 'Nothing to lock');
   // A page that starts asks for the passkey, and no program continues.
@@ -2202,7 +2207,7 @@ async function lock_up() {
   if (locking) return;
   locking = true;
   try {
-    const lock = await makePasskey(`cosmic ${new Date().toLocaleString()}`);
+    const lock = await passkey(true); remember(lock.id);
     columns.element.replaceChildren(); tell('Locking', true); fresh = lock.key; measures.flush(); machine.postMessage({lock});
   } catch (error) { locking = false; write('page/status', `Not locked: ${error.message}`); }
 }
@@ -2235,7 +2240,7 @@ async function facts() {
   const [{usage, quota} = {}, newest] = await Promise.all([navigator.storage?.estimate?.().catch(() => {}),
     // Without a network, or at a site that is not published, there is none.
     commit && fetch('/commit.txt', {cache: 'no-store', signal: AbortSignal.timeout(1500)}).then(async got => got.ok ? /^[0-9a-f]{40}$/m.exec(await got.text())?.[0] : undefined).catch(() => {})]);
-  return {app: NEW ? 'page with a new machine' : 'page', address: location.origin, installed: matchMedia('(display-mode: standalone)').matches, commit, newest, system: navigator.userAgentData?.platform || navigator.platform, browser: its, agent: navigator.userAgent, cores,
+  return {app: NEW ? 'page with a new machine' : 'page', address: location.origin + (NAMED ? `/~${NAMED}` : ''), installed: matchMedia('(display-mode: standalone)').matches, commit, newest, system: navigator.userAgentData?.platform || navigator.platform, browser: its, agent: navigator.userAgent, cores,
     memory: navigator.deviceMemory && navigator.deviceMemory * 2 ** 30, width, height, scale: devicePixelRatio, used: usage, free: quota === undefined ? undefined : quota - usage, locked: NEW ? undefined : locked};
 }
 let ready = 0;

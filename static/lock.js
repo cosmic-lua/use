@@ -1,10 +1,15 @@
 // The lock of the machine. The browser keeps the files of the machine in a store that is encrypted with a key. The key of the store `machine` is not
 // secret, because it is stored beside the files. The key of the store `locked` comes from a passkey and is not stored. The file `locked.json`
-// contains the id of the passkey. Its presence means that `locked` is valid, and any rest of the other store is then deleted.
+// contains the id of the passkey. Its presence means that `locked` is valid, and any rest of the other store is then deleted. At `/~NAME`, each of
+// these names ends with `~NAME`.
 import {PrivateFiles} from './host.mjs';
 
 export const OPEN = new Uint8Array(32);
-const MARK = 'locked.json', PIECE = 2 ** 20, root = () => navigator.storage.getDirectory();
+/** The name of the environment, from the address `/~NAME` of the page, or `` at `/`. The name of this worker is the address. */
+export const NAMED = /^\/~([\w.-]+)(?:\?|$)/.exec(name)?.[1] ?? '';
+/** Returns the name of `what` in the browser's storage. Each environment has its own disk, keys and lock. */
+export const own = what => NAMED ? `${what}~${NAMED}` : what;
+const MACHINE = own('machine'), LOCKED = own('locked'), MARK = own('locked.json'), OLD = NAMED ? [MACHINE] : [MACHINE, 'ui'], PIECE = 2 ** 20, root = () => navigator.storage.getDirectory();
 
 /** Returns the result of `look`, or null if the file does not exist. */
 const there = async look => { try { return await look(); } catch (error) { if (error.name === 'NotFoundError') return null; throw error; } };
@@ -20,18 +25,18 @@ async function gone(names) {
 /** Reserves the files for this tab until this worker ends. */
 export const alone = () => new Promise((has, fails) => {
   // The timeout cancels the request, so that a tab that gave up does not get the files later.
-  navigator.locks.request('machine', {signal: AbortSignal.timeout(5000)}, () => { has(); return new Promise(() => {}); })
+  navigator.locks.request(MACHINE, {signal: AbortSignal.timeout(5000)}, () => { has(); return new Promise(() => {}); })
     .catch(error => fails(error.name === 'TimeoutError' ? Object.assign(new Error('the machine is open in another tab. Close that tab, then reload this page'), {whole: true}) : error));
 });
 
 /** Returns the passkey that opens the machine as `{id}`, or null if the machine is not locked. Completes or reverts a lock that was interrupted. */
 export async function passkey() {
   const all = await root(), mark = await there(() => all.getFileHandle(MARK)), text = mark && await (await mark.getFile()).text();
-  const [open, sealed] = await Promise.all(['machine', 'locked'].map(name => there(() => all.getDirectoryHandle(name))));
+  const [open, sealed] = await Promise.all([MACHINE, LOCKED].map(name => there(() => all.getDirectoryHandle(name))));
   // A power failure can lose the mark. So never delete `locked` if it is the only store.
-  if (!text && (open || !sealed)) { await gone(['locked']); return null; }
+  if (!text && (open || !sealed)) { await gone([LOCKED]); return null; }
   const id = text ? Uint8Array.fromBase64(JSON.parse(text).id) : undefined;
-  await gone(['machine', 'ui']);
+  await gone(OLD);
   return {id};
 }
 
@@ -59,13 +64,13 @@ export async function lock(old, {id, key}, module, seals) {
   const files = old.list(), piece = new Uint8Array(PIECE);
   let made;
   try {
-    made = await PrivateFiles.open('locked', {key, module, spare: files.length});
+    made = await PrivateFiles.open(LOCKED, {key, module, spare: files.length});
     for (const {path, kind, mode, bytes} of files) {
       const copy = made.create(path, kind, mode);
       for (let at = 0; at < bytes.size; at += PIECE) copy.write(piece.subarray(0, bytes.read(piece, at)), at);
     }
     made.close();
-    made = await PrivateFiles.open('locked', {key, module, spare: 0, wait: 5000});
+    made = await PrivateFiles.open(LOCKED, {key, module, spare: 0, wait: 5000});
     if (!same(old, made)) throw new Error('the copy differs from the original');
   } catch (error) {
     // `errno` is the number that a program receives. 51 is ENOSPC. Any other number means that bytes cannot be read.
@@ -75,5 +80,5 @@ export async function lock(old, {id, key}, module, seals) {
   // The mark must be on the disk before anything is deleted.
   try { mark.write(new TextEncoder().encode(JSON.stringify({id: id.toBase64()}))); mark.flush(); } finally { mark.close(); }
   // The next start completes any step that fails here.
-  await seals().catch(error => console.warn(error)); old.close(); await gone(['machine', 'ui']).catch(error => console.warn(error));
+  await seals().catch(error => console.warn(error)); old.close(); await gone(OLD).catch(error => console.warn(error));
 }
