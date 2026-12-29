@@ -309,13 +309,14 @@ local record Going
   mut dress: function(text: string): {string}
   --- The columns in view and their widths.
   view: View
-  --- How many windows a column shows, and the ids of the windows out of view, as the page last reported.
-  mut rows: integer
-  mut off: {string: boolean}
-  --- Whether the page reports them. The page of the Mac app shows all windows of a column.
-  mut folds: boolean
-  --- The id of the first window in view of each column.
-  mut tops: mut {string}
+  --- Returns the window of `column` where the person was last, or its first one.
+  mut last_in: function(column: Part): Part?
+  --- Gives the view the present columns and windows.
+  mut follow: function()
+  mut heights: function(column: Part): {string: number}
+  --- Runs `size` and `raise` of `ctl`.
+  mut sized: function(window: Part, how?: string)
+  mut raised: function(window: Part)
   mut put_at: function(column: Part, window: Part, at: integer)
   mut puts: function(all: mut {Part}, at: integer, one: Part)
   mut swaps: function(column: Part, n?: integer): (true) | (nil, Failure)
@@ -383,7 +384,11 @@ local going: Going = {
   unkept = false, full = false, source = Own.source("windows"), port = 0, status = "", words = "", view = View.new(2), layout = function(): {Host.Column}
     return {}
   end, shows = function() end, bring = function(_: string)
-  end, turn = function(_: integer): (true) | (nil, Failure) return true end, rows = 3, off = {}, folds = false, tops = {}, put_at = function(_: Part, _: Part, _: integer)
+  end, turn = function(_: integer): (true) | (nil, Failure) return true end, last_in = function(_: Part): Part?
+    return nil
+  end, follow = function() end, heights = function(_: Part): {string: number} return {} end, sized = function(_: Part, _?: string)
+  end, raised = function(_: Part)
+  end, put_at = function(_: Part, _: Part, _: integer)
   end,
   puts = function(_: mut {Part}, _: integer, _: Part)
   end,
@@ -1009,13 +1014,29 @@ local function add_output(window: Part, text: string)
   end
 end
 
+--- The sizes in pixels that the page last reported: of the page, of the windows of a column, and of the tag and the full text of a window.
+local record Sizes
+  record Window
+    tag: number
+    text: number
+    --- The height that a window in view has now, until the next layout, and its maximum height, if it has one.
+    mut high?: number
+    most?: number
+  end
+  mut page: number
+  columns: mut {string: number}
+  windows: mut {string: Window}
+end
+local sizes: Sizes = { page = 0, columns = {}, windows = {} }
+
 --- Returns the columns and their windows, and which columns are in view.
 going.layout = function(): {Host.Column}
   local out: mut {Host.Column} = {}
   for i, column in ipairs(columns) do
     local windows: mut {Host.Row} = {}
-    for _, window in ipairs(column.windows or {}) do
-      windows[#windows + 1] = { id = window.id, size = window.size }
+    local given = going.view.given[column.id]
+    for n, window in ipairs(column.windows or {}) do
+      windows[n] = { id = window.id, size = window.size, seen = going.view:shows(column.id, n), how = if given ~= nil and given!.id == window.id and given!.how ~= "share" then given!.how else nil end }
     end
     out[#out + 1] = { id = column.id, size = going.view:width_of(i), windows = Json.array(windows), seen = going.view:has(i) }
   end
@@ -1033,17 +1054,41 @@ local function listed()
 end
 
 going.shows = function(id?: string)
+  for _, one in pairs(sizes.windows) do
+    one.high = nil
+  end
   changed({ kind = "layout", id = id, columns = going.layout() })
 end
 
-local function laid()
+going.follow = function()
   local ids: mut {string} = {}
   for i, column in ipairs(columns) do
     ids[i] = column.id
   end
   going.view:lay(ids)
+  local rows: mut {string: {string}} = {}
+  for _, column in ipairs(columns) do
+    local its: mut {string} = {}
+    for n, one in ipairs(column.windows or {}) do
+      its[n] = one.id
+    end
+    rows[column.id] = its
+  end
+  going.view:fill(rows, going.recently)
+end
+
+local function laid()
+  going.follow()
   going.shows()
   listed()
+end
+
+going.last_in = function(column: Part): Part?
+  local last = column.windows![1]
+  for _, one in ipairs(column.windows!) do
+    if (one.turn or 0) > (last!.turn or 0) then last = one end
+  end
+  return last
 end
 
 going.turn = function(by: integer): (true) | (nil, Failure)
@@ -1059,11 +1104,12 @@ going.bring = function(id: string)
   -- A page of an older version does this itself.
   if going.view.reported ~= nil then return end
   for i, column in ipairs(columns) do
-    local its = column.id == id
+    local its, moved = column.id == id, false
     for _, one in ipairs(column.windows or {}) do
-      if one.id == id then its = true end
+      if one.id == id then its, moved = true, going.view:reveal(column.id, id) end
     end
-    if its and going.view:show(i) then going.shows(id) end
+    if its and going.view:show(i) then moved = true end
+    if moved then going.shows(id) end
   end
 end
 
@@ -1080,18 +1126,6 @@ local function new_id(): string
   end
 end
 
---- The sizes in pixels that the page last reported: of the page, of the windows of a column, and of the tag and the full text of a window.
-local record Sizes
-  record Window
-    tag: number
-    text: number
-  end
-  mut page: number
-  columns: mut {string: number}
-  windows: mut {string: Window}
-end
-local sizes: Sizes = { page = 0, columns = {}, windows = {} }
-
 local function tag_height(window: Part): number
   local room = sizes.windows[window.id]
   return if room ~= nil then math.max(room.tag, MOST.tag) else MOST.tag end
@@ -1105,23 +1139,26 @@ local function index_of_part(all: {Part}, part: Part): integer
   return 0
 end
 
---- Returns the windows of `column` that are in view, as the page last reported. The others are only letters in a bar.
+--- Returns the windows of `column` that are in view. The others are only letters in a bar.
 local function seen_in(column: Part): {Part}
+  -- A window can have come or gone since the last layout.
+  if #(going.view.windows[column.id] or {}) ~= #(column.windows or {}) then going.follow() end
   local out: mut {Part} = {}
-  for _, one in ipairs(column.windows or {}) do
-    if going.off[one.id] ~= true then out[#out + 1] = one end
+  for n, one in ipairs(column.windows or {}) do
+    if going.view:shows(column.id, n) then out[#out + 1] = one end
   end
-  return if #out > 0 then out else column.windows or {} end
+  return out
 end
 
---- Sets the shares of the windows of `column` to their heights in pixels. The windows out of view do not count.
+--- Sets the shares of the windows of `column` to their heights in pixels. A window out of view keeps its share in relation to the others.
 local function in_pixels(column: Part)
   local windows, sum = seen_in(column), 0.0
   for _, one in ipairs(windows) do
     sum = sum + one.size
   end
-  for _, one in ipairs(windows) do
-    one.size = (if sum > 0 then one.size / sum else 1 / #windows end) * (sizes.columns[column.id] or 800)
+  local height = sizes.columns[column.id] or 800
+  for _, one in ipairs(column.windows or {}) do
+    one.size = if sum > 0 then (one.size / sum) * height else height / #windows end
   end
 end
 
@@ -1176,7 +1213,7 @@ local function put_in(column: Part, window: Part, from?: Part)
     if here ~= nil and here.size > (largest.size * 2) / 3 then at = own end
   end
   -- In a full column, another window leaves the view for the new one. It is not the one where the person is.
-  if going.folds and own > 0 and #windows >= going.rows then at, share = own, 0 end
+  if not going.view:whole() and own > 0 and #windows >= going.view.rows then at, share = own, 0 end
   local before = assert(windows[at])
   if body(before) <= 3 * MOST.line then grow(column, before) end
   if share == 0 then share = before.size / 2 end
@@ -1229,7 +1266,7 @@ local function take(all: mut {Part}, part: Part)
     if one == part then
       table.remove(all, i)
       -- The widths belong to the places on the page. A window from outside the view takes the place of this one.
-      if part.windows ~= nil or (going.folds and #all >= going.rows) then return end
+      if part.windows ~= nil or (not going.view:whole() and #all >= going.view.rows) then return end
       local heir = all[i] or all[i - 1]
       if heir ~= nil then heir.size = heir.size + part.size end
       return
@@ -1249,6 +1286,55 @@ local function column_of(window: Part): Part
     end
   end
   error("the window has no column")
+end
+
+--- Returns the heights of the windows of `column` in view as they show, by id: some are only as high as their text. The page reports them after each
+--- layout. Before that, they are the shares.
+going.heights = function(column: Part): {string: number}
+  in_pixels(column)
+  local shown, known: mut {string: number}, boolean = {}, true
+  for _, one in ipairs(seen_in(column)) do
+    local high = if sizes.windows[one.id] ~= nil then sizes.windows[one.id]!.high else nil end
+    if high == nil then known = false else shown[one.id] = high end
+  end
+  if known then return shown end
+  local shares: mut {string: number} = {}
+  for _, one in ipairs(seen_in(column)) do
+    shares[one.id] = one.size
+  end
+  return shares
+end
+
+going.sized = function(window: Part, how?: string)
+  -- On a phone, each window fills the page.
+  if going.view.single or window.waits ~= nil then return end
+  local column = column_of(window)
+  local _ = going.view:reveal(column.id, window.id)
+  local now = going.view:give(column.id, window.id, how, going.heights(column), sizes.columns[column.id] or 800)
+  for _, one in ipairs(seen_in(column)) do
+    one.size = now[one.id] or one.size
+  end
+  going.shows(window.id)
+end
+
+--- Brings a window forward, after a scroll to it.
+going.raised = function(window: Part)
+  if going.view.single or window.waits ~= nil then return end
+  local column = column_of(window)
+  local was = going.heights(column)
+  local came = going.view:reveal(column.id, window.id)
+  local now, n: mut {number}, integer = {}, 1
+  for i, one in ipairs(seen_in(column)) do
+    now[i] = was[one.id] or one.size
+    if one == window then n = i end
+  end
+  local its = sizes.windows[window.id]
+  local new = View.raised(now, n, came, if its ~= nil and its.most ~= nil then its.most! else math.huge end, sizes.columns[column.id] or 800)
+  for i, one in ipairs(seen_in(column)) do
+    one.size = new[i]!
+  end
+  going.view.given[column.id] = nil
+  going.shows(window.id)
 end
 
 going.column = function(word: string): Part?
@@ -3736,10 +3822,18 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     return true
   end
   if word == "size" and part ~= nil and part.windows == nil then
-    if rest ~= "all" and rest ~= "share" and rest ~= "tag" then
+    if rest ~= "" and rest ~= "all" and rest ~= "share" and rest ~= "tag" then
       return nil, Failure.new("size: write all, share or tag")
     end
-    tell({ kind = "size", id = part.id, how = rest })
+    if going.view.reported ~= nil then
+      tell({ kind = "size", id = part.id, how = rest })
+    else
+      going.sized(part, if rest ~= "" then rest else nil end)
+    end
+    return true
+  end
+  if word == "raise" and part ~= nil and part.windows == nil then
+    going.raised(part)
     return true
   end
   -- `window b` goes to the second window of this column.
@@ -3915,10 +4009,7 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
       end
       -- The person goes to the window where they were last in that column.
       local column = columns[n]!
-      local last = column.windows![1]
-      for _, one in ipairs(column.windows!) do
-        if (one.turn or 0) > (last!.turn or 0) then last = one end
-      end
+      local last = going.last_in(column)
       if last ~= nil then
         tell({ kind = "focus", id = last.id })
       else
@@ -4482,7 +4573,7 @@ local function lay(text: string, restores: boolean): (true) | (nil, Failure)
       local window, share = read(one, false)
       if window == nil then return nil, share end
       if window ~= false then
-        windows[#windows + 1] = { part = window, size = share, windows = {} }
+        windows[#windows + 1] = { part = window, size = share, windows = {}, seen = (Json.object_of(one) or {})["seen"] == true }
       end
     end
     if column ~= false then
@@ -4509,6 +4600,7 @@ local function lay(text: string, restores: boolean): (true) | (nil, Failure)
   local before = { table.unpack(columns) }
   local back: mut {Part} = {}
   local first, widths: string, mut {number} = "", {}
+  local tops: mut {string: string} = {}
   while #columns > 0 do table.remove(columns) end
   for _, one in ipairs(all) do
     local column = one.part
@@ -4523,8 +4615,16 @@ local function lay(text: string, restores: boolean): (true) | (nil, Failure)
     end
     local windows = assert(column.windows)
     while #windows > 0 do table.remove(windows) end
+    local had, has = 0.0, 0.0
+    for _, each in ipairs(one.windows) do
+      had, has = had + assert(each.part).size, has + each.size
+    end
     for _, each in ipairs(one.windows) do
       local window = assert(each.part)
+      if math.abs((window.size / had) - (each.size / has)) > 0.001 then
+        going.view.given[column.id] = nil
+      end
+      if each.seen == true and tops[column.id] == nil then tops[column.id] = window.id end
       window.size = each.size
       windows[#windows + 1] = window
     end
@@ -4540,12 +4640,11 @@ local function lay(text: string, restores: boolean): (true) | (nil, Failure)
       end
     end
   end
-  local ids: mut {string} = {}
-  for i, column in ipairs(columns) do
-    ids[i] = column.id
-  end
-  going.view:lay(ids)
+  going.follow()
   going.view:take(first, widths)
+  for column, id in pairs(tops) do
+    going.view.tops[column] = id
+  end
   laid()
   for _, column in ipairs(back) do
     told(column)
@@ -4658,10 +4757,16 @@ local function write(path: string, data: string, person: boolean, asker?: string
     local least = Json.number_of(said["least"])
     if least ~= nil then
       local view = going.view
-      local was = view:sign()
-      view.width, view.least, view.single, view.reported = sizes.page, least, said["single"] == true, nil
-      view:settle()
-      if view:sign() ~= was then going.shows() end
+      local single = said["single"] == true
+      if view.width ~= sizes.page or view.least ~= least or view.single ~= single or view.reported ~= nil then
+        local was = Json.encode_any(going.layout())
+        view.width, view.least, view.single, view.reported = sizes.page, least, single, nil
+        view:settle()
+        for _, column in ipairs(columns) do
+          local _ = view:reveal(column.id, going.recently)
+        end
+        if Json.encode_any(going.layout()) ~= was then going.shows() end
+      end
     end
     local zone, _ = Time.zone(Json.string_of(said["zone"]) or Shown.zone.name)
     if zone ~= nil and zone.name ~= Shown.zone.name then
@@ -4677,7 +4782,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
         -- A page that is very low has no room for a column.
         if height > 0 then sizes.columns[id] = height end
       else
-        sizes.windows[id] = { tag = Json.number_of(one["tag"]) or MOST.tag, text = Json.number_of(one["text"]) or 0 }
+        sizes.windows[id] = { tag = Json.number_of(one["tag"]) or MOST.tag, text = Json.number_of(one["text"]) or 0, high = Json.number_of(one["high"]), most = Json.number_of(one["most"]) }
       end
     end
     return true
@@ -4690,15 +4795,6 @@ local function write(path: string, data: string, person: boolean, asker?: string
     if said["first"] ~= nil then
       going.view.first, going.view.reported = Json.string_of(said["first"]) or "", Json.integer_of(said["fits"]) or 1
       going.view:restore(Json.string_of(said["shares"]) or "{}")
-    end
-    local off: mut {string: boolean} = {}
-    for _, id in ipairs(Json.array_of(said["off"]) or {}) do
-      off[Json.string_of(id) or ""] = true
-    end
-    going.off, going.folds = off, said["off"] ~= nil
-    going.tops = {}
-    for _, id in ipairs(Json.array_of(said["tops"]) or {}) do
-      table.insert(going.tops, Json.string_of(id) or "")
     end
     return true
   end
@@ -5005,7 +5101,7 @@ local function keep()
     all[#all + 1] = { away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, noted = part.noted or "", input = part.input == true, console = part.console or Json.null, folder = part.folder or Json.null, entered = Json.array(if part.entered ~= nil then part.entered!.lines else {} end), offered = part.offered, steps = Updates.stored(part.steps), undone = Updates.stored(part.undone), ran = part.ran or "", past = Json.array(if part.past ~= nil then part.past!.lines else {} end), asker = part.asker or Json.null, holds = part.holds or "", order = part.order or "", rendered = part.rendered, changed = part.changed, blank = part.blank == true, where = if part.sections ~= nil then Outline.place(part) else part.where or "" end,
       column = part.windows ~= nil, body = if part.changed or part.blank == true or prints(part) or name_of(part) == "" then part.body else false end }
   end
-  local ok, why = Fs.write(KEPT, assert(Json.encode({ began = "with Draw", tag = if going.line ~= "" then String.trim((halves(page_tag))) .. " | " .. going.line else page_tag end, past = Json.array(going.past.lines), first = going.view.first, shares = going.view:stored(), width = going.view.width, least = going.view.least, single = going.view.single, layout = assert(Json.encode_any(going.layout())), parts = Json.array(all), places = places_out(), trail = trail_out(), tops = Json.array(going.tops) })))
+  local ok, why = Fs.write(KEPT, assert(Json.encode({ began = "with Draw", tag = if going.line ~= "" then String.trim((halves(page_tag))) .. " | " .. going.line else page_tag end, past = Json.array(going.past.lines), first = going.view.first, shares = going.view:stored(), width = going.view.width, least = going.view.least, single = going.view.single, layout = assert(Json.encode_any(going.layout())), parts = Json.array(all), places = places_out(), trail = trail_out(), tops = going.view.tops })))
   if ok ~= nil then
     going.full = false
     return
@@ -5028,7 +5124,7 @@ end
 
 --- Tells the page how many columns to show, the first one, and their widths.
 going.strip = function()
-  tell({ kind = "strip", count = going.view.count, rows = going.rows, first = going.view.first, tops = going.tops, shares = going.view:stored() })
+  tell({ kind = "strip", count = going.view.count, rows = going.view.rows, first = going.view.first, shares = going.view:stored() })
 end
 
 --- Returns the string in `value`, or nil if it is empty.
@@ -5046,8 +5142,8 @@ local function back(): boolean
     view.first = Json.string_of(kept["first"]) or ""
     view:restore(Json.string_of(kept["shares"]) or "{}")
     view.width, view.least, view.single = Json.number_of(kept["width"]) or 0, Json.number_of(kept["least"]) or view.least, kept["single"] == true
-    for _, id in ipairs(Json.array_of(kept["tops"]) or {}) do
-      table.insert(going.tops, Json.string_of(id) or "")
+    for column, id in pairs(Json.object_of(kept["tops"]) or {}) do
+      view.tops[column] = Json.string_of(id) or ""
     end
   end
   -- The page needs these before the first columns.
@@ -5163,7 +5259,7 @@ Poll.run(function()
   local function wanted(): integer
     return math.max(Settings.now().page!.columns!, 1)
   end
-  going.view.count, going.rows = wanted(), math.max(Settings.now().page!.windows!, 1)
+  going.view.count, going.view.rows = wanted(), math.max(Settings.now().page!.windows!, 1)
   -- The first layout already needs the sizes. The loop below reports the errors, because no column is there yet.
   local themed = Own.text("theme.tl")
   local theme_faults = going.dress(themed)
@@ -5310,9 +5406,16 @@ Poll.run(function()
         tell({ kind = "strip", count = going.view.count })
         going.shows()
       end
-      if math.max(Settings.now().page!.windows!, 1) ~= going.rows then
-        going.rows = math.max(Settings.now().page!.windows!, 1)
-        tell({ kind = "strip", rows = going.rows })
+      if math.max(Settings.now().page!.windows!, 1) ~= going.view.rows then
+        going.view.rows = math.max(Settings.now().page!.windows!, 1)
+        for _, column in ipairs(columns) do
+          -- The window where the person was last stays in view.
+          local last = going.last_in(column)
+          going.view.given[column.id] = nil
+          if last ~= nil then local _ = going.view:reveal(column.id, last.id) end
+        end
+        tell({ kind = "strip", rows = going.view.rows })
+        going.shows()
       end
       if its ~= nil then
         local found = Kinds.read(its)

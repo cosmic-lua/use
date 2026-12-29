@@ -215,6 +215,39 @@ local class Desk
     end
   end
 
+  --- The names of the windows in view, by column, such as `home.md a.txt | b.txt`.
+  function shown(self): string
+    local out: mut {string} = {}
+    for i = #self.said, 1, -1 do
+      local columns = self.said[i]!.columns
+      if columns == nil then continue end
+      for n, column in ipairs(columns) do
+        local names: mut {string} = {}
+        for _, one in ipairs(column.windows) do
+          if one.seen then
+            names[#names + 1] = (part_of(self.parts, one.id).tag:match("^%s*([^%s|]*)")) or ""
+          end
+        end
+        out[n] = table.concat(names, " ")
+      end
+      break
+    end
+    return table.concat(out, " | ")
+  end
+
+  --- Returns the window `name` as the last layout has it.
+  function row(self, name: string): Host.Row
+    local id = self:window(name).id
+    for i = #self.said, 1, -1 do
+      for _, column in ipairs(self.said[i]!.columns or {}) do
+        for _, one in ipairs(column.windows) do
+          if one.id == id then return one end
+        end
+      end
+    end
+    error(name .. " is in no layout")
+  end
+
   --- Returns what the page shows, for the message of a test that fails.
   function picture(self): string
     local out: mut {string} = { "the page: " .. self.page_tag .. "\n" }

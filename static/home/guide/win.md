@@ -63,7 +63,7 @@ In Teal, call `State.working("Pushing image", 40)`, `State.blocked`, `State.done
 ## the page
 
 - `page/tag` is the tag at the top, and `page/status` is the text at its right.
-- `page/layout` lists the columns and their windows, as JSON. `seen` marks the columns that are in view, and `size` is their share of the width. A write restores a layout:
+- `page/layout` lists the columns and their windows, as JSON. `seen` marks the columns and windows that are in view, and `size` is the share of the width of a column, or of the height of a window. A write restores a layout:
 
   ```sh
   before=$(win cat page/layout)

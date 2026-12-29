@@ -1,9 +1,16 @@
---- The columns that a host shows, and their widths. The program of the windows holds this for every host, and the host only draws it (lib/host.tl).
+--- The columns and windows that a host shows, and the widths of the columns. The program of the windows holds this for every host, and the host only
+--- draws it (lib/host.tl).
 ---
 --- The columns follow one another in the order of their numbers. The host shows as many as the person wants and as its width allows, and the others
 --- wait at the left and the right. The widths belong to the places on the page, and not to the columns, so the columns in view always fill the page.
+---
+--- A column shows as many windows as the person wants, one after the other. The others wait above and below. Here a size of a window is its height in
+--- points, and the caller keeps the sizes.
 
 local Json = require("cosmic.json")
+
+--- The minimum height of a window: its tag.
+local LOWEST <const> = 34.0
 
 --- Returns the remainder of `n / of`, which is never negative.
 local function turned(n: integer, of: integer): integer
@@ -18,17 +25,60 @@ local function place_of(all: {string}, id: string): integer?
   return nil
 end
 
---- Returns `sizes` as shares of their sum, with four digits.
-local function shares_of(sizes: {number}): {number}
+--- Returns the sum of `sizes`.
+local function sum_of(sizes: {number}): number
   local sum = 0.0
   for _, one in ipairs(sizes) do
     sum = sum + one
   end
+  return sum
+end
+
+--- Returns `sizes` as shares of their sum, with four digits.
+local function shares_of(sizes: {number}): {number}
+  local sum = sum_of(sizes)
   local out: mut {number} = {}
   for i, one in ipairs(sizes) do
     out[i] = math.floor((one / sum) * 10000 + 0.5) / 10000
   end
   return out
+end
+
+--- The place in `now` of the part at the place `at` of `before`, or of the next one that is left if it is gone, or else of the one before it.
+local function heir_of(before: {string}, now: {string}, at: integer): integer?
+  for i = at, #before do
+    local n = place_of(now, before[i]!)
+    if n ~= nil then return n end
+  end
+  for i = math.min(at, #before + 1) - 1, 1, -1 do
+    local n = place_of(now, before[i]!)
+    if n ~= nil then return n end
+  end
+  return nil
+end
+
+--- Returns the places of the first and the last window in view, of the windows `all`, if `top` is the first one and `rows` of them show.
+local function range_of(all: {string}, top: string?, rows: integer): integer, integer
+  local at = math.max(math.min(place_of(all, top or "") or 1, #all - rows + 1), 1)
+  return at, math.min(at + rows - 1, #all)
+end
+
+--- Returns the place of the first window in view after the window `id` has come into view.
+local function first_with(all: {string}, top: string?, rows: integer, id: string): integer
+  local first, last = range_of(all, top, rows)
+  local n = place_of(all, id) or first
+  return if n < first then n elseif n > last then first + n - last else first end
+end
+
+--- What a click on the handle of a window did, for the next one.
+local record Given
+  id: string
+  --- `all` if the window has all the space, `tag` if only its tag shows, or `share`.
+  how: string
+  --- Whether the next click shows only the tag: the window had all the space before it got its share.
+  tag: boolean
+  --- The sizes from before, by window.
+  was: {string: number}
 end
 
 local class View
@@ -44,6 +94,12 @@ local class View
   mut first: string
   --- The shares of the places, for each number of places that a person has divided.
   shares: mut {string: {number}}
+  --- The number of windows that the person wants to see in each column.
+  mut rows: integer
+  --- The ids of the windows of each column, and of the first one in view, by column.
+  mut windows: {string: {string}}
+  mut tops: mut {string: string}
+  given: mut {string: Given}
   --- How many columns a host of an older version shows, which holds the view itself (`page/view`).
   mut reported?: integer
 
@@ -107,6 +163,85 @@ local class View
     return widths[turned(n - self:at(), #widths) + 1] or 1
   end
 
+  --- Whether the host shows all windows of a column, and scrolls through them if it must.
+  function whole(self): boolean
+    return self.single or self.reported ~= nil
+  end
+
+  --- Returns whether the window at the place `n` of a column is in view.
+  function shows(self, column: string, n: integer): boolean
+    if self:whole() then return true end
+    local first, last = range_of(self.windows[column] or {}, self.tops[column], self.rows)
+    return n >= first and n <= last
+  end
+
+  --- Brings the window `id` of `column` into view. The view moves as little as possible. Returns whether it moved.
+  function reveal(self, column: string, id: string): boolean
+    local all = self.windows[column] or {}
+    if self:whole() or place_of(all, id) == nil then return false end
+    local first = first_with(all, self.tops[column], self.rows, id)
+    if first == (range_of(all, self.tops[column], self.rows)) then return false end
+    self.tops[column] = all[first]!
+    self.given[column] = nil
+    return true
+  end
+
+  --- Takes the ids of the windows by column after a change. As with the columns, the next window takes the place of one that is gone. `stays` is the window
+  --- of the person, which others do not push out of view.
+  function fill(self, columns: {string: {string}}, stays?: string)
+    local tops: mut {string: string} = {}
+    for column, ids in pairs(columns) do
+      local was, top = self.windows[column] or {}, self.tops[column]
+      local first, last = range_of(was, top, self.rows)
+      local n = if stays ~= nil then place_of(was, stays!) else nil end
+      -- Without windows before, the id of the first one comes from the last run.
+      if #was > 0 and table.concat(was, " ") ~= table.concat(ids, " ") then
+        self.given[column] = nil
+        top = ids[if #was == #ids then first else heir_of(was, ids, first) or 1 end]
+        if n ~= nil and n >= first and n <= last then
+          top = ids[first_with(ids, top, self.rows, stays!)]
+        end
+      end
+      if not self:whole() then top = ids[(range_of(ids, top, self.rows))] end
+      if top ~= nil then tops[column] = top end
+    end
+    self.windows, self.tops = columns, tops
+  end
+
+  --- Gives the window `id` of `column` a size: `all` the space, only its `tag`, or the `share` that it had before. Without `how`, it is the next of
+  --- these: from its share, a window first gets all the space, and after that only its tag. `sizes` has those of the windows in view, by id. Returns
+  --- the new ones.
+  function give(self, column: string, id: string, how: string?, sizes: {string: number}, room: number): {string: number}
+    local given = self.given[column]
+    local mine = if given ~= nil and given!.id == id then given else nil end
+    local does = how or if mine == nil then "all" elseif mine!.how == "all" then "share" elseif mine!.how == "tag" or not mine!.tag then "all" else "tag" end
+    local old = if given ~= nil and given!.how ~= "share" then given!.was else nil end
+    local was = old or sizes
+    local count, others = 0, 0.0
+    for one, size in pairs(sizes) do
+      count = count + 1
+      if one ~= id then others = others + (was[one] or size) end
+    end
+    local out: mut {string: number} = {}
+    for one, size in pairs(sizes) do
+      if does == "share" then
+        out[one] = if old ~= nil then old![one] or (room / count) else room / count end
+      elseif (one == id) == (does == "all") then
+        out[one] = if does == "all" then math.max(room - LOWEST * (count - 1), LOWEST) else math.max(((room - LOWEST) * (was[one] or size)) / others, LOWEST) end
+      else
+        out[one] = LOWEST
+      end
+    end
+    if does ~= "share" then
+      self.given[column] = { id = id, how = does, tag = false, was = was }
+    elseif mine ~= nil and mine!.how == "all" then
+      self.given[column] = { id = id, how = "share", tag = true, was = {} }
+    else
+      self.given[column] = nil
+    end
+    return out
+  end
+
   --- Takes the columns after a change. If the first one in view is gone, the next one that is left takes its place, or else the one before it. If the
   --- columns only changed places, the same places stay in view.
   function lay(self, columns: {string})
@@ -121,14 +256,7 @@ local class View
     elseif left == #before and #before == #columns then
       self.first = columns[at] or ""
     else
-      local heir: string? = nil
-      for i = at, #before do
-        if heir == nil and place_of(columns, before[i]!) ~= nil then heir = before[i] end
-      end
-      for i = at - 1, 1, -1 do
-        if heir == nil and place_of(columns, before[i]!) ~= nil then heir = before[i] end
-      end
-      self.first = heir or ""
+      self.first = columns[heir_of(before, columns, at) or 0] or ""
     end
     self:settle()
   end
@@ -187,12 +315,7 @@ local class View
     if not same then self.shares[tostring(#widths)] = shares end
   end
 
-  --- Returns what tells one view from another.
-  function sign(self): string
-    return assert(Json.encode({ self.first, Json.array(self:widths()) }))
-  end
-
-  --- Takes the shares that [`View.stored`] returned.
+  --- Takes the shares that `stored` returned.
   function restore(self, text: string)
     local kept, _ = Json.decode_object(text)
     for places, row in pairs(kept or {}) do
@@ -217,7 +340,26 @@ end
 
 --- Returns the view of a host that has not reported its width yet.
 function View.new(count: integer): View
-  return { count = count, width = 0, least = 320, single = false, columns = {}, first = "", shares = {}, reported = nil }
+  return { count = count, width = 0, least = 320, single = false, columns = {}, first = "", shares = {}, rows = 3, windows = {}, tops = {}, given = {}, reported = nil }
+end
+
+--- Returns the sizes of the windows in view after the window `n` of them has come forward: it has two thirds of the space `room`, or `most` if its
+--- text needs less. Each of the others gives in proportion to what it can spare. `came` tells that the window was not in view before.
+function View.raised(sizes: {number}, n: integer, came: boolean, most: number, room: number): {number}
+  local wanted, others, spare = math.min((room * 2) / 3, most), 0.0, 0.0
+  for i, one in ipairs(sizes) do
+    if i ~= n then others, spare = others + one, spare + math.max(one - LOWEST, 0) end
+  end
+  local now = if came then 0.0 else sizes[n] or 0 end
+  -- What the others keep.
+  local left = if came then room - wanted else others - math.max(0, math.min(wanted - now, spare)) end
+  if not came and others - left < 1 then return sizes end
+  local share = if spare > 0 then math.max(0, left - LOWEST * (#sizes - 1)) / spare else 0 end
+  local out: mut {number} = {}
+  for i, one in ipairs(sizes) do
+    out[i] = if i == n then (if came then wanted else now + others - left end) else LOWEST + math.max(one - LOWEST, 0) * share end
+  end
+  return out
 end
 
 return View
