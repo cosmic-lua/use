@@ -1,6 +1,6 @@
 # all commands and keys
 
-Click a command in a tag, or type it after the bar and press Enter.
+Click a command in a tag, or type it after the bar and press Enter. It does the same in each tag: `Delcol` in the tag of a window closes the column of that window, and `Put` in the tag of a column is for the window that you used last. In a `Shell` and in a script, a command is for the window of the shell or the script.
 
 ## in the tag of a window
 

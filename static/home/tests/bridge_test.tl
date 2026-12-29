@@ -158,7 +158,9 @@ local function recorded(desk: Desk, id: integer)
   local at = 1
   for _, one in ipairs({ "user run echo", "six; cat six", '"tool_use"', "user [", "42", "It printed 42.", "user run while", "slept", "It printed slept. Also heard: and this." }) do
     local _, last = all:find(one, at, true)
-    if last == nil then error("no " .. one .. " after " .. all:sub(1, at) .. "\n---\n" .. all:sub(at), 2) end
+    if last == nil then
+      error("no " .. one .. " after " .. all:sub(1, at) .. "\n---\n" .. all:sub(at), 2)
+    end
     at = last
   end
 end
