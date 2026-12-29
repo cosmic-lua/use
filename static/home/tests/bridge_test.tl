@@ -90,6 +90,7 @@ end
 --- Runs `does` with a desk whose agents run at a new bridge. The computer has no Claude Code and no Antigravity if it is `bare`. The app has
 --- signed in, but not if it is `new`.
 local function with(does: function(desk: Desk, bridge: Bridge), how?: "bare" | "new")
+  local taken = false
   Poll.run(function()
     local home <const> = assert(Fs.mkdtemp("bridge-"))
     local cosmic <const> = assert(Proc.executable())
@@ -107,7 +108,10 @@ local function with(does: function(desk: Desk, bridge: Bridge), how?: "bare" | "
       break
     end
     -- Another test can take the port before the bridge does.
-    if first == "" then return with(does, how) end
+    if first == "" then
+      taken = true
+      return
+    end
     local url <const>, code <const> = "http://localhost:" .. port, assert(first:match("#(.+)$"))
     local cookie = Cookies.parse_set_cookie(assert(sign_in(url, "key of a page", code).headers["set-cookie"]))!
     local bridge: Bridge = { home = home, url = url, code = code, cookie = cookie.name .. "=" .. cookie.value, process = process }
@@ -120,6 +124,7 @@ local function with(does: function(desk: Desk, bridge: Bridge), how?: "bare" | "
     end, { env = { BRIDGE = url } })
     local _, _ = process:stop()
   end)
+  if taken then return with(does, how) end
 end
 
 --- Types `words` for the agent `name`, and waits for `answer` in its window.
