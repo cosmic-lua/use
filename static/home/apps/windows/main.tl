@@ -111,7 +111,7 @@ local record Watcher
   asker: string
 end
 
---- The result of a view for one block (lib/views.tl): the HTML, the values of its buttons, and the parts of the text that the person can change.
+--- The result of a view for one block (lib/views.tl): the HTML with signs for places (lib/places.tl), the values of its buttons, and the parts of the text that the person can change.
 local record Drawn
   html: string
   values: {string: Json.Value}
@@ -819,7 +819,9 @@ local function drawn(window: Part)
     window.awaits = one == nil
     if one == nil then return end
     window.blocks, window.times = { one }, nil
-    tell({ kind = "html", id = window.id, html = '<form class="block" data-block="1" data-view="' .. kind .. '">' .. one.html .. "</form>" })
+    local reader = require("lib.places").reader(window.body)
+    local html = reader:html('<form class="block" data-block="1" data-view="' .. kind .. '">' .. one.html .. "</form>")
+    tell({ kind = "html", id = window.id, html = html, places = reader:places() })
     return
   end
   local blocks: mut {Drawn} = {}
@@ -851,7 +853,7 @@ local function drawn(window: Part)
   window.blocks = blocks
   window.times = its.times
   Outline.sent(window)
-  tell({ kind = "html", id = window.id, html = its.html })
+  tell({ kind = "html", id = window.id, html = its.html, places = its.places })
 end
 --- Sends the page the rendered text, unless the page already has it. With `later`, marks the text as changed and sends it a moment later.
 local function caught_up(window: Part, later?: boolean)

@@ -163,6 +163,29 @@ local function test_option_click()
   end)
 end
 
+--- A selection in a rendered text is the same words in the source, also if the text has them several times.
+local function test_the_source_of_a_selection()
+  Page.run({}, function(it: Page)
+    local TEXT <const> = "See [one](two.md) two.\n\n- two\n- `two`\n\n| two |\n|---|\n| two |\n"
+    it:put("a.md", TEXT)
+    it:line("home.md", "a.md")
+    it:is("the text", "!!its.words('a.md', 'two')", true)
+    local from = 1
+    for n = 1, 5 do
+      -- The first one in the source is the address of a link.
+      if n == 1 then from = assert(TEXT:find("two", 1, true)) + 1 end
+      from = assert(TEXT:find("two", from, true)) + 1
+      it:js([[n => { const walk = document.createTreeWalker(its.window('a.md').querySelector('.body'), NodeFilter.SHOW_TEXT); let k = 0;
+        for (let node; (node = walk.nextNode());) { const at = node.data.indexOf('two'); if (at < 0 || ++k < n) continue; const range = new Range(); range.setStart(node, at); range.setEnd(node, at + 3); getSelection().removeAllRanges(); getSelection().addRange(range); return; } }]], n)
+      it:is("the words", "its.held('a.md')", "two")
+      it:command("a.md", "Edit")
+      it:is("their place " .. tostring(n), "(it => it && it.offsetHeight > 0 && [it.selectionStart, it.selectionEnd])(its.field('a.md'))", { from - 2, from + 1 })
+      it:command("a.md", "View")
+      it:is("the rendered text again", "its.window('a.md').querySelector('.body').offsetHeight > 0", true)
+    end
+  end)
+end
+
 --- The colored text below the field of a source stays at the same place as the field, and the browser's own find skips it.
 local function test_the_colored_text_follows_the_field()
   Page.run({}, function(it: Page)

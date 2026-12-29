@@ -13,10 +13,13 @@ return function(text: string): Parts.Node
   local counts: mut {string: integer} = {}
   local first: mut {string: string} = {}
   local last, failed = "", 0
+  local at, past = 1, 1
   for line in String.lines(text) do
+    local from = past
+    past = past + #line + 1
     if String.trim(line) == "" then continue end
-    last = line
-    kids[#kids + 1] = { kind = "words", text = line }
+    last, at = line, from
+    kids[#kids + 1] = { kind = "words", text = line, at = from }
     if String.starts_with(line, "failed: ") then
       failed = failed + 1
       continue
@@ -30,7 +33,8 @@ return function(text: string): Parts.Node
   end
   -- A single line opens only if it might not fit in the window.
   if #kids <= 1 then
-    return { kind = "fold", text = last, kids = if #last > 50 then kids else nil end }
+    -- Only one of the two copies has a place.
+    return if #last > 50 then { kind = "fold", text = last, kids = kids } else { kind = "fold", text = last, at = at } end
   end
   local out: mut {string} = {}
   for _, word in ipairs(order) do
