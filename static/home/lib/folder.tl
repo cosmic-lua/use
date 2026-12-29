@@ -18,9 +18,10 @@ local record Entry
   size: string
   --- The size in bytes, or for a folder the number of its entries.
   amount: integer
-  --- The time of the last change in nanoseconds, and as text, or "" for an entry that went away meanwhile.
+  --- The time of the last change, and the part of it below a second.
   seconds: integer
   nanoseconds: integer
+  --- That time as text, or "" if it is not known.
   changed: string
 end
 

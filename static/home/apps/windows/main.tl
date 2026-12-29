@@ -1106,6 +1106,8 @@ local function get(window: Part): (true) | (nil, Failure)
   -- Record the old text, so that the person can undo the loss of unsaved changes. A list has none, unless the window had a text before it.
   if not lists or window.changed or window.blank == true or #(window.steps or {}) > 0 then
     remember(window, data, false)
+  else
+    window.undone = nil
   end
   window.changed, window.blank = false, nil
   -- The name in the tag can have changed from that of a file.
