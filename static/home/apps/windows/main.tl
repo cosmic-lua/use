@@ -4683,8 +4683,9 @@ Poll.run(function()
         going.unkept = false
         local began = Clock.monotonic_ns()
         keep()
-        -- Everything else waits for this write, and a program that prints causes one each time. So the writes take at most a fiftieth of the time.
-        rest = math.max(Clock.ms(100), 49 * (Clock.monotonic_ns() - began))
+        -- Everything else waits for this write, and a program that prints causes one each time. So the writes take a fiftieth of the time,
+        -- but a change does not wait for longer than 2 seconds.
+        rest = math.min(math.max(Clock.ms(100), 49 * (Clock.monotonic_ns() - began)), Clock.seconds(2))
         -- After a failure, wait before the next try.
         if going.full then assert(Clock.sleep(Clock.seconds(5))) end
       end
