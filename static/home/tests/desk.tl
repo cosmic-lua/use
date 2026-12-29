@@ -118,7 +118,6 @@ local class Desk
   --- The numbers of the columns in view, such as `2,3`.
   mut seen: string
   --- Whether the page holds the view itself, as the apps for the Mac and the iPhone do.
-  mut reports: boolean
   column_ids: mut {string}
   mut page_tag: string
   mut page_status: string
@@ -577,7 +576,7 @@ local class Desk
       rows[#rows + 1] = { id = id, tag = 24, text = 20 * (lines + 1) }
     end
     self.sent = self.sent + 1
-    assert(self.writer:write(assert(Json.encode({ n = self.sent, path = "page/room", data = assert(Json.encode({ width = self.width, least = if self.reports then Json.null else 320 end, single = self.width <= 600, zone = "UTC", parts = Json.array(rows) })) })) .. "\n"))
+    assert(self.writer:write(assert(Json.encode({ n = self.sent, path = "page/room", data = assert(Json.encode({ width = self.width, least = 320, single = self.width <= 600, zone = "UTC", parts = Json.array(rows) })) })) .. "\n"))
   end
 
   --- Ends the program as a person who closes the page, which keeps the state of the windows.
@@ -613,7 +612,7 @@ local function start(home: string, options: Desk.Options): Desk
   local started = Test.cosmic({ "main.tl" }, { cwd = home .. "/apps/windows", env = env, stdin = pipe.reader, stdout = "stream", stderr = "inherit", timeout_ns = Child.FOREVER })
   local child = assert(Child.start(started.argv, started.options))
   assert(sys.close(pipe.reader))
-  local desk: Desk = { home = home, env = options.env, parts = {}, columns = {}, seen = "", reports = false, column_ids = {}, page_tag = "", page_status = "", said = {}, restart = false, child = child, input = pipe.writer, writer = Stream.to_fd(pipe.writer), ready = false, ended = false, sent = 0, did = 0, asked = 0, width = options.width or 1000, height = options.height or 700, refused = nil, focused = "" }
+  local desk: Desk = { home = home, env = options.env, parts = {}, columns = {}, seen = "", column_ids = {}, page_tag = "", page_status = "", said = {}, restart = false, child = child, input = pipe.writer, writer = Stream.to_fd(pipe.writer), ready = false, ended = false, sent = 0, did = 0, asked = 0, width = options.width or 1000, height = options.height or 700, refused = nil, focused = "" }
   Poll.spawn(function()
     for line in Stream.lines(assert(child.stdout_stream), 64 << 20):each() do
       local said = assert(MESSAGE:decode_into(line))
