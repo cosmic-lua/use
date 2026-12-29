@@ -53,12 +53,15 @@ final class Stand: Seal {
   func make() async throws -> (key: Data, record: Data) { let record = Data("{\"stand\": 1}".utf8); return (try await open(record), record) }
   func open(_ record: Data) async throws -> Data { asked += 1; if refuses { throw Fault("nobody confirmed") }; return key }
 }
+/// Stands for the keychain.
+final class Kept: Safe { var key: Data?; func put(_ key: Data) { self.key = key }; func take() -> Data? { defer { key = nil }; return key } }
+let safe = Kept()
 let seal = Stand(), root = URL(fileURLWithPath: CommandLine.arguments[1]), out = URL(fileURLWithPath: CommandLine.arguments[2]), disk = out.appendingPathComponent("disk"), keys = Held()
 NSApplication.shared.setActivationPolicy(.prohibited)
 let places = Places(disk: disk, cosmic: root.appendingPathComponent("cosmic"), bridge: root.appendingPathComponent("bridge.tl"))
 /// Stand-ins for Claude Code and Antigravity (tests/bridge), which `COSMIC` runs. They keep their files in a home folder of this test.
 let stand = URL(fileURLWithPath: CommandLine.arguments[3]).path, person = out.appendingPathComponent("person"), agents = ["HOME": person.path, "COSMIC": root.appendingPathComponent("cosmic").path, "PATH": out.path + "/programs:" + stand + ":" + (ProcessInfo.processInfo.environment["PATH"] ?? "")]
-let desk = Desk(places, keys: keys, seal: seal, bridge: Bridge(places, variables: agents), carry: Inside.carry(disk: disk, parts: root), fonts: root.appendingPathComponent("fonts")), page = desk.page
+let desk = Desk(places, keys: keys, seal: seal, bridge: Bridge(places, variables: agents), carry: Inside.carry(disk: disk, parts: root), nap: Nap(places, build: "1", safe: safe), fonts: root.appendingPathComponent("fonts")), page = desk.page
 
 /// Waits until `right` is true, for 30 seconds at most.
 @discardableResult func until(_ what: String, _ is_: @autoclosure () -> Any = "", within limit: Double = 30, _ right: () -> Bool) -> Bool {
@@ -188,6 +191,19 @@ page.end("practice/+Shell", "cd ~/tour"); page.enter(); asks("stop a command")
 page.press("Stop", in: "tour/+Shell"); asks("no shell needed")
 page.ask(plan, "grep -n snacks *"); asks("a button in a text")
 page.click("Say hello", in: plan); ends("Commands")
+// The programs go on after the app was closed.
+/// Closes the page while a line of the Shell runs, and starts it again. Returns whether the program of that line went on.
+func sleeps(_ what: String, _ meanwhile: () -> Void = {}) -> Bool {
+  page.ask("home.md", "Shell"); until("\(what): Shell shows its prompt", page.text("+Shell") ?? "") { page.text("+Shell") == "$ " }; settle()
+  page.end("+Shell", "x=kept; sleep 2; echo $x"); page.enter(); settle(0.5); let begun = Date(); page.close(); let saved = has("saved.machine") && has("saved.json"), took = -begun.timeIntervalSinceNow
+  print(String(format: "     to save took %.2f s", took)); expect("\(what): the machine is saved", saved && page.starts > 0, saved)
+  meanwhile(); let back = Date(); page.start(); until("\(what): the windows come back", page.names) { page.ready && page.text("+Shell")?.contains("sleep 2") == true }
+  print(String(format: "     to go on took %.2f s", -back.timeIntervalSinceNow)); settle(3); expect("\(what): the saved machine is used once", !has("saved.machine") && !has("saved.json"))
+  let goes_on = page.text("+Shell")?.contains("\nkept\n") == true; if !goes_on { print("     \(page.text("+Shell") ?? "no Shell") \(page.says_)") }
+  page.press("Del", in: "+Shell"); until("\(what): the shell closes", page.names) { page.tag("+Shell") == nil }; settle(); return goes_on
+}
+expect("a program goes on after the app was closed", sleeps("closed"))
+expect("without the key of the saved machine the programs start anew", !sleeps("no key") { safe.key = nil })
 
 // The lock.
 /// Runs the program that locks the disk, with a key and without a record.
@@ -223,11 +239,12 @@ try! FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath:
 page.press("Lock", in: nil); until("Lock ends the machine again", page.names) { page.names.isEmpty }
 seal.refuses = true; page.start(); settle(0.5); expect("the machine stays locked without the person", !page.ready)
 seal.refuses = false; page.start(); until("the person opens it", page.names) { page.ready && page.names == open_ }
+let once = seal.asked; expect("a program goes on after a locked machine was closed", sleeps("locked") { page.forgets() }); expect("the person confirmed once for the disk and the programs", seal.asked == once + 1 && safe.key == nil, seal.asked - once)
 
 // The program changes the windows while the button of the mouse is down.
 func column(_ name: String) -> Int? { page.names.firstIndex { $0.split(separator: " ").contains(Substring(name)) } }
 /// Brings the column of a window into view.
-func view(_ name: String) { page.keys("cmd+\(column(name)! + 1)"); settle() }
+func view(_ name: String) { page.go(column(name)! + 1); settle() }
 func open(_ name: String) { page.press("New \(name)", in: nil); until("\(name) opens", page.names) { page.tag(name) != nil }; settle() }
 open("link.md"); page.type("[words](words)", in: "link.md"); settle(); page.press("View", in: "link.md"); until("the text is rendered") { page.tag("link.md")?.contains("Edit") == true }
 settle(); page.click("words", in: "link.md", beside: true); settle(0.5); expect("a click beside a link does not follow it", page.tag("words") == nil, page.names)

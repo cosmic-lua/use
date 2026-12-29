@@ -6,6 +6,8 @@ extension Page {
   /// The window whose name is `name`.
   func named(_ name: String) -> WindowView? { windows.values.first { $0.name == name } }
   public func text(_ name: String) -> String? { named(name)?.text }
+  /// Forgets the key of the disk, as an app that starts.
+  public func forgets() { key = nil }
   /// The rows of the tag of a window, or of the page, and whether its background holds them all with the text below them.
   public func rows(_ name: String?) -> (count: Int, whole: Bool) {
     guard let name else { let high = tag_.textHeight; return (Int((high / look.tall).rounded()), area.frame.minY >= high + 12) }

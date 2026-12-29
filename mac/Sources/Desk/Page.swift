@@ -18,8 +18,14 @@ public final class Page: NSView, Owner {
   private let bridge: Bridge?
   private var bridged = false
   private let carry: Carry
+  /// The programs while the app is closed. Without it, each start of the app starts them anew.
+  private let nap: Nap?
+  /// When a saved machine went on, until its window program answers.
+  private var waits: Date?
+  /// Whether the machine runs the original programs, which the next start does not.
+  private var plain = false
   /// The key of a locked disk, from its first use until the person locks the machine again.
-  private var key: Data?
+  var key: Data?
   private var machine: Machine?
   private(set) var look: Look
   /// The theme. The app keeps it, so that the next start has its colors at once.
@@ -59,8 +65,8 @@ public final class Page: NSView, Owner {
   /// Counts the layouts of the program. A drag ends when a new one comes, because it can name other windows.
   private var layouts = 0
 
-  public init(_ places: Places, keys: Keys, seal: Seal, bridge: Bridge?, carry: Carry) {
-    self.places = places; self.keys = keys; self.seal = seal; vault = Vault(places); self.bridge = bridge; self.carry = carry
+  public init(_ places: Places, keys: Keys, seal: Seal, bridge: Bridge?, carry: Carry, nap: Nap? = nil) {
+    self.places = places; self.keys = keys; self.seal = seal; vault = Vault(places); self.bridge = bridge; self.carry = carry; self.nap = nap
     style = Style()
     look = Look(style, dark: true); numbers = Numbers(look: look); status = Status(look: look)
     super.init(frame: .zero)
@@ -100,7 +106,10 @@ public final class Page: NSView, Owner {
   /// Takes away all windows and the map, and ends the speech.
   private func empty() { talk.quit(there: false); map?.removeFromSuperview(); map = nil; lay([]) }
   private func run(_ plain: Bool) {
-    let carrier: Carrier
+    self.plain = plain
+    let carrier: Carrier; var saved = nap?.take(disk: key)
+    // The programs still know the bridge that ran beside them.
+    if plain || !(saved.map { bridge?.takes($0.rest.bridge) ?? $0.rest.bridge.isEmpty } ?? true) { nap?.forget(); saved = nil }
     do {
       try FileManager.default.createDirectory(at: places.disk, withIntermediateDirectories: true)
       try vault.clean(); carrier = try carry.machine(plain, key != nil, bridge?.environment ?? [:])
@@ -111,15 +120,29 @@ public final class Page: NSView, Owner {
       for one in all where machine === self.machine { self.heard(one) }
       self.needsLayout = true
     }
-    machine.failed = { [weak self, weak machine] why, faults in if let self, machine === self.machine { self.failed(why, faults) } }
+    machine.failed = { [weak self, weak machine] why, faults in
+      guard let self, machine === self.machine else { return }
+      // A saved machine that ends before it answers starts anew.
+      if self.waits != nil { self.waits = nil; self.start() } else { self.failed(why, faults) }
+    }
     do {
       if !bridged { bridged = true; bridge?.start() }
-      try machine.start(keys: keys.all())
+      waits = nil
+      if try machine.start(keys: keys.all(), saved: saved) {
+        waits = Date()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self, weak machine] in if let self, let machine, machine === self.machine, self.waits != nil { self.stop(); self.start() } }
+      }
       room()
     } catch { failed("the machine did not start: \(error.localizedDescription)", "") }
   }
   /// Ends the machine, after its programs have stored their state.
   public func stop() { let machine = machine; self.machine = nil; machine?.stop() }
+  /// Ends the machine as the app closes. The next start goes on with its programs.
+  public func close() {
+    // A machine that hangs, or that did not start, is not worth saving.
+    guard let nap, let machine, !plain, waits.map({ $0.timeIntervalSinceNow > -5 }) ?? ready else { return stop() }
+    self.machine = nil; nap.save(machine, disk: key, bridge: bridge?.environment ?? [:])
+  }
   private func failed(_ why: String, _ faults: String) {
     // A change of the person in one of the programs can be the reason. The original programs can repair it.
     ended(why, faults, [Piece(text: "Start again", link: "!again"), Piece(text: " "), Piece(text: "Start with the original files", link: "!plain"), Piece(text: " Your files stay in ~/")])
@@ -189,6 +212,7 @@ public final class Page: NSView, Owner {
     case "did":
       seen = it.n ?? 0; writing = writing.filter { $0.value > seen }; windows.values.forEach { $0.ink.did(seen) }
       if let error = it.error { NSLog("%@", error) }
+      if it.n == 0, waits != nil { waits = nil; if it.error != nil { stop(); start() } }
     case "ready": ready = true
     case "keep": if let host = it.host, let key = it.key { keep(key, for: host) }
     case "restart": stop(); start()
