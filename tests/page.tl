@@ -106,7 +106,8 @@ local class Page
     if came == nil then
       local out = assert(Child.run({ "/bin/sh", "-c", "ps -eo pid,ppid,stat,rss,pcpu,etimes,args --sort=-rss | cut -c1-200 | grep -v grep | head -40; free -m; ss -tnp | head -60" }, { timeout_ns = Clock.seconds(20) }))
       print(out.stdout)
-      print(tostring(self.page:send("Page.getFrameTree")))
+      local tree, why = self.page:send("Page.getFrameTree")
+      print(if tree ~= nil then assert(Json.encode(tree)) else tostring(why) end)
     end
     self:is("home.md", "!!document.querySelector('.window .body h1') && its.window('home.md').querySelector('.tag').textContent.includes(' Del ') && its.keyed === true", true)
   end
