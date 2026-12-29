@@ -9,7 +9,7 @@ gives the page, starts a process of one of them for each turn of an agent, and p
 bin/cosmic cmd/bridge [PORT] [SITE]
 ```
 
-It prints the address where you sign in. The first time, you create a passkey there. Then type `Claude` or `Antigravity` in the tag of a window. PORT is 8100 and
+It prints the address where you sign in. The first time, you create a passkey there. It also prints a code, which a new app asks for, and an address for a new passkey, such as that of another browser. Then type `Claude` or `Antigravity` in the tag of a window. PORT is 8100 and
 SITE is https://use.cosmic.as if you do not give them. To use the page of `cmd/dev`, give its address as SITE, and load the
 page by hand after a change. The programs
 `claude` and `agy` must be in the PATH.
@@ -22,8 +22,8 @@ one, run `BRIDGE="python3 FILE" COSMIC_BROWSER=google-chrome COSMIC_TEST_SANDBOX
 The page and the bridge have the same origin, `http://localhost:PORT`. The browser gives a passkey only to `localhost`, not to `127.0.0.1`.
 
 - `GET` of any path but `/agents` returns the file of SITE.
-- `POST /sign-in` with `{"key", "code"}` returns 204 and the cookie of a session, or 403. `key` comes from the passkey ([`static/sign-in.js`]). The
-  bridge stores its hash. If it has none, it accepts the first key that comes with the code that it printed.
+- `POST /sign-in` with `{"key", "code"}` returns 204 and the cookie of a session, or 403. `key` comes from the passkey ([`static/sign-in.js`]) or from an app.
+  The bridge stores the hash of each key that comes with the code that it printed. After that, the key needs no code.
 - All other requests need the cookie and the header `Sec-Fetch-Site: same-origin`, which the browser sends for the page. Without them, the answer is
   401, and its text says where to sign in.
 - `POST /agents` with `{"model", "effort", "resume", "system"}` starts Claude Code and returns `{"id": "1", "program": "claude"}`. It ignores other fields, so
@@ -50,8 +50,8 @@ Antigravity asks for the tools by MCP over HTTP, so the bridge passes these requ
 An app that must not start programs, such as the Mac app from TestFlight, uses the bridge of the person as a page does:
 
 - It gives the machine only the variable `BRIDGE`, which is `http://localhost:8100`.
-- It opens `/sign-in?app` in the browser of the person. After the passkey, that page goes to `as.cosmic.app:KEY`, which the browser gives to
-  the app that opened it. The machine signs in with this key and sends the cookie and `Sec-Fetch-Site: same-origin`.
+- It has a key of its own, which the Secure Enclave of the Mac gives only after Touch ID or the password of the Mac. The first time, the app asks the
+  person for the code that the bridge printed. The machine signs in with this key and sends the cookie and `Sec-Fetch-Site: same-origin`.
 - If a program ends without a word, its agent stays. The bridge ends it when another agent starts more than an hour later.
 
 The Mac app outside of TestFlight starts its own bridge beside `cosmic machine`, so nobody signs in:

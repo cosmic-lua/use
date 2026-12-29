@@ -185,23 +185,25 @@ local function test_the_words_for_windows_in_view()
     desk:heard("strip", function(said: Host.Message): boolean return said.rows == 1 end)
     desk:line("home.md", "Show 3 Columns")
     desk:heard("strip", function(said: Host.Message): boolean return said.count == 3 end)
+    assert(desk:shown() == "home.md", desk:shown())
     -- `Window a` goes to the first window of the column.
     assert(desk.focused == new, desk:picture())
     desk:line("a.txt", "Window a")
     desk:wait("the first window", function(): true?
       return if desk.focused == home then true else nil end
     end)
+    assert(desk:shown() == "home.md", desk:shown())
     desk:line("a.txt", "Window x")
     desk:text("+Errors", "write the letter of a window")
     -- Another line with such a word is a line of the shell.
     assert(Words.of("Show the file") == nil and Words.of("Move the file") == nil and Words.of("Move 3 up") == nil and Words.of("Swap before it") == nil and Words.of("Move 3 before b") ~= nil and Words.of("Window is") == nil)
     desk:line("home.md", "Maximize")
-    desk:heard("size", function(said: Host.Message): boolean
-      return said.id == home and said.how == "all"
+    desk:wait("all the space", function(): true?
+      return if desk:row("home.md").how == "all" then true else nil end
     end)
     desk:line("home.md", "Collapse")
-    desk:heard("size", function(said: Host.Message): boolean
-      return said.id == home and said.how == "tag"
+    desk:wait("only the tag", function(): true?
+      return if desk:row("home.md").how == "tag" then true else nil end
     end)
     local again = Desk.again(desk)
     again:heard("strip", function(said: Host.Message): boolean
@@ -225,6 +227,7 @@ local function test_a_program_restores_the_layout()
       return if text ~= "" then text else nil end
     end)
     columns(desk, "home.md | +echo | +Plan +Gone")
+    local seen = desk.seen
     -- One window closes, one comes in a column of the layout, one comes in a new column, and a column closes.
     desk:press("+Gone", "Del")
     desk:line("home.md", "+Beside")
@@ -236,18 +239,13 @@ local function test_a_program_restores_the_layout()
     -- The page itself must name all windows.
     desk:write("page/layout", before)
     assert(desk.refused ~= nil, desk:picture())
-    local said = #desk.said
     desk:line("home.md", "win write page/layout < before; rm before")
     desk:wait("the end of the line", function(): true?
       return if desk:file("before") == nil then true else nil end
     end)
     columns(desk, "home.md +Beside | +echo | +Plan +Far")
-    -- The columns that were in view come back into view, the first one last.
-    local shown: mut {string} = {}
-    for i = said + 1, #desk.said do
-      if desk.said[i]!.kind == "came" then shown[#shown + 1] = desk.said[i]!.id or "" end
-    end
-    assert(#shown == 2, table.concat(shown, " "))
+    -- The columns that were in view come back into view.
+    assert(desk.seen == seen, desk.seen .. ", and before " .. seen)
   end)
 end
 
@@ -359,10 +357,13 @@ local function test_a_program_opens_in_a_column_by_number()
   end, { files = { ["one.sh"] = "echo tick; sleep 100", ["two.sh"] = "echo tick; sleep 100", ["three.sh"] = "echo tick; sleep 100", ["quiet.sh"] = "echo > quiet" } })
 end
 
---- A page that reports no windows out of view shows all of them, as the Mac app does. There, the next window takes the space of one that closes, also in a
+--- A page that holds the view itself, as the Mac app does, shows all windows of a column. There, the next window takes the space of one that closes, also in a
 --- full column.
 local function test_a_page_that_shows_all_windows_keeps_a_column_full()
   Desk.run(function(desk)
+    desk.reports = true
+    desk:settle()
+    desk:write("page/view", assert(Json.encode({ first = desk.column_ids[1]!, fits = 1, shares = "{}" })))
     local function height(): number
       local sum = 0.0
       for i = #desk.said, 1, -1 do
