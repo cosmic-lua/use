@@ -2775,7 +2775,7 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
       if one.word == "Send" then sends = true end
     end
     if what == "Comment" then
-      act = if noting then "note" elseif window.quoting == true or called_so(NOTES, folder_of(window)) == window then "back" elseif is_free(window) then "" else "quote" end
+      act = if noting then "note" elseif window.quoting == true or called_so(NOTES, folder_of(window)) == window then "back" else "quote" end
     elseif noting then
       -- First add the words to the notes as a note, then send all notes.
       act = if now then "note now" else "note send" end
@@ -3245,6 +3245,13 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
   if word == "complete" then return going.complete(part, rest) end
   local match = if word == "press" then rest:match("^Complete (%d+)$") else nil end
   if match ~= nil then return going.complete(part, '{"match":' .. match .. "}") end
+  -- `runs JSON` runs the selected `text`, which can have several lines.
+  if word == "runs" and part ~= nil then
+    local its, why = Json.decode_object(rest)
+    if its == nil then return nil, why end
+    local text = Json.string_of(its["text"]) or ""
+    return control(part, "run " .. if part.input == true then (text:gsub("%s*\n%s*", " ")) else Lines.joined(text) end)
+  end
   if word == "run" or word == "press" then
     local view, n = rest:match("^(%u%l+)%s*(%d*)$")
     if (n == "" and (view == "Left" or view == "Right")) or (n ~= "" and n ~= nil and (view == "Column" or view == "Columns")) then

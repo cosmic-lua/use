@@ -273,7 +273,7 @@ final class WindowView: Plain, Owner {
   /// Runs the selection, or the line at the cursor.
   func run() {
     let all = body.content, line = (held?.text ?? (rendered ? "" : all.substring(with: all.lineRange(for: body.selectedRange())))).trimmingCharacters(in: .whitespacesAndNewlines)
-    if !line.isEmpty { tag_.does("run", line) }
+    if !line.isEmpty { tag_.does("runs", json(["text": line])) }
   }
   /// Sends the selection, or else the whole text, to the program that reads it. A text that belongs only to the person is emptied at once, so that later
   /// typing is not part of the message. `before` is the text at the time of the shortcut: what the person typed since then stays.
@@ -316,7 +316,7 @@ final class WindowView: Plain, Owner {
   }
   /// Adds the selection to the notes and moves there for a comment. If nothing is selected, only moves there.
   func quote() {
-    let one = held?.jumped == true ? nil : held
+    let one = held
     page?.write("\(id)/ctl", "quote \(json(one?.json ?? [:]))")
     if let line = asking?.line { asking = nil; tag_.enters(line, cursor: false) }
     if let one { hold(NSRange(location: one.end, length: 0)) }

@@ -94,4 +94,19 @@ function Lines.moved(line: string): (string, string) | (nil)
   return bare, rest
 end
 
+--- Returns the lines of `text` as one line of the shell. Empty lines and comments are left out.
+function Lines.joined(text: string): string
+  local out = ""
+  for one in text:gmatch("[^\r\n]+") do
+    local line = one:match("^%s*(.-)%s*$") or ""
+    if line == "" or line:sub(1, 1) == "#" then continue end
+    -- After some words and signs the command goes on in the next line.
+    local word = out:match("([%w_]+)$") or ""
+    local on = out:find("[|&;({]$") ~= nil or word == "do" or word == "then" or word == "else" or word == "in"
+    if out:sub(-1) == "\\" then out, on = out:sub(1, -2):gsub("%s+$", ""), true end
+    out = if out == "" then line else out .. (if on then " " else "; " end) .. line end
+  end
+  return out
+end
+
 return Lines

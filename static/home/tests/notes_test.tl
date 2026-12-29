@@ -62,10 +62,17 @@ local function test_a_selection_runs_in_each_text_and_comment_takes_it_to_the_no
     desk:press("home.md", "Edit")
     desk:select("home.md", "text windows")
     does("home.md", "Run", "run")
+    desk:ctl("home.md", 'runs {"text":"echo a\\n# no\\nfor x in b c\\ndo\\n  echo $x\\ndone"}')
+    desk:text("+echo", "a\nb\nc\n")
     note(desk, "home.md", "text windows", "one")
     desk:press("+Notes", "Edit")
     desk:select("+Notes", "one")
     does("+Notes", "Run", "send")
+    -- A text without a file has notes too.
+    desk:line("home.md", "+Plan")
+    desk:type("+Plan", "first thing")
+    desk:select("+Plan", "first")
+    does("+Plan", "Comment", "quote")
   end)
 end
 

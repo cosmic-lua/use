@@ -850,14 +850,16 @@ addEventListener('keydown', event => {
 addEventListener('copy', event => {
   const {held, tag} = current ?? {};
   if (!held?.text || document.activeElement !== tag.element || !getSelection().isCollapsed) return;
-  let {text} = held;
-  if (current.rendered && held.range) {
-    // Only a selection of the browser gives the visible lines, so create one briefly.
-    const at = getSelection(), {focusNode, focusOffset} = at;
-    at.removeAllRanges(); at.addRange(held.range); text = at.toString() || text; at.collapse(focusNode, focusOffset);
-  }
-  event.preventDefault(); event.clipboardData.setData('text/plain', text);
+  event.preventDefault(); event.clipboardData.setData('text/plain', selection(current));
 });
+/** Returns the selected text of a window, with the line breaks that the person sees. */
+function selection({held, rendered}) {
+  if (!rendered || !held.range) return held.text;
+  // Only a selection of the browser gives the visible lines, so create one briefly.
+  const at = getSelection(), {focusNode, focusOffset} = at;
+  at.removeAllRanges(); at.addRange(held.range); const text = at.toString() || held.text; at.collapse(focusNode, focusOffset);
+  return text;
+}
 
 /** The images in the texts, by path: the time of the last change of the file, and the address of its bytes in this page. */
 const pictures = new Map();
@@ -1147,8 +1149,8 @@ class Window {
   /** Runs the selection, or the line at the cursor. */
   run() {
     const {text: value, held, rendered, cursor: [from]} = this;
-    const line = held?.text ?? (rendered ? '' : value.slice(value.lastIndexOf('\n', from - 1) + 1).split('\n')[0]);
-    if (line.trim()) this.tag.run(line.trim());
+    const line = held?.text ? selection(this) : (rendered ? '' : value.slice(value.lastIndexOf('\n', from - 1) + 1).split('\n')[0]);
+    if (line.trim()) this.tag.does('runs', JSON.stringify({text: line.trim()}));
   }
   /**
    * Sends the selection, or else the whole text, to the program that reads it. A text that belongs only to the person is emptied immediately, so
@@ -1254,7 +1256,7 @@ class Window {
   }
   /** Adds the selection to the notes and moves there for a comment. If nothing is selected, only moves there. */
   quote() {
-    const {held, asking, tag} = this, {text, start, end} = held?.jumped ? {} : held ?? {};
+    const {held, asking, tag} = this, {text, start, end} = held ?? {};
     write(`${this.id}/ctl`, `quote ${JSON.stringify({text, start, end})}`);
     if (asking) { this.asking = null; tag.put(asking.line, false); }
     if (!text) return;

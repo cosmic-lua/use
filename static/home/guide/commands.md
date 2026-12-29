@@ -15,7 +15,7 @@ Click a command in a tag, or type it after the bar and press Enter.
 - `Look WORDS`: find the words ([Selecting and finding](03-selecting.md)).
 - `Next`, `Previous`: go to the next or the previous match, or place that has the selected text.
 - `More`, `Less`, `All`: select a larger part, a smaller part, or the whole text.
-- `Run`: run the selected text, or the line at the cursor. In the notes and in the window of an agent, `Run` sends the text.
+- `Run`: run the selected text, or the line at the cursor. In a window with `Send` in its tag, such as the notes, `Run` sends the text.
 - `Comment`: take the selected text to the notes, to write a comment there. The next `Comment` returns.
 - `Bar`: go to the line after the bar.
 - `Sort size`, `Sort changed`, `Sort name`: sort a list of files. If the list has that order already, it turns around.
