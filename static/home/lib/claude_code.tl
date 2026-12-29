@@ -33,6 +33,12 @@ function ClaudeCode.model(name: string): string?
   return if short ~= nil and Choice.provider(short) == "anthropic" then short else nil end
 end
 
+--- Returns whether the failure `why` of a turn says that Claude Code has no valid sign-in.
+function ClaudeCode.signed_out(why: string): boolean
+  local words = why:lower()
+  return words:find("authenticat", 1, true) ~= nil or words:find("/login", 1, true) ~= nil or words:find("not logged in", 1, true) ~= nil
+end
+
 --- Runs one turn of `talk` with `words`, and with the words that `steering` returns meanwhile.
 --- If `again` is true, the conversation already has `words`.
 function ClaudeCode.prompt(talk: Bridge.Talk, words: string, again?: boolean): (true) | (nil, Failure)
@@ -62,6 +68,8 @@ function ClaudeCode.prompt(talk: Bridge.Talk, words: string, again?: boolean): (
   end
 
   local stopped, over, lost = false, false, false
+  --- Words of Claude Code itself, which stand in the place of an answer. If they say why the turn failed, they are only in its failure.
+  local own: mut {string} = {}
   --- The text that came in pieces and not yet as a whole.
   local pieces = ""
   --- The cost of the turns of this process until now, in USD.
@@ -117,13 +125,16 @@ function ClaudeCode.prompt(talk: Bridge.Talk, words: string, again?: boolean): (
     elseif kind == "user" or kind == "assistant" then
       local message = Json.object_of(line["message"]) or {}
       local content = message["content"]
-      if content ~= nil then
+      local its = kind == "assistant" and (line["error"] ~= nil or message["model"] == "<synthetic>")
+      if content ~= nil and not its then
         talk.said(if kind == "user" then "user" else "assistant" end, content, Json.string_of(message["model"]))
       end
       if kind == "user" then return nil end
       for _, part in ipairs(Json.array_of(content) or {}) do
         local text = Json.string_of((Json.object_of(part) or {})["text"])
-        if text ~= nil then
+        if text ~= nil and its then
+          own[#own + 1] = text
+        elseif text ~= nil then
           pieces = ""
           talk.on("text", text)
         end
@@ -137,6 +148,11 @@ function ClaudeCode.prompt(talk: Bridge.Talk, words: string, again?: boolean): (
       talk.turned(line, if cost ~= nil then cost - spent else nil end, if line["is_error"] == true then why else nil end)
       spent = cost or spent
       if not stopped and line["is_error"] == true then return Failure.new(why) end
+      for _, text in ipairs(own) do
+        talk.said("assistant", text)
+        talk.on("text", text)
+      end
+      own = {}
       -- Words that arrived during the last answer start another turn.
       local more = heard()
       over, stopped = #more == 0, false

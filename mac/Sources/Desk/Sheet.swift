@@ -43,7 +43,7 @@ final class Sheet: Reader {
   func draw(_ html: String, source: String) { text = source; short = [:]; mapped = nil; nodes = tree(html).filter { !$0.name.isEmpty || !$0.text.allSatisfy(\.isWhitespace) }; make() }
   /// Shows other short forms of times.
   func tell(_ times: [String: String]) {
-    let mine = times.filter { time, _ in parts.contains { $0.paper.times.contains(time) } }
+    let mine = times.filter { time, said in short[time] != said && parts.contains { $0.paper.times.contains(time) } }
     if !mine.isEmpty { short.merge(mine) { $1 }; make(again: { !$0.paper.times.isDisjoint(with: mine.keys) }) }
   }
   /// Says whether the program of the window works. Its text then ends with `…`.
@@ -102,7 +102,7 @@ final class Sheet: Reader {
       if face.struck { its[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
       if face.link != nil { its[.cursor] = NSCursor.pointingHand; if !face.button { its[.underlineStyle] = NSUnderlineStyle.single.rawValue; if face.color == "soft" { its[.underlineColor] = look.line } } }
       if face.fold != nil || face.time != nil { its[.cursor] = NSCursor.arrow }
-      if let title = face.title { its[.toolTip] = title }
+      if face.time != nil, face.title != nil { its[.underlineStyle] = NSUnderlineStyle([.single, .patternDot]).rawValue }
       out.addAttributes(its, range: run.range)
     }
     // Code in a paragraph has space on both sides, where the page draws its box.
@@ -123,16 +123,17 @@ final class Sheet: Reader {
       style.paragraphSpacingBefore = line.above * size; style.headIndent = line.left * size; style.firstLineHeadIndent = line.left * size
       // The sign of a list, such as `1.`, stands left of the text.
       let sign = line.hangs ? NSRange(location: line.range.location, length: max(out.mutableString.range(of: "\t", range: line.range).location - line.range.location, 0)) : NSRange()
-      let its = out.attributedSubstring(from: sign).size().width.rounded(.up) + 4, hang = max(1.1 * size, its), wide = line.hangs && its > line.left * size
+      let its = line.step ? 1.6 * size : out.attributedSubstring(from: sign).size().width.rounded(.up) + 4, hang = max(1.1 * size, its), wide = line.hangs && its > line.left * size
       if line.hangs { style.firstLineHeadIndent = max(line.left * size - hang, 0); style.tabStops = [NSTextTab(textAlignment: .left, location: line.left * size)] } else if let tab = line.tab { style.tabStops = [NSTextTab(textAlignment: .left, location: (line.left + tab) * size)] }
       style.alignment = line.side == .right ? .right : line.side == .middle ? .center : .left; style.tighteningFactorForTruncation = 0; style.lineBreakMode = line.cut ? .byTruncatingTail : .byWordWrapping
       var room = textContainer!.size.width
       style.textBlocks = line.boxes.map { box in
-        defer { room -= box.left * size + (box.kind == .code ? 28 : 14) }
+        defer { room -= box.left * size + (box.kind == .code ? 28 : 17) }
         let id = ObjectIdentifier(box); if let known = frames[id] { return known }
         let one = frame(box, room: room, widths: &widths, tables: &tables); frames[id] = one; return one
       }
-      out.addAttribute(.paragraphStyle, value: style, range: line.range)
+      if case .cell(_, let column, let table)? = line.boxes.last?.kind { room = widths[ObjectIdentifier(table)]![column] }
+      out.addAttributes([.paragraphStyle: style, Self.lost: textContainer!.size.width - room + line.left * size], range: line.range)
       // A line that is higher than its letters has them at its foot. This moves them to the middle.
       if !line.items, let font = out.attribute(.font, at: line.range.location, effectiveRange: nil) as? NSFont { out.addAttribute(.baselineOffset, value: max((high - font.ascender + font.descender) / 2, 0), range: line.range) }
       if wide {
@@ -214,17 +215,96 @@ final class Sheet: Reader {
       let left = layoutManager!.lineFragmentRect(forGlyphAt: layoutManager!.glyphIndexForCharacter(at: range.location), effectiveRange: nil).minX
       sign.draw(at: NSPoint(x: at.x + left + style.headIndent - 4 - size.width, y: at.y + line.maxY - style.minimumLineHeight))
     }
-    // The buttons.
+    frames(seen)
+  }
+  /// Draws the boxes of code in a paragraph, and of buttons.
+  private func frames(_ seen: NSRange) {
     textStorage!.enumerateAttribute(Self.face, in: seen) { face, range, _ in
       guard let face = face as? Paper.Face else { return }
       // Code in a paragraph.
       if face.code, !face.button {
         look.text.withAlphaComponent(0.13).setFill(); let high = (face.size * look.size * 1.3).rounded(), space = Self.room(face, look.size)
-        for box in boxes(range) { NSBezierPath(roundedRect: NSRect(x: box.minX - space, y: box.maxY - high, width: box.width + space, height: high), xRadius: look.round, yRadius: look.round).fill() }
+        for box in pieces(range, space) { NSBezierPath(roundedRect: NSRect(x: box.minX, y: box.maxY - high, width: box.width, height: high), xRadius: look.round, yRadius: look.round).fill() }
       }
       guard face.button, let box = button(range, face) else { return }
       look.tag.setFill(); look.line.setStroke(); let edge = NSBezierPath(rect: box.insetBy(dx: 0.5, dy: 0.5)); edge.fill(); edge.stroke()
     }
+  }
+  /// Draws the selection in the part `seen`. The boxes of code and of buttons stay in sight on it.
+  func pick(_ seen: NSRange) {
+    let all = selected(seen); guard !all.isEmpty, let context = NSGraphicsContext.current else { return }
+    look.pick.setFill(); all.forEach { $0.fill(using: .sourceOver) }
+    context.saveGraphicsState(); let clip = NSBezierPath(); all.forEach { clip.appendRect($0) }; clip.addClip(); frames(NSIntersectionRange(selectedRange(), seen)); context.restoreGraphicsState()
+  }
+  /// Returns the area of the selection in the part `seen`: each line as wide as its selected letters, and the selected cells of a table row as one area.
+  func selected(_ seen: NSRange) -> [NSRect] {
+    let all = selectedRange(), storage = textStorage!, manager = layoutManager!, origin = textContainerOrigin, end = min(NSMaxRange(all), NSMaxRange(seen)); if all.length == 0 { return [] }
+    var out: [NSRect] = [], row: (table: NSTextTable, n: Int)?, at = max(all.location, seen.location)
+    while at < end {
+      let part = content.paragraphRange(for: NSRange(location: at, length: 0)), style = storage.attribute(.paragraphStyle, at: part.location, effectiveRange: nil) as? NSParagraphStyle
+      if let cell = style?.textBlocks.last as? NSTextTableBlock {
+        let whole = storage.range(of: cell, at: part.location), words = NSRange(location: whole.location, length: max(whole.length - 1, 0))
+        if NSUnionRange(all, words) == all, NSUnionRange(whole, all) != whole {
+          var box = manager.boundsRect(for: cell, glyphRange: manager.glyphRange(forCharacterRange: whole, actualCharacterRange: nil))
+          let wide = { (edge: NSRectEdge) in cell.width(for: .margin, edge: edge) + cell.width(for: .border, edge: edge) }
+          box = NSRect(x: box.minX + wide(.minX) + origin.x, y: box.minY + wide(.minY) + origin.y, width: box.width - wide(.minX) - wide(.maxX), height: box.height - wide(.minY) - wide(.maxY))
+          if let row, row.table === cell.table, row.n == cell.startingRow { out[out.count - 1] = out.last!.union(box) } else { out.append(box) }
+          row = (cell.table, cell.startingRow); at = NSMaxRange(whole); continue
+        }
+      }
+      row = nil; at = NSMaxRange(part)
+      var words = NSIntersectionRange(all, part); if words.length > 0, content.character(at: NSMaxRange(words) - 1) == 10 { words.length -= 1 }
+      // The sign of a list is not a part of the text.
+      if let style, style.firstLineHeadIndent < style.headIndent, case let tab = content.range(of: "\t", range: part), tab.location != NSNotFound, NSMaxRange(tab) > words.location { let past = NSMaxRange(tab); words = past < NSMaxRange(words) ? NSRange(location: past, length: NSMaxRange(words) - past) : NSRange() }
+      if words.length == 0 { continue }
+      let glyphs = manager.glyphRange(forCharacterRange: words, actualCharacterRange: nil), first = manager.glyphIndexForCharacter(at: part.location)
+      manager.enumerateLineFragments(forGlyphRange: glyphs) { _, _, container, line, _ in
+        let box = manager.boundingRect(forGlyphRange: NSIntersectionRange(line, glyphs), in: container); if box.width <= 0 { return }
+        // The space above the first line belongs to the line.
+        let high = style.map { $0.maximumLineHeight > 0 ? min($0.minimumLineHeight, box.height) : box.height - (line.location == first ? $0.paragraphSpacingBefore : 0) } ?? box.height
+        out.append(NSRect(x: box.minX, y: box.maxY - high, width: box.width, height: high).offsetBy(dx: origin.x, dy: origin.y))
+      }
+    }
+    return out
+  }
+  override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
+    let was = selectedRange(); super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting); if was != selectedRange() { needsDisplay = true }
+  }
+  /// Returns the words of a part of the text for a copy. The cells of a table row stand in one line, with tabs between them, as from a browser.
+  func copied(_ range: NSRange) -> String {
+    var out = "", at = range.location
+    while at < NSMaxRange(range) {
+      let whole = content.paragraphRange(for: NSRange(location: at, length: 0)), part = NSIntersectionRange(whole, range), cell = (textStorage!.attribute(.paragraphStyle, at: whole.location, effectiveRange: nil) as? NSParagraphStyle)?.textBlocks.last as? NSTextTableBlock
+      at = NSMaxRange(whole)
+      if let cell, cell.startingColumn < cell.table.numberOfColumns - 1, NSMaxRange(part) == at, NSMaxRange(textStorage!.range(of: cell, at: whole.location)) == at { out += letters.words(NSRange(location: part.location, length: part.length - 1)) + "\t" } else { out += letters.words(part) }
+    }
+    return out
+  }
+  /// Returns the box of the code `range` in each line, which is as wide as its letters there and `space` on both sides.
+  func pieces(_ range: NSRange, _ space: CGFloat) -> [NSRect] {
+    let manager = layoutManager!, all = manager.glyphRange(forCharacterRange: range, actualCharacterRange: nil), at = textContainerOrigin; var out: [NSRect] = []
+    manager.enumerateLineFragments(forGlyphRange: all) { _, used, container, line, _ in
+      var its = manager.characterRange(forGlyphRange: NSIntersectionRange(line, all), actualGlyphRange: nil)
+      while its.length > 0, self.content.character(at: NSMaxRange(its) - 1) == 32 { its.length -= 1 }
+      if its.length == 0 { return }
+      let box = manager.boundingRect(forGlyphRange: manager.glyphRange(forCharacterRange: its, actualCharacterRange: nil), in: container)
+      // The last letter has the space at its right already.
+      let end = self.textStorage!.attribute(.kern, at: NSMaxRange(its) - 1, effectiveRange: nil) == nil ? box.maxX + space : box.maxX
+      out.append(NSRect(x: box.minX - space, y: box.minY, width: end - box.minX + space, height: box.height).offsetBy(dx: at.x, dy: at.y))
+    }
+    return out
+  }
+  /// The width of the text that a line does not have, because of its boxes and its place in a list.
+  private static let lost = NSAttributedString.Key("lost")
+  /// Code in a paragraph goes to the next line as a whole. If it is longer than a line, it breaks at a space or after a slash.
+  @objc(layoutManager:shouldBreakLineByWordBeforeCharacterAtIndex:) func breaks(_ manager: NSLayoutManager, before at: Int) -> Bool {
+    let storage = textStorage!; guard at > 0, at < storage.length, let face = storage.attribute(Self.face, at: at, effectiveRange: nil) as? Paper.Face, face.code, !face.button else { return true }
+    let all = whole(at) { $0.code && !$0.button }; if all.location == at { return true }
+    let lost = storage.attribute(Self.lost, at: at, effectiveRange: nil) as? CGFloat ?? 0
+    // The width of the letters alone, without the indents and the boxes of the paragraph.
+    let words = NSMutableAttributedString(attributedString: storage.attributedSubstring(from: all)); words.removeAttribute(.paragraphStyle, range: NSRange(location: 0, length: words.length))
+    if words.size().width <= textContainer!.size.width - lost { return false }
+    return [32, 47].contains(content.character(at: at - 1))
   }
   /// Returns the box of the button that has `range`. Its look can change in the middle.
   private func button(_ range: NSRange, _ face: Paper.Face) -> NSRect? {
@@ -243,6 +323,16 @@ final class Sheet: Reader {
 
   // MARK: The person
 
+  /// Returns the time at a point, with its full form.
+  private func time(at point: NSPoint) -> (range: NSRange, title: String)? {
+    let at = letter(at: point); guard at < content.length, let face = textStorage!.attribute(Self.face, at: at, effectiveRange: nil) as? Paper.Face, let time = face.time, let title = face.title else { return nil }
+    let range = whole(at) { $0.time == time }; return boxes(range).contains { $0.contains(point) } ? (range, title) : nil
+  }
+  override func mouseMoved(with event: NSEvent) {
+    super.mouseMoved(with: event); guard let full = owner?.page?.full else { return }
+    if owner?.ink.tool == nil, let one = time(at: convert(event.locationInWindow, from: nil)) { full.show(one.range, of: self, one.title) } else { full.leave() }
+  }
+  override func mouseExited(with event: NSEvent) { super.mouseExited(with: event); owner?.page?.full.leave() }
   override func follows(_ at: Int, _ event: NSEvent) -> Bool {
     guard let owner, at < content.length, let face = textStorage!.attribute(Self.face, at: at, effectiveRange: nil) as? Paper.Face else { return false }
     // The position is that of the nearest letter, which a click beside a line does not mean.
@@ -250,7 +340,7 @@ final class Sheet: Reader {
     func hit(_ right: (Paper.Face) -> Bool) -> Bool { boxes(whole(at, right)).contains { $0.contains(point) } }
     if let link = face.link { if hit({ $0.link == link }) { owner.follow(link, open: face.open); return true } }
     if event.modifierFlags.contains(.command) { return false }
-    if let time = face.time, hit({ $0.time == time }) { owner.page?.write("\(owner.id)/ctl", "whole \(time)"); return true }
+    if let one = time(at: point) { owner.page?.full.click(one.range, of: self, one.title); return true }
     if let fold = face.fold { open.formSymmetricDifference([fold]); make(); owner.page?.room(); return true }
     return false
   }
@@ -261,7 +351,7 @@ final class Sheet: Reader {
   }
   override func copy(_ sender: Any?) {
     let range = selectedRange(); if range.length == 0 { return }
-    NSPasteboard.general.clearContents(); NSPasteboard.general.setString(letters.words(range), forType: .string)
+    NSPasteboard.general.clearContents(); NSPasteboard.general.setString(copied(range), forType: .string)
   }
   override var acceptableDragTypes: [NSPasteboard.PasteboardType] { [] }
 
@@ -298,6 +388,13 @@ final class Sheet: Reader {
       let box = manager.boundingRect(forGlyphRange: manager.glyphRange(forCharacterRange: range, actualCharacterRange: nil), in: textContainer!).offsetBy(dx: origin.x, dy: origin.y)
       if control.view.superview !== self { addSubview(control.view) }
       control.view.frame = NSRect(x: box.minX, y: (box.maxY - gap.size.height).rounded(), width: gap.size.width, height: gap.size.height); used.append(control)
+      if let mark = control.view as? Tick {
+        // The tab behind the sign has the baseline of the words.
+        let next = manager.glyphIndexForCharacter(at: range.location + 1), line = manager.lineFragmentRect(forGlyphAt: next, effectiveRange: nil).offsetBy(dx: 0, dy: origin.y)
+        let style = textStorage!.attribute(.paragraphStyle, at: range.location, effectiveRange: nil) as? NSParagraphStyle, high = min(style?.minimumLineHeight ?? line.height, line.height)
+        // The space above the first line belongs to the line.
+        mark.look = look; mark.frame = NSRect(x: box.minX, y: line.maxY - high, width: gap.size.width, height: high); mark.base = manager.location(forGlyphAt: next).y - line.height + high
+      }
     }
     controls.filter { one in !used.contains { $0 === one } }.forEach { $0.view.removeFromSuperview() }; controls = used
   }
@@ -335,6 +432,10 @@ final class Control: NSObject, NSTextFieldDelegate {
 
   init(_ input: Paper.Input, _ n: Int, _ sheet: Sheet) {
     self.input = input; self.n = n; self.sheet = sheet
+    if input.kind == .step {
+      let one = Tick(sheet.look); (field, button, view) = (nil, nil, one)
+      super.init(); one.press = { [weak self] in self?.click() }; show(); return
+    }
     if input.kind == .text {
       let one = Field(string: input.value), box = Frame(sheet.look, one); one.font = sheet.look.mono; one.textColor = sheet.look.text; one.isBordered = false; one.drawsBackground = false; one.focusRingType = .none; one.usesSingleLineMode = true
       (field, button, view) = (one, nil, box)
@@ -346,7 +447,7 @@ final class Control: NSObject, NSTextFieldDelegate {
     super.init()
     field?.delegate = self; field?.isEnabled = input.from != nil; button?.isEnabled = input.from != nil; button?.target = self; button?.action = #selector(pressed); show()
   }
-  func show() { button?.state = input.on ? .on : .off }
+  func show() { button?.state = input.on ? .on : .off; if let mark = view as? Tick { mark.state = input.value; mark.toolTip = input.value } }
   /// Takes the state that the program knows. A field in which the person types keeps its words until the program has them.
   func take(_ new: Paper.Input) {
     if let field, field.currentEditor() != nil, telling > (sheet?.owner?.page?.seen ?? 0) { return }
@@ -359,9 +460,29 @@ final class Control: NSObject, NSTextFieldDelegate {
   }
   /// Does what the person does, for the tests.
   func type(_ words: String) { field?.stringValue = words; sheet?.changed(self, to: words) }
-  func click() { button?.performClick(nil) }
+  func click() {
+    if input.kind == .step { sheet?.changed(self, to: input.on ? input.off : input.yes) } else { button?.performClick(nil) }
+  }
 }
 
+/// The sign of a step, as in style.css. A click sets the step to done, or back to waiting.
+final class Tick: Plain {
+  var look: Look { didSet { needsDisplay = true } }
+  var state = "" { didSet { if state != oldValue { needsDisplay = true } } }
+  /// The place of the baseline of the words beside it.
+  var base: CGFloat = 0 { didSet { if base != oldValue { needsDisplay = true } } }
+  var press: () -> Void = {}
+  init(_ look: Look) { self.look = look; super.init(frame: .zero) }
+  required init?(coder: NSCoder) { fatalError() }
+  var sign: String { ["done": "\u{2713}", "working": "\u{25b8}", "blocked": "?"][state] ?? "\u{25cb}" }
+  override func draw(_ dirty: NSRect) {
+    let words = NSAttributedString(string: sign, attributes: [.font: look.face(look.size, bold: false, mono: false), .foregroundColor: state == "working" || state == "blocked" ? look.link : look.soft])
+    words.draw(with: NSRect(x: (bounds.width - words.size().width) / 2, y: base, width: 0, height: 0), options: [])
+  }
+  override func mouseDown(with event: NSEvent) {}
+  override func mouseUp(with event: NSEvent) { if bounds.contains(convert(event.locationInWindow, from: nil)) { press() } }
+  override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
+}
 /// A field for words. Its frame shows whether it has the cursor.
 private final class Field: NSTextField {
   override func becomeFirstResponder() -> Bool { superview?.needsDisplay = true; return super.becomeFirstResponder() }
@@ -390,6 +511,7 @@ final class Gap: NSTextAttachmentCell {
     if case .image(let file, let stamp, _) = what { picture = sheet.owner?.page?.picture(file, stamp) } else { picture = nil }
     if case .drawing(let node) = what { drawing = NSImage(data: Data(node.xml(look.drawn).utf8)) } else { drawing = nil }
     switch what {
+    case .input(let input) where input.kind == .step: size = NSSize(width: 1.1 * em, height: 1)
     case .input(let input): size = input.kind == .text ? NSSize(width: room, height: look.tall + 8) : NSSize(width: 18, height: 18)
     case .amount: size = NSSize(width: room - 3 * em, height: 10)
     default:
@@ -400,7 +522,7 @@ final class Gap: NSTextAttachmentCell {
   required init(coder: NSCoder) { fatalError() }
   override func cellSize() -> NSSize { size }
   override func cellBaselineOffset() -> NSPoint {
-    if case .input(let input) = what { return NSPoint(x: 0, y: input.kind == .text ? -8 : -4) }
+    if case .input(let input) = what, input.kind != .step { return NSPoint(x: 0, y: input.kind == .text ? -8 : -4) }
     return .zero
   }
   override func draw(withFrame frame: NSRect, in view: NSView?) {

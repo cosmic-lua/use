@@ -25,6 +25,27 @@ final class Keychain: Keys {
   }
 }
 
+/// Keeps the key of the machine that the app saved when it closed.
+final class Closed: Safe {
+  private let its: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: "as.cosmic.use saved machine", kSecAttrAccount: Closed.build]
+  /// The signature of this app, which is another one for each version.
+  static let build: String = {
+    var code: SecCode?, still: SecStaticCode?, about: CFDictionary?
+    guard SecCodeCopySelf([], &code) == errSecSuccess, let code, SecCodeCopyStaticCode(code, [], &still) == errSecSuccess, let still, SecCodeCopySigningInformation(still, [], &about) == errSecSuccess,
+      let sum = (about as? [CFString: Any])?[kSecCodeInfoUnique] as? Data else { return UUID().uuidString }
+    return sum.map { String(format: "%02x", $0) }.joined()
+  }()
+  func put(_ key: Data) throws {
+    SecItemDelete(its as CFDictionary)
+    let status = SecItemAdd(its.merging([kSecValueData: key]) { $1 } as CFDictionary, nil)
+    if status != errSecSuccess { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
+  }
+  func take() -> Data? {
+    var found: CFTypeRef?; defer { SecItemDelete(its as CFDictionary) }
+    return SecItemCopyMatching(its.merging([kSecReturnData: true]) { $1 } as CFDictionary, &found) == errSecSuccess ? found as? Data : nil
+  }
+}
+
 final class App: NSObject, NSApplicationDelegate {
   private var desk: Desk?
   /// The programs of the machine work in this app, so macOS must not slow it down while other windows cover it.
@@ -32,14 +53,14 @@ final class App: NSObject, NSApplicationDelegate {
   func applicationDidFinishLaunching(_: Notification) {
     let bundle = Bundle.main.resourceURL!, disk = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("use")
     let places = Places(disk: disk, cosmic: bundle.appendingPathComponent("cosmic"), bridge: bundle.appendingPathComponent("bridge.tl"))
-    let desk = Desk(places, keys: Keychain(), seal: Enclave(), pass: Passkey(), bridge: Bridge(places), carry: Inside.carry(disk: disk, parts: bundle), fonts: bundle.appendingPathComponent("fonts"))
+    let desk = Desk(places, keys: Keychain(), seal: Enclave(), pass: Passkey(), bridge: Bridge(places), carry: Inside.carry(disk: disk, parts: bundle), nap: Nap(places, build: Closed.build, safe: Closed()), fonts: bundle.appendingPathComponent("fonts"))
     self.desk = desk
     if let style = UserDefaults.standard.data(forKey: "theme").flatMap({ try? JSONDecoder().decode(Style.self, from: $0) }) { desk.page.style = style }
     desk.window.setFrameAutosaveName("page"); desk.window.makeKeyAndOrderFront(nil); NSApp.activate(); desk.page.start()
   }
   func applicationShouldTerminateAfterLastWindowClosed(_: NSApplication) -> Bool { true }
   func applicationWillTerminate(_: Notification) {
-    if let desk { UserDefaults.standard.set(try? JSONEncoder().encode(desk.page.style), forKey: "theme"); desk.page.stop() }
+    if let desk { UserDefaults.standard.set(try? JSONEncoder().encode(desk.page.style), forKey: "theme"); desk.page.close() }
   }
 }
 

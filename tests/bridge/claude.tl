@@ -131,6 +131,13 @@ Poll.run(function()
       speak("I know " .. table.concat(kept, ", ") .. ".")
     elseif String.starts_with(first, "who") then
       speak((option("model") or "") .. " with " .. (option("effort") or "") .. ", told " .. (if #(option("system-prompt") or "") > 1000 then "agent.md" else "nothing" end) .. ".")
+    elseif first == "expired" then
+      -- Claude Code says a failure of the provider as a message of its own too.
+      local why <const> = "Failed to authenticate: OAuth session expired and could not be refreshed"
+      say({ type = "assistant", error = "authentication_failed", message = { role = "assistant", model = "<synthetic>", content = Json.array({ { type = "text", text = why } }) } })
+      say({ type = "result", subtype = "success", is_error = true, result = why })
+      works = false
+      return
     else
       speak("You said " .. first .. ".")
     end

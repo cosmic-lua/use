@@ -13,7 +13,7 @@ public struct Places: Sendable {
 
 /// Collects bytes, and returns each complete line of them.
 struct Lines {
-  private var rest = Data()
+  var rest = Data()
   mutating func take(_ bytes: Data) -> [Data] {
     rest.append(bytes)
     guard let last = rest.lastIndex(of: 10) else { return [] }
@@ -33,6 +33,11 @@ public protocol Carrier: AnyObject {
   func close()
   /// Ends the program now.
   func end()
+  /// Writes the program, with all that it started, to `file` by `key`, and ends it. Returns what it had not read of its input, or nil if there is nothing to go
+  /// on with. The program has ended in both cases.
+  func save(to file: URL, key: Data) -> Data?
+  /// Prepares the program that `save` wrote to `file` in place of a new one, before `start`. Returns false if that cannot go on.
+  func resume(from file: URL, key: Data) -> Bool
 }
 
 /// Prepares a program that runs in this process.
@@ -71,6 +76,8 @@ public final class Machine {
   private let reading = DispatchQueue(label: "machine.read"), writing = DispatchQueue(label: "machine.write")
   private var events = Lines(), lines = Lines()
   private var started = false, stopping = false
+  /// The number of the call that `stores` waits for, and its signal.
+  private var awaited: (n: Int, done: DispatchSemaphore)?
   /// Is signalled when the machine has ended.
   private let gone = DispatchSemaphore(value: 0)
 
@@ -80,8 +87,11 @@ public final class Machine {
     self.carrier = carrier; self.first = first; self.key = key
   }
 
-  /// Starts the machine. `keys` are the person's keys by host, which its programs can use and cannot read.
-  public func start(keys: [String: String]) throws {
+  /// Starts the machine. `keys` are the person's keys by host, which its programs can use and cannot read. With `saved` it goes on with the machine that `Nap` saved,
+  /// if that is possible, and returns true.
+  @discardableResult public func start(keys: [String: String], saved: (file: URL, key: Data, rest: Nap.Rest)? = nil) throws -> Bool {
+    let goes_on = saved.map { carrier.resume(from: $0.file, key: $0.key) } ?? false
+    if goes_on, let rest = saved?.rest { reading.sync { (events.rest, lines.rest) = (rest.events, rest.lines) }; writing.async { [carrier] in carrier.write(rest.input) } }
     try carrier.start(output: { [weak self] bytes in self?.reading.async { self?.take(bytes) } },
       errors: { [weak self] bytes in DispatchQueue.main.async { self?.fault(String(decoding: bytes, as: UTF8.self)) } },
       ended: { [weak self, gone] status in
@@ -91,15 +101,32 @@ public final class Machine {
       })
     started = true
     // The key of the disk comes before the first request.
-    if let key { writing.async { [carrier] in carrier.write(key) } }
+    if let key, !goes_on { writing.async { [carrier] in carrier.write(key) } }
     for (host, key) in keys { keep(key, for: host) }
-    ask(["id": Self.windows, "start": ["words": [first]]])
+    // The window program sends all that it shows.
+    if goes_on { call("page/again", "", n: 0) } else { ask(["id": Self.windows, "start": ["words": [first]]]) }
+    return goes_on
+  }
+
+  /// Saves the machine to `file` by `key` and ends it. Returns what the machine and this app had sent to each other in part.
+  func save(to file: URL, key: Data) -> Nap.Rest? {
+    guard started, !stopping else { return nil }
+    stopping = true
+    let input = carrier.save(to: file, key: key)
+    if gone.wait(timeout: .now() + 2) == .timedOut { carrier.end(); _ = gone.wait(timeout: .now() + 2); return nil }
+    return input.map { input in reading.sync { Nap.Rest(events: events.rest, lines: lines.rest, input: input) } }
   }
 
   /// Writes `data` to `path`, as the person. `n` is the number of this call, which the program returns in `did`.
   /// `more` are the other fields of the call (`Host.Call` in static/home/lib/host.tl).
   public func call(_ path: String, _ data: String, n: Int, _ more: [String: Int] = [:]) {
     ask(["id": Self.windows, "input": Data((json((["n": n, "path": path, "data": data] as [String: Any]).merging(more) { $1 }) + "\n").utf8).base64EncodedString()])
+  }
+
+  /// Lets the window program store its changes, as the call `n`, and waits for that, at most a second.
+  public func stores(n: Int) {
+    let done = DispatchSemaphore(value: 0); reading.sync { awaited = (n, done) }
+    call("page/ctl", "store", n: n); _ = done.wait(timeout: .now() + 1)
   }
 
   /// Gives the machine the person's key for `host`.
@@ -133,6 +160,7 @@ public final class Machine {
         do { all.append(try JSONDecoder().decode(Message.self, from: line)) } catch { wrong.append("the app cannot read a message of the window program: \(error)") }
       }
     }
+    if let awaited, all.contains(where: { $0.kind == "did" && ($0.n ?? 0) >= awaited.n }) { awaited.done.signal(); self.awaited = nil }
     // Without the window program the machine has nothing to do. It ends when its input ends.
     if exit != nil { writing.async { [carrier] in carrier.close() } }
     DispatchQueue.main.async { [all, wrong, exit] in

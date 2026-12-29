@@ -194,6 +194,10 @@ local function test_claude_code_by_the_bridge()
     desk:text("+Claude", "stopped")
     say(desk, "+Claude", "back", "You said back.")
     say(desk, "+Claude", "recall", "and this,")
+    -- The sign-in on the computer has expired. The reason stands there once.
+    desk:line("+Claude", "expired")
+    desk:text("+Claude", "needs a new sign-in")
+    assert(times(desk, "+Claude", "session expired") == 1 and times(desk, "+Claude", "another model") == 0, desk:picture())
     -- Claude Code deleted the conversation.
     runs(desk, bridge, "claude", 0)
     forget(work)

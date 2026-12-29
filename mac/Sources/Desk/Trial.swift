@@ -6,23 +6,48 @@ extension Page {
   /// The window whose name is `name`.
   func named(_ name: String) -> WindowView? { windows.values.first { $0.name == name } }
   public func text(_ name: String) -> String? { named(name)?.text }
-  /// The rows of the tag of a window, or of the page, and whether its background holds them all with the text below them.
+  /// Forgets the key of the disk, as an app that starts.
+  public func forgets() { key = nil }
+  /// The rows of the tag of a window, or of the page, and whether its background holds them all.
   public func rows(_ name: String?) -> (count: Int, whole: Bool) {
     guard let name else { let high = tag_.textHeight; return (Int((high / look.tall).rounded()), area.frame.minY >= high + 12) }
     guard let one = named(name) else { return (0, false) }
-    let high = one.tag_.textHeight, tag = one.convert(one.tag_.bounds, from: one.tag_)
-    return (Int((high / look.tall).rounded()), one.bar.frame.height >= high + 12 && one.scroll.frame.minY >= tag.minY + high + 12)
+    let high = one.tag_.textHeight
+    return (Int((high / look.tall).rounded()), one.bar.frame.height >= high + 12)
+  }
+  /// Selects a part of a rendered text, from the start of `from` to the end of `to`. Returns the areas of the selection, and what a copy has.
+  public func picks(_ from: String, _ to: String, in name: String) -> (areas: [NSRect], copy: String) {
+    guard let sheet = named(name)?.sheet else { return ([], "") }
+    layoutSubtreeIfNeeded(); let one = sheet.content.range(of: from), two = sheet.content.range(of: to), range = NSUnionRange(one, two); guard one.length > 0, two.length > 0 else { return ([], "") }
+    window?.makeFirstResponder(sheet); sheet.setSelectedRange(range); return (sheet.selected(range), sheet.copied(range))
+  }
+  /// The boxes of each piece of code in the paragraphs of a rendered text, by its words.
+  public func codes(_ name: String) -> [(words: String, boxes: [NSRect])] {
+    guard let sheet = named(name)?.sheet, let text = sheet.textStorage else { return [] }
+    var out: [(String, [NSRect])] = []
+    text.enumerateAttribute(Sheet.face, in: NSRange(location: 0, length: text.length)) { face, range, _ in
+      if let face = face as? Paper.Face, face.code, !face.button { out.append((sheet.content.substring(with: range), sheet.pieces(range, 4))) }
+    }
+    return out
   }
   public func tag(_ name: String) -> String? { named(name)?.tag_.text }
   /// Whether a command in the tag of a window has something to do.
   public func offers(_ command: String, in name: String) -> Bool? { named(name).map { one in one.tag_.words.contains { one.tag_.content.substring(with: $0) == command } } }
   public var names: [String] { strip.columns.map { $0.windows.map { windows[$0.id]?.name ?? "" }.joined(separator: " ") } }
+  /// What each number of a column says, and how many frames stand around numbers.
+  public var says_numbers: (words: [String], frames: Int) { (numbers.all.map(\.about), numbers.frames.count) }
   public var numbersInView: [Int] { strip.seen.map { $0 + 1 } }
   public func selection(_ name: String) -> String? { named(name)?.held?.text }
   public var active_: String? { current?.name }
+  /// Moves the cursor from the tag of a window to its text.
+  public func leaves(_ name: String) { if let one = named(name) { window?.makeFirstResponder(one.view) } }
+  /// Returns the place of the first letter of a text in its window, and the lowest point of the tag.
+  public func starts(_ name: String) -> (letter: Double, tag: Double)? { layoutSubtreeIfNeeded(); return named(name).flatMap { one in one.view.boxes(NSRange(location: 0, length: 1)).first.map { (Double(one.convert($0, from: one.view).minY), Double(one.bar.frame.maxY)) } } }
   public func scrolled(_ name: String) -> Double? { named(name)?.top }
   public func scroll(_ name: String, to top: Double) { named(name)?.top = top }
   public func height(_ name: String) -> Double? { (named(name)?.frame.height).map { Double($0) } }
+  /// The height of the tag of a window.
+  public func tagHeight(_ name: String) -> Double? { (named(name)?.bar.frame.height).map { Double($0) } }
   /// The color of the letters of `words` in the text of a window, as the name of its kind.
   public func kind(_ words: String, in name: String) -> String? { guard let one = named(name) else { return nil }; let at = one.body.content.range(of: words); return at.location == NSNotFound ? nil : one.body.colors.color(at: at.location).kind }
   public func marked(_ name: String) -> [String] { guard let one = named(name) else { return [] }; return one.view.marks.map { one.view.content.substring(with: $0) } }
@@ -46,7 +71,7 @@ extension Page {
     for (id, one) in windows where !one.isHidden && one.convert(one.bounds, to: nil).contains(point) {
       let name = one.name.isEmpty ? id : one.name
       if one.handle.convert(one.handle.bounds, to: nil).contains(point) { return "\(name) handle" }
-      for (text, box) in [(one.tag_, one.tag_.bounds), (one.view, one.scroll.documentVisibleRect)] as [(Text, NSRect)] where text.convert(box, to: nil).contains(point) {
+      for (text, box) in [(one.tag_, one.tag_.bounds), (one.view, one.seen)] as [(Text, NSRect)] where text.convert(box, to: nil).contains(point) {
         let at = text.convert(point, from: nil); guard let n = (0..<text.content.length).first(where: { text.boxes(NSRange(location: $0, length: 1)).contains { $0.contains(at) } }) else { return "\(name) \(text === one.tag_ ? "tag" : "text")" }
         return "\(name) \(text === one.tag_ ? "tag" : "text") \(text.content.substring(from: n).prefix(12))"
       }
@@ -88,6 +113,18 @@ extension Page {
   }
   public func fields(_ name: String) -> [String] { named(name)?.sheet.fields.map { "\($0.input.name) \($0.input.kind == .text ? $0.input.value : String($0.input.on))" } ?? [] }
 
+  /// The signs of the steps in a rendered text, and the space between a step and the next one.
+  public func steps(_ name: String) -> (signs: String, space: Double) {
+    layoutSubtreeIfNeeded(); let all = (named(name)?.sheet.fields ?? []).compactMap { $0.view as? Tick }
+    return (all.map(\.sign).joined(), all.count < 2 ? 0 : Double(all[1].frame.minY - all[0].frame.maxY))
+  }
+  /// Clicks the sign of the step `n`.
+  public func ticks(_ n: Int, in name: String) { let all = named(name)?.sheet.fields.filter { $0.view is Tick } ?? []; if n < all.count { all[n].click() } }
+  /// The number of rows in the tag of a window, whether the state of its program has less room than it wants, and whether it ends in the window.
+  public func state(_ name: String) -> (rows: Int, short: Bool, inside: Bool)? {
+    layoutSubtreeIfNeeded(); return named(name).map { (Int((($0.barHeight - 13) / look.tall).rounded()), $0.says.frame.width < $0.says.wide, $0.says.frame.maxX <= $0.bounds.width + 0.5) }
+  }
+
   /// Puts the cursor in the tag of a window, after its bar, or in the tag of the page.
   public func line(_ name: String?, _ words: String) {
     let tag = name.flatMap(named)?.tag_ ?? tag_
@@ -95,8 +132,23 @@ extension Page {
   }
   /// Deletes the line of a tag.
   public func clear(_ name: String?) { (name.flatMap(named)?.tag_ ?? tag_).enters("") }
+  /// Types a word before the bar in the tag of a window.
+  public func adds(_ word: String, in name: String) {
+    guard let tag = named(name)?.tag_ else { return }
+    tag.focus(); tag.insertText(word + " ", replacementRange: NSRange(location: tag.content.range(of: "|").location, length: 0))
+  }
   /// Runs a line in the tag of a window, in place of the words that are there.
   public func ask(_ name: String, _ words: String) { if let tag = named(name)?.tag_ { tag.enters(""); line(name, words); enter() } }
+  /// The list below `Go` or `Do`, the chosen line, and the letters in sight of the tag of the page.
+  public func listed() -> (lines: [String], chosen: Int, line: String)? { layoutSubtreeIfNeeded(); return list.superview == nil ? nil : (list.said.lines, list.said.chosen, tag_.content.substring(from: tag_.hides)) }
+  /// The line of the tag of the page, and the name of the active window.
+  public var line_: String { tag_.line }
+  public var at: String { current?.name ?? "" }
+  public func take(_ n: Int) { list.take(n) }
+  /// Presses an arrow key without a modifier, or Tab.
+  public func arrow(_ how: Selector) { (window?.firstResponder as? NSTextView)?.doCommand(by: how) }
+  /// Deletes the line in the tag of a window.
+  public func empties(_ name: String) { named(name)?.tag_.enters("") }
   /// Whether the text of a window has the keyboard.
   public func types(in name: String) -> Bool { named(name).map { window?.firstResponder === $0.view } == true }
   /// The font of the first letter of `words` in the text of a window.
@@ -106,7 +158,7 @@ extension Page {
   }
   /// Whether the microphone is in use.
   public var listens: Bool { talk.live }
-  /// The number of levels in the sound wave of a window, and the words that are marked as spoken.
+  /// The number of dots in the sound wave of a window, and the words that are marked as spoken.
   public func waves(_ name: String) -> Int { named(name).map { $0.wave.isHidden ? 0 : $0.wave.count } ?? 0 }
   public func spoken(_ name: String) -> String? { named(name).flatMap { one in one.view.spoken.map { one.view.content.substring(with: $0) } ?? one.tag_.spoken.map { one.tag_.content.substring(with: $0) } } }
   /// Whether the tags of all columns in view are in sight, each directly above the first window.
@@ -167,7 +219,7 @@ extension Page {
   /// Presses the keys of a shortcut, such as `cmd+f`.
   public func keys(_ name: String) {
     let parts = name.split(separator: "+").map(String.init), flags: [String: NSEvent.ModifierFlags] = ["cmd": .command, "ctrl": .control, "alt": .option, "shift": .shift]
-    let codes: [String: (String, UInt16)] = ["enter": ("\r", 36), "escape": ("\u{1b}", 53), "arrowup": ("\u{f700}", 126), "arrowdown": ("\u{f701}", 125), "a": ("a", 0), "z": ("z", 6), "f": ("f", 3), "g": ("g", 5), "k": ("k", 40), "1": ("1", 18), "2": ("2", 19), "3": ("3", 20), ",": (",", 43), ".": (".", 47)]
+    let codes: [String: (String, UInt16)] = ["enter": ("\r", 36), "escape": ("\u{1b}", 53), "arrowup": ("\u{f700}", 126), "arrowdown": ("\u{f701}", 125), "a": ("a", 0), "z": ("z", 6), "f": ("f", 3), "g": ("g", 5), "k": ("k", 40), "p": ("p", 35), "space": (" ", 49), "1": ("1", 18), "2": ("2", 19), "3": ("3", 20), ",": (",", 43), ".": (".", 47)]
     let (sign, code) = codes[parts.last!]!, event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: parts.dropLast().reduce(into: []) { $0.insert(flags[$1]!) }, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window!.windowNumber, context: nil, characters: sign, charactersIgnoringModifiers: sign, isARepeat: false, keyCode: code)!
     if !shortcut(event) { NSLog("no shortcut for %@", name) }
   }
@@ -182,10 +234,19 @@ extension Page {
     guard let box = view.boxes(NSRange(location: at.location, length: 1)).first else { return }
     click(view, at: view.convert(NSPoint(x: beside ? view.bounds.maxX - 4 : box.midX, y: box.midY), to: nil), times: times, flags: flags)
   }
+  /// Clicks on the command `word` in a tag, as macOS does: the view gets the keyboard first, if it accepts that.
+  public func clicks(_ word: String, in name: String?) {
+    layoutSubtreeIfNeeded(); let tag = name.flatMap(named)?.tag_ ?? tag_; guard let box = tag.boxes(tag.content.range(of: word)).first else { return }
+    let point = tag.convert(NSPoint(x: box.midX, y: box.midY), to: nil); puts(point); clicked()
+    NSApp.postEvent(mouse(.leftMouseDown, point), atStart: false)
+    guard let down = NSApp.nextEvent(matching: .leftMouseDown, until: nil, inMode: .eventTracking, dequeue: true) else { return }
+    if tag.acceptsFirstResponder { window?.makeFirstResponder(tag) }
+    NSApp.postEvent(mouse(.leftMouseUp, point), atStart: false); tag.mouseDown(with: down)
+  }
   /// Clicks on the text of a window at the place of the pointer.
   public func click(at pointer: Still, in name: String, flags: NSEvent.ModifierFlags) { if let view = named(name)?.view { click(view, at: window!.convertPoint(fromScreen: pointer.at), times: 1, flags: flags) } }
   private func click(_ view: NSView, at point: NSPoint, times: Int, flags: NSEvent.ModifierFlags) {
-    puts(point); hand.clicked()
+    puts(point); clicked()
     for n in 1...times {
       // The text view waits for the button to go up, so that event must be there before.
       NSApp.postEvent(mouse(.leftMouseUp, point, flags, clicks: n), atStart: false); view.mouseDown(with: mouse(.leftMouseDown, point, flags, clicks: n))
@@ -194,7 +255,7 @@ extension Page {
   }
   /// Presses the button on `view` at `from`, does `during`, and lets the button go at `to` half a second later.
   private func hold(_ view: NSView, from: NSPoint, to: NSPoint, during: @escaping () -> Void) {
-    puts(from); hand.clicked()
+    puts(from); clicked()
     let half = NSPoint(x: (from.x + to.x) / 2, y: (from.y + to.y) / 2)
     var all: [(Double, () -> Void)] = [(0.1, during), (0.5, { self.puts(to); NSApp.postEvent(self.mouse(.leftMouseUp, to), atStart: false) })]
     if from != to { all += [(0.05, half), (0.4, to)].map { time, at in (time, { NSApp.postEvent(self.mouse(.leftMouseDragged, at), atStart: false) }) } }
@@ -239,6 +300,14 @@ extension Page {
   /// Presses Escape in the map.
   public func leave() { if let map { map.keyDown(with: key("\u{1b}", 53)) } }
   /// Presses Escape while the button of the mouse is down.
+  /// Moves the mouse onto a word of a text, without a press.
+  public func hovers(_ words: String, in name: String) {
+    guard let view = named(name)?.view, case let at = view.content.range(of: words), at.location != NSNotFound else { return }
+    view.sight(at); layoutSubtreeIfNeeded(); guard let box = view.boxes(NSRange(location: at.location, length: 1)).first else { return }
+    view.mouseMoved(with: mouse(.mouseMoved, view.convert(NSPoint(x: box.midX, y: box.midY), to: nil)))
+  }
+  /// The words of the box with a full time, and whether it is inside its window.
+  public var fullTime: (words: String, inside: Bool)? { full.said }
   public func escapes() { NSApp.postEvent(key("\u{1b}", 53), atStart: false) }
   private func key(_ sign: String, _ code: UInt16) -> NSEvent { NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window!.windowNumber, context: nil, characters: sign, charactersIgnoringModifiers: sign, isARepeat: false, keyCode: code)! }
   /// Drags the line above a window by `by` points down.
