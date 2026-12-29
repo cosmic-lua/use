@@ -301,6 +301,19 @@ page.keys("cmd+z"); settle(); expect("Undo in a tag takes back what the person t
 page.line("trial.tl", " words"); settle(); page.retag("trial.tl") { "x" + $0.dropFirst(3) }; let changed = page.tag("trial.tl")!
 page.keys("cmd+z"); expect("and nothing after the program changed the tag", page.tag("trial.tl") == changed, page.tag("trial.tl")!)
 
+// The shell in a window, whose text takes the lines.
+page.ask("home.md", "Shell"); let typed_ = { page.text("+Shell") ?? "\(page.names)" }
+until("Shell shows its prompt", typed_()) { typed_() == "$ " }; settle(); expect("and has the cursor at its end", page.types(in: "+Shell") && page.rest("+Shell") == "", page.rest("+Shell") ?? "")
+page.end("+Shell", "echo one"); page.enter(); until("Enter runs the line", typed_()) { typed_() == "$ echo one\none\n$ " }; settle(); expect("and the cursor stays at the end", page.rest("+Shell") == "", page.rest("+Shell") ?? "")
+page.end("+Shell", "/bin/sleep 1; echo late"); page.enter(); page.end("+Shell", "echo "); until("output comes before what the person types meanwhile", typed_()) { typed_().hasSuffix("late\nlate\n$ echo ") }
+settle(); expect("and the cursor stays behind it", page.rest("+Shell") == "", page.rest("+Shell") ?? ""); page.put(cursor: 4, in: "+Shell"); page.enter(); until("Enter in a line above runs it again", typed_()) { typed_().hasSuffix("$ echo one\none\n$ echo ") }
+settle(); page.end("+Shell", "prac"); page.tab(); until("Tab completes the name of a folder", typed_()) { typed_().hasSuffix("$ echo practice/") }; settle(); expect("and puts the cursor behind it", page.rest("+Shell") == "", page.rest("+Shell") ?? "")
+page.enter(); until("the completed line runs", typed_()) { typed_().hasSuffix("$ echo practice/\npractice/\n$ ") }; settle()
+page.end("+Shell", "/bin/sleep 1; echo more"); page.enter(); page.end("+Shell", "ni", composes: true); settle(2.5); expect("output does not end the word of an input method", typed_().hasSuffix("more\nni") || typed_().hasSuffix("more\n$ ni"), typed_())
+page.end("+Shell", "\u{4f60}"); until("and comes after it", typed_()) { typed_().hasSuffix("more\nmore\n$ \u{4f60}") }; picture("shell")
+page.press("Del", in: "+Shell"); until("the shell closes", page.names) { page.tag("+Shell") == nil }; settle()
+page.line("home.md", " prac"); page.tab(); until("Tab in a tag completes a name", page.tag("home.md") ?? "") { page.tag("home.md")?.contains("practice") == true }; page.press("Note", in: "home.md"); until("the tag says that its words are a note") { page.notes("home.md") }; page.escape(); settle()
+
 // The pointer goes along with a click, as in Acme. A stand-in moves, and not the mouse of this computer.
 let mouse_ = Still(); page.points(mouse_); let there_ = { page.pointed(mouse_) }
 open("way.txt"); page.insert("one apple\ntwo\nthree apple\nfour\napple five\nkinds.tl\n", in: "way.txt"); settle(); page.box("way.txt"); settle()

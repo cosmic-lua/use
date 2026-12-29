@@ -113,7 +113,7 @@ final class Tag: Text {
   }
 
   override func becomeFirstResponder() -> Bool { let did = super.becomeFirstResponder(); if did { window_?.choose() }; return did }
-  override func resignFirstResponder() -> Bool { let did = super.resignFirstResponder(); if did { window_?.leftTag() }; return did }
+  override func resignFirstResponder() -> Bool { let did = super.resignFirstResponder(); if did { if completing || completes { complete("end") }; window_?.leftTag() }; return did }
 
   /// Copies the text that is selected in the window if none is selected here, because the cursor can be in the tag after a selection.
   override func copy(_ sender: Any?) {
@@ -127,11 +127,22 @@ final class Tag: Text {
     switch selector {
     case #selector(insertNewline(_:)), #selector(insertNewlineIgnoringFieldEditor(_:)), #selector(insertLineBreak(_:)):
       if let one = window_, one.seeking != nil { one.seeks(NSApp.currentEvent?.modifierFlags.contains(.shift) == true ? "last" : "next") } else { enter() }
+    case #selector(cancelOperation(_:)) where completes: complete("back")
     case #selector(cancelOperation(_:)): if let one = window_, one.seeking != nil { one.unseek() }
-    case #selector(insertTab(_:)), #selector(insertBacktab(_:)): break
+    case #selector(insertTab(_:)): if window_?.seeking == nil { complete("next") }
+    case #selector(insertBacktab(_:)): if completes { complete("last") }
     case #selector(moveToBeginningOfLine(_:)), #selector(moveToBeginningOfParagraph(_:)), #selector(moveToLeftEndOfLine(_:)): begin()
     default: super.doCommand(by: selector)
     }
+  }
+  private var completing = false
+  private var completes: Bool { (window_?.status ?? (owner === owner?.page ? owner?.page?.status : nil))?.completes == true }
+  /// Asks the program to complete the word at the cursor: the `next` or the `last` match, `back` to the typed word, or `end`.
+  private func complete(_ how: String) {
+    completing = how == "next" || how == "last"
+    // As with typing, the completion replaces selected text.
+    if completing { if selectedRange().length > 0 { insertText("", replacementRange: selectedRange()) }; fresh = true }
+    does("complete", json(["at": selectedRange().location, "how": how, "tag": text.replacingOccurrences(of: "\n", with: " "), "asking": window_?.asking != nil]))
   }
   /// Moves the cursor to the start of its row, but not to the left of the bar. The next press moves it to the bar, and the one after that to the start.
   private func begin() {
@@ -192,6 +203,7 @@ final class Tag: Text {
       case "More", "Less": one.grow(what == "More")
       default:
         if page.talk.hears(one) { page.talk.stop { [weak self] in _ = self?.key(what, here: here) }; return true }
+        if what == "Run" && !here && one.state.console && !one.rendered && one.held == nil && one.asking == nil { one.enters(); return true }
         one.sent = one.text; does("key", "\(what) \(json(["here": here, "asking": one.asking != nil, "words": !line.isEmpty]))")
       }
     default: press(what)

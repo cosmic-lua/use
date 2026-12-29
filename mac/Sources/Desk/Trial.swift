@@ -116,6 +116,19 @@ extension Page {
   /// Puts the cursor in the text of a window.
   public func put(cursor at: Int, in name: String) { if let one = named(name) { window?.makeFirstResponder(one.body); one.body.setSelectedRange(NSRange(location: at, length: 0)) } }
   public func enter() { (window?.firstResponder as? NSTextView)?.doCommand(by: #selector(NSResponder.insertNewline(_:))) }
+  public func tab() { (window?.firstResponder as? NSTextView)?.doCommand(by: #selector(NSResponder.insertTab(_:))) }
+  /// Types at the end of the text of a window. With `composes`, an input method has not ended the word.
+  public func end(_ name: String, _ text: String, composes: Bool = false) {
+    guard let body = named(name)?.body else { return }
+    window?.makeFirstResponder(body)
+    if body.hasMarkedText() { body.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0)); return }
+    body.setSelectedRange(NSRange(location: body.content.length, length: 0))
+    if composes { body.setMarkedText(text, selectedRange: NSRange(location: text.utf16.count, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0)) } else { body.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0)) }
+  }
+  /// The letters of a text after the cursor.
+  public func rest(_ name: String) -> String? { named(name).map { $0.body.content.substring(from: NSMaxRange($0.body.selectedRange())) } }
+  /// Whether the tag of a window says that it has the words of a note.
+  public func notes(_ name: String) -> Bool { named(name)?.status.note == true }
   public func escape() { (window?.firstResponder as? NSTextView)?.doCommand(by: #selector(NSResponder.cancelOperation(_:))) }
   /// Types into the text of a window at the position after `words`, or at its start.
   public func type(_ letters: String, in name: String, after words: String = "") {
