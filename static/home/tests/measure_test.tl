@@ -30,7 +30,11 @@ local function test_measure_reports_what_ran()
     again:text("+Measure", "syntax error")
     again:over("+Measure")
     again:line("home.md", "Measure")
-    again:drawn("+Measure", "<h2>The last start</h2>")
+    local its = again:drawn("+Measure", "<h2>The last start</h2>")
+    -- The charts come first, and each kind of work is a section.
+    again:drawn("+Measure", 'class="chart"')
+    assert(its.body:find("^# Speed\n\n[^\n]+\n\n```chart\nthe slowest work, in ms\n%l+ [^\n]- [%d.]+ [%d.]+ [%d.]+\n") ~= nil, its.body)
+    assert(its.body:find("### command\n\nFrom the start of a command to its end.\n\n| name |", 1, true) ~= nil, its.body)
     again:close()
   end)
 end

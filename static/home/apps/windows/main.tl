@@ -3300,7 +3300,8 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     if act ~= "" then tell({ kind = "act", id = window.id, how = act }) end
     return true
   end,
-  -- A click on a time shows the full time. Another click shows the time since then.
+  -- For the apps in mac/ and ios/: a click on a time shows the full time in its place. Another click shows the time since then. The page shows it in a
+  -- box (times.js).
   whole = function(_: Part, rest: string): (true) | (nil, Failure)
     Shown.whole[rest] = Shown.whole[rest] ~= true
     told_times(rest)
