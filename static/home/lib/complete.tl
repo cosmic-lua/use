@@ -1,4 +1,4 @@
---- Completes the word at the cursor in a tag. The place of the word decides what it can become: a command, a file, a window or a value.
+--- Completes the word at the cursor in a tag, or in the line of a shell window. The place of the word decides what it can become: a command, a file, a window or a value.
 
 local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
@@ -58,8 +58,9 @@ local record Complete
     mut cursor: integer
     --- The number of the match in the tag, or 0.
     mut at: integer
-    --- The tag as the completion left it.
+    --- The tag as the completion left it. If `body` is true, the word is in the last line of the text, and this is that line.
     mut tag: string
+    body: boolean
   end
 end
 

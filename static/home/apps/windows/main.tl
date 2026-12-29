@@ -370,7 +370,7 @@ end
 local function tagged(part: Part)
   changed({ kind = "tag", id = part.id, text = part.tag })
   -- A completion ends when something else changes the tag.
-  if going.completing ~= nil and going.completing!.id == part.id and going.completing!.tag ~= part.tag then
+  if going.completing ~= nil and going.completing!.id == part.id and not going.completing!.body and going.completing!.tag ~= part.tag then
     going.completed()
   end
   worded(part.id, part.tag, part.windows == nil)
@@ -3326,6 +3326,7 @@ end
 --- - `how`: `next` for `Tab`, `last` for `Shift+Tab`, `back` to return to the typed word, or `end` to keep the tag as it is
 --- - `asking`: whether the tag waits for the words of a note
 --- - `match`: the number of a match, instead of `how`
+--- - `body`: whether the word is in the last line of a console. That line then takes the place of the tag.
 ---
 --- The answer is the tag, the position of the cursor (`cursor`) and the matches in the `status`.
 going.complete = function(part: Part?, text: string): (true) | (nil, Failure)
@@ -3333,16 +3334,29 @@ going.complete = function(part: Part?, text: string): (true) | (nil, Failure)
   if what == nil then return nil, why end
   local id = if part ~= nil then part.id else "page" end
   local how, match = Json.string_of(what["how"]) or "", Json.integer_of(what["match"])
+  local console = if part ~= nil then part.console else nil end
+  local in_body = console ~= nil and (what["body"] == true or (match ~= nil and going.completing ~= nil and going.completing!.body))
   local function tag_now(): string
+    if part ~= nil and in_body then return part.body:match("[^\n]*$") or "" end
     return if part ~= nil then part.tag else page_tag end
   end
   local tag = tag_now()
-  if going.completing ~= nil and (going.completing!.id ~= id or going.completing!.tag ~= tag) then
+  if going.completing ~= nil and (going.completing!.id ~= id or going.completing!.body ~= in_body or going.completing!.tag ~= tag) then
     going.completed()
   end
   --- Writes `word` in the place of the typed word.
   local function fill(now: Complete.Going, word: string)
+    local old = now.tag
     now.tag = now.before .. word .. now.after
+    if part ~= nil and in_body then
+      local body = part.body:sub(1, -#old - 1) .. now.tag
+      remember(part, body, true)
+      set_body(part, body)
+      offer(part)
+      now.cursor = Lines.units(now.tag, #now.before + #word)
+      tell({ kind = "cursor", id = id, body = true, to = Lines.units(body, #body - #now.after) })
+      return
+    end
     if part ~= nil then
       part.tag = now.tag
       tagged(part)
@@ -3424,8 +3438,15 @@ going.complete = function(part: Part?, text: string): (true) | (nil, Failure)
   local none: {string: Json.Value} = {}
   local held = if part ~= nil then part.selected or none else none end
   local about = String.trim(Json.string_of(held["text"]) or "") ~= "" and held["jumped"] ~= true
+  local before = tag:sub(1, at)
+  if part ~= nil and in_body then
+    -- What the person types starts after the output, such as the prompt. For the shell that reads it, the window has no commands.
+    local start = math.max(assert(console) - (#part.body - #tag), 0)
+    if at < start then return true end
+    before, commands_here = "|" .. tag:sub(start + 1, at), {}
+  end
   local found = Complete.find({
-    before = tag:sub(1, at),
+    before = before,
     note = about or what["asking"] == true,
     prose = is_window and (about or what["asking"] == true or (part ~= nil and part.input == true)),
     named = is_window, commands = commands_here, windows = names, columns = #columns,
@@ -3450,7 +3471,7 @@ going.complete = function(part: Part?, text: string): (true) | (nil, Failure)
   if tag_now() ~= tag or (part ~= nil and parts[id] ~= part) or #all_matches == 0 then
     return true
   end
-  local now: Complete.Going = { id = id, before = tag:sub(1, at - #word), typed = word, after = tag:sub(at + 1), matches = all_matches, cursor = Lines.units(tag, at), at = 0, tag = tag }
+  local now: Complete.Going = { id = id, before = tag:sub(1, at - #word), typed = word, after = tag:sub(at + 1), matches = all_matches, cursor = Lines.units(tag, at), at = 0, tag = tag, body = in_body }
   if #all_matches == 1 then
     choose(now, all_matches[1]!)
     return true
@@ -3740,7 +3761,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
       part.tag = tag
     end
     local its = if part == false then "page" else part.id end
-    if going.completing ~= nil and going.completing!.id == its and going.completing!.tag ~= tag then
+    if going.completing ~= nil and going.completing!.id == its and not going.completing!.body and going.completing!.tag ~= tag then
       going.completed()
     end
   elseif part == false then
@@ -3777,6 +3798,9 @@ local function write(path: string, data: string, person: boolean, asker?: string
     end
     if person and part.console ~= nil then
       Console.typed(part, body, lines)
+      if going.completing ~= nil and going.completing!.id == part.id and going.completing!.body then
+        going.completed()
+      end
     else
       Console.moved(part, body)
       part.body = body
