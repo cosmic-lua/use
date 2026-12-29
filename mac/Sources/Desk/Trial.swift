@@ -23,7 +23,29 @@ extension Page {
   /// The words of the status of the page, and those of its tag.
   public var says: String { status.pieces.map(\.text).joined() }
   public var says_: String { tag_.text }
+  /// Whether the tag of a window is below its text.
+  public func below(_ name: String) -> Bool? { layoutSubtreeIfNeeded(); return named(name).map { $0.convert($0.tag_.bounds, from: $0.tag_).minY >= $0.scroll.frame.maxY } }
   public func status(_ name: String) -> String { named(name)?.status.pieces.map(\.text).joined() ?? "" }
+  /// Drops files on a window. The clipboard of a virtual Mac can hold no files: then the window gets them without it.
+  public func drop(_ files: [URL], on name: String) {
+    let board = NSPasteboard.withUniqueName(); defer { board.releaseGlobally() }
+    board.writeObjects(files as [NSURL])
+    if board.types?.isEmpty != false { print("     the clipboard of this Mac holds no files: the window gets them without it"); bring(files, beside: named(name)) } else { _ = bring(board, beside: named(name)) }
+  }
+  private func gaps(_ name: String) -> [(at: Int, gap: Gap)] {
+    guard let view = named(name)?.sheet else { return [] }; var all: [(Int, Gap)] = []
+    view.textStorage!.enumerateAttribute(.attachment, in: NSRange(location: 0, length: view.content.length)) { one, range, _ in if let gap = (one as? NSTextAttachment)?.attachmentCell as? Gap, gap.picture != nil { all.append((range.location, gap)) } }
+    return all
+  }
+  /// The size of each picture in a rendered text, and the number of its frames so far.
+  public func pictures(_ name: String) -> [(size: NSSize, frames: Int)] { gaps(name).map { ($0.gap.size, $0.gap.picture!.frames) } }
+  /// Draws the page, and returns the color in the middle of the picture `n` of a text, or nil if it is out of sight.
+  public func middle(_ n: Int, in name: String) -> [Double]? {
+    guard let view = named(name)?.sheet, case let all = gaps(name), n < all.count, let box = view.boxes(NSRange(location: all[n].at, length: 1)).first, let rep = bitmapImageRepForCachingDisplay(in: bounds) else { return nil }
+    cacheDisplay(in: bounds, to: rep); let point = NSPoint(x: box.midX, y: box.midY), at = convert(point, from: view), scale = Double(rep.pixelsWide) / bounds.width
+    guard view.visibleRect.contains(point), let color = rep.colorAt(x: Int(at.x * scale), y: Int(at.y * scale)) else { return nil }
+    return [color.redComponent, color.greenComponent, color.blueComponent].map { Double($0) }
+  }
   /// Shows the first place of `words` in the source, as the program does.
   public func show(_ words: String, in name: String) { if let one = named(name) { let at = (one.text as NSString).range(of: words); one.show(at.location, NSMaxRange(at)) } }
   /// The numbers of the open folds of a rendered text.
@@ -70,7 +92,7 @@ extension Page {
     view.sight(at); layoutSubtreeIfNeeded()
     guard let box = view.boxes(NSRange(location: at.location, length: 1)).first, let rep = bitmapImageRepForCachingDisplay(in: bounds) else { return [] }
     cacheDisplay(in: bounds, to: rep); let point = convert(NSPoint(x: box.minX - off, y: box.midY), from: view), scale = Double(rep.pixelsWide) / bounds.width
-    guard let color = rep.colorAt(x: Int(point.x * scale), y: Int((isFlipped ? point.y : bounds.height - point.y) * scale))?.usingColorSpace(.sRGB) else { return [] }
+    guard let color = rep.colorAt(x: Int(point.x * scale), y: Int((isFlipped ? point.y : bounds.height - point.y) * scale)) else { return [] }
     return [color.redComponent, color.greenComponent, color.blueComponent].map { Double($0) }
   }
   public func enter(in name: String) { named(name)?.tag_.enter() }
