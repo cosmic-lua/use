@@ -375,7 +375,7 @@ local record Host
     --- The minimum width of a column, in times of `size`.
     column_width?: number
   end
-  --- The sizes in a rendered text. Fonts are in times of the font around them, and lines and spaces in times of the font of their words.
+  --- The sizes in a rendered text. Fonts are in times of the font around them (that of a time is in times of `size`), and lines and spaces in times of the font of their words.
   record Rendered
     h1?: number
     h2?: number

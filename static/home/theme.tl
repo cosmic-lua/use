@@ -71,7 +71,7 @@ local theme: Host.Theme = {
     column_width = 20,
   },
 
-  -- A rendered text. Fonts are in times of the text around them, lines and spaces in times of their own font.
+  -- A rendered text. Fonts are in times of the text around them (a time: of `size`), lines and spaces in times of their own font.
   rendered = {
     -- The fonts of headings, of code in a block, of times, and of the actions of a program.
     h1 = 1.5,

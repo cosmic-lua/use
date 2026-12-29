@@ -157,7 +157,7 @@ th > a[href^="!Sort "] { display: inline; white-space: nowrap; margin: 0; paddin
 a[href^="!"]:hover { border-color: var(--link); }
 .body > :first-child { margin-top: 0; }
 b, strong, th { color: var(--ink); font-weight: 600; }
-h1, h2, h3 { color: var(--ink); font-weight: 600; line-height: var(--rendered-heading-line); margin: calc(var(--rendered-heading-above)*1em) 0 calc(var(--rendered-heading-below)*1em); }
+h1, h2, h3, h4, h5, h6 { font-size: 1em; color: var(--ink); font-weight: 600; line-height: var(--rendered-heading-line); margin: calc(var(--rendered-heading-above)*1em) 0 calc(var(--rendered-heading-below)*1em); }
 h1 { font-size: calc(var(--rendered-h1)*1em); line-height: var(--rendered-h1-line); } h2 { font-size: calc(var(--rendered-h2)*1em); } h3 { font-size: calc(var(--rendered-h3)*1em); }
 p, ul, ol, pre, table { margin: 0 0 calc(var(--rendered-paragraph)*1em); }
 ul, ol { padding-left: calc(var(--rendered-list)*1em); }

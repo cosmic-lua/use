@@ -114,7 +114,7 @@ public struct Paper {
     case "br": return put("\u{2028}", face)
     case "time":
       let full = node.words, now = node["datetime"].flatMap { short[$0] } ?? node["data-short"] ?? full, from = end
-      face.time = node["datetime"]; face.title = node["data-long"]; face.size *= style.rendered("time"); face.color = "soft"
+      face.time = node["datetime"]; face.title = node["data-long"]; face.size = style.rendered("time"); face.color = "soft"
       if let time = face.time { times.insert(time) }
       make(now, face, copy: full); known.append(Known(range: NSRange(location: from, length: end - from), at: node.kids.first?.at ?? 0, long: full.utf16.count)); return
     case "img": return item(.image(file: node["data-file"] ?? "", stamp: node["data-stamp"] ?? "", alt: node["alt"] ?? "", n: node.at), face)
@@ -243,17 +243,17 @@ public struct Paper {
     case "details": details(node, face)
     case "div" where node.has("fold"):
       face.color = "soft"; face.size *= style.rendered("fold"); sign = ("·", face); var line = Line(high: style.rendered("fold_line")); line.cut = true; left += 1; paragraph(node.kids, face, line); left -= 1
-    case "div" where node.has("stack"): stack(node, face, gap: node.elements.contains { $0.has("step") } ? 0.13 : 0.5)
+    case "div" where node.has("stack"): let steps = node.elements.contains { $0.has("step") }; stack(node, face, gap: steps ? 0.13 : 0.5, high: steps ? 1.5 : nil)
     case "div" where node.has("step"): step(node, face)
     case "div" where node.has("row"): flow(node.kids, face, between: "  ")
     default: flow(node.kids, face)
     }
   }
-  private mutating func stack(_ node: Node, _ face: Face, gap: Double) {
+  private mutating func stack(_ node: Node, _ face: Face, gap: Double, high: Double?) {
     for (n, kid) in node.elements.enumerated() {
       if n > 0 { space(gap) }
       if !inline(kid) { block(kid, face); continue }
-      var line = Line(high: gap < 0.5 ? 1.5 : nil); line.tab = kid.name == "label" || kid.has("choice") ? 7.75 : nil; paragraph([kid], face, line)
+      var line = Line(high: high); line.tab = kid.name == "label" || kid.has("choice") ? 7.75 : nil; paragraph([kid], face, line)
     }
   }
   /// Writes a step of a list: its sign, and its words beside that. The value of the sign is the state of the step.
@@ -276,7 +276,7 @@ public struct Paper {
       left += 1; paragraph(wanted, head, line); left -= 1
     }
     let rest = node.elements.filter { $0.name != "summary" }, from = end
-    if !open { fold += rest.reduce(0) { $0 + $1.count("details") } } else if its { space(0.25); box(.fold) { for one in rest { $0.stack(one, face, gap: 0.125) } } } else { flow(rest, face) }
+    if !open { fold += rest.reduce(0) { $0 + $1.count("details") } } else if its { space(0.25); box(.fold) { for one in rest { $0.stack(one, face, gap: 0.125, high: style.rendered("fold_line")) } } } else { flow(rest, face) }
     if open { folds.append((n, NSRange(location: from, length: end - from))) }
   }
 }
