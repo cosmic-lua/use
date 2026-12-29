@@ -158,7 +158,7 @@ page.press("Back", in: nil); until("Back to a place without a selection clears t
 /// Closes the page while a line of the Shell runs, and starts it again. Returns whether the program of that line went on.
 func sleeps(_ what: String, _ meanwhile: () -> Void = {}) -> Bool {
   page.ask("home.md", "Shell"); until("\(what): Shell shows its prompt", page.text("+Shell") ?? "") { page.text("+Shell") == "$ " }; settle()
-  page.end("+Shell", "x=kept; sleep 2; echo $x"); page.enter(); settle(0.5); let begun = Date(); page.leave(); let saved = has("saved.machine") && has("saved.json"), took = -begun.timeIntervalSinceNow
+  page.end("+Shell", "x=kept; sleep 2; echo $x"); page.enter(); settle(0.5); let begun = Date(); page.close(); let saved = has("saved.machine") && has("saved.json"), took = -begun.timeIntervalSinceNow
   print(String(format: "     to save took %.2f s", took)); expect("\(what): the machine is saved", saved && page.starts > 0, saved)
   meanwhile(); let back = Date(); page.start(); until("\(what): the windows come back", page.names) { page.ready && page.text("+Shell")?.contains("sleep 2") == true }
   print(String(format: "     to go on took %.2f s", -back.timeIntervalSinceNow)); settle(3); expect("\(what): the saved machine is used once", !has("saved.machine") && !has("saved.json"))

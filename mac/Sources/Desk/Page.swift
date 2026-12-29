@@ -135,7 +135,7 @@ public final class Page: NSView, Owner {
   /// Ends the machine, after its programs have stored their state.
   public func stop() { let machine = machine; self.machine = nil; machine?.stop() }
   /// Ends the machine as the app closes. The next start goes on with its programs.
-  public func leave() {
+  public func close() {
     // A machine that hangs, or that did not start, is not worth saving.
     guard let nap, let machine, !plain, waits.map({ $0.timeIntervalSinceNow > -5 }) ?? ready else { return stop() }
     self.machine = nil; nap.save(machine, disk: key, bridge: bridge?.environment ?? [:])

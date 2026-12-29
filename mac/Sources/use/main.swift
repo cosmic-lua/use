@@ -60,7 +60,7 @@ final class App: NSObject, NSApplicationDelegate {
   }
   func applicationShouldTerminateAfterLastWindowClosed(_: NSApplication) -> Bool { true }
   func applicationWillTerminate(_: Notification) {
-    if let desk { UserDefaults.standard.set(try? JSONEncoder().encode(desk.page.style), forKey: "theme"); desk.page.leave() }
+    if let desk { UserDefaults.standard.set(try? JSONEncoder().encode(desk.page.style), forKey: "theme"); desk.page.close() }
   }
 }
 
