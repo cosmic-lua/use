@@ -34,7 +34,8 @@ function ClaudeCode.model(name: string): string?
 end
 
 --- Runs one turn of `talk` with `words`, and with the words that `steering` returns meanwhile.
-function ClaudeCode.prompt(talk: Bridge.Talk, words: string): (true) | (nil, Failure)
+--- If `again` is true, the conversation already has `words`.
+function ClaudeCode.prompt(talk: Bridge.Talk, words: string, again?: boolean): (true) | (nil, Failure)
   local made, unmade = Bridge.ask("POST", "", assert(Json.encode({ model = ClaudeCode.model(talk.model) or "", effort = talk.effort, resume = talk.session, system = talk.system .. HERE })))
   if made == nil then return nil, unmade end
   local id = Json.string_of(assert(Json.decode_object(made))["id"]) or ""
@@ -61,6 +62,14 @@ function ClaudeCode.prompt(talk: Bridge.Talk, words: string): (true) | (nil, Fai
   end
 
   local stopped, over, lost = false, false, false
+  --- The text that came in pieces and not yet as a whole.
+  local pieces = ""
+  --- The cost of the turns of this process until now, in USD.
+  local spent = 0.0
+  local function cut()
+    if pieces ~= "" then talk.said("assistant", pieces) end
+    pieces = ""
+  end
   --- Returns the words that arrived. When the turn stops, they wait for the next one.
   local function heard(): {string}
     return if over or stopped or talk.stopping() then {} else talk.steering() end
@@ -86,6 +95,7 @@ function ClaudeCode.prompt(talk: Bridge.Talk, words: string): (true) | (nil, Fai
           local result = Tools.dispatch(talk.tools, Json.string_of(params["name"]) or "", Json.object_of(params["arguments"]) or {}, { cwd = talk.cwd })
           -- Claude Code gives these words to the model together with the result.
           for _, more in ipairs(heard()) do
+            talk.said("user", more)
             say(more)
           end
           mcp(line, message, { content = Json.array({ { type = "text", text = String.as_utf8(result.text) } }), isError = result.is_error })
@@ -100,26 +110,45 @@ function ClaudeCode.prompt(talk: Bridge.Talk, words: string): (true) | (nil, Fai
     elseif kind == "stream_event" then
       local delta = Json.object_of((Json.object_of(line["event"]) or {})["delta"]) or {}
       if delta["type"] == "text_delta" then
-        talk.on("delta", Json.string_of(delta["text"]) or "")
+        local piece = Json.string_of(delta["text"]) or ""
+        pieces = pieces .. piece
+        talk.on("delta", piece)
       end
-    elseif kind == "assistant" then
-      for _, part in ipairs(Json.array_of((Json.object_of(line["message"]) or {})["content"]) or {}) do
+    elseif kind == "user" or kind == "assistant" then
+      local message = Json.object_of(line["message"]) or {}
+      local content = message["content"]
+      if content ~= nil then
+        talk.said(if kind == "user" then "user" else "assistant" end, content, Json.string_of(message["model"]))
+      end
+      if kind == "user" then return nil end
+      for _, part in ipairs(Json.array_of(content) or {}) do
         local text = Json.string_of((Json.object_of(part) or {})["text"])
-        if text ~= nil then talk.on("text", text) end
+        if text ~= nil then
+          pieces = ""
+          talk.on("text", text)
+        end
       end
     elseif kind == "result" then
       local errors = Json.array_of(line["errors"]) or {}
       local why = Json.string_of(line["result"]) or Json.string_of(errors[1]) or "Claude Code reported an error"
       lost = why:find("No conversation found", 1, true) ~= nil
+      cut()
+      local cost = Json.number_of(line["total_cost_usd"])
+      talk.turned(line, if cost ~= nil then cost - spent else nil end, if line["is_error"] == true then why else nil end)
+      spent = cost or spent
       if not stopped and line["is_error"] == true then return Failure.new(why) end
       -- Words that arrived during the last answer start another turn.
       local more = heard()
       over, stopped = #more == 0, false
-      if not over then say(table.concat(more, "\n\n")) end
+      if not over then
+        talk.said("user", table.concat(more, "\n\n"))
+        say(table.concat(more, "\n\n"))
+      end
     end
     return nil
   end
 
+  if again ~= true then talk.said("user", words) end
   say(words)
   while not over and trouble == nil do
     if talk.stopping() and not stopped then
@@ -137,6 +166,7 @@ function ClaudeCode.prompt(talk: Bridge.Talk, words: string): (true) | (nil, Fai
   end
   -- A call that still runs takes no more words: they are for the next turn.
   over = true
+  cut()
   lines:close()
   local _, _ = Bridge.ask("DELETE", "/" .. id)
   local why = trouble
@@ -144,7 +174,7 @@ function ClaudeCode.prompt(talk: Bridge.Talk, words: string): (true) | (nil, Fai
   if lost and talk.session ~= "" then
     talk.session = ""
     talk.on("delta", "*Claude Code no longer has the earlier conversation, so this is a new one.*\n\n")
-    return ClaudeCode.prompt(talk, words)
+    return ClaudeCode.prompt(talk, words, true)
   end
   return nil, why
 end

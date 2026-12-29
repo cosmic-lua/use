@@ -2203,6 +2203,15 @@ const OLD = '~/apps/windows/main.tl is of an older version, whose messages this 
 let later;
 /** Returns what shows of the layout `rows`, to compare it with another one. */
 const outline = rows => JSON.stringify(rows.map(({id, size, seen, windows}) => [id, seen ? size.toFixed(3) : 0, windows.map(({id, size, seen, how}) => [id, seen, size.toFixed(2), how])]));
+/** Returns what the page knows about itself and the system (`Host.Facts` in home/lib/host.tl). `cmd/site make` writes the commit into index.html. */
+async function facts() {
+  const commit = document.querySelector('meta[name=commit]')?.content, {browser: its, cores, width, height} = browser();
+  const [{usage, quota} = {}, newest] = await Promise.all([navigator.storage?.estimate?.().catch(() => {}),
+    // Without a network, or at a site that is not published, there is none.
+    commit && fetch('/commit.txt', {cache: 'no-store', signal: AbortSignal.timeout(1500)}).then(async got => got.ok ? /^[0-9a-f]{40}$/m.exec(await got.text())?.[0] : undefined).catch(() => {})]);
+  return {app: NEW ? 'page with a new machine' : 'page', address: location.origin, installed: matchMedia('(display-mode: standalone)').matches, commit, newest, system: navigator.userAgentData?.platform || navigator.platform, browser: its, agent: navigator.userAgent, cores,
+    memory: navigator.deviceMemory && navigator.deviceMemory * 2 ** 30, width, height, scale: devicePixelRatio, used: usage, free: quota === undefined ? undefined : quota - usage, locked: NEW ? undefined : locked};
+}
 let ready = false;
 machine.onmessage = event => {
   const {data} = event, {kind} = data, start = performance.now();
@@ -2230,6 +2239,7 @@ machine.onmessage = event => {
 const TEXTS = {layout: 'layout', tag: 'tag', cursor: 'tag', body: 'body', more: 'body'};
 /** What the page does for each message of the program (home/lib/host.tl) and of the worker. `one` is the part with the id of the message, if there is one. */
 const heard = {
+  info({keys, tailnet}) { facts().then(its => write('page/info', JSON.stringify({...its, keys, tailnet}))); },
   restart() { goes_on = false; location.reload(); },
   failed({text, faults, whole}) {
     goes_on = false;

@@ -62,6 +62,8 @@ export function watch(measures) {
 
 /** Returns the browser and the size of the page. */
 export function browser() {
-  const [, name, version] = /(Edg|Firefox|Chrome)\w*\/(\d+)/.exec(navigator.userAgent) ?? /(Version)\/(\d+)/.exec(navigator.userAgent) ?? [];
-  return {browser: `${name === 'Version' ? 'Safari' : name} ${version}`, cores: navigator.hardwareConcurrency, width: innerWidth, height: innerHeight};
+  const said = navigator.userAgent, [, name, version] = /(Edg|Firefox|CriOS|FxiOS)\w*\/(\d+)/.exec(said) ?? /(Chrome|Version)\/(\d+)/.exec(said) ?? [];
+  // An app on the home screen of an iPhone does not name its browser.
+  const known = {Edg: 'Edge', CriOS: 'Chrome', FxiOS: 'Firefox', Version: 'Safari'};
+  return {browser: name ? `${known[name] ?? name} ${version}` : 'unknown', cores: navigator.hardwareConcurrency, width: innerWidth, height: innerHeight};
 }

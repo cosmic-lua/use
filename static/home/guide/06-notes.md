@@ -57,8 +57,8 @@ You can speak in place of typing. Click `Talk` at the top, or press Option+Space
 
 The words go to the place where typed words would go: the cursor, a note about your selection, or the line after the bar. The window that listens has two buttons at the right of its tag:
 
-- `Stop` ends the speech, so that you can correct the words. Escape does the same.
-- `Run`, `Note` or `Send` ends the speech and uses the words at once.
+- `■` ends the speech, so that you can correct the words. Escape does the same.
+- `►` runs the words, `+` adds them as a note, and `↑` sends them. Each of them also ends the speech.
 
 Nothing runs before you press Enter or that button.
 

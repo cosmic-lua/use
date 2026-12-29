@@ -2,8 +2,10 @@
 
 local Desk = require("tests.desk")
 local Clock = require("cosmic.clock")
+local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Model = require("tests.model")
+local Sessions = require("cosmic.agent.sessions")
 local Test = require("cosmic.test")
 
 Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
@@ -21,6 +23,73 @@ local function test_an_agent_calls_a_tool_and_answers()
     local result = model.told[2]!
     assert(result:find("out", 1, true) ~= nil and result:find("err", 1, true) ~= nil and result:find("3", 1, true) ~= nil, result)
     desk:status("+OpenRouter", "done")
+  end)
+end
+
+--- The conversation is in the database of `cosmic agent`, and an agent that starts again continues it.
+local function test_an_agent_keeps_its_session()
+  Model.run(function(said, role)
+    if role == "tool" then return "It printed it." end
+    return if said:find("print", 1, true) ~= nil then { name = "run", input = { line = "echo a heron" } } else "I heard " .. said end
+  end, function(desk, model)
+    desk:line("+OpenRouter", "print it")
+    desk:text("+OpenRouter", "It printed it.")
+    desk:status("+OpenRouter", "done")
+    desk:line("home.md", "cosmic agent show --session 1 --full")
+    local shown = desk:text("+cosmic", "It printed it.").body
+    assert(shown:find("print it", 1, true) ~= nil and shown:find("echo a heron", 1, true) ~= nil, shown)
+    local before = model.messages
+    local again = Desk.again(desk)
+    again:line("+OpenRouter", "hello")
+    again:text("+OpenRouter", "I heard hello")
+    again:status("+OpenRouter", "done")
+    -- The last answer and the new words.
+    assert(model.messages == before + 2, tostring(model.messages) .. " messages after " .. tostring(before))
+    again:line("home.md", "cosmic agent sessions")
+    local listed = again:text("+cosmic", "print it").body
+    assert(listed:find("\n2%f[%D]") == nil, listed)
+    again:close()
+  end)
+end
+
+--- Without its database, an agent says so and works. A database that is gone and made again does not give an agent the conversation of another one.
+local function test_an_agent_without_its_session()
+  Model.run(function(said) return "I heard " .. said end, function(desk, model)
+    local folder <const> = desk.home .. "/.local/share/cosmic/agent"
+    assert(Fs.mkdirs(folder))
+    assert(Fs.write(folder .. "/sessions.db", "no database"))
+    desk:line("+OpenRouter", "one")
+    desk:text("+OpenRouter", "This conversation is not stored")
+    desk:text("+OpenRouter", "I heard one")
+    desk:status("+OpenRouter", "done")
+    desk:line("+OpenRouter", "two")
+    desk:text("+OpenRouter", "I heard two")
+    desk:status("+OpenRouter", "done")
+    assert(Fs.remove_tree(folder))
+    local again = Desk.again(desk)
+    again:line("+OpenRouter", "three")
+    again:text("+OpenRouter", "I heard three")
+    again:status("+OpenRouter", "done")
+    assert(Fs.remove_tree(folder))
+    local db = assert(Sessions.open(folder .. "/sessions.db"))
+    assert(assert(Sessions.start(db, "/", "other", 1)) == 1)
+    assert(Sessions.add(db, 1, { role = "user", content = "of another" }, "other"))
+    assert(db:close())
+    local last = Desk.again(again)
+    last:line("+OpenRouter", "four")
+    last:text("+OpenRouter", "I heard four")
+    -- The system prompt and the words.
+    assert(model.messages == 2, tostring(model.messages))
+    -- The database breaks while the agent has it open.
+    local broken = assert(Sessions.open(folder .. "/sessions.db"))
+    assert(broken:exec("ALTER TABLE sessions RENAME TO gone"))
+    assert(broken:close())
+    last:line("+OpenRouter", "five")
+    last:text("+OpenRouter", "This conversation is not stored: ")
+    last:status("+OpenRouter", "error: The turn failed: no such table: sessions")
+    last:line("+OpenRouter", "six")
+    last:text("+OpenRouter", "I heard six")
+    last:close()
   end)
 end
 
