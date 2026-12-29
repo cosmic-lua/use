@@ -32,7 +32,7 @@ end
 
 The program writes Markdown to the body of its own window, and gets an event for each click on a button. A link such as `[Roll](!roll)` is a button. [lib/link.tl](~/lib/link.tl) lists what a program can do with windows, and [windows as files](win.md) describes them.
 
-An app can have more files. The program finds them by their path from the home folder: `require("apps.Dice.faces")` is `~/apps/Dice/faces.tl`. To check a program without running it, type `cosmic check apps/Dice/main.tl` in this tag.
+An app can have more files. The program finds them by their path from the home folder: `require("apps.Dice.faces")` is `~/apps/Dice/faces.tl`. To check a program without running it, type `cd ~; cosmic check apps/Dice/main.tl` in this tag.
 
 After you change the program, click `Stop` in the window of the app, and run it again.
 

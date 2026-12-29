@@ -93,7 +93,7 @@ local function files()
   for _, root in ipairs({ HOME, CAME }) do
     for _, name in ipairs(Fs.list(root .. "/apps") or {}) do
       local link = root .. "/apps/" .. name .. "/lib"
-      if Fs.readlink(link) == "../../lib" then assert(Fs.remove(link)) end
+      if Fs.readlink(link) == "../../lib" then local _, _ = Fs.remove(link) end
     end
   end
   local names = assert(Fs.walk(CAME, { skip = function(entry: string): boolean

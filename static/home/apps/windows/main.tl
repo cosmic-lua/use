@@ -2199,6 +2199,8 @@ local function open(from: Part, address: string, begin?: boolean): (true) | (nil
     by_person = person
     if ready == nil then return nil, why end
   end
+  -- A fault in a module of an app names its file relative to the folder where the app started (`Own.base`).
+  if from.ran ~= nil and name:find("^[^/~].*%.tl$") ~= nil and not exists(name) and Fs.stat(Own.path(name)) ~= nil then name = Own.path(name) end
   -- The name of a folder ends with a slash, so that its window shows links and works in the folder.
   local there, _ = Fs.status(place(name, name_of(from)))
   if there ~= nil and there.is_dir and not String.ends_with(name, "/") then name = name .. "/" end
