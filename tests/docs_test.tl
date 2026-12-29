@@ -9,6 +9,8 @@ local function test_the_search_of_the_documentation()
   Page.run({}, function(it: Page)
     local function go(path: string) assert(it.page:go(it.url .. path)) end
     go("docs/cosmic.csv")
+    it:pause()
+    it:is("a page asks for its own files alone", "performance.getEntriesByType('resource').some(it => /\\.wasm$|\\/app\\.js$|names\\.json$/.test(it.name))", false)
     it:click("#search")
     it:type("csv dec")
     it:is("what it finds", "!!document.querySelector('#found a')", true)

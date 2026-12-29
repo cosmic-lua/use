@@ -60,21 +60,21 @@ local function test_an_update_of_the_home_folder()
     -- The version before.
     local files <const> = root .. "/files/"
     local agent, app = assert(Fs.read(files .. "agent.md")), assert(Fs.read(files .. "apps/win/main.tl"))
-    put(files .. "agent.md", "old\n")
-    put(files .. "gone.md", "old\n")
-    put(files .. "apps/win/x.tl", "old\n")
-    local out = start(root, [[cd; cat agent.md; ls gone.md apps/win/x.tl; echo '# MINE' >> apps/Counter/main.tl; echo mine > themes/day-night.tl
+    put(files .. "agent.md", "old agent\n")
+    put(files .. "gone.md", "old file\n")
+    put(files .. "apps/win/x.tl", "old part\n")
+    local out = start(root, [[cd; cat agent.md gone.md apps/win/x.tl; echo '# MINE' >> apps/Counter/main.tl; echo mine > themes/day-night.tl
       mkdir -p .config/cosmic; echo '{"anthropic":"x"}' > .config/cosmic/agent-keys.json; echo mine > kept.md; rm agent.md]])
-    assert(out:find("old\n", 1, true) ~= nil and out:find("x.tl", 1, true) ~= nil, out)
+    assert(out == "old agent\nold file\nold part\n", out)
     -- The new one.
     put(files .. "agent.md", agent)
     assert(Fs.remove(files .. "gone.md"))
     assert(Fs.remove(files .. "apps/win/x.tl"))
     put(files .. "apps/Counter/main.tl", assert(Fs.read(files .. "apps/Counter/main.tl")) .. "-- new\n")
     local heard: mut {string} = {}
-    out = start(root, "cd; cat keys.json; echo; ls gone.md; ls apps/win; tail -n 1 apps/Counter/main.tl; cat themes/day-night.tl kept.md; cat apps/win/main.tl agent.md", heard)
+    out = start(root, "cd; cat keys.json; echo; ls . apps/win; tail -n 1 apps/Counter/main.tl; cat themes/day-night.tl kept.md; cat apps/win/main.tl agent.md", heard)
     assert(out:find("key:api.anthropic.com", 1, true) ~= nil and heard[1]!:find('"key":"x"', 1, true) ~= nil, out)
-    assert(out:find("x.tl", 1, true) == nil and out:find("\ngone.md", 1, true) == nil, out)
+    assert(out:find("main.tl\n", 1, true) ~= nil and out:find("x.tl", 1, true) == nil and out:find("gone.md", 1, true) == nil, out)
     assert(out:find("# MINE\nmine\nmine\n" .. app .. agent, 1, true) ~= nil, out)
   end)
 end

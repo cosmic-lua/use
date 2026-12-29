@@ -5,7 +5,7 @@ local Site = require("tests.site")
 local String = require("cosmic.string")
 local Test = require("cosmic.test")
 
-Test.policy{ timeout = 60, grants = { { path = "o/site", letters = "r" } } }
+Test.policy{ timeout = 60, env = { "COSMIC_TEST_SANDBOX" }, requires = { "env:COSMIC_TEST_SANDBOX" } }
 
 --- Returns the answer for `path`, and its text.
 local function got(path: string): (Server.Reply, string)

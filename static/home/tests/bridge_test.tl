@@ -54,9 +54,14 @@ local function ask(bridge: Bridge, method: string, path: string, body?: string, 
   return assert(Http.request(method, bridge.url .. path, { headers = { authorization = "Bearer " .. (secret or bridge.secret) }, body = body, timeout_ns = Clock.seconds(20) }))
 end
 
+--- Starts an agent with `options`, and returns its id.
+local function started(bridge: Bridge, options: string): string
+  return assert(Json.string_of(assert(Json.decode_object(ask(bridge, "POST", "/agents", options).body))["id"]))
+end
+
 --- Sends `lines` to a new agent with `options`, and returns the status of each answer.
 local function sent(bridge: Bridge, options: string, lines: {string}): string
-  local id = assert(Json.string_of(assert(Json.decode_object(assert(ask(bridge, "POST", "/agents", options).body)))["id"]))
+  local id = started(bridge, options)
   local out: mut {string} = {}
   for _, line in ipairs(lines) do
     out[#out + 1] = tostring(ask(bridge, "POST", "/agents/" .. id, line).status)
@@ -69,17 +74,21 @@ end
 local function with(does: function(desk: Desk, bridge: Bridge))
   Poll.run(function()
     local home <const>, secret <const> = assert(Fs.mkdtemp("bridge-")), assert(Oauth.random(32))
+    local cosmic <const> = ROOT .. "/bin/cosmic"
     local free = assert(Net.listen(Net.tcp("127.0.0.1", 0)))
     local port <const> = tostring(assert(free.address.port))
     assert(free:close())
-    local cosmic <const> = ROOT .. "/bin/cosmic"
     local process = assert(Child.start({ cosmic, ROOT .. "/cmd/bridge/main.tl", port }, {
       env = { HOME = home, XDG_CACHE_HOME = Env.get("XDG_CACHE_HOME") or ((Env.get("HOME") or "") .. "/.cache"), COSMIC = cosmic, PATH = home .. "/programs:" .. ROOT .. "/tests/bridge:" .. (Env.get("PATH") or ""), BRIDGE_SESSION = secret },
       stdin = "stream", stdout = "stream", ends_with_parent = true, timeout_ns = Child.FOREVER,
     }))
+    local ready = false
     for _ in Stream.lines(assert(process.stdout_stream)):each() do
+      ready = true
       break
     end
+    -- Another test can take the port before the bridge does.
+    if not ready then return with(does) end
     local bridge: Bridge = { home = home, url = "http://localhost:" .. port, secret = secret, process = process }
     Desk.within(function(desk) does(desk, bridge) end, { env = { BRIDGE = bridge.url, BRIDGE_SESSION = secret } })
     local _, _ = process:stop()
@@ -197,9 +206,12 @@ local function test_lines_that_do_not_reach_an_agent()
     assert(ask(bridge, "GET", "/agents", nil, "").status == 401 and ask(bridge, "GET", "/agents", nil, "x").status == 401 and ask(bridge, "GET", "/agents").status == 200, "only the secret opens it")
     local got = sent(bridge, "{}", { '{"type":"control_request","request_id":"x","request":{"subtype":"mcp_set_servers","servers":{}}}', '{"type":"control_request","request_id":"x","request":{"subtype":"initialize"}}', "words", '{"type":"user",\n"message":{"role":"user","content":"hello"}}' })
     assert(got == "400,400,400,204", got)
-    assert(sent(bridge, '{"resume":"/tmp/t.jsonl"}', { '{"type":"user","message":{"role":"user","content":"hello"}}' }) == "204", "the path is no conversation")
     got = sent(bridge, '{"program":"antigravity"}', { '{"jsonrpc":"2.0","id":1,"method":"session/load","params":{}}', '{"jsonrpc":"2.0","id":1,"method":"session/fork","params":{}}', '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' })
     assert(got == "400,400,204", got)
+    -- The stand-in ends with an error if it gets a path. Else it asks for the tools of the page.
+    local id = started(bridge, '{"resume":"/tmp/none/t.jsonl"}')
+    local came = assert(ask(bridge, "GET", "/agents?" .. id .. "=0").body)
+    assert(came:find("initialize", 1, true) ~= nil and came:find('"ended":false', 1, true) ~= nil, came)
   end)
 end
 

@@ -124,6 +124,16 @@ local function busy(it: Page, name: string, folder: string)
   end
 end
 
+--- Sends `lines` to a new agent with `options` by the page itself, and returns the status of each answer.
+local function sent(it: Page, options: Json.Value, lines: {string}): Json.Value
+  return it:get([[async (options, lines) => {
+    const {id} = await (await fetch('/agents', {method: 'POST', body: JSON.stringify(options)})).json(), all = [];
+    for (const line of lines) all.push((await fetch(`/agents/${id}`, {method: 'POST', body: line})).status);
+    await fetch(`/agents/${id}`, {method: 'DELETE'});
+    return all.join();
+  }]], options, Json.array(lines))
+end
+
 --- The sign-in with a passkey, the page's own path to an agent (static/bridge.js), and a page that loads again in the middle of a turn. The rest of the
 --- bridge is in static/home/tests/bridge_test.tl, without a page.
 local function test_the_sign_in_of_a_bridge()
@@ -152,9 +162,10 @@ local function test_the_sign_in_of_a_bridge()
     runs(bridge, 1)
     it:command("+Claude", "Del")
     runs(bridge, 0)
-    it:line("home.md", "Antigravity")
-    it:text("+Antigravity", "answers here")
-    say(it, "+Antigravity", "hello", "You said hello.")
+    -- A line that would start a program on the computer does not reach Claude Code. This also checks a bridge that is not `main.tl`.
+    local none: {string: Json.Value} = {}
+    local got = sent(it, none, { '{"type":"control_request","request_id":"x","request":{"subtype":"mcp_set_servers","servers":{}}}', '{"type":"control_request","request_id":"x","request":{"subtype":"initialize"}}', "words", '{"type":"user",\n"message":{"role":"user","content":"hello"}}' })
+    assert(got == "400,400,400,204", tostring(got))
   end)
 end
 

@@ -49,7 +49,7 @@ local function test_a_reload_keeps_what_runs()
   end)
 end
 
---- The addresses of the site: an example of the documentation that runs in the page, those of the earlier desktop, and one that is not there.
+--- The addresses of the site: an example of the documentation that runs in the page, and one of the earlier desktop.
 local function test_addresses()
   Page.run({}, function(it: Page)
     it:go("try/cosmic.csv.decode")
