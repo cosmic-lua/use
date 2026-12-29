@@ -97,6 +97,8 @@ final class Tag: Text {
   }
   override func drawBackground(in rect: NSRect) {
     super.drawBackground(in: rect)
+    // The tool with which the person draws.
+    if let tool = window_?.ink.tool { fill(words.filter { content.substring(with: $0).lowercased() == tool.rawValue }, look.pen.withAlphaComponent(0.45), in: rect) }
     // The command under the mouse looks like a button.
     guard let under, let box = boxes(under).first else { return }
     let edge = NSBezierPath(roundedRect: box.insetBy(dx: -3.5, dy: 0.5), xRadius: look.round, yRadius: look.round)

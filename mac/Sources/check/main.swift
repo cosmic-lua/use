@@ -24,6 +24,14 @@ ring.width = 400; ring.settle(); expect("a narrow page shows one column", ring.f
 var colors = Colors(["string": [4, 3, 10, 2], "keyword": [0, 3]]); colors.edited(at: 5, was: 0, now: 2)
 expect("a color grows with its word, and the next ones move", colors.from == [0, 4, 16] && colors.to == [3, 9, 18], (colors.from, colors.to))
 
+// The marks.
+let ends = try! JSONDecoder().decode([Mark].self, from: Data(#"[{"id":"m1","kind":"box","on":{"from":4,"to":7},"points":[[0,0,-4,-2],[1,1,4,2]]},{"id":"m2","kind":"arrow","on":{"from":0,"to":3},"to":{"from":4,"to":7}},{"id":"m3","kind":"pen","on":{"from":0,"to":0,"picture":true,"wide":50},"path":"M1 2L3 4M5 -6L7 8"}]"#.utf8))
+expect("a box keeps its distance from each side of its words", ends[0].placed(on: CGRect(x: 10, y: 20, width: 30, height: 10)).points == [CGPoint(x: 6, y: 18), CGPoint(x: 44, y: 32)])
+expect("an arrow without points goes to the near side of its words", ends[1].placed(on: CGRect(x: 0, y: 0, width: 20, height: 10), end: CGRect(x: 50, y: 0, width: 20, height: 10)).points == [CGPoint(x: 23, y: 5), CGPoint(x: 45, y: 5)])
+expect("a mark on a picture changes its size with it", ends[2].placed(on: CGRect(x: 10, y: 10, width: 100, height: 50)).strokes == [[CGPoint(x: 12, y: 14), CGPoint(x: 16, y: 18)], [CGPoint(x: 20, y: -2), CGPoint(x: 24, y: 26)]])
+var follows = ends[0]; follows.edited(at: 4, was: 0, now: 2); expect("a mark moves with its words at once", follows.on.range == NSRange(location: 6, length: 3), follows.on.range)
+expect("a drag of a corner turns a box round", Placed(.box, [CGPoint(x: 0, y: 0), CGPoint(x: 10, y: 10)]).dragged(20, 0, end: 0).points == [CGPoint(x: 10, y: 0), CGPoint(x: 20, y: 10)])
+
 // A rendered text and its source.
 let html = "<h1>One <em>two</em></h1>\n\n<p>Some <strong>bold</strong> &amp; <a href=\"./a.md:3\" data-open=\"a.md:3\">a.md:3</a>\nwords</p>\n\n<ul>\n<li>first</li>\n<li>second\n<ul>\n<li>inner</li>\n</ul></li>\n</ul>"
 let its = tree(html).filter { !$0.name.isEmpty }.map { Paper($0, Paper.Place()) }
@@ -507,6 +515,26 @@ let blue = page.middle(4, in: "shots.md")?.map { $0.rounded() }, played = frames
 expect("a picture that plays once stays at its last frame", blue == hues[2] && page.middle(4, in: "shots.md")?.map { $0.rounded() } == hues[2] && frames(4) == played, [blue ?? [], played, frames(4)] as [Any])
 page.scroll("shots.md", to: 3000); _ = watch(3, 2); let still = frames(3); _ = watch(3, 0.5); expect("it stops after a scroll away from it", frames(3) == still, [still, frames(3)])
 page.scroll("shots.md", to: 900); let more = watch(3, 1); expect("and moves again after a scroll back", frames(3) > still + 3 && more.count == 3, [still, frames(3), more] as [Any])
+
+// Drawing on a window. static/home/tests/drawing_test.tl has the rules for the words of a mark.
+open("soup.md"); page.insert("# Soup\n\nBuy **two** cups of beans.\n\nCook the beans.\n", in: "soup.md"); settle(); page.press("Put", in: "soup.md"); page.press("View", in: "soup.md"); page.box("soup.md")
+until("a text to draw on is rendered") { page.shown("soup.md")?.contains("Buy two cups") == true }; settle()
+page.press("Draw", in: nil); until("Draw begins with the pen", page.tag("soup.md") ?? "") { page.tool("soup.md") == "pen" && page.inks("soup.md") }; settle()
+expect("the tag has all rows of the tools", page.rows("soup.md").whole)
+page.press("Box", in: "soup.md"); until("a press in the tag changes the tool") { page.tool("soup.md") == "box" }
+page.stroke("soup.md", from: "two", to: "cups") { picture("draws") }; until("a box is on the words that it covers", page.marks("soup.md")) { page.marks("soup.md") == ["box two** cups [6, 4, 6, 4]"] }
+page.press("Arrow", in: "soup.md"); until("the arrow is the tool") { page.tool("soup.md") == "arrow" }; page.stroke("soup.md", from: "Cook", to: "Soup", off: .zero); until("an arrow is drawn", page.marks("soup.md")) { page.marks("soup.md").last?.hasPrefix("arrow Cook") == true }
+page.press("Text", in: "soup.md"); until("the text is the tool") { page.tool("soup.md") == "text" }; page.label("soup.md", at: "beans", "which ones, and how many of them do we need?"); until("a text has lines", page.marks("soup.md")) { page.marks("soup.md").last?.hasPrefix("text beans [\"which ones") == true }
+picture("marks"); page.grab("soup.md"); expect("a click selects a mark", page.chosen("soup.md") == "m1", page.chosen("soup.md") ?? "")
+page.grab("soup.md", from: "two", to: "Cook"); until("a drag moves it to other words", page.marks("soup.md")) { page.marks("soup.md").first?.hasPrefix("box Cook the") == true }; picture("chosen")
+page.press("Undo", in: "soup.md"); until("Undo takes the move back", page.marks("soup.md")) { page.marks("soup.md").first == "box two** cups [6, 4, 6, 4]" }
+page.key(53); page.key(53); until("two times Escape end the drawing", page.tool("soup.md") ?? "") { page.tool("soup.md") == nil && page.types(in: "soup.md") }
+page.press("Edit", in: "soup.md"); until("the marks are on the source too", page.marks("soup.md")) { page.shown("soup.md")?.contains("**") == true && page.marks("soup.md").first == "box two** cups [6, 4, 6, 4]" }
+page.type("x\n", in: "soup.md"); expect("they move with a letter at once", page.marks("soup.md").first == "box two** cups [6, 4, 6, 4]", page.marks("soup.md")); settle()
+page.type("s", in: "soup.md", after: "cup"); page.select("two** cupss ", in: "soup.md"); page.insert("", in: "soup.md"); until("a mark without its words is pale", page.marks("soup.md")) { page.marks("soup.md").first?.hasSuffix("pale") == true }; picture("pale")
+page.keys("cmd+z"); page.keys("cmd+z"); until("and fits them again when they are back", page.marks("soup.md")) { page.marks("soup.md").first == "box two** cups [6, 4, 6, 4]" }
+page.press("Draw", in: "soup.md"); until("the person draws again") { page.tool("soup.md") != nil }; settle(); page.grab("soup.md"); page.key(51); until("Delete deletes a mark", page.marks("soup.md")) { page.marks("soup.md").count == 2 }
+page.press("Done", in: "soup.md"); until("Done ends the drawing") { page.tool("soup.md") == nil }; page.press("Del", in: "soup.md"); settle()
 
 // The theme of the person.
 /// Returns whether the page behind the text of theme.tl has the color `right`.
