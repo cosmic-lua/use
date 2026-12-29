@@ -2198,12 +2198,12 @@ async function unlock(id) {
   tell('Locked');
   const again = document.createElement('button'), why = made('why'), asked = performance.now();
   const ask = async () => {
-    try { const {key} = await askPasskey({id}); waited = performance.now() - asked; columns.element.replaceChildren(); tell('Loading cosmic', true); machine.postMessage({key}); }
+    try { const {key} = await askPasskey({id}); waited = performance.now() - asked; columns.element.replaceChildren(); tell('Loading cosmic', true); machine.postMessage({key});
+      // Without an id, the person has chosen a passkey, which can be a wrong one.
+      if (id && !known()) remember(id); }
     catch (error) { why.textContent = error.message; columns.element.replaceChildren(made('body', again, why)); }
   };
   again.textContent = 'Unlock'; again.addEventListener('click', ask); await ask();
-  // Without an id, the person has chosen a passkey, which can be a wrong one.
-  if (id && !known()) remember(id);
 }
 /** Locks the machine until the passkey is given again. Creates the passkey if the browser knows none of this site. */
 async function lock_up() {
