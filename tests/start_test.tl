@@ -72,6 +72,10 @@ local function test_a_first_visit_waits_for_few_parts()
     ]]
     local first, late = 0, 0
     assert(it.page:answer("*/host.mjs", function(request: Browser.Request): Browser.Reply?
+      -- offline.js keeps the file as it is, and refuses a changed one.
+      if String.ends_with(request.headers["Referer"] or request.headers["referer"] or "", "/offline.js") then
+        return nil
+      end
       local folder = "o/site" .. assert(request.url:match("^https?://[^/]+(/.*)host%.mjs$"))
       first = assert(Json.integer_of(assert(Json.decode_object(assert(Fs.read(folder .. "program/index.json"))))["start"]))
       return { headers = { ["Content-Type"] = "text/javascript" }, body = MARK:gsub("FIRST", tostring(first)) .. assert(Fs.read(folder .. "host.mjs")) }
