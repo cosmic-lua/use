@@ -15,15 +15,15 @@ public struct Message: Decodable, Sendable {
     public init() {}
   }
 
-  /// A line of the list below a tag, and the words at its right end. `here`: it is a command of a tag.
-  public struct Choice: Decodable, Sendable { public var text: String, note: String?, here: Bool? }
+  /// A line of the list below a tag. `note` is at its right end, and `here` is true for a command of a tag.
+  public struct Choice: Decodable, Sendable, Equatable { public let text: String, note: String?, here: Bool? }
 
   public var kind = ""
   public var id: String?, text: String?, html: String?, name: String?, ranges: [[Int]]?, dim: [[Int]]?, from: Int?, to: Int?, jump: Bool?, mine: Bool?
   public var columns: [Column]?, count: Int?, first: String?, shares: String?, state: State?, work: String?, says: String?
   public var colors: Named<[Int]>?, units: Int?, times: Named<String>?, shortcuts: Named<String>?, own: [String]?, theme: Style?
-  public var choices: [Choice]?, at: Int?
   public var marks: [Mark]?, tool: String?
+  public var choices: [Choice]?, at: Int?
   public var how: String?, body: Bool?, anew: Bool?, by: Int?, n: Int?, took: Double?, listens: Bool?, levels: [Double]?, error: String?, data: String?, host: String?, key: String?
 }
 

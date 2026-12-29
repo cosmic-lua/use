@@ -27,6 +27,8 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   /// Covers the view that draws the pictures.
   private let cover = UIView()
   private var failure: Failure?
+  /// The list of the program below a tag, in which the person chooses.
+  private let choices: Choices
   private var shortcuts: [String: String] = [:]
   /// The words of the tags of which the person has an own version. The program does them.
   private(set) var theirs: Set<String> = []
@@ -43,9 +45,9 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
 
   init(root: URL, parts: URL, keys: Keychain) {
     self.root = root; self.parts = parts; self.keys = keys
-    style = UserDefaults.standard.data(forKey: "theme").flatMap { try? JSONDecoder().decode(Style.self, from: $0) } ?? Style(); look = Look(style, dark: true); numbers = Numbers(look: look); status = Status(look: look)
+    style = UserDefaults.standard.data(forKey: "theme").flatMap { try? JSONDecoder().decode(Style.self, from: $0) } ?? Style(); look = Look(style, dark: true); numbers = Numbers(look: look); status = Status(look: look); choices = Choices(look: look)
     super.init(frame: UIScreen.main.bounds)
-    for one in [bar, slide, numbers, status, under, across] { addSubview(one) }
+    for one in [bar, slide, numbers, status, under, across, choices] { addSubview(one) }
     slide.addSubview(tag_)
     across.delegate = self
     let pan = UIPanGestureRecognizer(target: self, action: #selector(panned)); pan.delegate = self; across.addGestureRecognizer(pan); self.pan = pan
@@ -135,11 +137,14 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
       if let first = it.first, !first.isEmpty { strip.first = first }
       if let shares = it.shares, let known = try? JSONDecoder().decode([String: [Double]].self, from: Data(shares.utf8)) { for (n, all) in known { if let n = Int(n), all.count == n { strip.known[n] = all } } }
       room()
-    case "tag": its?.put(it.text ?? "")
+    case "tag":
+      // A line that the program puts there was not typed now.
+      if let its { let line = its.line; its.put(it.text ?? ""); if its.line != line { its.fresh = false } }
     case "words":
       let ranges = { (all: [[Int]]?) in (all ?? []).compactMap { $0.count == 2 && $0[0] <= $0[1] && $0[1] <= its!.content.length ? NSRange(location: $0[0], length: $0[1] - $0[0]) : nil } }
       if let its { its.dim = ranges(it.dim); its.words = ranges(it.ranges).filter { !its.dim.contains($0) } }
       one?.name = it.name ?? ""
+    case "choices": its?.choices = it.choices ?? []; its?.chosen = it.at ?? 0; setNeedsLayout()
     case "status":
       if it.id == "page" { status.pieces = pieces(it.html ?? "") }
       if let id = it.id, let one = columns[id] { one.status.pieces = pieces(it.html ?? ""); setNeedsLayout() }
@@ -174,7 +179,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     case "top": if let one { one.follows = false; one.top = 0; one.place() }
     case "cursor":
       // With a place, the cursor is in the text already.
-      if let to = it.to { if let text = it.body == true ? one?.body : its, text.isFirstResponder { text.selectedRange = NSRange(location: min(to, text.content.length), length: 0) } }
+      if let to = it.to { if it.body != true { its?.fresh = true }; if let text = it.body == true ? one?.body : its, text.isFirstResponder { text.selectedRange = NSRange(location: min(to, text.content.length), length: 0) } }
       else if let one, one.state.console { one.write(); one.follows = true }
       else { its?.focus() }
     case "write": if let one { jump(one) { one.write() } }
@@ -184,7 +189,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     case "back": back()
     case "act": one?.tag_.acts(it.how ?? "")
     // A command that needs the page. The words of a note that the person types now belong to it.
-    case "does": if let one { _ = one.tag_.act(it.how ?? "", here: one.asking != nil && one.tag_.isFirstResponder, asked: true) }
+    case "does": _ = its?.act(it.how ?? "", here: one?.asking != nil && its?.isFirstResponder == true, asked: true)
     case "entered": one?.entered(it.how ?? "", it.text ?? "")
     case "turn": turn(by: it.by ?? 0)
     case "column": go(column: it.n ?? 0)
@@ -216,7 +221,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   }
   func dress() {
     look = Look(style, dark: style.scheme == "dark" || (style.scheme != "light" && traitCollection.userInterfaceStyle == .dark))
-    backgroundColor = look.top; cover.backgroundColor = look.top; bar.backgroundColor = look.top; under.backgroundColor = look.line; across.backgroundColor = look.paper; tag_.look = look; numbers.look = look; status.look = look
+    backgroundColor = look.top; cover.backgroundColor = look.top; bar.backgroundColor = look.top; under.backgroundColor = look.line; across.backgroundColor = look.paper; tag_.look = look; numbers.look = look; status.look = look; choices.look = look
     strip.narrowest = look.style.number("column_width", 320)
     windows.values.forEach { $0.dress() }; columns.values.forEach { $0.dress() }; setNeedsLayout()
     window?.rootViewController?.setNeedsStatusBarAppearanceUpdate()
@@ -235,6 +240,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     let room = CGSize(width: wide, height: max(bounds.height - top - covered, 0)), floor = covered > 0 ? 0 : safe.bottom
     across.stands { across.frame = CGRect(origin: CGPoint(x: left, y: top), size: room) }
     failure?.frame = across.frame
+    choices.stand(holder(self) as? Tag, in: across.frame, of: self)
     if laid != room { laid = room; self.room() }
     strip.width = wide; strip.single = small; strip.settle()
     small ? alone(room, floor) : beside(room, floor)

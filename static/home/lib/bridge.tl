@@ -41,6 +41,7 @@ local record Bridge
     --- Returns whether the turn must stop now.
     mut stopping: function(): boolean
   end
+  NEW: string
 end
 
 --- The address of the bridge that an app names, or that which the page sends to its own bridge (bridge.js).
@@ -61,14 +62,22 @@ local function headers(): {string: string}
   return { cookie = cookie or "", ["sec-fetch-site"] = "same-origin" }
 end
 
---- The link that an app opens in the browser of the person, where they use their passkey (static/sign-in.js).
-local SIGN_IN <const> = "[Sign in to the bridge](" .. BRIDGE .. "/sign-in?app)"
+--- The link at which an app asks the person for its key, with Touch ID (mac/Sources/Desk/Page.swift).
+local SIGN_IN <const> = "[Sign in to the bridge](" .. BRIDGE .. "/sign-in)"
+--- The address at which the app also asks for the code that the bridge printed.
+Bridge.NEW = BRIDGE .. "/sign-in#new"
 
---- Signs in with `key`, which comes from the passkey, for all programs of this machine.
-function Bridge.sign_in(key: string): (true) | (nil, Failure)
-  local reply, why = Http.request("POST", BRIDGE .. "/sign-in", { timeout_ns = Clock.seconds(20), body = assert(Json.encode({ key = key, code = "" })) })
+--- Signs in for all programs of this machine with `given`: the key of the app, a space, and the code that the bridge printed, or nothing for a key that the
+--- bridge knows. Returns false if the bridge does not know the key, and it came without a code.
+function Bridge.sign_in(given: string): (boolean) | (nil, Failure)
+  local key, code = given:match("^%S*") or "", given:match("^%S* (.*)$") or ""
+  local reply, why = Http.request("POST", BRIDGE .. "/sign-in", { timeout_ns = Clock.seconds(20), body = assert(Json.encode({ key = key, code = code })) })
   if reply == nil then return nil, why end
   local cookie = Cookies.parse_set_cookie(reply.headers["set-cookie"] or "")
+  if reply.status == 403 then
+    if code == "" then return false end
+    return nil, Failure.new("this is not the code that it printed last")
+  end
   if reply.status ~= 204 or cookie == nil then
     return nil, Failure.new("the bridge answered " .. tostring(reply.status))
   end
@@ -148,7 +157,7 @@ function Bridge.missing(program: string, command: string): string
   local programs = Bridge.programs()
   if programs == nil then
     if shut then
-      return SIGN_IN .. ". If you have no passkey for it yet, first open the address that the bridge printed."
+      return SIGN_IN .. ". The first time, this app asks for the code that the bridge printed."
     end
     if JOINS then
       return "No bridge answers at " .. BRIDGE .. ". It is a small server that you start in a terminal: `bin/cosmic cmd/bridge` in a copy of cosmic-lua/use, or `python3 bridge.py` from [the guide](https://use.cosmic.as/guides/bridge)."

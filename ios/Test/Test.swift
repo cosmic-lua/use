@@ -40,12 +40,19 @@ final class Test: XCTestCase {
     let columns = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'column '")), count = columns.count
     for n in 1...4 { app.buttons["Newcol"].tap(); waits(app.buttons["column \(count + n)"]) }
     picture("9 four new columns")
-    XCTAssert(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "the keyboard is over an empty column")
+    // On an iPad, the window with the cursor is still in view beside the new columns.
+    if app.frame.width <= 600 { XCTAssert(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "the keyboard is over an empty column") }
     for n in (1...4).reversed() {
       let close = app.buttons.matching(identifier: "Delcol").allElementsBoundByIndex.last { $0.isHittable }; if close == nil { picture("no Delcol"); XCTFail("no Delcol\n\(app.debugDescription)"); return }
       close!.tap(); if !app.buttons["column \(count + n)"].waitForNonExistence(timeout: 10) { picture("not closed"); XCTFail("not closed") }
     }
     picture("10 closed")
+    // `Go` has a list, and a tap on a line goes there.
+    end(); page.typeText("Go home")
+    let line = app.scrollViews["choices"].buttons.matching(NSPredicate(format: "label CONTAINS 'home.md'")).firstMatch; waits(line); picture("11 go"); line.tap()
+    let went = expectation(for: NSPredicate(format: "hittable == true"), evaluatedWith: home); wait(for: [went], timeout: 15); picture("12 went")
+    XCUIDevice.shared.orientation = .landscapeLeft; sleep(2); picture("13 landscape")
+    XCUIDevice.shared.orientation = .portrait; sleep(2); picture("14 portrait")
     print(app.debugDescription)
   }
 }
