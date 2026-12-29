@@ -10,6 +10,7 @@
 local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
 local Fs = require("cosmic.fs")
+local Message = require("cmd.mac.message")
 local Proc = require("cosmic.proc")
 local Commit = require("site.commit")
 local Testflight = require("cmd.ios.testflight")
@@ -36,6 +37,7 @@ local function lay()
   copy(MACHINE .. "/cosmic.db", to .. "/cosmic.db")
   assert(Fs.remove_tree("mac/CosmicHost.xcframework"))
   assert(Fs.copy_tree(MACHINE .. "/CosmicHost.xcframework", "mac/CosmicHost.xcframework"))
+  Message.make()
 end
 
 local function build(): boolean

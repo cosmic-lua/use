@@ -22,7 +22,7 @@ expect("the program says which columns are in view", strip.seen == [2, 3] && str
 expect("a column out of view has the width of its place", (0..<5).map { strip.width(of: $0) } == [600, 400, 600, 400, 600])
 strip.put(column: "2", x: 700); expect("a column that is dragged changes its place, and the places stay", strip.columns.map(\.id) == ["0", "1", "3", "2", "4"] && strip.seen == [2, 3] && strip.first == "3", strip.columns.map(\.id))
 strip.divide(place: 0, size: 900, least: 320); expect("a drag of a line leaves each column its minimum", strip.widths.map { $0.rounded() } == [680, 320], strip.widths)
-func shown_(_ n: Int) -> [String] { strip.columns[n].windows.filter { $0.seen == true }.map { "\($0.id) \(Int($0.size))" } }
+func shown_(_ n: Int) -> [String] { strip.columns[n].windows.filter { $0.seen }.map { "\($0.id) \(Int($0.size))" } }
 for (n, names) in ["abcd", "xy"].enumerated() { strip.columns[2 + n].windows = names.map { .init(id: String($0), size: 100) }; strip.show(3, of: 2 + n, from: 0) }
 strip.put(window: "a", into: 3, y: 150, room: 200, rows: 3); expect("a window moves, and the next one of its column comes into view", shown_(2) == ["b 200", "c 100", "d 100"] && shown_(3) == ["x 100", "y 50", "a 50"], (shown_(2), shown_(3)))
 strip.put(window: "b", into: 3, y: 0, room: 200, rows: 3); expect("a column shows no more windows than before", shown_(3) == ["b 66", "x 34", "y 50"] && strip.columns[3].windows.count == 4, shown_(3))
