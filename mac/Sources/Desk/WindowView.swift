@@ -19,6 +19,8 @@ final class WindowView: Plain, Owner {
   weak var page: Page?
   let body: Body, sheet: Sheet, scroll = NSScrollView(), says: Status, status: Status, handle: Handle, wave = Wave()
   private(set) lazy var tag_ = Tag(look: body.look, owner: self)
+  /// The marks that are drawn on the text.
+  private(set) lazy var ink = Ink(self)
   let bar = Plain()
   private let under = Plain()
   private var secret: NSSecureTextField?
@@ -58,7 +60,7 @@ final class WindowView: Plain, Owner {
     scroll.documentView = body; scroll.hasVerticalScroller = true; scroll.drawsBackground = false; scroll.autohidesScrollers = true; body.autoresizingMask = .width; sheet.autoresizingMask = .width
     scroll.contentView.postsBoundsChangedNotifications = true
     NotificationCenter.default.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification, object: scroll.contentView)
-    for one in [bar, handle, tag_, wave, says, status, scroll, under] { addSubview(one) }
+    for one in [bar, handle, tag_, wave, says, status, scroll, ink, under] { addSubview(one) }
     wave.isHidden = true
     // A tag with several rows can be higher than a small window.
     clipsToBounds = true
@@ -78,7 +80,7 @@ final class WindowView: Plain, Owner {
   func dress() {
     guard let look = page?.look else { return }
     color = look.paper; bar.color = look.tag; under.color = look.line
-    body.look = look; sheet.look = look; tag_.look = look; says.look = look; status.look = look; handle.look = look; wave.ink = look.link
+    body.look = look; sheet.look = look; tag_.look = look; says.look = look; status.look = look; handle.look = look; wave.ink = look.link; ink.again()
     needsLayout = true
   }
 
@@ -116,6 +118,7 @@ final class WindowView: Plain, Owner {
       scroll.frame = place; body.minSize = NSSize(width: 0, height: scroll.contentSize.height); sheet.minSize = body.minSize; self.top = was
       placing = false; last = self.top; followEnd()
     }
+    ink.frame = convert(scroll.contentView.bounds, from: scroll.contentView); ink.again()
   }
 
   // MARK: The program
@@ -136,7 +139,7 @@ final class WindowView: Plain, Owner {
   func composed() { if missed && !body.hasMarkedText() { missed = false; page?.write("\(id)/body", text) } }
   private func came() {
     // The rendered text follows in its own message.
-    if rendered { return }
+    ink.again(); if rendered { return }
     if let one = held, NSMaxRange(one.range) > body.content.length || body.content.substring(with: one.range) != one.text { held = nil }
     first(); followEnd()
   }
@@ -148,6 +151,7 @@ final class WindowView: Plain, Owner {
   func quietly(_ change: () -> Void) { selecting = true; change(); selecting = false }
   /// Is called when the rendered text has changed.
   func drawn() {
+    ink.again()
     if !rendered { return }
     if let one = held {
       let range = sheet.selectedRange(), its = sheet.letters.source(range)
@@ -173,7 +177,7 @@ final class WindowView: Plain, Owner {
     mark(marking); found(matches); if had { window?.makeFirstResponder(view) }
     // The same part of the source stays selected.
     if let part, let range = range(part.start, part.end) { hold(range, jumped: part.jumped) }
-    page?.room()
+    ink.again(); page?.room()
   }
   func color(_ colors: [String: [Int]]?, units: Int?) {
     guard let colors else { body.colors = Colors(); return }
@@ -271,8 +275,11 @@ final class WindowView: Plain, Owner {
   }
   /// Asks the program for the selection of a press.
   func pressed(_ command: String) { page?.write("\(id)/ctl", command); pressing = true }
-  /// Returns the selection for the program, or the cursor of a window that can be edited.
-  var dot: [String: Any] { held?.json ?? (rendered ? [:] : { let at = NSMaxRange(body.selectedRange()); return ["text": "", "start": at, "end": at] }()) }
+  /// Returns the selection for the program, or the cursor of a window that can be edited, and the selected mark.
+  var dot: [String: Any] {
+    let at = NSMaxRange(body.selectedRange()), dot: [String: Any] = held?.json ?? (rendered ? [:] : ["text": "", "start": at, "end": at])
+    return dot.merging(ink.chosen.map { ["mark": $0] } ?? [:]) { $1 }
+  }
   /// Follows the word at a position, or the selection if it contains the position. Reports `again` if the pointer has not moved since the last time.
   func look(_ at: Int, _ event: NSEvent) {
     page?.hand.asks()
@@ -430,6 +437,7 @@ final class WindowView: Plain, Owner {
   /// Whether the end of the text is almost in sight, so that the window follows new text.
   private var near: Bool { let seen = scroll.documentVisibleRect; return view.frame.height - seen.maxY <= max(60, seen.height / 3) }
   @objc private func scrolled() {
+    ink.again()
     if placing { return }
     if near { follows = true } else if top < last { follows = false }
     last = top; telling?.invalidate()
