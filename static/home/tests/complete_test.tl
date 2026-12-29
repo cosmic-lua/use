@@ -76,12 +76,12 @@ local function test_a_word_becomes_a_command_a_file_or_a_window()
     -- The name of the window, from the home folder.
     tab(desk, id, "sub/plan.^ Del |", "sub/plan.md^ Del | []")
     -- A window with a plus.
-    desk:line("home.md", "+Notes")
-    desk:window("+Notes")
-    tab(desk, "home.md", "home.md Del | +N^", "home.md Del | +Notes ^ []")
+    desk:line("home.md", "+Nouns")
+    desk:window("+Nouns")
+    tab(desk, "home.md", "home.md Del | +N^", "home.md Del | +Nouns ^ []")
     -- Values of a command.
     tab(desk, "home.md", "home.md Del | Move ^", "home.md Del | Move ^ [1:1 2:2 3:3]")
-    -- A note about a selection is text: no commands.
+    -- A comment on a selection is text: no commands.
     tab(desk, "home.md", "home.md Del | sha25^", "home.md Del | sha25^ []", true)
     tab(desk, "home.md", "home.md Del | see sub/zet^", "home.md Del | see sub/zeta.txt ^ []", true)
     tab(desk, "home.md", "home.md Del | Move ^", "home.md Del | Move ^ []", true)

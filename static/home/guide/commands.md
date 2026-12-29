@@ -18,8 +18,9 @@ Click a command in a tag, or type it after the bar and press Enter. It does the 
 - `Look WORDS`: find the words ([Selecting and finding](04-selecting.md)).
 - `Next`, `Previous`: go to the next or the previous match, or place that has the selected text.
 - `More`, `Less`, `All`: select a larger part, a smaller part, or the whole text.
-- `Run`: run the selected text, or the line at the cursor. In a window with `Send` in its tag, such as the notes, `Run` sends the text.
-- `Comment`: take the selected text to the notes, to write a comment there. The next `Comment` returns.
+- `Run`: run the selected text, or the line at the cursor. In a window with `Send` in its tag, such as `+Plan`, `Run` sends the text.
+- `Comment`: write a comment on the selected text. If nothing is selected, show the comment at the cursor, or the next one ([Comments](06-comments.md)).
+- `Comments`: list the open comments on all windows. `Comments practice/` lists those on the files of that folder.
 - `Bar`: go to the line after the bar.
 - `Sort size`, `Sort changed`, `Sort name`: sort a list of files. If the list has that order already, it turns around.
 - `|LINE`, `<LINE`, `>LINE`: use the text with a line of the shell ([Selecting and finding](04-selecting.md)).
@@ -48,8 +49,7 @@ Click a command in a tag, or type it after the bar and press Enter. It does the 
 
 ## in the tag of an agent
 
-- `+Notes`: open the notes.
-- `Read`, `Take`: give the notes to the agent. `Take` also empties them.
+- `Comments`: give the open comments on all windows to the agent. `Comments practice/` gives it those on the files of that folder.
 - `Model`, `Effort`, `Key`: change the model, its effort or the key.
 
 ## apps

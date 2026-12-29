@@ -60,7 +60,7 @@ local record Host
     --- The marked texts in the window `id`, in `text`, with an empty line between them.
     "marks"
     --- The marks that are drawn on the window `id`, in `marks`, and the `tool` with which the person draws there now: `pen`, `arrow`, `box` or `text`. Without
-    --- `tool` the person does not draw. With `page` as the id, the person wants to draw on the active window.
+    --- `tool` the person does not draw. `comments` has the open comments on the window. With `page` as the id, the person wants to draw on the active window.
     "drawing"
     --- The syntax colors of the window `id`, for its text of `units` length. `colors` has a list for each color: the distance from the start of the
     --- last range, then the length, for each range. Without `colors` the text has none.
@@ -110,16 +110,15 @@ local record Host
     --- Put the cursor at the end of the tag of `id`, or of its text if its state has `console`. With `to`, put it at that position of the tag, if the tag
     --- has the cursor already. With `body` too, that is a position of the text.
     "cursor"
-    --- Go to the window `id`, and put the cursor at the end of its text.
-    "write"
     --- Bring the window `id` to the place that the host sent (`where`), `data`, in the form of the host: `before` its first text, `back` after a jump, or `lost` for a page that has
     --- no active window (`how`).
     "place"
-    --- Do for the window `id` what `Run`, `Now` or `Comment` does now: `run`, `quote`, `send`, `now`, `back`, `now back`, `note` or `note WORD` (`how`).
+    --- Do for the window `id` what `Run`, `Now` or `Comment` does now (`how`): `run`, `send`, `now`, or `comment`, which reports
+    --- the words in the tag with `enter` as a comment. `comment c1` puts the cursor in the field of that comment.
     "act"
     --- Do the command `how` for the window `id`, such as `Look WORDS` or `More`. It needs the selection, the cursor or the search of the page.
     "does"
-    --- What the line in the tag of `id` was: `run`, `ask` for the words of a note, or `note` (`how`). After a note, `text` then stands after the bar.
+    --- What the line in the tag of `id` was: `run`, `ask` for the words of a comment, or `comment` (`how`). After a comment, `text` then stands after the bar.
     "entered"
     --- The words that came so far of the speech for the window `id`, as a range in the text if `body` is true, else in the tag. Others can replace them.
     "spoken"
@@ -189,8 +188,6 @@ local record Host
     fits: boolean
     --- Whether a program takes the lines that the person types at the end of its text.
     console: boolean
-    --- Whether the person writes about a quote.
-    quoting: boolean
     --- The key that a program asks for: its host, the start of the key, and a prompt. Or "".
     hidden: string
     --- Whether its source is Markdown, so that a host shows signs at its headings.
@@ -210,6 +207,8 @@ local record Host
     "arrow"
     "box"
     "text"
+    --- Only for lib/drawing.tl. The host gets comments apart from the marks, in `comments`.
+    "comment"
   end
   --- Words in the text of a window. The host knows the rectangle in which they stand now. Without words, that is the start of the text, without a size.
   record Spot
@@ -239,6 +238,27 @@ local record Host
     lines?: {string}
     --- Whether the words were deleted. The mark is then at a letter beside their place.
     pale?: boolean
+  end
+  --- A text of a comment, also as HTML. `at` is its time, as in RFC 3339, or "". `by` is the name of the agent that wrote it. The person has none.
+  record Said
+    at: string
+    by?: string
+    text: string
+    html: string
+  end
+  --- An open comment on words of a window. The host shows its texts and a field for an answer as a group under the line of the words, and at the end of
+  --- that line a sign with the number of the texts. If the comment is `folded`, it shows only the sign. A press on it writes `folded` for this comment, and
+  --- with Option for `all` on the window. The host moves the words behind a change as those of a mark. A host without groups marks the words, and takes an answer in the tag
+  --- (`asking` with the `id` in `enter`). Lines of `ctl`: `comment {"text":"two cups","start":4,"end":12,"words":"enough?"}` makes a
+  --- comment on the selection, `comment {"id":"c1","words":"yes"}` adds an answer, and `comment {"id":"c1","closed":true}` closes it.
+  --- `comment {"id":"c1","folded":true,"all":true}` folds all.
+  record Remark
+    id: string
+    on: Spot
+    says: {Said}
+    --- Whether the words were deleted. The comment is then at a letter beside their place.
+    pale?: boolean
+    folded?: boolean
   end
   --- A word of the text, or the source of a picture: a range in the `text` of [`Near`], and its rectangle.
   record Word
@@ -430,6 +450,7 @@ local record Host
     listens?: boolean
     levels?: {number}
     marks?: {Mark}
+    comments?: {Remark}
     tool?: string
     colors?: {string: {integer}}
     sections?: {Section}

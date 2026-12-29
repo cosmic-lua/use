@@ -50,7 +50,10 @@ class Text: UITextView, NSLayoutManagerDelegate {
   /// Is called before `length` units replace the part `range` of the text.
   func changes(_ range: NSRange, _ length: Int) {}
 
-  func layoutManager(_ manager: NSLayoutManager, shouldSetLineFragmentRect rect: UnsafeMutablePointer<CGRect>, lineFragmentUsedRect used: UnsafeMutablePointer<CGRect>, baselineOffset: UnsafeMutablePointer<CGFloat>, in container: NSTextContainer, forGlyphRange: NSRange) -> Bool {
+  /// Whether the letters `range`, a line, take no space.
+  func hides(_ range: NSRange) -> Bool { false }
+  func layoutManager(_ manager: NSLayoutManager, shouldSetLineFragmentRect rect: UnsafeMutablePointer<CGRect>, lineFragmentUsedRect used: UnsafeMutablePointer<CGRect>, baselineOffset: UnsafeMutablePointer<CGFloat>, in container: NSTextContainer, forGlyphRange line: NSRange) -> Bool {
+    if hides(manager.characterRange(forGlyphRange: line, actualGlyphRange: nil)) { rect.pointee.size.height = 0; used.pointee.size.height = 0; baselineOffset.pointee = 0; return true }
     rect.pointee.size.height = lineHeight; used.pointee.size.height = lineHeight
     baselineOffset.pointee = ((lineHeight - look.mono.ascender + look.mono.descender) / 2 + look.mono.ascender).rounded()
     return true

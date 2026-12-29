@@ -1,10 +1,11 @@
 import AppKit
 import Host
 
-/// Keeps the person's keys, by host.
+/// Keeps the person's keys, by host, and their sign-ins (`Machine.keeps`).
 public protocol Keys: AnyObject {
   func all() -> [String: String]
-  func keep(_ key: String, for host: String) throws
+  /// Keeps `key`, or deletes the one for `host` with nil. Any thread can call this.
+  func keep(_ key: String?, for host: String) throws
 }
 
 /// Draws the windows that static/home/apps/windows/main.tl holds, and reports the actions of the person to it. The page has a tag and columns, a column has
@@ -140,6 +141,7 @@ public final class Page: NSView, Owner {
       for one in all where machine === self.machine { self.speed.draws(one.kind) { self.heard(one) } }
       self.needsLayout = true
     }
+    machine.keeps = { [keys] in try keys.keep($0, for: $1) }
     machine.failed = { [weak self, weak machine] why, faults in
       guard let self, machine === self.machine else { return }
       // A saved machine that ends before it answers starts anew.
@@ -240,7 +242,7 @@ public final class Page: NSView, Owner {
     case "keep": if let host = it.host, let key = it.key { keep(key, for: host) }
     case "restart": stop(); start()
     case "lock": lock()
-    case "info": write("page/info", Facts.text("app for the Mac", size: bounds.size, scale: window.map { Double($0.backingScaleFactor) }, disk: places.disk, locked: key != nil, keys: keys.all().keys.sorted()))
+    case "info": write("page/info", Facts.text("app for the Mac", size: bounds.size, scale: window.map { Double($0.backingScaleFactor) }, disk: places.disk, locked: key != nil, keys: keys.all().keys.filter { !$0.contains(" ") }.sorted()))
     case "map": show_map()
     case "talk": speak(one)
     case "hush": if it.how == "now" { talk.hush() } else { talk.stop() }
@@ -291,13 +293,12 @@ public final class Page: NSView, Owner {
       else if let to = it.to { if let its, its.isFocused { its.setSelectedRange(NSRange(location: min(to, its.content.length), length: 0)) } }
       else if let one, one.state.console { window?.makeFirstResponder(one.view); one.write(); one.follows = true; if hand.new.contains(one.id) { lead(to: one) } }
       else { its?.focus() }
-    case "write": if let one { jump(one) { one.write() } }
     case "place":
       guard let one, !(it.how == "lost" && current != nil), let place = it.data.flatMap({ try? JSONDecoder().decode(Where.self, from: Data($0.utf8)) }) else { return }
       if it.how == "before" { one.before = place } else { one.restore(place) }
     case "back": back()
     case "act": one?.tag_.acts(it.how ?? "")
-    // A command that needs the page. The words of a note that the person types now belong to it.
+    // A command that needs the page. The words of a comment that the person types now belong to it.
     case "does": if let one { _ = one.tag_.act(it.how ?? "", here: one.asking != nil && one.tag_.isFocused, asked: true) } else if it.id == "page" { _ = tag_.act(it.how ?? "", asked: true) }
     case "entered": one?.entered(it.how ?? "", it.text ?? "")
     case "turn": turn(by: it.by ?? 0)
@@ -532,7 +533,6 @@ public final class Page: NSView, Owner {
   /// Makes a window active.
   func choose(_ one: WindowView) {
     if current !== one {
-      if current?.state.quoting == true { current?.noted() }
       current?.saw(); let was = current; current = one
       was?.tag_.needsDisplay = true; one.tag_.needsDisplay = true
       if let n = strip.column(of: one.id) { columns[strip.columns[n].id]?.last = one }

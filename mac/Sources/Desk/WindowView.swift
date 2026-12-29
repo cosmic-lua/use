@@ -33,8 +33,8 @@ final class WindowView: Plain, Owner {
   var inText = false
   private(set) var held: Held? { didSet { told() } }
   var whole: NSRange?
-  /// The line of the tag before it asked for words, and whether the words are a note. The line before a search, and the position at which the search starts.
-  var asking: (line: String, note: Bool)? { didSet { told() } }
+  /// The line of the tag before it asked for words, and whether the words are a comment, or an answer to the one with the `id`. The line before a search, and the position at which the search starts.
+  var asking: (line: String, comment: Bool, id: String?)? { didSet { told() } }
   var seeking: (line: String, from: Int)?
   /// The number of the last update of the text by the program, and whether another came while an input method composed a word.
   private(set) var on: Int?
@@ -319,10 +319,10 @@ final class WindowView: Plain, Owner {
     let at = held?.range ?? (rendered ? NSRange(location: sheet.source(sheet.selectedRange().location), length: 0) : body.selectedRange())
     growing = true; page?.write("\(id)/ctl", more ? "more \(at.location) \(NSMaxRange(at))" : "less")
   }
-  /// Says in the tag whether its words are a note. If nothing is selected and the program takes lines, they go to the program.
+  /// Says in the tag whether its words are a comment. If nothing is selected and the program takes lines, they go to the program.
   private func told() {
-    let now = asking.map { $0.note || held?.text.isEmpty == false || !state.input } == true
-    if status.note != now { status.note = now; needsLayout = true }
+    let now = asking.map { $0.comment || held?.text.isEmpty == false || !state.input } == true
+    if status.comment != now { status.comment = now; needsLayout = true }
   }
 
   // MARK: A console
@@ -381,15 +381,17 @@ final class WindowView: Plain, Owner {
     } else { begin(letters) }
   }
   /// Makes the tag ready for words, which begin with `text`. The previous line returns afterwards.
-  private func begin(_ text: String = "", note: Bool = false) {
-    asking = (asking?.line ?? tag_.line, asking?.note == true || note); tag_.enters(text)
+  private func begin(_ text: String = "", comment: Bool = false) {
+    asking = (asking?.line ?? tag_.line, asking?.comment == true || comment, comment ? asking?.id : nil); tag_.enters(text)
   }
-  /// Handles the answer of the program to Enter. `run`: the line runs. `note`: a note was added, and `line` returns to the tag. `ask`: the tag waits for
-  /// the words of a note.
+  /// Makes the tag ready for an answer to the comment `id`.
+  func answers(_ id: String) { asking = (asking?.line ?? tag_.line, true, id); tag_.enters("") }
+  /// Handles the answer of the program to Enter. `run`: the line runs. `comment`: a comment was added, and `line` returns to the tag. `ask`: the tag waits for
+  /// the words of a comment.
   func entered(_ how: String, _ line: String) {
-    if how == "ask" { return begin(note: true) }
+    if how == "ask" { return begin(comment: true) }
     asking = nil; tag_.fresh = false
-    if how != "note" { return }
+    if how != "comment" { return }
     hold(NSRange(location: held?.end ?? body.selectedRange().location, length: 0)); tag_.enters(line, cursor: false)
     window?.makeFirstResponder(view)
   }
@@ -399,15 +401,6 @@ final class WindowView: Plain, Owner {
     if seeking != nil { tag_.does("find", "end") }
     if let line = asking?.line, tag_.line.isEmpty, page?.talk.hears(self) != true { asking = nil; tag_.enters(line, cursor: false) }
   }
-  /// Adds the selection to the notes and moves there for a comment. If nothing is selected, only moves there.
-  func quote() {
-    let one = held
-    page?.write("\(id)/ctl", "quote \(json(one?.json ?? [:]))")
-    if let line = asking?.line { asking = nil; tag_.enters(line, cursor: false) }
-    if let one { hold(NSRange(location: one.end, length: 0)) }
-  }
-  /// Ends the comment below a quote.
-  func noted() { state.quoting = false; page?.write("\(id)/ctl", "noted") }
 
   /// Writes `Look` in the tag, with the words `given`, the selected words, or those that are there already. The window then shows the matches while the
   /// person types.

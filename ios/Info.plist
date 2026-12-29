@@ -3,4 +3,5 @@
 <plist version="1.0"><dict>
 <!-- One window, because there is one machine for each disk. Xcode adds the other values. -->
 <key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>
+<key>Commit</key><string>$(COSMIC_COMMIT)</string>
 </dict></plist>
