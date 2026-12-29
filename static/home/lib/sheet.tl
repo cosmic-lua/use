@@ -92,8 +92,8 @@ local class Sheet
   --- Returns the marks for the page.
   function for_page(self): {Host.Mark} return Drawing.sent(self.marks, self.of) end
 
-  --- Returns the open comments for the page. `html` renders a text of one.
-  function talks(self, html: function(text: string): string): {Host.Remark}
+  --- Returns the open comments for the page. `html` renders a text of one, with its writer and its time.
+  function talks(self, html: function(said: Drawing.Said): string): {Host.Remark}
     local all: mut {Drawing.Mark} = {}
     local there: mut {string: boolean} = {}
     for i, one in ipairs(self.marks) do
