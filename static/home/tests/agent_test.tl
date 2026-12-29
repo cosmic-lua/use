@@ -404,6 +404,45 @@ local function test_lines_wait_while_an_agent_works()
   end)
 end
 
+local function test_a_line_that_waits_comes_after_a_stop()
+  local over = false
+  Model.run(function(said)
+    while said == "slow" and not over do
+      assert(Clock.sleep(Clock.ms(5)))
+    end
+    return "I heard " .. said:sub(-60)
+  end, function(desk, model)
+    desk:line("+OpenRouter", "slow")
+    desk:status("+OpenRouter", "working")
+    desk:line("+OpenRouter", "third")
+    desk:status("+OpenRouter", "working: 1 waiting")
+    desk:press("+OpenRouter", "Stop")
+    desk:text("+OpenRouter", "stopped")
+    desk:text("+OpenRouter", "I heard third")
+    over = true
+    assert(model.told[#model.told] == "third", table.concat(model.told, "\n"))
+  end)
+end
+
+local function test_lines_wait_for_the_key_in_their_order()
+  Model.serves(function(said) return "I heard " .. said end, function(env, _)
+    Desk.within(function(desk)
+      desk:line("home.md", "OpenRouter maker/played")
+      desk:text("+OpenRouter", "needs a key of OpenRouter")
+      -- Not by the tag: a line that is typed there before the window clears the last one gets lost.
+      local say <const> = desk:id_of("+OpenRouter") .. "/say"
+      desk:write(say, "the first line")
+      desk:write(say, "the second line")
+      desk:ctl("+OpenRouter", "typed key:openrouter.ai")
+      desk:write(say, "the third line")
+      desk:text("+OpenRouter", "the third line")
+      local body = desk:window("+OpenRouter").body
+      local first, second, third = body:find("the first line", 1, true), body:find("the second line", 1, true), body:find("the third line", 1, true)
+      assert(first ~= nil and second ~= nil and third ~= nil and first < second and second < third, body)
+    end, { env = env })
+  end)
+end
+
 local function test_an_agent_works_on_the_comments_that_the_person_gives_it()
   local step = 0
   Model.run(function(_, _)
