@@ -123,7 +123,7 @@ end
 function Palette.commands(near: {Palette.Near}, apps: {string}, folder: function(name: string): string, keys: {string: string}, columns: integer): {Palette.Item}
   local key_of: mut {string: string} = {}
   for key, line in pairs(keys) do
-    local shown = key:gsub("%a+", function(one: string): string
+    local shown = key:gsub(" $", "space"):gsub("%a+", function(one: string): string
       return one:sub(1, 1):upper() .. one:sub(2)
     end)
     -- The shortest of several keys, and else the first one.
