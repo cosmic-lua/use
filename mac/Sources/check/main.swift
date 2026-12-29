@@ -324,7 +324,7 @@ page.click("kinds.tl", in: "way.txt", flags: .command); until("the pointer goes 
 page.hold("Del", in: "kinds.tl"); until("and back after Del", there_()) { there_() == "way.txt text kinds.tl\n" }; settle()
 var moves = mouse_.moves; page.click("kinds.tl", in: "way.txt", flags: .command); page.keys("escape"); until("a window opens after a key", page.names) { page.tag("kinds.tl") != nil }; settle(); expect("and the pointer stays", mouse_.moves == moves, there_())
 page.press("Del", in: "kinds.tl"); until("a window closes without a click", page.names) { page.tag("kinds.tl") == nil }; settle(); expect("and the pointer stays then too", mouse_.moves == moves, there_())
-page.click("kinds.tl", in: "way.txt", flags: .command); mouse_.at.x += 50; until("a window opens after a move of the mouse", page.names) { page.tag("kinds.tl") != nil }; settle(); expect("and the pointer stays where the person put it", mouse_.moves == moves, there_())
+page.click("nds.tl", in: "way.txt", flags: .command); mouse_.at.x += 50; until("a window opens after a move of the mouse", page.names) { page.tag("kinds.tl") != nil }; settle(); expect("and the pointer stays where the person put it", mouse_.moves == moves, there_())
 page.drag("kinds.tl", onto: "way.txt"); settle(); expect("the pointer stays on the handle of a window that was dragged", there_() == "kinds.tl handle", there_())
 mouse_.at = .zero; page.box("way.txt"); settle(); expect("and on one that was clicked", there_() == "way.txt handle", there_())
 page.hold("Del", in: "way.txt"); until("after Del the pointer is on the Del of the next window", there_()) { there_().hasPrefix("kinds.tl tag Del") }; settle(); moves = mouse_.moves
