@@ -105,6 +105,11 @@ final class Sheet: Reader {
       if let title = face.title { its[.toolTip] = title }
       out.addAttributes(its, range: run.range)
     }
+    // Code in a paragraph has space on both sides, where the page draws its box.
+    for run in paper.runs where run.face.code && !run.face.button {
+      let space = Self.room(run.face, size), first = run.range.location, last = NSMaxRange(run.range) - 1
+      for at in [first - 1, last] where at >= 0 && at < out.length && out.mutableString.character(at: at) != 10 { out.addAttribute(.kern, value: space, range: NSRange(location: at, length: 1)) }
+    }
     var frames: [ObjectIdentifier: NSTextBlock] = [:], widths: [ObjectIdentifier: [CGFloat]] = [:], tables: [ObjectIdentifier: (NSTextTable, gap: CGFloat)] = [:]
     for line in paper.lines {
       for case let .cell(_, column, table) in line.boxes.map(\.kind) {
@@ -133,13 +138,8 @@ final class Sheet: Reader {
       if wide {
         let one = NSMutableAttributedString(attributedString: out.attributedSubstring(from: sign)), its = NSMutableParagraphStyle(); (its.minimumLineHeight, its.maximumLineHeight) = (high, high)
         one.addAttribute(.paragraphStyle, value: its, range: NSRange(location: 0, length: one.length))
-        out.addAttributes([Self.sign: one, .font: look.face(1), .foregroundColor: NSColor.clear], range: sign)
+        out.addAttributes([Self.sign: one, .font: look.face(1, bold: false, mono: false), .foregroundColor: NSColor.clear], range: sign)
       }
-    }
-    // Code in a paragraph has space on both sides, where the page draws its box.
-    for run in paper.runs where run.face.code && !run.face.button {
-      let space = Self.room(run.face, size), first = run.range.location, last = NSMaxRange(run.range) - 1
-      for at in [first - 1, last] where at >= 0 && at < out.length && out.mutableString.character(at: at) != 10 { out.addAttribute(.kern, value: space, range: NSRange(location: at, length: 1)) }
     }
     for (n, item) in paper.items.enumerated() { let one = NSTextAttachment(); one.attachmentCell = Gap(item.what, control(item.what, n), self); out.addAttribute(.attachment, value: one, range: NSRange(location: item.at, length: 1)) }
     return out

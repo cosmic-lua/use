@@ -144,9 +144,10 @@ final class Tag: Text {
     switch selector {
     case #selector(insertNewline(_:)), #selector(insertNewlineIgnoringFieldEditor(_:)), #selector(insertLineBreak(_:)):
       if let one = window_, one.seeking != nil, selectedRange().location > bar { one.seeks(NSApp.currentEvent?.modifierFlags.contains(.shift) == true ? "last" : "next") } else { enter() }
+    case #selector(cancelOperation(_:)) where window_?.seeking != nil: window_?.unseek()
     case #selector(cancelOperation(_:)) where completes: complete("back")
     case #selector(cancelOperation(_:)) where barred: unbar()
-    case #selector(cancelOperation(_:)): if let one = window_, one.seeking != nil { one.unseek() }
+    case #selector(cancelOperation(_:)): break
     case #selector(insertTab(_:)): if window_?.seeking == nil { complete("next") }
     case #selector(insertBacktab(_:)): if completes { complete("last") }
     case #selector(moveToBeginningOfLine(_:)), #selector(moveToBeginningOfParagraph(_:)), #selector(moveToLeftEndOfLine(_:)): begin()
