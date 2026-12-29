@@ -57,7 +57,8 @@ final class Test: XCTestCase {
 
   /// Runs `lines` in the tag of the page, one after the other.
   private func runs(_ lines: String...) { for line in lines { end(); page.typeText(line + "\n"); sleep(2) } }
-  func testTexts() {
+  // The tests run in the order of their names, and the first one needs a new disk.
+  func testWords() {
     app.launch(); waits(page, 60); sleep(3)
     // A closed section takes no space in the rendered text, and in its source.
     runs("printf '# One\\n\\nfirst\\n\\n## Two\\n\\nhidden\\n\\n## Three\\n\\nlast\\n' > ~/heads.md", "~/heads.md")
