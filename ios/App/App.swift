@@ -29,7 +29,9 @@ final class Scene: UIResponder, UIWindowSceneDelegate {
 /// The screen with the page.
 final class Desk: UIViewController {
   private var page: Page { App.page }
-  override func loadView() { page.removeFromSuperview(); view = page }
+  override func loadView() {
+    view = UIView(frame: page.bounds); page.frame = view.bounds; page.autoresizingMask = [.flexibleWidth, .flexibleHeight]; page.covered = 0; view.addSubview(page)
+  }
   override func viewDidAppear(_ animated: Bool) { super.viewDidAppear(animated); page.rests() }
   override func viewDidLoad() {
     super.viewDidLoad(); page.dress()

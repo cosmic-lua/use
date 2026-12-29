@@ -142,7 +142,7 @@ final class WindowView: UIView, Owner {
     let all = body.content, near = part?.location ?? 0
     if let part, all.substring(with: part) == text { return part }
     guard !text.isEmpty else { return nil }
-    let after = all.range(of: text, range: NSRange(location: near, length: all.length - near)), before = all.range(of: text, options: .backwards, range: NSRange(location: 0, length: near))
+    let after = all.range(of: text, range: NSRange(location: near, length: all.length - near)), before = all.range(of: text, options: .backwards, range: NSRange(location: 0, length: min(near + text.utf16.count, all.length)))
     if after.location == NSNotFound || before.location == NSNotFound { let one = after.location == NSNotFound ? before : after; return one.location == NSNotFound ? nil : one }
     return near - before.location < after.location - near ? before : after
   }
@@ -319,7 +319,7 @@ final class WindowView: UIView, Owner {
     guard let found = hidden.wholeMatch(of: /(\S+) (\S+) (.*)/), let look = page?.look else { return }
     let field = UITextField(); field.isSecureTextEntry = true; field.font = look.mono; field.textColor = look.text; field.backgroundColor = look.field; field.borderStyle = .roundedRect; field.returnKeyType = .done; field.autocorrectionType = .no; field.autocapitalizationType = .none
     field.attributedPlaceholder = NSAttributedString(string: "\(found.3). The key goes only to \(found.1)", attributes: [.foregroundColor: look.soft]); field.accessibilityIdentifier = "key"
-    field.addAction(UIAction { [weak self] _ in self?.given() }, for: .editingDidEndOnExit)
+    field.addAction(UIAction { [weak self] _ in self?.given() }, for: .editingDidEndOnExit); field.addAction(UIAction { [weak self] _ in self?.page?.rests() }, for: .editingDidEnd)
     addSubview(field); secret = field
   }
   private func given() {

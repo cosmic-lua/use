@@ -66,7 +66,7 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
     for (n, node) in all.enumerated() {
       let its = spot(n, folds, above)
       if n == same, n < parts.count, parts[n].node == node, parts[n].place == its, !again(parts[n]) { new.append(parts[n]); same += 1 }
-      else { let paper = Paper(node, its, short: short); new.append(Part(node: node, place: its, paper: paper, words: string(paper))) }
+      else { let paper = Paper(node, its, short: short); new.append(Part(node: node, place: its, paper: paper, words: string(paper, n))) }
       folds += its.open.count; above = new[n].paper.below
     }
     // The elements from the end that did not change stay too, so that a long transcript does not jump.
@@ -90,8 +90,8 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
   /// The width of the words.
   private var room: CGFloat { max(min(bounds.width - 2 * look.pad, look.style.number("width", 640)), 40) }
 
-  /// Returns the words of a part with their fonts, colors and boxes.
-  private func string(_ paper: Paper) -> NSAttributedString {
+  /// Returns the words of the part `number` with their fonts, colors and boxes.
+  private func string(_ paper: Paper, _ number: Int) -> NSAttributedString {
     let out = NSMutableAttributedString(string: paper.text as String, attributes: attributes), size = look.size
     for run in paper.runs {
       let face = run.face; var its: [NSAttributedString.Key: Any] = [.font: look.face(face.size * size, bold: face.bold, mono: face.mono), Self.face: face]
@@ -101,8 +101,8 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
       if face.link != nil, !face.button { its[.underlineStyle] = NSUnderlineStyle.single.rawValue; if face.color == "soft" { its[.underlineColor] = look.line } }
       out.addAttributes(its, range: run.range)
     }
-    for item in paper.items {
-      let its = NSTextAttachment(), (picture, box) = drawn(item.what, item.at); its.image = picture; its.bounds = box
+    for (k, item) in paper.items.enumerated() {
+      let its = NSTextAttachment(), (picture, box) = drawn(item.what, "\(number) \(k)"); its.image = picture; its.bounds = box
       out.addAttributes([.attachment: its, Self.thing: Thing(item.what)], range: NSRange(location: item.at, length: 1))
     }
     var known: [ObjectIdentifier: Frame] = [:], n = 0; let lines = paper.lines
@@ -167,7 +167,7 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
     var at = 0.0; return wide.dropLast().map { at += $0; return at }
   }
   /// Returns how a picture, a field or an amount looks, and its place on the line.
-  private func drawn(_ what: Paper.Thing, _ at: Int) -> (UIImage?, CGRect) {
+  private func drawn(_ what: Paper.Thing, _ place: String) -> (UIImage?, CGRect) {
     let wide = room, em = look.size, long = min(max(wide - 8 * em, 6 * em), 24 * em)
     func fit(_ picture: UIImage?, _ size: CGSize?) -> (UIImage?, CGRect) {
       guard let size = size ?? picture?.size, size.width > 0 else { return (UIImage(), CGRect(x: 0, y: 0, width: 1, height: 1)) }
@@ -176,7 +176,7 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
     switch what {
     case .image(let file, let stamp, _): return fit(owner?.page?.picture(file, stamp), nil)
     case .drawing(let node):
-      let xml = node.xml(look.drawn); return fit(owner?.page?.drawings.picture(xml, for: "\(owner?.id ?? "") \(at)"), Drawings.size(xml))
+      let xml = node.xml(look.drawn); return fit(owner?.page?.drawings.picture(xml, for: "\(owner?.id ?? "") \(place)"), Drawings.size(xml))
     case .input(let input) where input.kind == .text: return (UIImage(), CGRect(x: 0, y: -10, width: long, height: 34))
     case .input(let input):
       let sign = input.kind == .check ? (input.on ? "checkmark.square.fill" : "square") : (input.on ? "largecircle.fill.circle" : "circle")

@@ -23,7 +23,7 @@ final class Tag: Text, UITextViewDelegate {
   init(look: Look, owner: Owner) {
     self.owner = owner; super.init(look: look); delegate = self; isScrollEnabled = false; returnKeyType = .go
     accessibilityIdentifier = "tag \(owner.id)"
-    inputAccessoryView = Row([("Hide", { [weak self] in self?.resignFirstResponder() }), ("|", { [weak self] in self?.insertText("|") }), ("/", { [weak self] in self?.insertText("/") }), ("~", { [weak self] in self?.insertText("~") }), ("-", { [weak self] in self?.insertText("-") }), ("$", { [weak self] in self?.insertText("$") })])
+    inputAccessoryView = Row([("Hide", { [weak self] in self?.leaves() }), ("|", { [weak self] in self?.insertText("|") }), ("/", { [weak self] in self?.insertText("/") }), ("~", { [weak self] in self?.insertText("~") }), ("-", { [weak self] in self?.insertText("-") }), ("$", { [weak self] in self?.insertText("$") })])
   }
   override init(look: Look) { fatalError("use init(look:owner:)") }
   required init?(coder: NSCoder) { fatalError("use init(look:owner:)") }
@@ -79,12 +79,15 @@ final class Tag: Text, UITextViewDelegate {
   @objc private func pressed(_ one: Press) { press(one.name) }
 
   func textView(_: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
-    if text == "\n" { if let one = window_, one.seeking != nil { one.seeks("next") } else { enter() }; return false }
+    if text == "\n" { if let one = window_, one.seeking != nil, line.hasPrefix("Look") { one.seeks("next") } else { window_?.seeking = nil; enter() }; return false }
     // A tag is one line of text, which can have several rows.
     if text.contains(where: \.isNewline) { insertText(text.split(whereSeparator: \.isNewline).joined(separator: " ")); return false }
     changes(range, text.utf16.count); return true
   }
   func textViewDidChange(_: UITextView) { fresh = true; if markedTextRange == nil { color() }; wrote(); if window_?.seeking != nil { window_?.seeks() } }
+  /// Ends a search, or hides the keyboard.
+  @objc private func leaves() { if let one = window_, one.seeking != nil { one.unseek() } else { resignFirstResponder() } }
+  override var keyCommands: [UIKeyCommand]? { window_?.seeking == nil ? nil : [UIKeyCommand(action: #selector(leaves), input: UIKeyCommand.inputEscape)] }
   func textViewDidBeginEditing(_: UITextView) { window_?.choose() }
   func textViewDidEndEditing(_: UITextView) { window_?.leftTag(); owner?.page?.rests() }
 

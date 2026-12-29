@@ -8,7 +8,7 @@ final class Drawings: NSObject, WKNavigationDelegate {
   var came: () -> Void = {}
   private var made: [String: UIImage] = [:], order: [String] = [], waits: [(place: String, xml: String)] = [], now: (place: String, xml: String)?
   /// The last picture at each place, which stays until the next one is there.
-  private var last: [String: UIImage] = [:]
+  private var last: [String: (xml: String, picture: UIImage)] = [:]
   private lazy var view: WKWebView = {
     let its = WKWebViewConfiguration(); its.defaultWebpagePreferences.allowsContentJavaScript = false
     let view = WKWebView(frame: .zero, configuration: its); view.navigationDelegate = self; view.isOpaque = false; view.backgroundColor = .clear; view.scrollView.backgroundColor = .clear; view.isUserInteractionEnabled = false; view.isAccessibilityElement = false
@@ -19,9 +19,10 @@ final class Drawings: NSObject, WKNavigationDelegate {
 
   /// Returns the picture of `xml`, or until it is made, the last one at `place`.
   func picture(_ xml: String, for place: String) -> UIImage? {
-    if let one = made[xml] { last[place] = one; return one }
+    if let one = last[place], one.xml == xml { return one.picture }
+    if let one = made[xml] { last[place] = (xml, one); return one }
     if now?.xml != xml { waits.removeAll { $0.place == place }; waits.append((place, xml)); next() }
-    return last[place]
+    return last[place]?.picture
   }
   private func next() {
     guard now == nil, !waits.isEmpty else { return }
