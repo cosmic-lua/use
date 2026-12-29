@@ -90,7 +90,7 @@ final class WindowView: Plain, Owner {
 
   /// The widths of the status and of the state of the program. If the words of the tag need the room, the state gets less, down to five letters.
   private var widths: (status: CGFloat, says: CGFloat) {
-    // A message about the microphone gets more space, so that the buttons after it stay in view.
+    // During speech, the status gets more space, so that the buttons after it stay in view.
     let right = min(status.wide, listens ? max(bounds.width - 86, 0) : bounds.width * 0.5), want = min(says.wide, bounds.width * 0.45); if want == 0 { return (right, 0) }
     return (right, max(min(want, bounds.width - 26 - right - tag_.wide), min(want, 5 * (page?.look.mono.pointSize ?? 14) + 12)))
   }
