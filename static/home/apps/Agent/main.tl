@@ -1007,21 +1007,21 @@ local function serve()
     if stored == nil then return nil, unread end
     local db, unopened = Session.db()
     if db == nil then return nil, unopened end
-    agent = made({ provider = agent.provider, sign = agent.sign, base = agent.base_url or "", model = agent.model, by = "" }, stored)
-    agent.on, agent.stopping, agent.steering, agent.db, agent.id = hears, stopping, steering, db, own
+    local one = made({ provider = agent.provider, sign = agent.sign, base = agent.base_url or "", model = agent.model, by = "" }, stored)
+    one.on, one.stopping, one.steering, one.db, one.id = hears, stopping, steering, db, own
     -- The program can have ended while a tool ran.
-    local settled, unsettled = agent:settle()
+    local settled, unsettled = one:settle()
     if settled == nil then return nil, unsettled end
     if wrote ~= nil and wrote ~= "" then
       -- The calls of Claude Code and Antigravity are not in the form that each API takes.
-      local cleared, uncleared = agent:clear()
+      local cleared, uncleared = one:clear()
       if cleared == nil then return nil, uncleared end
     end
-    joined = true
+    agent, joined = one, true
     return true
   end
-  --- Lets the next turn go to the session of this window, whoever has the turn.
-  local function record()
+  --- Lets the next turn go to the session of this window, whoever has the turn. Returns what the model learns if another program had the last turn.
+  local function record(): string
     if stores then
       local entered, why = Session.enter(own, cwd, agent.model)
       if entered == nil then
@@ -1032,11 +1032,19 @@ local function serve()
       end
     end
     if by ~= "" then joined = false end
-    wrote = by
+    local learns = ""
+    -- Without the database `wrote` stays, because the session does not have this turn.
+    if stores then
+      if wrote ~= nil and wrote ~= by then
+        learns = "Another program had the last turn in this window. `cosmic agent show --session " .. own .. " --full` prints what was said. "
+      end
+      wrote = by
+    end
     keep()
     local began = Clock.now_ns()
     talk.said = function(role: string, content: Json.Value, name?: string)
-      if not stores then return end
+      -- A call of Antigravity can end after the turn. In the conversation of an API its result would have no call.
+      if not stores or joined then return end
       local ok, why = Session.add(own, role, content, agent.model, name)
       if ok == nil then unstored(why) end
     end
@@ -1046,6 +1054,7 @@ local function serve()
       if ok == nil then unstored(why) end
       began = Clock.now_ns()
     end
+    return learns
   end
   while true do
     local event: ({string: Json.Value} | false)? = if #later > 0 then table.remove(later, 1) else queue:receive() end
@@ -1058,11 +1067,9 @@ local function serve()
         agent.model, agent.effort, by = now.model, level(now.model), now.by
         answers(now.model)
         turned = "The person changed your model or effort. Now " .. another() .. " "
-        if other and wrote ~= nil then
-          tell("*This model did not receive what the last one said." .. (if stores then " It can read it in the session of this window." else "" end) .. "*")
-          if stores then
-            turned = turned .. "Another program answered in this window before, and `cosmic agent show --session " .. own .. " --full` prints what was said. "
-          end
+        if now.by ~= (wrote or now.by) then
+          tell("*" .. (if now.by == "" then "This model does not know what was said here before." else now.by .. " does not know what the last model said." end) ..
+              (if stores then " It can read it in the session of this window." else "" end) .. "*")
         end
       end
       agent.provider, agent.sign, agent.base_url = now.provider, now.sign, now.base
@@ -1095,7 +1102,7 @@ local function serve()
         if by ~= "" and by ~= session_by then
           session, talk.session, session_by = "", "", by
         end
-        record()
+        turned = turned .. record()
         local whole = words .. "\n\n(" .. turned .. "The time: " .. now_text() .. ". The windows now: " .. windows() .. ")"
         turned = ""
         local ok: true? = nil
