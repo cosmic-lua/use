@@ -76,7 +76,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     failure?.removeFromSuperview(); failure = nil; folds(); lay([]); pictures = [:]; strip.first = nil
     (writing, calls, seen, step, sure, later) = ([:], 0, 0, 0, 0, nil); status.pieces = []; tag_.put("Loading cosmic"); tag_.words = []
     do {
-      let machine = Machine(try Inside(root: root, parts: parts, plain: plain), first: "/boot/main.tl"); self.machine = machine
+      let machine = Machine(try Inside(root: root, parts: parts, plain: plain), first: "/boot/main.tl", able: []); self.machine = machine
       machine.heard = { [weak self, weak machine] all in guard let self else { return }
         // A message can end this machine.
         for one in all where machine === self.machine { self.heard(one) }
@@ -137,10 +137,9 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     case .ready: accessibilityIdentifier = "ready"
     case .keep: if let host = it.host, let key = it.key { keep(key, for: host) }
     case .restart: stop(); start()
-    case .lock: say("This app cannot lock the machine yet")
     case .map: show_map()
-    case .talk: say("This app cannot listen or speak yet")
-    case .hush, .spoken, .level, .said, .drawing: break
+    // The app does not say that it can do these (`able`).
+    case .lock, .talk, .hush, .spoken, .level, .said, .drawing: break
 
     case .layout:
       if settled { lay(it.columns ?? [], next: it.id) } else {

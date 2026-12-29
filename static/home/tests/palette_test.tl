@@ -1,6 +1,7 @@
 --- What a few letters find in the list below `Go` and `Do`.
 
 local Desk = require("tests.desk")
+local Fs = require("cosmic.fs")
 local Lines = require("lib.lines")
 local Palette = require("lib.palette")
 local String = require("cosmic.string")
@@ -204,4 +205,47 @@ local function test_the_word_leaves_the_tag_with_its_list()
     desk:ctl(home, "pick gone")
     assert(String.ends_with(desk.parts[home]!.tag, " | ") and listed(desk) == "", desk.parts[home]!.tag)
   end)
+end
+
+--- The program offers only what the host can do.
+local function test_no_word_that_the_host_lacks()
+  local env: mut {string: string} = { ABLE = "Lock" }
+  Desk.run(function(desk)
+    local function tag(desk_: Desk, wanted: string)
+      assert(desk_.page_tag:match("^(.-) *|") == wanted, desk_.page_tag)
+    end
+    tag(desk, "Back Newcol Tidy List Map")
+    types(desk, "page", "Do Ta")
+    assert(listed(desk):find("Talk", 1, true) == nil and listed(desk):find("Tailnet", 1, true) == nil, listed(desk))
+    types(desk, "page", "Do Loc")
+    assert(String.starts_with(listed(desk), ">Do Lock") or String.starts_with(listed(desk), ">Lock"), listed(desk))
+    desk:ctl("page", "pick gone")
+    desk:ctl("page", "talk")
+    assert((desk.refused or ""):find("Talk: this app cannot do that yet", 1, true) ~= nil, desk.refused)
+    desk:ctl("home.md", "draw")
+    assert((desk.refused or ""):find("Draw: this app cannot do that yet", 1, true) ~= nil, desk.refused)
+    -- A program can still begin a drawing in a window, and end it.
+    for _, line in ipairs({ "draw pen", "draw" }) do
+      desk:ctl("home.md", line)
+      assert(desk.refused == nil, desk.refused)
+    end
+    -- An app of the person with such a name is one like any other.
+    desk:put("apps/Talk/main.tl", "print('mine')\n")
+    types(desk, "page", "Do Tal")
+    assert(String.starts_with(listed(desk), ">Talk"), listed(desk))
+    desk:ctl("page", "pick gone")
+    assert(Fs.remove(desk.home .. "/apps/Talk/main.tl"))
+    desk:ctl("page", "lock")
+    desk:heard("lock", function(): boolean return true end)
+    -- A later version of the host can listen.
+    env["ABLE"] = "Lock Talk"
+    local again = Desk.again(desk)
+    tag(again, "Back Newcol Tidy List Map Talk")
+    env["ABLE"] = "Draw Lock Talk Tailnet"
+    local last = Desk.again(again)
+    tag(last, "Back Newcol Tidy List Map Talk Draw")
+    types(last, "page", "Do Tailn")
+    assert(listed(last):find("Tailnet", 1, true) ~= nil, listed(last))
+    last:close()
+  end, { env = env })
 end

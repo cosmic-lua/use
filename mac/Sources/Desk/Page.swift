@@ -152,7 +152,7 @@ public final class Page: NSView, Owner {
       try FileManager.default.createDirectory(at: places.disk, withIntermediateDirectories: true)
       try vault.clean(); carrier = try carry.machine(plain, key != nil, bridge?.environment ?? ["BRIDGE": Bridge.person])
     } catch { return failed("the machine did not start: \(error.localizedDescription)", "") }
-    let machine = Machine(carrier, first: "/boot/main.tl", key: key); self.machine = machine
+    let machine = Machine(carrier, first: "/boot/main.tl", able: ["Draw", "Lock", "Talk"], key: key); self.machine = machine
     machine.heard = { [weak self, weak machine] all in guard let self else { return }
       // A message can end this machine.
       for one in all where machine === self.machine { self.speed.draws(one.kind.rawValue) { self.heard(one) } }
