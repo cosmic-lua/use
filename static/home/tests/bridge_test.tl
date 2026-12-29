@@ -79,6 +79,7 @@ exit 3
         return if Fs.stat(home .. "/closed") ~= nil then true else nil end
       end)
       desk:line("+Claude", "more")
+      desk:status("+Claude", "working: 1 waiting")
       assert(Fs.write(home .. "/go", ""))
       desk:text("+Claude", "Claude Code ended: no model")
       assert(Fs.remove(broken))
