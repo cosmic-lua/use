@@ -85,10 +85,10 @@ local function test_a_program_gets_the_id_of_what_it_opens()
     assert(String.trim(said(desk, "win write -i ctl 'run +Plan'")) == desk:window("+Plan").id, desk:picture())
     desk:over("+echo")
     assert(String.trim(said(desk, "win run -i --column 9 echo there")) == program, desk:picture())
-    -- A note about the first place of a text.
-    said(desk, [[win write practice/plan.md/ctl 'note {"text":"snacks","words":"which ones?"}'; echo ok]])
-    assert(desk:text("practice/+Notes", "which ones?").body:find("> snacks", 1, true) ~= nil, desk:picture())
-    assert(said(desk, [[win write practice/plan.md/ctl 'note {"text":"no such words","words":"x"}']]):find("does not contain", 1, true) ~= nil, desk:picture())
+    -- A comment on the first place of a text.
+    said(desk, [[win write practice/plan.md/ctl 'comment {"text":"snacks","words":"which ones?"}'; echo ok]])
+    assert(desk:commented("practice/plan.md", "which ones?") == "snacks")
+    assert(said(desk, [[win write practice/plan.md/ctl 'comment {"text":"no such words","words":"x"}']]):find("does not contain", 1, true) ~= nil, desk:picture())
   end)
 end
 
@@ -116,11 +116,11 @@ local function test_a_program_gets_the_presses_on_the_words_of_its_tag()
     desk:commands("+two", "Stop Start Del Reset")
     desk:press("+two", "Start")
     desk:text("+two", '"Start"')
-    -- A press is no note, also if text is selected.
+    -- A press is no comment, also if text is selected.
     desk:select("+two", '"press"')
     desk:press("+two", "Reset")
     desk:text("+two", '"Reset"')
-    assert(desk:has("+Notes") == nil, desk:picture())
+    assert(desk:file("+two.marks.svg") == nil, desk:picture())
     desk:select("+two", "")
     -- A line goes to the shell, which replaces the program.
     desk:line("+two", "echo shell")
@@ -186,10 +186,10 @@ local function test_a_program_that_takes_lines_begins_again_for_a_line()
     desk:line(id, "second")
     local part = desk:text(id, '"second"')
     assert(part.body:find('"Stop"', 1, true) ~= nil, part.body)
-    -- What is typed over a selection is a note, and does not go to the program.
+    -- What is typed over a selection is a comment, and does not go to the program.
     desk:select(id, '"second"')
     desk:comment(id, "about this")
-    desk:text("+Notes", "about this")
+    desk:commented(id, "about this")
     assert(part.body:find("about this", 1, true) == nil, part.body)
   end, { files = { ["in.sh"] = "win write ctl input\nwin follow\n" } })
 end

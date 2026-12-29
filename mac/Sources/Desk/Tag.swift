@@ -120,7 +120,7 @@ final class Tag: Text {
   override func didChangeText() {
     super.didChangeText(); fresh = true; wrote()
     guard let one = window_ else { return }
-    // A typed `Look` searches as the shortcut does. In the tag of an agent, the words are a message, and over a selection they are a note.
+    // A typed `Look` searches as the shortcut does. In the tag of an agent, the words are a message, and over a selection they are a comment.
     if one.seeking == nil, one.asking == nil, !one.state.input, text.contains(/\|\s*Look\s/) { one.sought() }
     if one.seeking != nil { one.seeks() }
   }
@@ -272,12 +272,12 @@ final class Tag: Text {
   }
 
   /// Reports Enter with everything that decides its meaning: the selection in the tag, whether the person typed there, and the selection in the window.
-  func enter(note: Bool = false) {
+  func enter(comment: Bool = false) {
     // Enter during speech means: these words, and then Enter.
-    if let one = window_, let talk = one.page?.talk, talk.hears(one) { return talk.stop { [weak self] in self?.enter(note: note) } }
+    if let one = window_, let talk = one.page?.talk, talk.hears(one) { return talk.stop { [weak self] in self?.enter(comment: comment) } }
     let at = isFocused ? selectedRange() : NSRange(location: content.length, length: 0)
-    var what: [String: Any] = ["from": at.location, "to": NSMaxRange(at), "note": note, "fresh": fresh]
-    if let asking = window_?.asking { what["asking"] = ["line": asking.line, "note": asking.note] }
+    var what: [String: Any] = ["from": at.location, "to": NSMaxRange(at), "comment": comment, "fresh": fresh]
+    if let asking = window_?.asking { what["asking"] = ["line": asking.line, "comment": asking.comment, "id": asking.id ?? ""] }
     if let held = window_?.held { what["held"] = held.json }
     stays(); does("enter", json(what))
   }
@@ -290,7 +290,6 @@ final class Tag: Text {
     case ("Talk", _) where !(owner is ColumnView): page.speak(window_)
     case ("Load_speech", let one?): page.talk.load(one)
     case ("Enter", .some): enter()
-    case ("Note", .some): enter(note: true)
     case ("Send", let one?): one.send("send")
     default: does("press", what)
     }
@@ -309,7 +308,6 @@ final class Tag: Text {
     switch what {
     case "Next", "Previous": if one.seeking != nil && isFocused { one.seeks(what == "Next" ? "next" : "last") } else { does(what.lowercased(), "") }
     case "All": window?.makeFirstResponder(one.view); one.view.setSelectedRange(NSRange(location: 0, length: one.view.content.length))
-    case "Note": enter(note: true)
     case "More", "Less": one.grow(what == "More")
     case "Run", "Now", "Comment":
       if page.talk.hears(one) { page.talk.stop { [weak self] in _ = self?.act(what, here: here, asked: true) }; return true }
@@ -323,7 +321,7 @@ final class Tag: Text {
   func key(_ what: String, here: Bool) -> Bool {
     guard owner?.page != nil else { return false }
     switch what {
-    // If the cursor is in the tag, these shortcuts apply to the text of the tag, unless the tag waits for the words of a note.
+    // If the cursor is in the tag, these shortcuts apply to the text of the tag, unless the tag waits for the words of a comment.
     case "All" where here && !(window_?.asking != nil && line.isEmpty): selectSide()
     case "Undo" where here: undoManager?.undo()
     case "Redo" where here: undoManager?.redo()
@@ -338,11 +336,10 @@ final class Tag: Text {
     guard let one = window_ else { return }
     switch how {
     case "run": one.run()
-    case "quote": one.quote()
     case "send", "now": one.send(how, before: one.sent)
-    case "note": enter(note: true)
-    case _ where how.hasPrefix("note "): enter(note: true); one.page?.write("\(one.id)/ctl", "\(how.dropFirst(5)) notes")
-    default: if how == "now back" { one.send("now", before: one.sent) }; one.noted(); one.page?.back()
+    case "comment": enter(comment: true)
+    // The app shows no card. The words in the tag are then an answer to the comment `c1` of `comment c1`.
+    default: one.answers(String(how.dropFirst("comment ".count)))
     }
   }
   /// Writes a line of `ctl`, after the selection that it can apply to.
