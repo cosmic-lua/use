@@ -50,8 +50,8 @@ function called(args, env) {
 function hosted({kind, at, ms, args, env, code, signal, idle, calls, bytes}) {
   if (kind === 'commit') measures.add(kind, 'disk', ms, {at, ...ms >= 50 && {bytes}});
   else if (kind === 'load') measures.add(kind, called(args, env), ms, {at});
-  // A program without a code became another one. One that another program ended by a signal did not fail; a crash has the signal 6.
-  else measures.add(kind, called(args, env), ms, {at, idle, calls, failed: code !== undefined && code !== 0 && code !== 130 && ![2, 9, 15].includes(signal)});
+  // A program without a code became another one. One that was asked to end did not fail. One that hung (9) or crashed (6) did.
+  else measures.add(kind, called(args, env), ms, {at, idle, calls, failed: code !== undefined && code !== 0 && code !== 130 && ![2, 15].includes(signal)});
 }
 const fault = text => { faults = (faults + text + '\n').slice(-8000); console.error(text); };
 /** When this page resumed the machine, until the window program answers, and whether it resumed one. */
