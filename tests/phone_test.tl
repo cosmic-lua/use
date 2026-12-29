@@ -18,7 +18,8 @@ local function swipe(it: Page, x: number, y: number, dx: number, dy: number)
 end
 
 --- One finger stays at (`x`, `y`), and another one beside it goes by each of the ways that follow, up or down.
-local function beside(it: Page, x: number, y: number, ...: number)
+--- `paused` stops for a while on the way. The first finger stays long enough to select a word.
+local function beside(it: Page, x: number, y: number, paused: boolean, ...: number)
   -- The event `touchEnd` has the finger that leaves. `Page.fingers` lifts only all of them.
   local function touch(kind: string, id: integer, at_x: number, at_y: number)
     local other: Json.Value = { id = id, x = at_x, y = at_y }
@@ -27,12 +28,12 @@ local function beside(it: Page, x: number, y: number, ...: number)
   end
   it:still()
   touch("touchStart", 1, x, y)
-  assert(Clock.sleep(Clock.ms(200)))
+  assert(Clock.sleep(Clock.ms(800)))
   for _, dy in ipairs({ ... }) do
     touch("touchStart", 2, x + 150, y)
     for n = 1, 10 do
       touch("touchMove", 2, x + 150, y + (dy * n) / 10)
-      assert(Clock.sleep(Clock.ms(16)))
+      assert(Clock.sleep(Clock.ms(if paused and n == 6 then 250 else 16 end)))
     end
     touch("touchEnd", 2, x + 150, y + dy)
     assert(Clock.sleep(Clock.ms(400)))
@@ -92,13 +93,19 @@ local function test_a_phone()
     down()
     here("and back", "+echo")
     local TOP <const> = "Math.round(its.window('home.md').querySelector('.body').scrollTop)"
-    beside(it, 100, 300, 200)
+    beside(it, 100, 300, false, 200)
     here("a finger beside one that stays goes up", "home.md")
     it:is("the person is there now", "its.current()", "home.md")
     local top = it:get(TOP)
-    beside(it, 100, 400, -40)
+    beside(it, 100, 400, false, -40)
     here("a short way goes back", "home.md")
-    beside(it, 100, 400, -200, 200, -200)
+    -- A program draws the text again while the fingers are on it.
+    it:js("() => addEventListener('touchmove', () => { const body = its.window('home.md').querySelector('.body'); body.replaceChildren(...[...body.childNodes].map(one => one.cloneNode(true))); }, {once: true, capture: true})")
+    beside(it, 100, 400, false, -200)
+    here("a text that is drawn again below the fingers", "+echo")
+    beside(it, 100, 400, false, 200)
+    here("and back again", "home.md")
+    beside(it, 100, 400, false, -200, 200, -200)
     here("three times, while the first finger stays", "+echo")
     it:is("the text has not scrolled", TOP, top)
     it:is("and no text is selected", "getSelection().isCollapsed", true)
@@ -163,7 +170,7 @@ local function test_a_tablet()
     -- The first finger chooses the window below it, as each press does.
     local function on(name: Json.Value, ...: number)
       local at = it:at("name => its.middle(its.window(name))", name)
-      beside(it, 100, at.y, ...)
+      beside(it, 100, at.y, false, ...)
     end
     on(names[1]!, -100)
     it:is("one swipe goes to the next one", "its.current()", names[2]!)
@@ -173,7 +180,7 @@ local function test_a_tablet()
     it:is("no text has the keyboard", "document.activeElement.matches('textarea, .tag')", false)
     on(names[3]!, -40)
     it:is("a short way goes back", "its.current()", names[3]!)
-    on(names[3]!, 100)
+    beside(it, 100, it:at("name => its.middle(its.window(name))", names[3]!).y, true, 100)
     it:is("and up", "its.current()", names[2]!)
     -- Two fingers that arrive together are for the map.
     for n = 0, 7 do

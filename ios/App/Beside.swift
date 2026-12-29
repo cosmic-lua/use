@@ -35,7 +35,7 @@ final class Beside: UIGestureRecognizer {
     if gone { over() }
   }
   override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { leaves(0); over(.cancelled) }
-  override func reset() { first = nil; second = nil }
+  override func reset() { leaves(0); first = nil }
   // A finger that stays still also selects a word, and that must not end this.
   override func canBePrevented(by _: UIGestureRecognizer) -> Bool { false }
 }

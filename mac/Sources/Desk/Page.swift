@@ -579,7 +579,7 @@ public final class Page: NSView, Owner {
   public func swiped(_ event: NSEvent) -> Bool {
     guard map == nil else { return false }
     // A mouse does not say when a scroll begins, so a pause ends one.
-    if event.phase == .began || event.phase == .mayBegin || event.timestamp - swipe.at > 0.12 { swipe = (0, 0, false, 0, event.modifierFlags.contains(.command)) }
+    if event.phase == .began || event.phase == .mayBegin || event.phase == [] && event.momentumPhase == [] && event.timestamp - swipe.at > 0.12 { swipe = (0, 0, false, 0, event.modifierFlags.contains(.command)) }
     swipe.at = event.timestamp
     if !swipe.on { return false }
     // One step of a wheel is enough.

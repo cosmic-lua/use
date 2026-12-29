@@ -375,26 +375,30 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
 
   // MARK: A finger that scrolls beside one that stays still
 
-  /// The column where it scrolls, and whether that has gone to another window.
-  private var scroll: (column: Message.Column, done: Bool)?
+  /// The column where it scrolls, its windows on a phone, and whether the scroll has gone to another window.
+  private var scroll: (column: String, rows: Pages?, done: Bool)?
   /// The text below the finger that stays still, and its cursor then.
-  private var below: (text: Reader, at: Int)?
+  private var below: (text: Reader, at: Int, typed: Bool)?
   private func rested(_ at: CGPoint) {
     let text = windows.values.first { $0.window != nil && $0.superview?.superview?.isHidden == false && $0.bounds.contains($0.convert(at, from: across)) }?.view
-    below = text.flatMap { $0.selectedRange.length == 0 ? ($0, $0.selectedRange.location) : nil }
+    below = text.flatMap { $0.selectedRange.length == 0 ? ($0, $0.selectedRange.location, $0.isFirstResponder) : nil }
   }
   private func scrolls(from at: CGPoint) {
-    // The finger that stays still has selected a word, which is not what the person wants here.
-    if let below, below.text.selectedRange.length > 0 { below.text.selectedRange = NSRange(location: min(below.at, below.text.content.length), length: 0) }
+    // The finger that stays still has selected a word or moved the cursor, which is not what the person wants here.
+    if let (text, at, typed) = below {
+      for one in text.gestureRecognizers ?? [] where one.state == .began || one.state == .changed { one.isEnabled = false; one.isEnabled = true }
+      let was = NSRange(location: min(at, text.content.length), length: 0); if text.selectedRange != was { text.selectedRange = was }
+      if !typed && text.isFirstResponder { text.resignFirstResponder() }
+    }
     let n = small ? strip.columns.isEmpty ? nil : strip.at : strip.seen.first { columns[strip.columns[$0].id]!.frame.contains(at) }
-    scroll = n.map { (strip.columns[$0], false) }
+    scroll = n.map { let id = strip.columns[$0].id; return (id, small ? columns[id]?.rows : nil, false) }
   }
   /// The finger has moved by `y` points down. On a phone, the windows follow it.
   private func scrolled(_ y: CGFloat, ends: Bool = false) {
-    guard let its = scroll, let n = strip.column(of: its.column.id) else { return }
-    if small, let rows = columns[its.column.id]?.rows {
+    guard let its = scroll else { return }
+    if let rows = its.rows {
       if ends { rows.leave(-y, 60) { [weak self] in self?.settled(rows) } } else { rows.follow(-y) }
-    } else if !its.done && abs(y) > 60 { scroll?.done = true; step(by: y < 0 ? 1 : -1, in: strip.columns[n]) }
+    } else if !its.done && abs(y) > 60, let n = strip.column(of: its.column) { scroll?.done = true; step(by: y < 0 ? 1 : -1, in: strip.columns[n]) }
     if ends { scroll = nil }
   }
   /// Goes to the next window below or above in `column`, and the program makes it larger. In a column that is not active, this is the window where the

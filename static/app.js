@@ -715,33 +715,37 @@ const view = {
   sure: undefined,
   /**
    * Goes to the next window of `column` below or above, after a scroll by `y` pixels: one window for each scroll. The window grows with resistance, as
-   * the columns follow in `drag`, and then quickly to its new size.
+   * the columns follow in `drag`, and then quickly to its new size. With `touch`, a finger is `y` pixels from its start, and `falls` ends its scroll.
+   * Returns whether the scroll has moved the view.
    */
-  step(column, y) {
+  step(column, y, touch = false) {
     const now = performance.now(), {windows} = column, {all} = windows;
-    if (spent(this.climb, y, now)) return;
-    if (!this.climb || this.climb.done || this.climb.all !== all || now - this.climb.at > 120) { this.climb?.end?.(); this.climb = {all, off: 0, most: 0}; }
-    const its = this.climb; its.at = now; its.last = y; its.most = Math.max(its.most, Math.abs(y)); its.off = Math.max(-ENOUGH, Math.min(its.off + y, ENOUGH)); its.way = Math.sign(its.off);
+    if (!touch && spent(this.climb, y, now)) return true;
+    if (!this.climb || this.climb.done || this.climb.all !== all || (!touch && now - this.climb.at > 120)) { this.climb?.end?.(); this.climb = {all, touch, off: 0, most: 0}; }
+    const its = this.climb; its.at = now; its.last = y; its.most = Math.max(its.most, Math.abs(y)); its.off = Math.max(-ENOUGH, Math.min(touch ? y : its.off + y, ENOUGH)); its.way = Math.sign(its.off);
     clearTimeout(its.timer);
     // The first scroll over a column that is not active goes to the window where the person was last.
-    const here = current?.within === windows, last = here ? current : small.matches ? shown() : this.last(column), one = here || small.matches ? all[all.indexOf(last) + its.way] : last;
+    const active = this.rises?.windows === windows ? this.rises.its.one : current, here = active?.within === windows, last = here ? active : small.matches ? shown() : this.last(column), one = here || small.matches ? all[all.indexOf(last) + its.way] : last;
     if (one !== its.one) { its.end?.(); its.done = false; its.one = one; its.sizes = one && !small.matches ? windows.toward(one) : undefined; its.part = 0; }
-    if (!one) return;
+    if (!one) return false;
     if (Math.abs(its.off) < ENOUGH) {
       if (its.sizes && !still.matches) { its.part = Math.abs(its.off) / ENOUGH * RESIST; windows.blend(its.sizes, its.part); }
-      its.timer = setTimeout(() => { its.done = true; if (its.sizes) this.glide(its, windows, 0); }, 120);
+      if (!touch) its.timer = setTimeout(() => this.falls(column), 120);
       // Something else that changes the windows ends the scroll at once.
       its.end = () => { clearTimeout(its.timer); its.end = undefined; its.done = true; if (its.part && windows.all === all) windows.blend(its.sizes, its.part = 0); };
-      return;
+      return false;
     }
     its.done = its.turned = true; its.end = undefined;
-    if (small.matches) { sees(one, 'smooth'); this.meets(one); return; }
+    if (small.matches) { sees(one, 'smooth'); this.meets(one); return true; }
     this.rises = {its, windows}; write(`${one.id}/ctl`, 'raise');
+    return true;
   },
+  /** Ends a scroll in `column` that did not go far enough: the windows go back to their sizes. */
+  falls({windows}) { const its = this.climb; if (!its || its.done || its.all !== windows.all) return; its.done = true; if (its.sizes) this.glide(its, windows, 0); },
   /** Makes the window `one` active after a scroll to it. */
-  meets(one) {
+  meets(one, touch = false) {
     // After a scroll with a finger, the keyboard of the device does not come.
-    if (!finger) one.box.focus({preventScroll: true}); else if (!one.element.contains(document.activeElement)) document.activeElement?.blur?.();
+    if (!touch) one.box.focus({preventScroll: true}); else if (!one.element.contains(document.activeElement)) document.activeElement?.blur?.();
     one.choose(); write(`${one.id}/where`, JSON.stringify(one.where()));
   },
   /** Moves the sizes of a scroll to `part` of the way. If another scroll or change comes before the end, it calls `its.end`. */
@@ -762,7 +766,7 @@ const view = {
     windows.measure();
     const {all, seen: next} = windows, was = all.map(({size}) => size);
     its.sizes = {seen, next, from: all.map(one => from.get(one) ?? 0), to: all.map((one, n) => next.includes(one) ? was[n] : 0), was}; its.part = 0;
-    this.meets(its.one); this.climb = its; this.glide(its, windows, 1);
+    this.meets(its.one, its.touch); this.climb = its; this.glide(its, windows, 1);
   },
   /** Moves the row until the view is at its place, fast at first and then slower. */
   slide() {
@@ -2112,56 +2116,63 @@ addEventListener('touchmove', event => { if (event.touches.length === 2 && apart
 const pair = {
   first: undefined, over: undefined,
   begins(event) {
-    const {touches, timeStamp, target} = event;
-    if (touches.length === 1) { const [{identifier: id, clientX: x, clientY: y}] = touches; this.ends(); this.end?.(); this.first = {id, x, y, at: timeStamp, free: getSelection().isCollapsed}; return; }
+    const {touches, timeStamp} = event;
+    if (touches.length === 1) { const [{identifier: id, clientX: x, clientY: y, target}] = touches; this.ends(); this.end?.(); this.first = {id, x, y, target, at: timeStamp, free: getSelection().isCollapsed}; return; }
     const {first} = this, held = this.finger(event), other = [...touches].find(one => one !== held), column = other && columns.all.find(({element}) => element.contains(other.target));
-    if (touches.length !== 2 || !held || !column || map.on || target.closest('.draws') || timeStamp - first.at < 120 || Math.hypot(held.clientX - first.x, held.clientY - first.y) > 12) { this.ends(); this.first = undefined; return; }
-    event.preventDefault();
+    if (touches.length !== 2 || held?.target !== first?.target || !column || map.on || other.target.closest('.draws') || timeStamp - first.at < 120 || !this.rests(held)) { this.ends(); this.first = undefined; return; }
+    event.preventDefault(); this.end?.();
     // A finger that stays still selects a word, which is not what the person wants here.
     if (first.free && !getSelection().isCollapsed) getSelection().removeAllRanges();
-    first.used = true;
-    if (small.matches) this.end?.(); else { view.climb?.end?.(); view.climb = undefined; }
-    const strip = column.windows.element;
-    this.over = {id: other.identifier, column, from: other.clientY, y: other.clientY, top: Math.round(strip.scrollTop / strip.clientHeight) * strip.clientHeight};
-    if (small.matches) strip.style.scrollSnapType = 'none';
+    const strip = column.windows.element, phone = small.matches;
+    this.over = {id: other.identifier, column, phone, turned: false, from: other.clientY, y: other.clientY, top: Math.round(strip.scrollTop / strip.clientHeight) * strip.clientHeight};
+    if (phone) strip.style.scrollSnapType = 'none';
+    // The events of a finger go to the element where it began, also after a program has taken that out of the page.
+    for (const {target} of [held, other]) {
+      target.addEventListener('touchmove', this.moves, {passive: false});
+      for (const type of ['touchend', 'touchcancel']) target.addEventListener(type, this.lifts, {passive: false});
+    }
   },
   finger({touches}) { return [...touches].find(({identifier}) => identifier === this.first?.id); },
-  moves(event) {
-    const {first, over} = this, held = this.finger(event);
+  /** Whether the first finger is still where it began. */
+  rests({clientX, clientY}) { return Math.hypot(clientX - this.first.x, clientY - this.first.y) <= 12; },
+  moves: event => {
+    const {over} = pair, held = pair.finger(event);
     if (!over) return;
     event.preventDefault();
-    if (held && Math.hypot(held.clientX - first.x, held.clientY - first.y) > 12) { this.ends(); this.first = undefined; return; }
+    if (held && !pair.rests(held)) { pair.ends(); pair.first = undefined; return; }
     const other = [...event.touches].find(({identifier}) => identifier === over.id), strip = over.column.windows.element, high = strip.clientHeight;
-    if (!other) return;
-    if (small.matches) strip.scrollTop = over.top + Math.max(-high, Math.min(over.from - other.clientY, high));
-    else if (!view.climb?.turned && other.clientY !== over.y) view.step(over.column, over.y - other.clientY);
-    over.y = other.clientY;
+    if (!other || other.clientY === over.y) return;
+    over.y = other.clientY; const far = over.from - over.y;
+    if (over.phone) strip.scrollTop = over.top + Math.max(-high, Math.min(far, high)); else over.turned ||= view.step(over.column, far, true);
   },
-  lifts(event) {
-    if (this.first?.used) event.preventDefault();
-    const held = this.finger(event);
-    if (this.over && !(held && [...event.touches].some(({identifier}) => identifier === this.over.id))) this.ends(event.type === 'touchend');
-    if (!held) this.first = undefined;
+  lifts: event => {
+    const held = pair.finger(event), {over} = pair;
+    event.preventDefault();
+    if (over && !(held && [...event.touches].some(({identifier}) => identifier === over.id))) pair.ends(event.type === 'touchend');
+    if (!held) pair.first = undefined;
+    for (const {target} of event.changedTouches) {
+      if ([...event.touches].some(one => one.target === target)) continue;
+      target.removeEventListener('touchmove', pair.moves); for (const type of ['touchend', 'touchcancel']) target.removeEventListener(type, pair.lifts);
+    }
   },
   /** Ends the scroll. On a phone, the window that follows the finger goes on to its place, or back if the finger did not go far (`on`). */
   ends(on = false) {
     const {over} = this; this.over = undefined;
-    if (!over || !small.matches) return;
+    if (!over) return;
+    if (!over.phone) { if (!over.turned) view.falls(over.column); return; }
     const strip = over.column.windows.element, high = strip.clientHeight, far = over.from - over.y, from = strip.scrollTop, began = performance.now();
     const to = Math.max(0, Math.min(over.top + (on && Math.abs(far) >= ENOUGH ? Math.sign(far) * high : 0), strip.scrollHeight - high));
     const end = this.end = () => { if (this.end !== end) return; this.end = undefined; strip.scrollTop = to; strip.style.scrollSnapType = ''; settles(); };
     const step = now => {
-      const part = still.matches ? 1 : Math.min(1, Math.max(0, now - began) / QUICK);
       if (this.end !== end) return;
-      if (part === 1) return end();
+      const part = still.matches ? 1 : Math.min(1, Math.max(0, now - began) / QUICK);
+      if (part === 1) { end(); return; }
       strip.scrollTop = from + (to - from) * (1 - (1 - part) ** 3); requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
   },
 };
 columns.element.addEventListener('touchstart', event => pair.begins(event), {passive: false});
-columns.element.addEventListener('touchmove', event => pair.moves(event), {passive: false});
-for (const type of ['touchend', 'touchcancel']) columns.element.addEventListener(type, event => pair.lifts(event), {passive: false});
 /** Returns the window that fills the page. */
 function shown() {
   const windows = view.seen[0]?.windows;

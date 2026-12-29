@@ -31,7 +31,7 @@ final class Test: XCTestCase {
     func move(_ one: NSObject, _ to: CGPoint, _ time: Double) { let does = NSSelectorFromString("moveToPoint:atOffset:"); unsafeBitCast(one.method(for: does), to: Move.self)(one, does, to, time) }
     func lift(_ one: NSObject, _ time: Double) { let does = NSSelectorFromString("liftUpAtOffset:"); unsafeBitCast(one.method(for: does), to: Lift.self)(one, does, time) }
     let empty = new("XCSynthesizedEventRecord"), named = NSSelectorFromString("initWithName:interfaceOrientation:"), all = unsafeBitCast(empty.method(for: named), to: Named.self)(empty, named, "beside", 1)
-    let first = path(at, 0); var time = 0.3
+    let first = path(at, 0); var time = 0.9
     for way in ways {
       let place = { (part: CGFloat) in CGPoint(x: at.x + 120, y: at.y + way * part) }, one = path(place(0), time)
       for n in 1...10 { move(one, place(CGFloat(n) / 10), time + 0.03 * Double(n)) }
@@ -48,17 +48,15 @@ final class Test: XCTestCase {
     for name in ["a.txt", "b.txt"] {
       page.tap(); waits(app.keyboards.firstMatch); page.typeText("New \(name)\n"); waits(app.otherElements["window \(name)"]); sleep(1)
     }
-    let small = app.frame.width <= 600, b = app.otherElements["window b.txt"]
-    let names = { self.app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window '")).allElementsBoundByIndex.filter { $0.frame.minX == b.frame.minX }.sorted { $0.frame.minY < $1.frame.minY } }
-    let all = names().map(\.identifier); print("the windows of the column:", all, names().map(\.frame)); XCTAssert(all.count >= 2, "\(all)")
-    let top = { self.app.otherElements[$0].frame }, at = CGPoint(x: b.frame.minX + 60, y: app.frame.midY)
-    picture("b1 before"); let was = names().map(\.frame)
-    beside(at, [200, 200, 200]); picture("b2 at the first window")
-    if small { XCTAssert(abs(top(all[0]).minY - was.map(\.minY).filter { $0 > 0 }.min()!) < 2, "\(names().map(\.frame))") } else { XCTAssert(names().map(\.frame) != was, "\(was)") }
-    let first = names().map(\.frame)
-    beside(at, [-30]); XCTAssertEqual(names().map(\.frame), first, "a short way goes back")
-    beside(at, [-200]); picture("b3 at the second window")
-    if small { XCTAssert(abs(top(all[1]).minY - first[0].minY) < 2, "\(names().map(\.frame))") } else { XCTAssert(names()[1].frame.height > first[1].height, "\(names().map(\.frame))") }
+    let all = ["home.md", "a.txt", "b.txt"], frames = { all.map { self.app.otherElements["window \($0)"].exists ? self.app.otherElements["window \($0)"].frame : .zero } }
+    // On a phone, the window in view. On an iPad, the highest one.
+    let here = { () -> String in let its = frames(); return self.app.frame.width <= 600 ? all.first { self.app.otherElements["window \($0)"].isHittable } ?? "none" : zip(all, its).max { $0.1.height < $1.1.height }!.0 }
+    let at = CGPoint(x: app.otherElements["window b.txt"].frame.minX + 60, y: app.frame.midY)
+    print("before:", here(), frames()); picture("b1 before")
+    beside(at, [200, 200, 200]); let first = here(), high = frames(); print("first:", first, high); picture("b2 first")
+    beside(at, [-30]); XCTAssertEqual(frames(), high, "a short way goes back")
+    beside(at, [-200]); let second = here(); print("second:", second, frames()); picture("b3 second"); XCTAssertNotEqual(second, first)
+    beside(at, [200]); print("back:", here(), frames()); picture("b4 back"); XCTAssertEqual(here(), first)
   }
 
   func testWindows() {
