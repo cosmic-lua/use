@@ -82,12 +82,15 @@ const button = {
 };
 /** The tag of `owner`, which has an `id` and a `kind`. */
 class Tag {
-  words = [];
+  words = []; dim = [];
   static all = new Set();
   /** Colors the commands in all tags. */
   static mark() {
     button.follow(); const all = [...Tag.all], here = tag => tag.element.parentElement?.matches(':hover, :focus-within, .current > .line');
-    CSS.highlights?.set('command', new Highlight(...all.filter(here).flatMap(tag => tag.commands()))); CSS.highlights?.set('quiet', new Highlight(...all.filter(tag => !here(tag)).flatMap(tag => tag.commands())));
+    // `Put` says that a text is not saved, so it stands out in each window.
+    const lit = tag => tag.commands().filter(range => here(tag) || (tag.owner.kind === 'window' && range.toString() === 'Put'));
+    CSS.highlights?.set('command', new Highlight(...all.flatMap(lit))); CSS.highlights?.set('quiet', new Highlight(...all.filter(tag => !here(tag)).flatMap(tag => tag.commands()))); CSS.highlights?.set('dim', new Highlight(...all.flatMap(tag => tag.commands(true))));
+    if (CSS.highlights) CSS.highlights.get('command').priority = 1;
     CSS.highlights?.set('tool', new Highlight(...all.flatMap(tag => tag.owner.drawing?.tool ? tag.commands().filter(range => range.toString().toLowerCase() === tag.owner.drawing.tool) : [])));
   }
   constructor(owner) {
@@ -117,11 +120,11 @@ class Tag {
     for (const type of ['pointerenter', 'focus', 'blur']) element.addEventListener(type, () => Tag.mark());
     for (const [type, down] of [['pointerdown', true], ['pointerup', false], ['pointerleave', false]]) element.addEventListener(type, () => button.element.classList.toggle('down', down));
     // A tap on a command does not move the cursor, so the keyboard stays closed. Quick clicks on a command each run it, and select nothing.
-    element.addEventListener('mousedown', event => { const word = (finger || event.button === 0) && this.under(event)?.toString(); if (word && (finger || word === 'Talk' || event.detail > 1)) event.preventDefault(); });
+    element.addEventListener('mousedown', event => { const word = (finger || event.button === 0) && this.under(event)?.toString(); if ((word && (finger || word === 'Talk' || event.detail > 1)) || (finger && this.under(event, true))) event.preventDefault(); });
     element.addEventListener('click', event => {
       if (finger) {
         const word = this.under(event);
-        if (word) this.press(word.toString());
+        if (word) this.press(word.toString()); else if (this.under(event, true)) return;
         // If text is selected in the window, the typed words are about that text, as after a selection by mouse.
         else if (owner.held?.text && !owner.held.jumped && !owner.asking && !owner.seeking) owner.begin();
         return;
@@ -133,17 +136,17 @@ class Tag {
       if (box && over(box, event)) this.press(range.toString());
     });
   }
-  /** Returns the ranges of the commands, according to the program. */
-  commands() {
+  /** Returns the ranges of the commands, according to the program, or if `dim` is true, of those that have nothing to do now. */
+  commands(dim = false) {
     const node = this.element.firstChild;
     if (node?.nodeType !== Node.TEXT_NODE) return [];
-    return this.words.filter(([, end]) => end <= node.length).map(([start, end]) => {
+    return this.words.filter(([start, end]) => end <= node.length && this.dim.some(([from]) => from === start) === dim).map(([start, end]) => {
       const range = new Range(); range.setStart(node, start); range.setEnd(node, end);
       return range;
     });
   }
-  /** Returns the command under a finger, with a larger margin than for a mouse. */
-  under({clientX: x, clientY: y}) { return this.commands().find(range => [...range.getClientRects()].some(({left, right, top, bottom}) => x >= left - 4 && x <= right + 4 && y >= top - 6 && y <= bottom + 6)); }
+  /** Returns the command under a finger, with a larger margin than for a mouse, or one that has nothing to do now if `dim` is true. */
+  under({clientX: x, clientY: y}, dim) { return this.commands(dim).find(range => [...range.getClientRects()].some(({left, right, top, bottom}) => x >= left - 4 && x <= right + 4 && y >= top - 6 && y <= bottom + 6)); }
   /** Returns the range of the command that contains the cursor. */
   at() {
     const {focusNode, focusOffset} = getSelection();
@@ -1475,6 +1478,10 @@ class Window {
     const fold = range.startContainer.parentElement?.closest('details'); if (fold) fold.open = true;
     const {box} = this, {top, bottom} = box.getBoundingClientRect(), its = range.getBoundingClientRect();
     if (its.top < top || its.bottom > bottom) box.scrollTop += its.top - top - 60;
+    // A table or a code block that is too wide scrolls sideways.
+    const wide = range.startContainer.parentElement?.closest('table, pre'); if (!wide || !box.contains(wide)) return;
+    const {left, right} = wide.getBoundingClientRect(), [first = its] = range.getClientRects();
+    if (first.left < left || first.right > right) wide.scrollLeft += first.left - left - 60;
   }
   /** Briefly highlights a change by someone else: the new words, or a line at the position of a deletion. */
   light(start, end) {
@@ -1969,7 +1976,7 @@ const heard = {
   layout({columns}) { document.querySelector('.page').classList.remove('loads'); lay(columns); },
   strip({count, first: id, shares}) { view.count = count; if (id) first = id; Object.assign(view.known, JSON.parse(shares ?? '{}')); view.lay(); room(); },
   tag({text}, one) { one?.tag.set(text); one?.fit?.(); },
-  words({name, ranges}, one) { if (one) { one.name = name; one.tag.words = ranges; Tag.mark(); } },
+  words({name, ranges, dim}, one) { if (one) { one.name = name; one.tag.words = ranges; one.tag.dim = dim; Tag.mark(); } },
   status({html, work, says, listens}, one) { if (one) { one.status.innerHTML = html; if (one.kind === 'window') { one.element.classList.toggle('listens', Boolean(listens)); one.works(work ?? '', says ?? ''); } Tag.mark(); } },
   state({state}, one) { one?.state(state); },
   body({text, n, anew}, one) { if (one) { room(); one.on = n; if (anew) { one.box.scrollTop = 0; one.follows = true; } one.set(text); } },

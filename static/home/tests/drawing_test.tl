@@ -183,7 +183,7 @@ local function test_the_tag_has_the_tools_while_the_person_draws()
     drawn(desk, "s.md", "two cups Cook")
     assert(desk:file("s.md.marks.svg")!:find("Box around “two cups”", 1, true) ~= nil)
     -- `Undo` is about the marks now.
-    desk:commands("s.md", "Edit Get Del Pen Arrow Box Text Erase Done Undo")
+    desk:commands("s.md", "Edit Get Del Undo Pen Arrow Box Text Erase Done")
     desk:press("s.md", "Undo")
     drawn(desk, "s.md", "two cups")
     desk:press("s.md", "Redo")

@@ -122,6 +122,8 @@ local record Part
   mut size: number
   --- The commands that were last added to the tag.
   mut offered: string
+  --- The commands in the tag that have nothing to do now, with a space between them.
+  mut dim?: string
   --- Set only for a column.
   windows?: mut {Part}
   mut body: string
@@ -292,6 +294,8 @@ local record Going
   --- The completion in progress in a tag, and the function that ends it. `complete` handles a line `complete` of `ctl`.
   mut completing?: Complete.Going
   mut completed: function()
+  --- Returns the commands that have nothing to do in a window now, with a space between them.
+  mut none: function(window: Part): string
   mut complete: function(part: Part?, text: string): (true) | (nil, Failure)
 end
 local going: Going = {
@@ -308,6 +312,7 @@ local going: Going = {
   end, holds = function(_: Part, _: string)
   end,
   completed = function() end,
+  none = function(_: Part): string return "" end,
   complete = function(_: Part?, _: string): (true) | (nil, Failure) return true end,
 }
 
@@ -366,7 +371,7 @@ local function index_of(words: {string}, word: string): integer?
 end
 
 --- The commands that this program adds to a tag, in their order.
-local OFFERED <const>: {string} = { "Edit", "View", "Get", "Del", "Send", "Now", "Stop", "Undo", "Redo", "Put" }
+local OFFERED <const>: {string} = { "Edit", "View", "Get", "Del", "Send", "Now", "Undo", "Redo", "Put", "Stop" }
 
 --- A command in a tag, with its first and last byte.
 local record Command
@@ -386,14 +391,35 @@ local function commands(tag: string, window: boolean): {Command}
   return out
 end
 
---- Tells the page which words of a tag are commands, and the name of the window.
-local function worded(id: string, tag: string, window: boolean)
-  local all: mut {{integer}} = {}
-  for _, one in ipairs(commands(tag, window)) do
-    all[#all + 1] = Json.array({ Lines.units(tag, one.from - 1), Lines.units(tag, one.last) })
+going.none = function(window: Part): string
+  local out: mut {string} = {}
+  local draws = window.sheet ~= nil and window.sheet!.tool ~= nil
+  if (if draws then #window.sheet!.past else #(window.steps or {}) end) == 0 then
+    out[#out + 1] = "Undo"
+  end
+  if (if draws then #window.sheet!.undone else #(window.undone or {}) end) == 0 then
+    out[#out + 1] = "Redo"
+  end
+  local name = name_of(window)
+  if not window.changed and not prints(window) and (window.holds == name or name == "" or going.lists(name)) then
+    out[#out + 1] = "Put"
+  end
+  if window.running == nil then out[#out + 1] = "Stop" end
+  return table.concat(out, " ")
+end
+
+--- Tells the page which words of a tag are commands, which of them have nothing to do now, and the name of the window.
+local function worded(id: string, tag: string, window?: Part)
+  local all, dim: mut {{integer}}, mut {{integer}} = {}, {}
+  if window ~= nil then window.dim = going.none(window) end
+  local none = String.split(if window ~= nil then window.dim or "" else "" end, " ")
+  for _, one in ipairs(commands(tag, window ~= nil)) do
+    local range = Json.array({ Lines.units(tag, one.from - 1), Lines.units(tag, one.last) })
+    all[#all + 1] = range
+    if index_of(none, one.word) ~= nil then dim[#dim + 1] = range end
   end
   local first = tag:match("^%s*([^%s|]+)") or ""
-  tell({ kind = "words", id = id, name = if WORDS[first] == true then "" else first end, ranges = Json.array(all) })
+  tell({ kind = "words", id = id, name = if WORDS[first] == true then "" else first end, ranges = Json.array(all), dim = Json.array(dim) })
 end
 
 local function tagged(part: Part)
@@ -402,7 +428,7 @@ local function tagged(part: Part)
   if going.completing ~= nil and going.completing!.id == part.id and not going.completing!.body and going.completing!.tag ~= part.tag then
     going.completed()
   end
-  worded(part.id, part.tag, part.windows == nil)
+  worded(part.id, part.tag, if part.windows == nil then part else nil end)
 end
 
 --- Returns true if the text belongs to no file and no program, as in +Notes or +Plan. The person can then write and send it.
@@ -443,12 +469,10 @@ end
 --- Updates the commands in the tag of a window to those that apply now. Other words stay. A command that someone removed is added again only after it
 --- has stopped applying in between.
 local function offer(window: Part)
-  --- Returns the place of a command among the others, or nil for another word. Those for a drawing come after the fixed ones, which end with `Now`.
+  --- Returns the place of a command among the others, or nil for another word. Those for a drawing are last.
   local function order_of(word: string): integer?
-    local at, tool = index_of(OFFERED, word), index_of(Sheet.COMMANDS, word)
-    local fixed = assert(index_of(OFFERED, "Now"))
-    if tool ~= nil then return fixed + tool end
-    return if at ~= nil and at > fixed then at + #Sheet.COMMANDS else at end
+    local tool = index_of(Sheet.COMMANDS, word)
+    return if tool ~= nil then #OFFERED + tool else index_of(OFFERED, word) end
   end
   local out: mut {string} = {}
   local draws = window.sheet ~= nil and window.sheet!.tool ~= nil
@@ -463,23 +487,31 @@ local function offer(window: Part)
     out[#out + 1] = "Send"
     out[#out + 1] = "Now"
   end
-  -- The words that come and go are last, so that the others stay in their place.
+  -- Where the person can type, `Undo`, `Redo` and `Put` are always there, so that the tag does not move at each key.
+  -- During a drawing, `Undo` and `Redo` are about the marks.
+  if draws or not window.rendered or #(window.steps or {}) > 0 then out[#out + 1] = "Undo" end
+  if draws or not window.rendered or #(window.undone or {}) > 0 then out[#out + 1] = "Redo" end
+  if (not window.rendered or window.changed) and not prints(window) then out[#out + 1] = "Put" end
+  if window.running ~= nil and window.begins ~= true then out[#out + 1] = "Stop" end
   if draws then
     for _, word in ipairs(Sheet.COMMANDS) do
       out[#out + 1] = word
     end
   end
-  if window.running ~= nil and window.begins ~= true then out[#out + 1] = "Stop" end
-  -- During a drawing, these are about the marks.
-  if (if draws then #window.sheet!.past else #(window.steps or {}) end) > 0 then
-    out[#out + 1] = "Undo"
+  local was = String.split(window.dim or "", " ")
+  if window.dim ~= going.none(window) then worded(window.id, window.tag, window) end
+  local dim = String.split(window.dim or "", " ")
+  local now, lit = table.concat(out, " "), false
+  local before: mut {string} = {}
+  for _, word in ipairs(String.split(window.offered, " ")) do
+    -- A command that has something to do again counts as a new one, so that it comes back if someone removed it.
+    if index_of(was, word) ~= nil and index_of(dim, word) == nil then
+      lit = true
+    else
+      before[#before + 1] = word
+    end
   end
-  if (if draws then #window.sheet!.undone else #(window.undone or {}) end) > 0 then
-    out[#out + 1] = "Redo"
-  end
-  if window.changed and not prints(window) then out[#out + 1] = "Put" end
-  local now, before = table.concat(out, " "), String.split(window.offered, " ")
-  if now == window.offered then return end
+  if now == window.offered and not lit then return end
   window.offered = now
   local left, right = halves(window.tag)
   local words: mut {string} = {}
@@ -3519,7 +3551,7 @@ going.complete = function(part: Part?, text: string): (true) | (nil, Failure)
     else
       page_tag = now.tag
       changed({ kind = "tag", id = id, text = page_tag })
-      worded(id, page_tag, false)
+      worded(id, page_tag)
     end
     now.cursor = Lines.units(now.tag, #now.before + #word)
     tell({ kind = "cursor", id = id, to = now.cursor })
@@ -3812,7 +3844,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
     end
     going.saying = nil
     changed({ kind = "tag", id = "page", text = page_tag })
-    worded("page", page_tag, false)
+    worded("page", page_tag)
     tell({ kind = "status", id = "page", html = Shown.line(going.status) })
     if going.shortcuts ~= nil then tell({ kind = "shortcuts", shortcuts = going.shortcuts }) end
     tell({ kind = "ready" })
@@ -3993,7 +4025,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
     end
   end
   if file == "tag" then
-    worded(if part == false then "page" else part.id end, if part == false then page_tag else part.tag end, part ~= false and part.windows == nil)
+    worded(if part == false then "page" else part.id end, if part == false then page_tag else part.tag end, if part ~= false and part.windows == nil then part else nil end)
   end
   if part ~= false and (person or file == "tag") then colored(part) end
   if part ~= false and new_at > 0 then light(part, new_at, new_bytes) end
@@ -4275,7 +4307,7 @@ Poll.run(function()
     if unread ~= "" then trouble(column, unread) end
   end
   changed({ kind = "tag", id = "page", text = page_tag })
-  worded("page", page_tag, false)
+  worded("page", page_tag)
   tell({ kind = "ready" })
   local lines = Own.text("start.sh"):gsub("#[^\n]*", "")
   if String.trim(lines) ~= "" then shell(active_column(), ". " .. Own.path("start.sh")) end
