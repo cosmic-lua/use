@@ -1,0 +1,180 @@
+local Page = require("tests.page")
+local Browser = require("cosmic.browser")
+local Json = require("cosmic.json")
+local Test = require("cosmic.test")
+
+Test.policy{ timeout = 120, loopback = { "127.0.0.1" }, env = { "PATH", "HOME", "COSMIC_BROWSER" }, requires = { "env:COSMIC_BROWSER" } }
+
+--- Selects all, which is `wanted`.
+local function all(it: Page, wanted: Json.Value)
+  it:press("Control+a")
+  it:is("what is selected", "getSelection().toString()", wanted)
+end
+
+--- First the side of the bar with the cursor, then the whole tag.
+local function test_select_all_in_a_tag()
+  Page.run({}, function(it: Page)
+    for _, name in ipairs({ "home.md", "column 1", "page" }) do
+      it:js("name => its.put(name, 'echo a | cat')", name)
+      local text = it:get("name => its.tag(name).textContent", name)
+      local left = it:get("name => its.tag(name).textContent.split('|')[0].trimEnd()", name)
+      all(it, "echo a | cat")
+      all(it, text)
+      all(it, text)
+      it:js("name => its.cursor(name, 2)", name)
+      all(it, left)
+      it:press("ArrowRight")
+      all(it, left)
+      all(it, text)
+    end
+    it:js("its.put('home.md', '')")
+    all(it, it:get("its.tag('home.md').textContent"))
+    it:js("its.put('home.md', 'one two')")
+    all(it, "one two")
+    it:type("new")
+    it:is("typing replaces one side", "its.after('home.md')", "new")
+  end)
+end
+
+--- On a Mac Ctrl+A goes to where the row begins, also in a line that wraps, Ctrl+E to its end, and Cmd+A takes all.
+local function test_the_keys_of_a_mac()
+  Page.run({}, function(it: Page)
+    assert(it.page:send("Page.addScriptToEvaluateOnNewDocument", { source = "Object.defineProperty(navigator, 'platform', {get: () => 'MacIntel'})" }))
+    it:go()
+    local function place(): integer
+      return assert(Json.integer_of(it:get("getSelection().focusOffset")))
+    end
+    it:js("its.put('home.md', 'cho hi')")
+    it:press("Control+a")
+    it:type("e")
+    assert(it:get("its.after('home.md')") == "echo hi")
+    it:press("Control+a", 2)
+    assert(place() == 0)
+    assert(it:get("getSelection().isCollapsed && !its.held('home.md')") == true)
+    -- A tag that wraps.
+    it:js("words => its.put('home.md', words)", ("word "):rep(60))
+    local bar, whole = assert(Json.integer_of(it:get("its.tag('home.md').textContent.indexOf('| ') + 2"))), place()
+    it:press("Control+a")
+    local row = place()
+    assert(row > bar and row < whole, tostring(row))
+    it:press("Control+e")
+    assert(place() > row)
+    it:press("Control+a")
+    assert(place() == row)
+    it:press("Control+a")
+    assert(place() == bar)
+    it:press("Control+a")
+    assert(place() == 0)
+    -- A text that wraps.
+    it:line("home.md", "+Plan")
+    it:window("+Plan")
+    it:js("words => { const it = its.field('+Plan'); it.focus(); it.value = words; it.dispatchEvent(new Event('input')); it.setSelectionRange(words.length, words.length); }", "one\n" .. ("word "):rep(80))
+    it:press("Control+a", 2)
+    local begins = assert(Json.integer_of(it:get("its.field('+Plan').selectionStart")))
+    assert(begins > 4 and begins < 400, tostring(begins))
+    it:press("Control+e")
+    assert(assert(Json.integer_of(it:get("its.field('+Plan').selectionStart"))) >= 403)
+    it:click(it:at("() => its.middle(its.words('home.md', 'This page'))"))
+    it:press("Meta+a")
+    it:is("all of the text", "its.held('home.md')?.length > 1000", true)
+  end)
+end
+
+--- The box of `words` in the window `name`: its left and right end, and its middle.
+local function ends(it: Page, name: string, words: string): (Browser.Point, Browser.Point)
+  it:still()
+  local box = assert(Json.object_of(it:get("(name, words) => its.box(its.words(name, words))", name, words)))
+  local y = assert(Json.number_of(box["y"]))
+  return { x = assert(Json.number_of(box["left"])) + 1, y = y }, { x = assert(Json.number_of(box["right"])), y = y }
+end
+
+local function test_a_selection_stays_in_one_window()
+  Page.run({}, function(it: Page)
+    it:put("two.md", "# Two\n\nThe second text here.\n\nLast words.\n")
+    it:line("home.md", "win plumb two.md")
+    it:is("the text", "!!its.words('two.md', 'Last')", true)
+    local from = ends(it, "home.md", "This page shows")
+    it:drag(from, { x = 300, y = 690 }, function()
+      local seen = assert(Json.string_of(it:get("getSelection().toString()")))
+      assert(seen:find("This page shows", 1, true) ~= nil and seen:find("second text", 1, true) == nil, seen)
+    end)
+    it:is("the window of the selection", "[!!its.held('home.md'), !!its.held('two.md'), document.activeElement.className]", { true, false, "body" })
+    -- A note about a part of a line, which a copy has, too.
+    local first, last = ends(it, "two.md", "second text")
+    it:drag(first, last)
+    it:is("the selection", "its.held('two.md')", "second text")
+    it:js("addEventListener('copy', event => { globalThis.copied = event.clipboardData.getData('text/plain') || getSelection().toString(); }, {once: true})")
+    it:press("Control+c")
+    it:is("the copy", "globalThis.copied", "second text")
+    it:type("why second")
+    it:press("Enter")
+    it:text("+Notes", "why second")
+    it:text("+Notes", "second text")
+    -- All, a word, a paragraph, and more with Shift.
+    it:click(it:at("() => its.middle(its.words('two.md', 'Last'))"))
+    it:press("Control+a")
+    it:is("all", "its.held('two.md')?.replace(/\\s+/g, ' ')", "TwoThe second text here.Last words.")
+    local word = it:at("() => its.middle(its.words('two.md', 'second'))")
+    it:click(word)
+    it:is("nothing", "its.held('two.md')", Json.null)
+    it:click(word, { count = 2 })
+    it:is("a word", "its.held('two.md')", "second")
+    it:click(it:at("() => its.middle(its.words('two.md', 'here'))"), nil, { "Shift" })
+    it:is("more", "its.held('two.md')?.startsWith('second text h')", true)
+    it:click(word, { count = 3 })
+    it:is("a paragraph", "its.held('two.md')", "The second text here.")
+  end)
+end
+
+--- Option and a click select a sentence, with Cmd a paragraph. Shift and a drag extend by whole units, and links are not followed.
+local function test_option_click()
+  Page.run({}, function(it: Page)
+    it:put("a.md", "# T\n\nOne two three. Four [five six](home.md) seven. Eight nine.\n\nTen eleven. Twelve.\n")
+    it:put("a.tl", "local a = 1\nif a == 1 then\n  print(a)\nend\n")
+    it:line("home.md", "a.md")
+    it:is("the text", "!!its.words('a.md', 'two')", true)
+    local function spot(word: string): Browser.Point
+      return it:at("word => its.middle(its.words('a.md', word))", word)
+    end
+    local function hit(word: string, wanted: string, ...: string)
+      it:click(spot(word), nil, { ... })
+      it:is(word, "getSelection().toString().trim()", wanted)
+    end
+    local count = it:get("its.all('.window').length")
+    hit("two", "One two three.", "Alt")
+    hit("Eight", "One two three. Four five six seven. Eight nine.", "Shift")
+    hit("five", "Four five six seven.", "Alt")
+    hit("nine", "One two three. Four five six seven. Eight nine.", "Alt", "Meta")
+    assert(it:get("its.all('.window').length") == count)
+    local from, to = spot("two"), spot("seven")
+    assert(it.page:key_down("Alt"))
+    it:drag(from, to)
+    assert(it.page:key_up("Alt"))
+    it:is("a drag", "getSelection().toString().trim()", "One two three. Four five six seven.")
+    it:line("home.md", "a.tl")
+    it:text("a.tl", "print(a)")
+    local place = it:at([[() => { const it = its.field('a.tl'), box = it.getBoundingClientRect(), how = getComputedStyle(it);
+      return {x: box.x + parseFloat(how.paddingLeft) + 30, y: box.y + parseFloat(how.paddingTop) + parseFloat(how.lineHeight) * 1.5}; }]])
+    local PICKED <const> = "(it => it.value.slice(it.selectionStart, it.selectionEnd).trim())(its.field('a.tl'))"
+    it:click(place, nil, { "Alt" })
+    it:is("a line of code", PICKED, "if a == 1 then")
+    it:js("its.field('a.tl').setSelectionRange(0, 0)")
+    it:click(place, nil, { "Alt", "Meta" })
+    it:is("a statement", PICKED, "if a == 1 then\n  print(a)\nend")
+  end)
+end
+
+--- The colored text below the field of a source stays at the same place as the field, and the browser's own find skips it.
+local function test_the_colored_text_follows_the_field()
+  Page.run({}, function(it: Page)
+    it:sh("i=0; while [ $i -lt 200 ]; do i=$((i+1)); echo \"The line $i.\"; echo; done > long.md; win plumb long.md")
+    it:command("long.md", "Edit")
+    it:is("the field", "!!its.window('long.md').querySelector('.colored .typed')", true)
+    it:is("the find of the browser", "(getSelection().removeAllRanges(), [find('The line 3.', false, false, true), its.window('long.md').querySelector('.under').contains(getSelection().anchorNode)])", { true, false })
+    local TOPS <const> = "['.typed', '.under'].map(it => its.window('long.md').querySelector(it).scrollTop)"
+    it:js("its.window('long.md').querySelector('.under').scrollTop = 1234")
+    it:is("the field", TOPS, { 1234, 1234 })
+    it:js("its.window('long.md').querySelector('.typed').scrollTop = 300")
+    it:is("the colored text", TOPS, { 300, 300 })
+  end)
+end

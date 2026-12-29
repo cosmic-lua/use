@@ -47,8 +47,8 @@ final class Stand: Seal {
 let seal = Stand(), root = URL(fileURLWithPath: CommandLine.arguments[1]), out = URL(fileURLWithPath: CommandLine.arguments[2]), disk = out.appendingPathComponent("disk"), keys = Held()
 NSApplication.shared.setActivationPolicy(.prohibited)
 let places = Places(disk: disk, cosmic: root.appendingPathComponent("cosmic"), boot: root.appendingPathComponent("boot"), files: root.appendingPathComponent("home"), lock: root.appendingPathComponent("lock.tl"), bridge: root.appendingPathComponent("bridge.tl"))
-/// Stand-ins for Claude Code and Antigravity, which need Node (tests/data). They keep their files in a home folder of this test.
-let stand = URL(fileURLWithPath: CommandLine.arguments[3]).path, person = out.appendingPathComponent("person"), agents = ["HOME": person.path, "PATH": out.path + "/programs:" + stand + ":" + (ProcessInfo.processInfo.environment["PATH"] ?? "")]
+/// Stand-ins for Claude Code and Antigravity (tests/bridge), which `COSMIC` runs. They keep their files in a home folder of this test.
+let stand = URL(fileURLWithPath: CommandLine.arguments[3]).path, person = out.appendingPathComponent("person"), agents = ["HOME": person.path, "COSMIC": root.appendingPathComponent("cosmic").path, "PATH": out.path + "/programs:" + stand + ":" + (ProcessInfo.processInfo.environment["PATH"] ?? "")]
 let desk = Desk(places, keys: keys, seal: seal, bridge: Bridge(places, variables: agents), fonts: root.appendingPathComponent("fonts")), page = desk.page
 
 /// Waits until `right` is true, for 30 seconds at most.

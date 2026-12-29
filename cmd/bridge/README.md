@@ -14,8 +14,8 @@ SITE is https://use.cosmic.as if you do not give them. To use the page of `cmd/d
 page by hand after a change. The programs
 `claude` and `agy` must be in the PATH.
 
-The guide `bridge` of cosmic has the same server in Python, for a computer without cosmic. It has only Claude Code. `node tests/run.mjs bridge` tests `main.tl`, and
-`BRIDGE="python3 FILE" node tests/run.mjs bridge` tests another one.
+The guide `bridge` of cosmic has the same server in Python, for a computer without cosmic. It has only Claude Code. [`tests/bridge_test.tl`] tests `main.tl`. For another
+one, run `BRIDGE="python3 FILE" COSMIC_BROWSER=google-chrome COSMIC_TEST_SANDBOX=0 bin/cosmic test tests/bridge_test.tl:test_claude_code_by_the_bridge`.
 
 ## The protocol
 
@@ -73,3 +73,4 @@ default agent and says nothing. The page allows only calls of its own tools. Thi
 [`static/home/lib/bridge.tl`]: ../../static/home/lib/bridge.tl
 [`static/home/lib/claude_code.tl`]: ../../static/home/lib/claude_code.tl
 [`static/sign-in.js`]: ../../static/sign-in.js
+[`tests/bridge_test.tl`]: ../../tests/bridge_test.tl
