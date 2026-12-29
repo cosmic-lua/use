@@ -45,8 +45,8 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   private var writing: [String: Int] = [:], seen = 0
   /// The number of jumps before this position.
   private var step = 0
-  /// The number of the last swipe that the app has shown already. The layouts that come before its answer have an older view, so the last of them waits.
-  private var sure = 0, later: [Message.Column]?
+  /// The id of the column to which the person swiped, until the program answers that. The layouts that come before have an older view.
+  private var mine: String?
   /// How many windows a column shows.
   private var rows = 3
   private var rooming: Timer?, swiped = false
@@ -75,7 +75,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   /// Starts the machine. With `plain` it runs the original of each program.
   func start(plain: Bool = false) {
     failure?.removeFromSuperview(); failure = nil; folds(); lay([]); pictures = [:]; strip.first = nil
-    (writing, calls, seen, step, sure, later) = ([:], 0, 0, 0, 0, nil); status.pieces = []; tag_.put("Loading cosmic"); tag_.words = []
+    (writing, calls, seen, step, mine) = ([:], 0, 0, 0, nil); status.pieces = []; tag_.put("Loading cosmic"); tag_.words = []
     do {
       let machine = Machine(try Inside(root: root, parts: parts, plain: plain), first: "/boot/main.tl", able: []); self.machine = machine
       machine.heard = { [weak self, weak machine] all in guard let self else { return }
@@ -134,7 +134,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     case .did:
       seen = it.n ?? 0; writing = writing.filter { $0.value > seen }
       if let error = it.error { NSLog("%@", error) }
-      if let rows = later, seen >= sure { later = nil; lay(rows) }; map?.drops(seen)
+      map?.drops(seen)
     case .ready: accessibilityIdentifier = "ready"
     case .keep: if let host = it.host, let key = it.key { keep(key, for: host) }
     case .restart: stop(); start()
@@ -143,11 +143,8 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     case .lock, .talk, .hush, .spoken, .level, .said, .drawing: break
 
     case .layout:
-      if seen >= sure { lay(it.columns ?? [], next: it.id) } else {
-        later = it.columns
-        // A new window gets its text next, so it must be there. The column in view stays that of the swipe.
-        lay(it.columns ?? [], next: it.id, first: strip.first)
-      }
+      let rows = it.columns ?? []; if mine == it.id || !rows.contains(where: { $0.id == mine }) { mine = nil }
+      lay(rows, next: it.id, first: mine)
     case .strip: rows = it.rows ?? rows
     case .signs: signs = it.signs?.all ?? [:]; setNeedsLayout()
     case .tag:
@@ -388,8 +385,8 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     guard small, map == nil, !strip.columns.isEmpty else { return }
     func place(_ at: CGFloat, _ size: CGFloat, _ count: Int) -> Int { max(0, min(Int((at / max(size, 1)).rounded()), count - 1)) }
     if view === across {
-      let n = place(view.contentOffset.x, view.bounds.width, strip.columns.count), by = n - strip.at
-      if by != 0 { strip.first = strip.columns[n].id; turn(by: by); sure = calls }
+      let n = place(view.contentOffset.x, view.bounds.width, strip.columns.count)
+      if n != strip.at { let to = strip.columns[n].id; strip.first = to; mine = to; write("\(to)/ctl", "first") }
     }
     else if let column = columns.values.first(where: { $0.rows === view }), let its = strip.columns.first(where: { $0.id == column.id }), !its.windows.isEmpty { column.last = windows[its.windows[place(view.contentOffset.y, view.bounds.height, its.windows.count)].id] }
     if let one = last(strip.columns[strip.at]) { choose(one); one.place() }

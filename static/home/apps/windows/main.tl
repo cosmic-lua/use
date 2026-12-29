@@ -322,17 +322,20 @@ local record Going
   mut last_in: function(column: Part): Part?
   --- Gives the view the present columns and windows.
   mut follow: function()
+  mut measured: function(column: Part): mut {Part}
   mut heights: function(column: Part): {string: number}
   --- Runs `size` and `raise` of `ctl`.
   mut sized: function(window: Part, how?: string)
-  --- The layout of the page that the program just refused.
-  mut refused?: string
   mut raised: function(window: Part)
   mut put_at: function(column: Part, window: Part, at: integer)
   mut puts: function(all: mut {Part}, at: integer, one: Part)
   mut rank: function(all: mut {Part}, one: Part, at: integer)
   --- Moves a window to a place among the other windows of `column`.
   mut placed: function(window: Part, column: Part?, at: integer): (true) | (nil, Failure)
+  --- Puts a window into `column` where the person dropped it, `y` points below the first window in view.
+  mut dropped: function(window: Part, column: Part?, y: number): (true) | (nil, Failure)
+  --- Gives the window before `window`, or the column before a column, the size `size`. Both keep their space.
+  mut divided: function(part: Part, size: number): (true) | (nil, Failure)
   mut swaps: function(column: Part, n?: integer): (true) | (nil, Failure)
   mut layout: function(): {Host.Column}
   --- Sends the page the columns, their windows and the view. `id` is the part that the next message goes to.
@@ -416,7 +419,9 @@ local going: Going = {
   end, shows = function() end, lacking = {}, signs = function() end, signed = "", bring = function(_: string)
   end, turn = function(_: integer): (true) | (nil, Failure) return true end, last_in = function(_: Part): Part?
     return nil
-  end, follow = function() end, heights = function(_: Part): {string: number} return {} end, sized = function(_: Part, _?: string)
+  end, follow = function() end, measured = function(_: Part): mut {Part} return {} end, heights = function(_: Part): {string: number}
+    return {}
+  end, sized = function(_: Part, _?: string)
   end, raised = function(_: Part)
   end, put_at = function(_: Part, _: Part, _: integer)
   end,
@@ -424,6 +429,9 @@ local going: Going = {
   end,
   rank = function(_: mut {Part}, _: Part, _: integer)
   end, placed = function(_: Part, _: Part?, _: integer): (true) | (nil, Failure) return true end,
+  dropped = function(_: Part, _: Part?, _: number): (true) | (nil, Failure) return true end, divided = function(_: Part, _: number): (true) | (nil, Failure)
+    return true
+  end,
   swaps = function(_: Part, _n?: integer): (true) | (nil, Failure) return true end,
   dress = function(_: string): {string} return {} end, keep = function() end, lists = function(_: string): boolean
     return false
@@ -1383,6 +1391,87 @@ going.heights = function(column: Part): {string: number}
     shares[one.id] = one.size
   end
   return shares
+end
+
+--- Returns the windows of `column` in view, with their heights as sizes.
+going.measured = function(column: Part): mut {Part}
+  local heights = going.heights(column)
+  local all: mut {Part} = {}
+  for i, one in ipairs(seen_in(column)) do
+    one.size = heights[one.id] or one.size
+    all[i] = one
+  end
+  return all
+end
+
+going.dropped = function(window: Part, column: Part?, y: number): (true) | (nil, Failure)
+  if column == nil or window.waits ~= nil then
+    -- The host shows the window at its new place already.
+    going.shows()
+    return nil, Failure.new("drop: write the id of a column and a height in it")
+  end
+  local from, view = column_of(window), going.view
+  local all = assert(from.windows)
+  if from == column and #all == 1 then
+    going.shows(window.id)
+    return true
+  end
+  local left = going.measured(from)
+  local into: mut {Part} = if from == column then left else going.measured(column) end
+  for i, one in ipairs(left) do
+    if one == window then
+      table.remove(left, i)
+      -- The window before it gets its space.
+      local heir = left[math.max(i - 1, 1)]
+      if heir ~= nil then heir.size = heir.size + window.size end
+      break
+    end
+  end
+  table.remove(all, index_of_part(all, window))
+  local now: mut {number} = {}
+  for i, one in ipairs(into) do
+    now[i] = one.size
+  end
+  local first, start = left[1], into[1]
+  local new = View.dropped(now, window.size, y, sizes.columns[column.id] or 800)
+  local at = new.at
+  table.insert(into, at, window)
+  for i, one in ipairs(into) do
+    one.size = new.sizes[i]!
+  end
+  local its = assert(column.windows)
+  table.insert(its, if #into == 1 then #its + 1 elseif at == 1 then index_of_part(its, into[2]!) else index_of_part(its, into[at - 1]!) + 1 end, window)
+  going.follow()
+  -- Each column shows its windows from the same one on, and the view moves only as far as the window needs.
+  if first ~= nil then view.tops[from.id] = first.id end
+  if start ~= nil then view.tops[column.id] = start.id end
+  local _ = view:reveal(column.id, window.id)
+  view.given[from.id], view.given[column.id] = nil, nil
+  going.shows(window.id)
+  listed()
+  return true
+end
+
+going.divided = function(part: Part, size: number): (true) | (nil, Failure)
+  local done = false
+  if part.windows ~= nil then
+    done = going.view:divide(index_of_part(columns, part), size)
+  elseif part.waits == nil then
+    local column = column_of(part)
+    local all = going.measured(column)
+    for i, one in ipairs(all) do
+      if one == part and i > 1 then
+        local above = all[i - 1]!
+        local both = above.size + one.size
+        above.size = View.divided(both, size)
+        one.size = both - above.size
+        going.view.given[column.id], done = nil, true
+      end
+    end
+  end
+  going.shows(part.id)
+  if not done then return nil, Failure.new("divide: nothing is in view before that part") end
+  return true
 end
 
 going.sized = function(window: Part, how?: string)
@@ -3366,6 +3455,15 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     hide(window)
     return true
   end,
+  -- `drop ID Y` is the end of a drag of the window by its handle: into the column ID, Y points below the first window in view there.
+  drop = function(window: Part, rest: string): (true) | (nil, Failure)
+    local into, y = rest:match("^(%w+) (%S+)$")
+    return going.dropped(window, going.column(into or ""), tonumber(y) or 0)
+  end,
+  -- `divide SIZE` gives the window above SIZE points of the space of both.
+  divide = function(window: Part, rest: string): (true) | (nil, Failure)
+    return going.divided(window, tonumber(rest) or 0)
+  end,
   -- `move N` moves the window to the column with the number or the id N. The number after the last column makes a new one, which stays out of view if
   -- the page is full. `move ID N` moves it to the place N, from 1, among the other windows of that column.
   move = function(window: Part, rest: string): (true) | (nil, Failure)
@@ -3530,6 +3628,16 @@ local COLUMN <const>: {string: function(column: Part, rest: string): (true) | (n
     end
     going.rank(columns, column, at)
     laid(column.id)
+    return true
+  end,
+  -- `divide SIZE` gives the column at the left SIZE points of the width of both.
+  divide = function(column: Part, rest: string): (true) | (nil, Failure)
+    return going.divided(column, tonumber(rest) or 0)
+  end,
+  -- `first` makes the column the first one in view, or as near to that as it can be. A host has moved there itself.
+  first = function(column: Part): (true) | (nil, Failure)
+    local _ = going.view:turn(index_of_part(columns, column) - going.view:at())
+    going.shows(column.id)
     return true
   end,
   -- `show` brings the column into view.
@@ -4733,11 +4841,10 @@ local record Row
   windows: {Row}
 end
 
---- Arranges the columns and windows according to `text`. The page must name each one, because it can have an older layout than this program. A program
---- can write a layout that it read before (`restores`):
+--- Arranges the columns and windows according to `text`, a layout that a program read before:
 --- - A window that is gone is left out. A column that is gone comes back if one of its windows is still there.
 --- - A window that came since then stays in its column. If that is not a column of the layout, the window moves to the last one, and its column closes.
-local function lay(text: string, restores: boolean): (true) | (nil, Failure)
+local function lay(text: string): (true) | (nil, Failure)
   local rows, why = Json.decode_array(text)
   if rows == nil then return nil, why end
   local seen: mut {string: boolean} = {}
@@ -4747,8 +4854,8 @@ local function lay(text: string, restores: boolean): (true) | (nil, Failure)
     local id, size = Json.string_of(one["id"]) or "", Json.number_of(one["size"]) or 0
     local part = parts[id]
     local gone = part == nil or part.waits ~= nil
-    if (gone and not restores) or (not gone and (part!.windows ~= nil) ~= column) or seen[id] == true or not (size > 0) then
-      return nil, Failure.new("layout: " .. id .. " is unknown, occurs twice or has no size")
+    if (not gone and (part!.windows ~= nil) ~= column) or seen[id] == true or not (size > 0) then
+      return nil, Failure.new("layout: " .. id .. " occurs twice, has no size, or is no " .. (if column then "column" else "window" end))
     end
     seen[id] = true
     if gone then return false, size end
@@ -4775,17 +4882,12 @@ local function lay(text: string, restores: boolean): (true) | (nil, Failure)
   end
   --- The windows that the layout does not name, and their columns.
   local others: mut {{Part}} = {}
-  local missing = false
   for _, column in ipairs(columns) do
-    if seen[column.id] ~= true then missing = true end
     for _, window in ipairs(column.windows or {}) do
       if seen[window.id] ~= true then others[#others + 1] = { window, column } end
     end
   end
-  if not restores and (missing or #others > 0) then
-    return nil, Failure.new("layout: a window or column is missing")
-  end
-  if restores and #all == 0 then
+  if #all == 0 then
     return nil, Failure.new("layout: none of its columns and windows is on the page now")
   end
   local before = { table.unpack(columns) }
@@ -5027,7 +5129,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
     tell({ kind = "came", id = part.id })
   end
   -- `where` also comes when a text scrolls by itself, and the person can move a window while they are in another one.
-  if person and part ~= false and file ~= "where" and (file ~= "ctl" or data:find("^move ") == nil) then
+  if person and part ~= false and file ~= "where" and (file ~= "ctl" or (data:find("^move ") or data:find("^drop ") or data:find("^divide ")) == nil) then
     active = if part.windows ~= nil then part.id else column_of(part).id end
     if part.windows == nil then
       going.recently, going.turns = part.id, going.turns + 1
@@ -5109,15 +5211,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
     if person then going.picks(if part == false then nil else part end) end
   elseif part == false then
     if file == "layout" then
-      local ok, why = lay(data, not person)
-      -- The page shows what it wrote, so it needs the layout that it has not got.
-      if ok == nil then
-        if person then
-          going.refused = data
-        end
-        return nil, why
-      end
-      return true
+      return lay(data)
     end
     return nil, Failure.new(path .. ": cannot be written")
   elseif part.windows == nil and file == "add" then
@@ -5422,7 +5516,7 @@ local function back(): boolean
       trail[math.tointeger(tonumber(n)) or 0] = Json.object_of(one) or {}
     end
   end
-  local ok = lay(Json.string_of(kept["layout"]) or "", false)
+  local ok = lay(Json.string_of(kept["layout"]) or "")
   if ok == nil then
     for id in pairs(parts) do
       parts[id] = nil
@@ -5735,20 +5829,6 @@ Poll.run(function()
     local ok, why = write(path, data, true, nil, nil, Json.integer_of(call["on"]), Json.integer_of(call["lines"]), Json.integer_of(call["at"]))
     -- The page can have made changes since it sent this line. The number tells it which updates are older than those changes.
     tell({ kind = "did", n = Json.integer_of(call["n"]) or 0, took = (Clock.monotonic_ns() - began) / 1000000, error = if ok == nil then tostring(why) else nil end })
-    -- The same goes for its columns: it took no layout before this answer, and dropped what came for a part that it did not know.
-    if going.refused ~= nil then
-      local had = going.refused!
-      going.refused = nil
-      going.shows()
-      for _, column in ipairs(columns) do
-        for _, one in ipairs({ column, table.unpack(column.windows or {}) }) do
-          if had:find(one.id, 1, true) == nil then
-            told(one)
-            if one.windows == nil then told_status(one) end
-          end
-        end
-      end
-    end
     -- The page takes no update of a text that it has just changed, so what a program changed meanwhile goes there now.
     local typed = parts[path:match("^(%w+)/body$") or ""]
     if typed ~= nil and typed.updates ~= nil and typed.updates!:waits() then

@@ -152,8 +152,23 @@ local function test_the_page_changes_and_keeps_the_layout()
     local home, echo = desk:window("home.md").id, desk:window("+echo").id
     local first, last = desk.column_ids[1]!, desk.column_ids[2]!
     -- A person drags both windows into the last column.
-    desk:write("page/layout", string.format('[{"id":%q,"size":1,"windows":[]},{"id":%q,"size":3,"windows":[{"id":%q,"size":2},{"id":%q,"size":1}]}]', first, last, echo, home))
-    assert(desk.refused == nil, desk.refused)
+    desk:write(home .. "/ctl", "drop " .. last .. " 2000")
+    columns(desk, "| +echo home.md")
+    desk:write(echo .. "/ctl", "drop " .. first .. " 0")
+    columns(desk, "+echo | home.md")
+    desk:write(echo .. "/ctl", "drop " .. last .. " 0")
+    columns(desk, "| +echo home.md")
+    -- The only window of a column stays, and a column that is gone gives an error and the layout again.
+    desk:write(echo .. "/ctl", "drop " .. first .. " 0")
+    desk:write(echo .. "/ctl", "drop " .. first .. " 300")
+    columns(desk, "+echo | home.md")
+    desk:write(echo .. "/ctl", "drop " .. last .. " 0")
+    local said = #desk.said + 1
+    desk:write(echo .. "/ctl", "drop gone 0")
+    assert(desk.refused ~= nil)
+    desk:heard("layout", function(_: Host.Message): boolean return true end, said)
+    desk:press("+Errors", "Del")
+    columns(desk, "| +echo home.md")
     local again = Desk.again(desk)
     columns(again, "| +echo home.md")
     again:close()
@@ -278,7 +293,7 @@ local function test_a_program_restores_the_layout()
       desk:ctl(name, "move 3")
     end
     desk:line("home.md", "win cat page/layout > before")
-    local before = desk:wait("the layout", function(): string?
+    desk:wait("the layout", function(): string?
       local text = desk:file("before") or ""
       return if text ~= "" then text else nil end
     end)
@@ -292,9 +307,6 @@ local function test_a_program_restores_the_layout()
     desk:ctl("+Far", "move 4")
     desk:ctl(desk.column_ids[3]!, "delcol")
     columns(desk, "home.md +Beside | +echo | +Far +Plan")
-    -- The page itself must name all windows.
-    desk:write("page/layout", before)
-    assert(desk.refused ~= nil, desk:picture())
     desk:line("home.md", "win write page/layout < before; rm before")
     desk:wait("the end of the line", function(): true?
       return if desk:file("before") == nil then true else nil end

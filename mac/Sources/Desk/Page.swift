@@ -81,8 +81,6 @@ public final class Page: NSView, Owner {
   private(set) var rows = 3
   /// What the numbers of the columns and the letters of the windows show, by the ids of these.
   private var signs_: [String: Message.Sign] = [:]
-  /// What the layout that the page wrote last shows, and a layout that came before the program had that one.
-  private var wrote: [Message.Column] = [], later: [Message.Column]?
   /// Counts the layouts of the program. A drag goes on from a new one, because it can name other windows.
   private var layouts = 0
 
@@ -122,7 +120,7 @@ public final class Page: NSView, Owner {
   /// Starts the machine. With `plain` it runs the original of each program. A locked machine first asks the person.
   public func start(plain: Bool = false) {
     speed.starting(); failure?.removeFromSuperview(); failure = nil; starts += 1; empty(); dawn?.removeFromSuperview(); dawn = nil; pictures = pictures.mapValues { ("", $0.image) }
-    (writing, calls, seen, step, later, rising, ready) = ([:], 0, 0, 0, nil, nil, false); status.pieces = []; tag_.put("Loading cosmic"); tag_.words = []
+    (writing, calls, seen, step, rising, ready) = ([:], 0, 0, 0, nil, false); status.pieces = []; tag_.put("Loading cosmic"); tag_.words = []
     let start = starts, found = Result { try vault.record }
     if case .failure(let error) = found { return failed("The app cannot read locked.json", error.localizedDescription) }
     guard case .success(let record?) = found, key == nil else { return run(plain) }
@@ -249,7 +247,6 @@ public final class Page: NSView, Owner {
     case .did:
       seen = it.n ?? 0; speed.did(seen, it.took ?? 0); writing = writing.filter { $0.value > seen }; windows.values.forEach { $0.ink.did(seen) }; map?.drops(seen)
       if let error = it.error { NSLog("%@", error) }
-      if let rows = later, writing["page/layout"] == nil { later = nil; if outline(rows) != wrote { lay(rows) } }
       if it.n == 0, waits != nil { waits = nil; if it.error != nil { stop(); start() } }
     case .ready: ready = true; speed.ready(goes ? "resume" : "start")
     case .keep: if let host = it.host, let key = it.key { keep(key, for: host) }
@@ -264,7 +261,7 @@ public final class Page: NSView, Owner {
     case .said: one?.said(it.body == true, it.to ?? 0); talk.done()
 
     // A layout that came before the program had the one of the page waits, because it would undo what the person did.
-    case .layout: if writing["page/layout"] != nil { later = it.columns } else { later = nil; lay(it.columns ?? [], next: it.id) }
+    case .layout: lay(it.columns ?? [], next: it.id)
     case .strip: rows = it.rows ?? rows
     case .signs: signs_ = it.signs?.all ?? [:]; needsLayout = true
     // The new words can take another number of rows.
@@ -430,7 +427,7 @@ public final class Page: NSView, Owner {
     dawn?.frame = NSRect(x: ((wide - 96) / 2).rounded(), y: ((bounds.height - 96) / 2).rounded(), width: 96, height: 96)
     if let map { edges.forEach { $0.isHidden = true }; return map.stand() }
     if area.bounds.size != area.frame.size || area.bounds.origin != .zero { area.bounds = NSRect(origin: .zero, size: area.frame.size); area.color = look.paper }
-    let shown = strip.seen, widths = strip.widths; var lines: [(NSRect, () -> ((CGFloat) -> Void), Bool)] = []
+    let shown = strip.seen, widths = strip.widths; var lines: [(box: NSRect, begin: () -> ((CGFloat) -> Void), end: () -> Void, across: Bool)] = []
     // During a move, the columns beside those in view show too.
     var places: [(n: Int, x: Double, width: Double)] = [], x = 0.0, covers: WindowView?
     for (place, n) in shown.enumerated() { let width = place == shown.count - 1 ? wide - x : widths[place].rounded(); places.append((n, x - slide, width)); x += width }
@@ -467,21 +464,23 @@ public final class Page: NSView, Owner {
         if one.tag_.isFocused, one.barHeight > one.frame.height { one.frame.size.height = min(one.barHeight, area.frame.height - one.frame.minY); if one.frame.height > sizes[k] + 0.5 { covers = one } }
         // A tag that needs another number of rows changes the parts of a window whose frame is the same.
         one.fit()
-        if k > 0 { lines.append((NSRect(x: x, y: high + y.rounded() - 3, width: width, height: 6), { [weak self] in self?.dividing(all[k - 1], one) ?? { _ in } }, false)) }
+        if k > 0 { lines.append((NSRect(x: x, y: high + y.rounded() - 3, width: width, height: 6), { [weak self] in self?.dividing(all[k - 1], one) ?? { _ in } }, { [weak self] in
+          if let self, let size = self.strip.columns.lazy.flatMap(\.windows).first(where: { $0.id == all[k - 1].id })?.size { self.asks(one.id, "divide \(size)") }
+        }, false)) }
         y += sizes[k]
       } }
       if place > 0 || slide != 0 { lines.append((NSRect(x: x - 4, y: high, width: 9, height: area.frame.height), { [weak self] in
         guard place > 0, place <= widths.count else { return { _ in } }
         let was = widths[place - 1], least = self?.least ?? 1; return { by in self?.strip.divide(place: place - 1, size: was + by, least: least); self?.needsLayout = true }
-      }, true)) }
+      }, { [weak self] in if let self, place > 0, place <= self.strip.widths.count { self.asks(column.id, "divide \(self.strip.widths[place - 1])") } }, true)) }
     }
     if let covers, area.subviews.last !== covers { area.sortSubviews({ a, b, top in
       let top = Unmanaged<NSView>.fromOpaque(top!).takeUnretainedValue(); return a === top ? .orderedDescending : b === top ? .orderedAscending : .orderedSame
     }, context: Unmanaged.passUnretained(covers).toOpaque()) }
     // The lines lie above the windows, and a line that is dragged stays the same view.
     while edges.count > lines.count { edges.removeLast().removeFromSuperview() }
-    while edges.count < lines.count { let one = Edge(); one.end = { [weak self] in self?.keep() }; edges.append(one); addSubview(one, positioned: .above, relativeTo: area) }
-    for (edge, line) in zip(edges, lines) { edge.look = look; edge.isHidden = false; edge.frame = line.0; edge.begin = line.1; edge.across = line.2; edge.needsDisplay = true }
+    while edges.count < lines.count { let one = Edge(); edges.append(one); addSubview(one, positioned: .above, relativeTo: area) }
+    for (edge, line) in zip(edges, lines) { edge.look = look; edge.isHidden = false; edge.frame = line.box; edge.begin = line.begin; edge.end = line.end; edge.across = line.across; edge.needsDisplay = true }
     numbers.all = strip.columns.enumerated().map { n, column in
       Numbers.One(state: signs_[column.id]?.state, seen: shown.contains(n), empty: column.windows.isEmpty, about: signs_[column.id]?.about ?? "")
     }
@@ -515,11 +514,11 @@ public final class Page: NSView, Owner {
   func drag(_ id: String, _ down: NSEvent) {
     measured()
     // Each move starts from the layout before the drag, so the path of the mouse has no effect on the result.
-    var was = strip, layouts = layouts, moved = false, at = down.locationInWindow, side = (by: 0, since: 0.0)
+    var was = strip, layouts = layouts, moved = false, act = "", at = down.locationInWindow, side = (by: 0, since: 0.0)
     let one = windows[id]
     let ends = { [self] in numbers.dragging = false; numbers.onto = nil; needsLayout = true }
     func move() {
-      moved = true; NSCursor.closedHand.set(); numbers.dragging = one != nil; drop(id, at: area.convert(at, from: nil), from: was)
+      moved = true; NSCursor.closedHand.set(); numbers.dragging = one != nil; act = drop(id, at: area.convert(at, from: nil), from: was)
       numbers.onto = one == nil ? nil : numbers.number(at: numbers.convert(at, from: nil))
       if numbers.onto != nil { back(to: was) }
       needsLayout = true; layoutSubtreeIfNeeded()
@@ -548,34 +547,24 @@ public final class Page: NSView, Owner {
     hand.clicked(); hand.asks()
     if let onto { if strip.column(of: id) != onto - 1 { hand.carried = id }; return write("\(id)/ctl", "move \(onto)") }
     if !moved { hand.sized = id; return write("\(id)/ctl", "size") }
-    keep(); hold(id)
+    asks(id, act); hold(id)
   }
   /// Puts the columns and windows as they were in the layout `was`.
   private func back(to was: Strip) { strip = was; for column in was.columns { for one in column.windows { windows[one.id]?.how = one.how } } }
-  /// Moves a window or a column to `point` of the area below the tag of the page. `was` is the layout before.
-  func drop(_ id: String, at point: NSPoint, from was: Strip) {
+  /// Moves a window or a column to `point` of the area below the tag of the page. `was` is the layout before. Returns the act for this, with which the program
+  /// does the same.
+  func drop(_ id: String, at point: NSPoint, from was: Strip) -> String {
     back(to: was)
-    guard windows[id] != nil else { strip.put(column: id, x: point.x); return }
+    guard windows[id] != nil else { strip.put(column: id, x: point.x); return "move \((strip.column(of: id) ?? 0) + 1)" }
     var side = 0.0, place = 0; let widths = strip.widths
     while place < widths.count - 1 && point.x >= side + widths[place] { side += widths[place]; place += 1 }
-    let n = strip.seen[place], view = columns[strip.columns[n].id]!
+    let n = strip.seen[place], to = strip.columns[n].id, view = columns[to]!, y = point.y - view.barHeight - view.above.high
     if let from = strip.column(of: id) { loose(from) }; loose(n)
-    strip.put(window: id, into: n, y: point.y - view.barHeight - view.above.high, room: view.free, rows: rows)
+    strip.put(window: id, into: n, y: y, room: view.free, rows: rows)
+    return "drop \(to) \(y)"
   }
-  /// Reports the present layout, after the person changed it here.
-  func keep() {
-    hand.forget(); room()
-    let widths = strip.widths, all = max(widths.reduce(0, +), 1), shown = strip.seen, share = { (size: Double) in max(size, 0.001) }
-    for n in strip.columns.indices { let place = shown.firstIndex(of: n); strip.columns[n].seen = place != nil; strip.columns[n].size = share(place.map { widths[$0] / all } ?? 0); for k in strip.columns[n].windows.indices { strip.columns[n].windows[k].size = share(strip.columns[n].windows[k].size) } }
-    wrote = outline(strip.columns); write("page/layout", String(decoding: try! JSONEncoder().encode(strip.columns), as: UTF8.self))
-  }
-  /// Returns what shows of a layout, to compare it with another one.
-  private func outline(_ rows: [Message.Column]) -> [Message.Column] {
-    rows.map { row in
-      var row = row; row.size = row.seen ? (row.size * 1000).rounded() : 0
-      row.windows = row.windows.map { one in var one = one; one.size = (one.size * 100).rounded(); return one }; return row
-    }
-  }
+  /// Asks the program for what a drag has shown already.
+  func asks(_ id: String, _ act: String) { hand.forget(); write("\(id)/ctl", act) }
   /// The minimum width of a column.
   private var least: Double { look.style.number("column_width", 320) }
   /// The space for the columns, from which the program finds how many of them fit.
