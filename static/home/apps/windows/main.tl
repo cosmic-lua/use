@@ -316,6 +316,8 @@ local record Going
   mut heights: function(column: Part): {string: number}
   --- Runs `size` and `raise` of `ctl`.
   mut sized: function(window: Part, how?: string)
+  --- The layout of the page that the program just refused.
+  mut refused?: string
   mut raised: function(window: Part)
   mut put_at: function(column: Part, window: Part, at: integer)
   mut puts: function(all: mut {Part}, at: integer, one: Part)
@@ -4931,18 +4933,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
       -- The page shows what it wrote, so it needs the layout that it has not got.
       if ok == nil then
         if person then
-          going.shows()
-          -- It has dropped what came for a part that it did not know.
-          for _, column in ipairs(columns) do
-            for _, one in ipairs({ column, table.unpack(column.windows or {}) }) do
-              if data:find(one.id, 1, true) == nil then
-                told(one)
-                if one.windows == nil then
-                  told_status(one)
-                end
-              end
-            end
-          end
+          going.refused = data
         end
         return nil, why
       end
@@ -5502,6 +5493,20 @@ Poll.run(function()
     local ok, why = write(path, data, true, nil, nil, Json.integer_of(call["on"]), Json.integer_of(call["lines"]), Json.integer_of(call["at"]))
     -- The page can have made changes since it sent this line. The number tells it which updates are older than those changes.
     tell({ kind = "did", n = Json.integer_of(call["n"]) or 0, took = (Clock.monotonic_ns() - began) / 1000000, error = if ok == nil then tostring(why) else nil end })
+    -- The same goes for its columns: it took no layout before this answer, and dropped what came for a part that it did not know.
+    if going.refused ~= nil then
+      local had = going.refused!
+      going.refused = nil
+      going.shows()
+      for _, column in ipairs(columns) do
+        for _, one in ipairs({ column, table.unpack(column.windows or {}) }) do
+          if had:find(one.id, 1, true) == nil then
+            told(one)
+            if one.windows == nil then told_status(one) end
+          end
+        end
+      end
+    end
     -- The page takes no update of a text that it has just changed, so what a program changed meanwhile goes there now.
     local typed = parts[path:match("^(%w+)/body$") or ""]
     if typed ~= nil and typed.updates ~= nil and typed.updates!:waits() then

@@ -343,9 +343,12 @@ local function test_a_refused_layout_shows_what_the_page_did_not_have()
   Desk.run(function(desk)
     desk:line("home.md", "New a.txt")
     local a = desk:window("a.txt").id
-    local said = #desk.said
+    local said = #desk.said + 1
     desk:write("page/layout", string.format('[{"id":%q,"size":1,"seen":true,"windows":[{"id":%q,"size":1,"seen":true}]}]', desk.column_ids[1]!, desk:window("home.md").id))
     assert(desk.refused ~= nil)
+    -- The page takes nothing for such a window before the answer to its write.
+    while desk.said[said]!.kind ~= "did" do said = said + 1 end
+    desk:heard("layout", function(_: Host.Message): boolean return true end, said)
     desk:heard("tag", function(one: Host.Message): boolean return one.id == a end, said)
     desk:heard("body", function(one: Host.Message): boolean return one.id == a end, said)
   end)

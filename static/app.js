@@ -648,6 +648,8 @@ const view = {
   },
   /** Returns the distance in pixels of the column in view from the start of the row. */
   get start() { return sum(this.widths(), -this.at, 0); },
+  /** A layout came while a finger scrolls the row, and changed neither the columns nor the view. The row then stays where the finger has it. */
+  swiped: false,
   /** Puts the columns in a row, and the view at its place. */
   place() {
     const {at} = this, wide = this.widths(), map = document.documentElement.classList.contains('map');
@@ -656,7 +658,7 @@ const view = {
       style.order = n; style.flex = `0 0 ${wide[mod(n - at, wide.length)]}px`; classList.toggle('leads', n === (map ? 0 : at));
       column.element.dataset.n = column.box.textContent = n + 1;
     });
-    columns.element.scrollLeft = map ? 0 : this.start;
+    if (!this.swiped) columns.element.scrollLeft = map ? 0 : this.start;
   },
   /** Ends a move: the view stands still at its place. */
   rest() { this.goal = undefined; columns.element.style.scrollSnapType = ''; this.place(); },
@@ -1913,7 +1915,7 @@ function lay(rows, next) {
   const seen = new Set(), known = columns.all.length > 0, here = current?.element.contains(document.activeElement);
   const part = ({id, size}, Kind) => { if (!parts.has(id)) parts.set(id, new Kind(id)); const it = parts.get(id); it.size = size; seen.add(id); return it; }, fitted = [];
   // If only the view changed, the columns move there.
-  const strip = columns.element, from = strip.scrollLeft, before = columns.all, same = before.length === rows.length && before.every(({id}, n) => id === rows[n].id), was = view.first;
+  const strip = columns.element, from = strip.scrollLeft, before = columns.all, same = before.length === rows.length && before.every(({id}, n) => id === rows[n].id), was = view.first, away = finger && !view.goal && Math.abs(from - view.start) > 2;
   columns.all = rows.map(row => {
     const column = part(row, Column), {windows} = column, {all} = windows, now = row.windows.map(one => { const it = part(one, Window); if (it.how !== one.how) { it.how = one.how; fitted.push(it); } return it; });
     if (all.length !== now.length || all.some((one, n) => one !== now[n])) windows.all = now;
@@ -1924,7 +1926,7 @@ function lay(rows, next) {
   if (!view.sure || !columns.all.includes(view.first)) { view.first = parts.get(shown[0]?.id); view.places = shown.map(({size}) => size); }
   for (const column of columns.all) column.windows.lay();
   for (const one of fitted) one.fit();
-  if (same && view.first !== was && !map.on && !dragged) view.lay(from); else columns.lay();
+  if (same && view.first !== was && !map.on && !dragged) view.lay(from); else { view.swiped = away && same && view.first === was && !map.on; columns.lay(); view.swiped = false; }
   room();
   for (const [id, one] of parts) if (!seen.has(id)) { one.element.remove(); one.uncolor?.(); if (talk.one === one) talk.quit(false); one.tag.gone(); parts.delete(id); }
   // The program then sends the new active window.
