@@ -6,6 +6,8 @@ extension Page {
   /// The window whose name is `name`.
   func named(_ name: String) -> WindowView? { windows.values.first { $0.name == name } }
   public func text(_ name: String) -> String? { named(name)?.text }
+  /// Forgets the key of the disk, as an app that starts.
+  public func forgets() { key = nil }
   public func tag(_ name: String) -> String? { named(name)?.tag_.text }
   /// Whether a command in the tag of a window has something to do.
   public func offers(_ command: String, in name: String) -> Bool? { named(name).map { one in one.tag_.words.contains { one.tag_.content.substring(with: $0) == command } } }
