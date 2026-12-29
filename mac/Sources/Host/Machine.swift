@@ -1,24 +1,14 @@
 import Foundation
 
-/// The places on this computer that a machine uses.
+/// The places on this computer that the app uses beside the machine.
 public struct Places: Sendable {
   /// The folder with the disk of the machine, its cache and its builds.
   public var disk: URL
-  /// The program `cosmic`.
+  /// The program `cosmic`, which runs `bridge` beside the machine.
   public var cosmic: URL
-  /// The folder of the first program, `main.tl` (static/boot.tl).
-  public var boot: URL
-  /// The folder with the files that a person finds in their home folder at first (static/home).
-  public var files: URL
-  /// The program that locks the disk (mac/lock.tl).
-  public var lock: URL
   /// The program that runs the agents of this computer (cmd/bridge/main.tl).
   public var bridge: URL
-  public init(disk: URL, cosmic: URL, boot: URL, files: URL, lock: URL, bridge: URL) { self.disk = disk; self.cosmic = cosmic; self.boot = boot; self.files = files; self.lock = lock; self.bridge = bridge }
-  /// The variables for `cosmic`.
-  var environment: [String: String] {
-    ProcessInfo.processInfo.environment.merging(["DISK": disk.path, "USE_FILES": files.path, "COSMIC_BUILD_HOME": "\(disk.path)/builds", "XDG_CACHE_HOME": "\(disk.path)/cache", "COSMIC_MEASURE": "\(disk.path)/measures.db", "TERM": "dumb"]) { $1 }
-  }
+  public init(disk: URL, cosmic: URL, bridge: URL) { self.disk = disk; self.cosmic = cosmic; self.bridge = bridge }
 }
 
 /// Collects bytes, and returns each complete line of them.
@@ -33,54 +23,33 @@ struct Lines {
   }
 }
 
-/// What runs `cosmic machine` and carries its bytes: a child process, or the native host of cosmic in this process (mac/Sources/Inside).
+/// What runs a program, such as `cosmic machine`, and carries its bytes: the native host of cosmic in this process (mac/Sources/Inside).
 public protocol Carrier: AnyObject {
-  /// Starts the machine. Each function is called on any thread: with bytes of the output and of the errors, and once with the status when it has ended.
+  /// Starts the program. Each function is called on any thread: with bytes of the output and of the errors, and once with the status, after the last bytes.
   func start(output: @escaping (Data) -> Void, errors: @escaping (Data) -> Void, ended: @escaping (Int) -> Void) throws
   /// Writes to the input. This waits while the input is full.
   func write(_ bytes: Data)
-  /// Ends the input, so that the machine ends when its programs have ended.
+  /// Ends the input. A machine then ends when its programs have ended.
   func close()
-  /// Ends the machine now.
+  /// Ends the program now.
   func end()
 }
 
-#if os(macOS)
-/// `cosmic machine` as a child process.
-public final class Child: Carrier {
-  private let process = Process(), input = Pipe(), output = Pipe(), errors = Pipe()
-  public init(_ places: Places, plain: Bool, locked: Bool, bridge: Bridge?) {
-    let disk = places.disk.path
-    // The release of cosmic for all systems is also a shell script, which only a shell can start.
-    process.executableURL = URL(fileURLWithPath: "/bin/sh")
-    process.arguments = ["-c", "exec \"$0\" machine \"$@\"", places.cosmic.path] + (locked ? ["--encrypted", "\(disk)/locked.db"] : ["\(disk)/machine.db"])
-    var env = places.environment
-    env.merge(bridge?.environment ?? [:]) { $1 }
-    env["PLAIN"] = plain ? "1" : nil
-    process.environment = env
-    process.currentDirectoryURL = places.disk
-    (process.standardInput, process.standardOutput, process.standardError) = (input, output, errors)
-  }
-  public func start(output took: @escaping (Data) -> Void, errors failed: @escaping (Data) -> Void, ended: @escaping (Int) -> Void) throws {
-    read(output, took); read(errors, failed)
-    process.terminationHandler = { ended(Int($0.terminationStatus)) }
-    try process.run()
-  }
-  public func write(_ bytes: Data) { try? input.fileHandleForWriting.write(contentsOf: bytes) }
-  public func close() { try? input.fileHandleForWriting.close() }
-  public func end() {
-    guard process.isRunning else { return }
-    process.terminate()
-    DispatchQueue.global().asyncAfter(deadline: .now() + 1) { [process] in if process.isRunning { kill(process.processIdentifier, SIGKILL) } }
-  }
+/// Prepares a program that runs in this process.
+public struct Carry {
+  /// Prepares a machine. With `plain` it runs the original of each program, and not the person's version. With `locked` its disk is encrypted, and `variables`
+  /// are more variables for its programs.
+  public let machine: (_ plain: Bool, _ locked: Bool, _ variables: [String: String]) throws -> Carrier
+  /// Prepares the program that locks the disk (mac/lock.tl). `copy` is the name of the copy that it makes.
+  public let lock: (_ copy: String) throws -> Carrier
+  public init(machine: @escaping (_ plain: Bool, _ locked: Bool, _ variables: [String: String]) throws -> Carrier, lock: @escaping (_ copy: String) throws -> Carrier) { self.machine = machine; self.lock = lock }
 }
-#endif
 
-/// Calls `took` with the bytes that come from `pipe`, until its end.
-public func read(_ pipe: Pipe, _ took: @escaping (Data) -> Void) {
+/// Calls `took` with the bytes that come from `pipe`, and `ended` after the last ones.
+public func read(_ pipe: Pipe, _ took: @escaping (Data) -> Void, ended: @escaping () -> Void = {}) {
   pipe.fileHandleForReading.readabilityHandler = { file in
     let bytes = file.availableData
-    if bytes.isEmpty { file.readabilityHandler = nil } else { took(bytes) }
+    if bytes.isEmpty { file.readabilityHandler = nil; ended() } else { took(bytes) }
   }
 }
 
@@ -110,12 +79,6 @@ public final class Machine {
     signal(SIGPIPE, SIG_IGN)
     self.carrier = carrier; self.first = first; self.key = key
   }
-#if os(macOS)
-  /// Prepares a machine in a child process. With `plain` it runs the original of each program, and not the person's version.
-  public convenience init(_ places: Places, plain: Bool = false, key: Data? = nil, bridge: Bridge? = nil) {
-    self.init(Child(places, plain: plain, locked: key != nil, bridge: bridge), first: places.boot.appendingPathComponent("main.tl").path, key: key)
-  }
-#endif
 
   /// Starts the machine. `keys` are the person's keys by host, which its programs can use and cannot read.
   public func start(keys: [String: String]) throws {

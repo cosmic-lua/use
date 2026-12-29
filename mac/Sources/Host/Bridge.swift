@@ -6,7 +6,7 @@ import Foundation
 public final class Bridge {
   private let port: Int, secret: String, process = Process(), input = Pipe(), asks: Bool
   /// The variables that tell the machine about this bridge.
-  var environment: [String: String] { ["BRIDGE": "http://localhost:\(port)", "BRIDGE_SESSION": secret] }
+  public var environment: [String: String] { ["BRIDGE": "http://localhost:\(port)", "BRIDGE_SESSION": secret] }
 
   /// `variables` are for the agents, in place of the question to the shell where their programs are.
   public init?(_ places: Places, variables: [String: String]? = nil) {

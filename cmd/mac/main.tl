@@ -2,16 +2,23 @@
 ---
 --- - `bin/cosmic cmd/mac/main.tl make` makes the app, o/mac/cosmic.app;
 --- - `bin/cosmic cmd/mac/main.tl check` makes it and tests its windows. The pictures of the tests are in o/mac/check. The
----   programs in tests/bridge stand in for Claude Code and Antigravity.
+---   programs in tests/bridge stand in for Claude Code and Antigravity;
+--- - `bin/cosmic cmd/mac/main.tl install` puts the newest app of main that passed its tests in ~/Applications and opens it. GitHub made it, and `gh` gets
+---   it. With the number of a run of the workflow `mac` it takes the app of that run, and with `made` the one that `make` made. An app that runs there
+---   quits first, as with Cmd+Q.
 ---
---- The app has its own cosmic, the one that runs this program, and the files of the page that its machine needs.
+--- `make` and `check` need o/machine, the machine of the app and its library (cmd/machine). The app also has the cosmic that runs this program, for the programs
+--- beside its machine, and the files of the page that its machine needs.
 
 local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
+local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
 local Proc = require("cosmic.proc")
+local String = require("cosmic.string")
 
 local OUT <const> = "o/mac"
+local MACHINE <const> = "o/machine"
 local APP <const> = OUT .. "/cosmic.app"
 local INFO <const> = [[
 <?xml version="1.0" encoding="UTF-8"?>
@@ -43,6 +50,9 @@ end
 
 --- Compiles a program of the package mac/ and returns its path.
 local function build(product: string): string
+  assert(Fs.stat(MACHINE) ~= nil, "there is no " .. MACHINE .. ": cmd/machine/main.tl says how to make it")
+  assert(Fs.remove_tree("mac/CosmicHost.xcframework"))
+  assert(Fs.copy_tree(MACHINE .. "/CosmicHost.xcframework", "mac/CosmicHost.xcframework"))
   run({ "/usr/bin/swift", "build", "-c", "release", "--package-path", "mac", "--product", product }, 15)
   return "mac/.build/release/" .. product
 end
@@ -59,8 +69,10 @@ local function lay(to: string)
   copy("static/boot.tl", to .. "/boot/main.tl")
   -- The first program runs before the files are in the machine, so it has its own copy of this module.
   copy("static/home/lib/own.tl", to .. "/boot/lib/own.tl")
-  copy("mac/lock.tl", to .. "/lock.tl")
+  assert(Fs.mkdirs(to .. "/lock"))
+  copy("mac/lock.tl", to .. "/lock/lock.tl")
   copy("cmd/bridge/main.tl", to .. "/bridge.tl")
+  copy(MACHINE .. "/cosmic.db", to .. "/cosmic.db")
   copy(assert(Proc.executable()), to .. "/cosmic")
   assert(Fs.chmod(to .. "/cosmic", 0x1ed))
 end
@@ -88,13 +100,63 @@ local function check()
   run({ program, OUT .. "/parts", OUT .. "/check", "tests/bridge" }, 12)
 end
 
+--- Quits the app, from where ever it was opened, as two of them would use one disk. Waits until it has ended. It needs no permission of the person, which AppleScript would.
+local QUIT <const> = [[
+ObjC.import('AppKit')
+function run() {
+  const mine = () => ObjC.unwrap($.NSRunningApplication.runningApplicationsWithBundleIdentifier('as.cosmic.use'))
+  mine().forEach(one => one.terminate)
+  for (let n = 0; n < 100 && mine().length; n++) $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(0.1))
+  if (mine().length) throw new Error('the app that is open did not quit')
+}
+]]
+
+local function install(which?: string)
+  local from: string = APP
+  if which ~= "made" then
+    local gh = assert(Proc.find("gh"))
+    local number: string? = which
+    if number == nil then
+      local found = assert(Child.run({ gh, "run", "list", "-R", "cosmic-lua/use", "--workflow", "mac.yml", "--branch", "main", "--event", "push", "--status", "success", "--limit", "1",
+        "--json", "databaseId", "--jq", ".[].databaseId" }, { timeout_ns = Clock.seconds(60), stdout = "capture" }))
+      number = String.trim(found.stdout or "")
+      assert(found.ok and number ~= "", "GitHub has no app of main that passed its tests")
+    end
+    local came = OUT .. "/came"
+    assert(Fs.remove_tree(came))
+    run({ gh, "run", "download", number!, "-R", "cosmic-lua/use", "-n", "mac", "-D", came }, 10)
+    local packed = assert(Fs.walk(came, { skip = function(entry: string): boolean
+      return entry:find("%.png$") ~= nil
+    end }))
+    for _, name in ipairs(packed) do
+      if name:find("cosmic.app.tar.gz", 1, true) ~= nil then
+        run({ "/usr/bin/tar", "-xzf", came .. "/" .. name, "-C", came }, 1)
+      end
+    end
+    from = came .. "/cosmic.app"
+  end
+  assert(Fs.stat(from) ~= nil, "there is no " .. from)
+  local folder = assert(Env.get("HOME")) .. "/Applications"
+  local to, next_ = folder .. "/cosmic.app", folder .. "/.cosmic-next.app"
+  assert(Fs.mkdirs(folder))
+  assert(Fs.remove_tree(next_))
+  run({ "/usr/bin/ditto", from, next_ }, 2)
+  run({ "/usr/bin/osascript", "-l", "JavaScript", "-e", QUIT }, 1)
+  assert(Fs.remove_tree(to))
+  assert(Fs.rename(next_, to))
+  run({ "/usr/bin/open", to }, 1)
+  print(to)
+end
+
 return function(argv: {string}): integer
   if argv[1] == "make" and #argv == 1 then
     make()
   elseif argv[1] == "check" and #argv == 1 then
     check()
+  elseif argv[1] == "install" and #argv <= 2 then
+    install(argv[2])
   else
-    local _, _ = Fs.stderr:write("usage: cmd/mac/main.tl make | check\n")
+    local _, _ = Fs.stderr:write("usage: cmd/mac/main.tl make | check | install [RUN | made]\n")
     return 2
   end
   return 0

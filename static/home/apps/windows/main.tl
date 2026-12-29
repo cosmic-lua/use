@@ -1182,7 +1182,7 @@ local function appear(window: Part)
   -- The program can have reported something before.
   told_status(window)
   offer(window)
-  if Clock.monotonic_ns() - (window.goes or 0) < Clock.seconds(5) then
+  if Clock.monotonic_ns() - (window.goes or -Clock.seconds(5)) < Clock.seconds(5) then
     tell({ kind = "came", id = window.id })
   end
   window.goes = nil
@@ -2269,9 +2269,7 @@ local function viewing()
   end
   look()
   local looking = Poll.spawn(function()
-    while Clock.sleep(Clock.ms(300)) ~= nil do
-      look()
-    end
+    Own.follow({ "views", "lib/parts.tl" }, look)
   end)
   local queue: Channel.Queue<true> = Channel.new({ capacity = 1, overflow = "drop_newest" })
   calls = queue
@@ -2997,6 +2995,7 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     appear(window)
     grow(column_of(window), window)
     laid()
+    tell({ kind = "came", id = window.id })
     focus(window)
     return true
   end,
@@ -3008,7 +3007,7 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
   end,
   -- Puts the cursor at the end of the tag, or of the text of a console, if the person started the program of this window just now.
   cursor = function(window: Part): (true) | (nil, Failure)
-    if Clock.monotonic_ns() - (going.spoke or 0) < Clock.seconds(5) then
+    if Clock.monotonic_ns() - (going.spoke or -Clock.seconds(5)) < Clock.seconds(5) then
       tell({ kind = "cursor", id = window.id })
     end
     return true
@@ -3018,7 +3017,7 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
   end,
   plumb = function(from: Part, rest: string): (true) | (nil, Failure)
     -- A page of the documentation that opens soon after the person ran a line is an answer to that line, so `Back` returns from it.
-    if Docs.holds(rest) and Clock.monotonic_ns() - (going.spoke or 0) < Clock.seconds(5) then
+    if Docs.holds(rest) and Clock.monotonic_ns() - (going.spoke or -Clock.seconds(5)) < Clock.seconds(5) then
       by_person = true
     end
     plumb(from, rest)
@@ -4126,7 +4125,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
   end
   -- The same applies to the window that a program shows after a press.
   local shower = if asker ~= nil then parts[asker] else nil end
-  if part ~= false and file == "ctl" and String.trim(data) == "show" and shower ~= nil and shower ~= part and Clock.monotonic_ns() - (shower.goes or 0) < Clock.seconds(5) then
+  if part ~= false and file == "ctl" and String.trim(data) == "show" and shower ~= nil and shower ~= part and Clock.monotonic_ns() - (shower.goes or -Clock.seconds(5)) < Clock.seconds(5) then
     shower.goes = nil
     tell({ kind = "came", id = part.id })
   end
@@ -4594,14 +4593,24 @@ Poll.run(function()
     end
   end)
   -- The page gets the theme and the shortcuts whenever a window, a program or an agent changes them.
+  -- Whether one of its files can have changed since it read them.
+  local unread = true
+  local following = Poll.spawn(function()
+    Own.follow({ "theme.tl", "shortcuts.tl", "kinds.tl", "settings.tl", "words.tl" }, function()
+      unread = true
+    end)
+  end)
   local dressing = Poll.spawn(function()
     local Shortcuts = require("lib.shortcuts")
     --- The text of each file when it was read last.
     local seen: mut {string: string} = { ["theme.tl"] = themed }
     -- With an error, the loop reads the kinds again and reports it.
     if #first_kinds.faults == 0 then seen["kinds.tl"] = kinds_text end
+    -- Whether this round of the loop below reads the files.
+    local reads = true
     --- Returns the text of the file `name` if it has changed.
     local function anew(name: string): string?
+      if not reads then return nil end
       local text = Own.text(name)
       if seen[name] == text then return nil end
       seen[name] = text
@@ -4613,6 +4622,7 @@ Poll.run(function()
     told_faults(theme_faults)
     local checked = false
     repeat
+      reads, unread = unread, false
       addressed()
       for _, one in ipairs(ordered()) do
         if one.windows ~= nil or one.waits ~= nil then continue end
@@ -4643,7 +4653,7 @@ Poll.run(function()
           going.words = Own.original("words.tl")
         end
       end
-      if wanted() ~= going.count then
+      if reads and wanted() ~= going.count then
         going.count = wanted()
         tell({ kind = "strip", count = going.count })
       end
@@ -4702,6 +4712,7 @@ Poll.run(function()
   keeping:cancel()
   ticking:cancel()
   dressing:cancel()
+  following:cancel()
   keep()
   going.over = true
   -- The programs end with this one. Each has a moment to end by itself.

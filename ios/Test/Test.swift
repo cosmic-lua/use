@@ -40,6 +40,7 @@ final class Test: XCTestCase {
     let columns = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'column '")), count = columns.count
     for n in 1...4 { app.buttons["Newcol"].tap(); waits(app.buttons["column \(count + n)"]) }
     picture("9 four new columns")
+    XCTAssert(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "the keyboard is over an empty column")
     for n in (1...4).reversed() {
       let close = app.buttons.matching(identifier: "Delcol").allElementsBoundByIndex.last { $0.isHittable }; if close == nil { picture("no Delcol"); XCTFail("no Delcol\n\(app.debugDescription)"); return }
       close!.tap(); if !app.buttons["column \(count + n)"].waitForNonExistence(timeout: 10) { picture("not closed"); XCTFail("not closed") }

@@ -1,7 +1,9 @@
 --- The files in the home folder, which the person can change. The original of each file is in /use, or in the folder that CAME names in a test.
 
+local Clock = require("cosmic.clock")
 local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
+local Watch = require("cosmic.watch")
 
 local record Own
   HOME: string
@@ -30,6 +32,27 @@ end
 function Own.text(name: string): string
   local text, _ = Fs.read(Own.path(name))
   return text or ""
+end
+
+--- Calls `look` now, and again after each change of the files or folders `names` in the home folder, until this task is cancelled. Where the system
+--- cannot watch a file, it calls `look` each 300 ms.
+function Own.follow(names: {string}, look: function())
+  local paths: mut {string} = {}
+  for i, name in ipairs(names) do
+    paths[i] = Own.HOME .. "/" .. name
+  end
+  local watch, _ = Watch.open(paths)
+  if watch == nil then
+    repeat look() until Clock.sleep(Clock.ms(300)) == nil
+    return
+  end
+  local held <close> = watch
+  repeat
+    look()
+    -- A wait that fails for another reason than the end of this task can work the next time.
+    local _, _ = held:wait()
+    -- A program that writes a file with `>` makes it empty first.
+  until Clock.sleep(Clock.ms(50)) == nil
 end
 
 --- Returns the contents of the file `name` as it came with cosmic.

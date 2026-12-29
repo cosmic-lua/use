@@ -195,6 +195,9 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
 
   /// Shows exactly the columns and windows that `rows` lists.
   private func lay(_ rows: [Message.Column]) {
+    // On a phone, the columns do not go round: after the last one closes, the one before it follows.
+    let there = Set(rows.map(\.id))
+    if small, let first = strip.first, !there.contains(first) { strip.first = (strip.columns[strip.at...].first { there.contains($0.id) } ?? strip.columns.last { there.contains($0.id) })?.id }
     strip.lay(rows)
     var left = Set(windows.keys).union(columns.keys)
     for row in rows {
@@ -207,7 +210,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     }
     for id in left { windows.removeValue(forKey: id)?.removeFromSuperview(); columns.removeValue(forKey: id)?.removeFromSuperview() }
     if let one = current, windows[one.id] !== one { current = nil }
-    room(); setNeedsLayout(); layoutIfNeeded(); meet()
+    room(); setNeedsLayout(); layoutIfNeeded(); leaves(); meet()
   }
   func dress() {
     look = Look(style, dark: style.scheme == "dark" || (style.scheme != "light" && traitCollection.userInterfaceStyle == .dark))
@@ -287,7 +290,12 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   // MARK: The view
 
   /// A tap or a command shows its result at once. Only a swipe moves the page.
-  private func shift() { UIView.performWithoutAnimation { setNeedsLayout(); layoutIfNeeded() } }
+  private func shift() { UIView.performWithoutAnimation { setNeedsLayout(); layoutIfNeeded() }; leaves() }
+  /// On a phone, a text that is not in view any more loses the cursor, and the keyboard goes.
+  private func leaves() {
+    guard small, !strip.columns.isEmpty, let one = holder(self), one !== self, one.isDescendant(of: across), let column = columns[strip.columns[strip.at].id] else { return }
+    if !one.isDescendant(of: last(strip.columns[strip.at]) ?? column) { endEditing(true) }
+  }
   /// Moves the view by `by` columns.
   func turn(by: Int) { strip.turn(by: by); shift(); meet() }
   /// Goes to the column with the number `n`, from 1: to the window in it where the person was last.
@@ -337,7 +345,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     if view === across { strip.first = strip.columns[place(view.contentOffset.x, view.bounds.width, strip.columns.count)].id }
     else if let column = columns.values.first(where: { $0.rows === view }), let its = strip.columns.first(where: { $0.id == column.id }), !its.windows.isEmpty { column.last = windows[its.windows[place(view.contentOffset.y, view.bounds.height, its.windows.count)].id] }
     if let one = last(strip.columns[strip.at]) { choose(one); one.place() }
-    setNeedsLayout()
+    setNeedsLayout(); leaves()
   }
   private var pan: UIPanGestureRecognizer?
   override func gestureRecognizerShouldBegin(_ one: UIGestureRecognizer) -> Bool {
