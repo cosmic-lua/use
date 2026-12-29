@@ -50,6 +50,11 @@ local record Host
     --- The syntax colors of the window `id`, for its text of `units` length. `colors` has a list for each color: the distance from the start of the
     --- last range, then the length, for each range. Without `colors` the text has none.
     "colors"
+    --- The headings of the window `id` and their sections, in `sections`, for its text of `units` length. If that is not the text that the host has, this
+    --- fits the next one. When the text changes, a host moves the sections with it until the next message. It hides the closed ones, and shows a sign at
+    --- each heading. A click on that is the line `fold AT` of `ctl`, and with Option `fold AT all`: all sections of that level. `reveal AT` opens
+    --- those that hide a position.
+    "sections"
     --- The matches of a search in the window `id`, as pairs of positions in `ranges`.
     "finds"
     --- The list below the tag of `id`, in `choices`, and the number of the chosen one, `at`: 0 if nothing fits, and nothing if there is no list any
@@ -164,8 +169,16 @@ local record Host
     quoting: boolean
     --- The key that a program asks for: its host, the start of the key, and a prompt. Or "".
     hidden: string
-    --- Whether its text is Markdown, so that a host can fold its headings.
+    --- Whether its source is Markdown, so that a host shows signs at its headings.
     markdown: boolean
+  end
+
+  --- A heading in a text, which goes from `at` to before `from`, and its section, which goes from there to before `to`. A section without a text has no sign.
+  record Section
+    at: integer
+    from: integer
+    to: integer
+    closed: boolean
   end
 
   enum Shape
@@ -361,6 +374,7 @@ local record Host
     marks?: {Mark}
     tool?: string
     colors?: {string: {integer}}
+    sections?: {Section}
     units?: integer
     choices?: {Choice}
     at?: integer
@@ -387,6 +401,8 @@ local record Host
     --- For a text that the person changed: the number of the last update of it (`body` or `more`) that the host has shown. The program then keeps
     --- what others changed after that.
     on?: integer
+    --- For a text with closed sections: the position of the cursor after the change. If it is in such a section, that opens.
+    at?: integer
     --- For the text of a console: the number of lines that Enter or a paste ended. They run.
     lines?: integer
     path: string
