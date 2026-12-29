@@ -87,6 +87,7 @@ final class Test: XCTestCase {
     small.tap(); waits(home); sleep(1)
     // On an iPad, a column shows three windows, and a bar has the letters of the others.
     if UIDevice.current.userInterfaceIdiom == .pad {
+      runs("echo four > ~/four.md", "~/four.md", "echo five > ~/five.md", "~/five.md")
       let letters = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'letter '")); waits(letters.firstMatch); picture("26 letters")
       let one = letters.element(boundBy: letters.count - 1), name = one.identifier; one.tap()
       XCTAssert(app.buttons[name].waitForNonExistence(timeout: 5), "the window did not come into view"); picture("27 letter")
