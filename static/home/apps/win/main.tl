@@ -4,10 +4,13 @@
 ---     win cat PATH              prints a file, such as k3f9a/body, +ls/tag or page/tag
 ---     win take PATH             prints a file and empties it
 ---     win write PATH [WORDS]    writes the words, or the standard input if there are none
+---     win write -i PATH WORDS   does the same and prints the id of the window that it opened, such as `win write -i ctl 'open plan.md'`, or of the new column
+---     win type NAME WORDS       shows the words after the bar of the tag of a window, as if the person typed them; they do not run
+---     win type --slowly NAME WORDS   does the same, letter by letter
 ---     win plumb ADDRESS         shows home.md, home.md:5 or +ls:2,4
 ---     win run LINE              runs a line of the shell in its own window, and does not wait
 ---     win run -i LINE           does the same and prints the id of the window
----     win run --column 3 LINE   does the same, and the window appears in column 3; also with -i
+---     win run --column 3 LINE   does the same, and the window appears in column 3, a number or an id; also with -i
 ---     win say NAME WORDS        sends words to the program of a window, such as an agent
 ---     win ask NAME WORDS        does the same, waits for the answer and prints it
 ---     win wait NAME             waits until the program ends or does not work any more, and prints its state
@@ -35,29 +38,40 @@ end
 local STATES <const>: {string: boolean} = { working = true, blocked = true, done = true, error = true, idle = true, clear = true }
 
 local verb, path = arg[1] or "", arg[2] or ""
-local full = if path:find("/", 1, true) ~= nil then path else Link.own .. "/" .. path end
+--- Returns the path of a file. A path without an id is a file of the window of this program.
+local function file(name: string): string
+  return if name:find("/", 1, true) ~= nil then name else Link.own .. "/" .. name end
+end
+
 if verb == "ls" or ((verb == "cat" or verb == "take") and path ~= "") then
   local from = if verb == "take" then Link.take else Link.read end
-  local data, why = from(if verb == "ls" then "" else full end)
+  local data, why = from(if verb == "ls" then "" else file(path) end)
   if data == nil then fail(tostring(why)) else assert(Fs.stdout:write(data)) end
-elseif verb == "write" and path ~= "" then
-  local ok, why = Link.write(full, if arg[3] ~= nil then table.concat(arg, " ", 3) else assert(Stream.read_all(Stream.from_fd(0))) end)
+elseif verb == "write" and path ~= "" and (path ~= "-i" or arg[3] ~= nil) then
+  local says = path == "-i"
+  local at = if says then 3 else 2 end
+  local id, why = Link.write(file(arg[at] or ""), if arg[at + 1] ~= nil then table.concat(arg, " ", at + 1) else assert(Stream.read_all(Stream.from_fd(0))) end)
+  if id == nil then
+    fail(tostring(why))
+  elseif says then
+    assert(Fs.stdout:write(id .. "\n"))
+  end
+elseif verb == "type" and path ~= "" and (path ~= "--slowly" or arg[3] ~= nil) then
+  local slowly = path == "--slowly"
+  local ok, why = Link.type(if slowly then arg[3] or "" else path end, table.concat(arg, " ", if slowly then 4 else 3 end), slowly)
   if ok == nil then fail(tostring(why)) end
 elseif verb == "plumb" and path ~= "" then
   local ok, why = Link.write(Link.own .. "/ctl", "plumb " .. path)
   if ok == nil then fail(tostring(why)) end
 elseif verb == "run" and path ~= "" then
   local at, says = 2, false
-  local column: integer? = nil
+  local column: string? = nil
   while arg[at] == "-i" or arg[at] == "--column" do
     if arg[at] == "-i" then
       says = true
       at = at + 1
     else
-      column = math.tointeger(tonumber(arg[at + 1] or ""))
-      if column == nil then
-        fail("--column needs the number of a column, such as win run --column 3 Claude")
-      end
+      column = arg[at + 1] or ""
       at = at + 2
     end
   end
@@ -115,5 +129,5 @@ elseif verb == "follow" then
     end
   end
 else
-  fail("usage: win ls, win cat PATH, win take PATH, win write PATH [WORDS], win plumb ADDRESS, win run [-i] [--column N] LINE, win say NAME WORDS, win ask NAME WORDS, win wait NAME, win state working|blocked|done|error|idle|clear [N%] [WORDS], win todo STEP..., win follow [ID]")
+  fail("usage: win ls, win cat PATH, win take PATH, win write [-i] PATH [WORDS], win type [--slowly] NAME WORDS, win plumb ADDRESS, win run [-i] [--column N] LINE, win say NAME WORDS, win ask NAME WORDS, win wait NAME, win state working|blocked|done|error|idle|clear [N%] [WORDS], win todo STEP..., win follow [ID]")
 end

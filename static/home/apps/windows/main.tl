@@ -5,8 +5,11 @@
 --- Paths are below `/dev/windows`. `ID` is the id of a window, such as `k3f9a`, or its name, such as `+Notes`, relative to the folder of the program
 --- that asks:
 --- - `page/tag`, `page/ctl`, `page/status` and `page/event` are the tag, the commands, the status and the events of the whole page. `page/layout`
----   lists the columns, their windows and the share of each. The number of a column is its place in that list.
---- - `ID/tag` and `ID/ctl` belong to a column or a window. A write to `ctl` runs one command for each line, and a read returns the state.
+---   lists the columns, their windows and the share of each. The number of a column is its place in that list. A program that writes back what it read
+---   restores the page, with the columns that were in view (`seen`): a column or window that is gone is left out, and a window that came since then
+---   stays.
+--- - `ID/tag` and `ID/ctl` belong to a column or a window. A write to `ctl` runs one command for each line, and a read returns the state. The answer
+---   to a write has the id of the window that it opened or started, or of the column that it made, as `began`.
 --- - `ID/body` is the text of a window. A write to `ID/add` appends to it. A read with `take` also empties the body, in one step.
 --- - `ID/event` has the events of a window, for the program that follows it.
 --- - `ID/status` is Markdown that shows at the right of the tag, such as a clock or a button. It is not part of the text of the tag.
@@ -27,7 +30,7 @@
 --- - `press WORDS` is a press on words in the tag or on a button in the body. Every word between the name and the bar of a tag is a command. This
 ---   program handles the built-in commands. The program of the window receives any other command as an event `press` if it follows `event`. Otherwise
 ---   the shell runs it.
---- - `run LINE` is a typed line. `start LINE` runs a line in a window of its own, and `start-in N LINE` puts that window in column N. The shell runs a typed line, unless the program of the window wrote `input`: that program then receives an event `line`, and
+--- - `run LINE` is a typed line. `start LINE` runs a line in a window of its own, and `start-in N LINE` puts that window in column N, a number or an id. The shell runs a typed line, unless the program of the window wrote `input`: that program then receives an event `line`, and
 ---   is restarted for it if it has ended. When the shell runs another line in the window, it replaces that program.
 ---
 --- A program that writes `console` takes the lines that the person types in the text itself (apps/Shell/main.tl). The output of the program goes in
@@ -168,7 +171,7 @@ local record Part
   mut output?: string
   --- The window that started this one, until this one has output and gets a place on the page.
   mut waits?: string
-  --- The id of the column in which the window appears, if `win run --column N` named one, or N if the column was not there yet.
+  --- The id of the column in which the window appears, if `win run --column` named one, or N if the column was not there yet.
   mut into?: string
   --- The time when the person ran the line, if the page must then show this window.
   mut goes?: integer
@@ -277,6 +280,8 @@ local record Going
   mut strip: function()
   --- The id of the window whose program makes the present call, or "".
   mut asker: string
+  --- Returns the column that a program or a person names by its number or its id.
+  mut column: function(word: string): Part?
   --- The ids of the columns that `win run --column N` made, by N.
   mut fresh: mut {string: string}
   --- Applies the reports of a program to its window.
@@ -316,7 +321,9 @@ local going: Going = {
   end, drawn = function(_: Part, _: boolean)
   end, holds = function(_: Part, _: string)
   end,
-  completed = function() end, nearest = function(_: Part, _: boolean) end,
+  completed = function() end, nearest = function(_: Part, _: boolean) end, column = function(_: string): Part?
+    return nil
+  end,
   none = function(_: Part): string return "" end,
   complete = function(_: Part?, _: string): (true) | (nil, Failure) return true end,
 }
@@ -712,7 +719,7 @@ local function told_status(window: Part)
     tell({ kind = "status", id = window.id, html = Complete.list(going.completing!), work = if first ~= nil then first.state else "" end, says = "", listens = false })
     return
   end
-  tell({ kind = "status", id = window.id, html = Shown.line(status .. (if status ~= "" and talks ~= "" then " · " else "" end) .. talks), work = if first ~= nil then first.state else "" end, says = if first ~= nil and sends == nil then State.words(first) else "" end, listens = sends ~= nil })
+  tell({ kind = "status", id = window.id, html = Shown.line(status .. (if status ~= "" and talks ~= "" then " · " else "" end) .. talks), work = if first ~= nil then first.state else "" end, says = if first ~= nil and sends == nil then State.told(first) else "" end, listens = sends ~= nil })
 end
 
 --- Tells the page the state of a window if that state changed.
@@ -875,14 +882,19 @@ local function add_output(window: Part, text: string)
   end
 end
 
-local function layout(): {Host.Column}
+--- Returns the columns and their windows. With `viewed`, also whether the page shows each column now.
+local function layout(viewed?: boolean): {Host.Column}
   local out: mut {Host.Column} = {}
-  for _, column in ipairs(columns) do
+  local first = 1
+  for i, column in ipairs(columns) do
+    if column.id == going.first then first = i end
+  end
+  for i, column in ipairs(columns) do
     local windows: mut {Host.Row} = {}
     for _, window in ipairs(column.windows or {}) do
       windows[#windows + 1] = { id = window.id, size = window.size }
     end
-    out[#out + 1] = { id = column.id, size = column.size, windows = Json.array(windows) }
+    out[#out + 1] = { id = column.id, size = column.size, windows = Json.array(windows), seen = if viewed == true then i >= first and i < first + going.fits else nil end }
   end
   return Json.array(out)
 end
@@ -1037,6 +1049,15 @@ local function column_of(window: Part): Part
   error("the window has no column")
 end
 
+going.column = function(word: string): Part?
+  local n, known = math.tointeger(tonumber(word)), parts[word]
+  if n ~= nil then return columns[n] end
+  return if known ~= nil and known.windows ~= nil then known else nil end
+end
+
+--- The window that the present call of a program opened or started, or the column that it made.
+local begun = ""
+
 --- The last position in each closed file, by name, and the position of each step in the person's jumps.
 local places: mut {string: string} = {}
 local trail: mut {integer: {string: Json.Value}} = {}
@@ -1060,9 +1081,11 @@ local function told(part: Part)
   end
 end
 
-local function new_column(): Part
+--- Makes a column. If `apart` is true, the caller puts it on the page.
+local function new_column(apart?: boolean): Part
   local column: Part = { id = new_id(), tag = Settings.now().column!.tag! .. " | ", size = 1, offered = "", windows = {}, body = "", rendered = false, changed = false, followers = {} }
   parts[column.id] = column
+  if apart == true then return column end
   columns[#columns + 1] = column
   laid()
   told(column)
@@ -1613,7 +1636,8 @@ local function open(from: Part, address: string, begin?: boolean): (true) | (nil
     appear(shown)
     if not by_person and not prints(shown) and not shown.changed then
       local ok, unread = get(shown)
-      if ok == nil then return nil, unread end
+      -- `new` also shows the window of a file that is gone.
+      if ok == nil and begin ~= true then return nil, unread end
     end
     local column = column_of(shown)
     in_pixels(column)
@@ -1622,6 +1646,7 @@ local function open(from: Part, address: string, begin?: boolean): (true) | (nil
       laid()
     end
     show(shown, lines, fragment)
+    begun = shown.id
     return true
   end
   local called = short(path)
@@ -1638,6 +1663,7 @@ local function open(from: Part, address: string, begin?: boolean): (true) | (nil
   stated(window)
   set_body(window, data or "")
   show(window, lines, fragment)
+  begun = window.id
   return true
 end
 
@@ -1649,6 +1675,7 @@ local function begin(from: Part, names: string): (true) | (nil, Failure)
     local window = new_window(if from.windows ~= nil then from else column_of(from) end, (if folder == HOME then "" else short((folder:gsub("/$", "")) .. "/") end) .. " | ", if from.windows == nil then from else nil end)
     window.blank = true
     focus(window)
+    begun = window.id
     return true
   end
   for name in names:gmatch("%S+") do
@@ -1735,9 +1762,6 @@ end
 
 --- The time when the person last ran a line.
 local spoke: integer? = nil
-
---- The window that the last line of the shell started.
-local begun = ""
 
 going.stated = function(window: Part)
   local first = State.first(window.records or {})
@@ -2439,6 +2463,16 @@ end
 local function note(window: Part, text: string): (true) | (nil, Failure)
   local what, why = Json.decode_object(text)
   if what == nil then return nil, why end
+  local chosen = Json.string_of(what["text"]) or ""
+  if chosen ~= "" and what["start"] == nil then
+    -- A program can leave out the position. The note is then about the first place with that text.
+    local from, last = window.body:find(chosen, 1, true)
+    if from == nil or last == nil then
+      return nil, Failure.new("note: the window does not contain the text " .. chosen)
+    end
+    local its: {string: Json.Value} = { words = Json.string_of(what["words"]) or "", text = chosen, start = Lines.units(window.body, from - 1), ["end"] = Lines.units(window.body, last) }
+    what = its
+  end
   happened(noted_in(window, what), { kind = "body" })
   return true
 end
@@ -2915,14 +2949,15 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     hide(window)
     return true
   end,
-  -- `move N` moves the window to the column N. The number after the last column makes a new one, which stays out of view if the page is full.
+  -- `move N` moves the window to the column with the number or the id N. The number after the last column makes a new one, which stays out of view if
+  -- the page is full.
   move = function(window: Part, rest: string): (true) | (nil, Failure)
-    local n = math.tointeger(tonumber(rest))
-    if n == nil or n < 1 then
+    local n, named = math.tointeger(tonumber(rest)), going.column(rest)
+    if named == nil and (n == nil or n < 1) then
       return nil, Failure.new("Move: write the number of a column, such as Move 3")
     end
     local from = column_of(window)
-    local to = columns[n] or new_column()
+    local to = named or new_column()
     if to == from then return true end
     take(assert(from.windows), window)
     put_in(to, window)
@@ -3030,6 +3065,11 @@ local COLUMN <const>: {string: function(column: Part, rest: string): (true) | (n
     plumb(from, rest)
     return true
   end,
+  -- `show` brings the column into view.
+  show = function(column: Part): (true) | (nil, Failure)
+    tell({ kind = "came", id = column.id })
+    return true
+  end,
   new = begin,
   open = function(column: Part, rest: string): (true) | (nil, Failure)
     return open(column, rest)
@@ -3085,7 +3125,9 @@ local function goes_to(word: string, from: Part): boolean
   local folder = folder_of(from)
   local there = window_of(word, folder .. "/")
   if there ~= nil then appear(there) end
-  focus(if there ~= nil then there else new_window(output_column(), short(place(word, folder .. "/")) .. " | ") end)
+  local window = there or new_window(output_column(), short(place(word, folder .. "/")) .. " | ")
+  focus(window)
+  begun = window.id
   return true
 end
 
@@ -3304,18 +3346,18 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     shell(part, rest, true)
     return true
   end
-  -- `start-in N LINE` does the same, and the window appears in the column N. The number after the last column makes a new one.
+  -- `start-in N LINE` does the same, and the window appears in the column with the number or the id N. The number after the last column makes a new one.
   if word == "start-in" and part ~= nil then
-    local n, what = rest:match("^(%d+)%s+(.+)$")
-    local at = math.tointeger(tonumber(n or ""))
-    if at == nil or at < 1 or what == nil then
-      return nil, Failure.new("run: write the number of a column and a line, such as --column 3 Claude")
+    local wanted, what = rest:match("^(%w+)%s+(.+)$")
+    local at = math.tointeger(tonumber(wanted or ""))
+    if wanted == nil or what == nil or (going.column(wanted) == nil and (at == nil or at < 1)) then
+      return nil, Failure.new("--column needs the number or the id of a column, and a line, such as win run --column 3 Claude")
     end
     shell(part, what, true)
     local window = assert(parts[begun])
     if window.waits ~= nil then
       -- The column of a number that is not there yet is made for the first window that needs it.
-      local column, wanted = columns[at], tostring(at)
+      local column = going.column(wanted)
       if column == nil then
         local shared = false
         for _, one in pairs(parts) do
@@ -3327,7 +3369,7 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
       return true
     end
     -- The window of an earlier run of this line is on the page already.
-    return control(window, "move " .. tostring(at))
+    return control(window, "move " .. wanted)
   end
   if word == "enter" then
     going.completed()
@@ -3546,6 +3588,7 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     end
     if word ~= "newcol" then return nil, Failure.new(word .. ": the page has no such command") end
     local column = new_column()
+    begun = column.id
     tell({ kind = "came", id = column.id })
     return true
   end
@@ -3775,56 +3818,109 @@ end
 
 --- A part and its share in a layout.
 local record Row
-  part: Part
+  --- Nil for a column that is gone.
+  part?: Part
+  --- Whether the page showed the column.
+  seen?: boolean
   size: number
   windows: {Row}
 end
 
---- Arranges the columns and windows according to `text`, which must name each one.
-local function lay(text: string): (true) | (nil, Failure)
+--- Arranges the columns and windows according to `text`. The page must name each one, because it can have an older layout than this program. A program
+--- can write a layout that it read before (`restores`):
+--- - A window that is gone is left out. A column that is gone comes back if one of its windows is still there.
+--- - A window that came since then stays in its column. If that is not a column of the layout, the window moves to the last one, and its column closes.
+local function lay(text: string, restores: boolean): (true) | (nil, Failure)
   local rows, why = Json.decode_array(text)
   if rows == nil then return nil, why end
-  local old = 0
-  for _, part in pairs(parts) do
-    if part.waits == nil then old = old + 1 end
-  end
   local seen: mut {string: boolean} = {}
-  local all: mut {Row} = {}
-  local function read(row: Json.Value, column: boolean): (Part, number) | (nil, Failure)
+  --- Returns the part of a row and its share. The part is `false` if it is gone.
+  local function read(row: Json.Value, column: boolean): (Part | false, number) | (nil, Failure)
     local one = Json.object_of(row) or {}
     local id, size = Json.string_of(one["id"]) or "", Json.number_of(one["size"]) or 0
     local part = parts[id]
-    if part == nil or (part.windows ~= nil) ~= column or seen[id] == true or not (size > 0) then
+    local gone = part == nil or part.waits ~= nil
+    if (gone and not restores) or (not gone and (part!.windows ~= nil) ~= column) or seen[id] == true or not (size > 0) then
       return nil, Failure.new("layout: " .. id .. " is unknown, occurs twice or has no size")
     end
-    seen[id], old = true, old - 1
-    return part, size
+    seen[id] = true
+    if gone then return false, size end
+    return part!, size
   end
+  local all: mut {Row} = {}
   for _, row in ipairs(rows) do
     local column, size = read(row, true)
     if column == nil then return nil, size end
     local windows: mut {Row} = {}
-    for _, one in ipairs(Json.array_of((Json.object_of(row) or {})["windows"]) or {}) do
+    local its = Json.object_of(row) or {}
+    for _, one in ipairs(Json.array_of(its["windows"]) or {}) do
       local window, share = read(one, false)
       if window == nil then return nil, share end
-      windows[#windows + 1] = { part = window, size = share, windows = {} }
+      if window ~= false then
+        windows[#windows + 1] = { part = window, size = share, windows = {} }
+      end
     end
-    all[#all + 1] = { part = column, size = size, windows = windows }
+    if column ~= false then
+      all[#all + 1] = { part = column, size = size, windows = windows, seen = its["seen"] == true }
+    elseif #windows > 0 then
+      all[#all + 1] = { size = size, windows = windows, seen = its["seen"] == true }
+    end
   end
-  if old ~= 0 then return nil, Failure.new("layout: a window or column is missing") end
+  --- The windows that the layout does not name, and their columns.
+  local others: mut {{Part}} = {}
+  local missing = false
+  for _, column in ipairs(columns) do
+    if seen[column.id] ~= true then missing = true end
+    for _, window in ipairs(column.windows or {}) do
+      if seen[window.id] ~= true then others[#others + 1] = { window, column } end
+    end
+  end
+  if not restores and (missing or #others > 0) then
+    return nil, Failure.new("layout: a window or column is missing")
+  end
+  if restores and #all == 0 then
+    return nil, Failure.new("layout: none of its columns and windows is on the page now")
+  end
+  local before = { table.unpack(columns) }
+  local back: mut {Part} = {}
   while #columns > 0 do table.remove(columns) end
   for _, one in ipairs(all) do
     local column = one.part
+    if column == nil then
+      column = new_column(true)
+      back[#back + 1] = column
+    end
     column.size = one.size
     columns[#columns + 1] = column
     local windows = assert(column.windows)
     while #windows > 0 do table.remove(windows) end
     for _, each in ipairs(one.windows) do
-      each.part.size = each.size
-      windows[#windows + 1] = each.part
+      local window = assert(each.part)
+      window.size = each.size
+      windows[#windows + 1] = window
+    end
+  end
+  for _, one in ipairs(others) do
+    put_in(if seen[one[2]!.id] == true then one[2]! else assert(columns[#columns]) end, one[1]!)
+  end
+  for _, column in ipairs(before) do
+    if seen[column.id] ~= true then
+      parts[column.id] = nil
+      for _, one in pairs(parts) do
+        if one.waits == column.id then one.waits = columns[#columns]!.id end
+      end
     end
   end
   laid()
+  for _, column in ipairs(back) do
+    told(column)
+  end
+  -- From the last to the first, so that the first one is in view at the end even if the page now shows fewer columns.
+  for i = #all, 1, -1 do
+    if restores and all[i]!.seen == true then
+      tell({ kind = "came", id = columns[i]!.id })
+    end
+  end
   return true
 end
 
@@ -3854,7 +3950,7 @@ local function read(path: string, asker?: string): (string) | (nil, Failure)
     if file == "tag" then
       return page_tag
     elseif file == "layout" then
-      return assert(Json.encode_any(layout())) .. "\n"
+      return assert(Json.encode_any(layout(true))) .. "\n"
     elseif file == "status" then
       return going.status
     end
@@ -4029,7 +4125,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
       going.completed()
     end
   elseif part == false then
-    if file == "layout" then return lay(data) end
+    if file == "layout" then return lay(data, not person) end
     return nil, Failure.new(path .. ": cannot be written")
   elseif part.windows == nil and file == "add" then
     add_output(part, data)
@@ -4296,7 +4392,7 @@ local function back(): boolean
       trail[math.tointeger(tonumber(n)) or 0] = Json.object_of(one) or {}
     end
   end
-  local ok = lay(Json.string_of(kept["layout"]) or "")
+  local ok = lay(Json.string_of(kept["layout"]) or "", false)
   if ok == nil then
     for id in pairs(parts) do
       parts[id] = nil

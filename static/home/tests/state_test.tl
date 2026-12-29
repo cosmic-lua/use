@@ -75,7 +75,7 @@ local function test_a_window_shows_what_its_program_reports()
     desk:line("home.md", "win run --column 3 sh job.sh")
     desk:status("+sh", "working 40%: Pushing <b>image</b>")
     assert(desk:window("+sh").body == "begins\n", desk:picture())
-    for i, says in ipairs({ "blocked: Which one?", "error: No room", "idle", "done: Pushed" }) do
+    for i, says in ipairs({ "waiting: Which one?", "error: No room", "idle", "done: Pushed" }) do
       desk:put("go" .. tostring(i), "")
       desk:status("+sh", says)
     end

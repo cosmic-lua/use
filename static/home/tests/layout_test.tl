@@ -121,6 +121,93 @@ local function test_the_page_changes_and_keeps_the_layout()
   end)
 end
 
+local function test_a_program_restores_the_layout()
+  Desk.run(function(desk)
+    desk:line("home.md", "echo one")
+    desk:text("+echo", "one")
+    for _, name in ipairs({ "+Plan", "+Gone" }) do
+      desk:line("home.md", name)
+      desk:ctl(name, "move 3")
+    end
+    desk:line("home.md", "win cat page/layout > before")
+    local before = desk:wait("the layout", function(): string?
+      local text = desk:file("before") or ""
+      return if text ~= "" then text else nil end
+    end)
+    columns(desk, "home.md | +echo | +Plan +Gone")
+    -- One window closes, one comes in a column of the layout, one comes in a new column, and a column closes.
+    desk:press("+Gone", "Del")
+    desk:line("home.md", "+Beside")
+    desk:ctl("+Beside", "move 1")
+    desk:line("home.md", "+Far")
+    desk:ctl("+Far", "move 4")
+    desk:ctl(desk.column_ids[3]!, "delcol")
+    columns(desk, "home.md +Beside | +echo | +Far +Plan")
+    -- The page itself must name all windows.
+    desk:write("page/layout", before)
+    assert(desk.refused ~= nil, desk:picture())
+    local said = #desk.said
+    desk:line("home.md", "win write page/layout < before; rm before")
+    desk:wait("the end of the line", function(): true?
+      return if desk:file("before") == nil then true else nil end
+    end)
+    columns(desk, "home.md +Beside | +echo | +Plan +Far")
+    -- The columns that were in view come back into view, the first one last.
+    local shown: mut {string} = {}
+    for i = said + 1, #desk.said do
+      if desk.said[i]!.kind == "came" then shown[#shown + 1] = desk.said[i]!.id or "" end
+    end
+    assert(#shown == 2, table.concat(shown, " "))
+  end)
+end
+
+local function test_the_demo_restores_the_page()
+  Desk.run(function(desk)
+    desk:line("home.md", "echo one")
+    desk:text("+echo", "one")
+    desk:line("home.md", "Demo")
+    for n = 1, 3 do
+      desk:follow("+demo", "Next")
+      desk:text("+demo", tostring(n) .. " of 3")
+      desk:wait("the end of the step", function(): true?
+        return if desk:window("+demo").body:find("Watch", 1, true) == nil then true else nil end
+      end)
+    end
+    columns(desk, "home.md | +echo | +demo demo/plan.md | demo/+Agent demo/+Notes")
+    local agent = desk:window("demo/+Agent").body
+    assert(agent:find("3 notes", 1, true) ~= nil and agent:find("> cat", 1, true) ~= nil and agent:find("ask Sam", 1, true) ~= nil, agent)
+    assert(desk:window("demo/+Notes").body == "", desk:picture())
+    desk:follow("+demo", "Close the demo")
+    desk:wait("the end of the demo", function(): true?
+      return if desk:has("+demo") == nil then true else nil end
+    end)
+    assert(#desk.column_ids == 2, desk:picture())
+    assert(desk:has("demo/plan.md") ~= nil and desk:has("demo/+Agent") == nil, desk:picture())
+    -- The demo runs again although the plan has changes, and ends although nothing of the old page is there.
+    desk:type("demo/plan.md", "my own")
+    desk:line("home.md", "Demo")
+    desk:follow("+demo", "Next")
+    desk:text("demo/+Notes", "say this shorter")
+    assert(desk:file("demo/plan.md") == desk:window("demo/plan.md").body, desk:picture())
+    desk:wait("the end of the step", function(): true?
+      return if desk:window("+demo").body:find("Watch", 1, true) == nil then true else nil end
+    end)
+    local first, last = desk.column_ids[1]!, desk.column_ids[2]!
+    for _, id in ipairs({ table.unpack(desk.columns[1]!) }) do
+      desk:ctl(id, "del")
+    end
+    for _, id in ipairs({ table.unpack(desk.columns[2]!) }) do
+      desk:ctl(id, "del")
+    end
+    desk:ctl(first, "delcol")
+    desk:ctl(last, "delcol")
+    desk:follow("+demo", "Close")
+    desk:wait("the end of the second demo", function(): true?
+      return if desk:has("+demo") == nil then true else nil end
+    end)
+  end)
+end
+
 local function test_the_demo_leaves_the_work_of_the_person()
   Desk.run(function(desk)
     desk:select("home.md", "text windows")
