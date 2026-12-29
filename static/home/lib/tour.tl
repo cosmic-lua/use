@@ -190,7 +190,7 @@ end
 
 function Tour.close(names: {string})
   for _, name in ipairs(names) do
-    for _, id in ipairs(if name:sub(1, 1) == "+" then outputs(name) else { name } end) do
+    for _, id in ipairs(if name:sub(1, 1) == "+" then outputs(name) else { at(name) } end) do
       write(id .. "/ctl", "del")
     end
   end
