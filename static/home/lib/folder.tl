@@ -161,7 +161,7 @@ function Folder.text(path: string, order?: string): (string) | (nil, Failure)
     local sign = if one ~= by then "" elseif (one == "name") ~= back then " ↑" else " ↓" end
     heads[i] = "[" .. one .. sign .. "](<!Sort " .. one .. ">)"
   end
-  local out: mut {string} = { "| " .. table.concat(heads, " | ") .. " |", "| ---: | --- | --- |" }
+  local out: mut {string} = { "| " .. table.concat(heads, " | ") .. " |", "| ---: | :--- | :--- |" }
   for _, one in ipairs(all) do
     out[#out + 1] = "| " .. one.size .. " | " .. one.changed .. " | " .. link(folder, one) .. " |"
   end
