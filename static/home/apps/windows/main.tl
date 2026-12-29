@@ -317,7 +317,7 @@ local function index_of(words: {string}, word: string): integer?
 end
 
 --- The commands that this program adds to a tag, in their order.
-local OFFERED <const>: {string} = { "Edit", "View", "Stop", "Get", "Undo", "Redo", "Put", "Del", "Send", "Now" }
+local OFFERED <const>: {string} = { "Edit", "View", "Get", "Del", "Send", "Now", "Stop", "Undo", "Redo", "Put" }
 
 --- A command in a tag, with its first and last byte.
 local record Command
@@ -381,18 +381,19 @@ local function offer(window: Part)
   if is_free(window) or (not prints(window) and kind_of(name_of(window)) ~= "" and not String.ends_with(name_of(window), "/") and not is_picture(window)) then
     out[1] = if window.rendered then "Edit" else "View" end
   end
-  if window.running ~= nil then out[#out + 1] = "Stop" end
   if not prints(window) then
     out[#out + 1] = "Get"
   end
-  if #(window.steps or {}) > 0 then out[#out + 1] = "Undo" end
-  if #(window.undone or {}) > 0 then out[#out + 1] = "Redo" end
-  if window.changed and not prints(window) then out[#out + 1] = "Put" end
   out[#out + 1] = "Del"
   if is_free(window) then
     out[#out + 1] = "Send"
     out[#out + 1] = "Now"
   end
+  -- The words that come and go are last, so that the others stay in their place.
+  if window.running ~= nil then out[#out + 1] = "Stop" end
+  if #(window.steps or {}) > 0 then out[#out + 1] = "Undo" end
+  if #(window.undone or {}) > 0 then out[#out + 1] = "Redo" end
+  if window.changed and not prints(window) then out[#out + 1] = "Put" end
   local now, before = table.concat(out, " "), String.split(window.offered, " ")
   if now == window.offered then return end
   window.offered = now
@@ -2932,11 +2933,11 @@ local function enter(part: Part?, text: string, does: Does): (true) | (nil, Fail
     end
   end
   if chosen == "" and part ~= nil and is_window then
-    -- If the person selected text in the window, a typed line is a note about it. If the program takes lines, text typed in the body goes to the
-    -- program.
-    local about = text_held ~= "" and (asking ~= nil or held == nil or held["jumped"] ~= true)
-    local takes = if about then asking ~= nil or fresh_line else asking ~= nil and (asking["note"] == true or part.input ~= true) end
-    if takes then return give() end
+    -- Words that the person typed over a selection in the body are a note about it (`asking`). A line that they typed in the tag itself runs. If the
+    -- program takes lines, words typed in the body without a selection go to the program.
+    if asking ~= nil and (text_held ~= "" or asking["note"] == true or part.input ~= true) then
+      return give()
+    end
   end
   if part ~= nil and is_window then tell({ kind = "entered", id = part.id, how = "run" }) end
   return does(part, "run " .. if chosen ~= "" then chosen else line end)
@@ -3099,6 +3100,7 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
       return control(part, "move " .. n)
     end
     if part == nil then
+      if rest == "Back" then return control(nil, "back") end
       if rest == "Newcol" then return control(nil, "newcol") end
       if rest == "Tidy" then return control(nil, "tidy") end
       if rest == "Map" then return control(nil, "map") end
@@ -3217,6 +3219,10 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     if word == "new" then return begin(active_column(), rest) end
     if word == "left" or word == "right" then
       tell({ kind = "turn", by = if word == "left" then -1 else 1 end })
+      return true
+    end
+    if word == "back" then
+      tell({ kind = "back" })
       return true
     end
     if word == "column" or word == "columns" then

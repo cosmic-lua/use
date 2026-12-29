@@ -97,6 +97,8 @@ local record Host
     "map"
     --- Move the columns by one, to the left if `by` is -1 and to the right if it is 1.
     "turn"
+    --- Return to the place before the last jump.
+    "back"
     --- Show the column number `n`.
     "column"
     --- The picture `name`, in base64 in `data`.

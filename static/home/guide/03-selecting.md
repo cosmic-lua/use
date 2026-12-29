@@ -21,7 +21,7 @@ These keys help too:
 
 Two clicks on a bracket or a quotation mark select the text between the pair.
 
-To remove a selection, click anywhere in the text. This is useful to know, because a line that you type in the tag while something is selected can become a comment about the selection. [Notes](06-notes.md) explains this.
+To remove a selection, click anywhere in the text.
 
 ## find
 

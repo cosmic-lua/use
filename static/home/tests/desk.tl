@@ -403,8 +403,14 @@ local class Desk
     return length(body:sub(1, assert(body:find(text, 1, true)) - 1))
   end
 
-  --- Types `words` after the bar of a tag, and presses Enter there. The tag must have a command word.
-  function line(self, name: string, words: string)
+  --- Types `words` over the selection in the body of a window, and presses Enter. The words are a note.
+  function comment(self, name: string, words: string)
+    self:line(name, words, true)
+  end
+
+  --- Types `words` after the bar of a tag, and presses Enter there. The tag must have a command word. If `asking` is true, the person typed the words in
+  --- the body.
+  function line(self, name: string, words: string, asking?: boolean)
     local id = self:id_of(name)
     -- The program adds the command words of a new window after its text. What is typed before that would remove them.
     if self:has(id) ~= nil then
@@ -421,6 +427,7 @@ local class Desk
     local at = length(tag)
     local what: mut {string: Json.Value} = { from = at, to = at, note = false, fresh = true }
     if part ~= nil and part.held ~= nil then what["held"] = part.held! end
+    if asking == true then what["asking"] = { line = "" } end
     self:ctl(id, "enter " .. assert(Json.encode(what)))
   end
 

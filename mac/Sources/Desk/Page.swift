@@ -222,6 +222,7 @@ public final class Page: NSView, Owner {
     case "place":
       guard let one, !(it.how == "lost" && current != nil), let place = it.data.flatMap({ try? JSONDecoder().decode(Where.self, from: Data($0.utf8)) }) else { return }
       if it.how == "before" { one.before = place } else { one.restore(place) }
+    case "back": back()
     case "act": one?.tag_.act(it.how ?? "")
     case "entered": one?.entered(it.how ?? "", it.text ?? "")
     case "turn": turn(by: it.by ?? 0)
