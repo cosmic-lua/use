@@ -27,7 +27,7 @@ local EXPORT <const> = [[
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>method</key><string>app-store-connect</string>
-<key>destination</key><string>upload</string>
+<key>destination</key><string>export</string>
 <key>signingStyle</key><string>automatic</string>
 <key>teamID</key><string>TEAM</string>
 <key>manageAppVersionAndBuildNumber</key><false/>
@@ -64,9 +64,11 @@ function Testflight.send(archive: string, work: string, given: {string: string})
   local key, options = work .. "/key.p8", work .. "/export.plist"
   assert(Fs.write(options, (EXPORT:gsub("TEAM", given["APPLE_TEAM_ID"]!))))
   assert(Fs.write(key, given["ASC_KEY_P8"]! .. "\n", 0x180))
-  return Testflight.xcodebuild({ "-exportArchive", "-archivePath", archive, "-exportOptionsPlist", options, "-exportPath", work .. "/export",
+  local ok = Testflight.xcodebuild({ "-exportArchive", "-archivePath", archive, "-exportOptionsPlist", options, "-exportPath", work .. "/export",
     "-allowProvisioningUpdates", "-authenticationKeyPath", key, "-authenticationKeyID", given["ASC_KEY_ID"]!,
     "-authenticationKeyIssuerID", given["ASC_ISSUER_ID"]! })
+  local _ = Child.run({ "/bin/sh", "-c", "cd " .. work .. "/export && ls -la && pkgutil --expand-full *.pkg x && codesign -d --entitlements - --xml x/*/Payload/*.app x/Payload/*.app 2>/dev/null | plutil -convert xml1 -o - - ; codesign -dvv x/*/Payload/*.app; find x -name embedded.provisionprofile -exec security cms -D -i {} \\; | grep -A6 'Entitlements\\|associated'" }, { timeout_ns = Clock.seconds(120) })
+  return ok
 end
 
 return Testflight

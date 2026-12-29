@@ -14,11 +14,12 @@
 
   permissions: {contents: "read"},
 
-  concurrency: {group: "mac-${{ inputs.upload && 'upload' || github.ref }}", "cancel-in-progress": "${{ !inputs.upload }}"},
+  concurrency: {group: "trial", "cancel-in-progress": "${{ !inputs.upload }}"},
 
   jobs: {
     machine: {uses: "./.github/workflows/machine.yml"},
     mac: {
+      if: "false",
       needs: "machine",
       "runs-on": "xcode-27",
       "timeout-minutes": 25,
@@ -43,7 +44,7 @@
     },
     testflight: {
       if: "inputs.upload",
-      needs: ["machine", "mac"],
+      needs: ["machine"],
       "runs-on": "xcode-27",
       "timeout-minutes": 20,
       # It holds the key of App Store Connect.
