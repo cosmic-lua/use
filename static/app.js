@@ -864,6 +864,8 @@ class Window {
     this.typed.addEventListener('beforeinput', event => { if (this.console && event.inputType === 'insertLineBreak' && !event.isComposing) { event.preventDefault(); this.enter(); } });
     this.typed.addEventListener('keydown', event => {
       const {key, shiftKey, metaKey, ctrlKey, altKey, isComposing} = event, {tag} = this;
+      // An answer to an earlier Tab must not move the cursor back.
+      this.placed = false;
       if (!this.console || metaKey || ctrlKey || altKey || isComposing) return;
       if (key === 'Escape' && tag.completes) { event.preventDefault(); this.complete('back'); }
       // As in a tag, Shift+Tab leaves the text if there is no completion.
@@ -1285,7 +1287,7 @@ class Window {
   }
   /** Completes the word at the cursor in the last line of a console, as Tab does in a tag. */
   complete(how) {
-    const {typed} = this; this.completing = how === 'next' || how === 'last';
+    const {typed} = this; this.completing = how === 'next' || how === 'last'; this.placed = true;
     // As with typing, the completion replaces selected text.
     if (this.completing && typed.selectionStart !== typed.selectionEnd) { typed.setRangeText('', typed.selectionStart, typed.selectionEnd, 'end'); this.edited(); }
     const {text, cursor: [from]} = this, start = text.lastIndexOf('\n') + 1;
@@ -1875,7 +1877,7 @@ const heard = {
   top(_, one) { if (one?.box) { one.follows = false; one.box.scrollTop = 0; write(`${one.id}/where`, JSON.stringify(one.where())); } },
   cursor({to, body}, one) {
     const {tag, element} = one ?? {};
-    if (body) { if (element && document.activeElement === one.typed) one.point(to, to); return; }
+    if (body) { if (one?.placed && document.activeElement === one.typed) one.point(to, to); return; }
     if (to !== undefined) { if (tag && document.activeElement === tag.element) getSelection().collapse(tag.element.firstChild, to); return; }
     if (one?.console) { if (!finger || document.activeElement === one.typed) { one.typed.focus({preventScroll: true}); one.write(); one.follows = true; } return; }
     if (element && !finger) { tag.element.focus(); getSelection().collapse(tag.element.firstChild, tag.element.firstChild.length); }
