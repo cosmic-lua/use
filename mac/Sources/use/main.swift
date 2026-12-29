@@ -27,6 +27,8 @@ final class Keychain: Keys {
 
 final class App: NSObject, NSApplicationDelegate {
   private var desk: Desk?
+  /// The programs of the machine work in this app, so macOS must not slow it down while other windows cover it.
+  private let works = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "programs and agents work in the machine")
   func applicationDidFinishLaunching(_: Notification) {
     let bundle = Bundle.main.resourceURL!, disk = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("use")
     let places = Places(disk: disk, cosmic: bundle.appendingPathComponent("cosmic"), bridge: bundle.appendingPathComponent("bridge.tl"))

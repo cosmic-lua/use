@@ -10,7 +10,7 @@ way of the editor Acme. The machine behind it is [cosmic](https://github.com/cos
   and `practice/` has the file that the guide works with. If you change what the page does, change the part of the guide that describes it. A person
   can change each file in the page.
 - [`static/home/lib/host.tl`] names each message between the program of the windows and the page, for another host or a test.
-- `mac/` is the same page as an app for the Mac, in Swift. It runs the machine as a normal program, and draws the windows itself.
+- `mac/` is the same page as an app for the Mac, in Swift. The machine runs inside the app, and the app draws the windows itself.
 - `static/home/tests/` has the tests of these programs. `tests/` has the tests that need a browser.
 - `cmd/` has the programs of this repository. `cmd/dev` serves the page while you edit it. `cmd/site` makes what is published, with the pages of
   the documentation: `/docs`, `/errors`, `/guides` and `/help`. `cmd/deploy` publishes it. `cmd/sign_in` is the Worker that passes the sign-in to

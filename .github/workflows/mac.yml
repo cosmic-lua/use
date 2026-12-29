@@ -6,6 +6,8 @@
   # pictures of the tests and the app itself are in the artifact of the run.
   "on": {
     pull_request: {paths: ["mac/**", "cmd/mac/**", "cmd/machine/**", "cmd/bridge/**", "static/boot.tl", "static/home/**", "!static/home/tests/**", "static/fonts/**", "tests/data/**", "bin/**", ".github/workflows/mac.yml", ".github/workflows/machine.yml"]},
+    # The run of main keeps the machine for all pull requests, and has the newest app.
+    push: {branches: ["main"], paths: ["mac/**", "cmd/mac/**", "cmd/machine/**", "cmd/bridge/**", "static/boot.tl", "static/home/**", "!static/home/tests/**", "static/fonts/**", "tests/data/**", "bin/**", ".github/workflows/mac.yml", ".github/workflows/machine.yml"]},
     workflow_dispatch: {},
   },
 
