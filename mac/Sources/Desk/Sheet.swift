@@ -6,7 +6,7 @@ import Host
 class Sheet: Reader {
   /// An element, the place that its look depends on, and how it looks.
   private struct Part { var node: Node, place: Paper.Place, paper: Paper }
-  private var parts: [Part] = [], nodes: [Node] = [], text = "", works = false, sections: [Section] = []
+  private var parts: [Part] = [], nodes: [Node] = [], text = "", places: [[Int]] = [], works = false, sections: [Section] = []
   /// The free space for comments: below the paragraphs of an element, by their numbers.
   private var spaces: [Int: [Int: Double]] = [:]
   /// The folds that are open, by their number, and the present short forms of times.
@@ -26,23 +26,14 @@ class Sheet: Reader {
 
   var letters: Letters {
     if let mapped { return mapped }
-    let new = letters(of: parts.map(\.paper), content.copy() as! NSString); mapped = new; return new
-  }
-  private func letters(of papers: [Paper], _ shown: NSString) -> Letters {
-    var known: [Paper.Known] = [], made: [Paper.Made] = [], at = 0
-    let move = { (range: NSRange) in NSRange(location: range.location + at, length: range.length) }
-    for paper in papers {
-      known += paper.known.map { Paper.Known(range: move($0.range), full: $0.full) }; made += paper.made.map { Paper.Made(range: move($0.range), copy: $0.copy) }
-      at += paper.text.length
-    }
-    return Letters(shown, known: known, made: made, source: text)
+    let new = Letters(content.copy() as! NSString, parts.map(\.paper), places: places, source: text); mapped = new; return new
   }
   override func source(_ at: Int) -> Int { letters.from(at) }
 
   // MARK: The program
 
-  /// Shows `html`, which the program made from `source`, with its sections.
-  func draw(_ html: String, source: String, _ sections: [Section] = []) { text = source; self.sections = sections; short = [:]; mapped = nil; nodes = tree(html).filter { !$0.name.isEmpty || !$0.text.allSatisfy(\.isWhitespace) }; make() }
+  /// Shows `html`, which the program made from `source`, with the places of its words there and its sections.
+  func draw(_ html: String, source: String, places: [[Int]] = [], _ sections: [Section] = []) { text = source; self.places = places; self.sections = sections; short = [:]; mapped = nil; nodes = tree(html).filter { !$0.name.isEmpty || !$0.text.allSatisfy(\.isWhitespace) }; make() }
   /// Shows the open sections. The rendered text can be older than them, and then the next one comes.
   func outline(_ new: [Section]) { if nodes.filter(Self.isHeading).count == new.count { sections = new; make() } }
   private static func isHeading(_ node: Node) -> Bool { ["h1", "h2", "h3", "h4", "h5", "h6"].contains(node.name) }
@@ -74,7 +65,7 @@ class Sheet: Reader {
   /// Says whether the program of the window works. Its text then ends with `…`.
   func working(_ now: Bool) { if works != now { works = now; make() } }
   /// Draws the parts with a picture again, because its file came.
-  func pictured(_ file: String) { make(again: { $0.paper.items.contains { if case .image(file, _, _) = $0.what { true } else { false } } }) }
+  func pictured(_ file: String) { make(again: { $0.paper.items.contains { if case .image(file, _, _, _) = $0.what { true } else { false } } }) }
   /// Draws the next frame of a moving picture.
   func moved(_ picture: Picture) {
     textStorage!.enumerateAttribute(.attachment, in: NSRange(location: 0, length: content.length)) { one, range, _ in
@@ -112,7 +103,7 @@ class Sheet: Reader {
       // An element from the end keeps its look if the ones before it became more or fewer.
       let reused = old.flatMap { $0.node == node && $0.place == its && !again($0) ? $0 : nil }, moved = late >= same && late < parts.count && late >= 0 && parts[late].node == node && parts[late].place == its && !again(parts[late]) ? parts[late] : nil
       if reused != nil && same == n { same += 1; ends = 0 } else if moved != nil { ends += 1 } else { ends = 0 }
-      let part = (same > n ? reused : moved) ?? Part(node: node, place: its, paper: Paper(node, its, short: short))
+      let part = (same > n ? reused : moved) ?? Part(node: node, place: its, paper: Paper(node, its, look.style, short: short))
       new.append(part); folds += its.open.count; above = part.paper.below
     }
     ends = min(ends, parts.count - same, new.count - same)
@@ -430,10 +421,10 @@ class Sheet: Reader {
     var papers: [Paper] = [], count = 0, folds: [(fold: Int, range: NSRange)] = [], at = 0; let shown = NSMutableString()
     for node in nodes {
       var its = Paper.Place(); its.fold = count; its.open = Array(repeating: true, count: node.count("details")); count += its.open.count
-      let paper = Paper(node, its); papers.append(paper); shown.append(paper.text as String)
+      let paper = Paper(node, its, look.style); papers.append(paper); shown.append(paper.text as String)
       folds += paper.folds.map { ($0.fold, NSRange(location: $0.range.location + at, length: $0.range.length)) }; at += paper.text.length
     }
-    guard !Set(0..<count).isSubset(of: open), let found = letters(of: papers, shown).find(part) else { return nil }
+    guard !Set(0..<count).isSubset(of: open), let found = Letters(shown, papers, places: places, source: text).find(part) else { return nil }
     open.formUnion(folds.filter { NSIntersectionRange($0.range, found).length > 0 }.map(\.fold)); make()
     return letters.find(part)
   }
@@ -475,13 +466,14 @@ class Sheet: Reader {
     // The next change replaces this content.
     for one in controls where one === control || (input.kind == .radio && one.input.kind == .radio && one.input.block == input.block && one.input.from == from) { one.input.was = now; one.input.on = one === control ? control.input.on : false; one.show() }
   }
-  /// The pictures of files in the text, each with its place.
-  var images: [(file: String, box: CGRect)] {
-    let manager = layoutManager!, origin = textContainerOrigin; var out: [(String, CGRect)] = []
+  /// The pictures of files in the text, each with its part of the source and its place.
+  var images: [(file: String, part: NSRange?, box: CGRect)] {
+    let manager = layoutManager!, origin = textContainerOrigin, letters = letters; var out: [(String, NSRange?, CGRect)] = [], n = 0, past = parts.first?.paper.text.length ?? 0
     textStorage!.enumerateAttribute(.attachment, in: NSRange(location: 0, length: content.length)) { one, range, _ in
-      guard let gap = (one as? NSTextAttachment)?.attachmentCell as? Gap, case .image(let file, _, _) = gap.what else { return }
+      guard let gap = (one as? NSTextAttachment)?.attachmentCell as? Gap, case .image(let file, _, _, let number) = gap.what else { return }
+      while range.location >= past, n + 1 < parts.count { n += 1; past += parts[n].paper.text.length }
       let box = manager.boundingRect(forGlyphRange: manager.glyphRange(forCharacterRange: range, actualCharacterRange: nil), in: textContainer!).offsetBy(dx: origin.x, dy: origin.y)
-      out.append((file, CGRect(x: box.minX, y: box.maxY - gap.size.height, width: gap.size.width, height: gap.size.height)))
+      out.append((file, letters.picture(n, number), CGRect(x: box.minX, y: box.maxY - gap.size.height, width: gap.size.width, height: gap.size.height)))
     }
     return out
   }
@@ -576,7 +568,7 @@ final class Gap: NSTextAttachmentCell {
   init(_ what: Paper.Thing, _ control: Control?, _ sheet: Sheet) {
     self.what = what; self.control = control; look = sheet.look
     let wide = sheet.textContainer!.size.width, em = look.size, room = min(max(wide - 8 * em, 6 * em), 24 * em)
-    if case .image(let file, let stamp, _) = what { picture = sheet.owner?.page?.picture(file, stamp) } else { picture = nil }
+    if case .image(let file, let stamp, _, _) = what { picture = sheet.owner?.page?.picture(file, stamp) } else { picture = nil }
     if case .drawing(let node) = what { drawing = NSImage(data: Data(node.xml(look.drawn).utf8)) } else { drawing = nil }
     switch what {
     case .input(let input) where input.kind == .step: size = NSSize(width: 1.1 * em, height: 1)

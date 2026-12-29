@@ -21,7 +21,7 @@ The key is stored outside the reach of programs. An agent can use the key, but i
 
 If your computer has Claude Code, it can be the agent. Then you need no key here, because it uses its own sign-in. Type `Claude`, or `Claude opus high`. `Antigravity` does the same with the Antigravity of your computer.
 
-This works in the app for the Mac, and on a page that comes from a bridge, a small server on your own computer. If you have the app from TestFlight, start the bridge too: `Claude` says how. Both kinds of agent have the same tools: they work in this machine and not on the files of your computer. The first line of the window says which one answers:
+This needs a bridge, a small server that you start on your own computer. It works on a page that comes from the bridge, and in the app for the Mac: `Claude` says there how to start it. Both kinds of agent have the same tools: they work in this machine and not on the files of your computer. The first line of the window says which one answers:
 
 - `claude-opus-5-6 answers here by the API of Anthropic`: the agent of cosmic, with your key.
 - `claude/opus answers here by Claude Code`: Claude Code on your computer.
@@ -53,10 +53,10 @@ The right side of the tag shows the state: `working`, `done` when an answer is r
 
 ## find it again
 
-The machine stores each conversation as a session in the database of `cosmic agent`, also after you close the window. The database has your words, the answers, and each command with the output that the model received. This is so for every company, and for Claude Code and Antigravity. Type these lines after the bar of the tag of `plan.md`:
+The machine stores the conversation of each window as a session in the database of `cosmic agent`, also after you close the window. The id of the session is the id of the window. The database has your words, the answers, and each command with the output that the model received. This is so for every company, and for Claude Code and Antigravity. Type these lines after the bar of the tag of `plan.md`:
 
-- `cosmic agent sessions` lists the sessions of this folder, with their numbers.
-- `cosmic agent show --session 1 --full` shows session 1.
+- `cosmic agent sessions` lists the sessions of this folder, with their ids, such as `k3x9a`.
+- `cosmic agent show --session k3x9a --full` shows session `k3x9a`.
 - `cosmic sql ~/.local/share/cosmic/agent/sessions.db "SELECT id, cwd, model FROM sessions"` lists the sessions of all folders.
 
 You can also ask an agent, such as `What did I ask about the weather last week?`. To delete all sessions, close the agents and run `rm ~/.local/share/cosmic/agent/sessions.db*`.

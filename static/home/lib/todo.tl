@@ -10,11 +10,12 @@
 local String = require("cosmic.string")
 
 local record Todo
-  --- One step. `from` is the first byte of its mark in the text of the block, and `rest` is the source after the mark.
+  --- One step. `from` is the first byte of its mark in the text of the block, `at` that of its text, and `rest` is the source after the mark.
   record Step
     state: string
     text: string
     from: integer
+    at: integer
     mark: string
     rest: string
   end
@@ -37,10 +38,10 @@ function Todo.steps(text: string): {Todo.Step}
   for line in String.lines(text) do
     local space, mark, rest = line:match("^(%s*[-*]?%s*)%[([ ~xX!])%](.*)$")
     if space ~= nil and mark ~= nil and rest ~= nil then
-      out[#out + 1] = { state = STATES[mark] or "waiting", text = String.trim(rest), from = at + #space, mark = "[" .. mark .. "]", rest = rest }
+      out[#out + 1] = { state = STATES[mark] or "waiting", text = String.trim(rest), from = at + #space, at = at + #space + 3 + #(rest:match("^%s*") or ""), mark = "[" .. mark .. "]", rest = rest }
     elseif String.trim(line) ~= "" then
       local before = line:match("^%s*[-*]%s+") or line:match("^%s*") or ""
-      out[#out + 1] = { state = "waiting", text = String.trim(line:sub(#before + 1)), from = at + #before, mark = "", rest = line:sub(#before + 1) }
+      out[#out + 1] = { state = "waiting", text = String.trim(line:sub(#before + 1)), from = at + #before, at = at + #before, mark = "", rest = line:sub(#before + 1) }
     end
     at = at + #line + 1
   end

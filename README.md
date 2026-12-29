@@ -46,19 +46,16 @@ COSMIC_TOOL=../cosmic/bin/cosmic bin/cosmic cmd/dev
 A saved Teal file of cosmic then builds that cosmic, makes the parts again and loads the page. After a change of its C code or of
 `js/core.js`, run `bin/zig build` as above.
 
-`bin/cosmic cmd/mac/main.tl install` puts the newest app for the Mac in `~/Applications` and opens it. GitHub makes it for each change of
-main, and `gh` gets it.
-
-To make the app here, you need a Mac with Apple's command line tools, and the machine of the app from a checkout of cosmic. `check` in place
-of `make` tests the app:
+The app for the Mac comes from TestFlight. To make and test it here, you need a Mac with Xcode, and the machine of the app from a checkout of cosmic. `check`
+tests its windows, and `sandbox` makes the app and opens it once, on a Mac that has never used it:
 
 ```sh
 (cd ../cosmic && bin/zig build native-host --prefix o/native)
 ../cosmic/bin/cosmic cmd/machine/main.tl ../cosmic/o/native
-bin/cosmic cmd/mac/main.tl make && bin/cosmic cmd/mac/main.tl install made
+bin/cosmic cmd/mac/main.tl check && bin/cosmic cmd/mac/main.tl sandbox
 ```
 
-It keeps its files in `~/Library/Application Support/use`, and the keys of a person in the keychain. `Lock` encrypts its files with a key
+It keeps its files in its container, `~/Library/Containers/as.cosmic.app`, and the keys of a person in the keychain. `Lock` encrypts its files with a key
 that only Touch ID or the password of this Mac gives. The tokens of its sign-ins (`home/services.json`) are in the keychain too.
 
 ## Check it

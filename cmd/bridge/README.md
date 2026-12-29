@@ -47,20 +47,12 @@ Antigravity asks for the tools by MCP over HTTP, so the bridge passes these requ
 
 ## An app in place of the page
 
-An app that must not start programs, such as the Mac app from TestFlight, uses the bridge of the person as a page does:
+An app that must not start programs, such as the Mac app, uses the bridge of the person as a page does:
 
 - It gives the machine only the variable `BRIDGE`, which is `http://localhost:8100`.
 - Its key comes from a passkey of its own, which belongs to use.cosmic.as. The first time, the app asks the
   person for the code that the bridge printed. The machine signs in with this key and sends the cookie and `Sec-Fetch-Site: same-origin`.
 - If a program ends without a word, its agent stays. The bridge ends it when another agent starts more than an hour later.
-
-The Mac app outside of TestFlight starts its own bridge beside `cosmic machine`, so nobody signs in:
-
-- It starts `cosmic cmd/bridge/main.tl PORT` with a new secret in the variable `BRIDGE_SESSION`, and keeps the standard input open. The bridge
-  ends with its agents when that input ends. A line on the standard output says that it is ready.
-- It gives the machine the variables `BRIDGE`, which is `http://localhost:PORT`, and `BRIDGE_SESSION`. [`static/home/lib/bridge.tl`] then sends
-  `Authorization: Bearer SECRET`, which the bridge accepts in place of the cookie.
-- An agent ends when no program has asked for its lines for a minute.
 
 The tools of the agent reach what the programs of that machine reach. `cosmic machine` as a process of the computer gives them its files.
 
@@ -77,7 +69,6 @@ Antigravity runs as `agy acp --agent NAME`, and [`static/home/lib/antigravity.tl
 default agent and says nothing. The page allows only calls of its own tools. This was tested with Antigravity 1.6.4.
 
 [`static/home/lib/antigravity.tl`]: ../../static/home/lib/antigravity.tl
-[`static/home/lib/bridge.tl`]: ../../static/home/lib/bridge.tl
 [`static/home/lib/claude_code.tl`]: ../../static/home/lib/claude_code.tl
 [`static/home/tests/bridge_test.tl`]: ../../static/home/tests/bridge_test.tl
 [`static/sign-in.js`]: ../../static/sign-in.js

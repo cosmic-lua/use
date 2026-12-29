@@ -127,6 +127,70 @@ local function test_a_comment_follows_its_words_and_stays_after_a_reload()
   end, { files = { ["s.md"] = TEXT } })
 end
 
+local function test_unsent_words_keep_a_closed_comment()
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb s.md")
+    desk:window("s.md")
+    assert(comment(desk, "s.md", { text = "beans", words = "which?" }) == nil, desk.refused)
+    --- Closes the comment as a script does, and returns it as the host gets it then.
+    local function closed(all: string): {Host.Remark}
+      local after = #desk.said
+      desk:line("home.md", "Comments close s.md#c1")
+      return desk:heard("drawing", function(said): boolean
+        local now: mut {string} = {}
+        for i, one in ipairs(said.comments or {}) do
+          now[i] = says(one)
+        end
+        return table.concat(now, "\n") == all
+      end, after).comments!
+    end
+    assert(comment(desk, "s.md", { id = "c1", draft = "the wh" }) == nil)
+    local kept = closed("you: which?")
+    assert(kept[1]!.closed == true and kept[1]!.draft == "the wh")
+    -- The answer opens it again, and is not a draft any more.
+    assert(comment(desk, "s.md", { id = "c1", words = "the white ones" }) == nil)
+    local open = talks(desk, "s.md", "c1 you: which?; you: the white ones").comments![1]!
+    assert(open.closed == nil and open.draft == nil)
+    -- Without words in its field, it goes.
+    assert(comment(desk, "s.md", { id = "c1", draft = "x" }) == nil and comment(desk, "s.md", { id = "c1", draft = " " }) == nil)
+    assert(#closed("") == 0)
+    -- So does a comment whose file is gone, also when its first letter comes after that.
+    assert(comment(desk, "s.md", { text = "beans", words = "how many?" }) == nil, desk.refused)
+    talks(desk, "s.md", "c2 you: how many?")
+    local before = #desk.said
+    desk:line("home.md", "rm s.md.marks.svg")
+    desk:heard("drawing", function(said): boolean return #(said.comments or {}) == 0 end, before)
+    assert(comment(desk, "s.md", { id = "c2", draft = "t" }) == nil)
+    local late = desk:heard("drawing", function(said): boolean
+      return #(said.comments or {}) == 1
+    end, before).comments![1]!
+    assert(late.closed == true and late.draft == "t" and late.id == "c2")
+    -- It moves with its words, and comes back with them after the person deleted the name in the tag for a moment.
+    local from = late.on.from
+    before = #desk.said
+    desk:type("s.md", "New\n" .. desk:window("s.md").body)
+    desk:line("home.md", "Comments add s.md Cook when?")
+    local moved = desk:heard("drawing", function(said): boolean
+      return #(said.comments or {}) == 2
+    end, before).comments!
+    assert(moved[1]!.id == "c3" and moved[2]!.id == "c2" and moved[2]!.on.from == from + 4, tostring(moved[2]!.on.from) .. " " .. tostring(from))
+    local id = desk:id_of("s.md")
+    assert(comment(desk, "s.md", { id = moved[1]!.id, draft = "so" }) == nil)
+    before = #desk.said
+    desk:write(id .. "/tag", " | ")
+    desk:heard("drawing", function(said): boolean return #(said.comments or {}) == 0 end, before)
+    before = #desk.said
+    desk:write(id .. "/tag", "s.md | ")
+    local again = desk:heard("drawing", function(said): boolean
+      return #(said.comments or {}) > 0
+    end, before).comments![1]!
+    assert(again.id == moved[1]!.id and again.draft == "so", again.id)
+    -- Words that cannot be added go back into the field.
+    assert(comment(desk, "s.md", { id = "c9", words = "lost" }) ~= nil)
+    desk:heard("answer", function(said): boolean return said.how == "c9" and said.text == "lost" end)
+  end, { files = { ["s.md"] = TEXT } })
+end
+
 local function test_a_script_finds_answers_and_closes_comments()
   Desk.run(function(desk)
     desk:line("home.md", "win plumb s.md")
@@ -175,7 +239,7 @@ local function test_the_window_shows_the_open_comments_and_follows_them()
     -- `Answer` goes to the comment on the page.
     local after = #desk.said
     desk:follow("+Comments", "Answer")
-    desk:heard("act", function(said): boolean return said.how == "comment c1" end, after)
+    desk:heard("answer", function(said): boolean return said.how == "c1" end, after)
     assert(comment(desk, "s.md", { id = "c1", words = "for eight" }) == nil)
     desk:text("+Comments", "for eight")
     desk:follow("+Comments", "Close")
@@ -191,22 +255,23 @@ end
 
 local function test_the_commands_know_whether_words_are_a_comment()
   Desk.run(function(desk)
-    local function does(name: string, line: string, how: string)
-      local after = #desk.said
-      desk:ctl(name, "key " .. line)
-      desk:heard("act", function(said): boolean return said.how == how end, after)
-    end
-    local here <const>, away <const> = ' {"here":true,"asking":true,"words":true}', ' {"here":false,"asking":false,"words":false}'
+    local away <const> = ' {"here":false}'
     desk:line("home.md", "win plumb s.md")
-    desk:select("s.md", "two cups")
-    does("s.md", "Run" .. away, "run")
     -- `Comment` asks for the words, and the words go to the comment, whichever key ends them.
-    does("s.md", "Comment" .. away, "comment")
-    for _, word in ipairs({ "Comment", "Run", "Now" }) do
-      does("s.md", word .. here, "comment")
+    for i, word in ipairs({ "Comment", "Run", "Now" }) do
+      -- After a comment, nothing is selected.
+      desk:select("s.md", "two cups")
+      local after = #desk.said
+      desk:ctl("s.md", "key Comment" .. away)
+      desk:heard("mode", function(said): boolean
+        return said.how == "comment" and said.jump == true
+      end, after)
+      local id, words = desk:window("s.md").id, "number " .. tostring(i)
+      desk:write(id .. "/tag", "s.md Edit Get Del | " .. words)
+      desk:ctl("s.md", "key " .. word .. ' {"here":true,"fresh":true}')
+      assert(desk:commented("s.md", words) == "two cups")
     end
-    desk:ctl("s.md", 'enter {"from":0,"to":0,"comment":true,"fresh":true,"held":{"text":"two cups","start":12,"end":20}}')
-    desk:heard("entered", function(said): boolean return said.how == "ask" end)
+    desk:select("s.md", "two cups")
     desk:comment("s.md", "Edit this")
     assert(desk:commented("s.md", "Edit this") == "two cups")
     desk:wait("the color of the words", function(): true?
@@ -215,12 +280,14 @@ local function test_the_commands_know_whether_words_are_a_comment()
     end)
     -- Without a selection, it shows the next one, or says what to do.
     desk:select("s.md", "")
-    does("s.md", "Comment" .. away, "comment c1")
+    local shown = #desk.said
+    desk:ctl("s.md", "key Comment" .. away)
+    desk:heard("answer", function(said): boolean return said.how == "c1" end, shown)
     desk:ctl("home.md", "key Comment" .. away)
     assert(desk.refused == "Comment: select some words first", desk.refused)
     -- Words that cannot be a comment stay in the tag.
     local after = #desk.said
-    desk:ctl("home.md", 'enter {"from":0,"to":0,"comment":true,"fresh":true,"asking":{"line":""}}')
+    desk:ctl("home.md", 'key Comment {"here":true,"fresh":true}')
     for i = after + 1, #desk.said do
       assert(desk.said[i]!.how ~= "comment", "the words are gone")
     end

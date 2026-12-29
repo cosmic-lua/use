@@ -4,11 +4,9 @@ import Foundation
 public struct Places: Sendable {
   /// The folder with the disk of the machine, its cache and its builds.
   public var disk: URL
-  /// The program `cosmic`, which runs `bridge` beside the machine.
-  public var cosmic: URL
-  /// The program that runs the agents of this computer (cmd/bridge/main.tl).
-  public var bridge: URL
-  public init(disk: URL, cosmic: URL, bridge: URL) { self.disk = disk; self.cosmic = cosmic; self.bridge = bridge }
+  /// The address of the bridge that the person starts in a terminal. It runs the agents of this computer (cmd/bridge/README.md).
+  public var bridge: String
+  public init(disk: URL, bridge: String = "http://localhost:8100") { self.disk = disk; self.bridge = bridge }
 }
 
 /// Collects bytes, and returns each complete line of them.

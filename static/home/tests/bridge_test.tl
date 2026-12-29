@@ -1,17 +1,18 @@
---- A bridge and an app without a page ("An app in place of the page" in cmd/bridge/README.md): one that the app starts, and one of the person.
+--- A bridge and an app without a page ("An app in place of the page" in cmd/bridge/README.md): the person starts the bridge, and the app signs in.
 --- The test is the app. The agents are the stand-ins of tests/bridge. Because the bridge is not in this tree, a test in the sandbox cannot start
 --- it: `USE_ROOT=../.. COSMIC_TEST_SANDBOX=0 ../../bin/cosmic test tests/bridge_test.tl`.
 
 local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
+local Cookies = require("cosmic.web.cookies")
 local Desk = require("tests.desk")
 local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
 local type Host = require("lib.host")
 local Http = require("cosmic.http")
 local Json = require("cosmic.json")
+local Model = require("tests.model")
 local Net = require("cosmic.net")
-local Oauth = require("cosmic.oauth")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local Sqlite = require("cosmic.sqlite")
@@ -26,35 +27,49 @@ local ROOT <const> = assert(Fs.absolute(Env.get("USE_ROOT") or "."))
 local record Bridge
   home: string
   url: string
-  secret: string
+  --- The code that it printed, and the cookie of a session.
+  code: string
+  cookie: string
   process: Child.Handle
 end
 
---- Returns the number of processes of the stand-in `name` that this bridge runs.
-local function running(bridge: Bridge, name: string): integer
-  local out = 0
+--- Returns the processes of the stand-in `name` that this bridge runs.
+local function processes(bridge: Bridge, name: string): {integer}
+  local out: mut {integer} = {}
   for _, id in ipairs(assert(Fs.list("/proc"))) do
     if id:find("^%d+$") ~= nil then
       local words, _ = Fs.read("/proc/" .. id .. "/cmdline")
       local folder, _ = Fs.readlink("/proc/" .. id .. "/cwd")
       if words ~= nil and folder ~= nil and words:find("/bridge/" .. name .. ".tl\0", 1, true) ~= nil and folder:sub(1, #bridge.home) == bridge.home then
-        out = out + 1
+        out[#out + 1] = assert(math.tointeger(tonumber(id)))
       end
     end
   end
   return out
 end
 
+--- Ends the processes of the stand-in `name` that this bridge runs.
+local function kill(bridge: Bridge, name: string)
+  for _, id in ipairs(processes(bridge, name)) do
+    assert(assert(Child.run({ "/bin/sh", "-c", "kill -9 " .. tostring(id) }, { timeout_ns = Clock.seconds(20) })).code == 0)
+  end
+end
+
 --- Waits until this bridge runs `wanted` processes of the stand-in `name`.
 local function runs(desk: Desk, bridge: Bridge, name: string, wanted: integer)
   desk:wait(tostring(wanted) .. " processes of " .. name, function(): true?
-    return if running(bridge, name) == wanted then true else nil end
+    return if #processes(bridge, name) == wanted then true else nil end
   end)
 end
 
+--- Signs in to the bridge at `url` with `key`, and returns its answer.
+local function sign_in(url: string, key: string, code: string): Http.Reply
+  return assert(Http.request("POST", url .. "/sign-in", { body = assert(Json.encode({ key = key, code = code })), timeout_ns = Clock.seconds(20) }))
+end
+
 --- Asks the bridge as the app does.
-local function ask(bridge: Bridge, method: string, path: string, body?: string, secret?: string): Http.Reply
-  return assert(Http.request(method, bridge.url .. path, { headers = { authorization = "Bearer " .. (secret or bridge.secret) }, body = body, timeout_ns = Clock.seconds(20) }))
+local function ask(bridge: Bridge, method: string, path: string, body?: string, cookie?: string): Http.Reply
+  return assert(Http.request(method, bridge.url .. path, { headers = { cookie = cookie or bridge.cookie, ["sec-fetch-site"] = "same-origin" }, body = body, timeout_ns = Clock.seconds(20) }))
 end
 
 --- Starts an agent with `options`, and returns its id.
@@ -73,33 +88,53 @@ local function sent(bridge: Bridge, options: string, lines: {string}): string
   return table.concat(out, ",")
 end
 
---- Runs `does` with a desk whose agents run at a new bridge. The computer has no Claude Code and no Antigravity if it is `bare`. If `person` is given, the
---- person started the bridge, and `person` gets the address that it printed.
-local function with(does: function(desk: Desk, bridge: Bridge), how?: "bare", person?: function(first: string))
-  Poll.run(function()
-    local home <const>, secret <const> = assert(Fs.mkdtemp("bridge-")), assert(Oauth.random(32))
-    local cosmic <const> = assert(Proc.executable())
-    local free = assert(Net.listen(Net.tcp("127.0.0.1", 0)))
-    local port <const> = tostring(assert(free.address.port))
-    assert(free:close())
-    local env: mut {string: string} = { HOME = home, XDG_CACHE_HOME = Desk.cache_of(home), COSMIC = cosmic, PATH = home .. "/programs:" .. (if how == "bare" then "/usr/bin:/bin" else ROOT .. "/tests/bridge:" .. (Env.get("PATH") or "") end) }
-    if person == nil then env["BRIDGE_SESSION"] = secret end
-    local process = assert(Child.start({ cosmic, ROOT .. "/cmd/bridge/main.tl", port }, {
-      env = env,
-      stdin = "stream", stdout = "stream", ends_with_parent = true, timeout_ns = Child.FOREVER,
-    }))
-    local first = ""
-    for line in Stream.lines(assert(process.stdout_stream)):each() do
-      first = line
-      break
-    end
-    -- Another test can take the port before the bridge does.
-    if first == "" then return with(does, how, person) end
-    if person ~= nil then person(first) end
-    local bridge: Bridge = { home = home, url = "http://localhost:" .. port, secret = secret, process = process }
-    Desk.within(function(desk) does(desk, bridge) end, { env = if person == nil then { BRIDGE = bridge.url, BRIDGE_SESSION = secret } else { BRIDGE = bridge.url } end })
-    local _, _ = process:stop()
+--- Waits until the status of the page says `words`.
+local function told(desk: Desk, words: string)
+  desk:heard("status", function(said: Host.Message): boolean
+    return said.id == "page" and (said.html or ""):find(words, 1, true) ~= nil
   end)
+end
+
+--- Runs `does` with a desk whose agents run at a new bridge. The computer has no Claude Code and no Antigravity if it is `bare`. The app has
+--- signed in, but not if it is `new`. With `more`, the variables of [`Model.serves`], agents can use its model too.
+local function bridged(does: function(desk: Desk, bridge: Bridge), how?: "bare" | "new", more?: {string: string})
+  local home <const> = assert(Fs.mkdtemp("bridge-"))
+  local cosmic <const> = assert(Proc.executable())
+  local free = assert(Net.listen(Net.tcp("127.0.0.1", 0)))
+  local port <const> = tostring(assert(free.address.port))
+  assert(free:close())
+  local env: {string: string} = { HOME = home, XDG_CACHE_HOME = Desk.cache_of(home), COSMIC = cosmic, PATH = home .. "/programs:" .. (if how == "bare" then "/usr/bin:/bin" else ROOT .. "/tests/bridge:" .. (Env.get("PATH") or "") end) }
+  local process = assert(Child.start({ cosmic, ROOT .. "/cmd/bridge/main.tl", port }, {
+    env = env,
+    stdout = "stream", ends_with_parent = true, timeout_ns = Child.FOREVER,
+  }))
+  local first = ""
+  for line in Stream.lines(assert(process.stdout_stream)):each() do
+    first = line
+    break
+  end
+  -- Another test can take the port before the bridge does.
+  if first == "" then return bridged(does, how, more) end
+  local url <const>, code <const> = "http://localhost:" .. port, assert(first:match("#(.+)$"))
+  local cookie = Cookies.parse_set_cookie(assert(sign_in(url, "key of a page", code).headers["set-cookie"]))!
+  local bridge: Bridge = { home = home, url = url, code = code, cookie = cookie.name .. "=" .. cookie.value, process = process }
+  local its: mut {string: string} = { BRIDGE = url }
+  for name, value in pairs(more or {}) do
+    its[name] = value
+  end
+  Desk.within(function(desk)
+    if how ~= "new" then
+      desk:write("page/bridge", "key " .. code)
+      told(desk, "Signed in to the bridge")
+    end
+    does(desk, bridge)
+  end, { env = its, files = if more ~= nil then { ["keys.json"] = '{"openrouter":"key:openrouter.ai"}' } else nil end })
+  local _, _ = process:stop()
+end
+
+--- [`bridged`] in tasks of its own.
+local function with(does: function(desk: Desk, bridge: Bridge), how?: "bare" | "new")
+  Poll.run(function() bridged(does, how) end)
 end
 
 --- Types `words` for the agent `name`, and waits for `answer` in its window.
@@ -164,9 +199,9 @@ local function stored(desk: Desk, query: string, wanted: string)
   end)
 end
 
---- The conversation of [`turns`] is in the session `id`: the words of the person, the calls and their results, and the answers.
-local function recorded(desk: Desk, id: integer)
-  local all = asked(desk, "SELECT message ->> '$.role' || ' ' || (message ->> '$.content') FROM messages WHERE session = " .. tostring(id) .. " ORDER BY seq")
+--- The conversation of [`turns`] is in the session of the window `name`: the words of the person, the calls and their results, and the answers.
+local function recorded(desk: Desk, name: string)
+  local all = asked(desk, "SELECT message ->> '$.role' || ' ' || (message ->> '$.content') FROM messages WHERE session = '" .. desk:window(name).id .. "' ORDER BY seq")
   local at = 1
   for _, one in ipairs({ "user run echo", "six; cat six", '"tool_use"', "user [", "42", "It printed 42.", "user run while", "slept", "It printed slept. Also heard: and this." }) do
     local _, last = all:find(one, at, true)
@@ -184,7 +219,7 @@ local function test_claude_code_by_the_bridge()
     desk:text("+Claude", "claude/sonnet answers here by Claude Code, with low effort")
     say(desk, "+Claude", "who are you", "sonnet with low, told agent.md.")
     turns(desk, "+Claude")
-    recorded(desk, 1)
+    recorded(desk, "+Claude")
     assert(asked(desk, "SELECT DISTINCT cost FROM requests") == "0.25" and asked(desk, "SELECT DISTINCT reply ->> '$.type' FROM requests") == "result")
     runs(desk, bridge, "claude", 0)
     -- Stop ends the turn, and the conversation goes on.
@@ -229,7 +264,7 @@ local function test_antigravity_by_the_bridge()
     desk:text(its, "antigravity/helium answers here by Antigravity, with low effort")
     say(desk, its, "who are you", "gemini-helium-low, told agent.md.")
     turns(desk, its)
-    recorded(desk, 1)
+    recorded(desk, its)
     busy(desk, its, folder)
     runs(desk, bridge, "agy", 1)
     desk:press(its, "Stop")
@@ -254,9 +289,8 @@ local function test_antigravity_by_the_bridge()
     end)
     say(desk, "+Claude", "claude/haiku", "claude/haiku answers here by Claude Code")
     say(desk, "+Claude", "recall", "I know recall.")
-    -- Each program has a session of its own.
-    stored(desk, "SELECT count(DISTINCT session) FROM messages WHERE message LIKE '%hello neon%' OR message LIKE '%I know recall.%'", "2")
-    stored(desk, "SELECT count(DISTINCT session) FROM messages WHERE message LIKE '%hello neon%'", "1")
+    -- The window has one session, whoever answers.
+    stored(desk, "SELECT count(DISTINCT session) FROM messages WHERE message LIKE '%hello neon%' OR message LIKE '%I know recall.%'", "1")
     runs(desk, bridge, "agy", 0)
     assert(#assert(Fs.list(folder .. "/.agents/agents")) == 0, "no file of an agent stays")
   end)
@@ -291,6 +325,42 @@ local function test_both_ways_to_run_claude()
   end)
 end
 
+--- A window changes from an API to Antigravity and back. It keeps one session, and the API receives only its own calls and results.
+local function test_the_api_and_antigravity_in_one_window()
+  Model.serves(function(said) return "I heard " .. said end, function(env)
+    bridged(function(desk, bridge)
+      desk:line("home.md", "Agent openrouter maker/played")
+      desk:text("+Agent", "maker/played answers here by the API of OpenRouter")
+      say(desk, "+Agent", "one", "I heard one")
+      desk:status("+Agent", "done")
+      desk:line("+Agent", "Model antigravity/helium")
+      desk:text("+Agent", "Antigravity does not know what the last model said. It can read it in the session of this window.")
+      -- It ends while its call still runs.
+      desk:line("+Agent", "run while [ ! -e go ]; do sleep 0.1; done; echo > late")
+      desk:text("+Agent", "ran `` while [ ! -e go ]")
+      runs(desk, bridge, "agy", 1)
+      kill(bridge, "agy")
+      desk:text("+Agent", "The turn failed")
+      desk:line("+Agent", "Model maker/played")
+      desk:text("+Agent", "This model does not know what was said here before.")
+      say(desk, "+Agent", "two", "I heard two")
+      desk:status("+Agent", "done")
+      desk:line("home.md", "echo > go")
+      desk:wait("the end of the call", function(): true?
+        return if Fs.stat(desk.home .. "/late") ~= nil then true else nil end
+      end)
+      -- Its result arrives a moment later.
+      assert(Clock.sleep(Clock.seconds(1)))
+      say(desk, "+Agent", "three", "I heard three")
+      desk:status("+Agent", "done")
+      local id <const> = desk:window("+Agent").id
+      stored(desk, "SELECT group_concat(id) FROM sessions", id)
+      -- After the mark where the API begins anew, there are only its own four messages.
+      stored(desk, "SELECT count(*) || ' ' || max(message LIKE '%had the last turn in this window%') FROM messages WHERE seq > (SELECT max(seq) FROM messages WHERE message LIKE '%\"clear\"%')", "4 1")
+    end, nil, env)
+  end)
+end
+
 local function test_a_computer_that_gets_claude_code_later()
   with(function(desk, bridge)
     desk:line("home.md", "Claude sonnet low")
@@ -306,15 +376,9 @@ local function test_a_computer_that_gets_claude_code_later()
   end, "bare")
 end
 
---- The app from TestFlight cannot start a bridge, so it signs in to that of the person.
+--- The app cannot start a bridge, so it signs in to that of the person.
 local function test_a_bridge_of_the_person()
-  local code = ""
   with(function(desk, bridge)
-    local function told(words: string)
-      desk:heard("status", function(said: Host.Message): boolean
-        return said.id == "page" and (said.html or ""):find(words, 1, true) ~= nil
-      end)
-    end
     desk:line("home.md", "Claude sonnet low")
     desk:text("+Claude", "[Sign in to the bridge](" .. bridge.url .. "/sign-in)")
     desk:line("+Claude", "hello")
@@ -325,15 +389,14 @@ local function test_a_bridge_of_the_person()
       return said.text == bridge.url .. "/sign-in#new"
     end)
     desk:write("page/bridge", "key wrong")
-    told("Not signed in to the bridge: this is not the code that it printed last")
-    -- Another key signs in first, and both stay.
-    local function status(key: string, given: string): integer
-      return assert(Http.request("POST", bridge.url .. "/sign-in", { body = assert(Json.encode({ key = key, code = given })), timeout_ns = Clock.seconds(20) })).status
+    told(desk, "Not signed in to the bridge: this is not the code that it printed last")
+    -- The key of a page signed in first, and both stay.
+    local function status(key: string): integer
+      return sign_in(bridge.url, key, "").status
     end
-    assert(status("key of a page", code) == 204)
-    desk:write("page/bridge", "key " .. code)
-    told("Signed in to the bridge")
-    assert(status("key of a page", "") == 204 and status("key", "") == 204 and status("other", "") == 403)
+    desk:write("page/bridge", "key " .. bridge.code)
+    told(desk, "Signed in to the bridge")
+    assert(status("key of a page") == 204 and status("key") == 204 and status("other") == 403)
     desk:follow("+Claude", "Try again")
     desk:text("+Claude", "You said hello.")
     say(desk, "+Claude", "recall", "hello,")
@@ -341,13 +404,13 @@ local function test_a_bridge_of_the_person()
     assert(bridge.process:stop())
     desk:line("home.md", "Claude sonnet low")
     desk:text("+Claude2", "No bridge answers at " .. bridge.url)
-  end, nil, function(first: string) code = assert(first:match("#(.+)$")) end)
+  end, "new")
 end
 
 --- A line that would start a program on the computer does not reach an agent, and Claude Code reads no file as a conversation.
 local function test_lines_that_do_not_reach_an_agent()
   with(function(_, bridge)
-    assert(ask(bridge, "GET", "/agents", nil, "").status == 401 and ask(bridge, "GET", "/agents", nil, "x").status == 401 and ask(bridge, "GET", "/agents").status == 200, "only the secret opens it")
+    assert(ask(bridge, "GET", "/agents", nil, "").status == 401 and ask(bridge, "GET", "/agents", nil, bridge.cookie .. "x").status == 401 and ask(bridge, "GET", "/agents").status == 200, "only a session opens it")
     local got = sent(bridge, "{}", { '{"type":"control_request","request_id":"x","request":{"subtype":"mcp_set_servers","servers":{}}}', '{"type":"control_request","request_id":"x","request":{"subtype":"initialize"}}', "words", '{"type":"user",\n"message":{"role":"user","content":"hello"}}' })
     assert(got == "400,400,400,204", got)
     got = sent(bridge, '{"program":"antigravity"}', { '{"jsonrpc":"2.0","id":1,"method":"session/load","params":{}}', '{"jsonrpc":"2.0","id":1,"method":"session/fork","params":{}}', '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' })
@@ -357,14 +420,14 @@ local function test_lines_that_do_not_reach_an_agent()
     local came = assert(ask(bridge, "GET", "/agents?" .. id .. "=0").body)
     assert(came:find("initialize", 1, true) ~= nil and came:find('"ended":false', 1, true) ~= nil, came)
     -- The headers come while the agent is quiet, or this would take 20 seconds and find that it goes on.
-    local waiting = assert(Http.open(bridge.url .. "/agents?" .. id .. "=1", { headers = { authorization = "Bearer " .. bridge.secret }, timeout_ns = Clock.seconds(40) }))
+    local waiting = assert(Http.open(bridge.url .. "/agents?" .. id .. "=1", { headers = { cookie = bridge.cookie, ["sec-fetch-site"] = "same-origin" }, timeout_ns = Clock.seconds(40) }))
     ask(bridge, "DELETE", "/agents/" .. id)
     came = assert(Stream.read_all(waiting.body))
     assert(came:find('"ended":true', 1, true) ~= nil, came)
   end)
 end
 
-local function test_an_agent_that_ends_with_an_error_and_an_app_that_ends()
+local function test_an_agent_that_ends_with_an_error()
   with(function(desk, bridge)
     desk:line("home.md", "Claude")
     desk:text("+Claude", "answers here")
@@ -391,12 +454,10 @@ exit 3
     assert(Fs.write(bridge.home .. "/go", ""))
     desk:text("+Claude", "Claude Code ended: no model")
     assert(Fs.remove(broken))
-    -- The app ends in the middle of a turn.
-    desk:line("+Claude", "wait")
+    -- The bridge ends in the middle of a turn, and its agent with it.
+    busy(desk, "+Claude", bridge.home .. "/.use-bridge/work")
     runs(desk, bridge, "claude", 1)
-    assert(bridge.process.stdin_stream!:close())
-    local ended = assert(bridge.process:wait())
-    assert(ended.code == 0, tostring(ended.code))
+    assert(bridge.process:stop())
     runs(desk, bridge, "claude", 0)
   end)
 end

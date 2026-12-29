@@ -221,7 +221,8 @@ local function test_talk_in_a_text()
     late(it, "First of all")
     it:js("() => { globalThis.posted = []; const real = Worker.prototype.postMessage; Worker.prototype.postMessage = function (data, ...all) { posted.push(JSON.stringify(data)); return real.call(this, data, ...all); }; }")
     it:click(it:part("+Plan", ".status a", "↑"))
-    it:is("the whole text goes, with the last words", "[posted.some(one => one.includes('First of all')), posted.some(one => /ctl.*\"send\"/.test(one)), posted.some(one => /send \\{/.test(one))]", { true, true, false })
+    -- Nothing is selected any more, so the whole text goes.
+    it:is("the text goes after the last words", [[(it => it > posted.findIndex(one => one.includes('First of all')) && JSON.parse(JSON.parse(posted[it]).data.split('\n')[0].slice('held '.length)).text)(posted.findIndex(one => one.includes('press Send')))]], "")
   end, true)
 end
 

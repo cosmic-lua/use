@@ -51,6 +51,8 @@ local record Part
   mut status: string
   --- The state that its program reports, such as `working`.
   mut says: string
+  --- What the words in its tag are for (`mode`).
+  mut mode?: string
   --- The last state of a window.
   mut state?: Host.State
   mut marked: {Host.Marked}
@@ -141,6 +143,8 @@ local class Desk
   mut refused?: string
   --- The id of the window that the program last gave the cursor, or "".
   mut focused: string
+  --- The id of the window that the program last made the active one, or "".
+  mut active: string
 
   --- Applies one line of the program, as app.js does.
   function take(self, said: Host.Message)
@@ -176,6 +180,8 @@ local class Desk
         part.sections = assert(said.sections)
       elseif kind == "status" then
         part.status, part.says = html, said.says or ""
+      elseif kind == "mode" then
+        part.mode = said.how or ""
       elseif kind == "words" then
         local all, dim: mut {string}, mut {string} = {}, {}
         for _, range in ipairs(assert(said.dim)) do
@@ -193,7 +199,9 @@ local class Desk
         local from, to = assert(said.from), assert(said.to)
         part.held = { start = from, ["end"] = to, text = units(part.body, from, to), jumped = kind == "show" }
       elseif kind == "focus" then
-        self.focused = id
+        self.focused, self.active = id, id
+      elseif kind == "active" then
+        self.active = id
       end
     elseif kind == "layout" then
       while #self.columns > 0 do
@@ -494,12 +502,27 @@ local class Desk
     local tag = String.trim(old:match("^[^|]*") or "") .. " | " .. words
     -- The page shows what the person types at once. The program does not send it back.
     if id == "page" then self.page_tag = tag else part_of(self.parts, id).tag = tag end
+    if asking == true then
+      self:ctl(id, "words " .. assert(Json.encode({ id = answers or Json.null })))
+    end
     self:write(id .. "/tag", tag)
     local at = length(tag)
-    local what: mut {string: Json.Value} = { from = at, to = at, comment = false, fresh = true }
-    if part ~= nil and part.held ~= nil then what["held"] = part.held! end
-    if asking == true then what["asking"] = { line = "", id = answers or "" } end
+    local what: mut {string: Json.Value} = { from = at, to = at, fresh = true }
     self:ctl(id, "enter " .. assert(Json.encode(what)))
+  end
+
+  --- Types `words` after the bar of a tag.
+  function bar(self, name: string, words: string)
+    local id = self:id_of(name)
+    local part = part_of(self.parts, id)
+    part.tag = String.trim(part.tag:match("^[^|]*") or "") .. " | " .. words
+    self:write(id .. "/tag", part.tag)
+  end
+
+  --- Presses Enter behind the last word of a tag. `more` is the rest of the state, such as `"back":true` for Shift.
+  function enter(self, name: string, more?: string)
+    local at = tostring(length(part_of(self.parts, self:id_of(name)).tag))
+    self:ctl(name, ('enter {"from":%s,"to":%s,"here":true,"fresh":true%s}'):format(at, at, if more ~= nil then "," .. more else "" end))
   end
 
   --- Writes the whole text of a window, as a person who types there. `on` is the number of an earlier update of the text, if the page did not have
@@ -603,7 +626,7 @@ local function start(home: string, options: Desk.Options): Desk
   local started = Test.cosmic({ "main.tl" }, { cwd = home .. "/apps/windows", env = env, stdin = pipe.reader, stdout = "stream", stderr = "inherit", timeout_ns = Child.FOREVER })
   local child = assert(Child.start(started.argv, started.options))
   assert(sys.close(pipe.reader))
-  local desk: Desk = { home = home, env = options.env, parts = {}, columns = {}, seen = "", column_ids = {}, page_tag = "", page_status = "", said = {}, restart = false, child = child, input = pipe.writer, writer = Stream.to_fd(pipe.writer), ready = false, ended = false, sent = 0, did = 0, asked = 0, width = options.width or 1000, height = options.height or 700, refused = nil, focused = "" }
+  local desk: Desk = { home = home, env = options.env, parts = {}, columns = {}, seen = "", column_ids = {}, page_tag = "", page_status = "", said = {}, restart = false, child = child, input = pipe.writer, writer = Stream.to_fd(pipe.writer), ready = false, ended = false, sent = 0, did = 0, asked = 0, width = options.width or 1000, height = options.height or 700, refused = nil, focused = "", active = "" }
   Poll.spawn(function()
     for line in Stream.lines(assert(child.stdout_stream), 64 << 20):each() do
       local said = assert(MESSAGE:decode_into(line))

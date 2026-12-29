@@ -29,18 +29,14 @@ final class WindowView: UIView, Owner {
   var work = "" { didSet { sheet.working(work == "working") } }
   /// The selection.
   private(set) var held: Held?
-  /// The line of the tag before it asked for words, and whether the words are a comment, or an answer to the one with the `id`.
-  var asking: (line: String, comment: Bool, id: String?)?
-  /// The line of the tag before a search, and where the search began.
-  var seeking: (line: String, from: Int)?
+  /// Whether the tag has words that the person types for the text.
+  var asking: Bool { tag_.mode == "comment" || tag_.mode == "words" }
   /// The number of the last update of the text by the program, and whether another came while the keyboard composed a word.
   private(set) var on: Int?
   private var missed = false
   /// For the text of a console: the number of lines that the change in progress ends, and whether a completion goes on.
   var ends = 0
   private var completing = false
-  /// The text when the person pressed the keys that can send it.
-  var sent = ""
   /// What the program gives the window: `all` the space, only its `tag`, or nothing. Whether it follows the end of its text, and the position for a text that has not come yet.
   var how: String?, follows = true, before: Where?
   private var shown = false, last = 0.0, telling: Timer?, dark: Timer?, selecting = false
@@ -124,7 +120,7 @@ final class WindowView: UIView, Owner {
   /// Scrolls a stored window to its previous position when it receives its first text.
   private func first() { if view.content.length > 0 && !shown { shown = true; if let before { restore(before, cursor: false) } } }
   /// Shows the rendered text.
-  func draw(_ html: String) { sheet.draw(html, source: text, body.sections); if rendered { first(); followEnd() } }
+  func draw(_ html: String, _ places: [[Int]]) { sheet.draw(html, source: text, places: places, body.sections); if rendered { first(); followEnd() } }
   /// Changes a text without a change of what the person selected.
   func quietly(_ change: () -> Void) { let was = selecting; selecting = true; change(); selecting = was }
   /// Is called when the rendered text has changed.
@@ -271,15 +267,8 @@ final class WindowView: UIView, Owner {
     let at = held?.range ?? NSRange(location: rendered ? sheet.letters.from(sheet.selectedRange.location) : body.selectedRange.location, length: 0)
     page?.write("\(id)/ctl", more ? "more \(at.location) \(NSMaxRange(at))" : "less")
   }
-  /// Enter in a console. It sends the line at the end, wherever the cursor is in it. A line above goes to the program again, and does not change. Then the
-  /// cursor is at the end.
-  func enters() {
-    let all = body.content, at = NSMaxRange(body.selectedRange), past = all.range(of: "\n", range: NSRange(location: at, length: all.length - at)).location
-    body.selectedRange = NSRange(location: all.length, length: 0); completing = false
-    if past == NSNotFound { ends = 1; body.insertText("\n") }
-    else { page?.write("\(id)/ctl", "again \(json(["line": all.substring(with: all.lineRange(for: NSRange(location: past, length: 0))).trimmingCharacters(in: .newlines)]))") }
-    follows = true; top = .greatestFiniteMagnitude
-  }
+  /// Reports Enter in the text of a console.
+  func enters() { completing = false; tag_.does("enter", json(["body": true])); body.selectedRange = NSRange(location: body.content.length, length: 0) }
   /// Whether the last line of a console has the text from `at`.
   func isLast(_ at: Int) -> Bool { state.console && body.content.range(of: "\n", range: NSRange(location: at, length: body.content.length - at)).location == NSNotFound }
   /// Completes the word at the cursor in the last line of a console, as Tab does in a tag: the `next` match, or `end`.
@@ -290,56 +279,19 @@ final class WindowView: UIView, Owner {
     let all = body.content, start = all.range(of: "\n", options: .backwards).location, from = start == NSNotFound ? 0 : start + 1
     page?.write("\(id)/ctl", "complete \(json(["at": max(body.selectedRange.location - from, 0), "how": how, "tag": all.substring(from: from), "body": true]))")
   }
-  /// Runs the line at the cursor, or the selection.
-  func run() {
-    let all = body.content, line = (held?.text ?? (rendered ? "" : all.substring(with: all.lineRange(for: body.selectedRange)))).trimmingCharacters(in: .whitespacesAndNewlines)
-    if !line.isEmpty { tag_.does("runs", json(["text": line])) }
-  }
-  /// Sends the selection, or else the whole text, to the program that reads it. A text that belongs only to the person is emptied at once, so that later
-  /// typing is not part of the message. `before` is the text at the time of the shortcut: what the person typed since then stays.
-  func send(_ how: String, before: String? = nil) {
-    if let one = held { page?.write("\(id)/ctl", "\(how) \(json(["text": one.text, "start": one.start, "end": one.end]))"); return hold(NSRange(location: one.end, length: 0)) }
-    let now = text, before = before ?? now, free = state.free && !rendered && !now.isEmpty, more = free && now.hasPrefix(before) ? String(now.dropFirst(before.count)) : ""
-    if !more.isEmpty { page?.write("\(id)/body", before) }
-    if free { quietly { body.put(more) } }
-    page?.write("\(id)/ctl", how)
-    if !more.isEmpty { page?.write("\(id)/body", more) }
-  }
   /// Makes the tag ready for an answer to the comment `id`.
-  func answers(_ id: String) { asking = (asking?.line ?? tag_.line, true, id); tag_.enters("") }
-  /// Handles the answer of the program to Enter. `run`: the line runs. `comment`: a comment was added, and `line` returns to the tag. `ask`: the tag waits for
-  /// the words of a comment.
-  func entered(_ how: String, _ line: String) {
-    if how == "ask" { asking = (asking?.line ?? tag_.line, true, asking?.id); return tag_.enters("") }
-    asking = nil; tag_.fresh = false
-    if how != "comment" { return }
-    hold(NSRange(location: held?.end ?? body.selectedRange.location, length: 0)); tag_.enters(line, cursor: false); tag_.resignFirstResponder()
-  }
-  /// The cursor has left the tag. If the person typed no words, the previous line returns.
-  func leftTag() {
-    if seeking != nil { tag_.does("find", "end") }
-    if let line = asking?.line, tag_.line.isEmpty { asking = nil; tag_.enters(line, cursor: false) }
-  }
+  func answers(_ id: String) { if !asking { tag_.mode = "words" }; tag_.does("words", json(["id": id, "comment": true])); tag_.enters("") }
   /// Writes `Look` in the tag, with the words `given`, the selected words, or those that are there already. The window then shows the matches while the person types.
   func seek(_ given: String? = nil) {
-    let here = tag_.isFirstResponder, words: String
-    if let given { words = given } else if !here || seeking == nil, let one = held, !one.text.isEmpty, one.text.count < 200, !one.text.contains("\n") { words = one.text.trimmingCharacters(in: .whitespaces) }
+    let inside = tag_.mode == "look" && tag_.isFirstResponder, words: String
+    if let given { words = given } else if !inside, let one = held, !one.text.isEmpty, one.text.count < 200, !one.text.contains("\n") { words = one.text.trimmingCharacters(in: .whitespaces) }
     else { words = tag_.line.firstMatch(of: /^Look\s+(.*)$/).map { String($0.1) } ?? "" }
-    if !here || seeking == nil { seeking = (seeking?.line ?? asking?.line ?? tag_.line, held?.start ?? (rendered ? sheet.letters.from(sheet.selectedRange.location) : body.selectedRange.location)) }
-    asking = nil; tag_.enters("Look \(words)"); seeks()
+    if !inside { sought() }
+    tag_.enters("Look \(words)")
     tag_.selectedRange = NSRange(location: tag_.content.length - words.utf16.count, length: words.utf16.count)
   }
-  /// Searches for the words after `Look`: from the start of the search, or for the `next` match.
-  func seeks(_ how: String? = nil) {
-    guard let from = seeking?.from else { return }
-    guard let words = tag_.line.wholeMatch(of: /Look(?:\s+(.*))?/) else { seeking = nil; return tag_.does("find", "end") }
-    tag_.does("find", "\(how ?? String(from)) \(words.1 ?? "")")
-  }
-  /// Ends the search. The match stays selected.
-  func unseek() {
-    guard let line = seeking?.line else { return }
-    seeking = nil; tag_.enters(line, cursor: false); tag_.does("find", "end"); tag_.resignFirstResponder()
-  }
+  /// Says where a search begins: at the selection, or at the cursor.
+  func sought() { tag_.mode = "look"; tag_.does("find", String(held?.start ?? (rendered ? sheet.letters.from(sheet.selectedRange.location) : body.selectedRange.location))) }
 
   // MARK: Positions
 

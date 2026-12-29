@@ -85,10 +85,11 @@ local function test_the_themes_that_came_are_valid()
 end
 
 local function test_a_missing_value_is_the_one_that_came()
-  local theme = Theme.read(CAME, file('{ scheme = "both", colors = { paper = "#ABC" }, night = { paper = "#11223344" }, sizes = { size = 20 } }')).theme!
+  local theme = Theme.read(CAME, file('{ scheme = "both", colors = { paper = "#ABC" }, night = { paper = "#11223344" }, sizes = { size = 20 }, rendered = { h1 = 2 } }')).theme!
   local colors, night, sizes = theme.colors!, theme.night!, theme.sizes!
   assert(colors.paper == "#aabbcc" and colors.ink == "#fafafa" and colors.line == "#333333")
   assert(night.paper == "#11223344" and night.ink == "#fafafa")
+  assert(theme.rendered!.h1 == 2 and theme.rendered!.h2 == 1.19)
   assert(sizes.size == 20 and sizes.mono_size == 14 and theme.mono![1] == "Plex Mono" and theme.tags == "top")
 end
 
@@ -107,6 +108,7 @@ local function test_a_wrong_value_is_named_with_its_line()
   faults(file('{\n  colour = 1 }'), { "theme.tl:2: colour: unknown key" })
   faults(file('{ scheme = "night" }'), { "theme.tl:1: scheme: want one of \"both\", \"dark\", \"light\", got \"night\"" })
   faults(file('{ colors = { foo = "red" } }'), { "theme.tl:1: colors.foo: unknown key" })
+  faults(file("{ rendered = { h1 = -1, h9 = 2 } }"), { "theme.tl:1: rendered.h1: write a number of 0 or more", "theme.tl:1: rendered.h9: unknown key" })
   faults(file("{ sans = {} }"), { "theme.tl:1: sans: write the name of a font" })
   faults(file('{ scheme = "both",\n  colors = { paper = "red" },\n  night = { ink = "#fff" } }'), { "theme.tl:2: colors.paper: write a color such as #0059b3" })
   faults(file('{ "dark" }'), { "theme.tl:1: want record, got array" })

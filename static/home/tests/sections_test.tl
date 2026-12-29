@@ -107,8 +107,8 @@ local function test_sections_collapse()
     click(again, "p.md", "## One")
     local start = at(again:window("p.md").body, "deep words") - 1
     local from: {string: Json.Value} = { id = again:window("p.md").id, name = "p.md", held = { text = "deep", start = start, ["end"] = start + 4 }, top = 0 }
-    again:ctl("page", "jumped " .. assert(Json.encode({ n = 1, from = from, to = { id = again:window("home.md").id, name = "home.md", top = 0 } })))
-    again:ctl("page", "go 1")
+    again:ctl("page", "jumped " .. assert(Json.encode({ from = from, to = { id = again:window("home.md").id, name = "home.md", top = 0 } })))
+    again:ctl("page", "back")
     shows(again, "p.md", (TEXT:gsub("Begin", "Starting")))
     click(again, "p.md", "## One")
     again:ctl("p.md", "reveal " .. tostring(at(again:window("p.md").body, "deep words")))

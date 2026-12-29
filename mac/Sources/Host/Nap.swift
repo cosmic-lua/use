@@ -11,8 +11,8 @@ public protocol Safe: AnyObject {
 /// The machine with its programs in a file, while the app is closed. `saved.machine` has the memory of the programs, so it is encrypted. `saved.json` makes it
 /// valid. Each file is used once. For a locked disk the key comes from the key of the disk, so the person confirms once for both. Else it is a new one in `safe`.
 public struct Nap {
-  /// What the machine and the app had sent to each other in part, and the variables of the bridge, which the programs keep.
-  public struct Rest: Codable { public var events = Data(), lines = Data(), input = Data(), bridge: [String: String] = [:] }
+  /// What the machine and the app had sent to each other in part.
+  public struct Rest: Codable { public var events = Data(), lines = Data(), input = Data() }
   private struct Note: Codable { var build: String, rest: Data }
   private let safe: Safe, build: String, file: URL, note: URL
 
@@ -27,13 +27,12 @@ public struct Nap {
   public func forget() { for one in [note, file] { try? FileManager.default.removeItem(at: one) } }
 
   /// Saves `machine` and ends it. `disk` is the key of a locked disk. Returns whether the next start can go on with it.
-  @discardableResult public func save(_ machine: Machine, disk: Data?, bridge: [String: String]) -> Bool {
+  @discardableResult public func save(_ machine: Machine, disk: Data?) -> Bool {
     forget()
     do {
       let key = disk.map(Self.key) ?? SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }
       if disk == nil { try safe.put(key) }
-      guard var rest = machine.save(to: file, key: key) else { forget(); return false }
-      rest.bridge = bridge
+      guard let rest = machine.save(to: file, key: key) else { forget(); return false }
       let sealed = try ChaChaPoly.seal(JSONEncoder().encode(rest), using: SymmetricKey(data: key)).combined
       try JSONEncoder().encode(Note(build: build, rest: sealed)).write(to: note, options: .atomic); return true
     } catch { NSLog("the machine was not saved: %@", error.localizedDescription); machine.stop(); forget(); return false }

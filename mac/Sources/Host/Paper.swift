@@ -1,7 +1,7 @@
 import Foundation
 
 /// A rendered text as an app draws it: words, how each part of them looks, and paragraphs in boxes. It has no user interface, so that each app gives it its
-/// own. All sizes are in units of the size of the text. The styles are those of static/style.css.
+/// own. All sizes are in units of the size of the text. `Style.rendered` has those that static/style.css uses too.
 public struct Paper {
   /// How words look. `color` is a name in the style, and nil is the color of a text.
   public struct Face: Hashable {
@@ -33,10 +33,10 @@ public struct Paper {
     public enum Kind { case text, check, radio, step }
     public var kind = Kind.text, block = 0, name = "", from: Int?, was = "", value = "", on = false, off = "", yes = "", now = ""
   }
-  public enum Thing: Equatable { case image(file: String, stamp: String, alt: String), drawing(Node), input(Input), amount(Double) }
+  public enum Thing: Equatable { case image(file: String, stamp: String, alt: String, n: Int), drawing(Node), input(Input), amount(Double) }
   public struct Item { public var at: Int, what: Thing }
-  /// A part of the words that the source has too. `full` has the words of the source if the text shows others.
-  public struct Known { public var range: NSRange, full: String?; public init(range: NSRange, full: String? = nil) { self.range = range; self.full = full } }
+  /// Words of the element: their range here, their place in the text of the element (`Node.at`), and their length there, which is another one for a time.
+  public struct Known { public var range: NSRange, at: Int, long: Int }
   /// Words that the text itself does not have, such as the sign of a list, and what a copy has in their place.
   public struct Made { public var range: NSRange, copy: String; public init(range: NSRange, copy: String) { self.range = range; self.copy = copy } }
 
@@ -57,11 +57,11 @@ public struct Paper {
   public private(set) var folds: [(fold: Int, range: NSRange)] = []
   /// The space that the element wants below it.
   public private(set) var below = 0.0
-  private var place: Place, short: [String: String], left = 0.0, boxes: [Box] = [], sign: (text: String, face: Face)?, fold: Int, block = 0, hidden = false
+  private var place: Place, style: Style, short: [String: String], left = 0.0, boxes: [Box] = [], sign: (text: String, face: Face)?, fold: Int, block = 0
 
   /// `short` has the present short form of times.
-  public init(_ node: Node, _ place: Place, short: [String: String] = [:]) {
-    self.place = place; self.short = short; fold = place.fold; below = place.above
+  public init(_ node: Node, _ place: Place, _ style: Style, short: [String: String] = [:]) {
+    self.place = place; self.style = style; self.short = short; fold = place.fold; below = place.above
     if place.hidden { return }
     block(node, Face(), top: true)
     if let room = place.rooms[-1] { free(room, []) }
@@ -79,13 +79,18 @@ public struct Paper {
     if let last = runs.last, last.face == face { runs[runs.count - 1].range.length += range.length } else { runs.append(Run(range: range, face: face)) }
   }
   private mutating func make(_ words: String, _ face: Face, copy: String = "") { let from = end; put(words, face); made.append(Made(range: NSRange(location: from, length: end - from), copy: copy)) }
-  /// Adds words of the source. As in a browser, space of any length is one space, and a paragraph does not begin with it.
-  private mutating func words(_ all: String, _ face: Face, from start: Int) {
-    var out = "", space = end == start || [32, 0x2028].contains(text.character(at: end - 1))
-    for one in all.unicodeScalars { if one == " " || (9...13).contains(one.value) { if !space { out += " " }; space = true } else { out.unicodeScalars.append(one); space = false } }
-    raw(out, face)
+  /// Adds the words of `node`. As in a browser, space of any length is one space, and a paragraph does not begin with it.
+  private mutating func words(_ node: Node, _ face: Face, from start: Int) {
+    var out = "", at = node.at, from = at, space = end == start || [32, 0x2028].contains(text.character(at: end - 1))
+    for one in node.text.unicodeScalars {
+      let gap = one == " " || (9...13).contains(one.value), long = one.value > 0xffff ? 2 : 1
+      if gap && space { raw(out, face, at: from); out = ""; from = at + long } else { out.unicodeScalars.append(gap ? " " : one) }
+      space = gap; at += long
+    }
+    raw(out, face, at: from)
   }
-  private mutating func raw(_ all: String, _ face: Face) { let from = end; put(all, face); if !hidden { known.append(Known(range: NSRange(location: from, length: end - from))) } }
+  /// Adds words as they are, which are at `at` in the text of the element.
+  private mutating func raw(_ all: String, _ face: Face, at: Int) { if all.isEmpty { return }; let range = NSRange(location: end, length: all.utf16.count); put(all, face); known.append(Known(range: range, at: at, long: range.length)) }
   private mutating func item(_ what: Thing, _ face: Face) { items.append(Item(at: end, what: what)); make("\u{fffc}", face) }
 
   /// Whether an element stands in a line of words.
@@ -95,7 +100,7 @@ public struct Paper {
     var face = face
     func gap(_ n: Int) -> String { n > 0 ? tab && n == 1 ? "\t" : "  " : "" }
     switch node.name {
-    case "": return words(node.text, face, from: start)
+    case "": return words(node, face, from: start)
     case "a":
       face.link = node["href"]; face.open = node["data-open"]; face.press = node["data-press"]; face.button = face.press != nil
       if face.button { make("\u{a0}\u{a0}", face); face.color = "ink" } else if face.color != "soft" { face.color = "link" }
@@ -109,10 +114,10 @@ public struct Paper {
     case "br": return put("\u{2028}", face)
     case "time":
       let full = node.words, now = node["datetime"].flatMap { short[$0] } ?? node["data-short"] ?? full, from = end
-      face.time = node["datetime"]; face.title = node["data-long"]; face.size *= 0.82; face.color = "soft"
+      face.time = node["datetime"]; face.title = node["data-long"]; face.size = style.rendered("time"); face.color = "soft"
       if let time = face.time { times.insert(time) }
-      make(now, face, copy: full); known.append(Known(range: NSRange(location: from, length: end - from), full: full)); return
-    case "img": return item(.image(file: node["data-file"] ?? "", stamp: node["data-stamp"] ?? "", alt: node["alt"] ?? ""), face)
+      make(now, face, copy: full); known.append(Known(range: NSRange(location: from, length: end - from), at: node.kids.first?.at ?? 0, long: full.utf16.count)); return
+    case "img": return item(.image(file: node["data-file"] ?? "", stamp: node["data-stamp"] ?? "", alt: node["alt"] ?? "", n: node.at), face)
     case "progress": return item(.amount(Double(node["value"] ?? "") ?? 0), face)
     case "input":
       return item(.input(input(node)), face)
@@ -142,7 +147,7 @@ public struct Paper {
     var line = line
     // As in a browser, a paragraph does not end with a space.
     if end > from, text.character(at: end - 1) == 32, let last = known.last, NSMaxRange(last.range) == end {
-      text.deleteCharacters(in: NSRange(location: end - 1, length: 1)); known[known.count - 1].range.length -= 1; runs[runs.count - 1].range.length -= 1
+      text.deleteCharacters(in: NSRange(location: end - 1, length: 1)); known[known.count - 1].range.length -= 1; known[known.count - 1].long -= 1; runs[runs.count - 1].range.length -= 1
       if runs[runs.count - 1].range.length == 0 { runs.removeLast() }
     }
     if end == from && !empty && !line.hangs { return }
@@ -188,22 +193,22 @@ public struct Paper {
     case "": if top { flow([node], face) }
     case "works": space(0); let from = end; face.color = "soft"; make("…", face); ends(from, Line(), face)
     case "h1", "h2", "h3", "h4", "h5", "h6":
-      let size: Double = ["h1": 1.5, "h2": 1.19, "h3": 1.06][node.name] ?? 1; face.size *= size; face.bold = true; face.color = "ink"
-      if !(top && place.first) { space(1.2 * size) }
-      paragraph(node.kids, face, Line(high: node.name == "h1" ? 1.2 : 1.3)); space(0.3 * size)
+      let size = node.name < "h4" ? style.rendered(node.name) : 1; face.size *= size; face.bold = true; face.color = "ink"
+      if !(top && place.first) { space(style.rendered("heading_above") * size) }
+      paragraph(node.kids, face, Line(high: style.rendered(node.name == "h1" ? "h1_line" : "heading_line"))); space(style.rendered("heading_below") * size)
     case "p":
-      if top && place.quoted { var line = Line(); line.side = .right; space(place.first ? 0 : 1.8); paragraph(node.kids, face, line); return }
-      flow(node.kids, face); space(1)
+      if top && place.quoted { var line = Line(); line.side = .right; space(place.first ? 0 : style.rendered("section")); paragraph(node.kids, face, line); return }
+      flow(node.kids, face); space(style.rendered("paragraph"))
     case "ul", "ol":
-      left += 1.5; var n = Int(node["start"] ?? "") ?? 1
+      left += style.rendered("list"); var n = Int(node["start"] ?? "") ?? 1
       for one in node.elements { sign = (node.name == "ol" ? "\(n)." : "•", face); n += 1; flow(one.kids, face); if sign != nil { paragraph([Node("span")], face) } }
-      left -= 1.5; space(1)
+      left -= style.rendered("list"); space(style.rendered("paragraph"))
     case "pre":
-      face.mono = true; face.size *= 0.9
+      face.mono = true; face.size *= style.rendered("code")
       box(.code) { its in
         let from = its.end
         func walk(_ node: Node, _ face: Face) {
-          if node.name.isEmpty { return its.raw(node.text, face) }
+          if node.name.isEmpty { return its.raw(node.text, face, at: node.at) }
           var face = face; if let kind = node["class"], kind.hasPrefix("c-") { face.color = kind }
           node.kids.forEach { walk($0, face) }
         }
@@ -212,13 +217,13 @@ public struct Paper {
         var at = from
         while at < its.end { let next = its.text.range(of: "\n", range: NSRange(location: at, length: its.end - at)); its.lines.append(Line(range: NSRange(location: at, length: NSMaxRange(next) - at), boxes: its.boxes)); at = NSMaxRange(next) }
       }
-      space(1)
+      space(style.rendered("paragraph"))
     case "blockquote":
-      let words = top; space(top && place.timed ? 0.2 : top && !place.first ? 1.8 : 1); if top && place.first { below = 0 }
+      let words = top; space(top && place.timed ? 0.2 : style.rendered(top && !place.first ? "section" : "paragraph")); if top && place.first { below = 0 }
       face.color = words ? "ink" : "soft"
       box(words ? .words : .quote) { $0.flow(node.kids, face) }
-      space(1)
-    case "hr": space(1.8); if top && place.first { below = 0 }; box(.rule) { let from = $0.end; $0.ends(from, Line(high: 0.1), Face(size: 0.1), empty: true) }; space(1)
+      space(style.rendered("paragraph"))
+    case "hr": space(style.rendered("section")); if top && place.first { below = 0 }; box(.rule) { let from = $0.end; $0.ends(from, Line(high: 0.1), Face(size: 0.1), empty: true) }; space(style.rendered("paragraph"))
     case "table":
       let table = Table(), above = below; var row = 0
       func rows(_ node: Node) -> [Node] { node.name == "tr" ? [node] : node.kids.flatMap(rows) }
@@ -232,23 +237,23 @@ public struct Paper {
         }
         row += 1
       }
-      space(1)
-    case "form": block = Int(node["data-block"] ?? "") ?? 0; flow(node.kids, face); block = 0; space(0.9)
+      space(style.rendered("paragraph"))
+    case "form": block = Int(node["data-block"] ?? "") ?? 0; flow(node.kids, face); block = 0; space(style.rendered("block"))
     case "svg": let from = end; item(.drawing(node), face); ends(from, Line(), face)
     case "details": details(node, face)
     case "div" where node.has("fold"):
-      face.color = "soft"; face.size *= 0.88; sign = ("·", face); hidden = block > 0; var line = Line(high: 1.5); line.cut = true; left += 1; paragraph(node.kids, face, line); left -= 1; hidden = false
-    case "div" where node.has("stack"): stack(node, face, gap: node.elements.contains { $0.has("step") } ? 0.13 : 0.5)
+      face.color = "soft"; face.size *= style.rendered("fold"); sign = ("·", face); var line = Line(high: style.rendered("fold_line")); line.cut = true; left += 1; paragraph(node.kids, face, line); left -= 1
+    case "div" where node.has("stack"): let steps = node.elements.contains { $0.has("step") }; stack(node, face, gap: steps ? 0.13 : 0.5, high: steps ? 1.5 : nil)
     case "div" where node.has("step"): step(node, face)
     case "div" where node.has("row"): flow(node.kids, face, between: "  ")
     default: flow(node.kids, face)
     }
   }
-  private mutating func stack(_ node: Node, _ face: Face, gap: Double) {
+  private mutating func stack(_ node: Node, _ face: Face, gap: Double, high: Double?) {
     for (n, kid) in node.elements.enumerated() {
       if n > 0 { space(gap) }
       if !inline(kid) { block(kid, face); continue }
-      var line = Line(high: gap < 0.5 ? 1.5 : nil); line.tab = kid.name == "label" || kid.has("choice") ? 7.75 : nil; paragraph([kid], face, line)
+      var line = Line(high: high); line.tab = kid.name == "label" || kid.has("choice") ? 7.75 : nil; paragraph([kid], face, line)
     }
   }
   /// Writes a step of a list: its sign, and its words beside that. The value of the sign is the state of the step.
@@ -263,15 +268,15 @@ public struct Paper {
   }
   private mutating func details(_ node: Node, _ face: Face) {
     var face = face; let n = fold, its = node.has("fold"), open = place.open.indices.contains(n - place.fold) && place.open[n - place.fold]
-    fold += 1; if its { face.color = "soft"; face.size *= 0.88 }
+    fold += 1; if its { face.color = "soft"; face.size *= style.rendered("fold") }
     if let summary = node.elements.first(where: { $0.name == "summary" }) {
       // While the program works, the last such line shows its present action.
       let now = place.last && place.works && its, wanted = summary.kids.filter { !$0.has(now ? "all" : "now") }
-      var line = Line(high: 1.5), head = face; line.cut = its; head.fold = n; sign = (open ? "▾" : "▸", head)
-      hidden = block > 0; left += 1; paragraph(wanted, head, line); left -= 1; hidden = false
+      var line = Line(high: style.rendered("fold_line")), head = face; line.cut = its; head.fold = n; sign = (open ? "▾" : "▸", head)
+      left += 1; paragraph(wanted, head, line); left -= 1
     }
-    let rest = node.elements.filter { $0.name != "summary" }, from = end
-    if !open { fold += rest.reduce(0) { $0 + $1.count("details") } } else if its { space(0.25); box(.fold) { for one in rest { $0.stack(one, face, gap: 0.125) } } } else { flow(rest, face) }
+    let rest = node.elements.filter { $0.name != "summary" }, from = end, high = style.rendered("fold_line")
+    if !open { fold += rest.reduce(0) { $0 + $1.count("details") } } else if its { space(0.25); box(.fold) { for one in rest { $0.stack(one, face, gap: 0.125, high: high) } } } else { flow(rest, face) }
     if open { folds.append((n, NSRange(location: from, length: end - from))) }
   }
 }

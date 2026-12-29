@@ -2,7 +2,6 @@
 
 local Desk = require("tests.desk")
 local Host = require("lib.host")
-local Json = require("cosmic.json")
 local Test = require("cosmic.test")
 local View = require("lib.view")
 
@@ -288,15 +287,10 @@ local function test_a_drag_changes_the_view()
       end
       return {}
     end
-    local rows: mut {Json.Value} = {}
-    for i, one in ipairs(last()) do
-      local windows: mut {Json.Value} = {}
-      for _, window in ipairs(one.windows) do
-        windows[#windows + 1] = { id = window.id, size = window.size }
-      end
-      rows[i] = { id = one.id, size = if i == 1 then 0.65 else 0.35 end, seen = i < 3, windows = Json.array(windows) }
-    end
-    desk:write("page/layout", assert(Json.encode(Json.array(rows))))
+    -- The host has moved to the first column with a finger, and divides the width of both columns in view.
+    desk:write(desk.column_ids[1]! .. "/ctl", "first")
+    sees(desk, "1,2")
+    desk:write(desk.column_ids[2]! .. "/ctl", "divide " .. tostring(desk.width * 0.65))
     sees(desk, "1,2")
     assert(last()[1]!.size == 0.65 and last()[2]!.size == 0.35, desk:picture())
     -- A click on the handle of a column.
@@ -323,18 +317,143 @@ local function test_a_window_that_a_person_moves_stays_in_view()
   end)
 end
 
-local function test_a_refused_layout_shows_what_the_page_did_not_have()
+local function test_the_place_and_the_sizes_after_a_drag()
+  local function dropped(sizes: {number}, size: number, y: number): string
+    local now = View.dropped(sizes, size, y, 400)
+    local out = tostring(now.at) .. ":"
+    for _, one in ipairs(now.sizes) do
+      out = out .. " " .. string.format("%.0f", one)
+    end
+    return out
+  end
+  assert(dropped({}, 50, 10) == "1: 400", dropped({}, 50, 10))
+  -- It takes the rest of the window under it.
+  assert(dropped({ 100, 100 }, 50, 130) == "3: 100 34 66", dropped({ 100, 100 }, 50, 130))
+  assert(dropped({ 100, 100 }, 50, 60) == "2: 60 40 100", dropped({ 100, 100 }, 50, 60))
+  assert(dropped({ 100 }, 50, 900) == "2: 66 34", dropped({ 100 }, 50, 900))
+  -- At the top, it comes before the first one, with its own height if there is space for that.
+  assert(dropped({ 100, 100 }, 50, 3) == "1: 50 50 100", dropped({ 100, 100 }, 50, 3))
+  assert(dropped({ 40 }, 50, 0) == "1: 34 34", dropped({ 40 }, 50, 0))
+  assert(View.divided(200, 50) == 50 and View.divided(200, 190) == 166 and View.divided(200, 10) == 34)
+  local view = made(1000, "abcd")
+  assert(view:divide(2, 900) and not view:divide(1, 400) and not view:divide(3, 400))
+  is(view, "1,2 680+320")
+  assert(view:turn(1))
+  assert(view:divide(3, 500))
+  is(view, "2,3 500+500")
+end
+
+local function test_a_dropped_window_comes_into_view()
   Desk.run(function(desk)
-    desk:line("home.md", "New a.txt")
-    local a = desk:window("a.txt").id
-    local said = #desk.said + 1
-    desk:write("page/layout", string.format('[{"id":%q,"size":1,"seen":true,"windows":[{"id":%q,"size":1,"seen":true}]}]', desk.column_ids[1]!, desk:window("home.md").id))
-    assert(desk.refused ~= nil)
-    -- The page takes nothing for such a window before the answer to its write.
-    while desk.said[said]!.kind ~= "did" do said = said + 1 end
-    desk:heard("layout", function(_: Host.Message): boolean return true end, said)
-    desk:heard("tag", function(one: Host.Message): boolean return one.id == a end, said)
-    desk:heard("body", function(one: Host.Message): boolean return one.id == a end, said)
+    for _, name in ipairs({ "a.txt", "b.txt", "c.txt" }) do
+      desk:line("page", "New " .. name)
+      desk:window(name)
+    end
+    local column = desk.column_ids[1]!
+    desk:line("home.md", "Show 2 Windows")
+    desk:heard("strip", function(said: Host.Message): boolean return said.rows == 2 end)
+    desk:heard("layout", function(_: Host.Message): boolean
+      return select(2, desk:shown():gsub("%S+", "")) == 2
+    end)
+    local b = desk:id_of("b.txt")
+    desk:write(b .. "/ctl", "focus")
+    -- Each place shows as many windows as before, from the same one on, and the view moves only as far as the window needs.
+    for _, y in ipairs({ 0, 40, 5000 }) do
+      desk:write(b .. "/ctl", "drop " .. column .. " " .. tostring(y))
+      assert((" " .. desk:shown() .. " "):find(" b.txt ", 1, true) ~= nil and select(2, desk:shown():gsub("%S+", "")) == 2, desk:shown())
+    end
+    -- The person divides the space of both.
+    local first, last = desk:shown():match("^(%S+) (%S+)$")
+    desk:write(desk:id_of(last or "") .. "/ctl", "divide 100")
+    assert(desk:row(first or "").size == 100, desk:picture())
+    desk:write(desk:id_of(first or "") .. "/ctl", "divide 100")
+    assert((desk.refused or ""):find("nothing is in view before", 1, true) ~= nil, desk.refused)
+  end)
+end
+
+local function test_the_program_names_the_active_window()
+  Desk.run(function(desk)
+    for _, name in ipairs({ "a.txt", "b.txt" }) do
+      desk:line("page", "New " .. name)
+      desk:window(name)
+    end
+    local order = desk:names()
+    local one, two, three = desk:id_of(order[1]!), desk:id_of(order[2]!), desk:id_of(order[3]!)
+    local first = desk.column_ids[1]!
+    --- Does `act` as the host does, and checks which window the program made active, or that it named none.
+    local function acts(path: string, act: string, wanted: string)
+      desk.active = ""
+      desk:write(path .. "/ctl", act)
+      assert(desk.active == wanted, act .. ": " .. desk.active .. ", not " .. wanted .. desk:picture())
+    end
+    -- A scroll goes through the windows of its column, and not beyond the last one.
+    acts(one, "held {}", "")
+    acts(first, "next", two)
+    acts(first, "next", three)
+    acts(first, "next", "")
+    acts(first, "previous", two)
+    acts(two, "dot {}", "")
+    -- What the host wrote for the last window before it took the new one does not count.
+    acts(first, "next", three)
+    desk:write(two .. "/ctl", "held {}\nseen ")
+    acts(three, "dot {}", "")
+    acts(first, "previous", two)
+    acts(two, "dot {}", "")
+    -- A column that is not active begins with the window where the person was last.
+    acts("page", "newcol", "")
+    acts(one, "held {}", "")
+    local second = desk.column_ids[2]!
+    acts(three, "drop " .. second .. " 0", "")
+    acts(second, "next", three)
+    acts(first, "next", one)
+    -- An act on the layout changes the active window only if that leaves the view: then it is the one where the person was last.
+    acts("page", "newcol", three)
+    acts("page", "column 1", one)
+    acts(second, "first", three)
+    acts(first, "first", "")
+    acts(two, "held {}", "")
+    acts(second, "move 1", "")
+    acts(first, "move 1", "")
+    acts("page", "turn 1", three)
+    acts("page", "turn -1", "")
+    acts(two, "held {}", "")
+    -- In the map, the person can drag the active window out of view.
+    acts(two, "move " .. desk.column_ids[3]! .. " 1", "")
+    acts(second, "divide 500", one)
+  end)
+end
+
+local function test_a_closed_window_gives_the_place_back()
+  Desk.run(function(desk)
+    desk:line("page", "New a.txt")
+    desk:line("page", "New b.txt")
+    local home, a = desk:id_of("home.md"), desk:window("a.txt").id
+    --- Returns whether the program answers `act` with the last place in the window `id`.
+    local function lost(id: string, act: string): string
+      local before = #desk.said
+      desk:write(id .. "/ctl", act)
+      for i = before + 1, #desk.said do
+        if desk.said[i]!.kind == "place" and desk.said[i]!.how == "lost" then
+          return desk.said[i]!.id!
+        end
+      end
+      return ""
+    end
+    desk:write(home .. "/ctl", "held {}")
+    desk:write(a .. "/ctl", "held {}")
+    desk:write("page/ctl", 'jumped {"from":{"id":"' .. home .. '","top":0},"to":{"id":"' .. a .. '","top":0}}')
+    desk:write(home .. "/ctl", "held {}")
+    desk:write(a .. "/ctl", "held {}")
+    assert(lost(a, "del") == home, desk:picture())
+    -- A program closes a window where the person is not.
+    local before = #desk.said
+    desk:line("home.md", "win write b.txt/ctl del")
+    desk:wait("the end of b.txt", function(): true?
+      return if desk:has("b.txt") == nil then true else nil end
+    end)
+    for i = before + 1, #desk.said do
+      assert(desk.said[i]!.kind ~= "place", desk:picture())
+    end
   end)
 end
 
@@ -355,8 +474,12 @@ local function test_the_program_holds_the_windows_in_view()
     desk:ctl(order[4]!, "focus")
     shows("the last windows", down)
     -- A scroll goes to a window out of view, which gets two thirds of the space.
-    desk:ctl(order[1]!, "raise")
+    desk:write(desk.column_ids[1]! .. "/ctl", "previous")
+    shows("the next one above is in view already", down)
+    desk:write(desk.column_ids[1]! .. "/ctl", "previous")
+    desk:write(desk.column_ids[1]! .. "/ctl", "previous")
     shows("the first windows", up)
+    assert(desk.active == desk:id_of(order[1]!), desk:picture())
     local all = 0.0
     for i = 1, 3 do
       all = all + desk:row(order[i]!).size
