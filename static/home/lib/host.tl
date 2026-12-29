@@ -273,6 +273,8 @@ local record Host
     body?: boolean
     by?: integer
     n?: integer
+    --- For `body`: this is the output of another run, so show it from its start and follow it.
+    anew?: boolean
     took?: number
     error?: string
     data?: string
