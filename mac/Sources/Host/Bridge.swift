@@ -23,7 +23,10 @@ public final class Bridge {
   /// while another program uses the port.
   public func takes(_ environment: [String: String]) -> Bool {
     if environment == self.environment { return true }
-    guard !started, let secret = environment["BRIDGE_SESSION"], let port = environment["BRIDGE"].flatMap({ URL(string: $0)?.port }), Self.free(port) != nil else { return false }
+    guard !started, let secret = environment["BRIDGE_SESSION"], let port = environment["BRIDGE"].flatMap({ URL(string: $0)?.port }) else { return false }
+    // The last bridge ends about a second after its app.
+    let end = Date(timeIntervalSinceNow: 3)
+    while Self.free(port) == nil { if end.timeIntervalSinceNow < 0 { return false }; usleep(50_000) }
     (self.port, self.secret) = (port, secret); return true
   }
   private var started = false

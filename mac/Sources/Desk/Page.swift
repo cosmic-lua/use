@@ -22,6 +22,8 @@ public final class Page: NSView, Owner {
   private let nap: Nap?
   /// When a saved machine went on, until its window program answers.
   private var waits: Date?
+  /// Whether the machine runs the original programs, which the next start does not.
+  private var plain = false
   /// The key of a locked disk, from its first use until the person locks the machine again.
   var key: Data?
   private var machine: Machine?
@@ -101,6 +103,7 @@ public final class Page: NSView, Owner {
   /// Takes away all windows and the map, and ends the speech.
   private func empty() { talk.quit(there: false); map?.removeFromSuperview(); map = nil; lay([]) }
   private func run(_ plain: Bool) {
+    self.plain = plain
     let carrier: Carrier; var saved = nap?.take(disk: key)
     // The programs still know the bridge that ran beside them.
     if plain || !(saved.map { bridge?.takes($0.rest.bridge) ?? $0.rest.bridge.isEmpty } ?? true) { nap?.forget(); saved = nil }
@@ -114,7 +117,11 @@ public final class Page: NSView, Owner {
       for one in all where machine === self.machine { self.heard(one) }
       self.needsLayout = true
     }
-    machine.failed = { [weak self, weak machine] why, faults in if let self, machine === self.machine { self.failed(why, faults) } }
+    machine.failed = { [weak self, weak machine] why, faults in
+      guard let self, machine === self.machine else { return }
+      // A saved machine that ends before it answers starts anew.
+      if self.waits != nil { self.waits = nil; self.start() } else { self.failed(why, faults) }
+    }
     do {
       if !bridged { bridged = true; bridge?.start() }
       waits = nil
@@ -129,7 +136,8 @@ public final class Page: NSView, Owner {
   public func stop() { let machine = machine; self.machine = nil; machine?.stop() }
   /// Ends the machine as the app closes. The next start goes on with its programs.
   public func leave() {
-    guard let nap, let machine, ready, waits == nil else { return stop() }
+    // A machine that hangs, or that did not start, is not worth saving.
+    guard let nap, let machine, !plain, waits.map({ $0.timeIntervalSinceNow > -5 }) ?? ready else { return stop() }
     self.machine = nil; nap.save(machine, disk: key, bridge: bridge?.environment ?? [:])
   }
   private func failed(_ why: String, _ faults: String) {
