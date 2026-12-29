@@ -3,15 +3,19 @@
 local Clock = require("cosmic.clock")
 local Env = require("cosmic.env")
 local Failure = require("cosmic.failure")
+local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Net = require("cosmic.net")
+local Proc = require("cosmic.proc")
 local Stream = require("cosmic.stream")
 local sys = require("cosmic.sys")
+
+local Words = require("lib.words")
 
 local record Link
   --- The id of the window that shows this program, or "".
   own: string
-  --- The id of the window where the person ran the line of this program, or "" for the tag of a column or the page. It is `own` if they ran it in the window of the program.
+  --- The id of the window where the person ran the line of this program, or of the column for the tag of a column or the page. It is `own` if they ran it in the window of the program.
   from: string
   read: function(path: string): (string) | (nil, Failure)
   --- Reads a file and empties it in one step.
@@ -20,6 +24,10 @@ local record Link
   --- made. Returns "" for any other write. `plumb` opens a window later,
   --- so it returns "" too.
   write: function(path: string, data: string): (string) | (nil, Failure)
+  --- Runs a line of `ctl` for `id`: a window, a column or "page". If that fails, prints why and ends the program with the status 1.
+  does: function(id: string, line: string)
+  --- Does the word `name` of the tags (lib/words.tl) with the words of this program, for the window, the column or the page where the line ran.
+  word: function(name: string)
   --- Runs a line of the shell in a new window and returns the id of that window at once. The window stays hidden until the program prints something
   --- or someone writes to the window, and all its files work before that. It appears in `column`, the number or the id of a column, if given.
   run: function(line: string, column?: integer | string): (string) | (nil, Failure)
@@ -94,6 +102,22 @@ function Link.write(path: string, data: string): (string) | (nil, Failure)
   if done == nil then return nil, conn end
   local _, _ = conn:close()
   return began
+end
+
+function Link.does(id: string, line: string)
+  local ok, why = Link.write(id .. "/ctl", line)
+  if ok ~= nil then return end
+  local _, _ = Fs.stderr:write(tostring(why) .. "\n")
+  Proc.exit(1)
+end
+
+function Link.word(name: string)
+  local line = table.concat({ name, table.unpack(arg) }, " ")
+  if Words.of(line) == nil then
+    local _, _ = Fs.stderr:write(if #arg > 0 then name .. " takes no other words\n" else name .. " needs a number, such as " .. name .. " 3\n" end)
+    Proc.exit(1)
+  end
+  Link.does(if Link.from ~= "" then Link.from else "page" end, "word " .. line)
 end
 
 function Link.run(line: string, column?: integer | string): (string) | (nil, Failure)

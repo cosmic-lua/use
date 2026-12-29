@@ -23,11 +23,11 @@ local PROMPT <const>, MORE <const> = "$ ", "> "
 local MARK <const>, FOLDER <const> = "\27]7;\\w\7", "\27%]7;([^\7]*)\7"
 
 --- Returns one line for the shell that defines a command for each app. An app whose name begins with a capital letter draws its own window, so it
---- gets one.
+--- gets one. A word, such as `Map`, needs none, and does the same as in the tag of this window.
 local function commands(): string
   local out: mut {string} = { (Env.get("COMMANDS") or ""):gsub("\n", "; ") .. ":" }
   for _, name in ipairs(Own.apps()) do
-    if name:find("^%u") ~= nil then
+    if name:find("^%u") ~= nil and not Own.word(name) then
       out[#out + 1] = name .. "() { win run \"$(printf '%q ' " .. name .. " \"$@\")\"; }"
     end
   end
@@ -55,7 +55,7 @@ end
 local env = Env.all()
 -- On a Mac, cosmic starts by way of `/bin/sh`, which drops PS1.
 env["MARK"], env["PS1"], env["PS2"], env["TERM"] = MARK, nil, MORE, "dumb"
-env["PWD"] = assert(sys.getcwd())
+env["PWD"], env["FROMID"] = assert(sys.getcwd()), own
 local events = assert(Link.follow(own))
 --- Whether the last text on the page ends its line. A window that shows an earlier shell already has the line that starts this one.
 local before = assert(Link.read(own .. "/body"))
@@ -69,19 +69,24 @@ local function says(text: string)
   assert(Fs.stdout:write(text))
 end
 
---- The folder that the name of the window shows.
-local shown = env["PWD"] or ""
+--- The folder of the shell, and the one that the name of the window shows. They differ if a name in a tag, which is one word, cannot show it.
+local at = env["PWD"] or ""
+local shown = at
 --- Gives the window the name of the folder `folder`, such as `proj/+Shell`.
 local function named(folder: string)
-  -- A name in a tag is one word.
-  if folder == shown or folder:find("[%s|]") ~= nil then return end
+  if folder == at or folder:find("%c") ~= nil then return end
+  if folder:find("[%s|]") ~= nil then
+    assert(Link.write(own .. "/ctl", "folder " .. folder .. "/"))
+    at = folder
+    return
+  end
   local tag = assert(Link.read(own .. "/tag"))
   local old, rest = tag:match("^%s*([^%s|]+)(.*)$")
   if old == nil or rest == nil then return end
   local names: mut {string: boolean} = {}
   for line in String.lines(assert(Link.read(""))) do
     local id, name = line:match("^(%S+) (%S+)")
-    -- A name here is relative to the folder that the window had.
+    -- A name here is relative to the folder in the name of this window.
     if id ~= nil and id ~= own and name ~= nil then
       names[if name:sub(1, 1) == "/" then name else shown:gsub("/$", "") .. "/" .. name end] = true
     end
@@ -95,7 +100,8 @@ local function named(folder: string)
   local path = folder:gsub("/$", "") .. "/" .. free
   if String.starts_with(path, Own.HOME .. "/") then path = path:sub(#Own.HOME + 2) end
   assert(Link.write(own .. "/tag", path .. rest))
-  shown = folder
+  assert(Link.write(own .. "/ctl", "folder"))
+  at, shown = folder, folder
 end
 
 Poll.run(function()

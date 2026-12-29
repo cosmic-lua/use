@@ -69,6 +69,7 @@ local Past = require("lib.past")
 local Settings = require("lib.settings")
 local Sheet = require("lib.sheet")
 local Theme = require("lib.theme")
+local Words = require("lib.words")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local Rand = require("cosmic.rand")
@@ -144,6 +145,8 @@ local record Part
   mut console?: integer
   --- Whether the output of a console ended with `\r`: what follows replaces its last line, as in a terminal.
   mut returned?: boolean
+  --- The folder of the program, if the name of the window cannot show it: a name in a tag is one word.
+  mut folder?: string
   --- What the page knows of the body.
   mut updates?: Updates.Updates
   --- The changes of the body, oldest first, and the changes that were undone.
@@ -156,6 +159,8 @@ local record Part
   mut asker?: string
   --- The lines that ran from the bar of the tag. In a window of output, the oldest one is the line that made it.
   mut past?: Past.Lines
+  --- The lines that ran in the text of a console.
+  mut entered?: Past.Lines
   --- Whether `New` made the window without a file. Its tag can have the name of a folder, but it does not show that folder.
   mut blank?: boolean
   --- The order of the entries of a folder (lib/folder.tl).
@@ -215,6 +220,10 @@ local record Part
   mut talks?: string
   --- Set while the microphone writes into this window: the button that also sends the words, or an empty string.
   mut listens?: string
+  --- Whether the person ran a word here (lib/own.tl).
+  mut word?: boolean
+  --- The time when the person last typed a line in the text of this console.
+  mut typed_at?: integer
   --- Whether the program handles `Stop` itself.
   mut stops?: boolean
   --- Whether the page has colors for the text, and whether new colors are being computed.
@@ -250,8 +259,6 @@ local record Going
   mut unkept: boolean
   --- Whether the last try to store the state failed.
   mut full: boolean
-  --- The commands of a window that need the page: its selection, its cursor or the search. The page does them for a shortcut, a typed line and a press.
-  acts: {string: boolean}
   --- Selects another occurrence of the selection.
   mut nearest: function(window: Part, back: boolean)
   --- Stores the state.
@@ -265,6 +272,8 @@ local record Going
   --- Changes the tag of a part, or of the page.
   mut retag: function(part: Part?, tag: string)
   mut recall: function(part: Part?, how: string): (true) | (nil, Failure)
+  --- Writes `text` in the place of what the person types in a console, with the cursor `after` bytes before its end.
+  mut entry: function(part: Part, text: string, after: integer)
   --- Remembers that `line` ran from the tag of a part, or from the tag of the page.
   mut ran: function(part: Part?, line: string)
   --- The source when this program started.
@@ -275,6 +284,15 @@ local record Going
   mut status: string
   --- The last shortcuts without an error, by key.
   mut shortcuts?: {string: string}
+  --- The id of the window where the person last did something.
+  mut recently: string
+  --- Returns that window, or another one if it is gone.
+  mut recent: function(): Part?
+  --- Returns the window, the column or the page (nil) for a word that the person typed in the tag of `part`. A word for a column is for the column of
+  --- a window, and a word for a window is for the last active one.
+  mut target: function(part: Part?, word: Words.Word): Part?
+  --- Sends the page the shortcuts, and the names of the words of which the person has an own version.
+  mut keys: function()
   --- The last text of words.tl without an error.
   mut words: string
   --- The last theme without an error.
@@ -323,10 +341,13 @@ local record Going
   mut complete: function(part: Part?, text: string): (true) | (nil, Failure)
 end
 local going: Going = {
-  begun = "", past = Past.new(), retag = function(_: Part?, _: string) end, ran = function(_: Part?, _: string)
+  recently = "", recent = function(): Part? return nil end, keys = function() end, target = function(part: Part?, _: Words.Word): Part?
+    return part
+  end,
+  begun = "", past = Past.new(), retag = function(_: Part?, _: string) end, entry = function(_: Part, _: string, _: integer)
+  end, ran = function(_: Part?, _: string)
   end,
   recall = function(_: Part?, _: string): (true) | (nil, Failure) return true end,
-  acts = { Look = true, Next = true, Previous = true, More = true, Less = true, All = true, Bar = true, Run = true, Now = true, Comment = true },
   fresh = {}, asker = "", children = {}, over = false,
   unkept = false, full = false, source = Own.source("windows"), port = 0, status = "", words = "", first = "", fits = 1, shares = "{}", count = 0,
   dress = function(_: string): {string} return {} end, keep = function() end, lists = function(_: string): boolean
@@ -1614,6 +1635,10 @@ end
 --- or either with a fragment. If `begin` is true, the file can be missing.
 local function open(from: Part, address: string, begin?: boolean): (true) | (nil, Failure)
   local name, lines, fragment = address_of(address)
+  -- The folder of a program can have a space, but the name of a window cannot.
+  if from.folder ~= nil and name:find("^[/~]") == nil and (Fs.stat(from.folder! .. "/" .. address) ~= nil or Fs.stat(from.folder! .. "/" .. name) ~= nil) then
+    return nil, Failure.new(from.folder! .. "/" .. name .. ": a window cannot show this file, because the name of its folder has a space or a |")
+  end
   --- Returns whether `one` is the name of a file or of a window.
   local function exists(one: string): boolean
     return Fs.stat(place(one, name_of(from))) ~= nil or window_of(one, name_of(from)) ~= nil
@@ -1649,7 +1674,7 @@ local function open(from: Part, address: string, begin?: boolean): (true) | (nil
   local shown = window_of(name, name_of(from))
   if shown ~= nil and not (shown.blank == true and String.ends_with(name, "/")) then
     appear(shown)
-    if not by_person and not prints(shown) and not shown.changed then
+    if (not by_person or going.asker ~= "") and not prints(shown) and not shown.changed then
       local ok, unread = get(shown)
       -- `new` also shows the window of a file that is gone.
       if ok == nil and begin ~= true then return nil, unread end
@@ -1684,17 +1709,42 @@ end
 
 --- Opens a window for each file in `names`, including files that do not exist yet. If there are no names, opens an empty window in the folder of `from`,
 --- whose tag starts with that folder.
+---
+--- `names` can also be JSON: the `names`, and the `folder` to which they belong, because a shell can be in another folder than its window.
 local function begin(from: Part, names: string): (true) | (nil, Failure)
-  if names == "" then
-    local folder = folder_of(from)
+  local all: mut {string} = {}
+  local folder = folder_of(from)
+  if names:sub(1, 1) == "{" then
+    local what, why = Json.decode_object(names)
+    if what == nil then return nil, why end
+    local there = Json.string_of(what["folder"]) or ""
+    -- A tag cannot name a folder with a space, so an empty window belongs to the folder of the window then.
+    local moved = there ~= "" and there ~= folder and (there:find("%s") == nil or #(Json.array_of(what["names"]) or {}) > 0)
+    if moved then folder = there end
+    for _, value in ipairs(Json.array_of(what["names"]) or {}) do
+      local name = Json.string_of(value) or ""
+      if moved and name:find("^[/~]") == nil then
+        name = Lines.path(folder .. "/" .. name) .. (if String.ends_with(name, "/") then "/" else "" end)
+      end
+      if name:find("%s") ~= nil then
+        return nil, Failure.new(name .. ": the name of a window cannot have a space")
+      end
+      all[#all + 1] = name
+    end
+  else
+    for name in names:gmatch("%S+") do
+      all[#all + 1] = name
+    end
+  end
+  if #all == 0 then
     local window = new_window(if from.windows ~= nil then from else column_of(from) end, (if folder == HOME then "" else short((folder:gsub("/$", "")) .. "/") end) .. " | ", if from.windows == nil then from else nil end)
     window.blank = true
     focus(window)
     going.begun = window.id
     return true
   end
-  for name in names:gmatch("%S+") do
-    local ok, why = open(from, name, true)
+  for _, name in ipairs(all) do
+    local ok, why = open(from, name:gsub("^%./", ""), true)
     if ok == nil then return nil, why end
   end
   return true
@@ -1799,7 +1849,7 @@ end
 ---
 --- `cd DIR && ls` runs `ls` in the folder DIR, so that its window belongs to that folder. With `again`, the line starts again in its own window `from`.
 local function shell(from: Part, typed: string, apart?: boolean, values?: {string: Json.Value}, input?: string, again?: boolean)
-  local line, cwd, cwd_before = typed, folder_of(from), folder_of(from)
+  local line, cwd, cwd_before = typed, from.folder or folder_of(from), from.folder or folder_of(from)
   while again ~= true do
     local to, rest = Lines.moved(line)
     if to == nil then break end
@@ -1809,8 +1859,10 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
     if there == nil or not there.is_dir then break end
     line, cwd_before, cwd = rest, cwd, path
   end
-  local moves = cwd ~= folder_of(from)
-  local called = short((cwd:gsub("/$", "")) .. "/+" .. (line:match("^[%w_.-]+") or "sh"))
+  local moves = cwd ~= (from.folder or folder_of(from))
+  -- A word needs no window, unless it prints something.
+  local quiet = Own.word(line:match("^%S+") or "")
+  local called = short(((if cwd:find("[%s|]") ~= nil then folder_of(from) else cwd end):gsub("/$", "")) .. "/+" .. (line:match("^[%w_.-]+") or "sh"))
   -- Reuse a window whose program has ended if it ran the same line, or a line with the same first word.
   local known: Part? = nil
   for _, one in pairs(parts) do
@@ -1824,7 +1876,7 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
       known = one
     end
   end
-  local window = if from.windows == nil and prints(from) and apart ~= true and not moves then from
+  local window = if from.windows == nil and prints(from) and apart ~= true and not moves and not quiet then from
     elseif known ~= nil then known
     else made_window(free_name(called) .. " | ") end
   if window ~= from and window ~= known then window.waits = from.waits or from.id end
@@ -1858,19 +1910,35 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
   end
   -- A line that starts again keeps the window where the person ran it.
   window.asker = if again == true then window.asker or from.id elseif from.windows == nil then from.id else "" end
-  local env = shell_env(cwd, window.id, window.asker!)
+  window.word = if quiet and by_person then true else nil end
+  local env = shell_env(cwd, window.id, if window.asker ~= "" then window.asker! else from.id end)
   if line ~= typed then env["OLDPWD"] = cwd_before end
   -- The values of the window's forms are variables of the shell.
   for name, value in pairs(values or {}) do
     local word = name:gsub("[^%w_]", "_")
     if word:find("^[%a_]") ~= nil then env[word] = tostring(value) end
   end
-  local script = assert(env["COMMANDS"]) .. Lines.listing(line)
+  -- A shell takes longer to start than most apps, so a line that is only an app and its words starts without one.
+  local argv, there: mut {string}, string = { assert(Proc.executable()), "main.tl" }, cwd
+  local plain = Own.plain(line, Words.has(line:match("^%S+") or ""))
+  -- The folder of a new file can be missing. A word does not need it, and the shell reports it for the others.
+  if plain ~= nil and (quiet or Fs.stat(cwd) ~= nil) then
+    for i = 2, #plain do
+      argv[#argv + 1] = plain[i]!
+    end
+    there = Own.app(plain[1]!)
+    env["PWD"], env["OLDPWD"], env["FROM"] = there, cwd, if Fs.stat(cwd) ~= nil then cwd else "" end
+  else
+    argv = { argv[1]!, "sh", "-c", assert(env["COMMANDS"]) .. Lines.listing(line) }
+  end
   local started = Clock.monotonic_ns()
-  local handle, why = Child.start({ assert(Proc.executable()), "sh", "-c", script },
-    { cwd = cwd, env = env, stdin = if input == nil then "null" else nil end, input = input, stdout = "stream", stderr = "stdout", timeout_ns = Child.FOREVER })
+  local handle, why = Child.start(argv,
+    { cwd = there, env = env, stdin = if input == nil then "null" else nil end, input = input, stdout = "stream", stderr = "stdout", timeout_ns = Child.FOREVER })
   -- A program that takes lines keeps its text when it restarts, as an agent keeps its transcript.
-  if window.ran ~= line then window.input, window.console = nil, nil end
+  if window.ran ~= line then window.input, window.console, window.folder = nil, nil, nil end
+  if window.console == nil then
+    window.folder = if cwd:find("[%s|]") ~= nil then cwd else nil end
+  end
   window.ran = line
   if window.input ~= true and window.console == nil then
     window.steps, window.undone = nil, nil
@@ -2109,7 +2177,7 @@ local function piped(window: Part, line: string, at: Edit.Range): (true) | (nil,
     shell(window, rest, prints(window), nil, old)
     return true
   end
-  local cwd = folder_of(window)
+  local cwd = window.folder or folder_of(window)
   local env = shell_env(cwd, window.id, window.id)
   local handle, why = Child.start({ assert(Proc.executable()), "sh", "-c", assert(env["COMMANDS"]) .. rest },
     { cwd = cwd, env = env, input = if how == "|" then old else "" end, stdout = "capture", stderr = "capture", timeout_ns = Child.FOREVER })
@@ -2361,7 +2429,7 @@ local function plumbing()
     local press = assert(presses):receive()
     if press == nil or press == false then break end
     local from = parts[press.window] or active_column()
-    local line = assert(Json.encode({ text = press.text, word = press.word or press.text, window = from.id, name = name_of(from), folder = folder_of(from) }))
+    local line = assert(Json.encode({ text = press.text, word = press.word or press.text, window = from.id, name = name_of(from), folder = from.folder or folder_of(from) }))
     local mine = own()
     local answer, why = said(if mine ~= nil then OWN else FIRST end, mine or first, line)
     if answer == nil and mine ~= nil then
@@ -2420,7 +2488,15 @@ end
 --- Sends the program of a console a line. `typed` says whether it is a part of the text already.
 function Console.enters(window: Part, line: string, typed: boolean)
   local event: {string: Json.Value} = { kind = "line", text = line, typed = typed }
-  if by_person then going.spoke = Clock.monotonic_ns() end
+  if by_person then
+    going.spoke = Clock.monotonic_ns()
+    window.typed_at = going.spoke
+  end
+  window.entered = window.entered or Past.new()
+  for one in line:gmatch("[^\n]+") do
+    -- A line above the last one runs again with its prompt.
+    Past.add(window.entered!, String.trim(if typed then one else one:gsub("^[$>] ", "") end))
+  end
   if not happened(window, event) then wake(window, event) end
 end
 
@@ -2967,6 +3043,18 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     close(window)
     return true
   end,
+  -- `sort COLUMN` sorts the files in the window of a folder.
+  sort = function(window: Part, rest: string): (true) | (nil, Failure)
+    if not going.lists(name_of(window)) then
+      return nil, Failure.new("Sort: this window does not show a folder")
+    end
+    local order = Folder.turned(window.order or "name", rest)
+    if order == nil then
+      return nil, Failure.new("Sort: there is no column " .. rest .. ". Write size, changed or name")
+    end
+    window.order = order
+    return get(window)
+  end,
   -- `seen` reports that the person went to the window, which showed a result.
   seen = function(window: Part): (true) | (nil, Failure)
     if State.seen(window.records or {}, window.running ~= nil) then going.stated(window) end
@@ -3073,6 +3161,13 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     stated(window)
     return true
   end,
+  -- `folder PATH` names the folder of the program, for one with a space in its name. Without a path, the name of the window shows the folder again.
+  folder = function(window: Part, rest: string): (true) | (nil, Failure)
+    -- The slash at the end keeps a space before it.
+    window.folder = if rest ~= "" then (rest:gsub("(.)/$", "%1")) else nil end
+    going.unkept = true
+    return true
+  end,
   -- `again LINE` runs a line above the end of the text of a console again. LINE is JSON with the `line`.
   again = function(window: Part, rest: string): (true) | (nil, Failure)
     local what, why = Json.decode_object(rest)
@@ -3085,6 +3180,14 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
   end,
 }
 local COLUMN <const>: {string: function(column: Part, rest: string): (true) | (nil, Failure)} = {
+  talk = function(_: Part): (true) | (nil, Failure)
+    tell({ kind = "talk", id = "page" })
+    return true
+  end,
+  draw = function(_: Part): (true) | (nil, Failure)
+    tell({ kind = "drawing", id = "page" })
+    return true
+  end,
   map = function(_: Part, _: string): (true) | (nil, Failure)
     tell({ kind = "map" })
     return true
@@ -3425,26 +3528,23 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     local text = Json.string_of(its["text"]) or ""
     return control(part, "run " .. if part.input == true then (text:gsub("%s*\n%s*", " ")) else Lines.joined(text) end)
   end
+  -- `word LINE` does a word of the tags for the app of that name ([`Link.word`]).
+  if word == "word" then
+    local its = Words.of(rest)
+    if its == nil then return nil, Failure.new(rest .. ": there is no such word") end
+    return control(going.target(part, its), its.does)
+  end
   if word == "run" or word == "press" then
-    local view, n = rest:match("^(%u%l+)%s*(%d*)$")
-    if (n == "" and (view == "Left" or view == "Right")) or (n ~= "" and n ~= nil and (view == "Column" or view == "Columns")) then
-      return control(nil, rest:lower())
-    end
-    if part ~= nil and part.windows == nil and n ~= "" and n ~= nil and view == "Move" then
-      return control(part, "move " .. n)
+    rest = String.trim(rest)
+    -- A word of the tags does the same wherever it is typed. A person's own version comes first, and runs as any other app.
+    local first = rest:match("^%S+") or ""
+    local mine = Own.mine(first)
+    local its = if mine then nil else Words.of(rest) end
+    if its ~= nil and (its.name == "Left" or its.name == "Right" or its.name == "Column" or its.name == "Columns" or its.name == "Move") then
+      return control(going.target(part, its), its.does)
     end
     if part == nil then
-      if rest == "Back" then return control(nil, "back") end
-      if rest == "Newcol" then return control(nil, "newcol") end
-      if rest == "Tidy" then return control(nil, "tidy") end
-      if rest == "Map" then return control(nil, "map") end
-      if rest == "Lock" then return control(nil, "lock") end
-      if rest == "Talk" then return control(nil, "talk") end
-      if rest == "Draw" then return control(nil, "draw") end
-      if rest == "Restart" then return control(nil, "restart") end
-      if rest:match("^%S+") == "New" then
-        return begin(active_column(), (rest:gsub("^New%s*", "")))
-      end
+      if its ~= nil then return control(going.target(nil, its), its.does) end
       if goes_to(rest, active_column()) then return true end
       if is_file(rest, HOME .. "/") then return open(active_column(), rest) end
       -- Output for a command of the page appears in its last column, or in a new one.
@@ -3472,20 +3572,21 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
       end)
       return true
     end
-    local words = if part.windows == nil and part.input ~= true then text_command(rest) else nil end
+    local words = if part.windows == nil and part.input ~= true and not mine then text_command(rest) else nil end
     if words ~= nil then return edited(part, words) end
-    local does = if part.windows ~= nil then COLUMN else WINDOW end
-    local command = if WORDS[rest] == true then does[rest:lower()] else nil end
+    -- A program does not get the words that this program adds to its tag. It can have buttons with the other names.
+    local ours = WORDS[rest] == true and rest ~= "Sort" and WINDOW[rest:lower()] ~= nil
     if part.windows == nil then
       local pressed, input = word == "press", part.input == true
       -- The name of a window in a tag leads to that window, even if a program handles the presses there.
       if pressed and goes_to(rest, part) then return true end
-      if pressed and rest == "Map" then return control(nil, "map") end
-      if pressed and rest == "Lock" then return control(nil, "lock") end
+      if pressed and its ~= nil and (its.name == "Map" or its.name == "Lock") then
+        return control(nil, its.does)
+      end
       if pressed and by_person then
         part.goes = Clock.monotonic_ns()
       end
-      if part.console == nil and (command == nil or (input and not pressed)) then
+      if part.console == nil and (not ours or (input and not pressed)) then
         local event: mut {string: Json.Value} = { kind = if pressed then "press" else "line" end, text = rest }
         if pressed and next(values) ~= nil then event["values"] = values end
         local heard = happened(part, event)
@@ -3498,32 +3599,13 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
         if input or (heard and pressed) then return true end
       end
     end
-    if rest == "Back" then return control(nil, "back") end
-    if by_person and part.windows == nil and (going.acts[rest] == true or rest:find("^Look%s") ~= nil) then
-      tell({ kind = "does", id = part.id, how = rest })
+    if its ~= nil then return control(going.target(part, its), its.does) end
+    if mine then
+      shell(part, rest, nil, values)
       return true
     end
-    if rest == "Draw" and part.windows == nil then return control(part, "draw") end
-    if command ~= nil then return command(part, "") end
-    local sought = if part.windows == nil then rest:match("^Look%s+(.+)$") else nil end
-    if sought ~= nil then
-      if not search(part, sought, dot_of(part).past - 1) and #matches(part, sought) == 0 then
-        return nil, Failure.new("Look: there is no match for " .. sought)
-      end
-      return true
-    end
-    local column = if part.windows == nil and going.lists(name_of(part)) then rest:match("^Sort%s+(.+)$") else nil end
-    if column ~= nil then
-      local order = Folder.turned(part.order or "name", column)
-      if order == nil then
-        return nil, Failure.new("Sort: there is no column " .. column .. ". Write size, changed or name")
-      end
-      part.order = order
-      return get(part)
-    end
-    if rest:match("^New%s") ~= nil then return begin(part, (rest:gsub("^New%s+", ""))) end
     if goes_to(rest, part) then return true end
-    if is_file(rest, folder_of(part) .. "/") then return open(part, rest) end
+    if is_file(rest, (part.folder or folder_of(part)) .. "/") then return open(part, rest) end
     if part.console ~= nil then
       -- The program can be a shell with a state of its own.
       Console.enters(part, rest, false)
@@ -3639,9 +3721,44 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     if word ~= "draw" then going.drawn(part, false) end
     return nil, why
   end
+  if word == "does" and part.windows == nil then
+    -- `does WORDS` does a word that needs the page: its selection, its cursor or the search. For a program, this program does what it can.
+    local sought = rest:match("^Look%s+(.+)$")
+    if by_person or (sought == nil and WINDOW[rest:lower()] == nil) then
+      tell({ kind = "does", id = part.id, how = rest })
+      return true
+    end
+    if sought == nil then return WINDOW[rest:lower()]!(part, "") end
+    if not search(part, sought, dot_of(part).past - 1) and #matches(part, sought) == 0 then
+      return nil, Failure.new("Look: there is no match for " .. sought)
+    end
+    return true
+  end
   local does = (if part.windows ~= nil then COLUMN else WINDOW end)[word]
   if does == nil then return nil, Failure.new(word .. ": there is no such command of ctl") end
   return does(part, rest)
+end
+
+going.keys = function()
+  if going.shortcuts == nil then return end
+  local own = Own.own()
+  tell({ kind = "shortcuts", shortcuts = going.shortcuts, own = if #own > 0 then own else nil end })
+end
+
+going.target = function(part: Part?, word: Words.Word): Part?
+  local does = word.does:match("^%S+")!
+  if word.page or (part == nil and (does == "talk" or does == "draw")) then return nil end
+  if does == "delcol" or word.does == "sort" then
+    return if part == nil then active_column() elseif part.windows ~= nil then part else column_of(part) end
+  end
+  if part ~= nil and (part.windows == nil or COLUMN[does] ~= nil) then return part end
+  return if COLUMN[does] ~= nil then active_column() else going.recent() end
+end
+
+going.recent = function(): Part?
+  local recent = parts[going.recently]
+  if recent ~= nil and recent.waits == nil and recent.away ~= true then return recent end
+  return (active_column().windows or {})[1] or ordered()[1]
 end
 
 going.retag = function(part: Part?, tag: string)
@@ -3668,8 +3785,24 @@ going.ran = function(part: Part?, line: string)
   end
 end
 
+going.entry = function(part: Part, text: string, after: integer)
+  local body = part.body:sub(1, assert(part.console)) .. text
+  remember(part, body, false)
+  set_body(part, body)
+  offer(part)
+  tell({ kind = "cursor", id = part.id, body = true, to = Lines.units(body, #body - after) })
+end
+
 --- `past up` writes the line that ran before the one in the bar, and `past down` the one after it. The answer is the tag and the position of the cursor.
+--- `past up body` and `past down body` do the same with the line that the person types in the text of a console.
 going.recall = function(part: Part?, how: string): (true) | (nil, Failure)
+  if part ~= nil and part.console ~= nil and String.ends_with(how, " body") then
+    going.completed()
+    local entered = part.entered
+    local line = if entered ~= nil then Past.step(entered, String.trim(part.body:sub(part.console! + 1)), how == "up body") else nil end
+    if line ~= nil then going.entry(part, line, 0) end
+    return true
+  end
   local left, right = halves(if part ~= nil then part.tag else page_tag end)
   local past = if part ~= nil then part.past else going.past end
   local line = if past ~= nil then Past.step(past, String.trim(right), how == "up") else nil end
@@ -3720,15 +3853,10 @@ going.complete = function(part: Part?, text: string): (true) | (nil, Failure)
   end
   --- Writes `word` in the place of the typed word.
   local function fill(now: Complete.Going, word: string)
-    local old = now.tag
     now.tag = now.before .. word .. now.after
     if part ~= nil and in_body then
-      local body = part.body:sub(1, -#old - 1) .. now.tag
-      remember(part, body, false)
-      set_body(part, body)
-      offer(part)
       now.cursor = Lines.units(now.tag, #now.before + #word)
-      tell({ kind = "cursor", id = id, body = true, to = Lines.units(body, #body - #now.after) })
+      going.entry(part, now.tag, #now.after)
       return
     end
     going.retag(part, now.tag)
@@ -3781,7 +3909,7 @@ going.complete = function(part: Part?, text: string): (true) | (nil, Failure)
   end
   local at = Lines.byte(tag, cursor)
   local is_window = part ~= nil and part.windows == nil
-  local folder = if part ~= nil then folder_of(part) else HOME end
+  local folder = if part ~= nil then part.folder or folder_of(part) else HOME end
   local names: mut {string} = {}
   for _, one in ipairs(ordered()) do
     if one ~= part and prints(one) then
@@ -3790,7 +3918,7 @@ going.complete = function(part: Part?, text: string): (true) | (nil, Failure)
   end
   table.sort(names)
   local commands_here: mut {string} = {}
-  local known = if part == nil then { "New", "Back", "Newcol", "Tidy", "Map", "Lock", "Talk", "Restart" }
+  local known = if part == nil then { "New", "Back", "Newcol", "Tidy", "Map", "Lock", "Talk", "Draw", "Restart" }
     elseif is_window then { "New", "Look", "Next", "Previous", "More", "Less", "All", "Run", "Comment", "Bar", "Back", "Edit", "View", "Get", "Put", "Undo", "Redo", "Note", "Send", "Now", "Stop", "Del", "Map", "Talk", "Move" }
     else { "New", "Sort", "Map", "Delcol" } end
   for _, one in ipairs(known) do
@@ -4080,7 +4208,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
     changed({ kind = "tag", id = "page", text = page_tag })
     worded("page", page_tag)
     tell({ kind = "status", id = "page", html = Shown.line(going.status) })
-    if going.shortcuts ~= nil then tell({ kind = "shortcuts", shortcuts = going.shortcuts }) end
+    going.keys()
     tell({ kind = "ready" })
     return true
   end
@@ -4113,7 +4241,9 @@ local function write(path: string, data: string, person: boolean, asker?: string
     going.first, going.fits, going.shares, going.unkept = Json.string_of(said["first"]) or "", Json.integer_of(said["fits"]) or 1, Json.string_of(said["shares"]) or "{}", true
     return true
   end
-  by_person, going.asker = person, asker or ""
+  local by = parts[asker or ""]
+  -- What a word does is what the person did who ran it, in a tag or just now in a console.
+  by_person, going.asker = person or (by ~= nil and (by.word == true or (by.typed_at ~= nil and Clock.monotonic_ns() - by.typed_at! < Clock.seconds(5)))), asker or ""
   if path == "page/drop" then return dropped(data) end
   if person and path == "page/came" then return going.came(data) end
   --- The first byte and the length of new text in a body that someone other than the person changed.
@@ -4131,6 +4261,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
   end
   if person and part ~= false then
     active = if part.windows ~= nil then part.id else column_of(part).id end
+    if part.windows == nil then going.recently = part.id end
   end
   if file == "ctl" then
     for line in String.lines(data) do
@@ -4185,7 +4316,12 @@ local function write(path: string, data: string, person: boolean, asker?: string
       if not person and part.windows == nil and prints(part) and Fs.basename(part.holds or "+"):sub(1, 1) == "+" then
         part.holds = name_of(part)
       end
+      local before = name_of(part)
       part.tag = tag
+      -- The new name of a window names its folder. The program of a console says which one it has.
+      if part.windows == nil and part.console == nil and name_of(part) ~= before then
+        part.folder = nil
+      end
     end
     local its = if part == false then "page" else part.id end
     if going.completing ~= nil and going.completing!.id == its and not going.completing!.body and going.completing!.tag ~= tag then
@@ -4373,7 +4509,7 @@ local function keep()
     if (part.waits ~= nil and part.away ~= true) or (part.away == true and part.ran ~= nil and part.input ~= true and part.console == nil) then
       continue
     end
-    all[#all + 1] = { away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, noted = part.noted or "", input = part.input == true, console = part.console or Json.null, offered = part.offered, steps = Updates.stored(part.steps), undone = Updates.stored(part.undone), ran = part.ran or "", past = Json.array(if part.past ~= nil then part.past!.lines else {} end), asker = part.asker or Json.null, holds = part.holds or "", order = part.order or "", rendered = part.rendered, changed = part.changed, blank = part.blank == true, where = part.where or "",
+    all[#all + 1] = { away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, noted = part.noted or "", input = part.input == true, console = part.console or Json.null, folder = part.folder or Json.null, entered = Json.array(if part.entered ~= nil then part.entered!.lines else {} end), offered = part.offered, steps = Updates.stored(part.steps), undone = Updates.stored(part.undone), ran = part.ran or "", past = Json.array(if part.past ~= nil then part.past!.lines else {} end), asker = part.asker or Json.null, holds = part.holds or "", order = part.order or "", rendered = part.rendered, changed = part.changed, blank = part.blank == true, where = part.where or "",
       column = part.windows ~= nil, body = if part.changed or part.blank == true or prints(part) or name_of(part) == "" then part.body else false end }
   end
   local ok, why = Fs.write(KEPT, assert(Json.encode({ began = "with Draw", tag = page_tag, past = Json.array(going.past.lines), first = going.first, shares = going.shares, layout = assert(Json.encode_any(layout())), parts = Json.array(all), places = places_out(), trail = trail_out() })))
@@ -4445,6 +4581,7 @@ local function back(): boolean
     local part: Part = { id = Json.string_of(one["id"]) or "", tag = Json.string_of(one["tag"]) or "", size = Json.number_of(one["size"]) or 1, offered = Json.string_of(one["offered"]) or "",
       windows = if column then {} else nil end, body = Json.string_of(one["body"]) or "", rendered = one["rendered"] == true, changed = one["changed"] == true, blank = one["blank"] == true, noted = some(one["noted"]), input = one["input"] == true or one["asks"] == true, where = some(one["where"]), order = some(one["order"]), ran = if one["ran"] == "agent" then "Agent" else some(one["ran"]) end, past = lines_in(one["past"]), steps = Updates.restored(one["steps"]), undone = Updates.restored(one["undone"]), followers = {} }
     part.console, part.asker, part.holds = Json.integer_of(one["console"]), Json.string_of(one["asker"]), some(one["holds"])
+    part.folder, part.entered = Json.string_of(one["folder"]), lines_in(one["entered"])
     if not column and one["body"] == false then
       local data, why = got(name_of(part), part.order)
       -- The pages of the documentation are not written yet.
@@ -4596,7 +4733,12 @@ Poll.run(function()
   -- Whether one of its files can have changed since it read them.
   local unread = true
   local following = Poll.spawn(function()
-    Own.follow({ "theme.tl", "shortcuts.tl", "kinds.tl", "settings.tl", "words.tl" }, function()
+    local files: mut {string} = { "theme.tl", "shortcuts.tl", "kinds.tl", "settings.tl", "words.tl" }
+    -- The person can have an own version of a word.
+    for _, word in ipairs(Words.ALL) do
+      files[#files + 1] = "apps/" .. word.name
+    end
+    Own.follow(files, function()
       unread = true
     end)
   end)
@@ -4620,7 +4762,7 @@ Poll.run(function()
       if #faults > 0 then trouble(active_column(), table.concat(faults, "\n")) end
     end
     told_faults(theme_faults)
-    local checked = false
+    local checked, owned = false, ""
     repeat
       reads, unread = unread, false
       addressed()
@@ -4628,6 +4770,11 @@ Poll.run(function()
         if one.windows ~= nil or one.waits ~= nil then continue end
         local fault = going.sheet(one):tend()
         if fault ~= nil then trouble(one, tostring(fault)) end
+      end
+      local mine = if reads then table.concat(Own.own(), " ") else owned end
+      if mine ~= owned then
+        owned = mine
+        going.keys()
       end
       local theme, keys, its = anew("theme.tl"), anew("shortcuts.tl"), anew("kinds.tl")
       if theme ~= nil then told_faults(going.dress(theme)) end
@@ -4639,7 +4786,7 @@ Poll.run(function()
         elseif going.shortcuts == nil then
           going.shortcuts = Shortcuts.read(Own.original("shortcuts.tl")).does
         end
-        tell({ kind = "shortcuts", shortcuts = going.shortcuts })
+        going.keys()
         told_faults(found.faults)
       end
       if anew("settings.tl") ~= nil then told_faults(Settings.faults()) end

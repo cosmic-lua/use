@@ -10,6 +10,7 @@
 --- in that line. The answer is then a new `body`.
 ---
 --- Up and Down in the bar of a tag are the calls `past up` and `past down`. The answer is a new `tag` and the place of the cursor.
+--- `past up body` and `past down body` are the same in the last line of a console, with a new `body`.
 ---
 --- The program sends `ready` after its first state. It answers each call except `page/measure` with `did`, which has the number of the call, or 0.
 ---
@@ -55,7 +56,8 @@ local record Host
     "times"
     --- The colors, fonts and sizes, in `theme`. The first one comes before the first `layout`.
     "theme"
-    --- The commands of the shortcuts, by key, in `shortcuts`.
+    --- The commands of the shortcuts, by key, in `shortcuts`. `own` has the words of the tags of which the person has an own version. The page sends a
+    --- press on one of them, or its key, to the program, and does not do it itself.
     "shortcuts"
 
     -- Messages that ask for one action, in their order.
@@ -349,6 +351,7 @@ local record Host
     times?: {string: string}
     theme?: Theme
     shortcuts?: {string: string}
+    own?: {string}
     how?: string
     body?: boolean
     by?: integer

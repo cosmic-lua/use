@@ -1,6 +1,6 @@
 # all commands and keys
 
-Click a command in a tag, or type it after the bar and press Enter.
+Click a command in a tag, or type it after the bar and press Enter. It does the same in each tag: `Delcol` in the tag of a window closes the column of that window, and `Put` in the tag of a column is for the window that you used last. In a `Shell` and in a script, a command is for the window of the shell or the script.
 
 ## in the tag of a window
 
@@ -75,7 +75,7 @@ On a computer that is not a Mac, use Ctrl for Cmd and Alt for Option. [shortcuts
 - Option+Space: `Talk`, to start and to stop.
 - Cmd+1 to Cmd+9: `Column 1` to `Column 9`. Cmd+, and Cmd+. are `Left` and `Right`.
 
-Some keys have no line there: Tab completes the word at the cursor in a tag or in a `Shell`, Up and Down in a tag bring back the lines that ran there, Escape ends a search or the speech, and Cmd and a click follow the word at the mouse.
+Some keys have no line there: Tab completes the word at the cursor in a tag or in a `Shell`, Up and Down in a tag or in the last line of a `Shell` bring back the lines that ran there, Escape ends a search or the speech, and Cmd and a click follow the word at the mouse.
 
 ## the mouse
 
