@@ -5,7 +5,7 @@
 ---
 --- `cosmic pack --page --app` writes the parts of cosmic there, and what the page needs to start without a network: `files.json`, the list of the files
 --- with their hashes, and the service worker `offline.js`, which keeps these files in the browser of each visitor. A later load gets only the files
---- whose hash changed. builds.wasm is always one of them, because its bytes differ from run to run (site/builds.tl).
+--- whose hash changed.
 
 local Apps = require("site.apps")
 local Builds = require("site.builds")

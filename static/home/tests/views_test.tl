@@ -1,6 +1,7 @@
 --- Blocks in a text that a view draws: forms, meters and charts, and the values of a form.
 
 local Desk = require("tests.desk")
+local Fs = require("cosmic.fs")
 local Test = require("cosmic.test")
 
 Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
@@ -8,6 +9,8 @@ Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, gran
 local FORM <const> = "# Run\n\n```form\ntask: fix flakes\nmodel: (x) opus ( ) haiku\nkeep: [ ]\n```\n\n```meter\ntests 3/4\n```\n\n```chart\na 1\nb 3\n```\n\n```text\nplain\n```\n\n[Go](<!echo \"$task/$model/$keep\">)\n"
 
 local SLOW <const> = 'local Clock = require("cosmic.clock")\nlocal Form = require("views.form")\nlocal Parts = require("lib.parts")\nreturn function(text: string): Parts.Node\n  local _, _ = Clock.sleep(Clock.ms(400))\n  return Form(text)\nend\n'
+--- The same form, but it waits until the test opens it with the file `open`.
+local GATED <const> = 'local Clock = require("cosmic.clock")\nlocal Env = require("cosmic.env")\nlocal Form = require("views.form")\nlocal Fs = require("cosmic.fs")\nlocal Parts = require("lib.parts")\nreturn function(text: string): Parts.Node\n  while Fs.stat(assert(Env.get("HOME")) .. "/open") == nil do\n    local _, _ = Clock.sleep(Clock.ms(5))\n  end\n  return Form(text)\nend\n'
 
 --- Changes a part of a block, as a person who uses the form does. `name` is the name of the part.
 local function fill(desk: Desk, window: string, block: integer, from: integer, was: string, now: string, name: string)
@@ -73,13 +76,16 @@ end
 local function test_a_change_of_an_empty_field_after_that_of_a_program_changes_no_other_line()
   Desk.run(function(desk)
     desk:line("home.md", "win plumb f.md")
+    desk:put("open", "")
     desk:drawn("f.md", "<input")
+    assert(Fs.remove(desk.home .. "/open"))
     desk:line("home.md", "printf '```slow\\nnew: yes\\na: x\\nb: \\n```\\n' | win write " .. desk:window("f.md").id .. "/body")
     desk:text("f.md", "new: yes")
     fill(desk, "f.md", 1, #"a: x\nb: " + 1, "", "Q", "b")
+    desk:put("open", "")
     desk:drawn("f.md", 'data-was="yes"')
     desk:text("f.md", "new: yes\na: x\nb: \n")
-  end, { files = { ["f.md"] = "```slow\na: x\nb: \n```\n", ["views/slow.tl"] = SLOW:gsub("400", "1500") } })
+  end, { files = { ["f.md"] = "```slow\na: x\nb: \n```\n", ["views/slow.tl"] = GATED } })
 end
 
 local function test_a_fault_in_a_view_shows_in_its_block()
