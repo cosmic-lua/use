@@ -2886,6 +2886,7 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     end
     local from = column_of(window)
     local to = named or new_column()
+    if named == nil then begun = to.id end
     if to == from then return true end
     take(assert(from.windows), window)
     put_in(to, window)
@@ -3053,7 +3054,9 @@ local function goes_to(word: string, from: Part): boolean
   local folder = folder_of(from)
   local there = window_of(word, folder .. "/")
   if there ~= nil then appear(there) end
-  focus(if there ~= nil then there else new_window(output_column(), short(place(word, folder .. "/")) .. " | ") end)
+  local window = there or new_window(output_column(), short(place(word, folder .. "/")) .. " | ")
+  focus(window)
+  begun = window.id
   return true
 end
 

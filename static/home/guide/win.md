@@ -21,7 +21,7 @@ Each window has an id, such as `k3f9a`. You can use its name in place of the id.
 - `win write k3f9a/status "14:46"` shows a short text at the right of the tag. It is Markdown, so it can contain a button: `[Stop](!Stop)`.
 - `win plumb ~/practice/plan.md:5` shows line 5 of that file, as a click on the address does.
 - `win type k3f9a WORDS` shows words after the bar of the tag, as if you typed them. With `--slowly`, they appear letter by letter. They do not run.
-- `win write k3f9a/ctl COMMAND` runs one of these commands. `win write -i` also prints the id of the window that the command opened, or of the new column:
+- `win write k3f9a/ctl COMMAND` runs one of these commands. `win write -i` also prints the id of the window that `open`, `new` or `run` opened, or of a new column:
   - `del`, `get`, `put`, `undo`, `redo`, `stop`, `view` and `edit` do what the words in a tag do.
   - `edit ,s/old/new/g` changes the text. It ignores what the person selected.
   - `open FILE`, `new FILE` and `move 3` do what the lines in a tag do. `move` also takes the id of a column.
@@ -36,7 +36,7 @@ Each window has an id, such as `k3f9a`. You can use its name in place of the id.
 ## run programs and talk to them
 
 - `win run LINE` runs a line in its own window and does not wait. `win run -i LINE` also prints the id of the window. `win run --column 3 LINE` opens the window in column 3. The id of a column works too.
-- The window of a program stays hidden until the program prints something. Its id works before that, so a script does not have to wait for the window.
+- The window of a program stays hidden until the program prints something, or until someone writes to the window. Its id works before that, so a script does not have to wait for the window.
 - `win say +Claude WORDS` sends words to the program of a window, such as an agent.
 - `win ask +Claude WORDS` also waits for the answer and prints it.
 - `win wait +Claude` waits until the program does not work any more, and prints its state.

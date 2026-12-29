@@ -5,14 +5,11 @@
 --- them. `own` is the window of this program.
 
 local Clock = require("cosmic.clock")
-local Env = require("cosmic.env")
-local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Link = require("lib.link")
 local State = require("lib.state")
 
 local own = Link.own
-local PLAN <const> = "demo/plan.md"
 local TEXT <const> = [[# A trip in spring
 
 We go by train, since it is much less trouble than a car would be for us.
@@ -52,6 +49,7 @@ assert(Link.write(own .. "/ctl", "move " .. left))
 -- The agent is a program too, ~/apps/Script/main.tl. Its answers are fixed.
 local agent = assert(Link.run("Script", right))
 assert(Link.write(agent .. "/tag", "demo/+Agent | "))
+-- The page shows only some columns. If it shows one, it is the one of this window, which comes last here.
 assert(Link.write(right .. "/ctl", "show"))
 assert(Link.write(left .. "/ctl", "show"))
 
@@ -70,10 +68,10 @@ local steps <const>: {Step} = {
     title = "Select, then comment",
     text = "You **select** words in a window and **type**. The words that you type appear in the tag of that window. **Enter** adds them as a **note**.\n\nThe note goes to the window `+Notes` of the same folder. It is plain text: an address, your selection, and your words.",
     run = function()
-      local file = (Env.get("HOME") or "/home") .. "/" .. PLAN
-      assert(Fs.mkdirs(Fs.dirname(file)))
-      assert(Fs.write(file, TEXT))
-      plan = assert(Link.write(own .. "/ctl", "open ~/" .. PLAN))
+      -- `new` also opens a file that is there already. `put` stores the text in the file.
+      plan = assert(Link.write(own .. "/ctl", "new ~/demo/plan.md"))
+      assert(Link.write(plan .. "/body", TEXT))
+      assert(Link.write(plan .. "/ctl", "put\nview"))
       pause()
       comment(plan, "it is much less trouble than a car would be for us", "say this shorter")
     end,
@@ -132,6 +130,8 @@ for event in events do
   end
 end
 
--- The columns of the demo close. Its other windows move to the last column that is left, so the person loses no text.
-assert(Link.write("page/layout", before))
+-- The columns of the demo close. The plan and the notes move to the last column that is left. If the person has closed all windows that were there
+-- before, nothing can be restored, and the demo ends without that.
+assert(Link.write(agent .. "/ctl", "del"))
+local _, _ = Link.write("page/layout", before)
 assert(Link.write(own .. "/ctl", "del"))

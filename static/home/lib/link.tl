@@ -17,10 +17,11 @@ local record Link
   --- Reads a file and empties it in one step.
   take: function(path: string): (string) | (nil, Failure)
   --- Writes to a file. Returns the id of the window that a command of `ctl` opened or started, such as `open plan.md`, or of the column that `newcol`
-  --- made. Returns "" for any other write.
+  --- made. Returns "" for any other write. `plumb` opens a window later,
+  --- so it returns "" too.
   write: function(path: string, data: string): (string) | (nil, Failure)
-  --- Runs a line of the shell in a new window and returns the id of that window at once. The window stays hidden until the program prints something, and
-  --- all files of the window work before that. It appears in `column`, the number or the id of a column, if given.
+  --- Runs a line of the shell in a new window and returns the id of that window at once. The window stays hidden until the program prints something
+  --- or someone writes to the window, and all its files work before that. It appears in `column`, the number or the id of a column, if given.
   run: function(line: string, column?: integer | string): (string) | (nil, Failure)
   --- Shows `words` after the bar of the tag of the window `name`, as if the person typed them there. They do not run: write `run WORDS` to `ctl` for
   --- this. If `slowly` is true, the letters appear one after the other, and the call returns after the last one.
@@ -100,15 +101,17 @@ function Link.run(line: string, column?: integer | string): (string) | (nil, Fai
 end
 
 function Link.type(name: string, words: string, slowly?: boolean): (true) | (nil, Failure)
-  local length = utf8.len(words)
+  -- Each line of `ctl` is a command, and a tag has only one line.
+  local typed = words:gsub("[\r\n]+", " ")
+  local length = utf8.len(typed)
   if slowly == true and length ~= nil then
     for n = 1, length - 1 do
-      local ok, why = Link.write(name .. "/ctl", "line " .. words:sub(1, assert(utf8.offset(words, n + 1)) - 1))
+      local ok, why = Link.write(name .. "/ctl", "line " .. typed:sub(1, assert(utf8.offset(typed, n + 1)) - 1))
       if ok == nil then return nil, why end
       assert(Clock.sleep(Clock.ms(45)))
     end
   end
-  local ok, why = Link.write(name .. "/ctl", "line " .. words)
+  local ok, why = Link.write(name .. "/ctl", "line " .. typed)
   if ok == nil then return nil, why end
   return true
 end

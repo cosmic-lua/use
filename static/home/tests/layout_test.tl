@@ -181,7 +181,28 @@ local function test_the_demo_restores_the_page()
       return if desk:has("+demo") == nil then true else nil end
     end)
     assert(#desk.column_ids == 2, desk:picture())
-    assert(desk:has("demo/plan.md") ~= nil and desk:has("demo/+Agent") ~= nil, desk:picture())
+    assert(desk:has("demo/plan.md") ~= nil and desk:has("demo/+Agent") == nil, desk:picture())
+    -- The demo runs again although the plan has changes, and ends although nothing of the old page is there.
+    desk:type("demo/plan.md", "my own")
+    desk:line("home.md", "Demo")
+    desk:follow("+demo", "Next")
+    desk:text("demo/+Notes", "say this shorter")
+    desk:wait("the end of the step", function(): true?
+      return if desk:window("+demo").body:find("Watch", 1, true) == nil then true else nil end
+    end)
+    local first, last = desk.column_ids[1]!, desk.column_ids[2]!
+    for _, id in ipairs({ table.unpack(desk.columns[1]!) }) do
+      desk:ctl(id, "del")
+    end
+    for _, id in ipairs({ table.unpack(desk.columns[2]!) }) do
+      desk:ctl(id, "del")
+    end
+    desk:ctl(first, "delcol")
+    desk:ctl(last, "delcol")
+    desk:follow("+demo", "Close")
+    desk:wait("the end of the second demo", function(): true?
+      return if desk:has("+demo") == nil then true else nil end
+    end)
   end)
 end
 

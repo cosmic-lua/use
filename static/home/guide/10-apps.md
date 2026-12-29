@@ -49,7 +49,7 @@ assert(Link.write(Link.from .. "/ctl", "get"))
 
 ## work with other windows
 
-`Demo` shows the work with an agent, step by step. It opens files, makes columns, types in tags, and puts all back at the end. It is a good example to read and to change:
+`Demo` shows the work with an agent, step by step. It opens files, makes columns, types in tags, and restores the columns at the end. It is a good example to read and to change:
 
 [Run the demo](<!Demo>) [Open its program](<!~/apps/Demo/main.tl>)
 
