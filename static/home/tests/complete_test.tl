@@ -73,7 +73,7 @@ local function test_a_word_becomes_a_command_a_file_or_a_window()
     -- Upper and lower case count only if there is a choice.
     tab(desk, id, "sub/zeta.txt Del | cat Z^", "sub/zeta.txt Del | cat zeta.txt ^ []")
     -- The first word is a command: of the window, a program, or one of the shell. After a pipe there is another one.
-    tab(desk, id, "sub/zeta.txt Del | Colu^", "sub/zeta.txt Del | Column^ [1:Column 2:Columns]")
+    tab(desk, id, "sub/zeta.txt Del | Colu^", "sub/zeta.txt Del | Column ^ []")
     tab(desk, id, "sub/zeta.txt Del | Count^", "sub/zeta.txt Del | Counter ^ []")
     tab(desk, id, "sub/zeta.txt Del | sha25^", "sub/zeta.txt Del | sha256sum ^ []")
     tab(desk, id, "sub/zeta.txt Del | cat zeta.txt | sha25^", "sub/zeta.txt Del | cat zeta.txt | sha256sum ^ []")
