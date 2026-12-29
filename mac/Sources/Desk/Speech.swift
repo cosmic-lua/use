@@ -31,12 +31,65 @@ public final class Microphone: Sound {
   public func stop() { if let watch { NotificationCenter.default.removeObserver(watch) }; watch = nil; engine?.inputNode.removeTap(onBus: 0); engine?.stop(); engine = nil }
 }
 
+/// What recognizes words in sound.
+@MainActor public protocol Ears: AnyObject {
+  /// Prepares the recognition. Returns what the person must know if it cannot start.
+  func ready() async throws -> String?
+  func hear() async throws -> Hearing
+}
+/// One speech. `take` gets the pieces of sound, on any thread, and `finish` says that no more come. `words` gives a text again and again as it gets better,
+/// until it is `final`. Then the next text begins. It ends after the last words.
+public struct Hearing {
+  let take: @Sendable (AVAudioPCMBuffer) -> Void, finish: () -> Void, words: AsyncThrowingStream<(String, final: Bool), Error>
+  public init(take: @escaping @Sendable (AVAudioPCMBuffer) -> Void, finish: @escaping () -> Void, words: AsyncThrowingStream<(String, final: Bool), Error>) { self.take = take; self.finish = finish; self.words = words }
+}
+
+/// The speech recognition of macOS. A virtual Mac has none.
+@available(macOS 26, *) public final class Recognizer: Ears {
+  public nonisolated static var isAvailable: Bool { SpeechTranscriber.isAvailable }
+  private var transcriber: SpeechTranscriber?, format: AVAudioFormat?
+  static func transcriber() async -> SpeechTranscriber? {
+    guard isAvailable, let locale = await SpeechTranscriber.supportedLocale(equivalentTo: .current) else { return nil }
+    return SpeechTranscriber(locale: locale, preset: .progressiveTranscription)
+  }
+  public func ready() async throws -> String? {
+    transcriber = await Self.transcriber()
+    guard let transcriber else { return "this computer has no speech recognition for \(Locale.current.identifier)" }
+    // The model is part of macOS, but not of each Mac. The person decides about the download. Without a request, nothing is missing.
+    if try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) != nil { return "[Load the model for speech](!Load_speech)" }
+    format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber])
+    return format == nil ? "the speech model takes no sound" : nil
+  }
+  public func hear() async throws -> Hearing {
+    guard let transcriber, let format else { throw Fault("the recognition is not ready") }
+    let analyzer = SpeechAnalyzer(modules: [transcriber]), (inputs, input) = AsyncStream<AnalyzerInput>.makeStream(), turn = Turn(to: format)
+    let words = AsyncThrowingStream<(String, final: Bool), Error> { out in
+      // The results end when the analyzer has read all sound, or when it fails.
+      let reads = Task {
+        do { if let last = try await analyzer.analyzeSequence(inputs) { try await analyzer.finalizeAndFinish(through: last) } else { await analyzer.cancelAndFinishNow() } }
+        catch { await analyzer.cancelAndFinishNow(); throw error }
+      }
+      let gives = Task {
+        do {
+          for try await result in transcriber.results { out.yield((String(result.text.characters), final: result.isFinal)) }
+          try await reads.value; out.finish()
+        } catch { out.finish(throwing: error) }
+      }
+      out.onTermination = { _ in reads.cancel(); gives.cancel() }
+    }
+    return Hearing(take: { if let sound = turn.convert($0) { input.yield(AnalyzerInput(buffer: sound)) } }, finish: { input.finish() }, words: words)
+  }
+}
+
 /// Writes down what a person says. The window program puts the words in the place of typed ones. macOS recognizes them, and the sound does not leave the
 /// computer. This is the native form of static/talk.js.
 @MainActor final class Talk {
   private let tell: (WindowView, String) -> Void
   /// Where the sound comes from. The tests have their own.
   var sound: Sound = Microphone()
+  /// What recognizes the words, in place of macOS.
+  var ears: Ears?
+  private static var own: Ears? { if #available(macOS 26, *) { Recognizer() } else { nil } }
   /// The window that listens, and the work that recognizes the words.
   private(set) weak var one: WindowView?
   private var work: Task<Void, Never>?, finish: () -> Void = {}, words = "", count = 0, stopping = false, loading = false
@@ -60,12 +113,12 @@ public final class Microphone: Sound {
   /// Starts to listen for a window, or stops.
   func press(_ one: WindowView) {
     if live { return stop() }
-    guard #available(macOS 26, *) else { return says(one, "speech recognition needs macOS 26") }
+    guard let ears = ears ?? Self.own else { return says(one, "speech recognition needs macOS 26") }
     count += 1; let mine = count
     self.one = one; words = ""; stopping = false; told = false; then = nil; said = nil; began = nil; loudest = 0
     work = Task { [weak self] in
       var why = ""
-      do { why = try await self?.listen(one, mine) ?? "" } catch { why = "speech recognition failed: \(error.localizedDescription)" }
+      do { why = try await self?.listen(one, mine, ears) ?? "" } catch { why = "speech recognition failed: \(error.localizedDescription)" }
       self?.ends(mine, why)
     }
   }
@@ -110,42 +163,27 @@ public final class Microphone: Sound {
   }
   private func hears(_ one: WindowView, last: Bool = false) { tell(one, "heard \(json(["text": words].merging(last ? ["last": true] : [:]) { $1 } as [String: Any]))") }
 
-  @available(macOS 26, *) private static func transcriber() async -> SpeechTranscriber? {
-    guard SpeechTranscriber.isAvailable, let locale = await SpeechTranscriber.supportedLocale(equivalentTo: .current) else { return nil }
-    return SpeechTranscriber(locale: locale, preset: .progressiveTranscription)
-  }
   /// Recognizes the sound until it ends. Returns what the person must know, if anything.
-  @available(macOS 26, *) private func listen(_ one: WindowView, _ mine: Int) async throws -> String {
-    guard let transcriber = await Self.transcriber() else { return "this computer has no speech recognition for \(Locale.current.identifier)" }
-    // The model is part of macOS, but not of each Mac. The person decides about the download. Without a request, nothing is missing.
-    if try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) != nil { return "[Load the model for speech](!Load_speech)" }
-    let analyzer = SpeechAnalyzer(modules: [transcriber]), (inputs, input) = AsyncStream<AnalyzerInput>.makeStream()
-    guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else { return "the speech model takes no sound" }
+  private func listen(_ one: WindowView, _ mine: Int, _ ears: Ears) async throws -> String {
+    if let why = try await ears.ready() { return why }
     try await sound.ready()
     // The person can have stopped meanwhile, such as while macOS asked about the microphone.
     guard mine == count, !stopping else { return "" }
-    finish = { input.finish() }
-    let turn = Turn(to: format)
+    let hearing = try await ears.hear()
+    guard mine == count, !stopping else { hearing.finish(); return "" }
+    finish = hearing.finish
     try sound.start { [weak self] piece in
       let loud = Self.loudness(piece); Task { @MainActor in self?.level(loud, mine) }
-      if let sound = turn.convert(piece) { input.yield(AnalyzerInput(buffer: sound)) }
+      hearing.take(piece)
     } lost: { [weak self] in if mine == self?.count { self?.stop() } }
     told = true; tell(one, "talk \(json(one.hears()))")
-    // The results end when the analyzer has read all sound, or when it fails.
-    let reads = Task {
-      do { if let last = try await analyzer.analyzeSequence(inputs) { try await analyzer.finalizeAndFinish(through: last) } else { await analyzer.cancelAndFinishNow() } }
-      catch { await analyzer.cancelAndFinishNow(); throw error }
-    }
-    defer { reads.cancel() }
     var final = ""
-    for try await result in transcriber.results {
+    for try await (text, ends) in hearing.words {
       guard mine == count else { return "" }
-      let text = String(result.text.characters)
       words = (final + text).trimmingCharacters(in: .whitespacesAndNewlines)
-      if result.isFinal { final += text }
+      if ends { final += text }
       hears(one)
     }
-    try await reads.value
     return ""
   }
   /// Returns the loudness of a piece of sound: the root of the mean of the squares, from 0 to 1.
@@ -162,7 +200,7 @@ public final class Microphone: Sound {
     Task {
       defer { loading = false }
       do {
-        guard let transcriber = await Self.transcriber() else { return says(one, "this computer has no speech recognition for \(Locale.current.identifier)") }
+        guard let transcriber = await Recognizer.transcriber() else { return says(one, "this computer has no speech recognition for \(Locale.current.identifier)") }
         if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
           let watch = request.progress.observe(\.fractionCompleted) { progress, _ in let part = Int(progress.fractionCompleted * 100); Task { @MainActor in if self.loading { self.says(one, "loading \(part)%") } } }
           defer { watch.invalidate() }
@@ -236,7 +274,8 @@ extension Page {
     one.choose(); talk.press(one)
   }
   /// Takes the sound of a person from `sound` in place of the microphone.
-  public func hear(_ sound: Sound) { talk.sound = sound }
+  /// `ears`, if given, recognize the words in place of macOS.
+  public func hear(_ sound: Sound, _ ears: Ears? = nil) { talk.sound = sound; talk.ears = ears }
 }
 
 /// A sound wave in the tag of a window, which moves to the left with each new level. It disappears when no more levels arrive.

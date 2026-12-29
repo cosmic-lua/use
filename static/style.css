@@ -43,6 +43,8 @@ body { user-select: none; -webkit-user-select: none; }
 .edge:hover, .edge.held { background: color-mix(in srgb, var(--link) 45%, transparent); transition: background 0s .1s; }
 /* The status that a program writes at the right of a tag. */
 .status { flex: none; max-width: 50%; padding: 6px 12px 6px 0; color: var(--ink); font: var(--mono-size)/1.5 var(--mono); white-space: pre; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; } .status:empty { display: none; }
+/* The tag has the words of a note. */
+.asking > .line::after { content: 'note'; flex: none; padding: 6px 12px 6px 0; color: var(--link); font: var(--mono-size)/1.5 var(--mono); }
 /* The sound wave of a window that listens (talk.js). */
 .wave { flex: 0 1 150px; min-width: 40px; width: 0; height: calc(var(--mono-size)*1.5); margin: 6px 12px 6px 0; color: var(--link); }
 /* During speech, the wave and the buttons have a row of their own below the words of the tag, which keep their full width. */
@@ -101,12 +103,14 @@ body { user-select: none; -webkit-user-select: none; }
 ::highlight(c-heading), .c-heading { color: var(--c-heading); } ::highlight(c-link), .c-link { color: var(--c-link); } ::highlight(c-mark), .c-mark { color: var(--c-mark); } ::highlight(c-quote), .c-quote { color: var(--c-quote); } ::highlight(c-strong), .c-strong { color: var(--c-strong); }
 [hidden] { display: none !important; }
 /* The sign after the words of a heading, which collapses its section. The page shows it while the pointer is on the text, and always if the section is collapsed. */
-.body > [data-fold]::after, .sign::before { content: '\a0▾'; color: var(--soft); font: 15px/1 var(--mono); white-space: pre; cursor: pointer; }
+.body > [data-fold]::after, .sign::before { content: '\a0▾'; color: var(--soft); font: .85em/1 var(--mono); white-space: pre; cursor: pointer; }
 .body > [data-fold=closed]::after, .sign[data-fold=closed]::before { content: '\a0▸ …'; }
-.signs { position: absolute; top: 0; left: 0; width: 0; height: 0; } .sign { position: absolute; padding-right: 6px; display: flex; align-items: center; cursor: pointer; }
+.signs { position: absolute; top: 0; left: 0; width: 0; height: 0; font-size: calc(var(--mono-size)*1.2); } .sign { position: absolute; padding-right: 6px; display: flex; align-items: center; cursor: pointer; }
 @media (hover: hover) { .window:not(:hover) .body > [data-fold=open]::after, .window:not(:hover) .sign[data-fold=open]::before { visibility: hidden; } }
 /* A link that runs a command. */
 a[href^="!"] { display: inline-block; margin: 1px 0; padding: 1px 9px; border: 1px solid var(--line); background: var(--tag); color: var(--ink); text-decoration: none; cursor: pointer; }
+/* At the top of a table, it is a word: a click sorts by that column (lib/folder.tl). */
+th > a[href^="!Sort "] { display: inline; white-space: nowrap; margin: 0; padding: 0; border: 0; background: none; } th > a[href^="!Sort "]:hover { color: var(--link); }
 /* In a tag, the button has the height of the line, because the padding of an inline box takes no space. */
 .status a[href^="!"] { display: inline; margin: 0; padding: 1px 6px; }
 a[href^="!"]:hover { border-color: var(--link); }
@@ -129,6 +133,8 @@ blockquote { margin: 1em 0; padding: 1px 0 1px 14px; border-left: 3px solid var(
 /* The time is at the right of the first line of the quote. */
 .body > p:has(> time:only-child):has(+ blockquote) { float: right; margin: 1.05em 0 0 16px; }
 th, td { padding: 3px 14px 3px 0; text-align: left; border-bottom: 1px solid var(--line); }
+/* A right-aligned column has numbers, and it keeps its width in a narrow window. */
+:is(th, td)[align=right] { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; } td > time { white-space: nowrap; }
 /* The result of a view in place of a block (lib/parts.tl). */
 .block { margin: 0 0 .9em; } .block .stack { display: grid; gap: 8px; } .block .row { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
 .block label, .choice { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; } .block .stack > label > span:first-child, .block .stack > .choice > span:first-child { flex: none; min-width: 7em; color: var(--soft); }

@@ -102,6 +102,34 @@ local function test_a_program_gets_the_presses_on_the_words_of_its_tag()
   end, { files = { ["apps/Two/main.tl"] = TWO } })
 end
 
+local function test_a_button_in_a_text_runs_its_line_also_with_a_colon()
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb b.md")
+    desk:follow("b.md", "Say")
+    desk:text("+echo", "a: b, 100% c:d\n")
+    -- `%ad` is no letter, so the line stays as it is.
+    desk:wait("the line with signs", function(): true?
+      return if desk:window("b.md").html:find("--format=%25ad%3A%25s", 1, true) ~= nil then true else nil end
+    end)
+    desk:follow("b.md", "Other")
+    desk:text("+printf", "e:f")
+    -- The address of a link that is no button is still checked.
+    assert(desk:window("b.md").html:find("about:invalid", 1, true) ~= nil, desk:window("b.md").html)
+    -- A button in the tag of a window, too.
+    desk:line("home.md", "win write b.md/status '[Third](<!date; echo g:h>)'")
+    desk:follow("b.md", "Third")
+    desk:text("+date", "g:h")
+  end, { files = { ["b.md"] = "[Say](<!echo a: b, 100% c:d>)\n\n[Log](<!echo --format=%ad:%s>)\n\n- **[Other](!printf%20e:f)**\n\n[Bad](javascript:x)\n" } })
+end
+
+local function test_back_is_a_command_of_the_page()
+  Desk.run(function(desk)
+    desk:line("page", "Back")
+    desk:heard("back", function(_): boolean return true end)
+    assert(desk:has("+Back") == nil and desk:has("+Errors") == nil, desk:picture())
+  end)
+end
+
 local function test_a_word_that_a_person_writes_in_a_tag_is_a_button()
   Desk.run(function(desk)
     local id = desk:window("home.md").id
@@ -110,7 +138,7 @@ local function test_a_word_that_a_person_writes_in_a_tag_is_a_button()
     desk:text("+ls", "hello.sh")
     desk:press("home.md", "Edit")
     desk:type("home.md", "changed")
-    desk:commands("home.md", "View Get Undo Put ls Del")
+    desk:commands("home.md", "View Get ls Del Undo Put")
   end, { files = { ["hello.sh"] = "echo built\n" } })
 end
 
@@ -129,9 +157,9 @@ local function test_a_program_that_takes_lines_begins_again_for_a_line()
     desk:line(id, "second")
     local part = desk:text(id, '"second"')
     assert(part.body:find('"Stop"', 1, true) ~= nil, part.body)
-    -- What is typed about a selection is a note, and does not go to the program.
+    -- What is typed over a selection is a note, and does not go to the program.
     desk:select(id, '"second"')
-    desk:line(id, "about this")
+    desk:comment(id, "about this")
     desk:text("+Notes", "about this")
     assert(part.body:find("about this", 1, true) == nil, part.body)
   end, { files = { ["in.sh"] = "win write ctl input\nwin follow\n" } })
@@ -165,7 +193,7 @@ local function test_the_counter_counts()
     end
     desk:drawn("+Counter", "Count: 3")
     -- The program draws this text, so there is nothing to take back.
-    desk:commands("+Counter", "Stop Del")
+    desk:commands("+Counter", "Del Stop")
     desk:press("+Counter", "Stop")
     desk:over("+Counter")
   end)

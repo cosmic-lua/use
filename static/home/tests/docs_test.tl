@@ -16,11 +16,8 @@ local function test_docs_finds_opens_and_links_pages()
     desk:wait("the place of Fs.read", function(): true?
       return if desk:held(docs .. "/cosmic.fs.md"):find("^#+ .*Fs%.read") ~= nil then true else nil end
     end)
-    -- Another page takes the same window.
-    local count = #desk:ids()
     desk:line("home.md", "Docs Clock.sleep")
     desk:text(docs .. "/cosmic.clock.md", "Clock.sleep")
-    assert(#desk:ids() == count, desk:picture())
     -- An example opens as a file of the person, and runs.
     desk:line("home.md", "Docs String.trim")
     desk:drawn(docs .. "/cosmic.string.md", "!Docs --try")

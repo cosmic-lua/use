@@ -1,17 +1,18 @@
 --- Windows on files: new ones, those of a folder, and the kinds of file.
 
 local Desk = require("tests.desk")
+local Fs = require("cosmic.fs")
 local Test = require("cosmic.test")
 
-Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
+Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/touch", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
 
 local function test_new_begins_a_file()
   Desk.run(function(desk)
     desk:line("home.md", "New notes.md")
-    desk:commands("notes.md", "View Get Put Del")
+    desk:commands("notes.md", "View Get Del Put")
     desk:type("notes.md", "hello")
     desk:press("notes.md", "Put")
-    desk:commands("notes.md", "View Get Undo Del")
+    desk:commands("notes.md", "View Get Del Undo")
     assert(desk:file("notes.md") == "hello", desk:picture())
     desk:line("page", "New deep/er/a.tl b.txt")
     desk:window("deep/er/a.tl")
@@ -44,12 +45,12 @@ local function test_a_window_works_in_the_folder_of_its_name()
     desk:follow("proj/plan.md", "sub/c.md:3")
     desk:selected("proj/sub/c.md", "three words here")
     desk:select("proj/plan.md", "too")
-    desk:line("proj/plan.md", "why")
+    desk:comment("proj/plan.md", "why")
     desk:text("proj/+Notes", "[plan.md:3]")
     desk:follow("proj/+Notes", "plan.md:3")
     desk:selected("proj/plan.md", "too")
     desk:select("proj/sub/c.md", "three")
-    desk:line("proj/sub/c.md", "below")
+    desk:comment("proj/sub/c.md", "below")
     desk:text("proj/sub/+Notes", "below")
     desk:line("proj/b.md", "win plumb gone.md")
     desk:text("proj/+Errors", "gone.md")
@@ -63,6 +64,26 @@ local function test_a_folder_is_shown_as_links()
     desk:drawn("proj/", ">sub/</a>")
     desk:line("home.md", "win plumb proj/")
     assert(#desk:ids() == 2, desk:picture())
+    -- Folders are first. A name can contain signs of Markdown.
+    local body = desk:window("proj/").body:gsub("%d+%-%d+%-%d+T%d+:%d+:%d+Z", "TIME"):gsub("%(</[^>]-/proj/", "(<")
+    assert(body == [[
+| [size](<!Sort size>) | [changed](<!Sort changed>) | [name ↑](<!Sort name>) |
+| ---: | --- | --- |
+| 1 item | TIME | [sub/](<sub/>) |
+| 1.5K | TIME | [a\_b\*.txt](<a_b*.txt>) |
+| 5 | TIME | [b.sh](<b.sh>) |
+]], body)
+    desk:drawn("proj/", '<td align="right">1.5K</td>')
+    desk:drawn("proj/", 'data-short="now"')
+    desk:follow("proj/", "a_b*.txt")
+    desk:text("proj/a_b*.txt", "xxx")
+    -- Such entries do not stop the program.
+    assert(Fs.set_mtime(desk.home .. "/proj/b.sh", 15032385535))
+    desk:put("proj/bad\xFFname", "")
+    desk:press("proj/", "Get")
+    desk:text("proj/", "| 5 |  | [b.sh]")
+    desk:text("proj/", "/bad%FFname>)")
+    assert(Fs.remove(desk.home .. "/proj/bad\xFFname"))
     -- A line that is only `ls` marks folders, but not links and programs.
     desk:line("home.md", "ln -s sub proj/link; chmod +x proj/b.sh; echo made")
     desk:text("+ln", "made")
@@ -74,7 +95,64 @@ local function test_a_folder_is_shown_as_links()
     desk:over("proj/+ls")
     desk:line("proj/", "ls | cat")
     desk:text("proj/+ls", "b.sh\nlink\nsub\n")
-  end, { files = { ["proj/b.sh"] = "echo\n", ["proj/sub/c.md"] = "one\n" } })
+  end, { files = { ["proj/b.sh"] = "echo\n", ["proj/sub/c.md"] = "one\n", ["proj/a_b*.txt"] = ("x"):rep(1536) } })
+end
+
+local function test_a_list_of_files_is_sorted_and_filtered()
+  Desk.run(function(desk)
+    --- Waits until the window `name` lists the entries `wanted`, in that order.
+    local function lists(name: string, wanted: string)
+      desk:wait(name .. " with the entries " .. wanted, function(): true?
+        local part = desk:has(name)
+        local found: mut {string} = {}
+        for one in (if part ~= nil then part.body else "" end):gmatch("%[([^%]\n]*)%]%(<[^!]") do
+          found[#found + 1] = one
+        end
+        return if table.concat(found, " ") == wanted then true else nil end
+      end)
+    end
+    desk:line("home.md", "touch -d 2020-01-02T03:04:05Z proj/b.md; touch -d 2021-01-02T03:04:05Z proj/c.txt; ln -s none proj/d.md; echo made")
+    desk:text("+touch", "made")
+    desk:line("home.md", "win plumb proj/")
+    lists("proj/", "two/ zero/ a.md b.md c.txt d.md")
+    desk:follow("proj/", "size")
+    lists("proj/", "two/ zero/ c.txt b.md d.md a.md")
+    desk:follow("proj/", "size ↓")
+    lists("proj/", "zero/ two/ a.md d.md b.md c.txt")
+    desk:line("proj/", "Sort name")
+    desk:follow("proj/", "name ↑")
+    lists("proj/", "zero/ two/ d.md c.txt b.md a.md")
+    desk:line("proj/", "Sort date")
+    desk:text("proj/+Errors", "Write size, changed or name")
+    -- A name with a `*` lists what fits it, and `Get` keeps the order.
+    desk:line("proj/", "*.md")
+    lists("proj/*.md", "a.md b.md d.md")
+    desk:commands("proj/*.md", "Get Del")
+    desk:follow("proj/*.md", "changed")
+    desk:put("proj/new.md", "")
+    desk:press("proj/*.md", "Get")
+    desk:drawn("proj/*.md", ">new.md</a>")
+    lists("proj/*.md", "new.md d.md a.md b.md")
+    desk:follow("proj/*.md", "b.md")
+    desk:window("proj/b.md")
+    desk:line("proj/", "New t*o*")
+    lists("proj/t*o*", "two/")
+    -- `Undo` still returns a text that a list replaced.
+    desk:line("home.md", "New proj/plan.txt")
+    desk:type("proj/plan.txt", "words")
+    desk:line("home.md", "win write proj/plan.txt/tag 'proj/t*w* Get Del |'")
+    desk:press("proj/t*w*", "Get")
+    lists("proj/t*w*", "two/")
+    desk:follow("proj/t*w*", "size")
+    desk:drawn("proj/t*w*", "size ↓")
+    desk:press("proj/t*w*", "Undo")
+    desk:press("proj/t*w*", "Undo")
+    desk:text("proj/t*w*", "words")
+    desk:line("proj/", "a*a.md")
+    lists("proj/a*a.md", "")
+    desk:line("proj/", ".*")
+    lists("proj/.*", ".hidden")
+  end, { files = { ["proj/a.md"] = "", ["proj/b.md"] = "12345678", ["proj/c.txt"] = "1234567890", ["proj/.hidden"] = "", ["proj/two/1"] = "", ["proj/two/2"] = "", ["proj/zero/.hidden"] = "" } })
 end
 
 local function test_a_program_waits_for_a_note_and_takes_it()
@@ -87,7 +165,7 @@ local function test_a_program_waits_for_a_note_and_takes_it()
       return if desk:has("+win") ~= nil then true else nil end
     end)
     desk:select("home.md", "use")
-    desk:line("home.md", "hello")
+    desk:comment("home.md", "hello")
     desk:text("+win", "hello\n\nTOOK")
     assert(desk:window("+Notes").body == "", desk:picture())
     desk:press("+Notes", "Undo")
@@ -106,7 +184,7 @@ local function test_the_file_kinds_says_how_a_file_shows()
     desk:commands("a.svg", "View Get Del")
     desk:type("a.svg", (SVG:gsub("90", "120")))
     desk:press("a.svg", "View")
-    desk:commands("a.svg", "Edit Get Undo Put Del")
+    desk:commands("a.svg", "Edit Get Del Undo Put")
     desk:press("a.svg", "Put")
     assert(assert(desk:file("a.svg")):find("120", 1, true) ~= nil, desk:picture())
     desk:line("home.md", "win plumb b.meter")

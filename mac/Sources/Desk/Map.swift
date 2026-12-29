@@ -61,7 +61,7 @@ final class Map: NSView {
     func words(_ text: String, in box: NSRect, high: CGFloat) {
       let string = NSAttributedString(string: text, attributes: [.font: look.mono, .foregroundColor: look.ink]), size = string.size(), wide = min(size.width + 18, box.width * 0.96)
       let back = NSRect(x: box.midX - wide / 2, y: box.midY - high / 2, width: wide, height: high)
-      look.tag.setFill(); let edge = NSBezierPath(roundedRect: back, xRadius: 3, yRadius: 3); edge.fill(); look.line.setStroke(); edge.stroke()
+      look.tag.setFill(); let edge = NSBezierPath(roundedRect: back, xRadius: look.round, yRadius: look.round); edge.fill(); look.line.setStroke(); edge.stroke()
       string.draw(with: NSRect(x: back.minX + min(9, wide / 4), y: back.midY - size.height / 2, width: back.width - 2 * min(9, wide / 4), height: size.height), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
     }
     for one in columns where dragged?.id != one.id {
