@@ -712,7 +712,7 @@ local function colored(window: Part)
   end)
 end
 
---- The results of the views for each text.
+--- The results of the views, by time zone, view and text: a chart shows times too.
 local drawings: mut {string: Drawn} = {}
 local made_count = 0
 --- The blocks that still need a view, by window and position. A newer text replaces an older one.
@@ -728,7 +728,7 @@ local calls: Channel.Queue<true>? = nil
 --- Returns the result of the view `name` for `text`, the block number `at` of the window. If the result is not ready, returns the last one, unless it
 --- contains an input that the person can type in.
 local function block_of(window: Part, at: integer, name: string, text: string): Drawn?
-  local known = drawings[name .. "\n" .. text]
+  local known = drawings[Shown.zone.name .. "\n" .. name .. "\n" .. text]
   if known ~= nil then return known end
   asked_for[window.id .. " " .. tostring(at)] = { window = window.id, at = at, name = name, text = text }
   if calls ~= nil then local _, _ = calls!:try_send(true) end
@@ -2492,6 +2492,8 @@ local function viewing()
       continue
     end
     asked_for[key] = nil
+    -- The zone can change before the answer is there.
+    local its_key = Shown.zone.name .. "\n" .. one.name .. "\n" .. one.text
     local got_it, why = answer(one.name, one.text)
     local fault = if got_it == nil then why elseif got_it["error"] ~= nil then Json.string_of(got_it["error"]) or "" else nil end
     local its: Drawn = { html = "", values = {}, fields = {}, text = one.text }
@@ -2506,7 +2508,7 @@ local function viewing()
     end
     made_count = made_count + 1
     if made_count > 1000 then drawings, made_count = {}, 1 end
-    drawings[one.name .. "\n" .. one.text] = its
+    drawings[its_key] = its
     local window = parts[one.window]
     if window ~= nil then
       local recent = window.recent or {}
@@ -4598,8 +4600,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
     sizes.page = Json.number_of(said["width"]) or 0
     local zone, _ = Time.zone(Json.string_of(said["zone"]) or "UTC")
     if zone ~= nil and zone.name ~= Shown.zone.name then
-      -- A chart shows times too.
-      Shown.zone, drawings, made_count = zone, {}, 0
+      Shown.zone = zone
       for _, one in pairs(parts) do
         if #(one.times or {}) > 0 or #(one.blocks or {}) > 0 then drawn(one) end
       end

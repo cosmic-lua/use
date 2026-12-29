@@ -58,7 +58,12 @@ local function test_what_a_chart_contains_decides_its_form()
   -- The numbers of a spread are at the right, below what they mean.
   same("bus 24 41 55\nline 5 1 2 3", "half|95%|max|bus|24|41|55|line 5|1|2|3")
   same("bus 24 41 55\nb 3", "bus 24 41|55|b|3")
-  same(("é"):rep(30) .. " 1", ("é"):rep(23) .. "…|1")
+  -- What does not fit has no middle, and a long number is shorter.
+  same("frame app.js Window.draw.other 1", "frame app.js W…ow.draw.other|1")
+  same(("字"):rep(30) .. " 1", ("字"):rep(8) .. "…" .. ("字"):rep(7) .. "|1")
+  same(("ab "):rep(40) .. "\na 1234.56789", ("ab "):rep(11) .. "a…" .. (" ab"):rep(11) .. "|a|1234.57")
+  same("a\255b 1\n" .. ("9"):rep(400) .. " " .. ("9"):rep(400), ("9"):rep(34) .. "…" .. ("9"):rep(33) .. "|a?b|1")
+  same("1700-01-01T00:00:00Z 1\n2200-01-01T00:00:00Z 1", "0|0.5|1|1|1700-01-01|2200-01-01")
   -- The rows can be in any order. The last one has its number.
   same("ms\n2026-12-29T01:00:00Z 40\n2026-12-28T20:00:00Z 7", "ms|0|10|20|30|40|40|2026-12-28 20:00|2026-12-29 1:00")
   same("2026-12-28T20:00:00Z 7", "0|2|4|6|8|7|2026-12-28 20:00")

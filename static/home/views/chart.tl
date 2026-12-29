@@ -15,15 +15,17 @@ local Time = require("cosmic.time")
 
 --- The width of a chart. A narrower window makes all of it smaller, so it is not much wider than a phone.
 local WIDE <const> = 440
---- The mean width of a letter, the space between two parts, and the height of a line, of a bar and of a chart over time.
-local LETTER <const>, GAP <const>, STEP <const>, THICK <const>, HIGH <const> = 6.4, 10, 20, 10, 100
---- The most letters of a name that show.
-local NAME_MOST <const> = 24
+--- The mean width of a letter, and of one of Chinese, Japanese or Korean or an emoji, the space between two parts,
+--- and the height of a line, of a bar and of a chart over time.
+local LETTER <const>, BROAD <const>, GAP <const>, STEP <const>, THICK <const>, HIGH <const> = 6.4, 11, 10, 20, 10, 100
+--- The widest name that shows in full.
+local NAME_MOST <const> = 180
 
 local record Row
   name: string
-  --- The numbers as the text has them, and their values.
+  --- The numbers as the text has them, as the chart shows them, and their values.
   words: {string}
+  short: {string}
   sizes: {number}
 end
 
@@ -31,16 +33,18 @@ end
 local function row_of(line: string, count: integer): Row?
   local name = line
   local words: mut {string} = {}
+  local short: mut {string} = {}
   local sizes: mut {number} = {}
   for _ = 1, count do
     local before, word = name:match("^(.-)[,%s]%s*(-?[%d.]+)%s*$")
     local size = tonumber(word or "")
-    if before == nil or word == nil or size == nil then return nil end
+    if before == nil or word == nil or size == nil or math.abs(size) > 1e100 then return nil end
     name = before
     table.insert(words, 1, word)
-    table.insert(sizes, 1, size)
+    table.insert(short, 1, if #word > 7 then ("%.6g"):format(size) else word end)
+    table.insert(sizes, 1, size + 0.0)
   end
-  return { name = String.trim(name), words = words, sizes = sizes }
+  return { name = String.trim(name), words = words, short = short, sizes = sizes }
 end
 
 --- Returns the text `words` at a place. `anchor` is the part of it that is there: `start`, `middle` or `end`.
@@ -55,13 +59,49 @@ local function about(words: string, ...: Svg.Node): Svg.Node
   return Svg.el("g", nil, title, ...)
 end
 
+--- Returns the width of the letter with the number `code`.
+local function broad(code: integer): number
+  return if code >= 0x1100 then BROAD else LETTER end
+end
+
 local function width_of(words: string): number
-  return (utf8.len(words) or #words) * LETTER
+  local out = 0.0
+  for _, code in utf8.codes(words) do
+    out = out + broad(code)
+  end
+  return out
+end
+
+--- Returns `words`, without its middle if it is wider than `most`: names of the same kind often have the same start or the same end.
+local function fit(words: string, most: number): string
+  if width_of(words) <= most then return words end
+  local codes: mut {integer} = {}
+  for _, code in utf8.codes(words) do
+    codes[#codes + 1] = code
+  end
+  local head, tail, from, to = "", "", 1, #codes
+  local room = most - LETTER
+  while from <= to do
+    local at_head = from - 1 <= #codes - to
+    local code = codes[if at_head then from else to end]!
+    room = room - broad(code)
+    if room < 0 then break end
+    if at_head then
+      head, from = head .. utf8.char(code), from + 1
+    else
+      tail, to = utf8.char(code) .. tail, to - 1
+    end
+  end
+  return head .. "…" .. tail
 end
 
 --- Returns the least of `sizes` and 0, and the most of them and 0.
 local function range(sizes: {number}): (number, number)
-  return math.min(0, table.unpack(sizes)), math.max(0, table.unpack(sizes))
+  local least, most = 0.0, 0.0
+  for _, size in ipairs(sizes) do
+    least, most = math.min(least, size), math.max(most, size)
+  end
+  return least, most
 end
 
 --- Draws a lying bar for each row, with the numbers at the right. A row with three numbers has a bar in three tones.
@@ -75,12 +115,11 @@ local function bars(rows: {Row}, count: integer): (Svg.Node, number)
   end
   local short: mut {string} = {}
   for n, row in ipairs(rows) do
-    local cut = utf8.offset(row.name, NAME_MOST + 1)
-    short[n] = if cut ~= nil and cut <= #row.name then row.name:sub(1, assert(utf8.offset(row.name, NAME_MOST)) - 1) .. "…" else row.name end
+    short[n] = fit(row.name, NAME_MOST)
     names = math.max(names, width_of(short[n]!))
     for i, size in ipairs(row.sizes) do
       all[#all + 1] = size
-      columns[i] = math.max(columns[i]!, width_of(row.words[i]!))
+      columns[i] = math.max(columns[i]!, width_of(row.short[i]!))
     end
   end
   local least, most = range(all)
@@ -89,7 +128,7 @@ local function bars(rows: {Row}, count: integer): (Svg.Node, number)
   for _, wide in ipairs(columns) do
     right = right - wide - (if count > 1 then GAP else 0 end)
   end
-  local scale = if most > least then (right - left) / (most - least) else 0 end
+  local scale = if most > least then math.max(right - left, 0) / (most - least) else 0 end
   local zero = left - least * scale
   local out: mut {Svg.Node} = {}
   local top = if count > 1 then STEP else 0 end
@@ -109,9 +148,9 @@ local function bars(rows: {Row}, count: integer): (Svg.Node, number)
       its[#its + 1] = Svg.rect(if size < 0 then zero - wide else zero end, y + (STEP - THICK) / 2, wide, THICK, { class = "bar", opacity = if i == 1 then 1 else 0.35 end })
       if count > 1 then
         x = x + GAP + columns[i]!
-        its[#its + 1] = label(x, y + 14, row.words[i]!, "end")
+        its[#its + 1] = label(x, y + 14, row.short[i]!, "end")
       else
-        its[#its + 1] = label(zero + math.max(size, 0) * scale + GAP / 2, y + 14, row.words[i]!, "start")
+        its[#its + 1] = label(zero + math.max(size, 0) * scale + GAP / 2, y + 14, row.short[i]!, "start")
       end
     end
     out[#out + 1] = about(row.name .. ": " .. table.concat(row.words, ", "), Svg.all(its))
@@ -124,7 +163,7 @@ end
 --- Returns 1, 2 or 5 times a power of ten: the step of an axis from `least` to `most` that has at most four of them.
 local function step_of(least: number, most: number): number
   local rough = (most - least) / 4
-  if rough <= 0 then return 1 end
+  if rough < 1e-100 then return 1 end
   local ten = 10 ^ math.floor(math.log(rough, 10))
   for _, times in ipairs({ 1, 2, 5 }) do
     if times * ten >= rough * 0.999 then return times * ten end
@@ -132,13 +171,14 @@ local function step_of(least: number, most: number): number
   return 10 * ten
 end
 
---- Returns the time `at` for an axis: the hour, the day, or both, as far as `span`, the length of the axis in ns, needs them.
-local function moment(at: Time.Instant, span: integer, first: boolean): string
+--- Returns the time `at` for an axis: the hour, the day, or both, as far as `span`, the length of the axis in ns, needs them. The day of
+--- `first` shows already.
+local function moment(at: Time.Instant, span: number, first: Time.Instant?): string
   local its = Time.civil(at, Shown.zone)
   local day = ("%d-%02d-%02d"):format(its.year, its.month, its.day)
   local hour = ("%d:%02d"):format(its.hour, its.minute)
   if span > 3 * 86400 * 1000000000 then return day end
-  return if first or Time.civil(at - span, Shown.zone).day ~= its.day then day .. " " .. hour else hour end
+  return if first == nil or Time.civil(first, Shown.zone).day ~= its.day then day .. " " .. hour else hour end
 end
 
 --- Draws a line through the rows, whose names are the times `at`.
@@ -162,8 +202,9 @@ local function over_time(rows: {Row}, at: {Time.Instant}): (Svg.Node, number)
     left = math.max(left, width_of(ticks[#ticks]!) + GAP)
   end
   local first, last = at[order[1]!]!, at[order[#order]!]!
-  local span = last - first
-  local final = rows[order[#order]!]!.words[1]!
+  -- Two times can be further apart than an integer can say.
+  local span = (last + 0.0) - (first + 0.0)
+  local final = rows[order[#order]!]!.short[1]!
   local right = WIDE - width_of(final) - GAP
   local function y_of(size: number): number
     return GAP + HIGH * (1 - (size / step - from) / (to - from))
@@ -177,7 +218,7 @@ local function over_time(rows: {Row}, at: {Time.Instant}): (Svg.Node, number)
   local path: mut {string} = {}
   local dots: mut {Svg.Node} = {}
   for n, i in ipairs(order) do
-    local x = if span > 0 then left + (right - left) * ((at[i]! - first) / span) else (left + right) / 2 end
+    local x = if span > 0 then left + (right - left) * (((at[i]! + 0.0) - (first + 0.0)) / span) else (left + right) / 2 end
     local y = y_of(sizes[i]!)
     path[n] = Svg.f("{} {}", math.floor(x * 10 + 0.5) / 10, math.floor(y * 10 + 0.5) / 10)
     -- With many points, dots would hide the line.
@@ -189,15 +230,17 @@ local function over_time(rows: {Row}, at: {Time.Instant}): (Svg.Node, number)
   out[#out + 1] = Svg.path("M" .. table.concat(path, "L"), { class = "line", fill = "none", ["stroke-width"] = 2, ["stroke-linejoin"] = "round" })
   local bottom = GAP + HIGH + 18
   if span > 0 then
-    out[#out + 1] = label(left, bottom, moment(first, span, true), "start")
-    out[#out + 1] = label(right, bottom, moment(last, span, false), "end")
+    out[#out + 1] = label(left, bottom, moment(first, span, nil), "start")
+    out[#out + 1] = label(right, bottom, moment(last, span, first), "end")
   else
-    out[#out + 1] = label((left + right) / 2, bottom, moment(first, 0, true), "middle")
+    out[#out + 1] = label((left + right) / 2, bottom, moment(first, 0, nil), "middle")
   end
   return Svg.all({ Svg.all(out), Svg.all(dots) }), bottom + 6
 end
 
-return function(text: string): Parts.Node
+return function(given: string): Parts.Node
+  -- A text that is no UTF-8 has no letters to measure.
+  local text = if utf8.len(given) == nil then given:gsub("[\128-\255]+", "?") else given end
   local ones: mut {Row} = {}
   local threes: mut {Row} = {}
   local heads: mut {string} = {}
@@ -216,7 +259,7 @@ return function(text: string): Parts.Node
   local top = #heads * STEP
   local all: mut {Svg.Node} = {}
   for i, head in ipairs(heads) do
-    all[i] = label(0, i * STEP - 7, head, "start")
+    all[i] = about(head, label(0, i * STEP - 7, fit(head, WIDE), "start"))
   end
   local drawn, high = Svg.none(), 0.0
   if #ones > 0 then
