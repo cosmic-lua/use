@@ -404,5 +404,10 @@ exit 3
     assert(Fs.write(bridge.home .. "/go", ""))
     desk:text("+Claude", "Claude Code ended: no model")
     assert(Fs.remove(broken))
+    -- The bridge ends in the middle of a turn, and its agent with it.
+    desk:line("+Claude", "wait")
+    runs(desk, bridge, "claude", 1)
+    assert(bridge.process:stop())
+    runs(desk, bridge, "claude", 0)
   end)
 end

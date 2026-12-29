@@ -142,7 +142,7 @@ public final class Page: NSView, Owner {
   private func run(_ plain: Bool) {
     loads()
     self.plain = plain; speed.running()
-    let carrier: Carrier; let saved = plain ? nil : nap?.take(disk: key)
+    let carrier: Carrier; let kept = nap?.take(disk: key), saved = plain ? nil : kept
     if plain { nap?.forget() }
     do {
       try FileManager.default.createDirectory(at: places.disk, withIntermediateDirectories: true)

@@ -194,7 +194,7 @@ local function start(options: {string: Json.Value}): ({string: Json.Value}) | (n
     while true do
       local piece, _ = assert(process.stderr_stream):read(4096)
       if piece == nil or piece == false then break end
-      -- An app has no terminal, so the page gets the end of it too.
+      -- The window of the agent shows the end of it, if the agent fails.
       local _, _ = Fs.stderr:write(piece)
       agent.why = (agent.why .. piece):sub(-2000)
     end

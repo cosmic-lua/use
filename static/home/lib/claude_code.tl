@@ -1,5 +1,5 @@
---- Lets the Claude Code of the person's computer work with the tools of a program here. An app such as the one for the Mac starts a bridge, a small
---- server on that computer, or the page comes from one (cmd/bridge/README.md in the repository of this page, and /guides/bridge).
+--- Lets the Claude Code of the person's computer work with the tools of a program here. The person starts a bridge, a small server
+--- on that computer. The page comes from it, or an app such as the one for the Mac connects to it (cmd/bridge/README.md in the repository of this page, and /guides/bridge).
 ---
 --- Each turn is one process of Claude Code. It continues the conversation of the last turn (`--resume`) and has no other tools than those
 --- given here. It speaks JSON lines: https://code.claude.com/docs/en/headless describes most of them. The lines `mcp_message` carry MCP, by which it lists and
