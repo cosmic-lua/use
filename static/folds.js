@@ -67,7 +67,7 @@ export class Shown {
     // The cursor is not always at the end of the new words, for example with an input method.
     if (past < 0 || old.slice(past) !== now.slice(now.length - (old.length - past))) ({from, past, text} = change(old, now));
     const began = picked && picked[1] > picked[0] && picked[1] >= this.last ? picked[0] : Infinity;
-    const start = this.in(from, past > from), {final} = this; let end = past >= this.last && (began < final || (began === final && now.length === began)) ? this.of.length : Math.max(start, this.in(past));
+    const start = this.in(from, past > from), {final} = this; let end = past >= this.last && (began < final || (began === final && !text)) ? this.of.length : Math.max(start, this.in(past));
     // The person deleted only a line of a gap: the key deletes the line break behind it.
     if (end === start && past > from && !text) end = Math.min(start + 1, this.of.length);
     return {from: start, past: end, text, all: this.of.slice(0, start) + text + this.of.slice(end)};

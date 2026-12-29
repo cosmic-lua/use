@@ -998,6 +998,23 @@ addEventListener('popstate', () => write('page/ctl', `go ${step()}`));
 /** Returns whether a window with that name shows the output of a program. */
 const prints = name => /(^|\/)\+[^/]*$/.test(name);
 
+/** Takes the mark of `cells` off, without a trace, because `draw` compares elements. */
+function unpick(one) { one.classList.remove('picked'); if (!one.className) one.removeAttribute('class'); }
+/** Marks the cells of tables and the code in paragraphs that `ranges` hold whole. The style fills them, so that a selection over them has no gaps. */
+function cells(ranges) {
+  const now = new Set();
+  for (const range of ranges) {
+    const over = range.commonAncestorContainer; if (over.nodeType !== 1) continue;
+    for (const cell of (over.closest('table') ?? over).querySelectorAll('th, td, :not(pre) > code')) {
+      if (!range.intersectsNode(cell) || cell.contains(over)) continue;
+      const walk = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT), first = walk.nextNode(); let last = first; for (let one; (one = walk.nextNode());) last = one;
+      if (!first || (range.isPointInRange(first, 0) && range.isPointInRange(last, last.length))) now.add(cell);
+    }
+  }
+  for (const one of document.querySelectorAll('.picked')) if (!now.has(one)) unpick(one);
+  for (const one of now) one.classList.add('picked');
+}
+
 /**
  * Colors the selection of each window, which stays visible while the cursor is in a tag. In a rendered text, the style hides the selection of the
  * browser. A field with the cursor shows its own, because each new highlight draws the whole colored layer behind it again.
@@ -1007,6 +1024,7 @@ function picked() {
   if (!CSS.highlights) return;
   const all = new Highlight(...[...parts.values()].map(one => one.kind === 'window' && one.held && document.activeElement !== one.typed && one.shows(one.held)).filter(Boolean));
   all.priority = 1; CSS.highlights.set('held', all);
+  cells([...all]);
 }
 /** Colors the selections, the marks of programs and the changes. */
 function lit() {
@@ -1172,6 +1190,8 @@ class Window {
     this.signs.addEventListener('click', event => { const {at} = event.target.dataset; if (at !== undefined) this.fold(+at, event.altKey); });
     new ResizeObserver(() => this.sign()).observe(this.typed);
     for (const type of ['focusin', 'pointerdown']) this.element.addEventListener(type, () => { this.choose(); });
+    // Whether the last cursor in this window was in its text, and not in its tag.
+    this.element.addEventListener('focusin', ({target}) => { if (target === this.typed || target === this.tag.element) this.inText = target === this.typed; });
     this.body.addEventListener('pointerdown', event => {
       // A Shift-click extends the selection, even after the cursor has left it.
       const from = event.shiftKey && this.held && this.find(this.held);
@@ -1451,10 +1471,11 @@ class Window {
     const found = this.rendered ? its.each(all) : all.map(({start, end}) => this.range(start, end));
     CSS.highlights?.set('found', new Highlight(...found));
   }
-  /** Returns the destination of speech, which is the destination of typed text. */
+  /** Returns the destination of speech: the last cursor in the window, in its text or in its tag. */
   hears() {
     this.ended = undefined;
-    const {typed, rendered, free, held, tag} = this, inside = document.activeElement === typed;
+    const {typed, rendered, free, held, tag} = this, inside = this.inText && !rendered;
+    if (inside && !finger && document.activeElement !== typed) typed.focus({preventScroll: true});
     if (inside || (free && !this.asking && !held?.text)) {
       const end = this.latest.length;
       if (!inside) return {body: true, start: end, end};
@@ -1912,7 +1933,7 @@ class Window {
   /** Shows the rendered text `html`. Unchanged elements stay in place, which prevents a flash and keeps the selection. */
   draw(html) {
     const coming = document.createElement('template'); coming.innerHTML = html;
-    this.text = this.latest;
+    this.text = this.latest; this.body.querySelectorAll('.picked').forEach(unpick);
     coming.content.querySelectorAll('img[data-file]').forEach(pictured);
     this.drawing.comments.loose();
     const old = this.texts, next = [...coming.content.children]; this.collapse(next);

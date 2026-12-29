@@ -177,3 +177,20 @@ local function test_the_colored_text_follows_the_field()
     it:is("the colored text", TOPS, { 300, 300 })
   end)
 end
+
+--- A selection over a table has no gaps between its cells. A part of a cell is only as wide as its words.
+local function test_a_selection_over_a_table()
+  Page.run({}, function(it: Page)
+    it:line("home.md", "printf 'Some `code here` first.\\n\\n| what | count |\\n|---|--:|\\n| `render` span | 63 |\\n| none |  |\\n\\nThe end.\\n' > p.md; win plumb p.md")
+    it:window("p.md")
+    it:is("a table", "!!its.window('p.md').querySelector('td')", true)
+    local PICKED <const> = "[...its.window('p.md').querySelectorAll('.picked')].map(it => it.textContent)"
+    it:js("() => { const body = its.window('p.md').querySelector('.body'); body.focus(); getSelection().selectAllChildren(body); }")
+    it:is("all cells and all code", PICKED, { "code here", "what", "count", "render span", "render", "63", "none", "" })
+    it:js("() => { its.window('p.md').querySelector('table').mine = true; }")
+    it:line("home.md", "printf 'Some `code here` first.\\n\\n| what | count |\\n|---|--:|\\n| `render` span | 63 |\\n| none |  |\\n\\nThe end. More.\\n' | win write p.md/body")
+    it:is("a longer text keeps the table", "[/More/.test(its.window('p.md').textContent), its.window('p.md').querySelector('table').mine]", { true, true })
+    it:js("() => { const range = its.words('p.md', 'span'); getSelection().removeAllRanges(); getSelection().addRange(range); }")
+    it:is("a word of a cell", "[its.held('p.md'), " .. PICKED .. ".length]", { "span", 0 })
+  end)
+end

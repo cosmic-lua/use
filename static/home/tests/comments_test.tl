@@ -253,7 +253,9 @@ end
 local function test_a_damaged_file_of_marks_does_not_hide_the_others()
   Desk.run(function(desk)
     desk:line("home.md", "win plumb food/t.md")
-    desk:line("home.md", [[Comments add food/t.md "two cups" "$(printf 'enough?\n```\nhalf a block')"]])
+    desk:line("home.md", [[Comments add food/t.md "two cups" "$(printf 'enough?\n```\nhalf a block')"; echo end]])
+    desk:text("+Comments", "end")
+    desk:over("+Comments")
     desk:commented("food/t.md", "enough?\n```\nhalf a block")
     desk:line("home.md", "Comments ./food")
     -- The damaged file is named, and an open block in a comment does not take the buttons behind it.

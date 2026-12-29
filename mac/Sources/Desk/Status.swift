@@ -29,7 +29,11 @@ final class Status: Plain {
     for (n, (piece, box)) in zip(all, boxes).enumerated() {
       let button = piece.link?.hasPrefix("!") == true, words = string(piece, comment: comment && n == pieces.count)
       if button { look.tag.setFill(); look.line.setStroke(); let edge = NSBezierPath(rect: box.insetBy(dx: 0.5, dy: 0.5)); edge.fill(); edge.stroke() }
-      words.draw(at: NSPoint(x: box.minX + (button ? 7 : 0), y: box.minY + (box.height - words.size().height) / 2))
+      let high = words.size().height, at = NSPoint(x: box.minX + (button ? 7 : 0), y: box.minY + (box.height - high) / 2)
+      if button || box.maxX <= bounds.width { words.draw(at: at); continue }
+      // Words that do not fit end with an ellipsis, and nothing comes after them.
+      let short = NSMutableAttributedString(attributedString: words), style = NSMutableParagraphStyle(); style.lineBreakMode = .byTruncatingTail
+      short.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: short.length)); short.draw(in: NSRect(x: at.x, y: at.y, width: max(bounds.width - 12 - at.x, 0), height: high + 1)); break
     }
   }
   override func mouseDown(with event: NSEvent) {}

@@ -229,18 +229,20 @@ private final class Turn: @unchecked Sendable {
 }
 
 extension WindowView {
-  /// Returns the place for words that the person says, as they would type them: at the cursor in the text, at the end of a text that belongs only to the
+  /// Returns the place for words that the person says, as they would type them: at the last cursor in the text, at the end of a text that belongs only to the
   /// person, or in the tag.
   func hears() -> [String: Any] {
-    let inside = window?.firstResponder === body && !rendered, end = body.content.length
-    ended = nil
-    if inside {
+    ended = nil; let end = body.content.length
+    if inText && !rendered {
+      if window?.firstResponder !== body { window?.makeFirstResponder(body) }
       // The words replace the selection.
       let at = body.selectedRange(); hold(NSRange(location: at.location, length: 0)); return ["body": true, "start": at.location, "end": NSMaxRange(at)]
     }
-    if state.free && asking == nil && held == nil { return ["body": true, "start": end, "end": end] }
+    if state.free && asking == nil && held == nil { if window?.firstResponder !== view { window?.makeFirstResponder(view) }; return ["body": true, "start": end, "end": end] }
     // The words are a comment on the selection.
     if let held, !held.jumped, asking == nil { asking = (tag_.line, false, nil); tag_.enters("") }
+    // The keyboard goes with the words, so that Enter runs them.
+    if !tag_.isFocused { tag_.focus() }
     defer { tag_.fresh = true }
     return ["fresh": tag_.fresh || asking != nil, "asking": asking != nil]
   }
@@ -278,20 +280,24 @@ extension Page {
   public func hear(_ sound: Sound, _ ears: Ears? = nil) { talk.sound = sound; talk.ears = ears }
 }
 
-/// A sound wave in the tag of a window, which moves to the left with each new level. It disappears when no more levels arrive.
+/// The sound as a row of dots above the words of the tag of a window, which moves to the left. A dot is the loudest of `each` levels. The wave disappears when no more levels arrive.
 final class Wave: Plain {
-  private var levels: [Double] = [], rest: Timer?
+  /// The number of levels in a dot, the points from one dot to the next, and the width of the smallest and of the largest dot.
+  private static let each = 4, wide = 10.0, least = 2.0, most = 6.0
+  static let high = 8.0
+  private var dots: [Double] = [], added = 0, rest: Timer?
   var ink = NSColor.linkColor
   /// Adds levels between 0 and 1.
   func add(_ more: [Double]) {
-    levels = Array((levels + more).suffix(max(Int(bounds.width / 3) + 1, 1))); isHidden = false; needsDisplay = true
+    for level in more { if added % Self.each > 0, let last = dots.popLast() { dots.append(max(last, level)) } else { dots.append(level) }; added += 1 }
+    dots = Array(dots.suffix(max(Int(bounds.width / Self.wide) + 1, 1))); isHidden = false; needsDisplay = true
     rest?.invalidate(); rest = .scheduledTimer(withTimeInterval: 1, repeats: false) { [weak self] _ in self?.clear() }
   }
-  func clear() { rest?.invalidate(); levels = []; isHidden = true }
-  /// The number of levels in sight.
-  var count: Int { levels.count }
+  func clear() { rest?.invalidate(); dots = []; added = 0; isHidden = true }
+  /// The number of dots in sight.
+  var count: Int { dots.count }
   override func draw(_ dirty: NSRect) {
     ink.setFill()
-    for (n, level) in levels.enumerated() { let tall = max(2, min(level, 1) * bounds.height); NSRect(x: bounds.width - Double(levels.count - n) * 3, y: (bounds.height - tall) / 2, width: 2, height: tall).fill() }
+    for (n, level) in dots.enumerated() { let size = Self.least + max(0, min(level, 1)) * (Self.most - Self.least); NSBezierPath(ovalIn: NSRect(x: bounds.width - (Double(dots.count - n) - 0.5) * Self.wide - size / 2, y: (bounds.height - size) / 2, width: size, height: size)).fill() }
   }
 }
