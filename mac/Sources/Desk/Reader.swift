@@ -112,11 +112,11 @@ class Reader: Text {
   private func covered(_ event: NSEvent) -> Bool { let at = convert(event.locationInWindow, from: nil); return subviews.contains { ($0 is Press || $0 is Group) && !$0.isHidden && $0.frame.contains(at) } }
 
   /// The text of the clipboard, in which each line ends with one letter.
-  var pasted: String? { NSPasteboard.general.string(forType: .string)?.replacing(/\r\n?/, with: "\n") }
+  var pasted: String? { NSPasteboard.general.string(forType: .string)?.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n") }
   override func paste(_ sender: Any?) {
     if owner?.page?.pasted(owner) == true { return }
     // AppKit makes the words of rich text.
-    if let pasted { insertText(pasted, replacementRange: selectedRange()) } else { pasteAsPlainText(sender) }
+    if let pasted { insertText(pasted, replacementRange: selectedRange()); scrollRangeToVisible(selectedRange()) } else { pasteAsPlainText(sender) }
   }
   override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool { item.action == #selector(paste(_:)) || super.validateUserInterfaceItem(item) }
 
