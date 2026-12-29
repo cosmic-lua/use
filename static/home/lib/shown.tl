@@ -91,12 +91,6 @@ local function colored(html: string, language: string): string
   return table.concat(out)
 end
 
---- Renders a line of Markdown without a paragraph around it.
-function Shown.line(text: string): string
-  local html = String.trim(Html.raw(Markdown.html(String.trim(text))))
-  return html:match("^<p>(.*)</p>$") or html
-end
-
 --- Closes the Markdown syntax that is still open in the last lines of `text`, which is still growing. Without this, the page shows characters for a
 --- moment that then disappear.
 function Shown.settled(text: string): string
@@ -129,15 +123,35 @@ function Shown.settled(text: string): string
   return text:sub(1, from - 1) .. last .. (if stars % 2 == 1 then "**" else "" end)
 end
 
+--- Returns the HTML of a button, a link whose address `line` starts with `!`. `html` is the link as Markdown writes it. Markdown refuses a line with a
+--- colon, because it could be the scheme of an address, so the line gets its colons as `%3A`. The page decodes a line only if all of it can be decoded.
+--- The `%` of any other line, such as `date +%H:%M`, becomes `%25`, so that the line stays as it is.
+local function button(line: string, html: Html.SafeHtml): Html.SafeHtml
+  local before, after = Html.raw(html):match('^(<a href=")about:invalid(".*)$')
+  if before == nil or after == nil then return html end
+  local whole = line:gsub("%%(%x%x)", function(digits: string): string
+    return string.char(math.tointeger(tonumber(digits, 16)) or 0)
+  end)
+  local _, signs = line:gsub("%%", "")
+  local _, codes = line:gsub("%%%x%x", "")
+  local address = (if signs == codes and utf8.len(whole) ~= nil then line else line:gsub("%%", "%%25") end):gsub(":", "%%3A")
+  return Html.trust(before .. Html.raw(Html.escape(address)) .. after)
+end
+
 --- Returns the HTML of `text`. Markdown makes a link of each image. If `image` returns the path and the version of a file for its address, the page
 --- shows the file there.
 local function written(text: string, image?: function(address: string): string, string): string
-  if image == nil or text:find("![", 1, true) == nil then return Html.raw(Markdown.html(text)) end
+  if (image == nil or text:find("![", 1, true) == nil) and text:find("%]%(<?!") == nil then
+    return Html.raw(Markdown.html(text))
+  end
   local out: mut {string} = {}
   for _, block in ipairs(Markdown.read(text).blocks) do
     local function draw(node: Markdown.Node, usual: function(node: Markdown.Node): Html.SafeHtml): Html.SafeHtml
       local at = block.offset + node.offset - 1
-      if node.kind ~= "link" or text:sub(at, at) ~= "!" then return usual(node) end
+      if node.kind == "link" and String.starts_with(node.dest or "", "!") then
+        return button(node.dest or "", usual(node))
+      end
+      if image == nil or node.kind ~= "link" or text:sub(at, at) ~= "!" then return usual(node) end
       local path, version = image(node.dest or "")
       if path == "" then return usual(node) end
       local words = text:sub(at, at + node.length - 1):match("^!%[(.-)%]") or ""
@@ -146,6 +160,12 @@ local function written(text: string, image?: function(address: string): string, 
     out[#out + 1] = Html.raw(Markdown.write(block.node, draw))
   end
   return table.concat(out, "\n")
+end
+
+--- Renders a line of Markdown without a paragraph around it.
+function Shown.line(text: string): string
+  local html = String.trim(written(String.trim(text)))
+  return html:match("^<p>(.*)</p>$") or html
 end
 
 --- Renders `text` as a page. For a code block, `view` can return the HTML to show in place of the code. For the address of an image, `image`
