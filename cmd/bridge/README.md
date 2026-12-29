@@ -34,9 +34,9 @@ The page and the bridge have the same origin, `http://localhost:PORT`. The brows
   start a program on the computer. For Antigravity, it accepts the answers and the requests that `METHODS` in `main.tl` lists. It chooses the
   folder and the tools of a conversation itself, and passes on only text.
 - `GET /agents?ID=SEEN&...` returns `{ID: {"lines": [...], "ended": false, "why": ""}, ...}` with the lines after the first SEEN ones. If the agent has
-  ended, `why` can have the last words of its standard error. It waits up to 20
-  seconds for a line or an end. The bridge then deletes the SEEN lines. An agent that it does not know has ended. Without a query it returns
-  at once which programs this computer has: `{"programs": {"claude": true, "antigravity": false}}`. A bridge that returns `{}` has Claude Code.
+  ended, `why` can have the last words of its standard error. It sends the headers at once, and then
+  waits up to 20 seconds for a line or an end. The bridge then deletes the SEEN lines. An agent that it does not know has ended. Without a query it
+  returns at once which programs this computer has: `{"programs": {"claude": true, "antigravity": false}}`. A bridge that returns `{}` has Claude Code.
 - `DELETE /agents/ID` ends the process and returns 204.
 
 Antigravity asks for the tools by MCP over HTTP, so the bridge passes these requests on:

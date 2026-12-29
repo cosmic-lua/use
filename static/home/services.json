@@ -1,0 +1,3 @@
+[
+  {"name": "GitHub", "host": "api.github.com", "code": "https://github.com/login/device/code", "token": "https://github.com/login/oauth/access_token", "client": "Iv23liCPmlDYIj5DvZkK", "variable": "GITHUB_TOKEN", "drops": ["x-github-api-version"]}
+]

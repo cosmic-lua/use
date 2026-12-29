@@ -1,4 +1,4 @@
---- Puts the site at Cloudflare, https://use.cosmic.as, as `cmd/site make` made it, and the Worker that its sign-in to GitHub needs
+--- Puts the site at Cloudflare, https://use.cosmic.as, as `cmd/site make` made it, and the Worker that its sign-in to services needs
 --- (cmd/sign_in/relay.tl). The workflow `site` runs it.
 
 local Cloudflare = require("cosmic.cloudflare")
@@ -16,7 +16,7 @@ return function(argv: {string}): integer
     name = "cosmic",
     workers = {
       -- The Worker comes first, because a new page can need a new version of it.
-      { name = "cosmic-sign-in", program = "cmd/sign_in", copies = "near" },
+      { name = "cosmic-sign-in", program = "cmd/sign_in", copies = "near", variables = { SERVICES = assert(Fs.read("static/home/services.json")) } },
       { name = "cosmic-desktop", files = Files.SITE, html_handling = "none", not_found_handling = "404-page" },
     },
   }, argv)

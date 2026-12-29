@@ -276,6 +276,23 @@ local function wait(seen: {string: integer}): Json.Value
   end
 end
 
+--- The answer of [`wait`]. The headers go before it waits, because `Measure` counts the time until they arrive: that is the time of the bridge, and
+--- the rest is that of the agent.
+local class Lines is Stream.Reader
+  seen: {string: integer}
+  mut text?: Stream.Reader
+
+  function read(self, max_bytes?: integer): (string | false) | (nil, Failure)
+    local text = self.text or Stream.from_string(assert(Json.encode(wait(self.seen))))
+    self.text = text
+    return text:read(max_bytes)
+  end
+
+  function close(self): (true) | (nil, Failure)
+    return true
+  end
+end
+
 --- Signs the page in with `key`, which comes from the passkey (static/sign-in.js). The first key needs `CODE`, and is then the only one.
 local function sign_in(key: string, code: string): Server.Reply
   local hash = Hash.hex_sha256(key)
@@ -348,7 +365,8 @@ local function handle(request: Server.Request): Server.Reply
     if next(seen) == nil then
       return json({ programs = { claude = Proc.find("claude") ~= nil, antigravity = Proc.find("agy") ~= nil } })
     end
-    return json(wait(seen))
+    local lines: Lines = { seen = seen, text = nil, skip = nil }
+    return { status = 200, body = lines, headers = { ["Content-Type"] = "application/json" } }
   elseif method == "POST" and id == nil then
     local made, why = start(given)
     if made == nil then return reply(500, tostring(why)) end

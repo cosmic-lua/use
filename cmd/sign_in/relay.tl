@@ -1,70 +1,95 @@
---- Passes the sign-in to GitHub of the page on ([`cosmic.github_device`]). A web page cannot read the answers of github.com, but it can read
---- those of this Worker.
+--- Passes the sign-in of the page to a service on. A web page cannot read the answers of most services, but it can read those of this Worker. For the
+--- service with the addresses `https://github.com/login/device/code` and `https://github.com/login/oauth/access_token`:
 ---
----     POST /login/device/code           returns a code that the person enters at GitHub
----     POST /login/oauth/access_token    returns the token after that, or a new token for a refresh token
+---     POST /github.com/login/device/code           returns a code that the person enters at the service
+---     POST /github.com/login/oauth/access_token    returns the token after that, or a new token for a refresh token
 ---
---- It serves only cosmic's own App ([`GithubSignIn.CLIENT`]) and has no secret. Anyone can send the same requests to GitHub from their own computer,
---- so it answers the pages of every origin. A token passes through it, and it neither stores nor logs a token.
+--- It serves only the services in static/home/services.json, each with the client named there, and has no secret. Anyone can send the same requests to a
+--- service from their own computer, so it answers the pages of every origin. A token passes through it, and it neither stores nor logs a token.
 
 local Clock = require("cosmic.clock")
 local Cors = require("cosmic.web.cors")
-local GithubSignIn = require("cosmic.agent.github_sign_in")
-local Http = require("cosmic.http")
-local Json = require("cosmic.json")
+local Input = require("cosmic.web.input")
+local Oauth = require("cosmic.oauth")
+local Shape = require("cosmic.shape")
+local type Url = require("cosmic.url")
 local Web = require("cosmic.web")
-local type Github = require("cosmic.github")
+
+--- What this Worker reads of a service.
+local record Service
+  name: string
+  code: string
+  token: string
+  client: string
+  scope?: string
+end
 
 local record Relay
+  type Service = Service
   --- The options of [`Relay.app`].
   record Spec
+    services: {Service}
     --- Sends a request. The default is [`Http.request`], and a test gives its own.
-    request?: Github.Request
+    request?: Oauth.Request
   end
 end
 
---- The fields that each address accepts besides the client id, and the kinds of grant.
-local FIELDS <const>: {string: {string}} = {
-  ["/login/device/code"] = {},
-  ["/login/oauth/access_token"] = { "grant_type", "device_code", "refresh_token" },
-}
+local SERVICES <const> = Shape.list(Shape.record_of("Service").spec)
+--- The fields that a request for a token can have besides the client, and the kinds of grant.
+local FIELDS <const>: {string} = { "grant_type", "device_code", "refresh_token" }
 local GRANTS <const>: {string: boolean} = { ["urn:ietf:params:oauth:grant-type:device_code"] = true, refresh_token = true }
 --- The maximum size in bytes of a request and of an answer.
 local MOST <const> = 16 * 1024
 
---- Returns an error in the form that GitHub uses.
+--- Returns the services in `text`, the contents of services.json.
+function Relay.services(text: string): {Service}
+  local list, why = Shape.decode_into(text, SERVICES)
+  if list == nil then error("services.json: " .. tostring(why), 0) end
+  return list
+end
+
+--- Returns an error in the form of OAuth.
 local function refuse(status: integer, why: string): Web.Response
   return Web.json({ error = why }, { status = status })
 end
 
+--- Returns the route to `address`. `passed` returns the fields to send for those that came, or an error.
+local function route(spec: Relay.Spec, service: Service, address: string, passed: function(asked: {string: string}): {Url.Pair}, string): Web.Route
+  return Web.post(address:gsub("^https:/", ""), function(req: Web.Request): Web.Response
+    local form = Input.form(req, { max_bytes = MOST })
+    if form.value == nil then return refuse(form.invalid!.status, "the body is not a form") end
+    local asked: mut {string: string} = {}
+    for name, values in pairs(form.value!.by_name) do
+      asked[name] = values[1]!
+    end
+    if asked["client_id"] ~= service.client then
+      return refuse(400, "this serves only the client of use.cosmic.as at " .. service.name)
+    end
+    local fields, wrong = passed(asked)
+    if wrong ~= "" then return refuse(400, wrong) end
+    -- Not every service has a hybrid key exchange yet.
+    local got, _ = Oauth.post(address, fields, { client_id = service.client, timeout_ns = Clock.seconds(20), max_bytes = MOST, classical = true, request = spec.request })
+    if got == nil then return refuse(502, service.name .. " did not answer") end
+    return Web.text(got.body, { status = got.status, headers = { ["Content-Type"] = "application/json" } })
+  end, { body_limit = MOST })
+end
+
 --- Returns the web app.
 function Relay.app(spec: Relay.Spec): Web.App
-  local send: Github.Request = spec.request or Http.request
   local routes: mut {Web.Route} = {}
-  for path, fields in pairs(FIELDS) do
-    routes[#routes + 1] = Web.post(path, function(req: Web.Request): Web.Response
-      local body, _ = req:bytes()
-      local asked = if body ~= nil then Json.decode_object(body) else nil end
-      if asked == nil then return refuse(400, "the body is not a JSON object") end
-      if asked["client_id"] ~= GithubSignIn.CLIENT then
-        return refuse(400, "this serves only cosmic's own App")
+  for _, service in ipairs(spec.services) do
+    routes[#routes + 1] = route(spec, service, service.code, function(_: {string: string}): {Url.Pair}, string
+      return if service.scope ~= nil then { { name = "scope", value = service.scope! } } else {} end, ""
+    end)
+    routes[#routes + 1] = route(spec, service, service.token, function(asked: {string: string}): {Url.Pair}, string
+      if GRANTS[asked["grant_type"] or ""] ~= true then return {}, "unknown grant type" end
+      local fields: mut {Url.Pair} = {}
+      for _, name in ipairs(FIELDS) do
+        local value = asked[name]
+        if value ~= nil then fields[#fields + 1] = { name = name, value = value } end
       end
-      local grant = Json.string_of(asked["grant_type"])
-      if #fields > 0 and not (grant ~= nil and GRANTS[grant] == true) then
-        return refuse(400, "unknown grant type")
-      end
-      local passed: mut {string: Json.Value} = { client_id = GithubSignIn.CLIENT }
-      for _, name in ipairs(fields) do
-        local value = Json.string_of(asked[name])
-        if value ~= nil then passed[name] = value end
-      end
-      local got, _ = send("POST", "https://github.com" .. path, { timeout_ns = Clock.seconds(20), body = assert(Json.encode(passed)), follow = false,
-        -- github.com has no hybrid key exchange yet.
-        classical = true, max_bytes = MOST,
-        headers = { Accept = "application/json", ["Content-Type"] = "application/json", ["User-Agent"] = "cosmic" } })
-      if got == nil then return refuse(502, "GitHub did not answer") end
-      return Web.text(got.body, { status = got.status, headers = { ["Content-Type"] = "application/json" } })
-    end, { body_limit = MOST })
+      return fields, ""
+    end)
   end
   return Web.app{
     routes = routes,

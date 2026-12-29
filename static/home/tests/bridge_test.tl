@@ -167,6 +167,12 @@ local function test_claude_code_by_the_bridge()
     desk:line("+Claude", "anew")
     desk:text("+Claude", "no longer has the earlier conversation")
     desk:text("+Claude", "You said anew.")
+    -- The program stores its records with the first one that comes a second after the last ones.
+    say(desk, "+Claude", "run sleep 4.1; echo stored", "It printed stored.")
+    say(desk, "+Claude", "last", "You said last.")
+    -- A request does not count the wait for the agent, which was longer than 4 seconds.
+    desk:line("home.md", "Measure \"SELECT name, sum(failed), max(most) < 4000 FROM summary WHERE kind IN ('request', 'span') AND (name = 'localhost' OR name LIKE 'bridge %') GROUP BY name ORDER BY name\"")
+    desk:text("+Measure", "bridge send\t0\t1\nbridge start\t0\t1\nbridge stop\t0\t1\nlocalhost\t0\t1\n")
   end)
 end
 
@@ -291,6 +297,11 @@ local function test_lines_that_do_not_reach_an_agent()
     local id = started(bridge, '{"resume":"/tmp/none/t.jsonl"}')
     local came = assert(ask(bridge, "GET", "/agents?" .. id .. "=0").body)
     assert(came:find("initialize", 1, true) ~= nil and came:find('"ended":false', 1, true) ~= nil, came)
+    -- The headers come while the agent is quiet, or this would take 20 seconds and find that it goes on.
+    local waiting = assert(Http.open(bridge.url .. "/agents?" .. id .. "=1", { headers = { authorization = "Bearer " .. bridge.secret }, timeout_ns = Clock.seconds(40) }))
+    ask(bridge, "DELETE", "/agents/" .. id)
+    came = assert(Stream.read_all(waiting.body))
+    assert(came:find('"ended":true', 1, true) ~= nil, came)
   end)
 end
 
