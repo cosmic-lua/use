@@ -338,7 +338,6 @@ let brief = page.codes("code.md").dropLast(), long_ = page.codes("code.md").last
 expect("short code goes to the next line as a whole", brief.allSatisfy { $0.boxes.count == 1 } && Set(brief.map { $0.boxes[0].minX.rounded() }).count > 10, brief.filter { $0.boxes.count != 1 })
 expect("each box is as wide as its letters", Set(brief.map { "\($0.words) \($0.boxes[0].width.rounded())" }).count == 2, Set(brief.map { "\($0.words) \($0.boxes[0].width.rounded())" }))
 expect("long code breaks at a space or after a slash, and fills its lines", long_.boxes.count > 1 && long_.boxes.count < 8 && long_.boxes.dropLast().allSatisfy { $0.width > long_.boxes.map(\.width).max()! * 0.7 }, long_)
-page.press("Edit", in: "code.md"); settle(); page.press("Put", in: "code.md"); settle(); page.press("Del", in: "code.md"); until("code.md closes", page.names) { page.tag("code.md") == nil }
 
 // Folds in folds.
 func fold(_ name: String, _ text: String) -> String { "<details>\n<summary>\(name)</summary>\n\n\(text)\n\n</details>\n" }
@@ -348,6 +347,10 @@ page.show("address", in: "folds.md"); expect("the address of a link, which is no
 page.press("Look hidden", in: "folds.md"); until("a search opens the folds around its match", page.shown("folds.md") ?? "") { page.selection("folds.md") == "hidden" }
 expect("and no others", page.opened("folds.md") == [1, 2], page.opened("folds.md"))
 
+// The next windows need the room of these.
+for name in ["code.md", "folds.md", "pressed.md", "link.md"] where page.tag(name) != nil {
+  page.press("Edit", in: name); settle(); page.press("Put", in: name); settle(); page.press("Del", in: name); until("\(name) closes", page.names) { page.tag(name) == nil }
+}
 for name in ["a.txt", "b.txt", "c.txt", "d.txt"] { open(name) }
 view("trial.tl")
 page.drag("a.txt", onto: "trial.tl"); settle(); expect("a drag of the box moves a window", column("a.txt") == column("trial.tl"), page.names)
