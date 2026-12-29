@@ -711,6 +711,36 @@ function Units.click(text: string, kind: Units.Kind, at: integer, count: integer
   return now
 end
 
+--- Returns the unit at byte `at` of the level that `count` clicks select, or nil if there is none. A paragraph of one sentence is its own sentence, so
+--- there the fourth click selects more, but this returns the paragraph.
+function Units.only(text: string, kind: Units.Kind, at: integer, count: integer, rendered?: boolean): Unit?
+  local place = meant(text, at)
+  for _, one in ipairs(Units.around(text, kind, place, place + 1, rendered)) do
+    if one.level >= math.min(count, 5) then return one end
+  end
+  return nil
+end
+
+--- Returns the selection of a drag from the unit `first` to byte `at`, in whole units of the level that `count` clicks select. Below `first` it ends
+--- with the unit at `at`, and above `first` it begins with that unit, so it never adds text on the other side of `first`. Empty space between two
+--- units belongs to neither.
+function Units.reach(text: string, kind: Units.Kind, first: Unit, at: integer, count: integer, rendered?: boolean): Unit
+  local down, place = at >= first.past, at
+  if text:find("^%S", at) == nil then
+    if at > 1 and text:find("^%S", at - 1) ~= nil then
+      place = at - 1
+    elseif down then
+      place = #(text:sub(1, at - 1):gsub("%s+$", ""))
+    else
+      place = text:find("%S", at) or first.from
+    end
+  end
+  if place >= first.from and place < first.past then return first end
+  local one = Units.only(text, kind, place, count, rendered)
+  if one == nil then return first end
+  return { from = if down then first.from else math.min(first.from, one.from) end, past = if down then math.max(first.past, one.past) else first.past end, level = first.level }
+end
+
 --- Returns the smallest unit that is larger than the bytes from `from` up to `past`, or nil if there is none. For a cursor without a selection,
 --- `from` equals `past`.
 function Units.larger(text: string, kind: Units.Kind, from: integer, past: integer, rendered?: boolean): Unit?

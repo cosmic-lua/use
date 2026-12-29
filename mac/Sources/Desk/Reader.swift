@@ -60,7 +60,8 @@ class Reader: Text {
       if selectedRange().length == 0 && !flags.contains(.shift) { _ = follows(here, event) }
       return
     }
-    let command_of = { (to: Int) in reach ? "reach \(to)" : to == at ? "select \(at) \(times)" : "select \(at) \(times) \(to)" }
+    let only = option && event.clickCount == 1 ? " only" : ""
+    let command_of = { (to: Int) in reach ? "reach \(to)" : to == at ? "select \(at) \(times)\(only)" : "select \(at) \(times) \(to)\(only)" }
     press = (at, command_of); owner.pressed(command_of(at))
   }
   override func mouseDragged(with event: NSEvent) {

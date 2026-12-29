@@ -99,21 +99,32 @@ local function test_columns_out_of_view()
       assert(it.page:wheel(0, x))
       seen(it, what, numbers)
     end
+    -- Without the Command key, a scroll to the side moves nothing.
+    wheel("a scroll to the side", 500, "1,2")
+    for _ = 1, 10 do
+      assert(it.page:wheel(100, 90))
+    end
+    it:pause()
+    seen(it, "a scroll down and to the side", "1,2")
+    assert(it.page:key_down("Meta"))
     wheel("a scroll to the right", 500, "2,3")
     wheel("not beyond the last", 500, "2,3")
     wheel("a scroll back", -500, "1,2")
     wheel("not beyond the first", -500, "1,2")
     wheel("a short scroll goes back", 60, "1,2")
+    assert(it.page:key_up("Meta"))
     -- The steps of a strong swipe grow after the view has moved, and it still moves by one column.
     more(it, 2)
     seen(it, "five columns", "4,5")
     it:press("Control+1")
     seen(it, "the first two", "1,2")
     assert(it.page:move(300, 400))
+    assert(it.page:key_down("Meta"))
     for _, x in ipairs({ 4, 14, 40, 85, 150, 190, 200, 180, 90, 40, 10 }) do
       assert(it.page:wheel(0, x))
     end
     seen(it, "a strong swipe", "2,3")
+    assert(it.page:key_up("Meta"))
     it:command("column 5", "Delcol")
     it:command("column 4", "Delcol")
     it:is("three columns", "its.all('.column').length", 3)
@@ -149,7 +160,7 @@ local function test_columns_out_of_view()
   end)
 end
 
---- With the Command key or Option, a scroll goes through the windows of a column.
+--- With the Command key, a scroll goes through the windows of a column.
 local function test_a_scroll_goes_through_the_windows()
   Page.run({}, function(it: Page)
     for _, name in ipairs({ "a.txt", "b.txt", "c.txt" }) do
@@ -184,12 +195,10 @@ local function test_a_scroll_goes_through_the_windows()
     swipe(5, 20, 60, 90, 60, 30, 10, 3)
     active("one swipe goes to the next one", 2)
     it:is("which has two thirds of the column", (SHARE:gsub("%.45", ".6")), true)
-    assert(it.page:key_up("Meta"))
     assert(Clock.sleep(Clock.ms(300)))
-    assert(it.page:key_down("Alt"))
     swipe(100)
-    active("Option does the same", 3)
-    assert(it.page:key_up("Alt"))
+    active("one more", 3)
+    assert(it.page:key_up("Meta"))
     assert(Clock.sleep(Clock.ms(300)))
     -- A scroll goes on as it began, whatever happens to the key.
     assert(it.page:wheel(30))
@@ -239,7 +248,7 @@ local function test_how_many_columns_show()
     seen(it, "without the first in view", "2,3")
     it:command("column 3", "Delcol")
     seen(it, "all fit, in the order of the numbers", "1,2")
-    -- Code that is wider than its window scrolls before the columns do.
+    -- Code that is wider than its window scrolls alone, also at its end.
     more(it, 1)
     it:click(number(it, 1))
     seen(it, "the first of three", "1,2")
@@ -253,6 +262,11 @@ local function test_how_many_columns_show()
     assert(it.page:wheel(0, 150))
     it:is("the code scrolls", "document.querySelector('#wide').scrollLeft", 150)
     seen(it, "and the columns stay", "1,2")
+    for _, x in ipairs({ 900, 900, 300 }) do
+      assert(it.page:wheel(0, x))
+    end
+    it:pause()
+    seen(it, "also at the end of the code", "1,2")
   end)
 end
 

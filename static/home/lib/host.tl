@@ -26,6 +26,7 @@ local record Host
     --- The tag of `id`, in `text`.
     "tag"
     --- The words in the tag of `id` that are commands, as pairs of positions in `ranges`, and the `name` of the window, or "".
+    --- `dim` has those of them that have nothing to do now, such as `Undo` without a change. A press on one does nothing.
     "words"
     --- The right end of the tag of `id`, in `html`. For a window also what its program does now, `work`, and the words for it, `says`, and
     --- whether the window hears speech, `listens`.
@@ -40,6 +41,9 @@ local record Host
     "html"
     --- The marked texts in the window `id`, in `text`, with an empty line between them.
     "marks"
+    --- The marks that are drawn on the window `id`, in `marks`, and the `tool` with which the person draws there now: `pen`, `arrow`, `box` or `text`. Without
+    --- `tool` the person does not draw. With `page` as the id, the person wants to draw on the active window.
+    "drawing"
     --- The syntax colors of the window `id`, for its text of `units` length. `colors` has a list for each color: the distance from the start of the
     --- last range, then the length, for each range. Without `colors` the text has none.
     "colors"
@@ -152,6 +156,35 @@ local record Host
     markdown: boolean
   end
 
+  enum Shape
+    "pen"
+    "arrow"
+    "box"
+    "text"
+  end
+  --- The words that a mark is on: a range in the text, and the words. An empty range means that they were deleted there, or, if `text` is "", that the mark is
+  --- on no words. `box` is the rectangle of the words when the mark was drawn: the left, the top, the width and the height.
+  record Spot
+    from: integer
+    to: integer
+    text: string
+    box?: {number}
+  end
+  --- A mark on a window (lib/drawing.tl). All numbers are in points from the start of the text, before a scroll. The host moves the mark with the
+  --- rectangle of its words. Without numbers, it chooses a place at the words.
+  record Mark
+    id?: string
+    kind: Shape
+    on: Spot
+    --- The words at the end of an arrow.
+    to?: Spot
+    --- `x1 y1 x2 y2` of a box or an arrow, or `x y` of a text.
+    points?: {number}
+    --- The lines of a pen, as `d` in SVG, with only `M` and `L`.
+    path?: string
+    text?: string
+  end
+
   enum Scheme
     "dark"
     "light"
@@ -192,6 +225,8 @@ local record Host
     new?: string
     --- The position of a deletion.
     gone?: string
+    --- The marks that a person draws.
+    pen?: string
     --- Syntax colors.
     c_comment?: string
     c_keyword?: string
@@ -249,6 +284,7 @@ local record Host
     html?: string
     name?: string
     ranges?: {{integer}}
+    dim?: {{integer}}
     from?: integer
     to?: integer
     jump?: boolean
@@ -262,6 +298,8 @@ local record Host
     says?: string
     listens?: boolean
     levels?: {number}
+    marks?: {Mark}
+    tool?: string
     colors?: {string: {integer}}
     units?: integer
     times?: {string: string}
