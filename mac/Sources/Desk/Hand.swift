@@ -34,7 +34,8 @@ public final class Mouse: Pointer {
   /// A window that goes to another column. The pointer goes along.
   var carried: String?
   /// Whether the pointer has moved since the last click, and whether it had before that click. macOS can count such a click as the second one.
-  private var moved = false, came = false
+  private var moved = false
+  private(set) var came = false
 
   func clicked() { place = pointer.at; click = nil; command = nil; new = []; carried = nil; came = moved; moved = false }
   func isFirst(_ event: NSEvent) -> Bool { event.clickCount == 1 || came }

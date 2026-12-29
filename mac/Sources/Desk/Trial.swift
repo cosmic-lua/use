@@ -35,7 +35,7 @@ extension Page {
     for (id, one) in windows where !one.isHidden && one.convert(one.bounds, to: nil).contains(point) {
       let name = one.name.isEmpty ? id : one.name
       if one.handle.convert(one.handle.bounds, to: nil).contains(point) { return "\(name) handle" }
-      for text in [one.tag_, one.view] as [Text] where text.convert(text.visibleRect, to: nil).contains(point) {
+      for (text, box) in [(one.tag_, one.tag_.bounds), (one.view, one.scroll.documentVisibleRect)] as [(Text, NSRect)] where text.convert(box, to: nil).contains(point) {
         let at = text.convert(point, from: nil); guard let n = (0..<text.content.length).first(where: { text.boxes(NSRange(location: $0, length: 1)).contains { $0.contains(at) } }) else { return "\(name) \(text === one.tag_ ? "tag" : "text")" }
         return "\(name) \(text === one.tag_ ? "tag" : "text") \(text.content.substring(from: n).prefix(12))"
       }

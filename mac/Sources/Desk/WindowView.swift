@@ -256,10 +256,10 @@ final class WindowView: Plain, Owner {
   func pressed(_ command: String) { page?.write("\(id)/ctl", command); pressing = true }
   /// Returns the selection for the program, or the cursor of a window that can be edited.
   var dot: [String: Any] { held?.json ?? (rendered ? [:] : { let at = NSMaxRange(body.selectedRange()); return ["text": "", "start": at, "end": at] }()) }
-  /// Follows the word at a position, or the selection if it contains the position. Reports `again` if the mouse has not moved since the last time.
+  /// Follows the word at a position, or the selection if it contains the position. Reports `again` if the pointer has not moved since the last time.
   func look(_ at: Int, _ event: NSEvent) {
     page?.hand.asks()
-    let point = event.locationInWindow, again = looked.map { hypot($0.x - point.x, $0.y - point.y) < 4 } == true; looked = point
+    let point = event.locationInWindow, again = page?.hand.came != true && looked.map { hypot($0.x - point.x, $0.y - point.y) < 4 } == true; looked = point
     page?.write("\(id)/ctl", "held \(json(held?.json ?? [:]))\nlook \(at)\(again ? " again" : "")")
   }
   /// Returns the address of a link without its escapes, as one line. A web address stays as it is.
