@@ -19,6 +19,7 @@ local theme: Host.Theme = {
     marked = "#ffd9a0",
     new = "#cdeecd",
     gone = "#aa0000",
+    pen = "#cc0000",
     c_comment = "#6e7781",
     c_keyword = "#a626a4",
     c_string = "#2e7d32",
