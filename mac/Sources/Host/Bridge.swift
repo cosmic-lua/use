@@ -8,9 +8,13 @@ public final class Bridge {
   /// The variables that tell the machine about this bridge.
   public var environment: [String: String] { ["BRIDGE": "http://localhost:\(port)", "BRIDGE_SESSION": secret] }
 
-  /// `variables` are for the agents, in place of the question to the shell where their programs are.
+  /// The address of the bridge that a person starts in a terminal.
+  public static let person = "http://localhost:8100"
+
+  /// Returns nil if the app has no bridge in it, as the one from TestFlight: it must not start Claude Code. `variables` are for the agents, in place of the
+  /// question to the shell where their programs are.
   public init?(_ places: Places, variables: [String: String]? = nil) {
-    guard let port = Self.free() else { return nil }
+    guard FileManager.default.fileExists(atPath: places.bridge.path), let port = Self.free() else { return nil }
     asks = variables == nil; self.port = port; secret = (0..<32).map { _ in String(format: "%02x", UInt8.random(in: 0...255)) }.joined()
     process.executableURL = URL(fileURLWithPath: "/bin/sh"); process.arguments = ["-c", "exec \"$0\" \"$@\"", places.cosmic.path, places.bridge.path, String(port)]
     var its = ProcessInfo.processInfo.environment.merging(variables ?? [:]) { $1 }; its["COSMIC_BUILD_HOME"] = "\(places.disk.path)/builds"; its["BRIDGE_SESSION"] = secret

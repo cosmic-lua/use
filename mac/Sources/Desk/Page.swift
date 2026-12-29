@@ -1,4 +1,5 @@
 import AppKit
+import AuthenticationServices
 import Host
 
 /// Keeps the person's keys, by host.
@@ -9,14 +10,15 @@ public protocol Keys: AnyObject {
 
 /// Draws the windows that static/home/apps/windows/main.tl holds, and reports the actions of the person to it. The page has a tag and columns, a column has
 /// a tag and windows, and a window has a tag and a body. The page makes no decisions about them. This is the native form of static/app.js.
-public final class Page: NSView, Owner {
+public final class Page: NSView, Owner, ASWebAuthenticationPresentationContextProviding {
   public let id = "page"
   var page: Page? { self }
   var active: Bool { true }
   private let places: Places, keys: Keys, seal: Seal, vault: Vault
-  /// It goes on after a restart of the machine, and ends with the app.
+  /// It goes on after a restart of the machine, and ends with the app. Without it, the programs use the bridge that the person starts.
   private let bridge: Bridge?
   private var bridged = false
+  private var signing: ASWebAuthenticationSession?
   private let carry: Carry
   /// The key of a locked disk, from its first use until the person locks the machine again.
   private var key: Data?
@@ -109,7 +111,7 @@ public final class Page: NSView, Owner {
     let carrier: Carrier
     do {
       try FileManager.default.createDirectory(at: places.disk, withIntermediateDirectories: true)
-      try vault.clean(); carrier = try carry.machine(plain, key != nil, bridge?.environment ?? [:])
+      try vault.clean(); carrier = try carry.machine(plain, key != nil, bridge?.environment ?? ["BRIDGE": Bridge.person])
     } catch { return failed("the machine did not start: \(error.localizedDescription)", "") }
     let machine = Machine(carrier, first: "/boot/main.tl", key: key); self.machine = machine
     machine.heard = { [weak self, weak machine] all in guard let self else { return }
@@ -260,10 +262,25 @@ public final class Page: NSView, Owner {
     case "entered": one?.entered(it.how ?? "", it.text ?? "")
     case "turn": turn(by: it.by ?? 0)
     case "column": go(column: it.n ?? 0)
-    case "browse": if let url = it.text.flatMap(URL.init(string:)) { NSWorkspace.shared.open(url) }
+    case "browse": if let url = it.text.flatMap(URL.init(string:)) { browse(url) }
     default: NSLog("the app does not know the message %@", it.kind)
     }
   }
+
+  /// Opens an address in the browser of the person. The sign-in to their bridge ends at an address that comes back here, with the key of their passkey
+  /// (static/sign-in.js).
+  private func browse(_ url: URL) {
+    if url.absoluteString != Bridge.person + "/sign-in?app" { NSWorkspace.shared.open(url); return }
+    let scheme = "as.cosmic.app"
+    signing = ASWebAuthenticationSession(url: url, callback: .customScheme(scheme)) { [weak self] back, error in
+      DispatchQueue.main.async {
+        if let back { self?.write("page/bridge", String(back.absoluteString.dropFirst(scheme.count + 1))) }
+        else if let error, (error as? ASWebAuthenticationSessionError)?.code != .canceledLogin { self?.write("page/status", "Not signed in to the bridge: \(error.localizedDescription)") }
+      }
+    }
+    signing?.presentationContextProvider = self; signing?.start()
+  }
+  public func presentationAnchor(for _: ASWebAuthenticationSession) -> ASPresentationAnchor { window ?? ASPresentationAnchor() }
 
   // MARK: Columns and windows
 
