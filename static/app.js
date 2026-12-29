@@ -1827,22 +1827,22 @@ function settles() {
 columns.element.addEventListener('scroll', event => { if (!map.on && event.target.matches?.('.parts') && (small.matches || event.target === columns.element)) settles(); }, true);
 // A finger takes over from a move that still goes on.
 columns.element.addEventListener('touchstart', () => { if (view.goal) { view.goal = undefined; columns.element.style.scrollSnapType = ''; } }, {passive: true});
-/** The scroll of a wheel or a trackpad that goes on now, and whether it began with Cmd or Option (`held`). It goes on as it began. As in `spent`, one that became much slower and then faster is a new one. */
+/** The scroll of a wheel or a trackpad that goes on now, and whether it began with Cmd (`held`). It goes on as it began. As in `spent`, one that became much slower and then faster is a new one. */
 const wheel = {at: 0, held: false, last: 0, most: 0, slows: false};
 columns.element.addEventListener('wheel', event => {
   const {deltaX, deltaY, deltaMode, target} = event, unit = deltaMode ? 16 : 1, x = deltaX * unit, column = columns.all.find(({element}) => element.contains(target));
-  // With Cmd or Option, the scroll moves between windows and columns, and never the text below the pointer.
+  // With Cmd, the scroll moves between windows and columns, and never the text below the pointer.
   const now = performance.now(), far = Math.max(Math.abs(deltaX), Math.abs(deltaY)) * unit;
-  if (now - wheel.at > 120 || (wheel.slows && far >= wheel.last * 1.5 + 20)) Object.assign(wheel, {held: event.metaKey || event.altKey, most: 0, slows: false});
+  if (now - wheel.at > 120 || (wheel.slows && far >= wheel.last * 1.5 + 20)) Object.assign(wheel, {held: event.metaKey, most: 0, slows: false});
   wheel.most = Math.max(wheel.most, far); wheel.slows ||= far < wheel.most / 2; wheel.last = far; wheel.at = now;
   if (wheel.held && !event.ctrlKey && column && !document.documentElement.classList.contains('map')) {
     event.preventDefault(); if (Math.abs(deltaX) <= Math.abs(deltaY)) view.step(column, deltaY * unit); else if (view.more) view.drag(x);
     return;
   }
-  if (Math.abs(deltaX) <= Math.abs(deltaY) || document.documentElement.classList.contains('map') || !view.more || event.ctrlKey) return;
-  // Code that is wider than its window scrolls first.
-  for (let one = target; one !== columns.element && !(view.pull && performance.now() - view.pull.at < 120); one = one.parentElement) if (one.scrollWidth > one.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(one).overflowX) && (x < 0 ? one.scrollLeft > 0 : one.scrollLeft + one.clientWidth < one.scrollWidth - 1)) return;
-  event.preventDefault(); view.drag(x);
+  if (Math.abs(deltaX) <= Math.abs(deltaY) || event.ctrlKey) return;
+  // Without Cmd, a sideways scroll moves only wide text below the pointer. It never moves the columns.
+  for (let one = target; one !== columns.element; one = one.parentElement) if (one.scrollWidth > one.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(one).overflowX) && (x < 0 ? one.scrollLeft > 0 : one.scrollLeft + one.clientWidth < one.scrollWidth - 1)) return;
+  event.preventDefault();
 }, {passive: false});
 /** The keyboard of a phone covers the page, so set the height of the page to the visible part. */
 function fit() {
@@ -1964,7 +1964,7 @@ const heard = {
   strip({count, first: id, shares}) { view.count = count; if (id) first = id; Object.assign(view.known, JSON.parse(shares ?? '{}')); view.lay(); room(); },
   tag({text}, one) { one?.tag.set(text); one?.fit?.(); },
   words({name, ranges}, one) { if (one) { one.name = name; one.tag.words = ranges; Tag.mark(); } },
-  status({html, work, says, listens}, one) { if (one) { one.status.innerHTML = html; if (one.kind === 'window') { one.element.classList.toggle('listens', Boolean(listens)); one.works(work ?? '', says ?? ''); } Tag.mark(); } },
+  status({html, work, says, listens}, one) { if (one) { one.status.innerHTML = html; if (one.kind === 'window') { one.element.classList.toggle('listens', Boolean(listens)); one.works(work ?? '', says ?? ''); one.fit(); } Tag.mark(); } },
   state({state}, one) { one?.state(state); },
   body({text, n, anew}, one) { if (one) { room(); one.on = n; if (anew) { one.box.scrollTop = 0; one.follows = true; } one.set(text); } },
   more({text, n}, one) { if (one) { room(); one.on = n; one.set(one.latest + text); } },
