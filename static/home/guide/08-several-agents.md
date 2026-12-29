@@ -29,11 +29,13 @@ The first agent chooses the program for the others, often `Claude`. If you have 
 The new agents stay in a column that waits. Your view does not change. The number of that column at the top right shows how they do:
 
 - A filled number means that an agent needs you.
-- A dashed frame means that an agent works.
-- A full frame in the color of the filled number means that something failed.
-- A line below means that an agent is done.
+- A dashed line below means that an agent works.
+- A wave below means that something failed.
+- A full line below means that an agent is done.
 
-The last two go away when you have seen the window.
+Move the mouse over the number to read it in words.
+
+The wave and the full line go away when you have seen the window.
 
 Click the number to look at them. You can read each transcript and write to each agent.
 

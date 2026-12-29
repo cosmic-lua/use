@@ -51,7 +51,7 @@ public final class Page: NSView, Owner {
   private(set) var seen = 0
   /// The number of jumps before this position.
   private var step = 0
-  private var told = "", rooming: Timer?, swipe = (way: 0.0, done: false, at: 0.0)
+  private var told = "", rooming: Timer?, swipe = (way: 0.0, done: false, at: 0.0, on: false)
   /// Counts the layouts of the program. A drag ends when a new one comes, because it can name other windows.
   private var layouts = 0
 
@@ -143,11 +143,15 @@ public final class Page: NSView, Owner {
   }
 
   /// Writes `data` to `path`, as a program does.
-  func write(_ path: String, _ data: String) {
+  /// `lines` is the number of lines that the person has ended in a text for a program.
+  func write(_ path: String, _ data: String, lines: Int = 0) {
     calls += 1
     // A line of `ctl` does not change a text here, so it needs no confirmation.
     if !path.hasSuffix("/ctl") { writing[path] = calls }
-    machine?.call(path, data, n: calls)
+    var more = lines > 0 ? ["lines": lines] : [:]
+    // The last update of the text in which the person made this change. The program keeps what others have added since.
+    if path.hasSuffix("/body"), let on = windows[String(path.dropLast(5))]?.on { more["on"] = on }
+    machine?.call(path, data, n: calls, more)
   }
   /// The pictures in the texts, by path, with the version of each file.
   private var pictures: [String: (stamp: String, image: Picture?)] = [:]
@@ -171,7 +175,7 @@ public final class Page: NSView, Owner {
 
   private func heard(_ it: Message) {
     // A text that the person has changed since is outdated.
-    if let file = ["layout": "layout", "tag": "tag", "body": "body", "more": "body"][it.kind], writing["\(it.id ?? "page")/\(file)"] != nil { return }
+    if let file = ["layout": "layout", "tag": "tag", "body": "body", "more": "body", "cursor": it.body == true ? "body" : "tag"][it.kind], writing["\(it.id ?? "page")/\(file)"] != nil { return }
     let one = it.id.flatMap { windows[$0] }, column = it.id.flatMap { columns[$0] }, its = it.id == "page" ? tag_ : one?.tag_ ?? column?.tag_
     switch it.kind {
     case "did":
@@ -203,10 +207,11 @@ public final class Page: NSView, Owner {
       one?.name = it.name ?? ""
     case "status":
       if it.id == "page" { status.pieces = pieces(it.html ?? "") }
+      if let column { column.status.pieces = pieces(it.html ?? ""); needsLayout = true }
       if let one { one.status.pieces = pieces(it.html ?? ""); one.work = it.work ?? ""; one.listens = it.listens == true; one.says.pieces = (it.says ?? "").isEmpty ? [] : [Piece(text: it.says!)]; one.needsLayout = true }
     case "state": if let state = it.state { one?.take(state) }
-    case "body": one?.set(it.text ?? ""); room()
-    case "more": one?.add(it.text ?? ""); room()
+    case "body": one?.set(it.text ?? "", n: it.n); room()
+    case "more": one?.add(it.text ?? "", n: it.n); room()
     case "html": one?.draw(it.html ?? ""); room()
     case "times": windows.values.forEach { $0.sheet.tell(it.times?.all ?? [:]) }
     case "picture": if let file = it.name { took(file, it.data.flatMap { Data(base64Encoded: $0) }) }
@@ -225,7 +230,11 @@ public final class Page: NSView, Owner {
     case "light": if let from = it.from, let to = it.to { one?.light(from, to) }
     case "latest": one?.latest()
     case "top": if let one { one.follows = false; one.top = 0; one.place() }
-    case "cursor": its?.focus()
+    case "cursor":
+      if it.body == true { if let to = it.to { one?.places(to) } }
+      else if let to = it.to { if let its, its.isFocused { its.setSelectedRange(NSRange(location: min(to, its.content.length), length: 0)) } }
+      else if let one, one.state.console { window?.makeFirstResponder(one.view); one.write(); one.follows = true; if hand.new.contains(one.id) { lead(to: one) } }
+      else { its?.focus() }
     case "write": if let one { jump(one) { one.write() } }
     case "place":
       guard let one, !(it.how == "lost" && current != nil), let place = it.data.flatMap({ try? JSONDecoder().decode(Where.self, from: Data($0.utf8)) }) else { return }
@@ -470,11 +479,12 @@ public final class Page: NSView, Owner {
     let tag = at as? Tag
     return (tag ?? current?.tag_ ?? tag_).key(does, here: tag != nil)
   }
-  /// Moves the view with a scroll to the side, by at most one column. Returns false if the scroll is not for the columns.
+  /// Moves the view with a scroll to the side that began with Cmd, by at most one column. Returns false if the scroll is not for the columns.
   public func swiped(_ event: NSEvent) -> Bool {
     guard map == nil, strip.more > 0, abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) else { return false }
     // A mouse does not say when a scroll begins, so a pause ends one.
-    if event.phase == .began || event.phase == .mayBegin || event.timestamp - swipe.at > 0.12 { swipe = (0, false, 0) }
+    if event.phase == .began || event.phase == .mayBegin || event.timestamp - swipe.at > 0.12 { swipe = (0, false, 0, event.modifierFlags.contains(.command)) }
+    if !swipe.on { swipe.at = event.timestamp; return false }
     swipe.way += event.scrollingDeltaX * (event.hasPreciseScrollingDeltas ? 1 : 16); swipe.at = event.timestamp
     if !swipe.done && abs(swipe.way) > 80 { swipe.done = true; turn(by: swipe.way < 0 ? 1 : -1) }
     return true

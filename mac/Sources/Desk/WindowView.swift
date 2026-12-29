@@ -28,10 +28,17 @@ final class WindowView: Plain, Owner {
   var name = ""
   var work = "" { didSet { sheet.working(work == "working") } }
   /// The selection, and the last one that the program made after a press.
-  private(set) var held: Held?
+  private(set) var held: Held? { didSet { told() } }
   var whole: NSRange?
   /// The line of the tag before it asked for words, and whether the words are a note. The line before a search, and the position at which the search starts.
-  var asking: (line: String, note: Bool)?, seeking: (line: String, from: Int)?
+  var asking: (line: String, note: Bool)? { didSet { told() } }
+  var seeking: (line: String, from: Int)?
+  /// The number of the last update of the text by the program, and whether another came while an input method composed a word.
+  private(set) var on: Int?
+  private var missed = false
+  /// For the text of a console: the number of lines that the change in progress ends, whether a completion goes on, and whether the cursor waits for it.
+  var ends = 0
+  private var completing = false, placed = false
   /// The text when the person pressed the keys that can send it.
   var sent = ""
   /// The letters that wait until the text can be edited.
@@ -113,14 +120,20 @@ final class WindowView: Plain, Owner {
 
   // MARK: The program
 
-  func set(_ text: String) {
-    selecting = true; body.put(text); selecting = false
+  func set(_ text: String, n: Int?) {
+    if waits { return }
+    on = n; selecting = true; body.put(text); selecting = false
     came()
   }
-  func add(_ text: String) {
-    selecting = true; body.replace(NSRange(location: body.content.length, length: 0), with: text); selecting = false
+  func add(_ text: String, n: Int?) {
+    if waits { return }
+    on = n; selecting = true; body.replace(NSRange(location: body.content.length, length: 0), with: text); selecting = false
     came()
   }
+  /// Another text would end the word that an input method composes. The program sends the text again after the next change.
+  private var waits: Bool { if body.hasMarkedText() { missed = true; return true }; return false }
+  /// The input method has ended its word.
+  func composed() { if missed && !body.hasMarkedText() { missed = false; page?.write("\(id)/body", text) } }
   private func came() {
     // The rendered text follows in its own message.
     ink.again(); if rendered { return }
@@ -148,7 +161,7 @@ final class WindowView: Plain, Owner {
     let was = self.state; self.state = state
     if was.hidden != state.hidden { ask(state.hidden) }
     if was.rendered != state.rendered { turned() }
-    followEnd()
+    told(); followEnd()
     if !state.rendered, let typed = letters {
       letters = nil; let all = body.content, gap = all.length == 0 || text.hasSuffix("\n\n") ? "" : text.hasSuffix("\n") ? "\n" : "\n\n"
       window?.makeFirstResponder(body); body.insertText(gap + typed, replacementRange: NSRange(location: all.length, length: 0)); body.scrollToEndOfDocument(nil)
@@ -248,7 +261,8 @@ final class WindowView: Plain, Owner {
   func saw() { if work == "done" || work == "error" { tag_.does("seen", "") } }
   func typed() {
     held = nil; body.lighted = nil; pressing = false
-    page?.write("\(id)/body", text); page?.room()
+    if !body.hasMarkedText() { missed = false }
+    page?.write("\(id)/body", text, lines: ends); ends = 0; page?.room()
   }
   func selected(_ from: Reader, _ range: NSRange) {
     guard !selecting, from === view else { return }
@@ -287,6 +301,41 @@ final class WindowView: Plain, Owner {
     let at = held?.range ?? (rendered ? NSRange(location: sheet.source(sheet.selectedRange().location), length: 0) : body.selectedRange())
     growing = true; page?.write("\(id)/ctl", more ? "more \(at.location) \(NSMaxRange(at))" : "less")
   }
+  /// Says in the tag whether its words are a note. If nothing is selected and the program takes lines, they go to the program.
+  private func told() {
+    let now = asking.map { $0.note || held?.text.isEmpty == false || !state.input } == true
+    if status.note != now { status.note = now; needsLayout = true }
+  }
+
+  // MARK: A console
+
+  /// Enter in a console. It sends the line at the end, wherever the cursor is in it. A line above goes to the program again, and does not change. Then the
+  /// cursor is at the end.
+  func enters() {
+    let all = body.content, at = NSMaxRange(body.selectedRange()), past = all.range(of: "\n", range: NSRange(location: at, length: all.length - at)).location
+    write()
+    if past == NSNotFound { ends = 1; body.insertText("\n", replacementRange: body.selectedRange()) }
+    else { page?.write("\(id)/ctl", "again \(json(["line": all.substring(with: all.lineRange(for: NSRange(location: past, length: 0))).trimmingCharacters(in: .newlines)]))") }
+    follows = true; top = .greatestFiniteMagnitude
+  }
+  /// Whether the last line of a console has the text from `at`.
+  func isLast(_ at: Int) -> Bool { state.console && body.content.range(of: "\n", range: NSRange(location: at, length: body.content.length - at)).location == NSNotFound }
+  /// Whether the right end of the tag lists the matches of a completion.
+  var completes: Bool { status.completes }
+  /// Completes the word at the cursor in the last line of a console, as Tab does in a tag: the `next` or the `last` match, `back` to the typed word, or `end`.
+  func complete(_ how: String) {
+    completing = how == "next" || how == "last"; placed = true
+    // As with typing, the completion replaces selected text.
+    if completing && body.selectedRange().length > 0 { body.insertText("", replacementRange: body.selectedRange()) }
+    let all = body.content, start = all.range(of: "\n", options: .backwards).location, from = start == NSNotFound ? 0 : start + 1
+    page?.write("\(id)/ctl", "complete \(json(["at": max(body.selectedRange().location - from, 0), "how": how, "tag": all.substring(from: from), "body": true]))")
+  }
+  /// The cursor goes to the end of a completion, unless the person has pressed a key since.
+  func places(_ to: Int) { if placed && window?.firstResponder === body { body.setSelectedRange(NSRange(location: min(to, body.content.length), length: 0)) } }
+  func keyed() { placed = false }
+  /// The cursor has left the text.
+  func left() { if state.console && (completing || completes) { complete("end") } }
+
   /// Runs the selection, or the line at the cursor.
   func run() {
     let all = body.content, line = (held?.text ?? (rendered ? "" : all.substring(with: all.lineRange(for: body.selectedRange())))).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -301,7 +350,7 @@ final class WindowView: Plain, Owner {
     }
     let now = text, before = before ?? now, free = state.free && !rendered && !now.isEmpty, more = free && now.hasPrefix(before) ? String(now.dropFirst(before.count)) : ""
     if !more.isEmpty { page?.write("\(id)/body", before) }
-    if free { selecting = true; body.put(more); selecting = false }
+    if free { on = nil; selecting = true; body.put(more); selecting = false }
     page?.write("\(id)/ctl", how)
     if !more.isEmpty { page?.write("\(id)/body", more) }
   }
@@ -396,7 +445,7 @@ final class WindowView: Plain, Owner {
   /// Scrolls to the end if the window follows its text. If text is selected there, the window does not scroll.
   func followEnd() {
     let prints = name.firstMatch(of: /(^|\/)\+[^\/]*$/) != nil
-    if follows && prints && held == nil && window?.firstResponder !== body && !(state.fits && rendered) { top = .greatestFiniteMagnitude }
+    if follows && prints && held == nil && (window?.firstResponder !== body || state.console && body.selectedRange().location == body.content.length) && !(state.fits && rendered) { top = .greatestFiniteMagnitude }
   }
   var position: [String: Any] {
     var out: [String: Any] = ["id": id, "name": name, "top": top, "follows": follows]
