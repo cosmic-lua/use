@@ -1101,7 +1101,7 @@ going.turn = function(by: integer): (true) | (nil, Failure)
 end
 
 going.bring = function(id: string)
-  -- A page of an older version does this itself.
+  -- The apps for the Mac and the iPhone do this themselves.
   if going.view.reported ~= nil then return end
   for i, column in ipairs(columns) do
     local its, moved = column.id == id, false
@@ -1319,7 +1319,11 @@ end
 
 --- Brings a window forward, after a scroll to it.
 going.raised = function(window: Part)
-  if going.view.single or window.waits ~= nil then return end
+  if going.view.single or window.waits ~= nil then
+    -- The page waits for a layout.
+    going.shows(window.id)
+    return
+  end
   local column = column_of(window)
   local was = going.heights(column)
   local came = going.view:reveal(column.id, window.id)
@@ -4641,13 +4645,19 @@ local function lay(text: string, restores: boolean): (true) | (nil, Failure)
     end
   end
   going.follow()
-  going.view:take(first, widths)
+  if going.view.reported == nil then going.view:take(first, widths) end
   for column, id in pairs(tops) do
     going.view.tops[column] = id
   end
   laid()
   for _, column in ipairs(back) do
     told(column)
+  end
+  -- From the last to the first, so that the first one is in view at the end even if the page now shows fewer columns.
+  for i = #all, 1, -1 do
+    if restores and going.view.reported ~= nil and all[i]!.seen == true then
+      tell({ kind = "came", id = columns[i]!.id })
+    end
   end
   return true
 end
@@ -4791,7 +4801,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
     local said, why = Json.decode_object(data)
     if said == nil then return nil, why end
     going.unkept = true
-    -- A page of an older version holds the view itself.
+    -- The apps for the Mac and the iPhone hold the view themselves.
     if said["first"] ~= nil then
       going.view.first, going.view.reported = Json.string_of(said["first"]) or "", Json.integer_of(said["fits"]) or 1
       going.view:restore(Json.string_of(said["shares"]) or "{}")
@@ -4903,7 +4913,20 @@ local function write(path: string, data: string, person: boolean, asker?: string
       local ok, why = lay(data, not person)
       -- The page shows what it wrote, so it needs the layout that it has not got.
       if ok == nil then
-        if person then going.shows() end
+        if person then
+          going.shows()
+          -- It has dropped what came for a part that it did not know.
+          for _, column in ipairs(columns) do
+            for _, one in ipairs({ column, table.unpack(column.windows or {}) }) do
+              if data:find(one.id, 1, true) == nil then
+                told(one)
+                if one.windows == nil then
+                  told_status(one)
+                end
+              end
+            end
+          end
+        end
         return nil, why
       end
       return true
@@ -5412,7 +5435,9 @@ Poll.run(function()
           -- The window where the person was last stays in view.
           local last = going.last_in(column)
           going.view.given[column.id] = nil
-          if last ~= nil then local _ = going.view:reveal(column.id, last.id) end
+          if last ~= nil and last.turn ~= nil then
+            local _ = going.view:reveal(column.id, last.id)
+          end
         end
         tell({ kind = "strip", rows = going.view.rows })
         going.shows()

@@ -357,7 +357,7 @@ local function test_a_program_opens_in_a_column_by_number()
   end, { files = { ["one.sh"] = "echo tick; sleep 100", ["two.sh"] = "echo tick; sleep 100", ["three.sh"] = "echo tick; sleep 100", ["quiet.sh"] = "echo > quiet" } })
 end
 
---- A page of an older version, as the Mac app is, shows all windows of a column. There, the next window takes the space of one that closes, also in a
+--- A page that holds the view itself, as the Mac app does, shows all windows of a column. There, the next window takes the space of one that closes, also in a
 --- full column.
 local function test_a_page_that_shows_all_windows_keeps_a_column_full()
   Desk.run(function(desk)

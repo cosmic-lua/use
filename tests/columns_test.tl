@@ -218,6 +218,33 @@ local function test_a_scroll_goes_through_the_windows()
   end)
 end
 
+--- A size that the person gives with the pointer replaces `all`, `tag` and `share`.
+local function test_a_drag_ends_a_given_size()
+  Page.run({}, function(it: Page)
+    it:line("page", "New a.txt")
+    it:window("a.txt")
+    it:still()
+    local HEIGHT <const> = "name => Math.round(its.window(name).getBoundingClientRect().height)"
+    local function height(name: string): number
+      return assert(Json.number_of(it:get(HEIGHT, name)))
+    end
+    local lower = assert(Json.string_of(it:get("its.names()[1]")))
+    -- The clicks on the handle: all of the column, its share, only its tag.
+    for _ = 1, 3 do
+      it:click(it:at("name => its.middle(its.window(name).querySelector('.handle'))", lower))
+      it:still()
+      it:pause()
+    end
+    assert(height(lower) < 60, "only its tag: " .. tostring(height(lower)))
+    local at = it:at("name => { const {x, y, width} = its.window(name).getBoundingClientRect(); return {x: x + width / 2, y}; }", lower)
+    it:drag(at, { x = at.x, y = at.y - 200 })
+    it:still()
+    it:pause()
+    local now = height(lower)
+    assert(now > 180, "after the drag of the line: " .. tostring(now))
+  end)
+end
+
 --- The number of columns in view and their widths, which stay after a restart and on a page that was narrow for a time.
 local function test_how_many_columns_show()
   Page.run({}, function(it: Page)
@@ -318,6 +345,15 @@ local function test_the_map()
     it:is("all in the map", "[" .. INSIDE .. ".every(Boolean), " .. MAP .. "]", { true, 1 })
     it:press("Escape")
     it:is("Escape goes back", "[" .. MAP .. ", document.querySelector('.page > .parts').scrollLeft]", { 0, was })
+    -- The view can move while the map is open. Escape goes to the active window.
+    it:click(number(it, 1))
+    seen(it, "the first columns", "1,2")
+    it:line("home.md", "sleep 3; win write page/ctl 'column 4'")
+    it:hit("Map")
+    it:is("the map again", MAP, 1)
+    assert(Clock.sleep(Clock.seconds(5)))
+    it:press("Escape")
+    it:is("the active window shows", "[" .. MAP .. ", (({left, right}) => left > -3 && right < innerWidth + 3)(document.querySelector('.window.current').getBoundingClientRect())]", { 0, true })
     it:hit("Map")
     it:is("the map", MAP, 1)
     it:click(it:at("() => its.middle(its.window('home.md'))"))

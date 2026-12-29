@@ -100,7 +100,7 @@ local class View
   mut windows: {string: {string}}
   mut tops: mut {string: string}
   given: mut {string: Given}
-  --- How many columns a host of an older version shows, which holds the view itself (`page/view`).
+  --- How many columns a host shows that holds the view itself (`page/view`).
   mut reported?: integer
 
   --- Returns how many columns the host shows.
@@ -118,6 +118,8 @@ local class View
 
   --- Returns the place of the first column in view. The columns in view always fill the page.
   function at(self): integer
+    -- Such a host can go round from the last column to the first.
+    if self.reported ~= nil then return place_of(self.columns, self.first) or 1 end
     return math.max(math.min(place_of(self.columns, self.first) or 1, #self.columns - self:fits() + 1), 1)
   end
 
@@ -189,16 +191,21 @@ local class View
   --- Takes the ids of the windows by column after a change. As with the columns, the next window takes the place of one that is gone. `stays` is the window
   --- of the person, which others do not push out of view.
   function fill(self, columns: {string: {string}}, stays?: string)
+    -- That window can also come from another column.
+    local seen = false
+    for column, ids in pairs(self.windows) do
+      local n = place_of(ids, stays or "")
+      if n ~= nil and self:shows(column, n) then seen = true end
+    end
     local tops: mut {string: string} = {}
     for column, ids in pairs(columns) do
       local was, top = self.windows[column] or {}, self.tops[column]
-      local first, last = range_of(was, top, self.rows)
-      local n = if stays ~= nil then place_of(was, stays!) else nil end
+      local first = (range_of(was, top, self.rows))
       -- Without windows before, the id of the first one comes from the last run.
       if #was > 0 and table.concat(was, " ") ~= table.concat(ids, " ") then
         self.given[column] = nil
         top = ids[if #was == #ids then first else heir_of(was, ids, first) or 1 end]
-        if n ~= nil and n >= first and n <= last then
+        if seen and place_of(ids, stays or "") ~= nil then
           top = ids[first_with(ids, top, self.rows, stays!)]
         end
       end
@@ -251,8 +258,8 @@ local class View
     for _, id in ipairs(before) do
       if place_of(columns, id) ~= nil then left = left + 1 end
     end
-    if #before == 0 then
-      -- The id of the first one comes from the last run.
+    if #before == 0 or (self.reported ~= nil and place_of(columns, self.first) ~= nil) then
+      -- The id of the first one comes from the last run, or from the host.
     elseif left == #before and #before == #columns then
       self.first = columns[at] or ""
     else

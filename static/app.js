@@ -523,6 +523,8 @@ class Parts {
   }
 }
 
+/** Ends the sizes that `size` gave: the person has set other ones. */
+function loose(parts) { if (!parts.across) for (const one of parts.all) if (one.how) { one.how = undefined; one.fit(); } }
 /** The drag of a window or a column that goes on now, so that a layout of the program can come during it (`lay`). */
 let dragged;
 /** Returns the box that drags `part`. `into(event)` returns the Parts under the pointer. */
@@ -533,10 +535,10 @@ function handle(part, into) {
     down.preventDefault();
     const drag = new AbortController(), {signal} = drag, before = new Map();
     let moved = false, {first} = view, onto;
-    const hold = parts => { if (!before.has(parts)) { view.climb?.end?.(); parts.measure(); before.set(parts, {was: parts.all.map(one => [one, one.size]), from: parts.first}); } };
+    const hold = parts => { if (!before.has(parts)) { view.climb?.end?.(); parts.measure(); before.set(parts, {was: parts.all.map(one => [one, one.size, one.how]), from: parts.first}); } };
     hold(part.within);
     // Restore the original layout before each move, so that the path of the pointer has no effect on the result.
-    const back = () => { for (const [parts, {was, from}] of before) { parts.all = was.map(([one, size]) => { one.size = size; return one; }); parts.first = from; parts.left = undefined; } view.first = first; };
+    const back = () => { for (const [parts, {was, from}] of before) { parts.all = was.map(([one, size, how]) => { one.size = size; if (one.how !== how) { one.how = how; one.fit?.(); } return one; }); parts.first = from; parts.left = undefined; } view.first = first; };
     // While the pointer rests at a side of the page, the next column comes from there.
     let last, side = 0, since = 0; const onward = setInterval(() => {
       if (!moved || small.matches || !view.more) return;
@@ -556,7 +558,7 @@ function handle(part, into) {
       onto?.classList.remove('onto'); onto = part.kind === 'window' ? document.elementFromPoint(event.clientX, event.clientY)?.closest('.numbers > button') : undefined; onto?.classList.add('onto');
       if (onto) { back(); for (const parts of before.keys()) parts.lay(); return; }
       const to = into(event) ?? part.within;
-      hold(to); back();
+      hold(to); back(); for (const parts of before.keys()) loose(parts);
       const from = [...before].find(([, {was}]) => was.some(([one]) => one === part))[0];
       if (to.across) view.put(part, event.clientX);
       else if (from.all.length > 1 || from !== to) { from.remove(part); to.put(part, event.clientY); }
@@ -579,7 +581,7 @@ function edge(part) {
     if (down.button !== 0 || !before) return;
     down.preventDefault(); line.setPointerCapture(down.pointerId); within.measure();
     const drag = new AbortController(), {signal} = drag, was = before.size, both = was + part.size, wide = seen.map(({size}) => size), n = seen.indexOf(part), at = event => across ? event.clientX : event.clientY;
-    line.classList.add('held'); before.sized = part.sized = true;
+    line.classList.add('held'); before.sized = part.sized = true; loose(within);
     for (const one of [before, part]) one.element.style.maxHeight = '';
     line.addEventListener('pointermove', event => { before.size = Math.max(least, Math.min(both - least, was + at(event) - at(down))); part.size = both - before.size; if (across) { wide[n - 1] = before.size; wide[n] = part.size; const all = sum(wide, 0, wide.length); view.places = wide.map(one => one / all); } within.lay(); }, {signal});
     for (const type of ['pointerup', 'pointercancel']) line.addEventListener(type, () => { drag.abort(); line.classList.remove('held'); keep(); }, {signal});
@@ -682,7 +684,7 @@ const view = {
       if (Math.abs(at - strip.scrollLeft) > 2) continue;
       const by = n - this.at;
       // The columns are there already, so the page does not wait for the program.
-      if (by) { const {shares} = this; this.first = all[n]; if (!small.matches) this.places = shares.map((_, at) => shares[mod(at + by, shares.length)]); write('page/ctl', `turn ${by}`); }
+      if (by) { const {shares} = this; this.first = all[n]; if (!small.matches) this.places = shares.map((_, at) => shares[mod(at + by, shares.length)]); this.sure = write('page/ctl', `turn ${by}`); }
       this.rest(); if (by) { this.draw(); if (!small.matches) this.meet(); }
       return;
     }
@@ -706,6 +708,8 @@ const view = {
   },
   /** A scroll up or down with Cmd, as `pull` is for one to a side. `rises` is the one that waits for the sizes of the program. */
   climb: undefined, rises: undefined,
+  /** The number of the last write of a move that the page has made already. The layouts that come before its answer have an older view. */
+  sure: undefined,
   /**
    * Goes to the next window of `column` below or above, after a scroll by `y` pixels: one window for each scroll. The window grows with resistance, as
    * the columns follow in `drag`, and then quickly to its new size.
@@ -842,7 +846,7 @@ let wrote;
 function keep() {
   room();
   const {seen} = view, wide = view.widths(), all = sum(wide, 0, wide.length);
-  const rows = columns.all.map(column => ({id: column.id, size: Math.max((wide[seen.indexOf(column)] ?? 0) / all, .001), seen: seen.includes(column), windows: column.windows.all.map(one => ({id: one.id, size: Math.max(one.size, .001), seen: column.windows.chosen.includes(one)}))}));
+  const rows = columns.all.map(column => ({id: column.id, size: Math.max((wide[seen.indexOf(column)] ?? 0) / all, .001), seen: seen.includes(column), windows: column.windows.all.map(one => ({id: one.id, size: Math.max(one.size, .001), seen: column.windows.chosen.includes(one), how: one.how}))}));
   wrote = outline(rows); write('page/layout', JSON.stringify(rows));
 }
 
@@ -1900,11 +1904,12 @@ class Window {
   }
 }
 
-/** Shows exactly the columns and windows that `rows` lists. If the next message goes to a window, `next` is true, and no other one becomes active. */
+/** Shows exactly the columns and windows that `rows` lists. `next` is the part that the layout answers for or that the next message goes to: then no other window becomes active. */
 function lay(rows, next) {
+  if (rows.some(({seen}) => seen === undefined)) { heard.failed({text: OLD}); return; }
   // A scroll waits for this layout, and goes on from the sizes that show now.
-  const {rises} = view, high = new Map(rises?.windows.all.filter(one => !one.element.classList.contains('off')).map(one => [one, one.element.getBoundingClientRect().height])), low = rises?.windows.seen;
-  view.rises = undefined; view.climb?.end?.(); dragged?.back();
+  const rises = view.rises?.its.one.id === next ? view.rises : undefined, high = new Map(rises?.windows.all.filter(one => !one.element.classList.contains('off')).map(one => [one, one.element.getBoundingClientRect().height])), low = rises?.windows.seen;
+  if (rises) view.rises = undefined; view.climb?.end?.(); dragged?.back();
   const seen = new Set(), known = columns.all.length > 0, here = current?.element.contains(document.activeElement);
   const part = ({id, size}, Kind) => { if (!parts.has(id)) parts.set(id, new Kind(id)); const it = parts.get(id); it.size = size; seen.add(id); return it; }, fitted = [];
   // If only the view changed, the columns move there.
@@ -1916,7 +1921,7 @@ function lay(rows, next) {
     return column;
   });
   const shown = rows.filter(({seen}) => seen);
-  view.first = parts.get(shown[0]?.id); view.places = shown.map(({size}) => size);
+  if (!view.sure || !columns.all.includes(view.first)) { view.first = parts.get(shown[0]?.id); view.places = shown.map(({size}) => size); }
   for (const column of columns.all) column.windows.lay();
   for (const one of fitted) one.fit();
   if (same && view.first !== was && !map.on && !dragged) view.lay(from); else columns.lay();
@@ -1984,7 +1989,7 @@ const map = {
     if (this.on) return this.close();
     if (!one) return;
     const place = one.element.getBoundingClientRect(); document.activeElement?.blur?.(); getSelection().removeAllRanges(); button.leave();
-    this.on = true; this.turn(true);
+    this.on = true; this.from = view.first; this.turn(true);
     for (const part of parts.values()) if (part.kind === 'window') part.element.dataset.name = part.tag.element.textContent.trim().split(/[\s|]/)[0];
     const from = this.near(one, place); this.fit(); this.go(from, columns.element.style.transform);
   },
@@ -2038,6 +2043,7 @@ const map = {
     if (!this.on) return;
     const to = one ?? (parts.has(current?.id) ? current : undefined);
     // The program first brings its column into view.
+    if (view.first !== this.from) this.moved = true;
     if (to && (one || this.moved) && !visible(to)) { this.goes = {to, one}; write(`${to.id}/ctl`, to.kind === 'column' ? 'show' : 'focus'); return; }
     this.on = false;
     const small = columns.element.style.transform;
@@ -2177,6 +2183,7 @@ function restart() {
   machine.terminate(); machine = next;
   // Reset what a reload would reset.
   document.activeElement?.blur?.(); talk.quit(false); if (map.on) { map.on = false; map.turn(false); }
+  later = wrote = view.sure = view.rises = undefined;
   lay([]); writing.clear(); sent.clear(); seen = 0; page.status.textContent = ''; tell('Loading cosmic', true);
 }
 function locks({data: {kind, id}}) { if (kind === 'again') restart(); else if (kind === 'locked') unlock(id); else if (kind === 'lock') lock_up(); }
@@ -2191,10 +2198,11 @@ function started() {
   measures.add('page', loaded?.type ?? 'navigate', performance.now() - waited, {at: performance.timeOrigin, html: loaded?.responseEnd ?? 0, script: scripted, passkey: waited, ...browser()});
   sizes(); setInterval(() => { if (!document.hidden) sizes(); }, 300_000);
 }
+const OLD = '~/apps/windows/main.tl is of an older version, whose messages this page does not know';
 /** A layout that came before the program had the one that the page wrote. */
 let later;
 /** Returns what shows of the layout `rows`, to compare it with another one. */
-const outline = rows => JSON.stringify(rows.map(({id, size, seen, windows}) => [id, seen ? size.toFixed(3) : 0, windows.map(({id, size, seen}) => [id, seen, size.toFixed(2)])]));
+const outline = rows => JSON.stringify(rows.map(({id, size, seen, windows}) => [id, seen ? size.toFixed(3) : 0, windows.map(({id, size, seen, how}) => [id, seen, size.toFixed(2), how])]));
 let ready = false;
 machine.onmessage = event => {
   const {data} = event, {kind} = data, start = performance.now();
@@ -2210,10 +2218,10 @@ machine.onmessage = event => {
   const one = parts.get(data.id), text = kind === 'cursor' && data.body ? 'body' : TEXTS[kind], waits = text === 'body' && one?.composing;
   if (waits) one.missed = true;
   // A text that the person has changed since is outdated.
-  if (kind === 'layout' && writing.has('page/layout')) later = data;
+  if (kind === 'layout' && (view.sure || writing.has('page/layout'))) { if (!writing.has('page/layout')) wrote = undefined; later = data; }
   if (!waits && !(text && writing.has(`${data.id ?? 'page'}/${text}`))) heard[kind]?.(data, data.id === 'page' ? page : parts.get(data.id));
   // The person has changed that program, so an update did not replace it.
-  if (!kind) heard.failed({text: '~/apps/windows/main.tl is of an older version, whose messages this page does not know'});
+  if (!kind) heard.failed({text: OLD});
   const ms = performance.now() - start;
   // Most messages take less, and say nothing about speed.
   if (ms >= 1) measures.add('draw', kind, ms);
@@ -2230,9 +2238,9 @@ const heard = {
     const output = document.createElement('pre'), link = document.createElement('a'); output.textContent = faults ?? ''; Object.assign(link, whole || NEW ? {href: location.pathname + location.search, textContent: 'Reload the page'} : {href: '?plain', textContent: 'Start with the original files. Your files stay in ~/'});
     tell(text); columns.element.replaceChildren(made('body', link, output));
   },
-  did({n, error}) { seen = n; for (const one of parts.values()) one.drawing?.did(n); for (const [path, last] of writing) if (last <= n) writing.delete(path); if (later && !writing.has('page/layout')) { const {columns} = later; later = undefined; if (outline(columns) !== wrote) lay(columns); } if (error) console.warn(error); },
+  did({n, error}) { seen = n; for (const one of parts.values()) one.drawing?.did(n); for (const [path, last] of writing) if (last <= n) writing.delete(path); if (view.sure <= n) view.sure = undefined; if (later && !view.sure && !writing.has('page/layout')) { const {columns} = later; later = undefined; if (outline(columns) !== wrote) lay(columns); } if (error) console.warn(error); },
 
-  layout({columns, id}) { document.querySelector('.page').classList.remove('loads'); lay(columns, Boolean(id)); },
+  layout({columns, id}) { document.querySelector('.page').classList.remove('loads'); lay(columns, id); },
   strip({rows}) { if (rows) view.rows = rows; },
   // A line that a program wrote is not one that the person typed.
   tag({text}, one) { if (!one) return; const {line} = one.tag; one.tag.set(text); if (one.tag.line !== line) one.tag.fresh = false; one.fit?.(); },

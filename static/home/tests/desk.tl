@@ -115,7 +115,7 @@ local class Desk
   mut columns: mut {{string}}
   --- The numbers of the columns in view, such as `2,3`.
   mut seen: string
-  --- Whether the page holds the view itself, as one of an older version does.
+  --- Whether the page holds the view itself, as the apps for the Mac and the iPhone do.
   mut reports: boolean
   column_ids: mut {string}
   mut page_tag: string

@@ -28,7 +28,7 @@ local record Host
 
     --- The columns and their windows, in `columns`, and which columns are in view. What is not in it is gone. The host draws the columns with `seen`
     --- beside each other. The others wait at their left and right, in the same order. If only the view changed, the host moves the columns there.
-    --- With `id`, the next message goes to that part, so the host makes no other window active before it.
+    --- With `id`, the layout is the answer to an act on that part, or the next message goes to it. The host then makes no other window active.
     ---
     --- The program gets this in `page/room`: the `width` of the host, `least`, the minimum width of a column, and `single`, whether it shows one column,
     --- however wide it is. `page/ctl` moves the view: `left`, `right`, `turn BY`, which is also for a move that the host has made itself, and

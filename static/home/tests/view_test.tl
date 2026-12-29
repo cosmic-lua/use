@@ -289,7 +289,7 @@ local function test_a_drag_changes_the_view()
   end)
 end
 
---- A page of an older version holds the view itself, as the apps for the Mac and the iPhone do.
+--- A page can hold the view itself, as the apps for the Mac and the iPhone do.
 local function test_a_page_that_holds_the_view()
   Desk.run(function(desk)
     desk.reports = true
@@ -304,10 +304,50 @@ local function test_a_page_that_holds_the_view()
     desk:heard("column", function(one: Host.Message): boolean return one.n == 3 end, said)
     desk:ctl("home.md", "show")
     sees(desk, "1,2")
+    -- The columns of a layout come back into view, the first one last.
+    desk:line("home.md", "win cat page/layout > before; win write page/layout < before; rm before")
+    desk:heard("came", function(one: Host.Message): boolean return one.id == desk.column_ids[2] end, said)
+    desk:heard("came", function(one: Host.Message): boolean return one.id == first end, said)
+    -- This page goes round from the last column to the first one.
+    local last = desk.column_ids[3]!
+    desk:write("page/view", '{"first":"' .. last .. '","fits":2,"shares":"{}"}')
+    desk:line("page", "New z.txt")
+    desk:window("z.txt")
+    assert(#desk.columns[3]! == 1, desk:picture())
+    desk:write("page/view", '{"first":"' .. first .. '","fits":2,"shares":"{}"}')
     -- The new window goes to the last column that this page reported.
     desk:line("home.md", "echo hi")
     desk:text("+echo", "hi")
     assert(#desk.columns[2]! == 1, desk:picture())
+  end)
+end
+
+local function test_a_window_that_a_person_moves_stays_in_view()
+  Desk.run(function(desk)
+    for _, name in ipairs({ "a.txt", "b.txt" }) do
+      desk:line("page", "New " .. name)
+      desk:window(name)
+    end
+    desk:press("page", "Newcol")
+    desk:line("home.md", "New c.txt")
+    desk:window("c.txt")
+    desk:line("c.txt", "Move 2")
+    for _, place in ipairs({ "1d", "2", "1a", "2", "1" }) do
+      desk:line("c.txt", "Move " .. place)
+      assert((" " .. desk:shown() .. " "):find(" c.txt ", 1, true) ~= nil, place .. ": " .. desk:shown())
+    end
+  end)
+end
+
+local function test_a_refused_layout_shows_what_the_page_did_not_have()
+  Desk.run(function(desk)
+    desk:line("home.md", "New a.txt")
+    local a = desk:window("a.txt").id
+    local said = #desk.said
+    desk:write("page/layout", string.format('[{"id":%q,"size":1,"seen":true,"windows":[{"id":%q,"size":1,"seen":true}]}]', desk.column_ids[1]!, desk:window("home.md").id))
+    assert(desk.refused ~= nil)
+    desk:heard("tag", function(one: Host.Message): boolean return one.id == a end, said)
+    desk:heard("body", function(one: Host.Message): boolean return one.id == a end, said)
   end)
 end
 
