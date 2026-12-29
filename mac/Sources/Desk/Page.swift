@@ -243,7 +243,9 @@ public final class Page: NSView, Owner {
       guard let one, !(it.how == "lost" && current != nil), let place = it.data.flatMap({ try? JSONDecoder().decode(Where.self, from: Data($0.utf8)) }) else { return }
       if it.how == "before" { one.before = place } else { one.restore(place) }
     case "back": back()
-    case "act": one?.tag_.act(it.how ?? "")
+    case "act": one?.tag_.acts(it.how ?? "")
+    // A command that needs the page. The words of a note that the person types now belong to it.
+    case "does": if let one { _ = one.tag_.act(it.how ?? "", here: one.asking != nil && one.tag_.isFocused) }
     case "entered": one?.entered(it.how ?? "", it.text ?? "")
     case "turn": turn(by: it.by ?? 0)
     case "column": go(column: it.n ?? 0)
