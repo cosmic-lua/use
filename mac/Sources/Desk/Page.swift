@@ -1,6 +1,6 @@
 import AppKit
-import AuthenticationServices
 import Host
+import LocalAuthentication
 
 /// Keeps the person's keys, by host.
 public protocol Keys: AnyObject {
@@ -10,7 +10,7 @@ public protocol Keys: AnyObject {
 
 /// Draws the windows that static/home/apps/windows/main.tl holds, and reports the actions of the person to it. The page has a tag and columns, a column has
 /// a tag and windows, and a window has a tag and a body. The page makes no decisions about them. This is the native form of static/app.js.
-public final class Page: NSView, Owner, ASWebAuthenticationPresentationContextProviding {
+public final class Page: NSView, Owner {
   public let id = "page"
   var page: Page? { self }
   var active: Bool { true }
@@ -18,7 +18,12 @@ public final class Page: NSView, Owner, ASWebAuthenticationPresentationContextPr
   /// It goes on after a restart of the machine, and ends with the app. Without it, the programs use the bridge that the person starts.
   private let bridge: Bridge?
   private var bridged = false
-  private var signing: ASWebAuthenticationSession?
+  /// Gives the key of this app for the bridge of the person.
+  private let pass: Seal
+  /// That key, while the person looks for the code of the bridge.
+  private var signs: Data?
+  /// Asks the person for the code that the bridge printed. Returns nil if they cancel.
+  public lazy var code: @MainActor () async -> String? = { [weak self] in await self?.asksCode() }
   private let carry: Carry
   /// The programs while the app is closed. Without it, each start of the app starts them anew.
   private let nap: Nap?
@@ -69,8 +74,8 @@ public final class Page: NSView, Owner, ASWebAuthenticationPresentationContextPr
   /// Counts the layouts of the program. A drag ends when a new one comes, because it can name other windows.
   private var layouts = 0
 
-  public init(_ places: Places, keys: Keys, seal: Seal, bridge: Bridge?, carry: Carry, nap: Nap? = nil) {
-    self.places = places; self.keys = keys; self.seal = seal; vault = Vault(places); self.bridge = bridge; self.carry = carry; self.nap = nap
+  public init(_ places: Places, keys: Keys, seal: Seal, pass: Seal, bridge: Bridge?, carry: Carry, nap: Nap? = nil) {
+    self.pass = pass; self.places = places; self.keys = keys; self.seal = seal; vault = Vault(places); self.bridge = bridge; self.carry = carry; self.nap = nap
     style = Style()
     look = Look(style, dark: true); numbers = Numbers(look: look); status = Status(look: look)
     super.init(frame: .zero)
@@ -293,20 +298,41 @@ public final class Page: NSView, Owner, ASWebAuthenticationPresentationContextPr
     }
   }
 
-  /// Opens an address in the browser of the person. The sign-in to their bridge ends at an address that comes back here, with the key of their passkey
-  /// (static/sign-in.js).
-  private func browse(_ url: URL) {
-    if url.absoluteString != Bridge.person + "/sign-in?app" { NSWorkspace.shared.open(url); return }
-    let scheme = "as.cosmic.app"
-    signing = ASWebAuthenticationSession(url: url, callback: .customScheme(scheme)) { [weak self] back, error in
-      DispatchQueue.main.async {
-        if let back { self?.write("page/bridge", String(back.absoluteString.dropFirst(scheme.count + 1))) }
-        else if let error, (error as? ASWebAuthenticationSessionError)?.code != .canceledLogin { self?.write("page/status", "Not signed in to the bridge: \(error.localizedDescription)") }
-      }
-    }
-    signing?.presentationContextProvider = self; signing?.start()
+  /// Opens an address in the browser of the person. The address of the sign-in to their bridge is for this app, which has its own key.
+  public func browse(_ url: URL) {
+    let its = (bridge?.environment["BRIDGE"] ?? Bridge.person) + "/sign-in"
+    if url.absoluteString == its { signs = nil; signIn(new: false) } else if url.absoluteString == its + "#new" { signIn(new: true) } else { NSWorkspace.shared.open(url) }
   }
-  public func presentationAnchor(for _: ASWebAuthenticationSession) -> ASPresentationAnchor { window ?? ASPresentationAnchor() }
+  /// Gives the machine the key of this app for the bridge. With `new` it also gives the code that the bridge printed, and makes a key if it holds none.
+  private func signIn(new: Bool) {
+    let file = places.disk.appendingPathComponent("bridge.json")
+    Task { @MainActor [weak self, pass, code] in
+      do {
+        let record = FileManager.default.fileExists(atPath: file.path) ? try Data(contentsOf: file) : nil
+        var its = ""
+        if new || record == nil {
+          guard let said = await code() else { self?.signs = nil; return }
+          // The person can also paste the whole address that the bridge printed.
+          its = String(said.split(separator: "#").last ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        var key = self?.signs
+        if key == nil, !new, let record {
+          // The record of another Mac opens nothing here, and a new key takes its place. The person cannot have caused another error than one of `LAError`.
+          do { key = try await pass.open(record) } catch where !(error is LAError) { self?.signIn(new: true); return }
+        }
+        if key == nil { let made = try await pass.make(); try made.record.write(to: file, options: .atomic); key = made.key }
+        self?.signs = its.isEmpty ? key : nil
+        self?.write("page/bridge", key!.map { String(format: "%02x", $0) }.joined() + " " + its)
+      } catch { self?.write("page/status", "Not signed in to the bridge: \(error.localizedDescription)") }
+    }
+  }
+  private func asksCode() async -> String? {
+    guard let window else { return nil }
+    let ask = NSAlert(), field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+    ask.messageText = "Sign in to the bridge"; ask.informativeText = "Paste the code that the bridge printed in your terminal. The bridge then knows this app."
+    ask.accessoryView = field; ask.addButton(withTitle: "Sign in"); ask.addButton(withTitle: "Cancel"); ask.window.initialFirstResponder = field
+    return await ask.beginSheetModal(for: window) == .alertFirstButtonReturn ? field.stringValue : nil
+  }
 
   // MARK: Columns and windows
 
