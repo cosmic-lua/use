@@ -70,7 +70,7 @@ local function test_a_folder_is_shown_as_links()
     local body = desk:window("proj/").body:gsub("%d+%-%d+%-%d+T%d+:%d+:%d+Z", "TIME"):gsub("%(</[^>]-/proj/", "(<")
     assert(body == [[
 | [size](<!Sort size>) | [changed](<!Sort changed>) | [name ↑](<!Sort name>) |
-| ---: | --- | --- |
+| ---: | :--- | :--- |
 | 1 item | TIME | [sub/](<sub/>) |
 | 1.5K | TIME | [a\_b\*.txt](<a_b*.txt>) |
 | 5 | TIME | [b.sh](<b.sh>) |

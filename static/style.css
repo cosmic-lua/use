@@ -106,6 +106,18 @@ body { user-select: none; -webkit-user-select: none; }
 ::highlight(c-operator), .c-operator { color: var(--c-operator); } ::highlight(c-property), .c-property { color: var(--c-property); } ::highlight(c-string), .c-string { color: var(--c-string); } ::highlight(c-type), .c-type { color: var(--c-type); } ::highlight(c-emphasis), .c-emphasis { color: var(--c-emphasis); }
 ::highlight(c-heading), .c-heading { color: var(--c-heading); } ::highlight(c-link), .c-link { color: var(--c-link); } ::highlight(c-mark), .c-mark { color: var(--c-mark); } ::highlight(c-quote), .c-quote { color: var(--c-quote); } ::highlight(c-strong), .c-strong { color: var(--c-strong); }
 [hidden] { display: none !important; }
+/* The marks on a window (drawing.js). They let the mouse through, except while the person draws. */
+.drawing { position: absolute; z-index: 1; overflow: hidden; pointer-events: none; outline: 0; } .drawing > div { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
+.ink { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: visible; fill: none; stroke: var(--pen); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.ink .hit { stroke: transparent; stroke-width: 14; } .ink text { fill: var(--pen); stroke: none; font: var(--mono-size)/1.3 var(--mono); } .ink .paper { fill: var(--paper); stroke: var(--pen); stroke-width: 1; } .ink text.hit { fill: transparent; }
+.ink circle { fill: var(--paper); stroke-width: 2; } .ink .chosen > :first-child { filter: drop-shadow(0 0 3px var(--pen)); }
+/* The words of the mark are deleted. */
+.ink .gone { opacity: .4; stroke-dasharray: 2 6; }
+.draws > .drawing .hit { pointer-events: stroke; } .draws > .drawing :is(text.hit, circle) { pointer-events: all; } .draws .mark { cursor: pointer; } .draws .chosen { cursor: move; } .draws circle { cursor: grab; }
+.draws > .body, .draws > .plain > .typed { cursor: crosshair; touch-action: none; } .draws[data-tool=text] > :is(.body, .plain) { cursor: text; }
+.draws > .body * { cursor: inherit; }
+.label { position: absolute; width: 260px; padding: 3px 5px; border: 1px solid var(--pen); border-radius: var(--round); background: var(--paper); color: var(--pen); font: var(--mono-size)/1.3 var(--mono); outline: 0; pointer-events: auto; user-select: text; -webkit-user-select: text; }
+::highlight(tool) { background: color-mix(in srgb, var(--pen) 45%, transparent); color: var(--ink); }
 /* The sign after the words of a heading, which collapses its section. The page shows it while the pointer is on the text, and always if the section is collapsed. */
 .body > [data-fold]::after, .sign::before { content: '\a0▾'; color: var(--soft); font: .85em/1 var(--mono); white-space: pre; cursor: pointer; }
 .body > [data-fold=closed]::after, .sign[data-fold=closed]::before { content: '\a0▸ …'; }
@@ -124,7 +136,7 @@ h1, h2, h3 { color: var(--ink); font-weight: 600; line-height: 1.3; margin: 1.2e
 h1 { font-size: 1.5em; line-height: 1.2; } h2 { font-size: 1.19em; } h3 { font-size: 1.06em; }
 p, ul, ol, pre, table { margin: 0 0 1em; }
 ul, ol { padding-left: 1.5em; }
-a { color: var(--link); }
+a { color: var(--link); text-decoration-thickness: 1px; text-underline-offset: .2em; }
 code { font-family: var(--mono); font-size: 1em; } :not(pre) > code { padding: 0 .3em; border-radius: var(--round); background: color-mix(in srgb, var(--text) 13%, transparent); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 pre { background: var(--field); padding: 10px 14px; border-radius: var(--round); overflow: auto; }
 pre code { font-size: .9em; }
@@ -136,9 +148,14 @@ blockquote { margin: 1em 0; padding: 1px 0 1px 14px; border-left: 3px solid var(
 .body > blockquote { border-color: var(--link); color: var(--ink); } .body > blockquote:not(:first-child) { margin-top: 1.8em; }
 /* The time is at the right of the first line of the quote. */
 .body > p:has(> time:only-child):has(+ blockquote) { float: right; margin: 1.05em 0 0 16px; }
-th, td { padding: 3px 14px 3px 0; text-align: left; border-bottom: 1px solid var(--line); }
-/* A right-aligned column has numbers, and it keeps its width in a narrow window. */
-:is(th, td)[align=right] { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; } td > time { white-space: nowrap; }
+/* A table has a line above, a line below and a thinner one under its heading. If it is wider than the text, it scrolls sideways between them. */
+table { display: block; width: fit-content; overflow-x: auto; border: solid var(--line); border-width: 2px 0; border-collapse: collapse; } .body table { max-width: min(100%, var(--width)); }
+th, td { padding: 5px 28px 5px 0; text-align: right; vertical-align: top; overflow-wrap: break-word; font-variant-numeric: tabular-nums; } :is(th, td):last-child { padding-right: 0; }
+/* In the list of a folder (lib/folder.tl), a long name breaks in place of the scroll. */
+table:has(th > a[href^="!Sort "]) td > a { overflow-wrap: anywhere; }
+thead:not(:only-child) { border-bottom: 1px solid var(--line); } tr:first-child > * { padding-top: 7px; } tr:last-child > * { padding-bottom: 7px; }
+/* Markdown aligns a column by its signs: `:---` left, `:---:` in the middle. A column with `---:` keeps its width in a narrow window. */
+[align=left] { text-align: left; } [align=center] { text-align: center; } [align=right], td > time { white-space: nowrap; }
 /* The result of a view in place of a block (lib/parts.tl). */
 .block { margin: 0 0 .9em; } .block .stack { display: grid; gap: 8px; } .block .row { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
 .block label, .choice { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; } .block .stack > label > span:first-child, .block .stack > .choice > span:first-child { flex: none; min-width: 7em; color: var(--soft); }

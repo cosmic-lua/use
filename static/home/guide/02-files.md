@@ -24,6 +24,19 @@ A window works in the folder of its file, and a name that you type begins there.
 
 To delete a file, type `rm list.md`. It prints nothing if it worked. `Del` closes only the window, and the file stays.
 
+## tables
+
+To make a table in a Markdown text, write its heading, a line of dashes and its rows:
+
+```
+| what | who | cost |
+| :--- | --- | --- |
+| tickets | Ana | 120 |
+| a map | Ben | 9 |
+```
+
+The text in a column is at the right. With `:---` it is at the left, and with `:---:` in the middle.
+
 ## images
 
 Paste an image, or drop a file on a window. The page stores the file in the folder of that window and opens it in a new window.
