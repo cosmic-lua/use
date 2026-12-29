@@ -114,6 +114,13 @@ class Tag {
         event.preventDefault(); if (!owner.seeking) this.complete(event.shiftKey ? 'last' : 'next');
         return;
       }
+      if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey && !owner.seeking && !owner.asking) {
+        const up = event.key === 'ArrowUp', {start} = this, at = getSelection();
+        if (this.ends(up)) { event.preventDefault(); this.does('past', up ? 'up' : 'down'); }
+        // From a lower row, Up stays in the line after the bar, so that the next Up brings back the line before.
+        else if (up && start && at.isCollapsed && at.focusNode === element.firstChild && at.focusOffset > start) { event.preventDefault(); at.modify('move', 'backward', 'line'); if (at.focusOffset < start) at.collapse(element.firstChild, start); }
+        return;
+      }
       if (event.key === 'Escape' && this.completes) { event.preventDefault(); this.complete('back'); return; }
       if (event.key === 'Escape' && this.barred) { event.preventDefault(); this.unbar(); return; }
       if (event.key !== 'Enter') return;
@@ -171,6 +178,17 @@ class Tag {
     before.selectNodeContents(element); if (here) before.setEnd(here.startContainer, here.startOffset);
     const from = before.toString().length; this.stays();
     this.does('enter', `${JSON.stringify({from, to: from + (here ? here.toString().length : 0), note, fresh, asking, held: held && {text: held.text, start: held.start, end: held.end, jumped: held.jumped}})}`);
+    // The program empties the bar when the line runs. The page does it at once, so that the next words do not join the line.
+    if (fresh && !note && !asking && here && (here.collapsed || here.toString().trim() === this.line) && this.start && from >= this.start) { this.set(element.textContent.slice(0, this.start)); this.fresh = false; }
+  }
+  /** The place of the first letter after the bar and its space, or 0 without a bar. */
+  get start() { return /^[^|]*\| ?/.exec(this.element.textContent)?.[0].length ?? 0; }
+  /** Whether the cursor is after the bar, in the first visual row of the line (`up`) or in the last one. */
+  ends(up) {
+    const node = this.element.firstChild, {start} = this, {focusNode, focusOffset} = getSelection(), at = Math.max(focusOffset, start);
+    if (!start || focusNode !== node || focusOffset < start - 1) return false;
+    const range = new Range(); range.setStart(node, up ? start : at); range.setEnd(node, up ? at : node.length);
+    return new Set([...range.getClientRects()].map(({top}) => Math.round(top))).size < 2;
   }
   /** Whether the right end of the tag lists the matches of a completion. */
   get completes() { return Boolean(this.owner.status?.querySelector('a[href^="!Complete"]')); }
@@ -275,7 +293,7 @@ class Tag {
   set(text) {
     const {element} = this, old = element.textContent, at = getSelection();
     if (old === text) return;
-    const inside = at.isCollapsed && element.contains(at.focusNode) && at.focusNode.nodeType === Node.TEXT_NODE ? at.focusOffset : -1;
+    const inside = element.contains(at.focusNode) && at.focusNode.nodeType === Node.TEXT_NODE ? at.focusOffset : -1;
     element.textContent = text;
     if (inside >= 0) {
       let same = 0;
@@ -1375,7 +1393,8 @@ class Window {
    */
   entered(as, line) {
     if (as === 'ask') return this.begin('', true);
-    this.asking = null; this.tag.fresh = false;
+    if (this.asking || as !== 'run') this.tag.fresh = false;
+    this.asking = null;
     if (as !== 'note') return;
     this.held = null; lit(); this.tag.put(line, false);
     // After a note, the focus returns to the text.
@@ -2024,7 +2043,8 @@ const heard = {
 
   layout({columns}) { document.querySelector('.page').classList.remove('loads'); lay(columns); },
   strip({count, first: id, shares}) { view.count = count; if (id) first = id; Object.assign(view.known, JSON.parse(shares ?? '{}')); view.lay(); room(); },
-  tag({text}, one) { one?.tag.set(text); one?.fit?.(); },
+  // A line that a program wrote is not one that the person typed.
+  tag({text}, one) { if (!one) return; const {line} = one.tag; one.tag.set(text); if (one.tag.line !== line) one.tag.fresh = false; one.fit?.(); },
   words({name, ranges, dim}, one) { if (one) { one.name = name; one.tag.words = ranges; one.tag.dim = dim; Tag.mark(); } },
   status({html, work, says, listens}, one) { if (one) { one.status.innerHTML = html; if (one.kind === 'window') { one.element.classList.toggle('listens', Boolean(listens)); one.works(work ?? '', says ?? ''); one.fit(); } Tag.mark(); } },
   state({state}, one) { one?.state(state); },
@@ -2050,7 +2070,7 @@ const heard = {
   cursor({to, body}, one) {
     const {tag, element} = one ?? {};
     if (body) { if (one?.placed && document.activeElement === one.typed) one.point(to, to); return; }
-    if (to !== undefined) { if (tag && document.activeElement === tag.element) getSelection().collapse(tag.element.firstChild, to); return; }
+    if (to !== undefined) { if (tag) { tag.fresh = true; if (document.activeElement === tag.element) getSelection().collapse(tag.element.firstChild, Math.min(to, tag.element.textContent.length)); } return; }
     if (one?.console) { if (!finger || document.activeElement === one.typed) { one.typed.focus({preventScroll: true}); one.write(); one.follows = true; } return; }
     if (element && !finger) { tag.element.focus(); getSelection().collapse(tag.element.firstChild, tag.element.firstChild.length); }
   },

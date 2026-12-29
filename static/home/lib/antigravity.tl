@@ -265,7 +265,7 @@ function Antigravity.prompt(talk: Bridge.Talk, words: string): (true) | (nil, Fa
     end
     local line, late = lines:receive(Clock.ms(100))
     if line == false then
-      trouble = trouble or unsent or Bridge.ended(id, "Antigravity")
+      trouble = trouble or Bridge.ended(id, "Antigravity", unsent)
     elseif line ~= nil then
       take(line)
       if answered ~= nil then answered = Clock.monotonic_ns() end

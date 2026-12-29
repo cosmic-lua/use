@@ -52,7 +52,7 @@ if arg[1] == "--try" then
     if window ~= "" then break end
     assert(Clock.sleep(Clock.ms(50)))
   end
-  assert(Link.write(window .. "/ctl", "line cosmic " .. file .. "\nrun cosmic " .. file))
+  assert(Link.write(window .. "/ctl", "run cosmic " .. file))
   -- This window has nothing to show.
   assert(Link.write(own .. "/ctl", "del"))
   return

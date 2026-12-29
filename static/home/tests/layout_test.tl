@@ -1,6 +1,7 @@
 --- Where windows go, and what keeps the page tidy.
 
 local Desk = require("tests.desk")
+local Json = require("cosmic.json")
 local Test = require("cosmic.test")
 
 Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
@@ -226,4 +227,44 @@ local function test_the_demo_leaves_the_work_of_the_person()
     end)
     assert(desk:window("+Notes").body == notes, desk:picture())
   end)
+end
+
+local function test_a_program_opens_in_a_column_by_number()
+  Desk.run(function(desk)
+    desk:line("home.md", "echo hi")
+    desk:over("+echo")
+    desk:line("home.md", "for name in one two three; do win run -i --column 3 sh $name.sh; done > ids")
+    desk:text("+sh3", "tick")
+    desk:text("+sh2", "tick")
+    desk:text("+sh", "tick")
+    -- They take their places in the order of their first words.
+    local three: mut {string} = {}
+    for n, name in ipairs(desk:names()) do
+      if n > 2 then three[#three + 1] = name end
+    end
+    table.sort(three)
+    assert(#desk.columns == 3 and #desk.columns[3]! == 3 and table.concat(three, " ") == "+sh +sh2 +sh3", desk:picture())
+    -- The page never showed one of them in another column.
+    for _, said in ipairs(desk.said) do
+      if said.kind == "layout" then
+        local rows = said.columns or {}
+        for i, one in ipairs(rows) do
+          local row = if i < 3 then assert(Json.encode_any(one)) else "" end
+          for _, name in ipairs({ "+sh", "+sh2", "+sh3" }) do
+            assert(row:find('"' .. desk:window(name).id .. '"', 1, true) == nil, row)
+          end
+        end
+      end
+    end
+    assert(desk.focused ~= desk:window("+sh3").id, "the person stays where they were")
+    desk:line("home.md", "win run --column 4 sh quiet.sh; win wait nosuch; echo over")
+    desk:text("+win", "over")
+    desk:wait("the end of the silent program", function(): true?
+      return if desk:file("quiet") ~= nil then true else nil end
+    end)
+    assert(#desk.columns == 3, desk:picture())
+    desk:over("+win")
+    desk:line("home.md", "win run --column x sh one.sh")
+    desk:text("+win", "--column needs the number")
+  end, { files = { ["one.sh"] = "echo tick; sleep 100", ["two.sh"] = "echo tick; sleep 100", ["three.sh"] = "echo tick; sleep 100", ["quiet.sh"] = "echo > quiet" } })
 end
