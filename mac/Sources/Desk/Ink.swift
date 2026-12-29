@@ -146,7 +146,7 @@ final class Ink: NSView, NSTextFieldDelegate {
       case .pen: var one = Placed(.pen); one.strokes = [trail]; return one
       case .arrow: return Placed(.arrow, [first, to])
       case .box: return Placed(.box, [CGPoint(x: min(first.x, to.x), y: min(first.y, to.y)), CGPoint(x: max(first.x, to.x), y: max(first.y, to.y))])
-      case .text: return nil
+      case .text, .comment: return nil
       }
     }
     // The pen needs each point between two frames.
