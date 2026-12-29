@@ -124,7 +124,7 @@ public final class Machine {
   }
 
   /// Lets the window program store its changes, as the call `n`, and waits for that, at most a second.
-  func stores(n: Int) {
+  public func stores(n: Int) {
     let done = DispatchSemaphore(value: 0); reading.sync { awaited = (n, done) }
     call("page/ctl", "store", n: n); _ = done.wait(timeout: .now() + 1)
   }
