@@ -114,6 +114,17 @@ extension Page {
     guard let color = rep.colorAt(x: Int(point.x * scale), y: Int((isFlipped ? point.y : bounds.height - point.y) * scale)) else { return [] }
     return [color.redComponent, color.greenComponent, color.blueComponent].map { Double($0) }
   }
+  /// The points between the letters of `words` in the text of a window and the line below them, and the height of that line. No letter may go below the others.
+  public func line(under words: String, in name: String) -> [Double] {
+    guard let view = named(name)?.view, case let at = view.content.range(of: words), at.location != NSNotFound else { return [] }
+    view.sight(at); layoutSubtreeIfNeeded()
+    guard let first = view.boxes(at).first, let rep = bitmapImageRepForCachingDisplay(in: bounds) else { return [] }
+    cacheDisplay(in: bounds, to: rep); let box = convert(first, from: view), scale = CGFloat(rep.pixelsWide) / bounds.width, top = isFlipped ? box.minY : bounds.height - box.maxY
+    let left = Int(box.minX * scale), right = Int(box.maxX * scale), start = Int(top * scale), high = Int(box.height * scale), paper = rep.colorAt(x: left, y: start)
+    let rows: [Bool] = (start..<start + high).map { (y: Int) -> Bool in (left..<right).contains { (x: Int) -> Bool in rep.colorAt(x: x, y: y) != paper } }
+    guard let last = rows.lastIndex(of: true), let above = rows[..<last].lastIndex(of: false), let letters = rows[..<above].lastIndex(of: true) else { return [] }
+    return [Double(above - letters) / Double(scale), Double(last - above) / Double(scale)]
+  }
   public func enter(in name: String) { named(name)?.tag_.enter() }
   /// Puts the cursor in the text of a window.
   public func put(cursor at: Int, in name: String) { if let one = named(name) { window?.makeFirstResponder(one.body); one.body.setSelectedRange(NSRange(location: at, length: 0)) } }

@@ -125,4 +125,22 @@ private final class Manager: NSLayoutManager {
     pick.setFill()
     for n in 0..<count { boxes[n].fill(using: .sourceOver) }
   }
+  /// Draws the line under a link as style.css does: one point thin, and a fifth of the size of the letters below them.
+  override func drawUnderline(forGlyphRange range: NSRange, underlineType: NSUnderlineStyle, baselineOffset: CGFloat, lineFragmentRect line: NSRect, lineFragmentGlyphRange: NSRange, containerOrigin origin: NSPoint) {
+    guard let storage = textStorage, let container = textContainer(forGlyphAt: range.location, effectiveRange: nil), storage.attribute(Sheet.face, at: characterIndexForGlyph(at: range.location), effectiveRange: nil) != nil else {
+      return super.drawUnderline(forGlyphRange: range, underlineType: underlineType, baselineOffset: baselineOffset, lineFragmentRect: line, lineFragmentGlyphRange: lineFragmentGlyphRange, containerOrigin: origin)
+    }
+    storage.enumerateAttributes(in: characterRange(forGlyphRange: range, actualGlyphRange: nil)) { its, part, _ in
+      guard let font = its[.font] as? NSFont, let color = (its[.underlineColor] ?? its[.foregroundColor]) as? NSColor else { return }
+      var glyphs = glyphRange(forCharacterRange: part, actualCharacterRange: nil)
+      // The space at which a line breaks has no line below it.
+      if NSMaxRange(glyphs) >= NSMaxRange(lineFragmentGlyphRange) {
+        let last = storage.mutableString.rangeOfCharacter(from: CharacterSet.whitespacesAndNewlines.inverted, options: .backwards, range: part); if last.location == NSNotFound { return }
+        glyphs = glyphRange(forCharacterRange: NSRange(location: part.location, length: NSMaxRange(last) - part.location), actualCharacterRange: nil)
+      }
+      let box = boundingRect(forGlyphRange: glyphs, in: container)
+      let y = (origin.y + line.minY + location(forGlyphAt: glyphs.location).y + font.pointSize * 0.2).rounded()
+      color.setFill(); NSRect(x: origin.x + box.minX, y: y, width: box.width, height: 1).fill(using: .sourceOver)
+    }
+  }
 }

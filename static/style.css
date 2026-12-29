@@ -20,7 +20,9 @@ body { user-select: none; -webkit-user-select: none; }
 .parts { flex: 1; min-height: 0; display: flex; }
 .column > .parts { flex-direction: column; }
 /* If the columns do not all fit, the page shows some of them and scrolls sideways. */
-.page > .parts { overflow: auto hidden; scrollbar-width: none; overscroll-behavior: none; } .page > .parts::-webkit-scrollbar { display: none; }
+.page > .parts { overflow: hidden; scrollbar-width: none; overscroll-behavior: none; } .page > .parts::-webkit-scrollbar { display: none; }
+/* A finger scrolls the columns. A wheel or a trackpad does it only with Cmd (app.js). */
+@media (any-pointer: coarse) { .page > .parts { overflow-x: auto; } }
 .page > .parts { scroll-snap-type: x mandatory; } .column { border-left: 1px solid var(--line); scroll-snap-align: start; scroll-snap-stop: always; } .column.leads { border-left-color: transparent; }
 /* The numbers of the columns. Those in view stand out. The last one is a new column, and appears during a drag. */
 .numbers { flex: 0 1 auto; position: relative; min-width: 0; overflow-x: auto; overscroll-behavior: none; scrollbar-width: none; display: none; padding: 6px 8px 6px 0; } .numbers.some, .dragging .numbers { display: flex; }
@@ -106,6 +108,18 @@ body { user-select: none; -webkit-user-select: none; }
 ::highlight(c-operator), .c-operator { color: var(--c-operator); } ::highlight(c-property), .c-property { color: var(--c-property); } ::highlight(c-string), .c-string { color: var(--c-string); } ::highlight(c-type), .c-type { color: var(--c-type); } ::highlight(c-emphasis), .c-emphasis { color: var(--c-emphasis); }
 ::highlight(c-heading), .c-heading { color: var(--c-heading); } ::highlight(c-link), .c-link { color: var(--c-link); } ::highlight(c-mark), .c-mark { color: var(--c-mark); } ::highlight(c-quote), .c-quote { color: var(--c-quote); } ::highlight(c-strong), .c-strong { color: var(--c-strong); }
 [hidden] { display: none !important; }
+/* The marks on a window (drawing.js). They let the mouse through, except while the person draws. */
+.drawing { position: absolute; z-index: 1; overflow: hidden; pointer-events: none; outline: 0; } .drawing > div { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
+.ink { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: visible; fill: none; stroke: var(--pen); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.ink .hit { stroke: transparent; stroke-width: 14; } .ink text { fill: var(--pen); stroke: none; font: var(--mono-size)/1.3 var(--mono); } .ink .paper { fill: var(--paper); stroke: var(--pen); stroke-width: 1; } .ink text.hit { fill: transparent; }
+.ink circle { fill: var(--paper); stroke-width: 2; } .ink .chosen > :first-child { filter: drop-shadow(0 0 3px var(--pen)); }
+/* The words of the mark are deleted. */
+.ink .gone { opacity: .4; stroke-dasharray: 2 6; }
+.draws > .drawing .hit { pointer-events: stroke; } .draws > .drawing :is(text.hit, circle) { pointer-events: all; } .draws .mark { cursor: pointer; } .draws .chosen { cursor: move; } .draws circle { cursor: grab; }
+.draws > .body, .draws > .plain > .typed { cursor: crosshair; touch-action: none; } .draws[data-tool=text] > :is(.body, .plain) { cursor: text; }
+.draws > .body * { cursor: inherit; }
+.label { position: absolute; width: 260px; padding: 3px 5px; border: 1px solid var(--pen); border-radius: var(--round); background: var(--paper); color: var(--pen); font: var(--mono-size)/1.3 var(--mono); outline: 0; pointer-events: auto; user-select: text; -webkit-user-select: text; }
+::highlight(tool) { background: color-mix(in srgb, var(--pen) 45%, transparent); color: var(--ink); }
 /* The sign after the words of a heading, which collapses its section. The page shows it while the pointer is on the text, and always if the section is collapsed. */
 .body > [data-fold]::after, .sign::before { content: '\a0▾'; color: var(--soft); font: .85em/1 var(--mono); white-space: pre; cursor: pointer; }
 .body > [data-fold=closed]::after, .sign[data-fold=closed]::before { content: '\a0▸ …'; }
