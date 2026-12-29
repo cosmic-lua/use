@@ -51,8 +51,9 @@ local record Host
     "colors"
     --- The matches of a search in the window `id`, as pairs of positions in `ranges`.
     "finds"
-    --- The list below the tag of `id`, in `choices`, and the number of the chosen one, `at`. Without lines there is no list. The host sends the keys of
-    --- the list and a press on a line to `ctl`, as `pick up`, `pick down`, `pick write` for Tab, `pick end` for Escape, or `pick N`.
+    --- The list below the tag of `id`, in `choices`, and the number of the chosen one, `at`: 0 if nothing fits, and nothing if there is no list any
+    --- more. The host sends the keys of the list and a press on a line to `ctl`, as `pick up`, `pick down`, `pick write` for Tab, `pick end` for Escape, or
+    --- `pick N`, and `pick gone` when the tag loses the cursor. For `Go` and `Do` (`does`), it writes the word and a space after the bar of the page.
     "choices"
     --- The short forms of the times in the rendered texts, in `times`.
     "times"
@@ -286,13 +287,13 @@ local record Host
     tags?: Side
   end
 
-  --- A line of the program. The fields that go with each `kind` are above.
   --- A line of the list below a tag, and the words at its right end, such as a key.
   record Choice
     text: string
     note?: string
   end
 
+  --- A line of the program. The fields that go with each `kind` are above.
   record Message
     kind: Kind
     id?: string

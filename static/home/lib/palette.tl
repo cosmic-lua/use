@@ -20,8 +20,6 @@ local record Palette
     id: string
     --- `Go` or `Do`.
     word: string
-    --- The line that was in the tag before. Escape brings it back.
-    mut line: string
     --- All that can be chosen, what the page shows of it, and the number of the chosen one.
     items: {Palette.Item}
     mut shown: {Palette.Item}
@@ -34,6 +32,7 @@ end
 --- Returns how well the lowercase `word` fits `text`, where 0 is best. Returns nil if it does not fit.
 local function fit(word: string, text: string): number?
   local low = text:lower()
+  if low == word then return -1 end
   local base = low:match("([^/]+)/?$") or low
   -- The start of the name, the start of a word in it, inside the name, and inside the path.
   if String.starts_with(base, word) then return if #base == #word then 0 else 1 end end
@@ -78,12 +77,12 @@ function Palette.best(query: string, items: {Palette.Item}, most: integer): {Pal
   return out
 end
 
---- Returns the names of at most `most` files below `folder`, those of the upper folders first. Hidden ones are left out.
-function Palette.files(folder: string, most: integer): {string}
+--- Returns the names of all files below `folder`, those of the upper folders first. Hidden ones are left out.
+function Palette.files(folder: string): {string}
   local out: mut {string} = {}
   local folders: mut {string} = { "" }
   local at = 1
-  while at <= #folders and #out < most do
+  while at <= #folders do
     local here = folders[at]!
     -- A folder that cannot be read has no files here.
     local names, _ = Fs.list(folder .. "/" .. here)
@@ -92,7 +91,7 @@ function Palette.files(folder: string, most: integer): {string}
       local there, _ = Fs.lstat(folder .. "/" .. here .. name)
       if there ~= nil and there.kind == "dir" then
         folders[#folders + 1] = here .. name .. "/"
-      elseif #out < most then
+      else
         out[#out + 1] = here .. name
       end
     end
@@ -102,14 +101,14 @@ function Palette.files(folder: string, most: integer): {string}
 end
 
 --- Returns the first sentence of what the program `name` says about itself, or "".
-local function about(home: string, name: string): string
-  local text, _ = Fs.read(home .. "/apps/" .. name .. "/main.tl")
+local function about(folder: string): string
+  local text, _ = Fs.read(folder .. "/main.tl")
   local first = (text or ""):match("^%-%-%- ([^\n]*)") or ""
   return first:match("^(.-)[.:]%s") or first:match("^(.-)[.:]?$") or ""
 end
 
---- Returns the commands: the words of the tags, the columns, and the programs in ~/apps. `keys` has the line of each key.
-function Palette.commands(home: string, keys: {string: string}, columns: integer): {Palette.Item}
+--- Returns the commands: the words of the tags, the columns, and the programs `apps`, of which `folder` returns the folder. `keys` has the line of each key.
+function Palette.commands(apps: {string}, folder: function(name: string): string, keys: {string: string}, columns: integer): {Palette.Item}
   local key_of: mut {string: string} = {}
   for key, line in pairs(keys) do
     local shown = key:gsub("%a+", function(one: string): string
@@ -123,7 +122,7 @@ function Palette.commands(home: string, keys: {string: string}, columns: integer
   local known: mut {string: boolean} = { Go = true, Do = true }
   local function add(line: string, name: string)
     known[line] = true
-    local item: Palette.Item = { text = line, note = key_of[line] or about(home, name), does = line }
+    local item: Palette.Item = { text = line, note = key_of[line] or (if name == "" then "" else about(folder(name)) end), does = line }
     out[#out + 1] = item
   end
   for _, word in ipairs(Words.ALL) do
@@ -141,11 +140,9 @@ function Palette.commands(home: string, keys: {string: string}, columns: integer
   for _, line in ipairs(lines) do
     add(line, "")
   end
-  local names, _ = Fs.list(home .. "/apps")
-  for _, name in ipairs(names or {}) do
-    if known[name] ~= true and name ~= "windows" and name ~= "Column" and name ~= "Columns" and name ~= "Move" and Fs.stat(home .. "/apps/" .. name .. "/main.tl") ~= nil then
-      add(name, name)
-    end
+  for _, name in ipairs(apps) do
+    -- `Move` and `Column` need a number.
+    if known[name] ~= true and name ~= "windows" and not Words.has(name) then add(name, name) end
   end
   return out
 end

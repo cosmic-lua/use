@@ -41,6 +41,7 @@ local function listed(desk: Desk): string
   for i = #desk.said, 1, -1 do
     local one = desk.said[i]!
     if one.kind == "choices" then
+      if one.at == 0 then return "nothing fits" end
       for n, choice in ipairs(one.choices or {}) do
         out[n] = (if n == one.at then ">" else "" end) .. choice.text
       end
@@ -62,39 +63,67 @@ local function test_go_finds_windows_and_files()
     desk:line("home.md", "New sub/plan.md")
     local plan = desk:window("sub/plan.md").id
     local home = desk:window("home.md").id
-    desk:ctl(home, "press Go")
-    assert(String.ends_with(desk.page_tag, " | Go "), desk.page_tag)
+    desk:ctl(home, "held {}")
+    -- The page writes the word itself, for the key and for a program.
+    desk:ctl(home, "run Go")
+    assert(desk.said[#desk.said - 1]!.how == "Go" or desk.said[#desk.said]!.how == "Go")
+    types(desk, "page", "Go ")
     -- Enter goes to the window where the person was before.
     assert(String.starts_with(listed(desk), ">sub/plan.md home.md "), listed(desk))
     types(desk, "page", "Go zet")
     assert(listed(desk) == ">sub/zeta.txt", listed(desk))
     desk:ctl("page", "pick 1")
-    desk:window("sub/zeta.txt")
+    local zeta = desk:window("sub/zeta.txt").id
     assert(listed(desk) == "" and String.ends_with(desk.page_tag, " | "), desk.page_tag)
-    -- A typed line does the same, also in the tag of a window.
-    types(desk, plan, "Go sub/pla")
+    -- A typed line does the same, also in the tag of a window. Tab keeps the choice, and the number of the line.
+    types(desk, plan, "Go sub/pla:1")
     assert(listed(desk) == ">sub/plan.md sub/plane.md", listed(desk))
     desk:ctl(plan, "pick down")
+    desk:ctl("page", "pick down")
     desk:ctl(plan, "pick write")
-    assert(String.ends_with(desk.parts[plan]!.tag, "| Go sub/plane.md"), desk.parts[plan]!.tag)
+    assert(String.ends_with(desk.parts[plan]!.tag, "| Go sub/plane.md:1") and listed(desk) == ">sub/plane.md", listed(desk))
     desk.focused = ""
     desk:line(plan, "Go zeta")
-    assert(desk.focused == desk:window("sub/zeta.txt").id and listed(desk) == "")
+    assert(desk.focused == zeta and listed(desk) == "")
+    -- A window that closed in the meantime opens again.
+    types(desk, "page", "Go zeta")
+    desk:press(zeta, "Del")
+    desk:ctl("page", "pick 1")
+    desk:text("sub/zeta.txt", "zeta")
   end, { files = { ["sub/plan.md"] = "", ["sub/plane.md"] = "", ["sub/zeta.txt"] = "zeta" } })
 end
 
-local function test_do_runs_a_command_and_escape_brings_back_the_line()
+local function test_the_whole_name_comes_first()
+  assert(best("plan.md", { "sub/plan.md", "plan.md" }) == "plan.md sub/plan.md")
+end
+
+local function test_do_runs_a_command_and_the_line_of_the_page_comes_back()
   Desk.run(function(desk)
-    local home = desk:window("home.md").id
+    local function line(wanted: string)
+      assert(listed(desk) == "" and String.ends_with(desk.page_tag, "| " .. wanted), desk.page_tag)
+    end
     types(desk, "page", "echo hi")
-    desk:ctl(home, "press Do")
+    types(desk, "page", "Do ")
+    types(desk, "page", "Do")
     types(desk, "page", "Do newc")
     assert(listed(desk) == ">Newcol", listed(desk))
     desk:ctl("page", "pick end")
-    assert(listed(desk) == "" and String.ends_with(desk.page_tag, " | echo hi"), desk.page_tag)
+    line("echo hi")
     local columns = #desk.columns
     types(desk, "page", "Do newc")
     desk:ctl("page", "pick 1")
     assert(#desk.columns == columns + 1)
+    line("echo hi")
+    -- Also if nothing fits, and if the cursor goes elsewhere.
+    types(desk, "page", "Do zzqq")
+    assert(listed(desk) == "nothing fits", listed(desk))
+    desk:ctl("page", "pick gone")
+    line("echo hi")
+    -- A person who types the word has no line that comes back.
+    for _, one in ipairs({ "", "D", "Do", "Do ", "Do ma" }) do
+      types(desk, "page", one)
+    end
+    desk:ctl("page", "pick end")
+    line("")
   end)
 end

@@ -97,7 +97,7 @@ class Tag {
     const element = made('tag');
     Object.assign(element, {contentEditable: 'plaintext-only', role: 'textbox', ariaLabel: 'Tag', spellcheck: false, autocapitalize: 'off', enterKeyHint: 'go'});
     Object.assign(this, {element, owner}); Tag.all.add(this);
-    element.addEventListener('blur', () => { if (this.completing || this.completes) this.complete('end'); this.shows(); });
+    element.addEventListener('blur', () => { if (this.completing || this.completes) this.complete('end'); if (this.lists && document.hasFocus()) this.does('pick', 'gone'); this.shows(); });
     element.addEventListener('focus', () => { this.stays(); this.shows(); });
     element.addEventListener('input', event => {
       this.fresh = true; Tag.mark(); write(`${owner.id}/tag`, element.textContent.replaceAll('\n', ' '));
@@ -108,8 +108,8 @@ class Tag {
     element.addEventListener('keydown', event => {
       if (event.isComposing || event.defaultPrevented) return;
       if (event.key === 'Escape' && owner.seeking) { event.preventDefault(); owner.unseek(); return; }
-      const picks = this.choices.length && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey && {ArrowUp: 'up', ArrowDown: 'down', Tab: 'write', Escape: 'end'}[event.key];
-      if (picks) { event.preventDefault(); this.does('pick', picks); if (picks === 'end' && owner === page) this.unbar(); return; }
+      const picks = this.lists && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey && {ArrowUp: 'up', ArrowDown: 'down', Tab: 'write', Escape: 'end'}[event.key];
+      if (picks) { event.preventDefault(); this.does('pick', picks); if (picks === 'end') this.unbar(); return; }
       if (event.key === 'Tab' && !event.metaKey && !event.ctrlKey && !event.altKey) {
         // Without a completion in progress, Shift+Tab leaves the tag, as elsewhere.
         if (event.shiftKey && !this.completes) return;
@@ -128,7 +128,7 @@ class Tag {
       if (event.key !== 'Enter') return;
       event.preventDefault();
       // On a word before the bar, Enter runs that word, also during a search.
-      if (owner.seeking && getSelection().focusOffset > element.textContent.indexOf('|')) owner.seeks(event.shiftKey ? 'last' : 'next'); else this.enter();
+      if (owner.seeking && getSelection().focusOffset > element.textContent.indexOf('|')) owner.seeks(event.shiftKey ? 'last' : 'next'); else { const lists = owner === page && this.lists; this.enter(); if (lists) this.unbar(); }
     });
     element.addEventListener('blur', () => { this.barred = false; });
     element.addEventListener('pointermove', event => { if (event.pointerType === 'mouse') button.follow(this, event); });
@@ -192,20 +192,22 @@ class Tag {
     const range = new Range(); range.setStart(node, up ? start : at); range.setEnd(node, up ? at : node.length);
     return new Set([...range.getClientRects()].map(({top}) => Math.round(top))).size < 2;
   }
+  /** Whether the line after the bar has a list of the program. The list itself can come a little later. */
+  get lists() { const {owner, element} = this, word = /^[^|]*\|\s*(Go|Do)\s/.exec(element.textContent)?.[1]; return Boolean(word) && !theirs.has(word) && !owner.input; }
   /** Shows the list of the program below the line after the bar, while the cursor is in the tag. */
   shows() {
-    const {element, choices, at} = this, here = choices.length > 0 && document.activeElement === element;
+    const {element, choices, chosen} = this, here = choices.length > 0 && document.activeElement === element;
     if (!here) { this.list?.remove(); this.list = undefined; return; }
     if (!this.list) {
       this.list = Object.assign(made('choices'), {popover: 'manual', role: 'listbox'});
       // A press on a line leaves the cursor in the tag.
       this.list.addEventListener('mousedown', event => event.preventDefault());
-      this.list.addEventListener('click', event => { const n = [...this.list.children].indexOf(event.target.closest('.choice')); if (n >= 0) this.does('pick', String(n + 1)); });
+      this.list.addEventListener('click', event => { const n = [...this.list.children].indexOf(event.target.closest('.choice')); if (n < 0) return; this.does('pick', String(n + 1)); if (this.owner === page) this.unbar(); });
       element.after(this.list); this.list.showPopover();
     }
     this.list.replaceChildren(...choices.map(({text, note}, n) => {
       const one = made('choice', Object.assign(made('text'), {textContent: text}), Object.assign(made('note'), {textContent: note ?? ''}));
-      one.role = 'option'; one.ariaSelected = String(n + 1 === at); return one;
+      one.role = 'option'; one.ariaSelected = String(n + 1 === chosen); return one;
     }));
     const range = new Range(), node = element.firstChild; range.setStart(node, Math.min(this.start, node.length)); range.collapse(true);
     const {left} = range.getBoundingClientRect(), {top, bottom} = element.getBoundingClientRect(), {offsetWidth: width, offsetHeight: height} = this.list;
@@ -241,6 +243,8 @@ class Tag {
     if (!asked && theirs.has(what)) return undefined;
     if (what === 'Back') { back(); return true; }
     if (what === 'Bar') { if (here && this.barred) this.unbar(); else this.bar(); return true; }
+    // The program shows the list when it gets the tag.
+    if (what === 'Go' || what === 'Do') { page.tag.put(`${what} `); page.tag.fresh = page.tag.barred = true; return true; }
     if (owner.kind !== 'window') return undefined;
     if (look) owner.seek(look[1]);
     else if (what === 'Next' || what === 'Previous') { if (owner.seeking && document.activeElement === this.element) owner.seeks(what === 'Next' ? 'next' : 'last'); else this.does(what.toLowerCase(), ''); }
@@ -423,7 +427,7 @@ function handle(part, into) {
     const move = event => {
       last = event;
       if (!moved && Math.hypot(event.clientX - down.clientX, event.clientY - down.clientY) < 4) return;
-      moved = true; document.documentElement.classList.add('dragging'); box.classList.add('held');
+      moved = true; document.documentElement.classList.add('dragging'); box.classList.add('held'); view.frame();
       // On the number of a column, the window waits for the release of the button.
       onto?.classList.remove('onto'); onto = part.kind === 'window' ? document.elementFromPoint(event.clientX, event.clientY)?.closest('.numbers > button') : undefined; onto?.classList.add('onto');
       if (onto) { back(); for (const parts of before.keys()) parts.lay(); return; }
@@ -435,7 +439,7 @@ function handle(part, into) {
       for (const parts of before.keys()) parts.lay();
     };
     addEventListener('pointermove', move, {signal});
-    addEventListener('pointerup', () => { end(); if (onto) write(`${part.id}/ctl`, `move ${onto.dataset.n}`); else if (moved) keep(); else part.within.most(part); }, {signal});
+    addEventListener('pointerup', () => { end(); if (onto) write(`${part.id}/ctl`, `move ${onto.dataset.n}`); else if (moved) { keep(); view.draw(); } else part.within.most(part); }, {signal});
     addEventListener('pointercancel', () => { end(); back(); for (const parts of before.keys()) parts.lay(); }, {signal});
   });
   box.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); part.within.most(part); } });
@@ -657,16 +661,27 @@ const view = {
     while (numbers.children.length > all.length + 1) numbers.lastChild.remove();
     while (numbers.children.length < all.length + 1) {
       const one = document.createElement('button'), n = numbers.children.length + 1; one.textContent = one.dataset.n = n; one.tabIndex = -1;
-      one.addEventListener('mousedown', event => event.preventDefault()); one.addEventListener('click', () => this.go(n)); numbers.append(one);
+      one.addEventListener('mousedown', event => event.preventDefault()); one.addEventListener('click', () => this.go(n)); one.addEventListener('mouseenter', () => { one.title = this.says(n); }); numbers.append(one);
     }
     [...numbers.children].forEach((one, n) => {
       const shows = seen.includes(all[n]);
-      // The number shows the most urgent state of the windows in the column, in view or not. The person sees the end of a work in the current window itself.
-      const state = URGENT.find(state => all[n]?.windows.all.some(one => one.now === state && !(one === current && (state === 'done' || state === 'error')))) ?? ''; one.dataset.state = state;
-      one.classList.toggle('seen', shows); one.ariaCurrent = shows ? 'true' : null; one.classList.toggle('next', n === all.length); one.ariaLabel = n === all.length ? 'A new column' : `Column ${n + 1}${state ? `, ${state}` : ''}`;
+      // The number shows the most urgent state of the windows in the column, in view or not, until that state changes.
+      const state = URGENT.find(state => all[n]?.windows.all.some(one => one.now === state)) ?? ''; one.dataset.state = state;
+      one.classList.toggle('seen', shows); one.classList.toggle('empty', all[n]?.windows.all.length === 0); one.ariaCurrent = shows ? 'true' : null; one.classList.toggle('next', n === all.length); one.ariaLabel = n === all.length ? 'A new column' : `Column ${n + 1}${state ? `, ${state}` : ''}`;
     });
     numbers.classList.toggle('some', all.length > 1);
+    this.frame();
     const one = numbers.children[this.at]; numbers.scrollLeft = one.offsetLeft - (numbers.clientWidth - one.offsetWidth) / 2;
+  },
+  /** Puts one frame around the numbers in view. It moves with the columns. */
+  frame() {
+    const {numbers, at, seen} = this, one = numbers.children[at], last = numbers.children[at + seen.length - 1];
+    if (one && last) { numbers.style.setProperty('--from', `${one.offsetLeft}px`); numbers.style.setProperty('--wide', `${last.offsetLeft + last.offsetWidth - one.offsetLeft}px`); }
+  },
+  /** Returns what is in the column `n`, in words, such as `3: +Demo waits for you`. */
+  says(n) {
+    const words = {blocked: ' waits for you', error: ' failed', working: ' works', done: ' is done'}, column = columns.all[n - 1];
+    return column ? `${n}: ${column.windows.all.map(({name, now}) => (name || 'a window without a name') + (words[now] ?? '')).join(', ') || 'empty'}` : 'A new column';
   },
   /** Reports the columns in view, which windows/main.tl uses to place a new window, and the widths, which it stores. */
   tell() {
@@ -1113,6 +1128,8 @@ class Window {
   choose() {
     if (current !== this) current?.element?.classList.remove('current');
     const other = current !== this; if (other && current?.quoting) current.noted(); if (other) current?.saw(); current = this; const column = columns.all.find(({windows}) => windows === this.within); if (column) column.was = this; this.element.classList.add('current'); if (other) { Tag.mark(); view.draw(); }
+    // A command in the tag of the page is for the window where the person is, also after only a click there.
+    if (other) write(`${this.id}/ctl`, `held ${JSON.stringify(this.dot)}`);
     this.saw();
   }
   /** Returns whether text is selected in the rendered body. A selection that starts in this window also ends in it, wherever the mouse is. */
@@ -2082,7 +2099,7 @@ const heard = {
   drawing({marks, tool}, one) { if (one === page) sketch(); else if (one) { one.drawing.set(marks, tool); Tag.mark(); } },
   marks({text}, one) { one?.mark(text); },
   colors({colors, units}, one) { one?.color(colors, units); },
-  choices({choices = [], at}, one) { if (one) { Object.assign(one.tag, {choices, at}); one.tag.shows(); } },
+  choices({choices = [], at}, one) { if (one) { Object.assign(one.tag, {choices, chosen: at}); one.tag.shows(); } },
   finds({ranges}, one) { one?.matched(ranges); },
   times({times}) { for (const time of document.querySelectorAll('time')) time.dataset.short = times[time.dateTime] ?? time.dataset.short; },
   theme({theme}) { wear(dress(theme)); },
