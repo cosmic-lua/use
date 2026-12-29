@@ -25,11 +25,13 @@ To remove a selection, click anywhere in the text.
 
 ## find
 
-Press Cmd+F in a window. `Look` appears after the bar of its tag. Type the words there. The page highlights all matches and counts them at the right of the tag.
+Type `Look` and the words after the bar of a tag, or press Cmd+F, which writes `Look` for you. The page highlights all matches and counts them at the right of the tag.
 
-- Enter or Cmd+G goes to the next match. Shift+Enter goes to the previous one.
+- Enter or Cmd+G goes to the next match. Shift+Enter or Cmd+Shift+G goes to the previous one.
+- Without a search, Cmd+G and Cmd+Shift+G go to the next and the previous place that has the selected text.
 - Escape ends the search. The match stays selected.
 - A capital letter makes the search exact. Without one, the search ignores case.
+- In the tag of an agent, a line that you type is a message. Press Cmd+F there to search.
 
 ## jump and return
 
