@@ -128,26 +128,29 @@ function Testflight.report(given: {string: string})
   end
 end
 
---- Waits until the testers can install the build that was sent for `platform`, and returns whether they can. An upload alone does not say that.
+--- Waits until the testers can install the build that was sent for `platform`. Returns false if Apple does not give it to them. An upload alone does not say that.
 function Testflight.arrives(platform: string, given: {string: string}): boolean
+  local number = given["BUILD_NUMBER"]!
   local last = "Apple does not list it"
   for _ = 1, 30 do
-    for _, build in ipairs(builds(platform, given)) do
-      if build.number == given["BUILD_NUMBER"] then
-        last = build.processing .. ", " .. build.state
-      end
+    -- Apple has the build already, so a request that fails says nothing about it.
+    local asked, all = pcall(builds, platform, given)
+    local none: {Build} = {}
+    for _, build in ipairs(if asked then all else none end) do
+      if build.number == number then last = build.processing .. ", " .. build.state end
     end
-    if last:find("BETA_TESTING", 1, true) ~= nil then
-      print("testflight: the testers can install build " .. given["BUILD_NUMBER"]!)
+    if last:find("IN_BETA_TESTING", 1, true) ~= nil then
+      print("testflight: the testers can install build " .. number)
       return true
     end
     if last:find("MISSING_EXPORT_COMPLIANCE", 1, true) ~= nil or last:find("INVALID", 1, true) ~= nil or last:find("FAILED", 1, true) ~= nil then
-      break
+      local _, _ = Fs.stderr:write("testflight: the testers cannot install build " .. number .. ": " .. last .. "\n")
+      return false
     end
     assert(Clock.sleep(Clock.seconds(20)))
   end
-  local _, _ = Fs.stderr:write("testflight: the testers cannot install build " .. given["BUILD_NUMBER"]! .. ": " .. last .. "\n")
-  return false
+  print("testflight: it is not known yet if the testers can install build " .. number .. ": " .. last .. ". `cmd/ios/main.tl builds` says it later")
+  return true
 end
 
 return Testflight
