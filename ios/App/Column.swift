@@ -136,7 +136,7 @@ private final class Number: UIControl {
   let wide: CGFloat
   private let words = UILabel(), back = UIView(), mark = CAShapeLayer(), sign: String?, round: CGFloat
   init(_ n: Int, _ one: Numbers.One, _ look: Look) {
-    let blocked = one.sign == "blocked"; sign = one.state; round = look.round
+    let blocked = one.state == "blocked"; sign = one.state; round = look.round
     words.text = "\(n)"; words.font = look.mono; words.textAlignment = .center; words.textColor = blocked ? look.paper : one.seen ? look.ink : look.soft
     wide = max(words.intrinsicContentSize.width.rounded(.up) + 16, 26)
     super.init(frame: .zero)
