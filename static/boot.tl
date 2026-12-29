@@ -4,8 +4,10 @@
 --- A new version replaces each file that the person did not change. An app or `lib` is replaced as a whole: if the person changed one of its files,
 --- none of them is replaced.
 ---
---- The host can set two variables. `DISK` is the folder with the disk of the machine, `/disk` in the page. `USE_FILES` is a folder with the files
---- that came with the host. Each start puts them in /use as they are there. In the page they are in /use from the start.
+--- The host can set these variables. `DISK` is the folder with the disk of the machine, `/disk` in the page. `USE_FILES` is a folder with the files
+--- that came with the host. Each start puts them in /use as they are there. In the page they are in /use from the start. `PLAIN`
+--- is above. `PATH`, `XDG_CACHE_HOME` and `COSMIC_COMPILED` (site/builds.tl) are for this program too, so the host sets them. This program sets the others that
+--- are the same in each host.
 ---
 --- The words after the path of this program name what the host can do, such as `Lock Talk`. They are in the variable `ABLE` of all programs (lib/able.tl).
 
@@ -161,5 +163,7 @@ local folder = Own.app("windows")
 Own.link(folder)
 assert(sys.chdir(folder))
 local env = Env.all()
-env["ABLE"] = table.concat(arg, " ")
+env["ABLE"], env["TERM"] = table.concat(arg, " "), "dumb"
+-- What programs keep on the disk, but not in the home folder. The file with the measurements is not in a volume, where each write costs more.
+env["COSMIC_BUILD_HOME"], env["COSMIC_MEASURE"] = DISK .. "/builds", DISK .. "/measures.db"
 error(tostring(Proc.exec({ assert(Proc.executable()), "main.tl" }, { env = env })))

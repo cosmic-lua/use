@@ -17,7 +17,7 @@ local function start(root: string, line: string, heard?: mut {string}): string
   local here <const> = assert(Fs.absolute("."))
   local machine = assert(Child.start({ here .. "/bin/cosmic", "machine", root .. "/disk/machine.db" }, {
     cwd = root .. "/disk", stdin = "stream", stdout = "stream", ends_with_parent = true, timeout_ns = Child.FOREVER,
-    env = { PATH = Env.get("PATH") or "", HOME = root, TERM = "dumb", DISK = root .. "/disk", USE_FILES = root .. "/files", XDG_CACHE_HOME = root .. "/cache", COSMIC_BUILD_HOME = root .. "/builds" },
+    env = { PATH = Env.get("PATH") or "", XDG_CACHE_HOME = root .. "/cache", DISK = root .. "/disk", USE_FILES = root .. "/files" },
   }))
   local function ask(request: Json.Value)
     assert(machine.stdin_stream!:write(assert(Json.encode(request)) .. "\n"))

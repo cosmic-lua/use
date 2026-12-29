@@ -19,7 +19,7 @@ public final class Inside: Carrier {
     // A program sends the name of a token, and the machine puts the token in its place.
     let more = more.merging(services.map { ($0.variable, "key:\($0.host)") }) { $1 }
     try self.init(["machine"] + (locked ? ["--encrypted", "/disk/locked.db"] : ["/disk/machine.db"]), root: root, parts: parts,
-      variables: ["PWD=/", "COSMIC_MEASURE=/disk/measures.db"] + (plain ? ["PLAIN=1"] : []) + (disk == nil ? [] : ["DISK=/disk", "USE_FILES=/came"]) + more.map { "\($0)=\($1)" },
+      variables: ["PWD=/"] + (plain ? ["PLAIN=1"] : []) + (disk == nil ? [] : ["DISK=/disk", "USE_FILES=/came"]) + more.map { "\($0)=\($1)" },
       places: [(disk == nil ? "/use" : "/came", parts.appendingPathComponent("home"))] + (disk.map { [("/disk", $0)] } ?? []), services: services)
   }
   /// Prepares the program that locks the disk in the folder `disk` (mac/lock.tl). `copy` is the name of the copy that it makes.
@@ -36,7 +36,7 @@ public final class Inside: Carrier {
     var files = rlimit(); getrlimit(RLIMIT_NOFILE, &files)
     if files.rlim_cur < 8192 { files.rlim_cur = min(8192, files.rlim_max); setrlimit(RLIMIT_NOFILE, &files) }
     for name in ["disk", "tmp"] { try FileManager.default.createDirectory(at: root.appendingPathComponent(name), withIntermediateDirectories: true) }
-    let words = ["cosmic", "--database", "/bin/cosmic"] + words, variables = ["PATH=/bin", "TERM=dumb", "TMPDIR=/tmp", "TZ=\(TimeZone.current.identifier)", "COSMIC_BUILD_HOME=/disk/builds", "XDG_CACHE_HOME=/disk/cache", "COSMIC_COMPILED=/boot/compiled"] + more
+    let words = ["cosmic", "--database", "/bin/cosmic"] + words, variables = ["PATH=/bin", "TMPDIR=/tmp", "TZ=\(TimeZone.current.identifier)", "XDG_CACHE_HOME=/disk/cache", "COSMIC_COMPILED=/boot/compiled"] + more
     // The folder `boot` has the first program, and all programs of a start compiled (site/builds.tl).
     let places = [("/", root), ("/boot", parts.appendingPathComponent("boot")), ("/bin/cosmic", parts.appendingPathComponent("cosmic.db"))] + places
     // The host copies all of these.
