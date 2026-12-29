@@ -132,6 +132,8 @@ local record Host
     id: string
     size: number
     windows: {Row}
+    --- Whether the page shows the column now. Only a program that reads `page/layout` gets this.
+    seen?: boolean
   end
 
   --- How the host shows a window.

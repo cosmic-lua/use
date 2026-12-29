@@ -182,6 +182,11 @@ function State.words(one: State.Record): string
   return one.state .. (if one.progress ~= nil then " " .. tostring(one.progress) .. "%" else "" end) .. (if says ~= "" then ": " .. says else "" end)
 end
 
+--- Returns the state in words for the person. A program that is `blocked` waits for them.
+function State.told(one: State.Record): string
+  return (State.words(one):gsub("^blocked", "waiting"))
+end
+
 --- Returns a record as an object of JSON.
 function State.plain(one: State.Record): {string: Json.Value}
   local out: mut {string: Json.Value} = { state = one.state }

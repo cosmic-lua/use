@@ -1,8 +1,8 @@
 --- Makes and tests the Mac app (mac/), from the root of this repository, on a Mac with the command line tools of Xcode:
 ---
 --- - `bin/cosmic cmd/mac/main.tl make` makes the app, o/mac/cosmic.app;
---- - `bin/cosmic cmd/mac/main.tl check` makes it and tests its windows. The pictures of the tests are in o/mac/check. It needs
----   Node for the programs that stand in for Claude Code and Antigravity (tests/data);
+--- - `bin/cosmic cmd/mac/main.tl check` makes it and tests its windows. The pictures of the tests are in o/mac/check. The
+---   programs in tests/bridge stand in for Claude Code and Antigravity;
 --- - `bin/cosmic cmd/mac/main.tl install` puts the newest app of main that passed its tests in ~/Applications and opens it. GitHub made it, and `gh` gets
 ---   it. With the number of a run of the workflow `mac` it takes the app of that run, and with `made` the one that `make` made. An app that runs there
 ---   quits first, as with Cmd+Q.
@@ -97,7 +97,7 @@ local function check()
   lay(OUT .. "/parts")
   assert(Fs.remove_tree(OUT .. "/check"))
   assert(Fs.mkdirs(OUT .. "/check"))
-  run({ program, OUT .. "/parts", OUT .. "/check", "tests/data" }, 12)
+  run({ program, OUT .. "/parts", OUT .. "/check", "tests/bridge" }, 12)
 end
 
 --- Quits the app at `path`, and waits until it has ended. It needs no permission of the person, which AppleScript would.

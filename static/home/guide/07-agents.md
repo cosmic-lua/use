@@ -34,7 +34,7 @@ The body of its window is the transcript. The actions of the agent are one line 
 
 You can select words in the transcript and write notes about them too.
 
-The right side of the tag shows the state: `working`, `done` when an answer is ready, `blocked` when the agent needs you, or `idle`.
+The right side of the tag shows the state: `working`, `done` when an answer is ready, `waiting` when the agent needs you, or `idle`.
 
 - `Stop` ends the current step. If the agent is idle, `Stop` ends the agent.
 - `Read` gives your notes to the agent. `Take` also empties `+Notes`.
