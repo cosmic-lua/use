@@ -4677,10 +4677,14 @@ Poll.run(function()
   end)
   local drawing = Poll.spawn(viewing)
   local keeping = Poll.spawn(function()
-    while Clock.sleep(Clock.ms(100)) ~= nil do
+    local rest = Clock.ms(100)
+    while Clock.sleep(rest) ~= nil do
       if going.unkept then
         going.unkept = false
+        local began = Clock.monotonic_ns()
         keep()
+        -- Everything else waits for this write, and a program that prints causes one each time. So the writes take at most a fiftieth of the time.
+        rest = math.max(Clock.ms(100), 49 * (Clock.monotonic_ns() - began))
         -- After a failure, wait before the next try.
         if going.full then assert(Clock.sleep(Clock.seconds(5))) end
       end
