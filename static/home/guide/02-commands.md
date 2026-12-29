@@ -14,6 +14,7 @@ One shell runs all lines of its window, so folders and variables last. More abou
 - Lines that you type or paste while a command runs wait until it ends. `Stop` does not remove them.
 - If a command asks for text, such as `read`, it receives the lines that you type while it runs.
 - An app whose name begins with a capital letter, such as `Counter`, opens its own window.
+- The words of the tags, such as `Map`, `New`, `Undo` and `Del`, do the same as in the tag of this window.
 
 Programs that fill a whole terminal, such as `vim`, do not work there. To change a file, open it in a window. `help` lists all tools, and `help sort` describes one. [The guide to the shell](/docs/guides/shell.md) describes its language.
 
