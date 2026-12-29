@@ -2411,7 +2411,7 @@ local function viewing()
         if ok == nil then return nil, why end
       end
       local handle, next_line = assert(running), assert(each)
-      local _, _ = assert(handle.stdin_stream):write(assert(Json.encode({ name = name, text = text })) .. "\n")
+      local _, _ = assert(handle.stdin_stream):write(assert(Json.encode({ name = name, text = text, zone = Shown.zone.name })) .. "\n")
       local slow = false
       local late = Poll.spawn(function()
         if Clock.sleep(Clock.seconds(10)) ~= nil then
@@ -4598,9 +4598,10 @@ local function write(path: string, data: string, person: boolean, asker?: string
     sizes.page = Json.number_of(said["width"]) or 0
     local zone, _ = Time.zone(Json.string_of(said["zone"]) or "UTC")
     if zone ~= nil and zone.name ~= Shown.zone.name then
-      Shown.zone = zone
+      -- A chart shows times too.
+      Shown.zone, drawings, made_count = zone, {}, 0
       for _, one in pairs(parts) do
-        if #(one.times or {}) > 0 then drawn(one) end
+        if #(one.times or {}) > 0 or #(one.blocks or {}) > 0 then drawn(one) end
       end
     end
     for _, row in ipairs(Json.array_of(said["parts"]) or {}) do
