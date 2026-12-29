@@ -2,10 +2,11 @@ import Foundation
 
 /// What the app tells about itself and the system, for the program `Info` (`Host.Facts` in static/home/lib/host.tl).
 public enum Facts {
-  /// Returns the facts in JSON. `size` is that of the page in points, `disk` the folder with the disk of the machine, and `keys` the hosts that have a key.
-  public static func text(_ app: String, size: CGSize, scale: Double?, disk: URL, locked: Bool, keys: [String]) -> String {
+  /// Returns the facts in JSON. `size` is that of the page in points, `disk` the folder with the disk of the machine, `keys` the hosts that have a key, and
+  /// `name` the environment among those of `folders`.
+  public static func text(_ app: String, size: CGSize, scale: Double?, disk: URL, locked: Bool, keys: [String], name: String, folders: Folders) -> String {
     let info = Bundle.main.infoDictionary ?? [:], process = ProcessInfo.processInfo
-    var its: [String: Any] = ["app": app, "locked": locked, "keys": keys, "cores": process.activeProcessorCount, "memory": Double(process.physicalMemory), "width": Double(size.width), "height": Double(size.height)]
+    var its: [String: Any] = ["app": app, "locked": locked, "keys": keys, "name": name, "names": folders.names, "cores": process.activeProcessorCount, "memory": Double(process.physicalMemory), "width": Double(size.width), "height": Double(size.height)]
     its["scale"] = scale
     its["commit"] = info["Commit"] as? String
     if let version = info["CFBundleShortVersionString"] as? String { its["version"] = "\(version) (\(info["CFBundleVersion"] as? String ?? "?"))" }

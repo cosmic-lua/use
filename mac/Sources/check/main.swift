@@ -79,8 +79,13 @@ let safe = Kept()
 let seal = Stand(), pass = Stand(), root = URL(fileURLWithPath: CommandLine.arguments[1]), out = URL(fileURLWithPath: CommandLine.arguments[2]), disk = out.appendingPathComponent("disk"), keys = Held()
 NSApplication.shared.setActivationPolicy(.prohibited)
 /// The address that the bridge printed, with its code. Its agents are stand-ins for Claude Code and Antigravity (cmd/mac/main.tl).
-let door = CommandLine.arguments[3], places = Places(disk: disk, bridge: String(door.split(separator: "/sign-in")[0]))
-let desk = Desk(places, keys: keys, seal: seal, pass: pass, carry: Inside.carry(disk: disk, parts: root), nap: Nap(places, build: "1", safe: safe), fonts: root.appendingPathComponent("fonts")), page = desk.page
+let door = CommandLine.arguments[3], places = Places(disk: disk, bridge: String(door.split(separator: "/sign-in")[0])), folders = Folders(first: disk)
+/// The keys and the safe of the environment `work`.
+let work = (keys: Held(), safe: Kept())
+let desk = Desk(of: folders, seal: seal, pass: pass, fonts: root.appendingPathComponent("fonts")) { name in
+  let first = name.isEmpty, its = Places(disk: folders.folder(name), bridge: places.bridge)
+  return Environment(name: name, places: its, keys: first ? keys : work.keys, carry: Inside.carry(disk: its.disk, parts: root), nap: Nap(its, build: "1", safe: first ? safe : work.safe))
+}, page = desk.page
 
 /// Waits until `right` is true, for 30 seconds at most.
 @discardableResult func until(_ what: String, _ is_: @autoclosure () -> Any = "", within limit: Double = 30, _ right: () -> Bool) -> Bool {
@@ -262,6 +267,23 @@ func sleeps(_ what: String, _ meanwhile: () -> Void = {}) -> Bool {
 }
 expect("a program goes on after the app was closed", sleeps("closed"))
 expect("without the key of the saved machine the programs start anew", !sleeps("no key") { safe.key = nil })
+
+// The environments.
+/// Types a line in the tag of the page, and waits for the environment `name`.
+func opens(_ name: String, _ line: String) { page.line(nil, line); page.enter(); until("\(line) opens the environment \"\(name)\"", page.named) { page.named == name && page.ready && page.text("home.md") != nil }; settle() }
+page.ask("home.md", "echo first > ~/only.txt"); page.ask("home.md", "Shell"); until("Shell shows its prompt", page.text("+Shell") ?? "") { page.text("+Shell") == "$ " }; settle()
+page.end("+Shell", "x=kept; sleep 2; echo $x"); page.enter(); settle(0.2); let held_ = keys.its
+opens("work", "Switch Work"); expect("it has a disk and a title of its own", FileManager.default.fileExists(atPath: folders.folder("work").appendingPathComponent("machine.db").path) && desk.window.title == "work - cosmic" && folders.names == ["work"], folders.names)
+expect("it has other windows", page.tag("+Shell") == nil, page.names)
+page.ask("home.md", "cat ~/only.txt"); until("and other files", page.text("+cat") ?? "") { page.text("+cat")?.contains("only.txt") == true && page.text("+cat")?.contains("first") == false }
+page.gives("a key of work", for: "api.example.com"); expect("and other keys", work.keys.its["api.example.com"] == "a key of work" && keys.its == held_)
+expect("the next start of the app begins with it", folders.last == "work", folders.last)
+page.line(nil, "Switch work"); page.enter(); until("Switch says that it is open", page.says) { page.says == "This environment is open already" }
+page.line(nil, "Switch"); page.enter(); until("Switch lists both", page.shown("+Switch") ?? "") { let its = page.shown("+Switch") ?? ""; return its.contains("/") && its.contains("work") && its.contains("open now") }
+expect("a name that no folder can have changes nothing", { page.line(nil, "Switch " + String(repeating: "a", count: 300)); page.enter(); settle(1); return page.named == "work" && page.says.contains("cannot open") }(), page.says)
+opens("", "Switch /"); until("the programs of the first one go on", page.text("+Shell") ?? "\(page.names)") { page.text("+Shell")?.contains("\nkept\n") == true }
+expect("and the app remembers it", folders.last == "" && desk.window.title == "cosmic", folders.last)
+page.press("Del", in: "+Shell"); until("the shell closes", page.names) { page.tag("+Shell") == nil }; settle()
 
 // The lock.
 /// Runs the program that locks the disk, with a key and without a record.

@@ -8,22 +8,32 @@ public protocol Keys: AnyObject {
   func keep(_ key: String?, for host: String) throws
 }
 
+/// What belongs to one environment: its name, its folder, its keys, what runs its machine, and its programs while it is closed. Without `nap`, each start
+/// starts them anew.
+public struct Environment {
+  let name: String, places: Places, keys: Keys, carry: Carry, nap: Nap?
+  public init(name: String, places: Places, keys: Keys, carry: Carry, nap: Nap? = nil) { self.name = name; self.places = places; self.keys = keys; self.carry = carry; self.nap = nap }
+}
+
 /// Draws the windows that static/home/apps/windows/main.tl holds, and reports the actions of the person to it. The page has a tag and columns, a column has
 /// a tag and windows, and a window has a tag and a body. The page makes no decisions about them. This is the native form of static/app.js.
 public final class Page: NSView, Owner {
   public let id = "page"
   var page: Page? { self }
   var active: Bool { false }
-  private let places: Places, keys: Keys, seal: Seal, vault: Vault
+  /// The open environment, and what returns another one by its name.
+  private var opened: Environment
+  private let folders: Folders, environment: (_ name: String) -> Environment
+  private var places: Places { opened.places }
+  private var keys: Keys { opened.keys }
+  private var vault: Vault { Vault(places) }
+  private let seal: Seal
   /// Gives the key of this app for the bridge of the person.
   private let pass: Seal
   /// That key, while the person looks for the code of the bridge.
   private var signs: Data?
   /// Asks the person for the code that the bridge printed. Returns nil if they cancel.
   public lazy var code: @MainActor () async -> String? = { [weak self] in await self?.asksCode() }
-  private let carry: Carry
-  /// The programs while the app is closed. Without it, each start of the app starts them anew.
-  private let nap: Nap?
   /// When a saved machine went on, until its window program answers.
   private var waits: Date?
   /// Whether the programs of a saved machine went on.
@@ -83,8 +93,8 @@ public final class Page: NSView, Owner {
   /// Counts the layouts of the program. A drag goes on from a new one, because it can name other windows.
   private var layouts = 0
 
-  public init(_ places: Places, keys: Keys, seal: Seal, pass: Seal, carry: Carry, nap: Nap? = nil) {
-    self.pass = pass; self.places = places; self.keys = keys; self.seal = seal; vault = Vault(places); self.carry = carry; self.nap = nap
+  public init(_ name: String, of folders: Folders, seal: Seal, pass: Seal, environment: @escaping (_ name: String) -> Environment) {
+    self.folders = folders; self.environment = environment; opened = environment(name); self.pass = pass; self.seal = seal
     style = Style()
     look = Look(style, dark: true); numbers = Numbers(look: look); status = Status(look: look)
     super.init(frame: .zero)
@@ -109,7 +119,7 @@ public final class Page: NSView, Owner {
   /// The box with the full time.
   let full = Full()
   /// Records how long things take. The machine keeps the records.
-  private(set) lazy var speed = Speed(self, disk: places.disk) { [weak self] records in
+  private(set) lazy var speed = Speed(self, disk: { [weak self] in self?.places.disk }) { [weak self] records in
     guard let machine = self?.machine else { return false }
     machine.call("page/measure", records, n: 0); return true
   }
@@ -118,6 +128,7 @@ public final class Page: NSView, Owner {
 
   /// Starts the machine. With `plain` it runs the original of each program. A locked machine first asks the person.
   public func start(plain: Bool = false) {
+    window?.title = opened.name.isEmpty ? "cosmic" : "\(opened.name) - cosmic"
     speed.starting(); failure?.removeFromSuperview(); failure = nil; starts += 1; empty(); dawn?.removeFromSuperview(); dawn = nil; pictures = pictures.mapValues { ("", $0.image) }
     (writing, calls, seen, chose, climbs, ready) = ([:], 0, 0, 0, nil, false); status.pieces = []; tag_.put("Loading cosmic"); tag_.words = []
     let start = starts, found = Result { try vault.record }
@@ -139,11 +150,11 @@ public final class Page: NSView, Owner {
   private func run(_ plain: Bool) {
     loads()
     self.plain = plain; speed.running()
-    let carrier: Carrier; let kept = nap?.take(disk: key), saved = plain ? nil : kept
-    if plain { nap?.forget() }
+    let carrier: Carrier; let kept = opened.nap?.take(disk: key), saved = plain ? nil : kept
+    if plain { opened.nap?.forget() }
     do {
       try FileManager.default.createDirectory(at: places.disk, withIntermediateDirectories: true)
-      try vault.clean(); carrier = try carry.machine(plain, key != nil, ["BRIDGE": places.bridge])
+      try vault.clean(); carrier = try opened.carry.machine(plain, key != nil, ["BRIDGE": places.bridge])
     } catch { return failed("the machine did not start: \(error.localizedDescription)", "") }
     let machine = Machine(carrier, first: "/boot/main.tl", able: ["Draw", "Lock", "Talk"], key: key); self.machine = machine
     machine.heard = { [weak self, weak machine] all in guard let self else { return }
@@ -171,12 +182,21 @@ public final class Page: NSView, Owner {
   /// Ends the machine as the app closes. The next start goes on with its programs.
   public func close() {
     // A machine that hangs, or that did not start, is not worth saving.
-    guard let nap, let machine, !plain, waits.map({ $0.timeIntervalSinceNow > -5 }) ?? ready else { return stop() }
+    guard let nap = opened.nap, let machine, !plain, waits.map({ $0.timeIntervalSinceNow > -5 }) ?? ready else { return stop() }
     speed.records.flush()
     // Another version of the app starts the programs anew, with what they have stored.
     calls += 1; machine.stores(n: calls)
     self.machine = nil; nap.save(machine, disk: key)
   }
+  /// Closes this environment as the app does, and opens the environment `name`. If the name cannot be that of a folder, this one stays.
+  private func opens(_ name: String) {
+    if name == opened.name { return write("page/status", "This environment is open already") }
+    let next = environment(name)
+    do { try FileManager.default.createDirectory(at: next.places.disk, withIntermediateDirectories: true) } catch { return write("page/status", "This environment cannot open: \(error.localizedDescription)") }
+    close(); (opened, key, signs, pictures) = (next, nil, nil, [:]); start()
+  }
+  /// The name of the open environment.
+  public var named: String { opened.name }
   private func failed(_ why: String, _ faults: String) {
     // A change of the person in one of the programs can be the reason. The original programs can repair it.
     ended(why, faults, [Piece(text: "Start again", link: "!again"), Piece(text: " "), Piece(text: "Start with the original files", link: "!plain"), Piece(text: " Your files stay in ~/")])
@@ -184,8 +204,8 @@ public final class Page: NSView, Owner {
   /// Says why there is no machine, and gives the ways to start it.
   private func ended(_ why: String, _ faults: String, _ ways: [Piece]) {
     machine = nil; tag_.put(why); status.pieces = []; empty(); needsLayout = true; failure?.removeFromSuperview()
-    let view = Failure(look: look, faults: faults, ways); failure = view; addSubview(view)
-    view.start = { [weak self] plain in self?.start(plain: plain) }
+    let view = Failure(look: look, faults: faults, ways + folders.others(than: opened.name)); failure = view; addSubview(view)
+    view.go = { [weak self] link in if let name = Folders.name(in: link) { self?.opens(name) } else { self?.start(plain: link == "!plain") } }
   }
   private func closed(_ why: String) { ended(why, "", [Piece(text: "Unlock", link: "!unlock")]) }
   /// Locks the machine and ends its programs. The first time, this encrypts the disk.
@@ -199,7 +219,7 @@ public final class Page: NSView, Owner {
       case .failure(let error): self.write("page/status", "The machine is not locked: \(error.localizedDescription)")
       case .success(let made):
         self.stop(); self.starts += 1; self.empty(); self.status.pieces = []; self.tag_.put("Locking your files"); self.tag_.words = []
-        let vault = self.vault, carry = self.carry, now = self.starts, done = await Task.detached { Result { try vault.lock(key: made.key, record: made.record, by: carry) } }.value
+        let vault = self.vault, carry = self.opened.carry, now = self.starts, done = await Task.detached { Result { try vault.lock(key: made.key, record: made.record, by: carry) } }.value
         guard now == self.starts else { return }
         if case .failure(let error) = done, (try? vault.record) == nil { return self.failed("The machine is not locked, and its files are unchanged", error.localizedDescription) }
         self.key = made.key; self.start()
@@ -247,12 +267,12 @@ public final class Page: NSView, Owner {
       seen = it.n ?? 0; speed.did(seen, it.took ?? 0); writing = writing.filter { $0.value > seen }; windows.values.forEach { $0.ink.did(seen) }; map?.drops(seen)
       if let error = it.error { NSLog("%@", error) }
       if it.n == 0, waits != nil { waits = nil; if it.error != nil { stop(); start() } }
-    case .ready: ready = true; speed.ready(goes ? "resume" : "start")
+    case .ready: ready = true; folders.ran(opened.name); speed.ready(goes ? "resume" : "start")
     case .keep: if let host = it.host, let key = it.key { keep(key, for: host) }
     case .restart: stop(); start()
-    case .switch: write("page/status", "This app cannot switch yet")
+    case .switch: opens(it.name ?? "")
     case .lock: lock()
-    case .info: write("page/info", Facts.text("app for the Mac", size: bounds.size, scale: window.map { Double($0.backingScaleFactor) }, disk: places.disk, locked: key != nil, keys: keys.all().keys.filter { !$0.contains(" ") }.sorted()))
+    case .info: write("page/info", Facts.text("app for the Mac", size: bounds.size, scale: window.map { Double($0.backingScaleFactor) }, disk: places.disk, locked: key != nil, keys: keys.all().keys.filter { !$0.contains(" ") }.sorted(), name: opened.name, folders: folders))
     case .map: show_map()
     case .talk: speak(one)
     case .hush: if it.how == "now" { talk.hush() } else { talk.stop() }
@@ -326,7 +346,8 @@ public final class Page: NSView, Owner {
   }
   /// Gives the machine the key of this app for the bridge. With `new` it also gives the code that the bridge printed, and makes a key if it holds none.
   private func signIn(new: Bool) {
-    let file = places.disk.appendingPathComponent("bridge.passkey")
+    // One passkey signs in all environments of this app.
+    let file = folders.folder("").appendingPathComponent("bridge.passkey"), name = opened.name
     Task { @MainActor [weak self, pass, code] in
       do {
         let record = FileManager.default.fileExists(atPath: file.path) ? try Data(contentsOf: file) : nil
@@ -339,6 +360,8 @@ public final class Page: NSView, Owner {
         var key = self?.signs
         if key == nil, !new, let record { key = try await pass.open(record) }
         if key == nil { let made = try await pass.make(); try made.record.write(to: file, options: .atomic); key = made.key }
+        // The person can have opened another environment since.
+        guard self?.opened.name == name else { return }
         self?.signs = its.isEmpty ? key : nil
         self?.write("page/bridge", key!.map { String(format: "%02x", $0) }.joined() + " " + its)
       } catch { self?.write("page/status", "Not signed in to the bridge: \(error.localizedDescription)") }
@@ -708,14 +731,14 @@ public final class Page: NSView, Owner {
 
 /// What the page shows when there is no machine: the ways to start it, and what its programs wrote.
 private final class Failure: Plain {
-  var start: (_ plain: Bool) -> Void = { _ in }
+  var go: (_ link: String?) -> Void = { _ in }
   private let line: Status, text: Text, scroll = NSScrollView()
   init(look: Look, faults: String, _ ways: [Piece]) {
     line = Status(look: look); text = Text(look: look)
     super.init(frame: .zero)
     color = look.paper; scroll.documentView = text; scroll.hasVerticalScroller = true; scroll.drawsBackground = false; text.autoresizingMask = .width; text.isEditable = false; text.put(faults)
     line.pieces = ways
-    line.follow = { [weak self] piece, _ in self?.start(piece.link == "!plain") }
+    line.follow = { [weak self] piece, _ in self?.go(piece.link) }
     addSubview(line); addSubview(scroll)
   }
   required init?(coder: NSCoder) { fatalError() }
