@@ -173,6 +173,8 @@ table { display: block; width: fit-content; overflow-x: auto; border: solid var(
 th, td { padding: 5px 28px 5px 0; text-align: right; vertical-align: baseline; overflow-wrap: break-word; font-variant-numeric: tabular-nums; } :is(th, td):last-child { padding-right: 0; }
 /* In the list of a folder (lib/folder.tl), a long name breaks in place of the scroll. */
 table:has(th > a[href^="!Sort "]) td > a { overflow-wrap: anywhere; }
+/* In the table of List, a long name breaks too, so that the buttons stay in view. A short one does not. */
+table:has(td > a[href^="!column "]) td:nth-child(2) { min-width: 8em; overflow-wrap: anywhere; }
 thead:not(:only-child) { border-bottom: 1px solid var(--line); } tr:first-child > * { padding-top: 7px; } tr:last-child > * { padding-bottom: 7px; }
 /* Markdown aligns a column by its signs: `:---` left, `:---:` in the middle. A column with `---:` keeps its width in a narrow window. */
 [align=left] { text-align: left; } [align=center] { text-align: center; } [align=right], td > time { white-space: nowrap; }

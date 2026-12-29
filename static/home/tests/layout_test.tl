@@ -107,18 +107,21 @@ local function test_list_draws_a_table_of_the_windows()
     desk:line("home.md", "echo one | cat")
     desk:over("+echo")
     desk:line("page", "Newcol")
-    desk:line("home.md", "win run sh wait.sh a|b")
+    desk:line("home.md", "win run sh wait.sh")
     desk:line("page", "List")
-    -- The status has a `|` too, and each row has five cells.
-    local html = desk:drawn("+List", "x|y")
+    desk:line("home.md", "win run sh quiet.sh 'e\\|f'")
+    -- Each row has five cells, also with a `|` in the status or in the name.
+    desk:drawn("+List", "x|y")
+    desk:drawn("+List", "sh quiet.sh")
+    local html = desk:window("+List")
     assert(select(2, html.html:gsub("<table", "")) == 1, html.html)
     for row in html.html:gmatch("<tr>(.-)</tr>") do
       local _, cells = row:gsub("<t[hd][ >]", "")
       assert(cells == 5, row)
     end
     assert(html.body:find("| [1](<!column 1>) | [`home.md`](<home.md>) | ", 1, true) ~= nil, html.body)
-    assert(html.body:find("| none | `+sh`", 1, true) ~= nil, html.body)
-  end, { files = { ["wait.sh"] = "win state working 'x|y'\nsleep 100\n" } })
+    assert(html.body:find("| none | ", 1, true) ~= nil, html.body)
+  end, { files = { ["wait.sh"] = "win state working 'x|y'\nsleep 100\n", ["quiet.sh"] = "sleep 100\n" } })
 end
 
 local function test_tidy_closes_the_output_of_programs_that_ended()
