@@ -74,6 +74,16 @@ final class Test: XCTestCase {
     let words = clock.textViews.element(boundBy: 1); words.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 30, dy: 26)).tap(); sleep(1); picture("19 time")
     XCTAssert(clock.staticTexts["full time"].exists, "no box with the full time")
     runs("Info"); sleep(2); picture("20 info")
+    // The map shows all windows, and a tap opens one.
+    let home = app.otherElements["window home.md"]
+    app.buttons["Map"].firstMatch.tap(); let small = app.buttons["map home.md"]; waits(small); picture("21 map")
+    small.tap(); XCTAssert(small.waitForNonExistence(timeout: 5), "the map is still there"); waits(home); picture("22 from map"); XCTAssert(home.isHittable, "not at the window")
+    // A drag moves a window to the first column.
+    app.buttons["Map"].firstMatch.tap(); waits(small); let other = app.buttons["map time.md"]; waits(other)
+    other.press(forDuration: 0.1, thenDragTo: small); sleep(2); picture("23 map moved")
+    XCTAssert(abs(other.frame.midX - small.frame.midX) < 5, "the window did not move")
+    app.pinch(withScale: 2, velocity: 1); XCTAssert(small.waitForNonExistence(timeout: 5), "two fingers did not close the map")
+    app.pinch(withScale: 0.4, velocity: -1); waits(small); picture("24 pinched")
     print(app.debugDescription)
   }
 }
