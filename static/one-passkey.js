@@ -4,6 +4,8 @@ import {askPasskey, makePasskey} from './passkey.mjs';
 let failed = false;
 /** Remembers the passkey `id` as the one to use. */
 export const remember = id => { localStorage.passkey = id.toBase64(); };
+/** Makes the next ask one for another passkey. */
+export const other = () => { failed = true; };
 /** Whether the browser remembers a passkey. */
 export const known = () => !failed && !!localStorage.passkey;
 /**
@@ -13,5 +15,5 @@ export const known = () => !failed && !!localStorage.passkey;
 export async function passkey(makes) {
   if (!known()) return makes ? makePasskey(`cosmic ${location.host}`) : askPasskey();
   try { return await askPasskey({id: Uint8Array.fromBase64(localStorage.passkey)}); }
-  catch (error) { failed = true; throw makes ? new Error(`${error.message} If this passkey is gone, try again to make a new one.`) : error; }
+  catch (error) { other(); throw makes ? new Error(`${error.message} If this passkey is gone, try again to make a new one.`) : error; }
 }

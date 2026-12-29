@@ -1,6 +1,6 @@
 // Signs in to a bridge (cmd/bridge/README.md) with a passkey. The bridge receives a key that comes from the passkey, and stores only the hash of it. The
 // first sign-in makes the passkey, if `Lock` has not made one. It needs the code that the bridge printed, which the address has after `#`.
-import {known, passkey, remember} from './one-passkey.js';
+import {known, other, passkey, remember} from './one-passkey.js';
 
 const button = document.querySelector('#sign-in'), says = document.querySelector('#says'), code = location.hash.slice(1), encoder = new TextEncoder();
 if (location.hostname !== 'localhost') { says.textContent = 'This page is for a bridge on your own computer. See /guides/bridge.'; button.hidden = true; }
@@ -16,6 +16,7 @@ button.onclick = async () => {
   try {
     const {id, key} = await passkey(!!code);
     const got = await fetch('/sign-in', {method: 'POST', body: JSON.stringify({key: await derived(key), code})});
+    if (!got.ok && !code) other();
     if (!got.ok) throw new Error(code ? 'the bridge printed another code later' : 'the bridge does not know this passkey. For a new one, open the address that the bridge printed for it');
     remember(id);
     location.replace('/');

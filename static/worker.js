@@ -16,7 +16,7 @@ const DISK = '/disk';
 /** The Worker that passes a sign-in to a service on, because a page cannot read the answers of most services (cmd/sign_in/relay.tl). */
 const RELAY = 'https://cosmic-sign-in.cosmic-as.workers.dev', relayed = address => address.replace('https:/', RELAY);
 // The name of this worker is the path and the query of the page.
-const encoder = new TextEncoder(), early = [], query = new URLSearchParams(name.split('?')[1]), PLAIN = query.has('plain');
+const encoder = new TextEncoder(), early = [], query = new URLSearchParams(name.replace(/^[^?]*/, '')), PLAIN = query.has('plain');
 /** Whether this is a new machine that ends with the page (`?new`). Its disk and its keys are only in memory, and it opens nothing that the browser stores. */
 const NEW = query.has('new');
 /** The id of the window program in the machine. */

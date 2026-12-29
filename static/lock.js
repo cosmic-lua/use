@@ -6,7 +6,7 @@ import {PrivateFiles} from './host.mjs';
 
 export const OPEN = new Uint8Array(32);
 /** The name of the environment, from the address `/~NAME` of the page, or `` at `/`. The name of this worker is the address. */
-export const NAMED = /^\/~([\w.-]+)(?:\?|$)/.exec(name)?.[1] ?? '';
+export const NAMED = /^\/~([\w.-]+)/.exec(name)?.[1] ?? '';
 /** Returns the name of `what` in the browser's storage. Each environment has its own disk, keys and lock. */
 export const own = what => NAMED ? `${what}~${NAMED}` : what;
 const MACHINE = own('machine'), LOCKED = own('locked'), MARK = own('locked.json'), OLD = NAMED ? [MACHINE] : [MACHINE, 'ui'], PIECE = 2 ** 20, root = () => navigator.storage.getDirectory();

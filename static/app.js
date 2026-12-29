@@ -21,8 +21,12 @@ const scripted = performance.now();
 const query = new URLSearchParams(location.search);
 /** Whether the machine is a new one that ends with the page (worker.js). Such a page uses nothing that the browser stores for the normal one. */
 const NEW = query.has('new');
-/** The environment that the address names, as `/~work` does, or null at `/`. It has its own disk, keys and lock (lock.js). */
-const NAMED = /^\/~([\w.-]+)$/.exec(location.pathname)?.[1];
+/**
+ * The environment that the address names, as `/~work` does, or nothing at `/`. It has its own disk, keys and lock (lock.js). Any other sign than those of a
+ * name becomes `-`, and a capital a small letter, because the storage of a browser can ignore the difference.
+ */
+const NAMED = /^\/(?:~|%7e)([^/]+)/i.exec(location.pathname)?.[1].replace(/(%[\da-f]{2})+/gi, '-').toLowerCase().replace(/[^\w.-]/g, '-');
+if (NAMED) history.replaceState(history.state, '', `/~${NAMED}${location.search}`);
 if (NAMED) document.title = `${NAMED} - cosmic`;
 const THEME = NAMED ? `theme~${NAMED}` : 'theme';
 const begin = () => new Worker(new URL('worker.js', import.meta.url), {type: 'module', name: location.pathname + location.search});
@@ -2194,10 +2198,12 @@ async function unlock(id) {
   tell('Locked');
   const again = document.createElement('button'), why = made('why'), asked = performance.now();
   const ask = async () => {
-    try { const {key} = await askPasskey({id}); if (!known()) remember(id); waited = performance.now() - asked; columns.element.replaceChildren(); tell('Loading cosmic', true); machine.postMessage({key}); }
+    try { const {key} = await askPasskey({id}); waited = performance.now() - asked; columns.element.replaceChildren(); tell('Loading cosmic', true); machine.postMessage({key}); }
     catch (error) { why.textContent = error.message; columns.element.replaceChildren(made('body', again, why)); }
   };
   again.textContent = 'Unlock'; again.addEventListener('click', ask); await ask();
+  // Without an id, the person has chosen a passkey, which can be a wrong one.
+  if (id && !known()) remember(id);
 }
 /** Locks the machine until the passkey is given again. Creates the passkey if the browser knows none of this site. */
 async function lock_up() {
