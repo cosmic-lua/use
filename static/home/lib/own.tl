@@ -71,9 +71,11 @@ function Own.word(name: string): boolean
   return (source:find("Link.does(", 1, true) ~= nil or source:find("Link.from", 1, true) ~= nil) and source:find("Link.own", 1, true) == nil
 end
 
---- Returns the words of a line that only runs an app, without anything that a shell must read. Returns nil for another line.
+--- Returns the words of a line that only runs an app, without anything that a shell must read. Returns nil for another line. A word gets a pattern as it
+--- is, because `New *.md` lists files.
 function Own.plain(line: string): {string}?
-  if line:find("[^%w%s_./:@%%+,=-]") ~= nil or line:find("\n", 1, true) ~= nil then return nil end
+  local shell = if Own.word(line:match("^%S+") or "") then "[^%w%s_./:@%%+,=*?~-]" else "[^%w%s_./:@%%+,=-]" end
+  if line:find(shell) ~= nil or line:find("\n", 1, true) ~= nil then return nil end
   local all: mut {string} = {}
   for word in line:gmatch("%S+") do
     all[#all + 1] = word
