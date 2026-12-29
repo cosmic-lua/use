@@ -107,7 +107,8 @@ local function test_lock()
     it:line("page", "Lock")
     it:is("Locking", "its.tag('page').textContent.trim()", "Locking")
     it:ready()
-    it:is("it asked twice and did not load again", "[localStorage.asks, globalThis.same]", { "create get ", true })
+    -- The lock that was cut short has made the passkey.
+    it:is("it asked for the same passkey and did not load again", "[localStorage.asks, globalThis.same]", { "get ", true })
     it:is("only the locked store", NAMES, { "keys.json", "locked", "locked.json" })
     assert(it:sh("sha256sum big kept") == sum)
     -- Two tabs must not use one store.

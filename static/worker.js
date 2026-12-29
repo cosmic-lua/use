@@ -9,23 +9,23 @@ import {Measures} from './measure.js';
 import {offerSockets} from './sockets.mjs';
 // The dev server and `cmd/site make` write this list of the files of static/home (site/files.tl).
 import {HOME_FILES} from './home.js';
-import {OPEN, alone, lock, passkey} from './lock.js';
+import {NAMED, OPEN, alone, lock, own, passkey} from './lock.js';
 import {Tailnet} from './tailnet.js';
 
 const DISK = '/disk';
 /** The Worker that passes a sign-in to a service on, because a page cannot read the answers of most services (cmd/sign_in/relay.tl). */
 const RELAY = 'https://cosmic-sign-in.cosmic-as.workers.dev', relayed = address => address.replace('https:/', RELAY);
-// The name of this worker is the query of the page.
-const encoder = new TextEncoder(), early = [], PLAIN = new URLSearchParams(name).has('plain');
+// The name of this worker is the path and the query of the page.
+const encoder = new TextEncoder(), early = [], query = new URLSearchParams(name.replace(/^[^?]*/, '')), PLAIN = query.has('plain');
 /** Whether this is a new machine that ends with the page (`?new`). Its disk and its keys are only in memory, and it opens nothing that the browser stores. */
-const NEW = new URLSearchParams(name).has('new');
+const NEW = query.has('new');
 /** The id of the window program in the machine. */
 const WINDOWS = 'windows';
 /**
  * The person's keys. They stay outside the machine, so that no program or agent in it can read them. A program uses `key:HOST` in place of the key
  * for HOST.
  */
-const open_keys = key => NEW ? Object.assign(new Keys(), {all: new Map(), async changed(edit) { edit(this.all); }}) : Keys.open('keys.json', {key}), keep = (site, key) => keys.keep(site, key.trim());
+const open_keys = key => NEW ? Object.assign(new Keys(), {all: new Map(), async changed(edit) { edit(this.all); }}) : Keys.open(own('keys.json'), {key}), keep = (site, key) => keys.keep(site, key.trim());
 let host, keys, signer, tailnet, faults = '', locking = null;
 /** The key of a locked machine, once the passkey in the page has given it. */
 const given = Promise.withResolvers();
@@ -95,7 +95,7 @@ onmessage = async ({data}) => {
  * them and then creates `/carried` on `disk`.
  */
 async function before(disk, module) {
-  if (disk.list().some(({path}) => path === '/carried')) return null;
+  if (NAMED || disk.list().some(({path}) => path === '/carried')) return null;
   try { await (await navigator.storage.getDirectory()).getDirectoryHandle('ui'); } catch (error) { if (error.name === 'NotFoundError') return null; throw error; }
   return PrivateFiles.open('ui', {key: OPEN, module, wait: 5000, spare: 0});
 }
@@ -128,7 +128,7 @@ async function opened(module) {
   const locked = NEW ? null : await passkey();
   if (locked) postMessage({kind: 'locked', id: locked.id});
   const asked = performance.now(), key = locked ? await given.promise : null; passkey_ms = performance.now() - asked;
-  const disk = NEW ? null : await PrivateFiles.open(locked ? 'locked' : 'machine', {key: key ?? OPEN, module, wait: 5000, measure: hosted});
+  const disk = NEW ? null : await PrivateFiles.open(own(locked ? 'locked' : 'machine'), {key: key ?? OPEN, module, wait: 5000, measure: hosted});
   keys = await open_keys(key);
   return disk;
 }

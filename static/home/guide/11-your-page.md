@@ -31,6 +31,10 @@ The folder `/use` has the original of each file. A new version of the page repla
 - If the page does not work after a change, add `?plain` to its address. The page then uses the originals and keeps your files, so that you can correct them.
 - To see the page as it comes, open [use.cosmic.as/?new](https://use.cosmic.as/?new). Each load starts a new machine, without your files, keys and windows. The browser does not save it, and your normal page stays as it is.
 
+## have more than one
+
+An address such as [use.cosmic.as/~work](https://use.cosmic.as/~work) opens an environment of its own, with other files, keys and windows. The first load makes it. Choose any name with small letters, numbers, `_`, `-` and `.`. Unlike your normal page, it does not start without a network. Each one can be open in its own tab at the same time, and `Lock` locks only the one where you use it.
+
 ## look into the disk
 
 All files of the home folder are in one SQLite database, and `cosmic sql` can read it. Its table `file` has a row for each file: the path from the home folder, the size, and the times in nanoseconds. Each button asks a question. Its line is then in the tag of `+cosmic`, so you can change it and press Enter:

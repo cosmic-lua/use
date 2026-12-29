@@ -35,6 +35,8 @@ app by its name runs it again. Any other file loads the page again, such as a mo
 With `?new` at the end of the address (http://localhost:8190/?new, https://use.cosmic.as/?new), each load starts a new machine. It has only the files that come
 with the page, and the browser does not store its disk or its keys.
 
+With `/~NAME` as the address (http://localhost:8190/~work), the page opens the environment `NAME`, which has its own disk, keys and lock.
+
 To change cosmic too, name the cosmic of a checkout. Build it once for all systems, because the page needs its WebAssembly core:
 
 ```sh
@@ -92,7 +94,8 @@ request also runs the browser tests. https://use.cosmic.as/commit.txt
 names the commit that is published. After that, a page that is open can need a new load.
 The browser of each visitor keeps the files of the page (`cosmic pack --page --app`), so the page also starts without a network.
 
-The workflow `ios` sends the app to TestFlight when a person or an agent starts it, not at a push. App Store Connect must have the app first, with the
+The workflow `testflight` runs each day and sends the iPhone app and the Mac app to TestFlight, each only if it changed since its last upload
+([`cmd/testflight/main.tl`]). It starts the workflows `ios` and `mac`, which a person or an agent can also start. App Store Connect must have the app first, with the
 bundle ID that the Xcode project names, and an internal group in its TestFlight tab, which then gets each build. The environment `apple` holds its key
 of App Store Connect ([`cmd/ios/testflight.tl`] names the variables):
 
@@ -110,6 +113,7 @@ A commit message that says "cosmic PR N" means pull request N of cosmic.
 
 [`bin/cosmic`]: bin/cosmic
 [`cmd/ios/testflight.tl`]: cmd/ios/testflight.tl
+[`cmd/testflight/main.tl`]: cmd/testflight/main.tl
 [`site/builds.tl`]: site/builds.tl
 [`static/cosmic-192.png`]: static/cosmic-192.png
 [`static/cosmic-512.png`]: static/cosmic-512.png

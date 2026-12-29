@@ -1,0 +1,28 @@
+# Flow-style YAML, as cosmic lays it out.
+{
+  name: "testflight",
+
+  # Each day at 4:17 in the morning in California (5:17 in summer), sends the apps that changed to TestFlight. It starts the workflows `ios` and `mac`,
+  # whose runs say if Apple took the builds. An upload that failed is tried again the next day.
+  "on": {
+    schedule: [{cron: "17 12 * * *"}],
+    workflow_dispatch: {},
+  },
+
+  permissions: {contents: "read", actions: "write"},
+
+  jobs: {
+    start: {
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 5,
+      steps: [
+        {
+          uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", # v7.0.1
+          # The commit of the last upload can be on any branch.
+          with: {"persist-credentials": false, "fetch-depth": 0},
+        },
+        {name: "start the uploads", env: {GH_TOKEN: "${{ github.token }}"}, run: "bin/cosmic cmd/testflight/main.tl"},
+      ],
+    },
+  },
+}
