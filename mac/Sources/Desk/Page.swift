@@ -197,8 +197,6 @@ public final class Page: NSView, Owner {
     case "hush": if it.how == "now" { talk.hush() } else { talk.stop() }
     case "spoken": if let one, talk.live, talk.one === one { one.spoken(it.body == true, it.from ?? 0, it.to ?? 0) }
     case "level": one?.wave.add(it.levels ?? [])
-    // Without the answer, the program waits for ever.
-    case "github": if let id = it.id { write("\(id)/ctl", "github failed This app cannot sign in to GitHub yet") }
     case "said": one?.said(it.body == true, it.to ?? 0); talk.done()
 
     case "layout": lay(it.columns ?? [])

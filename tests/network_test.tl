@@ -3,9 +3,12 @@ local Clock = require("cosmic.clock")
 local Json = require("cosmic.json")
 local Page = require("tests.page")
 local Test = require("cosmic.test")
+local Url = require("cosmic.url")
 
 Test.policy{ timeout = 120, loopback = { "127.0.0.1" }, env = { "PATH", "HOME", "COSMIC_BROWSER" }, requires = { "env:COSMIC_BROWSER" } }
 
+--- The client of static/home/services.json.
+local CLIENT <const> = "Iv23liCPmlDYIj5DvZkK"
 local HEADERS <const>: {string: string} = {
   ["access-control-allow-origin"] = "*", ["access-control-allow-headers"] = "*, authorization", ["access-control-allow-methods"] = "*", ["content-type"] = "application/json",
 }
@@ -20,6 +23,15 @@ local function header(request: Browser.Request, name: string): string
     if its:lower() == name then return value end
   end
   return ""
+end
+
+--- The fields of a form.
+local function form(text: string): {string: string}
+  local out: mut {string: string} = {}
+  for _, pair in ipairs(assert(Url.decode_query(text)).pairs) do
+    out[pair.name] = pair.value
+  end
+  return out
 end
 
 local function same(came: string, wanted: string)
@@ -38,13 +50,13 @@ local function test_the_sign_in_to_github()
       made = made + 1
       return reply(200, { access_token = "ghu_" .. tostring(made), refresh_token = "ghr_" .. tostring(made), expires_in = seconds })
     end
-    -- The Worker site/sign_in, and GitHub behind it.
+    -- The Worker cmd/sign_in, and GitHub behind it.
     assert(it.page:answer("https://cosmic-sign-in.*", function(request: Browser.Request): Browser.Reply?
       if request.method == "OPTIONS" then return { status = 204, headers = HEADERS } end
-      local body = assert(Json.decode_object(request.body))
-      local grant = Json.string_of(body["grant_type"]) or "code"
-      asked[#asked + 1] = grant
-      if request.url:find("/code$") ~= nil then
+      local body = form(request.body)
+      assert(body["client_id"] == CLIENT, request.body)
+      asked[#asked + 1] = body["grant_type"] or "code"
+      if request.url:find("/github%.com/login/device/code$") ~= nil then
         return reply(200, { device_code = "dc-secret", user_code = "WDJB-MJHT", verification_uri = "https://github.com/login/device", interval = 1, expires_in = 900 })
       end
       if body["grant_type"] == "refresh_token" then
@@ -53,6 +65,7 @@ local function test_the_sign_in_to_github()
         end
         return token(if brief then 200 else 28800 end)
       end
+      assert(body["device_code"] == "dc-secret", request.body)
       polls = polls + 1
       return if entered then token(200) else reply(200, { error = "authorization_pending" }) end
     end))
@@ -101,6 +114,11 @@ local function test_the_sign_in_to_github()
     same(taken(), "POST /repos/a/b/pulls Bearer ghu_2")
     same(it:sh("echo $GITHUB_TOKEN"), "key:api.github.com")
     same(it:sh("grep -rlE 'gh[ur]_[0-9]|dc-secre[t]' /home /disk /tmp /use; echo none"), "none")
+    -- A program that asks for a token itself gets only its name, also at the address of the Worker.
+    for _, address in ipairs({ "https://github.com/login/oauth/access_token?a=b", "https://cosmic-sign-in.cosmic-as.workers.dev/github.com/login/oauth/access_token" }) do
+      local said = it:sh("cosmic -e 'print(assert(require(\"cosmic.oauth\").post(\"" .. address .. "\", { { name = \"grant_type\", value = \"refresh_token\" }, { name = \"refresh_token\", value = \"ghr_" .. tostring(made) .. "\" } }, { client_id = \"" .. CLIENT .. "\", timeout_ns = 9000000000 })).body)'")
+      assert(said:find('"access_token":"key:api.github.com"', 1, true) ~= nil and said:find("gh[ur]_") == nil, said)
+    end
 
     -- A token that the person types is theirs: it stays when the one of the sign-in ends, which is soon.
     brief = true
@@ -125,6 +143,41 @@ local function test_the_sign_in_to_github()
     taken()
     ask("GET", "/repos/a/b")
     same(taken(), "GET /repos/a/b ")
+  end, true)
+end
+
+--- Another service needs only a line in services.json. This one asks for a scope, and its token does not end.
+local function test_the_sign_in_to_another_service()
+  Page.run({}, function(it: Page)
+    local signed, scope, entered = "", "", false
+    assert(it.page:answer("*/home/services.json", function(_): Browser.Reply?
+      return { headers = { ["content-type"] = "application/json" }, body = '[{"name":"Other","host":"api.other.example","code":"https://id.other.example/device","token":"https://id.other.example/token","client":"app-1","scope":"read write","variable":"OTHER_TOKEN"}]' }
+    end))
+    assert(it.page:answer("https://cosmic-sign-in.*", function(request: Browser.Request): Browser.Reply?
+      local body = form(request.body)
+      if request.url:find("/id%.other%.example/device$") ~= nil then
+        scope = body["scope"] or ""
+        return reply(200, { device_code = "dc", user_code = "AB-1", verification_uri = "https://other.example/enter", interval = 1 })
+      end
+      assert(request.url:find("/id%.other%.example/token$") ~= nil and body["device_code"] == "dc", request.url)
+      if not entered then return reply(400, { error = "authorization_pending" }) end
+      return reply(200, { access_token = "secret-1", token_type = "Bearer" })
+    end))
+    assert(it.page:answer("https://api.other.example/*", function(request: Browser.Request): Browser.Reply?
+      if request.method == "OPTIONS" then return { status = 204, headers = HEADERS } end
+      signed = header(request, "authorization")
+      return reply(if signed ~= "" then 200 else 401 end, {})
+    end))
+    it:go()
+    it:sh("mkdir -p ~/apps/Other")
+    it:put("apps/Other/main.tl", 'require("lib.services").window("Other", function(token: string): string return if require("cosmic.http").get("https://api.other.example/me", { timeout_ns = 9000000000, headers = { Authorization = "Bearer " .. token } })!.status == 200 then "You are in." else "" end end)\n')
+    it:line("home.md", "Other")
+    it:text("+Other", "AB-1")
+    entered = true
+    it:text("+Other", "You are in.")
+    same(scope, "read write")
+    same(it:sh("echo $OTHER_TOKEN"), "key:api.other.example")
+    same(signed, "Bearer secret-1")
   end, true)
 end
 
