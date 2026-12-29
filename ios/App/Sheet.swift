@@ -81,7 +81,7 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
     for (n, node) in all.enumerated() {
       let its = spot(n, folds, above)
       if n == same, n < parts.count, parts[n].node == node, parts[n].place == its, !again(parts[n]) { new.append(parts[n]); same += 1 }
-      else if case let late = parts.count - (all.count - n), parts.indices.contains(late), parts[late].node == node, parts[late].place == its, !again(parts[late]) { new.append(parts[late]) }
+      else if case let late = parts.count - (all.count - n), late >= same, parts.indices.contains(late), parts[late].node == node, parts[late].place == its, !again(parts[late]) { new.append(parts[late]) }
       else { let paper = Paper(node, its, short: short); new.append(Part(node: node, place: its, paper: paper, words: string(paper, n))) }
       folds += its.open.count; above = new[n].paper.below
     }
@@ -95,11 +95,12 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
     let range = NSRange(location: length(parts[..<same]), length: length(parts[same..<(parts.count - ends)])), words = NSMutableAttributedString()
     new[same..<(new.count - ends)].forEach { words.append($0.words) }
     parts = new; mapped = nil
+    if let full = owner?.page?.full, full.superview === owner, NSMaxRange(range) <= full.time { full.time += words.length - range.length }
     let top = contentOffset
     if let owner { owner.quietly { replace(range, with: words) } } else { replace(range, with: words) }
     contentOffset = top; place(); setNeedsLayout()
     // The box of a time stays if the time stands where it was.
-    if let owner, let full = owner.page?.full, full.superview === owner, !(full.time < content.length && (textStorage.attribute(Self.face, at: full.time, effectiveRange: nil) as? Paper.Face)?.title == full.text && boxes(whole_(full.time) { $0.title == full.text }).first.map { convert($0, to: owner) == full.place } == true) { full.removeFromSuperview() }
+    if let owner, let full = owner.page?.full, full.superview === owner, !(full.time < content.length && (textStorage.attribute(Self.face, at: full.time, effectiveRange: nil) as? Paper.Face)?.title == full.text && boxes(whole_(full.time) { $0.title == full.text }).first.map { convert($0, to: owner).origin == full.place.origin } == true) { full.removeFromSuperview() }
      owner?.drawn()
   }
 

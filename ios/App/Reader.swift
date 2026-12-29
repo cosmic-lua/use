@@ -160,14 +160,14 @@ final class Body: Reader {
       // The lines that end in pasted text run, if it goes to the last line.
       if owner.isLast(NSMaxRange(range)) { owner.ends = text.filter { $0 == "\n" }.count }
     }
-    return super.textView(view, shouldChangeTextIn: range, replacementText: text)
+    editing = true; return super.textView(view, shouldChangeTextIn: range, replacementText: text)
   }
-  func textViewDidChange(_: UITextView) { owner?.typed() }
-  private var cursor = 0
-  // The cursor jumps over a closed section.
+  func textViewDidChange(_: UITextView) { editing = false; owner?.typed() }
+  private var cursor = 0, editing = false
+  // The cursor jumps over a closed section, but not in the middle of an edit: the program opens a section that the edit reaches.
   override func textViewDidChangeSelection(_ view: UITextView) {
     let at = selectedRange, on = at.location > cursor; cursor = at.location
-    if at.length == 0, markedTextRange == nil, let one = parts.first(where: { $0.hides(at.location) }) { let to = on && one.to < content.length ? one.to + 1 : one.from; if to != at.location { selectedRange = NSRange(location: to, length: 0); return } }
+    if at.length == 0, !editing, markedTextRange == nil, let one = parts.first(where: { $0.hides(at.location) }) { let to = on && one.to < content.length ? one.to + 1 : one.from; if to != at.location { selectedRange = NSRange(location: to, length: 0); return } }
     super.textViewDidChangeSelection(view)
   }
 }
