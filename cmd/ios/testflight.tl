@@ -132,10 +132,13 @@ end
 function Testflight.arrives(platform: string, given: {string: string}): boolean
   local number = given["BUILD_NUMBER"]!
   local last = "Apple does not list it"
-  for _ = 1, 30 do
+  -- The time limit of the job must not end this first.
+  local start = Clock.monotonic_ns()
+  while Clock.monotonic_ns() - start < Clock.seconds(480) do
     -- Apple has the build already, so a request that fails says nothing about it.
     local asked, all = pcall(builds, platform, given)
     local none: {Build} = {}
+    if not asked then last = "a request to Apple failed: " .. tostring(all) end
     for _, build in ipairs(if asked then all else none end) do
       if build.number == number then last = build.processing .. ", " .. build.state end
     end
@@ -143,7 +146,7 @@ function Testflight.arrives(platform: string, given: {string: string}): boolean
       print("testflight: the testers can install build " .. number)
       return true
     end
-    if last:find("MISSING_EXPORT_COMPLIANCE", 1, true) ~= nil or last:find("INVALID", 1, true) ~= nil or last:find("FAILED", 1, true) ~= nil then
+    if asked and (last:find("MISSING_EXPORT_COMPLIANCE", 1, true) ~= nil or last:find("INVALID", 1, true) ~= nil or last:find("FAILED", 1, true) ~= nil or last:find("EXCEPTION", 1, true) ~= nil) then
       local _, _ = Fs.stderr:write("testflight: the testers cannot install build " .. number .. ": " .. last .. "\n")
       return false
     end
