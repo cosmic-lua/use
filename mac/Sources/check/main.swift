@@ -461,7 +461,7 @@ page.end("+Shell", "sleep 1; echo more"); page.enter(); until("Enter ends the li
 page.end("+Shell", "\u{4f60}"); until("and comes after it", typed_()) { typed_().hasSuffix("more\nmore\n$ \u{4f60}") }; picture("shell")
 page.end("+Shell", ""); page.pastes("; echo two\r\necho three\r\n", in: "+Shell"); until("pasted lines run", typed_()) { typed_().contains("\ntwo\n") && typed_().hasSuffix("three\n$ ") }
 page.press("Del", in: "+Shell"); until("the shell closes", page.names) { page.tag("+Shell") == nil }; settle()
-open("pasted.txt"); page.pastes("plain é\n", in: "pasted.txt"); expect("a paste goes into the text", page.text("pasted.txt") == "plain é\n", page.text("pasted.txt") ?? ""); settle()
+open("pasted.txt"); page.pastes("plain é\r\n", in: "pasted.txt"); expect("a paste goes into the text", page.text("pasted.txt") == "plain é\n", page.text("pasted.txt") ?? ""); settle()
 page.pastes("rich", rich: true, in: "pasted.txt"); expect("a paste of rich text gives its words", page.text("pasted.txt") == "plain é\nrich", page.text("pasted.txt") ?? ""); settle(); page.press("Del", in: "pasted.txt"); settle()
 page.line("home.md", " th"); page.tab(); until("Tab in a tag completes a name", page.tag("home.md") ?? "") { page.tag("home.md")?.contains("theme") == true }; settle(); page.escape(); until("and Escape brings the typed word back", page.tag("home.md") ?? "") { page.tag("home.md")?.hasSuffix(" th") == true }
 open("noted.txt"); page.insert("two cups", in: "noted.txt"); settle(); page.select("cups", in: "noted.txt"); page.press("Comment", in: "noted.txt"); until("the tag says that its words are a comment", page.tag("noted.txt") ?? "") { page.comments("noted.txt") }
@@ -627,7 +627,7 @@ page.press("Talk", in: "+Plan"); until("words for a rendered text of the person 
 page.press("Talk", in: "+Plan"); until("the speech ends") { !page.listens }; settle()
 page.press("View", in: "+Plan"); until("the text is rendered again", page.shown("+Plan") ?? "") { page.shown("+Plan")?.contains("**") == false }
 page.pastes("Pasted *words*", in: "+Plan"); until("a paste in a rendered text of the person goes to its end", page.text("+Plan") ?? "") { page.text("+Plan")?.hasSuffix("\n\nPasted *words*") == true }; settle()
-page.pastes("a pasted remark", in: "home.md"); until("a paste in another rendered text goes to its tag", page.tag("home.md") ?? "") { page.tag("home.md")?.hasSuffix("| a pasted remark") == true }; page.line("home.md", ""); page.escape(); settle()
+page.pastes("a pasted\nremark\n", in: "home.md"); until("a paste in another rendered text goes to its tag", page.tag("home.md") ?? "") { page.tag("home.md")?.hasSuffix("| a pasted remark") == true }; page.line("home.md", ""); page.escape(); settle()
 let all = page.names; page.put(cursor: 6, in: "said.md"); page.press("Talk", in: "said.md"); until("a person speaks again", page.text("said.md") ?? "") { page.listens && page.text("said.md")?.lowercased().contains("quick brown") == true }
 map(); page.press("Lock", in: nil); until("Lock ends the machine, the map and the speech", [page.maps, page.listens]) { page.names.isEmpty && !page.maps && !page.listens }; expect("and the microphone", spoken.stopped)
 page.start(); until("the person opens the machine again", page.names) { page.ready && page.names == all }; settle()

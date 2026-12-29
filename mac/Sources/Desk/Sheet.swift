@@ -414,8 +414,8 @@ class Sheet: Reader {
   }
   // Pasted text goes where typed text goes.
   override func paste(_ sender: Any?) {
-    guard let owner, owner.page?.pasted(owner) != true, let text = NSPasteboard.general.string(forType: .string), !text.isEmpty else { return }
-    owner.begins(text.replacing(/\r\n?/, with: "\n"))
+    guard let owner, owner.page?.pasted(owner) != true, let text = pasted, !text.isEmpty else { return }
+    owner.begins(text)
   }
   override var acceptableDragTypes: [NSPasteboard.PasteboardType] { [] }
 

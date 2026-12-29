@@ -211,19 +211,20 @@ end
 --- Pastes in a new window with the keys of a person, and copies the text of the window back. A test inside the app cannot see that a key, the menu, the
 --- clipboard and the text do not fit together.
 local function paste()
-  local text <const> = "pasted by the keys"
+  -- In a tag, Enter would run the first line, so both lines are only together in the text of the window.
+  local typed <const>, pasted <const> = "typed", "pasted by the keys"
   local function put(words: string)
     assert(assert(Child.run({ "/usr/bin/pbcopy" }, { input = words, timeout_ns = Clock.seconds(10) })).ok, "pbcopy failed")
   end
   types({ 'keystroke "k" using command down', 'keystroke "New paste.txt"', "key code 36" })
   -- The window opens after its program has answered.
   assert(Clock.sleep(Clock.seconds(3)))
-  put(text)
-  types({ 'keystroke "v" using command down' })
+  put(pasted)
+  types({ 'keystroke "' .. typed .. '"', "key code 36", 'keystroke "v" using command down' })
   put("nothing was copied")
   types({ 'keystroke "a" using command down', 'keystroke "c" using command down' })
   local got = said({ "/usr/bin/pbpaste" })
-  assert(got == text, "Cmd+V in a window of the app gave: " .. got)
+  assert(got == typed .. "\n" .. pasted, "Cmd+V in a window of the app gave: " .. got)
 end
 
 --- Makes the app, opens it, pastes in it, quits it, and looks at what it kept: the theme, which the program of the windows sends when it works.
