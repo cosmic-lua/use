@@ -1670,11 +1670,13 @@ local function active_column(): Part
   return in_view(1)
 end
 
---- Returns the last column in view, for program output. If there is only one column, adds a second one, unless the page is too narrow.
-local function output_column(): Part
+--- Returns the column for the output of a program that the window or the column `from` started: that of `from`. Without it, returns the last column in
+--- view. If there is only one column, adds a second one, unless the page is too narrow.
+local function output_column(from?: Part): Part
   -- On a phone, one window fills the page, so another column takes no space there.
   if #columns == 1 and (sizes.page <= 600 or sizes.page >= 700) then return new_column() end
-  return in_view(#columns)
+  if from == nil then return in_view(#columns) end
+  return if from.windows ~= nil then from else column_of(from) end
 end
 
 local function made_window(tag: string): Part
@@ -1719,7 +1721,7 @@ local function appear(window: Part)
     window.size = sum / #windows
     windows[#windows + 1] = window
   else
-    put_in(named or output_column(), window, from)
+    put_in(named or output_column(from), window, from)
   end
   laid()
   told(window)
@@ -1769,7 +1771,7 @@ end
 local function trouble(from: Part, text: string)
   local folder = folder_of(from)
   local window = called_so("+Errors", folder) or
-    new_window(output_column(), short(folder .. "/+Errors") .. " | ", from)
+    new_window(output_column(from), short(folder .. "/+Errors") .. " | ", from)
   appear(window)
   add_output(window, text .. "\n")
 end
@@ -3864,7 +3866,7 @@ local function goes_to(word: string, from: Part): boolean
   local folder = folder_of(from)
   local there = window_of(word, folder .. "/")
   if there ~= nil then appear(there) end
-  local window = there or new_window(output_column(), short(place(word, folder .. "/")) .. " | ")
+  local window = there or new_window(output_column(from), short(place(word, folder .. "/")) .. " | ", if from.windows == nil then from else nil end)
   focus(window)
   going.begun = window.id
   return true
@@ -4234,11 +4236,11 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     end
     if part == nil then
       if its ~= nil then return control(going.target(nil, its), its.does) end
-      if goes_to(rest, active_column()) then return true end
+      -- No window started a command of the page, so its output appears in the last column in view, or in a new one.
+      local last = in_view(#columns)
+      if goes_to(rest, last) then return true end
       if is_file(rest, HOME .. "/") then return open(active_column(), rest) end
-      -- Output for a command of the page appears in its last column, or in a new one.
-      local column = active_column()
-      shell(column, rest)
+      shell(last, rest)
       return true
     end
     -- While the person draws, some words are about the marks.
