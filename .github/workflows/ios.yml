@@ -1,9 +1,11 @@
 # Flow-style YAML, as cosmic lays it out.
 {
   name: "ios",
+  # cmd/testflight finds the last upload by this name.
+  "run-name": "${{ inputs.what == 'upload' && 'ios to TestFlight' || 'ios' }}",
 
-  # Sends the app for the iPhone and the iPad (ios/) to TestFlight. A person or an agent starts it, because a minute of a Mac costs as
-  # much as ten of Linux. `test` uses the app in a simulator, `build` only compiles it, and
+  # Sends the app for the iPhone and the iPad (ios/) to TestFlight. The workflow `testflight` starts it each day, and a
+  # person or an agent can. `test` uses the app in a simulator, `build` only compiles it, and
   # both need no key and work for each branch.
   "on": {
     workflow_dispatch: {
@@ -46,7 +48,7 @@
     app: {
       needs: "machine",
       "runs-on": "xcode-27",
-      "timeout-minutes": 35,
+      "timeout-minutes": 60,
       # It holds the key of App Store Connect.
       environment: "${{ inputs.what == 'upload' && 'apple' || '' }}",
       steps: [

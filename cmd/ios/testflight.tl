@@ -128,13 +128,14 @@ function Testflight.report(given: {string: string})
   end
 end
 
---- Waits until the testers can install the build that was sent for `platform`. Returns false if Apple does not give it to them. An upload alone does not say that.
+--- Waits until the testers can install the build that was sent for `platform`. Returns false if Apple does not give it to them, or
+--- does not say so in time. An upload alone does not say that.
 function Testflight.arrives(platform: string, given: {string: string}): boolean
   local number = given["BUILD_NUMBER"]!
   local last = "Apple does not list it"
-  -- The time limit of the job must not end this first.
+  -- Apple has needed 25 minutes. The time limit of the job must not end this first.
   local start = Clock.monotonic_ns()
-  while Clock.monotonic_ns() - start < Clock.seconds(480) do
+  while Clock.monotonic_ns() - start < Clock.seconds(60 * 35) do
     -- Apple has the build already, so a request that fails says nothing about it.
     local asked, all = pcall(builds, platform, given)
     local none: {Build} = {}
@@ -152,8 +153,8 @@ function Testflight.arrives(platform: string, given: {string: string}): boolean
     end
     assert(Clock.sleep(Clock.seconds(20)))
   end
-  print("testflight: it is not known yet if the testers can install build " .. number .. ": " .. last .. ". `cmd/ios/main.tl builds` says it later")
-  return true
+  local _, _ = Fs.stderr:write("testflight: it is not known yet if the testers can install build " .. number .. ": " .. last .. ". `cmd/ios/main.tl builds` says it later\n")
+  return false
 end
 
 return Testflight
