@@ -28,13 +28,13 @@ Who feeds the cat?
 --- Gives the person time to see what happened.
 local function pause() assert(Clock.sleep(Clock.ms(900))) end
 
---- Adds a note about `text` in the window `id`, as a person does: select the text, type the words, press Enter.
+--- Makes a comment on `text` in the window `id`, as a person does: select the text, type the words, press Enter.
 local function comment(id: string, text: string, words: string)
   assert(Link.write(id .. "/marks", text))
   pause()
   assert(Link.type(id, words, true))
   pause()
-  assert(Link.write(id .. "/ctl", "note " .. assert(Json.encode({ text = text, words = words }))))
+  assert(Link.write(id .. "/ctl", "comment " .. assert(Json.encode({ text = text, words = words }))))
   assert(Link.type(id, ""))
   assert(Link.write(id .. "/marks", ""))
 end
@@ -60,13 +60,13 @@ local record Step
   run: function()
 end
 
---- The window of the plan, which the first step opens.
-local plan = ""
+--- The window of the plan, which the first step opens, and that of the comments.
+local plan, list = "", ""
 
 local steps <const>: {Step} = {
   {
     title = "Select, then comment",
-    text = "You **select** words in a window and **type**. The words that you type appear in the tag of that window. **Enter** adds them as a **note**.\n\nThe note goes to the window `+Notes` of the same folder. It is plain text: an address, your selection, and your words.",
+    text = "You **select** words in a window and **type**. The words that you type appear in the tag of that window. **Enter** adds them as a **comment**.\n\nIt stands under the paragraph, with a field for an answer. A click on the sign `▾1` at the end of the paragraph folds it, and another click opens it. The comment stays with its words if the text changes.",
     run = function()
       -- `new` also opens a file that is there already. `put` stores the text in the file.
       plan = assert(Link.write(own .. "/ctl", "new ~/demo/plan.md"))
@@ -77,23 +77,24 @@ local steps <const>: {Step} = {
     end,
   },
   {
-    title = "Collect notes",
-    text = "I add two more notes in `demo/plan.md`. A press on an **address** in `+Notes` shows the place, even if its lines have moved.",
+    title = "List the comments",
+    text = "I add two more comments. The program `Comments demo/` lists all open ones in that folder. A press on an **address** shows the place.\n\nThe comments are in the file `demo/plan.md.marks.svg`, so any program can read them.",
     run = function()
       comment(plan, "the museum, then the river", "swap these if it rains")
       pause()
       comment(plan, "cat", "ask Sam")
+      list = assert(Link.run("Comments demo/", right))
     end,
   },
   {
-    title = "Let an agent read them",
-    text = "I type `read +Notes` in the tag of an agent. The agent reads the notes and **empties** the window, in one step.\n\nThe notes do not belong to one agent. Any program can take them with `win take +Notes/body`.",
+    title = "Let an agent work on them",
+    text = "I type `Comments demo/` in the tag of an agent. The agent gets the open comments of that folder, **answers** each one and **closes** it.\n\nAn agent does this only when you say so. Without a folder, `Comments` means the comments on all open windows.",
     run = function()
       -- This makes the window of the agent larger.
       assert(Link.write(agent .. "/ctl", "show"))
-      assert(Link.type(agent, "read +Notes", true))
+      assert(Link.type(agent, "Comments demo/", true))
       pause()
-      assert(Link.ask(agent, "read +Notes"))
+      assert(Link.ask(agent, "Comments demo/"))
     end,
   },
 }
@@ -130,8 +131,9 @@ for event in events do
   end
 end
 
--- The columns of the demo close. The plan and the notes move to the last column that is left. The person can have closed the agent, or all windows that
--- were there before. The demo then ends without these two steps.
+-- The columns of the demo close. The plan moves to the last column that is left. The person can have closed the agent, or all windows that
+-- were there before. The demo then ends without these steps.
+local _, _ = Link.write(list .. "/ctl", "del")
 local _, _ = Link.write(agent .. "/ctl", "del")
 local _, _ = Link.write("page/layout", before)
 assert(Link.write(own .. "/ctl", "del"))

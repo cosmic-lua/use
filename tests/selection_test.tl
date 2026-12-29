@@ -99,7 +99,7 @@ local function test_a_selection_stays_in_one_window()
       assert(seen:find("This page shows", 1, true) ~= nil and seen:find("second text", 1, true) == nil, seen)
     end)
     it:is("the window of the selection", "[!!its.held('home.md'), !!its.held('two.md'), document.activeElement.className]", { true, false, "body" })
-    -- A note about a part of a line, which a copy has, too.
+    -- A comment on a part of a line, which a copy has, too.
     local first, last = ends(it, "two.md", "second text")
     it:drag(first, last)
     it:is("the selection", "its.held('two.md')", "second text")
@@ -108,8 +108,7 @@ local function test_a_selection_stays_in_one_window()
     it:is("the copy", "globalThis.copied", "second text")
     it:type("why second")
     it:press("Enter")
-    it:text("+Notes", "why second")
-    it:text("+Notes", "second text")
+    it:is("the comment", "its.window('two.md').querySelector('.remark')?.title", "why second")
     -- All, a word, a paragraph, and more with Shift.
     it:click(it:at("() => its.middle(its.words('two.md', 'Last'))"))
     it:press("Control+a")

@@ -73,10 +73,36 @@ local function test_a_comment_gets_answers_and_is_closed_and_opened()
     assert(desk:file("s.md.marks.svg")!:find("white ones", 1, true) ~= nil)
     assert(comment(desk, "s.md", { id = "c1", closed = false }) == nil)
     talks(desk, "s.md", "c1 you: which?; you: white ones\nc2 you: how long?")
+    -- The program knows which comments show only their sign. To show one opens it.
+    local function folded(wanted: string)
+      desk:wait("folded: " .. wanted, function(): boolean?
+        for i = #desk.said, 1, -1 do
+          local said = desk.said[i]!
+          if said.kind ~= "drawing" or said.id ~= desk:window("s.md").id then continue end
+          local out: mut {string} = {}
+          for n, one in ipairs(said.comments or {}) do
+            out[n] = tostring(one.folded == true)
+          end
+          return if table.concat(out, " ") == wanted then true else nil end
+        end
+        return nil
+      end)
+    end
+    assert(comment(desk, "s.md", { id = "c2", folded = true }) == nil, desk.refused)
+    folded("false true")
+    assert(comment(desk, "s.md", { id = "c2", folded = true, all = true }) == nil, desk.refused)
+    folded("true true")
+    assert(comment(desk, "s.md", { id = "c1", words = "" }) == nil, desk.refused)
+    folded("false true")
+    assert(comment(desk, "s.md", { id = "c2", folded = false, all = true }) == nil, desk.refused)
+    folded("false false")
+    -- A host that shows no groups takes an answer in the tag.
+    desk:line("s.md", "in the tag", true, "c2")
+    talks(desk, "s.md", "c1 you: which?; you: white ones\nc2 you: how long?; you: in the tag")
     -- `Undo` of a drawing does not know comments.
     desk:ctl("s.md", "draw")
     desk:press("s.md", "Undo")
-    talks(desk, "s.md", "c1 you: which?; you: white ones\nc2 you: how long?")
+    talks(desk, "s.md", "c1 you: which?; you: white ones\nc2 you: how long?; you: in the tag")
     for _, one in ipairs({ { id = "c9", words = "x" }, { text = "peas", words = "x" }, { text = "", words = "x" }, { text = "beans", words = " " } }) do
       local what: {string: Json.Value} = one
       assert(comment(desk, "s.md", what) ~= nil, "it is refused")
@@ -161,4 +187,81 @@ local function test_the_window_shows_the_open_comments_and_follows_them()
     talks(desk, "s.md", "c1 you: enough?; you: for eight")
     desk:text("+Comments", "1 open comment on")
   end, { files = { ["s.md"] = TEXT } })
+end
+
+local function test_the_commands_know_whether_words_are_a_comment()
+  Desk.run(function(desk)
+    local function does(name: string, line: string, how: string)
+      local after = #desk.said
+      desk:ctl(name, "key " .. line)
+      desk:heard("act", function(said): boolean return said.how == how end, after)
+    end
+    local here <const>, away <const> = ' {"here":true,"asking":true,"words":true}', ' {"here":false,"asking":false,"words":false}'
+    desk:line("home.md", "win plumb s.md")
+    desk:select("s.md", "two cups")
+    does("s.md", "Run" .. away, "run")
+    -- `Comment` asks for the words, and the words go to the comment, whichever key ends them.
+    does("s.md", "Comment" .. away, "comment")
+    for _, word in ipairs({ "Comment", "Run", "Now" }) do
+      does("s.md", word .. here, "comment")
+    end
+    desk:ctl("s.md", 'enter {"from":0,"to":0,"comment":true,"fresh":true,"held":{"text":"two cups","start":12,"end":20}}')
+    desk:heard("entered", function(said): boolean return said.how == "ask" end)
+    desk:comment("s.md", "Edit this")
+    assert(desk:commented("s.md", "Edit this") == "two cups")
+    desk:wait("the color of the words", function(): true?
+      return if desk:window("s.md").marks:find("#12,#20 two cups", 1, true) ~= nil then true else nil end
+    end)
+    -- Without a selection, it shows the next one, or says what to do.
+    desk:select("s.md", "")
+    does("s.md", "Comment" .. away, "comment c1")
+    desk:ctl("home.md", "key Comment" .. away)
+    assert(desk.refused == "Comment: select some words first", desk.refused)
+    -- Words that cannot be a comment stay in the tag.
+    local after = #desk.said
+    desk:ctl("home.md", 'enter {"from":0,"to":0,"comment":true,"fresh":true,"asking":{"line":""}}')
+    for i = after + 1, #desk.said do
+      assert(desk.said[i]!.how ~= "comment", "the words are gone")
+    end
+  end, { files = { ["s.md"] = TEXT } })
+end
+
+local function test_a_text_without_a_file_has_comments()
+  Desk.run(function(desk)
+    desk:line("home.md", "+Plan")
+    desk:type("+Plan", "first thing")
+    desk:select("+Plan", "first")
+    desk:comment("+Plan", "why first?")
+    assert(desk:commented("+Plan", "why first?") == "first")
+  end)
+end
+
+local function test_a_text_under_a_new_name_takes_its_comments_along()
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb s.md")
+    desk:select("s.md", "two cups")
+    desk:comment("s.md", "enough?")
+    desk:commented("s.md", "enough?")
+    desk:write(desk:window("s.md").id .. "/tag", "new.md Edit Get Del | ")
+    desk:window("s.md").tag = "new.md Edit Get Del | "
+    desk:press("new.md", "Put")
+    assert(desk:commented("new.md", "enough?") == "two cups")
+    assert(desk:file("new.md.marks.svg") ~= nil and desk:file("s.md.marks.svg") ~= nil)
+  end, { files = { ["s.md"] = TEXT } })
+end
+
+local function test_a_damaged_file_of_marks_does_not_hide_the_others()
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb food/t.md")
+    desk:line("home.md", [[Comments add food/t.md "two cups" "$(printf 'enough?\n```\nhalf a block')"; echo end]])
+    desk:text("+Comments", "end")
+    desk:over("+Comments")
+    desk:commented("food/t.md", "enough?\n```\nhalf a block")
+    desk:line("home.md", "Comments ./food")
+    -- The damaged file is named, and an open block in a comment does not take the buttons behind it.
+    desk:text("+Comments", "> Cannot read food/s.md.marks.svg: ")
+    desk:text("+Comments", "> enough?\n> ```\n> half a block")
+    desk:line("home.md", "Comments list food")
+    desk:text("+Comments2", "cannot read food/s.md.marks.svg: ")
+  end, { files = { ["food/t.md"] = TEXT, ["food/s.md"] = TEXT, ["food/s.md.marks.svg"] = "<svg><g" } })
 end

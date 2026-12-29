@@ -1,11 +1,12 @@
 --- A scripted stand-in for an agent, used by the demo. No model answers here, but the changes to windows and files are real.
 
 local Clock = require("cosmic.clock")
-local Fs = require("cosmic.fs")
+local Comments = require("lib.comments")
 local Json = require("cosmic.json")
 local Link = require("lib.link")
 local State = require("lib.state")
 local String = require("cosmic.string")
+local sys = require("cosmic.sys")
 
 local own = Link.own
 
@@ -27,39 +28,41 @@ local function speak(text: string)
   say("\n\n")
 end
 
---- Reads the window that the line `read NAME` gives. Notes are taken, so their window is empty afterwards.
-local function take_in(name: string)
-  local notes = Fs.basename(name):lower() == "+notes"
-  local from = if notes then Link.take else Link.read end
-  local data, why = from(name .. "/body")
-  if data == nil then
+--- Answers and closes the open comments that the line `Comments WHERE` names.
+local function work(where: string)
+  local folder = assert(sys.getcwd())
+  local found, why = Comments.find(where, folder, own)
+  if found == nil then
     speak(tostring(why))
-  elseif String.trim(data) == "" then
-    speak(name .. " is empty.")
-  elseif notes then
-    local count = 0
-    for line in String.lines(data) do
-      if line:match("^%[[^%]]+%]%(<") ~= nil then count = count + 1 end
-    end
-    say("- read and emptied [" .. name .. "](<" .. name .. ">), " .. String.counted(count, "note") .. "\n\n" .. data .. "\n")
-    rest(400)
-    speak("Each note has its address, so a real agent would open those lines and work through the notes here.")
-  else
-    say("- read [" .. name .. "](<" .. name .. ">), " .. String.counted(#String.split(data, "\n"), "line") .. "\n\n")
-    speak("I am a script, not a model. A real agent would continue with that text.")
+    return
   end
+  local count = 0
+  for _, one in ipairs(found) do
+    if one.item.closed then continue end
+    count = count + 1
+    local id = one.name .. "#" .. one.item.id
+    local ok, unchanged = Comments.change(id, folder, "A real agent would do this now.", true)
+    if ok == nil then
+      speak(tostring(unchanged))
+      return
+    end
+    say("- answered and closed [" .. id .. "](<" .. one.name .. ":" .. one.item.lines .. ">): " .. one.item.says[1]!.text .. "\n")
+    rest(400)
+  end
+  say("\n")
+  speak(if count == 0 then "There are no open comments." else "I am a script, not a model, so I changed nothing. A real agent would do what each comment asks." end)
 end
 
 local function answer(words: string)
   say("---\n\n> " .. words .. "\n\n")
   said = ""
   rest(300)
-  local source = words:match("^read%s+(%S+)%s*$")
-  if source ~= nil then
-    take_in(source)
+  local where = if words == "Comments" then "" else words:match("^Comments%s+(%S+)%s*$") end
+  if where ~= nil then
+    work(where)
     return
   end
-  speak("I am a script, not a model, so I cannot answer that. I can only read a window: type `read +Notes`.")
+  speak("I am a script, not a model, so I cannot answer that. I can only answer comments: type `Comments`.")
 end
 
 --- Answers lines in this window until the program is stopped.

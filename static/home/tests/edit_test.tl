@@ -106,23 +106,23 @@ end
 
 local CATS <const> = "One cat here.\n\nTwo cats there.\n\nA cat again.\n"
 
-local function test_a_typed_line_about_a_selection_is_a_command_or_a_note()
+local function test_a_typed_line_about_a_selection_is_a_command_or_a_comment()
   Desk.run(function(desk)
     desk:line("home.md", "win plumb c.md")
     desk:click("c.md", "here", 2)
     desk:selected("c.md", "here")
     desk:line("c.md", "|tr a-z A-Z")
     desk:text("c.md", "One cat HERE.")
-    assert(desk:has("+Notes") == nil, desk:picture())
+    assert(desk:file("c.md.marks.svg") == nil, desk:picture())
     desk:click("c.md", "there", 2)
     desk:comment("c.md", "Edit the second")
-    desk:text("+Notes", "Edit the second")
+    desk:commented("c.md", "Edit the second")
     -- A line that the person types in the tag itself runs, also if text is selected.
     desk:click("c.md", "again", 2)
     desk:selected("c.md", "again")
     desk:line("c.md", "echo a line")
     desk:text("+echo", "a line")
-    assert(desk:window("+Notes").body:find("echo a line", 1, true) == nil, desk:picture())
+    assert(desk:file("c.md.marks.svg")!:find("echo a line", 1, true) == nil, desk:picture())
   end, { files = { ["c.md"] = CATS } })
 end
 
@@ -193,7 +193,6 @@ local function test_places_count_in_letters_of_several_bytes()
     desk:selected("a.txt", "echo")
     desk:select("a.txt", "né")
     desk:comment("a.txt", "nice")
-    local notes = desk:text("+Notes", "nice")
-    assert(notes.body:find("> né\n", 1, true) ~= nil, notes.body)
+    assert(desk:commented("a.txt", "nice") == "né")
   end, { files = { ["a.txt"] = "né 😀 echo done\n" } })
 end

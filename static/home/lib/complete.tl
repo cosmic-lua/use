@@ -30,8 +30,8 @@ local record Complete
     before: string
     --- Whether the text after the bar is for a person or an agent, and no command.
     prose: boolean
-    --- Whether that text is a note, so that not even `Move` is a command.
-    note: boolean
+    --- Whether that text is a comment, so that not even `Move` is a command.
+    comment: boolean
     --- Whether the first word of the tag is a name.
     named: boolean
     --- The commands of this tag, and the names of the windows, as this window can write them.
@@ -194,7 +194,7 @@ function Complete.find(asked: Complete.Asked): Complete.Found
     values = all
   end
   local shown = lead:match("^%s*Show%s+(%d*)%s*$")
-  if bar ~= nil and shown ~= nil and not asked.note then
+  if bar ~= nil and shown ~= nil and not asked.comment then
     return { word = word, matches = plain(begin_with(if shown == "" then numbers(4) else { "Columns", "Windows" } end, word)) }
   end
   -- These two are apps, so they are not in the list. They are words of a window, and `Swap` also one of a column.
@@ -202,7 +202,7 @@ function Complete.find(asked: Complete.Asked): Complete.Found
   for _, one in ipairs(asked.commands) do
     takes = takes or one == command
   end
-  if bar ~= nil and values ~= nil and takes and not asked.note then
+  if bar ~= nil and values ~= nil and takes and not asked.comment then
     return { word = word, matches = plain(begin_with(values, word)) }
   end
   if bar ~= nil and asked.prose then

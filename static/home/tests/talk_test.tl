@@ -55,13 +55,13 @@ local function test_spoken_words_go_to_the_cursor_as_one_change()
   end, { files = { ["b.txt"] = "one two" } })
 end
 
-local function test_a_spoken_note_keeps_the_names_of_the_page()
+local function test_a_spoken_comment_keeps_the_names_of_the_page()
   Desk.run(function(desk)
     desk:select("home.md", "text windows")
     desk:ctl("home.md", 'talk {"body":false,"fresh":true,"asking":true}')
     heard(desk, "home.md", "This is nice, see home dot md.", true)
     desk:comment("home.md", line_of(desk, "home.md"))
-    desk:text("+Notes", "This is nice, see home.md.")
+    desk:commented("home.md", "This is nice, see home.md.")
     -- A program can start it.
     desk:select("home.md", "")
     desk:line("home.md", "win write home.md/ctl talk")

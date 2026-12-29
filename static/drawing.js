@@ -2,6 +2,7 @@
 // Here is only what needs the screen: where words stand, the pointer and the shapes. home/lib/host.tl describes a mark (`Host.Mark`) and what goes back
 // (`Host.Stroke`). All numbers of a placed mark are pixels from the start of the text, before a scroll.
 
+import {Comments} from './comments.js';
 import {change} from './folds.js';
 
 const NAMESPACE = 'http://www.w3.org/2000/svg';
@@ -26,17 +27,17 @@ export class Drawing {
   /** The mark of the last click, and its time. */
   clicked = undefined;
   /** The marks as the program sent them and the text that they fit, and the same for the text that the window shows. */
-  sent = {marks: [], of: ''}; now = this.sent;
+  sent = {marks: [], comments: [], of: ''}; now = this.sent;
   /** The mark that the pointer draws or moves now, and those that the program has not taken yet, each with the number of its line. */
   waits = undefined; asked = [];
   constructor(one, write) {
     Object.assign(this, {one, write});
-    this.ink = node('svg', {class: 'ink'}); this.layer = document.createElement('div'); this.layer.append(this.ink);
+    this.ink = node('svg', {class: 'ink'}); this.layer = document.createElement('div'); this.layer.append(this.ink); this.comments = new Comments(this, write);
     this.element = document.createElement('div'); this.element.className = 'drawing'; this.element.tabIndex = -1; this.element.append(this.layer);
     const {body, typed, element} = one, later = () => this.later();
-    new MutationObserver(later).observe(body, {childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['open', 'hidden']});
+    new MutationObserver(all => { if (all.some(({target, addedNodes, removedNodes}) => { const {comments} = this, nodes = [...addedNodes, ...removedNodes]; return !comments.holds(target) && !(nodes.length && nodes.every(one => one === comments.element)); })) later(); }).observe(body, {childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['open', 'hidden']});
     for (const box of [body, typed]) { box.addEventListener('scroll', () => this.scroll()); new ResizeObserver(later).observe(box); }
-    body.addEventListener('load', later, true); typed.addEventListener('input', later); document.fonts?.ready.then(later);
+    body.addEventListener('load', later, true); for (const type of ['input', 'compositionend']) typed.addEventListener(type, later); document.fonts?.ready.then(later);
     element.addEventListener('pointerdown', event => this.down(event), true);
     // While the person draws, the text gets no clicks.
     for (const type of ['mousedown', 'click', 'dblclick', 'contextmenu']) element.addEventListener(type, event => { if (this.inside(event)) { event.preventDefault(); event.stopPropagation(); } }, true);
@@ -50,10 +51,11 @@ export class Drawing {
       event.preventDefault(); event.stopPropagation();
     });
   }
-  /** Takes the marks and the tool from the program. */
-  set(marks, tool) {
+  /** Takes the marks, the open comments and the tool from the program. */
+  set(marks, comments, tool) {
     const {one} = this;
-    this.sent = this.now = {marks, of: one.latest};
+    const {fitted} = this, kept = this.comments.kept(fitted.comments, comments); if (kept.length) comments = [...comments, ...moved(kept, fitted.of, one.latest)];
+    this.sent = this.now = {marks, comments, of: one.latest};
     if (!marks.some(({id}) => id === this.chosen)) this.chosen = undefined;
     const other = tool !== this.tool;
     if (this.tool && !tool) { this.keep(); this.chosen = undefined; if (document.activeElement === this.element) one.box.focus({preventScroll: true}); }
@@ -67,14 +69,16 @@ export class Drawing {
   /** Takes the keys. A cursor that stays in the tag would take them back at its next change. */
   focus() { getSelection().removeAllRanges(); this.element.focus({preventScroll: true}); }
   /** The marks for the text that the window shows now. */
-  get marks() {
+  get marks() { return this.fitted.marks; }
+  /** The marks and the comments for that text. */
+  get fitted() {
     const {text} = this.one;
     if (text === this.sent.of) this.now = this.sent;
-    else if (text !== this.now.of) this.now = {marks: moved(this.now.marks, this.now.of, text), of: text};
-    return this.now.marks;
+    else if (text !== this.now.of) this.now = {marks: moved(this.now.marks, this.now.of, text), comments: moved(this.now.comments, this.now.of, text), of: text};
+    return this.now;
   }
   /** Draws the marks again before the next frame. */
-  later() { if (this.sent.marks.length || this.tool) this.soon ??= requestAnimationFrame(() => { this.soon = undefined; this.draw(); }); }
+  later() { if (this.sent.marks.length || this.sent.comments.length || this.tool) this.soon ??= requestAnimationFrame(() => { this.soon = undefined; this.draw(); }); }
   scroll() { const {box} = this.one; this.layer.style.transform = `translate(${-box.scrollLeft}px, ${-box.scrollTop}px)`; }
 
   /** Returns the position of the event in the text. The map shows the windows smaller. */
@@ -101,10 +105,12 @@ export class Drawing {
     const left = Math.min(...all.map(one => one.left)), top = Math.min(...all.map(one => one.top));
     return this.box({left, top, width: Math.max(...all.map(one => one.right)) - left, height: Math.max(...all.map(one => one.bottom)) - top});
   }
+  /** Returns the image of `spot`, if it is on one that the window shows. */
+  image({from, to, picture}) { return picture && (to > from ? this.one.rendered && this.images().find(({its}) => its.index === from)?.img : this.whole) || undefined; }
   /** Returns the box of the words of `spot` now, or undefined if they are not visible. `scale` is that of an image. */
-  words({from, to, picture, wide}) {
+  words(spot) {
+    const {one} = this, {from, to, picture, wide} = spot, image = from < 0 ? undefined : this.image(spot);
     if (from < 0) return undefined;
-    const {one} = this, image = picture && (to > from ? one.rendered && this.images().find(({its}) => its.index === from)?.img : this.whole);
     if (image) { const box = this.box(image.getBoundingClientRect()); return {...box, scale: wide ? box.w / wide : 1}; }
     if (to <= from) return {x: 0, y: 0, w: 0, h: 0, scale: 1};
     // In the source, a program's mark on a picture is on its words.
@@ -133,7 +139,8 @@ export class Drawing {
   draw() {
     const {one, ink, element} = this, {box} = one;
     Object.assign(element.style, {left: `${box.offsetLeft + (box === one.typed ? one.plain.offsetLeft : 0)}px`, top: `${box.offsetTop + (box === one.typed ? one.plain.offsetTop : 0)}px`, width: `${box.clientWidth}px`, height: `${box.clientHeight}px`});
-    this.scroll();
+    // The comments first, because their groups move the text.
+    this.comments.draw(this.fitted.comments); this.scroll();
     const late = [...this.asked.map(({mark}) => mark), ...this.waits ? [this.waits] : []], all = [...this.marks.filter(({id}) => !late.some(one => one.id === id)), ...late.filter((one, n) => !one.id || !late.slice(n + 1).some(({id}) => id === one.id))];
     ink.replaceChildren(...all.flatMap(mark => {
       const its = late.includes(mark) ? mark : this.place(mark);
@@ -149,7 +156,7 @@ export class Drawing {
   }
 
   /** Returns whether the event is on the text of the window while the person draws. */
-  inside(event) { const {one, tool, element, field} = this, {target} = event; return Boolean(tool) && target !== field && (one.box.contains(target) || element.contains(target)) && !(target === one.box && event.offsetX > one.box.clientWidth); }
+  inside(event) { const {one, tool, element, field} = this, {target} = event; return Boolean(tool) && target !== field && !this.comments.holds(target) && (one.box.contains(target) || element.contains(target)) && !(target === one.box && event.offsetX > one.box.clientWidth); }
   /** Returns the id of the mark at the event. */
   under({clientX, clientY}) { return document.elementsFromPoint(clientX, clientY).find(one => this.ink.contains(one) && one.closest('.mark'))?.closest('.mark').dataset.id || undefined; }
   /** Returns the position in the source that is nearest to a point of the text. */
