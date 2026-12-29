@@ -35,7 +35,8 @@ public final class Page: NSView, Owner {
   let area = Plain()
   /// The map of all windows, while it is open.
   var map: Map?
-  private let bar = Plain(), under = Plain(), numbers: Numbers
+  private let bar = Plain(), under = Plain()
+  let numbers: Numbers
   let status: Status
   private var failure: Failure?
   /// The lines between the columns and between the windows.
@@ -345,8 +346,9 @@ public final class Page: NSView, Owner {
     while edges.count < lines.count { let one = Edge(); one.end = { [weak self] in self?.keep() }; edges.append(one); addSubview(one, positioned: .above, relativeTo: area) }
     for (edge, line) in zip(edges, lines) { edge.look = look; edge.isHidden = false; edge.frame = line.0; edge.begin = line.1; edge.across = line.2; edge.needsDisplay = true }
     numbers.all = strip.columns.enumerated().map { n, column in
-      let states = column.windows.compactMap { windows[$0.id]?.work }
-      return Numbers.One(state: Numbers.signs.first { states.contains($0.0) }?.0, seen: shown.contains(n))
+      let its = column.windows.compactMap { windows[$0.id] }, state = Numbers.states.first { state in its.contains { $0.work == state.0 } }
+      let about = its.map { one in ([one.name.isEmpty ? "a window without a name" : one.name] + Numbers.states.filter { $0.0 == one.work }.map(\.1)).joined(separator: " ") }.joined(separator: ", ")
+      return Numbers.One(state: state?.0, seen: shown.contains(n), empty: its.isEmpty, about: "\(n + 1): \(about.isEmpty ? "empty" : about)")
     }
     tell()
   }
