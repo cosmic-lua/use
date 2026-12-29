@@ -534,7 +534,7 @@ function Drawing.sent(marks: {Drawing.Mark}, body: string): {Host.Mark}
 end
 
 --- Returns the open comments of `marks` for the host. `html` renders a text of one.
-function Drawing.talks(marks: {Drawing.Mark}, body: string, html: function(text: string): string): {Host.Remark}
+function Drawing.talks(marks: {Drawing.Mark}, body: string, html: function(text: string): string, folded: {string: boolean}): {Host.Remark}
   local spot = spots(body)
   local out: mut {Host.Remark} = {}
   for _, one in ipairs(marks) do
@@ -543,7 +543,7 @@ function Drawing.talks(marks: {Drawing.Mark}, body: string, html: function(text:
     for i, its in ipairs(one.says or {}) do
       says[i] = { at = its.at, by = its.by, text = its.text, html = html(its.text) }
     end
-    out[#out + 1] = { id = one.id, on = spot(one.on, false), says = Json.array(says), pale = if gone(one.on) then true else nil end }
+    out[#out + 1] = { id = one.id, on = spot(one.on, false), says = Json.array(says), pale = if gone(one.on) then true else nil end, folded = if folded[one.id] == true then true else nil end }
   end
   return Json.array(out)
 end

@@ -17,7 +17,7 @@ struct Where: Decodable {
 final class WindowView: UIView, Owner {
   let id: String
   weak var page: Page?
-  let body: Body, sheet: Sheet, status: Status, says: Status
+  let body: Body, sheet: Sheet, status: Status, says: Status, handle: Handle
   private(set) lazy var tag_ = Tag(look: body.look, owner: self)
   private let bar = UIView(), under = UIView()
   private var secret: UITextField?
@@ -27,8 +27,8 @@ final class WindowView: UIView, Owner {
   var work = "" { didSet { sheet.working(work == "working") } }
   /// The selection.
   private(set) var held: Held?
-  /// The line of the tag before it asked for words, and whether the words are a note.
-  var asking: (line: String, note: Bool)?
+  /// The line of the tag before it asked for words, and whether the words are a comment, or an answer to the one with the `id`.
+  var asking: (line: String, comment: Bool, id: String?)?
   /// The line of the tag before a search, and where the search began.
   var seeking: (line: String, from: Int)?
   /// The number of the last update of the text by the program, and whether another came while the keyboard composed a word.
@@ -49,10 +49,11 @@ final class WindowView: UIView, Owner {
 
   init(id: String, page: Page) {
     self.id = id; self.page = page
-    body = Body(look: page.look); sheet = Sheet(look: page.look); status = Status(look: page.look); says = Status(look: page.look)
+    body = Body(look: page.look); sheet = Sheet(look: page.look); status = Status(look: page.look); says = Status(look: page.look); handle = Handle(look: page.look)
     super.init(frame: .zero)
     body.owner = self; sheet.owner = self; clipsToBounds = true
-    for one in [bar, tag_, says, status, body, sheet, under] { addSubview(one) }
+    for one in [bar, handle, tag_, says, status, body, sheet, under] { addSubview(one) }
+    handle.addAction(UIAction { [weak self] _ in if let self { self.choose(); self.page?.most(self.id) } }, for: .touchUpInside)
     sheet.isHidden = true
     for one in [status, says] { one.follow = { [weak self] piece in self?.follow(piece.link!, open: piece.open) } }
     dress()
@@ -69,14 +70,14 @@ final class WindowView: UIView, Owner {
   func dress() {
     guard let look = page?.look else { return }
     backgroundColor = look.paper; bar.backgroundColor = look.tag; under.backgroundColor = look.line
-    body.look = look; sheet.look = look; tag_.look = look; status.look = look; says.look = look; setNeedsLayout()
+    body.look = look; sheet.look = look; tag_.look = look; status.look = look; says.look = look; handle.look = look; setNeedsLayout()
   }
 
   // MARK: Layout
 
   private var free: CGFloat { min(status.wide, bounds.width * 0.5) + min(says.wide, bounds.width * 0.45) }
   /// The height of the tag for the present width, with the line under it.
-  var barHeight: CGFloat { tag_.height(in: max(bounds.width - free, 60)) + 1 + foot }
+  var barHeight: CGFloat { tag_.height(in: max(bounds.width - free - Handle.wide, 60)) + 1 + foot }
   /// The space at the end of the screen, and the part of it that a tag below the text takes.
   private var floor = 0.0
   private var foot: CGFloat { page?.look.style.tags == "bottom" ? floor : 0 }
@@ -90,7 +91,7 @@ final class WindowView: UIView, Owner {
     super.layoutSubviews()
     let high = barHeight, row = high - 1 - foot, wide = bounds.width, right = min(status.wide, wide * 0.5), middle = min(says.wide, wide * 0.45), below = page?.look.style.tags == "bottom", top = below ? max(bounds.height - high, 0) : 0, line = below ? 1.0 : 0
     bar.frame = CGRect(x: 0, y: top, width: wide, height: high); under.frame = CGRect(x: 0, y: below ? top : high - 1, width: wide, height: 1)
-    tag_.frame = CGRect(x: 0, y: top + line, width: max(wide - right - middle, 60), height: row)
+    handle.frame = CGRect(x: 0, y: top + line, width: Handle.wide, height: row); tag_.frame = CGRect(x: Handle.wide, y: top + line, width: max(wide - right - middle - Handle.wide, 60), height: row)
     says.frame = CGRect(x: wide - right - middle, y: top + line, width: max(middle - 8, 0), height: row); status.frame = CGRect(x: wide - right, y: top + line, width: max(right - 8, 0), height: row)
     let gap = secret == nil ? 0 : 54.0, start = below ? 0 : high; secret?.frame = CGRect(x: 16, y: start + 10, width: max(wide - 32, 0), height: 38)
     let place = CGRect(x: 0, y: start + gap, width: wide, height: max(bounds.height - high - gap, 0))
@@ -307,25 +308,20 @@ final class WindowView: UIView, Owner {
     page?.write("\(id)/ctl", how)
     if !more.isEmpty { page?.write("\(id)/body", more) }
   }
-  /// Handles the answer of the program to Enter. `run`: the line runs. `note`: a note was added, and `line` returns to the tag. `ask`: the tag waits for
-  /// the words of a note.
+  /// Makes the tag ready for an answer to the comment `id`.
+  func answers(_ id: String) { asking = (asking?.line ?? tag_.line, true, id); tag_.enters("") }
+  /// Handles the answer of the program to Enter. `run`: the line runs. `comment`: a comment was added, and `line` returns to the tag. `ask`: the tag waits for
+  /// the words of a comment.
   func entered(_ how: String, _ line: String) {
-    if how == "ask" { asking = (asking?.line ?? tag_.line, true); return tag_.enters("") }
+    if how == "ask" { asking = (asking?.line ?? tag_.line, true, asking?.id); return tag_.enters("") }
     asking = nil; tag_.fresh = false
-    if how != "note" { return }
+    if how != "comment" { return }
     hold(NSRange(location: held?.end ?? body.selectedRange.location, length: 0)); tag_.enters(line, cursor: false); tag_.resignFirstResponder()
   }
   /// The cursor has left the tag. If the person typed no words, the previous line returns.
   func leftTag() {
     if seeking != nil { tag_.does("find", "end") }
     if let line = asking?.line, tag_.line.isEmpty { asking = nil; tag_.enters(line, cursor: false) }
-  }
-  /// Adds the selection to the notes and moves there for a comment. If nothing is selected, only moves there.
-  func quote() {
-    let one = held
-    page?.write("\(id)/ctl", "quote \(json(one?.json ?? [:]))")
-    if let line = asking?.line { asking = nil; tag_.enters(line, cursor: false) }
-    if let one { hold(NSRange(location: one.end, length: 0)) }
   }
   /// Writes `Look` in the tag, with the words `given`, the selected words, or those that are there already. The window then shows the matches while the person types.
   func seek(_ given: String? = nil) {
@@ -347,8 +343,6 @@ final class WindowView: UIView, Owner {
     guard let line = seeking?.line else { return }
     seeking = nil; tag_.enters(line, cursor: false); tag_.does("find", "end"); tag_.resignFirstResponder()
   }
-  /// Ends the comment below a quote.
-  func noted() { state.quoting = false; page?.write("\(id)/ctl", "noted") }
 
   // MARK: Positions
 

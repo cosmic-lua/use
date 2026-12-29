@@ -39,7 +39,7 @@ local ITS <const> = [=[
     /** The tag of a window, of the page ("page") or of a column ("column 1"). */
     tag: name => name === 'page' ? document.querySelector('.page > .line .tag') : name.startsWith('column ') ? all('.column > .line .tag')[name.slice(7) - 1] : its.window(name)?.querySelector('.tag'),
     after: name => its.tag(name).textContent.split('|')[1].trim(),
-    field: name => its.window(name)?.querySelector('textarea'),
+    field: name => its.window(name)?.querySelector('textarea.typed'),
     /** The source and the rendered text of a window. */
     text: name => { const it = its.window(name); return it && it.querySelector('textarea').value + '\n' + it.querySelector('.body').innerText; },
     status: name => (name === 'page' ? document.querySelector('.page > .line .status') : its.window(name).querySelector('.status')).textContent,
@@ -53,9 +53,9 @@ local ITS <const> = [=[
     enter: () => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', code: 'Enter', bubbles: true, cancelable: true})),
     /** Puts the cursor in the command `word` of a tag. */
     in_word: (name, word) => its.cursor(name, its.tag(name).textContent.indexOf(word) + 1),
-    /** The range of `words` in the rendered text of a window. */
+    /** The range of `words` in the rendered text of a window, without the comments on it. */
     words(name, words) {
-      const walk = document.createTreeWalker(its.window(name).querySelector('.body'), NodeFilter.SHOW_TEXT);
+      const walk = document.createTreeWalker(its.window(name).querySelector('.body'), NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, node => node.nodeType === Node.TEXT_NODE ? NodeFilter.FILTER_ACCEPT : node.matches('.groups') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP);
       for (let node; (node = walk.nextNode());) { const at = node.data.indexOf(words); if (at < 0) continue; const range = new Range(); range.setStart(node, at); range.setEnd(node, at + words.length); return range; }
     },
     box: range => { const {left, right, top, bottom} = range.getBoundingClientRect(); return {left, right, top, bottom, x: (left + right) / 2, y: (top + bottom) / 2}; },

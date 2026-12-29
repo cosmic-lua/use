@@ -8,7 +8,7 @@
   "on": {
     workflow_dispatch: {
       inputs: {
-        what: {description: "upload: sign the app and send it to TestFlight; test: use it in a simulator; build: only compile it", type: "choice", options: ["upload", "test", "build"], default: "upload"},
+        what: {description: "upload: sign the app and send it to TestFlight; test: use it in a simulator; build: only compile it; builds: say what Apple did with the last ones", type: "choice", options: ["upload", "test", "build", "builds"], default: "upload"},
         device: {description: "the simulator of the test", type: "string", default: "iPhone 17"},
       },
     },
@@ -20,7 +20,29 @@
   concurrency: {group: "ios-${{ inputs.what == 'upload' && 'upload' || github.run_id }}", "cancel-in-progress": false},
 
   jobs: {
-    machine: {uses: "./.github/workflows/machine.yml"},
+    builds: {
+      if: "inputs.what == 'builds'",
+      "runs-on": "ubuntu-latest",
+      "timeout-minutes": 5,
+      environment: "apple",
+      steps: [
+        {
+          uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", # v7.0.1
+          with: {"persist-credentials": false},
+        },
+        {
+          env: {
+            APPLE_TEAM_ID: "${{ vars.APPLE_TEAM_ID }}",
+            ASC_KEY_ID: "${{ vars.ASC_KEY_ID }}",
+            ASC_ISSUER_ID: "${{ vars.ASC_ISSUER_ID }}",
+            ASC_KEY_P8: "${{ secrets.ASC_KEY_P8 }}",
+            BUILD_NUMBER: "0",
+          },
+          run: "bin/cosmic cmd/ios/main.tl builds",
+        },
+      ],
+    },
+    machine: {if: "inputs.what != 'builds'", uses: "./.github/workflows/machine.yml"},
     app: {
       needs: "machine",
       "runs-on": "xcode-27",

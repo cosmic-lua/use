@@ -102,6 +102,31 @@ local function test_a_program_that_prints_nothing_stays_hidden()
   end, { files = { ["quiet.sh"] = "sleep 100\n" } })
 end
 
+local function test_list_draws_a_table_of_the_windows()
+  Desk.run(function(desk)
+    desk:line("home.md", "echo one | cat")
+    desk:over("+echo")
+    desk:line("page", "Newcol")
+    desk:line("home.md", "win run sh wait.sh")
+    desk:line("page", "List")
+    desk:line("home.md", "win run sh quiet.sh 'e\\|f'")
+    desk:drawn("+List", "x|y")
+    desk:drawn("+List", "sh quiet.sh")
+    local html = desk:window("+List")
+    assert(select(2, html.html:gsub("<table", "")) == 1, html.html)
+    -- A `|` in the status or in the name does not end the cell: the id is still in the last one.
+    for row in html.html:gmatch("<tr>(.-)</tr>") do
+      if row:find(">Del</a>", 1, true) ~= nil then
+        assert(row:find("<td[^>]*>%w+</td>%s*$") ~= nil, row)
+      end
+    end
+    local _, count = html.html:gsub(">Del</a>", "")
+    assert(count >= 4, html.html)
+    assert(html.body:find("| [1](<!column 1>) | [`home.md`](<home.md>) | ", 1, true) ~= nil, html.body)
+    assert(html.body:find("| none | ", 1, true) ~= nil, html.body)
+  end, { files = { ["wait.sh"] = "win state working 'x|y'\nsleep 100\n", ["quiet.sh"] = "sleep 100\n" } })
+end
+
 local function test_tidy_closes_the_output_of_programs_that_ended()
   Desk.run(function(desk)
     desk:line("home.md", "echo one")
@@ -261,10 +286,10 @@ local function test_the_demo_restores_the_page()
         return if desk:window("+demo").body:find("Watch", 1, true) == nil then true else nil end
       end)
     end
-    columns(desk, "home.md | +echo | +demo demo/plan.md | demo/+Agent demo/+Notes")
+    desk:text("+Comments", "0 open comments in demo/")
+    columns(desk, "home.md | +echo | +demo demo/plan.md | demo/+Agent +Comments")
     local agent = desk:window("demo/+Agent").body
-    assert(agent:find("3 notes", 1, true) ~= nil and agent:find("> cat", 1, true) ~= nil and agent:find("ask Sam", 1, true) ~= nil, agent)
-    assert(desk:window("demo/+Notes").body == "", desk:picture())
+    assert(select(2, agent:gsub("answered and closed", "")) == 3 and agent:find("ask Sam", 1, true) ~= nil, agent)
     desk:follow("+demo", "Close the demo")
     desk:wait("the end of the demo", function(): true?
       return if desk:has("+demo") == nil then true else nil end
@@ -275,7 +300,7 @@ local function test_the_demo_restores_the_page()
     desk:type("demo/plan.md", "my own")
     desk:line("home.md", "Demo")
     desk:follow("+demo", "Next")
-    desk:text("demo/+Notes", "say this shorter")
+    desk:commented("demo/plan.md", "say this shorter")
     assert(desk:file("demo/plan.md") == desk:window("demo/plan.md").body, desk:picture())
     desk:wait("the end of the step", function(): true?
       return if desk:window("+demo").body:find("Watch", 1, true) == nil then true else nil end
@@ -300,9 +325,7 @@ local function test_the_demo_leaves_the_work_of_the_person()
   Desk.run(function(desk)
     desk:select("home.md", "text windows")
     desk:comment("home.md", "foo")
-    desk:text("+Notes", "foo")
     desk:select("home.md", "")
-    local notes = desk:window("+Notes").body
     desk:line("home.md", "Demo")
     desk:follow("+demo", "Next")
     desk:text("+demo", "1 of 3")
@@ -313,7 +336,7 @@ local function test_the_demo_leaves_the_work_of_the_person()
     desk:wait("the end of the demo", function(): true?
       return if desk:has("+demo") == nil then true else nil end
     end)
-    assert(desk:window("+Notes").body == notes, desk:picture())
+    desk:commented("home.md", "foo")
   end, { files = quick_demo() })
 end
 

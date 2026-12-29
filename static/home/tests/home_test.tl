@@ -46,6 +46,22 @@ local function test_start_sh_runs_with_the_page()
   end, { files = { ["start.sh"] = "win write page/status started\n" } })
 end
 
+local function test_words_of_the_host_stand_beside_the_tag_for_a_moment()
+  Desk.run(function(desk)
+    local function shows(text: string)
+      desk:wait("the status " .. text, function(): true?
+        return if desk.page_status:find(text, 1, true) ~= nil then true else nil end
+      end)
+    end
+    shows("started")
+    desk:write("page/status", "This app has no map yet")
+    shows("no map yet")
+    desk:write("page/status", "Nothing to lock")
+    shows("Nothing to lock")
+    shows("started")
+  end, { files = { ["start.sh"] = "win write page/status started\n" } })
+end
+
 local function test_the_page_takes_a_changed_theme_at_once()
   Desk.run(function(desk)
     -- The first theme comes before the first layout.

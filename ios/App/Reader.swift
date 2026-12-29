@@ -78,7 +78,7 @@ class Reader: Text, UITextViewDelegate {
   func offers() { more.waits() }
   fileprivate func menu(_ suggested: [UIMenuElement]) -> UIMenu? {
     guard let owner, selectedRange.length > 0 else { return nil }
-    let own = [UIAction(title: "Note") { _ in owner.choose(); owner.quote() }, UIAction(title: "Open") { _ in owner.choose(); owner.open() }]
+    let own = [UIAction(title: "Comment") { _ in owner.choose(); _ = owner.tag_.act("Comment") }, UIAction(title: "Open") { _ in owner.choose(); owner.open() }]
     return UIMenu(children: own + suggested)
   }
   // iOS shows a selection only in the text that has the keys, so without them the selection lights up here.
