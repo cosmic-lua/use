@@ -123,6 +123,8 @@ final class Test: XCTestCase {
     app.buttons["Map"].firstMatch.tap(); waits(small); let other = app.buttons["map time.md"]; waits(other)
     other.press(forDuration: 0.1, thenDragTo: small); sleep(2); picture("23 map moved")
     XCTAssert(abs(other.frame.midX - small.frame.midX) < 5, "the window did not move")
+    for _ in 0..<10 { other.press(forDuration: 0.1, thenDragTo: small); sleep(1); small.press(forDuration: 0.1, thenDragTo: other); sleep(1) }
+    picture("times \(app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'ready'")).firstMatch.identifier)")
     app.pinch(withScale: 2, velocity: 1); XCTAssert(small.waitForNonExistence(timeout: 5), "two fingers did not close the map"); picture("24 pinched open")
     app.pinch(withScale: 0.4, velocity: -1); waits(small); picture("25 pinched")
     small.tap(); waits(home); sleep(1)

@@ -14,6 +14,7 @@ final class Map: UIView {
   private var mark: CGRect?, held: Part?, ghost: UIView?
   /// The call for a drag that has ended. What was dragged stays where the person left it until the program has moved it.
   private var dropped: Int?
+  private var since = 0.0
 
   init(_ page: Page) {
     self.page = page; super.init(frame: .zero)
@@ -105,13 +106,13 @@ final class Map: UIView {
       guard let page, let to else { return ends() }
       // The place is among the others there, from 1.
       page.write("\(held.id)/ctl", columns.contains { $0.id == held.id } ? "move \(to.column + 1)" : "move \(columns[to.column].id) \(to.at + 1)")
-      dropped = page.calls; self.held = nil; mark = nil; setNeedsDisplay()
+      dropped = page.calls; since = CACurrentMediaTime(); self.held = nil; mark = nil; setNeedsDisplay()
     default: ends()
     }
   }
   private func ends() { ghost?.removeFromSuperview(); ghost = nil; held = nil; mark = nil; dropped = nil; setNeedsDisplay() }
   /// The program has sent a layout, or it has done the call `n`.
-  func drops(_ n: Int = .max) { if let dropped, n >= dropped { ends() } }
+  func drops(_ n: Int = .max) { if let dropped, n >= dropped { ends(); page?.accessibilityIdentifier! += String(format: " %.1f", (CACurrentMediaTime() - since) * 1000) } }
 }
 
 /// The box at the start of a tag, with the number of the column or the letter of the window.
