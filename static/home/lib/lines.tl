@@ -57,6 +57,20 @@ function Lines.between(text: string, from: integer, to: integer): string
   return tostring(first) .. (if last > first then "," .. tostring(last) else "" end)
 end
 
+--- Returns the address at the start of `text` that a program printed, such as `plan.md:8` for `plan.md:8:- a map`. A compiler adds a column after the
+--- line. If `whole` is true, `text` is a whole line, and can also have the form `plan.md-8-text` of `grep`. `exists` tells whether a name is that of a
+--- file. Returns nil if there is no address.
+function Lines.address(text: string, exists: function(name: string): boolean, whole?: boolean): string?
+  local found: string? = nil
+  for past, sign, line, after in text:gmatch("()([:%-])(%d+)%f[%D]()") do
+    local name, next_one = text:sub(1, past - 1), text:sub(after, after)
+    local ends = if sign == ":" then next_one:find("[%w_]") == nil else whole == true and next_one == "-" end
+    -- The longest name counts, because the name of one file can be the start of another.
+    if ends and name ~= "" and exists(name) then found = name .. ":" .. line end
+  end
+  return found
+end
+
 --- Returns the line of the shell that runs `line`. If the line is only an `ls`, the output marks each folder with a slash. `ls` in a longer line
 --- stays as it is, because another program can read its output.
 function Lines.listing(line: string): string
@@ -92,6 +106,35 @@ function Lines.moved(line: string): (string, string) | (nil)
     return nil
   end
   return bare, rest
+end
+
+--- The first words of lines that belong together.
+local BLOCK <const>: {string: boolean} = { ["if"] = true, ["then"] = true, ["elif"] = true, ["else"] = true, fi = true, ["for"] = true, ["while"] = true,
+  ["until"] = true, ["do"] = true, done = true, case = true, esac = true, ["function"] = true }
+
+--- Returns one line of the shell that runs the lines of `text`: `a; b` if each line is a command of its own, or else `eval` and the text in quotes.
+function Lines.joined(text: string): string
+  local parts: mut {string} = {}
+  for one in text:gmatch("[^\r\n]+") do
+    local line = one:match("^%s*(.-)%s*$") or ""
+    if line == "" or line:sub(1, 1) == "#" then continue end
+    local _, single = line:gsub("'", "")
+    local _, double = line:gsub('"', "")
+    local _, code = line:gsub("`", "")
+    local _, opened = line:gsub("%(", "")
+    local _, closed = line:gsub("%)", "")
+    if single % 2 + double % 2 + code % 2 ~= 0 or opened ~= closed or line:find("[#\\{}]") ~= nil or line:find("<<", 1, true) ~= nil or
+        line:find("[|&;]$") ~= nil or line:find("^[|&;]") ~= nil or line:find("%(%)$") ~= nil or BLOCK[line:match("^%l+") or ""] == true then
+      parts = {}
+      break
+    end
+    parts[#parts + 1] = line
+  end
+  local whole = text:match("^%s*(.-)%s*$") or ""
+  if #parts > 0 or whole:find("\n", 1, true) == nil then
+    return if #parts > 0 then table.concat(parts, "; ") else whole end
+  end
+  return "eval $'" .. whole:gsub("\r", ""):gsub("[\\']", "\\%0"):gsub("\n", "\\n"):gsub("\t", "\\t") .. "'"
 end
 
 return Lines

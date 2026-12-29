@@ -20,7 +20,9 @@ body { user-select: none; -webkit-user-select: none; }
 .parts { flex: 1; min-height: 0; display: flex; }
 .column > .parts { flex-direction: column; }
 /* If the columns do not all fit, the page shows some of them and scrolls sideways. */
-.page > .parts { overflow: auto hidden; scrollbar-width: none; overscroll-behavior: none; } .page > .parts::-webkit-scrollbar { display: none; }
+.page > .parts { overflow: hidden; scrollbar-width: none; overscroll-behavior: none; } .page > .parts::-webkit-scrollbar { display: none; }
+/* A finger scrolls the columns. A wheel or a trackpad does it only with Cmd (app.js). */
+@media (any-pointer: coarse) { .page > .parts { overflow-x: auto; } }
 .page > .parts { scroll-snap-type: x mandatory; } .column { border-left: 1px solid var(--line); scroll-snap-align: start; scroll-snap-stop: always; } .column.leads { border-left-color: transparent; }
 /* The numbers of the columns. Those in view stand out. The last one is a new column, and appears during a drag. */
 .numbers { flex: 0 1 auto; position: relative; min-width: 0; overflow-x: auto; overscroll-behavior: none; scrollbar-width: none; display: none; padding: 6px 8px 6px 0; } .numbers.some, .dragging .numbers { display: flex; }
@@ -51,9 +53,13 @@ body { user-select: none; -webkit-user-select: none; }
 .wave { flex: 0 1 150px; min-width: 40px; width: 0; height: calc(var(--mono-size)*1.5); margin: 6px 12px 6px 0; color: var(--link); }
 /* During speech, the wave and the buttons have a row of their own below the words of the tag, which keep their full width. */
 .listens > .line { flex-wrap: wrap; } .listens > .line > .tag { flex-basis: calc(100% - 40px); } .listens > .line > .wave { flex: 1 1 0; margin: 0 12px 7px; } .listens > .line > .status { margin-left: auto; padding-top: 2px; max-width: 100%; white-space: pre-wrap; }
-/* The state that a program reports, and the mark of a column out of view with such a window. */
+/* The state that a program reports. */
 .says { flex: 0 1 auto; min-width: 5em; max-width: 45%; padding: 6px 12px 6px 0; color: var(--ink); font: var(--mono-size)/1.5 var(--mono); white-space: pre; overflow: hidden; text-overflow: ellipsis; } .says:empty { display: none; }
-.numbers > [data-state]::after { margin-left: 1px; color: var(--ink); } .numbers > [data-state=blocked]::after { content: '?'; } .numbers > [data-state=error]::after { content: '!'; } .numbers > [data-state=done]::after { content: '✓'; }
+/* The number of a column shows the state of its windows and keeps its place and size: filled if a program waits for the person, a dashed frame if one
+   works, a full frame after an error, and a line below after the end of a work. The forms differ too, and not only the colors. */
+.numbers > button { position: relative; } .numbers > button::before { content: ''; position: absolute; inset: 2px; border-radius: inherit; pointer-events: none; }
+.numbers > [data-state=working]::before { border: 1.5px dashed var(--link); } .numbers > [data-state=error]::before { border: 2px solid var(--gone); } .numbers > [data-state=done]::before { border-bottom: 2px solid var(--link); border-radius: 0; }
+.numbers > [data-state=blocked]::before { z-index: -1; background: var(--gone); } .numbers > [data-state=blocked] { isolation: isolate; color: var(--paper); font-weight: 600; } .numbers > :is(:hover, .onto)[data-state]::before { border-color: var(--paper); }
 /* The sign of work: the icon in one color. The planet (`::after`) travels around the c (`::before`), and the sun (`b`) stands still. A gap in the color
    behind the sign keeps the planet apart from the c. Only `transform` changes, so the browser moves the planet without drawing the page again. */
 .orbit { --one: color-mix(in srgb, var(--link) 50%, var(--paper)); --behind: var(--tag); --side: calc(var(--mono-size)*1.15); display: none; flex: none; position: relative; isolation: isolate; width: var(--side); height: var(--side); }
@@ -64,7 +70,6 @@ body { user-select: none; -webkit-user-select: none; }
 @keyframes orbit { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: reduce) { .orbit::after { animation: none; } }
 .works > .line > .orbit { display: block; margin: calc(6px + var(--mono-size)*.175) 7px 0 0; }
-.numbers > [data-state=working] > .orbit { display: inline-block; --behind: var(--top); --side: var(--mono-size); margin-left: 5px; vertical-align: -.12em; } .numbers > :is(:hover, .onto) > .orbit { --one: var(--paper); --behind: var(--link); }
 /* The page before its first window, and only if that takes longer than a moment. */
 .page > .orbit { --behind: var(--paper); --side: 96px; position: absolute; left: calc(50% - 48px); top: calc(50% - 48px); opacity: 0; animation: shows .3s .4s forwards; } .page.loads > .orbit { display: block; }
 @keyframes shows { to { opacity: 1; } }
@@ -72,6 +77,8 @@ body { user-select: none; -webkit-user-select: none; }
 ::highlight(command) { color: var(--link); }
 /* The commands in inactive windows are paler, so that the names stand out. */
 ::highlight(quiet) { color: var(--soft); }
+/* The commands that have nothing to do now, such as `Undo` before a change. */
+::highlight(dim) { color: color-mix(in srgb, var(--soft) 45%, var(--tag)); }
 /* The command under the mouse looks like a button (app.js). */
 .button { position: fixed; z-index: 1; border: 1px solid var(--link); border-radius: var(--round); background: color-mix(in srgb, var(--link) 14%, transparent); pointer-events: none; }
 .button.down { background: color-mix(in srgb, var(--link) 34%, transparent); }
@@ -104,6 +111,18 @@ body { user-select: none; -webkit-user-select: none; }
 ::highlight(c-operator), .c-operator { color: var(--c-operator); } ::highlight(c-property), .c-property { color: var(--c-property); } ::highlight(c-string), .c-string { color: var(--c-string); } ::highlight(c-type), .c-type { color: var(--c-type); } ::highlight(c-emphasis), .c-emphasis { color: var(--c-emphasis); }
 ::highlight(c-heading), .c-heading { color: var(--c-heading); } ::highlight(c-link), .c-link { color: var(--c-link); } ::highlight(c-mark), .c-mark { color: var(--c-mark); } ::highlight(c-quote), .c-quote { color: var(--c-quote); } ::highlight(c-strong), .c-strong { color: var(--c-strong); }
 [hidden] { display: none !important; }
+/* The marks on a window (drawing.js). They let the mouse through, except while the person draws. */
+.drawing { position: absolute; z-index: 1; overflow: hidden; pointer-events: none; outline: 0; } .drawing > div { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
+.ink { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: visible; fill: none; stroke: var(--pen); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.ink .hit { stroke: transparent; stroke-width: 14; } .ink text { fill: var(--pen); stroke: none; font: var(--mono-size)/1.3 var(--mono); } .ink .paper { fill: var(--paper); stroke: var(--pen); stroke-width: 1; } .ink text.hit { fill: transparent; }
+.ink circle { fill: var(--paper); stroke-width: 2; } .ink .chosen > :first-child { filter: drop-shadow(0 0 3px var(--pen)); }
+/* The words of the mark are deleted. */
+.ink .gone { opacity: .4; stroke-dasharray: 2 6; }
+.draws > .drawing .hit { pointer-events: stroke; } .draws > .drawing :is(text.hit, circle) { pointer-events: all; } .draws .mark { cursor: pointer; } .draws .chosen { cursor: move; } .draws circle { cursor: grab; }
+.draws > .body, .draws > .plain > .typed { cursor: crosshair; touch-action: none; } .draws[data-tool=text] > :is(.body, .plain) { cursor: text; }
+.draws > .body * { cursor: inherit; }
+.label { position: absolute; width: 260px; padding: 3px 5px; border: 1px solid var(--pen); border-radius: var(--round); background: var(--paper); color: var(--pen); font: var(--mono-size)/1.3 var(--mono); outline: 0; pointer-events: auto; user-select: text; -webkit-user-select: text; }
+::highlight(tool) { background: color-mix(in srgb, var(--pen) 45%, transparent); color: var(--ink); }
 /* The sign after the words of a heading, which collapses its section. The page shows it while the pointer is on the text, and always if the section is collapsed. */
 .body > [data-fold]::after, .sign::before { content: '\a0▾'; color: var(--soft); font: .85em/1 var(--mono); white-space: pre; cursor: pointer; }
 .body > [data-fold=closed]::after, .sign[data-fold=closed]::before { content: '\a0▸ …'; }
@@ -122,7 +141,7 @@ h1, h2, h3 { color: var(--ink); font-weight: 600; line-height: 1.3; margin: 1.2e
 h1 { font-size: 1.5em; line-height: 1.2; } h2 { font-size: 1.19em; } h3 { font-size: 1.06em; }
 p, ul, ol, pre, table { margin: 0 0 1em; }
 ul, ol { padding-left: 1.5em; }
-a { color: var(--link); }
+a { color: var(--link); text-decoration-thickness: 1px; text-underline-offset: .2em; }
 code { font-family: var(--mono); font-size: 1em; } :not(pre) > code { padding: 0 .3em; border-radius: var(--round); background: color-mix(in srgb, var(--text) 13%, transparent); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 pre { background: var(--field); padding: 10px 14px; border-radius: var(--round); overflow: auto; }
 pre code { font-size: .9em; }
@@ -134,9 +153,14 @@ blockquote { margin: 1em 0; padding: 1px 0 1px 14px; border-left: 3px solid var(
 .body > blockquote { border-color: var(--link); color: var(--ink); } .body > blockquote:not(:first-child) { margin-top: 1.8em; }
 /* The time is at the right of the first line of the quote. */
 .body > p:has(> time:only-child):has(+ blockquote) { float: right; margin: 1.05em 0 0 16px; }
-th, td { padding: 3px 14px 3px 0; text-align: left; border-bottom: 1px solid var(--line); }
-/* A right-aligned column has numbers, and it keeps its width in a narrow window. */
-:is(th, td)[align=right] { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; } td > time { white-space: nowrap; }
+/* A table has a line above, a line below and a thinner one under its heading. If it is wider than the text, it scrolls sideways between them. */
+table { display: block; width: fit-content; overflow-x: auto; border: solid var(--line); border-width: 2px 0; border-collapse: collapse; } .body table { max-width: min(100%, var(--width)); }
+th, td { padding: 5px 28px 5px 0; text-align: right; vertical-align: top; overflow-wrap: break-word; font-variant-numeric: tabular-nums; } :is(th, td):last-child { padding-right: 0; }
+/* In the list of a folder (lib/folder.tl), a long name breaks in place of the scroll. */
+table:has(th > a[href^="!Sort "]) td > a { overflow-wrap: anywhere; }
+thead:not(:only-child) { border-bottom: 1px solid var(--line); } tr:first-child > * { padding-top: 7px; } tr:last-child > * { padding-bottom: 7px; }
+/* Markdown aligns a column by its signs: `:---` left, `:---:` in the middle. A column with `---:` keeps its width in a narrow window. */
+[align=left] { text-align: left; } [align=center] { text-align: center; } [align=right], td > time { white-space: nowrap; }
 /* The result of a view in place of a block (lib/parts.tl). */
 .block { margin: 0 0 .9em; } .block .stack { display: grid; gap: 8px; } .block .row { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
 .block label, .choice { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; } .block .stack > label > span:first-child, .block .stack > .choice > span:first-child { flex: none; min-width: 7em; color: var(--soft); }

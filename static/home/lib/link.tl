@@ -16,9 +16,16 @@ local record Link
   read: function(path: string): (string) | (nil, Failure)
   --- Reads a file and empties it in one step.
   take: function(path: string): (string) | (nil, Failure)
-  write: function(path: string, data: string): (true) | (nil, Failure)
-  --- Runs a line of the shell in a new window and returns the id of that window. The window appears in the column with the number `column`, if given.
-  run: function(line: string, column?: integer): (string) | (nil, Failure)
+  --- Writes to a file. Returns the id of the window that a command of `ctl` opened or started, such as `open plan.md`, or of the column that `newcol`
+  --- made. Returns "" for any other write. `plumb` opens a window later,
+  --- so it returns "" too.
+  write: function(path: string, data: string): (string) | (nil, Failure)
+  --- Runs a line of the shell in a new window and returns the id of that window at once. The window stays hidden until the program prints something
+  --- or someone writes to the window, and all its files work before that. It appears in `column`, the number or the id of a column, if given.
+  run: function(line: string, column?: integer | string): (string) | (nil, Failure)
+  --- Shows `words` after the bar of the tag of the window `name`, as if the person typed them there. They do not run: write `run WORDS` to `ctl` for
+  --- this. If `slowly` is true, the letters appear one after the other, and the call returns after the last one.
+  type: function(name: string, words: string, slowly?: boolean): (true) | (nil, Failure)
   --- Sends `words` to the program of the window `name`, such as an agent, and does not wait for an answer.
   say: function(name: string, words: string): (true) | (nil, Failure)
   --- Sends `words` to the program of the window `name` and returns its answer.
@@ -82,22 +89,37 @@ function Link.take(path: string): (string) | (nil, Failure)
   return data
 end
 
-function Link.write(path: string, data: string): (true) | (nil, Failure)
-  local done, conn = call({ write = path, data = data })
-  if done == nil then return nil, conn end
-  local _, _ = conn:close()
-  return true
-end
-
-function Link.run(line: string, column?: integer): (string) | (nil, Failure)
-  local done, conn, _, began = call({ write = Link.own .. "/ctl", data = (if column ~= nil then "start-in " .. tostring(column) .. " " else "start " end) .. line })
+function Link.write(path: string, data: string): (string) | (nil, Failure)
+  local done, conn, _, began = call({ write = path, data = data })
   if done == nil then return nil, conn end
   local _, _ = conn:close()
   return began
 end
 
+function Link.run(line: string, column?: integer | string): (string) | (nil, Failure)
+  return Link.write(Link.own .. "/ctl", (if column ~= nil then "start-in " .. tostring(column) .. " " else "start " end) .. line)
+end
+
+function Link.type(name: string, words: string, slowly?: boolean): (true) | (nil, Failure)
+  -- Each line of `ctl` is a command, and a tag has only one line.
+  local typed = words:gsub("[\r\n]+", " ")
+  local length = utf8.len(typed)
+  if slowly == true and length ~= nil then
+    for n = 1, length - 1 do
+      local ok, why = Link.write(name .. "/ctl", "line " .. typed:sub(1, assert(utf8.offset(typed, n + 1)) - 1))
+      if ok == nil then return nil, why end
+      assert(Clock.sleep(Clock.ms(45)))
+    end
+  end
+  local ok, why = Link.write(name .. "/ctl", "line " .. typed)
+  if ok == nil then return nil, why end
+  return true
+end
+
 function Link.say(name: string, words: string): (true) | (nil, Failure)
-  return Link.write(name .. "/say", words)
+  local ok, why = Link.write(name .. "/say", words)
+  if ok == nil then return nil, why end
+  return true
 end
 
 function Link.answer(ask: string, words: string): (true) | (nil, Failure)

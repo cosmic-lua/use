@@ -60,6 +60,49 @@ local function test_a_drag_after_two_clicks_takes_whole_words()
   end, { files = { ["a.md"] = TEXT } })
 end
 
+--- A list between two paragraphs, where some paragraphs have only one sentence.
+local LIST <const> = "# Top\n\nBefore it. Also this.\n\n## Part\n\nThese help:\n\n- Aa one. Aa two.\n- Bb one.\n  - Cc in it.\n- Dd one.\n\nEe is one sentence.\n\nFf one. Ff two.\n"
+
+local function test_a_drag_adds_text_only_on_its_side()
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb l.md")
+    desk:window("l.md")
+    local from = desk:place("l.md", "Aa one")
+    --- Drags from `from` to `to` after `times` clicks, and checks the selection.
+    local function drags(to: integer, times: integer, wanted: string)
+      desk:ctl("l.md", "select " .. tostring(from) .. " " .. tostring(times) .. " " .. tostring(to))
+      assert(desk:held("l.md") == wanted, tostring(times) .. " clicks to " .. tostring(to) .. ": " .. desk:held("l.md"))
+    end
+    local item, whole = "Aa one. Aa two.", "Aa one. Aa two.\n- Bb one.\n  - Cc in it.\n- Dd one."
+    drags(desk:place("l.md", "Bb one"), 4, item .. "\n- Bb one.")
+    drags(desk:place("l.md", "Cc in"), 4, item .. "\n- Bb one.\n  - Cc in it.")
+    drags(desk:place("l.md", "Dd one"), 4, whole)
+    -- The empty line after the list belongs to no paragraph.
+    drags(desk:place("l.md", "\n\nEe is") + 1, 4, whole)
+    drags(desk:place("l.md", "Ee is"), 4, whole .. "\n\nEe is one sentence.")
+    drags(desk:place("l.md", "Ff two"), 4, whole .. "\n\nEe is one sentence.\n\nFf one. Ff two.")
+    drags(desk:place("l.md", "Ff two"), 3, "Aa one." .. whole:sub(8) .. "\n\nEe is one sentence.\n\nFf one. Ff two.")
+    drags(desk:place("l.md", "Ff two"), 2, whole .. "\n\nEe is one sentence.\n\nFf one. Ff")
+    -- The drag turns back, and goes on above its start.
+    drags(desk:place("l.md", "Bb one"), 4, item .. "\n- Bb one.")
+    drags(from, 4, item)
+    drags(desk:place("l.md", "help"), 4, "These help:\n\n- " .. item)
+    drags(desk:place("l.md", "help"), 3, "These help:\n\n- Aa one.")
+    drags(desk:place("l.md", "help"), 2, "help:\n\n- Aa")
+    drags(desk:place("l.md", "\n\n## Part") + 1, 4, "## Part\n\nThese help:\n\n- " .. item)
+    drags(desk:place("l.md", "Also"), 4, "Before it. Also this.\n\n## Part\n\nThese help:\n\n- " .. item)
+    -- With Option, one click selects a paragraph, also one of a single sentence. Four clicks go on to the section there.
+    desk:ctl("l.md", "select " .. tostring(desk:place("l.md", "Ee is")) .. " 4 only")
+    assert(desk:held("l.md") == "Ee is one sentence.", desk:held("l.md"))
+    desk:click("l.md", "Ee is", 4)
+    assert(desk:held("l.md"):sub(1, 7) == "## Part", desk:held("l.md"))
+    -- A click with Shift follows the same rule.
+    desk:click("l.md", "Aa one", 4)
+    desk:ctl("l.md", "reach " .. tostring(desk:place("l.md", "Dd one")))
+    assert(desk:held("l.md") == whole, desk:held("l.md"))
+  end, { files = { ["l.md"] = LIST } })
+end
+
 local function test_a_click_with_shift_takes_whole_units()
   Desk.run(function(desk)
     desk:line("home.md", "win plumb s.md")

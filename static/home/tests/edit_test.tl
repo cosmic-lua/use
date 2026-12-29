@@ -1,6 +1,7 @@
 --- Changes of a text: commands, Undo and Redo, selections by clicks, and searches.
 
 local Desk = require("tests.desk")
+local String = require("cosmic.string")
 local Test = require("cosmic.test")
 
 Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
@@ -12,6 +13,47 @@ local function is(desk: Desk, name: string, text: string)
   desk:wait(name .. " as: " .. text, function(): true?
     return if desk:window(name).body == text then true else nil end
   end)
+end
+
+local function test_undo_redo_and_put_keep_their_place()
+  Desk.run(function(desk)
+    --- Waits until the window has this tag, and until its commands `dim` have nothing to do.
+    local function has(name: string, tag: string, dim: string)
+      desk:wait(tag .. " with " .. dim, function(): true?
+        local part = desk:has(name)
+        return if part ~= nil and String.starts_with(part.tag, tag) and table.concat(part.dim, " ") == dim then true else nil end
+      end)
+    end
+    desk:line("home.md", "win plumb l.txt")
+    has("l.txt", "l.txt Get Del Undo Redo Put |", "Undo Redo Put")
+    desk:type("l.txt", LIST .. "x")
+    has("l.txt", "l.txt Get Del Undo Redo Put |", "Redo")
+    desk:press("l.txt", "Put")
+    has("l.txt", "l.txt Get Del Undo Redo Put |", "Redo Put")
+    desk:press("l.txt", "Undo")
+    has("l.txt", "l.txt Get Del Undo Redo Put |", "Undo")
+    -- A command that someone removed comes back when it has something to do again.
+    desk:press("l.txt", "Put")
+    has("l.txt", "l.txt Get Del Undo Redo Put |", "Undo Put")
+    desk:write(desk:window("l.txt").id .. "/tag", "l.txt |")
+    desk:type("l.txt", LIST .. "y")
+    has("l.txt", "l.txt Undo Put |", "")
+    desk:press("l.txt", "Put")
+    has("l.txt", "l.txt Undo Put |", "Put")
+    -- With another name, `Put` makes a new file.
+    local part = desk:window("l.txt")
+    part.tag = "m.txt Undo Put |"
+    desk:write(part.id .. "/tag", part.tag)
+    has("m.txt", "m.txt Undo Put |", "")
+    desk:press("m.txt", "Put")
+    has("m.txt", "m.txt Undo Put |", "Put")
+    -- A rendered text cannot be typed in, so its tag has only the commands that do something.
+    has("home.md", "home.md Edit Get Del |", "")
+    desk:press("home.md", "Edit")
+    has("home.md", "home.md View Get Del Undo Redo Put |", "Undo Redo Put")
+    desk:press("home.md", "View")
+    has("home.md", "home.md Edit Get Del |", "")
+  end, { files = { ["l.txt"] = LIST } })
 end
 
 local function test_a_command_of_the_shell_changes_a_text()
@@ -100,11 +142,22 @@ local function test_look_goes_from_match_to_match()
     look(first, third, " again")
     look(first, first, " again")
     look(first, second, " again")
-    desk:line("c.md", "Look again")
+    -- The page does these commands, however the person gives them. Then `find` searches, and `next` and `previous` go on from the selection.
+    for _, words in ipairs({ "Look again", "Look", "Next", "Previous", "More", "Less", "All", "Run", "Now", "Comment", "Bar" }) do
+      desk:line("c.md", words)
+      desk:heard("does", function(said): boolean return said.how == words end)
+    end
+    desk:ctl("c.md", "find 0 again")
     desk:selected("c.md", "again")
-    desk:select("c.md", "")
-    desk:line("c.md", "Look zebra")
-    desk:text("+Errors", "no match for zebra")
+    desk:select("c.md", "cat")
+    for i, goal in ipairs({ second, third, second, first, third, first }) do
+      local how = if i >= 3 and i <= 5 then "previous" else "next" end
+      desk:ctl("c.md", how)
+      desk:wait("match " .. tostring(i) .. " after " .. how, function(): true?
+        local held = desk:window("c.md").held
+        return if held ~= nil and held["start"] == goal and held["text"] == "cat" then true else nil end
+      end)
+    end
   end, { files = { ["c.md"] = CATS } })
 end
 

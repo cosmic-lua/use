@@ -12,9 +12,14 @@ Click a command in a tag, or type it after the bar and press Enter.
 - `Send`, `Now`: send the text to an agent. `Now` interrupts the agent. You can add these words to any tag.
 - `New NAME`: open a file, or a new one. Without a name, open an empty window.
 - `Move 3`: move the window to column 3.
-- `Look WORDS`: find the words.
+- `Look WORDS`: find the words ([Selecting and finding](04-selecting.md)).
+- `Next`, `Previous`: go to the next or the previous match, or place that has the selected text.
+- `More`, `Less`, `All`: select a larger part, a smaller part, or the whole text.
+- `Run`: run the selected text, or the line at the cursor. In a window with `Send` in its tag, such as the notes, `Run` sends the text.
+- `Comment`: take the selected text to the notes, to write a comment there. The next `Comment` returns.
+- `Bar`: go to the line after the bar.
 - `Sort size`, `Sort changed`, `Sort name`: sort a list of files. If the list has that order already, it turns around.
-- `|LINE`, `<LINE`, `>LINE`: use the text with a line of the shell ([Commands](05-commands.md)).
+- `|LINE`, `<LINE`, `>LINE`: use the text with a line of the shell ([Selecting and finding](04-selecting.md)).
 - `Edit COMMAND`: change the text, such as `Edit s/old/new/g` ([lib/edit.tl](~/lib/edit.tl)).
 
 ## in the tag of a column
@@ -25,12 +30,13 @@ Click a command in a tag, or type it after the bar and press Enter.
 
 ## in the tag of the page
 
-- `Back`: return to the place before a jump.
+- `Back`: return to the place before a jump. It works in the tag of a window too.
 - `Newcol`: make a column.
 - `Tidy`: close empty columns and the output of programs that ended.
 - `List`: list all windows.
 - `Map`: show all windows, small.
 - `Talk`: write down what you say.
+- `Draw`: draw on the active window. Its tag gets `Pen`, `Arrow`, `Box`, `Text`, `Erase` and `Done`.
 - `Columns 3`: show three columns. `Column 3` goes to column 3, and `Left` and `Right` go to the next column.
 - `Restart`: end all programs, and start the page again.
 - `Lock`: lock your files with a passkey.
@@ -43,6 +49,7 @@ Click a command in a tag, or type it after the bar and press Enter.
 
 ## apps
 
+- `Shell`: open a shell in the folder of the window. There, `Stop` ends only the command that runs, and `exit` closes the window.
 - `Agent`, `Claude`, `Gemini`, `GPT`, `OpenRouter`: start an agent. If you open the page from a bridge, a small server on your own computer, `Claude` and `Antigravity` use the programs of these names there.
 - `Docs WORDS`: search the documentation.
 - `GitHub`, `Tailnet`: connect the page.
@@ -52,27 +59,27 @@ Click a command in a tag, or type it after the bar and press Enter.
 
 ## keys
 
-On a computer that is not a Mac, use Ctrl for Cmd and Alt for Option. [shortcuts.tl](~/shortcuts.tl) sets these keys:
+On a computer that is not a Mac, use Ctrl for Cmd and Alt for Option. [shortcuts.tl](~/shortcuts.tl) sets the line that each key runs. The key does the same as the line in a tag. An agent gets the lines that you type in its tag, so use the keys there:
 
-- Tab, in a tag or in a `Shell`: complete the word at the cursor.
-- Cmd+Enter: run the line at the cursor, send the text, or start and end a note.
-- Cmd+Shift+Enter: send the text now.
-- Option+Enter: run the selected text.
-- Cmd+K: go to the line after the bar of the tag. Press it again, or press Escape, to return to the text.
-- Cmd+N: open a new window, as `New` does. In a tab, browsers keep this key for themselves. It works in the page as an installed app of Chrome.
-- Cmd+Z, Cmd+Shift+Z: undo and redo.
-- Cmd+A: select the whole text. In a tag, select one side of the bar, then the whole tag.
-- Option+Up, Option+Down: select a larger or a smaller part.
-- Cmd+F, Cmd+G: find words, and go to the next match.
-- Option+Space: start and stop `Talk`.
-- Cmd+1 to Cmd+9: go to a column. Cmd+, and Cmd+. show the next column at the left or the right.
+- Cmd+Enter: `Run`.
+- Cmd+Shift+Enter: `Now`.
+- Cmd+Option+M: `Comment`.
+- Cmd+K: `Bar`. Press it again, or press Escape, to return to the text.
+- Cmd+N: `New`. In a tab, browsers keep this key for themselves. It works in the page as an installed app of Chrome.
+- Cmd+Z, Cmd+Shift+Z: `Undo` and `Redo`.
+- Cmd+A: `All`. In a tag, select one side of the bar, then the whole tag.
+- Option+Up, Option+Down: `More` and `Less`.
+- Cmd+F: `Look`.
+- Cmd+G, Cmd+Shift+G: `Next` and `Previous`.
+- Option+Space: `Talk`, to start and to stop.
+- Cmd+1 to Cmd+9: `Column 1` to `Column 9`. Cmd+, and Cmd+. are `Left` and `Right`.
 
-Two actions have no line there: Escape ends a search or the speech, and Cmd and a click follow the word at the mouse.
+Three actions have no line there: Tab completes the word at the cursor in a tag or in a `Shell`, Escape ends a search or the speech, and Cmd and a click follow the word at the mouse.
 
 ## the mouse
 
 - Drag a handle to move a window or a column. Click it to give it the most space.
-- Two, three or more clicks select a word, a sentence, and larger parts ([Selecting and finding](03-selecting.md)).
+- Two, three or more clicks select a word, a sentence, and larger parts ([Selecting and finding](04-selecting.md)).
 - Point at a time such as `2026-12-27T21:42:53Z` to see it in full. The page shows how long ago it was.
 
 [All parts of the guide](~/home.md)

@@ -47,6 +47,34 @@ assert(Link.write(Link.from .. "/ctl", "get"))
 
 `Undo` brings the old file back.
 
+## work with other windows
+
+`Demo` shows the work with an agent, step by step. It opens files, makes columns, types in tags, and restores the columns at the end. It is a good example to read and to change:
+
+[Run the demo](<!Demo>) [Open its program](<!~/apps/Demo/main.tl>)
+
+1. Open the program and find the sentence `ask Sam`. Write another one, and click `Put`.
+2. Click `Run the demo`. The third note has your words.
+3. Add a step of your own to the list `steps`.
+
+The demo uses these calls. Each works in any program:
+
+```tl
+local Link = require("lib.link")
+
+-- Open a file, and get the id of its window at once.
+local plan = assert(Link.write(Link.own .. "/ctl", "open ~/practice/plan.md"))
+-- Run a program in a new column.
+local column = assert(Link.write("page/ctl", "newcol"))
+local counter = assert(Link.run("Counter", column))
+assert(Link.write(counter .. "/ctl", "show"))
+-- Type in the tag of a window, letter by letter.
+assert(Link.type(plan, "hello", true))
+-- Store the layout, and restore it later.
+local before = assert(Link.read("page/layout"))
+assert(Link.write("page/layout", before))
+```
+
 ## forms, meters and charts
 
 A code block with the name `form`, `meter` or `chart` is drawn in Markdown.

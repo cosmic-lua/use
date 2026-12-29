@@ -47,8 +47,8 @@ final class Stand: Seal {
 let seal = Stand(), root = URL(fileURLWithPath: CommandLine.arguments[1]), out = URL(fileURLWithPath: CommandLine.arguments[2]), disk = out.appendingPathComponent("disk"), keys = Held()
 NSApplication.shared.setActivationPolicy(.prohibited)
 let places = Places(disk: disk, cosmic: root.appendingPathComponent("cosmic"), boot: root.appendingPathComponent("boot"), files: root.appendingPathComponent("home"), lock: root.appendingPathComponent("lock.tl"), bridge: root.appendingPathComponent("bridge.tl"))
-/// Stand-ins for Claude Code and Antigravity, which need Node (tests/data). They keep their files in a home folder of this test.
-let stand = URL(fileURLWithPath: CommandLine.arguments[3]).path, person = out.appendingPathComponent("person"), agents = ["HOME": person.path, "PATH": out.path + "/programs:" + stand + ":" + (ProcessInfo.processInfo.environment["PATH"] ?? "")]
+/// Stand-ins for Claude Code and Antigravity (tests/bridge), which `COSMIC` runs. They keep their files in a home folder of this test.
+let stand = URL(fileURLWithPath: CommandLine.arguments[3]).path, person = out.appendingPathComponent("person"), agents = ["HOME": person.path, "COSMIC": root.appendingPathComponent("cosmic").path, "PATH": out.path + "/programs:" + stand + ":" + (ProcessInfo.processInfo.environment["PATH"] ?? "")]
 let desk = Desk(places, keys: keys, seal: seal, bridge: Bridge(places, variables: agents), fonts: root.appendingPathComponent("fonts")), page = desk.page
 
 /// Waits until `right` is true, for 30 seconds at most.
@@ -89,7 +89,7 @@ page.click("function", in: "trial.tl", times: 2); until("two clicks select a wor
 picture("2-colors"); expect("a text stays in place when its width changes", page.scrolled("home.md") == 0, page.scrolled("home.md") ?? -1)
 page.keys("alt+arrowup"); until("More selects more", page.selection("trial.tl") ?? "") { (page.selection("trial.tl") ?? "").count > 8 }
 page.keys("cmd+f"); settle(); page.line("trial.tl", ""); page.escape(); settle()
-page.press("Put", in: "trial.tl"); until("Put saves the file", page.tag("trial.tl") ?? "") { page.tag("trial.tl")?.contains("Put") == false }
+page.press("Put", in: "trial.tl"); until("Put saves the file", page.tag("trial.tl") ?? "") { page.offers("Put", in: "trial.tl") == false }
 page.keys("cmd+z"); until("Undo takes back a change") { page.text("trial.tl") != source.replacingOccurrences(of: "😀", with: "😀x") }
 
 page.line("trial.tl", "seq 1 3000"); page.enter()
@@ -250,6 +250,7 @@ view("rich.md"); page.box("rich.md"); picture("7-rendered")
 let ground = { (words: String) in [1.0, 6].map { page.behind(words, in: "rich.md", off: $0) } }
 expect("code in a line has a background", ground("code")[0] != ground("code")[1], ground("code")); expect("and the lines of a code block have none of their own", ground("local")[0] == ground("local")[1] && !ground("local")[0].isEmpty, ground("local"))
 expect("code in a heading has the font of code, in bold", page.font("code", in: "rich.md") == "IBMPlexMono-SmBld", page.font("code", in: "rich.md") ?? "")
+let under = page.line(under: "link", in: "rich.md"); expect("the line under a link is thin and stands below the letters", under.count == 2 && under[0] >= 2 && under[0] <= 4 && under[1] == 1, under)
 page.click("bold", in: "rich.md", times: 2); until("two clicks select a word of a rendered text", page.selection("rich.md") ?? "") { page.selection("rich.md") == "bold" }
 expect("and its place is that in the source", page.held("rich.md").map { (rendered as NSString).substring(with: NSRange(location: $0[0], length: $0[1] - $0[0])) } == "bold", page.held("rich.md") ?? [])
 page.keys("alt+arrowup"); until("More selects more of it", page.selection("rich.md") ?? "") { (page.selection("rich.md") ?? "").count > 4 }; picture("8-selected")
@@ -292,7 +293,7 @@ let there = page.names
 page.divide(above: "d.txt", by: -30) { page.press("Del", in: "d.txt"); until("the window below the line goes") { page.tag("d.txt") == nil } }; settle()
 expect("and the layout is that of the program", page.names == there.map { $0.split(separator: " ").filter { $0 != "d.txt" }.joined(separator: " ") }, [there, page.names])
 
-page.type("one", in: "b.txt"); until("a change offers Put") { page.tag("b.txt")?.contains("Del Undo Put") == true }
+page.type("one", in: "b.txt"); until("a change offers Put") { page.tag("b.txt")?.contains("Del Undo Redo Put") == true }; settle()
 page.hold("Undo", in: "b.txt") { page.press("Put", in: "b.txt") }; until("a press runs its command when the tag changes around it", page.text("b.txt") ?? "") { page.text("b.txt") != "one" }
 settle(); page.hold("Del", in: "b.txt") { page.retag("b.txt") { $0.replacingOccurrences(of: " Del", with: "") } }; settle(); expect("a press on a command that goes away does nothing", page.tag("b.txt") != nil, page.names)
 
@@ -300,6 +301,23 @@ page.line("trial.tl", " words"); settle(); let typed = page.tag("trial.tl")!
 page.keys("cmd+z"); settle(); expect("Undo in a tag takes back what the person typed", page.tag("trial.tl") != typed, typed)
 page.line("trial.tl", " words"); settle(); page.retag("trial.tl") { "x" + $0.dropFirst(3) }; let changed = page.tag("trial.tl")!
 page.keys("cmd+z"); expect("and nothing after the program changed the tag", page.tag("trial.tl") == changed, page.tag("trial.tl")!)
+
+// The pointer goes along with a click, as in Acme. A stand-in moves, and not the mouse of this computer.
+let mouse_ = Still(); page.points(mouse_); let there_ = { page.pointed(mouse_) }
+open("way.txt"); page.insert("one apple\ntwo\nthree apple\nfour\napple five\nkinds.tl\n", in: "way.txt"); settle(); page.box("way.txt"); settle()
+page.click("apple", in: "way.txt", flags: .command); until("a click on a word takes the pointer to its next place", there_()) { there_() == "way.txt text apple\nfour\na" }; settle()
+page.click(at: mouse_, in: "way.txt", flags: .command); until("so the same click goes on", there_()) { there_() == "way.txt text apple five\nk" }; settle()
+page.click(at: mouse_, in: "way.txt", flags: .command); until("and comes around", there_()) { there_() == "way.txt text apple\ntwo\nth" }; settle()
+page.click("kinds.tl", in: "way.txt", flags: .command); until("the pointer goes into a window that a click opens", there_()) { there_().hasPrefix("kinds.tl text") }; settle()
+page.hold("Del", in: "kinds.tl"); until("and back after Del", there_()) { there_() == "way.txt text kinds.tl\n" }; settle()
+var moves = mouse_.moves; page.click("kinds.tl", in: "way.txt", flags: .command); page.keys("escape"); until("a window opens after a key", page.names) { page.tag("kinds.tl") != nil }; settle(); expect("and the pointer stays", mouse_.moves == moves, there_())
+page.press("Del", in: "kinds.tl"); until("a window closes without a click", page.names) { page.tag("kinds.tl") == nil }; settle(); expect("and the pointer stays then too", mouse_.moves == moves, there_())
+page.click("nds.tl", in: "way.txt", flags: .command); mouse_.at.x += 50; until("a window opens after a move of the mouse", page.names) { page.tag("kinds.tl") != nil }; settle(); expect("and the pointer stays where the person put it", mouse_.moves == moves, there_())
+page.drag("kinds.tl", onto: "way.txt"); settle(); expect("the pointer stays on the handle of a window that was dragged", there_() == "kinds.tl handle", there_())
+mouse_.at = .zero; page.box("way.txt"); settle(); expect("and on one that was clicked", there_() == "way.txt handle", there_())
+page.hold("Del", in: "way.txt"); until("after Del the pointer is on the Del of the next window", there_()) { there_().hasPrefix("kinds.tl tag Del") }; settle(); moves = mouse_.moves
+page.click("local", in: "kinds.tl"); page.ask("home.md", "+echo done"); settle(1); expect("a click that only puts the cursor does not move it later", mouse_.moves == moves, there_())
+page.hold("Del", in: "kinds.tl"); until("the last window goes", page.names) { page.tag("kinds.tl") == nil }; settle(); page.points(nil)
 
 // Speech. The sound comes from a file, which `say` writes.
 final class Spoken: Sound {

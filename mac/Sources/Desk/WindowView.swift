@@ -192,6 +192,14 @@ final class WindowView: Plain, Owner {
     if rendered && sheet.reveal(range) == nil { return }
     hold(range, jumped: true); view.sight(view.selectedRange())
   }
+  /// The place for the pointer: on the first letter of the selection, or if that is not in sight, at the start of the text in sight.
+  var spot: NSPoint {
+    let seen = scroll.documentVisibleRect, at = view.selectedRange().location
+    let box = view.boxes(NSRange(location: at, length: at < view.content.length ? 1 : 0)).first { seen.contains(NSPoint(x: $0.midX, y: $0.midY)) }
+    let start = NSPoint(x: seen.minX + body.look.pad + 4, y: seen.minY + min(10 + body.look.high, seen.height / 2))
+    let point = box.map { NSPoint(x: $0.minX + 4, y: $0.maxY - 4) } ?? start
+    return view.convert(point, to: nil)
+  }
   /// Selects a part of the source, or nothing if it is empty.
   func hold(_ range: NSRange, jumped: Bool = false) {
     selecting = true; defer { selecting = false }
@@ -248,9 +256,10 @@ final class WindowView: Plain, Owner {
   func pressed(_ command: String) { page?.write("\(id)/ctl", command); pressing = true }
   /// Returns the selection for the program, or the cursor of a window that can be edited.
   var dot: [String: Any] { held?.json ?? (rendered ? [:] : { let at = NSMaxRange(body.selectedRange()); return ["text": "", "start": at, "end": at] }()) }
-  /// Follows the word at a position, or the selection if it contains the position. Reports `again` if the mouse has not moved since the last time.
+  /// Follows the word at a position, or the selection if it contains the position. Reports `again` if the pointer has not moved since the last time.
   func look(_ at: Int, _ event: NSEvent) {
-    let point = event.locationInWindow, again = looked.map { hypot($0.x - point.x, $0.y - point.y) < 4 } == true; looked = point
+    page?.hand.asks()
+    let point = event.locationInWindow, again = page?.hand.came != true && looked.map { hypot($0.x - point.x, $0.y - point.y) < 4 } == true; looked = point
     page?.write("\(id)/ctl", "held \(json(held?.json ?? [:]))\nlook \(at)\(again ? " again" : "")")
   }
   /// Returns the address of a link without its escapes, as one line. A web address stays as it is.
@@ -262,7 +271,8 @@ final class WindowView: Plain, Owner {
   private static func plain(_ text: String) -> String { (text.removingPercentEncoding ?? text).replacing(/\s*\n\s*/, with: " ") }
   /// Follows a link, or runs its command.
   func follow(_ to: String, open: String?) {
-    if to.hasPrefix("!") { return tag_.press(Self.plain(String(to.dropFirst()))) }
+    if to.hasPrefix("!") { let what = Self.plain(String(to.dropFirst())); page?.hand.asks((id, what)); return tag_.press(what) }
+    page?.hand.asks()
     page?.write("\(id)/ctl", "plumb \(open ?? Self.address(to))")
   }
   /// Requests the next larger unit, or the previous one.
@@ -270,11 +280,10 @@ final class WindowView: Plain, Owner {
     let at = held?.range ?? (rendered ? NSRange(location: sheet.source(sheet.selectedRange().location), length: 0) : body.selectedRange())
     growing = true; page?.write("\(id)/ctl", more ? "more \(at.location) \(NSMaxRange(at))" : "less")
   }
-  /// Runs the line at the cursor, or the selection.
+  /// Runs the selection, or the line at the cursor.
   func run() {
-    if rendered { return }
-    let all = body.content, at = body.selectedRange(), line = all.substring(with: at.length > 0 ? at : all.lineRange(for: at)).trimmingCharacters(in: .whitespacesAndNewlines)
-    if !line.isEmpty { tag_.does("run", line) }
+    let all = body.content, line = (held?.text ?? (rendered ? "" : all.substring(with: all.lineRange(for: body.selectedRange())))).trimmingCharacters(in: .whitespacesAndNewlines)
+    if !line.isEmpty { tag_.does("runs", json(["text": line])) }
   }
   /// Sends the selection, or else the whole text, to the program that reads it. A text that belongs only to the person is emptied at once, so that later
   /// typing is not part of the message. `before` is the text at the time of the shortcut: what the person typed since then stays.
@@ -317,7 +326,7 @@ final class WindowView: Plain, Owner {
   }
   /// Adds the selection to the notes and moves there for a comment. If nothing is selected, only moves there.
   func quote() {
-    let one = held?.jumped == true ? nil : held
+    let one = held
     page?.write("\(id)/ctl", "quote \(json(one?.json ?? [:]))")
     if let line = asking?.line { asking = nil; tag_.enters(line, cursor: false) }
     if let one { hold(NSRange(location: one.end, length: 0)) }
@@ -325,17 +334,24 @@ final class WindowView: Plain, Owner {
   /// Ends the comment below a quote.
   func noted() { state.quoting = false; page?.write("\(id)/ctl", "noted") }
 
-  /// Writes `Look` in the tag, with the selected words. The window then shows the matches while the person types.
-  func seek() {
-    let here = tag_.isFocused, words: String
-    if !here, let one = held, one.text.count < 200, !one.text.contains("\n") { words = one.text.trimmingCharacters(in: .whitespaces) }
+  /// Writes `Look` in the tag, with the words `given`, the selected words, or those that are there already. The window then shows the matches while the
+  /// person types.
+  func seek(_ given: String? = nil) {
+    let inside = seeking != nil && tag_.isFocused, words: String
+    if let given { words = given } else if !inside, let one = held, !one.text.isEmpty, one.text.count < 200, !one.text.contains("\n") { words = one.text.trimmingCharacters(in: .whitespaces) }
     else { words = tag_.line.firstMatch(of: /^Look\s+(.*)$/).map { String($0.1) } ?? "" }
-    let view = view, first = view.source(window?.firstResponder === view ? view.selectedRange().location : view.shown(scroll.documentVisibleRect).location)
-    if !here || seeking == nil { seeking = (seeking?.line ?? asking?.line ?? tag_.line, held?.start ?? first) }
-    asking = nil
+    sought()
     // The tag gets the cursor first, because a tag that loses it ends the search.
     window?.makeFirstResponder(tag_); tag_.enters("Look \(words)"); seeks()
     tag_.setSelectedRange(NSRange(location: tag_.content.length - words.utf16.count, length: words.utf16.count))
+  }
+  /// Begins a search: at the selection, at the cursor, or at the first visible line.
+  func sought() {
+    let view = view, first = view.source(window?.firstResponder === view ? view.selectedRange().location : view.shown(scroll.documentVisibleRect).location)
+    // The person can have typed `Look` over the line that was there.
+    let line = seeking?.line ?? asking?.line ?? (tag_.line.firstMatch(of: /^Look\b/) != nil ? tag_.was : tag_.line)
+    if !tag_.isFocused || seeking == nil { seeking = (line, held?.start ?? first) }
+    asking = nil
   }
   /// Searches for the words after `Look`: from the start of the search, or for the `next` or the `last` match before it.
   func seeks(_ how: String? = nil) {
