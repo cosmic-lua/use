@@ -47,7 +47,12 @@ function Own.follow(names: {string}, look: function())
     return
   end
   local held <close> = watch
-  repeat look() until held:wait() == nil
+  repeat
+    look()
+    -- A wait that fails for another reason than the end of this task can work the next time.
+    local _, _ = held:wait()
+    -- A program that writes a file with `>` makes it empty first.
+  until Clock.sleep(Clock.ms(50)) == nil
 end
 
 --- Returns the contents of the file `name` as it came with cosmic.
