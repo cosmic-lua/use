@@ -1,6 +1,7 @@
 --- The services that a person can sign in to, such as GitHub, and the sign-in itself: the device flow of OAuth (RFC 8628). services.json has them, one in each
 --- line: its `name`, the `host` that gets the token, the addresses that give a `code` and then a `token`, the id of the `client`, which is not secret,
---- the `scope` if the service needs one, and the `variable` that has the name of the token for programs. `drops` has the headers that a page cannot send.
+--- the `scope` if the service needs one, and the `variable` that has the name of the token for programs. `drops` has the headers that a page cannot send, and
+--- `how` tells the person what to do if a program needs a sign-in.
 ---
 --- The host of the machine takes the token out of the answer and keeps it. This program receives `key:HOST` in its place, which every program can send
 --- to the host of the service.
@@ -14,7 +15,6 @@ local Link = require("lib.link")
 local Oauth = require("cosmic.oauth")
 local Own = require("lib.own")
 local Shape = require("cosmic.shape")
-local type Url = require("cosmic.url")
 
 local record Service
   name: string
@@ -25,29 +25,19 @@ local record Service
   scope?: string
   variable: string
   drops?: {string}
+  how?: string
 end
 
 local record Services
   type Service = Service
 end
 
+local CODE <const> = Shape.record_of("cosmic.oauth.DeviceCode")
 local SERVICES <const> = Shape.list(Shape.record_of("Service").spec)
 --- The folder with the sign-ins that wait, one file for each service. The device codes in it are only names, so they are not secret.
 local WAITS <const> = Own.HOME .. "/.sign-in"
---- How long the person has to enter a code, in seconds, if the service does not say it.
-local LASTS <const> = 900
 --- A stored code is used again only if it lasts so many seconds more.
 local LEFT <const> = 120
-
-local function form(address: string, fields: {Url.Pair}, client: string): ({string: Json.Value}) | (nil, Failure)
-  -- Not every service has a key exchange that a quantum computer cannot break.
-  local got, why = Oauth.post(address, fields, { client_id = client, timeout_ns = Clock.seconds(30), classical = true })
-  if got == nil then return nil, why end
-  if got.status >= 500 or got.status == 429 then
-    return nil, Failure.new("status " .. tostring(got.status))
-  end
-  return Json.decode_object(got.body)
-end
 
 --- Returns the service `name` of the list.
 function Services.named(name: string): Service
@@ -66,53 +56,26 @@ function Services.sign_in(service: Service, show: function(code: string, address
   end
   -- A phone often drops the page while the person is at the service. This program then starts again and goes on with the same code.
   local file = WAITS .. "/" .. service.name
+  -- Not every service has a key exchange that a quantum computer cannot break.
+  local how: Oauth.PostOptions = { client_id = service.client, timeout_ns = Clock.seconds(30), classical = true }
   local stored, _ = Fs.read(file)
-  local asked = Json.decode_object(stored or "")
-  if asked == nil or (Json.integer_of(asked["ends"]) or 0) < Clock.now_ns() + Clock.seconds(LEFT) then
-    local got, unasked = form(service.code, if service.scope ~= nil then { { name = "scope", value = service.scope! } } else {} end, service.client)
+  local code = Shape.decode_into(stored or "", CODE.spec)
+  if code == nil or code.expires_at < Clock.now_ns() // Clock.seconds(1) + LEFT then
+    local got, why = Oauth.device_code(service.code, if service.scope ~= nil then { { name = "scope", value = service.scope! } } else {} end, how)
     if got == nil then
-      return nil, Failure.new(service.name .. " did not answer: " .. unasked.message)
+      return nil, Failure.new(service.name .. " gave no code: " .. why.message)
     end
-    local new: mut {string: Json.Value} = { ends = Clock.now_ns() + Clock.seconds(Json.integer_of(got["expires_in"]) or LASTS) }
-    for name, value in pairs(got) do
-      new[name] = value
-    end
-    asked = new
-  end
-  local device, code = Json.string_of(asked["device_code"]), Json.string_of(asked["user_code"])
-  local address, ends = Json.string_of(asked["verification_uri"]), assert(Json.integer_of(asked["ends"]))
-  if device == nil or code == nil or address == nil then
-    return nil, Failure.new(service.name .. " gave no code: " .. (Json.string_of(asked["error"]) or "the answer is not complete"))
+    code = got
   end
   assert(Fs.mkdirs(WAITS))
-  assert(Fs.save(file, assert(Json.encode(asked))))
-  show(code, address)
-  local every = Json.integer_of(asked["interval"]) or 5
-  --- Forgets the code, which gives no token any more.
-  local function over(why: string): (true) | (nil, Failure)
-    local _, _ = Fs.remove(file)
-    if why == "" then return true end
-    return nil, Failure.new(why)
-  end
-  while Clock.now_ns() < ends do
-    local slept, cancelled = Clock.sleep(Clock.seconds(every))
-    if slept == nil then return nil, cancelled end
-    -- The connection can fail while the person is at the service, so no answer is the same as one that says to wait.
-    local got = form(service.token, { { name = "grant_type", value = "urn:ietf:params:oauth:grant-type:device_code" }, { name = "device_code", value = device } }, service.client)
-    if got == nil then continue end
-    if got["access_token"] ~= nil then return over("") end
-    local why = Json.string_of(got["error"])
-    if why == "slow_down" then
-      every = Json.integer_of(got["interval"]) or (every + 5)
-    elseif why == "access_denied" then
-      return over("You cancelled the sign-in")
-    elseif why == "expired_token" then
-      break
-    elseif why ~= "authorization_pending" then
-      return over(service.name .. " refused the sign-in: " .. (why or "the answer has no token"))
-    end
-  end
-  return over("The code has expired, or another window has a newer one")
+  assert(Fs.save(file, assert(Json.encode_any(code))))
+  show(code.user_code, code.verification_uri)
+  local got, why = Oauth.device_tokens(service.token, code, how)
+  if got == nil and why.kind == "cancelled" then return nil, why end
+  -- The code gives no token any more.
+  local _, _ = Fs.remove(file)
+  if got ~= nil then return true end
+  return nil, if why.kind == "timeout" then Failure.new("The code has expired, or another window has a newer one") else why end
 end
 
 --- Runs the window of the app that signs in to the service `name`. `about` returns the text for a person who is signed in, or "" for one who is not.

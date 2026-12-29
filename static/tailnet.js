@@ -93,7 +93,7 @@ export class Tailnet {
     const goal = scheme => (url, named) => { const [, host, port] = /^\w+:(.*):(\d+)$/.exec(url); return `${scheme} ${host} ${port}${named ? '' : ' any'}\n`; };
     const tls = this.leads(WAYS, goal('tls'), browser), tcp = this.leads(WAYS, goal('tcp')), asks = this.leads(ASKS, () => null);
     return {
-      // The browser has the key of a host, and signs in to the services (services.js).
+      // The browser has the key of a host, and signs in to the services (worker.js).
       tls: Object.assign((url, ...rest) => (this.on && ![...this.own, ...this.keys.hosts()].includes(url.slice(4).replace(/:443$/, '')) ? tls : browser)(url, ...rest), {direct: true}),
       tcp: Object.assign((url, ...rest) => {
         if (LOOPBACK.test(url.replace(/^tcp:|:\d+$/g, ''))) throw new Error('no program listens there');

@@ -3,17 +3,18 @@
 // program runs in its own worker. Beside the messages of home/lib/host.tl, this worker sends `locked` (the machine needs the passkey `id`), `again` (it is
 // locked now, and starts again) and `failed` (`text`, the output `faults`, and `whole` if nothing of the machine is broken).
 import {Host, PrivateFiles, loadProgram} from './host.mjs';
-import {Keys} from './keys.mjs';
+import {Keys, Signer} from './keys.mjs';
 import {fetching} from './worker_http.mjs';
 import {Measures} from './measure.js';
 import {bridged, leave} from './bridge.js';
 // The dev server and `cmd/site make` write this list of the files of static/home (site/files.tl).
 import {HOME_FILES} from './home.js';
 import {OPEN, alone, lock, passkey} from './lock.js';
-import {Services} from './services.js';
 import {Tailnet} from './tailnet.js';
 
 const DISK = '/disk';
+/** The Worker that passes a sign-in to a service on, because a page cannot read the answers of most services (cmd/sign_in/relay.tl). */
+const RELAY = 'https://cosmic-sign-in.cosmic-as.workers.dev', relayed = address => address.replace('https:/', RELAY);
 // The name of this worker is the query of the page.
 const encoder = new TextEncoder(), early = [], PLAIN = new URLSearchParams(name).has('plain');
 /** Whether this is a new machine that ends with the page (`?new`). Its disk and its keys are only in memory, and it opens nothing that the browser stores. */
@@ -25,7 +26,7 @@ const WINDOWS = 'windows';
  * for HOST.
  */
 const open_keys = key => NEW ? Object.assign(new Keys(), {all: new Map(), async changed(edit) { edit(this.all); }}) : Keys.open('keys.json', {key}), keep = (site, key) => keys.keep(site, key.trim());
-let host, keys, services, tailnet, faults = '', locking = null;
+let host, keys, signer, tailnet, faults = '', locking = null;
 /** The key of a locked machine, once the passkey in the page has given it. */
 const given = Promise.withResolvers();
 /** Calls `take` with each complete line of the incoming bytes. `rest()` returns the incomplete line, and `back` restores it. */
@@ -182,24 +183,39 @@ async function opened(module) {
   return disk;
 }
 
+/**
+ * Returns `fetch` for the programs, with the person's keys and the sign-ins to `services` (home/services.json). The programs know the addresses of a sign-in at
+ * the relay, so the hosts of a sign-in, such as github.com, stay reachable through a tailnet.
+ */
+function signed(services) {
+  const send = signer.signed(fetch);
+  return async (url, how) => {
+    const {origin, pathname} = new URL(url), address = `https:/${pathname}`;
+    if (origin !== RELAY) return send(url, how);
+    // Another answer of the relay would have a token in it.
+    return how.method === 'POST' && services.some(it => address === it.code || address === it.token) ? send(address, how) : new Response(null, {status: 404});
+  };
+}
+
 try {
   const loading = builds();
   const [{module, bytes}, boot, ...came] = await Promise.all([loadProgram(location.origin),
     ...['boot.tl', ...HOME_FILES.map(name => `home/${name}`)].map(name => fetch(name).then(async got => { if (!got.ok) throw new Error(`${name} did not load (${got.status})`); return new Uint8Array(await got.arrayBuffer()); }))]);
   reached('files'); const disk = await opened(module), old = disk && await before(disk, module);
   reached('disk');
-  services = new Services(JSON.parse(new TextDecoder().decode(came[HOME_FILES.indexOf('services.json')])), keys);
-  const listed = encoder.encode(JSON.stringify(services.relayed));
+  const services = JSON.parse(new TextDecoder().decode(came[HOME_FILES.indexOf('services.json')]));
+  signer = new Signer({keys, module, cosmic: bytes, services, reach: (url, how) => fetch(relayed(new URL(url).href), how), fault});
+  const listed = encoder.encode(JSON.stringify(services.map(it => ({...it, code: relayed(it.code), token: relayed(it.token)}))));
   const digest = async parts => new Uint8Array(await crypto.subtle.digest('SHA-256', await new Blob(parts).arrayBuffer())).toHex(), streams = [happened, said];
   const own = disk ? {} : await first(loading);
   if (disk) await build(disk, loading, await digest([bytes.sum, boot, ...came])).catch(error => console.warn(`the compiled programs are not on the disk: ${error.message}`));
   // A new version of these files starts the machine again.
   const sum = await digest([String(PLAIN), boot, ...came, listed]);
   reached('built');
-  tailnet = new Tailnet({keys, own: services.hosts, module, cosmic: bytes, fault});
+  tailnet = new Tailnet({keys, own: [new URL(RELAY).host, ...services.map(it => it.host)], module, cosmic: bytes, fault});
   const made = new Host({measure: hosted, args: ['cosmic', '--database', '/cosmic.db', 'machine', `${DISK}/machine.db`], workers: crossOriginIsolated,
     files: {...own, '/cosmic.db': bytes, '/boot/main.tl': boot, '/boot/lib/own.tl': came[HOME_FILES.indexOf('lib/own.tl')], ...Object.fromEntries(HOME_FILES.map((name, n) => [`/use/${name}`, came[n]])), '/use/services.json': listed},
-    env: {PATH: '/bin', TERM: 'dumb', COSMIC_BUILD_HOME: `${DISK}/builds`, XDG_CACHE_HOME: `${DISK}/cache`, COSMIC_MEASURE: MEASURES, ...services.variables, ...PLAIN && {PLAIN: '1'}}, schemes: tailnet.schemes(fetching(bridged(services.signed(fetch)))), out: (fd, bytes) => (fd === 1 ? happened : broken)(bytes)});
+    env: {PATH: '/bin', TERM: 'dumb', COSMIC_BUILD_HOME: `${DISK}/builds`, XDG_CACHE_HOME: `${DISK}/cache`, COSMIC_MEASURE: MEASURES, ...Object.fromEntries(services.map(it => [it.variable, `key:${it.host}`])), ...PLAIN && {PLAIN: '1'}}, schemes: tailnet.schemes(fetching(bridged(signed(services)))), out: (fd, bytes) => (fd === 1 ? happened : broken)(bytes)});
   if (disk) made.mount(DISK, disk);
   if (old) made.mount('/before', old);
   made.stdin.opened();
@@ -208,7 +224,7 @@ try {
   const begun = Promise.withResolvers();
   // A machine that is not ready is not worth saving, and the next page starts anew.
   if (disk) leaves = async () => { await begun.promise; if (!locking && (woken || steps.ready)) await made.save(disk, () => ({sum: newer ? null : sum, hangs: waits_since !== null && performance.now() - waits_since > 5000, rests: streams.map(one => one.rest())}));
-    await services.rests(); };
+    await signer.rests(); };
   // If the window program did not answer the last page in 5 seconds, it hangs, and the machine starts again.
   const resumed = await (disk && made.resume(disk, module, note => note.sum === sum && !note.hangs));
   host = made;
@@ -221,7 +237,7 @@ try {
   if (!locking) postMessage({kind: 'failed', text: `the machine ended with status ${code}`, faults});
   else {
     old?.close();
-    await services.rests();
+    await signer.rests();
     try { await lock(disk, locking, module, () => open_keys(locking.key)); postMessage({kind: 'again'}); } catch (error) { postMessage({kind: 'failed', text: `the machine is not locked, and its files are unchanged: ${error.message}`, whole: true}); }
   }
 } catch (error) { postMessage({kind: 'failed', text: `the machine ${locking ? 'is not locked' : 'did not start'}: ${error.message}`, whole: error.whole || locking !== null}); }
