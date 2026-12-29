@@ -211,6 +211,10 @@ local function test_claude_code_by_the_bridge()
     desk:text("+Claude", "stopped")
     say(desk, "+Claude", "back", "You said back.")
     say(desk, "+Claude", "recall", "and this,")
+    -- The sign-in on the computer has expired. The reason stands there once.
+    desk:line("+Claude", "expired")
+    desk:text("+Claude", "needs a new sign-in")
+    assert(times(desk, "+Claude", "session expired") == 1 and times(desk, "+Claude", "another model") == 0, desk:picture())
     -- Claude Code deleted the conversation.
     runs(desk, bridge, "claude", 0)
     forget(work)
@@ -364,15 +368,24 @@ local function test_a_bridge_of_the_person()
       end)
     end
     desk:line("home.md", "Claude sonnet low")
-    desk:text("+Claude", "[Sign in to the bridge](" .. bridge.url .. "/sign-in?app)")
+    desk:text("+Claude", "[Sign in to the bridge](" .. bridge.url .. "/sign-in)")
     desk:line("+Claude", "hello")
     desk:text("+Claude", "Your words wait for Claude Code")
-    desk:write("page/bridge", "wrong")
-    told("Not signed in to the bridge: the bridge answered 403")
-    -- The page of the bridge made the passkey in the browser, and gives the app its key.
-    assert(assert(Http.request("POST", bridge.url .. "/sign-in", { body = assert(Json.encode({ key = "key of the person", code = code })), timeout_ns = Clock.seconds(20) })).status == 204)
-    desk:write("page/bridge", "key of the person")
+    -- The bridge does not know the key of the app, so the app must ask for the code.
+    desk:write("page/bridge", "key ")
+    desk:heard("browse", function(said: Host.Message): boolean
+      return said.text == bridge.url .. "/sign-in#new"
+    end)
+    desk:write("page/bridge", "key wrong")
+    told("Not signed in to the bridge: this is not the code that it printed last")
+    -- Another key signs in first, and both stay.
+    local function status(key: string, given: string): integer
+      return assert(Http.request("POST", bridge.url .. "/sign-in", { body = assert(Json.encode({ key = key, code = given })), timeout_ns = Clock.seconds(20) })).status
+    end
+    assert(status("key of a page", code) == 204)
+    desk:write("page/bridge", "key " .. code)
     told("Signed in to the bridge")
+    assert(status("key of a page", "") == 204 and status("key", "") == 204 and status("other", "") == 403)
     desk:follow("+Claude", "Try again")
     desk:text("+Claude", "You said hello.")
     say(desk, "+Claude", "recall", "hello,")

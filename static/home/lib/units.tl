@@ -741,6 +741,20 @@ function Units.reach(text: string, kind: Units.Kind, first: Unit, at: integer, c
   return { from = if down then first.from else math.min(first.from, one.from) end, past = if down then math.max(first.past, one.past) else first.past end, level = first.level }
 end
 
+--- Returns the unit that one more click selects when the bytes from `from` up to `past` are selected: after a word the sentence, then the paragraph, then
+--- each larger unit. If the selection is not a unit, returns the smallest one that contains it. Returns nil if nothing is larger.
+function Units.wider(text: string, kind: Units.Kind, from: integer, past: integer, rendered?: boolean): Unit?
+  local level = 1
+  for _, one in ipairs(Units.around(text, kind, from, past, rendered)) do
+    if one.from == from and one.past == past then
+      level = one.level
+    elseif one.level > math.min(level, 4) then
+      return one
+    end
+  end
+  return nil
+end
+
 --- Returns the smallest unit that is larger than the bytes from `from` up to `past`, or nil if there is none. For a cursor without a selection,
 --- `from` equals `past`.
 function Units.larger(text: string, kind: Units.Kind, from: integer, past: integer, rendered?: boolean): Unit?

@@ -65,7 +65,7 @@ reads(false, "Move 1", spot("move"))
 reads(false, "Swap 1", spot("swap"))
 add(false, true, "", { "Maximize size all", "Share size share", "Collapse size tag" })
 add(false, false, "", { "Get", "Put", "Undo", "Redo", "View", "Stop", "Del", "Delcol", "Send", "Talk", "Draw" })
-add(false, false, "", { "Next does Next", "Previous does Previous", "More does More", "Less does Less", "All does All", "Bar does Bar", "Run does Run", "Now does Now", "Comment does Comment", "Note does Note" })
+add(false, false, "", { "Next does Next", "Previous does Previous", "More does More", "Less does Less", "All does All", "Bar does Bar", "Run does Run", "Now does Now", "Comment does Comment" })
 add(false, false, "some", { "New", "Edit", "Sort", "Look does Look" })
 Words.ALL = ALL
 

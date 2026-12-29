@@ -16,6 +16,7 @@ local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local State = require("lib.state")
 local String = require("cosmic.string")
+local Table = require("lib.table")
 
 local own = Link.own
 --- The maximum number of names and of other results in the list.
@@ -65,10 +66,10 @@ if Docs.names() == nil then
 end
 local all = assert(Docs.names())
 
---- Returns one line of a list.
-local function row(name: string, address: string, about: string, code: boolean): string
+--- Returns one row of the results.
+local function row(name: string, address: string, about: string, code: boolean): {string}
   local label = if code then "`" .. name .. "`" else name end
-  return "- [" .. label .. "](" .. address .. ")" .. (if about ~= "" then " " .. about else "" end) .. "\n"
+  return { "[" .. label .. "](" .. address .. ")", about }
 end
 
 --- Returns the page for no words: the guides, and the lists of everything else.
@@ -166,7 +167,8 @@ local function find(words: string, still: function(): boolean)
     return
   end
   local seen: mut {string: boolean} = {}
-  local out: mut {string} = {}
+  local out: mut {{string}} = {}
+  local function results(): string return Table.text({ "name", "about" }, out) end
   local function add(some: {Docs.Name})
     for _, one in ipairs(some) do
       if seen[one.address] ~= true then
@@ -179,13 +181,13 @@ local function find(words: string, still: function(): boolean)
   end
   add(named(words))
   -- Show the names at once. The search takes longer.
-  if #out > 0 then show(table.concat(out)) end
+  if #out > 0 then show(results()) end
   State.working("Searching")
   local more = searched(words)
   if not still() then return end
   State.idle()
   add(more)
-  show(if #out > 0 then table.concat(out) else "Nothing matches " .. words:gsub("[%p]", "\\%0") .. ". Try fewer or other words.\n" end)
+  show(if #out > 0 then results() else "Nothing matches " .. words:gsub("[%p]", "\\%0") .. ". Try fewer or other words.\n" end)
 end
 
 local words = String.trim(table.concat(arg, " "))

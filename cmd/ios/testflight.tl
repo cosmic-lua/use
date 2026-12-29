@@ -7,10 +7,17 @@ local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
 local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
+local Http = require("cosmic.http")
+local Jose = require("cosmic.jose")
+local Json = require("cosmic.json")
+local Key = require("cosmic.key")
 local Proc = require("cosmic.proc")
 
 local record Testflight
 end
+
+--- The app at Apple, for all platforms.
+local BUNDLE <const> = "as.cosmic.app"
 
 --- The variables that `upload` needs.
 local NEEDS <const> = {
@@ -41,7 +48,7 @@ function Testflight.xcodebuild(words: {string}): boolean
   for _, word in ipairs(words) do
     argv[#argv + 1] = word
   end
-  local result = assert(Child.run(argv, { timeout_ns = Clock.seconds(60 * 15) }))
+  local result = assert(Child.run(argv, { timeout_ns = Clock.seconds(60 * 28) }))
   return Child.shell_status(result) == 0
 end
 
@@ -67,6 +74,86 @@ function Testflight.send(archive: string, work: string, given: {string: string})
   return Testflight.xcodebuild({ "-exportArchive", "-archivePath", archive, "-exportOptionsPlist", options, "-exportPath", work .. "/export",
     "-allowProvisioningUpdates", "-authenticationKeyPath", key, "-authenticationKeyID", given["ASC_KEY_ID"]!,
     "-authenticationKeyIssuerID", given["ASC_ISSUER_ID"]! })
+end
+
+--- Returns the answer of App Store Connect to `path`: its lists `data` and `included`.
+local function ask(path: string, given: {string: string}): {Json.Value}, {Json.Value}
+  local now = Clock.now_ns() // 1000000000
+  local token = Jose.sign(assert(Key.decode(given["ASC_KEY_P8"]! .. "\n")), { iss = given["ASC_ISSUER_ID"]!, iat = now, exp = now + 600, aud = "appstoreconnect-v1" }, { kid = given["ASC_KEY_ID"]!, typ = "JWT" })
+  local reply = assert(Http.get("https://api.appstoreconnect.apple.com/v1/" .. path, { headers = { Authorization = "Bearer " .. token }, timeout_ns = Clock.seconds(60), classical = true, fail_status = true }))
+  local its = Json.decode_object(reply.body)!
+  return Json.array_of(its["data"]) or {}, Json.array_of(its["included"]) or {}
+end
+
+--- Returns the id of `one`, which is a thing in such a list, and its attributes.
+local function read(one: Json.Value): string, {string: Json.Value}
+  local its = Json.object_of(one) or {}
+  return Json.string_of(its["id"]) or "", Json.object_of(its["attributes"]) or {}
+end
+
+--- What Apple says about a build.
+local record Build
+  number: string
+  uploaded: string
+  processing: string
+  --- `nil` until someone said whether the app has encryption that the export rules name. Testers get no build before that.
+  encryption: string
+  state: string
+end
+
+--- Returns the newest builds for `platform`, which is `IOS` or `MAC_OS`.
+local function builds(platform: string, given: {string: string}): {Build}
+  local all: mut {Build} = {}
+  for _, app in ipairs((ask("apps?fields[apps]=bundleId&filter[bundleId]=" .. BUNDLE, given))) do
+    local found, details = ask("builds?filter[app]=" .. read(app) .. "&filter[preReleaseVersion.platform]=" .. platform .. "&sort=-uploadedDate&limit=10&include=buildBetaDetail&fields[builds]=version,uploadedDate,processingState,usesNonExemptEncryption,buildBetaDetail&fields[buildBetaDetails]=internalBuildState", given)
+    local states: mut {string: string} = {}
+    for _, detail in ipairs(details) do
+      local of, its = read(detail)
+      states[of] = tostring(its["internalBuildState"])
+    end
+    for _, build in ipairs(found) do
+      local of, its = read(build)
+      all[#all + 1] = { number = tostring(its["version"]), uploaded = tostring(its["uploadedDate"]), processing = tostring(its["processingState"]), encryption = tostring(its["usesNonExemptEncryption"]), state = states[of] or "?" }
+    end
+  end
+  return all
+end
+
+--- Writes what Apple says about the newest builds.
+function Testflight.report(given: {string: string})
+  for _, platform in ipairs({ "IOS", "MAC_OS" }) do
+    for _, build in ipairs(builds(platform, given)) do
+      print(("%s build %s of %s: %s, encryption %s, %s"):format(platform, build.number, build.uploaded, build.processing, build.encryption, build.state))
+    end
+  end
+end
+
+--- Waits until the testers can install the build that was sent for `platform`. Returns false if Apple does not give it to them. An upload alone does not say that.
+function Testflight.arrives(platform: string, given: {string: string}): boolean
+  local number = given["BUILD_NUMBER"]!
+  local last = "Apple does not list it"
+  -- The time limit of the job must not end this first.
+  local start = Clock.monotonic_ns()
+  while Clock.monotonic_ns() - start < Clock.seconds(480) do
+    -- Apple has the build already, so a request that fails says nothing about it.
+    local asked, all = pcall(builds, platform, given)
+    local none: {Build} = {}
+    if not asked then last = "a request to Apple failed: " .. tostring(all) end
+    for _, build in ipairs(if asked then all else none end) do
+      if build.number == number then last = build.processing .. ", " .. build.state end
+    end
+    if last:find("IN_BETA_TESTING", 1, true) ~= nil then
+      print("testflight: the testers can install build " .. number)
+      return true
+    end
+    if asked and (last:find("MISSING_EXPORT_COMPLIANCE", 1, true) ~= nil or last:find("INVALID", 1, true) ~= nil or last:find("FAILED", 1, true) ~= nil or last:find("EXCEPTION", 1, true) ~= nil) then
+      local _, _ = Fs.stderr:write("testflight: the testers cannot install build " .. number .. ": " .. last .. "\n")
+      return false
+    end
+    assert(Clock.sleep(Clock.seconds(20)))
+  end
+  print("testflight: it is not known yet if the testers can install build " .. number .. ": " .. last .. ". `cmd/ios/main.tl builds` says it later")
+  return true
 end
 
 return Testflight

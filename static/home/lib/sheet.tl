@@ -1,4 +1,4 @@
---- The marks on one window, and the file that has them (lib/drawing.tl). The file is the truth: if a program or an agent changes it, the window shows that.
+--- The marks and the comments on one window, and the file that has them (lib/drawing.tl). The file is the truth: if a program or an agent changes it, the window shows that.
 
 local Clock = require("cosmic.clock")
 local Drawing = require("lib.drawing")
@@ -65,6 +65,8 @@ local class Sheet
   mut of: string
   --- Whether the file was read before the window had a text, in which the marks look for their words.
   mut early: boolean
+  --- Whether the file must be read again although it has not changed, because the window now has its text.
+  mut late: boolean
   --- The tool, while the person draws.
   mut tool?: string
   --- The marks before each change, and those that were undone.
@@ -78,16 +80,23 @@ local class Sheet
   --- Why the file cannot be read, and whether the person knows it.
   mut unread?: Failure
   mut warned: boolean
+  --- The comments that show only their sign, by id. This is not in the file, because it is only how this window looks.
+  mut folded: mut {string: boolean}
 
   --- Returns the marks for the page.
   function for_page(self): {Host.Mark} return Drawing.sent(self.marks, self.of) end
+
+  --- Returns the open comments for the page. `html` renders a text of one.
+  function talks(self, html: function(text: string): string): {Host.Remark}
+    return Drawing.talks(self.marks, self.of, html, self.folded)
+  end
 
   --- Moves the marks with their words after a change of the text. The host moves them too, so it has to know only what more has changed.
   function follow(self, body: string)
     if self.of == body then return end
     local touched = false
     if self.early then
-      self.early, self.stamp = false, ""
+      self.early, self.late, self.stamp = false, true, ""
     else
       local its = Updates.difference(self.of, body)
       local known: mut {Drawing.Place: Drawing.Place} = {}
@@ -127,10 +136,11 @@ local class Sheet
       local had = #self.marks > 0 or self.tool ~= nil
       self.name, self.path, self.stamp, self.marks, self.of, self.tool = name, path, "", {}, body, nil
       self.past, self.undone, self.moved, self.unread, self.warned = {}, {}, nil, nil, false
-      self.early = false
+      self.early, self.folded = false, {}
       if had then Hook.told(self.id, false) end
     end
     self:follow(body)
+    self.late = false
     local stamp = if path == "" then "" else stamp_of(path) end
     if stamp == self.stamp then return end
     local again = self.stamp == ""
@@ -207,10 +217,10 @@ local class Sheet
     if #self.past > STEPS_MOST then table.remove(self.past, 1) end
   end
 
-  --- Replaces the marks, so that `Undo` can return to the earlier ones.
-  function set(self, marks: {Drawing.Mark}): (true) | (nil, Failure)
+  --- Replaces the marks. With `step`, `Undo` can return to the earlier ones.
+  function set(self, marks: {Drawing.Mark}, step: boolean): (true) | (nil, Failure)
     if self.path == "" then
-      return nil, Failure.new("Draw: the tag contains no name for the file of the marks. Type one at its start")
+      return nil, Failure.new("The tag contains no name for the file of the marks and comments. Type one at its start")
     end
     if self.unread ~= nil then return nil, self.unread! end
     local was = self.marks
@@ -220,12 +230,52 @@ local class Sheet
       self.marks = was
       return nil, why
     end
-    self:step(was)
+    if step then self:step(was) end
     Hook.told(self.id, false)
     return true
   end
 
-  --- Replaces the marks by those of the SVG `data`. An empty text removes all of them.
+  --- Returns `marks` with the present comments in place of its own. Only their own commands change comments: `Undo` in a drawing and a program
+  --- that writes a drawing do not know the last answers.
+  function beside(self, marks: {Drawing.Mark}): {Drawing.Mark}
+    local out: mut {Drawing.Mark} = {}
+    for _, from in ipairs({ marks, self.marks }) do
+      for _, one in ipairs(from) do
+        if (one.kind == "comment") == (from == self.marks) then out[#out + 1] = one end
+      end
+    end
+    return out
+  end
+
+  --- Adds a comment on the bytes of the text from `from` to before `past`. Returns its id.
+  function comment(self, body: string, from: integer, past: integer, said: Drawing.Said): (string) | (nil, Failure)
+    local mark = Drawing.comment(self.marks, body, from, past, said)
+    local ok, why = self:set(Drawing.put(self.marks, mark), false)
+    if ok == nil then return nil, why end
+    return mark.id
+  end
+
+  --- Folds the comment `id` or opens it, and with `all` each comment.
+  function fold(self, id: string, folded: boolean, all: boolean)
+    for _, one in ipairs(self.marks) do
+      if one.kind == "comment" and (all or one.id == id) then self.folded[one.id] = folded end
+    end
+    self:tell()
+  end
+
+  --- Adds `said` to the comment `id`, if there is one, and closes the comment, opens it, or leaves it as it is.
+  function remark(self, id: string, said?: Drawing.Said, closed?: boolean): (true) | (nil, Failure)
+    for _, one in ipairs(self.marks) do
+      if one.id ~= id or one.kind ~= "comment" then continue end
+      local says: mut {Drawing.Said} = { table.unpack(one.says or {}) }
+      if said ~= nil then says[#says + 1] = said end
+      local shut = if closed == nil then one.closed else closed end
+      return self:set(Drawing.put(self.marks, { id = id, kind = one.kind, on = one.on, says = says, closed = if shut == true then true else nil end }), false)
+    end
+    return nil, Failure.new("there is no comment " .. id .. " on " .. (if self.name ~= "" then self.name else "this window" end))
+  end
+
+  --- Replaces the marks by those of the SVG `data`. An empty text removes all of them. The comments stay as they are.
   function write(self, data: string, body: string): (true) | (nil, Failure)
     local none: {Drawing.Mark} = {}
     local marks = none
@@ -237,7 +287,7 @@ local class Sheet
     -- This also mends a file that cannot be read.
     local unread = self.unread
     self.unread = nil
-    local ok, why = self:set(marks)
+    local ok, why = self:set(self:beside(marks), true)
     if ok == nil then
       self.unread = unread
       return nil, why
@@ -265,7 +315,7 @@ local class Sheet
     if joins ~= nil and near ~= nil then
       whole = { id = mark.id, kind = mark.kind, on = Drawing.joined(joins.on, mark.on, near, body), path = mark.path }
     end
-    local ok, unset = self:set(Drawing.put(self.marks, whole))
+    local ok, unset = self:set(Drawing.put(self.marks, whole), true)
     if ok == nil then return nil, unset end
     if its.kind == "pen" and its.id == nil and mark.path ~= nil then
       self.wrote = { at = now, id = mark.id, path = mark.path!, box = Drawing.around(mark.path!), of = body }
@@ -290,7 +340,7 @@ local class Sheet
     end
     if word == "erase" then
       if rest == "" then return nil, Failure.new("erase: write the id of a mark") end
-      return self:set(Drawing.without(self.marks, rest))
+      return self:set(self:beside(Drawing.without(self.marks, rest)), true)
     end
     if rest == "done" or rest == "draw" or (rest == "" and self.tool ~= nil) then
       self.tool = nil
@@ -320,7 +370,7 @@ local class Sheet
     local marks = table.remove(from)
     if marks == nil then return true end
     to[#to + 1] = self.marks
-    self.marks = marks
+    self.marks = self:beside(marks)
     Hook.told(self.id, false)
     return self:save()
   end
@@ -339,7 +389,7 @@ Module.COMMANDS = COMMANDS
 function Module.on(told: function(id: string, done: boolean)) Hook.told = told end
 
 function Module.new(id: string): Sheet
-  return { id = id, name = "", path = "", stamp = "", marks = {}, of = "", early = false, past = {}, undone = {}, warned = false, tool = nil, moved = nil, unread = nil, wrote = nil, placed = nil }
+  return { id = id, name = "", path = "", stamp = "", marks = {}, of = "", early = false, late = false, past = {}, undone = {}, warned = false, folded = {}, tool = nil, moved = nil, unread = nil, wrote = nil, placed = nil }
 end
 
 return Module

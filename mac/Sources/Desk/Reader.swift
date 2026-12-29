@@ -19,10 +19,38 @@ class Reader: Text {
 
   /// Returns the position in the source for a position in this text.
   func source(_ at: Int) -> Int { at }
+  /// Whether this is a text in a comment. The program does not know it.
+  var aside: Bool { false }
+
+  /// A sign at a heading that closes or opens its section. `at` is the heading in the source, and `after` the last letter of its line in this text.
+  struct Sign: Equatable { var at: Int, after: Int, closed: Bool }
+  var signs: [Sign] = [] { didSet { if signs != oldValue { needsLayout = true } } }
+  private(set) var buttons: [Press] = []
+  /// Whether the mouse is over the window. Only then the signs of the open sections are visible.
+  var over = false { didSet { if over != oldValue { needsLayout = true } } }
+  override func layout() { super.layout(); if !signs.isEmpty || !buttons.isEmpty { point() } }
+  /// The size of the letters of a sign at a line.
+  func size(at: Int) -> CGFloat { look.mono.pointSize * 1.2 }
+  /// Puts the signs of the headings in sight at their places.
+  private func point() {
+    let seen = shown(visibleRect), manager = layoutManager!, origin = textContainerOrigin; var used = 0
+    for sign in signs where (over || sign.closed) && NSLocationInRange(sign.after, seen) {
+      guard let box = boxes(NSRange(location: sign.after, length: 1)).last else { continue }
+      if used == buttons.count { let new = Press(); buttons.append(new); addSubview(new) }
+      let one = buttons[used], glyph = manager.glyphIndexForCharacter(at: sign.after), high = size(at: sign.after); used += 1
+      one.set("\u{a0}\(sign.closed ? "▸ …" : "▾")", look.face(high * 0.85, bold: false, mono: true), look.soft)
+      one.name = sign.closed ? "Open the section" : "Close the section"
+      one.does = { [weak self] event in if let owner = self?.owner { owner.page?.write("\(owner.id)/ctl", "fold \(sign.at)\(event?.modifierFlags.contains(.option) == true ? " all" : "")") } }
+      let line = manager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minY + origin.y, base = line + manager.location(forGlyphAt: glyph).y
+      one.base = base - box.minY; one.frame = NSRect(x: box.maxX, y: box.minY, width: one.wide + 6, height: box.height)
+    }
+    buttons[used...].forEach { $0.removeFromSuperview() }; buttons.removeSubrange(used...)
+  }
   /// Follows what lies at a position, such as a link. Returns false if there is nothing to follow.
   func follows(_ at: Int, _ event: NSEvent) -> Bool { false }
 
   override func changes(_ range: NSRange, _ length: Int) {
+    super.changes(range, length)
     let move = { (one: NSRange) in let (from, to) = moved((one.location, NSMaxRange(one)), at: range.location, was: range.length, now: length); return NSRange(location: from, length: to - from) }
     marks = marks.map(move); finds = finds.map(move); lighted = lighted.map(move); gone = nil
   }
@@ -41,13 +69,14 @@ class Reader: Text {
     }
   }
 
-  override func becomeFirstResponder() -> Bool { let did = super.becomeFirstResponder(); if did { owner?.choose() }; return did }
+  override func becomeFirstResponder() -> Bool { let did = super.becomeFirstResponder(); if did { owner?.inText = true; owner?.choose() }; return did }
 
   // The program decides what a word, a sentence or a paragraph is (lib/units.tl). So the second and later clicks at one position ask it for a selection,
   // and a drag extends that by whole units. With Option the first click selects what three clicks select, and with Cmd too, what four clicks select.
   override func mouseDown(with event: NSEvent) {
     guard let owner else { return }
     window?.makeFirstResponder(self); owner.choose()
+    if aside { super.mouseDown(with: event); if selectedRange().length == 0 { _ = follows(letter(at: convert(event.locationInWindow, from: nil)), event) }; return }
     let flags = event.modifierFlags, option = flags.contains(.option), command = flags.contains(.command), here = letter(at: convert(event.locationInWindow, from: nil)), at = source(here)
     let times = event.clickCount + (option ? command ? 3 : 2 : 0), was = owner.held
     if command && !option { if owner.page?.hand.isFirst(event) == true {
@@ -77,8 +106,10 @@ class Reader: Text {
   override func mouseUp(with event: NSEvent) { if press == nil { super.mouseUp(with: event) }; press = nil }
 
   // The pointer keeps its look over a text on which the person draws.
-  override func mouseMoved(with event: NSEvent) { if owner?.ink.tool == nil { super.mouseMoved(with: event) } }
-  override func cursorUpdate(with event: NSEvent) { if owner?.ink.tool == nil { super.cursorUpdate(with: event) } }
+  override func mouseMoved(with event: NSEvent) { if owner?.ink.tool == nil, !covered(event) { super.mouseMoved(with: event) } }
+  override func cursorUpdate(with event: NSEvent) { if owner?.ink.tool == nil, !covered(event) { super.cursorUpdate(with: event) } }
+  /// Whether the mouse is on something that lies over the text, such as a comment.
+  private func covered(_ event: NSEvent) -> Bool { let at = convert(event.locationInWindow, from: nil); return subviews.contains { ($0 is Press || $0 is Group) && !$0.isHidden && $0.frame.contains(at) } }
 
   override func paste(_ sender: Any?) { if owner?.page?.pasted(owner) != true { pasteAsPlainText(sender) } }
   override func validateUserInterfaceItem(_ item: NSValidatedUserInterfaceItem) -> Bool { item.action == #selector(paste(_:)) || super.validateUserInterfaceItem(item) }
@@ -87,8 +118,45 @@ class Reader: Text {
   func sight(_ range: NSRange) {
     layoutManager!.ensureLayout(forCharacterRange: NSRange(location: 0, length: NSMaxRange(range)))
     let at = NSRange(location: min(range.location, max(content.length - 1, 0)), length: min(max(range.length, 1), content.length))
-    guard let scroll = enclosingScrollView, let first = boxes(at).first else { return }
-    let seen = scroll.documentVisibleRect
-    if first.minY < seen.minY || first.maxY > seen.maxY { owner?.top = first.minY - max(min(60, (seen.height - first.height) / 2), 0) }
+    guard let owner, let first = boxes(at).first else { return }
+    let seen = owner.seen
+    if first.minY < seen.minY || first.maxY > seen.maxY { owner.top += Double(first.minY - seen.minY) - Double(max(min(60, (seen.height - first.height) / 2), 0)) }
   }
+}
+
+/// Words that do something when the person presses them.
+final class Press: NSView {
+  private var words = NSAttributedString(), color = NSColor.clear
+  /// The color of the words under the mouse. Their own color is then behind them.
+  var turned: NSColor?, round: CGFloat = 0
+  /// The baseline of the words. Without it, they stand in the middle.
+  var base: CGFloat? { didSet { if base != oldValue { needsDisplay = true } } }
+  var side: CGFloat = 0
+  var name = "" { didSet { setAccessibilityLabel(name) } }
+  var does: (NSEvent?) -> Void = { _ in }
+  private var over = false { didSet { if over != oldValue { needsDisplay = true } } }
+  init() {
+    super.init(frame: .zero); setAccessibilityElement(true); setAccessibilityRole(.button)
+    addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
+  }
+  required init?(coder: NSCoder) { fatalError() }
+  override var isFlipped: Bool { true }
+  var said: String { words.string }
+  var wide: CGFloat { words.size().width.rounded(.up) + 2 * side }
+  func set(_ text: String, _ font: NSFont, _ color: NSColor) {
+    let new = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color]); if new.isEqual(to: words) { return }
+    words = new; self.color = color; needsDisplay = true
+  }
+  override func draw(_ dirty: NSRect) {
+    var words = words
+    if over, let turned { color.setFill(); NSBezierPath(roundedRect: bounds, xRadius: round, yRadius: round).fill(); let its = NSMutableAttributedString(attributedString: words); its.addAttribute(.foregroundColor, value: turned, range: NSRange(location: 0, length: its.length)); words = its }
+    let size = words.size(); guard size.height > 0, let font = words.attribute(.font, at: 0, effectiveRange: nil) as? NSFont else { return }
+    words.draw(with: NSRect(x: side, y: base ?? ((bounds.height - font.ascender + font.descender) / 2 + font.ascender).rounded(), width: 0, height: 0), options: [])
+  }
+  override func mouseEntered(with event: NSEvent) { over = true }
+  override func mouseExited(with event: NSEvent) { over = false }
+  override func mouseDown(with event: NSEvent) {}
+  override func mouseUp(with event: NSEvent) { if bounds.contains(convert(event.locationInWindow, from: nil)) { does(event) } }
+  override func accessibilityPerformPress() -> Bool { does(nil); return true }
+  override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
 }

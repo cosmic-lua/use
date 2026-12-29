@@ -102,6 +102,31 @@ local function test_a_program_that_prints_nothing_stays_hidden()
   end, { files = { ["quiet.sh"] = "sleep 100\n" } })
 end
 
+local function test_list_draws_a_table_of_the_windows()
+  Desk.run(function(desk)
+    desk:line("home.md", "echo one | cat")
+    desk:over("+echo")
+    desk:line("page", "Newcol")
+    desk:line("home.md", "win run sh wait.sh")
+    desk:line("page", "List")
+    desk:line("home.md", "win run sh quiet.sh 'e\\|f'")
+    desk:drawn("+List", "x|y")
+    desk:drawn("+List", "sh quiet.sh")
+    local html = desk:window("+List")
+    assert(select(2, html.html:gsub("<table", "")) == 1, html.html)
+    -- A `|` in the status or in the name does not end the cell: the id is still in the last one.
+    for row in html.html:gmatch("<tr>(.-)</tr>") do
+      if row:find(">Del</a>", 1, true) ~= nil then
+        assert(row:find("<td[^>]*>%w+</td>%s*$") ~= nil, row)
+      end
+    end
+    local _, count = html.html:gsub(">Del</a>", "")
+    assert(count >= 4, html.html)
+    assert(html.body:find("| [1](<!column 1>) | [`home.md`](<home.md>) | ", 1, true) ~= nil, html.body)
+    assert(html.body:find("| none | ", 1, true) ~= nil, html.body)
+  end, { files = { ["wait.sh"] = "win state working 'x|y'\nsleep 100\n", ["quiet.sh"] = "sleep 100\n" } })
+end
+
 local function test_tidy_closes_the_output_of_programs_that_ended()
   Desk.run(function(desk)
     desk:line("home.md", "echo one")
@@ -184,28 +209,29 @@ local function test_the_words_for_windows_in_view()
     desk:line("home.md", "Show 1 Window")
     desk:heard("strip", function(said: Host.Message): boolean return said.rows == 1 end)
     desk:line("home.md", "Show 3 Columns")
-    desk:heard("strip", function(said: Host.Message): boolean return said.count == 3 end)
+    assert(desk:shown() == "home.md", desk:shown())
     -- `Window a` goes to the first window of the column.
     assert(desk.focused == new, desk:picture())
     desk:line("a.txt", "Window a")
     desk:wait("the first window", function(): true?
       return if desk.focused == home then true else nil end
     end)
+    assert(desk:shown() == "home.md", desk:shown())
     desk:line("a.txt", "Window x")
     desk:text("+Errors", "write the letter of a window")
     -- Another line with such a word is a line of the shell.
     assert(Words.of("Show the file") == nil and Words.of("Move the file") == nil and Words.of("Move 3 up") == nil and Words.of("Swap before it") == nil and Words.of("Move 3 before b") ~= nil and Words.of("Window is") == nil)
     desk:line("home.md", "Maximize")
-    desk:heard("size", function(said: Host.Message): boolean
-      return said.id == home and said.how == "all"
+    desk:wait("all the space", function(): true?
+      return if desk:row("home.md").how == "all" then true else nil end
     end)
     desk:line("home.md", "Collapse")
-    desk:heard("size", function(said: Host.Message): boolean
-      return said.id == home and said.how == "tag"
+    desk:wait("only the tag", function(): true?
+      return if desk:row("home.md").how == "tag" then true else nil end
     end)
     local again = Desk.again(desk)
     again:heard("strip", function(said: Host.Message): boolean
-      return said.rows == 1 and said.count == 3
+      return said.rows == 1
     end)
     again:close()
   end)
@@ -225,6 +251,7 @@ local function test_a_program_restores_the_layout()
       return if text ~= "" then text else nil end
     end)
     columns(desk, "home.md | +echo | +Plan +Gone")
+    local seen = desk.seen
     -- One window closes, one comes in a column of the layout, one comes in a new column, and a column closes.
     desk:press("+Gone", "Del")
     desk:line("home.md", "+Beside")
@@ -236,18 +263,13 @@ local function test_a_program_restores_the_layout()
     -- The page itself must name all windows.
     desk:write("page/layout", before)
     assert(desk.refused ~= nil, desk:picture())
-    local said = #desk.said
     desk:line("home.md", "win write page/layout < before; rm before")
     desk:wait("the end of the line", function(): true?
       return if desk:file("before") == nil then true else nil end
     end)
     columns(desk, "home.md +Beside | +echo | +Plan +Far")
-    -- The columns that were in view come back into view, the first one last.
-    local shown: mut {string} = {}
-    for i = said + 1, #desk.said do
-      if desk.said[i]!.kind == "came" then shown[#shown + 1] = desk.said[i]!.id or "" end
-    end
-    assert(#shown == 2, table.concat(shown, " "))
+    -- The columns that were in view come back into view.
+    assert(desk.seen == seen, desk.seen .. ", and before " .. seen)
   end)
 end
 
@@ -263,10 +285,10 @@ local function test_the_demo_restores_the_page()
         return if desk:window("+demo").body:find("Watch", 1, true) == nil then true else nil end
       end)
     end
-    columns(desk, "home.md | +echo | +demo demo/plan.md | demo/+Agent demo/+Notes")
+    desk:text("+Comments", "0 open comments in demo/")
+    columns(desk, "home.md | +echo | +demo demo/plan.md | demo/+Agent +Comments")
     local agent = desk:window("demo/+Agent").body
-    assert(agent:find("3 notes", 1, true) ~= nil and agent:find("> cat", 1, true) ~= nil and agent:find("ask Sam", 1, true) ~= nil, agent)
-    assert(desk:window("demo/+Notes").body == "", desk:picture())
+    assert(select(2, agent:gsub("answered and closed", "")) == 3 and agent:find("ask Sam", 1, true) ~= nil, agent)
     desk:follow("+demo", "Close the demo")
     desk:wait("the end of the demo", function(): true?
       return if desk:has("+demo") == nil then true else nil end
@@ -277,7 +299,7 @@ local function test_the_demo_restores_the_page()
     desk:type("demo/plan.md", "my own")
     desk:line("home.md", "Demo")
     desk:follow("+demo", "Next")
-    desk:text("demo/+Notes", "say this shorter")
+    desk:commented("demo/plan.md", "say this shorter")
     assert(desk:file("demo/plan.md") == desk:window("demo/plan.md").body, desk:picture())
     desk:wait("the end of the step", function(): true?
       return if desk:window("+demo").body:find("Watch", 1, true) == nil then true else nil end
@@ -302,9 +324,7 @@ local function test_the_demo_leaves_the_work_of_the_person()
   Desk.run(function(desk)
     desk:select("home.md", "text windows")
     desk:comment("home.md", "foo")
-    desk:text("+Notes", "foo")
     desk:select("home.md", "")
-    local notes = desk:window("+Notes").body
     desk:line("home.md", "Demo")
     desk:follow("+demo", "Next")
     desk:text("+demo", "1 of 3")
@@ -315,7 +335,7 @@ local function test_the_demo_leaves_the_work_of_the_person()
     desk:wait("the end of the demo", function(): true?
       return if desk:has("+demo") == nil then true else nil end
     end)
-    assert(desk:window("+Notes").body == notes, desk:picture())
+    desk:commented("home.md", "foo")
   end, { files = quick_demo() })
 end
 
@@ -359,9 +379,9 @@ local function test_a_program_opens_in_a_column_by_number()
   end, { files = { ["one.sh"] = "echo tick; sleep 100", ["two.sh"] = "echo tick; sleep 100", ["three.sh"] = "echo tick; sleep 100", ["quiet.sh"] = "echo > quiet" } })
 end
 
---- A page that reports no windows out of view shows all of them, as the Mac app does. There, the next window takes the space of one that closes, also in a
+--- A phone shows all windows of a column. There, the next window takes the space of one that closes, also in a
 --- full column.
-local function test_a_page_that_shows_all_windows_keeps_a_column_full()
+local function test_a_phone_keeps_a_column_full()
   Desk.run(function(desk)
     local function height(): number
       local sum = 0.0
@@ -385,5 +405,5 @@ local function test_a_page_that_shows_all_windows_keeps_a_column_full()
       return if desk:has("d.txt") == nil then true else nil end
     end)
     assert(math.abs(height() - full) < 1, tostring(full) .. " is now " .. tostring(height()))
-  end)
+  end, { width = 500 })
 end

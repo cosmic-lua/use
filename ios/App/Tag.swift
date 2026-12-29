@@ -16,6 +16,17 @@ final class Tag: Text, UITextViewDelegate {
   var words: [NSRange] = [] { didSet { if words != oldValue { color(); setNeedsLayout() } } }
   /// The commands that have nothing to do now, which are not in `words`.
   var dim: [NSRange] = [] { didSet { if dim != oldValue { color() } } }
+  /// The lines of the list that the program has for `Go` and `Do`, and the number of the chosen one, from 1.
+  var choices: [Message.Choice] = [], chosen = 0
+  /// Whether the line after the bar has such a list. The list itself can come a little later.
+  var lists: Bool {
+    guard let word = (content as String).firstMatch(of: /^[^|]*\|\s*(Go|Do)\s/)?.1 else { return false }
+    return owner?.page?.theirs.contains(String(word)) != true && window_?.state.input != true && window_?.asking == nil
+  }
+  /// Whether `Go` or `Do` stands over a line that comes back after the list.
+  private var over = false
+  /// Chooses the line `n` of the list, from 1.
+  func pick(_ n: Int) { does("pick", String(n)); resignFirstResponder() }
   /// Whether the person typed in the tag since the last line of it ran.
   var fresh = false
   private var presses: [Press] = []
@@ -30,7 +41,7 @@ final class Tag: Text, UITextViewDelegate {
   override init(look: Look) { fatalError("use init(look:owner:)") }
   required init?(coder: NSCoder) { fatalError("use init(look:owner:)") }
   override var attributes: [NSAttributedString.Key: Any] { [.font: look.mono, .foregroundColor: look.ink] }
-  override func dressed() { super.dressed(); textContainerInset = UIEdgeInsets(top: 7, left: look.pad, bottom: 7, right: 8); color() }
+  override func dressed() { super.dressed(); textContainerInset = UIEdgeInsets(top: 7, left: owner is Page ? look.pad : 0, bottom: 7, right: 8); color() }
   /// The height of the tag in `width` points.
   func height(in width: CGFloat) -> CGFloat {
     if bounds.width != width { bounds.size.width = width }
@@ -98,31 +109,45 @@ final class Tag: Text, UITextViewDelegate {
     if text.contains(where: \.isNewline) { insertText(text.split(whereSeparator: \.isNewline).joined(separator: " ")); return false }
     changes(range, text.utf16.count); return true
   }
-  func textViewDidChange(_: UITextView) { fresh = true; if markedTextRange == nil { color() }; wrote(); if window_?.seeking != nil { window_?.seeks() } }
+  func textViewDidChange(_: UITextView) {
+    fresh = true; if line.wholeMatch(of: /(?:G|D|(?:Go|Do)\b.*)?/) == nil { over = false }
+    if markedTextRange == nil { color() }; wrote(); if window_?.seeking != nil { window_?.seeks() }
+  }
   private var completing = false
   /// Asks the program to complete the word at the cursor: the `next` match, or `end`.
   private func complete(_ how: String) {
     if window_?.seeking != nil { return }
+    if lists { if how == "next" { does("pick", "write") }; return }
     completing = how == "next"
     // As with typing, the completion replaces selected text.
     if completing { if selectedRange.length > 0 { insertText("") }; fresh = true }
     does("complete", json(["at": selectedRange.location, "how": how, "tag": (content as String).replacingOccurrences(of: "\n", with: " "), "asking": window_?.asking != nil]))
   }
   /// Ends a search, or hides the keyboard.
-  @objc private func leaves() { if let one = window_, one.seeking != nil { one.unseek() } else { resignFirstResponder() } }
-  override var keyCommands: [UIKeyCommand]? { window_?.seeking == nil ? nil : [UIKeyCommand(action: #selector(leaves), input: UIKeyCommand.inputEscape)] }
+  @objc private func leaves() { if let one = window_, one.seeking != nil { one.unseek() } else { if lists { does("pick", "end") }; resignFirstResponder() } }
+  @objc private func up() { does("pick", "up") }
+  @objc private func down() { does("pick", "down") }
+  override var keyCommands: [UIKeyCommand]? {
+    let stop = UIKeyCommand(action: #selector(leaves), input: UIKeyCommand.inputEscape)
+    // The arrows belong to a word that the keyboard composes.
+    if lists, markedTextRange == nil {
+      let all = [stop, UIKeyCommand(action: #selector(up), input: UIKeyCommand.inputUpArrow), UIKeyCommand(action: #selector(down), input: UIKeyCommand.inputDownArrow)]
+      all.forEach { $0.wantsPriorityOverSystemBehavior = true }; return all
+    }
+    return window_?.seeking == nil ? nil : [stop]
+  }
   func textViewDidBeginEditing(_: UITextView) { window_?.choose() }
-  func textViewDidEndEditing(_: UITextView) { if completing { complete("end") }; window_?.leftTag(); (superview as? Slide)?.contentOffset = .zero; owner?.page?.rests() }
+  func textViewDidEndEditing(_: UITextView) { if completing { complete("end") }; if lists || over { over = false; does("pick", "gone") }; owner?.page?.setNeedsLayout(); window_?.leftTag(); (superview as? Slide)?.contentOffset = .zero; owner?.page?.rests() }
 
   /// Reports Enter with everything that decides its meaning: the selection in the tag, whether the person typed there, and the selection in the window.
-  func enter(note: Bool = false) {
+  func enter(comment: Bool = false) {
     let at = isFirstResponder ? selectedRange : NSRange(location: content.length, length: 0)
-    var what: [String: Any] = ["from": at.location, "to": NSMaxRange(at), "note": note, "fresh": fresh]
-    if let asking = window_?.asking { what["asking"] = ["line": asking.line, "note": asking.note] }
+    var what: [String: Any] = ["from": at.location, "to": NSMaxRange(at), "comment": comment, "fresh": fresh]
+    if let asking = window_?.asking { what["asking"] = ["line": asking.line, "comment": asking.comment, "id": asking.id ?? ""] }
     if let held = window_?.held { what["held"] = held.json }
     does("enter", json(what))
     // The output of the line is behind the keyboard.
-    if !note && window_?.asking == nil { resignFirstResponder() }
+    if !comment && window_?.asking == nil { resignFirstResponder() }
   }
   /// Runs a command of the tag or of the text.
   func press(_ what: String) {
@@ -133,7 +158,6 @@ final class Tag: Text, UITextViewDelegate {
     case ("Back", nil): page.back()
     case ("Look", let one?) where one.seeking != nil: one.seeks("next")
     case ("Enter", .some): enter()
-    case ("Note", .some): enter(note: true)
     case ("Send", let one?): one.send("send")
     default: does("press", what)
     }
@@ -146,6 +170,12 @@ final class Tag: Text, UITextViewDelegate {
     if !asked && page.theirs.contains(what) { return nil }
     if what == "Back" { page.back(); return true }
     if what == "Bar" { focus(); selectedRange = NSRange(location: min(bar + 2, content.length), length: max(content.length - bar - 2, 0)); return true }
+    // The program shows the list when it gets the tag. The line that was there comes back after it.
+    if what == "Go" || what == "Do" {
+      let tag = page.tag_
+      if !tag.lists && !tag.over { tag.over = true; tag.does("pick", "over \(tag.line)") }
+      tag.enters("\(what) "); tag.fresh = true; return true
+    }
     guard let one = window_ else { return nil }
     if let look = what.wholeMatch(of: /Look(?:\s+(.*))?/) { one.seek(look.1.map { String($0) }); return true }
     switch what {
@@ -153,7 +183,6 @@ final class Tag: Text, UITextViewDelegate {
     // iOS shows a selection only in the text with the focus.
     case "All": one.view.becomeFirstResponder(); one.view.selectAll(nil)
     case "More", "Less": one.grow(what == "More")
-    case "Note": enter(note: true)
     // In a console, this sends the typed line, as Enter does.
     case "Run" where !here && one.state.console && !one.rendered && (one.held?.text ?? "").isEmpty && one.asking == nil: one.enters()
     case "Run", "Now", "Comment": one.sent = one.text; does("key", "\(what) \(json(["here": here, "asking": one.asking != nil, "words": !line.isEmpty]))")
@@ -165,7 +194,7 @@ final class Tag: Text, UITextViewDelegate {
   func key(_ what: String) {
     let here = isFirstResponder
     switch what {
-    // If the cursor is in the tag, these shortcuts apply to the text of the tag, unless the tag waits for the words of a note.
+    // If the cursor is in the tag, these shortcuts apply to the text of the tag, unless the tag waits for the words of a comment.
     case "All" where here && !(window_?.asking != nil && line.isEmpty): selectAll(nil)
     case "Undo" where here: undoManager?.undo()
     case "Redo" where here: undoManager?.redo()
@@ -177,11 +206,10 @@ final class Tag: Text, UITextViewDelegate {
     guard let one = window_ else { return }
     switch how {
     case "run": one.run()
-    case "quote": one.quote()
     case "send", "now": one.send(how, before: one.sent)
-    case "note": enter(note: true)
-    case _ where how.hasPrefix("note "): enter(note: true); one.page?.write("\(one.id)/ctl", "\(how.dropFirst(5)) notes")
-    default: if how == "now back" { one.send("now", before: one.sent) }; one.noted(); one.page?.back()
+    case "comment": enter(comment: true)
+    // The app shows no card. The words in the tag are then an answer to the comment `c1` of `comment c1`.
+    default: one.answers(String(how.dropFirst("comment ".count)))
     }
   }
   /// Writes a line of `ctl`, after the selection that it can apply to.

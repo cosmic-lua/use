@@ -35,18 +35,20 @@ Type after the bar of the agent's tag and press Enter. Try these lines, one afte
 
 The page highlights what the agent changes. `Undo` in the tag of the plan reverses the last change, and each further click the change before it. The agent sees that you did this.
 
-Now write two notes about the plan, as in [Notes](06-notes.md). Then type `work through my notes` in the tag of the agent. The agent takes the notes, and `+Notes` is empty again.
+Now make two comments on the plan, as in [Comments](06-comments.md). Then click `Comments` in the tag of the agent. The agent does what each comment asks, answers it, and closes it. If it has a question, it leaves the comment open for your answer.
+
+An agent works on comments only when you say so. `Comments` gives it those on all open windows, but not those on the transcript of another agent. To choose, type a folder or a text after the word: `Comments practice/` gives it those on all files of that folder.
 
 ## see what it does
 
 The body of its window is the transcript. The actions of the agent are one line there. Click the line to see each action. For a longer task, the agent also shows a list of its steps: `○` waits, `▸` is in progress, `✓` is done and `?` needs you. Click a sign to set a step to done, or back. The agent sees your change.
 
-You can select words in the transcript and write notes about them too.
+You can select words in the transcript and comment on them too. The next `Comments` gives them to this agent.
 
 The right side of the tag shows the state: `working`, `done` when an answer is ready, `waiting` when the agent needs you, or `idle`.
 
 - `Stop` ends the current step. If the agent is idle, `Stop` ends the agent.
-- `Read` gives your notes to the agent. `Take` also empties `+Notes`.
+- `Comments` gives the open comments to the agent.
 - `Model`, `Effort` and `Key` change what you chose at the start. `Effort` is how much the model thinks before it answers.
 
 ## find it again

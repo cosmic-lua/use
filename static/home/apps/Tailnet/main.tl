@@ -22,6 +22,7 @@ local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local Shape = require("cosmic.shape")
 local String = require("cosmic.string")
+local Table = require("lib.table")
 
 local own = Link.own
 
@@ -76,18 +77,28 @@ local function code(name: string): string
   return "`" .. name:gsub("[%c`]", "") .. "`"
 end
 
-local function rows(list: {Machine}, exit: string): string
-  local out: mut {string} = {}
-  for _, one in ipairs(list) do
-    local about: mut {string} = { code(one.address) }
-    if one.os ~= nil and one.os ~= "" then about[#about + 1] = code(one.os!) end
-    if one.online == false then about[#about + 1] = "offline" end
-    if one.exit == true then
-      about[#about + 1] = if one.name == exit then "the exit node" else "[Use as exit node](<!exit " .. one.address .. ">)" end
-    end
-    out[#out + 1] = "- " .. code(one.name) .. " " .. table.concat(about, ", ") .. "\n"
+--- Returns the table of `machines`. `exit` is the name of the exit node, or "".
+local function machines(list: {Machine}, exit: string): string
+  local rows: mut {{string}} = {}
+  for i, one in ipairs(list) do
+    rows[i] = {
+      code(one.name),
+      code(one.address),
+      if one.os ~= nil and one.os ~= "" then code(one.os!) else "" end,
+      if one.online == false then "offline" else "" end,
+      if one.exit ~= true then "" elseif one.name == exit then "the exit node" else "[Use as exit node](<!exit " .. one.address .. ">)" end,
+    }
   end
-  return table.concat(out)
+  return Table.text({ "name", "address", "system", "status", "" }, rows)
+end
+
+--- Returns the table of the Services, which have only a name and an address.
+local function services(list: {Machine}): string
+  local rows: mut {{string}} = {}
+  for i, one in ipairs(list) do
+    rows[i] = { code(one.name), code(one.address) }
+  end
+  return Table.text({ "name", "address" }, rows)
 end
 
 --- Returns the text of the window for `state`. `said` is the last error of a button.
@@ -119,10 +130,10 @@ local function drawn(state: State, said: string): string
     add("Programs reach the internet through " .. code(state.exit) .. ", except the sites for which you gave a key. [Stop that](<!exit>)")
   end
   add("## machines")
-  add(if #state.machines > 0 then rows(state.machines, state.exit) else "There are no others." end)
+  add(if #state.machines > 0 then machines(state.machines, state.exit) else "There are no others." end)
   if #state.services > 0 then
     add("## services")
-    add(rows(state.services, ""))
+    add(services(state.services))
   end
   add("Any program here can use these names. `cosmic fetch http://NAME` gets a page, and `cosmic tailscale ping NAME` shows the way to a machine.")
   return table.concat(out)

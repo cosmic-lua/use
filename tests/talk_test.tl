@@ -122,7 +122,7 @@ local function test_talk_a_line()
   end, true)
 end
 
---- A note about what is selected, and words in a text: at the cursor, with a space, as one change.
+--- A comment on what is selected, and words in a text: at the cursor, with a space, as one change.
 local function test_talk_in_a_text()
   Page.run({}, function(it: Page)
     played(it)
@@ -132,17 +132,17 @@ local function test_talk_in_a_text()
     end
     choose()
     it:hit("Talk")
-    it:is("a note is offered", "its.status('home.md')", "starting ■ +")
+    it:is("a comment is offered", "its.status('home.md')", "starting ■ +")
     late(it, "This is nice, see home dot md.")
     it:click(it:part("home.md", ".status a", "+"))
-    it:text("+Notes", "This is nice, see home.md.")
-    -- Cmd+Enter before the first words adds the note with its words.
+    it:is("the comment", "its.window('home.md').querySelector('.remark')?.title", "This is nice, see home.md.")
+    -- Cmd+Enter before the first words adds the comment with its words.
     choose()
     it:hit("Talk")
     it:is("it listens again", "its.status('home.md')", "starting ■ +")
     late(it, "Late remark.")
     it:press("Control+Alt+m")
-    it:text("+Notes", "Late remark.")
+    it:is("the other comment", "[...its.window('home.md').querySelectorAll('.remark')].map(one => one.title).join()", "This is nice, see home.md.,Late remark.")
     it:line("home.md", "printf 'one two' > b.txt; win plumb b.txt")
     local VALUE <const> = "its.field('b.txt').value"
     -- The window comes before its text, and the text would move the cursor.
@@ -163,6 +163,24 @@ local function test_talk_in_a_text()
     it:is("at the cursor", "[" .. VALUE .. ", its.field('b.txt').selectionStart]", { "one and a half two", 14 })
     it:press("Control+z")
     it:is("Undo takes back all of it", VALUE, "one two")
+    it:line("home.md", "win write b.txt/tag 'b.txt Get Del Talk | '")
+    it:is("the tag has Talk", "!!its.window('b.txt').querySelector('.tag').textContent.includes('Talk')", true)
+    -- The words go to the last cursor in the window, also from another window. After a cursor in the tag they go there.
+    cursor(it, "b.txt", 3, 3)
+    it:click(it:part("home.md", ".tag"))
+    it:click(it:at("() => its.word('b.txt', 'Talk')"))
+    says(it, "or")
+    it:is("at the last cursor", VALUE, "one or two")
+    quiet()
+    it:press("Control+z")
+    it:is("Undo again", VALUE, "one two")
+    it:line("b.txt", "")
+    it:click(it:at("() => its.word('b.txt', 'Talk')"))
+    says(it, "echo")
+    it:is("in the tag", "[its.after('b.txt'), " .. VALUE .. "]", { "echo", "one two" })
+    it:press("Escape")
+    it:is("the end in the tag", "its.status('b.txt')", "►")
+    it:js("its.put('b.txt', '')")
     -- Speech without words leaves the selection. Undo restores what the speech replaced.
     cursor(it, "b.txt", 0, 3)
     talk()

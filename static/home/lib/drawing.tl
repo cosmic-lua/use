@@ -6,7 +6,15 @@
 ---       <line id="m2" data-on="beans" data-to="shopping" x1="60" y1="90" x2="200" y2="140"/>
 ---       <text id="m3" data-on="beans" x="80" y="90">which ones?</text>
 ---       <path id="m4" data-on="oven" d="M10 200L14 204"/>
+---       <g id="c1" data-on="two cups" data-state="open">
+---         <title>Comment on “two cups”</title>
+---         <text data-at="2026-12-29T05:01:15Z">is this enough?</text>
+---         <text data-at="2026-12-29T05:03:40Z" data-by="+Claude">For four people, yes.</text>
+---       </g>
 ---     </svg>
+---
+--- A `<g>` is a comment: the words of each person and agent, the first one first. A text without `data-by` is by the person. A comment with the state
+--- `closed` stays in the file, and the page does not show it.
 ---
 --- `data-on` has the words of the source text that the mark is on, and `data-to` those at the end of an arrow. A program has to write only these: without
 --- numbers, the page places the mark at the words. `data-on-at` (`3:5`, the line and the character) says which of several equal words is meant,
@@ -50,6 +58,15 @@ local record Drawing
     --- The lines of a pen, as in SVG.
     path?: string
     text?: string
+    --- The texts of a comment, and whether it is closed.
+    says?: {Said}
+    closed?: boolean
+  end
+  --- A text of a comment: when it was written, and the name of the agent that wrote it. The person has none.
+  record Said
+    at: string
+    by?: string
+    text: string
   end
   --- Marks after a change of their text, and whether the host has to get them again.
   record Moved
@@ -64,7 +81,7 @@ local STROKE <const> = Shape.record_of("lib.host.Stroke"):strict()
 --- The number of letters in a line of a text on a window.
 local LINE <const> = 36
 --- The elements of the file, and their attributes for `points`.
-local ELEMENTS <const>: {string: Host.Shape} = { rect = "box", line = "arrow", text = "text", path = "pen" }
+local ELEMENTS <const>: {string: Host.Shape} = { rect = "box", line = "arrow", text = "text", path = "pen", g = "comment" }
 
 --- Returns whether the words of a place are gone.
 local function gone(place: Drawing.Place): boolean
@@ -168,7 +185,7 @@ local function moved(place: Drawing.Place, change: Updates.Change, body: string)
 end
 
 local function with(mark: Drawing.Mark, on: Drawing.Place, to?: Drawing.Place): Drawing.Mark
-  return { id = mark.id, kind = mark.kind, on = on, to = to, points = mark.points, path = mark.path, text = mark.text }
+  return { id = mark.id, kind = mark.kind, on = on, to = to, points = mark.points, path = mark.path, text = mark.text, says = mark.says, closed = mark.closed }
 end
 
 --- Returns `marks` after the change `its` of their text, which is `now` since, and whether the host has to get them again.
@@ -191,13 +208,13 @@ function Drawing.moved(marks: {Drawing.Mark}, its: Updates.Change, now: string, 
   return { marks = out, touched = touched }
 end
 
---- Returns an id that no mark of `marks` has.
-local function new_id(marks: {Drawing.Mark}): string
+--- Returns an id that no mark of `marks` has: `letter` and a number.
+local function new_id(marks: {Drawing.Mark}, letter: string): string
   local most = 0
   for _, one in ipairs(marks) do
-    most = math.max(most, math.tointeger(tonumber(one.id:match("^m(%d+)$") or "")) or 0)
+    most = math.max(most, math.tointeger(tonumber(one.id:match("^" .. letter .. "(%d+)$") or "")) or 0)
   end
-  return "m" .. tostring(most + 1)
+  return letter .. tostring(most + 1)
 end
 
 --- Returns `marks` with `mark`, in the place of the one with the same id.
@@ -366,6 +383,9 @@ end
 
 --- Returns the mark for what the person drew. If it has the `id` of one of `marks`, it is that mark after a change.
 function Drawing.taken(marks: {Drawing.Mark}, its: Host.Stroke, body: string): (Drawing.Mark) | (nil, Failure)
+  if its.kind == "comment" then
+    return nil, Failure.new("stroke: a comment is not drawn. Write `comment` to `ctl`")
+  end
   local was: Drawing.Mark? = nil
   for _, one in ipairs(marks) do
     if one.id == its.id then was = one end
@@ -384,7 +404,7 @@ function Drawing.taken(marks: {Drawing.Mark}, its: Host.Stroke, body: string): (
   local text = its.text or (if was ~= nil then was!.text else nil end)
   local fault = wrong(its.kind, at, path, text)
   if fault ~= nil then return nil, Failure.new("stroke: " .. fault) end
-  local id = its.id or new_id(marks)
+  local id = its.id or new_id(marks, "m")
   if near == nil then
     return { id = id, kind = its.kind, on = was!.on, to = was!.to, points = at, path = path, text = text }
   end
@@ -453,8 +473,9 @@ local function rows(text: string): {string}
   return out
 end
 
---- Returns `marks` for the host, which counts in UTF-16 units.
-function Drawing.sent(marks: {Drawing.Mark}, body: string): {Host.Mark}
+--- Returns what gives a place of `body` for the host, which counts in UTF-16 units. `loose` says that the numbers of the mark do not belong to a
+--- rectangle of words, as in a file that a program wrote. They count from the start of the text.
+local function spots(body: string): function(place: Drawing.Place, loose: boolean): Host.Spot
   local known, count = 0, 0
   --- Returns the number of units in the first `bytes` bytes, counted from the last place that was asked for.
   local function units(bytes: integer): integer
@@ -466,8 +487,7 @@ function Drawing.sent(marks: {Drawing.Mark}, body: string): {Host.Mark}
     known = bytes
     return count
   end
-  --- `loose` says that the numbers of the mark do not belong to a rectangle of words, as in a file that a program wrote. They count from the start of the text.
-  local function spot(place: Drawing.Place, loose: boolean): Host.Spot
+  return function(place: Drawing.Place, loose: boolean): Host.Spot
     if loose then return { from = 0, to = 0 } end
     local from, past = place.from, place.past
     if gone(place) then from, past = beside_letter(body, from) end
@@ -475,6 +495,11 @@ function Drawing.sent(marks: {Drawing.Mark}, body: string): {Host.Mark}
     local wide = if picture and place.box ~= nil then place.box![3] else nil end
     return { from = units(from - 1), to = units(past - 1), picture = if picture then true else nil end, wide = if wide ~= nil and wide > 0 then wide else nil end }
   end
+end
+
+--- Returns the drawn marks of `marks` for the host. The comments are not among them.
+function Drawing.sent(marks: {Drawing.Mark}, body: string): {Host.Mark}
+  local spot = spots(body)
   --- Returns the point `x`, `y` as a distance from a corner of the words: the first one, or the last one.
   local function point(place: Drawing.Place, x: number, y: number, last?: boolean): {number}
     local box = place.box or { 0, 0, 0, 0 }
@@ -482,7 +507,8 @@ function Drawing.sent(marks: {Drawing.Mark}, body: string): {Host.Mark}
     return { part, part, x - box[1]! - part * box[3]!, y - box[2]! - part * box[4]! }
   end
   local out: mut {Host.Mark} = {}
-  for i, one in ipairs(marks) do
+  for _, one in ipairs(marks) do
+    if one.kind == "comment" then continue end
     local on, at = one.on, one.points
     local to = one.to or on
     local points: {{number}}? = nil
@@ -499,12 +525,34 @@ function Drawing.sent(marks: {Drawing.Mark}, body: string): {Host.Mark}
       return its[3]!, its[4]!
     end) else nil end
     local numbers = at ~= nil or path ~= nil
-    out[i] = {
+    out[#out + 1] = {
       id = one.id, kind = one.kind, on = spot(on, numbers and on.box == nil), to = if one.to ~= nil then spot(to, numbers and to.box == nil) else nil end,
       points = points, path = path, text = one.text, lines = if one.text ~= nil then rows(one.text!) else nil end, pale = if gone(on) or gone(to) then true else nil end,
     }
   end
   return Json.array(out)
+end
+
+--- Returns the open comments of `marks` for the host. `html` renders a text of one.
+function Drawing.talks(marks: {Drawing.Mark}, body: string, html: function(text: string): string, folded: {string: boolean}): {Host.Remark}
+  local spot = spots(body)
+  local out: mut {Host.Remark} = {}
+  for _, one in ipairs(marks) do
+    if one.kind ~= "comment" or one.closed == true then continue end
+    local says: mut {Host.Said} = {}
+    for i, its in ipairs(one.says or {}) do
+      says[i] = { at = its.at, by = its.by, text = its.text, html = html(its.text) }
+    end
+    out[#out + 1] = { id = one.id, on = spot(one.on, false), says = Json.array(says), pale = if gone(one.on) then true else nil end, folded = if folded[one.id] == true then true else nil end }
+  end
+  return Json.array(out)
+end
+
+--- Returns a new comment about the words of `body` from the byte `from` to before `past`.
+function Drawing.comment(marks: {Drawing.Mark}, body: string, from: integer, past: integer, said: Drawing.Said): Drawing.Mark
+  while from < past and body:find("^%s", from) ~= nil do from = from + 1 end
+  while from < past and body:find("^%s", past - 1) ~= nil do past = past - 1 end
+  return { id = new_id(marks, "c"), kind = "comment", on = { from = from, past = past, text = body:sub(from, past - 1) }, says = { said } }
 end
 
 --- Returns the words of a place for a title.
@@ -522,7 +570,7 @@ function Drawing.title(mark: Drawing.Mark): string
   if mark.kind == "arrow" then
     return "Arrow from " .. on .. (if mark.to ~= nil then " to " .. quoted(mark.to!) else "" end)
   end
-  return (if mark.kind == "box" then "Box around " elseif mark.kind == "text" then "Text at " else "Drawing on " end) .. on
+  return (if mark.kind == "box" then "Box around " elseif mark.kind == "text" then "Text at " elseif mark.kind == "comment" then (if mark.closed == true then "Closed comment on " else "Comment on " end) else "Drawing on " end) .. on
 end
 
 --- Returns the line and the character of the byte `at`, such as `3:5`.
@@ -569,14 +617,15 @@ function Drawing.write(marks: {Drawing.Mark}, body: string, name: string): (stri
     out[#out + 1] = event
   end
   line()
+  local function placed(its: mut {string: string}, attribute: string, place: Drawing.Place)
+    its[attribute], its[attribute .. "-at"], its[attribute .. "-near"] = if gone(place) then "" else clean(place.text) end, position(body, place.from), near(place)
+    local whole = if gone(place) then place.text else place.whole end
+    if whole ~= nil then its[attribute .. "-was"] = clean(whole) end
+  end
   for _, one in ipairs(marks) do
+    if one.kind == "comment" then continue end
     local its: mut {string: string} = { id = one.id }
-    local function placed(attribute: string, place: Drawing.Place)
-      its[attribute], its[attribute .. "-at"], its[attribute .. "-near"] = if gone(place) then "" else clean(place.text) end, position(body, place.from), near(place)
-      local whole = if gone(place) then place.text else place.whole end
-      if whole ~= nil then its[attribute .. "-was"] = clean(whole) end
-    end
-    placed("data-on", one.on)
+    placed(its, "data-on", one.on)
     local function boxed(attribute: string, box?: {number})
       if box == nil then return end
       local all: mut {string} = {}
@@ -587,7 +636,7 @@ function Drawing.write(marks: {Drawing.Mark}, body: string, name: string): (stri
     end
     boxed("data-on-box", one.on.box)
     if one.to ~= nil then
-      placed("data-to", one.to!)
+      placed(its, "data-to", one.to!)
       boxed("data-to-box", one.to!.box)
     end
     local at, element = one.points, "path"
@@ -627,6 +676,30 @@ function Drawing.write(marks: {Drawing.Mark}, body: string, name: string): (stri
     out[#out + 1] = { kind = "end", name = element }
     line()
   end
+  -- Where a viewer shows the picture alone, the texts of the comments stand below the marks.
+  local below = if left <= right then bottom + 32 else 20 end
+  for _, one in ipairs(marks) do
+    if one.kind ~= "comment" then continue end
+    local its: mut {string: string} = { id = one.id, ["data-state"] = if one.closed == true then "closed" else "open" end, fill = COLOR, stroke = "none" }
+    placed(its, "data-on", one.on)
+    out[#out + 1] = { kind = "start", name = "g", attributes = its }
+    titled(clean(Drawing.title(one)))
+    for _, said in ipairs(one.says or {}) do
+      local text = clean(said.text)
+      line()
+      local about: mut {string: string} = { x = "0", y = number(below), ["data-at"] = clean(said.at) }
+      if said.by ~= nil then about["data-by"] = clean(said.by!) end
+      out[#out + 1] = { kind = "start", name = "text", attributes = about }
+      out[#out + 1] = { kind = "text", text = text }
+      out[#out + 1] = { kind = "end", name = "text" }
+      reaches(0, below)
+      reaches(math.min(8 * #text, 640), below)
+      below = below + 20
+    end
+    line()
+    out[#out + 1] = { kind = "end", name = "g" }
+    line()
+  end
   if left <= right then
     root["viewBox"] = number(left - 16) .. " " .. number(top - 16) .. " " .. number(right - left + 32) .. " " .. number(bottom - top + 32)
   end
@@ -646,7 +719,7 @@ function Drawing.read(text: string, body: string): ({Drawing.Mark}) | (nil, Fail
   local function take(one: Xml.Element): (true) | (nil, Failure)
     local kind, its = ELEMENTS[one.name], one.attributes
     if kind == nil then
-      return nil, Failure.new("<" .. one.name .. "> is not a mark. Write rect, line, text or path")
+      return nil, Failure.new("<" .. one.name .. "> is not a mark. Write rect, line, text, path or g")
     end
     local function numbers(value?: string): {number}?
       if value == nil then return nil end
@@ -678,6 +751,16 @@ function Drawing.read(text: string, body: string): ({Drawing.Mark}) | (nil, Fail
         points = { points[1]!, points[2]!, points[1]! + points[3]!, points[2]! + points[4]! }
       end
     end
+    local says: mut {Drawing.Said} = {}
+    if kind == "comment" then
+      for _, part in ipairs(Xml.children(one)) do
+        if part.name ~= "text" then continue end
+        local by, its_text = String.trim(part.attributes["data-by"] or ""), String.trim(Xml.text(part))
+        if its_text ~= "" then
+          says[#says + 1] = { at = part.attributes["data-at"] or "", by = if by ~= "" then by else nil end, text = its_text }
+        end
+      end
+    end
     local words = ""
     for _, part in ipairs(one.content) do
       if part is string then
@@ -687,13 +770,16 @@ function Drawing.read(text: string, body: string): ({Drawing.Mark}) | (nil, Fail
       end
     end
     local said: string? = if kind == "text" then String.trim(words) else nil end
-    local fault = wrong(kind, points, its["d"], said)
+    local fault = if kind == "comment" and #says == 0 then "it has no <text>" else wrong(kind, points, its["d"], said) end
     local id = its["id"] or ""
     if fault ~= nil then
       return nil, Failure.new("<" .. one.name .. (if id ~= "" then ' id="' .. id .. '"' else "" end) .. ">: " .. fault)
     end
-    if id:find("^[%w_-]+$") == nil then id = new_id(marks) end
-    marks = Drawing.put(marks, { id = id, kind = kind, on = place("data-on"), to = if its["data-to"] ~= nil then place("data-to") else nil end, points = points, path = if kind == "pen" then its["d"] else nil end, text = said })
+    if id:find("^[%w_-]+$") == nil then
+      id = new_id(marks, if kind == "comment" then "c" else "m" end)
+    end
+    marks = Drawing.put(marks, { id = id, kind = kind, on = place("data-on"), to = if its["data-to"] ~= nil then place("data-to") else nil end, points = points, path = if kind == "pen" then its["d"] else nil end, text = said,
+      says = if kind == "comment" then says else nil end, closed = if kind == "comment" and its["data-state"] == "closed" then true else nil end })
     return true
   end
   for _, one in ipairs(Xml.children(root)) do

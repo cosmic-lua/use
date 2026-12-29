@@ -4,16 +4,23 @@ import Host
 
 /// A program of cosmic in this process, by the native host of cosmic (core/native/host.h there). Its programs see only the folders that are given here.
 public final class Inside: Carrier {
+  public let services: [Service]
   private let host: OpaquePointer, input: Pipe, output: Pipe, errors: Pipe
   private let lock = NSLock()
-  private var ended = false
+  private var ended = false, saves = false
+  /// What the program had not read of its input when it was saved.
+  private var left = Data()
+  private let over = DispatchSemaphore(value: 0)
 
   /// Prepares a machine with its files in the folder `root`. `parts` is the folder that `cmd/mac/main.tl` lays out, with cosmic itself, the first program and the
   /// files that a person finds in their home folder at first. With `disk`, the disk of the machine is in that folder, and each start copies the files to it.
   public convenience init(root: URL, parts: URL, disk: URL? = nil, plain: Bool = false, locked: Bool = false, variables more: [String: String] = [:]) throws {
+    let services = try Service.all(in: parts.appendingPathComponent("home"))
+    // A program sends the name of a token, and the machine puts the token in its place.
+    let more = more.merging(services.map { ($0.variable, "key:\($0.host)") }) { $1 }
     try self.init(["machine"] + (locked ? ["--encrypted", "/disk/locked.db"] : ["/disk/machine.db"]), root: root, parts: parts,
       variables: ["PWD=/", "COSMIC_MEASURE=/disk/measures.db"] + (plain ? ["PLAIN=1"] : []) + (disk == nil ? [] : ["DISK=/disk", "USE_FILES=/came"]) + more.map { "\($0)=\($1)" },
-      places: [("/boot", parts.appendingPathComponent("boot")), (disk == nil ? "/use" : "/came", parts.appendingPathComponent("home"))] + (disk.map { [("/disk", $0)] } ?? []))
+      places: [("/boot", parts.appendingPathComponent("boot")), (disk == nil ? "/use" : "/came", parts.appendingPathComponent("home"))] + (disk.map { [("/disk", $0)] } ?? []), services: services)
   }
   /// Prepares the program that locks the disk in the folder `disk` (mac/lock.tl). `copy` is the name of the copy that it makes.
   public convenience init(locking disk: URL, copy: String, root: URL, parts: URL) throws {
@@ -24,7 +31,7 @@ public final class Inside: Carrier {
     let root = disk.appendingPathComponent("root")
     return Carry(machine: { try Inside(root: root, parts: parts, disk: disk, plain: $0, locked: $1, variables: $2) }, lock: { try Inside(locking: disk, copy: $0, root: root, parts: parts) })
   }
-  private init(_ words: [String], root: URL, parts: URL, variables more: [String], places: [(String, URL)]) throws {
+  private init(_ words: [String], root: URL, parts: URL, variables more: [String], places: [(String, URL)], services: [Service] = []) throws {
     // Each program takes about ten descriptors, and an app gets 256.
     var files = rlimit(); getrlimit(RLIMIT_NOFILE, &files)
     if files.rlim_cur < 8192 { files.rlim_cur = min(8192, files.rlim_max); setrlimit(RLIMIT_NOFILE, &files) }
@@ -43,7 +50,7 @@ public final class Inside: Carrier {
       return cosmic_host_new(&options, &why)
     } } }
     guard let made else { throw Fault(why.map { String(cString: $0) } ?? "the host did not start") }
-    (host, self.input, self.output, self.errors) = (made, input, output, errors)
+    (host, self.input, self.output, self.errors, self.services) = (made, input, output, errors, services)
   }
   // The thread of the program holds this object, so the program has ended.
   deinit { cosmic_host_free(host) }
@@ -53,7 +60,9 @@ public final class Inside: Carrier {
     for (pipe, took) in [(output, took), (errors, failed)] { rest.enter(); read(pipe, took, ended: rest.leave) }
     let thread = Thread { [self] in
       let end = cosmic_host_run(host)
-      lock.withLock { ended = true }
+      let saves = lock.withLock { ended = true; return self.saves }
+      if saves { drain() }
+      over.signal()
       // The readers above see the end only when nobody can write any more.
       try? output.fileHandleForWriting.close(); try? errors.fileHandleForWriting.close(); try? input.fileHandleForReading.close()
       rest.wait(); gone(end.signal >= 0 ? 128 + Int(end.signal) : Int(end.code))
@@ -62,5 +71,22 @@ public final class Inside: Carrier {
   }
   public func write(_ bytes: Data) { try? input.fileHandleForWriting.write(contentsOf: bytes) }
   public func close() { try? input.fileHandleForWriting.close() }
+  /// Reads the input that the program left, until nothing more comes.
+  private func drain() {
+    let file = input.fileHandleForReading; var one = pollfd(fd: file.fileDescriptor, events: Int16(POLLIN), revents: 0)
+    while poll(&one, 1, 20) > 0 { let more = file.availableData; if more.isEmpty { return }; lock.withLock { left += more } }
+  }
+  public func save(to file: URL, key: Data) -> Data? {
+    lock.withLock { saves = true }
+    let done = key.withUnsafeBytes { cosmic_host_save(host, file.path, $0.bindMemory(to: UInt8.self).baseAddress) }
+    if !done { return nil }
+    over.wait(); return lock.withLock { left }
+  }
+  public func resume(from file: URL, key: Data) -> Bool {
+    var why: UnsafePointer<CChar>?
+    let goes_on = key.withUnsafeBytes { cosmic_host_resume(host, file.path, $0.bindMemory(to: UInt8.self).baseAddress, &why) }
+    if !goes_on { NSLog("the saved machine cannot go on: %@", why.map { String(cString: $0) } ?? "no reason") }
+    return goes_on
+  }
   public func end() { lock.withLock { if !ended { cosmic_host_signal(host, 9) } } }
 }

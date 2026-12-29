@@ -27,6 +27,9 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   /// Covers the view that draws the pictures.
   private let cover = UIView()
   private var failure: Failure?
+  private var map: Map?
+  /// The list of the program below a tag, in which the person chooses.
+  private let choices: Choices
   private var shortcuts: [String: String] = [:]
   /// The words of the tags of which the person has an own version. The program does them.
   private(set) var theirs: Set<String> = []
@@ -39,16 +42,22 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   private var calls = 0, writing: [String: Int] = [:], seen = 0
   /// The number of jumps before this position.
   private var step = 0
-  private var told = "", rooming: Timer?, swiped = false
+  /// The number of the last swipe that the app has shown already. The layouts that come before its answer have an older view, so the last of them waits.
+  private var sure = 0, later: [Message.Column]?
+  /// How many windows a column shows.
+  private var rows = 3
+  private var rooming: Timer?, swiped = false
 
   init(root: URL, parts: URL, keys: Keychain) {
     self.root = root; self.parts = parts; self.keys = keys
-    style = UserDefaults.standard.data(forKey: "theme").flatMap { try? JSONDecoder().decode(Style.self, from: $0) } ?? Style(); look = Look(style, dark: true); numbers = Numbers(look: look); status = Status(look: look)
+    style = UserDefaults.standard.data(forKey: "theme").flatMap { try? JSONDecoder().decode(Style.self, from: $0) } ?? Style(); look = Look(style, dark: true); numbers = Numbers(look: look); status = Status(look: look); choices = Choices(look: look)
     super.init(frame: UIScreen.main.bounds)
-    for one in [bar, slide, numbers, status, under, across] { addSubview(one) }
+    for one in [bar, slide, numbers, status, under, across, choices] { addSubview(one) }
     slide.addSubview(tag_)
     across.delegate = self
-    let pan = UIPanGestureRecognizer(target: self, action: #selector(panned)); pan.delegate = self; across.addGestureRecognizer(pan); self.pan = pan
+    let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched)); pinch.delegate = self; addGestureRecognizer(pinch); self.pinch = pinch
+    let pan = UIPanGestureRecognizer(target: self, action: #selector(panned)); pan.maximumNumberOfTouches = 1; pan.delegate = self; across.addGestureRecognizer(pan); self.pan = pan
+    let beside = Beside(); across.addGestureRecognizer(beside); beside.rests = { [weak self] in self?.rested($0) }; beside.begins = { [weak self] in self?.scrolls(from: $0) }; beside.moves = { [weak self] in self?.scrolled($0) }; beside.ends = { [weak self] in self?.scrolled($0, ends: true) }; beside.rested = { [weak self] in self?.halted.forEach { $0.isEnabled = true }; self?.halted = [] }
     status.follow = { [weak self] piece in
       guard let self, let to = piece.link else { return }
       if to.hasPrefix("!") { self.tag_.press(to.dropFirst().removingPercentEncoding ?? String(to.dropFirst())) } else { self.write("page/ctl", "plumb \(piece.open ?? WindowView.address(to))") }
@@ -62,8 +71,8 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
 
   /// Starts the machine. With `plain` it runs the original of each program.
   func start(plain: Bool = false) {
-    failure?.removeFromSuperview(); failure = nil; lay([]); pictures = [:]; strip.first = nil
-    (writing, calls, seen, step, told) = ([:], 0, 0, 0, ""); status.pieces = []; tag_.put("Loading cosmic"); tag_.words = []
+    failure?.removeFromSuperview(); failure = nil; folds(); lay([]); pictures = [:]; strip.first = nil
+    (writing, calls, seen, step, sure, later) = ([:], 0, 0, 0, 0, nil); status.pieces = []; tag_.put("Loading cosmic"); tag_.words = []
     do {
       let machine = Machine(try Inside(root: root, parts: parts, plain: plain), first: "/boot/main.tl"); self.machine = machine
       machine.heard = { [weak self, weak machine] all in guard let self else { return }
@@ -71,6 +80,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
         for one in all where machine === self.machine { self.heard(one) }
         self.setNeedsLayout()
       }
+      machine.keeps = { [keys] in try keys.keep($0, for: $1) }
       machine.failed = { [weak self, weak machine] why, faults in if let self, machine === self.machine { self.failed(why, faults) } }
       try machine.start(keys: keys.all()); room()
     } catch { failed("The machine did not start: \(error.localizedDescription)", "") }
@@ -79,22 +89,24 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   func stop() { let machine = machine; self.machine = nil; machine?.stop() }
   /// Says why there is no machine, and gives the ways to start it. A change of the person in one of the programs can be the reason, which the original programs can repair.
   private func failed(_ why: String, _ faults: String) {
-    machine = nil; tag_.put(why); status.pieces = []; lay([]); failure?.removeFromSuperview()
+    machine = nil; tag_.put(why); status.pieces = []; folds(); lay([]); failure?.removeFromSuperview()
     let view = Failure(look: look, faults: faults, [Piece(text: "Start again", link: "!again"), Piece(text: " "), Piece(text: "Use the original files", link: "!plain")]); failure = view; addSubview(view)
     view.start = { [weak self] plain in self?.start(plain: plain) }; setNeedsLayout()
   }
 
   /// Writes `data` to `path`, as a program does.
-  /// `lines` is the number of lines that the person has ended in a text for a program.
-  func write(_ path: String, _ data: String, lines: Int = 0) {
+  /// `lines` is the number of lines that the person has ended in a text for a program, and `at` the cursor in a text with closed sections.
+  func write(_ path: String, _ data: String, lines: Int = 0, at: Int? = nil) {
     calls += 1
     // A line of `ctl` does not change a text here, so it needs no confirmation.
     if !path.hasSuffix("/ctl") { writing[path] = calls }
-    var more = lines > 0 ? ["lines": lines] : [:]
+    var more = lines > 0 ? ["lines": lines] : [:]; if let at { more["at"] = at }
     // The last update of the text in which the person made this change. The program keeps what others have added since.
     if path.hasSuffix("/body"), let on = windows[String(path.dropLast(5))]?.on { more["on"] = on }
     machine?.call(path, data, n: calls, more)
   }
+  /// The box with the full time of a short one.
+  weak var full: Full?
   /// Says something to the person in the tag of the page.
   private func say(_ text: String) { write("page/status", text) }
   /// The pictures in the texts, by path, with the version of each file. An SVG has its text.
@@ -113,111 +125,110 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
 
   private func heard(_ it: Message) {
     // A text that the person has changed since is outdated.
-    if let file = ["layout": "layout", "tag": "tag", "body": "body", "more": "body", "cursor": it.body == true ? "body" : "tag"][it.kind], writing["\(it.id ?? "page")/\(file)"] != nil { return }
+    if let file = ([.tag: "tag", .body: "body", .more: "body", .cursor: it.body == true ? "body" : "tag"] as [Message.Kind: String])[it.kind], writing["\(it.id ?? "page")/\(file)"] != nil { return }
     let one = it.id.flatMap { windows[$0] }, column = it.id.flatMap { columns[$0] }, its = it.id == "page" ? tag_ : one?.tag_ ?? column?.tag_
     switch it.kind {
-    case "did":
+    case .did:
       seen = it.n ?? 0; writing = writing.filter { $0.value > seen }
       if let error = it.error { NSLog("%@", error) }
-    case "ready": accessibilityIdentifier = "ready"
-    case "keep": if let host = it.host, let key = it.key { keep(key, for: host) }
-    case "restart": stop(); start()
-    case "lock": say("This app cannot lock the machine yet")
-    case "map": say("This app has no map yet")
-    case "talk": say("This app cannot listen or speak yet")
-    // Without the answer, the program waits for ever.
-    case "github": if let id = it.id { write("\(id)/ctl", "github failed This app cannot sign in to GitHub yet") }
-    case "hush", "spoken", "level", "said": break
+      if let rows = later, settled { later = nil; lay(rows) }
+    case .ready: accessibilityIdentifier = "ready"
+    case .keep: if let host = it.host, let key = it.key { keep(key, for: host) }
+    case .restart: stop(); start()
+    case .lock: say("This app cannot lock the machine yet")
+    case .map: show_map()
+    case .talk: say("This app cannot listen or speak yet")
+    case .hush, .spoken, .level, .said, .drawing: break
 
-    case "layout": lay(it.columns ?? [])
-    case "strip":
-      strip.count = it.count ?? strip.count
-      if let first = it.first, !first.isEmpty { strip.first = first }
-      if let shares = it.shares, let known = try? JSONDecoder().decode([String: [Double]].self, from: Data(shares.utf8)) { for (n, all) in known { if let n = Int(n), all.count == n { strip.known[n] = all } } }
-      room()
-    case "tag": its?.put(it.text ?? "")
-    case "words":
+    case .layout:
+      if settled { lay(it.columns ?? [], next: it.id) } else {
+        later = it.columns
+        // A new window gets its text next, so it must be there. The column in view stays that of the swipe.
+        if writing["page/layout"] == nil { let first = strip.first; lay(it.columns ?? [], next: it.id, first: first) }
+      }
+    case .strip: rows = it.rows ?? rows
+    case .tag:
+      // A line that the program puts there was not typed now.
+      if let its { let line = its.line; its.put(it.text ?? ""); if its.line != line { its.fresh = false } }
+    case .words:
       let ranges = { (all: [[Int]]?) in (all ?? []).compactMap { $0.count == 2 && $0[0] <= $0[1] && $0[1] <= its!.content.length ? NSRange(location: $0[0], length: $0[1] - $0[0]) : nil } }
       if let its { its.dim = ranges(it.dim); its.words = ranges(it.ranges).filter { !its.dim.contains($0) } }
       one?.name = it.name ?? ""
-    case "status":
+    case .choices: its?.choices = it.choices ?? []; its?.chosen = it.at ?? 0; setNeedsLayout()
+    case .status:
       if it.id == "page" { status.pieces = pieces(it.html ?? "") }
       if let id = it.id, let one = columns[id] { one.status.pieces = pieces(it.html ?? ""); setNeedsLayout() }
       if let one { one.status.pieces = pieces(it.html ?? ""); one.work = it.work ?? ""; one.says.pieces = (it.says ?? "").isEmpty ? [] : [Piece(text: it.says!)]; one.setNeedsLayout() }
-    case "state": if let state = it.state { one?.take(state) }
-    case "body":
+    case .state: if let state = it.state { one?.take(state) }
+    case .body:
       // The output of another run shows from its start, and the window follows it.
       if it.anew == true { one?.follows = true; one?.top = 0 }
       one?.set(it.text ?? "", n: it.n); room()
-    case "more": one?.add(it.text ?? "", n: it.n); room()
-    case "html": one?.draw(it.html ?? ""); room()
-    case "times": windows.values.forEach { $0.sheet.tell(it.times?.all ?? [:]) }
-    case "picture":
+    case .more: one?.add(it.text ?? "", n: it.n); room()
+    case .html: one?.draw(it.html ?? ""); room()
+    case .times: windows.values.forEach { $0.sheet.tell(it.times?.all ?? [:]) }
+    case .picture:
       if let file = it.name {
         let data = it.data.flatMap { Data(base64Encoded: $0) }, image = data.flatMap { UIImage(data: $0) }
         pictures[file]?.image = image; pictures[file]?.xml = image == nil ? data.flatMap { String(data: $0, encoding: .utf8) }.flatMap { $0.contains("<svg") ? $0 : nil } : nil
         windows.values.forEach { $0.sheet.pictured() }
       }
-    case "marks": one?.mark(it.text ?? "")
-    case "colors": one?.color(it.colors?.all, units: it.units)
-    case "finds": one?.found((it.ranges ?? []).filter { $0.count == 2 })
-    case "theme": if let theme = it.theme { style = theme }
-    case "shortcuts": shortcuts = it.shortcuts?.all ?? [:]; theirs = Set(it.own ?? [])
+    case .marks: one?.mark(it.text ?? "")
+    case .colors: one?.color(it.colors?.all, units: it.units)
+    case .info: write("page/info", Facts.text("app for the iPhone and iPad", size: bounds.size, scale: Double(traitCollection.displayScale), disk: root.appendingPathComponent("disk"), locked: false, keys: keys.all().keys.filter { !$0.contains(" ") }.sorted()))
+    case .sections: one?.outline(it.sections ?? [], units: it.units)
+    case .finds: one?.found((it.ranges ?? []).filter { $0.count == 2 })
+    case .theme: if let theme = it.theme { style = theme }
+    case .shortcuts: shortcuts = it.shortcuts?.all ?? [:]; theirs = Set(it.own ?? [])
 
-    case "focus": if let one { jump(one) }
-    case "came":
-      if let one, small { jump(one) } else if let id = it.id, let n = strip.column(of: id) { strip.show(n); shift() }
-    case "show": if let one, let from = it.from, let to = it.to { if it.jump == true { jump(one) { one.show(from, to) } } else { one.show(from, to) } }
-    case "select": if let from = it.from, let to = it.to { one?.chosen(from, to) }
-    case "light": if let from = it.from, let to = it.to { one?.light(from, to) }
-    case "latest": one?.latest()
-    case "top": if let one { one.follows = false; one.top = 0; one.place() }
-    case "cursor":
+    case .focus: if let one { jump(one) }
+    // The program has brought it into view.
+    case .came: if map == nil { if let one, small { jump(one) } else { meet(one) } }
+    case .show: if let one, let from = it.from, let to = it.to { if it.jump == true { jump(one) { one.show(from, to) } } else { one.show(from, to) } }
+    case .select: if let from = it.from, let to = it.to { one?.chosen(from, to, mine: it.mine == true) }
+    case .light: if let from = it.from, let to = it.to { one?.light(from, to) }
+    case .latest: one?.latest()
+    case .top: if let one { one.follows = false; one.top = 0; one.place() }
+    case .cursor:
       // With a place, the cursor is in the text already.
-      if let to = it.to { if let text = it.body == true ? one?.body : its, text.isFirstResponder { text.selectedRange = NSRange(location: min(to, text.content.length), length: 0) } }
+      if let to = it.to { if it.body != true { its?.fresh = true }; if let text = it.body == true ? one?.body : its, text.isFirstResponder { text.selectedRange = NSRange(location: min(to, text.content.length), length: 0) } }
       else if let one, one.state.console { one.write(); one.follows = true }
       else { its?.focus() }
-    case "write": if let one { jump(one) { one.write() } }
-    case "place":
+    case .place:
       guard let one, !(it.how == "lost" && current != nil), let place = it.data.flatMap({ try? JSONDecoder().decode(Where.self, from: Data($0.utf8)) }) else { return }
-      if it.how == "before" { one.before = place } else { one.restore(place) }
-    case "back": back()
-    case "act": one?.tag_.acts(it.how ?? "")
-    // A command that needs the page. The words of a note that the person types now belong to it.
-    case "does": if let one { _ = one.tag_.act(it.how ?? "", here: one.asking != nil && one.tag_.isFirstResponder, asked: true) }
-    case "entered": one?.entered(it.how ?? "", it.text ?? "")
-    case "turn": turn(by: it.by ?? 0)
-    case "column": go(column: it.n ?? 0)
-    case "browse": if let url = it.text.flatMap(URL.init(string:)) { UIApplication.shared.open(url) }
-    default: NSLog("the app does not know the message %@", it.kind)
+      if it.how == "before" { one.before = place } else if it.how == "lost", !visible(one) { write("\(one.id)/ctl", "focus") } else { one.restore(place) }
+    case .back: back()
+    case .act: one?.tag_.acts(it.how ?? "")
+    // A command that needs the page. The words of a comment that the person types now belong to it.
+    case .does: _ = its?.act(it.how ?? "", here: one?.asking != nil && its?.isFirstResponder == true, asked: true)
+    case .entered: one?.entered(it.how ?? "", it.text ?? "")
+    case .browse: if let url = it.text.flatMap(URL.init(string:)) { UIApplication.shared.open(url) }
     }
   }
 
   // MARK: Columns and windows
 
-  /// Shows exactly the columns and windows that `rows` lists.
-  private func lay(_ rows: [Message.Column]) {
-    // On a phone, the columns do not go round: after the last one closes, the one before it follows.
-    let there = Set(rows.map(\.id))
-    if small, let first = strip.first, !there.contains(first) { strip.first = (strip.columns[strip.at...].first { there.contains($0.id) } ?? strip.columns.last { there.contains($0.id) })?.id }
-    strip.lay(rows)
+  /// Whether the program has answered all changes of the layout by the person.
+  private var settled: Bool { seen >= sure && writing["page/layout"] == nil }
+  /// Shows exactly the columns and windows that `rows` lists. The program says which of them are in view. With `next`, the next message goes to that part.
+  private func lay(_ rows: [Message.Column], next: String? = nil, first: String? = nil) {
+    strip.lay(rows, first: first)
     var left = Set(windows.keys).union(columns.keys)
     for row in rows {
       if columns[row.id] == nil { let one = ColumnView(id: row.id, page: self); columns[row.id] = one; across.addSubview(one) }
       left.remove(row.id)
       for its in row.windows {
         if windows[its.id] == nil { windows[its.id] = WindowView(id: its.id, page: self) }
-        let one = windows[its.id]!, rows = columns[row.id]!.rows; if one.superview !== rows { rows.addSubview(one) }; left.remove(its.id)
+        let one = windows[its.id]!, rows = columns[row.id]!.rows; if one.superview !== rows { rows.addSubview(one) }; one.how = its.how; left.remove(its.id)
       }
     }
     for id in left { windows.removeValue(forKey: id)?.removeFromSuperview(); columns.removeValue(forKey: id)?.removeFromSuperview() }
     if let one = current, windows[one.id] !== one { current = nil }
-    room(); setNeedsLayout(); layoutIfNeeded(); leaves(); meet()
+    room(); setNeedsLayout(); layoutIfNeeded(); leaves(); if next == nil { meet() }
   }
   func dress() {
     look = Look(style, dark: style.scheme == "dark" || (style.scheme != "light" && traitCollection.userInterfaceStyle == .dark))
-    backgroundColor = look.top; cover.backgroundColor = look.top; bar.backgroundColor = look.top; under.backgroundColor = look.line; across.backgroundColor = look.paper; tag_.look = look; numbers.look = look; status.look = look
-    strip.narrowest = look.style.number("column_width", 320)
+    backgroundColor = look.top; cover.backgroundColor = look.top; bar.backgroundColor = look.top; under.backgroundColor = look.line; across.backgroundColor = look.paper; tag_.look = look; numbers.look = look; status.look = look; choices.look = look
     windows.values.forEach { $0.dress() }; columns.values.forEach { $0.dress() }; setNeedsLayout()
     window?.rootViewController?.setNeedsStatusBarAppearanceUpdate()
   }
@@ -235,15 +246,23 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     let room = CGSize(width: wide, height: max(bounds.height - top - covered, 0)), floor = covered > 0 ? 0 : safe.bottom
     across.stands { across.frame = CGRect(origin: CGPoint(x: left, y: top), size: room) }
     failure?.frame = across.frame
-    if laid != room { laid = room; self.room() }
-    strip.width = wide; strip.single = small; strip.settle()
-    small ? alone(room, floor) : beside(room, floor)
+    choices.stand(holder(self) as? Tag, in: across.frame, of: self)
+    if laid != room { laid = room; if machine != nil { write("page/room", json(space)) }; self.room() }
+    strip.width = wide; strip.single = small
+    for (n, column) in strip.columns.enumerated() { columns[column.id]!.handle.label = String(n + 1); for (k, one) in column.windows.enumerated() { windows[one.id]!.handle.label = letter(k) } }
+    across.backgroundColor = map == nil ? look.paper : look.column
+    if let map {
+      across.stands { across.contentSize = room; across.contentOffset = .zero; across.isScrollEnabled = false }
+      map.stand(in: across.frame, small: small, strip, strip.columns.map { (columns[$0.id]!, $0.windows.map { windows[$0.id]! }) })
+    } else {
+      for one in columns.values where !one.transform.isIdentity { one.transform = .identity }
+      small ? alone(room, floor) : beside(room, floor)
+    }
     let shown = strip.seen
     numbers.all = strip.columns.enumerated().map { n, column in
       let states = column.windows.compactMap { windows[$0.id]?.work }
       return Numbers.One(state: Numbers.states.first { states.contains($0) }, seen: shown.contains(n), empty: column.windows.isEmpty)
     }
-    tell()
   }
   /// One window fills the page. The columns stand beside each other, and a swipe moves between them.
   private func alone(_ room: CGSize, _ floor: CGFloat) {
@@ -252,7 +271,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     for (n, column) in strip.columns.enumerated() {
       let view = columns[column.id]!, all = column.windows.map { windows[$0.id]! }
       view.isHidden = false; view.small = !all.isEmpty; view.frame = CGRect(x: room.width * CGFloat(n), y: 0, width: room.width, height: room.height)
-      all.forEach { $0.rest(floor, bounces: false) }; view.stand(all, all.map { _ in room.height }, line: false)
+      view.above.all = []; view.below.all = []; all.forEach { $0.isHidden = false; $0.rest(floor, bounces: false) }; view.stand(all, all.map { _ in room.height }, line: false)
     }
     if !across.busy { across.contentOffset = CGPoint(x: room.width * CGFloat(strip.at), y: 0) }
   }
@@ -262,19 +281,21 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     let shown = strip.seen, widths = strip.widths; var x = 0.0
     for (n, column) in strip.columns.enumerated() where !shown.contains(n) { columns[column.id]!.isHidden = true }
     for (place, n) in shown.enumerated() {
-      let column = strip.columns[n], width = place == shown.count - 1 ? room.width - x : widths[place].rounded(), view = columns[column.id]!, all = column.windows.map { windows[$0.id]! }
+      let column = strip.columns[n], width = place == shown.count - 1 ? room.width - x : widths[place].rounded(), view = columns[column.id]!, line = place > 0, wide = width - (line ? 1 : 0)
+      let first = column.windows.firstIndex { $0.seen } ?? 0, last = column.windows.lastIndex { $0.seen } ?? column.windows.count - 1, its = column.windows.isEmpty ? [] : Array(column.windows[first...last]), all = its.map { windows[$0.id]! }
+      let letters = { (from: Int, to: Int) -> [Others.One] in
+        (from..<max(from, to)).map { n in let id = column.windows[n].id, work = self.windows[id]!.work; return Others.One(id: id, letter: letter(n), state: Numbers.states.contains(work) ? work : nil) }
+      }
+      view.above.all = letters(0, first); view.below.all = letters(last + 1, column.windows.count)
+      for one in column.windows { let shows = its.contains { $0.id == one.id }; windows[one.id]!.isHidden = !shows; if !shows { windows[one.id]!.widen(wide) } }
       view.isHidden = false; view.small = false; view.frame = CGRect(x: x, y: 0, width: width, height: room.height)
-      let line = place > 0; all.forEach { $0.widen(width - (line ? 1 : 0)); $0.rest($0 === all.last ? floor : 0, bounces: true) }
-      view.stand(all, divided(room.height - view.barHeight(in: width - (line ? 1 : 0)), shares: column.windows.map(\.size), least: Strip.lowest, most: all.map { $0.most }).map { CGFloat($0) }, line: line)
+      all.forEach { $0.widen(wide); $0.rest($0 === all.last && view.below.all.isEmpty ? floor : 0, bounces: true) }
+      view.stand(all, divided(view.free(room.height, in: wide), shares: its.map(\.size), least: Strip.lowest, most: all.map { $0.most }).map { CGFloat($0) }, line: line)
       x += width
     }
   }
-  /// Reports the columns in view, which the program uses to place a new window, and the widths, which it stores.
-  private func tell() {
-    guard !strip.columns.isEmpty, let first = strip.first, machine != nil else { return }
-    let known = Dictionary(uniqueKeysWithValues: strip.known.map { (String($0), $1) }), now = json(["first": first, "fits": strip.fits, "shares": json(known)])
-    if now != told { told = now; write("page/view", now) }
-  }
+  /// The space for the columns, from which the program finds how many of them fit.
+  private var space: [String: Any] { ["width": across.bounds.width, "least": look.style.number("column_width", 320), "single": small] }
   /// Reports the space, which the program uses to place a new window: the height of each column, and of the tag and the full text of each window.
   func room() {
     guard rooming == nil else { return }
@@ -284,46 +305,68 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
       // The windows out of view get the width of the place where they would be, so that their heights are right.
       let shown = self.strip.seen
       for (n, column) in self.strip.columns.enumerated() where !self.small && !shown.contains(n) { column.windows.forEach { self.windows[$0.id]?.widen(self.strip.width(of: n).rounded()) } }
-      let all = self.columns.values.map { ["id": $0.id, "height": max(self.across.bounds.height - $0.barHeight(in: self.small ? self.strip.width : self.strip.width(of: self.strip.column(of: $0.id) ?? 0)), 0)] as [String: Any] } + self.windows.values.map { ["id": $0.id, "tag": $0.barHeight, "text": $0.textHeight] }
-      self.write("page/room", json(["width": self.across.bounds.width, "zone": TimeZone.current.identifier, "parts": all]))
+      let columns = self.strip.columns.enumerated().map { n, one in
+        let view = self.columns[one.id]!, wide = self.strip.width(of: n) - (self.strip.at == n ? 0 : 1)
+        return ["id": one.id, "height": self.small ? self.across.bounds.height : view.free(self.across.bounds.height, in: wide)] as [String: Any]
+      }
+      let all = self.windows.values.map { one in
+        var its: [String: Any] = ["id": one.id, "tag": one.barHeight, "text": one.textHeight]
+        if !self.small && self.map == nil && self.visible(one) { its["high"] = one.bounds.height }
+        if !self.small && one.most.isFinite { its["most"] = one.most }
+        return its
+      }
+      self.write("page/room", json(self.space.merging(["zone": TimeZone.current.identifier, "parts": columns + all]) { $1 }))
     }
   }
 
   // MARK: The view
 
   /// A tap or a command shows its result at once. Only a swipe moves the page.
-  private func shift() { UIView.performWithoutAnimation { setNeedsLayout(); layoutIfNeeded() }; leaves() }
-  /// On a phone, a text that is not in view any more loses the cursor, and the keyboard goes.
+  private func shift() { folds(); UIView.performWithoutAnimation { setNeedsLayout(); layoutIfNeeded() }; leaves() }
+  /// A text that is not in view any more loses the cursor, and the keyboard goes.
   private func leaves() {
-    guard small, !strip.columns.isEmpty, let one = holder(self), one !== self, one.isDescendant(of: across), let column = columns[strip.columns[strip.at].id] else { return }
+    guard !strip.columns.isEmpty, let one = holder(self), one !== self, one.isDescendant(of: across), let column = columns[strip.columns[strip.at].id] else { return }
+    if !small {
+      if let its = windows.values.first(where: { one.isDescendant(of: $0) }) { if !visible(its) { endEditing(true) } }
+      else if !strip.seen.contains(where: { columns[strip.columns[$0].id].map { one.isDescendant(of: $0) } ?? false }) { endEditing(true) }
+      return
+    }
     if !one.isDescendant(of: last(strip.columns[strip.at]) ?? column) { endEditing(true) }
   }
   /// Moves the view by `by` columns.
-  func turn(by: Int) { strip.turn(by: by); shift(); meet() }
+  private func turn(by: Int) { write("page/ctl", "turn \(by)") }
+  /// Whether a window is in view. On a phone, each one of the column is.
+  func visible(_ one: WindowView) -> Bool { strip.seen.contains { strip.columns[$0].windows.contains { $0.id == one.id && (small || $0.seen) } } }
   /// Goes to the column with the number `n`, from 1: to the window in it where the person was last.
   func go(column n: Int) {
     guard strip.columns.indices.contains(n - 1) else { return }
-    if let one = last(strip.columns[n - 1]) { jump(one) } else { strip.show(n - 1); shift() }
+    folds(); setNeedsLayout(); write("page/ctl", "column \(n)")
   }
   private func last(_ column: Message.Column) -> WindowView? {
     if let one = columns[column.id]?.last, column.windows.contains(where: { $0.id == one.id }) { return one }
     return column.windows.first.flatMap { windows[$0.id] }
   }
-  /// Brings a window into view.
-  func sees(_ one: WindowView) { if let n = strip.column(of: one.id) { columns[strip.columns[n].id]!.last = one; strip.show(n); shift() } }
-  /// If the active window left the view, makes a window in view active.
-  private func meet() {
-    guard let current, let n = strip.column(of: current.id), !strip.seen.contains(n) else { return }
-    if let one = strip.seen.compactMap({ last(strip.columns[$0]) }).first { choose(one); one.place() }
+  /// Shows a window that the program has brought into view.
+  func sees(_ one: WindowView) { if let n = strip.column(of: one.id) { columns[strip.columns[n].id]!.last = one; shift() } }
+  /// If the active window left the view, makes a window in view active: `one`, or the last one of the person.
+  private func meet(_ one: WindowView? = nil) {
+    guard map == nil, let current, !visible(current) else { return }
+    let all = strip.seen.compactMap { n -> WindowView? in
+      let column = strip.columns[n]; if let one = last(column), visible(one) { return one }
+      return column.windows.first { $0.seen }.flatMap { windows[$0.id] }
+    }
+    if let one = one.flatMap({ visible($0) ? $0 : nil }) ?? all.first { choose(one); one.place() }
   }
   /// Makes a window active.
   func choose(_ one: WindowView) {
+    full?.removeFromSuperview()
     if current !== one {
-      if current?.state.quoting == true { current?.noted() }
       current?.saw(); let was = current; current = one
       // The keyboard belongs to the window that the person left.
       if let was, was.body.isFirstResponder || was.tag_.isFirstResponder { was.endEditing(true) }
       was?.tag_.color(); one.tag_.color()
+      // The program goes to this window when the person comes back to its column.
+      write("\(one.id)/ctl", "held \(json(one.dot))")
       if let n = strip.column(of: one.id) { columns[strip.columns[n].id]?.last = one }
     }
     one.saw()
@@ -331,7 +374,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   /// Jumps to a window, which `go` shows. `Back` returns from there.
   func jump(_ to: WindowView, _ go: () -> Void = {}) {
     let from = current.flatMap { windows[$0.id] == nil ? nil : $0.position }
-    choose(to); sees(to); go()
+    sees(to); go(); choose(to)
     guard let from else { return }
     write("page/ctl", "jumped \(json(["n": step, "from": from, "to": to.position]))"); step += 1
   }
@@ -340,15 +383,69 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   // The person moved to another column or window by a swipe. The one in view is the active one.
   func scrollViewWillBeginDragging(_ view: UIScrollView) { (view as? Pages)?.begins() }
   func scrollViewWillEndDragging(_ view: UIScrollView, withVelocity speed: CGPoint, targetContentOffset to: UnsafeMutablePointer<CGPoint>) { if let view = view as? Pages { to.pointee = view.lifts(speed) } }
-  func scrollViewDidEndDragging(_ view: UIScrollView, willDecelerate _: Bool) { (view as? Pages)?.ends { [weak self] in self?.settled(view) } }
-  private func settled(_ view: UIScrollView) {
-    guard small, !strip.columns.isEmpty else { return }
+  func scrollViewDidEndDragging(_ view: UIScrollView, willDecelerate _: Bool) { if map == nil { (view as? Pages)?.ends { [weak self] in self?.stopped(view) } } }
+  private func stopped(_ view: UIScrollView) {
+    guard small, map == nil, !strip.columns.isEmpty else { return }
     func place(_ at: CGFloat, _ size: CGFloat, _ count: Int) -> Int { max(0, min(Int((at / max(size, 1)).rounded()), count - 1)) }
-    if view === across { strip.first = strip.columns[place(view.contentOffset.x, view.bounds.width, strip.columns.count)].id }
+    if view === across {
+      let n = place(view.contentOffset.x, view.bounds.width, strip.columns.count), by = n - strip.at
+      if by != 0 { strip.first = strip.columns[n].id; turn(by: by); sure = calls }
+    }
     else if let column = columns.values.first(where: { $0.rows === view }), let its = strip.columns.first(where: { $0.id == column.id }), !its.windows.isEmpty { column.last = windows[its.windows[place(view.contentOffset.y, view.bounds.height, its.windows.count)].id] }
     if let one = last(strip.columns[strip.at]) { choose(one); one.place() }
     setNeedsLayout(); leaves()
   }
+  // MARK: The map
+
+  /// Shows the map, or closes it.
+  func show_map() {
+    if map != nil { return unmap() }
+    guard !strip.columns.isEmpty else { return }
+    endEditing(true); full?.removeFromSuperview()
+    let map = Map(self); self.map = map; insertSubview(map, aboveSubview: across); UIView.performWithoutAnimation { setNeedsLayout(); layoutIfNeeded() }
+  }
+  /// Closes the map, and shows the window or the column `id`, or the active window. The program first brings it into view.
+  func unmap(_ id: String? = nil) {
+    if let one = id.flatMap({ windows[$0] }) ?? (id == nil ? current.flatMap { visible($0) ? nil : $0 } : nil) { write("\(one.id)/ctl", "focus") }
+    else if let id, let n = strip.column(of: id) { go(column: n + 1) } else { shift() }
+  }
+  private func folds() { map?.removeFromSuperview(); map = nil }
+  /// Returns the view of a window or a column.
+  func shape(of id: String) -> UIView? { windows[id] ?? columns[id] }
+  /// Moves a window to a place in the column `column`, or a column to the number `column`.
+  func move(_ id: String, _ column: Int, _ at: Int) {
+    if windows[id] != nil {
+      strip.move(window: id, into: column, at: at)
+      if let n = strip.column(of: id), let k = strip.columns[n].windows.firstIndex(where: { $0.id == id }) { strip.columns[n].windows[k].seen = false }
+    } else { strip.move(column: id, to: column); strip.first = strip.columns[min(strip.at, max(strip.more, 0))].id }
+    // The same places stay in view.
+    for n in strip.columns.indices {
+      let all = strip.columns[n].windows, many = small ? all.count : min(all.count, rows), from = min(all.firstIndex { $0.seen } ?? 0, all.count - many)
+      strip.columns[n].seen = strip.seen.contains(n); for k in all.indices { strip.columns[n].windows[k].seen = k >= from && k < from + many }
+    }
+    setNeedsLayout(); keep()
+  }
+  /// Reports the columns, the windows and their sizes after the person changed them.
+  private func keep() {
+    room()
+    let share = { (size: Double) in max(size, 0.001) }, seen = strip.seen, widths = strip.widths, all = max(widths.reduce(0, +), 1)
+    write("page/layout", json(strip.columns.enumerated().map { n, one in
+      let windows = one.windows.map { one in ["id": one.id, "size": share(one.size), "seen": one.seen].merging(one.how.map { ["how": $0] } ?? [:]) { $1 } as [String: Any] }
+      return ["id": one.id, "size": share(seen.firstIndex(of: n).map { widths[$0] / all } ?? 0), "seen": seen.contains(n), "windows": windows] as [String: Any]
+    }))
+  }
+  private var pinch: UIPinchGestureRecognizer?, fingers: [CGPoint] = []
+  /// Two fingers that go together show the map, and two that go apart open the window under them. On the page both must move, because one finger that rests is
+  /// another gesture (`Beside`).
+  @objc private func pinched(_ pinch: UIPinchGestureRecognizer) {
+    if pinch.state == .began { fingers = (0..<pinch.numberOfTouches).map { pinch.location(ofTouch: $0, in: self) } }
+    guard halted.isEmpty, pinch.state == .changed, fingers.count == 2, pinch.numberOfTouches == 2 else { return }
+    let now = (0..<2).map { pinch.location(ofTouch: $0, in: self) }, both = zip(fingers, now).allSatisfy { hypot($0.x - $1.x, $0.y - $1.y) > 10 }
+    if map == nil, both, pinch.scale < 0.75 { fingers = []; show_map() }
+    else if let map, pinch.scale > 1.3 { let at = pinch.location(in: map); fingers = []; unmap(map.part(at: at)) }
+  }
+  func gestureRecognizer(_ one: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith _: UIGestureRecognizer) -> Bool { one === pinch }
+
   private var pan: UIPanGestureRecognizer?
   override func gestureRecognizerShouldBegin(_ one: UIGestureRecognizer) -> Bool {
     guard one === pan, let pan else { return super.gestureRecognizerShouldBegin(one) }
@@ -356,9 +453,57 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   }
   /// On an iPad, a swipe to the side moves the view by one column.
   @objc private func panned(_ pan: UIPanGestureRecognizer) {
+    if map != nil { return }
     if pan.state == .began { swiped = false }
     let way = pan.translation(in: self).x
     if !swiped && abs(way) > 60 { swiped = true; turn(by: way < 0 ? 1 : -1) }
+  }
+
+  // MARK: A finger that scrolls beside one that stays still
+
+  /// The column where it scrolls, its windows on a phone, and whether the scroll has gone to another window.
+  private var scroll: (column: String, rows: Pages?, done: Bool)?
+  /// The window below the finger that stays still, its text, and the cursor then.
+  private weak var held: WindowView?
+  private var below: (text: Reader, at: Int, typed: Bool)?
+  private func rested(_ at: CGPoint) {
+    held = windows.values.first { $0.window != nil && !$0.isHidden && $0.superview?.superview?.isHidden == false && $0.bounds.contains($0.convert(at, from: across)) }; let text = held?.view
+    below = text.flatMap { $0.selectedRange.length == 0 ? ($0, $0.selectedRange.location, $0.isFirstResponder) : nil }
+  }
+  /// The scrolls that iOS does, which stop for that time. iOS stops them only for the first swipe of the second finger.
+  private var halted: [UIGestureRecognizer] = []
+  private func scrolls(from at: CGPoint) {
+    if halted.isEmpty {
+      halted = ([across] + columns.values.map(\.rows) + windows.values.flatMap { [$0.body, $0.sheet] as [UIScrollView] }).map(\.panGestureRecognizer).filter(\.isEnabled)
+      halted.forEach { $0.isEnabled = false }
+      // On an iPad, a scroll starts from that window, as in the page. iOS makes it active only after a long press.
+      if !small, map == nil, let held { choose(held) }
+    }
+    // The finger that stays still has selected a word or moved the cursor, which is not what the person wants here.
+    if let (text, at, typed) = below {
+      for one in text.gestureRecognizers ?? [] where one.state == .began || one.state == .changed { one.isEnabled = false; one.isEnabled = true }
+      let was = NSRange(location: min(at, text.content.length), length: 0); if text.selectedRange != was { text.selectedRange = was }
+      if !typed && text.isFirstResponder { text.resignFirstResponder() }
+    }
+    let n = map != nil ? nil : small ? strip.columns.isEmpty ? nil : strip.at : strip.seen.first { columns[strip.columns[$0].id]!.frame.contains(at) }
+    scroll = n.map { let id = strip.columns[$0].id; return (id, small ? columns[id]?.rows : nil, false) }
+  }
+  /// The finger has moved by `y` points down. On a phone, the windows follow it.
+  private func scrolled(_ y: CGFloat, ends: Bool = false) {
+    guard let its = scroll else { return }
+    if let rows = its.rows {
+      if ends { rows.leave(-y, 60) { [weak self] in self?.stopped(rows) } } else { rows.follow(-y) }
+    } else if !its.done && abs(y) > 60, let n = strip.column(of: its.column) { scroll?.done = true; step(by: y < 0 ? 1 : -1, in: strip.columns[n]) }
+    if ends { scroll = nil }
+  }
+  /// Goes to the next window below or above in `column`, and the program makes it larger. In a column that is not active, this is the window where the
+  /// person was last.
+  private func step(by: Int, in column: Message.Column) {
+    guard let last = last(column) else { return }
+    let all = column.windows, next = last === current ? all.firstIndex { $0.id == last.id }! + by : nil
+    if let next, !all.indices.contains(next) { return }
+    let one = next.map { windows[all[$0].id]! } ?? last
+    choose(one); one.place(); write("\(one.id)/ctl", "raise")
   }
 
   // MARK: Keys
@@ -407,4 +552,22 @@ private final class Failure: UIView {
   }
   required init?(coder: NSCoder) { fatalError() }
   override func layoutSubviews() { super.layoutSubviews(); line.frame = CGRect(x: 16, y: 8, width: min(line.wide, bounds.width - 32), height: 40); text.frame = CGRect(x: 16, y: 56, width: max(bounds.width - 32, 0), height: max(bounds.height - 56, 0)) }
+}
+
+/// A small box over a window with the time in full that the words at `box` show as a short one. It moves nothing.
+final class Full: UIView {
+  var time: Int
+  let text: String, place: CGRect
+  /// `time` is the place of the words in their text.
+  init(_ text: String, time: Int, at box: CGRect, in window: UIView, _ look: Look) {
+    self.time = time; self.text = text; place = box; super.init(frame: .zero)
+    let words = UILabel(), space = 4.0; words.text = text; words.font = look.face(look.size * 0.82, bold: false, mono: false); words.textColor = look.text; words.numberOfLines = 0; words.accessibilityIdentifier = "full time"
+    let size = words.sizeThatFits(CGSize(width: window.bounds.width - 2 * space - 18, height: .greatestFiniteMagnitude)), wide = size.width.rounded(.up) + 18, high = size.height.rounded(.up) + 10
+    backgroundColor = look.paper; layer.borderColor = look.line.cgColor; layer.borderWidth = 1; layer.cornerRadius = look.round; layer.shadowOpacity = 0.25; layer.shadowRadius = 8; layer.shadowOffset = CGSize(width: 0, height: 4)
+    words.frame = CGRect(x: 9, y: 5, width: wide - 18, height: high - 10); addSubview(words)
+    let above = box.minY - space - high
+    frame = CGRect(x: max(space, min(box.minX, window.bounds.width - wide - space)), y: above < space ? box.maxY + space : above, width: wide, height: high)
+    window.addSubview(self)
+  }
+  required init?(coder: NSCoder) { fatalError() }
 }

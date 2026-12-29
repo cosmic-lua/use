@@ -35,12 +35,12 @@ function Own.text(name: string): string
   return text or ""
 end
 
---- Calls `look` now, and again after each change of the files or folders `names` in the home folder, until this task is cancelled. Where the system
---- cannot watch a file, it calls `look` each 300 ms.
+--- Calls `look` now, and again after each change of the files or folders `names`, until this task is cancelled. A name that is no full path is one in
+--- the home folder. Where the system cannot watch a file, it calls `look` each 300 ms.
 function Own.follow(names: {string}, look: function())
   local paths: mut {string} = {}
   for i, name in ipairs(names) do
-    paths[i] = Own.HOME .. "/" .. name
+    paths[i] = if String.starts_with(name, "/") then name else Own.HOME .. "/" .. name end
   end
   local watch, _ = Watch.open(paths)
   if watch == nil then

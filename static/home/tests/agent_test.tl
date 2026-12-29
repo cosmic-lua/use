@@ -398,23 +398,50 @@ local function test_lines_wait_while_an_agent_works()
   end)
 end
 
-local function test_an_agent_that_watches_the_notes_gets_a_new_one()
+local function test_an_agent_works_on_the_comments_that_the_person_gives_it()
   local step = 0
   Model.run(function(_, _)
     step = step + 1
-    if step == 1 then return { name = "watch", input = { name = "+notes" } } end
-    if step == 3 then
+    if step == 1 then
       return { name = "change", input = { name = "home.md", old = "Everything here is text or a file that you can change.", new = "Everything here is only text." } }
     end
-    return if step == 2 then "I watch." else "Changed." end
+    if step == 2 then
+      return { name = "comment", input = { id = "home.md#c1", words = "I say only that now.", closed = true } }
+    end
+    if step == 3 then
+      return { name = "comment", input = { id = "practice/plan.md#c1", words = "Which day?" } }
+    end
+    if step == 4 then return { name = "comments", input = { where = "practice" } } end
+    if step == 5 then
+      return { name = "comment", input = { id = "home.md", on = "text windows", words = "nice words" } }
+    end
+    return "Changed."
   end, function(desk, model)
-    desk:line("+OpenRouter", "watch my notes")
-    desk:text("+OpenRouter", "I watch.")
-    desk:select("home.md", "text windows")
+    -- Without comments, the model is not asked.
+    desk:press("+OpenRouter", "Comments")
+    desk:text("+OpenRouter", "0 open comments on the open windows")
+    assert(#model.told == 0, desk:picture())
+    desk:select("home.md", "text or a file")
     desk:comment("home.md", "say only")
+    desk:commented("home.md", "say only")
+    desk:line("home.md", "Comments add practice/plan.md snacks 'which ones?'; echo made")
+    desk:over("+Comments")
+    -- Typed with a folder, the word gives it those on the files there. Without one, those on the windows.
+    desk:line("+OpenRouter", "Comments ./")
     desk:text("+OpenRouter", "Changed.")
-    assert(model.told[3]!:find("say only", 1, true) ~= nil, model.told[3]!)
+    local told = model.told[1]!
+    assert(told:find('home.md#c1 at home.md:3 on "text or a file"', 1, true) ~= nil and told:find("the person, 20", 1, true) ~= nil and told:find("say only", 1, true) ~= nil, told)
+    assert(told:find("practice/plan.md#c1", 1, true) ~= nil and told:find("which ones?", 1, true) ~= nil, told)
     desk:text("home.md", "Everything here is only text.")
+    assert(desk:commented("home.md", "nice words") == "text windows")
+    assert(desk:file("home.md.marks.svg")!:find('data%-by="%+OpenRouter"[^>]*>I say only that now%.') ~= nil, desk:file("home.md.marks.svg"))
+    assert(desk:file("practice/plan.md.marks.svg")!:find('data%-by="%+OpenRouter"[^>]*>Which day%?') ~= nil)
+    -- A sentence that begins with the word is a message.
+    local asked = #model.told
+    desk:line("+OpenRouter", "Comments are fine")
+    desk:wait("the message", function(): true?
+      return if #model.told > asked and model.told[asked + 1]!:find("Comments are fine", 1, true) ~= nil then true else nil end
+    end)
     -- The change can be undone after a new start, and the words of the agent stay.
     local again = Desk.again(desk)
     again:text("+OpenRouter", "Changed.")
@@ -424,7 +451,27 @@ local function test_an_agent_that_watches_the_notes_gets_a_new_one()
   end)
 end
 
-local function test_a_word_for_the_notes_is_no_line_for_the_model()
+local function test_an_agent_gets_the_comments_on_its_own_window_and_not_on_that_of_another()
+  Model.run(function(_, _) return "Beans are good." end, function(desk, model)
+    desk:line("+OpenRouter", "go")
+    desk:text("+OpenRouter", "Beans are good.")
+    desk:line("home.md", "OpenRouter")
+    desk:text("+OpenRouter2", "answers here")
+    desk:select("+OpenRouter", "Beans")
+    desk:comment("+OpenRouter", "which beans?")
+    desk:commented("+OpenRouter", "which beans?")
+    local asked = #model.told
+    desk:press("+OpenRouter2", "Comments")
+    desk:text("+OpenRouter2", "0 open comments")
+    assert(#model.told == asked, desk:picture())
+    desk:press("+OpenRouter", "Comments")
+    desk:wait("the comment", function(): true?
+      return if #model.told > asked and model.told[asked + 1]!:find("which beans?", 1, true) ~= nil then true else nil end
+    end)
+  end)
+end
+
+local function test_the_name_of_a_window_is_no_line_for_the_model()
   Model.run(function(_, role)
     if role == "tool" then return "Here is **what** I did." end
     return { name = "run", input = { line = "echo one" } }
@@ -434,13 +481,10 @@ local function test_a_word_for_the_notes_is_no_line_for_the_model()
     desk:drawn("+OpenRouter", "<strong>what</strong>")
     assert(desk:window("+OpenRouter").body:find("```steps\nran `` echo one ``\n```", 1, true) ~= nil, desk:picture())
     local asked = #model.told
-    desk:press("+OpenRouter", "+Notes")
-    desk:window("+Notes")
-    desk:press("+OpenRouter", "+Notes")
+    desk:press("+OpenRouter", "+Plan")
+    desk:window("+Plan")
+    desk:press("+OpenRouter", "+Plan")
     assert(#desk:names() == 3 and #model.told == asked, desk:picture())
-    desk:press("+OpenRouter", "Read")
-    desk:text("+OpenRouter", "which is empty")
-    assert(#model.told == asked, desk:picture())
   end)
 end
 

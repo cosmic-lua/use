@@ -99,7 +99,7 @@ local function test_a_selection_stays_in_one_window()
       assert(seen:find("This page shows", 1, true) ~= nil and seen:find("second text", 1, true) == nil, seen)
     end)
     it:is("the window of the selection", "[!!its.held('home.md'), !!its.held('two.md'), document.activeElement.className]", { true, false, "body" })
-    -- A note about a part of a line, which a copy has, too.
+    -- A comment on a part of a line, which a copy has, too.
     local first, last = ends(it, "two.md", "second text")
     it:drag(first, last)
     it:is("the selection", "its.held('two.md')", "second text")
@@ -108,8 +108,7 @@ local function test_a_selection_stays_in_one_window()
     it:is("the copy", "globalThis.copied", "second text")
     it:type("why second")
     it:press("Enter")
-    it:text("+Notes", "why second")
-    it:text("+Notes", "second text")
+    it:is("the comment", "its.window('two.md').querySelector('.remark')?.title", "why second")
     -- All, a word, a paragraph, and more with Shift.
     it:click(it:at("() => its.middle(its.words('two.md', 'Last'))"))
     it:press("Control+a")
@@ -176,5 +175,22 @@ local function test_the_colored_text_follows_the_field()
     it:is("the field", TOPS, { 1234, 1234 })
     it:js("its.window('long.md').querySelector('.typed').scrollTop = 300")
     it:is("the colored text", TOPS, { 300, 300 })
+  end)
+end
+
+--- A selection over a table has no gaps between its cells. A part of a cell is only as wide as its words.
+local function test_a_selection_over_a_table()
+  Page.run({}, function(it: Page)
+    it:line("home.md", "printf 'Some `code here` first.\\n\\n| what | count |\\n|---|--:|\\n| `render` span | 63 |\\n| none |  |\\n\\nThe end.\\n' > p.md; win plumb p.md")
+    it:window("p.md")
+    it:is("a table", "!!its.window('p.md').querySelector('td')", true)
+    local PICKED <const> = "[...its.window('p.md').querySelectorAll('.picked')].map(it => it.textContent)"
+    it:js("() => { const body = its.window('p.md').querySelector('.body'); body.focus(); getSelection().selectAllChildren(body); }")
+    it:is("all cells and all code", PICKED, { "code here", "what", "count", "render span", "render", "63", "none", "" })
+    it:js("() => { its.window('p.md').querySelector('table').mine = true; }")
+    it:line("home.md", "printf 'Some `code here` first.\\n\\n| what | count |\\n|---|--:|\\n| `render` span | 63 |\\n| none |  |\\n\\nThe end. More.\\n' | win write p.md/body")
+    it:is("a longer text keeps the table", "[/More/.test(its.window('p.md').textContent), its.window('p.md').querySelector('table').mine]", { true, true })
+    it:js("() => { const range = its.words('p.md', 'span'); getSelection().removeAllRanges(); getSelection().addRange(range); }")
+    it:is("a word of a cell", "[its.held('p.md'), " .. PICKED .. ".length]", { "span", 0 })
   end)
 end

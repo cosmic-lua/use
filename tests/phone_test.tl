@@ -1,4 +1,5 @@
 local Clock = require("cosmic.clock")
+local Json = require("cosmic.json")
 local Page = require("tests.page")
 local Test = require("cosmic.test")
 
@@ -14,6 +15,30 @@ local function swipe(it: Page, x: number, y: number, dx: number, dy: number)
     assert(Clock.sleep(Clock.ms(16)))
   end
   assert(it.page:fingers({}))
+end
+
+--- One finger stays at (`x`, `y`), and another one beside it goes by each of the ways that follow, up or down.
+--- `paused` stops for a while on the way. The first finger stays long enough to select a word.
+local function beside(it: Page, x: number, y: number, paused: boolean, ...: number)
+  -- The event `touchEnd` has the finger that leaves. `Page.fingers` lifts only all of them.
+  local function touch(kind: string, id: integer, at_x: number, at_y: number)
+    local other: Json.Value = { id = id, x = at_x, y = at_y }
+    local all: {Json.Value} = if id == 1 or kind == "touchEnd" then { other } else { { id = 1, x = x, y = y }, other } end
+    assert(it.page:send("Input.dispatchTouchEvent", { type = kind, touchPoints = Json.array(all) }))
+  end
+  it:still()
+  touch("touchStart", 1, x, y)
+  assert(Clock.sleep(Clock.ms(800)))
+  for _, dy in ipairs({ ... }) do
+    touch("touchStart", 2, x + 150, y)
+    for n = 1, 10 do
+      touch("touchMove", 2, x + 150, y + (dy * n) / 10)
+      assert(Clock.sleep(Clock.ms(if paused and n == 6 then 250 else 16 end)))
+    end
+    touch("touchEnd", 2, x + 150, y + dy)
+    assert(Clock.sleep(Clock.ms(400)))
+  end
+  touch("touchEnd", 1, x, y)
 end
 
 --- A phone: one window fills the page, swipes go to others, and a finger on a command brings no keyboard.
@@ -41,8 +66,8 @@ local function test_a_phone()
       end
     end
     here("home fills the page", "home.md")
-    it:line("home.md", "+Notes")
-    here("a new window shows", "+Notes")
+    it:line("home.md", "+Plan")
+    here("a new window shows", "+Plan")
     it:js("document.activeElement.blur()")
     swipe(it, 40, 400, 300, 0)
     here("to the left column", "home.md")
@@ -58,7 +83,7 @@ local function test_a_phone()
     it:is("a text scrolls", "its.window('home.md').querySelector('.body').scrollTop > 200", true)
     here("and the window stays", "home.md")
     swipe(it, 330, 400, -290, 0)
-    here("to the right", "+Notes")
+    here("to the right", "+Plan")
     swipe(it, 40, 400, 300, 0)
     here("to the left", "home.md")
     down()
@@ -67,6 +92,23 @@ local function test_a_phone()
     here("down on the tag goes up", "home.md")
     down()
     here("and back", "+echo")
+    local TOP <const> = "Math.round(its.window('home.md').querySelector('.body').scrollTop)"
+    beside(it, 100, 300, false, 200)
+    here("a finger beside one that stays goes up", "home.md")
+    it:is("the person is there now", "its.current()", "home.md")
+    local top = it:get(TOP)
+    beside(it, 100, 400, false, -40)
+    here("a short way goes back", "home.md")
+    beside(it, 100, 400, false, -200, 200, -200)
+    here("three times, while the first finger stays", "+echo")
+    it:is("the text has not scrolled", TOP, top)
+    it:is("and no text is selected", "getSelection().isCollapsed", true)
+    beside(it, 100, 400, false, 200)
+    here("up again", "home.md")
+    -- A program takes the text below the fingers out of the page, as a new drawing does. Here it comes back later.
+    it:js("() => addEventListener('touchmove', () => { const body = its.window('home.md').querySelector('.body'), all = [...body.childNodes]; body.replaceChildren(); setTimeout(() => body.replaceChildren(...all), 300); }, {once: true, capture: true})")
+    beside(it, 100, 400, false, -200)
+    here("a text that goes away below the fingers", "+echo")
     word("+echo", "Del")
     it:is("a finger on Del, no keyboard", "[!!its.window('+echo'), document.activeElement.className === 'tag']", { false, false })
     -- The page goes to a window that comes within five seconds of the press. On a machine with too much work, the first start of List takes longer,
@@ -80,13 +122,20 @@ local function test_a_phone()
     here("List lists the windows", "+List")
     assert(it.page:tap(it:part("+List", ".body a", "home.md")))
     here("a press goes there", "home.md")
-    -- A note about what is selected.
+    -- A comment on what is selected.
     it:js("() => { const all = getSelection(); all.removeAllRanges(); all.addRange(its.words('home.md', 'This page')); }")
     assert(it.page:tap(it:at("() => { const {right, top} = its.tag('home.md').getBoundingClientRect(); return {x: right - 30, y: top + 20}; }")))
     it:is("the cursor", "document.activeElement === its.tag('home.md')", true)
     it:type("nice")
     it:press("Enter")
-    it:text("+Notes", "nice")
+    it:is("the comment", "its.window('home.md').querySelector('.remark')?.title", "nice")
+    it:is("its group fits the screen", "(({left, right}) => left >= 0 && right <= innerWidth)(document.querySelector('.group').getBoundingClientRect())", true)
+    assert(it.page:tap(it:part("home.md", ".remark")))
+    it:is("a tap folds it", "its.window('home.md').querySelector('.remark').textContent", "▸1")
+    assert(it.page:tap(it:part("home.md", ".remark")))
+    it:is("and opens it", "its.window('home.md').querySelector('.remark').textContent", "▾1")
+    assert(it.page:tap(it:part("home.md", ".does button", "Close")))
+    it:is("no comment is left", "document.querySelectorAll('.remark, .group').length", 0)
     -- The map.
     word("page", "List")
     here("the list again", "+List")
@@ -112,5 +161,81 @@ local function test_a_phone()
     it:js("document.activeElement.blur()")
     assert(it.page:resize(393, 380))
     it:is("above the keyboard", "its.all('.window').every(it => it.getBoundingClientRect().height < 345)", true)
+  end)
+end
+
+--- Taps of a finger select a word, then larger units, in a rendered text and in the source.
+local function test_taps_select_larger_units()
+  Page.run({ width = 393, height = 659, scale = 3, phone = true }, function(it: Page)
+    --- Taps on `words`, and checks the selection.
+    local function tap(words: string, wanted: string, times?: integer)
+      local at = it:at("words => { const {left, top, width, height} = its.words('home.md', words).getClientRects()[0]; return {x: left + width / 2, y: top + height / 2}; }", words)
+      for _ = 1, times or 1 do
+        assert(it.page:tap(at))
+      end
+      it:is("a tap on " .. words, "its.held('home.md') ?? ''", wanted)
+    end
+    local FIRST <const>, ALL <const> = "This page shows text windows, side by side in columns.", "(it => [it.startsWith('This page shows'), it.endsWith('can change.')])(its.held('home.md') ?? '')"
+    -- A heading too, beside the sign that collapses it.
+    tap("use", "use", 2)
+    tap("windows", "windows", 2)
+    -- However slow the next tap is.
+    assert(Clock.sleep(Clock.ms(600)))
+    tap("windows", FIRST)
+    assert(it.page:tap(it:at("its.middle(its.words('home.md', 'side'))")))
+    it:is("the paragraph", ALL, { true, true })
+    swipe(it, 200, 500, 0, -60)
+    it:is("a scroll keeps it", ALL, { true, true })
+    tap("basics", "")
+    -- After the largest unit, nothing is selected. Taps can come faster than the answers.
+    tap("windows", "", 6)
+    -- The same in the source.
+    it:js("document.activeElement.blur()")
+    it:command("home.md", "Edit")
+    it:is("the source", "its.field('home.md').checkVisibility()", true)
+    it:js("() => { its.field('home.md').scrollTop = 0; document.activeElement.blur(); }")
+    local field = it:at("() => { const {left, top} = its.field('home.md').getBoundingClientRect(); return {x: left + 40, y: top + 70}; }")
+    assert(it.page:tap(field))
+    assert(it.page:tap(field))
+    local chosen <const> = "(it => it.value.slice(it.selectionStart, it.selectionEnd))(its.field('home.md'))"
+    it:is("a word", chosen, "This")
+    assert(it.page:tap(field))
+    it:is("its sentence", chosen, FIRST)
+    assert(it.page:tap(it:at("() => { const {left, bottom} = its.field('home.md').getBoundingClientRect(); return {x: left + 40, y: bottom - 60}; }")))
+    it:is("a tap beside it", chosen, "")
+  end)
+end
+
+--- A tablet shows the windows of a column below each other. There, too, a finger beside one that stays goes through them.
+local function test_a_tablet()
+  Page.run({ width = 1100, height = 800, phone = true }, function(it: Page)
+    for _, name in ipairs({ "a.txt", "b.txt" }) do
+      it:line("page", "New " .. name)
+      it:is("the new window is active", "its.current()", name)
+    end
+    it:still()
+    local names = assert(Json.array_of(it:get("its.names()")))
+    assert(#names == 3, tostring(#names))
+    -- The first finger chooses the window below it, as each press does.
+    local function on(name: Json.Value, ...: number)
+      local at = it:at("name => its.middle(its.window(name))", name)
+      beside(it, 100, at.y, false, ...)
+    end
+    on(names[1]!, -100)
+    it:is("one swipe goes to the next one", "its.current()", names[2]!)
+    it:is("it has half of the column or more", "(it => it.offsetHeight / it.parentElement.clientHeight >= .45)(document.querySelector('.window.current'))", true)
+    on(names[1]!, -100, -100)
+    it:is("two swipes beside the same finger", "its.current()", names[3]!)
+    it:is("no text has the keyboard", "document.activeElement.matches('textarea, .tag')", false)
+    on(names[3]!, -40)
+    it:is("a short way goes back", "its.current()", names[3]!)
+    beside(it, 100, it:at("name => its.middle(its.window(name))", names[3]!).y, true, 100)
+    it:is("and up", "its.current()", names[2]!)
+    -- Two fingers that arrive together are for the map.
+    for n = 0, 7 do
+      assert(it.page:fingers({ { x = 200 + n * 25, y = 300 }, { x = 800 - n * 25, y = 300 } }))
+    end
+    assert(it.page:fingers({}))
+    it:is("the map", MAP, 1)
   end)
 end

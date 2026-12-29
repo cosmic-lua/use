@@ -12,6 +12,9 @@
 --- Up and Down in the bar of a tag are the calls `past up` and `past down`. The answer is a new `tag` and the place of the cursor.
 --- `past up body` and `past down body` are the same in the last line of a console, with a new `body`.
 ---
+--- The program stores a change within 2 seconds. The call `store` to `page/ctl` stores all changes before its `did`: a host sends it before it ends the
+--- machine without the end of its input.
+---
 --- The program sends `ready` after its first state. It answers each call except `page/measure` with `did`, which has the number of the call, or 0.
 ---
 --- `page/measure` takes records of how long things took in the host, for the app Measure, which explains their kinds: a list of
@@ -24,11 +27,19 @@
 local record Host
   enum Kind
     -- Messages that say how something is now. A newer one replaces an older one of the same kind and id.
-    -- Three are different: `more` adds to a text, `times` changes only the times that it names, and `strip` changes only the fields that it has.
+    -- Two are different: `more` adds to a text, and `times` changes only the times that it names.
 
-    --- The columns and their windows, in `columns`. What is not in it is gone.
+    --- The columns and their windows, in `columns`, and which columns are in view. What is not in it is gone. The host draws the columns with `seen`
+    --- beside each other. The others wait at their left and right, in the same order. If only the view changed, the host moves the columns there.
+    --- With `id`, the layout is the answer to an act on that part, or the next message goes to it. The host then makes no other window active.
+    ---
+    --- The program gets this in `page/room`: the `width` of the host, `least`, the minimum width of a column, and `single`, whether it shows one column,
+    --- however wide it is. `page/ctl` moves the view: `left`, `right`, `turn BY`, which is also for a move that the host has made itself, and
+    --- `column N`. `ID/ctl` has `size` for a click on the handle of a column or a window, `raise` after a scroll to a window, and `focus` for a window that
+    --- is out of view. After a drag, the host writes `page/layout` in the form of this message. For each window, `page/room` has the height of its tag,
+    --- `tag`, and of all its text, `text`, its height now, `high`, and its maximum height if it has one, `most`.
     "layout"
-    --- How many columns fit in the page, in `count`, and how many windows a column shows, in `rows`. At the start also the id of the first one, `first`, those of the first window in view of each column, `tops`, and `shares`, which the host sent (`page/view`).
+    --- How many windows a column shows, in `rows`.
     "strip"
     --- The tag of `id`, in `text`.
     "tag"
@@ -49,7 +60,7 @@ local record Host
     --- The marked texts in the window `id`, in `text`, with an empty line between them.
     "marks"
     --- The marks that are drawn on the window `id`, in `marks`, and the `tool` with which the person draws there now: `pen`, `arrow`, `box` or `text`. Without
-    --- `tool` the person does not draw. With `page` as the id, the person wants to draw on the active window.
+    --- `tool` the person does not draw. `comments` has the open comments on the window. With `page` as the id, the person wants to draw on the active window.
     "drawing"
     --- The syntax colors of the window `id`, for its text of `units` length. `colors` has a list for each color: the distance from the start of the
     --- last range, then the length, for each range. Without `colors` the text has none.
@@ -99,16 +110,15 @@ local record Host
     --- Put the cursor at the end of the tag of `id`, or of its text if its state has `console`. With `to`, put it at that position of the tag, if the tag
     --- has the cursor already. With `body` too, that is a position of the text.
     "cursor"
-    --- Go to the window `id`, and put the cursor at the end of its text.
-    "write"
     --- Bring the window `id` to the place that the host sent (`where`), `data`, in the form of the host: `before` its first text, `back` after a jump, or `lost` for a page that has
     --- no active window (`how`).
     "place"
-    --- Do for the window `id` what `Run`, `Now` or `Comment` does now: `run`, `quote`, `send`, `now`, `back`, `now back`, `note` or `note WORD` (`how`).
+    --- Do for the window `id` what `Run`, `Now` or `Comment` does now (`how`): `run`, `send`, `now`, or `comment`, which reports
+    --- the words in the tag with `enter` as a comment. `comment c1` puts the cursor in the field of that comment.
     "act"
     --- Do the command `how` for the window `id`, such as `Look WORDS` or `More`. It needs the selection, the cursor or the search of the page.
     "does"
-    --- What the line in the tag of `id` was: `run`, `ask` for the words of a note, or `note` (`how`). After a note, `text` then stands after the bar.
+    --- What the line in the tag of `id` was: `run`, `ask` for the words of a comment, or `comment` (`how`). After a comment, `text` then stands after the bar.
     "entered"
     --- The words that came so far of the speech for the window `id`, as a range in the text if `body` is true, else in the tag. Others can replace them.
     "spoken"
@@ -122,14 +132,8 @@ local record Host
     "hush"
     --- Show all windows small.
     "map"
-    --- Move the columns by one, to the left if `by` is -1 and to the right if it is 1.
-    "turn"
     --- Return to the place before the last jump.
     "back"
-    --- Give the window `id` a size in its column. `how` is `all` for all the space, `tag` for only its tag, or `share` for its share from before.
-    "size"
-    --- Show the column number `n`.
-    "column"
     --- The picture `name`, in base64 in `data`.
     "picture"
     --- Open the address `text` outside of the page.
@@ -145,14 +149,20 @@ local record Host
   --- A window in the layout, with its share of the space.
   record Row
     id: string
+    --- Its share of the height of the windows in view. A window out of view keeps the share that it had.
     size: number
+    --- Whether it is in view in its column. The others wait above and below it, in the same order, and a host shows a letter for each.
+    seen: boolean
+    --- `all` if the window has all the space, also more than its text needs, or `tag` if only its tag shows.
+    how?: string
   end
   record Column
     id: string
+    --- Its share of the width. A column out of view has that of the place where it would be.
     size: number
     windows: {Row}
-    --- Whether the page shows the column now. Only a program that reads `page/layout` gets this.
-    seen?: boolean
+    --- Whether it is in view.
+    seen: boolean
   end
 
   --- How the host shows a window.
@@ -171,8 +181,6 @@ local record Host
     fits: boolean
     --- Whether a program takes the lines that the person types at the end of its text.
     console: boolean
-    --- Whether the person writes about a quote.
-    quoting: boolean
     --- The key that a program asks for: its host, the start of the key, and a prompt. Or "".
     hidden: string
     --- Whether its source is Markdown, so that a host shows signs at its headings.
@@ -192,6 +200,8 @@ local record Host
     "arrow"
     "box"
     "text"
+    --- Only for lib/drawing.tl. The host gets comments apart from the marks, in `comments`.
+    "comment"
   end
   --- Words in the text of a window. The host knows the rectangle in which they stand now. Without words, that is the start of the text, without a size.
   record Spot
@@ -221,6 +231,27 @@ local record Host
     lines?: {string}
     --- Whether the words were deleted. The mark is then at a letter beside their place.
     pale?: boolean
+  end
+  --- A text of a comment, also as HTML. `at` is its time, as in RFC 3339, or "". `by` is the name of the agent that wrote it. The person has none.
+  record Said
+    at: string
+    by?: string
+    text: string
+    html: string
+  end
+  --- An open comment on words of a window. The host shows its texts and a field for an answer as a group under the line of the words, and at the end of
+  --- that line a sign with the number of the texts. If the comment is `folded`, it shows only the sign. A press on it writes `folded` for this comment, and
+  --- with Option for `all` on the window. The host moves the words behind a change as those of a mark. A host without groups marks the words, and takes an answer in the tag
+  --- (`asking` with the `id` in `enter`). Lines of `ctl`: `comment {"text":"two cups","start":4,"end":12,"words":"enough?"}` makes a
+  --- comment on the selection, `comment {"id":"c1","words":"yes"}` adds an answer, and `comment {"id":"c1","closed":true}` closes it.
+  --- `comment {"id":"c1","folded":true,"all":true}` folds all.
+  record Remark
+    id: string
+    on: Spot
+    says: {Said}
+    --- Whether the words were deleted. The comment is then at a letter beside their place.
+    pale?: boolean
+    folded?: boolean
   end
   --- A word of the text, or the source of a picture: a range in the `text` of [`Near`], and its rectangle.
   record Word
@@ -402,17 +433,14 @@ local record Host
     jump?: boolean
     mine?: boolean
     columns?: {Column}
-    count?: integer
     rows?: integer
-    first?: string
-    tops?: {string}
-    shares?: string
     state?: State
     work?: string
     says?: string
     listens?: boolean
     levels?: {number}
     marks?: {Mark}
+    comments?: {Remark}
     tool?: string
     colors?: {string: {integer}}
     sections?: {Section}
@@ -425,7 +453,6 @@ local record Host
     own?: {string}
     how?: string
     body?: boolean
-    by?: integer
     n?: integer
     --- For `body`: this is the output of another run, so show it from its start and follow it.
     anew?: boolean

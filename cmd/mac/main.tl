@@ -21,6 +21,7 @@ local Codec = require("cosmic.codec")
 local Commit = require("site.commit")
 local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
+local Message = require("cmd.mac.message")
 local Proc = require("cosmic.proc")
 local String = require("cosmic.string")
 local Testflight = require("cmd.ios.testflight")
@@ -57,9 +58,12 @@ local ENTITLEMENTS <const> = [[
 <key>com.apple.security.app-sandbox</key><true/>
 <key>com.apple.security.network.client</key><true/>
 <key>com.apple.security.device.audio-input</key><true/>
-<key>com.apple.security.files.user-selected.read-only</key><true/>
+<key>com.apple.security.files.user-selected.read-only</key><true/>MORE
 </dict></plist>
 ]]
+--- What only an app with a signature of Apple can have: the passkeys of the site, which names the app (cmd/site). macOS does not start another app that asks
+--- for this.
+local PASSKEYS <const> = "\n<key>com.apple.developer.associated-domains</key><array><string>webcredentials:use.cosmic.as</string></array>"
 
 --- What Xcode reads of an archive that it did not make itself.
 local ARCHIVE <const> = [[
@@ -96,6 +100,7 @@ local function build(product: string): string
   assert(Fs.stat(MACHINE) ~= nil, "there is no " .. MACHINE .. ": cmd/machine/main.tl says how to make it")
   assert(Fs.remove_tree("mac/CosmicHost.xcframework"))
   assert(Fs.copy_tree(MACHINE .. "/CosmicHost.xcframework", "mac/CosmicHost.xcframework"))
+  Message.make()
   run({ "/usr/bin/swift", "build", "-c", "release", "--package-path", "mac", "--product", product }, 15)
   return "mac/.build/release/" .. product
 end
@@ -155,14 +160,14 @@ local function said(words: {string}): string
   return String.trim(result.stdout or "")
 end
 
---- Writes the app that TestFlight gets to `app`, with a signature that names nobody.
-local function bundle_for_store(app: string, number: string)
+--- Writes the app that TestFlight gets to `app`, with a signature that names nobody. `rights` are more lines of what it can do.
+local function bundle_for_store(app: string, number: string, rights: string)
   local xcode, its = said({ "/usr/bin/xcodebuild", "-version" }):match("^Xcode (%S+)\nBuild version (%S+)")
   local sdk, its_sdk = said({ "/usr/bin/xcrun", "--sdk", "macosx", "--show-sdk-version" }), said({ "/usr/bin/xcrun", "--sdk", "macosx", "--show-sdk-build-version" })
   local major, minor = assert(xcode, "Xcode is not selected"):match("^(%d+)%.?(%d*)")
   -- Xcode writes these for its own projects, and Apple asks for them.
   local more = "\n<key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>" ..
-    "\n<key>CFBundleSupportedPlatforms</key><array><string>MacOSX</string></array>"
+    "\n<key>ITSAppUsesNonExemptEncryption</key><false/>\n<key>CFBundleSupportedPlatforms</key><array><string>MacOSX</string></array>"
   for name, value in pairs({ DTPlatformName = "macosx", DTPlatformVersion = sdk, DTPlatformBuild = its_sdk, DTSDKName = "macosx" .. sdk, DTSDKBuild = its_sdk,
       DTXcodeBuild = its!, DTXcode = ("%02d%s0"):format(math.tointeger(tonumber(major!))!, if minor ~= "" then minor! else "0" end), BuildMachineOSBuild = said({ "/usr/bin/sw_vers", "-buildVersion" }) }) do
     more = more .. "\n<key>" .. name .. "</key><string>" .. value .. "</string>"
@@ -170,7 +175,7 @@ local function bundle_for_store(app: string, number: string)
   bundle(app, STORE_ID, number, more)
   local allows = OUT .. "/sandbox.entitlements"
   assert(Fs.mkdirs(OUT))
-  assert(Fs.write(allows, ENTITLEMENTS))
+  assert(Fs.write(allows, (ENTITLEMENTS:gsub("MORE", rights))))
   -- The export for TestFlight keeps what this signature allows.
   run({ "/usr/bin/codesign", "--force", "--options", "runtime", "--entitlements", allows, "--sign", "-", app }, 1)
 end
@@ -203,7 +208,7 @@ end
 --- Opens the app that TestFlight gets, quits it, and looks at what it kept: the theme, which the program of the windows sends when it works.
 local function sandbox()
   local app = SANDBOX .. "/cosmic.app"
-  bundle_for_store(app, "1")
+  bundle_for_store(app, "1", "")
   local its = assert(Env.get("HOME")) .. "/Library/Containers/" .. STORE_ID .. "/Data/Library"
   assert(Fs.stat(its) == nil, "the app of TestFlight has been used on this Mac, and this test would change its disk")
   run({ "/usr/bin/open", app }, 1)
@@ -231,11 +236,11 @@ end
 local function upload(given: {string: string}): boolean
   local work = assert(Fs.mkdtemp("mac-"))
   local archive = work .. "/cosmic.xcarchive"
-  bundle_for_store(archive .. "/Products/Applications/cosmic.app", given["BUILD_NUMBER"]!)
+  bundle_for_store(archive .. "/Products/Applications/cosmic.app", given["BUILD_NUMBER"]!, PASSKEYS)
   assert(Fs.write(archive .. "/Info.plist", (ARCHIVE:gsub("%f[%w]ID%f[%W]", STORE_ID):gsub("%f[%w]BUILD%f[%W]", given["BUILD_NUMBER"]!):gsub("%f[%w]TEAM%f[%W]", given["APPLE_TEAM_ID"]!))))
   local passed = Testflight.send(archive, work, given)
   assert(Fs.remove_tree(work))
-  return passed
+  return passed and Testflight.arrives("MAC_OS", given)
 end
 
 local function install(which?: string)

@@ -8,16 +8,16 @@ Each window has an id, such as `k3f9a`. You can use its name in place of the id.
 
 - `win ls` lists the windows, each with its id, name and state.
 - `win cat k3f9a/body` prints the text, and `win cat k3f9a/tag` prints the tag. `win cat k3f9a/ran` prints the line that made the window.
-- `win take +Notes/body` prints the text and empties the window.
+- `win take +Plan/body` prints the text and empties the window.
 - `win cat k3f9a/state` prints what its program reported, as JSON.
 - `win cat k3f9a/values` prints the values of its forms, as JSON.
-- `win cat k3f9a/drawing` prints the marks that are drawn on the window, as SVG.
-- `win follow k3f9a` prints each event of the window. `win follow page` prints the events of all windows, with each new note.
+- `win cat k3f9a/drawing` prints the marks and the comments on the window, as SVG. `win cat page/comments` prints the comments on all windows, as JSON.
+- `win follow k3f9a` prints each event of the window. `win follow page` prints the events of all windows, with each new comment.
 
 ## change
 
 - `win write k3f9a/body WORDS` replaces the text. Without words, it reads the standard input. A write to `k3f9a/add` adds to the end.
-- `win write k3f9a/drawing '<svg><rect data-on="two cups"/></svg>'` replaces the marks. A `rect` is a box, a `line` an arrow, a `text` a text, and a `path` a line of the pen. `data-on` has the words that the mark is on, and `data-to` those at the end of an arrow. The page finds the place. `data-on-at="5:1"` gives the line and the letter, if the words are there more than once.
+- `win write k3f9a/drawing '<svg><rect data-on="two cups"/></svg>'` replaces the marks, and not the comments. A `rect` is a box, a `line` an arrow, a `text` a text, and a `path` a line of the pen. `data-on` has the words that the mark is on, and `data-to` those at the end of an arrow. The page finds the place. `data-on-at="5:1"` gives the line and the letter, if the words are there more than once.
 - `win write k3f9a/tag "plan.md Del make |"` sets the tag. The words become commands.
 - `win write k3f9a/tag "guide/03-files.md Edit Get Del |"` and then `win write k3f9a/ctl get` show another file in the same window. [Apps](10-apps.md) makes a command of it.
 - `win write k3f9a/status "14:46"` shows a short text at the right of the tag. It is Markdown, so it can contain a button: `[Stop](!Stop)`.
@@ -27,7 +27,7 @@ Each window has an id, such as `k3f9a`. You can use its name in place of the id.
   - `del`, `get`, `put`, `undo`, `redo`, `stop`, `view` and `edit` do what the words in a tag do.
   - `edit ,s/old/new/g` changes the text. It ignores what the person selected.
   - `open FILE`, `new FILE` and `move 3` do what the lines in a tag do. `move` also takes the id of a column.
-  - `note {"text": "snacks", "words": "which ones?"}` adds a note about the first place with that text.
+  - `comment {"text": "snacks", "words": "which ones?"}` makes a comment on the first place with that text. `comment {"id": "c1", "words": "apples", "closed": true}` answers the comment `c1` and closes it. The program [Comments](06-comments.md) does this for files too.
   - `press WORD` does what a click on that word does. `run LINE` runs a line as if the person typed it.
   - `hide` takes the window of a running program off the page, and `show` returns it.
   - `input` lets the program receive each line that the person types after the bar, as an event `line`.
@@ -63,7 +63,7 @@ In Teal, call `State.working("Pushing image", 40)`, `State.blocked`, `State.done
 ## the page
 
 - `page/tag` is the tag at the top, and `page/status` is the text at its right.
-- `page/layout` lists the columns and their windows, as JSON. `seen` marks the columns that are in view. A write restores a layout:
+- `page/layout` lists the columns and their windows, as JSON. `seen` marks the columns and windows that are in view, and `size` is the share of the width of a column, or of the height of a window. A write restores a layout:
 
   ```sh
   before=$(win cat page/layout)
@@ -71,7 +71,7 @@ In Teal, call `State.working("Pushing image", 40)`, `State.blocked`, `State.done
   ```
 
   Windows that opened since then stay on the page.
-- `win write page/ctl newcol` makes a column. `win write ID/ctl show` brings it into view. `column 3`, `left` and `right` bring columns into view. `tidy`, `map`, `lock` and `restart` do what the words in the tag do.
+- `win write page/ctl newcol` makes a column. `win write ID/ctl show` brings it into view. `column 3`, `left` and `right` bring columns into view, and `win write ID/ctl focus` goes to a window. `tidy`, `map`, `lock` and `restart` do what the words in the tag do.
 
 The start of [apps/windows/main.tl](~/apps/windows/main.tl) lists all paths.
 

@@ -67,7 +67,8 @@
         {name: "make the site", run: "bin/cosmic cmd/site make && echo \"$GITHUB_SHA\" > o/site/commit.txt"},
         {
           uses: "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9", # v7.0.2
-          with: {name: "site", path: "o/site", "retention-days": 1, "if-no-files-found": "error", overwrite: true},
+          # The folder .well-known is hidden, and this action leaves such files out by default.
+          with: {name: "site", path: "o/site", "include-hidden-files": true, "retention-days": 1, "if-no-files-found": "error", overwrite: true},
         },
       ],
     },

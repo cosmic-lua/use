@@ -115,6 +115,8 @@ local class Desk
   parts: mut {string: Part}
   --- The ids of the windows, by column.
   mut columns: mut {{string}}
+  --- The numbers of the columns in view, such as `2,3`.
+  mut seen: string
   column_ids: mut {string}
   mut page_tag: string
   mut page_status: string
@@ -124,7 +126,7 @@ local class Desk
   mut restart: boolean
   child: Child.Handle
   --- The size of the page.
-  width: integer
+  mut width: integer
   height: integer
   --- The descriptor that the program reads.
   input: integer
@@ -156,7 +158,7 @@ local class Desk
       if kind == "status" then self.page_status = html end
       return
     end
-    if id ~= "" then
+    if id ~= "" and kind ~= "layout" then
       local part = part_of(self.parts, id)
       if kind == "tag" then
         part.tag = text
@@ -198,6 +200,7 @@ local class Desk
         table.remove(self.columns)
         table.remove(self.column_ids)
       end
+      local seen: mut {string} = {}
       for _, column in ipairs(assert(said.columns)) do
         local ids: mut {string} = {}
         for _, one in ipairs(column.windows) do
@@ -205,7 +208,9 @@ local class Desk
         end
         self.columns[#self.columns + 1] = ids
         self.column_ids[#self.column_ids + 1] = column.id
+        if column.seen == true then seen[#seen + 1] = tostring(#self.column_ids) end
       end
+      self.seen = table.concat(seen, ",")
     elseif kind == "restart" then
       self.restart = true
     elseif kind == "ready" then
@@ -214,6 +219,39 @@ local class Desk
       self.did = assert(said.n)
       if self.did == self.asked then self.refused = said.error end
     end
+  end
+
+  --- The names of the windows in view, by column, such as `home.md a.txt | b.txt`.
+  function shown(self): string
+    local out: mut {string} = {}
+    for i = #self.said, 1, -1 do
+      local columns = self.said[i]!.columns
+      if columns == nil then continue end
+      for n, column in ipairs(columns) do
+        local names: mut {string} = {}
+        for _, one in ipairs(column.windows) do
+          if one.seen then
+            names[#names + 1] = (part_of(self.parts, one.id).tag:match("^%s*([^%s|]*)")) or ""
+          end
+        end
+        out[n] = table.concat(names, " ")
+      end
+      break
+    end
+    return table.concat(out, " | ")
+  end
+
+  --- Returns the window `name` as the last layout has it.
+  function row(self, name: string): Host.Row
+    local id = self:window(name).id
+    for i = #self.said, 1, -1 do
+      for _, column in ipairs(self.said[i]!.columns or {}) do
+        for _, one in ipairs(column.windows) do
+          if one.id == id then return one end
+        end
+      end
+    end
+    error(name .. " is in no layout")
   end
 
   --- Returns what the page shows, for the message of a test that fails.
@@ -395,9 +433,11 @@ local class Desk
       end
       return nil
     end)
-    to = (to:gsub("%%(%x%x)", function(digits: string): string
+    -- As app.js, which leaves the part after `#` as it is.
+    local file = (to:match("^[^#]*") or ""):gsub("%%(%x%x)", function(digits: string): string
       return string.char(math.tointeger(tonumber(digits, 16)) or 0)
-    end))
+    end)
+    to = file .. (to:match("#.*$") or "")
     if String.starts_with(to, "!") then
       self:press(name, to:sub(2))
     else
@@ -422,14 +462,34 @@ local class Desk
     return length(body:sub(1, assert(body:find(text, 1, true)) - 1))
   end
 
-  --- Types `words` over the selection in the body of a window, and presses Enter. The words are a note.
+  --- Types `words` over the selection in the body of a window, and presses Enter. The words are a comment.
   function comment(self, name: string, words: string)
     self:line(name, words, true)
   end
 
+  --- Waits until the page has an open comment on the window `name` whose last text is `words`, and returns the words that it is on.
+  function commented(self, name: string, words: string): string
+    return self:wait("the comment " .. words .. " on " .. name, function(): string?
+      local part = self:has(name)
+      if part == nil then return nil end
+      for i = #self.said, 1, -1 do
+        local said = self.said[i]!
+        if said.kind ~= "drawing" or said.id ~= part.id then continue end
+        for _, one in ipairs(said.comments or {}) do
+          if one.says[#one.says]!.text == words then
+            return units(part.body, one.on.from, one.on.to)
+          end
+        end
+        return nil
+      end
+      return nil
+    end)
+  end
+
   --- Types `words` after the bar of a tag, and presses Enter there. The tag must have a command word. If `asking` is true, the person typed the words in
   --- the body.
-  function line(self, name: string, words: string, asking?: boolean)
+  --- `answers` is the id of a comment, if a host without a field for answers asked for an answer to it.
+  function line(self, name: string, words: string, asking?: boolean, answers?: string)
     local id = self:id_of(name)
     -- The program adds the command words of a new window after its text. What is typed before that would remove them.
     if self:has(id) ~= nil then
@@ -444,9 +504,9 @@ local class Desk
     if id == "page" then self.page_tag = tag else part_of(self.parts, id).tag = tag end
     self:write(id .. "/tag", tag)
     local at = length(tag)
-    local what: mut {string: Json.Value} = { from = at, to = at, note = false, fresh = true }
+    local what: mut {string: Json.Value} = { from = at, to = at, comment = false, fresh = true }
     if part ~= nil and part.held ~= nil then what["held"] = part.held! end
-    if asking == true then what["asking"] = { line = "" } end
+    if asking == true then what["asking"] = { line = "", id = answers or "" } end
     self:ctl(id, "enter " .. assert(Json.encode(what)))
   end
 
@@ -515,11 +575,7 @@ local class Desk
       rows[#rows + 1] = { id = id, tag = 24, text = 20 * (lines + 1) }
     end
     self.sent = self.sent + 1
-    assert(self.writer:write(assert(Json.encode({ n = self.sent, path = "page/room", data = assert(Json.encode({ width = self.width, zone = "UTC", parts = Json.array(rows) })) })) .. "\n"))
-    -- The page shows two columns. A new column comes into view, and it is the last one.
-    self.sent = self.sent + 1
-    local view = assert(Json.encode({ first = self.column_ids[math.max(1, #self.column_ids - 1)] or "", fits = math.min(2, #self.column_ids), shares = "{}" }))
-    assert(self.writer:write(assert(Json.encode({ n = self.sent, path = "page/view", data = view })) .. "\n"))
+    assert(self.writer:write(assert(Json.encode({ n = self.sent, path = "page/room", data = assert(Json.encode({ width = self.width, least = 320, single = self.width <= 600, zone = "UTC", parts = Json.array(rows) })) })) .. "\n"))
   end
 
   --- Ends the program as a person who closes the page, which keeps the state of the windows.
@@ -555,7 +611,7 @@ local function start(home: string, options: Desk.Options): Desk
   local started = Test.cosmic({ "main.tl" }, { cwd = home .. "/apps/windows", env = env, stdin = pipe.reader, stdout = "stream", stderr = "inherit", timeout_ns = Child.FOREVER })
   local child = assert(Child.start(started.argv, started.options))
   assert(sys.close(pipe.reader))
-  local desk: Desk = { home = home, env = options.env, parts = {}, columns = {}, column_ids = {}, page_tag = "", page_status = "", said = {}, restart = false, child = child, input = pipe.writer, writer = Stream.to_fd(pipe.writer), ready = false, ended = false, sent = 0, did = 0, asked = 0, width = options.width or 1000, height = options.height or 700, refused = nil, focused = "" }
+  local desk: Desk = { home = home, env = options.env, parts = {}, columns = {}, seen = "", column_ids = {}, page_tag = "", page_status = "", said = {}, restart = false, child = child, input = pipe.writer, writer = Stream.to_fd(pipe.writer), ready = false, ended = false, sent = 0, did = 0, asked = 0, width = options.width or 1000, height = options.height or 700, refused = nil, focused = "" }
   Poll.spawn(function()
     for line in Stream.lines(assert(child.stdout_stream), 64 << 20):each() do
       local said = assert(MESSAGE:decode_into(line))
