@@ -134,7 +134,7 @@ local class Page
     local came, why = self.page:wait("async wanted => JSON.stringify(" .. script .. ") === JSON.stringify(wanted)", wanted)
     if came == nil then
       for _ = 1, 2 do
-        local _ = assert(Child.run({ "/bin/sh", "-c", "exec >>/tmp/why.txt; ps -eLo pid,tid,ppid,stat,wchan:20,rss,time,etimes,comm --sort=-time | head -20; ps -eo pid,ppid,stat,rss,etimes,time,args --sort=ppid | grep chrom[e] | sed 's/--[a-z]*-dir=[^ ]*//' | cut -c1-200; free -m; df -h /dev/shm; dmesg 2>&1 | tail -5; find /tmp/cosmic-test-* -name '*.dmp' -o -name 'chrome_debug.log' | head; pgrep -af bridge" }, { timeout_ns = Clock.seconds(20) }))
+        local _ = assert(Child.run({ "/bin/sh", "-c", "exec >>/tmp/why.txt; ps -eLo pid,tid,ppid,stat,wchan:20,rss,time,etimes,comm --sort=-time | head -20; ps -eo pid,ppid,stat,rss,etimes,time,args --sort=ppid | grep chrom[e] | sed 's/--[a-z]*-dir=[^ ]*//' | cut -c1-200; free -m; df -h /dev/shm; dmesg 2>&1 | tail -5; find /tmp/cosmic-test-* -name '*.dmp' | while read d; do python3 crash.py \"$d\"; done; coredumpctl info 2>&1 | tail -80; pgrep -af bridge" }, { timeout_ns = Clock.seconds(20) }))
         assert(Clock.sleep(Clock.seconds(3)))
       end
       for _, name in ipairs({ "Page.getFrameTree", "Debugger.enable", "Debugger.pause", "Page.getNavigationHistory", "Performance.enable", "Performance.getMetrics", "Target.getTargets", "Runtime.enable" }) do
