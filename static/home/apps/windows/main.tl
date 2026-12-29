@@ -2727,10 +2727,10 @@ going.typed = function(window: Part, was: string)
   local change = going.typing(window):typed(was, now, window.input == true)
   if change == "end" then
     going.found(window, "")
-  elseif change ~= nil then
+  elseif change == "search" then
     going.seeks(window, "")
   end
-  -- The host answers a new search with the place where it begins (`find AT`).
+  -- The host answers a new search with the place where it begins (`find AT`), and the search goes from there.
   if change == "begin" or change == "end" then going.mode(window, false) end
 end
 
@@ -5427,6 +5427,8 @@ local function write(path: string, data: string, person: boolean, asker?: string
       page_tag = tag
     else
       was = after_bar(part)
+      -- The line from before the change can return.
+      if part.windows == nil then local _ = going.typing(part) end
       -- A program can change the name of a window that shows no file, such as `+echo`, to that of a file.
       if not person and part.windows == nil and prints(part) and Fs.basename(part.holds or "+"):sub(1, 1) == "+" then
         part.holds = name_of(part)

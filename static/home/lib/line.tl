@@ -32,7 +32,7 @@ local class Line
   mut how?: How
   --- The line that returns.
   mut kept: string
-  --- The position in the text from which the search goes, in UTF-16 units.
+  --- The position in the text from which the search goes, in UTF-16 units, or -1 until the host has said it.
   mut from: integer
   --- Whether the cursor has left the tag since the last word of the search.
   mut away: boolean
@@ -51,13 +51,13 @@ local class Line
     if self.how == "words" then return nil end
     if self.how == "look" then
       self.away = false
-      if words_of(line) ~= nil then return "search" end
+      if words_of(line) ~= nil then return if self.from >= 0 then "search" else nil end end
       self.how = nil
       self:put(line)
       return "end"
     end
     if not lines and now:match("^%s*Look%s") ~= nil then
-      self.how, self.from, self.away = "look", 0, false
+      self.how, self.from, self.away = "look", -1, false
       return "begin"
     end
     -- While the person deletes a line, it can still return. They often write `Look` in its place.
