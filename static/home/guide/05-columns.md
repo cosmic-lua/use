@@ -17,7 +17,7 @@ The tag of a column has its own commands. `New` opens an empty window, `Sort` so
 
 You can have any number of columns. The page shows two, and the others wait at the left and the right. A program in a column that waits continues to run.
 
-The numbers at the top right are the columns. The bright ones are in view.
+The numbers at the top right are the columns. The frame is around those in view, and a dot is an empty column.
 
 - Click a number, or press Cmd and the number, to go to that column.
 - Cmd+. shows the next column at the right, and Cmd+, the next one at the left. You can also hold Cmd and scroll sideways, one column at a time. On other computers, hold Alt to scroll in these ways.
