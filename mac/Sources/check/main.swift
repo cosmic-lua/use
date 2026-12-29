@@ -98,8 +98,8 @@ settle(0.5); expect("its window follows the end", (page.scrolled("+seq") ?? 0) >
 page.line("+seq", ""); page.press("Look 1500", in: "+seq"); until("Look selects the match", page.selection("+seq") ?? "") { page.selection("+seq") == "1500" }
 picture("3-look")
 
-page.press("Newcol", in: nil); page.press("Newcol", in: nil); settle()
-expect("there are more columns than fit", page.names.count > page.numbersInView.count, page.names)
+page.press("Newcol", in: nil); page.press("Newcol", in: nil)
+until("there are more columns than fit", page.names) { page.names.count == 4 && page.names.count > page.numbersInView.count }; settle()
 page.keys("cmd+1"); settle(); expect("Cmd+1 goes to the first column", page.numbersInView.first == 1, page.numbersInView)
 page.move("home.md", x: 0.9, y: 0.5); settle(); expect("a window moves to another column", page.names[0].contains("home.md") == false, page.names)
 page.keys("cmd+."); settle(); picture("4-columns"); expect("the tag of each column is above its windows", page.topped)
