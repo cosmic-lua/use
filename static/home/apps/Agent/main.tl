@@ -801,7 +801,9 @@ local function ready(events: Events): Backend?
       if outside(company) then asked = "" end
     else
       later[#later + 1] = event
-      if outside(company) and event["kind"] ~= "body" then tell("*Your words wait for " .. CALLED[company]! .. ".*") end
+      if outside(company) and event["kind"] ~= "body" then
+        tell("*Your words wait for " .. CALLED[company]! .. ".*")
+      end
     end
   end
 end
