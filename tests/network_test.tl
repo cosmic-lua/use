@@ -41,7 +41,8 @@ end
 --- The sign-in to GitHub: the person sees a code, the token stays outside the machine, goes only to GitHub, and is renewed.
 local function test_the_sign_in_to_github()
   Page.run({}, function(it: Page)
-    local polls, made = 0, 0
+    local polls, made, lasts = 0, 0, 200
+    local codes = 0
     local entered, refuses, brief = false, false, false
     local got: mut {string} = {}
     local asked: mut {string} = {}
@@ -57,6 +58,7 @@ local function test_the_sign_in_to_github()
       assert(body["client_id"] == CLIENT, request.body)
       asked[#asked + 1] = body["grant_type"] or "code"
       if request.url:find("/github%.com/login/device/code$") ~= nil then
+        codes = codes + 1
         return reply(200, { device_code = "dc-secret", user_code = "WDJB-MJHT", verification_uri = "https://github.com/login/device", interval = 1, expires_in = 900 })
       end
       if body["grant_type"] == "refresh_token" then
@@ -67,7 +69,7 @@ local function test_the_sign_in_to_github()
       end
       assert(body["device_code"] == "dc-secret", request.body)
       polls = polls + 1
-      return if entered then token(200) else reply(200, { error = "authorization_pending" }) end
+      return if entered then token(lasts) else reply(200, { error = "authorization_pending" }) end
     end))
     assert(it.page:answer("https://api.github.com/*", function(request: Browser.Request): Browser.Reply?
       if request.method == "OPTIONS" then return { status = 204, headers = HEADERS } end
@@ -105,6 +107,8 @@ local function test_the_sign_in_to_github()
     it:text("+GitHub", "WDJB-MJHT")
     local before = polls
     while not (polls > before) do assert(Clock.sleep(Clock.ms(20))) end
+    same(it:sh("cosmic -e 'print(require(\"cosmic.json\").decode_object(require(\"cosmic.oauth\").post(\"https://github.com/login/device/code\", {}, { client_id = \"" .. CLIENT .. "\", timeout_ns = 9000000000 })!.body)![\"device_code\"])'"), "code:WDJB-MJHT")
+    assert(codes == 1, "a program that asks again gets the code that waits")
     entered = true
     it:text("+GitHub", "octocat")
     assert(made == 2, "the token was renewed before its end")
@@ -137,9 +141,12 @@ local function test_the_sign_in_to_github()
     same(taken(), "GET /repos/a/b Bearer ghp_0123456789")
     same(table.concat(asked, " "), "")
     -- The next one ends soon, and GitHub refuses to renew it.
-    refuses = true
+    refuses, brief = true, false
+    lasts = 1
     it:click(it:part("+GitHub", "a, button", "Sign in again"))
-    it:text("+GitHub", "refused the new token")
+    it:is("the sign-in", "its.text('+GitHub').includes('Sign in again')", false)
+    it:text("+GitHub", "octocat")
+    assert(Clock.sleep(Clock.ms(1100)))
     taken()
     ask("GET", "/repos/a/b")
     same(taken(), "GET /repos/a/b ")

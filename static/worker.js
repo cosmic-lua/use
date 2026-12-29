@@ -193,7 +193,7 @@ try {
   services = new Services(JSON.parse(new TextDecoder().decode(came[HOME_FILES.indexOf('services.json')])), keys);
   tailnet = new Tailnet({keys, own: services.hosts, module, cosmic: bytes, fault});
   const made = new Host({measure: hosted, args: ['cosmic', '--database', '/cosmic.db', 'machine', `${DISK}/machine.db`], workers: crossOriginIsolated,
-    files: {...own, '/cosmic.db': bytes, '/boot/main.tl': boot, '/boot/lib/own.tl': came[HOME_FILES.indexOf('lib/own.tl')], ...Object.fromEntries(HOME_FILES.map((name, n) => [`/use/${name}`, came[n]]))},
+    files: {...own, '/cosmic.db': bytes, '/boot/main.tl': boot, '/boot/lib/own.tl': came[HOME_FILES.indexOf('lib/own.tl')], ...Object.fromEntries(HOME_FILES.map((name, n) => [`/use/${name}`, came[n]])), '/use/services.json': encoder.encode(JSON.stringify(services.relayed))},
     env: {PATH: '/bin', TERM: 'dumb', COSMIC_BUILD_HOME: `${DISK}/builds`, XDG_CACHE_HOME: `${DISK}/cache`, COSMIC_MEASURE: MEASURES, ...services.variables, ...PLAIN && {PLAIN: '1'}}, schemes: tailnet.schemes(fetching(bridged(services.signed(fetch)))), out: (fd, bytes) => (fd === 1 ? happened : broken)(bytes)});
   if (disk) made.mount(DISK, disk);
   if (old) made.mount('/before', old);
@@ -216,6 +216,7 @@ try {
   if (!locking) postMessage({kind: 'failed', text: `the machine ended with status ${code}`, faults});
   else {
     old?.close();
+    await services.rests();
     try { await lock(disk, locking, module, () => open_keys(locking.key)); postMessage({kind: 'again'}); } catch (error) { postMessage({kind: 'failed', text: `the machine is not locked, and its files are unchanged: ${error.message}`, whole: true}); }
   }
 } catch (error) { postMessage({kind: 'failed', text: `the machine ${locking ? 'is not locked' : 'did not start'}: ${error.message}`, whole: error.whole || locking !== null}); }

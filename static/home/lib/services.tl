@@ -89,7 +89,7 @@ function Services.sign_in(service: Service, show: function(code: string, address
       return nil, Failure.new(service.name .. " refused the sign-in: " .. (why or "the answer has no token"))
     end
   end
-  return nil, Failure.new("The code has expired, or another window started a sign-in")
+  return nil, Failure.new("The code has expired")
 end
 
 --- Runs the window of the app that signs in to the service `name`. `about` returns the text for a person who is signed in, or "" for one who is not.
