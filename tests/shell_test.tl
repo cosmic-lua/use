@@ -53,6 +53,7 @@ local function test_type_in_a_shell()
     it:press("Control+End")
     it:type("sleep 1; echo came")
     it:press("Enter")
+    it:is("the line runs", "its.field('+Shell').value.endsWith('echo came\\n')", true)
     assert(it.page:send("Input.imeSetComposition", { text = "にほ", selectionStart = 2, selectionEnd = 2 }))
     -- The output waits for the end of the word.
     assert(Clock.sleep(Clock.ms(1500)))

@@ -88,3 +88,21 @@ local function test_a_change_of_the_same_words_and_a_page_without_a_number()
   assert(updates:typed("one", "", nil) == "one")
   assert(not updates:waits())
 end
+
+--- A position of the page stays at its words, whatever others have changed since the page had the text.
+local function test_a_position_moves_with_its_words()
+  local updates = Updates.new()
+  local shown = "$ run\n\u{e9}cho b"
+  local on = updates:sent(shown)
+  local typed = shown .. "c"
+  updates:sent("$ run\nout\n\u{e9}cho b")
+  local body = updates:typed(typed, "$ run\nout\n\u{e9}cho b", on)
+  assert(body == "$ run\nout\n\u{e9}cho bc", body)
+  assert(updates:place(body, on, 13, false) == 17 and updates:place(body, on, 6, false) == 10 and updates:place(body, on, 2, false) == 2)
+  -- One in words that are gone comes to what stands there now. An unknown update changes nothing.
+  local later = "$ x\nout\n\u{e9}cho bc"
+  assert(updates:place(later, on, 4, false) == 3 and updates:place(later, on, 13, false) == 15)
+  assert(updates:place(body, on + 9, 6, false) == 6)
+  -- What others add at the end of a selection is not in it.
+  assert(updates:place(body, on, 6, true) == 6 and updates:place(body, on, 13, true) == 17)
+end

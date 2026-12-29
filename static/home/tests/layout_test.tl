@@ -91,10 +91,15 @@ local function test_a_program_that_prints_nothing_stays_hidden()
     columns(desk, "home.md | +List")
     desk:follow("+List", "Show")
     desk:commands("+sh", "Del Stop")
+    local hidden = desk:id_of("+sh")
     desk:ctl("+sh", "hide")
     desk:wait("the list without it", function(): true?
       return if desk:has("+sh") == nil then true else nil end
     end)
+    -- The cursor leaves its tag after that.
+    desk:write(hidden .. "/ctl", "leaves")
+    desk:settle()
+    assert(desk:has("+sh") == nil)
     -- A second List shows the first one.
     desk:line("page", "List")
     desk:drawn("+List", ">Show</a>")

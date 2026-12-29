@@ -36,6 +36,37 @@ local function test_select_all_in_a_tag()
   end)
 end
 
+--- A click on a command leaves the cursor in the text. A drag from the command selects text of the tag.
+local function test_a_click_on_a_command_keeps_the_cursor()
+  Page.run({}, function(it: Page)
+    it:put("a.txt", "one two")
+    it:line("page", "New a.txt")
+    it:text("a.txt", "one two")
+    it:is("the tag has Undo", "its.tag('a.txt').textContent.includes('Undo')", true)
+    local AT <const> = "[document.activeElement === its.field('a.txt'), its.field('a.txt').selectionStart]"
+    it:js("its.tag('a.txt').textContent.includes('Less') || (it => { it.textContent = it.textContent.replace('|', 'Less |'); it.dispatchEvent(new Event('input')); })(its.tag('a.txt'))")
+    it:js("(it => { it.focus(); it.setSelectionRange(3, 3); })(its.field('a.txt'))")
+    it:is("the cursor", AT, { true, 3 })
+    it:still()
+    it:is("the cursor rests", AT, { true, 3 })
+    local function click(what: string, wanted: Json.Value)
+      it:click(it:at("() => its.word('a.txt', 'Less')"))
+      it:still()
+      it:is(what, AT, wanted)
+    end
+    click("the cursor stays", { true, 3 })
+    it:click(it:part("home.md", ".tag"))
+    it:is("the cursor is elsewhere", "its.current()", "home.md")
+    click("from another window it goes to the text", { true, 3 })
+    it:js("its.put('a.txt', 'three')")
+    click("in the tag it stays too", { false, 3 })
+    it:is("behind the words", "[its.after('a.txt'), document.activeElement === its.tag('a.txt')]", { "three", true })
+    local from, to = it:at("() => its.word('a.txt', 'Undo')"), it:at("() => its.word('a.txt', 'three')")
+    it:drag(from, to)
+    it:is("a drag selects", "/^[ndo]+ .*\\| t?h?r?$/.test(getSelection().toString())", true)
+  end)
+end
+
 --- On a Mac Ctrl+A goes to where the row begins, also in a line that wraps, Ctrl+E to its end, and Cmd+A takes all.
 local function test_the_keys_of_a_mac()
   Page.run({}, function(it: Page)

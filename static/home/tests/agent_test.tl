@@ -35,7 +35,8 @@ local function test_an_agent_keeps_its_session()
     desk:line("+OpenRouter", "print it")
     desk:text("+OpenRouter", "It printed it.")
     desk:status("+OpenRouter", "done")
-    desk:line("home.md", "cosmic agent show --session 1 --full")
+    -- The id of the session is the id of the window.
+    desk:line("home.md", "cosmic agent show --session " .. desk:window("+OpenRouter").id .. " --full")
     local shown = desk:text("+cosmic", "It printed it.").body
     assert(shown:find("print it", 1, true) ~= nil and shown:find("echo a heron", 1, true) ~= nil, shown)
     local before = model.messages
@@ -46,13 +47,40 @@ local function test_an_agent_keeps_its_session()
     -- The last answer and the new words.
     assert(model.messages == before + 2, tostring(model.messages) .. " messages after " .. tostring(before))
     again:line("home.md", "cosmic agent sessions")
-    local listed = again:text("+cosmic", "print it").body
-    assert(listed:find("\n2%f[%D]") == nil, listed)
+    local listed = again:text("+cosmic", "first prompt").body
+    assert(select(2, listed:gsub("\n%l%w%w%w%w  %d", "")) == 1, listed)
     again:close()
   end)
 end
 
---- Without its database, an agent says so and works. A database that is gone and made again does not give an agent the conversation of another one.
+--- After a turn of Claude Code, the API continues the same session, and does not receive the calls of Claude Code.
+local function test_the_api_after_claude_code()
+  Model.run(function(said) return "I heard " .. said end, function(desk, model)
+    desk:line("+OpenRouter", "one")
+    desk:text("+OpenRouter", "I heard one")
+    desk:status("+OpenRouter", "done")
+    local id <const> = desk:window("+OpenRouter").id
+    local db <close> = assert(Sessions.open(desk.home .. "/.local/share/cosmic/agent/sessions.db"))
+    assert(Sessions.add(db, id, { role = "assistant", content = Json.array({ { type = "tool_use", id = "t", name = "mcp__machine__run", input = { line = "ls" } } }) }, "claude/opus"))
+    local file <const> = desk.home .. "/.agent-" .. id .. ".talk.json"
+    local state = assert(Fs.read(file)):gsub('"wrote":""', '"wrote":"Claude Code"')
+    assert(state:find('"wrote":"Claude Code"', 1, true) ~= nil, state)
+    assert(Fs.write(file, state))
+    local again = Desk.again(desk)
+    again:line("+OpenRouter", "two")
+    again:text("+OpenRouter", "I heard two")
+    again:status("+OpenRouter", "done")
+    -- The system prompt and the words.
+    assert(model.messages == 2, tostring(model.messages))
+    again:line("+OpenRouter", "three")
+    again:text("+OpenRouter", "I heard three")
+    assert(model.messages == 4, tostring(model.messages))
+    assert(#assert(Sessions.list(db, desk.home, 5)) == 1 and assert(Sessions.count(db, id)) >= 8)
+    again:close()
+  end)
+end
+
+--- Without its database, an agent says so and works. If the person deletes the database, the agent begins its session anew.
 local function test_an_agent_without_its_session()
   Model.run(function(said) return "I heard " .. said end, function(desk, model)
     local folder <const> = desk.home .. "/.local/share/cosmic/agent"
@@ -71,10 +99,6 @@ local function test_an_agent_without_its_session()
     again:text("+OpenRouter", "I heard three")
     again:status("+OpenRouter", "done")
     assert(Fs.remove_tree(folder))
-    local db = assert(Sessions.open(folder .. "/sessions.db"))
-    assert(assert(Sessions.start(db, "/", "other", 1)) == 1)
-    assert(Sessions.add(db, 1, { role = "user", content = "of another" }, "other"))
-    assert(db:close())
     local last = Desk.again(again)
     last:line("+OpenRouter", "four")
     last:text("+OpenRouter", "I heard four")
@@ -86,7 +110,8 @@ local function test_an_agent_without_its_session()
     assert(broken:close())
     last:line("+OpenRouter", "five")
     last:text("+OpenRouter", "This conversation is not stored: ")
-    last:status("+OpenRouter", "error: The turn failed: no such table: sessions")
+    last:text("+OpenRouter", "I heard five")
+    last:status("+OpenRouter", "done")
     last:line("+OpenRouter", "six")
     last:text("+OpenRouter", "I heard six")
     last:close()
@@ -173,16 +198,22 @@ local function test_a_text_is_sent_to_an_agent()
     desk:line("home.md", "+Plan")
     desk:status("+Plan", "to +OpenRouter")
     desk:type("+Plan", "first thing")
-    desk:ctl("+Plan", 'key Run {"here":false,"asking":false,"words":false}')
-    desk:heard("act", function(said): boolean return said.how == "send" end)
-    desk:ctl("+Plan", "send")
+    local had = desk:window("+Plan").on
+    desk:ctl("+Plan", 'key Run {"here":false}')
+    -- What the person types before the page knows that the text has gone belongs to the next message.
+    desk:type("+Plan", "first thing, and more", had)
     desk:text("+OpenRouter", "I heard ")
     assert(model.told[#model.told]!:sub(-11) == "first thing", model.told[#model.told]!)
+    desk:wait("the next message", function(): true?
+      return if desk:window("+Plan").body == ", and more" then true else nil end
+    end)
+    desk:press("+Plan", "Undo")
     desk:press("+Plan", "Undo")
     desk:text("+Plan", "first thing")
     -- Only what is selected goes.
     desk:type("+Plan", "one two three")
-    desk:ctl("+Plan", 'send {"text":"two","start":4,"end":7}')
+    desk:select("+Plan", "two")
+    desk:ctl("+Plan", 'key Now {"here":true}')
     desk:wait("the selection for the model", function(): true?
       return if model.told[#model.told]!:sub(-5) == "\n\ntwo" then true else nil end
     end)

@@ -168,22 +168,28 @@ local function test_find_goes_from_match_to_match_in_a_window()
   Desk.run(function(desk)
     desk:line("home.md", "win plumb c.md")
     local id = desk:window("c.md").id
-    --- Searches, and checks the number of the match in the status, and its words.
-    local function find(line: string, status: string, text: string)
-      desk:ctl("c.md", "find " .. line)
+    --- Searches, and checks the number of the match in the status, and its words. Without `line`, it presses Enter with the state `more`.
+    local function find(line: string, status: string, text: string, more?: string)
+      if line ~= "" then
+        desk:ctl("c.md", "find 0")
+        desk:bar("c.md", "Look " .. line)
+      else
+        desk:enter("c.md", more)
+      end
       local is = desk:window("c.md").status
       assert(is == status and (text == "" or desk:held("c.md") == text), line .. ": " .. is .. ", " .. desk:held("c.md"))
     end
-    find("0 cat", "1 of 3", "cat")
-    find("next cat", "2 of 3", "Cat")
-    find("next cat", "3 of 3", "cat")
-    find("last cat", "2 of 3", "Cat")
+    find("cat", "1 of 3", "cat")
+    find("", "2 of 3", "Cat")
+    find("", "3 of 3", "cat")
+    find("", "2 of 3", "Cat", '"back":true')
     -- Also over a line break and over a sign of Markdown. A capital letter counts.
-    find("0 cat again", "1 of 1", "cat\nagain")
-    find("0 one cat", "1 of 1", "One **cat")
-    find("0 Cat", "1 of 1", "Cat")
-    find("0 Catzz", "no match", "")
-    find("end", "", "")
+    find("cat again", "1 of 1", "cat\nagain")
+    find("one cat", "1 of 1", "One **cat")
+    find("Cat", "1 of 1", "Cat")
+    find("Catzz", "no match", "")
+    desk:ctl("c.md", "escape")
+    assert(desk:window("c.md").status == "" and desk:window("c.md").tag:match("|(.*)$") == " ", desk:picture())
     assert(desk:heard("finds", function(said): boolean return said.id == id end).ranges ~= nil)
   end, { files = { ["c.md"] = "One **cat** here.\n\nTwo Cats there.\n\nA cat\nagain, a [dog](cat.md).\n" } })
 end
