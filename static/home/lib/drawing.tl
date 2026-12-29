@@ -33,6 +33,8 @@ local record Drawing
     text: string
     --- All the words, if some of them were deleted since.
     whole?: string
+    --- The distance of the deleted words from the start of what was deleted with them.
+    inside?: integer
     box?: {number}
   end
   record Mark
@@ -100,15 +102,27 @@ local function returned(words: string, body: string, near: integer, from: intege
   return if at ~= nil then first + at - 1 else nil end
 end
 
+--- Returns `its`, but for a mark at `place`: a change that can be at several places, such as `c` typed before `cups`, is before the words, if possible.
+local function beside(place: Drawing.Place, its: Updates.Change, body: string): Updates.Change
+  if (its.was == "") == (its.now == "") or its.at >= place.past then return its end
+  local text, back = its.now .. its.was, its.at + #its.was - place.from
+  if back <= 0 or its.at - back < 1 then return its end
+  local both = body:sub(its.at - back, its.at - 1) .. text
+  if both:sub(1, back) ~= both:sub(#text + 1) then return its end
+  text = both:sub(1, #text)
+  return { at = its.at - back, was = if its.was == "" then "" else text end, now = if its.now == "" then "" else text end }
+end
+
 --- Returns `place` after the change `its`, which made the text `body`, and whether more than its position changed.
-local function moved(place: Drawing.Place, its: Updates.Change, body: string): (Drawing.Place, boolean)
+local function moved(place: Drawing.Place, change: Updates.Change, body: string): (Drawing.Place, boolean)
+  local its = beside(place, change, body)
   local past, more = its.at + #its.was, #its.now - #its.was
   local whole = place.whole or place.text
   --- Returns the place with the words from `from` to before `to`. If none are left, the mark waits for all of them.
   local function at(from: integer, to: integer): Drawing.Place
     local text = body:sub(from, to - 1)
-    if text:find("[%w\128-\255]") == nil and whole:find("[%w\128-\255]") ~= nil then
-      return { from = from, past = from, text = whole, box = place.box }
+    if text == "" or (text:find("[%w\128-\255]") == nil and whole:find("[%w\128-\255]") ~= nil) then
+      return { from = from, past = from, text = whole, inside = math.max(0, place.from - its.at), box = place.box }
     end
     -- Words that someone added are a part of the whole from now on.
     local less = text ~= whole and (#its.now < #its.was or whole:find(text, 1, true) ~= nil)
@@ -116,13 +130,22 @@ local function moved(place: Drawing.Place, its: Updates.Change, body: string): (
   end
   if place.text ~= "" and (gone(place) or place.whole ~= nil) and its.at - #whole <= place.past and place.from <= past + #whole then
     -- The words can come back, by `Undo` or letter by letter.
-    local back = returned(whole, body, place.from, its.at, its.at + #its.now)
+    local back = returned(whole, body, place.from + (place.inside or 0), its.at, its.at + #its.now)
     if back ~= nil then
       return { from = back, past = back + #whole, text = whole, box = place.box }, true
     end
   end
   if past <= place.from then
-    return { from = place.from + more, past = place.past + more, text = place.text, whole = place.whole, box = place.box }, false
+    if more == 0 then return place, false end
+    return { from = place.from + more, past = place.past + more, text = place.text, whole = place.whole, inside = place.inside, box = place.box }, false
+  end
+  if its.at == place.past and its.was == "" and place.whole ~= nil then
+    -- The person types other words in the place of those.
+    local typed = its.now:match("^[%w\128-\255]+")
+    if typed ~= nil then
+      local to = place.past + #typed
+      return { from = place.from, past = to, text = body:sub(place.from, to - 1), whole = whole, box = place.box }, true
+    end
   end
   if its.at >= place.past then return place, false end
   if its.at >= place.from and past <= place.past then
@@ -144,18 +167,20 @@ local function with(mark: Drawing.Mark, on: Drawing.Place, to?: Drawing.Place): 
 end
 
 --- Returns `marks` after the change `its` of their text, which is `now` since, and whether more than their positions changed.
-function Drawing.moved(marks: {Drawing.Mark}, its: Updates.Change, now: string): Drawing.Moved
+--- `known` has the places that were moved already, because many steps of `Undo` have the same ones.
+function Drawing.moved(marks: {Drawing.Mark}, its: Updates.Change, now: string, known?: mut {Drawing.Place: Drawing.Place}): Drawing.Moved
   local touched = false
+  local function follows(place: Drawing.Place): Drawing.Place
+    local before = if known ~= nil then known[place] else nil end
+    if before ~= nil then return before end
+    local after, changed = moved(place, its, now)
+    touched = touched or changed
+    if known ~= nil then known[place] = after end
+    return after
+  end
   local out: mut {Drawing.Mark} = {}
   for i, one in ipairs(marks) do
-    local on, changed = moved(one.on, its, now)
-    touched = touched or changed
-    local to: Drawing.Place? = nil
-    if one.to ~= nil then
-      to, changed = moved(one.to!, its, now)
-      touched = touched or changed
-    end
-    out[i] = with(one, on, to)
+    out[i] = with(one, follows(one.on), if one.to ~= nil then follows(one.to!) else nil end)
   end
   return { marks = out, touched = touched }
 end

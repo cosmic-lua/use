@@ -38,6 +38,13 @@ function moved(marks, was, now) {
   const {from, past, text} = change(was, now), more = text.length - (past - from);
   const spot = one => {
     if (!one) return one;
+    // A change that can be at several places, such as `c` typed before `cups`, is before the words, if possible.
+    const back = past - one.from; let [at, end_at] = [from, past];
+    if ((past === from) !== (text === '') && back > 0 && from < one.to && back <= from) {
+      const both = was.slice(from - back, from) + (text || was.slice(from, past)), long = both.length - back;
+      if (both.slice(0, back) === both.slice(long)) { at -= back; end_at -= back; }
+    }
+    if (end_at <= one.from) return {...one, from: one.from + more, to: one.to + more};
     const start = one.from < from ? one.from : one.from >= past ? one.from + more : from, end = one.to <= from ? one.to : one.to >= past ? one.to + more : from + text.length;
     return {...one, from: start, to: one.to === one.from ? start : Math.max(start, end)};
   };
@@ -79,8 +86,9 @@ export class Drawing {
     const {one} = this;
     this.sent = this.now = {marks, of: one.latest}; this.waits = undefined;
     if (!marks.some(({id}) => id === this.chosen)) this.chosen = undefined;
-    // The program answers to a line of the pen with the id of its mark.
-    if (this.wrote && !this.wrote.id) this.wrote.id = marks.findLast(({path}) => path === this.wrote.path)?.id;
+    // The program answers to a line of the pen with the id of its mark. If the mark changes after that, for example by `Undo`, the next line starts from there.
+    const {wrote} = this, its = wrote && marks.findLast(({id, path}) => wrote.id ? id === wrote.id : path === wrote.path);
+    if (its?.path === wrote?.path && its) { wrote.id = its.id; wrote.done = true; } else if (wrote?.done) this.wrote = undefined;
     const other = tool !== this.tool;
     if (this.tool && !tool) { this.keep(); this.chosen = undefined; if (document.activeElement === this.element) one.box.focus({preventScroll: true}); }
     this.tool = tool; one.element.classList.toggle('draws', Boolean(tool)); one.element.dataset.tool = tool ?? '';

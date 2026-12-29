@@ -79,6 +79,29 @@ local function test_words_deleted_letter_by_letter_come_back()
   assert(again[1]!.on.past == again[1]!.on.from and again[1]!.on.text == "two cups" and again[1]!.on.from == marks[1]!.on.from)
 end
 
+local function test_typing_beside_the_words_does_not_change_them()
+  local function of(words: string, was: string, ...: string): string
+    local marks: {Drawing.Mark} = { one('<rect data-on="' .. words .. '"/>', was) }
+    local body = was
+    for _, now in ipairs({ ... }) do
+      marks, body = change(marks, body, now).marks, now
+    end
+    local on = marks[1]!.on
+    return if on.past == on.from then "gone" else tostring(on.from) .. " " .. on.text end
+  end
+  assert(of("cups", "the cups", "the ccups", "the cocups", "the cold cups") == "10 cups")
+  assert(of("cups", "the cold cups", "the cups") == "5 cups")
+  assert(of("cups", "the cups.", "the cupss.") == "5 cups")
+  -- Other words, typed over these.
+  assert(of("two cups", "Buy two cups.", "Buy t.", "Buy th.", "Buy three.", "Buy three .") == "5 three")
+  assert(of("two cups", "Buy two cups.", "Buy t.", "Buy th.", "Buy t.", "Buy two cups.") == "5 two cups")
+  assert(of("---", "a --- b", "a  b", "a --- b") == "3 ---")
+  -- The second of two equal words, in a passage that is cut and put back.
+  local cups = Drawing.read('<svg><rect data-on="cups" data-on-at="1:16"/></svg>', "Two cups, four cups. End")
+  local less = change(assert(cups), "Two cups, four cups. End", "End").marks
+  assert(change(less, "End", "Two cups, four cups. End").marks[1]!.on.from == 16)
+end
+
 local function test_a_mark_from_the_page_fits_a_text_that_changed_meanwhile()
   local at = TEXT:find("two cups", 1, true)! - 1
   local function taken(now: string): Drawing.Place

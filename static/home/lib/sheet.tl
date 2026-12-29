@@ -68,15 +68,16 @@ local class Sheet
       self.early, self.stamp = false, ""
     else
       local its = Updates.difference(self.of, body)
+      local known: mut {Drawing.Place: Drawing.Place} = {}
       if #self.marks > 0 then
-        local now = Drawing.moved(self.marks, its, body)
+        local now = Drawing.moved(self.marks, its, body, known)
         self.marks, self.moved, touched = now.marks, Clock.monotonic_ns(), now.touched
       end
       -- `Undo` and `Redo` have the marks at the present places of their words.
       local function follows(steps: {{Drawing.Mark}}): mut {{Drawing.Mark}}
         local out: mut {{Drawing.Mark}} = {}
         for i, marks in ipairs(steps) do
-          local now = Drawing.moved(marks, its, body).marks
+          local now = Drawing.moved(marks, its, body, known).marks
           out[i] = now
         end
         return out
@@ -119,9 +120,7 @@ local class Sheet
     self.stamp = stamp
     -- After an error, the last marks stay on the page.
     if self.unread ~= nil then return end
-    if #self.marks > 0 and not again then
-      self.past[#self.past + 1], self.undone = self.marks, {}
-    end
+    if #self.marks > 0 and not again then self:step(self.marks) end
     self.marks, self.moved, self.early = marks, nil, body == "" and #marks > 0
     Hook.told(self.id, false)
   end
@@ -170,6 +169,12 @@ local class Sheet
     return Drawing.write(self.marks, self.of, if self.name ~= "" then self.name else self.id end)
   end
 
+  --- Adds the marks `was` to those that `Undo` returns to.
+  function step(self, was: {Drawing.Mark})
+    self.past[#self.past + 1], self.undone = was, {}
+    if #self.past > STEPS_MOST then table.remove(self.past, 1) end
+  end
+
   --- Replaces the marks, so that `Undo` can return to the earlier ones.
   function set(self, marks: {Drawing.Mark}): (true) | (nil, Failure)
     if self.path == "" then
@@ -183,8 +188,7 @@ local class Sheet
       self.marks = was
       return nil, why
     end
-    self.past[#self.past + 1], self.undone = was, {}
-    if #self.past > STEPS_MOST then table.remove(self.past, 1) end
+    self:step(was)
     Hook.told(self.id, false)
     return true
   end
