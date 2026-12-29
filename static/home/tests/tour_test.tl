@@ -79,6 +79,22 @@ local function test_the_tour_of_the_commands()
   end, { env = QUICK })
 end
 
+--- A person who runs a command while the tour's own output is not at its end gets a window with a number, and the tour sees that too.
+local function test_an_output_with_a_number()
+  Desk.run(function(desk)
+    desk:line("home.md", "Guide 2")
+    asks(desk, "a shell")
+    for _, title in ipairs({ "folders", "stop a command", "no shell needed" }) do
+      desk:follow("+Guide", "Skip")
+      asks(desk, title)
+    end
+    desk:line(PLAN, "echo snacks")
+    desk:text("tour/+echo", "snacks")
+    desk:write(desk:id_of("tour/+echo") .. "/tag", "tour/+grep2 Del | ")
+    asks(desk, "a button in a text")
+  end, { env = QUICK })
+end
+
 --- Waits until no tour is there and the page has as many columns as before.
 local function over(desk: Desk, count: integer)
   desk:wait("the end of the tour", function(): true?

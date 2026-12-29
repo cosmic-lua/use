@@ -10,6 +10,7 @@
 --- in that line. The answer is then a new `body`.
 ---
 --- Up and Down in the bar of a tag are the calls `past up` and `past down`. The answer is a new `tag` and the place of the cursor.
+--- `past up body` and `past down body` are the same in the last line of a console, with a new `body`.
 ---
 --- The program sends `ready` after its first state. It answers each call except `page/measure` with `did`, which has the number of the call, or 0.
 ---
@@ -23,7 +24,7 @@ local record Host
 
     --- The columns and their windows, in `columns`. What is not in it is gone.
     "layout"
-    --- How many columns fit in the page, in `count`. At the start also the id of the first one, `first`, and `shares`, which the host sent (`page/view`).
+    --- How many columns fit in the page, in `count`, and how many windows a column shows, in `rows`. At the start also the id of the first one, `first`, those of the first window in view of each column, `tops`, and `shares`, which the host sent (`page/view`).
     "strip"
     --- The tag of `id`, in `text`.
     "tag"
@@ -112,6 +113,8 @@ local record Host
     "turn"
     --- Return to the place before the last jump.
     "back"
+    --- Give the window `id` a size in its column. `how` is `all` for all the space, `tag` for only its tag, or `share` for its share from before.
+    "size"
     --- Show the column number `n`.
     "column"
     --- The picture `name`, in base64 in `data`.
@@ -334,7 +337,9 @@ local record Host
     mine?: boolean
     columns?: {Column}
     count?: integer
+    rows?: integer
     first?: string
+    tops?: {string}
     shares?: string
     state?: State
     work?: string

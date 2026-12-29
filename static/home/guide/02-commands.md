@@ -10,6 +10,7 @@ The page has a shell: `ls`, `grep`, `sed` and many other tools are here, and the
 
 One shell runs all lines of its window, so folders and variables last. More about it:
 
+- Up and Down in the last line bring back the lines that ran. Above it, they move the cursor.
 - To run a line again, click in it, change it if you want, and press Enter. It runs at the end.
 - Lines that you type or paste while a command runs wait until it ends. `Stop` does not remove them.
 - If a command asks for text, such as `read`, it receives the lines that you type while it runs.

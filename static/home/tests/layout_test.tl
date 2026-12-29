@@ -1,9 +1,11 @@
 --- Where windows go, and what keeps the page tidy.
 
 local Desk = require("tests.desk")
+local Host = require("lib.host")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Test = require("cosmic.test")
+local Words = require("lib.words")
 
 Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
 
@@ -129,6 +131,82 @@ local function test_the_page_changes_and_keeps_the_layout()
     assert(desk.refused == nil, desk.refused)
     local again = Desk.again(desk)
     columns(again, "| +echo home.md")
+    again:close()
+  end)
+end
+
+local function test_a_window_moves_to_a_place_and_changes_places()
+  Desk.run(function(desk)
+    --- Runs `line` in the tag of `name`, and waits until the windows stand as `wanted`.
+    local function runs(name: string, line: string, wanted: string)
+      desk:line(name, line)
+      desk:wait(line .. ": " .. wanted, function(): true?
+        local names, out, n = desk:names(), "", 0
+        for i, ids in ipairs(desk.columns) do
+          if i > 1 then out = out .. "/" end
+          for _ in ipairs(ids) do
+            n = n + 1
+            out = out .. (names[n]!:match("^[^.]*") or "")
+          end
+        end
+        return if out == wanted then true else nil end
+      end)
+    end
+    desk:line("home.md", "New a.md")
+    desk:window("a.md")
+    desk:line("a.md", "New b.md")
+    desk:window("b.md")
+    runs("b.md", "Move a", "bhomea")
+    runs("b.md", "Move z", "homeab")
+    runs("home.md", "Move b", "homeab")
+    runs("home.md", "Move before c", "ahomeb")
+    runs("a.md", "Move z", "homeba")
+    runs("a.md", "Move b", "homeab")
+    runs("b.md", "Move 2", "homea/b")
+    runs("a.md", "Move 2 before a", "home/ab")
+    runs("home.md", "Move 2b", "/ahomeb")
+    runs("home.md", "Move 1a", "home/ab")
+    runs("home.md", "Swap 2b", "b/ahome")
+    runs("home.md", "Swap a", "b/homea")
+    runs("home.md", "Swap 1", "homea/b")
+    desk:line("home.md", "Swap 7")
+    desk:text("+Errors", "write the number of a column that is there")
+    desk:line("home.md", "Move to")
+    desk:text("+Move", "write it like this")
+  end)
+end
+
+local function test_the_words_for_windows_in_view()
+  Desk.run(function(desk)
+    desk:line("home.md", "New a.txt")
+    local home, new = desk:window("home.md").id, desk:window("a.txt").id
+    -- How many windows each column shows, also after a reload.
+    desk:line("home.md", "Show 1 Window")
+    desk:heard("strip", function(said: Host.Message): boolean return said.rows == 1 end)
+    desk:line("home.md", "Show 3 Columns")
+    desk:heard("strip", function(said: Host.Message): boolean return said.count == 3 end)
+    -- `Window a` goes to the first window of the column.
+    assert(desk.focused == new, desk:picture())
+    desk:line("a.txt", "Window a")
+    desk:wait("the first window", function(): true?
+      return if desk.focused == home then true else nil end
+    end)
+    desk:line("a.txt", "Window x")
+    desk:text("+Errors", "write the letter of a window")
+    -- Another line with such a word is a line of the shell.
+    assert(Words.of("Show the file") == nil and Words.of("Move the file") == nil and Words.of("Move 3 up") == nil and Words.of("Swap before it") == nil and Words.of("Move 3 before b") ~= nil and Words.of("Window is") == nil)
+    desk:line("home.md", "Maximize")
+    desk:heard("size", function(said: Host.Message): boolean
+      return said.id == home and said.how == "all"
+    end)
+    desk:line("home.md", "Collapse")
+    desk:heard("size", function(said: Host.Message): boolean
+      return said.id == home and said.how == "tag"
+    end)
+    local again = Desk.again(desk)
+    again:heard("strip", function(said: Host.Message): boolean
+      return said.rows == 1 and said.count == 3
+    end)
     again:close()
   end)
 end
@@ -279,4 +357,33 @@ local function test_a_program_opens_in_a_column_by_number()
     desk:line("home.md", "win run --column x sh one.sh")
     desk:text("+win", "--column needs the number")
   end, { files = { ["one.sh"] = "echo tick; sleep 100", ["two.sh"] = "echo tick; sleep 100", ["three.sh"] = "echo tick; sleep 100", ["quiet.sh"] = "echo > quiet" } })
+end
+
+--- A page that reports no windows out of view shows all of them, as the Mac app does. There, the next window takes the space of one that closes, also in a
+--- full column.
+local function test_a_page_that_shows_all_windows_keeps_a_column_full()
+  Desk.run(function(desk)
+    local function height(): number
+      local sum = 0.0
+      for i = #desk.said, 1, -1 do
+        for _, column in ipairs(desk.said[i]!.columns or {}) do
+          for _, one in ipairs(column.windows) do
+            sum = sum + one.size
+          end
+        end
+        if sum > 0 then break end
+      end
+      return sum
+    end
+    for _, name in ipairs({ "a.txt", "b.txt", "c.txt", "d.txt" }) do
+      desk:line("home.md", "New " .. name)
+      desk:window(name)
+    end
+    local full = height()
+    desk:press("d.txt", "Del")
+    desk:wait("the end of the window", function(): true?
+      return if desk:has("d.txt") == nil then true else nil end
+    end)
+    assert(math.abs(height() - full) < 1, tostring(full) .. " is now " .. tostring(height()))
+  end)
 end
