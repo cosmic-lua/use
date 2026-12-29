@@ -391,7 +391,7 @@ function handle(part, into) {
       for (const parts of before.keys()) parts.lay();
     };
     addEventListener('pointermove', move, {signal});
-    addEventListener('pointerup', () => { end(); if (onto) write(`${part.id}/ctl`, `move ${onto.dataset.n}`); else if (moved) keep(); else part.within.most(part); }, {signal});
+    addEventListener('pointerup', () => { end(); if (onto) write(`${part.id}/ctl`, `move ${onto.dataset.n}`); else if (moved) { keep(); view.draw(); } else part.within.most(part); }, {signal});
     addEventListener('pointercancel', () => { end(); back(); for (const parts of before.keys()) parts.lay(); }, {signal});
   });
   box.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); part.within.most(part); } });
