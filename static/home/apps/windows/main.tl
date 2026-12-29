@@ -3234,16 +3234,6 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     happened(window, { kind = "typed", text = rest })
     return true
   end,
-  -- `github` starts a sign-in to GitHub. The browser does it and keeps the token, and this program never receives it. The followers of this window
-  -- then get events of the kind `github`, whose text is `code CODE ADDRESS`, `done` or `failed WHY`.
-  github = function(window: Part, rest: string): (true) | (nil, Failure)
-    if rest == "" then
-      tell({ kind = "github", id = window.id })
-    else
-      happened(window, { kind = "github", text = rest })
-    end
-    return true
-  end,
   stops = function(window: Part): (true) | (nil, Failure)
     window.stops = true
     return true
