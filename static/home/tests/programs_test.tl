@@ -1,5 +1,6 @@
 --- Programs and their windows: who gets a line or a press, and how programs talk to one another.
 
+local Clock = require("cosmic.clock")
 local Desk = require("tests.desk")
 local String = require("cosmic.string")
 local Test = require("cosmic.test")
@@ -226,4 +227,33 @@ local function test_the_counter_counts()
     desk:press("+Counter", "Stop")
     desk:over("+Counter")
   end)
+end
+
+--- A program that takes lines until the file of its argument is there.
+local EAR <const> = [[
+local Clock = require("cosmic.clock")
+local Fs = require("cosmic.fs")
+local Link = require("lib.link")
+assert(Link.write(Link.own .. "/ctl", "input"))
+print("ready")
+while Fs.stat(arg[1]!) == nil do assert(Clock.sleep(Clock.ms(50))) end
+]]
+
+local function test_a_hidden_program_that_ends_is_no_receiver_any_more()
+  Desk.run(function(desk)
+    desk:line("home.md", "Ear " .. desk.home .. "/stop")
+    desk:text("+Ear", "ready")
+    desk:line("home.md", "New +Plan")
+    desk:ctl("+Plan", "line +Ear")
+    desk:ctl("+Ear", "hide")
+    desk:wait("the receiver", function(): true?
+      return if desk:window("+Plan").status:find("+Ear", 1, true) ~= nil then true else nil end
+    end)
+    -- The program of the windows is at rest, so only the end of this program can wake it.
+    assert(Clock.sleep(Clock.seconds(1)))
+    desk:put("stop", "x")
+    desk:wait("no receiver", function(): true?
+      return if desk:window("+Plan").status:find("+Ear", 1, true) == nil then true else nil end
+    end)
+  end, { files = { ["apps/Ear/main.tl"] = EAR } })
 end
