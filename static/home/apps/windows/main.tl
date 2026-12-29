@@ -2296,6 +2296,7 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
       -- The command had no output, so remove its hidden window.
       parts[window.id] = nil
       if window.away == true then listed() end
+      going.stir()
       return
     end
     if window ~= from and window.body == "" and status == 0 and window.input ~= true and window.console == nil and #window.followers == 0 and not left then
@@ -5069,6 +5070,8 @@ local function serve(conn: Net.Conn)
       going.begun = ""
       local ok, why = write(Json.string_of(call["write"]) or "", Json.string_of(call["data"]) or "", false, asker, Json.string_of(call["ask"]))
       reply(if ok ~= nil then { data = "", began = going.begun } else { error = tostring(why) } end)
+      -- A program can keep its connection open.
+      going.stir()
     else
       local name = Json.string_of(call["follow"]) or ""
       local found: (false | Part)? = if name ~= "page" then find(name .. "/event", asker) else false end
