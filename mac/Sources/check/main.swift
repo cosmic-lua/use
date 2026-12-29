@@ -151,6 +151,28 @@ page.leave(); until("after the map the keyboard goes back to the rendered text")
 expect("a part of the rendered text is selected", page.selection("own.md") == "tags", page.selection("own.md") ?? "")
 page.press("Back", in: nil); until("Back to a place without a selection clears the selection", page.selection("own.md") ?? "") { page.selection("own.md") == nil }; settle(); page.press("Del", in: "own.md"); until("the window closes", page.names) { page.tag("own.md") == nil }; settle()
 
+// The guide. It shows each step in the windows, and goes on when the person did it too.
+/// Waits until the guide asks the person for the step `title`.
+func asks(_ title: String) { until("the guide asks: \(title)", (page.shown("+Guide") ?? "no guide", page.names), within: 45) { page.shown("+Guide")?.contains(title + "\n") == true && page.shown("+Guide")?.contains("Now you") == true }; settle(0.5) }
+func ends(_ part: String) {
+  until("the end of \(part)", page.shown("+Guide") ?? "no guide") { page.shown("+Guide")?.contains("\(part): done") == true }; settle()
+  page.click("Close", in: "+Guide"); until("and the page is as before", page.names) { page.names == calm }; settle()
+}
+let calm = page.names, plan = "tour/plan.md"
+page.ask("home.md", "Guide"); asks("click a command"); picture("guide")
+page.press("View", in: plan); asks("type a command")
+page.ask(plan, "date"); asks("close a window")
+page.press("Del", in: "tour/+date"); asks("let Tab write")
+page.line(plan, "da"); page.tab(); asks("undo")
+page.press("Undo", in: plan); asks("make a command")
+page.adds("date", in: plan); settle(); page.press("date", in: plan); ends("Windows")
+page.ask("home.md", "Guide 2"); asks("a shell")
+page.end("tour/+Shell", "cat plan.md"); page.enter(); asks("folders")
+page.end("practice/+Shell", "cd ~/tour"); page.enter(); asks("stop a command")
+page.press("Stop", in: "tour/+Shell"); asks("no shell needed")
+page.ask(plan, "grep -n snacks *"); asks("a button in a text")
+page.click("Say hello", in: plan); ends("Commands")
+
 // The lock.
 /// Runs the program that locks the disk, with a key and without a record.
 func locks(_ copy: String) -> (status: Int, output: String, errors: String) {
