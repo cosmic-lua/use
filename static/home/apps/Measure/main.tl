@@ -61,10 +61,15 @@ local function records(): Sqlite.Handle
   return db
 end
 
---- Returns `text` for a cell of a table.
+--- Returns `text` in one line of at most `most` bytes, without the signs of code.
+local function flat(text: string, most: integer): string
+  local line = text:gsub("%s+", " "):gsub("`", "'")
+  return if #line > most then line:sub(1, most - 1):gsub("[\128-\255]*$", "") .. "…" else line end
+end
+
+--- Returns `text` for a cell of a table. A longer one would leave the other columns no room, and the records have all of it.
 local function cell(text: string): string
-  local flat = text:gsub("%s+", " "):gsub("|", "\\|"):gsub("`", "'")
-  local cut = if #flat > 80 then flat:sub(1, 79):gsub("[\128-\255]*$", "") .. "…" else flat end
+  local cut = flat(text, 40):gsub("|", "\\|")
   return if cut == "" then "" else "`" .. cut .. "`" end
 end
 
@@ -93,6 +98,52 @@ local function steps(more: string): string
   return table.concat(out, ", ")
 end
 
+--- All work with one name: how often it ran, and its times.
+local record Work
+  kind: string
+  name: string
+  count: integer
+  failed: integer
+  half: number
+  most_under: number
+  most: number
+  total: number
+end
+
+--- Returns the work since `since`, with the longest sum first.
+local function all_work(db: Sqlite.Handle, since: integer): {Work}
+  local out: mut {Work} = {}
+  -- The hours of `time` are whole, so the first one can start before `since`.
+  for _, row in ipairs(assert(db:rows([[
+    WITH bucket AS (SELECT kind, name, under, sum(count) AS count, sum(failed) AS failed, sum(total) AS total, max(most) AS most FROM time WHERE hour > ?1 - 3600000 GROUP BY kind, name, under),
+      upto AS (SELECT *, sum(count) OVER (PARTITION BY kind, name ORDER BY under) AS upto, sum(count) OVER (PARTITION BY kind, name) AS whole FROM bucket)
+    SELECT kind, name, whole, sum(failed), min(min(CASE WHEN upto >= 0.5 * whole THEN under END), max(most)), min(min(CASE WHEN upto >= 0.95 * whole THEN under END), max(most)), max(most), sum(total)
+    FROM upto GROUP BY kind, name ORDER BY sum(total) DESC]], { since }))) do
+    out[#out + 1] = { kind = row:text(1), name = row:text(2), count = row:integer(3), failed = row:integer(4), half = row:number(5), most_under = row:number(6), most = row:number(7), total = row:number(8) }
+  end
+  return out
+end
+
+--- Kinds that are not in the lists of the slowest. A program that waits for the person can run for hours, which says nothing about speed.
+local WAITS <const>: {string: boolean} = { command = true, program = true, child = true }
+--- Kinds with a chart of their own.
+local APART <const>: {string: boolean} = { page = true, machine = true, input = true }
+
+--- Returns a chart of the spread of `all`, at most 8 of them, with the slowest first.
+local function spread(heading: string, all: mut {Work}, named: function(one: Work): string): string
+  table.sort(all, function(a: Work, b: Work): boolean
+    if a.most_under ~= b.most_under then return a.most_under > b.most_under end
+    if a.most ~= b.most then return a.most > b.most end
+    return a.kind .. a.name < b.kind .. b.name
+  end)
+  local out: mut {string} = { "```chart", heading }
+  for i, one in ipairs(all) do
+    if i > 8 then break end
+    out[#out + 1] = flat(named(one), 60) .. " " .. ms(one.half) .. " " .. ms(one.most_under) .. " " .. ms(one.most)
+  end
+  return table.concat(out, "\n") .. "\n```\n"
+end
+
 --- Returns the report. `since` is the first time that counts, in ms since 1970.
 local function report(db: Sqlite.Handle, since: integer): string
   local out: mut {string} = {}
@@ -100,6 +151,33 @@ local function report(db: Sqlite.Handle, since: integer): string
     out[#out + 1] = text
   end
   say("# Speed\n\n[Refresh](!refresh) [Last hour](!hour) [All](!all)\n")
+  local starts = assert(db:rows("SELECT strftime('%Y-%m-%dT%H:%M:%SZ', at / 1000, 'unixepoch'), ms FROM event WHERE kind = 'page' AND ms IS NOT NULL ORDER BY id DESC LIMIT 30"))
+  if #starts > 0 then
+    say("```chart\nthe last starts of the page, in ms")
+    for i = #starts, 1, -1 do
+      say(starts[i]!:text(1) .. " " .. ms(starts[i]!:number(2)))
+    end
+    say("```\n")
+  end
+  local all = all_work(db, since)
+  local slow: mut {Work} = {}
+  local input: mut {Work} = {}
+  for _, one in ipairs(all) do
+    if one.kind == "input" then input[#input + 1] = one end
+    if not (WAITS[one.kind] == true) and not (APART[one.kind] == true) then
+      slow[#slow + 1] = one
+    end
+  end
+  if #input > 0 then
+    say(spread("from a key or a press to the next picture, in ms", input, function(one: Work): string
+      return one.name
+    end))
+  end
+  if #slow > 0 then
+    say(spread("the slowest work, in ms", slow, function(one: Work): string
+      return one.kind .. " " .. one.name
+    end))
+  end
   say("## The last start\n")
   for _, kind in ipairs({ "page", "machine" }) do
     local row = assert(db:rows("SELECT ms, more FROM event WHERE kind = ?1 AND ms IS NOT NULL ORDER BY id DESC LIMIT 1", { kind }))[1]
@@ -108,34 +186,29 @@ local function report(db: Sqlite.Handle, since: integer): string
     end
   end
   say("\n## Each kind of work\n\nTimes are in ms. Half of the *n* calls take less than *half*, and 95% take less than *95%*.\n")
-  -- The hours of `time` are whole, so the first one can start before `since`.
-  local each <close> = assert(db:prepare([[
-    WITH bucket AS (SELECT name, under, sum(count) AS count, sum(failed) AS failed, sum(total) AS total, max(most) AS most FROM time WHERE kind = ?1 AND hour > ?2 - 3600000 GROUP BY name, under),
-      upto AS (SELECT *, sum(count) OVER (PARTITION BY name ORDER BY under) AS upto, sum(count) OVER (PARTITION BY name) AS whole FROM bucket)
-    SELECT name, whole, sum(failed), min(min(CASE WHEN upto >= 0.5 * whole THEN under END), max(most)), min(min(CASE WHEN upto >= 0.95 * whole THEN under END), max(most)), max(most), sum(total)
-    FROM upto GROUP BY name ORDER BY sum(total) DESC LIMIT 8]]))
   for _, kind in ipairs(KINDS) do
-    local rows = assert(each:rows({ kind.kind, since }))
-    if #rows > 0 then
-      say("**" .. kind.kind .. "**: " .. kind.means .. ".\n\n| name | n | half | 95% | max | sum |\n| :--- | ---: | ---: | ---: | ---: | ---: |")
-      for _, row in ipairs(rows) do
-        local failed = row:integer(3)
-        say("| " .. cell(row:text(1)) .. (if failed > 0 then " " .. tostring(failed) .. " failed" else "" end) .. " | " .. tostring(row:integer(2)) .. " | " .. ms(row:number(4)) .. " | " .. ms(row:number(5)) .. " | " .. ms(row:number(6)) .. " | " .. ms(row:number(7)) .. " |")
+    local count = 0
+    for _, one in ipairs(all) do
+      if one.kind ~= kind.kind then continue end
+      count = count + 1
+      if count == 1 then
+        say("### " .. kind.kind .. "\n\n" .. kind.means:sub(1, 1):upper() .. kind.means:sub(2) .. ".\n\n| name | n | half | 95% | max | sum |\n| :--- | ---: | ---: | ---: | ---: | ---: |")
       end
-      say("")
+      say("| " .. cell(one.name) .. (if one.failed > 0 then " " .. tostring(one.failed) .. " failed" else "" end) .. " | " .. tostring(one.count) .. " | " .. ms(one.half) .. " | " .. ms(one.most_under) .. " | " .. ms(one.most) .. " | " .. ms(one.total) .. " |")
+      if count == 8 then break end
     end
+    if count > 0 then say("") end
   end
-  say("## The slowest\n\n| when | kind | name | ms | more |\n| :--- | :--- | :--- | ---: | :--- |")
-  -- A program that waits for the person can run for hours, which says nothing about speed.
-  for _, row in ipairs(assert(db:rows([[SELECT strftime('%Y-%m-%dT%H:%M:%SZ', at / 1000, 'unixepoch'), kind, name, ms, more FROM event
+  say("## The slowest\n\nTo see the parts of each: `Measure \"SELECT kind, name, ms, more FROM event ORDER BY ms DESC LIMIT 20\"`.\n\n| when | kind | name | ms |\n| :--- | :--- | :--- | ---: |")
+  for _, row in ipairs(assert(db:rows([[SELECT strftime('%Y-%m-%dT%H:%M:%SZ', at / 1000, 'unixepoch'), kind, name, ms FROM event
     WHERE ms IS NOT NULL AND at >= ?1 AND kind NOT IN ('command', 'program', 'child') ORDER BY ms DESC LIMIT 20]], { since }))) do
-    say("| " .. row:text(1) .. " | " .. row:text(2) .. " | " .. cell(row:text(3)) .. " | " .. ms(row:number(4)) .. " | " .. steps(row:text(5)) .. " |")
+    say("| " .. row:text(1) .. " | " .. row:text(2) .. " | " .. cell(row:text(3)) .. " | " .. ms(row:number(4)) .. " |")
   end
   local errors = assert(db:rows([[SELECT strftime('%Y-%m-%dT%H:%M:%SZ', at / 1000, 'unixepoch'), kind, name, more FROM event WHERE kind IN ('error', 'lost') AND at >= ?1 ORDER BY id DESC LIMIT 10]], { since }))
   if #errors > 0 then
     say("\n## Errors of the page\n")
     for _, row in ipairs(errors) do
-      say("- " .. row:text(1) .. " " .. row:text(2) .. " " .. cell(row:text(3)) .. " " .. cell(steps(row:text(4))))
+      say("- " .. row:text(1) .. " " .. row:text(2) .. " " .. cell(row:text(3)) .. " " .. "`" .. flat(steps(row:text(4)), 300) .. "`")
     end
   end
   return table.concat(out, "\n") .. "\n"

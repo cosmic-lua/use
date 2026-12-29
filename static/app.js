@@ -2239,17 +2239,19 @@ function started() {
   measures.add('page', loaded?.type ?? 'navigate', performance.now() - waited, {at: performance.timeOrigin, html: loaded?.responseEnd ?? 0, script: scripted, passkey: waited, ...browser()});
   sizes(); setInterval(() => { if (!document.hidden) sizes(); }, 300_000);
 }
-let ready = false;
+let ready = 0;
 machine.onmessage = event => {
   const {data} = event, {kind} = data, start = performance.now();
   // While the machine locks, the page has no windows. What the programs wrote before they ended would show them again.
   if (fresh && kind !== 'failed') return;
-  if (kind === 'ready' && !ready) { ready = true; requestAnimationFrame(() => setTimeout(started)); tried(); kept();
+  if (kind === 'ready' && !ready) { ready = start; requestAnimationFrame(() => setTimeout(started)); tried(); kept();
     // The browser keeps the person's files until they delete them.
     if (query.has('app') || matchMedia('(display-mode: standalone)').matches) navigator.storage?.persist?.(); }
   if (kind === 'did' && sent.has(data.n)) {
     const {name, at} = sent.get(data.n); sent.delete(data.n);
-    measures.add('round', name, start - at); measures.add('act', name, data.took);
+    // What the page wrote before the program was ready waited for the start, which the kinds `page` and `machine` count.
+    if (ready && at >= ready) measures.add('round', name, start - at);
+    measures.add('act', name, data.took);
   }
   const one = parts.get(data.id), text = kind === 'cursor' && data.body ? 'body' : TEXTS[kind], waits = text === 'body' && one?.composing;
   if (waits) one.missed = true;
