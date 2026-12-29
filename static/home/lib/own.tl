@@ -73,11 +73,11 @@ function Own.mine(name: string): boolean
   return came ~= Own.text("apps/" .. name .. "/main.tl")
 end
 
---- Returns true if the app `name` is a word: a command for the page or for the window where it runs ([`Link.does`], [`Link.from`]). It shows no window of its own.
+--- Returns true if the app `name` is a word: a command for the page or for the window where it runs ([`Link.word`], [`Link.does`], [`Link.from`]). It shows no window of its own.
 function Own.word(name: string): boolean
   if not Own.has(name) then return false end
   local source = Own.text("apps/" .. name .. "/main.tl")
-  return (source:find("Link.does(", 1, true) ~= nil or source:find("Link.from", 1, true) ~= nil) and source:find("Link.own", 1, true) == nil
+  return (source:find("Link.word(", 1, true) ~= nil or source:find("Link.does(", 1, true) ~= nil or source:find("Link.from", 1, true) ~= nil) and source:find("Link.own", 1, true) == nil
 end
 
 --- Returns the words of a line that only runs an app, without anything that a shell must read. Returns nil for another line. In the line of a word,

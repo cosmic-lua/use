@@ -2,4 +2,4 @@
 
 local Link = require("lib.link")
 
-Link.does("page", "columns " .. table.concat(arg, " "))
+Link.word("Columns")

@@ -2,4 +2,4 @@
 
 local Link = require("lib.link")
 
-Link.does("page", "right")
+Link.word("Right")

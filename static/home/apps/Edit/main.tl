@@ -2,4 +2,4 @@
 
 local Link = require("lib.link")
 
-Link.does(Link.from, "edit " .. table.concat(arg, " "))
+Link.word("Edit")

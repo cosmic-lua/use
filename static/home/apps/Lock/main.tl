@@ -2,4 +2,4 @@
 
 local Link = require("lib.link")
 
-Link.does("page", "lock")
+Link.word("Lock")

@@ -61,6 +61,44 @@ local function test_two_agents_ask_one_another()
   end)
 end
 
+local function test_an_agent_works_through_three_others()
+  Model.run(function(said, role)
+    if role == "tool" then
+      local ids: mut {string} = {}
+      for id in ("\n" .. said):gmatch("\n(%w%w%w%w%w)%f[\n\0]") do
+        ids[#ids + 1] = id
+      end
+      if #ids == 3 then
+        return { name = "ask", input = { name = ids[1]!, words = "Subtask 1" }, beside = { { name = "ask", input = { name = ids[2]!, words = "Subtask 2" } }, { name = "ask", input = { name = ids[3]!, words = "Subtask 3" } } } }
+      end
+      return "Summary: " .. said
+    end
+    local n = said:match("Subtask (%d)")
+    if n ~= nil then return "Result " .. n end
+    if said:find("three agents", 1, true) ~= nil then
+      return { name = "run", input = { line = "for n in 1 2 3; do win run -i --column 3 OpenRouter maker/played; done; for n in 2 3 4; do win wait +OpenRouter$n; done > /dev/null" } }
+    end
+    return "Understood."
+  end, function(desk, _)
+    desk:line("+OpenRouter", "Use three agents for this.")
+    desk:text("+OpenRouter", "Summary: Result 1\nResult 2\nResult 3")
+    desk:status("+OpenRouter", "done")
+    for _, name in ipairs({ "+OpenRouter2", "+OpenRouter3", "+OpenRouter4" }) do
+      desk:status(name, "idle")
+    end
+    -- They take their places in the order of their first words.
+    local sorted: mut {string} = {}
+    for _, name in ipairs(desk:names()) do
+      sorted[#sorted + 1] = name
+    end
+    table.sort(sorted)
+    local names = table.concat(sorted, " ")
+    assert(#desk.columns == 3 and #desk.columns[3]! == 3 and names == "+OpenRouter +OpenRouter2 +OpenRouter3 +OpenRouter4 home.md", desk:picture())
+    desk:line("+OpenRouter3", "Do it another way.")
+    desk:text("+OpenRouter3", "Understood.")
+  end)
+end
+
 local function test_a_text_is_sent_to_an_agent()
   Model.run(function(said) return "I heard " .. said:sub(-60) end, function(desk, model)
     desk:line("home.md", "+Plan")
