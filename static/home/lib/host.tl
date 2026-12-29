@@ -138,6 +138,8 @@ local record Host
     "restart"
     --- Lock the machine.
     "lock"
+    --- Say how the host is now: it writes [`Facts`] in JSON to `page/info`.
+    "info"
   end
 
   --- A window in the layout, with its share of the space.
@@ -341,6 +343,41 @@ local record Host
     sizes?: Sizes
     --- The side of the tag of a window.
     tags?: Side
+  end
+
+  --- What a host tells about itself and the system, for a report of a fault (apps/Info). It leaves out what it cannot know. It tells nothing secret.
+  record Facts
+    --- What draws the windows, such as `page` or `app for the Mac`.
+    app: string
+    --- The site of the page, and whether the browser runs it as an installed app.
+    address?: string
+    installed?: boolean
+    --- The version of an app, with the number of its build.
+    version?: string
+    --- The commit of cosmic-lua/use from which the host and the files of the home folder were made, and that of the site as it is published now.
+    commit?: string
+    newest?: string
+    --- The system with its version, and the model of the device.
+    system?: string
+    device?: string
+    --- The browser with its version, and all that it says about itself.
+    browser?: string
+    agent?: string
+    cores?: integer
+    --- In bytes.
+    memory?: number
+    --- The size of the page in points, and the pixels of a point.
+    width?: number
+    height?: number
+    scale?: number
+    --- The bytes that the host stores, and those that it can still store.
+    used?: number
+    free?: number
+    --- Whether a key of the person encrypts the disk.
+    locked?: boolean
+    --- The hosts for which there is a key.
+    keys?: {string}
+    tailnet?: boolean
   end
 
   --- A line of the list below a tag, and the words at its right end, such as a key.

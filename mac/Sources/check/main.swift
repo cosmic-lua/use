@@ -559,6 +559,9 @@ for _ in 0..<10 where !recorded() {
 }
 expect("the machine has the records of the app", recorded(), page.text("+Measure") ?? "")
 page.press("Del", in: "+Measure"); until("Del closes a window", page.names) { page.tag("+Measure") == nil }; settle()
+page.press("Info", in: nil)
+until("Info shows what the app tells", page.shown("+Info") ?? "", within: 60) { let its = page.shown("+Info") ?? ""; return ["app for the Mac", "macOS Version", "MB used, "].allSatisfy(its.contains) && (its.contains("not locked") || its.contains("locked with a key")) }
+page.press("Del", in: "+Info"); until("Del closes it", page.names) { page.tag("+Info") == nil }; settle()
 expect("no program reports an error", page.text("+Errors") == nil, page.text("+Errors") ?? "")
 
 // The time from a letter to its text on the screen, in a text of 1 MB.
