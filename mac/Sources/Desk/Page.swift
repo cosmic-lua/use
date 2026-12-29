@@ -85,8 +85,12 @@ public final class Page: NSView, Owner {
   public override var isFlipped: Bool { true }
 
   let hand = Hand()
+  /// A press begins, anywhere.
+  func clicked() { full.pressed(); hand.clicked() }
   /// The list below `Go` and `Do`.
   let list = Choices()
+  /// The box with the full time.
+  let full = Full()
   /// Records how long things take. The machine keeps the records.
   private(set) lazy var speed = Speed(self, disk: places.disk) { [weak self] records in
     guard let machine = self?.machine else { return false }
@@ -343,7 +347,7 @@ public final class Page: NSView, Owner {
   public override func viewDidMoveToWindow() { dress() }
   public override func setFrameSize(_ size: NSSize) { super.setFrameSize(size); hand.forget(); strip.width = size.width; strip.settle(); needsLayout = true; room() }
 
-  public override func layout() { speed.timed(Speed.layout) { super.layout(); place(); list.stand() } }
+  public override func layout() { speed.timed(Speed.layout) { super.layout(); place(); list.stand(); full.stand() } }
   private func place() {
     let wide = bounds.width, right = min(status.wide, wide * 0.6), middle = min(numbers.wide, wide * 0.4), high = tag_.height(in: max(wide - 8 - right - middle, 60)) + 1
     bar.frame = NSRect(x: 0, y: 0, width: wide, height: high); under.frame = NSRect(x: 0, y: high - 1, width: wide, height: 1)
@@ -517,6 +521,7 @@ public final class Page: NSView, Owner {
   public func shortcut(_ event: NSEvent) -> Bool {
     hand.typed()
     let at = window?.firstResponder
+    if event.keyCode == 53 { full.hide() }
     // Escape stops the microphone, unless it ends something else first.
     if event.keyCode == 53, talk.live, map == nil, (at as? Tag)?.window_?.seeking == nil, (at as? NSTextView)?.hasMarkedText() != true { talk.stop(); return true }
     guard let does = Self.name(event).flatMap({ shortcuts[$0] }) else { return false }

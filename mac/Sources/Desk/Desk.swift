@@ -17,7 +17,7 @@ public final class Desk: NSObject, NSWindowDelegate {
       guard let self, event.window === self.window else { return event }
       self.page.speed.hears(event)
       if event.type == .leftMouseUp { return event }
-      if event.type == .leftMouseDown { self.page.hand.clicked(); return event }
+      if event.type == .leftMouseDown { self.page.clicked(); return event }
       return (event.type == .keyDown ? self.page.shortcut(event) : self.page.swiped(event)) ? nil : event
     }
   }

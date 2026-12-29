@@ -237,7 +237,7 @@ extension Page {
   /// Clicks on the command `word` in a tag, as macOS does: the view gets the keyboard first, if it accepts that.
   public func clicks(_ word: String, in name: String?) {
     layoutSubtreeIfNeeded(); let tag = name.flatMap(named)?.tag_ ?? tag_; guard let box = tag.boxes(tag.content.range(of: word)).first else { return }
-    let point = tag.convert(NSPoint(x: box.midX, y: box.midY), to: nil); puts(point); hand.clicked()
+    let point = tag.convert(NSPoint(x: box.midX, y: box.midY), to: nil); puts(point); clicked()
     NSApp.postEvent(mouse(.leftMouseDown, point), atStart: false)
     guard let down = NSApp.nextEvent(matching: .leftMouseDown, until: nil, inMode: .eventTracking, dequeue: true) else { return }
     if tag.acceptsFirstResponder { window?.makeFirstResponder(tag) }
@@ -246,7 +246,7 @@ extension Page {
   /// Clicks on the text of a window at the place of the pointer.
   public func click(at pointer: Still, in name: String, flags: NSEvent.ModifierFlags) { if let view = named(name)?.view { click(view, at: window!.convertPoint(fromScreen: pointer.at), times: 1, flags: flags) } }
   private func click(_ view: NSView, at point: NSPoint, times: Int, flags: NSEvent.ModifierFlags) {
-    puts(point); hand.clicked()
+    puts(point); clicked()
     for n in 1...times {
       // The text view waits for the button to go up, so that event must be there before.
       NSApp.postEvent(mouse(.leftMouseUp, point, flags, clicks: n), atStart: false); view.mouseDown(with: mouse(.leftMouseDown, point, flags, clicks: n))
@@ -255,7 +255,7 @@ extension Page {
   }
   /// Presses the button on `view` at `from`, does `during`, and lets the button go at `to` half a second later.
   private func hold(_ view: NSView, from: NSPoint, to: NSPoint, during: @escaping () -> Void) {
-    puts(from); hand.clicked()
+    puts(from); clicked()
     let half = NSPoint(x: (from.x + to.x) / 2, y: (from.y + to.y) / 2)
     var all: [(Double, () -> Void)] = [(0.1, during), (0.5, { self.puts(to); NSApp.postEvent(self.mouse(.leftMouseUp, to), atStart: false) })]
     if from != to { all += [(0.05, half), (0.4, to)].map { time, at in (time, { NSApp.postEvent(self.mouse(.leftMouseDragged, at), atStart: false) }) } }
@@ -300,6 +300,14 @@ extension Page {
   /// Presses Escape in the map.
   public func leave() { if let map { map.keyDown(with: key("\u{1b}", 53)) } }
   /// Presses Escape while the button of the mouse is down.
+  /// Moves the mouse onto a word of a text, without a press.
+  public func hovers(_ words: String, in name: String) {
+    guard let view = named(name)?.view, case let at = view.content.range(of: words), at.location != NSNotFound else { return }
+    view.sight(at); layoutSubtreeIfNeeded(); guard let box = view.boxes(NSRange(location: at.location, length: 1)).first else { return }
+    view.mouseMoved(with: mouse(.mouseMoved, view.convert(NSPoint(x: box.midX, y: box.midY), to: nil)))
+  }
+  /// The words of the box with a full time, and whether it is inside its window.
+  public var fullTime: (words: String, inside: Bool)? { full.said }
   public func escapes() { NSApp.postEvent(key("\u{1b}", 53), atStart: false) }
   private func key(_ sign: String, _ code: UInt16) -> NSEvent { NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window!.windowNumber, context: nil, characters: sign, charactersIgnoringModifiers: sign, isARepeat: false, keyCode: code)! }
   /// Drags the line above a window by `by` points down.

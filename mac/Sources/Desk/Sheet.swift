@@ -102,7 +102,7 @@ final class Sheet: Reader {
       if face.struck { its[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
       if face.link != nil { its[.cursor] = NSCursor.pointingHand; if !face.button { its[.underlineStyle] = NSUnderlineStyle.single.rawValue; if face.color == "soft" { its[.underlineColor] = look.line } } }
       if face.fold != nil || face.time != nil { its[.cursor] = NSCursor.arrow }
-      if let title = face.title { its[.toolTip] = title }
+      if face.time != nil, face.title != nil { its[.underlineStyle] = NSUnderlineStyle([.single, .patternDot]).rawValue }
       out.addAttributes(its, range: run.range)
     }
     // Code in a paragraph has space on both sides, where the page draws its box.
@@ -323,6 +323,16 @@ final class Sheet: Reader {
 
   // MARK: The person
 
+  /// Returns the time at a point, with its full form.
+  private func time(at point: NSPoint) -> (range: NSRange, title: String)? {
+    let at = letter(at: point); guard at < content.length, let face = textStorage!.attribute(Self.face, at: at, effectiveRange: nil) as? Paper.Face, let time = face.time, let title = face.title else { return nil }
+    let range = whole(at) { $0.time == time }; return boxes(range).contains { $0.contains(point) } ? (range, title) : nil
+  }
+  override func mouseMoved(with event: NSEvent) {
+    super.mouseMoved(with: event); guard let full = owner?.page?.full else { return }
+    if owner?.ink.tool == nil, let one = time(at: convert(event.locationInWindow, from: nil)) { full.show(one.range, of: self, one.title) } else { full.leave() }
+  }
+  override func mouseExited(with event: NSEvent) { super.mouseExited(with: event); owner?.page?.full.leave() }
   override func follows(_ at: Int, _ event: NSEvent) -> Bool {
     guard let owner, at < content.length, let face = textStorage!.attribute(Self.face, at: at, effectiveRange: nil) as? Paper.Face else { return false }
     // The position is that of the nearest letter, which a click beside a line does not mean.
@@ -330,7 +340,7 @@ final class Sheet: Reader {
     func hit(_ right: (Paper.Face) -> Bool) -> Bool { boxes(whole(at, right)).contains { $0.contains(point) } }
     if let link = face.link { if hit({ $0.link == link }) { owner.follow(link, open: face.open); return true } }
     if event.modifierFlags.contains(.command) { return false }
-    if let time = face.time, hit({ $0.time == time }) { owner.page?.write("\(owner.id)/ctl", "whole \(time)"); return true }
+    if let one = time(at: point) { owner.page?.full.click(one.range, of: self, one.title); return true }
     if let fold = face.fold { open.formSymmetricDifference([fold]); make(); owner.page?.room(); return true }
     return false
   }

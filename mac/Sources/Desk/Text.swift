@@ -139,8 +139,12 @@ private final class Manager: NSLayoutManager {
         glyphs = glyphRange(forCharacterRange: NSRange(location: part.location, length: NSMaxRange(last) - part.location), actualCharacterRange: nil)
       }
       let box = boundingRect(forGlyphRange: glyphs, in: container)
+      // A time has dots below it, which say that there is more.
+      let dots = its[.underlineStyle] as? Int == NSUnderlineStyle([.single, .patternDot]).rawValue
       let y = (origin.y + line.minY + location(forGlyphAt: glyphs.location).y + font.pointSize * 0.2).rounded()
-      color.setFill(); NSRect(x: origin.x + box.minX, y: y, width: box.width, height: 1).fill(using: .sourceOver)
+      color.setFill()
+      if dots { for x in stride(from: (origin.x + box.minX).rounded(), to: origin.x + box.maxX, by: 2) { NSRect(x: x, y: y, width: 1, height: 1).fill(using: .sourceOver) }; return }
+      NSRect(x: origin.x + box.minX, y: y, width: box.width, height: 1).fill(using: .sourceOver)
     }
   }
 }

@@ -160,7 +160,7 @@ final class WindowView: Plain, Owner {
   func quietly(_ change: () -> Void) { selecting = true; change(); selecting = false }
   /// Is called when the rendered text has changed.
   func drawn() {
-    ink.again()
+    ink.again(); page?.full.stand()
     if !rendered { return }
     if let one = held {
       let range = sheet.selectedRange(), its = sheet.letters.source(range)
@@ -449,7 +449,7 @@ final class WindowView: Plain, Owner {
   /// Whether the end of the text is almost in sight, so that the window follows new text.
   private var near: Bool { let seen = seen; return view.frame.height - seen.maxY <= max(60, seen.height / 3) }
   @objc private func scrolled() {
-    ink.again()
+    ink.again(); page?.full.stand()
     if placing { return }
     if near { follows = true } else if top < last { follows = false }
     last = top; telling?.invalidate()

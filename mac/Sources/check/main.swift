@@ -341,6 +341,12 @@ page.fill("On", in: "rich.md", nil); until("a box changes the text") { page.text
 page.fill("Pick", in: "rich.md", nil, n: 1); until("a choice changes the text") { page.text("rich.md")?.contains("Pick: ( ) one (x) two") == true }
 settle(); expect("the fields show the text", page.fields("rich.md") == ["Name Ada", "On true", "Pick false", "Pick true"], page.fields("rich.md")); expect("and the fold is still open", page.shown("rich.md")?.contains("ran another command") == true)
 page.click("a button", in: "rich.md"); until("a button runs its command", page.names) { page.tag("pressed.md") != nil }
+let short = page.shown("rich.md")?.firstMatch(of: /A time: ([^.]*)\./).map { String($0.1) } ?? "no time", full_ = { page.fullTime?.words.contains("2026") == true && page.fullTime?.inside == true }, timed_ = page.shown("rich.md")
+page.hovers(short, in: "rich.md"); expect("a time shows its full form under the mouse", full_(), (short, page.fullTime as Any)); picture("time")
+page.hovers("bold", in: "rich.md"); expect("and not beside it", page.fullTime == nil, page.fullTime as Any)
+page.click(short, in: "rich.md"); page.hovers("bold", in: "rich.md"); expect("after a click it stays", full_(), page.fullTime as Any); expect("and the text is the same", page.shown("rich.md") == timed_, page.shown("rich.md") ?? "")
+page.click(short, in: "rich.md"); expect("the next click closes it", page.fullTime == nil, page.fullTime as Any)
+page.click(short, in: "rich.md"); page.scroll("rich.md", to: (page.scrolled("rich.md") ?? 0) > 20 ? 0 : 60); settle(0.1); expect("and a scroll closes it", page.fullTime == nil, page.fullTime as Any)
 page.scroll("rich.md", to: 10_000); picture("9-end")
 page.click("bold", in: "rich.md", times: 2); until("a word is selected again") { page.selection("rich.md") == "bold" }; let part = page.held("rich.md")
 page.press("Edit", in: "rich.md"); until("Edit shows the source") { page.shown("rich.md")?.hasPrefix("# A *title*") == true }; settle()
