@@ -219,7 +219,7 @@ page.click("Say hello", in: plan); ends("Commands")
 /// Closes the page while a line of the Shell runs, and starts it again. Returns whether the program of that line went on.
 func sleeps(_ what: String, _ meanwhile: () -> Void = {}) -> Bool {
   page.ask("home.md", "Shell"); until("\(what): Shell shows its prompt", page.text("+Shell") ?? "") { page.text("+Shell") == "$ " }; settle()
-  page.end("+Shell", "x=kept; sleep 2; echo $x"); page.enter(); settle(0.5); let begun = Date(); page.close(); let saved = has("saved.machine") && has("saved.json"), took = -begun.timeIntervalSinceNow
+  page.end("+Shell", "x=kept; sleep 2; echo $x"); page.enter(); settle(0.2); let begun = Date(); page.close(); let saved = has("saved.machine") && has("saved.json"), took = -begun.timeIntervalSinceNow
   print(String(format: "     to save took %.2f s", took)); expect("\(what): the machine is saved", saved && page.starts > 0, saved)
   meanwhile(); let back = Date(); page.start(); until("\(what): the windows come back", page.names) { page.ready && page.text("+Shell")?.contains("sleep 2") == true }
   print(String(format: "     to go on took %.2f s", -back.timeIntervalSinceNow)); settle(3); expect("\(what): the saved machine is used once", !has("saved.machine") && !has("saved.json"))
@@ -666,6 +666,9 @@ for _ in 0..<10 where !recorded() {
 }
 expect("the machine has the records of the app", recorded(), page.text("+Measure") ?? "")
 page.press("Del", in: "+Measure"); until("Del closes a window", page.names) { page.tag("+Measure") == nil }; settle()
+page.press("Info", in: nil)
+until("Info shows what the app tells", page.shown("+Info") ?? "", within: 60) { let its = page.shown("+Info") ?? ""; return ["app for the Mac", "macOS Version", "MB used, "].allSatisfy(its.contains) && (its.contains("not locked") || its.contains("locked with a key")) }
+page.press("Del", in: "+Info"); until("Del closes it", page.names) { page.tag("+Info") == nil }; settle()
 expect("no program reports an error", page.text("+Errors") == nil, page.text("+Errors") ?? "")
 
 // The time from a letter to its text on the screen, in a text of 1 MB.

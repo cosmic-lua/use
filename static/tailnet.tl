@@ -422,15 +422,31 @@ local function json(value: Json.Value): Server.Reply
   return { status = 200, headers = { ["Content-Type"] = "application/json" }, body = assert(Json.encode(value)) }
 end
 
---- Answers `GET /page`. If the request has the last answer as `seen`, waits for another one.
-local function look(seen: string): Server.Reply
+--- Returns the state as text. If it is `seen`, waits for another one.
+local function look(seen: string): string
   local deadline = Clock.monotonic_ns() + HOLD
   while true do
     -- The order of the names in the text is always the same.
     local now = assert(Json.canonical(assert(Json.encode(shown()))))
     if now ~= seen or Clock.monotonic_ns() >= deadline or Clock.sleep(Clock.ms(500)) == nil then
-      return { status = 200, headers = { ["Content-Type"] = "application/json" }, body = now }
+      return now
     end
+  end
+end
+
+--- The answer of [`look`]. The headers go before it waits, because `Measure` counts the time until they arrive, and the wait says nothing about speed.
+local class Look is Stream.Reader
+  seen: string
+  mut text?: Stream.Reader
+
+  function read(self, max_bytes?: integer): (string | false) | (nil, Failure)
+    local answer = self.text or Stream.from_string(look(self.seen))
+    self.text = answer
+    return answer:read(max_bytes)
+  end
+
+  function close(self): (true) | (nil, Failure)
+    return true
   end
 end
 
@@ -439,7 +455,8 @@ local function answer(asked: Server.Request): Server.Reply
   local query, unread = Url.decode_query(asked.query)
   if query == nil then return text(400, unread.message) end
   if what == "POST /page/look" then
-    return look(assert(Stream.read_all(asked.body)))
+    local state: Look = { seen = assert(Stream.read_all(asked.body)), text = nil, skip = nil }
+    return { status = 200, headers = { ["Content-Type"] = "application/json" }, body = state }
   end
   local does = PAGE[what:match("^POST /page/(%l+)$") or ""]
   if does ~= nil then

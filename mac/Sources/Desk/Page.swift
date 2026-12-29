@@ -155,7 +155,10 @@ public final class Page: NSView, Owner {
   public func close() {
     // A machine that hangs, or that did not start, is not worth saving.
     guard let nap, let machine, !plain, waits.map({ $0.timeIntervalSinceNow > -5 }) ?? ready else { return stop() }
-    speed.records.flush(); self.machine = nil; nap.save(machine, disk: key, bridge: bridge?.environment ?? [:])
+    speed.records.flush()
+    // Another version of the app starts the programs anew, with what they have stored.
+    calls += 1; machine.stores(n: calls)
+    self.machine = nil; nap.save(machine, disk: key, bridge: bridge?.environment ?? [:])
   }
   private func failed(_ why: String, _ faults: String) {
     // A change of the person in one of the programs can be the reason. The original programs can repair it.
@@ -231,6 +234,7 @@ public final class Page: NSView, Owner {
     case "keep": if let host = it.host, let key = it.key { keep(key, for: host) }
     case "restart": stop(); start()
     case "lock": lock()
+    case "info": write("page/info", Facts.text("app for the Mac", size: bounds.size, scale: window.map { Double($0.backingScaleFactor) }, disk: places.disk, locked: key != nil, keys: keys.all().keys.sorted()))
     case "map": show_map()
     case "talk": speak(one)
     case "hush": if it.how == "now" { talk.hush() } else { talk.stop() }

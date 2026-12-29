@@ -76,6 +76,8 @@ public final class Machine {
   private let reading = DispatchQueue(label: "machine.read"), writing = DispatchQueue(label: "machine.write")
   private var events = Lines(), lines = Lines()
   private var started = false, stopping = false
+  /// The number of the call that `stores` waits for, and its signal.
+  private var awaited: (n: Int, done: DispatchSemaphore)?
   /// Is signalled when the machine has ended.
   private let gone = DispatchSemaphore(value: 0)
 
@@ -121,6 +123,12 @@ public final class Machine {
     ask(["id": Self.windows, "input": Data((json((["n": n, "path": path, "data": data] as [String: Any]).merging(more) { $1 }) + "\n").utf8).base64EncodedString()])
   }
 
+  /// Lets the window program store its changes, as the call `n`, and waits for that, at most a second.
+  func stores(n: Int) {
+    let done = DispatchSemaphore(value: 0); reading.sync { awaited = (n, done) }
+    call("page/ctl", "store", n: n); _ = done.wait(timeout: .now() + 1)
+  }
+
   /// Gives the machine the person's key for `host`.
   public func keep(_ key: String, for host: String) { ask(["id": "", "key": ["host": host, "value": key]]) }
 
@@ -152,6 +160,7 @@ public final class Machine {
         do { all.append(try JSONDecoder().decode(Message.self, from: line)) } catch { wrong.append("the app cannot read a message of the window program: \(error)") }
       }
     }
+    if let awaited, all.contains(where: { $0.kind == "did" && ($0.n ?? 0) >= awaited.n }) { awaited.done.signal(); self.awaited = nil }
     // Without the window program the machine has nothing to do. It ends when its input ends.
     if exit != nil { writing.async { [carrier] in carrier.close() } }
     DispatchQueue.main.async { [all, wrong, exit] in
