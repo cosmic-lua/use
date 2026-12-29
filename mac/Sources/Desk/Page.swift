@@ -208,7 +208,7 @@ public final class Page: NSView, Owner {
       if let shares = it.shares, let known = try? JSONDecoder().decode([String: [Double]].self, from: Data(shares.utf8)) { for (n, all) in known { if let n = Int(n), all.count == n { strip.known[n] = all } } }
       room()
     // The new words can take another number of rows.
-    case "tag": its?.put(it.text ?? ""); one?.needsLayout = true; needsLayout = true
+    case "tag": its?.put(it.text ?? ""); needsLayout = true
     case "words":
       let ranges = { (all: [[Int]]?) in (all ?? []).compactMap { $0.count == 2 && $0[0] <= $0[1] && $0[1] <= its!.content.length ? NSRange(location: $0[0], length: $0[1] - $0[0]) : nil } }
       if let its { its.dim = ranges(it.dim); its.words = ranges(it.ranges).filter { !its.dim.contains($0) } }
@@ -333,6 +333,8 @@ public final class Page: NSView, Owner {
       var y = above
       for (k, one) in all.enumerated() {
         one.isHidden = false; one.frame = NSRect(x: x + left, y: y.rounded(), width: width - left, height: (y + sizes[k]).rounded() - y.rounded())
+        // A tag that needs another number of rows changes the parts of a window whose frame is the same.
+        one.fit()
         if k > 0 { lines.append((NSRect(x: x, y: high + y.rounded() - 3, width: width, height: 6), { [weak self] in self?.dividing(all[k - 1], one) ?? { _ in } }, false)) }
         y += sizes[k]
       }

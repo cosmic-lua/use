@@ -87,6 +87,13 @@ let (nine, twelve) = (page.place("Programs", in: "home.md"), page.place("Connect
 expect("numbers of one and two digits stand beside their words", nine != nil && nine!.minX == twelve?.minX && twelve!.minY - nine!.minY < 3.5 * nine!.height, [nine, twelve])
 expect("code in a line has space beside it", { let (before, code) = (page.place("type", in: "home.md"), page.place("~/home.md", in: "home.md")); return before != nil && code != nil && code!.minX - before!.minX - before!.width > 7 }(), [page.place("type", in: "home.md"), page.place("~/home.md", in: "home.md")])
 
+// A line that is longer than the tag.
+let words = String(repeating: "words of a long line ", count: 12)
+for name in ["home.md", nil] {
+  page.line(name, words); settle(); expect("a tag grows with the rows of its line, and the text moves down (\(name ?? "the page"))", page.rows(name).count > 1 && page.rows(name).whole, page.rows(name))
+  if name != nil { picture("rows") }
+  page.clear(name); settle(); expect("and has one row again without it", page.rows(name) == (1, true), page.rows(name))
+}
 page.line("home.md", "echo hello from the mac"); page.enter()
 until("a typed line runs", page.names) { page.text("+echo")?.contains("hello from the mac") == true }
 until("the window of the output is only as high as its text", page.height("+echo") ?? -1) { (page.height("+echo") ?? 999) < 200 }
@@ -458,7 +465,7 @@ page.scroll("shots.md", to: 900); let more = watch(3, 1); expect("and moves agai
 open("soup.md"); page.insert("# Soup\n\nBuy **two** cups of beans.\n\nCook the beans.\n", in: "soup.md"); settle(); page.press("Put", in: "soup.md"); page.press("View", in: "soup.md"); page.box("soup.md")
 until("a text to draw on is rendered") { page.shown("soup.md")?.contains("Buy two cups") == true }; settle()
 page.press("Draw", in: nil); until("Draw begins with the pen", page.tag("soup.md") ?? "") { page.tool("soup.md") == "pen" && page.inks("soup.md") }; settle()
-expect("the tag has all rows of the tools", page.whole("soup.md") == true)
+expect("the tag has all rows of the tools", page.rows("soup.md").whole)
 page.press("Box", in: "soup.md"); until("a press in the tag changes the tool") { page.tool("soup.md") == "box" }
 page.stroke("soup.md", from: "two", to: "cups") { picture("draws") }; until("a box is on the words that it covers", page.marks("soup.md")) { page.marks("soup.md") == ["box two** cups [6, 4, 6, 4]"] }
 page.press("Arrow", in: "soup.md"); until("the arrow is the tool") { page.tool("soup.md") == "arrow" }; page.stroke("soup.md", from: "Cook", to: "Soup", off: .zero); until("an arrow is drawn", page.marks("soup.md")) { page.marks("soup.md").last?.hasPrefix("arrow Cook") == true }

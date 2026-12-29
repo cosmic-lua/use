@@ -21,7 +21,8 @@ final class WindowView: Plain, Owner {
   private(set) lazy var tag_ = Tag(look: body.look, owner: self)
   /// The marks that are drawn on the text.
   private(set) lazy var ink = Ink(self)
-  private let bar = Plain(), under = Plain()
+  let bar = Plain()
+  private let under = Plain()
   private var secret: NSSecureTextField?
 
   private(set) var state = Message.State()
@@ -96,6 +97,8 @@ final class WindowView: Plain, Owner {
   var most: CGFloat { state.fits && !sized ? barHeight + max(textHeight, 76) + 1 : .infinity }
   /// Takes the width that the window will have, so that the heights are right before the window has its place.
   func widen(_ width: CGFloat) { if bounds.width != width { setFrameSize(NSSize(width: width, height: max(bounds.height, Strip.lowest))); layout() } }
+  /// Lays the parts out again if the tag has another height than before.
+  func fit() { if bar.frame.height != barHeight { needsLayout = true } }
   override func layout() {
     super.layout()
     guard let look = page?.look else { return }

@@ -10,6 +10,7 @@
 --- in that line. The answer is then a new `body`.
 ---
 --- Up and Down in the bar of a tag are the calls `past up` and `past down`. The answer is a new `tag` and the place of the cursor.
+--- `past up body` and `past down body` are the same in the last line of a console, with a new `body`.
 ---
 --- The program sends `ready` after its first state. It answers each call except `page/measure` with `did`, which has the number of the call, or 0.
 ---
