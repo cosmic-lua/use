@@ -31,6 +31,12 @@ final class WindowView: UIView, Owner {
   var asking: (line: String, note: Bool)?
   /// The line of the tag before a search, and where the search began.
   var seeking: (line: String, from: Int)?
+  /// The number of the last update of the text by the program, and whether another came while the keyboard composed a word.
+  private(set) var on: Int?
+  private var missed = false
+  /// For the text of a console: the number of lines that the change in progress ends, and whether a completion goes on.
+  var ends = 0
+  private var completing = false
   /// The text when the person pressed the keys that can send it.
   var sent = ""
   /// Whether the person set the height of the window, whether it follows the end of its text, and the position for a text that has not come yet.
@@ -92,8 +98,10 @@ final class WindowView: UIView, Owner {
 
   // MARK: The program
 
-  func set(_ text: String) { quietly { body.put(text) }; came() }
-  func add(_ text: String) { quietly { body.replace(NSRange(location: body.content.length, length: 0), with: NSAttributedString(string: text, attributes: body.attributes)) }; came() }
+  func set(_ text: String, n: Int?) { if waits { return }; on = n; quietly { body.put(text) }; came() }
+  func add(_ text: String, n: Int?) { if waits { return }; on = n; quietly { body.replace(NSRange(location: body.content.length, length: 0), with: NSAttributedString(string: text, attributes: body.attributes)) }; came() }
+  /// Another text would end the word that the keyboard composes. The program sends the text again after the next change.
+  private var waits: Bool { if body.markedTextRange != nil { missed = true; return true }; return false }
   private func came() {
     // The rendered text follows in its own message.
     if rendered { return }
@@ -183,7 +191,15 @@ final class WindowView: UIView, Owner {
   func choose() { page?.choose(self) }
   /// Reports that the person has seen the result of the program.
   func saw() { if work == "done" || work == "error" { tag_.does("seen", "") } }
-  func typed() { held = nil; body.lighted = nil; page?.write("\(id)/body", text); page?.room() }
+  func typed() {
+    held = nil; body.lighted = nil; if body.markedTextRange == nil { missed = false }
+    page?.write("\(id)/body", text, lines: ends); ends = 0; page?.room()
+  }
+  /// The cursor has left the text.
+  func left() {
+    if completing { complete("end") }
+    if missed { missed = false; page?.write("\(id)/body", text) }
+  }
   func selected(_ from: Reader) {
     let range = from.selectedRange; guard !selecting, from === view else { return }
     if from.lighted != nil && dark?.isValid != true { from.lighted = nil }
@@ -211,6 +227,25 @@ final class WindowView: UIView, Owner {
   func grow(_ more: Bool) {
     let at = held?.range ?? NSRange(location: rendered ? sheet.letters.from(sheet.selectedRange.location) : body.selectedRange.location, length: 0)
     page?.write("\(id)/ctl", more ? "more \(at.location) \(NSMaxRange(at))" : "less")
+  }
+  /// Enter in a console. It sends the line at the end, wherever the cursor is in it. A line above goes to the program again, and does not change. Then the
+  /// cursor is at the end.
+  func enters() {
+    let all = body.content, at = NSMaxRange(body.selectedRange), past = all.range(of: "\n", range: NSRange(location: at, length: all.length - at)).location
+    body.selectedRange = NSRange(location: all.length, length: 0); completing = false
+    if past == NSNotFound { ends = 1; body.insertText("\n") }
+    else { page?.write("\(id)/ctl", "again \(json(["line": all.substring(with: all.lineRange(for: NSRange(location: past, length: 0))).trimmingCharacters(in: .newlines)]))") }
+    follows = true; top = .greatestFiniteMagnitude
+  }
+  /// Whether the last line of a console has the text from `at`.
+  func isLast(_ at: Int) -> Bool { state.console && body.content.range(of: "\n", range: NSRange(location: at, length: body.content.length - at)).location == NSNotFound }
+  /// Completes the word at the cursor in the last line of a console, as Tab does in a tag: the `next` match, or `end`.
+  func complete(_ how: String) {
+    completing = how == "next"
+    // As with typing, the completion replaces selected text.
+    if completing && body.selectedRange.length > 0 { body.insertText("") }
+    let all = body.content, start = all.range(of: "\n", options: .backwards).location, from = start == NSNotFound ? 0 : start + 1
+    page?.write("\(id)/ctl", "complete \(json(["at": max(body.selectedRange.location - from, 0), "how": how, "tag": all.substring(from: from), "body": true]))")
   }
   /// Runs the line at the cursor, or the selection.
   func run() {
@@ -289,7 +324,7 @@ final class WindowView: UIView, Owner {
   /// Scrolls to the end if the window follows its text. If text is selected there, the window does not scroll.
   func followEnd() {
     let prints = name.firstMatch(of: /(^|\/)\+[^\/]*$/) != nil
-    if follows && prints && held == nil && !body.isFirstResponder && !(state.fits && rendered) && !view.isTracking { top = .greatestFiniteMagnitude }
+    if follows && prints && held == nil && (!body.isFirstResponder || state.console && body.selectedRange.location == body.content.length) && !(state.fits && rendered) && !view.isTracking { top = .greatestFiniteMagnitude }
   }
   var position: [String: Any] {
     var out: [String: Any] = ["id": id, "name": name, "top": top, "follows": follows]

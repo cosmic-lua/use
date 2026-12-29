@@ -25,7 +25,7 @@ final class Tag: Text, UITextViewDelegate {
   init(look: Look, owner: Owner) {
     self.owner = owner; super.init(look: look); delegate = self; isScrollEnabled = false; returnKeyType = .go
     accessibilityIdentifier = "tag \(owner.id)"
-    inputAccessoryView = Row([("Hide", { [weak self] in self?.leaves() }), ("|", { [weak self] in self?.insertText("|") }), ("/", { [weak self] in self?.insertText("/") }), ("~", { [weak self] in self?.insertText("~") }), ("-", { [weak self] in self?.insertText("-") }), ("$", { [weak self] in self?.insertText("$") })])
+    inputAccessoryView = Row([("Hide", { [weak self] in self?.leaves() }), ("tab", { [weak self] in self?.complete("next") }), ("|", { [weak self] in self?.insertText("|") }), ("/", { [weak self] in self?.insertText("/") }), ("~", { [weak self] in self?.insertText("~") }), ("-", { [weak self] in self?.insertText("-") }), ("$", { [weak self] in self?.insertText("$") })])
   }
   override init(look: Look) { fatalError("use init(look:owner:)") }
   required init?(coder: NSCoder) { fatalError("use init(look:owner:)") }
@@ -84,16 +84,26 @@ final class Tag: Text, UITextViewDelegate {
 
   func textView(_: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
     if text == "\n" { if let one = window_, one.seeking != nil, line.hasPrefix("Look") { one.seeks("next") } else { window_?.seeking = nil; enter() }; return false }
+    if text == "\t" { complete("next"); return false }
     // A tag is one line of text, which can have several rows.
     if text.contains(where: \.isNewline) { insertText(text.split(whereSeparator: \.isNewline).joined(separator: " ")); return false }
     changes(range, text.utf16.count); return true
   }
   func textViewDidChange(_: UITextView) { fresh = true; if markedTextRange == nil { color() }; wrote(); if window_?.seeking != nil { window_?.seeks() } }
+  private var completing = false
+  /// Asks the program to complete the word at the cursor: the `next` match, or `end`.
+  private func complete(_ how: String) {
+    if window_?.seeking != nil { return }
+    completing = how == "next"
+    // As with typing, the completion replaces selected text.
+    if completing { if selectedRange.length > 0 { insertText("") }; fresh = true }
+    does("complete", json(["at": selectedRange.location, "how": how, "tag": (content as String).replacingOccurrences(of: "\n", with: " "), "asking": window_?.asking != nil]))
+  }
   /// Ends a search, or hides the keyboard.
   @objc private func leaves() { if let one = window_, one.seeking != nil { one.unseek() } else { resignFirstResponder() } }
   override var keyCommands: [UIKeyCommand]? { window_?.seeking == nil ? nil : [UIKeyCommand(action: #selector(leaves), input: UIKeyCommand.inputEscape)] }
   func textViewDidBeginEditing(_: UITextView) { window_?.choose() }
-  func textViewDidEndEditing(_: UITextView) { window_?.leftTag(); owner?.page?.rests() }
+  func textViewDidEndEditing(_: UITextView) { if completing { complete("end") }; window_?.leftTag(); owner?.page?.rests() }
 
   /// Reports Enter with everything that decides its meaning: the selection in the tag, whether the person typed there, and the selection in the window.
   func enter(note: Bool = false) {

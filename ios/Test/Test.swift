@@ -23,6 +23,12 @@ final class Test: XCTestCase {
     app.buttons["column 1"].tap(); sleep(1); picture("4 first column")
     app.swipeLeft(); sleep(1); picture("5 swiped")
     app.swipeRight(); sleep(1); picture("6 back")
+    // A shell takes the lines at the end of its text.
+    page.tap(); page.typeText("Shell\n")
+    let shell = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window ' AND identifier CONTAINS 'Shell'")).firstMatch
+    waits(shell); sleep(2); picture("7 shell")
+    let text = shell.textViews.element(boundBy: 1); text.tap(); text.typeText("echo $((6 * 7))\n"); sleep(2); picture("8 answer")
+    XCTAssert((text.value as? String)?.contains("42") == true, "\(text.value ?? "")")
     print(app.debugDescription)
   }
 }

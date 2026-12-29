@@ -80,11 +80,15 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   }
 
   /// Writes `data` to `path`, as a program does.
-  func write(_ path: String, _ data: String) {
+  /// `lines` is the number of lines that the person has ended in a text for a program.
+  func write(_ path: String, _ data: String, lines: Int = 0) {
     calls += 1
     // A line of `ctl` does not change a text here, so it needs no confirmation.
     if !path.hasSuffix("/ctl") { writing[path] = calls }
-    machine?.call(path, data, n: calls)
+    var more = lines > 0 ? ["lines": lines] : [:]
+    // The last update of the text in which the person made this change. The program keeps what others have added since.
+    if path.hasSuffix("/body"), let on = windows[String(path.dropLast(5))]?.on { more["on"] = on }
+    machine?.call(path, data, n: calls, more)
   }
   /// Says something to the person in the tag of the page.
   private func say(_ text: String) { write("page/status", text) }
@@ -104,7 +108,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
 
   private func heard(_ it: Message) {
     // A text that the person has changed since is outdated.
-    if let file = ["layout": "layout", "tag": "tag", "body": "body", "more": "body"][it.kind], writing["\(it.id ?? "page")/\(file)"] != nil { return }
+    if let file = ["layout": "layout", "tag": "tag", "body": "body", "more": "body", "cursor": it.body == true ? "body" : "tag"][it.kind], writing["\(it.id ?? "page")/\(file)"] != nil { return }
     let one = it.id.flatMap { windows[$0] }, column = it.id.flatMap { columns[$0] }, its = it.id == "page" ? tag_ : one?.tag_ ?? column?.tag_
     switch it.kind {
     case "did":
@@ -135,8 +139,8 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
       if it.id == "page" { status.pieces = pieces(it.html ?? "") }
       if let one { one.status.pieces = pieces(it.html ?? ""); one.work = it.work ?? ""; one.says.pieces = (it.says ?? "").isEmpty ? [] : [Piece(text: it.says!)]; one.setNeedsLayout() }
     case "state": if let state = it.state { one?.take(state) }
-    case "body": one?.set(it.text ?? ""); room()
-    case "more": one?.add(it.text ?? ""); room()
+    case "body": one?.set(it.text ?? "", n: it.n); room()
+    case "more": one?.add(it.text ?? "", n: it.n); room()
     case "html": one?.draw(it.html ?? ""); room()
     case "times": windows.values.forEach { $0.sheet.tell(it.times?.all ?? [:]) }
     case "picture":
@@ -159,8 +163,11 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     case "light": if let from = it.from, let to = it.to { one?.light(from, to) }
     case "latest": one?.latest()
     case "top": if let one { one.follows = false; one.top = 0; one.place() }
-    // With a place, the cursor is in the tag already.
-    case "cursor": if let to = it.to { if let its, it.body != true, its.isFirstResponder, to <= its.content.length { its.selectedRange = NSRange(location: to, length: 0) } } else { its?.focus() }
+    case "cursor":
+      // With a place, the cursor is in the text already.
+      if let to = it.to { if let text = it.body == true ? one?.body : its, text.isFirstResponder { text.selectedRange = NSRange(location: min(to, text.content.length), length: 0) } }
+      else if let one, one.state.console { one.write(); one.follows = true }
+      else { its?.focus() }
     case "write": if let one { jump(one) { one.write() } }
     case "place":
       guard let one, !(it.how == "lost" && current != nil), let place = it.data.flatMap({ try? JSONDecoder().decode(Where.self, from: Data($0.utf8)) }) else { return }

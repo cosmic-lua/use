@@ -35,7 +35,7 @@ class Reader: Text, UITextViewDelegate {
   }
 
   func textViewDidBeginEditing(_: UITextView) { owner?.choose() }
-  func textViewDidEndEditing(_: UITextView) { owner?.page?.rests() }
+  func textViewDidEndEditing(_: UITextView) { owner?.left(); owner?.page?.rests() }
   func textViewDidChangeSelection(_: UITextView) { owner?.selected(self) }
   func scrollViewDidScroll(_: UIScrollView) { owner?.scrolled() }
   func textView(_: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool { changes(range, text.utf16.count); return true }
@@ -55,7 +55,7 @@ final class Body: Reader {
     super.init(look: look)
     func key(_ name: String) -> () -> Void { { [weak self] in self?.owner?.tag_.key(name) } }
     func types(_ sign: String) -> () -> Void { { [weak self] in self?.insertText(sign) } }
-    inputAccessoryView = Row([("Hide", { [weak self] in self?.resignFirstResponder() }), ("Run", key("Run")), ("Shell", key("Shell")), ("tab", types("  ")), ("|", types("|")), ("/", types("/")), ("`", types("`")), ("-", types("-"))])
+    inputAccessoryView = Row([("Hide", { [weak self] in self?.resignFirstResponder() }), ("Run", key("Run")), ("Shell", key("Shell")), ("tab", { [weak self] in if let self, let owner = self.owner, owner.isLast(self.selectedRange.location) { owner.complete("next") } else { self?.insertText("  ") } }), ("|", types("|")), ("/", types("/")), ("`", types("`")), ("-", types("-"))])
   }
   required init?(coder: NSCoder) { fatalError("use init(look:)") }
   override func dressed() { super.dressed(); paint() }
@@ -74,6 +74,15 @@ final class Body: Reader {
   override func changes(_ range: NSRange, _ length: Int) {
     super.changes(range, length)
     if !colors.isEmpty { coloring = true; colors.edited(at: range.location, was: range.length, now: length); coloring = false }
+  }
+  override func textView(_ view: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
+    if let owner, owner.state.console, owner.ends == 0, markedTextRange == nil {
+      if text == "\n" { owner.enters(); return false }
+      if text == "\t" { if owner.isLast(range.location) { owner.complete("next") }; return false }
+      // The lines that end in pasted text run, if it goes to the last line.
+      if owner.isLast(NSMaxRange(range)) { owner.ends = text.filter(\.isNewline).count }
+    }
+    return super.textView(view, shouldChangeTextIn: range, replacementText: text)
   }
   func textViewDidChange(_: UITextView) { owner?.typed() }
 }
