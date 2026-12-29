@@ -21,10 +21,31 @@ class Reader: Text, UITextViewDelegate {
   }
   required init?(coder: NSCoder) { fatalError("use init(look:)") }
   override func dressed() { super.dressed(); textContainerInset = UIEdgeInsets(top: 14, left: look.pad, bottom: 14, right: look.pad) }
+  /// A sign at a heading that closes or opens its section. `at` is the heading in the source, and `after` the last letter of its line in this text.
+  struct Sign: Equatable { var at: Int, after: Int, closed: Bool }
+  var signs: [Sign] = [] { didSet { if signs != oldValue { setNeedsLayout() } } }
+  private var buttons: [Turn] = []
+  // iOS calls this at each step of a scroll too.
+  override func layoutSubviews() { super.layoutSubviews(); if !signs.isEmpty || !buttons.isEmpty { point() } }
+  /// Puts the signs of the headings in sight at their places.
+  private func point() {
+    let inset = textContainerInset, seen = layoutManager.characterRange(forGlyphRange: layoutManager.glyphRange(forBoundingRect: bounds.offsetBy(dx: -inset.left, dy: -inset.top), in: textContainer), actualGlyphRange: nil)
+    let all = signs.compactMap { sign in NSLocationInRange(sign.after, seen) ? boxes(NSRange(location: sign.after, length: 1)).last.map { (sign, $0) } : nil }; var used = 0
+    for (n, (sign, box)) in all.enumerated() {
+      // In the source, two headings can be on lines one after the other. Each sign then takes the touches of its own line only.
+      let high = [n - 1, n + 1].filter(all.indices.contains).reduce(40) { min($0, abs(all[$1].1.midY - box.midY)) }
+      if used == buttons.count { let new = Turn(); new.reader = self; buttons.append(new); addSubview(new) }
+      let one = buttons[used], wide = sign.closed ? 64.0 : 44.0; used += 1; one.take(sign, look)
+      let place = CGRect(x: min(box.maxX, bounds.width - (sign.closed ? 44 : 26)), y: box.midY - high / 2, width: wide, height: high); if one.frame != place { one.frame = place }
+    }
+    buttons[used...].forEach { $0.removeFromSuperview() }; buttons.removeSubrange(used...)
+  }
   // An inner view of iOS draws the text.
   private func redraw() { layoutManager.invalidateDisplay(forCharacterRange: NSRange(location: 0, length: content.length)) }
   /// Is called when the view has another size.
   func widened() {}
+  /// After a turn of the phone, iOS drew only a part of the text in the new size.
+  func renewed() { layoutManager.textContainerChangedGeometry(textContainer); setNeedsLayout(); DispatchQueue.main.async { [weak self] in self?.redraw() } }
 
   override func changes(_ range: NSRange, _ length: Int) {
     let move = { (one: NSRange) in let (from, to) = moved((one.location, NSMaxRange(one)), at: range.location, was: range.length, now: length); return NSRange(location: from, length: to - from) }
@@ -47,7 +68,7 @@ class Reader: Text, UITextViewDelegate {
   /// Returns whether a tap at `point` has an effect of its own, such as that of a link, or that of a box to tick, which it also has in a selection.
   func acts(_ point: CGPoint, selected: Bool) -> Bool { false }
   /// Handles the second of two quick taps, or a tap on the selection. The program selects the word, or the next larger unit.
-  fileprivate func taps(_ point: CGPoint) {
+  fileprivate func grows(_ point: CGPoint) {
     guard let owner, content.length > 0 else { return }
     more.hides(); owner.choose(); if !isFirstResponder { _ = becomeFirstResponder() }
     let place = CGPoint(x: point.x - textContainerInset.left, y: point.y - textContainerInset.top)
@@ -84,7 +105,7 @@ private final class Taps: UIGestureRecognizer, UIGestureRecognizerDelegate {
   private weak var reader: Reader?
   private var down = CGPoint.zero, began = 0.0, last: (at: CGPoint, time: Double, top: CGFloat)?
   init(_ reader: Reader) { self.reader = reader; super.init(target: nil, action: nil); addTarget(self, action: #selector(taps)); delegate = self; delaysTouchesEnded = false }
-  @objc private func taps() { if state == .ended { reader?.taps(down) } }
+  @objc private func taps() { if state == .ended { reader?.grows(down) } }
 
   override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
     guard let reader else { state = .failed; return }
@@ -106,8 +127,8 @@ private final class Taps: UIGestureRecognizer, UIGestureRecognizerDelegate {
   // The taps of iOS wait for this one. Its handles, its long press and the scroll go on beside it.
   private func isTap(_ one: UIGestureRecognizer) -> Bool { one is UITapGestureRecognizer || String(describing: type(of: one)).contains("Tap") }
   func gestureRecognizer(_: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool { isTap(other) && reader.map { other.view?.isDescendant(of: $0) == true } == true }
-  // A field in the text has taps of its own.
-  func gestureRecognizer(_: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool { !(touch.view is UITextField) }
+  // A field and the sign of a section have taps of their own.
+  func gestureRecognizer(_: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool { !(touch.view is UIControl) }
   func gestureRecognizer(_: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { !isTap(other) }
   override func canBePrevented(by _: UIGestureRecognizer) -> Bool { false }
 }
@@ -137,10 +158,60 @@ private final class More: NSObject, UIEditMenuInteractionDelegate {
   func editMenuInteraction(_: UIEditMenuInteraction, targetRectFor _: UIEditMenuConfiguration) -> CGRect { box ?? .null }
 }
 
+/// The sign at a heading. A long press does the same to all sections of its level, as a click with Option does on a Mac.
+final class Turn: UIButton {
+  weak var reader: Reader?
+  private var sign: Reader.Sign?, look = UIColor.clear
+  init() {
+    super.init(frame: .zero); contentHorizontalAlignment = .left; accessibilityIdentifier = "section"
+    addAction(UIAction { [weak self] _ in self?.turn() }, for: .touchUpInside); addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(held)))
+  }
+  required init?(coder: NSCoder) { fatalError() }
+  func take(_ new: Reader.Sign, _ look: Look) {
+    if new == sign && look.soft == self.look { return }
+    sign = new; self.look = look.soft; accessibilityLabel = new.closed ? "Open the section" : "Close the section"
+    // Without an animation of the button's title.
+    UIView.performWithoutAnimation { setAttributedTitle(NSAttributedString(string: new.closed ? " ▸ …" : " ▾", attributes: [.font: look.mono, .foregroundColor: look.soft]), for: .normal); layoutIfNeeded() }
+  }
+  private func turn(all: Bool = false) { if let owner = reader?.owner, let sign { owner.page?.write("\(owner.id)/ctl", "fold \(sign.at)\(all ? " all" : "")") } }
+  @objc private func held(_ press: UILongPressGestureRecognizer) { if press.state == .began { turn(all: true) } }
+}
+
 /// The source of a text, with its syntax colors.
 final class Body: Reader {
   var colors = Colors() { didSet { if !coloring { paint() } } }
   private var coloring = false
+  /// The headings of the text and their sections. All positions stay those of the whole text: a closed section only takes no space.
+  private(set) var sections: [Section] = [], parts: [Section] = []
+  /// Takes the sections, and shows the open ones.
+  func outline(_ new: [Section]) {
+    sections = new; let was = parts; parts = content.contains("\r") ? [] : new.hidden; sign()
+    if was == parts { return }
+    if selectedRange.length == 0, let one = parts.first(where: { $0.hides(selectedRange.location) }) { selectedRange.location = one.from }
+    let all = NSRange(location: 0, length: content.length), top = contentOffset
+    layoutManager.invalidateGlyphs(forCharacterRange: all, changeInLength: 0, actualCharacterRange: nil); layoutManager.invalidateLayout(forCharacterRange: all, actualCharacterRange: nil)
+    textStorage.beginEditing(); textStorage.edited(.editedAttributes, range: all, changeInLength: 0); textStorage.endEditing()
+    contentOffset = top; setNeedsLayout(); setNeedsDisplay()
+  }
+  /// Finds the letters where the signs stand.
+  func sign() {
+    signs = content.contains("\r") ? [] : sections.filter { one in one.to > one.from && one.from <= content.length && one.from > one.at && !parts.contains { one.at >= $0.from && one.at < $0.to } }.map { one in
+      // The sign of a heading with a line below it is at its words.
+      let line = content.range(of: "\n", options: .backwards, range: NSRange(location: one.at, length: one.from - one.at - 1)).location
+      return Sign(at: one.at, after: (line == NSNotFound || line == one.at ? one.from : line) - 1, closed: one.closed)
+    }
+  }
+  /// Returns the hidden lines that have a letter of `range`: those from after the heading to the line break at the end of the section.
+  private func gone(_ range: NSRange) -> [NSRange] { parts.compactMap { let its = NSRange(location: $0.from + 1, length: $0.to - $0.from); return NSIntersectionRange(its, range).length > 0 ? its : nil } }
+  override func hides(_ range: NSRange) -> Bool { !parts.isEmpty && gone(range).contains { NSLocationInRange(range.location, $0) } }
+  // The letters of a closed section are not drawn. Its line breaks stay, and `hides` gives its lines no height.
+  func layoutManager(_ manager: NSLayoutManager, shouldGenerateGlyphs glyphs: UnsafePointer<CGGlyph>, properties: UnsafePointer<NSLayoutManager.GlyphProperty>, characterIndexes: UnsafePointer<Int>, font: UIFont, forGlyphRange range: NSRange) -> Int {
+    if parts.isEmpty || range.length == 0 { return 0 }
+    let first = characterIndexes[0], gone = gone(NSRange(location: first, length: characterIndexes[range.length - 1] - first + 1)); if gone.isEmpty { return 0 }
+    var its = Array(UnsafeBufferPointer(start: properties, count: range.length))
+    for n in its.indices where content.character(at: characterIndexes[n]) != 10 && gone.contains(where: { NSLocationInRange(characterIndexes[n], $0) }) { its[n] = .null }
+    manager.setGlyphs(glyphs, properties: its, characterIndexes: characterIndexes, font: font, forGlyphRange: range); return range.length
+  }
 
   override init(look: Look) {
     super.init(look: look)
@@ -164,6 +235,7 @@ final class Body: Reader {
   }
   override func changes(_ range: NSRange, _ length: Int) {
     super.changes(range, length)
+    if !sections.isEmpty { sections = sections.moved(range, length); parts = parts.moved(range, length); signs = signs.compactMap { NSLocationInRange($0.after, range) || $0.after >= content.length ? nil : Sign(at: $0.at < NSMaxRange(range) ? $0.at : $0.at + length - range.length, after: $0.after < NSMaxRange(range) ? $0.after : $0.after + length - range.length, closed: $0.closed) } }
     if !colors.isEmpty { coloring = true; colors.edited(at: range.location, was: range.length, now: length); coloring = false }
   }
   override func textView(_ view: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
@@ -178,7 +250,14 @@ final class Body: Reader {
       // The lines that end in pasted text run, if it goes to the last line.
       if owner.isLast(NSMaxRange(range)) { owner.ends = text.filter { $0 == "\n" }.count }
     }
-    return super.textView(view, shouldChangeTextIn: range, replacementText: text)
+    editing = true; return super.textView(view, shouldChangeTextIn: range, replacementText: text)
   }
-  func textViewDidChange(_: UITextView) { owner?.typed() }
+  func textViewDidChange(_: UITextView) { editing = false; owner?.typed() }
+  private var cursor = 0, editing = false
+  // The cursor jumps over a closed section, but not in the middle of an edit: the program opens a section that the edit reaches.
+  override func textViewDidChangeSelection(_ view: UITextView) {
+    let at = selectedRange, on = at.location > cursor; cursor = at.location
+    if at.length == 0, !editing, markedTextRange == nil, let one = parts.first(where: { $0.hides(at.location) }) { let to = on && one.to < content.length ? one.to + 1 : one.from; if to != at.location { selectedRange = NSRange(location: to, length: 0); return } }
+    super.textViewDidChangeSelection(view)
+  }
 }
