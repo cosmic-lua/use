@@ -473,6 +473,8 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     choose(one); one.place(); write("\(one.id)/ctl", "raise")
   }
 
+  private let traced = UILabel()
+  func traces(_ all: String) { if traced.superview == nil { addSubview(traced); traced.frame = CGRect(x: 0, y: 0, width: 2, height: 2); traced.accessibilityIdentifier = "traced" }; traced.text = all }
   // MARK: Keys
 
   /// Returns the view in `view` that has the keys.

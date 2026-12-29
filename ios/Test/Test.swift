@@ -52,7 +52,7 @@ final class Test: XCTestCase {
     if small { XCTAssertNotEqual(above, last, "the scroll went to no other window") }
     beside(at, [-30]); XCTAssertEqual(frames(), high, "a short way goes back")
     beside(at, [200, -200]); print("back:", here(), frames()); picture("14c back")
-    if small { XCTAssertEqual(here(), last, "the scroll did not come back") } else { XCTAssertNotEqual(frames(), high, "no window grew") }
+    if small { XCTAssertEqual(here(), last, "the scroll did not come back \(app.staticTexts["traced"].label.suffix(6000))") } else { XCTAssertNotEqual(frames(), high, "no window grew") }
   }
 
   func testWindows() {
