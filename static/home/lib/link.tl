@@ -13,7 +13,7 @@ local sys = require("cosmic.sys")
 local record Link
   --- The id of the window that shows this program, or "".
   own: string
-  --- The id of the window where the person ran the line of this program, or "" for the tag of a column or the page. It is `own` if they ran it in the window of the program.
+  --- The id of the window where the person ran the line of this program, or of the column for the tag of a column or the page. It is `own` if they ran it in the window of the program.
   from: string
   read: function(path: string): (string) | (nil, Failure)
   --- Reads a file and empties it in one step.

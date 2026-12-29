@@ -132,6 +132,16 @@ local function test_a_word_of_the_tag_is_an_app()
     desk:window("sub/b.txt")
     local part = desk:window("+echo")
     assert(part.body == "kept\n" and part.state!.running, desk:picture())
+    -- Quick presses keep their order, also if the window goes at once. A name can have signs that a shell reads.
+    for i = 1, 5 do
+      desk:line("sub/b.txt", "New " .. tostring(i) .. "é'(x)&y.txt ./" .. tostring(i))
+    end
+    desk:press("sub/b.txt", "Del")
+    desk:window("sub/5")
+    assert(table.concat(desk:names(), " "):find("sub/1é'(x)&y.txt", 1, true) ~= nil, desk:picture())
+    desk:wait("the cursor in the last window", function(): true?
+      return if desk.focused == desk:window("sub/5").id then true else nil end
+    end)
     -- The person's own version comes first.
     desk:line("home.md", [[mkdir -p apps/Newcol; printf 'local Link = require("lib.link")\nLink.does(Link.from, "new mine.txt")\n' > apps/Newcol/main.tl]])
     desk:wait("the program", function(): true?
