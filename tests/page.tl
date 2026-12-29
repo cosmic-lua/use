@@ -270,10 +270,10 @@ function Page.run(options: Browser.PageOptions, does: function(it: Page), fresh?
     if one ~= nil and one!.asked ~= nil then one!.asked!(request) end
     return answer(request)
   end }, function(address: Net.Address, server: Net.Server)
-    local args: mut {string} = {}
+    local args: mut {string} = { "--enable-logging=stderr", "--v=0" }
     -- A machine without a mouse gives the page none.
     if options.phone ~= true then
-      args[1] = "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4"
+      args[#args + 1] = "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4"
     end
     -- Chrome does not start for root with its own sandbox, as in a container.
     if Env.get("HOME") == "/root" then args[#args + 1] = "--no-sandbox" end

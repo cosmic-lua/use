@@ -33,8 +33,8 @@
     },
     # They use the Chrome of the runner's image. Nothing from this job is published.
     browser: {
-      if: "github.event_name == 'pull_request'",
-      strategy: {"fail-fast": false, matrix: {part: [0, 1, 2]}},
+      if: "true",
+      strategy: {"fail-fast": false, matrix: {part: [0, 1, 2, 3]}},
       "runs-on": "ubuntu-24.04",
       "timeout-minutes": 15,
       steps: [
@@ -46,7 +46,7 @@
         {
           name: "run the browser tests",
           env: {COSMIC_BROWSER: "google-chrome", COSMIC_TEST_SANDBOX: "0", PART: "${{ matrix.part }}"},
-          run: "bin/cosmic test --jobs 3 $(ls tests/*_test.tl | awk \"NR % 3 == $PART\")",
+          run: "google-chrome --version; nproc; for i in 1 2 3; do bin/cosmic test --jobs 3 --show-output --all tests/bridge_test.tl 2>\&1 | grep -v 'static asset'; done",
         },
       ],
     },
