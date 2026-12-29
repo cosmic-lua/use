@@ -23,11 +23,11 @@ local PROMPT <const>, MORE <const> = "$ ", "> "
 local MARK <const>, FOLDER <const> = "\27]7;\\w\7", "\27%]7;([^\7]*)\7"
 
 --- Returns one line for the shell that defines a command for each app. An app whose name begins with a capital letter draws its own window, so it
---- gets one.
+--- gets one. A word, such as `Map`, needs none, and does the same as in the tag of this window.
 local function commands(): string
   local out: mut {string} = { (Env.get("COMMANDS") or ""):gsub("\n", "; ") .. ":" }
   for _, name in ipairs(Own.apps()) do
-    if name:find("^%u") ~= nil then
+    if name:find("^%u") ~= nil and not Own.word(name) then
       out[#out + 1] = name .. "() { win run \"$(printf '%q ' " .. name .. " \"$@\")\"; }"
     end
   end
@@ -55,7 +55,7 @@ end
 local env = Env.all()
 -- On a Mac, cosmic starts by way of `/bin/sh`, which drops PS1.
 env["MARK"], env["PS1"], env["PS2"], env["TERM"] = MARK, nil, MORE, "dumb"
-env["PWD"] = assert(sys.getcwd())
+env["PWD"], env["FROMID"] = assert(sys.getcwd()), own
 local events = assert(Link.follow(own))
 --- Whether the last text on the page ends its line. A window that shows an earlier shell already has the line that starts this one.
 local before = assert(Link.read(own .. "/body"))

@@ -207,23 +207,26 @@ class Tag {
   /** Runs a command of the tag, a button of the body, or the line of a shortcut. The program answers with `does` if the command is one of `act`. */
   press(what) {
     const {owner} = this;
-    if (what === 'Back' && owner.kind === 'page') back(); else if (what === 'Draw' && owner.kind === 'page') sketch(); else if (what === 'Talk' && owner.kind !== 'column') speak(owner); else if (what === 'Load_speech') talk.load(owner); else if (what === 'Enter' && owner.kind === 'window') this.enter(); else if (what === 'Note' && owner.kind === 'window') this.enter(true); else if (what === 'Send' && owner.kind === 'window') owner.send('send'); else this.does('press', what);
+    if (theirs.has(what)) this.does('press', what); else if (what === 'Back' && owner.kind === 'page') back(); else if (what === 'Draw' && owner.kind === 'page') sketch(); else if (what === 'Talk' && owner.kind !== 'column') speak(owner); else if (what === 'Load_speech') talk.load(owner); else if (what === 'Enter' && owner.kind === 'window') this.enter(); else if (what === 'Note' && owner.kind === 'window') this.enter(true); else if (what === 'Send' && owner.kind === 'window') owner.send('send'); else this.does('press', what);
   }
   /**
    * Does the commands that need the page: the selection, the cursor or the search. A shortcut, a typed line and a press all come here. `here` is true if
-   * the command is for the text of the tag. Returns undefined if the page does not know the command, and false if only a window has it.
+   * the command is for the text of the tag. Returns undefined if the program must do it: the page does not know it, it is for the last active window, or
+   * the person has an own version. `asked` is true if the program asks for it.
    */
-  act(what, here = false) {
+  act(what, here = false, asked = false) {
     const {owner} = this, look = /^Look(?:\s+(.*))?$/.exec(what);
+    if (!asked && theirs.has(what)) return undefined;
     if (what === 'Back') { back(); return true; }
     if (what === 'Bar') { if (here && this.barred) this.unbar(); else this.bar(); return true; }
-    if (owner.kind !== 'window') return look || /^(Next|Previous|All|More|Less|Run|Now|Comment)$/.test(what) ? false : undefined;
+    if (owner.kind !== 'window') return undefined;
     if (look) owner.seek(look[1]);
     else if (what === 'Next' || what === 'Previous') { if (owner.seeking && document.activeElement === this.element) owner.seeks(what === 'Next' ? 'next' : 'last'); else this.does(what.toLowerCase(), ''); }
     else if (what === 'All') owner.all();
+    else if (what === 'Note') this.enter(true);
     else if (what === 'More' || what === 'Less') owner.grow(what === 'More');
     else if (what === 'Run' || what === 'Now' || what === 'Comment') {
-      if (talk.hears(owner)) talk.stop(() => this.act(what, here));
+      if (talk.hears(owner)) talk.stop(() => this.act(what, here, true));
       else if (what === 'Run' && !here && owner.console && !owner.rendered && !owner.held?.text && !owner.asking) owner.enter();
       else { owner.sent = owner.text; this.does('key', `${what} ${JSON.stringify({here, asking: !!owner.asking, words: !!this.line})}`); }
     } else return undefined;
@@ -855,6 +858,8 @@ function lit() {
 
 /** The action of each key, such as `cmd+shift+z`, from the person's file `shortcuts.tl` (shortcuts.tl). */
 let shortcuts = {};
+/** The words of the tags of which the person has an own version. The program runs them. */
+let theirs = new Set();
 /** On a Mac, Ctrl has the keys of readline in every text, such as Ctrl+E and Ctrl+K. So Ctrl does not mean Cmd there. */
 const mac = /^(Mac|iP)/.test(navigator.platform);
 /** On a Mac, Ctrl+A and Ctrl+E move to the start and the end of the visual row, even in a wrapped line. The Mac itself uses the ends of the line. */
@@ -2051,7 +2056,7 @@ const heard = {
   finds({ranges}, one) { one?.matched(ranges); },
   times({times}) { for (const time of document.querySelectorAll('time')) time.dataset.short = times[time.dateTime] ?? time.dataset.short; },
   theme({theme}) { wear(dress(theme)); },
-  shortcuts({shortcuts: keys}) { shortcuts = keys; },
+  shortcuts({shortcuts: keys, own}) { shortcuts = keys; theirs = new Set(own); },
 
   focus(_, one) { if (one) jump(one, () => {}); },
   // Scroll to the output of what the person started. On a phone, that window then becomes the active one.
@@ -2072,7 +2077,7 @@ const heard = {
   place({data, how}, one) { if (!one || (how === 'lost' && current)) return; const at = JSON.parse(data); if (how === 'before') one.before = at; else if (how === 'lost') one.again(); else one.back(at); },
   act({how}, one) { one?.tag.acts(how); },
   // A command that needs the page. The words of a note that the person types now belong to it.
-  does({how}, one) { one?.tag.act(how, Boolean(one.asking) && document.activeElement === one.tag.element); },
+  does({how}, one) { one?.tag.act(how, Boolean(one.asking) && document.activeElement === one.tag.element, true); },
   entered({how, text}, one) { one?.entered?.(how, text); },
   spoken({body, from, to}, one) { if (one && talk.live && talk.one === one) one.spoken(body, from, to); },
   level({levels}, one) { one?.wave.add(...levels); },
