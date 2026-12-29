@@ -123,7 +123,9 @@ until("a typed line runs", page.names) { page.text("+echo")?.contains("hello fro
 until("the window of the output is only as high as its text", page.height("+echo") ?? -1) { (page.height("+echo") ?? 999) < 200 }
 
 page.line("home.md", "echo one after"); page.enter(); expect("Enter empties the line at once", page.tag("home.md")?.hasSuffix("| ") == true, page.tag("home.md") ?? "")
-page.line("home.md", "echo the other"); page.enter(); until("a line typed before the answer runs too, and goes", page.tag("home.md") ?? "") { page.text("+echo")?.contains("the other") == true && page.tag("home.md")?.hasSuffix("| ") == true }
+page.line("home.md", "echo the other"); page.enter(); until("a line typed before the answer runs too, and goes", page.tag("home.md") ?? "") { ["+echo", "+echo2"].contains { page.text($0)?.contains("the other") == true } && page.tag("home.md")?.hasSuffix("| ") == true }
+// If the first of the two still ran, the second has a window of its own.
+if page.tag("+echo2") != nil { settle(); page.press("Del", in: "+echo2"); until("its window closes") { page.tag("+echo2") == nil } }
 page.line("home.md", "echo hello from the mac"); page.enter(); until("the first line runs again") { page.text("+echo")?.contains("hello from the mac") == true }; settle()
 
 let source = "local word = \"é 😀\" -- a comment\n\nlocal function two(): integer\n  return 2\nend\n"
