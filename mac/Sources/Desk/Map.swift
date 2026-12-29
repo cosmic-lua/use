@@ -178,7 +178,7 @@ extension Page {
   func move(_ id: String, _ column: Int, _ at: Int) {
     if windows[id] != nil {
       // Each column shows the windows from the first one that it had in view.
-      let from = strip.column(of: id), tops = strip.columns.map { $0.windows.first { $0.seen == true && $0.id != id }?.id }
+      let from = strip.column(of: id), tops = strip.columns.map { $0.windows.first { $0.seen && $0.id != id }?.id }
       strip.move(window: id, into: column, at: at)
       for n in Set([from, column].compactMap { $0 }) { strip.show(rows, of: n, from: strip.columns[n].windows.firstIndex { $0.id == tops[n] } ?? 0) }
     } else { strip.move(column: id, to: column) }

@@ -5,7 +5,7 @@ import Host
 /// static/drawing.js: only what needs the screen. It lies over the text, and lets the mouse through except while the person draws.
 final class Ink: NSView, NSTextFieldDelegate {
   private unowned let owner: WindowView
-  private(set) var marks: [Mark] = [], tool: Mark.Kind?
+  private(set) var marks: [Mark] = [], tool: Message.Shape?
   /// The id of the selected mark.
   private(set) var chosen: String?
   /// The mark that the pointer draws or moves now, and those that the program has not taken yet, each with the number of its call.
@@ -24,7 +24,7 @@ final class Ink: NSView, NSTextFieldDelegate {
 
   /// Takes the marks and the tool from the program.
   func set(_ marks: [Mark], _ name: String?) {
-    let tool = name.flatMap(Mark.Kind.init), other = tool != self.tool
+    let tool = name.flatMap(Message.Shape.init(rawValue:)), other = tool != self.tool
     self.marks = marks; if !marks.contains(where: { $0.id == chosen }) { chosen = nil }
     if other && tool == nil { keep(); chosen = nil; draws = nil }
     let had = window?.firstResponder === self
@@ -46,7 +46,7 @@ final class Ink: NSView, NSTextFieldDelegate {
 
   /// The start of the text in this view.
   private var start: CGPoint { convert(NSPoint.zero, from: owner.view) }
-  private func box(_ spot: Mark.Spot) -> CGRect? {
+  private func box(_ spot: Message.Spot) -> CGRect? {
     if spot.lost { return nil }
     if spot.picture == true, let box = spot.to > spot.from ? owner.pictures.first(where: { $0.range.location == spot.from })?.box : owner.picture { return box }
     if spot.to <= spot.from { return .zero }
@@ -74,6 +74,7 @@ final class Ink: NSView, NSTextFieldDelegate {
     case .arrow: out.addLines(between: mark.points); out.addLines(between: mark.head)
     case .box: if mark.points.count == 2 { let box = CGRect(x: mark.points[0].x, y: mark.points[0].y, width: mark.points[1].x - mark.points[0].x, height: mark.points[1].y - mark.points[0].y), round = min(4, box.width / 2, box.height / 2); out.addRoundedRect(in: box, cornerWidth: round, cornerHeight: round) }
     case .text: out.addRect(paper(mark))
+    case .comment: break
     }
     return out
   }

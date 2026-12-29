@@ -153,7 +153,7 @@ public final class Page: NSView, Owner {
     let machine = Machine(carrier, first: "/boot/main.tl", key: key); self.machine = machine
     machine.heard = { [weak self, weak machine] all in guard let self else { return }
       // A message can end this machine.
-      for one in all where machine === self.machine { self.speed.draws(one.kind) { self.heard(one) } }
+      for one in all where machine === self.machine { self.speed.draws(one.kind.rawValue) { self.heard(one) } }
       self.needsLayout = true
     }
     machine.keeps = { [keys] in try keys.keep($0, for: $1) }
@@ -246,78 +246,77 @@ public final class Page: NSView, Owner {
 
   private func heard(_ it: Message) {
     // A text that the person has changed since is outdated.
-    if let file = ["tag": "tag", "body": "body", "more": "body", "cursor": it.body == true ? "body" : "tag"][it.kind], writing["\(it.id ?? "page")/\(file)"] != nil { return }
+    if let file = ([.tag: "tag", .body: "body", .more: "body", .cursor: it.body == true ? "body" : "tag"] as [Message.Kind: String])[it.kind], writing["\(it.id ?? "page")/\(file)"] != nil { return }
     let one = it.id.flatMap { windows[$0] }, column = it.id.flatMap { columns[$0] }, its = it.id == "page" ? tag_ : one?.tag_ ?? column?.tag_
     switch it.kind {
-    case "did":
+    case .did:
       seen = it.n ?? 0; speed.did(seen, it.took ?? 0); writing = writing.filter { $0.value > seen }; windows.values.forEach { $0.ink.did(seen) }
       if let error = it.error { NSLog("%@", error) }
       if let rows = later, writing["page/layout"] == nil { later = nil; if outline(rows) != wrote { lay(rows) } }
       if it.n == 0, waits != nil { waits = nil; if it.error != nil { stop(); start() } }
-    case "ready": ready = true; speed.ready(goes ? "resume" : "start")
-    case "keep": if let host = it.host, let key = it.key { keep(key, for: host) }
-    case "restart": stop(); start()
-    case "lock": lock()
-    case "info": write("page/info", Facts.text("app for the Mac", size: bounds.size, scale: window.map { Double($0.backingScaleFactor) }, disk: places.disk, locked: key != nil, keys: keys.all().keys.filter { !$0.contains(" ") }.sorted()))
-    case "map": show_map()
-    case "talk": speak(one)
-    case "hush": if it.how == "now" { talk.hush() } else { talk.stop() }
-    case "spoken": if let one, talk.live, talk.one === one { one.spoken(it.body == true, it.from ?? 0, it.to ?? 0) }
-    case "level": one?.wave.add(it.levels ?? [])
-    case "said": one?.said(it.body == true, it.to ?? 0); talk.done()
+    case .ready: ready = true; speed.ready(goes ? "resume" : "start")
+    case .keep: if let host = it.host, let key = it.key { keep(key, for: host) }
+    case .restart: stop(); start()
+    case .lock: lock()
+    case .info: write("page/info", Facts.text("app for the Mac", size: bounds.size, scale: window.map { Double($0.backingScaleFactor) }, disk: places.disk, locked: key != nil, keys: keys.all().keys.filter { !$0.contains(" ") }.sorted()))
+    case .map: show_map()
+    case .talk: speak(one)
+    case .hush: if it.how == "now" { talk.hush() } else { talk.stop() }
+    case .spoken: if let one, talk.live, talk.one === one { one.spoken(it.body == true, it.from ?? 0, it.to ?? 0) }
+    case .level: one?.wave.add(it.levels ?? [])
+    case .said: one?.said(it.body == true, it.to ?? 0); talk.done()
 
     // A layout that came before the program had the one of the page waits, because it would undo what the person did.
-    case "layout": if writing["page/layout"] != nil { later = it.columns } else { later = nil; lay(it.columns ?? [], next: it.id) }
-    case "strip": rows = it.rows ?? rows
+    case .layout: if writing["page/layout"] != nil { later = it.columns } else { later = nil; lay(it.columns ?? [], next: it.id) }
+    case .strip: rows = it.rows ?? rows
     // The new words can take another number of rows.
-    case "choices": its?.choose(it.choices ?? [], it.at ?? 0)
-    case "tag": if let its { let was = its.line; its.put(it.text ?? ""); if its.line != was { its.fresh = false } }; needsLayout = true
-    case "words":
+    case .choices: its?.choose(it.choices ?? [], it.at ?? 0)
+    case .tag: if let its { let was = its.line; its.put(it.text ?? ""); if its.line != was { its.fresh = false } }; needsLayout = true
+    case .words:
       let ranges = { (all: [[Int]]?) in (all ?? []).compactMap { $0.count == 2 && $0[0] <= $0[1] && $0[1] <= its!.content.length ? NSRange(location: $0[0], length: $0[1] - $0[0]) : nil } }
       if let its { its.dim = ranges(it.dim); its.words = ranges(it.ranges).filter { !its.dim.contains($0) } }
       one?.name = it.name ?? ""
-    case "status":
+    case .status:
       if it.id == "page" { status.pieces = pieces(it.html ?? "") }
       if let column { column.status.pieces = pieces(it.html ?? ""); needsLayout = true }
       if let one { one.status.pieces = pieces(it.html ?? ""); one.work = it.work ?? ""; one.listens = it.listens == true; one.says.pieces = (it.says ?? "").isEmpty ? [] : [Piece(text: it.says!)]; one.needsLayout = true }
-    case "state": if let state = it.state { one?.take(state) }
-    case "body": if it.anew == true, let one { one.top = -.greatestFiniteMagnitude; one.follows = true }; one?.set(it.text ?? "", n: it.n); room()
-    case "more": one?.add(it.text ?? "", n: it.n); room()
-    case "html": one?.draw(it.html ?? ""); room()
-    case "times": windows.values.forEach { $0.sheet.tell(it.times?.all ?? [:]) }
-    case "picture": if let file = it.name { took(file, it.data.flatMap { Data(base64Encoded: $0) }) }
-    case "marks": one?.mark(it.text ?? "")
-    case "drawing" where it.id == "page": if let one = current ?? first { one.choose(); one.tag_.does("draw", "") }
-    case "drawing": one?.ink.set(it.marks ?? [], it.tool); one?.groups.set(it.comments ?? [])
-    case "sections": one?.outline(it.sections ?? [], units: it.units)
-    case "colors": one?.color(it.colors?.all, units: it.units)
-    case "finds": one?.found((it.ranges ?? []).filter { $0.count == 2 })
-    case "theme": if let theme = it.theme { style = theme }
-    case "shortcuts": shortcuts = it.shortcuts?.all ?? [:]; theirs = Set(it.own ?? [])
+    case .state: if let state = it.state { one?.take(state) }
+    case .body: if it.anew == true, let one { one.top = -.greatestFiniteMagnitude; one.follows = true }; one?.set(it.text ?? "", n: it.n); room()
+    case .more: one?.add(it.text ?? "", n: it.n); room()
+    case .html: one?.draw(it.html ?? ""); room()
+    case .times: windows.values.forEach { $0.sheet.tell(it.times?.all ?? [:]) }
+    case .picture: if let file = it.name { took(file, it.data.flatMap { Data(base64Encoded: $0) }) }
+    case .marks: one?.mark(it.text ?? "")
+    case .drawing where it.id == "page": if let one = current ?? first { one.choose(); one.tag_.does("draw", "") }
+    case .drawing: one?.ink.set(it.marks ?? [], it.tool); one?.groups.set(it.comments ?? [])
+    case .sections: one?.outline(it.sections ?? [], units: it.units)
+    case .colors: one?.color(it.colors?.all, units: it.units)
+    case .finds: one?.found((it.ranges ?? []).filter { $0.count == 2 })
+    case .theme: if let theme = it.theme { style = theme }
+    case .shortcuts: shortcuts = it.shortcuts?.all ?? [:]; theirs = Set(it.own ?? [])
 
-    case "focus": if let one { if let map { map.came(one.id) } else { jump(one); lead(to: one) } }
+    case .focus: if let one { if let map { map.came(one.id) } else { jump(one); lead(to: one) } }
     // The program has brought it into view.
-    case "came": if let map { if let id = it.id, map.goes == id { map.came(id) } } else { meet(one); if let one, hand.new.contains(one.id) { needsLayout = true; lead(to: one) } }
-    case "show": if let one, let from = it.from, let to = it.to { if it.jump == true { jump(one) { one.show(from, to) }; lead(to: one) } else { one.show(from, to) } }
-    case "select": if let from = it.from, let to = it.to { one?.chosen(from, to, mine: it.mine == true) }
-    case "light": if let from = it.from, let to = it.to { one?.light(from, to) }
-    case "latest": one?.latest()
-    case "top": if let one { one.follows = false; one.top = -.greatestFiniteMagnitude; one.place() }
-    case "cursor":
+    case .came: if let map { if let id = it.id, map.goes == id { map.came(id) } } else { meet(one); if let one, hand.new.contains(one.id) { needsLayout = true; lead(to: one) } }
+    case .show: if let one, let from = it.from, let to = it.to { if it.jump == true { jump(one) { one.show(from, to) }; lead(to: one) } else { one.show(from, to) } }
+    case .select: if let from = it.from, let to = it.to { one?.chosen(from, to, mine: it.mine == true) }
+    case .light: if let from = it.from, let to = it.to { one?.light(from, to) }
+    case .latest: one?.latest()
+    case .top: if let one { one.follows = false; one.top = -.greatestFiniteMagnitude; one.place() }
+    case .cursor:
       if it.body == true { if let to = it.to { one?.places(to) } }
       else if let to = it.to { if let its, its.isFocused { its.setSelectedRange(NSRange(location: min(to, its.content.length), length: 0)) } }
       else if let one, one.state.console { window?.makeFirstResponder(one.view); one.write(); one.follows = true; if hand.new.contains(one.id) { lead(to: one) } }
       else { its?.focus() }
-    case "place":
+    case .place:
       guard let one, !(it.how == "lost" && current != nil), let place = it.data.flatMap({ try? JSONDecoder().decode(Where.self, from: Data($0.utf8)) }) else { return }
       if it.how == "before" { one.before = place } else if it.how == "lost", !visible(one) { write("\(one.id)/ctl", "focus") } else { one.restore(place) }
-    case "back": back()
-    case "act": one?.tag_.acts(it.how ?? "")
+    case .back: back()
+    case .act: one?.tag_.acts(it.how ?? "")
     // A command that needs the page. The words of a comment that the person types now belong to it.
-    case "does": if let one { _ = one.tag_.act(it.how ?? "", here: one.asking != nil && one.tag_.isFocused, asked: true) } else if it.id == "page" { _ = tag_.act(it.how ?? "", asked: true) }
-    case "entered": one?.entered(it.how ?? "", it.text ?? "")
-    case "browse": if let url = it.text.flatMap(URL.init(string:)) { browse(url) }
-    default: NSLog("the app does not know the message %@", it.kind)
+    case .does: if let one { _ = one.tag_.act(it.how ?? "", here: one.asking != nil && one.tag_.isFocused, asked: true) } else if it.id == "page" { _ = tag_.act(it.how ?? "", asked: true) }
+    case .entered: one?.entered(it.how ?? "", it.text ?? "")
+    case .browse: if let url = it.text.flatMap(URL.init(string:)) { browse(url) }
     }
   }
 
@@ -365,7 +364,7 @@ public final class Page: NSView, Owner {
     let from = hand.carried.flatMap(strip.column).map { strip.columns[$0].id }
     // If only the view changed, the columns move there. After a scroll, the windows grow from the heights that show now.
     let was = strip, same = strip.columns.map(\.id) == rows.map(\.id) && map == nil && !numbers.dragging && rows.count > strip.fits
-    let up = rising.flatMap { one in one.id == next ? strip.column(of: one.id) : nil }.map { n in (strip.columns[n].id, Dictionary(uniqueKeysWithValues: strip.columns[n].windows.compactMap { one in one.seen == true ? (one.id, Double(windows[one.id]!.frame.height)) : nil })) }
+    let up = rising.flatMap { one in one.id == next ? strip.column(of: one.id) : nil }.map { n in (strip.columns[n].id, Dictionary(uniqueKeysWithValues: strip.columns[n].windows.compactMap { one in one.seen ? (one.id, Double(windows[one.id]!.frame.height)) : nil })) }
     dawn?.removeFromSuperview(); dawn = nil
     strip.lay(rows)
     if same, was.at != strip.at { slides(from: slide + (was.at < strip.at ? -1 : 1) * (min(was.at, strip.at)..<max(was.at, strip.at)).reduce(0) { $0 + strip.width(of: $1) }) } else if !same { glide.stop(); slide = 0 }
@@ -449,10 +448,10 @@ public final class Page: NSView, Owner {
       let place = n - (shown.first ?? 0), column = strip.columns[n], view = columns[column.id]!
       view.isHidden = false; view.handle.label = String(n + 1)
       let left = 1.0, grows = grows.flatMap { $0.column == column.id ? $0 : nil }
-      let its = column.windows.filter { $0.seen == true }, all = its.map { windows[$0.id]! }
+      let its = column.windows.filter { $0.seen }, all = its.map { windows[$0.id]! }
       // The windows out of view get the same width, so that their heights are right.
-      for (k, row) in column.windows.enumerated() { let one = windows[row.id]!; one.handle.label = letter(k); one.isHidden = row.seen != true; one.widen(width - left) }
-      let start = column.windows.firstIndex { $0.seen == true } ?? column.windows.count, end = start + its.count
+      for (k, row) in column.windows.enumerated() { let one = windows[row.id]!; one.handle.label = letter(k); one.isHidden = !row.seen; one.widen(width - left) }
+      let start = column.windows.firstIndex { $0.seen } ?? column.windows.count, end = start + its.count
       view.above.all = letters(column.windows, 0..<start); view.below.all = letters(column.windows, end..<column.windows.count)
       if view.superview !== self { addSubview(view, positioned: .above, relativeTo: area) }
       view.place = NSRect(x: x + left, y: high, width: width - left, height: area.frame.height); view.stand()
@@ -498,9 +497,9 @@ public final class Page: NSView, Owner {
   /// Writes the present heights of the windows in view into the layout, in points. The sizes of the others keep their relation to these.
   func measured() {
     for n in strip.seen {
-      let all = strip.columns[n].windows, sum = { (all: [Message.Row]) in all.filter { $0.seen == true }.reduce(0) { $0 + $1.size } }
-      let now = all.map { one in var one = one; if one.seen == true { one.size = max(windows[one.id]!.frame.height, 1) }; return one }, was = sum(all)
-      strip.columns[n].windows = now.map { one in var one = one; if one.seen != true, was > 0 { one.size *= sum(now) / was }; return one }
+      let all = strip.columns[n].windows, sum = { (all: [Message.Row]) in all.filter { $0.seen }.reduce(0) { $0 + $1.size } }
+      let now = all.map { one in var one = one; if one.seen { one.size = max(windows[one.id]!.frame.height, 1) }; return one }, was = sum(all)
+      strip.columns[n].windows = now.map { one in var one = one; if !one.seen, was > 0 { one.size *= sum(now) / was }; return one }
     }
   }
   /// Starts to divide the space of two windows.
@@ -577,7 +576,7 @@ public final class Page: NSView, Owner {
   /// Returns what shows of a layout, to compare it with another one.
   private func outline(_ rows: [Message.Column]) -> [Message.Column] {
     rows.map { row in
-      var row = row; row.size = row.seen == true ? (row.size * 1000).rounded() : 0
+      var row = row; row.size = row.seen ? (row.size * 1000).rounded() : 0
       row.windows = row.windows.map { one in var one = one; one.size = (one.size * 100).rounded(); return one }; return row
     }
   }
@@ -586,9 +585,9 @@ public final class Page: NSView, Owner {
   /// The space for the columns, from which the program finds how many of them fit.
   private var space: [String: Any] { ["width": bounds.width, "least": least, "single": false, "zone": TimeZone.current.identifier] }
   /// Whether a window is in view.
-  func visible(_ one: WindowView) -> Bool { strip.seen.contains { strip.columns[$0].windows.contains { $0.id == one.id && $0.seen == true } } }
+  func visible(_ one: WindowView) -> Bool { strip.seen.contains { strip.columns[$0].windows.contains { $0.id == one.id && $0.seen } } }
   /// The first window in view.
-  var first: WindowView? { strip.seen.lazy.flatMap { self.strip.columns[$0].windows }.first { $0.seen == true }.flatMap { windows[$0.id] } }
+  var first: WindowView? { strip.seen.lazy.flatMap { self.strip.columns[$0].windows }.first { $0.seen }.flatMap { windows[$0.id] } }
   /// Reports the space, which the program uses to place a new window: the height of each column, and of the tag and the full text of each window.
   func room() {
     guard rooming == nil else { return }
@@ -623,14 +622,14 @@ public final class Page: NSView, Owner {
   }
   private func last(_ column: Message.Column) -> WindowView? {
     if let one = columns[column.id]?.last, column.windows.contains(where: { $0.id == one.id }) { return one }
-    return (column.windows.first { $0.seen == true } ?? column.windows.first).flatMap { windows[$0.id] }
+    return (column.windows.first { $0.seen } ?? column.windows.first).flatMap { windows[$0.id] }
   }
   /// If the active window left the view, makes a window in view active: `one`, or the last one of the person.
   private func meet(_ one: WindowView? = nil) {
     guard map == nil, let current, windows[current.id] === current, !visible(current) else { return }
     let shown = strip.seen.compactMap { n -> WindowView? in
       let column = strip.columns[n], last = last(column); if let last, visible(last) { return last }
-      return column.windows.first { $0.seen == true }.flatMap { windows[$0.id] }
+      return column.windows.first { $0.seen }.flatMap { windows[$0.id] }
     }
     if let one = one ?? shown.first { window?.makeFirstResponder(one.view); choose(one); one.place() }
   }

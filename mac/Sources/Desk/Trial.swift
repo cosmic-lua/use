@@ -185,7 +185,7 @@ extension Page {
   /// Whether the tags of all columns in view are in sight, each directly above the first window.
   public var topped: Bool {
     strip.seen.allSatisfy { n in
-      let column = strip.columns[n], tag = columns[column.id]!, first = column.windows.first { $0.seen == true }.map { windows[$0.id]! }
+      let column = strip.columns[n], tag = columns[column.id]!, first = column.windows.first { $0.seen }.map { windows[$0.id]! }
       return !tag.isHidden && !tag.tag_.isHidden && tag.frame.height >= look.tall && !tag.tag_.text.isEmpty && (first == nil || abs(convert(first!.bounds, from: first!).minY - convert(tag.bounds, from: tag).maxY - tag.above.high) < 1.5)
     }
   }
