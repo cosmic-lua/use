@@ -12,8 +12,8 @@ local Proc = require("cosmic.proc")
 local record Builds
 end
 
---- The apps that this compiles, beside boot.tl.
-local APPS <const>: {string} = { "windows", "plumb", "Guide" }
+--- The apps that this compiles, beside boot.tl. The windows run `Docs` once after a first start.
+local APPS <const>: {string} = { "windows", "plumb", "Guide", "Docs" }
 
 local function copied(from: string, to: string)
   assert(Fs.mkdirs(Fs.dirname(to)))
