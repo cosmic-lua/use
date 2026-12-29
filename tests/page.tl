@@ -268,7 +268,7 @@ function Page.run(options: Browser.PageOptions, does: function(it: Page), fresh?
   local one: Page? = nil
   local faults = assert(Server.serving({ handle = function(request: Server.Request): Server.Reply
     if one ~= nil and one!.asked ~= nil then one!.asked!(request) end
-    return answer(request)
+    return answer(request.path)
   end }, function(address: Net.Address, server: Net.Server)
     local args: mut {string} = {}
     -- A machine without a mouse gives the page none.
