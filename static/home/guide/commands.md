@@ -54,9 +54,12 @@ Click a command in a tag, or type it after the bar and press Enter.
 
 On a computer that is not a Mac, use Ctrl for Cmd and Alt for Option. [shortcuts.tl](~/shortcuts.tl) sets these keys:
 
+- Tab, in a tag: complete the word at the cursor.
 - Cmd+Enter: run the line at the cursor, send the text, or start and end a note.
 - Cmd+Shift+Enter: send the text now.
 - Option+Enter: run the selected text.
+- Cmd+K: go to the line after the bar of the tag. Press it again, or press Escape, to return to the text.
+- Cmd+N: open a new window, as `New` does. In a tab, browsers keep this key for themselves. It works in the page as an installed app of Chrome.
 - Cmd+Z, Cmd+Shift+Z: undo and redo.
 - Cmd+A: select the whole text. In a tag, select one side of the bar, then the whole tag.
 - Option+Up, Option+Down: select a larger or a smaller part.
@@ -64,7 +67,7 @@ On a computer that is not a Mac, use Ctrl for Cmd and Alt for Option. [shortcuts
 - Option+Space: start and stop `Talk`.
 - Cmd+1 to Cmd+9: go to a column. Cmd+, and Cmd+. show the next column at the left or the right.
 
-Two actions have no line there: Escape ends a search or the speech, and Cmd and a click follow the word at the mouse, or open a link in another window.
+Two actions have no line there: Escape ends a search or the speech, and Cmd and a click follow the word at the mouse.
 
 ## the mouse
 
