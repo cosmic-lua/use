@@ -1,0 +1,164 @@
+--- Comments on texts: their file, the command `comment` of `ctl`, and the app Comments (lib/comments.tl).
+
+local Desk = require("tests.desk")
+local Drawing = require("lib.drawing")
+local Host = require("lib.host")
+local Json = require("cosmic.json")
+local Test = require("cosmic.test")
+
+Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
+
+local TEXT <const> = "# Soup\n\nBuy two cups of beans, and more beans.\n\nCook the beans.\n"
+
+--- Writes a line `comment` for a window or the page. Returns the error, or nil.
+local function comment(desk: Desk, name: string, what: {string: Json.Value}): string?
+  desk:ctl(name, "comment " .. assert(Json.encode(what)))
+  return desk.refused
+end
+
+--- Returns the texts of a comment for the page: who, and what.
+local function says(one: Host.Remark): string
+  local out: mut {string} = {}
+  for i, said in ipairs(one.says) do
+    out[i] = (said.by or "you") .. ": " .. said.text
+  end
+  return table.concat(out, "; ")
+end
+
+--- Waits until the page has the open comments `all` on the window `name`, with a line for each one.
+local function talks(desk: Desk, name: string, all: string): Host.Message
+  local id = desk:window(name).id
+  return desk:wait("the comments: " .. all, function(): Host.Message?
+    for i = #desk.said, 1, -1 do
+      local said = desk.said[i]!
+      if said.kind == "drawing" and said.id == id then
+        local out: mut {string} = {}
+        for n, one in ipairs(said.comments or {}) do
+          out[n] = one.id .. " " .. says(one)
+        end
+        return if table.concat(out, "\n") == all then said else nil end
+      end
+    end
+    return nil
+  end)
+end
+
+local function test_the_file_has_the_comments_as_a_person_reads_them()
+  local from = assert(TEXT:find("two cups", 1, true))
+  local mark = Drawing.comment({}, TEXT, from, from + 9, { at = "2026-12-29T05:00:00Z", text = "enough <for> ten?" })
+  local more: {Drawing.Mark} = { { id = mark.id, kind = "comment", on = mark.on, closed = true, says = { mark.says![1]!, { at = "2026-12-29T05:01:00Z", by = "+Claude", text = "Yes.\nFor eleven." } } } }
+  local svg = assert(Drawing.write(more, TEXT, "s.md"))
+  assert(svg:find("“two cups”", 1, true) ~= nil and svg:find("enough &lt;for&gt; ten?", 1, true) ~= nil, svg)
+  local again = assert(Drawing.read(svg, TEXT))
+  assert(#again == 1 and again[1]!.on.text == "two cups" and again[1]!.closed == true)
+  local said = again[1]!.says!
+  assert(#said == 2 and said[1]!.by == nil and said[1]!.text == "enough <for> ten?" and said[2]!.by == "+Claude" and said[2]!.text == "Yes.\nFor eleven.", svg)
+end
+
+local function test_a_comment_gets_answers_and_is_closed_and_opened()
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb s.md")
+    desk:window("s.md")
+    -- Without a position, it is on the first such words. With one, on those.
+    assert(comment(desk, "s.md", { text = "beans", words = "which?" }) == nil, desk.refused)
+    local cook = desk:place("s.md", "Cook the beans")
+    assert(comment(desk, "s.md", { text = "beans", start = cook + 9, ["end"] = cook + 14, words = "how long?" }) == nil, desk.refused)
+    local both = talks(desk, "s.md", "c1 you: which?\nc2 you: how long?")
+    assert(both.comments![2]!.on.from == cook + 9 and both.comments![1]!.says[1]!.html:find("<p>which?</p>", 1, true) ~= nil)
+    assert(#both.marks! == 0)
+    assert(comment(desk, "s.md", { id = "c1", words = "white ones" }) == nil)
+    talks(desk, "s.md", "c1 you: which?; you: white ones\nc2 you: how long?")
+    assert(comment(desk, "s.md", { id = "c1", closed = true }) == nil)
+    talks(desk, "s.md", "c2 you: how long?")
+    assert(desk:file("s.md.marks.svg")!:find("white ones", 1, true) ~= nil)
+    assert(comment(desk, "s.md", { id = "c1", closed = false }) == nil)
+    talks(desk, "s.md", "c1 you: which?; you: white ones\nc2 you: how long?")
+    -- `Undo` of a drawing does not know comments.
+    desk:ctl("s.md", "draw")
+    desk:press("s.md", "Undo")
+    talks(desk, "s.md", "c1 you: which?; you: white ones\nc2 you: how long?")
+    for _, one in ipairs({ { id = "c9", words = "x" }, { text = "peas", words = "x" }, { text = "", words = "x" }, { text = "beans", words = " " } }) do
+      local what: {string: Json.Value} = one
+      assert(comment(desk, "s.md", what) ~= nil, "it is refused")
+    end
+  end, { files = { ["s.md"] = TEXT } })
+end
+
+local function test_a_comment_follows_its_words_and_stays_after_a_reload()
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb s.md")
+    desk:press("s.md", "Edit")
+    assert(comment(desk, "s.md", { text = "two cups", words = "enough?" }) == nil, desk.refused)
+    desk:type("s.md", "Now:\n" .. TEXT:gsub("two cups ", ""))
+    assert(talks(desk, "s.md", "c1 you: enough?").comments![1]!.pale == true)
+    desk:press("s.md", "Undo")
+    desk:wait("the words", function(): true?
+      return if talks(desk, "s.md", "c1 you: enough?").comments![1]!.pale == nil then true else nil end
+    end)
+    local again = Desk.again(desk)
+    talks(again, "s.md", "c1 you: enough?")
+    again:close()
+  end, { files = { ["s.md"] = TEXT } })
+end
+
+local function test_a_script_finds_answers_and_closes_comments()
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb s.md")
+    desk:window("s.md")
+    assert(comment(desk, "s.md", { text = "two cups", words = "enough?" }) == nil, desk.refused)
+    --- Runs a line and returns what it printed.
+    local function prints(line: string, words: string): string
+      desk:line("home.md", line .. "; echo end")
+      desk:text("+" .. (line:match("^%S+") or ""), words)
+      return desk:over("+" .. (line:match("^%S+") or "")).body
+    end
+    -- One on a file that no window shows.
+    assert(prints("Comments add food/t.md peas 'fresh ones?'", "end") == "end\n")
+    assert(desk:file("food/t.md.marks.svg")!:find("fresh ones?", 1, true) ~= nil)
+    -- Without a folder, the comments on the open windows. With one, also those on the other files below it.
+    local open = prints("Comments list", "enough?")
+    assert(open:find('^s%.md#c1 at s%.md:3 on "two cups"\n  the person, 20[^\n]*Z: enough%?\nend\n$') ~= nil, open)
+    local all = prints("Comments list .", "fresh ones?")
+    assert(all:find("enough?", 1, true) ~= nil and all:find("food/t.md#c1 at food/t.md:1", 1, true) ~= nil, all)
+    assert(prints("Comments list food", "fresh ones?"):find("enough?", 1, true) == nil)
+    assert(prints("Comments answer food/t.md#c1 yes, from the garden", "end") == "end\n")
+    prints("Comments list food/t.md", "the person, 20")
+    prints("Comments list food/t.md", "yes, from the garden")
+    assert(prints("Comments close food/t.md#c1", "end") == "end\n")
+    assert(prints("Comments list food", "end") == "end\n")
+    prints("Comments list --all food", "food/t.md#c1 (closed)")
+    assert(prints("Comments open food/t.md#c1", "end") == "end\n")
+    prints("Comments list food", "fresh ones?")
+    prints("Comments list foo", "foo: there is no such folder, file or window")
+    prints("Comments answer nothing x", "write the name of a comment, such as plan.md#c3")
+    prints("Comments close food/t.md#c7", "there is no comment c7 on food/t.md")
+  end, { files = { ["s.md"] = TEXT, ["food/t.md"] = "Some peas.\n" } })
+end
+
+local function test_the_window_shows_the_open_comments_and_follows_them()
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb s.md")
+    desk:window("s.md")
+    desk:line("home.md", "Comments")
+    desk:text("+Comments", "0 open comments on the open windows")
+    assert(comment(desk, "s.md", { text = "two cups", words = "enough?" }) == nil, desk.refused)
+    desk:text("+Comments", "> two cups")
+    desk:drawn("+Comments", "enough?")
+    desk:follow("+Comments", "s.md:3")
+    desk:selected("s.md", "two cups")
+    -- `Answer` goes to the comment on the page.
+    local after = #desk.said
+    desk:follow("+Comments", "Answer")
+    desk:heard("act", function(said): boolean return said.how == "comment c1" end, after)
+    assert(comment(desk, "s.md", { id = "c1", words = "for eight" }) == nil)
+    desk:text("+Comments", "for eight")
+    desk:follow("+Comments", "Close")
+    talks(desk, "s.md", "")
+    desk:text("+Comments", "0 open comments")
+    desk:follow("+Comments", "Show 1 closed")
+    desk:text("+Comments", "for eight")
+    desk:follow("+Comments", "Open again")
+    talks(desk, "s.md", "c1 you: enough?; you: for eight")
+    desk:text("+Comments", "1 open comment on")
+  end, { files = { ["s.md"] = TEXT } })
+end
