@@ -11,11 +11,17 @@ local function test_measure_reports_what_ran()
     desk:over("+ls")
     desk:line("home.md", "false")
     desk:text("+false", "exit 1")
+    desk:line("home.md", "echo waits; sleep 60")
+    desk:text("+echo", "waits")
+    desk:press("+echo", "Stop")
+    desk:over("+echo")
     -- The records are written every few seconds, and at the end.
     local again = Desk.again(desk)
     again:line("home.md", "Measure \"SELECT kind, name, count, failed FROM summary WHERE kind = 'command'\"")
     again:text("+Measure", "command\tfalse\t1\t1\n")
     again:text("+Measure", "command\tls\t1\t0\n")
+    -- What the person stops has not failed.
+    again:text("+Measure", "command\techo\t1\t0\n")
     -- A line uses the window of the one before it only when that one has ended.
     again:over("+Measure")
     again:line("home.md", "Measure nonsense")
