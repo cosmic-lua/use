@@ -54,7 +54,6 @@ final class Test: XCTestCase {
     XCUIDevice.shared.orientation = .portrait; sleep(2); picture("14 portrait")
     print(app.debugDescription)
   }
-
   /// Runs `lines` in the tag of the page, one after the other.
   private func runs(_ lines: String...) { for line in lines { end(); page.typeText(line + "\n"); sleep(2) } }
   // The tests run in the order of their names, and the first one needs a new disk.
@@ -94,5 +93,32 @@ final class Test: XCTestCase {
       app.buttons.matching(identifier: "handle").allElementsBoundByIndex.last { $0.isHittable }?.tap(); sleep(1); picture("28 most")
     }
     print(app.debugDescription)
+  }
+
+  /// Taps on a text select a word, then larger parts of the text, and the menu follows.
+  func testWordsByTaps() {
+    app.launch(); waits(page, 60); sleep(3)
+    runs("printf 'One small part. Two (or more) parts. Three.\\n\\nFive words here. Six.\\n' > ~/taps.md", "~/taps.md")
+    let one = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window ' AND identifier CONTAINS 'taps.md'")).firstMatch; waits(one)
+    sleep(1); picture("t0 text")
+    let text = one.textViews.element(boundBy: 1), copy = app.menuItems["Copy"]
+    let word = text.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 66, dy: 25)), away = text.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 60, dy: 320))
+    word.doubleTap(); picture("t1 word"); XCTAssert(copy.waitForExistence(timeout: 5), "no menu"); picture("t2 its menu")
+    word.tap(); sleep(2); picture("t3 sentence")
+    word.tap(); sleep(2); picture("t4 paragraph")
+    word.tap(); sleep(2); picture("t5 all")
+    word.tap(); sleep(2); picture("t6 nothing")
+    word.press(forDuration: 0.6); sleep(1); picture("t7 long press")
+    word.tap(); sleep(2); picture("t8 more")
+    // The selection stays in sight while the cursor is in the tag.
+    one.textViews.matching(NSPredicate(format: "identifier BEGINSWITH 'tag'")).firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap(); sleep(1); picture("t9 tag")
+    away.tap(); sleep(1); picture("t10 away")
+    word.doubleTap(); word.tap(); sleep(1); picture("t11 quick taps")
+    // The same in the source.
+    away.tap(); app.buttons.matching(identifier: "Edit").allElementsBoundByIndex.first { $0.isHittable }?.tap(); sleep(1)
+    word.doubleTap(); picture("t12 word of the source"); XCTAssert(copy.waitForExistence(timeout: 5), "no word"); picture("t13 its menu")
+    word.tap(); sleep(2); picture("t14 its sentence"); XCTAssert(copy.exists, "no sentence")
+    // The first tap beside the text only closes the menu.
+    away.tap(); sleep(1); away.tap(); sleep(1); picture("t15 nothing in the source"); word.doubleTap(); word.tap(); sleep(2); picture("t16 quick taps in the source"); XCTAssert(copy.exists, "nothing after quick taps")
   }
 }

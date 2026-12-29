@@ -164,6 +164,48 @@ local function test_a_phone()
   end)
 end
 
+--- Taps of a finger select a word, then larger units, in a rendered text and in the source.
+local function test_taps_select_larger_units()
+  Page.run({ width = 393, height = 659, scale = 3, phone = true }, function(it: Page)
+    --- Taps on `words`, and checks the selection.
+    local function tap(words: string, wanted: string, times?: integer)
+      local at = it:at("words => { const {left, top, width, height} = its.words('home.md', words).getClientRects()[0]; return {x: left + width / 2, y: top + height / 2}; }", words)
+      for _ = 1, times or 1 do
+        assert(it.page:tap(at))
+      end
+      it:is("a tap on " .. words, "its.held('home.md') ?? ''", wanted)
+    end
+    local FIRST <const>, ALL <const> = "This page shows text windows, side by side in columns.", "(it => [it.startsWith('This page shows'), it.endsWith('can change.')])(its.held('home.md') ?? '')"
+    -- A heading too, beside the sign that collapses it.
+    tap("use", "use", 2)
+    tap("windows", "windows", 2)
+    -- However slow the next tap is.
+    assert(Clock.sleep(Clock.ms(600)))
+    tap("windows", FIRST)
+    assert(it.page:tap(it:at("its.middle(its.words('home.md', 'side'))")))
+    it:is("the paragraph", ALL, { true, true })
+    swipe(it, 200, 500, 0, -60)
+    it:is("a scroll keeps it", ALL, { true, true })
+    tap("basics", "")
+    -- After the largest unit, nothing is selected. Taps can come faster than the answers.
+    tap("windows", "", 6)
+    -- The same in the source.
+    it:js("document.activeElement.blur()")
+    it:command("home.md", "Edit")
+    it:is("the source", "its.field('home.md').checkVisibility()", true)
+    it:js("() => { its.field('home.md').scrollTop = 0; document.activeElement.blur(); }")
+    local field = it:at("() => { const {left, top} = its.field('home.md').getBoundingClientRect(); return {x: left + 40, y: top + 70}; }")
+    assert(it.page:tap(field))
+    assert(it.page:tap(field))
+    local chosen <const> = "(it => it.value.slice(it.selectionStart, it.selectionEnd))(its.field('home.md'))"
+    it:is("a word", chosen, "This")
+    assert(it.page:tap(field))
+    it:is("its sentence", chosen, FIRST)
+    assert(it.page:tap(it:at("() => { const {left, bottom} = its.field('home.md').getBoundingClientRect(); return {x: left + 40, y: bottom - 60}; }")))
+    it:is("a tap beside it", chosen, "")
+  end)
+end
+
 --- A tablet shows the windows of a column below each other. There, too, a finger beside one that stays goes through them.
 local function test_a_tablet()
   Page.run({ width = 1100, height = 800, phone = true }, function(it: Page)

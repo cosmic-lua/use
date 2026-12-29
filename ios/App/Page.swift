@@ -184,7 +184,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     // The program has brought it into view.
     case "came": if map == nil { if let one, small { jump(one) } else { meet(one) } }
     case "show": if let one, let from = it.from, let to = it.to { if it.jump == true { jump(one) { one.show(from, to) } } else { one.show(from, to) } }
-    case "select": if let from = it.from, let to = it.to { one?.chosen(from, to) }
+    case "select": if let from = it.from, let to = it.to { one?.chosen(from, to, mine: it.mine == true) }
     case "light": if let from = it.from, let to = it.to { one?.light(from, to) }
     case "latest": one?.latest()
     case "top": if let one { one.follows = false; one.top = 0; one.place() }
