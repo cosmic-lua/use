@@ -137,7 +137,7 @@ local function test_talk_in_a_text()
     it:hit("Talk")
     it:is("it listens again", "its.status('home.md')", "starting Stop Note")
     late(it, "Late remark.")
-    it:press("Control+Enter")
+    it:press("Control+Alt+m")
     it:text("+Notes", "Late remark.")
     it:line("home.md", "printf 'one two' > b.txt; win plumb b.txt")
     local VALUE <const> = "its.field('b.txt').value"

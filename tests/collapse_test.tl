@@ -99,7 +99,7 @@ local function test_the_source_around_a_collapsed_section()
     has(it, "typed in its heading", "p.md", now)
     -- What a person selects has its position in the whole text.
     mark_words(it, "p.md", "last")
-    it:press("Control+Enter")
+    it:press("Control+Alt+m")
     it:text("+Notes", "p.md:19")
     -- A copy over the section has its text.
     mark(it, "p.md", 0, #short + 4)

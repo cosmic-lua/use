@@ -67,7 +67,7 @@ local function test_shortcuts()
     -- The selection of the undone change comes after its text.
     it:pause()
     it:js("its.field('a.txt').setSelectionRange(6, 6)")
-    it:press("Control+Enter")
+    it:press("Control+Alt+m")
     it:text("+echo", "two-2\n")
     local PICKED <const> = "(it => [it.selectionStart, it.selectionEnd])(its.field('a.txt'))"
     it:js("(it => { it.focus(); it.setSelectionRange(1, 1); })(its.field('a.txt'))")
