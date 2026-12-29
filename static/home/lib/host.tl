@@ -13,6 +13,10 @@
 ---
 --- The program sends `ready` after its first state. It answers each call except `page/measure` with `did`, which has the number of the call, or 0.
 ---
+--- `page/measure` takes records of how long things took in the host, for the app Measure, which explains their kinds: a list of
+--- `{"kind":"input","name":"keydown","ms":31.5,"at":1798515474926,"more":{"waited":2}}`. `at` is in ms since 1970. Only `kind`, `name` and `at` are
+--- necessary.
+---
 --- A position in a text is a number of UTF-16 units, from 0. A range has `from` and `to`, the position after its end. An `id` is that of a window or of
 --- a column, or `page`.
 

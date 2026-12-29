@@ -34,6 +34,11 @@ let letters = Letters(its[1].text, known: its[1].known, made: its[1].made, sourc
 expect("a rendered place has its place in the source", letters.from(5) == 20 && letters.source(NSRange(location: 5, length: 4)) == NSRange(location: 20, length: 4), letters.from(5))
 expect("a part of the source is found with its signs", letters.find(NSRange(location: 27, length: 8)).map { its[1].text.substring(with: $0) } == "& a.md:3", letters.find(NSRange(location: 27, length: 8)) ?? "none")
 expect("a text is found without its place", letters.find(nil, "**bold** &") == NSRange(location: 5, length: 4), letters.find(nil, "**bold** &") ?? "none")
+expect("a call has the name of its file or its command", [("a1/body", "x"), ("a1/ctl", "press Get x"), ("a1/ctl", "a\nplumb secret"), ("page/layout", "[]"), ("a1/ctl", "")].map { Measures.named($0, $1) } == ["body", "press Get", "plumb", "layout", ""], Measures.named("a1/ctl", ""))
+var kept: [String] = [], takes = false; let measures = Measures(quiet: ["draw"]) { if takes { kept.append($0) }; return takes }
+measures.add("round", "body", 1.234, at: Date(timeIntervalSince1970: 1)); measures.flush(); for n in 0..<1200 { measures.add("draw", "body", Double(n)) }
+takes = true; measures.flush(); measures.flush()
+expect("records wait for the machine, and too many are counted", kept.count == 1 && kept[0].hasPrefix(#"[{"at":1000,"kind":"round","ms":1.23,"name":"body"},"#) && kept[0].contains(#""kind":"lost","more":{"count":201}"#), kept.map { $0.prefix(80) + "..." + $0.suffix(120) })
 expect("the status has links", pieces("<a href=\"!Do%20it\">Do &amp; it</a> x") == [Piece(text: "Do & it", link: "!Do%20it"), Piece(text: " x")])
 let style = try! JSONDecoder().decode(Style.self, from: Data(##"{"scheme":"both","colors":{"paper":"#ffffff"},"night":{"paper":"#00000080"},"sans":["Plex"],"mono":["Menlo"],"sizes":{"size":20,"width":2},"tags":"top"}"##.utf8))
 expect("the style has colors and sizes", style.color("paper", dark: false) == [1, 1, 1, 1] && style.color("paper", dark: true)?.last.map { abs($0 - 0.5) < 0.01 } == true && style.number("width", 0) == 40)
@@ -82,6 +87,13 @@ expect("code in a line has space beside it", { let (before, code) = (page.place(
 page.line("home.md", "echo hello from the mac"); page.enter()
 until("a typed line runs", page.names) { page.text("+echo")?.contains("hello from the mac") == true }
 until("the window of the output is only as high as its text", page.height("+echo") ?? -1) { (page.height("+echo") ?? 999) < 200 }
+
+page.lags(0.1); settle()
+page.line("home.md", "Measure \"SELECT kind, name FROM summary UNION SELECT kind, name FROM event\""); page.enter()
+until("the machine has the records of the app", page.text("+Measure") ?? "") {
+  let its = page.text("+Measure") ?? ""
+  return ["page\tstart", "machine\tstart", "input\tkeydown", "frame\tkeydown", "round\tlayout", "act\tlayout", "size\tpage"].allSatisfy { its.contains($0 + "\n") }
+}
 
 let source = "local word = \"é 😀\" -- a comment\n\nlocal function two(): integer\n  return 2\nend\n"
 page.line(nil, "New trial.tl"); page.enter()
