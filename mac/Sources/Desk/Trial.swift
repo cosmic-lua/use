@@ -28,6 +28,23 @@ extension Page {
   /// Whether the tag of a window is below its text.
   public func below(_ name: String) -> Bool? { layoutSubtreeIfNeeded(); return named(name).map { $0.convert($0.tag_.bounds, from: $0.tag_).minY >= $0.scroll.frame.maxY } }
   public func status(_ name: String) -> String { named(name)?.status.pieces.map(\.text).joined() ?? "" }
+  /// Puts another pointer in the place of the mouse, or the mouse if there is none.
+  public func points(_ pointer: Pointer?) { hand.pointer = pointer ?? Mouse() }
+  private func puts(_ point: NSPoint) { (hand.pointer as? Still)?.at = window!.convertPoint(toScreen: point) }
+  /// The words under the pointer of the tests: the name of the window, and the text from the letter there.
+  public func pointed(_ pointer: Still) -> String {
+    let point = window!.convertPoint(fromScreen: pointer.at)
+    for (id, one) in windows where !one.isHidden && one.convert(one.bounds, to: nil).contains(point) {
+      let name = one.name.isEmpty ? id : one.name
+      if one.handle.convert(one.handle.bounds, to: nil).contains(point) { return "\(name) handle" }
+      for (text, box) in [(one.tag_, one.tag_.bounds), (one.view, one.scroll.documentVisibleRect)] as [(Text, NSRect)] where text.convert(box, to: nil).contains(point) {
+        let at = text.convert(point, from: nil); guard let n = (0..<text.content.length).first(where: { text.boxes(NSRange(location: $0, length: 1)).contains { $0.contains(at) } }) else { return "\(name) \(text === one.tag_ ? "tag" : "text")" }
+        return "\(name) \(text === one.tag_ ? "tag" : "text") \(text.content.substring(from: n).prefix(12))"
+      }
+      return name
+    }
+    return "nothing"
+  }
   /// Drops files on a window. The clipboard of a virtual Mac can hold no files: then the window gets them without it.
   public func drop(_ files: [URL], on name: String) {
     let board = NSPasteboard.withUniqueName(); defer { board.releaseGlobally() }
@@ -97,6 +114,17 @@ extension Page {
     guard let color = rep.colorAt(x: Int(point.x * scale), y: Int((isFlipped ? point.y : bounds.height - point.y) * scale)) else { return [] }
     return [color.redComponent, color.greenComponent, color.blueComponent].map { Double($0) }
   }
+  /// The points between the letters of `words` in the text of a window and the line below them, and the height of that line. No letter may go below the others.
+  public func line(under words: String, in name: String) -> [Double] {
+    guard let view = named(name)?.view, case let at = view.content.range(of: words), at.location != NSNotFound else { return [] }
+    view.sight(at); layoutSubtreeIfNeeded()
+    guard let first = view.boxes(at).first, let rep = bitmapImageRepForCachingDisplay(in: bounds) else { return [] }
+    cacheDisplay(in: bounds, to: rep); let box = convert(first, from: view), scale = CGFloat(rep.pixelsWide) / bounds.width, top = isFlipped ? box.minY : bounds.height - box.maxY
+    let left = Int(box.minX * scale), right = Int(box.maxX * scale), start = Int(top * scale), high = Int(box.height * scale), paper = rep.colorAt(x: left, y: start)
+    let rows: [Bool] = (start..<start + high).map { (y: Int) -> Bool in (left..<right).contains { (x: Int) -> Bool in rep.colorAt(x: x, y: y) != paper } }
+    guard let last = rows.lastIndex(of: true), let above = rows[..<last].lastIndex(of: false), let letters = rows[..<above].lastIndex(of: true) else { return [] }
+    return [Double(above - letters) / Double(scale), Double(last - above) / Double(scale)]
+  }
   public func enter(in name: String) { named(name)?.tag_.enter() }
   /// Puts the cursor in the text of a window.
   public func put(cursor at: Int, in name: String) { if let one = named(name) { window?.makeFirstResponder(one.body); one.body.setSelectedRange(NSRange(location: at, length: 0)) } }
@@ -127,7 +155,12 @@ extension Page {
     let view = one.view, at = view.content.range(of: words); if at.location == NSNotFound { return }
     view.sight(at); layoutSubtreeIfNeeded()
     guard let box = view.boxes(NSRange(location: at.location, length: 1)).first else { return }
-    let point = view.convert(NSPoint(x: beside ? view.bounds.maxX - 4 : box.midX, y: box.midY), to: nil)
+    click(view, at: view.convert(NSPoint(x: beside ? view.bounds.maxX - 4 : box.midX, y: box.midY), to: nil), times: times, flags: flags)
+  }
+  /// Clicks on the text of a window at the place of the pointer.
+  public func click(at pointer: Still, in name: String, flags: NSEvent.ModifierFlags) { if let view = named(name)?.view { click(view, at: window!.convertPoint(fromScreen: pointer.at), times: 1, flags: flags) } }
+  private func click(_ view: NSView, at point: NSPoint, times: Int, flags: NSEvent.ModifierFlags) {
+    puts(point); hand.clicked()
     for n in 1...times {
       // The text view waits for the button to go up, so that event must be there before.
       NSApp.postEvent(mouse(.leftMouseUp, point, flags, clicks: n), atStart: false); view.mouseDown(with: mouse(.leftMouseDown, point, flags, clicks: n))
@@ -136,8 +169,9 @@ extension Page {
   }
   /// Presses the button on `view` at `from`, does `during`, and lets the button go at `to` half a second later.
   private func hold(_ view: NSView, from: NSPoint, to: NSPoint, during: @escaping () -> Void) {
+    puts(from); hand.clicked()
     let half = NSPoint(x: (from.x + to.x) / 2, y: (from.y + to.y) / 2)
-    var all: [(Double, () -> Void)] = [(0.1, during), (0.5, { NSApp.postEvent(self.mouse(.leftMouseUp, to), atStart: false) })]
+    var all: [(Double, () -> Void)] = [(0.1, during), (0.5, { self.puts(to); NSApp.postEvent(self.mouse(.leftMouseUp, to), atStart: false) })]
     if from != to { all += [(0.05, half), (0.4, to)].map { time, at in (time, { NSApp.postEvent(self.mouse(.leftMouseDragged, at), atStart: false) }) } }
     for (time, does) in all { RunLoop.main.add(Timer(timeInterval: time, repeats: false) { _ in does() }, forMode: .common) }
     view.mouseDown(with: mouse(.leftMouseDown, from))
@@ -210,4 +244,11 @@ extension Page {
     guard let rep = bitmapImageRepForCachingDisplay(in: bounds) else { return }
     cacheDisplay(in: bounds, to: rep); try? rep.representation(using: .png, properties: [:])?.write(to: file)
   }
+}
+
+/// A pointer for the tests, which leaves the mouse alone.
+public final class Still: Pointer {
+  public nonisolated(unsafe) var at = NSPoint.zero, free = true, moves = 0
+  public nonisolated init() {}
+  public func move(to point: NSPoint) { at = point; moves += 1 }
 }

@@ -16,7 +16,7 @@ require('./try.cjs')(async (first, url) => {
   await swipe(200, 400, 0, 400); same('up', await here(), 'home.md'); same('the person is there', await page.evaluate(() => document.querySelector('.current .tag').textContent.split(' ')[0]), 'home.md');
   await swipe(200, 500, 0, -300); same('a text scrolls', [await here(), await page.locator('.body').first().evaluate(it => it.scrollTop > 200)], ['home.md', true]);
   await swipe(330, 400, -290, 0); same('to the right', await here(), '+Notes'); await swipe(40, 400, 300, 0); same('to the left', await here(), 'home.md');
-  await swipe(200, 72, 0, -66); same('up on the tag goes down', await here(), '+echo'); await swipe(150, 58, 0, 300); same('down on the tag goes up', await here(), 'home.md'); await swipe(200, 72, 0, -66); same('and back', await here(), '+echo');
+  await swipe(200, 72, 0, -66); same('up on the tag goes down', await here(), '+echo'); await swipe(150, 76, 0, 300); same('down on the tag goes up', await here(), 'home.md'); await swipe(200, 72, 0, -66); same('and back', await here(), '+echo');
   await word('+echo', 'Del'); await wait(700); same('a finger on Del, no keyboard', [await page.evaluate(() => [...document.querySelectorAll('.tag')].some(it => it.textContent.startsWith('+echo'))), await page.evaluate(() => document.activeElement.className)].map(String)[0], 'false'); console.log(await here(), await page.evaluate(() => document.activeElement.className));
   await word('Back', 'List'); await wait(3500); same('List lists the windows', await here(), '+List');
   await page.locator('.current .body a', {hasText: 'home.md'}).first().tap(); await wait(700); same('a press goes there', await here(), 'home.md');

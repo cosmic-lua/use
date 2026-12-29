@@ -48,6 +48,37 @@ local function test_a_note_begins_a_new_paragraph()
   end)
 end
 
+local function test_a_selection_runs_in_each_text_and_comment_takes_it_to_the_notes()
+  Desk.run(function(desk)
+    local state <const> = ' {"here":false,"asking":true,"words":false}'
+    local function does(name: string, what: string, how: string)
+      local after = #desk.said
+      desk:ctl(name, "key " .. what .. state)
+      desk:heard("act", function(said): boolean return said.how == how end, after)
+    end
+    desk:select("home.md", "text windows")
+    does("home.md", "Run", "run")
+    does("home.md", "Comment", "quote")
+    desk:press("home.md", "Edit")
+    desk:select("home.md", "text windows")
+    does("home.md", "Run", "run")
+    desk:ctl("home.md", 'runs {"text":"echo a\\n\\necho b"}')
+    desk:text("+echo", "a\nb\n")
+    -- Lines that belong together stay as they are.
+    desk:ctl("home.md", 'runs {"text":"echo a # no\\ncase x in\\nx)\\n  echo \'it\\n; is\'\\n  ;;\\nesac"}')
+    desk:text("+eval", "a\nit\n; is\n")
+    note(desk, "home.md", "text windows", "one")
+    desk:press("+Notes", "Edit")
+    desk:select("+Notes", "one")
+    does("+Notes", "Run", "send")
+    -- A text without a file has notes too.
+    desk:line("home.md", "+Plan")
+    desk:type("+Plan", "first thing")
+    desk:select("+Plan", "first")
+    does("+Plan", "Comment", "quote")
+  end)
+end
+
 local WORDS <const> = "A window is here, a window there.\n\n- one window\n- two\n\n> a quoted window\n\nThe last window, and a window.\n"
 
 local function test_the_address_of_a_short_note_finds_its_word_again()
@@ -118,7 +149,7 @@ local function test_a_quote_moves_to_the_notes_and_back()
     local notes = desk:window("+Notes")
     assert(notes.body:sub(-10) == "> Two b.\n\n" and notes.status:find("back", 1, true) ~= nil, desk:picture())
     desk:type("+Notes", notes.body .. "why b?")
-    desk:ctl("+Notes", 'key Run {"here":false,"asking":false,"words":false}')
+    desk:ctl("+Notes", 'key Comment {"here":false,"asking":false,"words":false}')
     desk:heard("act", function(said): boolean return said.how == "back" end)
     desk:ctl("+Notes", "noted")
     assert(notes.status == "" and notes.state!.rendered, desk:picture())

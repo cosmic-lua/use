@@ -17,13 +17,35 @@ If you click in the tag and type there, the line runs, also while something is s
 
 This works in the rendered text and in its source.
 
-1. Select some words and press Cmd+Enter. You go to `+Notes`, with the cursor below the selected words.
+1. Select some words and press Cmd+Option+M. You go to `+Notes`, with the cursor below the selected words.
 2. Type your note.
-3. Press Cmd+Enter again. You return to the place where you were. Cmd+Shift+Enter also sends all notes to an agent, which [the next part](07-agents.md) explains.
+3. Press Cmd+Option+M again. You return to the place where you were. Cmd+Shift+Enter also sends all notes to an agent, which [the next part](07-agents.md) explains.
 
 Each folder has its own `+Notes`. It is a text like any other: click `Edit` in its tag to change your notes or delete some.
 
 Notes become useful when an agent reads them. This demo shows it with an agent that has fixed answers: [Show me, step by step](<!Demo>).
+
+## draw
+
+You can also draw on a text or on a picture, as with a pen on paper.
+
+1. Click in the window, then click `Draw` at the top. The tag of the window gets the words `Pen`, `Arrow`, `Box`, `Text`, `Erase` and `Done`.
+2. Click `Box`, then drag around some words.
+3. Click `Text`, click beside the words, type and press Enter.
+4. Click `Done`, or press Escape.
+
+To change a mark later, click `Draw` again and click the mark. Then drag it, or drag one of its corners or ends. Backspace or `Erase` removes it, and two clicks change a text. While you draw, `Undo` and `Redo` are about the marks.
+
+A mark is on words. It moves with them if you change the text or the width of the window, and a box grows with its words. If you delete the words, the mark becomes pale and stays there. It is back if the words are back.
+
+The marks on `plan.md` are the file `plan.md.marks.svg`. Agents and programs can read it, and they can draw in it too. The next lines put a box and an arrow on the plan:
+
+```
+<svg>
+<rect data-on="snacks"/>
+<line data-on="snacks" data-to="Friday"/>
+</svg>
+```
 
 ## talk
 
