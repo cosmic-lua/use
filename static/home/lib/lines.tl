@@ -1,6 +1,13 @@
 --- Finds positions in a text: lines, bytes and UTF-16 units.
 
 local record Lines
+  --- A place on the page that a person names in a command.
+  record Spot
+    --- The number of a column.
+    column?: integer
+    --- The number of the window in its column.
+    at?: integer
+  end
 end
 
 --- Returns the number of UTF-16 code units in the first `bytes` bytes of `text`. The page counts UTF-16 units, and a program counts bytes.
@@ -106,6 +113,34 @@ function Lines.moved(line: string): (string, string) | (nil)
     return nil
   end
   return bare, rest
+end
+
+--- Returns the place of the window with the letter `name` in its column: `a` is 1, `z` is 26, `aa` is 27. Returns nil if it is no such letter.
+function Lines.place(name: string): integer?
+  if name:find("^%l%l?$") == nil then return nil end
+  local n = 0
+  for i = 1, #name do
+    n = n * 26 + name:byte(i)! - 96
+  end
+  return n
+end
+
+--- Returns the letter of the window at the place `n` of its column.
+function Lines.letter(n: integer): string
+  return (if n > 26 then Lines.letter((n - 1) // 26) else "" end) .. string.char(97 + (n - 1) % 26)
+end
+
+--- Returns the column and the place in it that `words` name, as in `3`, `b`, `3b` and `3 before b`. What is not there is nil.
+function Lines.spot(words: string): Lines.Spot
+  local n, name = words:match("^%s*(%d*)%s*(%l?%l?)%s*$")
+  if n == nil then n, name = words:match("^%s*(%d*)%s*before%s+(%l%l?)%s*$") end
+  local column = math.tointeger(tonumber(n or ""))
+  local at = Lines.place(name or "")
+  -- A line with something else in it has no meaning.
+  if column == 0 or (n ~= nil and n ~= "" and column == nil) or (name ~= nil and name ~= "" and at == nil) then
+    return {}
+  end
+  return { column = column, at = at }
 end
 
 --- The first words of lines that belong together.

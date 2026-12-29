@@ -325,7 +325,7 @@ final class Sheet: Reader {
       let box = manager.boundingRect(forGlyphRange: manager.glyphRange(forCharacterRange: range, actualCharacterRange: nil), in: textContainer!).offsetBy(dx: origin.x, dy: origin.y)
       if control.view.superview !== self { addSubview(control.view) }
       control.view.frame = NSRect(x: box.minX, y: (box.maxY - gap.size.height).rounded(), width: gap.size.width, height: gap.size.height); used.append(control)
-      if let mark = control.view as? Mark {
+      if let mark = control.view as? Tick {
         // The tab behind the sign has the baseline of the words.
         let next = manager.glyphIndexForCharacter(at: range.location + 1), line = manager.lineFragmentRect(forGlyphAt: next, effectiveRange: nil).offsetBy(dx: 0, dy: origin.y)
         let style = textStorage!.attribute(.paragraphStyle, at: range.location, effectiveRange: nil) as? NSParagraphStyle, high = min(style?.minimumLineHeight ?? line.height, line.height)
@@ -370,7 +370,7 @@ final class Control: NSObject, NSTextFieldDelegate {
   init(_ input: Paper.Input, _ n: Int, _ sheet: Sheet) {
     self.input = input; self.n = n; self.sheet = sheet
     if input.kind == .step {
-      let one = Mark(sheet.look); (field, button, view) = (nil, nil, one)
+      let one = Tick(sheet.look); (field, button, view) = (nil, nil, one)
       super.init(); one.press = { [weak self] in self?.click() }; show(); return
     }
     if input.kind == .text {
@@ -384,7 +384,7 @@ final class Control: NSObject, NSTextFieldDelegate {
     super.init()
     field?.delegate = self; field?.isEnabled = input.from != nil; button?.isEnabled = input.from != nil; button?.target = self; button?.action = #selector(pressed); show()
   }
-  func show() { button?.state = input.on ? .on : .off; if let mark = view as? Mark { mark.state = input.value; mark.toolTip = input.value } }
+  func show() { button?.state = input.on ? .on : .off; if let mark = view as? Tick { mark.state = input.value; mark.toolTip = input.value } }
   /// Takes the state that the program knows. A field in which the person types keeps its words until the program has them.
   func take(_ new: Paper.Input) {
     if let field, field.currentEditor() != nil, telling > (sheet?.owner?.page?.seen ?? 0) { return }
@@ -403,7 +403,7 @@ final class Control: NSObject, NSTextFieldDelegate {
 }
 
 /// The sign of a step, as in style.css. A click sets the step to done, or back to waiting.
-final class Mark: Plain {
+final class Tick: Plain {
   var look: Look { didSet { needsDisplay = true } }
   var state = "" { didSet { if state != oldValue { needsDisplay = true } } }
   /// The place of the baseline of the words beside it.

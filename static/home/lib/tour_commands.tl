@@ -70,6 +70,10 @@ local part: Tour.Part = {
         Tour.plan()
         Tour.close({ GREP })
         Tour.line(PLAN, "grep -n map *")
+        -- The window of a line that still runs is not free for the line of the person.
+        Tour.wait(function(): boolean
+          return Tour.body(GREP) ~= "" and Tour.tag(GREP):find(" Stop", 1, true) == nil
+        end, 10)
       end,
       now = "Look for the snacks: type `grep -n snacks *` after the bar in the tag of [tour/plan.md](~/tour/plan.md), and press Enter.",
       done = function(): boolean return Tour.body(GREP):find("snacks", 1, true) ~= nil end,

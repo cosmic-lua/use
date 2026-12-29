@@ -316,8 +316,8 @@ local function test_tab_completes_the_line()
     is(tab(desk, "next"), "$ sha256sum my\\ file []")
     is(tab(desk, "next", 20), "$ sha256sum my\\ file []")
     desk:press("+Shell", "Undo")
-    desk:types("+Shell", " | Colum")
-    assert(tab(desk, "next"):find("Column[Column Columns]", 1, true) ~= nil, desk:picture())
+    desk:types("+Shell", " | Mo")
+    assert(tab(desk, "next"):find("Mo[More Move]", 1, true) ~= nil, desk:picture())
   end)
 end
 
@@ -408,13 +408,13 @@ end
 
 local function test_each_word_works_in_each_tag()
   for _, one in ipairs(Words.ALL) do
-    local line = one.name .. (if one.takes == "must" then " 1" else "" end)
+    local line = if one.takes == "must" then one.like else one.name end
     assert((assert(Words.of(line)).name == one.name and Words.of(one.name .. " and more words") == nil) or one.takes ~= "", one.name)
     assert(assert(Fs.read("apps/" .. one.name .. "/main.tl")):find('Link.' .. (if one.name == "New" then "does(" else 'word("' .. one.name .. '")' end), 1, true) ~= nil, one.name)
   end
   Desk.run(function(desk)
     for _, one in ipairs(Words.ALL) do
-      local line = one.name .. (if one.takes == "must" then " 1" else "" end)
+      local line = if one.takes == "must" then one.like else one.name end
       for _, place in ipairs({ "window", "column", "page" }) do
         -- The words that close something need a window again.
         if desk:has("home.md") == nil then desk:line("page", "home.md") end
@@ -457,8 +457,8 @@ end
 
 local function test_an_app_that_reads_the_window_gets_its_words_from_the_shell()
   Desk.run(function(desk)
-    desk:line("home.md", "Go pra* ~")
-    desk:text("+Go", "practice " .. desk.home)
+    desk:line("home.md", "Here pra* ~")
+    desk:text("+Here", "practice " .. desk.home)
     -- A file that a line of the shell changed is read again.
     shell(desk)
     desk:types("+Shell", "echo one > f.md; win plumb f.md; sleep 0.5; echo two > f.md; New f.md\n")
@@ -467,7 +467,7 @@ local function test_an_app_that_reads_the_window_gets_its_words_from_the_shell()
     desk:line("home.md", "win write " .. desk.column_ids[1]! .. "/ctl del")
     desk:text("+win", "no such command")
     assert(desk:has("home.md") ~= nil, desk:picture())
-  end, { files = { ["apps/Go/main.tl"] = 'local Link = require("lib.link")\nassert(Link.from ~= "")\nprint(table.concat(arg, " "))\n' } })
+  end, { files = { ["apps/Here/main.tl"] = 'local Link = require("lib.link")\nassert(Link.from ~= "")\nprint(table.concat(arg, " "))\n' } })
 end
 
 --- A name in a tag is one word, so it cannot show the folder `a b`. The windows there work in it all the same.
