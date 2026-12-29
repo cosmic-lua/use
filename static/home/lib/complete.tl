@@ -178,7 +178,7 @@ function Complete.find(asked: Complete.Asked): Complete.Found
   end
   local command = lead:match("^%s*(%S+)%s+$") or ""
   local values: {string}? = nil
-  if command == "Move" or command == "Column" then
+  if command == "Move" or command == "Swap" or command == "Column" then
     values = numbers(asked.columns + (if command == "Move" then 1 else 0 end))
   elseif command == "Effort" then
     values = Complete.EFFORTS
@@ -197,7 +197,8 @@ function Complete.find(asked: Complete.Asked): Complete.Found
   if bar ~= nil and shown ~= nil and not asked.note then
     return { word = word, matches = plain(begin_with(if shown == "" then numbers(4) else { "Columns", "Windows" } end, word)) }
   end
-  local takes = false
+  -- These two are apps, so they are not in the list.
+  local takes = command == "Move" or command == "Swap"
   for _, one in ipairs(asked.commands) do
     takes = takes or one == command
   end

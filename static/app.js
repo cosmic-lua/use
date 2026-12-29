@@ -711,13 +711,25 @@ const view = {
     while (n < wide.length - 1 && x >= side + wide[n]) side += wide[n++];
     others.splice(at + n, 0, part); columns.all = others; this.first = others[at];
   },
+  /** A drag of the number `n` onto another one exchanges the two columns. */
+  swap(n, down) {
+    if (down.button !== 0) return;
+    const {numbers} = this, drag = new AbortController(), {signal} = drag; let onto;
+    const end = () => { drag.abort(); onto?.classList.remove('onto'); };
+    addEventListener('pointermove', event => {
+      onto?.classList.remove('onto'); const one = document.elementFromPoint(event.clientX, event.clientY)?.closest('.numbers > button');
+      onto = one && one !== numbers.children[n - 1] ? one : undefined; onto?.classList.add('onto');
+    }, {signal});
+    addEventListener('pointerup', () => { const to = onto; end(); if (to) write(`${columns.all[n - 1].id}/ctl`, `swap ${to.dataset.n}`); }, {signal});
+    addEventListener('pointercancel', end, {signal});
+  },
   /** Draws the numbers of the columns at the top of the page. */
   draw() {
     const {all} = columns, {seen, numbers} = this;
     while (numbers.children.length > all.length + 1) numbers.lastChild.remove();
     while (numbers.children.length < all.length + 1) {
       const one = document.createElement('button'), n = numbers.children.length + 1; one.textContent = one.dataset.n = n; one.tabIndex = -1;
-      one.addEventListener('mousedown', event => event.preventDefault()); one.addEventListener('click', () => this.go(n)); numbers.append(one);
+      one.addEventListener('mousedown', event => event.preventDefault()); one.addEventListener('click', () => this.go(n)); one.addEventListener('pointerdown', down => this.swap(n, down)); numbers.append(one);
     }
     [...numbers.children].forEach((one, n) => {
       const shows = seen.includes(all[n]);

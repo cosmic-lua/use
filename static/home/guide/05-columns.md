@@ -32,6 +32,8 @@ The numbers at the top right are the columns. The bright ones are in view.
 - Cmd+. shows the next column at the right, and Cmd+, the next one at the left. You can also hold Cmd and scroll sideways, one column at a time. On other computers, hold Alt to scroll in these ways.
 - `Newcol` in the tag at the top makes a column.
 - Drag the handle of a window onto a number to move the window there, or type `Move 3` in its tag. The number after the last one makes a new column.
+- A letter names the place in a column: `Move b` puts the window before the window b, and `Move 3b` does it in column 3. You can also write `Move 3 before b`.
+- `Swap 1` in the tag of a column exchanges it with column 1. A drag of a number onto another one does the same. `Swap b` or `Swap 3b` in the tag of a window exchanges two windows.
 - Type `Show 3 Columns` in any tag to see three columns at once, if you have three. If the page is too narrow, it shows fewer. The page keeps this choice, and `Show 2 Columns` reverses it.
 
 Some browsers use Cmd and a number for their tabs. In that case, [install the page as an app](11-your-page.md) or change the keys.

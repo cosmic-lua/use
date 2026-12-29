@@ -124,6 +124,43 @@ local function test_the_page_changes_and_keeps_the_layout()
   end)
 end
 
+local function test_a_window_moves_to_a_place_and_changes_places()
+  Desk.run(function(desk)
+    --- Runs `line` in the tag of `name`, and waits until the windows stand as `wanted`.
+    local function runs(name: string, line: string, wanted: string)
+      desk:line(name, line)
+      desk:wait(line .. ": " .. wanted, function(): true?
+        local names, out, n = desk:names(), "", 0
+        for i, ids in ipairs(desk.columns) do
+          if i > 1 then out = out .. "/" end
+          for _ in ipairs(ids) do
+            n = n + 1
+            out = out .. (names[n]!:match("^[^.]*") or "")
+          end
+        end
+        return if out == wanted then true else nil end
+      end)
+    end
+    desk:line("home.md", "New a.md")
+    desk:window("a.md")
+    desk:line("a.md", "New b.md")
+    desk:window("b.md")
+    runs("b.md", "Move a", "bhomea")
+    runs("b.md", "Move z", "homeab")
+    runs("b.md", "Move 2", "homea/b")
+    runs("a.md", "Move 2 before a", "home/ab")
+    runs("home.md", "Move 2b", "/ahomeb")
+    runs("home.md", "Move 1a", "home/ab")
+    runs("home.md", "Swap 2b", "b/ahome")
+    runs("home.md", "Swap a", "b/homea")
+    runs("home.md", "Swap 1", "homea/b")
+    desk:line("home.md", "Swap 7")
+    desk:text("+Swap", "write the number of a column that is there")
+    desk:line("home.md", "Move there")
+    desk:text("+Move", "write a place")
+  end)
+end
+
 local function test_the_words_for_windows_in_view()
   Desk.run(function(desk)
     desk:line("home.md", "New a.txt")

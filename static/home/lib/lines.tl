@@ -1,6 +1,13 @@
 --- Finds positions in a text: lines, bytes and UTF-16 units.
 
 local record Lines
+  --- A place on the page that a person names in a command.
+  record Spot
+    --- The number of a column.
+    column?: integer
+    --- The number of the window in its column.
+    at?: integer
+  end
 end
 
 --- Returns the number of UTF-16 code units in the first `bytes` bytes of `text`. The page counts UTF-16 units, and a program counts bytes.
@@ -116,6 +123,17 @@ function Lines.place(name: string): integer?
     n = n * 26 + name:byte(i)! - 96
   end
   return n
+end
+
+--- Returns the column and the place in it that `words` name, as in `3`, `b`, `3b` and `3 before b`. What is not there is nil.
+function Lines.spot(words: string): Lines.Spot
+  local n, name = words:match("^%s*(%d*)%s*(%l?%l?)%s*$")
+  if n == nil then n, name = words:match("^%s*(%d*)%s*before%s+(%l%l?)%s*$") end
+  local column = math.tointeger(tonumber(n or ""))
+  local at = Lines.place(name or "")
+  -- A line with something else in it has no meaning.
+  if column == 0 or (name ~= nil and name ~= "" and at == nil) then return {} end
+  return { column = column, at = at }
 end
 
 --- The first words of lines that belong together.

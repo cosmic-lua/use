@@ -293,6 +293,9 @@ local record Going
   mut off: {string: boolean}
   --- The id of the first window in view of each column.
   mut tops: mut {string}
+  mut put_at: function(column: Part, window: Part, at: integer)
+  mut puts: function(all: mut {Part}, at: integer, one: Part)
+  mut swaps: function(column: Part, n?: integer): (true) | (nil, Failure)
   --- The widths of the columns, as the page reports them, in JSON.
   mut shares: string
   --- The speech in progress.
@@ -336,7 +339,11 @@ local going: Going = {
   recall = function(_: Part?, _: string): (true) | (nil, Failure) return true end,
   acts = { Look = true, Next = true, Previous = true, More = true, Less = true, All = true, Bar = true, Run = true, Now = true, Comment = true },
   fresh = {}, asker = "", children = {}, over = false,
-  unkept = false, full = false, source = Own.source("windows"), port = 0, status = "", words = "", first = "", fits = 1, shares = "{}", count = 0, rows = 3, off = {}, tops = {},
+  unkept = false, full = false, source = Own.source("windows"), port = 0, status = "", words = "", first = "", fits = 1, shares = "{}", count = 0, rows = 3, off = {}, tops = {}, put_at = function(_: Part, _: Part, _: integer)
+  end,
+  puts = function(_: mut {Part}, _: integer, _: Part)
+  end,
+  swaps = function(_: Part, _n?: integer): (true) | (nil, Failure) return true end,
   dress = function(_: string): {string} return {} end, keep = function() end, lists = function(_: string): boolean
     return false
   end, strip = function() end, reported = function(_: Part, _: {string})
@@ -1051,6 +1058,40 @@ local function put_in(column: Part, window: Part, from?: Part)
   window.size, before.size = before.size - share, share
   table.insert(all, index_of_part(all, before) + 1, window)
   if window.size < MOST.tag + 2 * MOST.line then grow(column, window) end
+end
+
+--- Puts `window` at the place `at` of `column`, or at its end. It gets half of the space of the window there.
+going.put_at = function(column: Part, window: Part, at: integer)
+  local all = assert(column.windows)
+  local there = all[at] or all[#all]
+  if there == nil then
+    put_in(column, window)
+    return
+  end
+  in_pixels(column)
+  if there.size < 2 * MOST.tag + 4 * MOST.line then grow(column, there) end
+  there.size = there.size / 2
+  window.size = there.size
+  table.insert(all, math.min(at, #all + 1), window)
+end
+
+--- Puts `one` into the place `at` of `all`, instead of the part there.
+going.puts = function(all: mut {Part}, at: integer, one: Part)
+  table.remove(all, at)
+  table.insert(all, at, one)
+end
+
+--- Exchanges `column` and the column with the number `n`.
+going.swaps = function(column: Part, n?: integer): (true) | (nil, Failure)
+  local other = if n ~= nil then columns[n] else nil end
+  if n == nil or other == nil then
+    return nil, Failure.new("Swap: write the number of a column that is there, such as Swap 1")
+  end
+  local here = index_of_part(columns, column)
+  going.puts(columns, here, other)
+  going.puts(columns, n, column)
+  laid()
+  return true
 end
 
 --- Removes `part` from `all`. The next part gets its space, or the previous one if there is no next part.
@@ -3062,15 +3103,42 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
   end,
   -- `move N` moves the window to the column N. The number after the last column makes a new one, which stays out of view if the page is full.
   move = function(window: Part, rest: string): (true) | (nil, Failure)
-    local n = math.tointeger(tonumber(rest))
-    if n == nil or n < 1 then
-      return nil, Failure.new("Move: write the number of a column, such as Move 3")
+    local spot = Lines.spot(rest)
+    local n, at = spot.column, spot.at
+    if n == nil and at == nil then
+      return nil, Failure.new("Move: write a place, such as 3 for a column, b for a window, or 3b for both")
     end
     local from = column_of(window)
-    local to = columns[n] or new_column()
-    if to == from then return true end
-    take(assert(from.windows), window)
-    put_in(to, window)
+    local to = if n == nil then from else columns[n] or new_column() end
+    if to == from then
+      if at == nil then return true end
+      -- In its own column, a window keeps its size.
+      local all = assert(to.windows)
+      table.remove(all, index_of_part(all, window))
+      table.insert(all, math.min(at, #all + 1), window)
+    else
+      take(assert(from.windows), window)
+      if at == nil then put_in(to, window) else going.put_at(to, window, at) end
+    end
+    laid()
+    return true
+  end,
+  swap = function(window: Part, rest: string): (true) | (nil, Failure)
+    local spot = Lines.spot(rest)
+    local n, at = spot.column, spot.at
+    local from = column_of(window)
+    if n ~= nil and at == nil then return going.swaps(from, n) end
+    local to = if n ~= nil then columns[n] else from end
+    local other = if to ~= nil and at ~= nil then to.windows![at] else nil end
+    if other == nil then
+      return nil, Failure.new("Swap: write the place of a window, such as 3b, or the number of a column")
+    end
+    -- Each takes the place and the size of the other one.
+    local mine, its = assert(from.windows), assert(assert(to).windows)
+    local here, there = index_of_part(mine, window), index_of_part(its, other)
+    going.puts(mine, here, other)
+    going.puts(its, there, window)
+    window.size, other.size = other.size, window.size
     laid()
     return true
   end,
@@ -3178,6 +3246,10 @@ local COLUMN <const>: {string: function(column: Part, rest: string): (true) | (n
   new = begin,
   open = function(column: Part, rest: string): (true) | (nil, Failure)
     return open(column, rest)
+  end,
+  swap = function(column: Part, rest: string): (true) | (nil, Failure)
+    local spot = Lines.spot(rest)
+    return going.swaps(column, if spot.at == nil then spot.column else nil end)
   end,
   sort = function(column: Part): (true) | (nil, Failure)
     table.sort(assert(column.windows), function(a: Part, b: Part): boolean
@@ -3522,9 +3594,6 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     local view, n = rest:match("^(%u%l+)%s*(%d*)$")
     if (n == "" and (view == "Left" or view == "Right")) or (n ~= "" and n ~= nil and view == "Column") then
       return control(nil, rest:lower())
-    end
-    if part ~= nil and part.windows == nil and n ~= "" and n ~= nil and view == "Move" then
-      return control(part, "move " .. n)
     end
     if part == nil then
       if rest == "Back" then return control(nil, "back") end
@@ -3887,7 +3956,7 @@ going.complete = function(part: Part?, text: string): (true) | (nil, Failure)
   table.sort(names)
   local commands_here: mut {string} = {}
   local known = if part == nil then { "New", "Back", "Newcol", "Tidy", "Map", "Lock", "Talk", "Restart" }
-    elseif is_window then { "New", "Look", "Next", "Previous", "More", "Less", "All", "Run", "Comment", "Bar", "Back", "Edit", "View", "Get", "Put", "Undo", "Redo", "Note", "Send", "Now", "Stop", "Del", "Map", "Talk", "Move" }
+    elseif is_window then { "New", "Look", "Next", "Previous", "More", "Less", "All", "Run", "Comment", "Bar", "Back", "Edit", "View", "Get", "Put", "Undo", "Redo", "Note", "Send", "Now", "Stop", "Del", "Map", "Talk" }
     else { "New", "Sort", "Map", "Delcol" } end
   for _, one in ipairs(known) do
     commands_here[#commands_here + 1] = one
