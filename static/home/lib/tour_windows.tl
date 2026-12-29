@@ -41,8 +41,8 @@ local part: Tour.Part = {
       text = "`Del` closes a window. A file stays when its window closes.",
       show = function()
         Tour.plan()
-        if Tour.body(ECHO) == "" then Tour.line(PLAN, "echo hello") end
-        if Tour.body(DATE) == "" then Tour.line(PLAN, "date") end
+        if Tour.tag(ECHO) == "" then Tour.line(PLAN, "echo hello") end
+        if Tour.tag(DATE) == "" then Tour.line(PLAN, "date") end
         Tour.press(ECHO, "Del")
       end,
       now = "Click `Del` in the tag of [tour/+date](~/tour/+date).",
