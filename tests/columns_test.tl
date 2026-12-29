@@ -155,7 +155,7 @@ local function test_columns_out_of_view()
     seen(it, "the first again", "1,2")
     it:put("asks.sh", "win state blocked Which; echo x; sleep 100")
     it:line("home.md", "win run --column 3 sh asks.sh")
-    it:is("a sign on the number", "(it => [it.dataset.state, getComputedStyle(it, '::after').content, it.ariaLabel])(document.querySelector('.numbers > [data-n=\"3\"]'))", { "blocked", '"?"', "Column 3, blocked" })
+    it:is("a sign on the number", "(it => [it.dataset.state, it.offsetWidth, it.ariaLabel])(document.querySelector('.numbers > [data-n=\"3\"]'))", { "blocked", 22, "Column 3, blocked" })
     seen(it, "the view stays", "1,2")
   end)
 end
