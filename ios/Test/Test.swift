@@ -82,8 +82,7 @@ final class Test: XCTestCase {
     let columns = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'column '")), count = columns.count
     for n in 1...4 { app.buttons["Newcol"].tap(); waits(app.buttons["column \(count + n)"]) }
     picture("9 four new columns")
-    // On an iPad, the window with the cursor is still in view beside the new columns.
-    if app.frame.width <= 600 { XCTAssert(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "the keyboard is over an empty column") }
+    XCTAssert(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "the keyboard is over an empty column")
     for n in (1...4).reversed() {
       let close = app.buttons.matching(identifier: "Delcol").allElementsBoundByIndex.last { $0.isHittable }; if close == nil { picture("no Delcol"); XCTFail("no Delcol\n\(app.debugDescription)"); return }
       close!.tap(); if !app.buttons["column \(count + n)"].waitForNonExistence(timeout: 10) { picture("not closed"); XCTFail("not closed") }
@@ -95,6 +94,28 @@ final class Test: XCTestCase {
     let went = expectation(for: NSPredicate(format: "hittable == true"), evaluatedWith: home); wait(for: [went], timeout: 15); picture("12 went")
     XCUIDevice.shared.orientation = .landscapeLeft; sleep(2); picture("13 landscape")
     XCUIDevice.shared.orientation = .portrait; sleep(2); picture("14 portrait")
+    print(app.debugDescription)
+  }
+
+  /// Runs `lines` in the tag of the page, one after the other.
+  private func runs(_ lines: String...) { for line in lines { end(); page.typeText(line + "\n"); sleep(2) } }
+  // The tests run in the order of their names, and the first one needs a new disk.
+  func testWords() {
+    app.launch(); waits(page, 60); sleep(3)
+    // A closed section takes no space in the rendered text, and in its source.
+    runs("printf '# One\\n\\nfirst\\n\\n## Two\\n\\nhidden\\n\\n## Three\\n\\nlast\\n' > ~/heads.md", "~/heads.md")
+    let guide = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window ' AND identifier CONTAINS 'heads.md'")).firstMatch, signs = guide.buttons.matching(identifier: "section")
+    waits(guide); waits(signs.firstMatch); sleep(1); picture("15 sections")
+    let closed = guide.buttons.matching(NSPredicate(format: "label == 'Open the section'"))
+    signs.element(boundBy: 1).tap(); waits(closed.firstMatch); picture("16 section closed")
+    guide.buttons["Edit"].firstMatch.tap(); sleep(2); waits(closed.firstMatch); picture("17 source closed")
+    closed.firstMatch.tap(); XCTAssert(closed.firstMatch.waitForNonExistence(timeout: 10), "the section did not open"); picture("18 source open")
+    // A tap on a short time shows it in full.
+    runs("echo 2026-12-01T10:00:00Z > ~/time.md", "~/time.md")
+    let clock = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window ' AND identifier CONTAINS 'time.md'")).firstMatch; waits(clock)
+    let words = clock.textViews.element(boundBy: 1); words.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 30, dy: 26)).tap(); sleep(1); picture("19 time")
+    XCTAssert(clock.staticTexts["full time"].exists, "no box with the full time")
+    runs("Info"); sleep(2); picture("20 info")
     print(app.debugDescription)
   }
 }

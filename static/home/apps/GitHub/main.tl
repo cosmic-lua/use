@@ -10,7 +10,8 @@ local Services = require("lib.services")
 Services.window("GitHub", function(token: string): (string) | (nil, Failure)
   local who, why = GithubDevice.login(token, { timeout_ns = Clock.seconds(30) })
   if who == nil then
-    if why.code == 401 then return "" end
+    -- Without a token the answer is also 403, if others at this address have used up what GitHub gives to an address.
+    if why.code == 401 or why.code == 403 then return "" end
     return nil, why
   end
   return "You are signed in to GitHub as **" .. who .. "**.\n\n" ..

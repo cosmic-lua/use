@@ -44,6 +44,8 @@ final class WindowView: UIView, Owner {
   private var shown = false, last = 0.0, telling: Timer?, dark: Timer?, selecting = false
   /// The marks and the matches, as the program sent them.
   private var marking = "", matches: [[Int]] = []
+  /// The sections of a text that has not come yet, and its length.
+  private var coming: (sections: [Section], units: Int)?
 
   init(id: String, page: Page) {
     self.id = id; self.page = page
@@ -92,7 +94,7 @@ final class WindowView: UIView, Owner {
     says.frame = CGRect(x: wide - right - middle, y: top + line, width: max(middle - 8, 0), height: row); status.frame = CGRect(x: wide - right, y: top + line, width: max(right - 8, 0), height: row)
     let gap = secret == nil ? 0 : 54.0, start = below ? 0 : high; secret?.frame = CGRect(x: 16, y: start + 10, width: max(wide - 32, 0), height: 38)
     let place = CGRect(x: 0, y: start + gap, width: wide, height: max(bounds.height - high - gap, 0))
-    for one in [body, sheet] where one.frame != place { let was = one.contentOffset; one.frame = place; one.contentOffset = was; one.widened() }
+    for one in [body, sheet] where one.frame != place { let was = one.contentOffset; let wide = one.frame.width != place.width; one.frame = place; one.contentOffset = was; if wide { one.renewed() }; one.widened(); if wide { page?.full?.removeFromSuperview() } }
     followEnd()
   }
 
@@ -110,6 +112,7 @@ final class WindowView: UIView, Owner {
   /// Another text would end the word that the keyboard composes. The program sends the text again after the next change.
   private var waits: Bool { if body.markedTextRange != nil { missed = true; return true }; return false }
   private func came() {
+    if let coming { outline(coming.sections, units: coming.units) }
     // The rendered text follows in its own message.
     if rendered { return }
     if let one = held, NSMaxRange(one.range) > body.content.length || body.content.substring(with: one.range) != one.text { held = nil }
@@ -118,7 +121,7 @@ final class WindowView: UIView, Owner {
   /// Scrolls a stored window to its previous position when it receives its first text.
   private func first() { if view.content.length > 0 && !shown { shown = true; if let before { restore(before, cursor: false) } } }
   /// Shows the rendered text.
-  func draw(_ html: String) { sheet.draw(html, source: text); if rendered { first(); followEnd() } }
+  func draw(_ html: String) { sheet.draw(html, source: text, body.sections); if rendered { first(); followEnd() } }
   /// Changes a text without a change of what the person selected.
   func quietly(_ change: () -> Void) { let was = selecting; selecting = true; change(); selecting = was }
   /// Is called when the rendered text has changed.
@@ -132,10 +135,27 @@ final class WindowView: UIView, Owner {
     if was.hidden != state.hidden { ask(state.hidden) }
     if was.rendered != state.rendered {
       let part = held, had = body.isFirstResponder; held = nil; body.isHidden = state.rendered; sheet.isHidden = !state.rendered
+      if state.rendered { sheet.outline(body.sections) }
       if had && state.rendered { body.resignFirstResponder() }
       mark(marking); found(matches); if let part, let range = range(part.start, part.end) { hold(range, jumped: part.jumped) }; page?.room()
     }
     followEnd()
+  }
+  /// Takes the sections of the text that has `units` letters. The keyboard must keep its text while it composes a word, so they wait for its end.
+  func outline(_ sections: [Section], units: Int?) {
+    guard let units, units == body.content.length, body.markedTextRange == nil else { coming = (sections, units ?? 0); return }
+    coming = nil; refold(sections)
+  }
+  private func refold(_ sections: [Section]) {
+    let same = sections == body.sections, at = top
+    quietly { body.outline(sections); if rendered && !same { sheet.outline(sections) } }
+    // The text can be shorter now.
+    if !same { top = at; page?.room() }
+  }
+  /// Opens the sections that hide the position `at` of the source.
+  private func reveal(_ at: Int) {
+    if !body.sections.contains(where: { $0.hides(at) }) { return }
+    refold(body.sections.map { var one = $0; if one.hides(at) { one.closed = false }; return one }); page?.write("\(id)/ctl", "reveal \(at)")
   }
   func color(_ colors: [String: [Int]]?, units: Int?) {
     guard let colors else { body.colors = Colors(); return }
@@ -166,7 +186,7 @@ final class WindowView: UIView, Owner {
   /// Selects a part of the text and scrolls to it.
   func show(_ start: Int, _ end: Int) {
     guard let range = range(start, end) else { return }
-    if rendered && sheet.reveal(range) == nil { return }
+    reveal(start); if rendered && sheet.reveal(range) == nil { return }
     hold(range, jumped: true); view.sight(view.selectedRange)
   }
   /// Selects a part of the source, or nothing if it is empty.
@@ -183,10 +203,10 @@ final class WindowView: UIView, Owner {
     // iOS shows a selection only in the view that has the keys.
     if range.length > 0 { view.lighted = view.selectedRange }
   }
-  func chosen(_ start: Int, _ end: Int) { if let range = range(start, end) { hold(range) } }
+  func chosen(_ start: Int, _ end: Int) { if let range = range(start, end) { reveal(start); hold(range) } }
   /// Lights up a change by someone else for a moment: the new words, or the position of a deletion.
   func light(_ start: Int, _ end: Int) {
-    guard let part = range(start, end) else { return }
+    guard let part = range(start, end) else { return }; reveal(start)
     let view = view, its = part.length > 0 ? (rendered ? sheet.reveal(part) : part) : nil
     view.lighted = its; if let its { view.sight(its) }; dark?.invalidate()
     dark = .scheduledTimer(withTimeInterval: 2, repeats: false) { [weak view] _ in view?.lighted = nil }
@@ -200,7 +220,10 @@ final class WindowView: UIView, Owner {
   func saw() { if work == "done" || work == "error" { tag_.does("seen", "") } }
   func typed() {
     held = nil; body.lighted = nil; if body.markedTextRange == nil { missed = false }
-    page?.write("\(id)/body", text, lines: ends); ends = 0; page?.room()
+    body.sign()
+    // The program opens the section that hides the new words.
+    page?.write("\(id)/body", text, lines: ends, at: body.sections.contains { $0.closed } ? NSMaxRange(body.selectedRange) : nil); ends = 0; page?.room()
+    if let coming { outline(coming.sections, units: coming.units) }
   }
   /// The cursor has left the text.
   func left() {
@@ -321,6 +344,7 @@ final class WindowView: UIView, Owner {
     set { let room = view.bounds.height, high = textHeight; view.contentOffset.y = max(0, min(newValue, high <= room + 1 ? 0 : high + view.contentInset.bottom - room)) }
   }
   func scrolled() {
+    if page?.full?.superview === self && top != last { page?.full?.removeFromSuperview() }
     if view.isDragging || view.isDecelerating {
       let left = view.contentSize.height - view.bounds.maxY
       if left <= max(60, view.bounds.height / 3) { follows = true } else if top < last { follows = false }
@@ -349,7 +373,7 @@ final class WindowView: UIView, Owner {
   /// Follows the end of the text from now on.
   func latest() { follows = true; followEnd() }
   /// Moves the cursor to the end of the text.
-  func write() { if !rendered { hold(NSRange(location: body.content.length, length: 0)); body.becomeFirstResponder() }; top = .greatestFiniteMagnitude }
+  func write() { reveal(body.content.length); if !rendered { hold(NSRange(location: body.content.length, length: 0)); body.becomeFirstResponder() }; top = .greatestFiniteMagnitude }
 
   // MARK: Keys
 
