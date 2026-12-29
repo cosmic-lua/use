@@ -16,7 +16,7 @@ require('./try.cjs')(async (page, url) => {
   await run('home.md', 'win run --column 3 sh job.sh'); await until('+sh', 'working 40%: Pushing <b>image</b>');
   same('the report is not output', await body('+sh'), 'begins\n'); same('the number shows it', await number(3), ['working', 'orbit', 'Column 3, working']); same('its tag shows it', await win('+sh').locator('.line > .orbit').evaluate(it => it.checkVisibility()), true);
   const go = n => run('home.md', `echo > go${n}`);
-  await go(1); await until('+sh', 'blocked: Which one?'); same('blocked', await number(3), ['blocked', '"?"', 'Column 3, blocked']);
+  await go(1); await until('+sh', 'waiting: Which one?'); same('blocked', await number(3), ['blocked', '"?"', 'Column 3, blocked']);
   await go(2); await until('+sh', 'error: No room'); same('error', (await number(3)).slice(0, 2), ['error', '"!"']);
   await go(3); await until('+sh', 'idle'); same('idle has no sign', (await number(3)).slice(0, 2), ['', 'none']);
   await go(4); await until('+sh', 'done: Pushed'); await wait(500); same('a result stays when the program has ended', [await number(3), await body('+sh')], [['done', '"✓"', 'Column 3, done'], 'begins\nends\n']);

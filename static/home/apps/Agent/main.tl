@@ -262,7 +262,9 @@ local function set_text(name: string, text: string, shown: boolean): (true) | (n
   if assert(Json.decode_object(state))["changed"] == true or Fs.basename(name):sub(1, 1) == "+" then
     return true
   end
-  return Link.write(name .. "/ctl", "put")
+  local stored, unstored = Link.write(name .. "/ctl", "put")
+  if stored == nil then return nil, unstored end
+  return true
 end
 
 --- Returns the line numbers of the bytes `from` to `to` of `text`, in the form of an address.
@@ -291,7 +293,9 @@ end
 
 --- Shows an address in the window that has it, or in a new window beside this one.
 local function show(address: string): (true) | (nil, Failure)
-  return Link.write(own .. "/ctl", "open " .. address)
+  local ok, why = Link.write(own .. "/ctl", "open " .. address)
+  if ok == nil then return nil, why end
+  return true
 end
 
 local function good(text: string): Tools.Result return { text = text, is_error = false } end

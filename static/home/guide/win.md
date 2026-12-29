@@ -20,10 +20,12 @@ Each window has an id, such as `k3f9a`. You can use its name in place of the id.
 - `win write k3f9a/tag "guide/02-files.md Edit Get Del |"` and then `win write k3f9a/ctl get` show another file in the same window. [Apps](10-apps.md) makes a command of it.
 - `win write k3f9a/status "14:46"` shows a short text at the right of the tag. It is Markdown, so it can contain a button: `[Stop](!Stop)`.
 - `win plumb ~/practice/plan.md:5` shows line 5 of that file, as a click on the address does.
-- `win write k3f9a/ctl COMMAND` runs one of these commands:
+- `win type k3f9a WORDS` shows words after the bar of the tag, as if you typed them. With `--slowly`, they appear letter by letter. They do not run.
+- `win write k3f9a/ctl COMMAND` runs one of these commands. `win write -i` also prints the id of the window that the command opened, or of the new column:
   - `del`, `get`, `put`, `undo`, `redo`, `stop`, `view` and `edit` do what the words in a tag do.
   - `edit ,s/old/new/g` changes the text. It ignores what the person selected.
-  - `open FILE`, `new FILE` and `move 3` do what the lines in a tag do.
+  - `open FILE`, `new FILE` and `move 3` do what the lines in a tag do. `move` also takes the id of a column.
+  - `note {"text": "snacks", "words": "which ones?"}` adds a note about the first place with that text.
   - `press WORD` does what a click on that word does. `run LINE` runs a line as if the person typed it.
   - `hide` takes the window of a running program off the page, and `show` returns it.
   - `input` lets the program receive each line that the person types after the bar, as an event `line`.
@@ -33,7 +35,8 @@ Each window has an id, such as `k3f9a`. You can use its name in place of the id.
 
 ## run programs and talk to them
 
-- `win run LINE` runs a line in its own window and does not wait. `win run -i LINE` also prints the id of the window. `win run --column 3 LINE` opens the window in column 3.
+- `win run LINE` runs a line in its own window and does not wait. `win run -i LINE` also prints the id of the window. `win run --column 3 LINE` opens the window in column 3. The id of a column works too.
+- The window of a program stays hidden until the program prints something. Its id works before that, so a script does not have to wait for the window.
 - `win say +Claude WORDS` sends words to the program of a window, such as an agent.
 - `win ask +Claude WORDS` also waits for the answer and prints it.
 - `win wait +Claude` waits until the program does not work any more, and prints its state.
@@ -42,7 +45,7 @@ In the window of an agent, `ctl run` sends the line to the model. To start a pro
 
 ## report a state
 
-A program can report `working`, `blocked`, `done`, `error` or `idle`. The tag shows the state, and other programs can wait for it.
+A program can report `working`, `blocked`, `done`, `error` or `idle`. The tag shows the state, and other programs can wait for it. For `blocked`, the tag shows `waiting`, because the program waits for you.
 
 ```sh
 win state working 40% Pushing image
@@ -56,8 +59,15 @@ In Teal, call `State.working("Pushing image", 40)`, `State.blocked`, `State.done
 ## the page
 
 - `page/tag` is the tag at the top, and `page/status` is the text at its right.
-- `page/layout` lists the columns and their windows, as JSON.
-- `win write page/ctl newcol` makes a column. `column 3`, `left` and `right` bring columns into view. `tidy`, `map`, `lock` and `restart` do what the words in the tag do.
+- `page/layout` lists the columns and their windows, as JSON. `seen` marks the columns that are in view. A write restores a layout:
+
+  ```sh
+  before=$(win cat page/layout)
+  win write page/layout "$before"
+  ```
+
+  Windows that opened since then stay on the page.
+- `win write page/ctl newcol` makes a column. `win write ID/ctl show` brings it into view. `column 3`, `left` and `right` bring columns into view. `tidy`, `map`, `lock` and `restart` do what the words in the tag do.
 
 The start of [apps/windows/main.tl](~/apps/windows/main.tl) lists all paths.
 
