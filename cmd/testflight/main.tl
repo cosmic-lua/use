@@ -17,12 +17,12 @@ local record App
   paths: {string}
 end
 
---- What both apps are made of.
-local SHARED <const>: {string} = { "mac", "cmd/mac", "cmd/machine", ".github/workflows/machine.yml", "site/builds.tl", "static/boot.tl", "static/fonts", "static/home", ":!static/home/tests" }
+--- What both apps are made of. cmd/mac/message.tl makes a file of them from static/home/tests/swift.tl, so only the tests themselves are left out.
+local SHARED <const>: {string} = { "mac", "cmd/mac", "cmd/machine", ".github/workflows/machine.yml", "site/builds.tl", "site/commit.tl", "static/boot.tl", "static/fonts", "static/home", ":!static/home/tests/*_test.tl" }
 
 local APPS <const>: {App} = {
-  { workflow = "ios.yml", input = "inputs[what]=upload", title = "ios to TestFlight", paths = { "ios", "cmd/ios" } },
-  { workflow = "mac.yml", input = "inputs[upload]=true", title = "mac to TestFlight", paths = { "cmd/ios/testflight.tl" } },
+  { workflow = "ios.yml", input = "inputs[what]=upload", title = "ios to TestFlight", paths = { "ios", "cmd/ios", ".github/workflows/ios.yml" } },
+  { workflow = "mac.yml", input = "inputs[upload]=true", title = "mac to TestFlight", paths = { "cmd/ios/testflight.tl", ".github/workflows/mac.yml" } },
 }
 
 --- Runs `gh api` and returns what it printed.
