@@ -2,6 +2,7 @@
 
 local Desk = require("tests.desk")
 local Host = require("lib.host")
+local Json = require("cosmic.json")
 local Sections = require("lib.sections")
 local Test = require("cosmic.test")
 
@@ -101,6 +102,13 @@ local function test_sections_collapse()
     shows(again, "p.md", "# Plan\n")
     again:line("home.md", "win plumb p.md:11")
     again:selected("p.md", "deep words")
+    shows(again, "p.md", (TEXT:gsub("Begin", "Starting")))
+    -- So does `Back` to a selection there.
+    click(again, "p.md", "## One")
+    local start = at(again:window("p.md").body, "deep words") - 1
+    local from: {string: Json.Value} = { id = again:window("p.md").id, name = "p.md", held = { text = "deep", start = start, ["end"] = start + 4 }, top = 0 }
+    again:ctl("page", "jumped " .. assert(Json.encode({ n = 1, from = from, to = { id = again:window("home.md").id, name = "home.md", top = 0 } })))
+    again:ctl("page", "go 1")
     shows(again, "p.md", (TEXT:gsub("Begin", "Starting")))
     click(again, "p.md", "## One")
     again:ctl("p.md", "reveal " .. tostring(at(again:window("p.md").body, "deep words")))

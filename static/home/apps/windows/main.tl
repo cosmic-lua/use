@@ -3252,6 +3252,9 @@ local function went(n: integer): (true) | (nil, Failure)
   end
   if window ~= nil then
     caught_up(window)
+    local held = if at["held"] ~= nil then Json.object_of(at["held"]!) else nil end
+    local start = if held ~= nil then Json.integer_of(held["start"]) else nil end
+    if start ~= nil then Outline.open(window, Lines.byte(window.body, start)) end
     tell({ kind = "place", id = window.id, data = assert(Json.encode(at)), how = "back" })
   end
   return true
