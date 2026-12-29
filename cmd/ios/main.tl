@@ -6,7 +6,10 @@
 --- - `bin/cosmic cmd/ios/main.tl upload` signs it and sends it to TestFlight. The workflow `ios` runs this. It needs the variables of
 ---   cmd/ios/testflight.tl.
 
+local Child = require("cosmic.child")
+local Clock = require("cosmic.clock")
 local Fs = require("cosmic.fs")
+local Proc = require("cosmic.proc")
 local Testflight = require("cmd.ios.testflight")
 
 local MACHINE <const> = "o/machine"
@@ -47,6 +50,9 @@ end
 local function test(device: string): boolean
   lay()
   assert(Fs.remove_tree("o/ios/test.xcresult"))
+  -- The first start of a simulator takes minutes, and Xcode does not wait that long for the app.
+  local booted = assert(Child.run({ assert(Proc.find("xcrun")), "simctl", "bootstatus", device, "-b" }, { timeout_ns = Clock.seconds(60 * 8) }))
+  if Child.shell_status(booted) ~= 0 then return false end
   return Testflight.xcodebuild({ "-project", "ios/cosmic.xcodeproj", "-scheme", "cosmic", "-quiet", "-destination", "platform=iOS Simulator,name=" .. device,
     "-derivedDataPath", "o/ios/build", "-resultBundlePath", "o/ios/test.xcresult", "ARCHS=arm64", "CODE_SIGNING_ALLOWED=NO", "test" })
 end

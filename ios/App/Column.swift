@@ -165,3 +165,52 @@ private final class Number: UIControl {
     mark.path = line.cgPath
   }
 }
+
+/// The list below a tag: a tap on a line chooses it.
+final class Choices: UIScrollView {
+  var look: Look { didSet { shown = [] } }
+  private var shown: [Message.Choice] = [], chosen = 0, lines: [Line] = []
+  private weak var tag_: Tag?
+  init(look: Look) { self.look = look; super.init(frame: .zero); isHidden = true; bounces = false; contentInsetAdjustmentBehavior = .never; accessibilityIdentifier = "choices" }
+  required init?(coder: NSCoder) { fatalError() }
+  override func touchesShouldCancel(in view: UIView) -> Bool { true }
+  /// Shows the list of `tag` below it, or above it if there is more space, in the part `place` of `page`. Without a tag or a list, it shows nothing.
+  func stand(_ tag: Tag?, in place: CGRect, of page: UIView) {
+    guard let tag, tag.lists, !tag.choices.isEmpty else { isHidden = true; shown = []; return }
+    let anew = tag !== tag_ || shown != tag.choices || chosen != tag.chosen
+    if anew { (tag_, shown, chosen) = (tag, tag.choices, tag.chosen); make() }
+    let high = max(look.tall + 18, 40), full = high * CGFloat(lines.count), its = tag.convert(tag.bounds, to: page), foot = max(its.maxY + 1, place.minY)
+    let below = max(place.maxY - foot, 0), above = max(its.minY - 1 - place.minY, 0), up = full > below && above > below, size = min(full, up ? above : below)
+    isHidden = false; backgroundColor = look.tag
+    frame = CGRect(x: place.minX, y: up ? its.minY - 1 - size : foot, width: place.width, height: size); contentSize = CGSize(width: place.width, height: full)
+    for (n, one) in lines.enumerated() { one.frame = CGRect(x: 0, y: high * CGFloat(n), width: place.width, height: high) }
+    // The person can scroll the list, so only a new one moves to its chosen line.
+    if anew { contentOffset = .zero }
+    if anew, lines.indices.contains(chosen - 1) { scrollRectToVisible(lines[chosen - 1].frame, animated: false) }
+  }
+  private func make() {
+    lines.forEach { $0.removeFromSuperview() }
+    lines = shown.enumerated().map { n, one in
+      let line = Line(one, chosen: n + 1 == chosen, look); line.addAction(UIAction { [weak self] _ in self?.tag_?.pick(n + 1) }, for: .touchUpInside); addSubview(line); return line
+    }
+  }
+  private final class Line: UIControl {
+    private let words = UILabel(), note = UILabel(), under = UIView(), plain: UIColor?
+    private let look: Look
+    init(_ one: Message.Choice, chosen: Bool, _ look: Look) {
+      self.look = look; plain = chosen ? look.pick : nil; super.init(frame: .zero)
+      words.text = one.text; words.font = look.mono; words.textColor = one.here == true ? look.link : look.ink; words.lineBreakMode = .byTruncatingMiddle
+      note.text = one.note; note.font = look.mono; note.textColor = look.soft; note.textAlignment = .right
+      backgroundColor = plain; under.backgroundColor = look.line; for one in [words, note, under] { addSubview(one) }
+      isAccessibilityElement = true; accessibilityTraits = chosen ? [.button, .selected] : .button; accessibilityLabel = one.text; accessibilityValue = one.note
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override var isHighlighted: Bool { didSet { backgroundColor = isHighlighted ? look.pick : plain } }
+    override func layoutSubviews() {
+      super.layoutSubviews()
+      let right = min(note.intrinsicContentSize.width, bounds.width * 0.4), pad = look.pad
+      words.frame = CGRect(x: pad, y: 0, width: max(bounds.width - 2 * pad - right - (right > 0 ? 12 : 0), 0), height: bounds.height)
+      note.frame = CGRect(x: bounds.width - pad - right, y: 0, width: right, height: bounds.height); under.frame = CGRect(x: 0, y: bounds.height - 1, width: bounds.width, height: 1)
+    }
+  }
+}
