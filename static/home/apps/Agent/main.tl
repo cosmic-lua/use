@@ -30,6 +30,7 @@ local Clock = require("cosmic.clock")
 local Env = require("cosmic.env")
 local Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
+local Inbox = require("cosmic.agent.inbox")
 local Json = require("cosmic.json")
 local Keys = require("cosmic.agent.keys")
 local Link = require("lib.link")
@@ -156,17 +157,33 @@ local news: mut {string} = {}
 --- The requests of other programs that this turn answers, and the last text of the model.
 local asks: mut {string} = {}
 local said = ""
---- The events that wait for the agent. `fresh` is true if an event arrived after the model last received events.
-local inbox: Channel.Queue<{string: Json.Value}>? = nil
-local fresh = false
---- The number of events that arrived. A call that waits compares it, because another call can clear `fresh` first.
-local arrived = 0
+local type Event = {string: Json.Value}
+--- The events that wait for the agent. `cosmic docs cosmic.agent.inbox` says when each kind goes to the model.
+local inbox: Inbox.Queue<Event> = Inbox.new()
+--- Wakes the program when an event arrives. It closes with the window.
+local bell: Channel.Queue<boolean>? = nil
+--- The number of messages for the model that arrived, and how many of them had arrived when the model last received some.
+local arrived, given = 0, 0
 --- Whether the person asked for the result of this turn, and not only other programs.
 local for_person = false
---- Whether the model is working, and the number of events that arrived since then.
-local works, waits = false, 0
---- Whether the model must stop now.
-local halted = false
+--- Whether the model is working.
+local works = false
+
+--- Adds an event for the agent.
+local function put(event: Event, kind: Inbox.Kind)
+  inbox:add(event, kind)
+  local _, _ = assert(bell):try_send(true)
+end
+
+--- Returns the next event, and waits for it if there is none. Returns nil if the window closes.
+local function take(): Event?
+  while true do
+    local event = inbox:next()
+    if event ~= nil then return event end
+    local rung = assert(bell):receive()
+    if rung == nil or rung == false then return nil end
+  end
+end
 
 --- Reports the state of the agent (lib/state.tl), for the person and for other agents.
 local function doing(state: string, msg?: string, kind?: string)
@@ -178,8 +195,9 @@ local listed, list_name, lists = "", "", false
 --- What the person changed in the list at the end of a turn, for the next one.
 local owed = ""
 
---- Reports that the agent works, with the present step of its list. `says` stands before the step.
-local function busy(says?: string)
+--- Reports that the agent works, with the number of events that wait and the present step of its list.
+local function busy()
+  local says = if inbox:count() > 0 then tostring(inbox:count()) .. " waiting" else nil end
   local step_now: string? = nil
   local progress: integer? = nil
   if lists then
@@ -420,7 +438,7 @@ local TOOLS <const>: {Tools.Tool} = {
     name = "string: the name or the id of its window, such as +Claude or k3f9a",
     words = "string: the message. The other agent cannot see your conversation with the person, so include everything that it needs",
   }, function(input: Tools.Object): Tools.Result
-    local name, words, before = word(input, "name"), word(input, "words"), arrived
+    local name, words, before = word(input, "name"), word(input, "words"), given
     step("asked [" .. name .. "](<" .. name .. ">): " .. words:gsub("\n", " "))
     local answer: string? = nil
     local failed, left, person = false, false, for_person
@@ -428,7 +446,7 @@ local TOOLS <const>: {Tools.Tool} = {
       local text, why = Link.ask(name, words)
       answer, failed = text or tostring(why), text == nil
       if left then
-        local _, _ = assert(inbox):try_send({ kind = "answer", name = name, text = answer or "", person = person })
+        put({ kind = "answer", name = name, text = answer or "", person = person }, "steer")
       end
     end)
     local count = 0
@@ -442,7 +460,7 @@ local TOOLS <const>: {Tools.Tool} = {
           needs = if its.msg ~= "" then its.msg else "waits for the person" end
         end
       end
-      if answer == nil and (fresh or arrived ~= before or halted or needs ~= nil) then
+      if answer == nil and (arrived ~= before or inbox:stopping() or needs ~= nil) then
         left = true
         return good("No answer yet: " .. (if needs ~= nil then "the agent " .. needs .. ", and only the person can help, in its window" else "a message for you arrived first" end) .. ". You receive the answer automatically.")
       end
@@ -499,7 +517,7 @@ local TOOLS <const>: {Tools.Tool} = {
     end)
     while not over do
       assert(Clock.sleep(Clock.ms(5)))
-      if halted then
+      if inbox:stopping() then
         local _, _ = sys.kill(-handle.pid, sys.SIGINT)
         break
       end
@@ -627,11 +645,6 @@ local function windows(): string
   return table.concat(out, ", ")
 end
 
---- The events of the person and of other programs, in order.
-local type Events = Channel.Queue<{string: Json.Value}>
---- The events that wait until the model finishes its turn, or until a model is chosen.
-local later: mut {{string: Json.Value}} = {}
-
 --- Adds a message of this program, not of the model, to the transcript.
 local function tell(text: string)
   waiting = waiting .. apart() .. text .. "\n\n"
@@ -727,6 +740,12 @@ local function setting(event: {string: Json.Value}): (string, string) | (nil)
   return nil
 end
 
+--- Returns when an event goes to the model. A setting waits for the end of the turn.
+local function kind_of(event: Event): Inbox.Kind
+  if event["kind"] == "typed" or setting(event) ~= nil then return "setting" end
+  return if event["now"] == true then "now" else "steer" end
+end
+
 --- Handles an event that changes a setting ([`setting`]) and returns true, or returns false for any other event. [`ready`] asks for a missing key.
 local function settings(event: {string: Json.Value}): boolean
   local what, value = setting(event)
@@ -753,7 +772,9 @@ local function unreached(company: string)
 end
 
 --- Asks for the model and its key until both are present, and returns the backend. Returns nil if the window closes.
-local function ready(events: Events): Choice.Backend?
+local function ready(): Choice.Backend?
+  --- The words that wait for the model.
+  local held: mut {Event} = {}
   if model == "" then
     doing("blocked", "needs a model", "question")
     menu()
@@ -764,6 +785,15 @@ local function ready(events: Events): Choice.Backend?
     if model ~= "" and now ~= nil then
       if asked ~= "" then assert(Link.write(own .. "/ctl", "hidden")) end
       doing("idle")
+      if #held > 0 then
+        -- They go before what came after them.
+        while inbox:count() > 0 do
+          held[#held + 1] = inbox:next()!
+        end
+        for _, one in ipairs(held) do
+          put(one, kind_of(one))
+        end
+      end
       return now
     end
     local company = if model == "" then "" else company_of(model) or "" end
@@ -778,8 +808,8 @@ local function ready(events: Events): Choice.Backend?
       tell("**" .. model .. "** needs a key of " .. (CALLED[company] or company) .. ". The key is stored outside of the machine and goes only to " .. (Own.HOSTS[company] or "") .. ". No program or agent can read it.")
       assert(Link.write(own .. "/ctl", "hidden " .. (Own.HOSTS[company] or "") .. " " .. (Own.BEGINS[company] or "") .. " Type a key of " .. (CALLED[company] or company) .. " and press Enter"))
     end
-    local event = events:receive()
-    if event == nil or event == false then return nil end
+    local event = take()
+    if event == nil then return nil end
     if event["kind"] == "typed" then
       -- The event contains only the name of the key.
       local name = String.trim(word(event, "text"))
@@ -790,8 +820,8 @@ local function ready(events: Events): Choice.Backend?
       -- The person tries again: say again what is missing.
       if outside(company) then asked = "" end
     else
-      later[#later + 1] = event
-      if outside(company) and event["kind"] ~= "body" then
+      held[#held + 1] = event
+      if outside(company) then
         tell("*Your words wait for " .. CALLED[company]! .. ".*")
       end
     end
@@ -820,8 +850,7 @@ end
 --- Runs the agent in this window.
 local function serve()
   local events, all = assert(Link.follow(own)), assert(Link.follow("page"))
-  local queue: Events = Channel.new({ capacity = 256, overflow = "close" })
-  inbox = queue
+  bell = Channel.new({ capacity = 1, overflow = "drop_newest" })
   local held = back()
   owed = relisted() or owed
   -- If this program ended in the middle of a turn, the list of that turn is newer than the stored one.
@@ -862,23 +891,24 @@ local function serve()
       if event["kind"] == "stop" then
         -- If the model is idle, `Stop` ends the program.
         if not works then Proc.exit(130) end
-        halted = true
+        inbox:stop()
       end
       if event["kind"] == "press" or event["kind"] == "line" or event["kind"] == "typed" then
         -- Clear the tag only for a line that the person typed there.
         if event["kind"] == "line" and event["from"] == nil and event["of"] == nil then
           assert(Link.write(own .. "/ctl", "line"))
         end
-        fresh, arrived = true, arrived + 1
-        if works and event["now"] == true then halted = true end
-        if works then
-          waits = waits + 1
-          busy(tostring(waits) .. " waiting")
+        local kind = kind_of(event)
+        if kind ~= "setting" then
+          arrived = arrived + 1
+        elseif works and event["now"] == true then
+          inbox:stop()
         end
-        local _, _ = queue:try_send(event)
+        put(event, kind)
+        if works then busy() end
       end
     end
-    queue:close()
+    assert(bell):close()
   end)
   Poll.spawn(function()
     for event in all do
@@ -889,7 +919,7 @@ local function serve()
       end
     end
   end)
-  local first = ready(queue)
+  local first = ready()
   if first == nil then return end
   local function level(name: string): string
     return if effort ~= "" then effort else Agent.effort(name) end
@@ -943,32 +973,21 @@ local function serve()
   local function hears(event: Agent.Event)
     if event.kind == "delta" or event.kind == "text" then comes(event.kind, event.text) end
   end
-  --- The model receives lines at its next step. Settings wait until the end of its turn.
-  local function stopping(): boolean return halted end
+  local function stopping(): boolean return inbox:stopping() end
   local function steering(): {string}
     local out: mut {string} = {}
-    fresh = false
-    if waits > 0 then
-      waits = 0
-      busy()
-    end
+    given = arrived
+    local steers = inbox:steering()
+    if #steers > 0 then busy() end
     local changed = relisted()
     if changed ~= nil then
       out[#out + 1] = changed
       busy()
     end
-    while true do
-      local event = queue:receive(0)
-      if event == nil or event == false then break end
-      if event["kind"] == "typed" or setting(event) ~= nil then
-        later[#later + 1] = event
-      else
-        -- The line that interrupted the model reaches it here.
-        if event["now"] == true then halted = false end
-        if asked_by_person(event) then for_person = true end
-        local words = heard(event)
-        if words ~= "" then out[#out + 1] = words end
-      end
+    for _, event in ipairs(steers) do
+      if asked_by_person(event) then for_person = true end
+      local words = heard(event)
+      if words ~= "" then out[#out + 1] = words end
     end
     return out
   end
@@ -1041,10 +1060,10 @@ local function serve()
     return learns
   end
   while true do
-    local event: ({string: Json.Value} | false)? = if #later > 0 then table.remove(later, 1) else queue:receive() end
-    if event == nil or event == false then break end
+    local event = take()
+    if event == nil then break end
     if settings(event) then
-      local now = ready(queue)
+      local now = ready()
       if now == nil then break end
       local its = outsider()
       local other = its ~= by
@@ -1071,7 +1090,8 @@ local function serve()
         said = ""
         local result, says = "", ""
         for_person = asked_by_person(event)
-        works, waits, halted, fresh = true, 0, false, false
+        works, given = true, arrived
+        inbox:begin()
         doing("working")
         local changed = relisted() or owed
         owed = ""
@@ -1095,7 +1115,7 @@ local function serve()
         else
           ok, why = agent:prompt(whole)
           local db, id = agent.db, agent.id
-          if ok == nil and not halted and db ~= nil and id ~= nil then
+          if ok == nil and not inbox:stopping() and db ~= nil and id ~= nil then
             -- The database, and not the model, can be the cause. Then the next turn does without it.
             local marked, unmarked = Sessions.mark(db, id, 0, false)
             if marked == nil then alone(unmarked) end
@@ -1103,7 +1123,7 @@ local function serve()
         end
         if ok ~= nil or wrote == by then turned = "" end
         flush()
-        if halted then
+        if inbox:stopping() then
           said = "The person stopped the turn."
           result = "idle"
           speak((if last == "words" then "\n\n" else "" end) .. "*stopped*")

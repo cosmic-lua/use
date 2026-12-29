@@ -371,8 +371,16 @@ local function test_now_interrupts_a_command_and_a_request()
     desk:type("+Plan", "and now this")
     desk:ctl("+Plan", "now")
     hears("and now this")
-    over = true
     desk:status("+OpenRouter", "done")
+    -- A setting ends the turn too, and changes the next one.
+    desk:type("+Plan", "hang once more")
+    desk:ctl("+Plan", "send")
+    hears("hang once more")
+    desk:type("+Plan", "Effort high")
+    desk:ctl("+Plan", "now")
+    desk:text("+OpenRouter", "with high effort")
+    over = true
+    desk:status("+OpenRouter", "idle")
     -- Stop ends the turn, and then the program, which begins again for a line.
     desk:line("+OpenRouter", "sleep again")
     desk:status("+OpenRouter", "working")
@@ -401,6 +409,45 @@ local function test_lines_wait_while_an_agent_works()
     go = true
     desk:text("+OpenRouter", "I heard third")
     assert(model.told[#model.told]!:sub(-5) == "third", model.told[#model.told]!)
+  end)
+end
+
+local function test_a_line_that_waits_comes_after_a_stop()
+  local over = false
+  Model.run(function(said)
+    while said == "slow" and not over do
+      assert(Clock.sleep(Clock.ms(5)))
+    end
+    return "I heard " .. said:sub(-60)
+  end, function(desk, model)
+    desk:line("+OpenRouter", "slow")
+    desk:status("+OpenRouter", "working")
+    desk:line("+OpenRouter", "third")
+    desk:status("+OpenRouter", "working: 1 waiting")
+    desk:press("+OpenRouter", "Stop")
+    desk:text("+OpenRouter", "stopped")
+    desk:text("+OpenRouter", "I heard third")
+    over = true
+    assert(model.told[#model.told] == "third", table.concat(model.told, "\n"))
+  end)
+end
+
+local function test_lines_wait_for_the_key_in_their_order()
+  Model.serves(function(said) return "I heard " .. said end, function(env, _)
+    Desk.within(function(desk)
+      desk:line("home.md", "OpenRouter maker/played")
+      desk:text("+OpenRouter", "needs a key of OpenRouter")
+      -- Not by the tag: a line that is typed there before the window clears the last one gets lost.
+      local say <const> = desk:id_of("+OpenRouter") .. "/say"
+      desk:write(say, "the first line")
+      desk:write(say, "the second line")
+      desk:ctl("+OpenRouter", "typed key:openrouter.ai")
+      desk:write(say, "the third line")
+      desk:text("+OpenRouter", "the third line")
+      local body = desk:window("+OpenRouter").body
+      local first, second, third = body:find("the first line", 1, true), body:find("the second line", 1, true), body:find("the third line", 1, true)
+      assert(first ~= nil and second ~= nil and third ~= nil and first < second and second < third, body)
+    end, { env = env })
   end)
 end
 
