@@ -39,7 +39,9 @@ local function moved(move: Move, parts: {string}): string?
     if name == nil then
       if part ~= parts[i] then return nil end
     else
-      if parts[i] == "" or not String.starts_with(parts[i]!, head!) or not String.ends_with(parts[i]!, tail!) then return nil end
+      if parts[i] == "" or not String.starts_with(parts[i]!, head!) or not String.ends_with(parts[i]!, tail!) then
+        return nil
+      end
       to = to:gsub(":" .. name, (parts[i]!:sub(#head! + 1, #parts[i]! - #tail!):gsub("%%", "%%%%")))
     end
   end
