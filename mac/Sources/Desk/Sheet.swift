@@ -102,11 +102,11 @@ final class Sheet: Reader {
       if let title = face.title { its[.toolTip] = title }
       out.addAttributes(its, range: run.range)
     }
-    var frames: [ObjectIdentifier: NSTextBlock] = [:], widths: [ObjectIdentifier: [CGFloat]] = [:], tables: [ObjectIdentifier: NSTextTable] = [:]
+    var frames: [ObjectIdentifier: NSTextBlock] = [:], widths: [ObjectIdentifier: [CGFloat]] = [:], tables: [ObjectIdentifier: (NSTextTable, gap: CGFloat)] = [:]
     for line in paper.lines {
       for case let .cell(_, column, table) in line.boxes.map(\.kind) {
         let id = ObjectIdentifier(table); if widths[id] == nil { widths[id] = [CGFloat](repeating: 0, count: table.columns) }
-        widths[id]![column] = max(widths[id]![column], out.attributedSubstring(from: line.range).size().width.rounded(.up) + 1 + (column < table.columns - 1 ? 28 : 0) + line.left * size)
+        widths[id]![column] = max(widths[id]![column], out.attributedSubstring(from: line.range).size().width.rounded(.up) + 1 + line.left * size)
       }
     }
     for line in paper.lines {
@@ -128,22 +128,25 @@ final class Sheet: Reader {
     for (n, item) in paper.items.enumerated() { let one = NSTextAttachment(); one.attachmentCell = Gap(item.what, control(item.what, n), self); out.addAttribute(.attachment, value: one, range: NSRange(location: item.at, length: 1)) }
     return out
   }
-  private func frame(_ box: Paper.Box, room: CGFloat, widths: inout [ObjectIdentifier: [CGFloat]], tables: inout [ObjectIdentifier: NSTextTable]) -> NSTextBlock {
+  private func frame(_ box: Paper.Box, room: CGFloat, widths: inout [ObjectIdentifier: [CGFloat]], tables: inout [ObjectIdentifier: (NSTextTable, gap: CGFloat)]) -> NSTextBlock {
     let size = look.size, one: NSTextBlock
     func edge(_ side: NSRectEdge, _ width: CGFloat, _ color: NSColor) { one.setWidth(width, type: .absoluteValueType, for: .border, edge: side); one.setBorderColor(color, for: side) }
     func pad(_ side: NSRectEdge, _ width: CGFloat) { one.setWidth(width, type: .absoluteValueType, for: .padding, edge: side) }
     switch box.kind {
     case .cell(let row, let column, let table):
-      let id = ObjectIdentifier(table), all: NSTextTable
-      if let known = tables[id] { all = known } else {
-        all = NSTextTable(); all.numberOfColumns = table.columns; all.layoutAlgorithm = .fixedLayoutAlgorithm; all.collapsesBorders = false; tables[id] = all
-        widths[id] = divided(wants: widths[id]!, room: room - box.left * size)
+      let id = ObjectIdentifier(table), all: NSTextTable, gap: CGFloat
+      if let known = tables[id] { (all, gap) = known } else {
+        all = NSTextTable(); all.numberOfColumns = table.columns; all.layoutAlgorithm = .fixedLayoutAlgorithm; all.collapsesBorders = false
+        // The space between two columns, which is smaller if the table has too little room.
+        let wants = widths[id]!, its = room - box.left * size, breaks = CGFloat(table.columns - 1)
+        gap = wants.reduce(0, +) + 28 * breaks > its ? 14 : 28; tables[id] = (all, gap)
+        widths[id] = divided(wants: wants, room: max(its - gap * breaks, 1))
       }
       let cell = NSTextTableBlock(table: all, startingRow: row, rowSpan: 1, startingColumn: column, columnSpan: 1); one = cell
-      let first = row == 0, last = row == table.rows - 1, gap: CGFloat = column < table.columns - 1 ? 28 : 0
-      cell.setContentWidth(max(widths[id]![column] - gap, 1), type: .absoluteValueType); cell.verticalAlignment = .topAlignment
+      let first = row == 0, last = row == table.rows - 1
+      cell.setContentWidth(max(widths[id]![column], 1), type: .absoluteValueType); cell.verticalAlignment = .topAlignment
       // A line above the table, one below, and a thinner one under its heading, as in style.css.
-      pad(.minY, row < 2 ? 7 : 5); pad(.maxY, first || last ? 7 : 5); pad(.maxX, gap)
+      pad(.minY, row < 2 ? 7 : 5); pad(.maxY, first || last ? 7 : 5); pad(.maxX, column < table.columns - 1 ? gap : 0)
       if first { edge(.minY, 2, look.line) }; if first || last { edge(.maxY, last ? 2 : 1, look.line) }
     case .code: one = Round(look); pad(.minX, 14); pad(.maxX, 14); pad(.minY, 10); pad(.maxY, 10)
     case .words, .quote: one = NSTextBlock(); edge(.minX, 3, box.kind == .words ? look.link : look.line); pad(.minX, 14); pad(.minY, 0.3 * size); pad(.maxY, 0.3 * size)

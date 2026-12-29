@@ -1370,6 +1370,10 @@ class Window {
     const fold = range.startContainer.parentElement?.closest('details'); if (fold) fold.open = true;
     const {box} = this, {top, bottom} = box.getBoundingClientRect(), its = range.getBoundingClientRect();
     if (its.top < top || its.bottom > bottom) box.scrollTop += its.top - top - 60;
+    // A table or a code block that is too wide scrolls sideways.
+    const wide = range.startContainer.parentElement?.closest('table, pre'); if (!wide || !box.contains(wide)) return;
+    const {left, right} = wide.getBoundingClientRect(), [first = its] = range.getClientRects();
+    if (first.left < left || first.right > right) wide.scrollLeft += first.left - left - 60;
   }
   /** Briefly highlights a change by someone else: the new words, or a line at the position of a deletion. */
   light(start, end) {

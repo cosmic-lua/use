@@ -30,12 +30,12 @@ To make a table in a Markdown text, write its heading, a line of dashes and its 
 
 ```
 | what | who | cost |
-| :--- | --- | ---: |
+| :--- | --- | --- |
 | tickets | Ana | 120 |
 | a map | Ben | 9 |
 ```
 
-The text in a column is at the right. With `:---` it is at the left, and with `:---:` in the middle. With `---:` it is at the right and stays on one line.
+The text in a column is at the right. With `:---` it is at the left, and with `:---:` in the middle.
 
 ## images
 
