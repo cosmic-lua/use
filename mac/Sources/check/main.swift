@@ -117,6 +117,17 @@ page.line(nil, "New trial.tl"); page.enter()
 until("a new file opens", page.names) { page.tag("trial.tl") != nil }
 page.type(source, in: "trial.tl")
 until("its text gets colors", page.text("trial.tl") ?? "") { page.kind("local", in: "trial.tl") == "keyword" && page.kind("-- a", in: "trial.tl") == "comment" }
+
+// The program of the windows once read files from its disk five times a second, and the times in the texts were set again without a change.
+/// Returns the part of a processor that the app with its machine uses in `seconds`.
+func busy(_ seconds: Double) -> Double {
+  func used() -> Double { var all = rusage(); getrusage(RUSAGE_SELF, &all); return [all.ru_utime, all.ru_stime].reduce(0) { $0 + Double($1.tv_sec) + Double($1.tv_usec) / 1e6 } }
+  let before = used(), from = Date(); RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)); return (used() - before) / -from.timeIntervalSinceNow
+}
+var parts_ = [Double]()
+repeat { parts_.append(busy(2)) } while parts_.last! >= 0.01 && parts_.count < 12
+expect("at rest, the app uses less than a hundredth of a processor", parts_.last! < 0.01, parts_)
+print("     it uses \(parts_.map { String(format: "%.2f %%", 100 * $0) }.joined(separator: ", "))")
 page.type("x", in: "trial.tl", after: "😀"); expect("the colors move with a letter at once", page.kind("-- a", in: "trial.tl") == "comment" && page.kind(" -- a", in: "trial.tl") == nil)
 settle(); expect("the text is as typed", page.text("trial.tl") == source.replacingOccurrences(of: "😀", with: "😀x"), page.text("trial.tl") ?? "")
 page.click("function", in: "trial.tl", times: 2); until("two clicks select a word", page.selection("trial.tl") ?? "") { page.selection("trial.tl") == "function" }

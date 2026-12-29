@@ -344,6 +344,8 @@ local record Going
   mut over: boolean
   --- Returns the marks that are drawn on a window, as its file has them now.
   mut sheet: function(window: Part): Sheet.Sheet
+  --- Returns the name of the file that a window holds, or its name if it holds none.
+  mut held: function(window: Part): string
   --- Tells the page these marks and the tool. If the person is `done` with the drawing, tells the followers of the window too.
   mut drawn: function(window: Part, done: boolean)
   --- Takes new versions of files that came with the page: a JSON object with the text of each, by its name.
@@ -390,7 +392,7 @@ local going: Going = {
   end,
   came = function(_: string): (true) | (nil, Failure) return true end, sheet = function(window: Part): Sheet.Sheet
     return window.sheet!
-  end, drawn = function(_: Part, _: boolean)
+  end, held = function(_: Part): string return "" end, drawn = function(_: Part, _: boolean)
   end, holds = function(_: Part, _: string)
   end,
   completed = function() end, nearest = function(_: Part, _: boolean) end, column = function(_: string): Part?
@@ -5072,11 +5074,14 @@ local function back(): boolean
   return ok ~= nil and #columns > 0
 end
 
-going.sheet = function(window: Part): Sheet.Sheet
-  local name, sheet = name_of(window), window.sheet or Sheet.new(window.id)
-  window.sheet = sheet
+going.held = function(window: Part): string
+  local name = name_of(window)
   -- A person can type the name of another file before the window has its text.
-  if name ~= "" and not prints(window) and window.holds ~= nil then name = window.holds! end
+  return if name ~= "" and not prints(window) and window.holds ~= nil then window.holds! else name end
+end
+going.sheet = function(window: Part): Sheet.Sheet
+  local name, sheet = going.held(window), window.sheet or Sheet.new(window.id)
+  window.sheet = sheet
   sheet:look(name, if name == "" then "" else place(name) end, window.body)
   return sheet
 end
@@ -5186,6 +5191,9 @@ Poll.run(function()
       unread = true
     end)
   end)
+  -- The files with the marks of the windows, what follows them, and whether one of them can have changed since it was read.
+  local sheeted, unsheeted = "", true
+  local sheeting: Poll.Task? = nil
   local dressing = Poll.spawn(function()
     local Shortcuts = require("lib.shortcuts")
     --- The text of each file when it was read last.
@@ -5210,9 +5218,36 @@ Poll.run(function()
     repeat
       reads, unread = unread, false
       addressed()
+      local paths: mut {string} = {}
+      -- The file with the marks of each window, or "", by the id of the window.
+      local at: mut {string: string} = {}
+      for _, one in ipairs(ordered()) do
+        local name = if one.windows == nil and one.waits == nil then going.held(one) else "" end
+        local path = if name == "" then "" else place(name) .. ".marks.svg" end
+        at[one.id] = path
+        if path ~= "" then paths[#paths + 1] = path end
+      end
+      table.sort(paths)
+      local sheets = table.concat(paths, "\0")
+      if sheets ~= sheeted then
+        sheeted, unsheeted = sheets, true
+        if sheeting ~= nil then sheeting!:cancel() end
+        sheeting = if #paths == 0 then nil else Poll.spawn(function()
+          Own.follow(paths, function()
+            unsheeted = true
+          end)
+        end) end
+      end
+      local looks = unsheeted
+      unsheeted = false
       for _, one in ipairs(ordered()) do
         if one.windows ~= nil or one.waits ~= nil then continue end
-        local fault = going.sheet(one):tend()
+        local sheet = one.sheet
+        -- The text or the name can have changed without the sheet, as after a change in a form.
+        if sheet == nil or sheet.late or looks or sheet.of ~= one.body or sheet.path ~= at[one.id] then
+          sheet = going.sheet(one)
+        end
+        local fault = sheet!:tend()
         if fault ~= nil then trouble(one, tostring(fault)) end
       end
       local mine = if reads then table.concat(Own.own(), " ") else owned end
@@ -5248,9 +5283,10 @@ Poll.run(function()
         going.count = wanted()
         tell({ kind = "strip", count = going.count })
       end
-      if math.max(Settings.now().page!.windows!, 1) ~= going.rows then
-        going.rows = math.max(Settings.now().page!.windows!, 1)
-        tell({ kind = "strip", rows = going.rows })
+      local rows = if reads then math.max(Settings.now().page!.windows!, 1) else going.rows end
+      if rows ~= going.rows then
+        going.rows = rows
+        tell({ kind = "strip", rows = rows })
       end
       if its ~= nil then
         local found = Kinds.read(its)
@@ -5308,6 +5344,7 @@ Poll.run(function()
   ticking:cancel()
   dressing:cancel()
   following:cancel()
+  if sheeting ~= nil then sheeting!:cancel() end
   keep()
   going.over = true
   -- The programs end with this one. Each has a moment to end by itself.

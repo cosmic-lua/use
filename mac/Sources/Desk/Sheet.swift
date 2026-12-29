@@ -43,7 +43,7 @@ final class Sheet: Reader {
   func draw(_ html: String, source: String) { text = source; short = [:]; mapped = nil; nodes = tree(html).filter { !$0.name.isEmpty || !$0.text.allSatisfy(\.isWhitespace) }; make() }
   /// Shows other short forms of times.
   func tell(_ times: [String: String]) {
-    let mine = times.filter { time, _ in parts.contains { $0.paper.times.contains(time) } }
+    let mine = times.filter { time, said in short[time] != said && parts.contains { $0.paper.times.contains(time) } }
     if !mine.isEmpty { short.merge(mine) { $1 }; make(again: { !$0.paper.times.isDisjoint(with: mine.keys) }) }
   }
   /// Says whether the program of the window works. Its text then ends with `…`.
