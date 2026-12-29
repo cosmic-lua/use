@@ -46,6 +46,10 @@ final class Test: XCTestCase {
       close!.tap(); if !app.buttons["column \(count + n)"].waitForNonExistence(timeout: 10) { picture("not closed"); XCTFail("not closed") }
     }
     picture("10 closed")
+    // `Go` has a list, and a tap on a line goes there.
+    end(); page.typeText("Go home")
+    let line = app.scrollViews["choices"].buttons.firstMatch; waits(line); picture("11 go"); line.tap()
+    waits(home); XCTAssert(home.waitForExistence(timeout: 5) && home.isHittable, "Go did not show home.md"); picture("12 went")
     print(app.debugDescription)
   }
 }
