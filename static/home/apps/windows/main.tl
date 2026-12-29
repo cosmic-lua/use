@@ -1629,7 +1629,8 @@ local function open(from: Part, address: string, begin?: boolean): (true) | (nil
     appear(shown)
     if not by_person and not prints(shown) and not shown.changed then
       local ok, unread = get(shown)
-      if ok == nil then return nil, unread end
+      -- `new` also shows the window of a file that is gone.
+      if ok == nil and begin ~= true then return nil, unread end
     end
     local column = column_of(shown)
     in_pixels(column)
@@ -2920,7 +2921,6 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     end
     local from = column_of(window)
     local to = named or new_column()
-    if named == nil then begun = to.id end
     if to == from then return true end
     take(assert(from.windows), window)
     put_in(to, window)

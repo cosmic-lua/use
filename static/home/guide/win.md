@@ -23,7 +23,7 @@ Each window has an id, such as `k3f9a`. You can use its name in place of the id.
 - `win write k3f9a/status "14:46"` shows a short text at the right of the tag. It is Markdown, so it can contain a button: `[Stop](!Stop)`.
 - `win plumb ~/practice/plan.md:5` shows line 5 of that file, as a click on the address does.
 - `win type k3f9a WORDS` shows words after the bar of the tag, as if you typed them. With `--slowly`, they appear letter by letter. They do not run.
-- `win write k3f9a/ctl COMMAND` runs one of these commands. `win write -i` also prints the id of the window that `open`, `new` or `run` opened, or of a new column:
+- `win write k3f9a/ctl COMMAND` runs one of these commands. `win write -i` also prints the id of the window that `open`, `new` or `run` opened, or of the column that `newcol` made:
   - `del`, `get`, `put`, `undo`, `redo`, `stop`, `view` and `edit` do what the words in a tag do.
   - `edit ,s/old/new/g` changes the text. It ignores what the person selected.
   - `open FILE`, `new FILE` and `move 3` do what the lines in a tag do. `move` also takes the id of a column.

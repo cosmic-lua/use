@@ -71,6 +71,8 @@ local function test_a_program_gets_the_id_of_what_it_opens()
     -- A file that is on the page already, a file with no window yet, and a write that opens nothing.
     assert(String.trim(said(desk, "win write -i ctl 'open ~/practice/plan.md'")) == id, desk:picture())
     assert(String.trim(said(desk, "win write -i ctl 'new ~/fresh.md'")) == desk:window("fresh.md").id, desk:picture())
+    -- A window whose file is gone.
+    assert(String.trim(said(desk, "win write fresh.md/ctl put; rm ~/fresh.md; win write -i ctl 'new ~/fresh.md'")) == desk:window("fresh.md").id, desk:picture())
     assert(said(desk, "win write -i fresh.md/tag 'fresh.md |'") == "\n", desk:picture())
     -- A new column, and a program in it by its id.
     local column = String.trim(said(desk, "win write -i page/ctl newcol"))
@@ -81,9 +83,10 @@ local function test_a_program_gets_the_id_of_what_it_opens()
     -- Words in a tag do not run.
     assert(said(desk, "win type fresh.md echo typed; win type --slowly practice/plan.md 'a é b'; win cat fresh.md/tag; echo; win cat practice/plan.md/tag"):find("| echo typed\n.*| a é b") ~= nil, desk:picture())
     assert(said(desk, "win type fresh.md \"$(printf 'one\\ndel')\"; win cat fresh.md/tag"):find("| one del", 1, true) ~= nil, desk:picture())
-    -- A window without a file, and a column that a move makes.
+    -- A window without a file, and a program that runs again in a new column.
     assert(String.trim(said(desk, "win write -i ctl 'run +Plan'")) == desk:window("+Plan").id, desk:picture())
-    assert(String.trim(said(desk, "win write -i +Plan/ctl 'move 9'")) == desk.column_ids[#desk.column_ids], desk:picture())
+    desk:over("+echo")
+    assert(String.trim(said(desk, "win run -i --column 9 echo there")) == program, desk:picture())
     -- A note about the first place of a text.
     said(desk, [[win write practice/plan.md/ctl 'note {"text":"snacks","words":"which ones?"}'; echo ok]])
     assert(desk:text("practice/+Notes", "which ones?").body:find("> snacks", 1, true) ~= nil, desk:picture())

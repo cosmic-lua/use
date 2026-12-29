@@ -187,6 +187,7 @@ local function test_the_demo_restores_the_page()
     desk:line("home.md", "Demo")
     desk:follow("+demo", "Next")
     desk:text("demo/+Notes", "say this shorter")
+    assert(desk:file("demo/plan.md") == desk:window("demo/plan.md").body, desk:picture())
     desk:wait("the end of the step", function(): true?
       return if desk:window("+demo").body:find("Watch", 1, true) == nil then true else nil end
     end)
