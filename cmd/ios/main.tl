@@ -7,6 +7,7 @@
 ---   cmd/ios/testflight.tl;
 --- - `bin/cosmic cmd/ios/main.tl builds` says what Apple did with the last builds, with the same variables.
 
+local Builds = require("site.builds")
 local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
 local Fs = require("cosmic.fs")
@@ -35,6 +36,7 @@ local function lay()
   -- The first program runs before the files are in the machine, so it has its own copy of this module.
   copy("static/home/lib/own.tl", to .. "/boot/lib/own.tl")
   copy(MACHINE .. "/cosmic.db", to .. "/cosmic.db")
+  Builds.make("static", to .. "/boot/compiled", MACHINE .. "/cosmic.db")
   assert(Fs.remove_tree("mac/CosmicHost.xcframework"))
   assert(Fs.copy_tree(MACHINE .. "/CosmicHost.xcframework", "mac/CosmicHost.xcframework"))
   Message.make()
