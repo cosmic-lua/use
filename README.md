@@ -96,17 +96,21 @@ The browser of each visitor keeps the files of the page (`cosmic pack --page --a
 
 The workflow `ios` sends the app to TestFlight when a person or an agent starts it, not at a push. App Store Connect must have the app first, with the
 bundle ID that the Xcode project names, and an internal group in its TestFlight tab, which then gets each build. The environment `apple` holds its key
-of App Store Connect ([`cmd/ios/main.tl`] names the variables):
+of App Store Connect ([`cmd/ios/testflight.tl`] names the variables):
 
 ```sh
 gh workflow run ios.yml                 # sign the app and send it
 gh workflow run ios.yml -f what=build   # only compile it
 ```
 
+The Mac app goes to TestFlight as the macOS platform of the same app, after its tests: `gh workflow run mac.yml -f upload=true`. App Store Connect
+must have that platform first. This app runs in the App
+Sandbox, so it cannot start Claude Code. It uses the bridge that the person starts (cmd/bridge/README.md).
+
 A commit message that says "cosmic PR N" means pull request N of cosmic.
 
 [`bin/cosmic`]: bin/cosmic
-[`cmd/ios/main.tl`]: cmd/ios/main.tl
+[`cmd/ios/testflight.tl`]: cmd/ios/testflight.tl
 [`site/builds.tl`]: site/builds.tl
 [`static/cosmic-192.png`]: static/cosmic-192.png
 [`static/cosmic-512.png`]: static/cosmic-512.png

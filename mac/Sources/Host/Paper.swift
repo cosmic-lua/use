@@ -101,7 +101,7 @@ public struct Paper {
     case "br": return put("\u{2028}", face)
     case "time":
       let full = node.words, now = node["datetime"].flatMap { short[$0] } ?? node["data-short"] ?? full, from = end
-      face.time = node["datetime"]; face.title = node["title"]; face.size *= 0.82; face.color = "soft"
+      face.time = node["datetime"]; face.title = node["data-long"]; face.size *= 0.82; face.color = "soft"
       if let time = face.time { times.insert(time) }
       make(now, face, copy: full); known.append(Known(range: NSRange(location: from, length: end - from), full: full)); return
     case "img": return item(.image(file: node["data-file"] ?? "", stamp: node["data-stamp"] ?? "", alt: node["alt"] ?? ""), face)
