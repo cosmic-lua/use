@@ -8,6 +8,8 @@ local Html = require("cosmic.html")
 local Proc = require("cosmic.proc")
 local String = require("cosmic.string")
 
+local Shown = require("lib.shown")
+
 local record Complete
   --- The models of an agent by company, and its efforts. `Model` and `Effort` take one of them.
   MODELS: {string: {string}}
@@ -256,7 +258,7 @@ function Complete.list(going: Complete.Going): string
   for i = 0, math.min(count, 12) - 1 do
     local n = (math.max(going.at, 1) - 1 + i) % count + 1
     local name = Html.raw(Html.escape(going.matches[n]!.shown))
-    out[#out + 1] = '<a href="!Complete ' .. tostring(n) .. '">' .. (if n == going.at then "<b>" .. name .. "</b>" else name end) .. "</a>"
+    out[#out + 1] = Shown.pressed("Complete " .. tostring(n)) .. (if n == going.at then "<b>" .. name .. "</b>" else name end) .. "</a>"
   end
   return table.concat(out, " ")
 end

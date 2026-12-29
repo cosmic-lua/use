@@ -21,6 +21,12 @@
 --- `{"kind":"input","name":"keydown","ms":31.5,"at":1798515474926,"more":{"waited":2}}`. `at` is in ms since 1970. Only `kind`, `name` and `at` are
 --- necessary.
 ---
+--- A link in the HTML of a message has the attribute `data-press` or `data-open`. A click on it is the call `press` or `plumb` to `ctl`, with the value of that
+--- attribute.
+---
+--- A person who speaks is `talk` to `ctl`, then `hears STATE` for each change of the sound, `heard` with the words, and `talks TEXT` for a fault or what is
+--- missing. STATE is `listening` in a host that knows no levels, else `loud`, or `silent` if no sound came yet, and `writing` after the end.
+---
 --- A position in a text is a number of UTF-16 units, from 0. A range has `from` and `to`, the position after its end. An `id` is that of a window or of
 --- a column, or `page`.
 
@@ -41,9 +47,12 @@ local record Host
     "layout"
     --- How many windows a column shows, in `rows`.
     "strip"
+    --- What the number of each column and the letter of each window show, in `signs`, by their ids.
+    "signs"
     --- The tag of `id`, in `text`.
     "tag"
     --- The words in the tag of `id` that are commands, as pairs of positions in `ranges`, and the `name` of the window, or "".
+    --- `prints` is true if the window shows the output of a line, and not a file. The host then follows the end of its text.
     --- `dim` has those of them that have nothing to do now, such as `Undo` without a change. A press on one does nothing.
     "words"
     --- The right end of the tag of `id`, in `html`. For a window also what its program does now, `work`, and the words for it, `says`, and
@@ -57,7 +66,7 @@ local record Host
     "more"
     --- The rendered text of the window `id`, in `html`.
     "html"
-    --- The marked texts in the window `id`, in `text`, with an empty line between them.
+    --- The marked texts in the window `id`, in `marked`.
     "marks"
     --- The marks that are drawn on the window `id`, in `marks`, and the `tool` with which the person draws there now: `pen`, `arrow`, `box` or `text`. Without
     --- `tool` the person does not draw. `comments` has the open comments on the window. With `page` as the id, the person wants to draw on the active window.
@@ -153,6 +162,8 @@ local record Host
     size: number
     --- Whether it is in view in its column. The others wait above and below it, in the same order, and a host shows a letter for each.
     seen: boolean
+    --- The letter of its handle, by its place in the column: a to z, then aa, ab and so on.
+    letter: string
     --- `all` if the window has all the space, also more than its text needs, or `tag` if only its tag shows.
     how?: string
   end
@@ -163,6 +174,31 @@ local record Host
     windows: {Row}
     --- Whether it is in view.
     seen: boolean
+  end
+
+  --- What the number of a column or the letter of a window shows.
+  record Sign
+    --- `blocked`, `error`, `working` or `done`: what its program does, or the most urgent of the programs in the column. Nil if there is nothing to know.
+    state?: string
+    --- What it stands for, in words, such as `3: +Demo waits for you, b.txt`.
+    about: string
+  end
+
+  --- A text that is marked in a window, and its place in the source, if that is known. If the text is not there, the nearest one counts.
+  record Marked
+    from?: integer
+    to?: integer
+    text: string
+  end
+
+  --- A key that a program asks for. The host shows a field for it with the words `prompt`. A key is the text `begins`, which is a regular expression, and
+  --- at least 8 characters without spaces. For any other text, the field stays and shows the words `wrong`. The host keeps the key for the server `host`, no program
+  --- receives it, and the line `typed key:HOST` of `ctl` says that it is there.
+  record Ask
+    host: string
+    begins: string
+    prompt: string
+    wrong: string
   end
 
   --- How the host shows a window.
@@ -181,8 +217,8 @@ local record Host
     fits: boolean
     --- Whether a program takes the lines that the person types at the end of its text.
     console: boolean
-    --- The key that a program asks for: its host, the start of the key, and a prompt. Or "".
-    hidden: string
+    --- The key that a program asks for.
+    asks?: Ask
     --- Whether its source is Markdown, so that a host shows signs at its headings.
     markdown: boolean
   end
@@ -434,11 +470,14 @@ local record Host
     mine?: boolean
     columns?: {Column}
     rows?: integer
+    signs?: {string: Sign}
     state?: State
     work?: string
     says?: string
     listens?: boolean
     levels?: {number}
+    prints?: boolean
+    marked?: {Marked}
     marks?: {Mark}
     comments?: {Remark}
     tool?: string

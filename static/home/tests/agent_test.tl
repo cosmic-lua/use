@@ -473,12 +473,13 @@ local function test_an_agent_asks_for_a_model_and_a_key()
     desk:follow("+Agent", "helium")
     desk:text("+Agent", "needs a key of Google")
     desk:wait("the field for the key", function(): true?
-      return if desk:window("+Agent").state!.hidden:find("generativelanguage.googleapis.com", 1, true) ~= nil then true else nil end
+      local asks = desk:window("+Agent").state!.asks
+      return if asks ~= nil and asks.host == "generativelanguage.googleapis.com" then true else nil end
     end)
     -- The page keeps the key, and the program gets its name.
     desk:ctl("+Agent", "typed key:generativelanguage.googleapis.com")
     desk:text("+Agent", "gemini-helium answers here")
-    assert(desk:window("+Agent").state!.hidden == "", desk:picture())
+    assert(desk:window("+Agent").state!.asks == nil, desk:picture())
     assert(desk:file("keys.json") == '{"gemini":"key:generativelanguage.googleapis.com"}\n', desk:file("keys.json"))
     desk:press("+Agent", "Effort")
     desk:follow("+Agent", "high")

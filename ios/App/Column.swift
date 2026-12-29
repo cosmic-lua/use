@@ -23,7 +23,7 @@ final class ColumnView: UIView, Owner {
     handle.addAction(UIAction { [weak self] _ in if let self { self.page?.write("\(self.id)/ctl", "size") } }, for: .touchUpInside)
     for one in [bar, handle, tag_, status, under, rows, above, below, side] { addSubview(one) }
     for one in [above, below] { one.go = { [weak self] id in self?.page?.write("\(id)/ctl", "focus") } }
-    status.follow = { [weak self] piece in if let to = piece.link, to.hasPrefix("!") { self?.tag_.press(to.dropFirst().removingPercentEncoding ?? String(to.dropFirst())) } }
+    status.follow = { [weak self] piece in if let press = piece.press { self?.tag_.press(press) } }
     rows.delegate = page; dress()
   }
   required init?(coder: NSCoder) { fatalError() }
@@ -128,9 +128,7 @@ final class Slide: UIScrollView {
 
 /// The numbers of the columns. One frame is around those in view, or two if the first column follows the last one on an iPad, and a tap goes to a column. If there is no space for all, they move to the side.
 final class Numbers: UIView {
-  struct One: Equatable { let state: String?, seen: Bool, empty: Bool }
-  /// The states of a program that a number shows, the most urgent first.
-  static let states = ["blocked", "error", "working", "done"]
+  struct One: Equatable { let state: String?, seen: Bool, empty: Bool, about: String }
   var look: Look { didSet { make() } }
   var all: [One] = [] { didSet { if all != oldValue { make() } } }
   var go: (Int) -> Void = { _ in }
@@ -164,7 +162,7 @@ final class Numbers: UIView {
 
 /// A thin bar with the letters of windows that are out of view. A letter shows the state of its program, and a tap goes to its window.
 final class Others: UIView {
-  struct One: Equatable { let id: String, letter: String, state: String? }
+  struct One: Equatable { let id: String, letter: String, state: String?, about: String }
   var look: Look { didSet { make() } }
   var all: [One] = [] { didSet { if all != oldValue { make() } } }
   var go: (String) -> Void = { _ in }
@@ -177,7 +175,7 @@ final class Others: UIView {
     backgroundColor = look.column; for one in lines { one.backgroundColor = look.line }
     each.forEach { $0.removeFromSuperview() }
     each = all.map { one in
-      let letter = Number(one.letter, "letter", Numbers.One(state: one.state, seen: false, empty: false), look); letter.addAction(UIAction { [weak self] _ in self?.go(one.id) }, for: .touchUpInside); slide.addSubview(letter); return letter
+      let letter = Number(one.letter, "letter", Numbers.One(state: one.state, seen: false, empty: false, about: one.about), look); letter.addAction(UIAction { [weak self] _ in self?.go(one.id) }, for: .touchUpInside); slide.addSubview(letter); return letter
     }
     setNeedsLayout()
   }
@@ -204,7 +202,7 @@ private final class Number: UIControl {
     mark.fillColor = nil; mark.lineWidth = sign == "error" ? 1.5 : 2; mark.strokeColor = (sign == "error" ? look.gone : look.link).cgColor
     if sign == "working" { mark.lineDashPattern = [3, 2] }
     addSubview(back); layer.addSublayer(mark); addSubview(words)
-    isAccessibilityElement = true; accessibilityTraits = one.seen ? [.button, .selected] : .button; accessibilityLabel = "\(kind.capitalized) \(name)" + (sign.map { ", \($0)" } ?? (one.empty ? ", empty" : "")); accessibilityIdentifier = "\(kind) \(name)"
+    isAccessibilityElement = true; accessibilityTraits = one.seen ? [.button, .selected] : .button; accessibilityLabel = one.about; accessibilityIdentifier = "\(kind) \(name)"
   }
   required init?(coder: NSCoder) { fatalError() }
   override var isHighlighted: Bool { didSet { words.alpha = isHighlighted ? 0.5 : 1 } }

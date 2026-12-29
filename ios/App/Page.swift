@@ -59,8 +59,8 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     let pan = UIPanGestureRecognizer(target: self, action: #selector(panned)); pan.maximumNumberOfTouches = 1; pan.delegate = self; across.addGestureRecognizer(pan); self.pan = pan
     let beside = Beside(); across.addGestureRecognizer(beside); beside.rests = { [weak self] in self?.rested($0) }; beside.begins = { [weak self] in self?.scrolls(from: $0) }; beside.moves = { [weak self] in self?.scrolled($0) }; beside.ends = { [weak self] in self?.scrolled($0, ends: true) }; beside.rested = { [weak self] in self?.halted.forEach { $0.isEnabled = true }; self?.halted = [] }
     status.follow = { [weak self] piece in
-      guard let self, let to = piece.link else { return }
-      if to.hasPrefix("!") { self.tag_.press(to.dropFirst().removingPercentEncoding ?? String(to.dropFirst())) } else { self.write("page/ctl", "plumb \(piece.open ?? WindowView.address(to))") }
+      guard let self, let to = piece.press ?? piece.open else { return }
+      if piece.press != nil { self.tag_.press(to) } else { self.write("page/ctl", "plumb \(to)") }
     }
     numbers.go = { [weak self] in self?.go(column: $0) }
     drawings.stand(in: self); insertSubview(cover, at: 1); drawings.came = { [weak self] in self?.windows.values.forEach { $0.sheet.pictured() } }
@@ -147,13 +147,14 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
         if writing["page/layout"] == nil { let first = strip.first; lay(it.columns ?? [], next: it.id, first: first) }
       }
     case .strip: rows = it.rows ?? rows
+    case .signs: signs = it.signs?.all ?? [:]; setNeedsLayout()
     case .tag:
       // A line that the program puts there was not typed now.
       if let its { let line = its.line; its.put(it.text ?? ""); if its.line != line { its.fresh = false } }
     case .words:
       let ranges = { (all: [[Int]]?) in (all ?? []).compactMap { $0.count == 2 && $0[0] <= $0[1] && $0[1] <= its!.content.length ? NSRange(location: $0[0], length: $0[1] - $0[0]) : nil } }
       if let its { its.dim = ranges(it.dim); its.words = ranges(it.ranges).filter { !its.dim.contains($0) } }
-      one?.name = it.name ?? ""
+      one?.name = it.name ?? ""; one?.prints = it.prints == true
     case .choices: its?.choices = it.choices ?? []; its?.chosen = it.at ?? 0; setNeedsLayout()
     case .status:
       if it.id == "page" { status.pieces = pieces(it.html ?? "") }
@@ -173,7 +174,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
         pictures[file]?.image = image; pictures[file]?.xml = image == nil ? data.flatMap { String(data: $0, encoding: .utf8) }.flatMap { $0.contains("<svg") ? $0 : nil } : nil
         windows.values.forEach { $0.sheet.pictured() }
       }
-    case .marks: one?.mark(it.text ?? "")
+    case .marks: one?.mark(it.marked ?? [])
     case .colors: one?.color(it.colors?.all, units: it.units)
     case .info: write("page/info", Facts.text("app for the iPhone and iPad", size: bounds.size, scale: Double(traitCollection.displayScale), disk: root.appendingPathComponent("disk"), locked: false, keys: keys.all().keys.filter { !$0.contains(" ") }.sorted()))
     case .sections: one?.outline(it.sections ?? [], units: it.units)
@@ -249,7 +250,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     choices.stand(holder(self) as? Tag, in: across.frame, of: self)
     if laid != room { laid = room; if machine != nil { write("page/room", json(space)) }; self.room() }
     strip.width = wide; strip.single = small
-    for (n, column) in strip.columns.enumerated() { columns[column.id]!.handle.label = String(n + 1); for (k, one) in column.windows.enumerated() { windows[one.id]!.handle.label = letter(k) } }
+    for (n, column) in strip.columns.enumerated() { columns[column.id]!.handle.label = String(n + 1); for one in column.windows { windows[one.id]!.handle.label = one.letter } }
     across.backgroundColor = map == nil ? look.paper : look.column
     if let map {
       across.stands { across.contentSize = room; across.contentOffset = .zero; across.isScrollEnabled = false }
@@ -260,8 +261,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     }
     let shown = strip.seen
     numbers.all = strip.columns.enumerated().map { n, column in
-      let states = column.windows.compactMap { windows[$0.id]?.work }
-      return Numbers.One(state: Numbers.states.first { states.contains($0) }, seen: shown.contains(n), empty: column.windows.isEmpty)
+      Numbers.One(state: signs[column.id]?.state, seen: shown.contains(n), empty: column.windows.isEmpty, about: signs[column.id]?.about ?? "")
     }
   }
   /// One window fills the page. The columns stand beside each other, and a swipe moves between them.
@@ -284,7 +284,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
       let column = strip.columns[n], width = place == shown.count - 1 ? room.width - x : widths[place].rounded(), view = columns[column.id]!, line = place > 0, wide = width - (line ? 1 : 0)
       let first = column.windows.firstIndex { $0.seen } ?? 0, last = column.windows.lastIndex { $0.seen } ?? column.windows.count - 1, its = column.windows.isEmpty ? [] : Array(column.windows[first...last]), all = its.map { windows[$0.id]! }
       let letters = { (from: Int, to: Int) -> [Others.One] in
-        (from..<max(from, to)).map { n in let id = column.windows[n].id, work = self.windows[id]!.work; return Others.One(id: id, letter: letter(n), state: Numbers.states.contains(work) ? work : nil) }
+        column.windows[from..<max(from, to)].map { Others.One(id: $0.id, letter: $0.letter, state: self.signs[$0.id]?.state, about: self.signs[$0.id]?.about ?? "") }
       }
       view.above.all = letters(0, first); view.below.all = letters(last + 1, column.windows.count)
       for one in column.windows { let shows = its.contains { $0.id == one.id }; windows[one.id]!.isHidden = !shows; if !shows { windows[one.id]!.widen(wide) } }

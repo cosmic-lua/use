@@ -24,6 +24,8 @@ final class WindowView: UIView, Owner {
 
   private(set) var state = Message.State()
   var name = "" { didSet { accessibilityIdentifier = "window \(name)" } }
+  /// Whether it shows the output of a line, and not a file.
+  var prints = false
   var work = "" { didSet { sheet.working(work == "working") } }
   /// The selection.
   private(set) var held: Held?
@@ -43,7 +45,7 @@ final class WindowView: UIView, Owner {
   var how: String?, follows = true, before: Where?
   private var shown = false, last = 0.0, telling: Timer?, dark: Timer?, selecting = false
   /// The marks and the matches, as the program sent them.
-  private var marking = "", matches: [[Int]] = []
+  private var marking: [Message.Marked] = [], matches: [[Int]] = []
   /// The sections of a text that has not come yet, and its length.
   private var coming: (sections: [Section], units: Int)?
 
@@ -55,7 +57,7 @@ final class WindowView: UIView, Owner {
     for one in [bar, handle, tag_, says, status, body, sheet, under] { addSubview(one) }
     handle.addAction(UIAction { [weak self] _ in if let self { self.choose(); self.page?.write("\(self.id)/ctl", "size") } }, for: .touchUpInside)
     sheet.isHidden = true
-    for one in [status, says] { one.follow = { [weak self] piece in self?.follow(piece.link!, open: piece.open) } }
+    for one in [status, says] { one.follow = { [weak self] piece in self?.follow(press: piece.press, open: piece.open) } }
     dress()
   }
   required init?(coder: NSCoder) { fatalError() }
@@ -133,7 +135,7 @@ final class WindowView: UIView, Owner {
   }
   func take(_ state: Message.State) {
     let was = self.state; self.state = state
-    if was.hidden != state.hidden { ask(state.hidden) }
+    if was.asks != state.asks { ask(state.asks) }
     if was.rendered != state.rendered {
       let part = held, had = body.isFirstResponder; held = nil; body.isHidden = state.rendered; sheet.isHidden = !state.rendered
       if state.rendered { sheet.outline(body.sections) }
@@ -162,14 +164,10 @@ final class WindowView: UIView, Owner {
     guard let colors else { body.colors = Colors(); return }
     if units == body.content.length { body.colors = Colors(colors) }
   }
-  /// Shows the marks: texts with an empty line between them. A text can have its position before it: `#120,#140 the text`.
-  func mark(_ marks: String) {
-    marking = marks; var all: [NSRange] = []
-    for mark in marks.replacing(/\n{2,}/, with: "\u{0}").split(separator: "\u{0}") {
-      let found = mark.firstMatch(of: /^#(\d+),#(\d+) ([\s\S]*)$/), words = found.map { String($0.3) } ?? String(mark), part = found.flatMap { found in Int(found.1).flatMap { from in Int(found.2).flatMap { range(from, $0) } } }
-      if let one = rendered ? sheet.letters.find(part, words) : find(words, part) { all.append(one) }
-    }
-    view.marks = all.sorted { $0.location < $1.location }
+  /// Shows the marked texts.
+  func mark(_ marked: [Message.Marked]) {
+    marking = marked
+    view.marks = marked.compactMap { one in let part = one.from.flatMap { from in one.to.flatMap { range(from, $0) } }; return rendered ? sheet.letters.find(part, one.text) : find(one.text, part) }.sorted { $0.location < $1.location }
   }
   /// Returns the place of `text` in the source: `part` if it has it, or else the nearest one.
   private func find(_ text: String, _ part: NSRange?) -> NSRange? {
@@ -252,18 +250,10 @@ final class WindowView: UIView, Owner {
   var dot: [String: Any] { held?.json ?? (rendered ? [:] : { let at = NSMaxRange(body.selectedRange); return ["text": "", "start": at, "end": at] }()) }
   /// Follows the selection, as a click with Cmd does on a Mac.
   func open() { let at = rendered ? sheet.letters.from(sheet.selectedRange.location) : body.selectedRange.location; page?.write("\(id)/ctl", "held \(json(held?.json ?? [:]))\nlook \(at)") }
-  /// Returns the address of a link without its escapes, as one line. A web address stays as it is.
-  static func address(_ to: String) -> String {
-    if to.firstMatch(of: /^(https?|mailto):/) != nil { return to }
-    let part = to.firstIndex(of: "#") ?? to.endIndex, path = to[..<part]
-    return plain(path.hasPrefix("./") ? String(path.dropFirst(2)) : String(path)) + to[part...]
-  }
-  private static func plain(_ text: String) -> String { (text.removingPercentEncoding ?? text).replacing(/\s*\n\s*/, with: " ") }
-  /// Follows a link, or runs its command.
-  func follow(_ to: String, open: String?) {
+  /// Follows a link: presses a command, or opens an address.
+  func follow(press: String?, open: String?) {
     choose()
-    if to.hasPrefix("!") { return tag_.press(Self.plain(String(to.dropFirst()))) }
-    page?.write("\(id)/ctl", "plumb \(open ?? Self.address(to))")
+    if let press { tag_.press(press) } else if let open { page?.write("\(id)/ctl", "plumb \(open)") }
   }
   /// Reports a tap that selects, at a letter of the text in view. `was` is the selection when it began: in a text to edit, iOS can select the word itself at the
   /// second of two quick taps, before this one is known.
@@ -371,7 +361,6 @@ final class WindowView: UIView, Owner {
   func place() { page?.write("\(id)/where", json(position)) }
   /// Scrolls to the end if the window follows its text. If text is selected there, the window does not scroll.
   func followEnd() {
-    let prints = name.firstMatch(of: /(^|\/)\+[^\/]*$/) != nil
     if follows && prints && held == nil && (!body.isFirstResponder || state.console && body.selectedRange.location == body.content.length) && !(state.fits && rendered) && !view.isTracking { top = .greatestFiniteMagnitude }
   }
   var position: [String: Any] {
@@ -393,20 +382,20 @@ final class WindowView: UIView, Owner {
 
   // MARK: Keys
 
-  /// Asks for the key that `hidden` describes: its host, the start of the key, and a prompt. The app keeps the key, and no program receives it.
-  private func ask(_ hidden: String) {
+  /// Asks for the key that a program needs. The app keeps the key, and no program receives it.
+  private func ask(_ asks: Message.Ask?) {
     secret?.removeFromSuperview(); secret = nil; setNeedsLayout()
-    guard let found = hidden.wholeMatch(of: /(\S+) (\S+) (.*)/), let look = page?.look else { return }
+    guard let asks, let look = page?.look else { return }
     let field = UITextField(); field.isSecureTextEntry = true; field.font = look.mono; field.textColor = look.text; field.backgroundColor = look.field; field.borderStyle = .roundedRect; field.returnKeyType = .done; field.autocorrectionType = .no; field.autocapitalizationType = .none
-    field.attributedPlaceholder = NSAttributedString(string: "\(found.3). The key goes only to \(found.1)", attributes: [.foregroundColor: look.soft]); field.accessibilityIdentifier = "key"
+    field.attributedPlaceholder = NSAttributedString(string: asks.prompt, attributes: [.foregroundColor: look.soft]); field.accessibilityIdentifier = "key"
     field.addAction(UIAction { [weak self] _ in self?.given() }, for: .editingDidEndOnExit); field.addAction(UIAction { [weak self] _ in self?.page?.rests() }, for: .editingDidEnd)
     addSubview(field); secret = field
   }
   private func given() {
-    guard let secret, let found = state.hidden.wholeMatch(of: /(\S+) (\S+) (.*)/) else { return }
-    let key = (secret.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines), host = String(found.1); if key.isEmpty { return }
+    guard let secret, let asks = state.asks else { return }
+    let key = (secret.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines), host = asks.host; if key.isEmpty { return }
     secret.text = ""
-    guard key.range(of: "^(?:\(found.2))\\S{8,}$", options: .regularExpression) != nil else { secret.placeholder = "This is not a valid key. \(found.3)"; return }
+    guard key.range(of: "^(?:\(asks.begins))\\S{8,}$", options: .regularExpression) != nil else { secret.placeholder = asks.wrong; return }
     page?.keep(key, for: host) { [id, weak page] in page?.write("\(id)/ctl", "typed key:\(host)") }
   }
 }
