@@ -7,30 +7,34 @@ final class ColumnView: Plain, Owner {
   let handle: Handle
   private(set) lazy var tag_ = Tag(look: handle.look, owner: self)
   private let under = Plain()
+  /// The matches of a completion in the tag.
+  let status: Status
   /// The place of the column on the page.
   var place = NSRect.zero
   /// The window where the person was last.
   weak var last: WindowView?
 
   init(id: String, page: Page) {
-    self.id = id; self.page = page; handle = Handle(look: page.look)
+    self.id = id; self.page = page; handle = Handle(look: page.look); status = Status(look: page.look)
     super.init(frame: .zero)
-    for one in [handle, tag_, under] { addSubview(one) }
+    for one in [handle, tag_, status, under] { addSubview(one) }
     handle.pressed = { [weak self] event in if let self { self.page?.drag(self.id, event) } }
+    status.follow = { [weak self] piece, _ in self?.tag_.press(piece.link!.dropFirst().removingPercentEncoding ?? "") }
     dress()
   }
   required init?(coder: NSCoder) { fatalError() }
-  func dress() { guard let look = page?.look else { return }; color = look.column; under.color = look.line; handle.look = look; tag_.look = look }
+  func dress() { guard let look = page?.look else { return }; color = look.column; under.color = look.line; handle.look = look; tag_.look = look; status.look = look }
 
   var active: Bool { true }
-  var barHeight: CGFloat { tag_.height(in: max(place.width - 34, 60)) + 1 }
+  private var right: CGFloat { min(status.wide, place.width * 0.5) }
+  var barHeight: CGFloat { tag_.height(in: max(place.width - 34 - right, 60)) + 1 }
   /// Takes its place.
   func stand() {
     let high = barHeight
     frame = NSRect(x: place.minX, y: place.minY, width: place.width, height: high)
     let wide = max(16, handle.label.count * 7 + 8)
     handle.frame = NSRect(x: 12, y: 6 + ((handle.look.tall - 14) / 2).rounded(), width: CGFloat(wide), height: 14)
-    tag_.setFrameOrigin(NSPoint(x: 12 + CGFloat(wide), y: 0)); under.frame = NSRect(x: 0, y: high - 1, width: place.width, height: 1)
+    tag_.setFrameOrigin(NSPoint(x: 12 + CGFloat(wide), y: 0)); status.frame = NSRect(x: place.width - right, y: 0, width: right, height: high - 1); under.frame = NSRect(x: 0, y: high - 1, width: place.width, height: 1)
   }
 }
 
