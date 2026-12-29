@@ -72,8 +72,8 @@ local function sent(bridge: Bridge, options: string, lines: {string}): string
   return table.concat(out, ",")
 end
 
---- Runs `does` with a desk whose agents run at a new bridge.
-local function with(does: function(desk: Desk, bridge: Bridge))
+--- Runs `does` with a desk whose agents run at a new bridge. If `bare` is true, the computer has no Claude Code and no Antigravity.
+local function with(does: function(desk: Desk, bridge: Bridge), bare?: boolean)
   Poll.run(function()
     local home <const>, secret <const> = assert(Fs.mkdtemp("bridge-")), assert(Oauth.random(32))
     local cosmic <const> = assert(Proc.executable())
@@ -81,7 +81,7 @@ local function with(does: function(desk: Desk, bridge: Bridge))
     local port <const> = tostring(assert(free.address.port))
     assert(free:close())
     local process = assert(Child.start({ cosmic, ROOT .. "/cmd/bridge/main.tl", port }, {
-      env = { HOME = home, XDG_CACHE_HOME = Desk.cache_of(home), COSMIC = cosmic, PATH = home .. "/programs:" .. ROOT .. "/tests/bridge:" .. (Env.get("PATH") or ""), BRIDGE_SESSION = secret },
+      env = { HOME = home, XDG_CACHE_HOME = Desk.cache_of(home), COSMIC = cosmic, PATH = home .. "/programs:" .. (if bare == true then "/usr/bin:/bin" else ROOT .. "/tests/bridge:" .. (Env.get("PATH") or "") end), BRIDGE_SESSION = secret },
       stdin = "stream", stdout = "stream", ends_with_parent = true, timeout_ns = Child.FOREVER,
     }))
     local ready = false
@@ -90,7 +90,7 @@ local function with(does: function(desk: Desk, bridge: Bridge))
       break
     end
     -- Another test can take the port before the bridge does.
-    if not ready then return with(does) end
+    if not ready then return with(does, bare) end
     local bridge: Bridge = { home = home, url = "http://localhost:" .. port, secret = secret, process = process }
     Desk.within(function(desk) does(desk, bridge) end, { env = { BRIDGE = bridge.url, BRIDGE_SESSION = secret } })
     local _, _ = process:stop()
@@ -169,7 +169,7 @@ local function test_claude_code_by_the_bridge()
   with(function(desk, bridge)
     local work <const> = bridge.home .. "/.use-bridge/work"
     desk:line("home.md", "Claude sonnet low")
-    desk:text("+Claude", "sonnet answers here by Claude Code, with low effort")
+    desk:text("+Claude", "claude/sonnet answers here by Claude Code, with low effort")
     say(desk, "+Claude", "who are you", "sonnet with low, told agent.md.")
     turns(desk, "+Claude")
     recorded(desk, 1)
@@ -229,13 +229,57 @@ local function test_antigravity_by_the_bridge()
     desk:wait("the question again", function(): true?
       return if times(desk, "+Claude", "Which model?") == 2 then true else nil end
     end)
-    say(desk, "+Claude", "haiku", "haiku answers here by Claude Code")
+    say(desk, "+Claude", "claude/haiku", "claude/haiku answers here by Claude Code")
     say(desk, "+Claude", "recall", "I know recall.")
     assert(asked(desk, "SELECT count(DISTINCT session) FROM messages WHERE message LIKE '%hello neon%'") == "1" and
         asked(desk, "SELECT count(DISTINCT session) FROM messages WHERE message LIKE '%hello neon%' OR message LIKE '%I know recall.%'") == "2", "each program has a session of its own")
     runs(desk, bridge, "agy", 0)
     assert(#assert(Fs.list(folder .. "/.agents/agents")) == 0, "no file of an agent stays")
   end)
+end
+
+--- Where there is a bridge, the name of the model still says whether Claude Code or the API answers.
+local function test_both_ways_to_run_claude()
+  with(function(desk, bridge)
+    desk:line("home.md", "Agent anthropic opus")
+    desk:text("+Agent", "**opus** needs a key of Anthropic")
+    desk:ctl("+Agent", "typed key:api.anthropic.com")
+    desk:text("+Agent", "answers here by the API of Anthropic, with medium effort")
+    desk:line("home.md", "Agent")
+    desk:text("+Agent2", "Claude Code of this computer")
+    desk:follow("+Agent2", "claude/haiku")
+    desk:text("+Agent2", "claude/haiku answers here by Claude Code, with medium effort")
+    say(desk, "+Agent2", "who are you", "haiku with medium, told agent.md.")
+    desk:press("+Agent2", "Key")
+    desk:text("+Agent2", "uses its own sign-in and no key")
+    -- A window goes from one way to the other, and the model learns how to start others of its kind.
+    desk:line("+Agent2", "Model opus")
+    desk:text("+Agent2", "claude-opus-5-6 answers here by the API of Anthropic")
+    desk:line("+Agent2", "Model claude/haiku")
+    desk:wait("Claude Code again", function(): true?
+      return if times(desk, "+Agent2", "claude/haiku answers here by Claude Code") == 2 then true else nil end
+    end)
+    say(desk, "+Agent2", "recall", "who are you")
+    -- The next agent begins in the same way.
+    desk:line("home.md", "Agent")
+    desk:text("+Agent3", "claude/haiku answers here by Claude Code")
+    runs(desk, bridge, "claude", 0)
+  end)
+end
+
+local function test_a_computer_that_gets_claude_code_later()
+  with(function(desk, bridge)
+    desk:line("home.md", "Claude sonnet low")
+    desk:text("+Claude", "has no program `claude` in its PATH")
+    desk:line("+Claude", "hello")
+    desk:text("+Claude", "Your words wait for Claude Code")
+    assert(Fs.mkdirs(bridge.home .. "/programs"))
+    assert(Fs.write(bridge.home .. "/programs/claude", "#!/bin/sh\nexec '" .. ROOT .. "/tests/bridge/claude' \"$@\"\n"))
+    assert(Fs.chmod(bridge.home .. "/programs/claude", 0x1ed))
+    desk:follow("+Claude", "Try again")
+    desk:text("+Claude", "You said hello.")
+    assert(times(desk, "+Claude", "You said hello.") == 1, desk:picture())
+  end, true)
 end
 
 --- A line that would start a program on the computer does not reach an agent, and Claude Code reads no file as a conversation.

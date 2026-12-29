@@ -4,7 +4,7 @@ An agent is a program that gives your words to a model, and does the work that t
 
 ## start one
 
-You need a key of a company that has models: Anthropic, Google, OpenAI or OpenRouter.
+You need a key of a company that has models: Anthropic, Google, OpenAI or OpenRouter. With Claude Code on your computer you need none: see below.
 
 1. Open [practice/plan.md](~/practice/plan.md). An agent works in the folder of the window that starts it.
 2. Type `Agent` after the bar of its tag and press Enter. The window `practice/+Agent` opens and lists the models.
@@ -13,9 +13,18 @@ You need a key of a company that has models: Anthropic, Google, OpenAI or OpenRo
 
 If the agent says that a request failed, its message gives the reason, such as an account without credit. `Key` and `Model` in its tag let you choose again.
 
-The browser keeps the key outside the reach of programs. An agent can use the key, but it cannot read it or send it to another place.
+The key is stored outside the reach of programs. An agent can use the key, but it cannot read it or send it to another place.
 
-`Claude`, `Gemini`, `GPT` and `OpenRouter` start an agent of that company. You can add a model and an effort, such as `Claude opus high`.
+`Gemini`, `GPT` and `OpenRouter` start an agent of that company, and `Agent anthropic` one of Anthropic. You can add a model and an effort, such as `Gemini neon high`.
+
+## use Claude Code
+
+If your computer has Claude Code, it can be the agent. Then you need no key here, because it uses its own sign-in. Type `Claude`, or `Claude opus high`. `Antigravity` does the same with the Antigravity of your computer.
+
+This works in the app for the Mac, and on a page that comes from a bridge, a small server on your own computer. Both kinds of agent have the same tools: they work in this machine and not on the files of your computer. The first line of the window says which one answers:
+
+- `claude-opus-5-6 answers here by the API of Anthropic`: the agent of cosmic, with your key.
+- `claude/opus answers here by Claude Code`: Claude Code on your computer.
 
 ## give it work
 
