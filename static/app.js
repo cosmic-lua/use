@@ -6,6 +6,7 @@ import {Measures, browser, named, watch} from './measure.js';
 import {Drawing} from './drawing.js';
 import {Shown, change, hidden, moved} from './folds.js';
 import {Talk, Wave} from './talk.js';
+import {untimed} from './times.js';
 
 /** Returns an element with a class and its children. */
 const made = (name, ...inside) => { const it = document.createElement('div'); it.className = name; it.append(...inside); return it; };
@@ -1274,8 +1275,6 @@ class Window {
       if (target.dataset.fold !== undefined && target.parentElement === this.body && this.pressed && signed(target, event)) { this.fold(this.sections[this.elements().indexOf(target)].at, event.altKey); return; }
       // With Option, a press on a link selects its text (see count).
       if (event.altKey) { event.preventDefault(); return; }
-      const time = event.target.closest('time');
-      if (time && getSelection().isCollapsed) write(`${id}/ctl`, `whole ${time.dateTime}`);
       this.follow(event);
     });
     // A press on the selection starts a new selection. Without this, the browser drags the selected words.
@@ -1940,7 +1939,7 @@ class Window {
     for (const one of old.slice(from, old.length - end)) one.remove();
     const before = old[old.length - end] ?? null;
     for (const one of next.slice(from, next.length - end)) this.body.insertBefore(one, before);
-    this.mapped = null;
+    this.mapped = null; untimed();
     this.fit(); lit(); this.found(); this.follow_end();
     // The rendered text can come after the state of the window.
     if (this.rendered && this.stays && Math.abs(this.stays.top - this.body.scrollTop) < 1) this.stay(this.stays);
@@ -1972,6 +1971,7 @@ function lay(rows) {
   columns.lay();
   room();
   for (const [id, one] of parts) if (!seen.has(id)) { one.element.remove(); one.uncolor?.(); if (talk.one === one) talk.quit(false); one.tag.gone(); parts.delete(id); }
+  untimed();
   // The program then sends the new active window.
   if (current && !parts.has(current.id)) current = undefined;
   if (map.on) map.fit(); else if (known) view.meet();

@@ -156,7 +156,9 @@ pre { background: var(--field); padding: 10px 14px; border-radius: var(--round);
 pre code { font-size: .9em; }
 hr { margin: 1.8em 0 1em; border: 0; border-top: 1px solid var(--line); }
 /* The element contains the full time, for a selection. The page shows the time since then (app.js). */
-time { font-size: 0; cursor: default; } time::after { content: attr(data-short); font-size: calc(var(--size)*.82); color: var(--soft); }
+/* A time shows how long ago it is. The dots say that there is more: times.js shows it in full in a box above the page. */
+time { font-size: 0; cursor: default; outline: 0; } time::after { content: attr(data-short); font-size: calc(var(--size)*.82); color: var(--soft); text-decoration: underline dotted 1px; text-underline-offset: .25em; } time:focus-visible::after { outline: 1px solid var(--link); outline-offset: 2px; }
+.full { position: fixed; inset: auto; margin: 0; padding: 3px 8px; box-sizing: border-box; border: 1px solid var(--line); border-radius: var(--round); background: var(--paper); color: var(--text); font: calc(var(--size)*.82)/1.5 var(--sans); box-shadow: 0 6px 20px #0004; }
 blockquote { margin: 1em 0; padding: 1px 0 1px 14px; border-left: 3px solid var(--line); color: var(--soft); } blockquote > :first-child { margin-top: .3em; } blockquote > :last-child { margin-bottom: .3em; }
 /* In the transcript of an agent, a quote contains the words of the person. */
 .body > blockquote { border-color: var(--link); color: var(--ink); } .body > blockquote:not(:first-child) { margin-top: 1.8em; }
