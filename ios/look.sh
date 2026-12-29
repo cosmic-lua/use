@@ -1,18 +1,11 @@
 part=$1; set -x
-sysctl -n hw.ncpu hw.memsize hw.model; uptime
-sed -i '' 's/{ "iOS Simulator", "iOS" }/{ "iOS Simulator" }/' cmd/ios/main.tl
-watch() { # name seconds: prints the state of a process, then ends it
-  set +x; for i in $(seq 1 $2); do P=$(pgrep -f "$1" | head -1); [ -n "$P" ] && { date +%T; ps -M -o pid,%cpu,rss -p $P | wc -l; ps -o pid,%cpu,rss,vsz,time -p $P | tail -1; sysctl -n vm.swapusage vm.loadavg; }; [ $i = 8 ] && (sample $P 1 -file s.txt >/dev/null 2>&1 &); sleep 2; done
-  pkill -9 -f "$1"; sed -n '/Call graph/,/Total number/p' s.txt | cut -c1-150 | grep -vE "^ *[+! :|]* *[0-9]+ (start_wqthread|_pthread)" | head -200; set -x; }
-if [ "$part" = probe ]; then
-  bin/cosmic -e 'assert(true)'; mkdir -p o/ios/parts/boot/lib; cp -R static/home o/ios/parts/home; rm -rf o/ios/parts/home/tests; cp static/boot.tl o/ios/parts/boot/main.tl; cp static/home/lib/own.tl o/ios/parts/boot/lib/; cp o/ios/machine/cosmic.db o/ios/parts/; cp -R o/ios/machine/CosmicHost.xcframework mac/
-  swift build -c release --package-path mac --product probe 2>&1 | tail -3
-  (mac/.build/release/probe o/ios/parts > probe.txt 2>&1 &); watch "release/probe" 12; cut -c1-300 probe.txt | head -80; exit 0
-fi
-bin/cosmic cmd/ios/main.tl test; exit $?
+crashes() { set +x; sleep 8; for f in ~/Library/Logs/DiagnosticReports/cosmic*.ips; do [ -f "$f" ] || continue; echo "CRASH $f"; tail -n +2 "$f" | jq -r '(.exception|tostring), (.termination|tostring), (.asi|tostring), (.usedImages as $i | (.lastExceptionBacktrace // [])[:40][] | "X \($i[.imageIndex].name) \(.symbol) +\(.symbolLocation)"), (.usedImages as $i | .threads[] | select(.triggered) | .frames[:60][] | "T \($i[.imageIndex].name) \(.symbol) +\(.symbolLocation) \(.sourceFile):\(.sourceLine)")' | cut -c1-400; done; set -x; }
+if [ "$part" = sim ]; then bin/cosmic cmd/ios/main.tl test; e=$?; crashes; exit $e; fi
+bin/cosmic cmd/ios/main.tl build || exit 1
+find o/ios -name "cosmic.app" -maxdepth 7
 D=$(xcrun simctl list devices available | grep "iPhone 17 (" | head -1 | grep -oE "[0-9A-F-]{36}")
-xcrun simctl boot "$D"; xcrun simctl bootstatus "$D" >/dev/null; for i in 1 2 3 4; do date; uptime; sleep 5; done
-xcrun simctl install "$D" o/ios/build/Build/Products/Release-iphonesimulator/cosmic.app; date
+xcrun simctl boot "$D"; xcrun simctl bootstatus "$D" >/dev/null; date; uptime
+A=$(find o/ios -name "cosmic.app" -path "*iphonesimulator*" | head -1); xcrun simctl install "$D" "$A"; date
 (xcrun simctl launch --console "$D" as.cosmic.app > console.txt 2>&1 &)
-watch "cosmic.app/cosmic" 25
-cut -c1-400 console.txt | tail -40
+set +x; for i in $(seq 1 14); do sleep 10; date +%T; P=$(pgrep -f "cosmic.app/cosmic" | head -1); ps -o pid,%cpu,rss,time -p "${P:-0}" | tail -1; case $i in 2|5|8|11|14) xcrun simctl io "$D" screenshot s.png >/dev/null 2>&1; sips -Z 1000 -s format jpeg -s formatOptions 50 s.png --out s.jpg >/dev/null; echo "PICTURE direct$i $(base64 -i s.jpg)";; esac; [ -z "$P" ] && [ $i -gt 4 ] && break; done; set -x
+crashes; cut -c1-400 console.txt | tail -60
