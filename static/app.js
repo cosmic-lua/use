@@ -6,6 +6,7 @@ import {Measures, browser, named, watch} from './measure.js';
 import {Drawing} from './drawing.js';
 import {Shown, change, hidden, moved} from './folds.js';
 import {Talk, Wave} from './talk.js';
+import './times.js';
 
 /** Returns an element with a class and its children. */
 const made = (name, ...inside) => { const it = document.createElement('div'); it.className = name; it.append(...inside); return it; };
@@ -1274,8 +1275,6 @@ class Window {
       if (target.dataset.fold !== undefined && target.parentElement === this.body && this.pressed && signed(target, event)) { this.fold(this.sections[this.elements().indexOf(target)].at, event.altKey); return; }
       // With Option, a press on a link selects its text (see count).
       if (event.altKey) { event.preventDefault(); return; }
-      const time = event.target.closest('time');
-      if (time && getSelection().isCollapsed) write(`${id}/ctl`, `whole ${time.dateTime}`);
       this.follow(event);
     });
     // A press on the selection starts a new selection. Without this, the browser drags the selected words.
@@ -2239,17 +2238,28 @@ function started() {
   measures.add('page', loaded?.type ?? 'navigate', performance.now() - waited, {at: performance.timeOrigin, html: loaded?.responseEnd ?? 0, script: scripted, passkey: waited, ...browser()});
   sizes(); setInterval(() => { if (!document.hidden) sizes(); }, 300_000);
 }
-let ready = false;
+/** Returns what the page knows about itself and the system (`Host.Facts` in home/lib/host.tl). `cmd/site make` writes the commit into index.html. */
+async function facts() {
+  const commit = document.querySelector('meta[name=commit]')?.content, {browser: its, cores, width, height} = browser();
+  const [{usage, quota} = {}, newest] = await Promise.all([navigator.storage?.estimate?.().catch(() => {}),
+    // Without a network, or at a site that is not published, there is none.
+    commit && fetch('/commit.txt', {cache: 'no-store', signal: AbortSignal.timeout(1500)}).then(async got => got.ok ? /^[0-9a-f]{40}$/m.exec(await got.text())?.[0] : undefined).catch(() => {})]);
+  return {app: NEW ? 'page with a new machine' : 'page', address: location.origin, installed: matchMedia('(display-mode: standalone)').matches, commit, newest, system: navigator.userAgentData?.platform || navigator.platform, browser: its, agent: navigator.userAgent, cores,
+    memory: navigator.deviceMemory && navigator.deviceMemory * 2 ** 30, width, height, scale: devicePixelRatio, used: usage, free: quota === undefined ? undefined : quota - usage, locked: NEW ? undefined : locked};
+}
+let ready = 0;
 machine.onmessage = event => {
   const {data} = event, {kind} = data, start = performance.now();
   // While the machine locks, the page has no windows. What the programs wrote before they ended would show them again.
   if (fresh && kind !== 'failed') return;
-  if (kind === 'ready' && !ready) { ready = true; requestAnimationFrame(() => setTimeout(started)); tried(); kept();
+  if (kind === 'ready' && !ready) { ready = start; requestAnimationFrame(() => setTimeout(started)); tried(); kept();
     // The browser keeps the person's files until they delete them.
     if (query.has('app') || matchMedia('(display-mode: standalone)').matches) navigator.storage?.persist?.(); }
   if (kind === 'did' && sent.has(data.n)) {
     const {name, at} = sent.get(data.n); sent.delete(data.n);
-    measures.add('round', name, start - at); measures.add('act', name, data.took);
+    // What the page wrote before the program was ready waited for the start, which the kinds `page` and `machine` count.
+    if (ready && at >= ready) measures.add('round', name, start - at);
+    measures.add('act', name, data.took);
   }
   const one = parts.get(data.id), text = kind === 'cursor' && data.body ? 'body' : TEXTS[kind], waits = text === 'body' && one?.composing;
   if (waits) one.missed = true;
@@ -2265,6 +2275,7 @@ machine.onmessage = event => {
 const TEXTS = {layout: 'layout', tag: 'tag', cursor: 'tag', body: 'body', more: 'body'};
 /** What the page does for each message of the program (home/lib/host.tl) and of the worker. `one` is the part with the id of the message, if there is one. */
 const heard = {
+  info({keys, tailnet}) { facts().then(its => write('page/info', JSON.stringify({...its, keys, tailnet}))); },
   restart() { goes_on = false; location.reload(); },
   failed({text, faults, whole}) {
     goes_on = false;

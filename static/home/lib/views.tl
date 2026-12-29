@@ -1,10 +1,12 @@
---- Serves the views in ~/views to apps/windows/main.tl. Each input line is JSON with the `name` of a view and the `text` of a block, and gets one
---- line in return. apps/windows/main.tl generates the program that calls this function, with a `require` for each view.
+--- Serves the views in ~/views to apps/windows/main.tl. Each input line is JSON with the `name` of a view, the `text` of a block and the time `zone` of
+--- the person, and gets one line in return. apps/windows/main.tl generates the program that calls this function, with a `require` for each view.
 
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Parts = require("lib.parts")
+local Shown = require("lib.shown")
 local Stream = require("cosmic.stream")
+local Time = require("cosmic.time")
 
 local record Views end
 
@@ -25,6 +27,8 @@ function Views.serve(all: {string: Parts.View})
   for line in Stream.lines(Stream.from_fd(0), 64 << 20):each() do
     local call, _ = Json.decode_object(line)
     local name, text = Json.string_of((call or {})["name"]) or "", Json.string_of((call or {})["text"]) or ""
+    local zone, _ = Time.zone(Json.string_of((call or {})["zone"]) or "UTC")
+    Shown.zone = zone or Time.UTC
     local view = all[name]
     local out: {string: Json.Value} = { error = "there is no view " .. name }
     if view ~= nil then

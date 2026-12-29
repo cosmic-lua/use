@@ -5,15 +5,16 @@
   # Compiles the app for the Mac (mac/) and tests its windows without a screen, for each pull request that changes what the app is made of. The
   # pictures of the tests and the app itself are in the artifact of the run.
   "on": {
-    pull_request: {paths: ["mac/**", "cmd/mac/**", "cmd/machine/**", "cmd/bridge/**", "static/boot.tl", "static/home/**", "!static/home/tests/**", "static/fonts/**", "tests/bridge/**", "bin/**", ".github/workflows/mac.yml", ".github/workflows/machine.yml"]},
+    pull_request: {paths: ["mac/**", "cmd/mac/**", "cmd/ios/testflight.tl", "cmd/machine/**", "cmd/bridge/**", "site/commit.tl", "static/boot.tl", "static/home/**", "!static/home/tests/**", "static/fonts/**", "tests/bridge/**", "bin/**", ".github/workflows/mac.yml", ".github/workflows/machine.yml"]},
     # The run of main keeps the machine for all pull requests, and has the newest app.
-    push: {branches: ["main"], paths: ["mac/**", "cmd/mac/**", "cmd/machine/**", "cmd/bridge/**", "static/boot.tl", "static/home/**", "!static/home/tests/**", "static/fonts/**", "tests/bridge/**", "bin/**", ".github/workflows/mac.yml", ".github/workflows/machine.yml"]},
-    workflow_dispatch: {},
+    push: {branches: ["main"], paths: ["mac/**", "cmd/mac/**", "cmd/ios/testflight.tl", "cmd/machine/**", "cmd/bridge/**", "site/commit.tl", "static/boot.tl", "static/home/**", "!static/home/tests/**", "static/fonts/**", "tests/bridge/**", "bin/**", ".github/workflows/mac.yml", ".github/workflows/machine.yml"]},
+    # `upload` also signs the app and sends it to TestFlight, after its tests.
+    workflow_dispatch: {inputs: {upload: {description: "send the app to TestFlight", type: "boolean", default: false}}},
   },
 
   permissions: {contents: "read"},
 
-  concurrency: {group: "mac-${{ github.ref }}", "cancel-in-progress": true},
+  concurrency: {group: "mac-${{ inputs.upload && 'upload' || github.ref }}", "cancel-in-progress": "${{ !inputs.upload }}"},
 
   jobs: {
     machine: {uses: "./.github/workflows/machine.yml"},
@@ -31,11 +32,47 @@
           with: {name: "machine", path: "o/machine"},
         },
         {name: "make the app", run: "bin/cosmic cmd/mac/main.tl make && tar -czf o/mac/cosmic.app.tar.gz -C o/mac cosmic.app"},
+        {name: "use the app of TestFlight in its sandbox", run: "bin/cosmic cmd/mac/main.tl sandbox"},
         {name: "test", run: "/usr/bin/time -l bin/cosmic cmd/mac/main.tl check"},
         {
           uses: "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9", # v7.0.2
           if: "!cancelled()",
           with: {name: "mac", path: "o/mac/check/*.png\no/mac/cosmic.app.tar.gz", "retention-days": 90},
+        },
+      ],
+    },
+    testflight: {
+      if: "inputs.upload",
+      needs: ["machine", "mac"],
+      "runs-on": "xcode-27",
+      "timeout-minutes": 20,
+      # It holds the key of App Store Connect.
+      environment: "apple",
+      steps: [
+        {
+          uses: "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", # v7.0.1
+          with: {"persist-credentials": false},
+        },
+        {
+          uses: "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333", # v8.0.2
+          with: {name: "machine", path: "o/machine"},
+        },
+        {
+          name: "sign it and send it to TestFlight",
+          env: {
+            APPLE_TEAM_ID: "${{ vars.APPLE_TEAM_ID }}",
+            ASC_KEY_ID: "${{ vars.ASC_KEY_ID }}",
+            ASC_ISSUER_ID: "${{ vars.ASC_ISSUER_ID }}",
+            ASC_KEY_P8: "${{ secrets.ASC_KEY_P8 }}",
+            BUILD_NUMBER: "${{ github.run_number }}",
+          },
+          run: "bin/cosmic cmd/mac/main.tl upload",
+        },
+        # Only the titles and codes of what Apple answered: the rest of these logs can hold tokens.
+        {
+          name: "why Apple refused it",
+          if: "failure()",
+          run: "cat \"$TMPDIR\"/*.xcdistributionlogs/*.log | grep -E '\"(status|code|title|detail)\" : |^error: ' | cut -c1-300 | sort | uniq -c | sort -rn | head -40",
         },
       ],
     },
