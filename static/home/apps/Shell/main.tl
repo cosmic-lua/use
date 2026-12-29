@@ -59,7 +59,7 @@ local events = assert(Link.follow(own))
 --- Whether the last text on the page ends its line. A window that shows an earlier shell already has the line that starts this one.
 local before = assert(Link.read(own .. "/body"))
 local fresh, resumes = before == "" or String.ends_with(before, "\n"), before ~= ""
-assert(Link.write(own .. "/ctl", "stops\nconsole\ncursor"))
+assert(Link.write(own .. "/ctl", "stops idle\nconsole\ncursor"))
 
 --- Writes to the window.
 local function says(text: string)
@@ -103,10 +103,20 @@ Poll.run(function()
   local input, output = assert(shell.stdin_stream), assert(shell.stdout_stream)
   --- The time of the last line for the shell, and the number of its prompts.
   local sent, prompts = 0, 0
+  --- Whether the tag shows that there is a command to stop.
+  local busy = false
   -- The shell can end while a line goes there.
   local function send(line: string)
     sent = Clock.monotonic_ns()
     local _, _ = input:write(line .. "\n")
+    -- `Stop` does not flash for a command that ends at once.
+    local count = prompts
+    Poll.spawn(function()
+      if Clock.sleep(Clock.ms(300)) ~= nil and prompts == count and not busy then
+        busy = true
+        local _, _ = Link.write(own .. "/ctl", "stops")
+      end
+    end)
   end
   --- Ends the command that runs, as Ctrl+C in a terminal.
   local function stops()
@@ -165,6 +175,10 @@ Poll.run(function()
       if quiet > 0 then
         quiet = quiet - 1
         continue
+      end
+      if busy then
+        busy = false
+        assert(Link.write(own .. "/ctl", "stops idle"))
       end
       named((folder:gsub("^~", Own.HOME)))
       if resumes then
