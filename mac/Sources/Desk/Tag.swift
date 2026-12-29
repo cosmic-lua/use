@@ -145,7 +145,7 @@ final class Tag: Text {
     if let effectiveRange { effectiveRange.pointee = NSRange(location: at, length: max(min(NSMaxRange(effectiveRange.pointee), end) - at, 1)) }
     guard let one else { return attributes }
     // `Put` says that a text is not saved, so it stands out in each window.
-    let color = dim.contains(one) ? look.soft.withAlphaComponent(0.45) : owner?.active == true || (window_ != nil && content.substring(with: one) == "Put") ? look.link : look.soft
+    let color = dim.contains(one) ? look.soft.withAlphaComponent(0.45) : owner?.active == true || hovers || has || (window_ != nil && content.substring(with: one) == "Put") ? look.link : look.soft
     return attributes.merging([.foregroundColor: color]) { $1 }
   }
   override func drawBackground(in rect: NSRect) {
@@ -165,9 +165,12 @@ final class Tag: Text {
     for area in trackingAreas where area.owner === self && area.userInfo?["tag"] != nil { removeTrackingArea(area) }
     addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self, userInfo: ["tag": true]))
   }
+  /// Whether the mouse is on the tag. Its commands then stand out, as those of the active window.
+  private var hovers = false { didSet { if hovers != oldValue { needsDisplay = true } } }
+  override func mouseEntered(with event: NSEvent) { super.mouseEntered(with: event); hovers = true }
   private func point(_ range: NSRange?) { if under != range { under = range; needsDisplay = true } }
   override func mouseMoved(with event: NSEvent) { super.mouseMoved(with: event); point(owner?.page?.map == nil ? command(at: event) : nil); if under != nil { NSCursor.pointingHand.set() } }
-  override func mouseExited(with event: NSEvent) { super.mouseExited(with: event); point(nil) }
+  override func mouseExited(with event: NSEvent) { super.mouseExited(with: event); point(nil); hovers = false }
   override func mouseDown(with event: NSEvent) {
     window_?.choose()
     guard let word = command(at: event), owner?.page?.hand.isFirst(event) == true, event.modifierFlags.intersection([.shift, .option]).isEmpty else { return super.mouseDown(with: event) }
@@ -186,7 +189,7 @@ final class Tag: Text {
     if words.contains(where: { content.substring(with: $0) == name }) { if let owner { owner.page?.hand.asks((owner.id, name)) }; press(name) }
   }
 
-  override func becomeFirstResponder() -> Bool { let did = super.becomeFirstResponder(); if did { stays(); has = true; window_?.inText = false; window_?.choose(); shows() }; return did }
+  override func becomeFirstResponder() -> Bool { let did = super.becomeFirstResponder(); if did { stays(); has = true; needsDisplay = true; window_?.inText = false; window_?.choose(); shows() }; return did }
   /// A press on `Talk` leaves the cursor where it is, because the words go there. A window asks for this before it gives a press to a view.
   override var acceptsFirstResponder: Bool {
     if let event = NSApp.currentEvent, event.type == .leftMouseDown, event.window === window, let word = command(at: event), content.substring(with: word) == "Talk" { return false }
@@ -194,7 +197,7 @@ final class Tag: Text {
   }
   override func resignFirstResponder() -> Bool { let did = super.resignFirstResponder(); if did { left() }; return did }
   private func left() {
-    has = false; barred = false; if completing || completes { complete("end") }
+    has = false; needsDisplay = true; barred = false; if completing || completes { complete("end") }
     if lists || over { over = false; does("pick", "gone") }
     shows(); window_?.leftTag()
   }
@@ -277,9 +280,12 @@ final class Tag: Text {
     if let one = window_, let talk = one.page?.talk, talk.hears(one) { return talk.stop { [weak self] in self?.enter(comment: comment) } }
     let at = isFocused ? selectedRange() : NSRange(location: content.length, length: 0)
     var what: [String: Any] = ["from": at.location, "to": NSMaxRange(at), "comment": comment, "fresh": fresh]
-    if let asking = window_?.asking { what["asking"] = ["line": asking.line, "comment": asking.comment, "id": asking.id ?? ""] }
+    if let asking = window_?.asking { what["asking"] = ["line": asking.line, "comment": asking.comment] }
     if let held = window_?.held { what["held"] = held.json }
+    let line = line, own = isFocused && at.location >= start && start > 0 && (at.length == 0 || content.substring(with: at).trimmingCharacters(in: .whitespaces) == line), empties = fresh && !comment && window_?.asking == nil && own
     stays(); does("enter", json(what))
+    // The program empties the bar when the line runs. The app does it at once, so that the next words do not join the line.
+    if empties { let first = start; put(content.substring(to: first)); fresh = false; setSelectedRange(NSRange(location: first, length: 0)) }
   }
   /// Runs a command of the tag or of the text, or the line of a shortcut. The program answers with `does` if the command is one of `act`.
   func press(_ what: String) {
@@ -339,7 +345,7 @@ final class Tag: Text {
     case "send", "now": one.send(how, before: one.sent)
     case "comment": enter(comment: true)
     // The app shows no card. The words in the tag are then an answer to the comment `c1` of `comment c1`.
-    default: one.answers(String(how.dropFirst("comment ".count)))
+    default: one.groups.open(String(how.dropFirst("comment ".count)))
     }
   }
   /// Writes a line of `ctl`, after the selection that it can apply to.

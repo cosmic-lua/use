@@ -33,11 +33,13 @@ public final class Mouse: Pointer {
   private var opened: (id: String, from: NSPoint)?
   /// A window that goes to another column. The pointer goes along.
   var carried: String?
+  /// A window or a column that gets another size after a click on its box. The pointer stays on the box.
+  var sized: String?
   /// Whether the pointer has moved since the last click, and whether it had before that click. macOS can count such a click as the second one.
   private var moved = false
   private(set) var came = false
 
-  func clicked() { place = pointer.at; click = nil; command = nil; new = []; carried = nil; came = moved; moved = false }
+  func clicked() { place = pointer.at; click = nil; command = nil; new = []; carried = nil; sized = nil; came = moved; moved = false }
   func isFirst(_ event: NSEvent) -> Bool { event.clickCount == 1 || came }
   /// The last click asks the program for something.
   func asks(_ command: (id: String, name: String)? = nil) { click = place; self.command = command }
