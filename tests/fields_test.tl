@@ -64,6 +64,8 @@ local function test_shortcuts()
     it:is("Redo", VALUE, "one\necho two-$((1+1))\nx")
     it:press("Meta+z")
     it:is("Undo with Cmd", VALUE, "one\necho two-$((1+1))\n")
+    -- The selection of the undone change comes after its text.
+    it:pause()
     it:js("its.field('a.txt').setSelectionRange(6, 6)")
     it:press("Control+Enter")
     it:text("+echo", "two-2\n")

@@ -128,7 +128,7 @@ local class Page
     local came, why = self.page:wait("async wanted => JSON.stringify(" .. script .. ") === JSON.stringify(wanted)", wanted)
     if came == nil then
       local is = self.page:run("async () => JSON.stringify(" .. script .. ")")
-      local shows = self.page:run("its.all('.tag').map(it => it.textContent).join('\\n') + `\\nthe current window: ${its.current()}, the cursor: ${document.activeElement.className} of ${document.activeElement.closest('.window') && its.name(document.activeElement.closest('.window'))}\\n` + (its.field('+Errors')?.value ?? '')")
+      local shows = self.page:run("its.all('.tag').map(it => it.textContent).join('\\n') + `\\nthe current window: ${its.current()}, the cursor: ${document.activeElement?.className} of ${document.activeElement?.closest('.window') && its.name(document.activeElement.closest('.window'))}, the address: ${location.href} ${document.readyState}\\n` + (its.field('+Errors')?.value ?? '')")
       error(what .. ": " .. (if is ~= nil then tostring(is) else tostring(why) end) .. "\nwanted: " .. assert(Json.encode(wanted)) .. "\nthe tags:\n" .. tostring(shows), 2)
     end
   end
