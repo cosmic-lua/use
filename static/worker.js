@@ -116,7 +116,7 @@ async function first(loading) {
  * Puts the compiled programs that a start runs on the disk, so that this start does not compile them (site/builds.tl). `loading` is what `builds`
  * returns. `sum` names the version of cosmic and of the programs. The file `/compiled` has the one for which this was done last. If they do not load,
  * cosmic compiles the programs. The next start does not try again, because a change of the disk would end the saved machine.
- * It first removes all that cosmic compiled for the version before, which nothing uses again.
+ * It first removes all that cosmic compiled before, so that the disk does not grow with each version. cosmic compiles a person's own programs again.
  */
 async function build(disk, loading, sum) {
   const files = new Map(disk.list().map(({path, kind, bytes}) => [path, {kind, bytes}])), mark = files.get('/compiled')?.bytes, was = new Uint8Array(mark?.size ?? 0);
