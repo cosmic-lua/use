@@ -137,6 +137,15 @@ local function test_typing_at_a_closed_section()
     local joined = broken:gsub("## Three", "x## Three")
     typed(joined, at(joined, "x## Three"))
     shows(desk, "p.md", joined)
+    -- Delete at the end of a closed heading takes a line break of the section, so that opens too.
+    click(desk, "p.md", "## One")
+    local fewer = joined:gsub("deep words\n\n", "deep words\n")
+    typed(fewer, at(fewer, "## Two") - 1)
+    shows(desk, "p.md", fewer)
+    -- What a program adds at the end belongs to the last section.
+    click(desk, "p.md", "## Two more")
+    desk:line("home.md", "printf 'more\\n\\n## Four\\n\\nz\\n' | win write p.md/add")
+    shows(desk, "p.md", fewer:sub(1, at(fewer, "## Two more") + 11) .. "## Four\n\nz\n")
     -- Another file in the same window has its own sections.
     click(desk, "p.md", "# Plan")
     desk:line("p.md", "")

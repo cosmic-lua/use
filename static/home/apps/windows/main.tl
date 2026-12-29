@@ -588,9 +588,14 @@ function Outline.of(window: Part): Sections
   return its
 end
 
+--- Returns whether the page shows the headings of a window.
+function Outline.shows(window: Part): boolean
+  return window.windows == nil and (kind_of(name_of(window)) == "markdown" or is_free(window) or (window.rendered and prints(window)))
+end
+
 --- Sends the page the headings of a window.
 function Outline.sent(window: Part)
-  local shows = window.windows == nil and (kind_of(name_of(window)) == "markdown" or is_free(window) or (window.rendered and prints(window)))
+  local shows = Outline.shows(window)
   local all: {Host.Section} = {}
   if shows and #window.body <= MOST.colors then all = Outline.of(window):for_page() end
   if #all == 0 and window.outlined ~= true then return end
@@ -933,6 +938,8 @@ local function add_output(window: Part, text: string)
       drawn(window)
     elseif window.rendered then
       caught_up(window, true)
+    elseif Outline.shows(window) then
+      colored(window)
     end
   end
 end
@@ -4322,7 +4329,10 @@ local function write(path: string, data: string, person: boolean, asker?: string
       Outline.of(part)
       if cursor ~= nil then
         local bytes, more = Lines.byte(data, cursor), Updates.difference(data, body)
-        Outline.open(part, if more.at <= bytes then bytes + #more.now - #more.was else bytes end)
+        bytes = if more.at <= bytes then bytes + #more.now - #more.was else bytes end
+        Outline.open(part, bytes)
+        -- A change at the start of the line below a closed section can add or remove a line break in it.
+        Outline.open(part, bytes - 1)
       end
     end
     part.old = nil

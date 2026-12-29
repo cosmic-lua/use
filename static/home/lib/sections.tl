@@ -30,6 +30,15 @@ local function lined(text: string, change: Updates.Change): Updates.Change
   return if change.was == "" then { at = change.at - back, was = "", now = piece } else { at = change.at - back, was = piece, now = "" } end
 end
 
+--- Returns the set of the numbers in `list`.
+local function set(list: {integer}): {integer: boolean}
+  local out: mut {integer: boolean} = {}
+  for _, one in ipairs(list) do
+    out[one] = true
+  end
+  return out
+end
+
 local class Sections
   --- The first byte of each collapsed heading, and the text that these places fit.
   mut closed: {integer}
@@ -69,7 +78,7 @@ local class Sections
       for _, block in ipairs(its.blocks) do
         if block.node.kind ~= "heading" then continue end
         local last = block.offset + block.node.offset + block.node.length - 2
-        all[#all + 1] = { at = block.offset, from = text:find("\n", last, true) or (#text + 1), past = finish, level = assert(block.node.level) }
+        all[#all + 1] = { at = block.offset, from = text:find("[\r\n]", last) or (#text + 1), past = finish, level = assert(block.node.level) }
       end
       for i, one in ipairs(all) do
         for n = i + 1, #all do
@@ -82,18 +91,12 @@ local class Sections
       self.read, self.all = its, all
     end
     local kept: mut {integer} = {}
+    local closed = set(self.closed)
     for _, one in ipairs(self.all) do
-      if self:has(one.at) then kept[#kept + 1] = one.at end
+      if closed[one.at] == true then kept[#kept + 1] = one.at end
     end
     self.closed = kept
     return self.all
-  end
-
-  function has(self, at: integer): boolean
-    for _, one in ipairs(self.closed) do
-      if one == at then return true end
-    end
-    return false
   end
 
   --- Collapses the section of the heading at the byte `at`, or opens it. With `all`, does the same to each section whose heading has that level.
@@ -103,11 +106,12 @@ local class Sections
     for _, one in ipairs(headings) do
       if one.at == at then level = one.level end
     end
-    local opens = self:has(at)
+    local closed = set(self.closed)
+    local opens = closed[at] == true
     local now: mut {integer} = {}
     for _, one in ipairs(headings) do
       local its = one.at == at or (all and one.level == level)
-      if (its and not opens) or (not its and self:has(one.at)) then now[#now + 1] = one.at end
+      if (its and not opens) or (not its and closed[one.at] == true) then now[#now + 1] = one.at end
     end
     self.closed = now
   end
@@ -116,8 +120,10 @@ local class Sections
   function open(self, bytes: integer): boolean
     if #self.closed == 0 then return false end
     local now: mut {integer} = {}
-    for _, one in ipairs(self:headings()) do
-      if self:has(one.at) and not (bytes >= one.from and bytes < one.past) then
+    local headings = self:headings()
+    local closed = set(self.closed)
+    for _, one in ipairs(headings) do
+      if closed[one.at] == true and not (bytes >= one.from and bytes < one.past) then
         now[#now + 1] = one.at
       end
     end
@@ -146,8 +152,9 @@ local class Sections
     local last = if self.of:sub(-1) == "\n" then #self.of else #self.of + 1 end
     ends[last] = units(math.max(last, bytes + 1))
     local out: mut {Host.Section} = {}
+    local closed = set(self.closed)
     for i, one in ipairs(headings) do
-      out[#out + 1] = { at = starts[i]![1]!, from = starts[i]![2]!, to = ends[one.past] or 0, closed = self:has(one.at) }
+      out[#out + 1] = { at = starts[i]![1]!, from = starts[i]![2]!, to = ends[one.past] or 0, closed = closed[one.at] == true }
     end
     return out
   end
