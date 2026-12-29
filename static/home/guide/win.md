@@ -7,7 +7,7 @@ Each window has an id, such as `k3f9a`. You can use its name in place of the id.
 ## read
 
 - `win ls` lists the windows, each with its id, name and state.
-- `win cat k3f9a/body` prints the text, and `win cat k3f9a/tag` prints the tag.
+- `win cat k3f9a/body` prints the text, and `win cat k3f9a/tag` prints the tag. `win cat k3f9a/ran` prints the line that made the window.
 - `win take +Notes/body` prints the text and empties the window.
 - `win cat k3f9a/state` prints what its program reported, as JSON.
 - `win cat k3f9a/values` prints the values of its forms, as JSON.

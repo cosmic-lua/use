@@ -19,7 +19,7 @@ local function test_cd_before_a_line_sets_the_folder()
   Desk.run(function(desk)
     desk:line("home.md", "cd sub && ls")
     desk:text("sub/+ls", "one.txt")
-    assert(desk:window("sub/+ls").tag:find("| ls$") ~= nil, desk:picture())
+    assert(desk:window("sub/+ls").tag:find("| $") ~= nil, desk:picture())
     -- A line in that window runs in its folder, and `cd` there leads on to another window.
     desk:line("sub/+ls", "cd deep; cat two.txt")
     desk:text("sub/deep/+cat", "two\n")

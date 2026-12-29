@@ -73,6 +73,17 @@ function Own.mine(name: string): boolean
   return came ~= Own.text("apps/" .. name .. "/main.tl")
 end
 
+--- Returns the names of the apps of which the person has an own version.
+function Own.own(): {string}
+  local out: mut {string} = {}
+  local names, _ = Fs.list(Own.HOME .. "/apps")
+  for _, name in ipairs(names or {}) do
+    if Own.mine(name) then out[#out + 1] = name end
+  end
+  table.sort(out)
+  return out
+end
+
 --- Returns true if the app `name` is a word: a command for the page or for the window where it runs ([`Link.word`], [`Link.does`], [`Link.from`]). It shows no window of its own.
 function Own.word(name: string): boolean
   if not Own.has(name) then return false end

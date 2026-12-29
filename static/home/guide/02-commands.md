@@ -29,7 +29,7 @@ For one command you need no shell window. A line after the bar of a tag runs too
 
 1. Open [practice/plan.md](~/practice/plan.md). Type `grep -n map *` after the bar of its tag and press Enter.
 2. The window `practice/+grep` shows the output. The line runs in the folder of the window, so `*` means the files in `practice`.
-3. Change the line to `grep -n snacks *` and press Enter. The same window shows the new output.
+3. Press Up, change the line to `grep -n snacks *` and press Enter. The same window shows the new output.
 
 In the tag of a shell, the line goes to that shell. In any other tag, each line runs alone, so `cd` lasts only for its line. `cd practice && ls` runs `ls` in `practice`, and its window is `practice/+ls`.
 
