@@ -6,6 +6,8 @@ import Host
 final class Groups {
   private unowned let owner: WindowView
   private var all: [Remark] = [], shown: [String: Group] = [:], late = false
+  /// The comments that another closed while the person types an answer.
+  private var closed: Set<String> = []
   private struct Seen: Equatable { let wide: CGFloat, dark: Bool, style: Style }
   /// The width and the look for which the groups have their places.
   private var seen: Seen?
@@ -21,7 +23,7 @@ final class Groups {
   func set(_ new: [Remark]) {
     if new.isEmpty && all.isEmpty { return }
     let kept = all.filter { one in !new.contains { $0.id == one.id } && shown[one.id]?.unsent == true }
-    all = new + kept.map { var one = $0; one.closed = true; one.folded = nil; return one }; again()
+    closed = Set(kept.map(\.id)); all = new + kept.map { var one = $0; one.folded = nil; return one }; again()
   }
   func edited(at: Int, was: Int, now: Int) { for n in all.indices { all[n].edited(at: at, was: was, now: now) } }
   /// Puts the groups at their places again, with the next layout of the window.
@@ -52,7 +54,7 @@ final class Groups {
     let view = owner.view, now = Seen(wide: view.bounds.width, dark: look.dark, style: look.style); if !late && now == seen { return }
     let wide = min(view.bounds.width - 2 * look.pad, look.style.number("width", 640)); if wide < 40 { return }
     late = false; seen = now
-    for one in all { let its = shown[one.id] ?? Group(self, one, look); shown[one.id] = its; its.fill(one, look, wide: wide) }
+    for one in all { let its = shown[one.id] ?? Group(self, one, look); shown[one.id] = its; its.fill(one, look, wide: wide, closed: closed.contains(one.id)) }
     for (id, one) in shown where !all.contains(where: { $0.id == id }) { one.leave(); shown[id] = nil }
     // The comments of each line, in the order of their words.
     var lines: [Place: [Group]] = [:]
@@ -120,7 +122,7 @@ final class Group: Plain {
   private let send = Press(), shut = Press(), note = NSTextField(labelWithString: "closed meanwhile")
   private var its: Remark, look: Look, texts: [(who: NSTextField, text: Said)] = [], lines: [CGFloat] = []
   /// The words that the program does not have yet, and whether the comment closes with them.
-  private var sent: String?, closes = false, wide: CGFloat = 0
+  private var sent: String?, closes = false, wide: CGFloat = 0, closed = false
   var folded: Bool { its.folded == true }
 
   init(_ groups: Groups, _ one: Remark, _ look: Look) {
@@ -140,7 +142,7 @@ final class Group: Plain {
   /// Adds what the person typed as an answer, and closes the comment if `closes` is true. The words stay in the field until they are in the comment.
   private func reply(closes: Bool = false) {
     let words = words; if words.isEmpty && !closes { window?.makeFirstResponder(answer); return }
-    var what: [String: Any] = ["words": words]; if closes { what["closed"] = true } else if its.closed == true { what["closed"] = false }
+    var what: [String: Any] = ["words": words]; if closes { what["closed"] = true } else if closed { what["closed"] = false }
     groups?.say(id, what); sent = words; self.closes = closes
     if closes { groups?.leave() }
   }
@@ -151,12 +153,12 @@ final class Group: Plain {
     return (whole.date(from: at) ?? part.date(from: at)).map(time.string) ?? at
   }
   /// Shows the present texts of the comment.
-  func fill(_ one: Remark, _ look: Look, wide: CGFloat) {
-    let other = one.says != its.says, dress = look.style != self.look.style || look.dark != self.look.dark || texts.isEmpty; its = one; self.look = look
+  func fill(_ one: Remark, _ look: Look, wide: CGFloat, closed: Bool) {
+    let other = one.says != its.says, dress = look.style != self.look.style || look.dark != self.look.dark || texts.isEmpty; its = one; self.look = look; self.closed = closed
     sign.side = 3; sign.round = look.round; sign.turned = look.paper; sign.alphaValue = one.pale == true ? 0.5 : 1
     sign.set("\(folded ? "▸" : "▾")\(one.says.count)", look.mono, look.link); sign.name = "Comment: \(one.says.first?.text ?? "")"; sign.toolTip = one.says.first?.text
     if dress { color = nil; answer.look = look; send.set("Answer", look.mono, look.link); shut.set("Close", look.mono, look.link); send.name = "Answer"; shut.name = "Close"; note.font = look.mono; note.textColor = look.soft; needsDisplay = true }
-    note.isHidden = one.closed != true
+    note.isHidden = !closed
     // The field stays in view below a new text.
     if other, window?.firstResponder === answer { groups?.grown = self }
     if other || dress {

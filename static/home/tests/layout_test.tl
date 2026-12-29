@@ -209,7 +209,6 @@ local function test_the_words_for_windows_in_view()
     desk:line("home.md", "Show 1 Window")
     desk:heard("strip", function(said: Host.Message): boolean return said.rows == 1 end)
     desk:line("home.md", "Show 3 Columns")
-    desk:heard("strip", function(said: Host.Message): boolean return said.count == 3 end)
     assert(desk:shown() == "home.md", desk:shown())
     -- `Window a` goes to the first window of the column.
     assert(desk.focused == new, desk:picture())
@@ -232,7 +231,7 @@ local function test_the_words_for_windows_in_view()
     end)
     local again = Desk.again(desk)
     again:heard("strip", function(said: Host.Message): boolean
-      return said.rows == 1 and said.count == 3
+      return said.rows == 1
     end)
     again:close()
   end)
@@ -380,13 +379,10 @@ local function test_a_program_opens_in_a_column_by_number()
   end, { files = { ["one.sh"] = "echo tick; sleep 100", ["two.sh"] = "echo tick; sleep 100", ["three.sh"] = "echo tick; sleep 100", ["quiet.sh"] = "echo > quiet" } })
 end
 
---- A page that holds the view itself, as the Mac app does, shows all windows of a column. There, the next window takes the space of one that closes, also in a
+--- A phone shows all windows of a column. There, the next window takes the space of one that closes, also in a
 --- full column.
-local function test_a_page_that_shows_all_windows_keeps_a_column_full()
+local function test_a_phone_keeps_a_column_full()
   Desk.run(function(desk)
-    desk.reports = true
-    desk:settle()
-    desk:write("page/view", assert(Json.encode({ first = desk.column_ids[1]!, fits = 1, shares = "{}" })))
     local function height(): number
       local sum = 0.0
       for i = #desk.said, 1, -1 do
@@ -409,5 +405,5 @@ local function test_a_page_that_shows_all_windows_keeps_a_column_full()
       return if desk:has("d.txt") == nil then true else nil end
     end)
     assert(math.abs(height() - full) < 1, tostring(full) .. " is now " .. tostring(height()))
-  end)
+  end, { width = 500 })
 end

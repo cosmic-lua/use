@@ -3,20 +3,19 @@ import Foundation
 
 /// A mark that the person or a program drew on a window, as the program sends it: `Host.Mark` in static/home/lib/host.tl. The program decides on which words
 /// a mark is. Only a host knows where these words stand, so it gives the mark its place.
-public struct Mark: Decodable, Sendable {
-  public enum Kind: String, Decodable, Sendable { case pen, arrow, box, text }
-  public struct Spot: Decodable, Sendable {
-    public var from: Int, to: Int, picture: Bool?, wide: Double?
-    public var range: NSRange { NSRange(location: max(from, 0), length: max(to - from, 0)) }
-    /// Whether the words are gone, until the program sends the mark again.
-    public var lost: Bool { from < 0 }
-    mutating func edited(at: Int, was: Int, now: Int) {
-      if to <= from { return }
-      (from, to) = moved((from, to), at: at, was: was, now: now); if to <= from { (from, to) = (-1, -1) }
-    }
-  }
-  public var id: String, kind: Kind, on: Spot, to: Spot?, points: [[Double]]?, path: String?, text: String?, lines: [String]?, pale: Bool?
+public typealias Mark = Message.Mark
 
+extension Message.Spot {
+  public var range: NSRange { NSRange(location: max(from, 0), length: max(to - from, 0)) }
+  /// Whether the words are gone, until the program sends the mark again.
+  public var lost: Bool { from < 0 }
+  mutating func edited(at: Int, was: Int, now: Int) {
+    if to <= from { return }
+    (from, to) = moved((from, to), at: at, was: was, now: now); if to <= from { (from, to) = (-1, -1) }
+  }
+}
+
+extension Message.Mark {
   /// Moves the words behind a change of the text. If that is not enough, the program sends the marks again.
   public mutating func edited(at: Int, was: Int, now: Int) {
     on.edited(at: at, was: was, now: now); to?.edited(at: at, was: was, now: now)
@@ -25,7 +24,7 @@ public struct Mark: Decodable, Sendable {
   /// Returns the shape of the mark. `on` and `end` are the present rectangles of its words and of those at the end of an arrow.
   public func placed(on: CGRect, end: CGRect? = nil) -> Placed {
     let end = end ?? on
-    func scale(_ spot: Spot, _ box: CGRect) -> Double { if let wide = spot.wide, wide > 0, box.width > 0 { return Double(box.width) / wide }; return 1 }
+    func scale(_ spot: Message.Spot, _ box: CGRect) -> Double { if let wide = spot.wide, wide > 0, box.width > 0 { return Double(box.width) / wide }; return 1 }
     var out = Placed(kind, id: id); out.text = text ?? ""; out.lines = lines ?? []; out.pale = pale == true
     if let path { let part = scale(self.on, on); out.strokes = Placed.strokes(path).map { $0.map { CGPoint(x: on.minX + $0.x * part, y: on.minY + $0.y * part) } }; return out }
     if let points {
@@ -47,8 +46,8 @@ public struct Mark: Decodable, Sendable {
 
 /// A mark with a place on a window. All numbers are points from the start of the text, before a scroll.
 public struct Placed: Sendable {
-  public var id: String?, kind: Mark.Kind, points: [CGPoint] = [], strokes: [[CGPoint]] = [], text = "", lines: [String] = [], pale = false
-  public init(_ kind: Mark.Kind, id: String? = nil, _ points: [CGPoint] = []) { self.kind = kind; self.id = id; self.points = points }
+  public var id: String?, kind: Message.Shape, points: [CGPoint] = [], strokes: [[CGPoint]] = [], text = "", lines: [String] = [], pale = false
+  public init(_ kind: Message.Shape, id: String? = nil, _ points: [CGPoint] = []) { self.kind = kind; self.id = id; self.points = points }
 
   /// Returns the mark after a drag by `x` and `y`, of the whole mark or of the one point that `end` names: a corner of a box (0 to 3, from the top left
   /// around it) or an end of an arrow.

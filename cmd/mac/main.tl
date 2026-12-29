@@ -21,6 +21,7 @@ local Codec = require("cosmic.codec")
 local Commit = require("site.commit")
 local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
+local Message = require("cmd.mac.message")
 local Proc = require("cosmic.proc")
 local String = require("cosmic.string")
 local Testflight = require("cmd.ios.testflight")
@@ -99,6 +100,7 @@ local function build(product: string): string
   assert(Fs.stat(MACHINE) ~= nil, "there is no " .. MACHINE .. ": cmd/machine/main.tl says how to make it")
   assert(Fs.remove_tree("mac/CosmicHost.xcframework"))
   assert(Fs.copy_tree(MACHINE .. "/CosmicHost.xcframework", "mac/CosmicHost.xcframework"))
+  Message.make()
   run({ "/usr/bin/swift", "build", "-c", "release", "--package-path", "mac", "--product", product }, 15)
   return "mac/.build/release/" .. product
 end
