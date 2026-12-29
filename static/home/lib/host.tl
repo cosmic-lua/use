@@ -168,27 +168,65 @@ local record Host
     "box"
     "text"
   end
-  --- The words that a mark is on: a range in the text, and the words. An empty range means that they were deleted there, or, if `text` is "", that the mark is
-  --- on no words. `box` is the rectangle of the words when the mark was drawn: the left, the top, the width and the height.
+  --- Words in the text of a window. The host knows the rectangle in which they stand now. Without words, that is the start of the text, without a size.
   record Spot
     from: integer
     to: integer
-    text: string
-    box?: {number}
+    --- The words are the source of a picture, or, without words, the whole text of the window can be one. Then its rectangle counts.
+    picture?: boolean
+    --- For a picture: its width when the mark was drawn. If it has another width now, all distances of the mark change with it.
+    wide?: number
   end
-  --- A mark on a window (lib/drawing.tl). All numbers are in points from the start of the text, before a scroll. The host moves the mark with the
-  --- rectangle of its words. Without numbers, it chooses a place at the words.
+  --- A mark on a window (lib/drawing.tl). If its words are not in sight, as in a fold, the mark is not either.
+  --- When the person edits the text, the host only moves the words behind the change. The program sends the marks again if that is not enough.
   record Mark
-    id?: string
+    id: string
     kind: Shape
     on: Spot
     --- The words at the end of an arrow.
     to?: Spot
-    --- `x1 y1 x2 y2` of a box or an arrow, or `x y` of a text.
-    points?: {number}
-    --- The lines of a pen, as `d` in SVG, with only `M` and `L`.
+    --- The two corners of a box, the two ends of an arrow, or the start of a text. A point is `u v x y`: from the left of the words `u` times their width
+    --- and `x` points, from the top `v` times their height and `y` points. The end of an arrow counts from the words `to`, if there are some. An
+    --- arrow without points goes from the side of the one words to the near side of the others.
+    points?: {{number}}
+    --- The lines of a pen, as `d` in SVG with only `M` and `L`, in points from the top left of the words.
     path?: string
     text?: string
+    --- The same text in the lines that the window shows.
+    lines?: {string}
+    --- Whether the words were deleted. The mark is then at a letter beside their place.
+    pale?: boolean
+  end
+  --- A word of the text, or the source of a picture: a range in the `text` of [`Near`], and its rectangle.
+  record Word
+    from: integer
+    to: integer
+    x: number
+    y: number
+    w: number
+    h: number
+  end
+  --- The words near a stroke, in their order: a part of the source, which starts at `at`, and the words of it that the window shows.
+  record Near
+    at: integer
+    text: string
+    words: {Word}
+  end
+  --- What the person drew: the line `stroke` of `ctl`. All numbers are points from the start of the text, before a scroll. The program chooses the words
+  --- that the mark is on. A line of the pen soon after another one and beside it belongs to the same mark.
+  record Stroke
+    kind: Shape
+    --- The mark that the person changed. With only `kind`, `id` and `text`, its words changed and not its place.
+    id?: string
+    --- `x1 y1 x2 y2` of a box or an arrow, or `x y` of a text.
+    points?: {number}
+    path?: string
+    text?: string
+    near?: Near
+    --- The end of an arrow that the person moved, 1 or 2. The other one stays on its words, and `on` or `to` has the present rectangle of these.
+    moved?: integer
+    on?: {number}
+    to?: {number}
   end
 
   enum Scheme
