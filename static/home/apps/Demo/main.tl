@@ -130,8 +130,8 @@ for event in events do
   end
 end
 
--- The columns of the demo close. The plan and the notes move to the last column that is left. If the person has closed all windows that were there
--- before, nothing can be restored, and the demo ends without that.
-assert(Link.write(agent .. "/ctl", "del"))
+-- The columns of the demo close. The plan and the notes move to the last column that is left. The person can have closed the agent, or all windows that
+-- were there before. The demo then ends without these two steps.
+local _, _ = Link.write(agent .. "/ctl", "del")
 local _, _ = Link.write("page/layout", before)
 assert(Link.write(own .. "/ctl", "del"))
