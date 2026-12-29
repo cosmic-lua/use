@@ -118,30 +118,37 @@ end
 --- Taps of a finger select a word, then larger units, in a rendered text and in the source.
 local function test_taps_select_larger_units()
   Page.run({ width = 393, height = 659, scale = 3, phone = true }, function(it: Page)
-    it:put("s.md", "One a. Two b. Three c.\n\n" .. ("Five e. Six f.\n\n"):rep(60))
-    it:line("home.md", "Open s.md")
-    it:text("s.md", "Three c.")
-    it:is("the window", "its.current()", "s.md")
-    it:js("document.activeElement.blur()")
     --- Taps on `words`, and checks the selection.
     local function tap(words: string, wanted: string, times?: integer)
-      local at = it:at("words => { const {left, top, width, height} = its.words('s.md', words).getClientRects()[0]; return {x: left + width / 2, y: top + height / 2}; }", words)
+      local at = it:at("words => { const {left, top, width, height} = its.words('home.md', words).getClientRects()[0]; return {x: left + width / 2, y: top + height / 2}; }", words)
       for _ = 1, times or 1 do
         assert(it.page:tap(at))
       end
-      it:is("a tap on " .. words, "its.held('s.md') ?? ''", wanted)
+      it:is("a tap on " .. words, "its.held('home.md') ?? ''", wanted)
     end
-    tap("Two", "Two", 2)
+    local FIRST <const>, ALL <const> = "This page shows text windows, side by side in columns.", "(it => [it.startsWith('This page shows'), it.endsWith('can change.')])(its.held('home.md') ?? '')"
+    tap("windows", "windows", 2)
     -- However slow the next tap is.
     assert(Clock.sleep(Clock.ms(600)))
-    tap("Two", "Two b.")
-    assert(Clock.sleep(Clock.ms(600)))
-    tap("One", "One a. Two b. Three c.")
-    swipe(it, 200, 400, 0, -100)
-    it:is("a scroll keeps it", "its.held('s.md') ?? ''", "One a. Two b. Three c.")
+    tap("windows", FIRST)
+    assert(it.page:tap(it:at("its.middle(its.words('home.md', 'side'))")))
+    it:is("the paragraph", ALL, { true, true })
+    swipe(it, 200, 500, 0, -60)
+    it:is("a scroll keeps it", ALL, { true, true })
+    tap("basics", "")
+    -- The same in the source.
     it:js("document.activeElement.blur()")
-    it:command("s.md", "Edit")
-    it:is("the source", "its.field('s.md').checkVisibility()", true)
-    it:is("its selection", "its.field('s.md').value.slice(its.field('s.md').selectionStart, its.field('s.md').selectionEnd)", "One a. Two b. Three c.")
+    it:command("home.md", "Edit")
+    it:is("the source", "its.field('home.md').checkVisibility()", true)
+    it:js("() => { its.field('home.md').scrollTop = 0; document.activeElement.blur(); }")
+    local field = it:at("() => { const {left, top} = its.field('home.md').getBoundingClientRect(); return {x: left + 40, y: top + 70}; }")
+    assert(it.page:tap(field))
+    assert(it.page:tap(field))
+    local chosen <const> = "(it => it.value.slice(it.selectionStart, it.selectionEnd))(its.field('home.md'))"
+    it:is("a word", chosen, "This")
+    assert(it.page:tap(field))
+    it:is("its sentence", chosen, FIRST)
+    assert(it.page:tap(it:at("() => { const {left, bottom} = its.field('home.md').getBoundingClientRect(); return {x: left + 40, y: bottom - 60}; }")))
+    it:is("a tap beside it", chosen, "")
   end)
 end
