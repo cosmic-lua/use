@@ -87,7 +87,7 @@ public final class Machine {
   /// The end of what the programs wrote to the standard error.
   public private(set) var faults = ""
 
-  private let carrier: Carrier, first: String, key: Data?
+  private let carrier: Carrier, first: String, able: [String], key: Data?
   private let reading = DispatchQueue(label: "machine.read"), writing = DispatchQueue(label: "machine.write")
   private var events = Lines(), lines = Lines()
   private var started = false, stopping = false
@@ -96,10 +96,11 @@ public final class Machine {
   /// Is signalled when the machine has ended.
   private let gone = DispatchSemaphore(value: 0)
 
-  /// Prepares a machine that `carrier` runs. `first` is the path of its first program (static/boot.tl), and `key` opens a locked disk.
-  public init(_ carrier: Carrier, first: String, key: Data? = nil) {
+  /// Prepares a machine that `carrier` runs. `first` is the path of its first program (static/boot.tl), `able` names what the app can do
+  /// (static/home/lib/able.tl), and `key` opens a locked disk.
+  public init(_ carrier: Carrier, first: String, able: [String], key: Data? = nil) {
     signal(SIGPIPE, SIG_IGN)
-    self.carrier = carrier; self.first = first; self.key = key
+    self.carrier = carrier; self.first = first; self.able = able; self.key = key
   }
 
   /// Starts the machine. `keys` are the person's keys by host, which its programs can use and cannot read, and what `keeps`
@@ -125,7 +126,7 @@ public final class Machine {
       ask(["id": "", "service": its])
     }
     // The window program sends all that it shows.
-    if goes_on { call("page/again", "", n: 0) } else { ask(["id": Self.windows, "start": ["words": [first]]]) }
+    if goes_on { call("page/again", "", n: 0) } else { ask(["id": Self.windows, "start": ["words": [first] + able]]) }
     return goes_on
   }
 

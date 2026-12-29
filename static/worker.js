@@ -212,7 +212,7 @@ try {
   // If the window program did not answer the last page in 5 seconds, it hangs, and the machine starts again.
   const resumed = await (disk && made.resume(disk, module, note => note.sum === sum && !note.hangs));
   host = made;
-  if (resumed) { woken = true; waits_since = performance.now(); resumed.note.rests.forEach((rest, n) => streams[n].back(rest)); ask({n: 0, path: 'page/again', data: ''}); } else request({start: {words: ['/boot/main.tl']}});
+  if (resumed) { woken = true; waits_since = performance.now(); resumed.note.rests.forEach((rest, n) => streams[n].back(rest)); ask({n: 0, path: 'page/again', data: ''}); } else request({start: {words: ['/boot/main.tl', 'Draw', 'Lock', 'Talk', 'Tailnet']}});
   early.splice(0).forEach(ask);
   const ends = made.run(module);
   begun.resolve();

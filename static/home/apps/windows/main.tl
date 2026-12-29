@@ -43,6 +43,7 @@
 local Channel = require("cosmic.channel")
 local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
+local Able = require("lib.able")
 local Complete = require("lib.complete")
 local Env = require("cosmic.env")
 local Failure = require("cosmic.failure")
@@ -71,6 +72,7 @@ local Palette = require("lib.palette")
 local Past = require("lib.past")
 local Settings = require("lib.settings")
 local Sheet = require("lib.sheet")
+local Signs = require("lib.signs")
 local Theme = require("lib.theme")
 local View = require("lib.view")
 local Words = require("lib.words")
@@ -177,8 +179,8 @@ local record Part
   mut begins?: boolean
   --- Whether the body is still that of the program before. The first output of this one replaces it.
   mut old?: boolean
-  --- The key that a program asks for here: its host, the start of the key, and a prompt.
-  mut hidden?: string
+  --- The key that a program asks for here.
+  mut asks?: Host.Ask
   --- The connections that follow `event`.
   followers: mut {Watcher}
   --- The window that shows the output of the last line run from here.
@@ -332,6 +334,11 @@ local record Going
   mut layout: function(): {Host.Column}
   --- Sends the page the columns, their windows and the view. `id` is the part that the next message goes to.
   mut shows: function(id?: string)
+  --- The commands that are not in the tag of the page because the host lacks them ([`Able.tag`]).
+  mut lacking: {string}
+  --- Tells the host what the numbers of the columns and the letters of the windows show, if that changed. `signed` is what it has.
+  mut signs: function()
+  mut signed: string
   --- Moves the view by `by` columns.
   mut turn: function(by: integer): (true) | (nil, Failure)
   --- Brings a column, or the column of a window, into view.
@@ -403,7 +410,7 @@ local going: Going = {
   unkept = false, full = false, stir = function() end, source = Own.source("windows"), port = 0, status = "", notice = function(_: string)
   end, noticed = 0, words = "", view = View.new(2), layout = function(): {Host.Column}
     return {}
-  end, shows = function() end, bring = function(_: string)
+  end, shows = function() end, lacking = {}, signs = function() end, signed = "", bring = function(_: string)
   end, turn = function(_: integer): (true) | (nil, Failure) return true end, last_in = function(_: Part): Part?
     return nil
   end, follow = function() end, heights = function(_: Part): {string: number} return {} end, sized = function(_: Part, _?: string)
@@ -449,6 +456,7 @@ local function tell(what: Host.Message)
   end
   assert(Fs.stdout:write(assert(Json.encode_any(what)) .. "\n"))
   going.stir()
+  if what.kind == "layout" or what.kind == "status" or what.kind == "words" then going.signs() end
 end
 
 local function changed(what: Host.Message)
@@ -546,7 +554,7 @@ local function worded(id: string, tag: string, window?: Part)
     if index_of(none, one.word) ~= nil then dim[#dim + 1] = range end
   end
   local first = tag:match("^%s*([^%s|]+)") or ""
-  tell({ kind = "words", id = id, name = if WORDS[first] == true then "" else first end, ranges = Json.array(all), dim = Json.array(dim) })
+  tell({ kind = "words", id = id, name = if WORDS[first] == true then "" else first end, ranges = Json.array(all), dim = Json.array(dim), prints = window ~= nil and prints(window) })
 end
 
 local function tagged(part: Part)
@@ -666,7 +674,7 @@ local function offer(window: Part)
 end
 
 local function state(window: Part): Host.State
-  return { rendered = window.rendered, running = window.running ~= nil, changed = window.changed, input = window.input == true, free = is_free(window), fits = window.ran ~= nil and window.input ~= true and window.console == nil, console = window.console ~= nil, hidden = window.hidden or "", markdown = is_free(window) or kind_of(name_of(window)) == "markdown" }
+  return { rendered = window.rendered, running = window.running ~= nil, changed = window.changed, input = window.input == true, free = is_free(window), fits = window.ran ~= nil and window.input ~= true and window.console == nil, console = window.console ~= nil, asks = window.asks, markdown = is_free(window) or kind_of(name_of(window)) == "markdown" }
 end
 
 --- The collapsed sections of the windows (lib/sections.tl).
@@ -865,7 +873,9 @@ local function told_status(window: Part)
   local sends = window.listens
   if sends ~= nil then
     status = ""
-    if talks ~= "writing" then talks = String.trim(talks .. " [■](!Talk \"Stop\") " .. sends) end
+    if talks ~= Heard.STATES["writing"] then
+      talks = String.trim(talks .. " [■](!Talk \"Stop\") " .. sends)
+    end
   end
   local first = State.first(window.records or {})
   -- While a word is completed, the matches have the whole place.
@@ -1015,7 +1025,7 @@ local function marked(window: Part)
     out[#out + 1] = "#" .. tostring(Lines.units(window.sheet!.of, one.on.from - 1)) .. ",#" .. tostring(Lines.units(window.sheet!.of, one.on.past - 1)) .. " " .. one.on.text:gsub("\n+", "\n")
   end
   window.commented = table.concat(out, "\n\n")
-  changed({ kind = "marks", id = window.id, text = (window.marks or "") .. "\n\n" .. window.commented! })
+  changed({ kind = "marks", id = window.id, marked = Json.array(Signs.marked((window.marks or "") .. "\n\n" .. window.commented!)) })
 end
 
 local function add_output(window: Part, text: string)
@@ -1068,11 +1078,28 @@ going.layout = function(): {Host.Column}
     local windows: mut {Host.Row} = {}
     local given = going.view.given[column.id]
     for n, window in ipairs(column.windows or {}) do
-      windows[n] = { id = window.id, size = window.size, seen = going.view:shows(column.id, n), how = if given ~= nil and given!.id == window.id and given!.how ~= "share" then given!.how else nil end }
+      windows[n] = { id = window.id, size = window.size, seen = going.view:shows(column.id, n), letter = Lines.letter(n), how = if given ~= nil and given!.id == window.id and given!.how ~= "share" then given!.how else nil end }
     end
     out[#out + 1] = { id = column.id, size = going.view:width_of(i), windows = Json.array(windows), seen = going.view:has(i) }
   end
   return Json.array(out)
+end
+
+going.signs = function()
+  local all: mut {Signs.Column} = {}
+  for i, column in ipairs(columns) do
+    local windows: mut {Signs.Window} = {}
+    for n, one in ipairs(column.windows or {}) do
+      local first = State.first(one.records or {})
+      windows[n] = { id = one.id, name = name_of(one), state = if first ~= nil then first.state else "" end }
+    end
+    all[i] = { id = column.id, windows = windows }
+  end
+  local signs = Signs.of(all)
+  local now = assert(Json.encode_any(signs))
+  if now == going.signed then return end
+  going.signed = now
+  tell({ kind = "signs", signs = signs })
 end
 
 --- The connections that follow the page, and therefore all windows.
@@ -1553,7 +1580,7 @@ local function got(name: string, order?: string): (string) | (nil, Failure)
 end
 
 function going.holds(window: Part, name: string)
-  window.holds, window.rendered, window.hidden, window.sections = name, kind_of(name) ~= "", nil, nil
+  window.holds, window.rendered, window.asks, window.sections = name, kind_of(name) ~= "", nil, nil
 end
 
 local function get(window: Part): (true) | (nil, Failure)
@@ -2283,7 +2310,7 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
     local status = if result ~= nil then Child.shell_status(result) else 1 end
     Speed.took("command", line, started, status ~= 0 and status ~= 130 and not going.over)
     if window.running ~= handle then return end
-    window.running, window.hidden, window.stops, window.begins = nil, nil, nil, nil
+    window.running, window.asks, window.stops, window.begins = nil, nil, nil, nil
     if parts[window.id] == nil then return end
     if window.old == true then set_body(window, "") end
     -- The start of a report that did not come is output.
@@ -2858,7 +2885,7 @@ local function talk(window: Part, rest: string): (true) | (nil, Failure)
   else
     sends = if what["asking"] == true then "[+](!Enter \"Comment\")" elseif window.input == true then "[↑](!Enter \"Send\")" else "[►](!Enter \"Run\")" end
   end
-  window.talks, window.listens = "starting", sends
+  window.talks, window.listens = Heard.STATES["starting"], sends
   told_status(window)
   if in_body then
     local body = window.body
@@ -3063,7 +3090,16 @@ end
 local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (nil, Failure)} = {
   talk = talk,
   heard = words_came,
-  -- `talks TEXT` sets the microphone status from the page.
+  -- `hears STATE` says how the speech goes ([`lib.heard.STATES`]), and `talks TEXT` why there is none.
+  hears = function(window: Part, rest: string): (true) | (nil, Failure)
+    local words = Heard.STATES[rest]
+    if words == nil then
+      return nil, Failure.new("hears: `" .. rest .. "` is no state of a speech")
+    end
+    window.talks = words
+    told_status(window)
+    return true
+  end,
   talks = function(window: Part, rest: string): (true) | (nil, Failure)
     window.talks = if rest == "" then nil else rest end
     told_status(window)
@@ -3394,12 +3430,14 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
   -- `hidden HOST BEGINS PROMPT` makes the page ask for the key for HOST, which must match the pattern BEGINS. The browser keeps the key, and this
   -- program never receives it. `typed key:HOST` tells the followers of this window the name of the key, which they send to HOST in place of the key.
   hidden = function(window: Part, rest: string): (true) | (nil, Failure)
-    window.hidden = if rest == "" then nil else rest end
+    local host, begins, words = rest:match("^(%S+) (%S+) (.*)$")
+    local prompt = (words or "") .. ". The key goes only to " .. (host or "")
+    window.asks = if host ~= nil and begins ~= nil then { host = host, begins = begins, prompt = prompt, wrong = "This is not a valid key. " .. prompt } else nil end
     stated(window)
     return true
   end,
   typed = function(window: Part, rest: string): (true) | (nil, Failure)
-    window.hidden = nil
+    window.asks = nil
     stated(window)
     happened(window, { kind = "typed", text = rest })
     return true
@@ -3839,6 +3877,10 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     if its == nil then return nil, Failure.new(rest .. ": there is no such word") end
     return control(going.target(part, its), its.does)
   end
+  -- In a window, `draw pen` is for this program and not for the host, and so is the end of a drawing.
+  local here = part ~= nil and (rest ~= "" or (word == "draw" and part.sheet ~= nil and part.sheet!.tool ~= nil))
+  local able, lack = Able.does(if here then "" else word end)
+  if able == nil then return nil, lack end
   if word == "run" or word == "press" then
     rest = String.trim(rest)
     -- A word of the tags does the same wherever it is typed. A person's own version comes first, and runs as any other app.
@@ -4554,7 +4596,7 @@ going.complete = function(part: Part?, text: string): (true) | (nil, Failure)
   local known = if part == nil then { "New", "Back", "Newcol", "Tidy", "Map", "Lock", "Talk", "Draw", "Restart" }
     elseif is_window then { "New", "Look", "Next", "Previous", "More", "Less", "All", "Run", "Comment", "Bar", "Back", "Edit", "View", "Get", "Put", "Undo", "Redo", "Send", "Now", "Stop", "Del", "Map", "Talk" }
     else { "New", "Sort", "Map", "Delcol" } end
-  for _, one in ipairs(known) do
+  for _, one in ipairs(Able.of(known)) do
     commands_here[#commands_here + 1] = one
   end
   for _, one in ipairs({ "Left", "Right", "Column" }) do
@@ -4582,7 +4624,7 @@ going.complete = function(part: Part?, text: string): (true) | (nil, Failure)
     end,
     programs = function(): {string}
       local all: mut {string} = {}
-      for _, name in ipairs(Own.apps()) do
+      for _, name in ipairs(Able.of(Own.apps())) do
         all[#all + 1] = name
       end
       local shells, unread = Complete.shell()
@@ -4848,6 +4890,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
     end
     local _ = going.dress(Own.text("theme.tl"))
     going.strip()
+    going.signed = ""
     laid()
     going.completing = nil
     if going.picking ~= nil then
@@ -5231,7 +5274,7 @@ local function keep()
     all[#all + 1] = { away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, input = part.input == true, console = part.console or Json.null, folder = part.folder or Json.null, entered = Json.array(if part.entered ~= nil then part.entered!.lines else {} end), offered = part.offered, steps = Updates.stored(part.steps), undone = Updates.stored(part.undone), ran = part.ran or "", past = Json.array(if part.past ~= nil then part.past!.lines else {} end), asker = part.asker or Json.null, holds = part.holds or "", order = part.order or "", rendered = part.rendered, changed = part.changed, blank = part.blank == true, where = if part.sections ~= nil then Outline.place(part) else part.where or "" end,
       column = part.windows ~= nil, body = if part.changed or part.blank == true or prints(part) or name_of(part) == "" then part.body else false end }
   end
-  local ok, why = Fs.write(KEPT, assert(Json.encode({ began = "with Draw", tag = if going.line ~= "" then String.trim((halves(page_tag))) .. " | " .. going.line else page_tag end, past = Json.array(going.past.lines), first = going.view.first, shares = going.view:stored(), width = going.view.width, least = going.view.least, single = going.view.single, layout = assert(Json.encode_any(going.layout())), parts = Json.array(all), places = places_out(), trail = trail_out(), tops = going.view.tops })))
+  local ok, why = Fs.write(KEPT, assert(Json.encode({ began = "with Draw", lacking = Json.array(going.lacking), tag = if going.line ~= "" then String.trim((halves(page_tag))) .. " | " .. going.line else page_tag end, past = Json.array(going.past.lines), first = going.view.first, shares = going.view:stored(), width = going.view.width, least = going.view.least, single = going.view.single, layout = assert(Json.encode_any(going.layout())), parts = Json.array(all), places = places_out(), trail = trail_out(), tops = going.view.tops })))
   if ok ~= nil then
     going.full = false
     return
@@ -5278,7 +5321,11 @@ local function back(): boolean
   end
   -- The page needs these before the first columns.
   going.strip()
-  if kept == nil then return false end
+  if kept == nil then
+    local fresh_tag = Able.tag(page_tag, {})
+    page_tag, going.lacking = fresh_tag.text, fresh_tag.lacking
+    return false
+  end
   page_tag = Json.string_of(kept["tag"]) or page_tag
   --- Returns the stored lines of a history.
   local function lines_in(value: Json.Value?): Past.Lines
@@ -5300,6 +5347,12 @@ local function back(): boolean
   if kept["began"] ~= "with Draw" then
     page_tag = page_tag:gsub("^(Back Newcol Tidy List Map Talk) ", "%1 Draw ")
   end
+  local gone: mut {string} = {}
+  for i, one in ipairs(Json.array_of(kept["lacking"]) or {}) do
+    gone[i] = Json.string_of(one) or ""
+  end
+  local offers = Able.tag(page_tag, gone)
+  page_tag, going.lacking = offers.text, offers.lacking
   for _, row in ipairs(Json.array_of(kept["parts"]) or {}) do
     local one = Json.object_of(row) or {}
     local column = one["column"] == true

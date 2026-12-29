@@ -97,7 +97,7 @@ public struct Hearing {
   private var told = false
   /// An action that waits for the last words.
   private var then: (() -> Void)?
-  /// The last words about the sound, the time of its first piece, and the loudest one.
+  /// The last state of the sound, the time of its first piece, and the loudest one.
   private var said: String?, began: Date?, loudest = 0.0
   /// The longest time for the last words, in seconds.
   private static let last = 10.0
@@ -107,6 +107,8 @@ public struct Hearing {
   init(tell: @escaping (WindowView, String) -> Void) { self.tell = tell }
   var live: Bool { work != nil }
   private func says(_ one: WindowView, _ text: String) { tell(one, "talks \(text)") }
+  /// Says how the speech goes: `loud`, `silent` or `writing`. The program has the words for it.
+  private func hearing(_ one: WindowView, _ state: String) { tell(one, "hears \(state)") }
   /// Whether spoken words are still to come in the window `one`, or an action that waits for them.
   func hears(_ one: WindowView?) -> Bool { one != nil && self.one === one && (live || then != nil) }
 
@@ -127,7 +129,7 @@ public struct Hearing {
     if let then, hears(one) { self.then = then }
     guard live, !stopping, let one else { return }
     stopping = true; one.wave.clear(); let mine = count
-    says(one, "writing"); sound.stop(); finish()
+    hearing(one, "writing"); sound.stop(); finish()
     after(Self.last) { [weak self] in self?.ends(mine, "the last words did not arrive in time") }
   }
   /// The last words are in the window.
@@ -146,8 +148,8 @@ public struct Hearing {
     guard mine == count, live, !stopping, let one else { return }
     // 0 is the noise of a quiet room, and a loud voice is almost 1.
     one.wave.add([max(0, 1 + log10(max(loud, 1e-6)) / 2.5)]); if began == nil { began = Date() }; loudest = max(loudest, loud)
-    let now = loudest < Self.silent && -began!.timeIntervalSinceNow > Self.patience ? "no sound" : ""
-    if now != said { said = now; says(one, now) }
+    let now = loudest < Self.silent && -began!.timeIntervalSinceNow > Self.patience ? "silent" : "loud"
+    if now != said { said = now; hearing(one, now) }
   }
   private func after(_ seconds: Double, _ then: @escaping @MainActor () -> Void) { Task { try? await Task.sleep(for: .seconds(seconds)); then() } }
   private func ends(_ mine: Int, _ why: String) {

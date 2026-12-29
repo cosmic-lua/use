@@ -33,7 +33,7 @@ local function key(desk: Desk, name: string, how: string, at?: integer, asking?:
   end
   local status = if id == "page" then desk.page_status else desk.parts[id]!.status end
   local shown: mut {string} = {}
-  for name_of, inside in status:gmatch('<a href="!Complete (%d+)">(.-)</a>') do
+  for name_of, inside in status:gmatch('<a href="!Complete (%d+)" [^>]*>(.-)</a>') do
     shown[#shown + 1] = name_of .. ":" .. inside
   end
   return tag:sub(1, cursor) .. "^" .. tag:sub(cursor + 1) .. " [" .. table.concat(shown, " ") .. "]"
