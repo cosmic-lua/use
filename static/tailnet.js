@@ -5,8 +5,6 @@ import {Host} from './host.mjs';
 
 /** The name of the node's state in the file of the keys, as JSON. It has a space, so it is not the name of a host with a key. */
 const KEPT = 'tailnet node';
-/** The host whose requests github.js signs, or sends without a key if the person is not signed in. */
-const GITHUB = 'api.github.com';
 /** The socket at which a program finds tailscaled, and the ports of the node (tailnet.tl). */
 const SOCKET = '/var/run/tailscale/tailscaled.sock', WAYS = 1, ASKS = 2;
 /** The number of bytes that wait for the node before the machine makes a program wait (`UNSENT_MOST` in host.mjs). */
@@ -15,9 +13,9 @@ const LOOPBACK = /^(127\.[\d.]+|\[::1\]|localhost)$/;
 const encoder = new TextEncoder(), decoder = new TextDecoder();
 
 export class Tailnet {
-  /** `cosmic` is the program with which the node runs. `fault` hears the lines that the node logs. */
-  constructor({keys, module, cosmic, fault}) {
-    Object.assign(this, {keys, module, cosmic, fault, kept: '{}', on: false, running: null, last: 0, whole: new Set()});
+  /** `own` has the hosts that only the browser reaches, beside those with a key. `cosmic` is the program with which the node runs. `fault` hears the lines that the node logs. */
+  constructor({keys, own, module, cosmic, fault}) {
+    Object.assign(this, {keys, own, module, cosmic, fault, kept: '{}', on: false, running: null, last: 0, whole: new Set()});
     const kept = keys.all.get(KEPT);
     // `on` says whether the page is on a tailnet, also while the node starts. A fault in the state must not stop the page.
     try { if (kept) { this.on = JSON.parse(kept)['page.on'] === 'yes'; this.kept = kept; } } catch (error) { fault(`tailnet: ${error.message}`); }
@@ -95,8 +93,8 @@ export class Tailnet {
     const goal = scheme => (url, named) => { const [, host, port] = /^\w+:(.*):(\d+)$/.exec(url); return `${scheme} ${host} ${port}${named ? '' : ' any'}\n`; };
     const tls = this.leads(WAYS, goal('tls'), browser), tcp = this.leads(WAYS, goal('tcp')), asks = this.leads(ASKS, () => null);
     return {
-      // A host whose key the browser keeps is reached only by the browser, which has the key.
-      tls: Object.assign((url, ...rest) => (this.on && ![GITHUB, ...this.keys.hosts()].includes(url.slice(4).replace(/:443$/, '')) ? tls : browser)(url, ...rest), {direct: true}),
+      // The browser has the key of a host, and signs in to the services (services.js).
+      tls: Object.assign((url, ...rest) => (this.on && ![...this.own, ...this.keys.hosts()].includes(url.slice(4).replace(/:443$/, '')) ? tls : browser)(url, ...rest), {direct: true}),
       tcp: Object.assign((url, ...rest) => {
         if (LOOPBACK.test(url.replace(/^tcp:|:\d+$/g, ''))) throw new Error('no program listens there');
         if (!this.on) throw new Error('a page reaches such an address only by a tailnet: run Tailnet');
