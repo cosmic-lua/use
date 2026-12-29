@@ -36,6 +36,8 @@ extension Page {
   public func scrolled(_ name: String) -> Double? { named(name)?.top }
   public func scroll(_ name: String, to top: Double) { named(name)?.top = top }
   public func height(_ name: String) -> Double? { (named(name)?.frame.height).map { Double($0) } }
+  /// The height of the tag of a window.
+  public func tagHeight(_ name: String) -> Double? { (named(name)?.bar.frame.height).map { Double($0) } }
   /// The color of the letters of `words` in the text of a window, as the name of its kind.
   public func kind(_ words: String, in name: String) -> String? { guard let one = named(name) else { return nil }; let at = one.body.content.range(of: words); return at.location == NSNotFound ? nil : one.body.colors.color(at: at.location).kind }
   public func marked(_ name: String) -> [String] { guard let one = named(name) else { return [] }; return one.view.marks.map { one.view.content.substring(with: $0) } }
@@ -138,7 +140,7 @@ extension Page {
   }
   /// Whether the microphone is in use.
   public var listens: Bool { talk.live }
-  /// The number of levels in the sound wave of a window, and the words that are marked as spoken.
+  /// The number of dots in the sound wave of a window, and the words that are marked as spoken.
   public func waves(_ name: String) -> Int { named(name).map { $0.wave.isHidden ? 0 : $0.wave.count } ?? 0 }
   public func spoken(_ name: String) -> String? { named(name).flatMap { one in one.view.spoken.map { one.view.content.substring(with: $0) } ?? one.tag_.spoken.map { one.tag_.content.substring(with: $0) } } }
   /// Whether the tags of all columns in view are in sight, each directly above the first window.

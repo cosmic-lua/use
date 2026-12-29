@@ -453,12 +453,13 @@ if #available(macOS 26, *), Recognizer.isAvailable {} else { print("     this Ma
 own()
 spoken.words = "The quick brown fox jumps over the lazy dog."
 open("said.md"); page.type("Hear: ", in: "said.md"); settle(); page.put(cursor: 6, in: "said.md")
+let quietTag = page.tagHeight("said.md")
 page.press("Talk", in: "said.md"); until("Talk starts, or offers the model of macOS", page.status("said.md")) { page.waves("said.md") > 0 || page.status("said.md").contains("Load the model") }
 if page.status("said.md").contains("Load the model") {
   settle(); expect("the offer stays", page.status("said.md").contains("Load the model"), page.status("said.md"))
   page.press("Load_speech", in: "said.md"); until("the model loads", page.status("said.md"), within: 240) { page.status("said.md").contains("ready") }; page.press("Talk", in: "said.md")
 }
-until("a wave shows the sound", page.status("said.md")) { page.waves("said.md") > 0 }; until("words arrive while the person speaks", page.text("said.md") ?? "") { page.text("said.md")?.lowercased().contains("quick brown") == true }
+until("a wave shows the sound", page.status("said.md")) { page.waves("said.md") > 0 }; expect("the tag keeps its height", page.tagHeight("said.md") == quietTag, "\(page.tagHeight("said.md") ?? 0)"); until("words arrive while the person speaks", page.text("said.md") ?? "") { page.text("said.md")?.lowercased().contains("quick brown") == true }
 until("the words that can change are marked", page.spoken("said.md") ?? "") { page.spoken("said.md")?.lowercased().hasPrefix("the quick") == true }; picture("speech")
 page.press("Talk", in: "said.md"); until("a second press of Talk ends the speech") { !page.listens }
 settle(); expect("the text has all words after the cursor", page.text("said.md")?.lowercased().hasPrefix("hear: the quick brown fox jumps over the lazy dog") == true, page.text("said.md") ?? "")

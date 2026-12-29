@@ -280,20 +280,24 @@ extension Page {
   public func hear(_ sound: Sound, _ ears: Ears? = nil) { talk.sound = sound; talk.ears = ears }
 }
 
-/// A sound wave in the tag of a window, which moves to the left with each new level. It disappears when no more levels arrive.
+/// The sound as a row of dots above the words of the tag of a window, which moves to the left. A dot is the loudest of `each` levels. The wave disappears when no more levels arrive.
 final class Wave: Plain {
-  private var levels: [Double] = [], rest: Timer?
+  /// The number of levels in a dot, the points from one dot to the next, and the width of the smallest and of the largest dot.
+  private static let each = 4, wide = 10.0, least = 2.0, most = 6.0
+  static let high = 8.0
+  private var dots: [Double] = [], added = 0, rest: Timer?
   var ink = NSColor.linkColor
   /// Adds levels between 0 and 1.
   func add(_ more: [Double]) {
-    levels = Array((levels + more).suffix(max(Int(bounds.width / 3) + 1, 1))); isHidden = false; needsDisplay = true
+    for level in more { if added % Self.each > 0, let last = dots.popLast() { dots.append(max(last, level)) } else { dots.append(level) }; added += 1 }
+    dots = Array(dots.suffix(max(Int(bounds.width / Self.wide) + 1, 1))); isHidden = false; needsDisplay = true
     rest?.invalidate(); rest = .scheduledTimer(withTimeInterval: 1, repeats: false) { [weak self] _ in self?.clear() }
   }
-  func clear() { rest?.invalidate(); levels = []; isHidden = true }
-  /// The number of levels in sight.
-  var count: Int { levels.count }
+  func clear() { rest?.invalidate(); dots = []; added = 0; isHidden = true }
+  /// The number of dots in sight.
+  var count: Int { dots.count }
   override func draw(_ dirty: NSRect) {
     ink.setFill()
-    for (n, level) in levels.enumerated() { let tall = max(2, min(level, 1) * bounds.height); NSRect(x: bounds.width - Double(levels.count - n) * 3, y: (bounds.height - tall) / 2, width: 2, height: tall).fill() }
+    for (n, level) in dots.enumerated() { let size = Self.least + max(0, min(level, 1)) * (Self.most - Self.least); NSBezierPath(ovalIn: NSRect(x: bounds.width - (Double(dots.count - n) - 0.5) * Self.wide - size / 2, y: (bounds.height - size) / 2, width: size, height: size)).fill() }
   }
 }
