@@ -16,7 +16,8 @@
   permissions: {contents: "read"},
 
   # One run at a time, so that the build numbers arrive in their order.
-  concurrency: {group: "ios-${{ inputs.what }}", "cancel-in-progress": false},
+  # Only one upload at a time. A run that GitHub never starts must not hold up the tests after it.
+  concurrency: {group: "ios-${{ inputs.what == 'upload' && 'upload' || github.run_id }}", "cancel-in-progress": false},
 
   # The commit of cosmic that the app has in it.
   env: {COSMIC: "3716fa82857c13487693a2c2686c8d933f57b14f"},
