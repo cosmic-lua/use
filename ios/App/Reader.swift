@@ -26,12 +26,13 @@ class Reader: Text, UITextViewDelegate {
   /// Puts the signs of the headings in sight at their places.
   private func point() {
     let inset = textContainerInset, seen = layoutManager.characterRange(forGlyphRange: layoutManager.glyphRange(forBoundingRect: bounds.offsetBy(dx: -inset.left, dy: -inset.top), in: textContainer), actualGlyphRange: nil)
-    var used = 0
-    for sign in signs where NSLocationInRange(sign.after, seen) {
-      guard let box = boxes(NSRange(location: sign.after, length: 1)).last else { continue }
+    let all = signs.compactMap { sign in NSLocationInRange(sign.after, seen) ? boxes(NSRange(location: sign.after, length: 1)).last.map { (sign, $0) } : nil }; var used = 0
+    for (n, (sign, box)) in all.enumerated() {
+      // In the source, two headings can be on lines one after the other. Each sign then takes the touches of its own line only.
+      let high = [n - 1, n + 1].filter(all.indices.contains).reduce(40) { min($0, abs(all[$1].1.midY - box.midY)) }
       if used == buttons.count { let new = Turn(); new.reader = self; buttons.append(new); addSubview(new) }
       let one = buttons[used], wide = sign.closed ? 64.0 : 44.0; used += 1; one.take(sign, look)
-      let place = CGRect(x: min(box.maxX, bounds.width - (sign.closed ? 44 : 26)), y: box.midY - 20, width: wide, height: 40); if one.frame != place { one.frame = place }
+      let place = CGRect(x: min(box.maxX, bounds.width - (sign.closed ? 44 : 26)), y: box.midY - high / 2, width: wide, height: high); if one.frame != place { one.frame = place }
     }
     buttons[used...].forEach { $0.removeFromSuperview() }; buttons.removeSubrange(used...)
   }

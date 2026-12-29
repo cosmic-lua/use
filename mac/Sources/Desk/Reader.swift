@@ -41,7 +41,7 @@ class Reader: Text {
     }
   }
 
-  override func becomeFirstResponder() -> Bool { let did = super.becomeFirstResponder(); if did { owner?.choose() }; return did }
+  override func becomeFirstResponder() -> Bool { let did = super.becomeFirstResponder(); if did { owner?.inText = true; owner?.choose() }; return did }
 
   // The program decides what a word, a sentence or a paragraph is (lib/units.tl). So the second and later clicks at one position ask it for a selection,
   // and a drag extends that by whole units. With Option the first click selects what three clicks select, and with Cmd too, what four clicks select.
@@ -87,8 +87,8 @@ class Reader: Text {
   func sight(_ range: NSRange) {
     layoutManager!.ensureLayout(forCharacterRange: NSRange(location: 0, length: NSMaxRange(range)))
     let at = NSRange(location: min(range.location, max(content.length - 1, 0)), length: min(max(range.length, 1), content.length))
-    guard let scroll = enclosingScrollView, let first = boxes(at).first else { return }
-    let seen = scroll.documentVisibleRect
-    if first.minY < seen.minY || first.maxY > seen.maxY { owner?.top = first.minY - max(min(60, (seen.height - first.height) / 2), 0) }
+    guard let owner, let first = boxes(at).first else { return }
+    let seen = owner.seen
+    if first.minY < seen.minY || first.maxY > seen.maxY { owner.top += Double(first.minY - seen.minY) - Double(max(min(60, (seen.height - first.height) / 2), 0)) }
   }
 }

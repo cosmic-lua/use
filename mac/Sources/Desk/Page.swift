@@ -1,11 +1,11 @@
 import AppKit
 import Host
-import LocalAuthentication
 
-/// Keeps the person's keys, by host.
+/// Keeps the person's keys, by host, and their sign-ins (`Machine.keeps`).
 public protocol Keys: AnyObject {
   func all() -> [String: String]
-  func keep(_ key: String, for host: String) throws
+  /// Keeps `key`, or deletes the one for `host` with nil. Any thread can call this.
+  func keep(_ key: String?, for host: String) throws
 }
 
 /// Draws the windows that static/home/apps/windows/main.tl holds, and reports the actions of the person to it. The page has a tag and columns, a column has
@@ -25,8 +25,16 @@ public final class Page: NSView, Owner {
   /// Asks the person for the code that the bridge printed. Returns nil if they cancel.
   public lazy var code: @MainActor () async -> String? = { [weak self] in await self?.asksCode() }
   private let carry: Carry
+  /// The programs while the app is closed. Without it, each start of the app starts them anew.
+  private let nap: Nap?
+  /// When a saved machine went on, until its window program answers.
+  private var waits: Date?
+  /// Whether the programs of a saved machine went on.
+  private var goes = false
+  /// Whether the machine runs the original programs, which the next start does not.
+  private var plain = false
   /// The key of a locked disk, from its first use until the person locks the machine again.
-  private var key: Data?
+  var key: Data?
   private var machine: Machine?
   private(set) var look: Look
   /// The theme. The app keeps it, so that the next start has its colors at once.
@@ -42,7 +50,8 @@ public final class Page: NSView, Owner {
   let area = Plain()
   /// The map of all windows, while it is open.
   var map: Map?
-  private let bar = Plain(), under = Plain(), numbers: Numbers
+  private let bar = Plain(), under = Plain()
+  let numbers: Numbers
   let status: Status
   private var failure: Failure?
   /// The lines between the columns and between the windows.
@@ -65,8 +74,8 @@ public final class Page: NSView, Owner {
   /// Counts the layouts of the program. A drag ends when a new one comes, because it can name other windows.
   private var layouts = 0
 
-  public init(_ places: Places, keys: Keys, seal: Seal, pass: Seal, bridge: Bridge?, carry: Carry) {
-    self.pass = pass; self.places = places; self.keys = keys; self.seal = seal; vault = Vault(places); self.bridge = bridge; self.carry = carry
+  public init(_ places: Places, keys: Keys, seal: Seal, pass: Seal, bridge: Bridge?, carry: Carry, nap: Nap? = nil) {
+    self.pass = pass; self.places = places; self.keys = keys; self.seal = seal; vault = Vault(places); self.bridge = bridge; self.carry = carry; self.nap = nap
     style = Style()
     look = Look(style, dark: true); numbers = Numbers(look: look); status = Status(look: look)
     super.init(frame: .zero)
@@ -83,6 +92,12 @@ public final class Page: NSView, Owner {
   public override var isFlipped: Bool { true }
 
   let hand = Hand()
+  /// A press begins, anywhere.
+  func clicked() { full.pressed(); hand.clicked() }
+  /// The list below `Go` and `Do`.
+  let list = Choices()
+  /// The box with the full time.
+  let full = Full()
   /// Records how long things take. The machine keeps the records.
   private(set) lazy var speed = Speed(self, disk: places.disk) { [weak self] records in
     guard let machine = self?.machine else { return false }
@@ -112,8 +127,10 @@ public final class Page: NSView, Owner {
   /// Takes away all windows and the map, and ends the speech.
   private func empty() { talk.quit(there: false); map?.removeFromSuperview(); map = nil; lay([]) }
   private func run(_ plain: Bool) {
-    speed.running()
-    let carrier: Carrier
+    self.plain = plain; speed.running()
+    let carrier: Carrier; var saved = nap?.take(disk: key)
+    // The programs still know the bridge that ran beside them.
+    if plain || !(saved.map { bridge?.takes($0.rest.bridge) ?? $0.rest.bridge.isEmpty } ?? true) { nap?.forget(); saved = nil }
     do {
       try FileManager.default.createDirectory(at: places.disk, withIntermediateDirectories: true)
       try vault.clean(); carrier = try carry.machine(plain, key != nil, bridge?.environment ?? ["BRIDGE": Bridge.person])
@@ -124,15 +141,33 @@ public final class Page: NSView, Owner {
       for one in all where machine === self.machine { self.speed.draws(one.kind) { self.heard(one) } }
       self.needsLayout = true
     }
-    machine.failed = { [weak self, weak machine] why, faults in if let self, machine === self.machine { self.failed(why, faults) } }
+    machine.keeps = { [keys] in try keys.keep($0, for: $1) }
+    machine.failed = { [weak self, weak machine] why, faults in
+      guard let self, machine === self.machine else { return }
+      // A saved machine that ends before it answers starts anew.
+      if self.waits != nil { self.waits = nil; self.start() } else { self.failed(why, faults) }
+    }
     do {
       if !bridged { bridged = true; bridge?.start() }
-      try machine.start(keys: keys.all())
+      waits = nil; goes = false
+      if try machine.start(keys: keys.all(), saved: saved) {
+        waits = Date(); goes = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self, weak machine] in if let self, let machine, machine === self.machine, self.waits != nil { self.stop(); self.start() } }
+      }
       room()
     } catch { failed("the machine did not start: \(error.localizedDescription)", "") }
   }
   /// Ends the machine, after its programs have stored their state.
   public func stop() { speed.records.flush(); let machine = machine; self.machine = nil; machine?.stop() }
+  /// Ends the machine as the app closes. The next start goes on with its programs.
+  public func close() {
+    // A machine that hangs, or that did not start, is not worth saving.
+    guard let nap, let machine, !plain, waits.map({ $0.timeIntervalSinceNow > -5 }) ?? ready else { return stop() }
+    speed.records.flush()
+    // Another version of the app starts the programs anew, with what they have stored.
+    calls += 1; machine.stores(n: calls)
+    self.machine = nil; nap.save(machine, disk: key, bridge: bridge?.environment ?? [:])
+  }
   private func failed(_ why: String, _ faults: String) {
     // A change of the person in one of the programs can be the reason. The original programs can repair it.
     ended(why, faults, [Piece(text: "Start again", link: "!again"), Piece(text: " "), Piece(text: "Start with the original files", link: "!plain"), Piece(text: " Your files stay in ~/")])
@@ -202,11 +237,12 @@ public final class Page: NSView, Owner {
     case "did":
       seen = it.n ?? 0; speed.did(seen, it.took ?? 0); writing = writing.filter { $0.value > seen }; windows.values.forEach { $0.ink.did(seen) }
       if let error = it.error { NSLog("%@", error) }
-    case "ready": ready = true; speed.ready()
+      if it.n == 0, waits != nil { waits = nil; if it.error != nil { stop(); start() } }
+    case "ready": ready = true; speed.ready(goes ? "resume" : "start")
     case "keep": if let host = it.host, let key = it.key { keep(key, for: host) }
     case "restart": stop(); start()
     case "lock": lock()
-    case "info": write("page/info", Facts.text("app for the Mac", size: bounds.size, scale: window.map { Double($0.backingScaleFactor) }, disk: places.disk, locked: key != nil, keys: keys.all().keys.sorted()))
+    case "info": write("page/info", Facts.text("app for the Mac", size: bounds.size, scale: window.map { Double($0.backingScaleFactor) }, disk: places.disk, locked: key != nil, keys: keys.all().keys.filter { !$0.contains(" ") }.sorted()))
     case "map": show_map()
     case "talk": speak(one)
     case "hush": if it.how == "now" { talk.hush() } else { talk.stop() }
@@ -221,6 +257,7 @@ public final class Page: NSView, Owner {
       if let shares = it.shares, let known = try? JSONDecoder().decode([String: [Double]].self, from: Data(shares.utf8)) { for (n, all) in known { if let n = Int(n), all.count == n { strip.known[n] = all } } }
       room()
     // The new words can take another number of rows.
+    case "choices": its?.choose(it.choices ?? [], it.at ?? 0)
     case "tag": its?.put(it.text ?? ""); needsLayout = true
     case "words":
       let ranges = { (all: [[Int]]?) in (all ?? []).compactMap { $0.count == 2 && $0[0] <= $0[1] && $0[1] <= its!.content.length ? NSRange(location: $0[0], length: $0[1] - $0[0]) : nil } }
@@ -250,7 +287,7 @@ public final class Page: NSView, Owner {
     case "select": if let from = it.from, let to = it.to { one?.chosen(from, to, mine: it.mine == true) }
     case "light": if let from = it.from, let to = it.to { one?.light(from, to) }
     case "latest": one?.latest()
-    case "top": if let one { one.follows = false; one.top = 0; one.place() }
+    case "top": if let one { one.follows = false; one.top = -.greatestFiniteMagnitude; one.place() }
     case "cursor":
       if it.body == true { if let to = it.to { one?.places(to) } }
       else if let to = it.to { if let its, its.isFocused { its.setSelectedRange(NSRange(location: min(to, its.content.length), length: 0)) } }
@@ -263,7 +300,7 @@ public final class Page: NSView, Owner {
     case "back": back()
     case "act": one?.tag_.acts(it.how ?? "")
     // A command that needs the page. The words of a note that the person types now belong to it.
-    case "does": if let one { _ = one.tag_.act(it.how ?? "", here: one.asking != nil && one.tag_.isFocused, asked: true) }
+    case "does": if let one { _ = one.tag_.act(it.how ?? "", here: one.asking != nil && one.tag_.isFocused, asked: true) } else if it.id == "page" { _ = tag_.act(it.how ?? "", asked: true) }
     case "entered": one?.entered(it.how ?? "", it.text ?? "")
     case "turn": turn(by: it.by ?? 0)
     case "column": go(column: it.n ?? 0)
@@ -279,7 +316,7 @@ public final class Page: NSView, Owner {
   }
   /// Gives the machine the key of this app for the bridge. With `new` it also gives the code that the bridge printed, and makes a key if it holds none.
   private func signIn(new: Bool) {
-    let file = places.disk.appendingPathComponent("bridge.json")
+    let file = places.disk.appendingPathComponent("bridge.passkey")
     Task { @MainActor [weak self, pass, code] in
       do {
         let record = FileManager.default.fileExists(atPath: file.path) ? try Data(contentsOf: file) : nil
@@ -290,10 +327,7 @@ public final class Page: NSView, Owner {
           its = String(said.split(separator: "#").last ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         }
         var key = self?.signs
-        if key == nil, !new, let record {
-          // The record of another Mac opens nothing here, and a new key takes its place. The person cannot have caused another error than one of `LAError`.
-          do { key = try await pass.open(record) } catch where !(error is LAError) { self?.signIn(new: true); return }
-        }
+        if key == nil, !new, let record { key = try await pass.open(record) }
         if key == nil { let made = try await pass.make(); try made.record.write(to: file, options: .atomic); key = made.key }
         self?.signs = its.isEmpty ? key : nil
         self?.write("page/bridge", key!.map { String(format: "%02x", $0) }.joined() + " " + its)
@@ -358,7 +392,7 @@ public final class Page: NSView, Owner {
   public override func viewDidMoveToWindow() { dress() }
   public override func setFrameSize(_ size: NSSize) { super.setFrameSize(size); hand.forget(); strip.width = size.width; strip.settle(); needsLayout = true; room() }
 
-  public override func layout() { speed.timed(Speed.layout) { super.layout(); place() } }
+  public override func layout() { speed.timed(Speed.layout) { super.layout(); place(); list.stand(); full.stand() } }
   private func place() {
     let wide = bounds.width, right = min(status.wide, wide * 0.6), middle = min(numbers.wide, wide * 0.4), high = tag_.height(in: max(wide - 8 - right - middle, 60)) + 1
     bar.frame = NSRect(x: 0, y: 0, width: wide, height: high); under.frame = NSRect(x: 0, y: high - 1, width: wide, height: 1)
@@ -397,8 +431,9 @@ public final class Page: NSView, Owner {
     while edges.count < lines.count { let one = Edge(); one.end = { [weak self] in self?.keep() }; edges.append(one); addSubview(one, positioned: .above, relativeTo: area) }
     for (edge, line) in zip(edges, lines) { edge.look = look; edge.isHidden = false; edge.frame = line.0; edge.begin = line.1; edge.across = line.2; edge.needsDisplay = true }
     numbers.all = strip.columns.enumerated().map { n, column in
-      let states = column.windows.compactMap { windows[$0.id]?.work }
-      return Numbers.One(state: Numbers.signs.first { states.contains($0.0) }?.0, seen: shown.contains(n))
+      let its = column.windows.compactMap { windows[$0.id] }, state = Numbers.states.first { state in its.contains { $0.work == state.0 } }
+      let about = its.map { one in ([one.name.isEmpty ? "a window without a name" : one.name] + Numbers.states.filter { $0.0 == one.work }.map(\.1)).joined(separator: " ") }.joined(separator: ", ")
+      return Numbers.One(state: state?.0, seen: shown.contains(n), empty: its.isEmpty, about: "\(n + 1): \(about.isEmpty ? "empty" : about)")
     }
     tell()
   }
@@ -531,6 +566,7 @@ public final class Page: NSView, Owner {
   public func shortcut(_ event: NSEvent) -> Bool {
     hand.typed()
     let at = window?.firstResponder
+    if event.keyCode == 53 { full.shuts() }
     // Escape stops the microphone, unless it ends something else first.
     if event.keyCode == 53, talk.live, map == nil, (at as? Tag)?.window_?.seeking == nil, (at as? NSTextView)?.hasMarkedText() != true { talk.stop(); return true }
     guard let does = Self.name(event).flatMap({ shortcuts[$0] }) else { return false }

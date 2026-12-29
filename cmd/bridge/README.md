@@ -50,7 +50,7 @@ Antigravity asks for the tools by MCP over HTTP, so the bridge passes these requ
 An app that must not start programs, such as the Mac app from TestFlight, uses the bridge of the person as a page does:
 
 - It gives the machine only the variable `BRIDGE`, which is `http://localhost:8100`.
-- It has a key of its own, which the Secure Enclave of the Mac gives only after Touch ID or the password of the Mac. The first time, the app asks the
+- Its key comes from a passkey of its own, which belongs to use.cosmic.as. The first time, the app asks the
   person for the code that the bridge printed. The machine signs in with this key and sends the cookie and `Sec-Fetch-Site: same-origin`.
 - If a program ends without a word, its agent stays. The bridge ends it when another agent starts more than an hour later.
 

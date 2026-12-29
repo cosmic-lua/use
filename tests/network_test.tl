@@ -43,7 +43,7 @@ local function test_the_sign_in_to_github()
   Page.run({}, function(it: Page)
     local polls, made, lasts = 0, 0, 200
     local codes = 0
-    local entered, refuses, brief = false, false, false
+    local entered, refuses, brief, limited = false, false, false, false
     local got: mut {string} = {}
     local asked: mut {string} = {}
     --- The next token, which ends after `seconds`. One that ends in 200 s is renewed at its first use.
@@ -80,7 +80,11 @@ local function test_the_sign_in_to_github()
         return reply(401, { message = "Bad credentials" })
       end
       if request.url:find("/user$") == nil then return reply(200, {}) end
-      return if signed ~= "" then reply(200, { login = "octocat" }) else reply(401, { message = "Requires authentication" }) end
+      if signed ~= "" then return reply(200, { login = "octocat" }) end
+      -- GitHub counts the requests with no token by address, so others at the same address can use them up.
+      limited = not limited
+      return if limited then reply(403, { message = "API rate limit exceeded for 192.0.2.1. (But here's the good news: Authenticated requests get a higher rate limit.)" })
+        else reply(401, { message = "Requires authentication" }) end
     end))
     it:go()
     --- Asks GitHub's API from a program, as `cosmic git` does.

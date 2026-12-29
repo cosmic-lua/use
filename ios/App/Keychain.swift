@@ -1,7 +1,7 @@
 import Foundation
 import Security
 
-/// Keeps the person's keys in the keychain of this device, by host. The programs of the machine cannot read them there.
+/// Keeps the person's keys in the keychain of this device, by host, and their sign-ins (`Machine.keeps`). The programs of the machine cannot read them there.
 final class Keychain {
   private let its: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: "as.cosmic.app"]
   func all() -> [String: String] {
@@ -11,8 +11,15 @@ final class Keychain {
     for one in items { if let host = one[kSecAttrAccount] as? String, let data = one[kSecValueData] as? Data { out[host] = String(decoding: data, as: UTF8.self) } }
     return out
   }
-  func keep(_ key: String, for host: String) throws {
-    let one = its.merging([kSecAttrAccount: host]) { $1 }, data = [kSecValueData: Data(key.utf8)]
+  /// Keeps `key`, or deletes the one for `host` with nil. Any thread can call this.
+  func keep(_ key: String?, for host: String) throws {
+    let one = its.merging([kSecAttrAccount: host]) { $1 }
+    guard let key else {
+      let status = SecItemDelete(one as CFDictionary)
+      if status != errSecSuccess, status != errSecItemNotFound { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
+      return
+    }
+    let data = [kSecValueData: Data(key.utf8)]
     var status = SecItemUpdate(one as CFDictionary, data as CFDictionary)
     if status == errSecItemNotFound { status = SecItemAdd(one.merging(data) { $1 } as CFDictionary, nil) }
     if status != errSecSuccess { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }

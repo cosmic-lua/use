@@ -46,6 +46,7 @@ local Complete = require("lib.complete")
 local Env = require("cosmic.env")
 local Failure = require("cosmic.failure")
 local Codec = require("cosmic.codec")
+local Drawing = require("lib.drawing")
 local Docs = require("lib.docs")
 local Edit = require("lib.edit")
 local Folder = require("lib.folder")
@@ -332,6 +333,10 @@ local record Going
   --- The speech in progress.
   mut saying?: Saying
   --- Returns true if a window with this name lists a folder (lib/folder.tl).
+  --- Every open window with comments, as JSON ([`Comments.Open`] in lib/comments.tl).
+  mut comments: function(): string
+  --- Makes, changes or shows a comment.
+  mut comment: function(part: Part?, rest: string): (true) | (nil, Failure)
   mut lists: function(name: string): boolean
   --- Tells the page the columns to show.
   mut strip: function()
@@ -351,6 +356,8 @@ local record Going
   mut over: boolean
   --- Returns the marks that are drawn on a window, as its file has them now.
   mut sheet: function(window: Part): Sheet.Sheet
+  --- Returns the name of the file that a window holds, or its name if it holds none.
+  mut held: function(window: Part): string
   --- Tells the page these marks and the tool. If the person is `done` with the drawing, tells the followers of the window too.
   mut drawn: function(window: Part, done: boolean)
   --- Takes new versions of files that came with the page: a JSON object with the text of each, by its name.
@@ -404,8 +411,11 @@ local going: Going = {
   end,
   came = function(_: string): (true) | (nil, Failure) return true end, sheet = function(window: Part): Sheet.Sheet
     return window.sheet!
-  end, drawn = function(_: Part, _: boolean)
+  end, held = function(_: Part): string return "" end, drawn = function(_: Part, _: boolean)
   end, holds = function(_: Part, _: string)
+  end,
+  comments = function(): string return "" end, comment = function(_: Part?, _: string): (true) | (nil, Failure)
+    return true
   end,
   completed = function() end, nearest = function(_: Part, _: boolean) end, column = function(_: string): Part?
     return nil
@@ -2869,15 +2879,6 @@ local function quote(window: Part, text: string): (true) | (nil, Failure)
   return true
 end
 
---- `noted` ends the comment below a quote, and the cursor leaves the notes. The reader of the notes receives an event only now.
-local function noted(notes: Part)
-  if notes.quoting ~= true then return end
-  notes.quoting, notes.rendered = nil, notes.was_rendered == true
-  stated(notes)
-  told_status(notes)
-  if notes.body ~= "" then happened(notes, { kind = "body" }) end
-end
-
 --- Returns the names that a person can say in a window: its files, the windows, the commands, and names in the visible texts.
 local function said_names(window: Part): Heard.Names
   local names: mut {string: string} = {}
@@ -3168,8 +3169,13 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
   select = click,
   reach = reach,
   quote = quote,
+  -- `noted` ends the comment below a quote, and the cursor leaves the notes. The reader of the notes receives an event only now.
   noted = function(window: Part): (true) | (nil, Failure)
-    noted(window)
+    if window.quoting ~= true then return true end
+    window.quoting, window.rendered = nil, window.was_rendered == true
+    stated(window)
+    told_status(window)
+    if window.body ~= "" then happened(window, { kind = "body" }) end
     return true
   end,
   -- `fold AT` collapses the section of the heading at a position, or opens it, and `fold AT all` does so with all of its level.
@@ -3858,6 +3864,11 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     tell({ kind = "focus", id = one.id })
     return true
   end
+  if word == "store" then
+    going.unkept = false
+    going.keep()
+    return true
+  end
   if word == "enter" then
     going.completed()
     return enter(part, rest, control)
@@ -3965,6 +3976,7 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
       plumb(active_column(), rest)
       return true
     end
+    if word == "comment" then return going.comment(nil, rest) end
     if word == "docs" then
       -- `docs` waits until the files of the documentation are written.
       return Docs.ready()
@@ -4072,6 +4084,7 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     tell({ kind = "came", id = column.id })
     return true
   end
+  if part.windows == nil and word == "comment" then return going.comment(part, rest) end
   if part.windows == nil and (word == "draw" or word == "stroke" or word == "erase") then
     local ok, why = going.sheet(part):control(word, rest, part.body)
     -- The page shows what the person drew until it gets the marks again.
@@ -4095,6 +4108,110 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
   local does = (if part.windows ~= nil then COLUMN else WINDOW end)[word]
   if does == nil then return nil, Failure.new(word .. ": there is no such command of ctl") end
   return does(part, rest)
+end
+
+--- Returns every open window with comments, for lib/comments.tl.
+going.comments = function(): string
+  local texts: mut {Json.Value} = {}
+  for _, window in ipairs(ordered()) do
+    local found = require("lib.comments").of(going.sheet(window).marks, window.body)
+    if #found == 0 then continue end
+    local all: mut {Json.Value} = {}
+    for i, one in ipairs(found) do
+      local says: mut {Json.Value} = {}
+      for n, said in ipairs(one.says) do
+        says[n] = { at = said.at, by = said.by or Json.null, text = said.text }
+      end
+      all[i] = { id = one.id, closed = one.closed, words = one.words, deleted = one.deleted, lines = one.lines, fragment = one.fragment, says = Json.array(says) }
+    end
+    texts[#texts + 1] = { path = place(name_of(window)), window = window.id, talks = window.input == true and window.console == nil, comments = Json.array(all) }
+  end
+  return assert(Json.encode({ texts = Json.array(texts) })) .. "\n"
+end
+
+--- `comment WHAT` makes a comment, or changes the one with the `id`. WHAT is JSON:
+--- - `words`: what the person or the agent says. A comment that is there gets it as an answer
+--- - `text`, `start`, `end`: for a new comment, the words that it is on, and their position. Without the position, it is on the first such words
+--- - `closed`: true closes the comment, and false opens it again
+--- - `path`: the text, if the command is for the page. It does not need a window
+---
+--- With only an `id`, the page shows the comment. The name of an agent is in its comments.
+going.comment = function(part: Part?, rest: string): (true) | (nil, Failure)
+  local what, why = Json.decode_object(rest)
+  if what == nil then return nil, why end
+  local path, id, words = Json.string_of(what["path"]) or "", Json.string_of(what["id"]), String.trim(Json.string_of(what["words"]) or "")
+  local closed = if what["closed"] == nil then nil else what["closed"] == true end
+  local function on_path(): Part?
+    for _, one in ipairs(ordered()) do
+      if name_of(one) ~= "" and place(name_of(one)) == path then return one end
+    end
+    return nil
+  end
+  local only = id ~= nil and words == "" and closed == nil
+  local window = if part ~= nil then part else on_path() end
+  if window == nil and only then
+    local opened, unopened = open(active_column(), path)
+    if opened == nil then return nil, unopened end
+    window = on_path()
+  end
+  local sheet, body = Sheet.new(""), ""
+  if window ~= nil then
+    sheet, body = going.sheet(window), window.body
+  else
+    local text, unread = Fs.read(path)
+    if text == nil then return nil, unread end
+    body = text
+    sheet:look(short(path), path, body)
+  end
+  if only then
+    for _, one in ipairs(sheet.marks) do
+      if one.id ~= id or one.kind ~= "comment" then continue end
+      appear(assert(window))
+      caught_up(assert(window))
+      Outline.open(assert(window), one.on.from - 1)
+      tell({ kind = "show", id = assert(window).id, from = Lines.units(body, one.on.from - 1), to = Lines.units(body, one.on.past - 1) })
+      tell({ kind = "act", id = assert(window).id, how = "comment " .. id! })
+      return true
+    end
+    return nil, Failure.new("there is no comment " .. id! .. " on " .. sheet.name)
+  end
+  local asker = parts[going.asker]
+  local by = if asker ~= nil and asker.input == true and asker.console == nil then Fs.basename(name_of(asker)) else nil end
+  local said: Drawing.Said? = if words ~= "" then { at = Time.format_rfc3339((Clock.now_ns() // 1000000000) * 1000000000), by = by, text = words } else nil end
+  if id ~= nil then
+    local ok, undone = sheet:remark(id, said, closed)
+    if ok == nil then return nil, undone end
+  else
+    local chosen = Json.string_of(what["text"]) or ""
+    if said == nil then return nil, Failure.new("comment: write some words") end
+    if String.trim(chosen) == "" then
+      return nil, Failure.new("comment: select the words that it is on")
+    end
+    local start, last = Json.integer_of(what["start"]), Json.integer_of(what["end"])
+    local from: integer? = nil
+    local past = 0
+    if start ~= nil and last ~= nil then
+      from, past = Lines.byte(body, start) + 1, Lines.byte(body, last) + 1
+    else
+      local first, to = body:find(chosen, 1, true)
+      if first ~= nil and to ~= nil then from, past = first, to + 1 end
+    end
+    if from == nil then
+      return nil, Failure.new((if sheet.name ~= "" then sheet.name else "the window" end) .. " does not contain the text " .. chosen)
+    end
+    local made, unmade = sheet:comment(body, from, past, said)
+    if made == nil then return nil, unmade end
+    id = made
+  end
+  local event: {string: Json.Value} = { kind = "comment", id = id! }
+  if window ~= nil then
+    happened(window, event)
+  else
+    for _, one in ipairs(watchers) do
+      local _, _ = one.queue:try_send(assert(Json.encode({ kind = "comment", id = id!, window = "", name = short(path) })))
+    end
+  end
+  return true
 end
 
 going.keys = function()
@@ -4698,6 +4815,8 @@ local function read(path: string, asker?: string): (string) | (nil, Failure)
       return assert(Json.encode_any(going.layout())) .. "\n"
     elseif file == "status" then
       return going.status
+    elseif file == "comments" then
+      return going.comments()
     elseif file == "info" then
       going.info = nil
       tell({ kind = "info" })
@@ -5261,18 +5380,22 @@ local function back(): boolean
   return ok ~= nil and #columns > 0
 end
 
-going.sheet = function(window: Part): Sheet.Sheet
-  local name, sheet = name_of(window), window.sheet or Sheet.new(window.id)
-  window.sheet = sheet
+going.held = function(window: Part): string
+  local name = name_of(window)
   -- A person can type the name of another file before the window has its text.
-  if name ~= "" and not prints(window) and window.holds ~= nil then name = window.holds! end
+  return if name ~= "" and not prints(window) and window.holds ~= nil then window.holds! else name end
+end
+going.sheet = function(window: Part): Sheet.Sheet
+  local name, sheet = going.held(window), window.sheet or Sheet.new(window.id)
+  window.sheet = sheet
   sheet:look(name, if name == "" then "" else place(name) end, window.body)
   return sheet
 end
 going.drawn = function(window: Part, done: boolean)
   local sheet = window.sheet
   if sheet == nil or window.waits ~= nil then return end
-  tell({ kind = "drawing", id = window.id, marks = sheet:for_page(), tool = sheet.tool })
+  local comments = sheet:talks(function(text: string): string return Shown.page(text).html end)
+  tell({ kind = "drawing", id = window.id, marks = sheet:for_page(), comments = comments, tool = sheet.tool })
   offer(window)
   if done then happened(window, { kind = "drawing" }) end
 end
@@ -5375,6 +5498,9 @@ Poll.run(function()
       unread = true
     end)
   end)
+  -- The files with the marks of the windows, what follows them, and whether one of them can have changed since it was read.
+  local sheeted, unsheeted = "", true
+  local sheeting: Poll.Task? = nil
   local dressing = Poll.spawn(function()
     local Shortcuts = require("lib.shortcuts")
     --- The text of each file when it was read last.
@@ -5399,9 +5525,36 @@ Poll.run(function()
     repeat
       reads, unread = unread, false
       addressed()
+      local paths: mut {string} = {}
+      -- The file with the marks of each window, or "", by the id of the window.
+      local at: mut {string: string} = {}
+      for _, one in ipairs(ordered()) do
+        local name = if one.windows == nil and one.waits == nil then going.held(one) else "" end
+        local path = if name == "" then "" else place(name) .. ".marks.svg" end
+        at[one.id] = path
+        if path ~= "" then paths[#paths + 1] = path end
+      end
+      table.sort(paths)
+      local sheets = table.concat(paths, "\0")
+      if sheets ~= sheeted then
+        sheeted, unsheeted = sheets, true
+        if sheeting ~= nil then sheeting!:cancel() end
+        sheeting = if #paths == 0 then nil else Poll.spawn(function()
+          Own.follow(paths, function()
+            unsheeted = true
+          end)
+        end) end
+      end
+      local looks = unsheeted
+      unsheeted = false
       for _, one in ipairs(ordered()) do
         if one.windows ~= nil or one.waits ~= nil then continue end
-        local fault = going.sheet(one):tend()
+        local sheet = one.sheet
+        -- The text or the name can have changed without the sheet, as after a change in a form.
+        if sheet == nil or sheet.late or looks or sheet.of ~= one.body or sheet.path ~= at[one.id] then
+          sheet = going.sheet(one)
+        end
+        local fault = sheet!:tend()
         if fault ~= nil then trouble(one, tostring(fault)) end
       end
       local mine = if reads then table.concat(Own.own(), " ") else owned end
@@ -5439,8 +5592,9 @@ Poll.run(function()
         tell({ kind = "strip", count = going.view.count })
         going.shows()
       end
-      if math.max(Settings.now().page!.windows!, 1) ~= going.view.rows then
-        going.view.rows = math.max(Settings.now().page!.windows!, 1)
+      local rows = if reads then math.max(Settings.now().page!.windows!, 1) else going.view.rows end
+      if rows ~= going.view.rows then
+        going.view.rows = rows
         for _, column in ipairs(columns) do
           -- The window where the person was last stays in view.
           local last = going.last_in(column)
@@ -5449,7 +5603,7 @@ Poll.run(function()
             local _ = going.view:reveal(column.id, last.id)
           end
         end
-        tell({ kind = "strip", rows = going.view.rows })
+        tell({ kind = "strip", rows = rows })
         going.shows()
       end
       if its ~= nil then
@@ -5522,6 +5676,7 @@ Poll.run(function()
   ticking:cancel()
   dressing:cancel()
   following:cancel()
+  if sheeting ~= nil then sheeting!:cancel() end
   keep()
   going.over = true
   -- The programs end with this one. Each has a moment to end by itself.

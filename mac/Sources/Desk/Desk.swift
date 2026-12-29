@@ -6,9 +6,9 @@ public final class Desk: NSObject, NSWindowDelegate {
   public let window: NSWindow, page: Page
   private var watch: Any?
 
-  public init(_ places: Places, keys: Keys, seal: Seal, pass: Seal, bridge: Bridge?, carry: Carry, fonts: URL?, size: NSSize = NSSize(width: 1280, height: 860)) {
+  public init(_ places: Places, keys: Keys, seal: Seal, pass: Seal, bridge: Bridge?, carry: Carry, nap: Nap? = nil, fonts: URL?, size: NSSize = NSSize(width: 1280, height: 860)) {
     if let fonts { Look.fonts(in: fonts) }
-    page = Page(places, keys: keys, seal: seal, pass: pass, bridge: bridge, carry: carry)
+    page = Page(places, keys: keys, seal: seal, pass: pass, bridge: bridge, carry: carry, nap: nap)
     window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
     super.init()
     window.title = "cosmic"; window.titlebarAppearsTransparent = true; window.isReleasedWhenClosed = false; window.tabbingMode = .disallowed
@@ -17,7 +17,7 @@ public final class Desk: NSObject, NSWindowDelegate {
       guard let self, event.window === self.window else { return event }
       self.page.speed.hears(event)
       if event.type == .leftMouseUp { return event }
-      if event.type == .leftMouseDown { self.page.hand.clicked(); return event }
+      if event.type == .leftMouseDown { self.page.clicked(); return event }
       return (event.type == .keyDown ? self.page.shortcut(event) : self.page.swiped(event)) ? nil : event
     }
   }
