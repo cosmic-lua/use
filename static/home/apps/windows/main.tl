@@ -293,9 +293,9 @@ local record Going
   mut sheet: function(window: Part): Sheet.Sheet
   --- Tells the page these marks and the tool. If the person is `done` with the drawing, tells the followers of the window too.
   mut drawn: function(window: Part, done: boolean)
-  --- Takes new versions of files that came with the page: a JSON object with the text of each, by its name.
   --- Runs a word (lib/own.tl) for the person or a program. The words of the person run one after the other, so that quick presses keep their order.
   mut word: function(part: Part, line: string, values?: {string: Json.Value})
+  --- Takes new versions of files that came with the page: a JSON object with the text of each, by its name.
   mut came: function(text: string): (true) | (nil, Failure)
   --- Prepares a window for the text of another file, `name`.
   mut holds: function(window: Part, name: string)
