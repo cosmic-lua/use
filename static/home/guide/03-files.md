@@ -29,7 +29,7 @@ To delete a file, type `rm list.md`. It prints nothing if it worked. `Del` close
 You can keep commands in a file and run them from there:
 
 - Cmd+Enter runs the line at the cursor, in a text that you edit.
-- Option+Enter runs the selected text.
+- Option+Enter runs the selected text as one line. To run several lines, join them with `;`.
 
 ## images
 
