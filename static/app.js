@@ -113,7 +113,8 @@ class Tag {
       if (event.key === 'Escape' && this.barred) { event.preventDefault(); this.unbar(); return; }
       if (event.key !== 'Enter') return;
       event.preventDefault();
-      if (owner.seeking) owner.seeks(event.shiftKey ? 'last' : 'next'); else this.enter();
+      // On a word before the bar, Enter runs that word, also during a search.
+      if (owner.seeking && getSelection().focusOffset > element.textContent.indexOf('|')) owner.seeks(event.shiftKey ? 'last' : 'next'); else this.enter();
     });
     element.addEventListener('blur', () => { this.barred = false; });
     element.addEventListener('pointermove', event => { if (event.pointerType === 'mouse') button.follow(this, event); });

@@ -135,7 +135,7 @@ final class Tag: Text {
   override func doCommand(by selector: Selector) {
     switch selector {
     case #selector(insertNewline(_:)), #selector(insertNewlineIgnoringFieldEditor(_:)), #selector(insertLineBreak(_:)):
-      if let one = window_, one.seeking != nil { one.seeks(NSApp.currentEvent?.modifierFlags.contains(.shift) == true ? "last" : "next") } else { enter() }
+      if let one = window_, one.seeking != nil, selectedRange().location > bar { one.seeks(NSApp.currentEvent?.modifierFlags.contains(.shift) == true ? "last" : "next") } else { enter() }
     case #selector(cancelOperation(_:)): if let one = window_, one.seeking != nil { one.unseek() }
     case #selector(insertTab(_:)), #selector(insertBacktab(_:)): break
     case #selector(moveToBeginningOfLine(_:)), #selector(moveToBeginningOfParagraph(_:)), #selector(moveToLeftEndOfLine(_:)): begin()
