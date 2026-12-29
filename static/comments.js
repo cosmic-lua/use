@@ -25,7 +25,7 @@ export class Comments {
     Object.assign(this, {drawing, one: drawing.one, write}); const {element, one} = this;
     this.sizes = new ResizeObserver(() => drawing.later());
     // What the person does in a group is not for the text around it.
-    for (const type of ['pointerdown', 'mousedown', 'click', 'dblclick', 'keydown', 'keyup', 'beforeinput', 'input', 'change']) element.addEventListener(type, event => event.stopPropagation());
+    for (const type of ['pointerdown', 'mousedown', 'touchend', 'click', 'dblclick', 'keydown', 'keyup', 'beforeinput', 'input', 'change']) element.addEventListener(type, event => event.stopPropagation());
     element.addEventListener('pointerdown', () => one.choose());
     // A text field cannot contain the groups, so it scrolls with the wheel and the finger on them.
     element.addEventListener('wheel', event => { if (!one.rendered) one.box.scrollBy(event.deltaX, event.deltaY); }, {passive: true});
