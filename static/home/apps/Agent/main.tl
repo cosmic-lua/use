@@ -30,6 +30,7 @@ local Link = require("lib.link")
 local OpenAI = require("cosmic.agent.openai")
 local OpenRouter = require("cosmic.agent.openrouter")
 local Own = require("lib.own")
+local Session = require("lib.session")
 local Settings = require("lib.settings")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
@@ -42,7 +43,7 @@ local Tools = require("cosmic.agent.tools")
 local sys = require("cosmic.sys")
 
 local own = Link.own
---- The conversation in the form that the model receives. It is kept in a file, so that a restarted agent continues it.
+--- What a restarted agent needs to continue. The conversation itself is in the database of the sessions (lib/session.tl).
 local KEPT <const> = (Env.get("HOME") or "/home") .. "/.agent-" .. own .. ".talk.json"
 --- The maximum number of lines that one read returns, unless the call gives `last`.
 local LINES_MOST <const> = 400
@@ -523,22 +524,25 @@ local offered: mut {string: boolean} = {}
 
 --- The id of the conversation in Claude Code or Antigravity, or "", and which of them has it.
 local session, session_by = "", ""
+--- The ids in the database of the conversation that this program holds, and of the one that Claude Code or Antigravity holds, or 0.
+local held_id, bridged_id = 0, 0
 
---- Stores the conversation `messages` and the watched windows for the next start of this program.
-local function keep(messages: {Json.Value})
+--- Stores the state of this program for its next start.
+local function keep()
   local names: mut {Json.Value} = {}
   for name in pairs(watched) do
     names[#names + 1] = name
   end
-  assert(Fs.write(KEPT, assert(Json.encode({ model = model, effort = effort, session = session, session_by = session_by, messages = Json.array(messages), words = Json.array(WORDS), watched = Json.array(names), listed = listed, list_name = list_name, owed = owed }))))
+  assert(Fs.write(KEPT, assert(Json.encode({ model = model, effort = effort, session = session, session_by = session_by, held_id = held_id, bridged_id = bridged_id, words = Json.array(WORDS), watched = Json.array(names), listed = listed, list_name = list_name, owed = owed }))))
 end
 
---- Restores the stored state and returns the conversation, or nil if nothing is stored.
-local function back(): ({Json.Value})?
+--- Restores the stored state and returns true, or returns false if nothing is stored.
+local function back(): boolean
   local text = Fs.read(KEPT)
   local kept = if text ~= nil then Json.decode_object(text) else nil end
-  if kept == nil then return nil end
+  if kept == nil then return false end
   model, effort, session, session_by = word(kept, "model"), word(kept, "effort"), word(kept, "session"), word(kept, "session_by")
+  held_id, bridged_id = Json.integer_of(kept["held_id"]) or 0, Json.integer_of(kept["bridged_id"]) or 0
   listed, list_name, owed = word(kept, "listed"), word(kept, "list_name"), word(kept, "owed")
   for _, one in ipairs(Json.array_of(kept["words"]) or {}) do
     offered[Json.string_of(one) or ""] = true
@@ -546,7 +550,7 @@ local function back(): ({Json.Value})?
   for _, name in ipairs(Json.array_of(kept["watched"]) or {}) do
     watched[Json.string_of(name) or ""] = true
   end
-  return Json.array_of(kept["messages"]) or {}
+  return true
 end
 
 --- Returns the current time. The page shows such a time as the time since then.
@@ -811,7 +815,7 @@ local function serve()
     rest()
     lists = false
   end
-  if held == nil or model == "" then
+  if not held or model == "" then
     local last_one = chosen()
     local named = arg[2] or ""
     if named ~= "" then
@@ -828,9 +832,8 @@ local function serve()
   end
   assert(Link.write(own .. "/ctl", "input\nstops\nview\nline"))
   words_in_tag()
-  local messages = held or {}
   -- The program can have ended inside a `steps` block.
-  local steps = if held ~= nil then assert(Link.read(own .. "/body")):match(".*```steps\n(.*)$") else nil end
+  local steps = if held then assert(Link.read(own .. "/body")):match(".*```steps\n(.*)$") else nil end
   if steps ~= nil and steps:find("```", 1, true) == nil then last = "step" end
   Poll.spawn(function()
     for event in events do
@@ -879,13 +882,19 @@ local function serve()
   local function answers(name: string)
     tell("*" .. name .. " answers here" .. (if by ~= "" then " by " .. by else "" end) .. ", with " .. level(name) .. " effort.*")
   end
-  if held == nil then answers(first.model) end
+  if not held then answers(first.model) end
   local cwd = assert(sys.getcwd())
   local where = "Your id is " .. own .. ", which is also the id of your window. Your folder is " .. cwd .. ". A name without a / at the start is relative to it."
+  local stored = if held_id ~= 0 then Session.load(held_id) else nil end
   local agent = Agent.new({ provider = first.provider, sign = first.sign, base_url = first.base, model = first.model, effort = level(first.model), cwd = cwd, tools = TOOLS, system = SYSTEM,
-    where = where, messages = messages })
-  messages = agent.messages
-  keep(messages)
+    where = where, messages = if stored ~= nil then stored.messages else nil end, restarts = if stored ~= nil then stored.restarts else nil end,
+    ended = if stored ~= nil then stored.ended else nil end })
+  if stored ~= nil then
+    agent.db, agent.id = Session.db(), held_id
+    -- The program can have ended while a tool ran.
+    assert(agent:settle())
+  end
+  keep()
   local streamed = false
   local function comes(kind: string, text: string)
     if kind == "delta" then
@@ -899,11 +908,7 @@ local function serve()
     end
   end
   agent.on = function(event: Agent.Event)
-    if event.kind == "delta" or event.kind == "text" then
-      comes(event.kind, event.text)
-    elseif event.kind == "message" then
-      keep(messages)
-    end
+    if event.kind == "delta" or event.kind == "text" then comes(event.kind, event.text) end
   end
   --- The model receives lines at its next step. Notes and settings wait until the end of its turn.
   local function stopping(): boolean return halted end
@@ -935,10 +940,25 @@ local function serve()
     return out
   end
   agent.stopping, agent.steering = stopping, steering
+  --- Returns the id of the conversation that Claude Code or Antigravity holds.
+  local function bridged(): integer
+    if bridged_id == 0 then
+      bridged_id = Session.start(cwd, agent.model)
+      keep()
+    end
+    return bridged_id
+  end
+  local began = 0
   local talk: Bridge.Talk = { session = session, model = "", effort = "", system = SYSTEM .. "\n\n" .. where, tools = TOOLS, together = { ask = true, read = true }, cwd = cwd, on = comes,
     steering = steering, stopping = stopping, begun = function(id: string)
       session = id
-      keep(messages)
+      if id == "" then bridged_id = 0 end
+      keep()
+    end, said = function(role: string, content: Json.Value, name?: string)
+      Session.add(bridged(), role, content, agent.model, name)
+    end, turned = function(line: Json.Value, cost?: number, why?: string)
+      Session.turn(bridged(), { model = agent.model, effort = agent.effort, system = SYSTEM .. "\n\n" .. where, began = began, line = line, cost = cost, error = why })
+      began = Clock.now_ns()
     end }
   while true do
     local event: ({string: Json.Value} | false)? = if #later > 0 then table.remove(later, 1) else queue:receive() end
@@ -950,12 +970,12 @@ local function serve()
       if now.model ~= agent.model or level(now.model) ~= agent.effort or other then
         agent.model, agent.effort, by = now.model, level(now.model), now.by
         answers(now.model)
-        if other and (#messages > 0 or session ~= "") then
+        if other and (held_id ~= 0 or session ~= "") then
           tell("*Claude Code and Antigravity keep conversations of their own, so this model does not know what the last one said.*")
         end
       end
       agent.provider, agent.sign, agent.base_url = now.provider, now.sign, now.base
-      keep(messages)
+      keep()
     elseif event["kind"] ~= "typed" then
       choosing = false
       -- A person often writes several notes in a row.
@@ -980,12 +1000,20 @@ local function serve()
         owed = ""
         if changed ~= "" then words = words .. "\n\n(" .. changed .. ")" end
         lists = false
-        local whole = words .. "\n\n(The time: " .. now_text() .. ". The windows now: " .. windows() .. ")"
+        if by ~= "" then
+          -- The two do not know the conversations of each other.
+          if by ~= session_by then session, talk.session, session_by, bridged_id = "", "", by, 0 end
+          bridged()
+        elseif agent.id == nil then
+          held_id = Session.start(cwd, agent.model)
+          agent.db, agent.id = Session.db(), held_id
+          keep()
+        end
+        began = Clock.now_ns()
+        local whole = words .. "\n\n(The time: " .. now_text() .. ". Your session: " .. tostring(if by ~= "" then bridged_id else held_id end) .. ". The windows now: " .. windows() .. ")"
         local ok: true? = nil
         local why: Failure? = nil
         if by ~= "" then
-          -- The two do not know the conversations of each other.
-          if by ~= session_by then session, talk.session, session_by = "", "", by end
           talk.model, talk.effort = agent.model, agent.effort
           if by == "Antigravity" then
             ok, why = Antigravity.prompt(talk, whole)
@@ -1012,7 +1040,7 @@ local function serve()
           owed = relisted() or ""
           if lists then rest() end
         end
-        keep(messages)
+        keep()
         for _, ask in ipairs(asks) do
           assert(Link.answer(ask, said))
         end

@@ -24,6 +24,32 @@ local function test_an_agent_calls_a_tool_and_answers()
   end)
 end
 
+--- The conversation is in the database of `cosmic agent`, and an agent that starts again continues it.
+local function test_an_agent_keeps_its_session()
+  Model.run(function(said, role)
+    if role == "tool" then return "It printed it." end
+    return if said:find("print", 1, true) ~= nil then { name = "run", input = { line = "echo a heron" } } else "I heard " .. said end
+  end, function(desk, model)
+    desk:line("+OpenRouter", "print it")
+    desk:text("+OpenRouter", "It printed it.")
+    desk:status("+OpenRouter", "done")
+    desk:line("home.md", "cosmic agent show --session 1 --full")
+    local shown = desk:text("+cosmic", "It printed it.").body
+    assert(shown:find("print it", 1, true) ~= nil and shown:find("echo a heron", 1, true) ~= nil, shown)
+    local before = model.messages
+    local again = Desk.again(desk)
+    again:line("+OpenRouter", "hello")
+    again:text("+OpenRouter", "I heard hello")
+    again:status("+OpenRouter", "done")
+    -- The last answer and the new words.
+    assert(model.messages == before + 2, tostring(model.messages) .. " messages after " .. tostring(before))
+    again:line("home.md", "cosmic agent sessions")
+    local listed = again:text("+cosmic", "print it").body
+    assert(listed:find("\n2%f[%D]") == nil, listed)
+    again:close()
+  end)
+end
+
 local function test_two_agents_ask_one_another()
   Model.run(function(said, role)
     if role == "tool" then

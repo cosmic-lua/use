@@ -89,7 +89,10 @@ function Antigravity.prompt(talk: Bridge.Talk, words: string): (true) | (nil, Fa
   --- The message of the model that arrives now: its id and its text.
   local message, text = "", ""
   local function whole()
-    if text ~= "" then talk.on("text", text) end
+    if text ~= "" then
+      talk.said("assistant", text)
+      talk.on("text", text)
+    end
     text = ""
   end
 
@@ -114,12 +117,15 @@ function Antigravity.prompt(talk: Bridge.Talk, words: string): (true) | (nil, Fa
       if stopped or over then
         out[1] = { type = "text", text = "The person stopped the turn." }
       else
-        local got = Tools.dispatch(talk.tools, Json.string_of(params["name"]) or "", Json.object_of(params["arguments"]) or {}, { cwd = talk.cwd })
+        local name, given, call = Json.string_of(params["name"]) or "", Json.object_of(params["arguments"]) or {}, id .. "-" .. tostring(number)
+        talk.said("assistant", Json.array({ { type = "tool_use", id = call, name = name, input = given } }))
+        local got = Tools.dispatch(talk.tools, name, given, { cwd = talk.cwd })
         out[1], bad = { type = "text", text = String.as_utf8(got.text) }, got.is_error == true
         -- Antigravity takes no words during a turn, so they come with the result of a tool.
         for _, more in ipairs(heard()) do
           out[#out + 1] = { type = "text", text = "This is not from the tool. It arrived for you while the tool ran:\n\n" .. more }
         end
+        talk.said("user", Json.array({ { type = "tool_result", tool_use_id = call, content = Json.array(out), is_error = bad } }))
       end
       result = { content = Json.array(out), isError = bad }
     end
@@ -142,8 +148,10 @@ function Antigravity.prompt(talk: Bridge.Talk, words: string): (true) | (nil, Fa
   local answered: integer? = nil
   local function say(what: string)
     prompting = true
+    talk.said("user", what)
     request("session/prompt", { sessionId = talk.session, prompt = Json.array({ { type = "text", text = what } }) }, function(result: Object?, why: string)
       local reason = if result ~= nil then Json.string_of(result["stopReason"]) or "" else why end
+      talk.turned(result or NONE, nil, if reason ~= "end_turn" then reason else nil end)
       if stopped then
         over = true
       elseif reason ~= "end_turn" then
@@ -172,6 +180,7 @@ function Antigravity.prompt(talk: Bridge.Talk, words: string): (true) | (nil, Fa
           trouble = Failure.new(why)
         else
           talk.session = ""
+          talk.begun("")
           talk.on("delta", "*Antigravity no longer has the earlier conversation, so this is a new one.*\n\n")
           start()
         end

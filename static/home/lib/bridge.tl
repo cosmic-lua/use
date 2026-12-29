@@ -16,8 +16,12 @@ local record Bridge
   record Talk
     --- The id that the agent on the computer gave the conversation, or "" before the first turn.
     mut session: string
-    --- Receives a new `session`, so that the program can store it.
+    --- Receives a new `session`, so that the program can store it, or "" if the agent on the computer lost the conversation.
     begun: function(session: string)
+    --- Receives each message of the conversation, in the form of the Messages API, and the whole name of the model that wrote it.
+    said: function(role: string, content: Json.Value, model?: string)
+    --- Receives what the agent said about a turn at its end, with its cost in USD, or why it failed.
+    turned: function(line: Json.Value, cost?: number, error?: string)
     mut model: string
     mut effort: string
     --- The system prompt.

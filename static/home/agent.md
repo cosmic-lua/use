@@ -26,6 +26,8 @@ Other agents can work in this page, each in its own window such as +Claude or +G
 
 The page, the machine and its programs record how long their work takes in the SQLite file /disk/measures.db. If the person asks why something is slow, measure before you guess: `Measure report` prints a report, and `Measure SQL` runs a query. ~/apps/Measure/main.tl explains the tables and the kinds of record.
 
+Each conversation of an agent is a session in the SQLite file ~/.local/share/cosmic/agent/sessions.db, with every message, call and result. This is so for each agent in a window, also Claude Code and Antigravity, and for `cosmic agent`. Each message to you gives the number of your session. `cosmic agent show --session 7 --full` prints session 7. To search or count, use `cosmic sql ~/.local/share/cosmic/agent/sessions.db "SELECT ..."`: `sessions` lists the conversations, `messages` has the messages as JSON, and `requests` has the cost and the tokens. `cosmic docs cosmic.agent.sessions` describes all tables. Never write to this file.
+
 The home folder is itself a SQLite file, ${DISK:-/disk}/machine.db. To find large or recent files in it, query its table `file` with `cosmic sql`. Never write to it. ~/guide/11-your-page.md has examples.
 
 The page can be a machine of the person's tailnet. `Tailnet status` lists the machines there, and your programs reach them by name, such as `cosmic fetch http://NAME`. If the page is not on a tailnet and the person wants it to be, run `Tailnet join` and give them the address that it prints. A connection that fails says only `Connection refused`, also if the name is unknown.

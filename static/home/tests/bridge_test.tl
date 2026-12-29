@@ -13,6 +13,7 @@ local Net = require("cosmic.net")
 local Oauth = require("cosmic.oauth")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
+local Sqlite = require("cosmic.sqlite")
 local Stream = require("cosmic.stream")
 local Test = require("cosmic.test")
 
@@ -141,6 +142,27 @@ local function turns(desk: Desk, name: string)
   assert(times(desk, name, "ran `` while [ ! -s second ]; do sleep 0.1; done; cat second") == 1 and times(desk, name, "ran `` echo met > second") == 1, desk:picture())
 end
 
+--- What the database of the sessions says to `query`, as text.
+local function asked(desk: Desk, query: string): string
+  local db <close> = assert(Sqlite.open(desk.home .. "/.local/share/cosmic/agent/sessions.db", { writable = true }))
+  local out: mut {string} = {}
+  for _, row in ipairs(assert(db:rows(query))) do
+    out[#out + 1] = row:as_text(1) or ""
+  end
+  return table.concat(out, "\n")
+end
+
+--- The conversation of [`turns`] is in the session `id`: the words of the person, the calls and their results, and the answers.
+local function recorded(desk: Desk, id: integer)
+  local all = asked(desk, "SELECT message ->> '$.role' || ' ' || (message ->> '$.content') FROM messages WHERE session = " .. tostring(id) .. " ORDER BY seq")
+  local at = 1
+  for _, one in ipairs({ "user run echo", "six; cat six", '"tool_use"', "user [", "42", "It printed 42.", "user run while", "slept", "It printed slept. Also heard: and this." }) do
+    local _, last = all:find(one, at, true)
+    if last == nil then error("no " .. one .. " after " .. all:sub(1, at) .. "\n---\n" .. all:sub(at), 2) end
+    at = last
+  end
+end
+
 local function test_claude_code_by_the_bridge()
   with(function(desk, bridge)
     local work <const> = bridge.home .. "/.use-bridge/work"
@@ -148,6 +170,8 @@ local function test_claude_code_by_the_bridge()
     desk:text("+Claude", "sonnet answers here by Claude Code, with low effort")
     say(desk, "+Claude", "who are you", "sonnet with low, told agent.md.")
     turns(desk, "+Claude")
+    recorded(desk, 1)
+    assert(asked(desk, "SELECT cost FROM requests WHERE cost <> 0.25") == "" and asked(desk, "SELECT DISTINCT reply ->> '$.type' FROM requests") == "result")
     runs(desk, bridge, "claude", 0)
     -- Stop ends the turn, and the conversation goes on.
     busy(desk, "+Claude", work)
@@ -162,6 +186,7 @@ local function test_claude_code_by_the_bridge()
     desk:line("+Claude", "anew")
     desk:text("+Claude", "no longer has the earlier conversation")
     desk:text("+Claude", "You said anew.")
+    assert(asked(desk, "SELECT count(*) FROM messages WHERE session = 2") == "2", "the new conversation has a session of its own")
   end)
 end
 
@@ -172,6 +197,7 @@ local function test_antigravity_by_the_bridge()
     desk:text(its, "antigravity/helium answers here by Antigravity, with low effort")
     say(desk, its, "who are you", "gemini-helium-low, told agent.md.")
     turns(desk, its)
+    recorded(desk, 1)
     busy(desk, its, folder)
     runs(desk, bridge, "agy", 1)
     desk:press(its, "Stop")
