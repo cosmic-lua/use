@@ -24,7 +24,7 @@ local record Host
 
     --- The columns and their windows, in `columns`. What is not in it is gone.
     "layout"
-    --- How many columns fit in the page, in `count`. At the start also the id of the first one, `first`, and `shares`, which the host sent (`page/view`).
+    --- How many columns fit in the page, in `count`, and how many windows a column shows, in `rows`. At the start also the id of the first one, `first`, those of the first window in view of each column, `tops`, and `shares`, which the host sent (`page/view`).
     "strip"
     --- The tag of `id`, in `text`.
     "tag"
@@ -52,6 +52,10 @@ local record Host
     "colors"
     --- The matches of a search in the window `id`, as pairs of positions in `ranges`.
     "finds"
+    --- The list below the tag of `id`, in `choices`, and the number of the chosen one, `at`: 0 if nothing fits, and nothing if there is no list any
+    --- more. The host sends the keys of the list and a press on a line to `ctl`, as `pick up`, `pick down`, `pick write` for Tab, `pick end` for Escape, or
+    --- `pick N`, and `pick gone` when the tag loses the cursor. For `Go` and `Do` (`does`), it writes the word and a space after the bar of the page.
+    "choices"
     --- The short forms of the times in the rendered texts, in `times`.
     "times"
     --- The colors, fonts and sizes, in `theme`. The first one comes before the first `layout`.
@@ -115,6 +119,8 @@ local record Host
     "turn"
     --- Return to the place before the last jump.
     "back"
+    --- Give the window `id` a size in its column. `how` is `all` for all the space, `tag` for only its tag, or `share` for its share from before.
+    "size"
     --- Show the column number `n`.
     "column"
     --- The picture `name`, in base64 in `data`.
@@ -322,6 +328,14 @@ local record Host
     tags?: Side
   end
 
+  --- A line of the list below a tag, and the words at its right end, such as a key.
+  record Choice
+    text: string
+    note?: string
+    --- Whether it is a command of a tag, which has the color of one.
+    here?: boolean
+  end
+
   --- A line of the program. The fields that go with each `kind` are above.
   record Message
     kind: Kind
@@ -337,7 +351,9 @@ local record Host
     mine?: boolean
     columns?: {Column}
     count?: integer
+    rows?: integer
     first?: string
+    tops?: {string}
     shares?: string
     state?: State
     work?: string
@@ -348,6 +364,8 @@ local record Host
     tool?: string
     colors?: {string: {integer}}
     units?: integer
+    choices?: {Choice}
+    at?: integer
     times?: {string: string}
     theme?: Theme
     shortcuts?: {string: string}

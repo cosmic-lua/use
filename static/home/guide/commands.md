@@ -11,7 +11,10 @@ Click a command in a tag, or type it after the bar and press Enter. It does the 
 - `Stop`: end the program in the window.
 - `Send`, `Now`: send the text to an agent. `Now` interrupts the agent. You can add these words to any tag.
 - `New NAME`: open a file, or a new one. Without a name, open an empty window.
-- `Move 3`: move the window to column 3.
+- `Move 3`, `Move b`, `Move 3b`: move the window to column 3, before the window b, or both.
+- `Swap b`, `Swap 3b`: exchange the window with another one.
+- `Maximize`, `Share`, `Collapse`: give the window all the space, its share from before, or only its tag. A click on the handle does these in turn.
+- `Window b`: go to the window with that letter in the column.
 - `Look WORDS`: find the words ([Selecting and finding](04-selecting.md)).
 - `Next`, `Previous`: go to the next or the previous match, or place that has the selected text.
 - `More`, `Less`, `All`: select a larger part, a smaller part, or the whole text.
@@ -26,10 +29,12 @@ Click a command in a tag, or type it after the bar and press Enter. It does the 
 
 - `New`: open an empty window in the same folder.
 - `Sort`: sort the windows by name.
+- `Swap 1`: exchange the column with column 1.
 - `Delcol`: close the column. Its windows move to the column beside it.
 
 ## in the tag of the page
 
+- `Go plan`: go to the window or the file whose name fits the letters best. `Do undo` does the command that fits best. Both show a list in the place of the tag while you type.
 - `Back`: return to the place before a jump. It works in the tag of a window too.
 - `Newcol`: make a column.
 - `Tidy`: close empty columns and the output of programs that ended.
@@ -37,7 +42,7 @@ Click a command in a tag, or type it after the bar and press Enter. It does the 
 - `Map`: show all windows, small.
 - `Talk`: write down what you say.
 - `Draw`: draw on the active window. Its tag gets `Pen`, `Arrow`, `Box`, `Text`, `Erase` and `Done`.
-- `Columns 3`: show three columns. `Column 3` goes to column 3, and `Left` and `Right` go to the next column.
+- `Show 3 Columns`: show three columns. `Show 3 Windows`: show three windows in each column. `Column 3` goes to column 3, and `Left` and `Right` go to the next column.
 - `Restart`: end all programs, and start the page again.
 - `Lock`: lock your files with a passkey.
 
@@ -50,7 +55,8 @@ Click a command in a tag, or type it after the bar and press Enter. It does the 
 ## apps
 
 - `Shell`: open a shell in the folder of the window. There, `Stop` ends only the command that runs, and `exit` closes the window.
-- `Agent`, `Claude`, `Gemini`, `GPT`, `OpenRouter`: start an agent. If you open the page from a bridge, a small server on your own computer, `Claude` and `Antigravity` use the programs of these names there.
+- `Agent`, `Gemini`, `GPT`, `OpenRouter`: start an agent that uses the API of a company with your key. `Agent anthropic` uses that of Anthropic.
+- `Claude`, `Antigravity`: start an agent that is the program of that name on your computer. This needs the app for the Mac, or a page that comes from a bridge, a small server on your computer.
 - `Docs WORDS`: search the documentation.
 - `GitHub`, `Tailnet`: connect the page.
 - `Measure`: show what is slow. `Measure SQL` runs a query on the records.
@@ -66,6 +72,8 @@ On a computer that is not a Mac, use Ctrl for Cmd and Alt for Option. [shortcuts
 - Cmd+Shift+Enter: `Now`.
 - Cmd+Option+M: `Comment`.
 - Cmd+K: `Bar`. Press it again, or press Escape, to return to the text.
+- Cmd+P: `Go`, a list of the windows and files. Type a few letters, choose with Up and Down, and press Enter. Tab writes the chosen name, and Escape ends it.
+- Cmd+Shift+P: `Do`, the same list for commands and programs, with the key of each. The commands of the active window and of the page come first. In Firefox, this key opens a private window, so type `Do`.
 - Cmd+N: `New`. In a tab, browsers keep this key for themselves. It works in the page as an installed app of Chrome.
 - Cmd+Z, Cmd+Shift+Z: `Undo` and `Redo`.
 - Cmd+A: `All`. In a tag, select one side of the bar, then the whole tag.

@@ -4,14 +4,23 @@ The page chooses a place for each new window. A file opens in the column where y
 
 ## move and resize
 
-Each tag starts with a small box, the **handle**.
+Each tag starts with a small box, the **handle**. It has the number of the column or the letter of the window.
 
 - Drag the handle of a window to move the window.
-- Click the handle to give the window the most space. Click it again to share the space equally.
+- Click the handle of a window to give it all the space. The second click gives it its share from before, and the third one shows only its tag. The words `Maximize`, `Share` and `Collapse` do the same.
+- Click the handle of a column to give it the most space. Click it again to share the space equally.
 - Hold Cmd and scroll up or down over a column to go through its windows. The window that you reach grows.
 - Drag the line between two columns, or the upper edge of a window, to change the sizes.
 
 The tag of a column has its own commands. `New` opens an empty window, `Sort` sorts the windows by name, and `Delcol` closes the column. Its windows move to the column beside it.
+
+## more windows than you see
+
+A column shows three windows. The others wait above and below, and a thin bar has their letters: `a` is the first window of the column.
+
+- Click a letter, or type `Window b` in a tag of the column, to go to that window. Cmd and a scroll goes on to them too.
+- Type `Show 5 Windows` in any tag to see more of them, or `Show 1 Window`. The page keeps this choice.
+- A letter shows [the state of the program](08-several-agents.md), as the number of a column does.
 
 ## more columns than you see
 
@@ -23,7 +32,9 @@ The numbers at the top right are the columns. The frame is around those in view,
 - Cmd+. shows the next column at the right, and Cmd+, the next one at the left. You can also hold Cmd and scroll sideways, one column at a time. On other computers, hold Alt to scroll in these ways.
 - `Newcol` in the tag at the top makes a column.
 - Drag the handle of a window onto a number to move the window there, or type `Move 3` in its tag. The number after the last one makes a new column.
-- Type `Columns 3` in any tag to see three columns at once, if you have three. If the page is too narrow, it shows fewer. The page keeps this choice, and `Columns 2` reverses it.
+- A letter names the place in a column: `Move b` puts the window before the window b, and `Move 3b` does it in column 3. You can also write `Move 3 before b`.
+- `Swap 1` in the tag of a column exchanges it with column 1. A drag of a number onto another one does the same. `Swap b` or `Swap 3b` in the tag of a window exchanges two windows.
+- Type `Show 3 Columns` in any tag to see three columns at once, if you have three. If the page is too narrow, it shows fewer. The page keeps this choice, and `Show 2 Columns` reverses it.
 
 Some browsers use Cmd and a number for their tabs. In that case, [install the page as an app](11-your-page.md) or change the keys.
 
