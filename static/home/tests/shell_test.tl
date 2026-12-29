@@ -48,6 +48,22 @@ local function test_one_shell_runs_each_line_and_its_folder_and_variables_last()
   end)
 end
 
+--- The person types the next line before the host has the output of the last one, so its positions are those of an earlier text.
+local function test_a_line_typed_before_the_output_runs()
+  Desk.run(function(desk)
+    shell(desk)
+    reads(desk, "+Shell", "$ ")
+    local id = desk:id_of("+Shell")
+    local on = desk:window("+Shell").on
+    desk:types("+Shell", "echo aaaaaaaaaaaaaaaaaaaa\n")
+    reads(desk, "+Shell", "$ echo aaaaaaaaaaaaaaaaaaaa\naaaaaaaaaaaaaaaaaaaa\n$ ")
+    local typed = "$ echo aaaaaaaaaaaaaaaaaaaa\necho b"
+    desk:write(id .. "/body", typed, on)
+    desk:write(id .. "/ctl", 'held {"text":"","start":' .. tostring(#typed) .. ',"end":' .. tostring(#typed) .. '}\nenter {"body":true}', on)
+    reads(desk, "+Shell", "$ echo aaaaaaaaaaaaaaaaaaaa\naaaaaaaaaaaaaaaaaaaa\n$ echo b\nb\n$ ")
+  end)
+end
+
 local function test_enter_runs_the_line_at_the_cursor()
   Desk.run(function(desk)
     shell(desk)
