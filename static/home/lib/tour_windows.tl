@@ -1,9 +1,9 @@
 --- The tour of part 1 of the guide, guide/01-windows.md. lib/tour.tl runs it.
 
-local Link = require("lib.link")
 local Tour = require("lib.tour")
 
-local PLAN <const>, ECHO <const>, DATE <const>, LS <const> = Tour.PLAN, "~/tour/+echo", "~/tour/+date", "~/tour/+ls"
+--- The windows of the steps, in the folder of the tour.
+local PLAN <const>, ECHO <const>, DATE <const>, LS <const> = "plan.md", "+echo", "+date", "+ls"
 
 --- Returns the text of the plan's tag before or after the bar.
 local function side(after: boolean): string
@@ -56,11 +56,8 @@ local part: Tour.Part = {
       text = "Tab completes a word in a tag: a command, a program or the name of a file. I type `ec` and press Tab.",
       show = function()
         Tour.plan()
-        Tour.look(PLAN)
-        assert(Link.type(PLAN, "ec", true))
-        Tour.pause()
+        Tour.type(PLAN, "ec")
         Tour.complete(PLAN)
-        Tour.pause()
       end,
       now = "Replace my line in the tag of [tour/plan.md](~/tour/plan.md) with `da`, and press Tab. If you have no Tab key, press Skip.",
       done = function(): boolean return side(true) == "date" end,
@@ -71,10 +68,10 @@ local part: Tour.Part = {
       show = function()
         Tour.plan()
         Tour.look(PLAN)
-        Tour.write(PLAN .. "/ctl", "edit ,s/snacks/cake/")
+        Tour.write(PLAN, "ctl", "edit ,s/snacks/cake/")
         Tour.pause()
         Tour.press(PLAN, "Undo")
-        Tour.write(PLAN .. "/ctl", "edit ,s/snacks/cake/")
+        Tour.write(PLAN, "ctl", "edit ,s/snacks/cake/")
       end,
       now = "Click `Undo` in the tag of [tour/plan.md](~/tour/plan.md). The snacks return.",
       done = function(): boolean return Tour.body(PLAN):find("snacks", 1, true) ~= nil end,
@@ -86,7 +83,7 @@ local part: Tour.Part = {
         Tour.plan()
         Tour.close({ DATE, LS })
         Tour.look(PLAN)
-        Tour.write(PLAN .. "/tag", (side(false):gsub("%f[%w]date%f[%W]%s*", ""):gsub("%f[%w]ls%f[%W]%s*", "")) .. "ls | ")
+        Tour.write(PLAN, "tag", (side(false):gsub("%f[%w]date%f[%W]%s*", ""):gsub("%f[%w]ls%f[%W]%s*", "")) .. "ls | ")
         Tour.pause()
         Tour.press(PLAN, "ls")
       end,

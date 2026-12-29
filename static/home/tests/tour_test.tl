@@ -80,26 +80,108 @@ local function test_the_tour_of_the_commands()
   end, { env = QUICK })
 end
 
---- The person skips, goes back, and leaves in the middle. Their own text in ~/tour stays.
+--- Waits until no tour is there and the page has as many columns as before.
+local function over(desk: Desk, count: integer)
+  desk:wait("the end of the tour", function(): true?
+    return if desk:file(".tour.json") == nil and desk:has("+Guide") == nil and #desk.columns == count then true else nil end
+  end)
+  for _, name in ipairs(desk:names()) do
+    assert(name:find("^tour") == nil and name:find("Shell", 1, true) == nil, desk:picture())
+  end
+end
+
+--- The person skips, goes back, and starts another tour in the middle. Their own files and texts in ~/tour stay.
 local function test_the_person_leaves_the_tour()
   Desk.run(function(desk)
+    desk:line("home.md", PLAN)
+    desk:text(PLAN, "my own")
+    desk:type(PLAN, "my own, not saved")
     desk:line("home.md", "Guide")
     asks(desk, "click a command")
+    desk:text("+Guide", "tour2/plan.md")
     desk:follow("+Guide", "Skip")
     asks(desk, "type a command")
     desk:follow("+Guide", "Back")
     asks(desk, "click a command")
-    -- Another tour ends this one.
     desk:line("home.md", "Guide 2")
     asks(desk, "a shell")
     assert(#desk.columns == 3, desk:picture())
-    desk:press("+Guide2", "Del")
-    gone(desk, PLAN)
-    desk:wait("the columns", function(): true?
-      return if #desk.columns == 1 then true else nil end
+    desk:follow(if desk:has("+Guide") ~= nil then "+Guide" else "+Guide2" end, "Stop")
+    desk:wait("the end of the tour", function(): true?
+      return if desk:file(".tour.json") == nil and #desk.columns == 1 then true else nil end
     end)
-    assert(desk:file(PLAN) == "my own", "the file of the person stays")
+    assert(desk:window(PLAN).body == "my own, not saved" and desk:file(PLAN) == "my own", desk:picture())
     desk:line("home.md", "Guide 30")
     desk:text("+Guide", "from 1 to 2")
   end, { files = { [PLAN] = "my own" }, env = QUICK })
+end
+
+--- `Show me again` works while the command of the step still runs, and `Stop` closes a shell that is in another folder.
+local function test_show_me_again()
+  Desk.run(function(desk)
+    desk:line("home.md", "Guide 2")
+    asks(desk, "a shell")
+    desk:follow("+Guide", "Skip")
+    asks(desk, "folders")
+    desk:follow("+Guide", "Skip")
+    asks(desk, "stop a command")
+    desk:follow("+Guide", "Show me again")
+    desk:text("+Guide", "Watch")
+    asks(desk, "stop a command")
+    desk:press("tour/+Shell", "Stop")
+    asks(desk, "no shell needed")
+    desk:follow("+Guide", "Back")
+    asks(desk, "stop a command")
+    desk:follow("+Guide", "Back")
+    asks(desk, "folders")
+    desk:window("practice/+Shell")
+    desk:follow("+Guide", "Stop")
+    over(desk, 1)
+  end, { env = QUICK })
+end
+
+--- The person closes windows, changes a tag, and closes the tour in the middle of a show.
+local function test_the_person_changes_the_windows()
+  Desk.run(function(desk)
+    desk:line("home.md", "Guide")
+    asks(desk, "click a command")
+    desk:press(PLAN, "Del")
+    gone(desk, PLAN)
+    desk:follow("+Guide", "Skip")
+    asks(desk, "type a command")
+    desk:write(desk:window(PLAN).id .. "/tag", "date")
+    desk:follow("+Guide", "Show me again")
+    desk:text("+Guide", "Watch")
+    asks(desk, "type a command")
+    desk:line(PLAN, "date")
+    asks(desk, "close a window")
+    desk:press("tour/+date", "Del")
+    desk:wait("the show", function(): true?
+      local window = desk:has("+Guide")
+      return if window ~= nil and window.body:find("Watch", 1, true) ~= nil then true else nil end
+    end)
+    desk:press("+Guide", "Del")
+    over(desk, 1)
+    -- Before the first step.
+    desk:line("home.md", "Guide")
+    desk:text("+Guide", "I do something")
+    desk:press("+Guide", "Del")
+    over(desk, 1)
+  end, { env = QUICK })
+end
+
+--- A tour that ended with the machine is cleaned up by the next one.
+local function test_a_new_machine_in_a_tour()
+  Desk.run(function(desk)
+    desk:line("home.md", "Guide")
+    asks(desk, "click a command")
+    local again = Desk.again(desk)
+    assert(#again.columns == 3, again:picture())
+    again:line("home.md", "Guide")
+    asks(again, "click a command")
+    assert(#again.columns == 3, again:picture())
+    again:follow("+Guide", "Stop")
+    over(again, 1)
+    again:close()
+  end, { env = QUICK })
 end

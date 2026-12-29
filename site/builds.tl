@@ -1,4 +1,4 @@
---- Compiles the programs that each start of the page runs, so that a browser does not have to: a first start would otherwise load most of cosmic to
+--- Compiles the programs that each start of the page runs, and the guide, which a new person starts first, so that a browser does not have to: a first start would otherwise load most of cosmic to
 --- compile them. cosmic keeps what it compiled for a program in a build directory, whose name depends only on the path of the program's folder.
 --- Which programs it stands for depends only on the sources and on the version of cosmic, and it is valid on each system. So this runs the programs
 --- here, and names the build directories for the paths that the programs have in the machine. If a person changed a program, its build directory does
@@ -17,8 +17,8 @@ local Sqlite = require("cosmic.sqlite")
 local record Builds
 end
 
---- The apps that a start runs, beside boot.tl.
-local APPS <const>: {string} = { "windows", "plumb" }
+--- The apps that this compiles, beside boot.tl.
+local APPS <const>: {string} = { "windows", "plumb", "Guide" }
 
 --- A file in `/disk/builds`, with its size in bytes.
 local record Kept

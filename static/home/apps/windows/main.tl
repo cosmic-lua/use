@@ -2968,6 +2968,7 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     appear(window)
     grow(column_of(window), window)
     laid()
+    tell({ kind = "came", id = window.id })
     focus(window)
     return true
   end,

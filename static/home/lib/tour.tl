@@ -1,7 +1,9 @@
 --- Runs a part of the guide as a tour: the program shows an action in the windows of the page, the person does it too, and the tour goes on when it sees
 --- that. lib/tour_windows.tl is a part. A new part needs only such a list of steps.
 ---
---- A tour has its own folder, ~/tour, and its own columns. At the end it closes both and restores the columns that were there.
+--- A tour has its own columns and its own folder, ~/tour, or ~/tour2 if the person has a folder of that name. So everything in that folder is from the
+--- tour. At the end it closes all of it and restores the columns that were there. The file ~/.tour.json says what there is to restore. It also helps the next tour
+--- if this one ended without that, as when the machine starts again.
 
 local Channel = require("cosmic.channel")
 local Clock = require("cosmic.clock")
@@ -15,6 +17,7 @@ local Proc = require("cosmic.proc")
 local Signal = require("cosmic.signal")
 local State = require("lib.state")
 local String = require("cosmic.string")
+local sys = require("cosmic.sys")
 
 local record Tour
   --- A step: its title, a text of one or two sentences, what the program shows, what the person does then, and whether they did it. The tour asks `done`
@@ -32,40 +35,55 @@ local record Tour
     page: string
     steps: {Step}
   end
-  --- The file of the exercises, as a name for the functions below. Its window opens with `plan`.
-  PLAN: string
-  --- Shows the plan with its first text in the column of the exercises. Returns the id of its window.
+  --- The functions below take the id of a window, or the name of one in the folder of the tour, such as `+date`. The person can close and change
+  --- each window at any time, so no function fails if a window is gone.
+  ---
+  --- Shows the file `plan.md` with its first text in the column of the exercises. Afterwards `plan.md` names its window, even if the person changed the
+  --- name in its tag. Returns the id of the window.
   plan: function(): string
-  --- Starts the app or the line `words` in the folder of the tour, in a new window in the column of the exercises. Returns the id of the window.
+  --- Runs `words` in the folder of the tour, in a window in the column of the exercises. Returns the id of the window.
   start: function(words: string): string
-  --- Brings the window `name` into view on a page that shows only one column, such as that of a phone. Does nothing on another page.
+  --- Brings a window into view on a page that shows only one column, such as that of a phone. Does nothing on another page.
   look: function(name: string)
-  --- Clicks the command `word` in the tag of the window `name`. The right side of the tag says so.
+  --- Clicks the command `word` in the tag of a window. The right side of the tag says so.
   press: function(name: string, word: string)
-  --- Types `words` in the tag of the window `name`, and presses Enter.
+  --- Types `words` after the bar of the tag of a window, letter by letter.
+  type: function(name: string, words: string)
+  --- Types `words` in the same way, and presses Enter.
   line: function(name: string, words: string)
-  --- Presses Tab at the end of the tag of the window `name`.
+  --- Presses Tab at the end of the tag of a window.
   complete: function(name: string)
-  --- Writes to a file of a window, such as `ID/ctl`. The person can have closed the window, so an error does not matter.
-  write: function(path: string, data: string)
-  --- Return the text and the tag of the window `name`, or "" if there is no such window.
+  --- Writes to the file `file` of a window, such as `ctl`.
+  write: function(name: string, file: string, data: string)
+  --- Return the text and the tag of a window, or "" if there is no such window.
   body: function(name: string): string
   tag: function(name: string): string
-  --- Returns whether the window `name` shows rendered text.
+  --- Returns whether a window shows rendered text.
   rendered: function(name: string): boolean
   --- Closes the windows with these names.
   close: function(names: {string})
   --- Gives the person time to see what happened.
   pause: function()
-  --- Waits until `is` returns true, for at most ten seconds.
-  wait: function(is: function(): boolean)
+  --- Waits until `is` returns true, for at most `seconds`. Returns whether it did.
+  wait: function(is: function(): boolean, seconds: integer): boolean
   --- Runs the parts from number `first` on, until the person stops.
   run: function(parts: {Part}, first: integer)
 end
 
+--- What a tour leaves to restore, as in ~/.tour.json.
+local record Left
+  --- The process of the tour.
+  pid: integer
+  --- The name of its folder.
+  folder: string
+  --- The layout of the page before the tour.
+  layout: string
+  --- The windows that do not need to have a name in the folder.
+  windows: mut {string}
+end
+
 local own = Link.own
-local FOLDER <const> = "~/tour/"
-local SAVED <const> = Own.HOME .. "/tour/plan.md"
+local RECORD <const> = Own.HOME .. "/.tour.json"
 local TEXT <const> = [[# A weekend away
 
 We leave on Friday and come home on Sunday.
@@ -76,21 +94,19 @@ We leave on Friday and come home on Sunday.
 - a map
 - snacks
 ]]
-
-Tour.PLAN = FOLDER .. "plan.md"
-
---- The column of the exercises.
-local column = ""
---- Whether the page shows only one column.
-local narrow = false
-
 --- The length of a pause in milliseconds. The tests use a shorter one.
 local PAUSE <const> = math.tointeger(tonumber(Env.get("TOUR_PAUSE") or "")) or 900
 
-function Tour.pause() assert(Clock.sleep(Clock.ms(PAUSE))) end
+--- The name of the folder, the column of the exercises and the id of the plan's window.
+local folder, column, plan = "tour", "", ""
+--- Whether the page shows only one column.
+local narrow = false
+local left: Left? = nil
 
-function Tour.write(path: string, data: string)
-  local _, _ = Link.write(path, data)
+--- Writes to a path of lib/link.tl, and returns the id of a window that this opened, or "".
+local function write(path: string, data: string): string
+  local began, _ = Link.write(path, data)
+  return began or ""
 end
 
 local function read(path: string): string
@@ -98,196 +114,175 @@ local function read(path: string): string
   return text or ""
 end
 
-function Tour.body(name: string): string return read(name .. "/body") end
+--- Returns what names a window in a path.
+local function at(name: string): string
+  if name == "plan.md" then return plan end
+  return if name:sub(1, 1) == "+" then "~/" .. folder .. "/" .. name else name end
+end
 
-function Tour.tag(name: string): string return read(name .. "/tag") end
+--- Notes that the window `id` belongs to the tour.
+local function mine(id: string)
+  local all = assert(left)
+  all.windows[#all.windows + 1] = id
+  assert(Fs.write(RECORD, assert(Json.encode_any(all))))
+end
+
+function Tour.pause() assert(Clock.sleep(Clock.ms(PAUSE))) end
+
+function Tour.wait(is: function(): boolean, seconds: integer): boolean
+  for _ = 1, seconds * 10 do
+    if is() then return true end
+    assert(Clock.sleep(Clock.ms(100)))
+  end
+  return is()
+end
+
+function Tour.write(name: string, file: string, data: string)
+  write(at(name) .. "/" .. file, data)
+end
+
+function Tour.body(name: string): string return read(at(name) .. "/body") end
+
+function Tour.tag(name: string): string return read(at(name) .. "/tag") end
 
 function Tour.rendered(name: string): boolean
-  local state, _ = Json.decode_object(read(name .. "/ctl"))
+  local state, _ = Json.decode_object(read(at(name) .. "/ctl"))
   return state ~= nil and state["rendered"] == true
 end
 
 function Tour.close(names: {string})
   for _, name in ipairs(names) do
-    Tour.write(name .. "/ctl", "del")
+    Tour.write(name, "ctl", "del")
   end
-end
-
-function Tour.wait(is: function(): boolean)
-  for _ = 1, 100 do
-    if is() then return end
-    assert(Clock.sleep(Clock.ms(100)))
-  end
-end
-
-function Tour.plan(): string
-  local id = assert(Link.write(own .. "/ctl", "new " .. Tour.PLAN))
-  Tour.write(id .. "/ctl", "move " .. column)
-  -- The file stays as it is. Only the window gets the first text back.
-  if Tour.body(id) ~= TEXT then Tour.write(id .. "/body", TEXT) end
-  Tour.write(id .. "/ctl", "view")
-  return id
-end
-
-function Tour.start(words: string): string
-  return assert(Link.write(Tour.plan() .. "/ctl", "start-in " .. column .. " " .. words))
 end
 
 function Tour.look(name: string)
   if not narrow then return end
-  Tour.write(name .. "/ctl", "show")
+  Tour.write(name, "ctl", "show")
   Tour.pause()
+end
+
+function Tour.plan(): string
+  local name = folder .. "/plan.md"
+  local path = Own.HOME .. "/" .. name
+  local _, _ = Fs.mkdirs(Fs.dirname(path))
+  local _, _ = Fs.write(path, TEXT)
+  local before, after = Tour.tag(plan):match("^%s*([^%s|]*)[^|]*(|?)")
+  if before == nil or (before == "" and after == "") then
+    plan = write(own .. "/ctl", "new ~/" .. name)
+    mine(plan)
+  elseif before ~= name or after == "" then
+    write(plan .. "/tag", name .. " Get Del | ")
+  end
+  write(plan .. "/ctl", "move " .. column)
+  if Tour.body(plan) ~= TEXT then write(plan .. "/ctl", "get") end
+  write(plan .. "/ctl", "view")
+  return plan
+end
+
+function Tour.start(words: string): string
+  local id = write(Tour.plan() .. "/ctl", "start-in " .. column .. " " .. words)
+  if id ~= "" then mine(id) end
+  return id
 end
 
 function Tour.press(name: string, word: string)
   Tour.look(name)
-  Tour.write(name .. "/status", "*I click* `" .. word .. "`")
+  Tour.write(name, "status", "*I click* `" .. word .. "`")
   Tour.pause()
-  Tour.write(name .. "/ctl", "press " .. word)
-  Tour.write(name .. "/status", "")
+  Tour.write(name, "ctl", "press " .. word)
+  Tour.write(name, "status", "")
+  Tour.pause()
+end
+
+function Tour.type(name: string, words: string)
+  Tour.look(name)
+  local _, _ = Link.type(at(name), words, true)
   Tour.pause()
 end
 
 function Tour.line(name: string, words: string)
-  Tour.look(name)
-  local _, _ = Link.type(name, words, true)
-  Tour.pause()
-  Tour.write(name .. "/ctl", "run " .. words)
+  Tour.type(name, words)
+  Tour.write(name, "ctl", "start-in " .. column .. " " .. words)
   Tour.pause()
 end
 
 function Tour.complete(name: string)
   local tag = Tour.tag(name)
-  Tour.write(name .. "/ctl", "complete " .. assert(Json.encode({ at = utf8.len(tag) or #tag, tag = tag, how = "next" })))
+  Tour.write(name, "ctl", "complete " .. assert(Json.encode({ at = utf8.len(tag) or #tag, tag = tag, how = "next" })))
+  Tour.pause()
 end
 
 --- Replaces the text of the window of the tour. A link such as `[Skip](!next)` is a button, and a press on it comes back as an event.
-local function show(text: string) Tour.write(own .. "/body", text .. "\n") end
+local function show(text: string) write(own .. "/body", text .. "\n") end
 
---- Returns the ids of the windows whose name matches the pattern `like`, each with its name.
-local function windows(like: string): {{id: string, name: string}}
-  local out: mut {{id: string, name: string}} = {}
+--- Returns the ids of the windows whose name matches the pattern `like`.
+local function windows(like: string): {string}
+  local out: mut {string} = {}
   for line in String.lines(read("")) do
     local id = line:match("^%S+")
-    local name = if id ~= nil and id ~= own then Tour.tag(id):match("^%s*([^%s|]+)") else nil end
-    if id ~= nil and name ~= nil and name:find(like) ~= nil then
-      out[#out + 1] = { id = id, name = name }
+    if id ~= nil and id ~= own and (read(id .. "/tag"):match("^%s*([^%s|]+)") or ""):find(like) ~= nil then
+      out[#out + 1] = id
     end
   end
   return out
 end
 
---- Runs the tour. `before` is the layout to restore.
-local function tour(parts: {Tour.Part}, first: integer, before: string)
-  local guard = assert(Signal.guard())
-  -- The person ends the tour with `Stop`, with `Del` or with its own button.
-  local function ends()
-    for _, one in ipairs(windows("^tour/%+")) do
-      Tour.write(one.id .. "/ctl", "del")
-    end
-    Tour.close({ Tour.PLAN })
-    if Fs.read(SAVED) == TEXT then
-      local _, _ = Fs.remove(SAVED)
-      local folder = Fs.dirname(SAVED)
-      -- The person can have made files there.
-      local left, _ = Fs.list(folder)
-      if left ~= nil and #left == 0 then local _, _ = Fs.remove_tree(folder) end
-    end
-    Tour.write("page/layout", before)
-    Tour.write(own .. "/ctl", "del")
-    Proc.exit(0)
+--- Closes what a tour made, and restores the layout. A file of the person in the folder stays. The record goes last, because the next tour waits for that.
+local function restore(all: Left)
+  for _, id in ipairs(all.windows) do
+    write(id .. "/ctl", "del")
   end
-  Poll.spawn(function()
-    if guard:wait() ~= nil then ends() end
-  end)
-  local presses: Channel.Queue<string> = Channel.new({ capacity = 16, overflow = "drop_oldest" })
-  local events = assert(Link.follow(own))
-  Poll.spawn(function()
-    for event in events do
-      local text = Json.string_of(event["text"])
-      if event["kind"] == "press" and text ~= nil then local _, _ = presses:try_send(text) end
-    end
-  end)
-
-  local at, step = first, 1
-  while true do
-    local part = parts[at]!
-    local one = part.steps[step]
-    if one == nil then
-      local after = parts[at + 1]
-      show("# " .. part.title .. ": done\n\n[guide/" .. part.page .. "](~/guide/" .. part.page .. ") has the rest of this part.\n\n" .. (if after ~= nil then "[Next part: " .. after.title .. "](!next) " else "This is the last part that is a tour. [The list of all parts](~/home.md) has the others.\n\n" end) .. "[Back](!back) [Close](!stop)")
-      State.done()
-      -- The next press decides.
-      while true do
-        local press = presses:receive()
-        if press == "stop" or press == nil or press == false then
-          ends()
-        elseif press == "next" and after ~= nil then
-          at, step = at + 1, 1
-          break
-        elseif press == "back" then
-          step = #part.steps
-          break
-        end
-      end
-      continue
-    end
-    local head = "# " .. part.title .. ", " .. tostring(step) .. " of " .. tostring(#part.steps) .. ": " .. one.title .. "\n\n" .. one.text .. "\n\n"
-    show(head .. "*Watch.*")
-    State.working(one.title)
-    Tour.write(own .. "/ctl", "show")
-    Tour.pause()
-    Tour.pause()
-    one.show()
-    -- What the person pressed during the show was about the step before.
-    while presses:len() > 0 do
-      local _, _ = presses:receive()
-    end
-    if narrow then Tour.write(own .. "/ctl", "show") end
-    show(head .. "**Now you.** " .. one.now .. (if narrow then " A press on its name, or a swipe, leads to the window." else "" end) .. "\n\n[Show me again](!again) " .. (if step > 1 then "[Back](!back) " else "" end) .. "[Skip](!next) [Stop](!stop)")
-    State.blocked("your turn")
-    while true do
-      local press = presses:receive(Clock.ms(250))
-      if press == "stop" or press == false then
-        ends()
-      elseif press == "again" then
-        break
-      elseif press == "back" and step > 1 then
-        step = step - 1
-        break
-      elseif press == "next" or one.done() then
-        if press ~= "next" then
-          show(head .. "**Yes, that is it.**")
-          Tour.pause()
-        end
-        step = step + 1
-        break
-      end
-    end
+  for _, id in ipairs(windows("^" .. all.folder .. "/%+")) do
+    write(id .. "/ctl", "del")
   end
+  local path = Own.HOME .. "/" .. all.folder
+  local _, _ = Fs.remove(path .. "/plan.md")
+  local names, _ = Fs.list(path)
+  if names ~= nil and #names == 0 then local _, _ = Fs.remove_tree(path) end
+  write("page/layout", all.layout)
+  local _, _ = Fs.remove(RECORD)
 end
 
---- Ends another tour, because it uses the same windows.
+--- Ends the tour before this one, because two would show their steps at the same time.
 local function alone()
-  for _, one in ipairs(windows("%+Guide%d*$")) do
-    Tour.write(one.id .. "/ctl", "del")
-    Tour.wait(function(): boolean return Tour.tag(one.id) == "" and Tour.tag(Tour.PLAN) == "" end)
+  for _, id in ipairs(windows("%+Guide%d*$")) do
+    write(id .. "/ctl", "del")
   end
+  local text, _ = Fs.read(RECORD)
+  local old, _ = Json.decode_object(text or "")
+  if old == nil then return end
+  local pid = Json.integer_of(old["pid"]) or 0
+  -- The tour can still be at work on this.
+  Tour.wait(function(): boolean
+    if pid <= 0 then return true end
+    local runs, _ = sys.kill(pid, 0)
+    return runs == false or Fs.stat(RECORD) == nil
+  end, 10)
+  if Fs.stat(RECORD) == nil then return end
+  local ids: mut {string} = {}
+  for _, id in ipairs(Json.array_of(old["windows"]) or {}) do
+    ids[#ids + 1] = Json.string_of(id) or ""
+  end
+  restore({ pid = pid, folder = Json.string_of(old["folder"]) or "tour", layout = Json.string_of(old["layout"]) or "", windows = ids })
 end
 
-function Tour.run(parts: {Tour.Part}, first: integer)
+--- Makes the folder and the columns of the tour.
+local function begin()
   alone()
-  local before = assert(Link.read("page/layout"))
-  if Fs.stat(SAVED) == nil then
-    assert(Fs.mkdirs(Fs.dirname(SAVED)))
-    assert(Fs.write(SAVED, TEXT))
+  local count = 1
+  while Fs.lstat(Own.HOME .. "/" .. folder) ~= nil or #windows("^" .. folder .. "/") > 0 do
+    count = count + 1
+    folder = "tour" .. tostring(count)
   end
-  local left = assert(Link.write("page/ctl", "newcol"))
+  left = { pid = assert(sys.getpid()), folder = folder, layout = assert(Link.read("page/layout")), windows = {} }
+  assert(Fs.write(RECORD, assert(Json.encode_any(left!))))
+  local first = assert(Link.write("page/ctl", "newcol"))
   column = assert(Link.write("page/ctl", "newcol"))
-  Tour.write(own .. "/ctl", "view\nmove " .. left)
-  Tour.write(column .. "/ctl", "show")
-  Tour.write(left .. "/ctl", "show")
+  write(own .. "/ctl", "view\nmove " .. first)
   show("# The guide\n\nI do something in the windows here, and then you do it.")
+  write(column .. "/ctl", "show")
+  write(first .. "/ctl", "show")
   Tour.plan()
   Tour.pause()
   local layout, _ = Json.decode_array(read("page/layout"))
@@ -296,7 +291,100 @@ function Tour.run(parts: {Tour.Part}, first: integer)
     if (Json.object_of(row) or {})["seen"] == true then seen = seen + 1 end
   end
   narrow = seen == 1
-  Poll.run(function() tour(parts, first, before) end)
+end
+
+--- Shows the steps, one after the other. `press` waits for the name of a button, for at most the time that it gets.
+local function steps(parts: {Tour.Part}, first: integer, press: function(timeout?: integer): string)
+  local number, step = first, 1
+  while true do
+    local part = parts[number]!
+    local one = part.steps[step]
+    if one == nil then
+      write(own .. "/ctl", "show")
+      local after = parts[number + 1]
+      show("# " .. part.title .. ": done\n\nTo read more about this, open [guide/" .. part.page .. "](~/guide/" .. part.page .. ").\n\n" .. (if after ~= nil then "[Next part: " .. after.title .. "](!next) " else "The next parts of the guide are texts: see [the list](~/home.md).\n\n" end) .. "[Back](!back) [Close](!stop)")
+      State.done()
+      local pressed = ""
+      while pressed ~= "back" and (pressed ~= "next" or after == nil) do pressed = press() end
+      if pressed == "next" then
+        number, step = number + 1, 1
+        for _, id in ipairs(windows("^" .. folder .. "/%+")) do
+          write(id .. "/ctl", "del")
+        end
+      else
+        step = #part.steps
+      end
+      continue
+    end
+    --- Shows the step with `more`. The texts say `tour/` for the folder.
+    local function says(more: string)
+      show("# " .. part.title .. ", " .. tostring(step) .. " of " .. tostring(#part.steps) .. ": " .. one.title .. "\n\n" .. ((one.text .. "\n\n" .. more):gsub("tour/", folder .. "/")))
+    end
+    says("*Watch.* [Stop](!stop)")
+    State.working(one.title)
+    write(own .. "/ctl", "show")
+    Tour.pause()
+    Tour.pause()
+    one.show()
+    -- What the person pressed during the show was about the step before.
+    while press(0) ~= "" do end
+    if narrow then write(own .. "/ctl", "show") end
+    says("**Now you.** " .. one.now .. (if narrow then " A press on its name, or a swipe, leads to the window." else "" end) .. "\n\n[Show me again](!again) " .. (if step > 1 then "[Back](!back) " else "" end) .. "[Skip](!next) [Stop](!stop)")
+    State.blocked("your turn")
+    while true do
+      local pressed = press(Clock.ms(250))
+      if pressed == "again" then
+        break
+      elseif pressed == "back" and step > 1 then
+        step = step - 1
+        break
+      elseif pressed == "next" then
+        step = step + 1
+        break
+      elseif one.done() then
+        says("**Yes, that is it.**")
+        Tour.pause()
+        step = step + 1
+        break
+      end
+    end
+  end
+end
+
+function Tour.run(parts: {Tour.Part}, first: integer)
+  Poll.run(function()
+    local guard = assert(Signal.guard())
+    local ended = false
+    --- Ends the tour at any time: `Stop` and `Del` in the tag and the button `Stop` lead here.
+    local function ends()
+      if ended then return end
+      ended = true
+      if left ~= nil then restore(left!) end
+      write(own .. "/ctl", "del")
+      Proc.exit(0)
+    end
+    Poll.spawn(function()
+      if guard:wait() ~= nil then ends() end
+    end)
+    local presses: Channel.Queue<string> = Channel.new({ capacity = 16, overflow = "drop_oldest" })
+    local events = assert(Link.follow(own))
+    Poll.spawn(function()
+      for event in events do
+        local text = Json.string_of(event["text"])
+        if event["kind"] == "press" and text ~= nil then
+          if text == "stop" then ends() end
+          local _, _ = presses:try_send(text)
+        end
+      end
+      -- The windows have ended, so there is nothing to show.
+      if not ended then Proc.exit(1) end
+    end)
+    begin()
+    steps(parts, first, function(timeout?: integer): string
+      local got, _ = presses:receive(timeout)
+      return if got == nil or got == false then "" else got end
+    end)
+  end)
 end
 
 return Tour
