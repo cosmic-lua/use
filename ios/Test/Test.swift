@@ -53,8 +53,8 @@ final class Test: XCTestCase {
     XCUIDevice.shared.orientation = .landscapeLeft; sleep(2); picture("13 landscape")
     XCUIDevice.shared.orientation = .portrait; sleep(2); picture("14 portrait")
     // A closed section takes no space in the rendered text, and in its source.
-    end(); page.typeText("~/guide/01-windows.md\n")
-    let guide = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window ' AND identifier CONTAINS '01-windows'")).firstMatch, signs = guide.buttons.matching(identifier: "section")
+    end(); page.typeText("printf '# One\\n\\nfirst\\n\\n## Two\\n\\nhidden\\n\\n## Three\\n\\nlast\\n' > ~/heads.md; ~/heads.md\n")
+    let guide = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window ' AND identifier CONTAINS 'heads.md'")).firstMatch, signs = guide.buttons.matching(identifier: "section")
     waits(guide); waits(signs.firstMatch); sleep(1); picture("15 sections")
     let closed = guide.buttons.matching(NSPredicate(format: "label == 'Open the section'"))
     signs.element(boundBy: 1).tap(); waits(closed.firstMatch); picture("16 section closed")

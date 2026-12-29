@@ -167,7 +167,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
       }
     case "marks": one?.mark(it.text ?? "")
     case "colors": one?.color(it.colors?.all, units: it.units)
-    case "info": write("page/info", Facts.text("app for the iPhone and iPad", size: bounds.size, scale: Double(traitCollection.displayScale), disk: root.appendingPathComponent("disk"), locked: false, keys: keys.all().keys.sorted()))
+    case "info": write("page/info", Facts.text("app for the iPhone and iPad", size: bounds.size, scale: Double(traitCollection.displayScale), disk: root.appendingPathComponent("disk"), locked: false, keys: keys.all().keys.filter { !$0.contains(" ") }.sorted()))
     case "sections": one?.outline(it.sections ?? [], units: it.units)
     case "finds": one?.found((it.ranges ?? []).filter { $0.count == 2 })
     case "theme": if let theme = it.theme { style = theme }
