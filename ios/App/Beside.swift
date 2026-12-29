@@ -16,7 +16,7 @@ final class Beside: UIGestureRecognizer {
   private var still: Bool { first.map { let at = place($0.touch); return hypot(at.x - $0.at.x, at.y - $0.at.y) <= 12 } == true }
   /// The second finger has left, or the first one no longer rests. Then the scroll goes back.
   private func leaves(_ far: CGFloat? = nil) { if let one = second { second = nil; ends(far ?? place(one.touch).y - one.y) } }
-  private var trace = "trace"
+  private var trace = "trace", passive: Bool { UserDefaults.standard.bool(forKey: "passive") }
   private func note(_ kind: String, _ touches: Set<UITouch>) { trace += " " + kind + String(state.rawValue) + touches.map { "\(ObjectIdentifier($0).hashValue % 997)@\(Int(place($0).x)),\(Int(place($0).y))" }.joined(separator: "+"); view?.isAccessibilityElement = false; (view?.superview as? Page)?.traces(trace) }
   private func over(_ how: State = .ended) { state = state == .possible ? .failed : how }
 
@@ -24,14 +24,14 @@ final class Beside: UIGestureRecognizer {
     for touch in touches.sorted(by: { $0.timestamp < $1.timestamp }) {
       guard let first = self.first else { self.first = (touch, place(touch)); came = touch.timestamp; rests(place(touch)); continue }
       if second != nil || touch === first.touch { continue }
-      guard still, touch.timestamp - came >= 0.12 else { return over() }
-      second = (touch, place(touch).y); state = state == .possible ? .began : .changed; begins(place(touch))
+      guard still, touch.timestamp - came >= 0.12 else { trace += " no\(still),\(touch.timestamp - came)"; return over() }
+      second = (touch, place(touch).y); if passive { note("P", []) } else { state = state == .possible ? .began : .changed; note("S", [touch]) }; begins(place(touch)); note("s", [])
     }
   }
   private var came = 0.0
   override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) { note("M", touches);
     if !still { leaves(0); return over() }
-    if let one = second, touches.contains(one.touch) { state = .changed; moves(place(one.touch).y - one.y) }
+    if let one = second, touches.contains(one.touch) { if !passive { state = .changed }; moves(place(one.touch).y - one.y) }
   }
   override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { note("E", touches);
     let gone = first.map { touches.contains($0.touch) } ?? true

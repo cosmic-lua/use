@@ -55,7 +55,18 @@ final class Test: XCTestCase {
     if small { XCTAssertEqual(here(), last, "the scroll did not come back \(app.staticTexts["traced"].label.suffix(6000))") } else { XCTAssertNotEqual(frames(), high, "no window grew") }
   }
 
-  func testWindows() {
+  func testPassive() { tries(["-passive", "YES"]) }
+  func testActive() { tries([]) }
+  private func tries(_ with: [String]) {
+    continueAfterFailure = true; app.launchArguments = with; app.launch(); waits(page, 60); sleep(3)
+    for name in ["a.txt", "b.txt"] { runs("New \(name)"); waits(app.otherElements["window \(name)"]) }
+    let all = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window '")), here = { all.allElementsBoundByIndex.first { $0.isHittable }?.identifier ?? "none" }
+    let at = CGPoint(x: 60, y: app.frame.midY); var said = "SAID \(with.count) \(here())"
+    for ways in [[200.0], [-30], [200], [-200], [-200, -200], [200, 200]] as [[CGFloat]] { beside(at, ways); said += " \(ways)>\(here())"; picture("t\(with.count) \(ways)") }
+    let trace = app.staticTexts["traced"].label; XCTFail(said); for n in stride(from: 0, to: trace.count, by: 900) { XCTFail("T\(with.count) \(n) " + trace.dropFirst(n).prefix(900)) }
+  }
+
+  func laterWindows() {
     app.launch(); picture("0 start")
     let home = app.otherElements["window home.md"]
     waits(home, 60); sleep(1); picture("1 first page")
@@ -95,7 +106,7 @@ final class Test: XCTestCase {
   /// Runs `lines` in the tag of the page, one after the other.
   private func runs(_ lines: String...) { for line in lines { end(); page.typeText(line + "\n"); sleep(2) } }
   // The tests run in the order of their names, and the first one needs a new disk.
-  func testWords() {
+  func laterWords() {
     app.launch(); waits(page, 60); sleep(3)
     // A closed section takes no space in the rendered text, and in its source.
     runs("printf '# One\\n\\nfirst\\n\\n## Two\\n\\nhidden\\n\\n## Three\\n\\nlast\\n' > ~/heads.md", "~/heads.md")
