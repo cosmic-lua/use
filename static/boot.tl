@@ -24,7 +24,7 @@ local HOME <const>, CAME <const> = Own.HOME, Own.CAME
 --- The copies as this program wrote them. A file that differs from its copy was changed by the person.
 local MADE <const> = HOME .. "/.made"
 
---- The folder of the disk. The programs are also compiled where there is no disk (site/builds.tl).
+--- The folder of the disk.
 local DISK <const> = Env.get("DISK") or "/disk"
 --- The home folder in the old storage, which worker.js mounts until its files are copied, and the file that marks the copy as complete.
 local BEFORE <const>, CARRIED <const> = "/before", DISK .. "/carried"
