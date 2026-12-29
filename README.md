@@ -60,12 +60,14 @@ that only Touch ID or the password of this Mac gives. It cannot sign in to GitHu
 
 ```sh
 bin/cosmic check && bin/cosmic test cmd site && bin/cosmic cmd/site check
-(cd static/home && COSMIC_TREE=. ../../bin/cosmic test tests)
-(cd static/home && COSMIC_TREE=. COSMIC_TEST_SANDBOX=0 USE_ROOT=../.. ../../bin/cosmic test tests/bridge_test.tl)
+(cd static/home && COSMIC_TREE=. COSMIC_TEST_SANDBOX=0 USE_ROOT=../.. DESK_CACHE=/tmp/desk-cache ../../bin/cosmic test --jobs 8 tests)
 ```
 
+`DESK_CACHE` is a folder where the tests share the programs that they compile. Without it, or in the sandbox of a test, each test compiles them again,
+which takes most of its time.
+
 `apps/windows` holds all state of the page and decides everything, so its tests need no browser. `tests/desk.tl` starts it and plays the page: it
-sends the presses and lines of a person, and reads what the page would show. Most take one or two seconds. For an agent, `tests/model.tl` also plays
+sends the presses and lines of a person, and reads what the page would show. Most take less than half a second. For an agent, `tests/model.tl` also plays
 the model. Write a test in this way unless it is about the browser itself: the selection, focus, sizes, storage or keys at the network.
 
 ```sh
