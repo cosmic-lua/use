@@ -275,8 +275,8 @@ public struct Paper {
       var line = Line(high: style.rendered("fold_line")), head = face; line.cut = its; head.fold = n; sign = (open ? "▾" : "▸", head)
       left += 1; paragraph(wanted, head, line); left -= 1
     }
-    let rest = node.elements.filter { $0.name != "summary" }, from = end
-    if !open { fold += rest.reduce(0) { $0 + $1.count("details") } } else if its { space(0.25); box(.fold) { for one in rest { $0.stack(one, face, gap: 0.125, high: style.rendered("fold_line")) } } } else { flow(rest, face) }
+    let rest = node.elements.filter { $0.name != "summary" }, from = end, high = style.rendered("fold_line")
+    if !open { fold += rest.reduce(0) { $0 + $1.count("details") } } else if its { space(0.25); box(.fold) { for one in rest { $0.stack(one, face, gap: 0.125, high: high) } } } else { flow(rest, face) }
     if open { folds.append((n, NSRange(location: from, length: end - from))) }
   }
 }
