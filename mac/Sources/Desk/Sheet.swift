@@ -128,7 +128,7 @@ final class Sheet: Reader {
       style.alignment = line.side == .right ? .right : line.side == .middle ? .center : .left; style.tighteningFactorForTruncation = 0; style.lineBreakMode = line.cut ? .byTruncatingTail : .byWordWrapping
       var room = textContainer!.size.width
       style.textBlocks = line.boxes.map { box in
-        defer { room -= box.left * size + (box.kind == .code ? 28 : 14) }
+        defer { room -= box.left * size + (box.kind == .code ? 28 : 17) }
         let id = ObjectIdentifier(box); if let known = frames[id] { return known }
         let one = frame(box, room: room, widths: &widths, tables: &tables); frames[id] = one; return one
       }
