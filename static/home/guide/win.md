@@ -31,6 +31,7 @@ Each window has an id, such as `k3f9a`. You can use its name in place of the id.
   - `press WORD` does what a click on that word does. `run LINE` runs a line as if the person typed it.
   - `hide` takes the window of a running program off the page, and `show` returns it.
   - `input` lets the program receive each line that the person types after the bar, as an event `line`.
+  - `folder PATH` names the folder of the window, if its name cannot show it, because the folder has a space or a `|`.
   - `console` lets the program receive the lines that the person types in the text of the window, as [Shell](~/apps/Shell/main.tl) does. Output goes in before the text that is typed.
   - `talk` starts to listen, and `hush` stops.
   - `draw` starts to draw. `draw pen`, `draw arrow`, `draw box` and `draw text` choose the tool, and `draw done` ends it. `erase m1` removes the mark `m1`.

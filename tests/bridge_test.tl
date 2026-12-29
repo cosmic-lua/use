@@ -146,7 +146,7 @@ local function test_the_sign_in_of_a_bridge()
     -- A window of Claude says where to sign in, and does not ask for a key.
     it:go()
     it:line("home.md", "Claude sonnet low")
-    it:text("+Claude", "sonnet answers here by Claude Code, with low effort")
+    it:text("+Claude", "claude/sonnet answers here by Claude Code, with low effort")
     say(it, "+Claude", "early", "Sign in at " .. it.url .. "sign-in")
     sign_in(it, first)
     local key = assert(Fs.read(bridge.home .. "/.use-bridge/key"))
@@ -176,6 +176,7 @@ local function test_many_agents_of_a_bridge()
     local function name(n: integer): string
       return "+Claude" .. (if n > 1 then tostring(n) else "" end)
     end
+    it:line("home.md", "Show 9 Windows")
     for n = 1, 8 do
       it:line("home.md", "Claude")
       it:text(name(n), "answers here")
