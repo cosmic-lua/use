@@ -8,10 +8,13 @@ final class Full: Plain {
   /// Whether a click opened it, and the time whose box the present press has closed.
   private(set) var stays = false
   private var closed: (sheet: Sheet, range: NSRange)?
+  /// The time under the mouse whose box the person has closed.
+  private var shut: (sheet: Sheet, range: NSRange)?
 
   func show(_ range: NSRange, of sheet: Sheet, _ title: String, stays: Bool = false) {
     guard let page = sheet.owner?.page, let box = sheet.boxes(range).first else { return }
-    if !stays && self.stays { return }
+    let same = self.sheet === sheet && self.range == range
+    if !stays && (same || shut.map { $0.sheet === sheet && $0.range == range } == true) { return }
     self.sheet = sheet; self.range = range; self.stays = stays; place = sheet.convert(box, to: page)
     let look = sheet.look, edge = sheet.owner!.convert(sheet.owner!.bounds, to: page)
     words = NSAttributedString(string: title, attributes: [.font: look.face(0.82 * look.size, bold: false, mono: false), .foregroundColor: look.text])
@@ -20,20 +23,22 @@ final class Full: Plain {
     page.addSubview(self, positioned: .above, relativeTo: nil); needsDisplay = true
   }
   func hide() { if superview != nil { removeFromSuperview() }; sheet = nil; stays = false }
+  /// Closes the box for the person. It comes again when the mouse has left the time.
+  func shuts() { if let sheet { shut = (sheet, range) }; hide() }
   /// Goes if the time is not where it was.
   func stand() {
     guard superview != nil else { return }
-    guard let sheet, let page = sheet.owner?.page, sheet.owner?.view === sheet, sheet.window != nil, NSMaxRange(range) <= sheet.content.length, let box = sheet.boxes(range).first, sheet.convert(box, to: page) == place else { return hide() }
+    guard let sheet, let page = sheet.owner?.page, sheet.owner?.view === sheet, sheet.window != nil, !sheet.isHiddenOrHasHiddenAncestor, NSMaxRange(range) <= sheet.content.length, case let box = sheet.boxes(range).first.map({ sheet.convert($0, to: page) }), box?.minX == place.minX, box?.maxY == place.maxY else { return hide() }
   }
   /// A press anywhere closes a box that a click opened.
-  func pressed() { closed = stays ? sheet.map { ($0, range) } : nil; hide() }
+  func pressed() { closed = stays ? sheet.map { ($0, range) } : nil; shuts() }
   /// A click on a time opens its box, or leaves it closed if the same press has closed it.
   func click(_ range: NSRange, of sheet: Sheet, _ title: String) {
     if let closed, closed.sheet === sheet, closed.range == range { return }
-    show(range, of: sheet, title, stays: true)
+    shut = nil; show(range, of: sheet, title, stays: true)
   }
   /// The mouse is on no time.
-  func leave() { if !stays { hide() } }
+  func leave() { shut = nil; if !stays { hide() } }
 
   override func hitTest(_ point: NSPoint) -> NSView? { nil }
   override func draw(_ dirty: NSRect) {

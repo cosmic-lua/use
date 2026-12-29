@@ -521,7 +521,7 @@ public final class Page: NSView, Owner {
   public func shortcut(_ event: NSEvent) -> Bool {
     hand.typed()
     let at = window?.firstResponder
-    if event.keyCode == 53 { full.hide() }
+    if event.keyCode == 53 { full.shuts() }
     // Escape stops the microphone, unless it ends something else first.
     if event.keyCode == 53, talk.live, map == nil, (at as? Tag)?.window_?.seeking == nil, (at as? NSTextView)?.hasMarkedText() != true { talk.stop(); return true }
     guard let does = Self.name(event).flatMap({ shortcuts[$0] }) else { return false }
