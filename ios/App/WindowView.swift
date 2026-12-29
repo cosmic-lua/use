@@ -181,9 +181,9 @@ final class WindowView: UIView, Owner {
       held = range.length == 0 ? nil : Held(text: body.content.substring(with: range), start: range.location, end: NSMaxRange(range), jumped: jumped)
     }
     // iOS shows a selection only in the view that has the keys.
-    if range.length > 0 { view.lighted = view.selectedRange }
+    if range.length > 0 { view.lighted = view.isFirstResponder ? nil : view.selectedRange }
   }
-  func chosen(_ start: Int, _ end: Int) { if let range = range(start, end) { hold(range) } }
+  func chosen(_ start: Int, _ end: Int) { if let range = range(start, end) { hold(range); if range.length > 0 { view.offers() } } }
   /// Lights up a change by someone else for a moment: the new words, or the position of a deletion.
   func light(_ start: Int, _ end: Int) {
     guard let part = range(start, end) else { return }
@@ -230,6 +230,8 @@ final class WindowView: UIView, Owner {
     if to.hasPrefix("!") { return tag_.press(Self.plain(String(to.dropFirst()))) }
     page?.write("\(id)/ctl", "plumb \(open ?? Self.address(to))")
   }
+  /// Reports a tap that selects, at a letter of the text in view.
+  func tap(_ at: Int) { page?.write("\(id)/ctl", "held \(json(dot))\ntap \(rendered ? sheet.letters.from(at) : at)") }
   /// Requests the next larger unit, or the previous one.
   func grow(_ more: Bool) {
     let at = held?.range ?? NSRange(location: rendered ? sheet.letters.from(sheet.selectedRange.location) : body.selectedRange.location, length: 0)

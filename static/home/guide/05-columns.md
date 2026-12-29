@@ -57,6 +57,7 @@ One window fills the page.
 
 - Swipe sideways to go to the next column. Swipe up or down on the tag to go to the next window.
 - Click a word in a tag to run it. A phone has no Cmd or Option key, so use these words in place of keys.
+- Tap a word two times to select it. Each tap on the selection then selects more: the sentence, the paragraph, a larger part ([Selecting and finding](04-selecting.md)). A tap beside it removes the selection.
 - To write a [note](06-notes.md), hold a word to select it. Then click the empty part of the tag and type. To run a line there, first click in the text, so that nothing is selected.
 - Click `Map`, or pinch with two fingers, to see all windows.
 

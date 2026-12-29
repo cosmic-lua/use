@@ -1875,8 +1875,9 @@ local function click(window: Part, rest: string): (true) | (nil, Failure)
   return true
 end
 
---- `more START END` selects the next larger unit around the selection. `less` returns to the previous one.
-local function larger(window: Part, rest: string): (true) | (nil, Failure)
+--- `more START END` selects the next larger unit around the selection. `less` returns to the previous one. With `as_click`, the unit is the one that one
+--- more click selects, and nothing stays selected if there is no larger one.
+local function larger(window: Part, rest: string, as_click?: boolean): (true) | (nil, Failure)
   local all = numbers(rest)
   local start, after = all[1], all[2]
   if start == nil then
@@ -1890,8 +1891,11 @@ local function larger(window: Part, rest: string): (true) | (nil, Failure)
   else
     grown[1] = { from = from, past = past, level = 2 }
   end
-  local unit = Units.larger(window.body, sort_of(window), from, past, window.rendered)
-  if unit == nil then return true end
+  local unit = (if as_click == true then Units.wider else Units.larger end)(window.body, sort_of(window), from, past, window.rendered)
+  if unit == nil then
+    if as_click == true then selects(window, { from = past, past = past, level = 2 }) end
+    return true
+  end
   grown[#grown + 1] = unit
   window.grown = grown
   anchored(window, unit, unit.level)
@@ -3169,6 +3173,15 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
   end,
   select = click,
   reach = reach,
+  -- `tap AT` is a tap of a finger on the selection, or the second of two quick taps. On the selection, it selects the next larger unit, and otherwise the
+  -- word at AT.
+  tap = function(window: Part, rest: string): (true) | (nil, Failure)
+    local at, its = numbers(rest)[1], window.selected or {}
+    if at == nil then return nil, Failure.new("tap: the position is missing. Write a line such as `tap 120`") end
+    local from, past = Json.integer_of(its["start"]) or 0, Json.integer_of(its["end"]) or 0
+    if from < past and at >= from and at <= past then return larger(window, ("%d %d"):format(from, past), true) end
+    return click(window, ("%d 2"):format(at))
+  end,
   quote = quote,
   noted = function(window: Part): (true) | (nil, Failure)
     noted(window)

@@ -55,4 +55,28 @@ final class Test: XCTestCase {
     XCUIDevice.shared.orientation = .portrait; sleep(2); picture("14 portrait")
     print(app.debugDescription)
   }
+  /// Taps on a text select a word, then larger parts of the text, and the menu follows.
+  func testTaps() {
+    app.launch(); waits(app.otherElements["window home.md"], 60); sleep(1)
+    page.tap(); waits(app.keyboards.firstMatch); page.typeText("printf 'One small part. Two (or more) parts. Three.\\n\\nFive words here. Six.\\n' > /home/taps.md; win plumb /home/taps.md\n")
+    let one = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window ' AND identifier ENDSWITH 'taps.md'")).firstMatch; waits(one)
+    if !one.isHittable { end(); page.typeText("Go taps.md"); let line = app.scrollViews["choices"].buttons.matching(NSPredicate(format: "label CONTAINS 'taps.md'")).firstMatch; waits(line); line.tap() }
+    sleep(1); picture("t0 text")
+    let text = one.textViews.allElementsBoundByIndex.last { $0.isHittable && !$0.identifier.hasPrefix("tag") }!, copy = app.menuItems["Copy"]
+    let word = text.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 66, dy: 25)), away = text.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 60, dy: 320))
+    word.doubleTap(); picture("t1 word"); XCTAssert(copy.waitForExistence(timeout: 5), "no menu"); picture("t2 its menu")
+    word.tap(); sleep(2); picture("t3 sentence")
+    word.tap(); sleep(2); picture("t4 paragraph")
+    word.tap(); sleep(2); picture("t5 all")
+    word.tap(); sleep(2); picture("t6 nothing")
+    word.press(forDuration: 1); sleep(1); picture("t7 long press")
+    word.tap(); sleep(2); picture("t8 more")
+    // The selection stays in sight while the cursor is in the tag.
+    one.textViews.matching(NSPredicate(format: "identifier BEGINSWITH 'tag'")).firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap(); sleep(1); picture("t9 tag")
+    away.tap(); sleep(1); picture("t10 away")
+    word.doubleTap(); word.tap(); sleep(1); picture("t11 quick taps")
+    // The same in the source.
+    away.tap(); app.buttons.matching(identifier: "Edit").allElementsBoundByIndex.first { $0.isHittable }?.tap(); sleep(1)
+    word.doubleTap(); sleep(1); picture("t12 word of the source"); word.tap(); sleep(2); picture("t13 its sentence")
+  }
 }

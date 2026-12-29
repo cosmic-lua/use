@@ -312,7 +312,12 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
     if let fold = face.fold { return { [weak self] in self?.open.formSymmetricDifference([fold]); self?.make(); owner.page?.room() } }
     return nil
   }
-  @objc private func tapped(_ tap: UITapGestureRecognizer) { owner?.choose(); does(tap.location(in: self))?() }
+  /// A tap in another part of the text removes the selection.
+  @objc private func tapped(_ tap: UITapGestureRecognizer) { owner?.choose(); if owner?.held != nil { owner?.hold(NSRange()) }; does(tap.location(in: self))?() }
+  override func acts(_ point: CGPoint, selected: Bool) -> Bool {
+    if selected, let at = letter(at: point), (textStorage.attribute(Self.thing, at: at, effectiveRange: nil) as? Thing) == nil { return false }
+    return does(point) != nil
+  }
   // Only the tap runs beside the taps of the text. This view also answers for its own scroll, which must not move the page too.
   func gestureRecognizer(_ one: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith _: UIGestureRecognizer) -> Bool { one === tap }
   override func copy(_ sender: Any?) { if selectedRange.length > 0 { UIPasteboard.general.string = letters.words(selectedRange) } }

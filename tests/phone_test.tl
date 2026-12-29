@@ -114,3 +114,34 @@ local function test_a_phone()
     it:is("above the keyboard", "its.all('.window').every(it => it.getBoundingClientRect().height < 345)", true)
   end)
 end
+
+--- Taps of a finger select a word, then larger units, in a rendered text and in the source.
+local function test_taps_select_larger_units()
+  Page.run({ width = 393, height = 659, scale = 3, phone = true }, function(it: Page)
+    it:put("s.md", "One a. Two b. Three c.\n\n" .. ("Five e. Six f.\n\n"):rep(60))
+    it:line("home.md", "Open s.md")
+    it:text("s.md", "Three c.")
+    it:is("the window", "its.current()", "s.md")
+    it:js("document.activeElement.blur()")
+    --- Taps on `words`, and checks the selection.
+    local function tap(words: string, wanted: string, times?: integer)
+      local at = it:at("words => { const {left, top, width, height} = its.words('s.md', words).getClientRects()[0]; return {x: left + width / 2, y: top + height / 2}; }", words)
+      for _ = 1, times or 1 do
+        assert(it.page:tap(at))
+      end
+      it:is("a tap on " .. words, "its.held('s.md') ?? ''", wanted)
+    end
+    tap("Two", "Two", 2)
+    -- However slow the next tap is.
+    assert(Clock.sleep(Clock.ms(600)))
+    tap("Two", "Two b.")
+    assert(Clock.sleep(Clock.ms(600)))
+    tap("One", "One a. Two b. Three c.")
+    swipe(it, 200, 400, 0, -100)
+    it:is("a scroll keeps it", "its.held('s.md') ?? ''", "One a. Two b. Three c.")
+    it:js("document.activeElement.blur()")
+    it:command("s.md", "Edit")
+    it:is("the source", "its.field('s.md').checkVisibility()", true)
+    it:is("its selection", "its.field('s.md').value.slice(its.field('s.md').selectionStart, its.field('s.md').selectionEnd)", "One a. Two b. Three c.")
+  end)
+end

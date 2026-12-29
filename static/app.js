@@ -63,6 +63,8 @@ export function write(path, data, lines, at) {
 
 /** Returns whether the mouse is on a word with the rectangle `box`. */
 const over = (box, {clientX: x, clientY: y}) => x >= box.left - 2 && x <= box.right + 2 && y >= box.top - 2 && y <= box.bottom + 2;
+/** Returns the place of the text at a point in a browser without `caretPositionFromPoint`. */
+const caret = (x, y) => { const at = document.caretRangeFromPoint?.(x, y); return at ? {offsetNode: at.startContainer, offset: at.startOffset} : undefined; };
 /** Matches if one window fills the page, as on a phone. style.css uses the same width. */
 const small = matchMedia('(max-width: 600px)');
 /** Whether the last press was by a finger. */
@@ -1198,7 +1200,8 @@ class Window {
       if (from) getSelection().setBaseAndExtent(from.startContainer, from.startOffset, from.endContainer, from.endOffset);
       this.before = this.held;
       // Another button, or a press on a box to tick, leaves the selection of the browser as it is.
-      if (event.button === 0 && !event.target.closest('input')) { this.held = null; lit(); }
+      // A finger can also begin a scroll here (see touches).
+      if (event.button === 0 && !finger && !event.target.closest('input')) { this.held = null; lit(); }
       // A drag over the words can end on the sign, so the press must begin there too.
       this.pressed = event.target.dataset.fold !== undefined && signed(event.target, event);
     });
@@ -1240,7 +1243,8 @@ class Window {
       if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
       this.look(this.cursor[0], event);
     });
-    this.typed.addEventListener('pointerdown', () => { this.before = this.held; this.held = null; lit(); });
+    this.typed.addEventListener('pointerdown', () => { this.before = this.held; if (!finger) { this.held = null; lit(); } });
+    for (const box of [this.body, this.typed]) this.touches(box);
     // A rendered body is not editable, so typed text goes to the tag: select a text, then type a comment on it.
     this.body.addEventListener('keydown', event => {
       if (event.target !== this.body) return;
@@ -1314,7 +1318,7 @@ class Window {
   }
   /** Returns the position in the source under the mouse. */
   under_mouse({clientX, clientY}) {
-    const {typed, under} = this, {offsetNode, offset} = document.caretPositionFromPoint?.(clientX, clientY) ?? {}, places = this.places();
+    const {typed, under} = this, {offsetNode, offset} = document.caretPositionFromPoint?.(clientX, clientY) ?? (this.rendered && caret(clientX, clientY)) ?? {}, places = this.places();
     let node = offsetNode, at = offset;
     if (!this.rendered) { if (node && node !== typed) return undefined; node = under.firstChild; if (!offsetNode) at = typed.selectionStart; }
     if (!node || !(this.rendered ? this.body : under).contains(node)) return undefined;
@@ -1371,6 +1375,29 @@ class Window {
       if (!this.rendered && its.last) setTimeout(() => this.take(its.last));
     }, {once: true});
   }
+  /**
+   * Handles the taps of a finger in `box`. The second of two quick taps selects a word, and each tap on the selection, quick or slow, selects the next
+   * larger unit. The program chooses the unit. Another tap removes the selection, and a scroll keeps it.
+   */
+  touches(box) {
+    let down, last;
+    const near = (one, other, most) => Math.hypot(one.x - other.x, one.y - other.y) <= most;
+    box.addEventListener('touchstart', event => {
+      const [{clientX: x, clientY: y}] = event.touches; down = event.touches.length === 1 ? {x, y, at: event.timeStamp} : undefined;
+    }, {passive: true});
+    box.addEventListener('touchend', event => {
+      const [{clientX, clientY}] = event.changedTouches, up = {x: clientX, y: clientY, at: event.timeStamp}, {target} = event, before = last; last = undefined;
+      if (!down || event.touches.length || this.drawing.tool || up.at - down.at > 400 || !near(up, down, 10) || target.closest('input, select, button, [data-fold]')) return;
+      last = up;
+      const on = this.held?.text && [...this.shows(this.held)?.getClientRects() ?? []].some(it => over(it, event.changedTouches[0]));
+      if (!on && !(before && up.at - before.at < 400 && near(up, before, 24)) || !on && target.closest('a')) { this.held = null; lit(); return; }
+      const at = this.under_mouse(event.changedTouches[0]); if (at === undefined) return;
+      // The browser would move the cursor or follow the link.
+      event.preventDefault(); this.choose(); box.focus({preventScroll: true}); this.growing = true;
+      write(`${this.id}/ctl`, `held ${JSON.stringify(on ? this.dot : {})}\ntap ${at}`);
+    });
+    box.addEventListener('touchcancel', () => { down = last = undefined; });
+  }
   /** Applies a selection from the program. An answer to a click is ignored if another click followed. */
   chosen(part, mine) {
     const {clicked, growing} = this;
@@ -1383,6 +1410,7 @@ class Window {
     const away = document.activeElement === this.tag.element; this.reveal(start);
     const range = this.rendered ? this.places().find({start, end}) : this.range(start, end);
     if (!range) return;
+    if (start === end) { if (this.rendered) { if (!away) getSelection().removeAllRanges(); } else if (!away) this.point(start, end); this.held = null; lit(); return; }
     if (!this.rendered) { if (!away) { this.typed.focus({preventScroll: true}); this.point(start, end); } }
     else if (!away) getSelection().setBaseAndExtent(range.startContainer, range.startOffset, range.endContainer, range.endOffset);
     this.held = {text: this.rendered ? range.toString() : this.text.slice(start, end), start, end, range}; lit();
