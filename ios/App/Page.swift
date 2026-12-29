@@ -235,8 +235,8 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     small ? alone(room, floor) : beside(room, floor)
     let shown = strip.seen
     numbers.all = strip.columns.enumerated().map { n, column in
-      let states = column.windows.compactMap { windows[$0.id].flatMap { one in one === current && (["done", "error"].contains(one.work)) ? nil : one.work } }
-      return Numbers.One(state: Numbers.states.first { states.contains($0) }, seen: shown.contains(n))
+      let states = column.windows.compactMap { windows[$0.id]?.work }
+      return Numbers.One(state: Numbers.states.first { states.contains($0) }, seen: shown.contains(n), empty: column.windows.isEmpty)
     }
     tell()
   }

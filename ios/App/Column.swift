@@ -102,64 +102,64 @@ final class Slide: UIScrollView {
   }
 }
 
-/// The numbers of the columns. Those in view stand out, and a tap goes to a column. If there is no space for all, they move to the side.
+/// The numbers of the columns. One frame is around those in view, and a tap goes to a column. If there is no space for all, they move to the side.
 final class Numbers: UIView {
-  struct One: Equatable { let state: String?, seen: Bool }
+  struct One: Equatable { let state: String?, seen: Bool, empty: Bool }
   /// The states of a program that a number shows, the most urgent first.
   static let states = ["blocked", "error", "working", "done"]
   var look: Look { didSet { make() } }
   var all: [One] = [] { didSet { if all != oldValue { make() } } }
   var go: (Int) -> Void = { _ in }
-  private let slide = Slide()
+  private let slide = Slide(), frame_ = UIView()
   private var each: [Number] = [], shown: [One] = []
-  init(look: Look) { self.look = look; super.init(frame: .zero); addSubview(slide) }
+  init(look: Look) { self.look = look; super.init(frame: .zero); addSubview(slide); slide.addSubview(frame_); frame_.layer.borderWidth = 1 }
   required init(coder: NSCoder) { fatalError() }
   private func make() {
     each.forEach { $0.removeFromSuperview() }; each = []
+    frame_.isHidden = all.count < 2; frame_.backgroundColor = look.tag; frame_.layer.borderColor = look.soft.cgColor; frame_.layer.cornerRadius = look.round
     guard all.count > 1 else { return }
     for (n, one) in all.enumerated() {
       let number = Number(n + 1, one, look); number.addAction(UIAction { [weak self] _ in self?.go(n + 1) }, for: .touchUpInside); slide.addSubview(number); each.append(number)
     }
     setNeedsLayout()
   }
-  var wide: CGFloat { each.isEmpty ? 0 : each.reduce(8) { $0 + $1.wide } }
+  var wide: CGFloat { each.isEmpty ? 0 : each.reduce(8) { $0 + $1.wide + 3 } }
   override func layoutSubviews() {
     super.layoutSubviews()
     var x = 0.0
-    for one in each { one.frame = CGRect(x: x, y: 0, width: one.wide, height: bounds.height); x += one.wide }
+    for one in each { one.frame = CGRect(x: x, y: 0, width: one.wide, height: bounds.height); x += one.wide + 3 }
     let same = slide.frame == bounds && shown == all; slide.frame = bounds; slide.contentSize = CGSize(width: x, height: bounds.height)
     if same { return }
     shown = all
     let seen = zip(each, all).filter { $0.1.seen }.map { $0.0.frame }
-    if let first = seen.first { slide.scrollRectToVisible(seen.dropFirst().reduce(first) { $0.union($1) }.insetBy(dx: -14, dy: 0), animated: false) }
+    if let first = seen.first { let place = seen.dropFirst().reduce(first) { $0.union($1) }; frame_.frame = place.insetBy(dx: 0, dy: 4); slide.scrollRectToVisible(place.insetBy(dx: -14, dy: 0), animated: false) }
   }
 }
 
 /// The number of a column. It takes a touch on the full height of the tag. The state has the form of static/style.css: filled if a program waits for the
-/// person, a frame with dashes while one works, a full frame after an error, and a line below after its end.
+/// person, a line with dashes below while one works, a full line after its end, and a wave after an error. The number of an empty column is dim.
 private final class Number: UIControl {
   let wide: CGFloat
-  private let words = UILabel(), back = UIView(), mark = CAShapeLayer(), sign: String?, round: CGFloat
+  private let words = UILabel(), back = UIView(), mark = CAShapeLayer(), sign: String?
   init(_ n: Int, _ one: Numbers.One, _ look: Look) {
-    let blocked = one.state == "blocked"; sign = one.state; round = look.round
-    words.text = "\(n)"; words.font = look.mono; words.textAlignment = .center; words.textColor = blocked ? look.paper : one.seen ? look.ink : look.soft
+    let blocked = one.state == "blocked"; sign = one.state
+    words.text = "\(n)"; words.font = look.mono; words.textAlignment = .center; words.textColor = blocked ? look.paper : one.empty ? look.soft.withAlphaComponent(0.5) : one.seen ? look.ink : look.soft
     wide = max(words.intrinsicContentSize.width.rounded(.up) + 16, 26)
     super.init(frame: .zero)
-    back.isUserInteractionEnabled = false; back.layer.cornerRadius = look.round
-    if one.seen { back.backgroundColor = look.tag; back.layer.borderWidth = 1; back.layer.borderColor = look.line.cgColor }
-    if blocked { back.backgroundColor = look.gone }
-    mark.fillColor = nil; mark.lineWidth = sign == "working" ? 1.5 : 2; mark.strokeColor = (sign == "error" ? look.gone : look.link).cgColor
-    if sign == "working" { mark.lineDashPattern = [4, 3] }
-    mark.isHidden = sign == nil || blocked
-    addSubview(back); back.layer.addSublayer(mark); addSubview(words)
-    isAccessibilityElement = true; accessibilityTraits = one.seen ? [.button, .selected] : .button; accessibilityLabel = "Column \(n)" + (sign.map { ", \($0)" } ?? ""); accessibilityIdentifier = "column \(n)"
+    back.isUserInteractionEnabled = false; back.layer.cornerRadius = look.round; back.backgroundColor = blocked ? look.gone : nil
+    mark.fillColor = nil; mark.lineWidth = sign == "error" ? 1.5 : 2; mark.strokeColor = (sign == "error" ? look.gone : look.link).cgColor
+    if sign == "working" { mark.lineDashPattern = [3, 2] }
+    addSubview(back); layer.addSublayer(mark); addSubview(words)
+    isAccessibilityElement = true; accessibilityTraits = one.seen ? [.button, .selected] : .button; accessibilityLabel = "Column \(n)" + (sign.map { ", \($0)" } ?? (one.empty ? ", empty" : "")); accessibilityIdentifier = "column \(n)"
   }
   required init?(coder: NSCoder) { fatalError() }
   override var isHighlighted: Bool { didSet { words.alpha = isHighlighted ? 0.5 : 1 } }
   override func layoutSubviews() {
     super.layoutSubviews()
-    words.frame = bounds; back.frame = bounds.insetBy(dx: 0, dy: 4)
-    let box = back.bounds.insetBy(dx: 2, dy: 2)
-    if sign == "done" { let line = UIBezierPath(); line.move(to: CGPoint(x: box.minX + 3, y: box.maxY - 1)); line.addLine(to: CGPoint(x: box.maxX - 3, y: box.maxY - 1)); mark.path = line.cgPath } else { mark.path = UIBezierPath(roundedRect: box, cornerRadius: max(round - 1, 0)).cgPath }
+    words.frame = bounds; back.frame = bounds.insetBy(dx: 4, dy: 7)
+    let line = UIBezierPath(), left = bounds.midX - 6.5, y = bounds.maxY - 8
+    if ["working", "done"].contains(sign) { line.move(to: CGPoint(x: left, y: y)); line.addLine(to: CGPoint(x: left + 13, y: y)) }
+    if sign == "error" { line.move(to: CGPoint(x: left, y: y)); for n in 1...4 { let to = left + 13 * CGFloat(n) / 4; line.addQuadCurve(to: CGPoint(x: to, y: y), controlPoint: CGPoint(x: to - 13 / 8, y: y + (n % 2 == 0 ? 3 : -3))) } }
+    mark.path = line.cgPath
   }
 }
