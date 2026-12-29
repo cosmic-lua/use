@@ -65,6 +65,7 @@ local Updates = require("lib.updates")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Kinds = require("lib.kinds")
+local Line = require("lib.line")
 local Lines = require("lib.lines")
 local Net = require("cosmic.net")
 local Own = require("lib.own")
@@ -202,6 +203,8 @@ local record Part
   mut grown?: {Units.Unit}
   --- The selection on the page, or the cursor, as the page sent it with the last action: JSON with `start`, `end` and `text`.
   mut selected?: {string: Json.Value}
+  --- What the words after the bar of the tag are for (lib/line.tl).
+  mut line?: Line.Line
   --- The text that a click or `Look` last searched for, and the number of the match, such as `2 of 5`, while the person types there.
   mut sought?: string
   mut finds?: string
@@ -273,6 +276,14 @@ local record Going
   mut stir: function()
   --- Selects another occurrence of the selection.
   mut nearest: function(window: Part, back: boolean)
+  --- What the words in the tag of a window are for, and the changes of it (lib/line.tl).
+  mut typing: function(window: Part): Line.Line
+  mut mode: function(window: Part, takes: boolean)
+  mut asks: function(window: Part, comment: boolean, id?: string)
+  mut unmode: function(window: Part, takes: boolean)
+  mut typed: function(window: Part, was: string)
+  mut seeks: function(window: Part, how: string)
+  mut found: function(window: Part, words: string, how?: string)
   --- Stores the state.
   mut keep: function()
   --- The time when the person last ran a line.
@@ -426,7 +437,11 @@ local going: Going = {
   recently = "", recent = function(): Part? return nil end, keys = function() end, target = function(part: Part?, _: Words.Word): Part?
     return part
   end,
-  begun = "", past = Past.new(), retag = function(_: Part?, _: string) end, entry = function(_: Part, _: string, _: integer)
+  begun = "", past = Past.new(), typing = function(_: Part): Line.Line return Line.new("") end, mode = function(_: Part, _: boolean)
+  end, asks = function(_: Part, _: boolean, _?: string) end,
+  unmode = function(_: Part, _: boolean) end, typed = function(_: Part, _: string) end, seeks = function(_: Part, _: string)
+  end, found = function(_: Part, _: string, _?: string) end, retag = function(_: Part?, _: string)
+  end, entry = function(_: Part, _: string, _: integer)
   end, ran = function(_: Part?, _: string)
   end,
   recall = function(_: Part?, _: string): (true) | (nil, Failure) return true end,
@@ -2633,9 +2648,102 @@ local function search(window: Part, text: string, at: integer): boolean
   return its.from > at or its.past - 1 <= at
 end
 
+--- Highlights all matches of the words and selects one: the first from the start of the search, the `next` one after the selection, or the `last` one before
+--- it. The status shows its number. Without words, no match is highlighted.
+going.found = function(window: Part, words: string, how?: string)
+  local body, all = window.body, matches(window, words)
+  local ranges: mut {{integer}} = {}
+  local byte, unit = 1, 0
+  for i, one in ipairs(all) do
+    if i > MOST.matches then break end
+    local range: mut {integer} = {}
+    for _, at in ipairs({ one.from, one.past }) do
+      local gap = body:sub(byte, at - 1)
+      unit = unit + Lines.units(gap, #gap)
+      byte = at
+      range[#range + 1] = unit
+    end
+    ranges[i] = range
+  end
+  tell({ kind = "finds", id = window.id, ranges = Json.array(ranges) })
+  window.finds = if words == "" then nil else "no match" end
+  if #all > 0 then
+    local dot = dot_of(window)
+    local n = if how == "last" then #all else 1 end
+    local start = if how == "next" then dot.past else Lines.byte(body, going.typing(window).from) + 1 end
+    for i, one in ipairs(all) do
+      if how == "last" then
+        if one.past <= dot.from then n = i end
+      elseif one.from >= start then
+        n = i
+        break
+      end
+    end
+    window.sought, window.finds = words, tostring(n) .. " of " .. tostring(#all)
+    local its = assert(all[n])
+    caught_up(window)
+    Outline.open(window, its.from - 1)
+    tell({ kind = "show", id = window.id, from = Lines.units(body, its.from - 1), to = Lines.units(body, its.past - 1) })
+  end
+  told_status(window)
+end
+
+--- Searches for the words after `Look` in the tag.
+going.seeks = function(window: Part, how: string)
+  going.found(window, Line.words(after_bar(window)) or "", how)
+end
+
+going.typing = function(window: Part): Line.Line
+  local line = window.line or Line.new(after_bar(window))
+  window.line = line
+  return line
+end
+
+--- Tells the host what the words in the tag are for. If `takes` is true, the cursor goes to the tag, or back to the text.
+going.mode = function(window: Part, takes: boolean)
+  local line = going.typing(window)
+  local held = Json.string_of((window.selected or {})["text"]) or ""
+  -- If nothing is selected and the program takes lines, they go to the program.
+  local how: string? = if line.how == "words" and (line.comment or held ~= "" or window.input ~= true) then "comment" else line.how end
+  tell({ kind = "mode", id = window.id, how = how, jump = takes })
+end
+
+--- Begins to take words for the text.
+going.asks = function(window: Part, comment: boolean, id?: string)
+  local line = going.typing(window)
+  if line.how == "look" then going.found(window, "") end
+  line:ask(after_bar(window), comment, id)
+end
+
+--- Ends the search or the words, and brings back the line from before. If `takes` is true, the cursor goes to the text.
+going.unmode = function(window: Part, takes: boolean)
+  local line = going.typing(window)
+  local sought = line.how == "look"
+  going.retag(window, String.trim((halves(window.tag))) .. " | " .. line:back())
+  if sought then going.found(window, "") end
+  going.mode(window, takes)
+end
+
+--- The person has changed the tag of a window.
+going.typed = function(window: Part, was: string)
+  local _, now = halves(window.tag)
+  local change = going.typing(window):typed(was, now, window.input == true)
+  if change == "end" then
+    going.found(window, "")
+  elseif change == "search" then
+    going.seeks(window, "")
+  end
+  -- The host answers a new search with the place where it begins (`find AT`), and the search goes from there.
+  if change == "begin" or change == "end" then going.mode(window, false) end
+end
+
 --- Selects the next occurrence of the selection, or of the word at the cursor, or the previous one if `back` is true. If the selection is a match of
 --- the last search, uses the words of that search.
 going.nearest = function(window: Part, back: boolean)
+  local line = going.typing(window)
+  if line.how == "look" and not line.away then
+    return going.seeks(window, if back then "last" else "next" end)
+  end
   local dot, sought = dot_of(window), window.sought or ""
   local text = window.body:sub(dot.from, dot.past - 1)
   if text ~= "" and sought ~= "" and matches_at(text, sought) then text = sought end
@@ -3067,7 +3175,6 @@ end
 --- - `body`: whether typed text would go into the body
 --- - `start` and `end`: the selection there
 --- - `fresh`: whether the line after the bar has not run yet
---- - `asking`: whether the line contains words for a comment
 ---
 --- Without WHERE, the page must start to listen.
 local function talk(window: Part, rest: string): (true) | (nil, Failure)
@@ -3077,11 +3184,11 @@ local function talk(window: Part, rest: string): (true) | (nil, Failure)
   end
   local what, why = Json.decode_object(rest)
   if what == nil then return nil, why end
-  local in_body, sends = what["body"] == true, ""
+  local in_body, sends, asking = what["body"] == true, "", going.typing(window).how == "words"
   if in_body then
     if is_free(window) then sends = "[↑](!Send \"Send\")" end
   else
-    sends = if what["asking"] == true then "[+](!Enter \"Comment\")" elseif window.input == true then "[↑](!Enter \"Send\")" else "[►](!Enter \"Run\")" end
+    sends = if asking then "[+](!Enter \"Comment\")" elseif window.input == true then "[↑](!Enter \"Send\")" else "[►](!Enter \"Run\")" end
   end
   window.talks, window.listens = Heard.STATES["starting"], sends
   told_status(window)
@@ -3092,7 +3199,7 @@ local function talk(window: Part, rest: string): (true) | (nil, Failure)
     return true
   end
   local line = if what["fresh"] == true then after_bar(window) else "" end
-  going.saying = { window = window, in_body = false, before = line, after = "", was = "", now = after_bar(window), prose = what["asking"] == true or window.input == true, names = said_names(window) }
+  going.saying = { window = window, in_body = false, before = line, after = "", was = "", now = after_bar(window), prose = asking or window.input == true, names = said_names(window) }
   return true
 end
 
@@ -3384,46 +3491,39 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
   held = function(window: Part, rest: string): (true) | (nil, Failure)
     return going.selects(window, rest)
   end,
-  -- `find HOW WORDS` highlights all matches of the words and selects one: the first from the position HOW, the `next` one after the selection, or the
-  -- `last` one before it. The status shows its number. `find end` removes the highlights.
+  -- `find AT` begins a search from the first word after AT. The words are those after `Look` in the tag, now or as soon as the host has written them.
   find = function(window: Part, rest: string): (true) | (nil, Failure)
-    local how, typed = rest:match("^(%S+)%s*(.*)$")
-    local words = typed or ""
-    local body, all = window.body, matches(window, words)
-    local ranges: mut {{integer}} = {}
-    local byte, unit = 1, 0
-    for i, one in ipairs(all) do
-      if i > MOST.matches then break end
-      local range: mut {integer} = {}
-      for _, at in ipairs({ one.from, one.past }) do
-        local gap = body:sub(byte, at - 1)
-        unit = unit + Lines.units(gap, #gap)
-        byte = at
-        range[#range + 1] = unit
-      end
-      ranges[i] = range
+    local line = after_bar(window)
+    going.typing(window):look(line, numbers(rest)[1] or 0)
+    going.mode(window, false)
+    if Line.words(line) ~= nil then going.seeks(window, "") end
+    return true
+  end,
+  -- `escape` ends the search. The match stays selected.
+  escape = function(window: Part): (true) | (nil, Failure)
+    if going.typing(window).how == "look" then going.unmode(window, true) end
+    return true
+  end,
+  -- `words WHAT` begins to take the words in the tag for the text. WHAT is JSON: `comment`, if they are a comment in any case, and the `id` of the comment
+  -- that they answer.
+  words = function(window: Part, rest: string): (true) | (nil, Failure)
+    local what, why = Json.decode_object(rest)
+    if what == nil then return nil, why end
+    going.asks(window, what["comment"] == true, Json.string_of(what["id"]))
+    going.mode(window, false)
+    return true
+  end,
+  -- The cursor has left the tag.
+  leaves = function(window: Part): (true) | (nil, Failure)
+    local line = going.typing(window)
+    if line.how == "look" then going.found(window, "") end
+    -- The words of speech can still come.
+    if window.listens ~= nil then return true end
+    local back = line:leave(after_bar(window))
+    if back ~= nil then
+      going.retag(window, String.trim((halves(window.tag))) .. " | " .. back)
+      going.mode(window, false)
     end
-    tell({ kind = "finds", id = window.id, ranges = Json.array(ranges) })
-    window.finds = if words == "" then nil else "no match" end
-    if #all > 0 then
-      local dot = dot_of(window)
-      local n = if how == "last" then #all else 1 end
-      local start = if how == "next" then dot.past else Lines.byte(body, numbers(how or "")[1] or 0) + 1 end
-      for i, one in ipairs(all) do
-        if how == "last" then
-          if one.past <= dot.from then n = i end
-        elseif one.from >= start then
-          n = i
-          break
-        end
-      end
-      window.sought, window.finds = words, tostring(n) .. " of " .. tostring(#all)
-      local its = assert(all[n])
-      caught_up(window)
-      Outline.open(window, its.from - 1)
-      tell({ kind = "show", id = window.id, from = Lines.units(body, its.from - 1), to = Lines.units(body, its.past - 1) })
-    end
-    told_status(window)
     return true
   end,
   -- `look AT` follows the word at a position, or the selection if it contains the position. The plumber decides what the word means. If it names no
@@ -3801,7 +3901,6 @@ local type Does = function(Part?, string): (true) | (nil, Failure)
 --- - `from` and `to`: the selection in the tag
 --- - `here`: for `key`, whether the cursor is in the tag
 --- - `fresh`: whether the line after the bar was typed since the last Enter
---- - `asking`: the line that the words for a comment replaced, `comment` if they are one in any case, and the `id` of the comment that they answer
 --- - `lines`: the selected words of a rendered text as the person sees them, if a line break in them is not one of the text
 --- - `body`: for Enter in the text of a console, only this
 ---
@@ -3820,7 +3919,12 @@ local function enter(part: Part?, what: {string: Json.Value}, does: Does, commen
     unheard(part)
     told_status(part)
   end
-  local asking = if what["asking"] ~= nil then Json.object_of(what["asking"]) else nil end
+  local mode = if part ~= nil and is_window then going.typing(part) else nil end
+  if mode ~= nil and mode.how == "look" and comment ~= true and from >= bar then
+    going.seeks(assert(part), if what["back"] == true then "last" else "next" end)
+    return true
+  end
+  local asking = mode ~= nil and mode.how == "words"
   local held = if is_window then assert(part).selected else nil end
   local text_held = if held ~= nil then Json.string_of(held["text"]) or "" else "" end
   -- A line that Up has just brought back counts as typed, also before the page has shown it.
@@ -3831,15 +3935,23 @@ local function enter(part: Part?, what: {string: Json.Value}, does: Does, commen
     going.ran(part, line)
     if fresh_line then going.retag(part, String.trim((halves(tag))) .. " | ") end
   end
+  --- The words were not for the text, or have gone to the program.
+  local function done()
+    if not asking then return end
+    local _ = assert(mode):back()
+    going.mode(assert(part), false)
+  end
   --- Makes a comment of the line on the selection. If the words are missing, the tag waits for them.
   local function give(): (true) | (nil, Failure)
     local window = assert(part)
-    if line == "" or (asking == nil and not fresh_line) then
-      tell({ kind = "entered", id = window.id, how = "ask" })
+    if line == "" or (not asking and not fresh_line) then
+      going.asks(window, true)
+      going.retag(window, String.trim((halves(tag))) .. " | ")
+      going.mode(window, true)
       return true
     end
-    local id = if asking ~= nil then Json.string_of(asking["id"]) or "" else "" end
-    local its: mut {string: Json.Value} = if id ~= "" then { words = line, id = id } else { words = line, text = text_held } end
+    local id = if asking then going.typing(window).answers else nil end
+    local its: mut {string: Json.Value} = if id ~= nil then { words = line, id = id } else { words = line, text = text_held } end
     for _, place_of in ipairs({ "start", "end" }) do
       local at = if held ~= nil then held[place_of] else nil end
       if at ~= nil then its[place_of] = at end
@@ -3847,7 +3959,12 @@ local function enter(part: Part?, what: {string: Json.Value}, does: Does, commen
     -- After an error, the words stay in the tag.
     local ok, unmade = going.comment(window, assert(Json.encode(its)))
     if ok == nil then return nil, unmade end
-    tell({ kind = "entered", id = window.id, how = "comment", text = if asking ~= nil then Json.string_of(asking["line"]) or "" else "" end })
+    -- After a comment, nothing is selected, and the cursor returns to the text.
+    local last = dot_of(window).past - 1
+    window.selected = nil
+    tell({ kind = "select", id = window.id, from = Lines.units(window.body, last), to = Lines.units(window.body, last) })
+    if not asking then going.typing(window).kept = "" end
+    going.unmode(window, true)
     return true
   end
   if comment == true then return give() end
@@ -3863,7 +3980,7 @@ local function enter(part: Part?, what: {string: Json.Value}, does: Does, commen
     -- A command for the text is not a comment on it. `Edit` can also be the first word of a comment.
     local words = text_command(line)
     if words ~= nil and (line:sub(1, 4) ~= "Edit" or text_held == "" or Edit.is_command(words)) then
-      tell({ kind = "entered", id = part.id, how = "run" })
+      done()
       used()
       return edited(part, words)
     end
@@ -3871,11 +3988,11 @@ local function enter(part: Part?, what: {string: Json.Value}, does: Does, commen
   if chosen == "" and part ~= nil and is_window then
     -- Words that the person typed over a selection in the body are a comment on it (`asking`). A line that they typed in the tag itself runs. If the
     -- program takes lines, words typed in the body without a selection go to the program.
-    if asking ~= nil and (text_held ~= "" or asking["comment"] == true or part.input ~= true) then
+    if asking and (text_held ~= "" or assert(mode).comment or part.input ~= true) then
       return give()
     end
   end
-  if part ~= nil and is_window then tell({ kind = "entered", id = part.id, how = "run" }) end
+  done()
   if chosen == "" then used() end
   return does(part, "run " .. if chosen ~= "" then chosen else line end)
 end
@@ -4448,7 +4565,7 @@ end
 --- `key WHAT STATE`: does what `Run`, `Now` or `Comment` means at this moment (lib/acts.tl).
 going.does = function(window: Part, key: string, what: {string: Json.Value}, does: function(part: Part?, line: string): (true) | (nil, Failure)): (true) | (nil, Failure)
   local its: {string: Json.Value} = window.selected or {}
-  local dot, asking = dot_of(window), if what["asking"] ~= nil then Json.object_of(what["asking"]) else nil end
+  local dot = dot_of(window)
   local sends, shown = false, false
   for _, one in ipairs(commands(window.tag, true)) do
     if one.word == "Send" then sends = true end
@@ -4457,7 +4574,7 @@ going.does = function(window: Part, key: string, what: {string: Json.Value}, doe
   for _, one in ipairs(going.sheet(window).marks) do
     shown = shown or (its["jumped"] == true and one.kind == "comment" and one.closed ~= true and one.on.from == dot.from and one.on.past == dot.past)
   end
-  local act = require("lib.acts").of(key, { here = what["here"] == true, asking = asking ~= nil, words = after_bar(window) ~= "", selected = String.trim(Json.string_of(its["text"]) or "") ~= "", shown = shown, sends = sends, free = is_free(window), rendered = window.rendered, console = window.console ~= nil })
+  local act = require("lib.acts").of(key, { here = what["here"] == true, asking = going.typing(window).how == "words", words = after_bar(window) ~= "", selected = String.trim(Json.string_of(its["text"]) or "") ~= "", shown = shown, sends = sends, free = is_free(window), rendered = window.rendered, console = window.console ~= nil })
   if act == "comment" then return enter(window, what, does, true) end
   if act == "answer" then return going.commented(window) end
   if act == "send" or act == "now" then return send(window, act == "now") end
@@ -4517,6 +4634,7 @@ going.retag = function(part: Part?, tag: string)
     part.tag = tag
     tagged(part)
     if part.windows == nil then
+      going.typing(part):put(after_bar(part))
       colored(part)
       happened(part, { kind = "tag", typed = by_person })
     end
@@ -4774,7 +4892,6 @@ end
 --- - `at`: the position of the cursor
 --- - `tag`: the text of the tag that the person sees
 --- - `how`: `next` for `Tab`, `last` for `Shift+Tab`, `back` to return to the typed word, or `end` to keep the tag as it is
---- - `asking`: whether the tag waits for the words of a comment
 --- - `match`: the number of a match, instead of `how`
 --- - `body`: whether the word is in the last line of a console. `tag` is then that line, and what the person typed in it takes the place of the tag.
 ---
@@ -4852,6 +4969,7 @@ going.complete = function(part: Part?, text: string): (true) | (nil, Failure)
   end
   local at = Lines.byte(tag, cursor)
   local is_window = part ~= nil and part.windows == nil
+  local asking = part ~= nil and part.windows == nil and going.typing(part).how == "words"
   local folder = if part ~= nil then part.folder or folder_of(part) else HOME end
   local names: mut {string} = {}
   for _, one in ipairs(ordered()) do
@@ -4884,8 +5002,8 @@ going.complete = function(part: Part?, text: string): (true) | (nil, Failure)
   if in_body then before, commands_here = "|" .. before, {} end
   local found = Complete.find({
     before = before,
-    comment = about or what["asking"] == true,
-    prose = is_window and (about or what["asking"] == true or (part ~= nil and part.input == true)),
+    comment = about or asking,
+    prose = is_window and (about or asking or (part ~= nil and part.input == true)),
     named = is_window, commands = commands_here, windows = names, columns = #columns,
     place = function(name: string, first: boolean): string
       return place(name, if first then "" else folder .. "/" end)
@@ -5165,7 +5283,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
     for _, part in pairs(parts) do
       if part.waits ~= nil then continue end
       -- The search and the microphone are off in a new page.
-      part.finds = nil
+      part.finds, part.line = nil, nil
       told(part)
       if part.listens ~= nil or (part.talks or ""):find("](!Enter ", 1, true) == nil then
         part.talks, part.listens = nil, nil
@@ -5312,9 +5430,13 @@ local function write(path: string, data: string, person: boolean, asker?: string
     return true
   elseif file == "tag" then
     local tag = data:gsub("\n.*$", "")
+    local was = ""
     if part == false then
       page_tag = tag
     else
+      was = after_bar(part)
+      -- The line from before the change can return.
+      if part.windows == nil then local _ = going.typing(part) end
       -- A program can change the name of a window that shows no file, such as `+echo`, to that of a file.
       if not person and part.windows == nil and prints(part) and Fs.basename(part.holds or "+"):sub(1, 1) == "+" then
         part.holds = name_of(part)
@@ -5331,6 +5453,9 @@ local function write(path: string, data: string, person: boolean, asker?: string
       going.completed()
     end
     if person then going.picks(if part == false then nil else part end) end
+    if part ~= false and part.windows == nil then
+      if person then going.typed(part, was) else going.typing(part):put(after_bar(part)) end
+    end
   elseif part == false then
     if file == "layout" then
       return lay(data)

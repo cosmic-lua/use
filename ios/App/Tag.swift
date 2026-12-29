@@ -21,7 +21,7 @@ final class Tag: Text, UITextViewDelegate {
   /// Whether the line after the bar has such a list. The list itself can come a little later.
   var lists: Bool {
     guard let word = (content as String).firstMatch(of: /^[^|]*\|\s*(Go|Do)\s/)?.1 else { return false }
-    return owner?.page?.theirs.contains(String(word)) != true && window_?.state.input != true && window_?.asking == nil
+    return owner?.page?.theirs.contains(String(word)) != true && window_?.state.input != true && window_?.asking != true
   }
   /// Whether `Go` or `Do` stands over a line that comes back after the list.
   private var over = false
@@ -103,7 +103,7 @@ final class Tag: Text, UITextViewDelegate {
   @objc private func pressed(_ one: Press) { press(one.name) }
 
   func textView(_: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
-    if text == "\n" { if let one = window_, one.seeking != nil, line.hasPrefix("Look") { one.seeks("next") } else { window_?.seeking = nil; enter() }; return false }
+    if text == "\n" { enter(); return false }
     if text == "\t" { complete("next"); return false }
     // A tag is one line of text, which can have several rows.
     if text.contains(where: \.isNewline) { insertText(text.split(whereSeparator: \.isNewline).joined(separator: " ")); return false }
@@ -111,20 +111,20 @@ final class Tag: Text, UITextViewDelegate {
   }
   func textViewDidChange(_: UITextView) {
     fresh = true; if line.wholeMatch(of: /(?:G|D|(?:Go|Do)\b.*)?/) == nil { over = false }
-    if markedTextRange == nil { color() }; wrote(); if window_?.seeking != nil { window_?.seeks() }
+    if markedTextRange == nil { color() }; wrote()
   }
   private var completing = false
   /// Asks the program to complete the word at the cursor: the `next` match, or `end`.
   private func complete(_ how: String) {
-    if window_?.seeking != nil { return }
+    if window_?.mode == "look" { return }
     if lists { if how == "next" { does("pick", "write") }; return }
     completing = how == "next"
     // As with typing, the completion replaces selected text.
     if completing { if selectedRange.length > 0 { insertText("") }; fresh = true }
-    does("complete", json(["at": selectedRange.location, "how": how, "tag": (content as String).replacingOccurrences(of: "\n", with: " "), "asking": window_?.asking != nil]))
+    does("complete", json(["at": selectedRange.location, "how": how, "tag": (content as String).replacingOccurrences(of: "\n", with: " ")]))
   }
   /// Ends a search, or hides the keyboard.
-  @objc private func leaves() { if let one = window_, one.seeking != nil { one.unseek() } else { if lists { does("pick", "end") }; resignFirstResponder() } }
+  @objc private func leaves() { if window_?.mode == "look" { does("escape", "") } else { if lists { does("pick", "end") }; resignFirstResponder() } }
   @objc private func up() { does("pick", "up") }
   @objc private func down() { does("pick", "down") }
   override var keyCommands: [UIKeyCommand]? {
@@ -134,7 +134,7 @@ final class Tag: Text, UITextViewDelegate {
       let all = [stop, UIKeyCommand(action: #selector(up), input: UIKeyCommand.inputUpArrow), UIKeyCommand(action: #selector(down), input: UIKeyCommand.inputDownArrow)]
       all.forEach { $0.wantsPriorityOverSystemBehavior = true }; return all
     }
-    return window_?.seeking == nil ? nil : [stop]
+    return window_?.mode == "look" ? [stop] : nil
   }
   func textViewDidBeginEditing(_: UITextView) { window_?.choose() }
   func textViewDidEndEditing(_: UITextView) { if completing { complete("end") }; if lists || over { over = false; does("pick", "gone") }; owner?.page?.setNeedsLayout(); window_?.leftTag(); (superview as? Slide)?.contentOffset = .zero; owner?.page?.rests() }
@@ -142,11 +142,10 @@ final class Tag: Text, UITextViewDelegate {
   /// Reports Enter, or the command `key`, with everything that decides its meaning: the selection in the tag, and whether the person typed there.
   func enter(_ key: String? = nil, here: Bool = true) {
     let at = isFirstResponder ? selectedRange : NSRange(location: content.length, length: 0)
-    var what: [String: Any] = ["from": at.location, "to": NSMaxRange(at), "here": here, "fresh": fresh]
-    if let asking = window_?.asking { what["asking"] = ["line": asking.line, "comment": asking.comment, "id": asking.id ?? ""] }
+    let what: [String: Any] = ["from": at.location, "to": NSMaxRange(at), "here": here, "fresh": fresh]
     does(key.map { "key \($0)" } ?? "enter", json(what))
     // The output of the line is behind the keyboard.
-    if key == nil && window_?.asking == nil { resignFirstResponder() }
+    if key == nil && window_?.mode == nil { resignFirstResponder() }
   }
   /// Runs a command of the tag or of the text.
   func press(_ what: String) {
@@ -155,7 +154,7 @@ final class Tag: Text, UITextViewDelegate {
     if page.theirs.contains(what) { does("press", what); return }
     switch (what, window_) {
     case ("Back", nil): page.back()
-    case ("Look", let one?) where one.seeking != nil: one.seeks("next")
+    case ("Look", let one?) where one.mode == "look": does("next", "")
     case ("Enter", .some): enter()
     default: does("press", what)
     }
@@ -177,7 +176,7 @@ final class Tag: Text, UITextViewDelegate {
     guard let one = window_ else { return nil }
     if let look = what.wholeMatch(of: /Look(?:\s+(.*))?/) { one.seek(look.1.map { String($0) }); return true }
     switch what {
-    case "Next", "Previous": if one.seeking != nil && isFirstResponder { one.seeks(what == "Next" ? "next" : "last") } else { does(what.lowercased(), "") }
+    case "Next", "Previous": does(what.lowercased(), "")
     // iOS shows a selection only in the text with the focus.
     case "All": one.view.becomeFirstResponder(); one.view.selectAll(nil)
     case "More", "Less": one.grow(what == "More")
@@ -191,7 +190,7 @@ final class Tag: Text, UITextViewDelegate {
     let here = isFirstResponder
     switch what {
     // If the cursor is in the tag, these shortcuts apply to the text of the tag, unless the tag waits for the words of a comment.
-    case "All" where here && !(window_?.asking != nil && line.isEmpty): selectAll(nil)
+    case "All" where here && !(window_?.asking == true && line.isEmpty): selectAll(nil)
     case "Undo" where here: undoManager?.undo()
     case "Redo" where here: undoManager?.redo()
     default: if act(what, here: here) == nil { press(what) }

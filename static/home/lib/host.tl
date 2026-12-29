@@ -17,6 +17,13 @@
 --- `held`, which comes before each act on a window, has the selection of its text, or the cursor. The program does the rest. Enter in the text of a
 --- console is `enter {"body":true}`.
 ---
+--- After the command `Look`, a host sends `find AT`, the place where the search begins: the selection, the cursor, or the first position in view. Then it
+--- writes `Look WORDS` in the tag. If the person has typed `Look` themselves, the message `mode` says so first. The program searches at each change of the
+--- tag. Enter is the next match, with `"back":true` in STATE the last one, `escape` ends the search, and `leaves` says that the cursor has left the tag.
+---
+--- Before a host writes words for the text in the tag, such as those of a comment on the selection, it sends `words {}`. The program returns the line that
+--- was there.
+---
 --- The program stores a change within 2 seconds. The call `store` to `page/ctl` stores all changes before its `did`: a host sends it before it ends the
 --- machine without the end of its input.
 ---
@@ -91,6 +98,9 @@ local record Host
     --- each heading. A click on that is the line `fold AT` of `ctl`, and with Option `fold AT all`: all sections of that level. `reveal AT` opens
     --- those that hide a position.
     "sections"
+    --- What the words after the bar of the tag of the window `id` are for, in `how`: `look` for a search, `comment` for a comment on the text, `words` for the
+    --- program of the window, or nothing for a line to run. With `jump`, the cursor goes to the end of the tag, or without `how` back to the text.
+    "mode"
     --- The matches of a search in the window `id`, as pairs of positions in `ranges`.
     "finds"
     --- The list below the tag of `id`, in `choices`, and the number of the chosen one, `at`: 0 if nothing fits, and nothing if there is no list any
@@ -143,8 +153,6 @@ local record Host
     "answer"
     --- Do the command `how` for the window `id`, such as `Look WORDS` or `More`. It needs the selection, the cursor or the search of the page.
     "does"
-    --- What the line in the tag of `id` was: `run`, `ask` for the words of a comment, or `comment` (`how`). After a comment, `text` then stands after the bar.
-    "entered"
     --- The words that came so far of the speech for the window `id`, as a range in the text if `body` is true, else in the tag. Others can replace them.
     "spoken"
     --- How loud the speech for the window `id` is: `levels` from 0 to 1, the newest last.
@@ -303,7 +311,7 @@ local record Host
   --- An open comment on words of a window. The host shows its texts and a field for an answer as a group under the line of the words, and at the end of
   --- that line a sign with the number of the texts. If the comment is `folded`, it shows only the sign. A press on it writes `folded` for this comment, and
   --- with Option for `all` on the window. The host moves the words behind a change as those of a mark. A host without groups marks the words, and takes an answer in the tag
-  --- (`asking` with the `id` in `enter`). Lines of `ctl`: `comment {"text":"two cups","start":4,"end":12,"words":"enough?"}` makes a
+  --- (`words {"id":"c1"}`). Lines of `ctl`: `comment {"text":"two cups","start":4,"end":12,"words":"enough?"}` makes a
   --- comment on the selection, `comment {"id":"c1","words":"yes"}` adds an answer, and `comment {"id":"c1","closed":true}` closes it.
   --- `comment {"id":"c1","folded":true,"all":true}` folds all.
   record Remark
