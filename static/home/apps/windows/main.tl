@@ -1721,19 +1721,23 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
     elseif known ~= nil then known
     else made_window(free_name(called) .. " | ") end
   if window ~= from and window ~= known then window.waits = from.waits or from.id end
-  -- A name that came from the line follows the line.
-  if window == from and window.ran ~= nil and window.ran ~= line and name_of(window) ~= called then
-    local old = "+" .. (window.ran!:match("^[%w_.-]+") or "sh")
-    local base = Fs.basename(name_of(window))
-    if (base == old or (String.starts_with(base, old) and base:sub(#old + 1):find("^%d+$") ~= nil)) and "+" .. (line:match("^[%w_.-]+") or "sh") ~= old then
-      local name, count = called, 1
-      while called_so(name, HOME) ~= nil do
-        count = count + 1
-        name = called .. tostring(count)
-      end
-      window.tag = window.tag:gsub("^%s*%S+", (name:gsub("%%", "%%%%")), 1)
-      tagged(window)
+  local was = window.ran
+  --- Gives the window the name of its new line when the first output comes, if its name came from the last line. A line without output, such as one
+  --- that opens a file here, leaves the name.
+  local function rename()
+    if window ~= from or was == nil or was == line or name_of(window) == called then return end
+    local old, base = "+" .. (was:match("^[%w_.-]+") or "sh"), Fs.basename(name_of(window))
+    if base ~= old and not (String.starts_with(base, old) and base:sub(#old + 1):find("^%d+$") ~= nil) then
+      return
     end
+    if "+" .. (line:match("^[%w_.-]+") or "sh") == old then return end
+    local name, count = called, 1
+    while called_so(name, HOME) ~= nil do
+      count = count + 1
+      name = called .. tostring(count)
+    end
+    window.tag = window.tag:gsub("^%s*%S+", (name:gsub("%%", "%%%%")), 1)
+    tagged(window)
   end
   if again ~= true then going.ran(window, if window == from then typed else line end) end
   if window ~= from then from.output = window.id end
@@ -1798,18 +1802,20 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
   end)
   Poll.spawn(function()
     local out = assert(handle.stdout_stream)
-    local first = true
+    local first, came = true, false
     while true do
       local data = out:read(65536)
       if data == nil or data == false then break end
-      if first then
-        first = false
+      if not came then
+        came = true
         Speed.took("output", line, started, false)
       end
       if parts[window.id] ~= nil and window.running == handle then
         local parsed = State.read(window.rest or "", data)
         window.rest = parsed.rest
         if parsed.text ~= "" then
+          if first then rename() end
+          first = false
           if window.away ~= true or window.quiet == true then appear(window) end
           add_output(window, parsed.text)
         end

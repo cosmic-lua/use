@@ -46,6 +46,10 @@ function Past.step(past: Past.Lines, now: string, back: boolean): string?
     past.typed = now
   end
   local to = past.back + (if back then 1 else -1 end)
+  -- The line in the bar can be the last one already.
+  if back and to == 1 and now ~= "" and past.lines[#past.lines] == now and #past.lines > 1 then
+    to = 2
+  end
   if to < 0 or to > #past.lines then return nil end
   past.back = to
   return if to == 0 then past.typed else past.lines[#past.lines - to + 1] end

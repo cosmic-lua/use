@@ -167,7 +167,7 @@ class Tag {
     const from = before.toString().length;
     this.does('enter', `${JSON.stringify({from, to: from + (here ? here.toString().length : 0), note, fresh, asking, held: held && {text: held.text, start: held.start, end: held.end, jumped: held.jumped}})}`);
     // The program empties the bar when the line runs. The page does it at once, so that the next words do not join the line.
-    if (fresh && !note && !asking && here?.collapsed && this.start && from >= this.start) { this.set(element.textContent.slice(0, this.start)); this.fresh = false; }
+    if (fresh && !note && !asking && here && (here.collapsed || here.toString().trim() === this.line) && this.start && from >= this.start) { this.set(element.textContent.slice(0, this.start)); this.fresh = false; }
   }
   /** The place of the first letter after the bar and its space, or 0 without a bar. */
   get start() { return /^[^|]*\| ?/.exec(this.element.textContent)?.[0].length ?? 0; }
@@ -266,7 +266,7 @@ class Tag {
   set(text) {
     const {element} = this, old = element.textContent, at = getSelection();
     if (old === text) return;
-    const inside = at.isCollapsed && element.contains(at.focusNode) && at.focusNode.nodeType === Node.TEXT_NODE ? at.focusOffset : -1;
+    const inside = element.contains(at.focusNode) && at.focusNode.nodeType === Node.TEXT_NODE ? at.focusOffset : -1;
     element.textContent = text;
     if (inside >= 0) {
       let same = 0;
