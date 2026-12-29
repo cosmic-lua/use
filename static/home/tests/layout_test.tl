@@ -2,6 +2,7 @@
 
 local Desk = require("tests.desk")
 local Host = require("lib.host")
+local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Test = require("cosmic.test")
 local Words = require("lib.words")
@@ -22,6 +23,17 @@ local function columns(desk: Desk, wanted: string)
   end
   local is = table.concat(out, " ")
   assert(is == wanted, is .. " and not " .. wanted .. "\n" .. desk:picture())
+end
+
+--- Returns the demo, its agent and what types for them without most of the time that a person needs to read.
+local function quick_demo(): {string: string | false}
+  local out: mut {string: string | false} = {}
+  for path, waits in pairs({ ["apps/Demo/main.tl"] = "Clock%.ms%((900)%)", ["apps/Script/main.tl"] = "Clock%.ms%((ms)%)", ["lib/link.tl"] = "Clock%.ms%((45)%)" }) do
+    local text, count = assert(Fs.read(path)):gsub(waits, "Clock.ms(%1 // 50)")
+    assert(count == 1, path)
+    out[path] = text
+  end
+  return out
 end
 
 local function test_new_windows_go_where_there_is_space()
@@ -242,7 +254,7 @@ local function test_the_demo_restores_the_page()
     desk:wait("the end of the second demo", function(): true?
       return if desk:has("+demo") == nil then true else nil end
     end)
-  end)
+  end, { files = quick_demo() })
 end
 
 local function test_the_demo_leaves_the_work_of_the_person()
@@ -263,7 +275,7 @@ local function test_the_demo_leaves_the_work_of_the_person()
       return if desk:has("+demo") == nil then true else nil end
     end)
     assert(desk:window("+Notes").body == notes, desk:picture())
-  end)
+  end, { files = quick_demo() })
 end
 
 local function test_a_program_opens_in_a_column_by_number()

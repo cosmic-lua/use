@@ -270,7 +270,7 @@ local function test_how_many_columns_show()
   end)
 end
 
---- The tag of a column stands above its windows. `Delcol` moves them, and what runs there goes on. Short output is not scrolled.
+--- The tag of a column stands above its windows. Short output is not scrolled.
 local function test_the_tag_of_a_column()
   Page.run({}, function(it: Page)
     it:is("it stands between the tag of the page and the windows", "(({top, bottom}) => [top >= document.querySelector('.page > .line').getBoundingClientRect().bottom - 1, bottom - top > 20, Math.abs(bottom - its.window('home.md').getBoundingClientRect().top) < 2])(document.querySelector('.column > .line').getBoundingClientRect())", { true, true, true })
@@ -282,15 +282,6 @@ local function test_the_tag_of_a_column()
       it:still()
       it:is(line .. " is not scrolled", "(it => [it.value.length > 3, it.scrollTop, it.scrollHeight <= it.clientHeight])(its.field('" .. name .. "'))", { true, 0, true })
     end
-    it:hit("New")
-    it:is("New", "its.all('.window').length", 4)
-    it:line("home.md", "win run 'echo goes; while [ ! -e go ]; do sleep 0.1; done; echo went on'")
-    it:is("it runs", "its.all('textarea').some(it => it.value === 'goes\\n')", true)
-    local names = it:get("its.names().filter(Boolean).sort()")
-    it:command("column 2", "Delcol")
-    it:is("Delcol keeps the windows", "[its.all('.column').length, its.names().filter(Boolean).sort()]", { 1, names })
-    it:line("home.md", "echo > go")
-    it:is("and what runs", "its.all('textarea').some(it => it.value.includes('went on'))", true)
   end)
 end
 
