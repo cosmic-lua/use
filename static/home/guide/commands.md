@@ -18,6 +18,7 @@ Click a command in a tag, or type it after the bar and press Enter.
 - `Run`: run the line at the cursor, send the text, or start and end a note.
 - `Execute`: run the selected text, or the line at the cursor.
 - `Bar`: go to the line after the bar.
+- `Sort size`, `Sort changed`, `Sort name`: sort a list of files. If the list has that order already, it turns around.
 - `|LINE`, `<LINE`, `>LINE`: use the text with a line of the shell ([Commands](05-commands.md)).
 - `Edit COMMAND`: change the text, such as `Edit s/old/new/g` ([lib/edit.tl](~/lib/edit.tl)).
 
@@ -29,7 +30,7 @@ Click a command in a tag, or type it after the bar and press Enter.
 
 ## in the tag of the page
 
-- `Back`: return to the place before a jump. It works in every tag.
+- `Back`: return to the place before a jump. It works in the tag of a window too.
 - `Newcol`: make a column.
 - `Tidy`: close empty columns and the output of programs that ended.
 - `List`: list all windows.
@@ -56,7 +57,7 @@ Click a command in a tag, or type it after the bar and press Enter.
 
 ## keys
 
-On a computer that is not a Mac, use Ctrl for Cmd and Alt for Option. [shortcuts.tl](~/shortcuts.tl) sets the line that each key runs. The key does the same as the line in a tag:
+On a computer that is not a Mac, use Ctrl for Cmd and Alt for Option. [shortcuts.tl](~/shortcuts.tl) sets the line that each key runs. The key does the same as the line in a tag. An agent gets the lines that you type in its tag, so use the keys there:
 
 - Cmd+Enter: `Run`.
 - Cmd+Shift+Enter: `Now`.

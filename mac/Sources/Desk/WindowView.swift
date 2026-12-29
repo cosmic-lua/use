@@ -90,7 +90,7 @@ final class WindowView: Plain, Owner {
   override func layout() {
     super.layout()
     guard let look = page?.look else { return }
-    let high = barHeight, wide = bounds.width, right = min(status.wide, wide * 0.5), middle = min(says.wide, wide * 0.45), below = look.style.number("tag-side", 0) == 1
+    let high = barHeight, wide = bounds.width, right = min(status.wide, wide * 0.5), middle = min(says.wide, wide * 0.45), below = look.style.tags == "bottom"
     let top = below ? bounds.height - high : 0, room = max(bounds.height - high, 0)
     bar.frame = NSRect(x: 0, y: top, width: wide, height: high); under.frame = NSRect(x: 0, y: below ? top : top + high - 1, width: wide, height: 1)
     handle.frame = NSRect(x: 12, y: top + 6 + ((look.tall - 14) / 2).rounded(), width: 14, height: 14)
@@ -340,7 +340,7 @@ final class WindowView: Plain, Owner {
   func sought() {
     let view = view, first = view.source(window?.firstResponder === view ? view.selectedRange().location : view.shown(scroll.documentVisibleRect).location)
     // The person can have typed `Look` over the line that was there.
-    let typed = { (line: String) in line.firstMatch(of: /^Look\b/) != nil }, line = seeking?.line ?? asking?.line ?? (typed(tag_.line) ? (typed(tag_.was) ? "" : tag_.was) : tag_.line)
+    let line = seeking?.line ?? asking?.line ?? (tag_.line.firstMatch(of: /^Look\b/) != nil ? tag_.was : tag_.line)
     if !tag_.isFocused || seeking == nil { seeking = (line, held?.start ?? first) }
     asking = nil
   }

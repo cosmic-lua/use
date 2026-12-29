@@ -16,8 +16,9 @@ final class Tag: Text {
   var words: [NSRange] = [] { didSet { needsDisplay = true } }
   /// Whether the person typed in the tag since the last line of it ran.
   var fresh = false
-  /// The line after the bar when the cursor came.
+  /// The line that returns after a search that replaces it.
   private(set) var was = ""
+  private func stays() { if line.firstMatch(of: /^Look\b/) == nil { was = line } }
   private var under: NSRange?, down = false
   // Each tag takes back its own changes. After a change by the program, the places of the earlier ones are not right any more.
   private let undoes = UndoManager()
@@ -88,7 +89,7 @@ final class Tag: Text {
     super.drawBackground(in: rect)
     // The command under the mouse looks like a button.
     guard let under, let box = boxes(under).first else { return }
-    let edge = NSBezierPath(roundedRect: box.insetBy(dx: -3.5, dy: 0.5), xRadius: 3, yRadius: 3)
+    let edge = NSBezierPath(roundedRect: box.insetBy(dx: -3.5, dy: 0.5), xRadius: look.round, yRadius: look.round)
     look.link.withAlphaComponent(down ? 0.34 : 0.14).setFill(); edge.fill(); look.link.setStroke(); edge.stroke()
   }
 
@@ -120,7 +121,7 @@ final class Tag: Text {
     if words.contains(where: { content.substring(with: $0) == name }) { press(name) }
   }
 
-  override func becomeFirstResponder() -> Bool { let did = super.becomeFirstResponder(); if did { was = line; window_?.choose() }; return did }
+  override func becomeFirstResponder() -> Bool { let did = super.becomeFirstResponder(); if did { stays(); window_?.choose() }; return did }
   override func resignFirstResponder() -> Bool { let did = super.resignFirstResponder(); if did { window_?.leftTag() }; return did }
 
   /// Copies the text that is selected in the window if none is selected here, because the cursor can be in the tag after a selection.
@@ -164,7 +165,7 @@ final class Tag: Text {
     var what: [String: Any] = ["from": at.location, "to": NSMaxRange(at), "note": note, "fresh": fresh]
     if let asking = window_?.asking { what["asking"] = ["line": asking.line, "note": asking.note] }
     if let held = window_?.held { what["held"] = held.json }
-    does("enter", json(what))
+    stays(); does("enter", json(what))
   }
   /// Runs a command of the tag or of the text, or the line of a shortcut. The program answers with `does` if the command is one of `act`.
   func press(_ what: String) {
@@ -180,11 +181,12 @@ final class Tag: Text {
     }
   }
   /// Does the commands that need the page: the selection, the cursor or the search. A shortcut, a typed line and a press all come here. `here` is true
-  /// if the command is for the text of the tag. Returns false if the page does not know the command.
-  func act(_ what: String, here: Bool = false) -> Bool {
+  /// if the command is for the text of the tag. Returns nil if the page does not know the command, and false if only a window has it.
+  func act(_ what: String, here: Bool = false) -> Bool? {
     guard let page = owner?.page else { return false }
     if what == "Back" { page.back(); return true }
-    guard let one = window_ else { return false }
+    if what == "Bar" { focus(); setSelectedRange(NSRange(location: min(bar + 2, content.length), length: max(content.length - bar - 2, 0))); return true }
+    guard let one = window_ else { return what.wholeMatch(of: /Look.*|Next|Previous|All|More|Less|Run|Now|Execute/) == nil ? nil : false }
     if let look = what.wholeMatch(of: /Look(?:\s+(.*))?/) { one.seek(look.1.map { String($0) }); return true }
     switch what {
     case "Next", "Previous": if one.seeking != nil && isFocused { one.seeks(what == "Next" ? "next" : "last") } else { does(what.lowercased(), "") }
@@ -193,7 +195,7 @@ final class Tag: Text {
     case "Run", "Now", "Execute":
       if page.talk.hears(one) { page.talk.stop { [weak self] in _ = self?.act(what, here: here) }; return true }
       one.sent = one.text; does("key", "\(what) \(json(["here": here, "asking": one.asking != nil, "words": !line.isEmpty]))")
-    default: return false
+    default: return nil
     }
     return true
   }
@@ -205,7 +207,9 @@ final class Tag: Text {
     case "All" where here && !(window_?.asking != nil && line.isEmpty): selectSide()
     case "Undo" where here: undoManager?.undo()
     case "Redo" where here: undoManager?.redo()
-    default: if !act(what, here: here) { press(what) }
+    default:
+      if let did = act(what, here: here) { return did }
+      press(what)
     }
     return true
   }

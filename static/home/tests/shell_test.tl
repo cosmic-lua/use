@@ -1,6 +1,7 @@
 --- The app Shell, and the console in a window that it uses: what the person types in the text of a program, and the output of that program.
 
 local Desk = require("tests.desk")
+local Json = require("cosmic.json")
 local String = require("cosmic.string")
 local Test = require("cosmic.test")
 
@@ -167,6 +168,66 @@ local function test_a_text_that_comes_back_runs_nothing()
     desk:types("+Shell", "cat made")
     desk:types("+Shell", "\n")
     reads(desk, "+Shell", text .. "cat made\nx\n$ ")
+  end)
+end
+
+--- Presses a key of the completion with the cursor `back` letters before the end of the last line, and returns that line and the matches.
+local function tab(desk: Desk, how: string, back?: integer): string
+  desk:settle()
+  local part = desk:window("+Shell")
+  local line = part.body:match("[^\n]*$") or ""
+  desk:write(part.id .. "/ctl", "complete " .. assert(Json.encode({ at = #line - (back or 0), how = how, tag = line, body = true })))
+  desk:settle()
+  local matches = part.status:gsub("<a[^>]*>(.-)</a>", "%1")
+  return (part.body:match("[^\n]*$") or "") .. "[" .. matches .. "]"
+end
+
+local function test_tab_completes_the_line()
+  Desk.run(function(desk)
+    shell(desk)
+    local function is(got: string, wanted: string)
+      assert(got == wanted, "is " .. got .. ", not " .. wanted .. "\n" .. desk:picture())
+    end
+    desk:types("+Shell", "mkdir d; touch d/plan.md d/plane.md 'my file'; clear\n")
+    reads(desk, "+Shell", "$ ")
+    desk:types("+Shell", "ls d/p")
+    is(tab(desk, "next"), "$ ls d/plan[plan.md plane.md]")
+    is(tab(desk, "next"), "$ ls d/plan.md[<b>plan.md</b> plane.md]")
+    is(tab(desk, "last"), "$ ls d/plane.md[<b>plane.md</b> plan.md]")
+    is(tab(desk, "back"), "$ ls d/p[]")
+    is(tab(desk, "next"), "$ ls d/plan[plan.md plane.md]")
+    desk:follow("+Shell", "plane.md")
+    is(tab(desk, "end"), "$ ls d/plane.md []")
+    -- Typing ends the list. The line then runs, and nothing before did.
+    desk:types("+Shell", "d/pl")
+    is(tab(desk, "next"), "$ ls d/plane.md d/plan[plan.md plane.md]")
+    desk:types("+Shell", "e")
+    is(tab(desk, "next"), "$ ls d/plane.md d/plane.md []")
+    desk:types("+Shell", "\n")
+    reads(desk, "+Shell", "$ ls d/plane.md d/plane.md \nd/plane.md\nd/plane.md\n$ ")
+    -- `Undo` takes back the completion and ends the list.
+    desk:types("+Shell", "ls d/p")
+    is(tab(desk, "next"), "$ ls d/plan[plan.md plane.md]")
+    desk:press("+Shell", "Undo")
+    desk:settle()
+    assert(desk:window("+Shell").status == "" and String.ends_with(desk:window("+Shell").body, "$ ls d/p"), desk:picture())
+    -- Output and the prompt that come before the line leave the list as it is.
+    desk:type("+Shell", "$ sleep 1")
+    desk:types("+Shell", "\n")
+    desk:types("+Shell", "ls d/p")
+    is(tab(desk, "next"), "ls d/plan[plan.md plane.md]")
+    desk:text("+Shell", "$ ls d/plan")
+    is(tab(desk, "next"), "$ ls d/plan.md[<b>plan.md</b> plane.md]")
+    desk:types("+Shell", "\n")
+    reads(desk, "+Shell", "$ sleep 1\n$ ls d/plan.md\nd/plan.md\n$ ")
+    -- A command of the shell, but none of the window. The word can be in the middle.
+    desk:types("+Shell", "sha25 my")
+    is(tab(desk, "next", 3), "$ sha256sum my[]")
+    is(tab(desk, "next"), "$ sha256sum my\\ file []")
+    is(tab(desk, "next", 20), "$ sha256sum my\\ file []")
+    desk:press("+Shell", "Undo")
+    desk:types("+Shell", " | Colum")
+    assert(tab(desk, "next"):find("Column", 1, true) == nil, desk:picture())
   end)
 end
 
