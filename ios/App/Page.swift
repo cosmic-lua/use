@@ -53,7 +53,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     across.delegate = self
     let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched)); pinch.delegate = self; addGestureRecognizer(pinch); self.pinch = pinch
     let pan = UIPanGestureRecognizer(target: self, action: #selector(panned)); pan.maximumNumberOfTouches = 1; pan.delegate = self; across.addGestureRecognizer(pan); self.pan = pan
-    let beside = Beside(); across.addGestureRecognizer(beside); beside.rests = { [weak self] in self?.rested($0) }; beside.begins = { [weak self] in self?.scrolls(from: $0) }; beside.moves = { [weak self] in self?.scrolled($0) }; beside.ends = { [weak self] in self?.scrolled($0, ends: true) }
+    let beside = Beside(); across.addGestureRecognizer(beside); beside.rests = { [weak self] in self?.rested($0) }; beside.begins = { [weak self] in self?.scrolls(from: $0) }; beside.moves = { [weak self] in self?.scrolled($0) }; beside.ends = { [weak self] in self?.scrolled($0, ends: true) }; beside.rested = { [weak self] in self?.halted.forEach { $0.isEnabled = true }; self?.halted = [] }
     status.follow = { [weak self] piece in
       guard let self, let to = piece.link else { return }
       if to.hasPrefix("!") { self.tag_.press(to.dropFirst().removingPercentEncoding ?? String(to.dropFirst())) } else { self.write("page/ctl", "plumb \(piece.open ?? WindowView.address(to))") }
@@ -439,7 +439,13 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     let text = windows.values.first { $0.window != nil && $0.superview?.superview?.isHidden == false && $0.bounds.contains($0.convert(at, from: across)) }?.view
     below = text.flatMap { $0.selectedRange.length == 0 ? ($0, $0.selectedRange.location, $0.isFirstResponder) : nil }
   }
+  /// The scrolls that iOS does, which stop for that time. iOS stops them only for the first swipe of the second finger.
+  private var halted: [UIGestureRecognizer] = []
   private func scrolls(from at: CGPoint) {
+    if halted.isEmpty {
+      halted = ([across] + columns.values.map(\.rows) + windows.values.flatMap { [$0.body, $0.sheet] as [UIScrollView] }).map(\.panGestureRecognizer).filter(\.isEnabled)
+      halted.forEach { $0.isEnabled = false }
+    }
     // The finger that stays still has selected a word or moved the cursor, which is not what the person wants here.
     if let (text, at, typed) = below {
       for one in text.gestureRecognizers ?? [] where one.state == .began || one.state == .changed { one.isEnabled = false; one.isEnabled = true }

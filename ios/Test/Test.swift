@@ -51,8 +51,8 @@ final class Test: XCTestCase {
     beside(at, [200]); let above = here(), high = frames(); print("above:", above, high); picture("14b above")
     if small { XCTAssertNotEqual(above, last, "the scroll went to no other window") }
     beside(at, [-30]); XCTAssertEqual(frames(), high, "a short way goes back")
-    beside(at, [200, -200, -200]); print("back:", here(), frames()); picture("14c back")
-    if small { XCTAssertEqual(here(), last, "the scroll did not come back") } else { XCTAssertNotEqual(frames(), was, "no window grew") }
+    beside(at, [200, -200]); print("back:", here(), frames()); picture("14c back")
+    if small { XCTAssertEqual(here(), last, "the scroll did not come back") } else { XCTAssertNotEqual(frames(), high, "no window grew") }
   }
 
   func testWindows() {

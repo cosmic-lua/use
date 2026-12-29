@@ -7,6 +7,8 @@ final class Beside: UIGestureRecognizer {
   var rests: (CGPoint) -> Void = { _ in }
   /// Another finger comes at a place, moves by some points down, and leaves. It can come again while the first one stays.
   var begins: (CGPoint) -> Void = { _ in }, moves: (CGFloat) -> Void = { _ in }, ends: (CGFloat) -> Void = { _ in }
+  /// The first finger has left, after a scroll or without one.
+  var rested: () -> Void = {}
   private var first: (touch: UITouch, at: CGPoint)?, second: (touch: UITouch, y: CGFloat)?
 
   private func place(_ touch: UITouch) -> CGPoint { touch.location(in: view) }
@@ -35,7 +37,7 @@ final class Beside: UIGestureRecognizer {
     if gone { over() }
   }
   override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { leaves(0); over(.cancelled) }
-  override func reset() { leaves(0); first = nil }
+  override func reset() { leaves(0); first = nil; rested() }
   // A finger that stays still also selects a word, and that must not end this.
   override func canBePrevented(by _: UIGestureRecognizer) -> Bool { false }
 }
