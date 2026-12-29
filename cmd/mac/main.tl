@@ -85,7 +85,7 @@ local function check()
   lay(OUT .. "/parts")
   assert(Fs.remove_tree(OUT .. "/check"))
   assert(Fs.mkdirs(OUT .. "/check"))
-  run({ program, OUT .. "/parts", OUT .. "/check", "tests/data" }, 5)
+  run({ program, OUT .. "/parts", OUT .. "/check", "tests/data" }, 12)
 end
 
 return function(argv: {string}): integer
