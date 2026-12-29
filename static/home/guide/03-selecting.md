@@ -25,16 +25,18 @@ To remove a selection, click anywhere in the text.
 
 ## find
 
-Press Cmd+F in a window. `Look` appears after the bar of its tag. Type the words there. The page highlights all matches and counts them at the right of the tag.
+Type `Look` and the words after the bar of a tag, or press Cmd+F, which writes `Look` for you. The page highlights all matches and counts them at the right of the tag.
 
-- Enter or Cmd+G goes to the next match. Shift+Enter goes to the previous one.
+- Enter or Cmd+G goes to the next match. Shift+Enter or Cmd+Shift+G goes to the previous one.
+- Without a search, Cmd+G and Cmd+Shift+G go to the next and the previous place that has the selected text.
 - Escape ends the search. The match stays selected.
 - A capital letter makes the search exact. Without one, the search ignores case.
+- In the tag of an agent, a line that you type is a message. Press Cmd+F there to search.
 
 ## jump and return
 
 - Click a link to go to its file. Click `Back` at the top of the page, or the Back button of the browser, to return.
-- Hold Cmd and click any word to follow it. The name of a file opens the file. Any other word selects the next place in the text that has the word. Click again without moving the mouse to go on.
+- Hold Cmd and click any word to follow it. The name of a file opens the file. Any other word selects the next place in the text that has the word. Click again without moving the mouse to go on. In the Mac app, the pointer goes to that place.
 - An address such as `~/practice/plan.md:5` is a link to line 5 of a file. You can write one in any text. In the output of a program, a line that starts with one, such as a line of `grep -n`, leads there from each of its words.
 
 ## try it
