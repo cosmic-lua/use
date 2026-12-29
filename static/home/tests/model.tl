@@ -26,6 +26,8 @@ local record Model
   end
   --- What the model received last in each request: the words of the person, or the result of a tool.
   told: mut {string}
+  --- The number of messages in the last request, with the system prompt.
+  mut messages: integer
   --- The requests that the model has not answered yet.
   mut open: integer
 end
@@ -72,7 +74,7 @@ end
 --- Runs `does` with a desk where the agent `OpenRouter` runs in the window `+OpenRouter`. `answers` returns what the model says or calls after `said`,
 --- the words of the person or the result of a tool, and `role` says which. It can wait, as a slow model does.
 function Model.run(answers: function(said: string, role: string): string | Model.Call, does: function(desk: Desk, model: Model), options?: Desk.Options)
-  local model: Model = { told = {}, open = 0 }
+  local model: Model = { told = {}, messages = 0, open = 0 }
   local troubles = assert(Server.serving({ handle = function(request: Server.Request): Server.Reply
     if request.method == "GET" then
       return { status = 200, headers = { ["content-type"] = "application/json" }, body = '{"data":{"endpoints":[{"context_length":200000}]}}' }
@@ -87,7 +89,7 @@ function Model.run(answers: function(said: string, role: string): string | Model
       if role ~= "tool" or one["role"] ~= "tool" then break end
       said = text_of(one) .. "\n" .. said
     end
-    model.told[#model.told + 1] = said
+    model.told[#model.told + 1], model.messages = said, #messages
     model.open = model.open + 1
     local answer = answers(said, role)
     model.open = model.open - 1
