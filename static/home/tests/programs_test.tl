@@ -38,7 +38,7 @@ local function said(desk: Desk, words: string): string
   return desk:over("+win").body
 end
 
---- An app starts in the home folder, so it finds the modules in lib/ and its own ones. With `lib.link` it works in the folder where it was run. A
+--- An app starts in the home folder, so it finds the modules in lib/ and its own ones. With lib/link.tl it works in the folder where it was run. A
 --- line in Shell that starts such a program without its name does not get the folder where Shell was run.
 local function test_an_app_finds_its_modules_from_the_home_folder()
   Desk.run(function(desk)

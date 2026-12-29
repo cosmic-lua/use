@@ -84,7 +84,7 @@ function Own.app(name: string): string
 end
 
 --- Returns the folder where the program `app` ([`Own.app`]) starts: the home folder, or CAME for an original. cosmic finds the modules of a program, such
---- as `lib.link`, from the folder where the program starts. It reads only those that the program requires, so an error in one app does not affect
+--- as [`lib.link`], from the folder where the program starts. It reads only those that the program requires, so an error in one app does not affect
 --- another.
 function Own.base(app: string): string
   return Fs.dirname(Fs.dirname(Fs.dirname(app)))

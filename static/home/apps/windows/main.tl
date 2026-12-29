@@ -2199,7 +2199,7 @@ local function open(from: Part, address: string, begin?: boolean): (true) | (nil
     by_person = person
     if ready == nil then return nil, why end
   end
-  -- A fault in a module of an app names its file relative to the folder where the app started (`Own.base`).
+  -- A fault in a module of an app names its file relative to the folder where the app started ([`Own.base`]).
   if begin ~= true and from.ran ~= nil and (String.starts_with(name, "apps/") or String.starts_with(name, "lib/")) and not exists(name) and Fs.stat(Own.path(name)) ~= nil then
     name = Own.path(name)
   end

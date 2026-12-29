@@ -91,7 +91,8 @@ local function files()
   end
   -- Older versions linked `lib` into the folder of each app.
   for _, root in ipairs({ HOME, CAME }) do
-    for _, name in ipairs(Fs.list(root .. "/apps") or {}) do
+    local apps, _ = Fs.list(root .. "/apps")
+    for _, name in ipairs(apps or {}) do
       local link = root .. "/apps/" .. name .. "/lib"
       if Fs.readlink(link) == "../../lib" then local _, _ = Fs.remove(link) end
     end
