@@ -291,7 +291,7 @@ local function test_a_file_with_something_else_says_so()
     assert(marks == nil)
     return tostring(fault)
   end
-  assert(why("<circle/>"):find("<circle> is not a mark. Write rect, line, text or path", 1, true) ~= nil)
+  assert(why("<circle/>"):find("<circle> is not a mark. Write rect, line, text, path or g", 1, true) ~= nil)
   assert(why('<path id="p" d="M1 1C2 2"/>'):find("can contain only M, L and numbers", 1, true) ~= nil)
   assert(why('<rect x="1" y="a" width="2" height="3"/>'):find("numbers", 1, true) ~= nil)
   assert(why("<text/>"):find("it has no words", 1, true) ~= nil)

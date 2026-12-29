@@ -57,7 +57,7 @@ local record Host
     --- The marked texts in the window `id`, in `text`, with an empty line between them.
     "marks"
     --- The marks that are drawn on the window `id`, in `marks`, and the `tool` with which the person draws there now: `pen`, `arrow`, `box` or `text`. Without
-    --- `tool` the person does not draw. With `page` as the id, the person wants to draw on the active window.
+    --- `tool` the person does not draw. `comments` has the open comments on the window. With `page` as the id, the person wants to draw on the active window.
     "drawing"
     --- The syntax colors of the window `id`, for its text of `units` length. `colors` has a list for each color: the distance from the start of the
     --- last range, then the length, for each range. Without `colors` the text has none.
@@ -207,6 +207,8 @@ local record Host
     "arrow"
     "box"
     "text"
+    --- Only for lib/drawing.tl. The host gets comments apart from the marks, in `comments`.
+    "comment"
   end
   --- Words in the text of a window. The host knows the rectangle in which they stand now. Without words, that is the start of the text, without a size.
   record Spot
@@ -235,6 +237,23 @@ local record Host
     --- The same text in the lines that the window shows.
     lines?: {string}
     --- Whether the words were deleted. The mark is then at a letter beside their place.
+    pale?: boolean
+  end
+  --- A text of a comment, also as HTML. `at` is its time, as in RFC 3339, or "". `by` is the name of the agent that wrote it. The person has none.
+  record Said
+    at: string
+    by?: string
+    text: string
+    html: string
+  end
+  --- An open comment on words of a window. The host shows a sign beside them, and the texts after a press on it, with a field for an answer. It moves
+  --- the words behind a change as those of a mark. Lines of `ctl`: `comment {"text":"two cups","start":4,"end":12,"words":"enough?"}` makes a
+  --- comment on the selection, `comment {"id":"c1","words":"yes"}` adds an answer, and `comment {"id":"c1","closed":true}` closes it.
+  record Remark
+    id: string
+    on: Spot
+    says: {Said}
+    --- Whether the words were deleted. The comment is then at a letter beside their place.
     pale?: boolean
   end
   --- A word of the text, or the source of a picture: a range in the `text` of [`Near`], and its rectangle.
@@ -427,6 +446,7 @@ local record Host
     listens?: boolean
     levels?: {number}
     marks?: {Mark}
+    comments?: {Remark}
     tool?: string
     colors?: {string: {integer}}
     sections?: {Section}
