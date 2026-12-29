@@ -743,11 +743,20 @@ addEventListener('popstate', () => write('page/ctl', `go ${step()}`));
 /** Returns whether a window with that name shows the output of a program. */
 const prints = name => /(^|\/)\+[^/]*$/.test(name);
 
-/** Colors the selection of each window, which stays visible while the cursor is in a tag, and the marks of programs. */
-function lit() {
+/**
+ * Colors the selection of each window, which stays visible while the cursor is in a tag. In a rendered text, the style hides the selection of the
+ * browser. A field with the cursor shows its own, because each new highlight draws the whole colored layer behind it again.
+ */
+function picked() {
   for (const one of parts.values()) if (one.asking) one.told();
-  const all = [...parts.values()].filter(one => one.kind === 'window' && (one.held || one.marks));
-  CSS.highlights?.set('held', new Highlight(...all.map(one => one.held && one.shows(one.held)).filter(Boolean)));
+  if (!CSS.highlights) return;
+  const all = new Highlight(...[...parts.values()].map(one => one.kind === 'window' && one.held && document.activeElement !== one.typed && one.shows(one.held)).filter(Boolean));
+  all.priority = 1; CSS.highlights.set('held', all);
+}
+/** Colors the selections, the marks of programs and the changes. */
+function lit() {
+  picked();
+  const all = [...parts.values()].filter(one => one.kind === 'window' && one.marks);
   CSS.highlights?.set('marked', new Highlight(...all.flatMap(one => one.marks.split(/\n{2,}/).map(mark => {
     // A mark is a text, after its position in the source if it is known: `#120,#140 the text`.
     const [, start, end, text] = mark.match(/^#(\d+),#(\d+) (.*)$/s) ?? [];
@@ -905,9 +914,11 @@ class Window {
     });
     const hold = () => {
       const [from, to] = this.cursor;
-      if (this.held?.start !== from || this.held.end !== to) this.held = from === to ? null : {text: this.text.slice(from, to), start: from, end: to}; lit();
+      if (from === to ? !this.held : this.held?.start === from && this.held.end === to) return;
+      this.held = from === to ? null : {text: this.text.slice(from, to), start: from, end: to}; picked();
     };
     for (const type of ['select', 'keyup', 'pointerup']) this.typed.addEventListener(type, hold);
+    for (const type of ['focus', 'blur']) this.typed.addEventListener(type, picked);
     // In a plain window, a Cmd-click or Ctrl-click follows the word.
     this.typed.addEventListener('click', event => {
       if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
@@ -983,7 +994,7 @@ class Window {
     const {range: was} = this.held ?? {};
     // If the selection was made by its position in the source, that position is more exact than one derived from the rendered text.
     if (was && was.startContainer === range.startContainer && was.startOffset === range.startOffset && was.endContainer === range.endContainer && was.endOffset === range.endOffset) return;
-    this.held = {text: range.toString(), ...this.places().source(range), range}; lit();
+    this.held = {text: range.toString(), ...this.places().source(range), range}; picked();
   }
   /** Returns the position in the source under the mouse. */
   under_mouse({clientX, clientY}) {

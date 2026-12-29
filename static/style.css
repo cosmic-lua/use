@@ -12,6 +12,8 @@ html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior-y: n
 body { user-select: none; -webkit-user-select: none; }
 .tag, .secret, .current .typed, .current > .body { user-select: text; -webkit-user-select: text; }
 ::selection { background: var(--pick); }
+/* The highlight `held` colors the selection in a rendered text (app.js). It ends at the last letter of each line, and also shows while the cursor is in a tag. */
+@supports selector(::highlight(held)) { .body::selection, .body :not(input, textarea)::selection { background: transparent; } }
 .page, .column, .window { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
 .page { height: var(--high, 100%); }
 /* The container of the columns or of the windows. Their sizes are shares (app.js). */
@@ -73,7 +75,7 @@ body { user-select: none; -webkit-user-select: none; }
 /* The command under the mouse looks like a button (app.js). */
 .button { position: fixed; z-index: 1; border: 1px solid var(--link); border-radius: var(--round); background: color-mix(in srgb, var(--link) 14%, transparent); pointer-events: none; }
 .button.down { background: color-mix(in srgb, var(--link) 34%, transparent); }
-/* The selection while the cursor is in a tag, and the marks of a program. */
+/* The selection, and the marks of a program. */
 ::highlight(held) { background: var(--pick); }
 ::highlight(marked) { background: var(--marked); }
 /* The words that speech recognition writes now. They can still change. */
