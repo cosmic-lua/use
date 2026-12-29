@@ -6,8 +6,6 @@ import Host
 final class Groups {
   private unowned let owner: WindowView
   private var all: [Remark] = [], shown: [String: Group] = [:], late = false
-  /// The comments that another closed while the person types an answer.
-  private var closed: Set<String> = []
   private struct Seen: Equatable { let wide: CGFloat, dark: Bool, style: Style }
   /// The width and the look for which the groups have their places.
   private var seen: Seen?
@@ -19,12 +17,8 @@ final class Groups {
   private static let above: CGFloat = 6, below: CGFloat = 10
   init(_ owner: WindowView) { self.owner = owner }
 
-  /// Takes the comments from the program. One that an agent closed stays while the person types an answer to it.
-  func set(_ new: [Remark]) {
-    if new.isEmpty && all.isEmpty { return }
-    let kept = all.filter { one in !new.contains { $0.id == one.id } && shown[one.id]?.unsent == true }
-    closed = Set(kept.map(\.id)); all = new + kept.map { var one = $0; one.folded = nil; return one }; again()
-  }
+  /// Takes the comments from the program.
+  func set(_ new: [Remark]) { if new.isEmpty && all.isEmpty { return }; all = new; again() }
   func edited(at: Int, was: Int, now: Int) { for n in all.indices { all[n].edited(at: at, was: was, now: now) } }
   /// Puts the groups at their places again, with the next layout of the window.
   func again() { if all.isEmpty && shown.isEmpty { return }; late = true; owner.needsLayout = true }
@@ -54,7 +48,7 @@ final class Groups {
     let view = owner.view, now = Seen(wide: view.bounds.width, dark: look.dark, style: look.style); if !late && now == seen { return }
     let wide = min(view.bounds.width - 2 * look.pad, look.style.number("width", 640)); if wide < 40 { return }
     late = false; seen = now
-    for one in all { let its = shown[one.id] ?? Group(self, one, look); shown[one.id] = its; its.fill(one, look, wide: wide, closed: closed.contains(one.id)) }
+    for one in all { let its = shown[one.id] ?? Group(self, one, look); shown[one.id] = its; its.fill(one, look, wide: wide) }
     for (id, one) in shown where !all.contains(where: { $0.id == id }) { one.leave(); shown[id] = nil }
     // The comments of each line, in the order of their words.
     var lines: [Place: [Group]] = [:]
@@ -106,8 +100,8 @@ final class Groups {
   func choose() { owner.choose() }
   func leave() { owner.window?.makeFirstResponder(owner.view) }
   var home: WindowView { owner }
-  /// Puts the cursor in the field of the comment `id`.
-  func open(_ id: String) { if let one = shown[id], !one.folded, one.superview != nil { focus(one) } else { wanted = id; again() } }
+  /// Puts the cursor in the field of the comment `id`, or only the words `text` back into it.
+  func open(_ id: String, _ text: String?) { if let text { shown[id]?.takes(text) } else if let one = shown[id], !one.folded, one.superview != nil { focus(one) } else { wanted = id; again() } }
   private func focus(_ one: Group) {
     owner.window?.makeFirstResponder(one.answer); let seen = owner.seen
     if one.frame.maxY > seen.maxY { owner.top += Double(min(one.frame.maxY - seen.maxY + Self.below, one.frame.minY - seen.minY - 40)) } else if one.frame.minY < seen.minY { owner.top += Double(one.frame.minY - seen.minY - 40) }
@@ -121,29 +115,28 @@ final class Group: Plain {
   let sign = Press(), answer: Answer
   private let send = Press(), shut = Press(), note = NSTextField(labelWithString: "closed meanwhile")
   private var its: Remark, look: Look, texts: [(who: NSTextField, text: Said)] = [], lines: [CGFloat] = []
-  /// The words that the program does not have yet, and whether the comment closes with them.
-  private var sent: String?, closes = false, wide: CGFloat = 0, closed = false
+  private var wide: CGFloat = 0
   var folded: Bool { its.folded == true }
 
   init(_ groups: Groups, _ one: Remark, _ look: Look) {
-    self.groups = groups; id = one.id; its = one; self.look = look; answer = Answer(look: look); its.says = []
+    self.groups = groups; id = one.id; its = one; self.look = look; answer = Answer(look: look); its.says = []; answer.string = one.draft ?? ""
     super.init(frame: .zero); setAccessibilityElement(true); setAccessibilityRole(.group); setAccessibilityLabel("Comment")
     for one in [answer, send, shut, note] { addSubview(one) }
     sign.does = { [weak self] event in if let self { self.groups?.say(self.id, ["folded": !self.folded].merging(event?.modifierFlags.contains(.option) == true ? ["all": true] : [:]) { $1 }) } }
     send.does = { [weak self] _ in self?.reply() }; shut.does = { [weak self] _ in self?.reply(closes: true) }
-    answer.enters = { [weak self] in self?.reply() }; answer.leaves = { [weak groups] in groups?.leave() }; answer.comes = { [weak groups] in groups?.choose() }; answer.grows = { [weak self, weak groups] in self?.lay(); groups?.again() }
+    answer.enters = { [weak self] in self?.reply() }; answer.leaves = { [weak groups] in groups?.leave() }; answer.comes = { [weak groups] in groups?.choose() }; answer.grows = { [weak self, weak groups] in self?.lay(); if let self { self.groups?.say(self.id, ["draft": self.answer.string]) }; groups?.again() }
   }
   required init?(coder: NSCoder) { fatalError() }
   private var words: String { answer.string.trimmingCharacters(in: .whitespacesAndNewlines) }
-  /// Whether the field has words that the person did not close the comment with.
-  var unsent: Bool { !words.isEmpty && !(closes && words == sent) }
+  /// Puts words back into the field that could not be added.
+  func takes(_ text: String) { answer.string = text + answer.string; answer.undoes.removeAllActions(); lay(); groups?.again() }
   func leave() { sign.removeFromSuperview(); removeFromSuperview() }
 
-  /// Adds what the person typed as an answer, and closes the comment if `closes` is true. The words stay in the field until they are in the comment.
+  /// Adds what the person typed as an answer, and closes the comment if `closes` is true. The program gives back words that it could not add.
   private func reply(closes: Bool = false) {
     let words = words; if words.isEmpty && !closes { window?.makeFirstResponder(answer); return }
-    var what: [String: Any] = ["words": words]; if closes { what["closed"] = true } else if closed { what["closed"] = false }
-    groups?.say(id, what); sent = words; self.closes = closes
+    var what: [String: Any] = ["words": words]; if closes { what["closed"] = true }
+    groups?.say(id, what); answer.string = ""; answer.undoes.removeAllActions(); lay(); groups?.again()
     if closes { groups?.leave() }
   }
 
@@ -153,18 +146,15 @@ final class Group: Plain {
     return (whole.date(from: at) ?? part.date(from: at)).map(time.string) ?? at
   }
   /// Shows the present texts of the comment.
-  func fill(_ one: Remark, _ look: Look, wide: CGFloat, closed: Bool) {
-    let other = one.says != its.says, dress = look.style != self.look.style || look.dark != self.look.dark || texts.isEmpty; its = one; self.look = look; self.closed = closed
+  func fill(_ one: Remark, _ look: Look, wide: CGFloat) {
+    let other = one.says != its.says, dress = look.style != self.look.style || look.dark != self.look.dark || texts.isEmpty; its = one; self.look = look
     sign.side = 3; sign.round = look.round; sign.turned = look.paper; sign.alphaValue = one.pale == true ? 0.5 : 1
     sign.set("\(folded ? "▸" : "▾")\(one.says.count)", look.mono, look.link); sign.name = "Comment: \(one.says.first?.text ?? "")"; sign.toolTip = one.says.first?.text
     if dress { color = nil; answer.look = look; send.set("Answer", look.mono, look.link); shut.set("Close", look.mono, look.link); send.name = "Answer"; shut.name = "Close"; note.font = look.mono; note.textColor = look.soft; needsDisplay = true }
-    note.isHidden = !closed
+    note.isHidden = one.closed != true
     // The field stays in view below a new text.
     if other, window?.firstResponder === answer { groups?.grown = self }
     if other || dress {
-      if let sent, one.says.contains(where: { $0.by == nil && $0.text == sent }) {
-        let now = answer.string.drop { $0.isWhitespace }; if now.hasPrefix(sent) { answer.string = String(now.dropFirst(sent.count).drop { $0.isWhitespace }); answer.undoes.removeAllActions() }; self.sent = nil
-      }
       texts.forEach { $0.who.removeFromSuperview(); $0.text.removeFromSuperview() }
       texts = one.says.map { said in
         let who = NSTextField(labelWithString: ""), line = NSMutableAttributedString(string: said.by ?? "you", attributes: [.font: look.face(look.mono.pointSize, bold: true, mono: true), .foregroundColor: look.ink])

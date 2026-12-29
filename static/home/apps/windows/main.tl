@@ -378,7 +378,7 @@ local record Going
   --- Every open window with comments, as JSON ([`Comments.Open`] in lib/comments.tl).
   mut comments: function(): string
   --- Makes, changes or shows a comment.
-  mut comment: function(part: Part?, rest: string): (true) | (nil, Failure)
+  mut comment: function(part: Part?, rest: string, field?: boolean): (true) | (nil, Failure)
   --- Shows the comment at the cursor, or the next one.
   mut commented: function(window: Part): (true) | (nil, Failure)
   --- What Enter does in the text of a console, and what the keys `Run`, `Now` and `Comment` do.
@@ -473,7 +473,7 @@ local going: Going = {
   end, held = function(_: Part): string return "" end, drawn = function(_: Part, _: boolean)
   end, holds = function(_: Part, _: string)
   end,
-  comments = function(): string return "" end, comment = function(_: Part?, _: string): (true) | (nil, Failure)
+  comments = function(): string return "" end, comment = function(_: Part?, _: string, _?: boolean): (true) | (nil, Failure)
     return true
   end,
   commented = function(_: Part): (true) | (nil, Failure) return true end, enters = function(_: Part)
@@ -4390,7 +4390,9 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     tell({ kind = "came", id = column.id })
     return true
   end
-  if part.windows == nil and word == "comment" then return going.comment(part, rest) end
+  if part.windows == nil and word == "comment" then
+    return going.comment(part, rest, by_person and going.asker == "")
+  end
   if part.windows == nil and (word == "draw" or word == "stroke" or word == "erase") then
     local ok, why = going.sheet(part):control(word, rest, part.body)
     -- The page shows what the person drew until it gets the marks again.
@@ -4442,8 +4444,8 @@ end
 --- - `folded`: true leaves only the sign of the comment on the window, and with `all`, also of the others there
 --- - `path`: the text, if the command is for the page. It does not need a window
 ---
---- With only an `id`, the page shows the comment. The name of an agent is in its comments.
-going.comment = function(part: Part?, rest: string): (true) | (nil, Failure)
+--- With only an `id`, the page shows the comment. `field` is true if the person typed the words in the field of the comment. The name of an agent is in its comments.
+going.comment = function(part: Part?, rest: string, field?: boolean): (true) | (nil, Failure)
   local what, why = Json.decode_object(rest)
   if what == nil then return nil, why end
   local path, id, words = Json.string_of(what["path"]) or "", Json.string_of(what["id"]), String.trim(Json.string_of(what["words"]) or "")
@@ -4456,6 +4458,12 @@ going.comment = function(part: Part?, rest: string): (true) | (nil, Failure)
   end
   if id ~= nil and what["folded"] ~= nil and part ~= nil then
     going.sheet(part):fold(id, what["folded"] == true, what["all"] == true)
+    return true
+  end
+  local draft = Json.string_of(what["draft"])
+  if id ~= nil and draft ~= nil and part ~= nil then
+    local drafts = going.sheet(part).drafts
+    if String.trim(draft) ~= "" then drafts[id] = draft else drafts[id] = nil end
     return true
   end
   local only = id ~= nil and words == "" and closed == nil
@@ -4491,8 +4499,20 @@ going.comment = function(part: Part?, rest: string): (true) | (nil, Failure)
   local by = if asker ~= nil and asker.input == true and asker.console == nil then Fs.basename(name_of(asker)) else nil end
   local said: Drawing.Said? = if words ~= "" then { at = Time.format_rfc3339((Clock.now_ns() // 1000000000) * 1000000000), by = by, text = words } else nil end
   if id ~= nil then
+    local typed = by_person and going.asker == "" and window ~= nil
+    -- The words that the person sends are not a draft any more. An answer to a comment that another has closed opens it again.
+    if typed then
+      sheet.drafts[id] = nil
+      if said ~= nil and closed == nil then closed = false end
+    end
     local ok, undone = sheet:remark(id, said, closed)
-    if ok == nil then return nil, undone end
+    if ok == nil then
+      if field == true and said ~= nil then
+        sheet.drafts[id] = words
+        tell({ kind = "answer", id = window!.id, how = id, text = words })
+      end
+      return nil, undone
+    end
   else
     local chosen = Json.string_of(what["text"]) or ""
     if said == nil then return nil, Failure.new("comment: write some words") end

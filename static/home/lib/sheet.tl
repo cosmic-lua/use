@@ -82,13 +82,15 @@ local class Sheet
   mut warned: boolean
   --- The comments that show only their sign, by id. This is not in the file, because it is only how this window looks.
   mut folded: mut {string: boolean}
+  --- The words that the person has typed for a comment and not sent yet, by its id.
+  drafts: mut {string: string}
 
   --- Returns the marks for the page.
   function for_page(self): {Host.Mark} return Drawing.sent(self.marks, self.of) end
 
   --- Returns the open comments for the page. `html` renders a text of one.
   function talks(self, html: function(text: string): string): {Host.Remark}
-    return Drawing.talks(self.marks, self.of, html, self.folded)
+    return Drawing.talks(self.marks, self.of, html, self.folded, self.drafts)
   end
 
   --- Moves the marks with their words after a change of the text. The host moves them too, so it has to know only what more has changed.
@@ -389,7 +391,7 @@ Module.COMMANDS = COMMANDS
 function Module.on(told: function(id: string, done: boolean)) Hook.told = told end
 
 function Module.new(id: string): Sheet
-  return { id = id, name = "", path = "", stamp = "", marks = {}, of = "", early = false, late = false, past = {}, undone = {}, warned = false, folded = {}, tool = nil, moved = nil, unread = nil, wrote = nil, placed = nil }
+  return { id = id, name = "", path = "", stamp = "", marks = {}, of = "", early = false, late = false, past = {}, undone = {}, warned = false, folded = {}, drafts = {}, tool = nil, moved = nil, unread = nil, wrote = nil, placed = nil }
 end
 
 return Module

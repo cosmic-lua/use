@@ -52,30 +52,29 @@ export class Comments {
       if (event.key === 'Escape') { event.preventDefault(); this.one.box.focus({preventScroll: true}); }
       else if (event.key === 'Enter' && !event.shiftKey && event.target === field) { event.preventDefault(); this.answer(it); }
     });
+    field.addEventListener('input', () => this.say(it, {draft: field.value}));
     this.sizes.observe(group); this.shown.set(id, it); this.element.append(sign, group); return it;
   }
   say({id}, what) { this.write(`comment ${JSON.stringify({id, ...what})}`); }
   /** Adds what the person typed as an answer. If `closed` is true, also closes the comment. */
   answer(it, closed) {
     const words = it.field.value.trim(); if (!words && !closed) { it.field.focus(); return; }
-    // An answer to a comment that is closed meanwhile opens it again. The words stay in the field until they are in the comment.
-    this.say(it, {words, closed: closed || (it.its.closed ? false : undefined)}); it.sent = words; it.shut = closed;
+    // The program gives back words that it could not add.
+    this.say(it, {words, closed: closed || undefined}); it.field.value = '';
     if (closed) this.one.box.focus({preventScroll: true});
   }
-  /** Puts the cursor in the field of the comment `id`. */
-  open(id) {
-    const it = this.shown.get(id), {box} = this.one; this.wanted = it && !it.its.folded ? undefined : id; if (this.wanted) return;
+  /** Puts the cursor in the field of the comment `id`, or only the words `text` back into it. */
+  open(id, text) {
+    const it = this.shown.get(id), {box} = this.one; if (text) { if (it) it.field.value = `${text}${it.field.value}`; return; }
+    this.wanted = it && !it.its.folded ? undefined : id; if (this.wanted) return;
     if (this.covers && !it.over) { it.over = true; this.drawing.draw(); }
     it.field.focus({preventScroll: true});
     const its = it.group.getBoundingClientRect(), {top, bottom} = box.getBoundingClientRect(); if (its.bottom > bottom) box.scrollTop += Math.min(its.bottom - bottom + BELOW, its.top - top - 40);
   }
-  /** Returns those of `now` that are not in `next` and have words in their field that the person did not close them with. An agent can close a comment while the person types. */
-  kept(now, next) { return now.filter(({id}) => !next.some(one => one.id === id) && this.unsent(id)).map(one => ({...one, closed: true, folded: undefined})); }
-  unsent(id) { const it = this.shown.get(id), words = it?.field.value.trim(); return Boolean(words) && !(it.shut && words === it.sent); }
   /** Draws `all`, the comments with their words at the present places. */
   draw(all) {
     const {one, element, shown} = this;
-    for (const its of all) this.fill(shown.get(its.id) ?? this.make(its.id), its);
+    for (const its of all) { let it = shown.get(its.id); if (!it) { it = this.make(its.id); it.field.value = its.draft ?? ''; } this.fill(it, its); }
     for (const it of [...shown.values()]) if (!all.some(({id}) => id === it.id)) { it.sign.remove(); it.group.remove(); this.sizes.unobserve(it.group); shown.delete(it.id); }
     const within = shown.size ? one.rendered ? one.body : one.plain : null;
     if (element.parentNode !== within) { this.loose(); if (!within) element.remove(); else if (one.rendered) within.prepend(element); else within.append(element); }
@@ -137,7 +136,6 @@ export class Comments {
     group.classList.toggle('closed', Boolean(its.closed)); if (sign.textContent !== words) sign.textContent = words;
     if (sign.title !== first) Object.assign(sign, {title: first, ariaLabel: `Comment: ${first}`}); sign.ariaExpanded = String(!folded); sign.classList.toggle('pale', Boolean(its.pale));
     const now = JSON.stringify(its.says); if (now === it.now) return; it.now = now;
-    if (it.sent && its.says.some(({text: said, by}) => !by && said === it.sent)) { const {value} = it.field; if (value.trimStart().startsWith(it.sent)) it.field.value = value.trimStart().slice(it.sent.length).trimStart(); it.sent = undefined; }
     // The field stays in view below a new text.
     if (document.activeElement === it.field) this.wanted = it.id;
     texts.replaceChildren(...its.says.map(({at, by, html}) => { const text = made('div', 'text'); text.innerHTML = html; return made('div', 'said', made('div', 'who', made('b', '', by ?? 'you'), ` ${time(at)}`), text); }));

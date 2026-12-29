@@ -127,6 +127,39 @@ local function test_a_comment_follows_its_words_and_stays_after_a_reload()
   end, { files = { ["s.md"] = TEXT } })
 end
 
+local function test_unsent_words_keep_a_closed_comment()
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb s.md")
+    desk:window("s.md")
+    assert(comment(desk, "s.md", { text = "beans", words = "which?" }) == nil, desk.refused)
+    --- Closes the comment as a script does, and returns it as the host gets it then.
+    local function closed(all: string): {Host.Remark}
+      local after = #desk.said
+      desk:line("home.md", "Comments close s.md#c1")
+      return desk:heard("drawing", function(said): boolean
+        local now: mut {string} = {}
+        for i, one in ipairs(said.comments or {}) do
+          now[i] = says(one)
+        end
+        return table.concat(now, "\n") == all
+      end, after).comments!
+    end
+    assert(comment(desk, "s.md", { id = "c1", draft = "the wh" }) == nil)
+    local kept = closed("you: which?")
+    assert(kept[1]!.closed == true and kept[1]!.draft == "the wh")
+    -- The answer opens it again, and is not a draft any more.
+    assert(comment(desk, "s.md", { id = "c1", words = "the white ones" }) == nil)
+    local open = talks(desk, "s.md", "c1 you: which?; you: the white ones").comments![1]!
+    assert(open.closed == nil and open.draft == nil)
+    -- Without words in its field, it goes.
+    assert(comment(desk, "s.md", { id = "c1", draft = "x" }) == nil and comment(desk, "s.md", { id = "c1", draft = " " }) == nil)
+    assert(#closed("") == 0)
+    -- Words that cannot be added go back into the field.
+    assert(comment(desk, "s.md", { id = "c9", words = "lost" }) ~= nil)
+    desk:heard("answer", function(said): boolean return said.how == "c9" and said.text == "lost" end)
+  end, { files = { ["s.md"] = TEXT } })
+end
+
 local function test_a_script_finds_answers_and_closes_comments()
   Desk.run(function(desk)
     desk:line("home.md", "win plumb s.md")
