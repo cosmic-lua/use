@@ -140,7 +140,7 @@ extension Page {
   }
   /// Whether the microphone is in use.
   public var listens: Bool { talk.live }
-  /// The number of levels in the sound wave of a window, and the words that are marked as spoken.
+  /// The number of dots in the sound wave of a window, and the words that are marked as spoken.
   public func waves(_ name: String) -> Int { named(name).map { $0.wave.isHidden ? 0 : $0.wave.count } ?? 0 }
   public func spoken(_ name: String) -> String? { named(name).flatMap { one in one.view.spoken.map { one.view.content.substring(with: $0) } ?? one.tag_.spoken.map { one.tag_.content.substring(with: $0) } } }
   /// Whether the tags of all columns in view are in sight, each directly above the first window.
