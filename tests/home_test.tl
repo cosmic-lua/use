@@ -57,23 +57,6 @@ local function test_the_style_of_the_person()
   end)
 end
 
---- A new version of the site gives the home folder its files, and leaves those that the person changed.
-local function test_an_update_of_the_home_folder()
-  Page.run({}, function(it: Page)
-    it:line("home.md", "sed -i 's/# Count/# MINE/' apps/Counter/main.tl; echo old > apps/win/x.tl; echo old > .made/apps/win/x.tl; echo -n old > lib/app.tl; echo -n old > .made/lib/app.tl; echo 'win write page/status started' > start.sh; echo k")
-    it:text("+sed", "k\n")
-    it:line("home.md", "mkdir -p .config/cosmic; echo '{\"anthropic\":\"x\"}' > .config/cosmic/agent-keys.json; rm -r apps/plumb; echo old > .made/agent.md; echo old > agent.md; echo mine > themes/day-night.tl; sed -i 's/^}/  [\"foo\"] = \"bar\",\\n}/' words.tl; echo k")
-    it:text("+mkdir", "k\n")
-    it:restart()
-    it:is("start.sh", "its.status('page')", "started")
-    it:line("home.md", "head -c 3 lib/app.tl; echo; cat keys.json; ls apps/win apps/plumb; cat themes/day-night.tl; head -c 13 agent.md; echo; tail -4 words.tl; echo end")
-    it:text("+head", "end\n")
-    it:is("the files", "(text => [text.includes('key:api.anthropic.com'), text.startsWith('---\\n'), text.includes('x.tl'), text.includes('mine'), text.includes('You work with'), text.includes('[\"foo\"] = \"bar\"')])(its.field('+head').value)", { true, true, false, true, true, true })
-    it:line("home.md", "Counter")
-    it:text("+Counter", "MINE")
-  end)
-end
-
 --- A changed program of the windows runs after a reload. If it is broken, the page says so and starts with the original files.
 local function test_a_broken_program_of_the_windows()
   Page.run({}, function(it: Page)

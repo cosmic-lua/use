@@ -79,12 +79,12 @@ export COSMIC_BROWSER=google-chrome COSMIC_TEST_SANDBOX=0
 bin/cosmic test --all tests
 ```
 
-The few tests of the browser need Chrome or Chromium, and the site that `cmd/site make` makes. [`tests/page.tl`] says how to write one. `--all` runs them all again,
-because cosmic does not see that the site has changed. `bin/cosmic test --all tests/phone_test.tl` runs one file.
+These few tests need Chrome or Chromium (all but `boot_test.tl` and `site_test.tl`), and the site that `cmd/site make` makes. [`tests/page.tl`] says how to write one. `--all` runs them all again,
+because cosmic does not see that the site or a file of the page has changed. `bin/cosmic test --all tests/phone_test.tl` runs one file.
 
 ## Publish it
 
-`cmd/site make` also compiles the programs that each start runs ([`site/builds.tl`]), so that a browser does not have to. The page of `cmd/dev`
+`cmd/site make` also compiles the programs that each start runs, and the modules in `lib/` ([`site/builds.tl`]), so that a browser does not have to. The page of `cmd/dev`
 compiles them itself.
 
 A push to `main` runs the workflow `site`. It runs the checks and the tests without a browser, and publishes the site if they pass. A pull

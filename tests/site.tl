@@ -70,15 +70,14 @@ end
 local record Site
 end
 
---- Returns the function that answers with the site, by its own rules.
-function Site.answers(): function(request: Server.Request): Server.Reply
+--- Returns the function that answers for a path with the site, by its own rules.
+function Site.answers(): function(asked: string): Server.Reply
   local goes, adds = moves(), rules()
   local function file(name: string): string?
     local there = Fs.stat(SITE .. name)
     return if there ~= nil and there.kind == "file" then SITE .. name else nil end
   end
-  return function(request: Server.Request): Server.Reply
-    local asked = request.path
+  return function(asked: string): Server.Reply
     local headers: mut {string: string} = {}
     for _, rule in ipairs(adds) do
       if rule.path == asked or (rule.more and String.starts_with(rule.path, "/") and String.starts_with(asked, rule.path)) then
