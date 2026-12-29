@@ -54,6 +54,8 @@ local record Part
   --- The last state of a window.
   mut state?: Host.State
   mut marks: string
+  --- The headings of the text and their sections.
+  mut sections: {Host.Section}
   --- The words of the tag that are commands, without those that have nothing to do now, which are in `dim`.
   mut words: {string}
   mut dim: {string}
@@ -89,7 +91,7 @@ end
 local function part_of(parts: mut {string: Part}, id: string): Part
   local part = parts[id]
   if part == nil then
-    part = { id = id, tag = "", body = "", full = false, html = "", status = "", says = "", marks = "", words = {}, dim = {} }
+    part = { id = id, tag = "", body = "", full = false, html = "", status = "", says = "", marks = "", sections = {}, words = {}, dim = {} }
     parts[id] = part
   end
   return part
@@ -162,6 +164,8 @@ local class Desk
         part.marks = text
       elseif kind == "html" then
         part.html = html
+      elseif kind == "sections" then
+        part.sections = assert(said.sections)
       elseif kind == "status" then
         part.status, part.says = html, said.says or ""
       elseif kind == "words" then
@@ -236,11 +240,11 @@ local class Desk
   end
 
   --- Writes to a path as the page does, and waits until the program has done it. An error is in `refused`.
-  function write(self, path: string, data: string, on?: integer, lines?: integer)
+  function write(self, path: string, data: string, on?: integer, lines?: integer, at?: integer)
     self.sent = self.sent + 1
     local n = self.sent
     self.asked = n
-    assert(self.writer:write(assert(Json.encode({ n = n, path = path, data = data, on = on or Json.null, lines = lines or Json.null })) .. "\n"))
+    assert(self.writer:write(assert(Json.encode({ n = n, path = path, data = data, on = on or Json.null, lines = lines or Json.null, at = at or Json.null })) .. "\n"))
     self:wait("the end of " .. path .. ": " .. data:sub(1, 200), function(): true?
       return if self.did >= n then true else nil end
     end)
@@ -442,13 +446,14 @@ local class Desk
 
   --- Writes the whole text of a window, as a person who types there. `on` is the number of an earlier update of the text, if the page did not have
   --- the later ones yet. `lines` is the number of lines that end in it, if the person pasted them.
-  function type(self, name: string, text: string, on?: integer, lines?: integer)
+  --- `at` is the cursor after it, for a text with closed sections.
+  function type(self, name: string, text: string, on?: integer, lines?: integer, at?: integer)
     -- A new window shows its name before its text.
     local part = self:window(name)
     if on == nil then self:settle() end
     local had = on or part.on
     part.body = text
-    self:write(part.id .. "/body", text, had, lines)
+    self:write(part.id .. "/body", text, had, lines, at)
   end
 
   --- Types `words` at the end of the text of a window. A `\n` is Enter.

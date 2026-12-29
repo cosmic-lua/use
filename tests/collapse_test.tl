@@ -50,7 +50,7 @@ end
 --- The place of the sign after the words of the section `words` of a rendered text.
 local BESIDE <const> = "(name, title) => { const words = new Range(); words.selectNodeContents([...its.window(name).querySelectorAll('h2')].find(it => it.textContent === title)); const {right, top} = words.getBoundingClientRect(); return {x: right + 14, y: top + 10}; }"
 
---- Sections of Markdown collapse at their headings in the rendered text, and stay so.
+--- What the page does with the sections of static/home/tests/sections_test.tl: it hides them, shows a sign at each heading, and opens them for a search.
 local function test_sections_collapse()
   Page.run({}, function(it: Page)
     it:put("p.md", TEXT)
@@ -61,22 +61,15 @@ local function test_sections_collapse()
     it:is("with the sections in it", LINES, { "Plan", "Begin.", "One", "Two", "second code", "Three", "last words" })
     it:reload()
     it:is("it stays so after a reload", LINES, { "Plan", "Begin.", "One", "Two", "second code", "Three", "last words" })
-    it:line("home.md", "win write p.md/ctl 'edit ,s/Begin/Starting/'")
-    it:is("and after a change of the text", LINES, { "Plan", "Starting.", "One", "Two", "second code", "Three", "last words" })
-    local now <const> = (TEXT:gsub("Begin", "Starting"))
     it:command("p.md", "Edit")
-    local short <const> = now:sub(1, now:find("## One", 1, true)! + 5) .. now:sub((now:find("\n## Two", 1, true)!))
+    local short <const> = TEXT:sub(1, TEXT:find("## One", 1, true)! + 5) .. TEXT:sub((TEXT:find("\n## Two", 1, true)!))
     shows(it, "in the source too", "p.md", short)
-    has(it, "the text has all of it", "p.md", now)
+    has(it, "the text has all of it", "p.md", TEXT)
     it:is("a sign for each heading, at its line", "(it => { const {top} = it.querySelector('.plain').getBoundingClientRect(); return [...it.querySelectorAll('.sign')].map(one => Math.round((one.getBoundingClientRect().top - top - 14) / 19.6)); })(its.window('p.md'))", { 0, 4, 5, 9 })
-    -- A search opens the section of its match, and so does a jump.
+    -- A search opens the section of its match.
     mark(it, "p.md", 0, 0)
     it:line("p.md", "Look deep words")
     it:is("a search opens the section", "its.field('p.md').value.includes('deep words')", true)
-    sign(it, "p.md", 1)
-    shows(it, "all in one", "p.md", "# Plan\n")
-    it:line("home.md", "win plumb p.md:19")
-    it:is("a jump opens it", "its.field('p.md').value.includes('last words')", true)
   end)
 end
 
@@ -142,18 +135,12 @@ local function test_the_last_section_of_a_text()
     shows(it, "its final words", "b.md", "# A\nz\n## Bか")
     has(it, "its final words", "b.md", "# A\nz\n## Bか\nlast")
     last("c.md")
-    it:line("home.md", "win write c.md/ctl 'edit ,s/## B/### B/'")
-    shows(it, "a program changes the level", "c.md", "# A\nz\n### B")
-    it:js("() => { const it = its.tag('c.md'); it.textContent = it.textContent.replace('c.md', 'd.md'); it.dispatchEvent(new Event('input')); }")
-    it:line("home.md", "win write d.md/ctl 'edit ,s/z/zz/'")
-    shows(it, "another name", "d.md", "# A\nzz\n### B")
-    mark(it, "d.md", 0, 12)
-    sign(it, "d.md", 1)
-    shows(it, "all collapsed", "d.md", "# A")
-    mark(it, "d.md", 0, 3)
+    sign(it, "c.md", 1)
+    shows(it, "all collapsed", "c.md", "# A")
+    mark(it, "c.md", 0, 3)
     it:press("Backspace")
-    shows(it, "a deletion over all", "d.md", "")
-    has(it, "takes the sections too", "d.md", "")
+    shows(it, "a deletion over all", "c.md", "")
+    has(it, "takes the sections too", "c.md", "")
   end)
 end
 
