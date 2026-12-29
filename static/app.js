@@ -52,8 +52,8 @@ const sent = new Map();
 export function write(path, data, lines, at) {
   // A line of `ctl` does not change a text here, so it needs no confirmation.
   if (!path.endsWith('/ctl')) writing.set(path, ++writes); else ++writes;
-  // The number of the last update of the text that this change was made in.
-  const [, id] = /^(.+)\/body$/.exec(path) ?? [], on = parts.get(id)?.on;
+  // The number of the last update of the text that this change was made in, or that has the selection.
+  const [, id] = /^(.+)\/(?:body|ctl)$/.exec(path) ?? [], on = parts.get(id)?.on;
   sent.set(writes, {name: named(path, data), at: performance.now()});
   machine.postMessage({n: writes, path, data, on, lines, at}); return writes;
 }
@@ -1099,7 +1099,7 @@ class Window {
     this.typed.addEventListener('beforeinput', event => { if (event.inputType.startsWith('history')) this.picked = undefined; else if (!event.isComposing) picks(); });
     this.typed.addEventListener('compositionstart', () => { picks(); if (this.visible.others.length) this.base = {visible: this.visible, sections: this.sections}; });
     for (const type of ['compositionend', 'blur']) this.typed.addEventListener(type, () => { if (this.base) this.edited(); });
-    this.typed.addEventListener('beforeinput', event => { if (this.console && event.inputType === 'insertLineBreak' && !event.isComposing) { event.preventDefault(); this.placed = true; this.tag.does('enter', '{"body":true}'); } });
+    this.typed.addEventListener('beforeinput', event => { if (this.console && event.inputType === 'insertLineBreak' && !event.isComposing) { event.preventDefault(); this.tag.does('enter', '{"body":true}'); const {length} = this.text; this.held = null; this.point(length, length); lit(); } });
     this.typed.addEventListener('keydown', event => {
       const {key, shiftKey, metaKey, ctrlKey, altKey, isComposing} = event, {tag} = this; this.pressing = key;
       // An answer to an earlier Tab must not move the cursor back.
@@ -1361,7 +1361,7 @@ class Window {
   /** Selects a part of the text. If the person is typing in the tag, the cursor stays there. */
   take({start, end}) {
     const away = document.activeElement === this.tag.element; this.reveal(start);
-    if (start === end) { if (!away) { if (this.rendered) getSelection().removeAllRanges(); else this.point(start, end); } this.held = null; lit(); return; }
+    if (start === end) { if (!this.rendered) this.point(start, end); else if (!away) getSelection().removeAllRanges(); this.held = null; lit(); return; }
     const range = this.rendered ? this.places().find({start, end}) : this.range(start, end);
     if (!range) return;
     if (!this.rendered) { if (!away) { this.typed.focus({preventScroll: true}); this.point(start, end); } }

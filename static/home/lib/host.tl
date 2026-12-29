@@ -572,7 +572,7 @@ local record Host
   record Call
     n?: integer
     --- For a text that the person changed: the number of the last update of it (`body` or `more`) that the host has shown. The program then keeps
-    --- what others changed after that.
+    --- what others changed after that. For a line of `ctl`, it is that of the text in which the selection is (`held`).
     on?: integer
     --- For a text with closed sections: the position of the cursor after the change. If it is in such a section, that opens.
     at?: integer

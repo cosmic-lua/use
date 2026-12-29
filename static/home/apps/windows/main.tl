@@ -384,6 +384,8 @@ local record Going
   mut commented: function(window: Part): (true) | (nil, Failure)
   --- What Enter does in the text of a console, and what the keys `Run`, `Now` and `Comment` do.
   mut enters: function(window: Part)
+  --- The number of the last update of the text that the host had when it wrote the present lines of `ctl`.
+  mut shown?: integer
   mut does: function(window: Part, key: string, what: {string: Json.Value}, does: function(part: Part?, line: string): (true) | (nil, Failure)): (true) | (nil, Failure)
   mut lists: function(name: string): boolean
   --- Tells the page the columns to show.
@@ -423,7 +425,7 @@ local record Going
   mut picks: function(part: Part?)
   mut picking_word: function(line: string): boolean
   --- What the words in the bar of the page are for.
-  bar: Line.Line
+  mut bar: Line.Line
   mut picked: function(id: string)
   mut choices: function(word: string, part?: Part): {Palette.Item}
   mut turns: integer
@@ -2734,8 +2736,12 @@ going.typed = function(part: Part?)
   local _, now = halves(if part ~= nil then part.tag else page_tag end)
   local change = going.typing(part):typed(now, window == nil or window.input == true)
   if window == nil or change == nil then return end
-  if change == "end" then going.found(window, "") else going.seeks(window, "") end
-  -- The host answers a new search with the place where it begins (`find AT`).
+  if change == "end" then
+    going.found(window, "")
+  elseif change == "search" then
+    going.seeks(window, "")
+  end
+  -- The host answers a new search with the place where it begins (`find AT`), and the search goes from there.
   if change ~= "search" then going.mode(window, false) end
 end
 
@@ -3514,7 +3520,16 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
   held = function(window: Part, rest: string): (true) | (nil, Failure)
     local what, why = Json.decode_object(rest)
     if what == nil then return nil, why end
-    window.selected = what
+    local its: mut {string: Json.Value} = {}
+    for name, value in pairs(what) do
+      its[name] = value
+    end
+    -- Others can have changed the text since the host got it, such as with new output above the line that the person types.
+    local start, last = Json.integer_of(what["start"]), Json.integer_of(what["end"])
+    if window.updates ~= nil and going.shown ~= nil and start ~= nil and last ~= nil then
+      its["start"], its["end"] = window.updates!:place(window.body, going.shown!, start), window.updates!:place(window.body, going.shown!, last)
+    end
+    window.selected = its
     return true
   end,
   -- `find AT` begins a search from the first word after AT. The words are those after `Look` in the tag, now or as soon as the host has written them.
@@ -4565,12 +4580,11 @@ going.comment = function(part: Part?, rest: string, field?: boolean): (true) | (
 end
 
 --- Enter in the text of a console. The line at the end goes to the program, wherever the cursor is in it. A line above goes there again, and does not
---- change. Then the cursor is at the end.
+--- change. The host puts the cursor at the end.
 going.enters = function(window: Part)
   if window.console == nil then return end
   local body, at = window.body, dot_of(window).past
   local past = body:find("\n", at, true)
-  tell({ kind = "cursor", id = window.id, body = true, to = Lines.units(body, #body) })
   if past ~= nil then
     local line = body:sub(Lines.start(body, Lines.at(body, at)), past - 1)
     if String.trim(line) ~= "" then Console.enters(window, line, false) end
@@ -4598,7 +4612,10 @@ going.does = function(window: Part, key: string, what: {string: Json.Value}, doe
   if act == "comment" then return enter(window, what, does, true) end
   if act == "answer" then return going.commented(window) end
   if act == "send" or act == "now" then return send(window, act == "now") end
-  if act == "enter" then going.enters(window) end
+  if act == "enter" then
+    tell({ kind = "cursor", id = window.id, body = true, to = Lines.units(window.body, #window.body) })
+    going.enters(window)
+  end
   if act ~= "run" then return true end
   local text = String.trim(Json.string_of(what["lines"]) or Json.string_of(its["text"]) or "")
   if text == "" and not window.rendered then
@@ -5376,7 +5393,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
   local new_at, new_bytes = 0, 0
   local part, file = find(path, asker)
   if part == nil then return nil, file end
-  if part ~= false and file ~= "say" and file ~= "status" and file ~= "state" and file ~= "answer" and (file ~= "ctl" or (not String.starts_with(data, "plumb ") and data:find("^start%S* ") == nil and data:find("^hide%s*$") == nil and data:find("^del%s*$") == nil)) and (part.away ~= true or part.quiet == true or asker ~= part.id) then
+  if part ~= false and file ~= "say" and file ~= "status" and file ~= "state" and file ~= "answer" and (file ~= "ctl" or (not String.starts_with(data, "plumb ") and data:find("^start%S* ") == nil and data:find("^hide%s*$") == nil and data ~= "leaves" and data:find("^del%s*$") == nil)) and (part.away ~= true or part.quiet == true or asker ~= part.id) then
     appear(part)
   end
   -- The same applies to the window that a program shows after a press.
@@ -5390,6 +5407,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
     if part.windows ~= nil then active = part.id else going.chooses(part) end
   end
   if file == "ctl" then
+    going.shown = on
     for line in String.lines(data) do
       local ok, why = control(if part == false then nil else part end, line)
       if ok == nil then
@@ -5446,6 +5464,8 @@ local function write(path: string, data: string, person: boolean, asker?: string
     if part == false then
       page_tag = tag
     else
+      -- The line from before the change can return.
+      local _ = going.typing(part)
       -- A program can change the name of a window that shows no file, such as `+echo`, to that of a file.
       if not person and part.windows == nil and prints(part) and Fs.basename(part.holds or "+"):sub(1, 1) == "+" then
         part.holds = name_of(part)
@@ -5720,6 +5740,8 @@ local function back(): boolean
     return false
   end
   page_tag = Json.string_of(kept["tag"]) or page_tag
+  local _, bar = halves(page_tag)
+  going.bar = Line.new(String.trim(bar))
   --- Returns the stored lines of a history.
   local function lines_in(value: Json.Value?): Past.Lines
     local all: mut {string} = {}
