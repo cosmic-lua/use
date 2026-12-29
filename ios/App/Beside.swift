@@ -16,7 +16,8 @@ final class Beside: UIGestureRecognizer {
   private var still: Bool { first.map { let at = place($0.touch); return hypot(at.x - $0.at.x, at.y - $0.at.y) <= 12 } == true }
   /// The second finger has left, or the first one no longer rests. Then the scroll goes back.
   private func leaves(_ far: CGFloat? = nil) { if let one = second { second = nil; ends(far ?? place(one.touch).y - one.y) } }
-  private var trace = "trace", passive: Bool { UserDefaults.standard.bool(forKey: "passive") }
+  private var trace = "trace"
+  private var passive: Bool { UserDefaults.standard.bool(forKey: "passive") }
   private func note(_ kind: String, _ touches: Set<UITouch>) { trace += " " + kind + String(state.rawValue) + touches.map { "\(ObjectIdentifier($0).hashValue % 997)@\(Int(place($0).x)),\(Int(place($0).y))" }.joined(separator: "+"); view?.isAccessibilityElement = false; (view?.superview as? Page)?.traces(trace) }
   private func over(_ how: State = .ended) { state = state == .possible ? .failed : how }
 
