@@ -119,6 +119,8 @@ local record Part
   mut size: number
   --- The commands that were last added to the tag.
   mut offered: string
+  --- The commands in the tag that have nothing to do now, with a space between them.
+  mut dim?: string
   --- Set only for a column.
   windows?: mut {Part}
   mut body: string
@@ -287,6 +289,8 @@ local record Going
   --- The completion in progress in a tag, and the function that ends it. `complete` handles a line `complete` of `ctl`.
   mut completing?: Complete.Going
   mut completed: function()
+  --- Returns the commands that have nothing to do in a window now, with a space between them.
+  mut none: function(window: Part): string
   mut complete: function(part: Part?, text: string): (true) | (nil, Failure)
 end
 local going: Going = {
@@ -301,6 +305,7 @@ local going: Going = {
   came = function(_: string): (true) | (nil, Failure) return true end, holds = function(_: Part, _: string)
   end,
   completed = function() end, nearest = function(_: Part, _: boolean) end,
+  none = function(_: Part): string return "" end,
   complete = function(_: Part?, _: string): (true) | (nil, Failure) return true end,
 }
 
@@ -359,7 +364,7 @@ local function index_of(words: {string}, word: string): integer?
 end
 
 --- The commands that this program adds to a tag, in their order.
-local OFFERED <const>: {string} = { "Edit", "View", "Get", "Del", "Send", "Now", "Stop", "Undo", "Redo", "Put" }
+local OFFERED <const>: {string} = { "Edit", "View", "Get", "Del", "Send", "Now", "Undo", "Redo", "Put", "Stop" }
 
 --- A command in a tag, with its first and last byte.
 local record Command
@@ -379,14 +384,30 @@ local function commands(tag: string, window: boolean): {Command}
   return out
 end
 
---- Tells the page which words of a tag are commands, and the name of the window.
-local function worded(id: string, tag: string, window: boolean)
-  local all: mut {{integer}} = {}
-  for _, one in ipairs(commands(tag, window)) do
-    all[#all + 1] = Json.array({ Lines.units(tag, one.from - 1), Lines.units(tag, one.last) })
+going.none = function(window: Part): string
+  local out: mut {string} = {}
+  if #(window.steps or {}) == 0 then out[#out + 1] = "Undo" end
+  if #(window.undone or {}) == 0 then out[#out + 1] = "Redo" end
+  local name = name_of(window)
+  if not window.changed and not prints(window) and (window.holds == name or name == "" or going.lists(name)) then
+    out[#out + 1] = "Put"
+  end
+  if window.running == nil then out[#out + 1] = "Stop" end
+  return table.concat(out, " ")
+end
+
+--- Tells the page which words of a tag are commands, which of them have nothing to do now, and the name of the window.
+local function worded(id: string, tag: string, window?: Part)
+  local all, dim: mut {{integer}}, mut {{integer}} = {}, {}
+  if window ~= nil then window.dim = going.none(window) end
+  local none = String.split(if window ~= nil then window.dim or "" else "" end, " ")
+  for _, one in ipairs(commands(tag, window ~= nil)) do
+    local range = Json.array({ Lines.units(tag, one.from - 1), Lines.units(tag, one.last) })
+    all[#all + 1] = range
+    if index_of(none, one.word) ~= nil then dim[#dim + 1] = range end
   end
   local first = tag:match("^%s*([^%s|]+)") or ""
-  tell({ kind = "words", id = id, name = if WORDS[first] == true then "" else first end, ranges = Json.array(all) })
+  tell({ kind = "words", id = id, name = if WORDS[first] == true then "" else first end, ranges = Json.array(all), dim = Json.array(dim) })
 end
 
 local function tagged(part: Part)
@@ -395,7 +416,7 @@ local function tagged(part: Part)
   if going.completing ~= nil and going.completing!.id == part.id and not going.completing!.body and going.completing!.tag ~= part.tag then
     going.completed()
   end
-  worded(part.id, part.tag, part.windows == nil)
+  worded(part.id, part.tag, if part.windows == nil then part else nil end)
 end
 
 --- Returns true if the text belongs to no file and no program, as in +Notes or +Plan. The person can then write and send it.
@@ -448,13 +469,25 @@ local function offer(window: Part)
     out[#out + 1] = "Send"
     out[#out + 1] = "Now"
   end
-  -- The words that come and go are last, so that the others stay in their place.
+  -- Where the person can type, `Undo`, `Redo` and `Put` are always there, so that the tag does not move at each key.
+  if not window.rendered or #(window.steps or {}) > 0 then out[#out + 1] = "Undo" end
+  if not window.rendered or #(window.undone or {}) > 0 then out[#out + 1] = "Redo" end
+  if (not window.rendered or window.changed) and not prints(window) then out[#out + 1] = "Put" end
   if window.running ~= nil and window.begins ~= true then out[#out + 1] = "Stop" end
-  if #(window.steps or {}) > 0 then out[#out + 1] = "Undo" end
-  if #(window.undone or {}) > 0 then out[#out + 1] = "Redo" end
-  if window.changed and not prints(window) then out[#out + 1] = "Put" end
-  local now, before = table.concat(out, " "), String.split(window.offered, " ")
-  if now == window.offered then return end
+  local was = String.split(window.dim or "", " ")
+  if window.dim ~= going.none(window) then worded(window.id, window.tag, window) end
+  local dim = String.split(window.dim or "", " ")
+  local now, lit = table.concat(out, " "), false
+  local before: mut {string} = {}
+  for _, word in ipairs(String.split(window.offered, " ")) do
+    -- A command that has something to do again counts as a new one, so that it comes back if someone removed it.
+    if index_of(was, word) ~= nil and index_of(dim, word) == nil then
+      lit = true
+    else
+      before[#before + 1] = word
+    end
+  end
+  if now == window.offered and not lit then return end
   window.offered = now
   local left, right = halves(window.tag)
   local words: mut {string} = {}
@@ -1435,22 +1468,25 @@ local function reach(window: Part, rest: string): (true) | (nil, Failure)
   if at == nil then
     return nil, Failure.new("reach: the position is missing. Write a line such as `reach 120`")
   end
-  local body, anchor = window.body, window.anchor
-  local unit = Units.click(body, sort_of(window), Lines.byte(body, at) + 1, if anchor ~= nil then anchor.count else 2 end, window.rendered)
-  if unit == nil then return true end
+  local body, anchor, kind = window.body, window.anchor, sort_of(window)
+  local byte = Lines.byte(body, at) + 1
+  local unit: Units.Unit? = nil
   -- The text can have changed since the anchor was set.
   if anchor ~= nil and body:sub(anchor.unit.from, anchor.unit.past - 1) == anchor.text then
-    local first = anchor.unit
-    unit = { from = math.min(first.from, unit.from), past = math.max(first.past, unit.past), level = first.level }
+    unit = Units.reach(body, kind, anchor.unit, byte, anchor.count, window.rendered)
   else
-    anchored(window, unit, if anchor ~= nil then anchor.count else 2 end)
+    local count = if anchor ~= nil then anchor.count else 2 end
+    unit = Units.click(body, kind, byte, count, window.rendered)
+    if unit ~= nil then anchored(window, unit, count) end
   end
+  if unit == nil then return true end
   window.grown = { unit }
   selects(window, unit)
   return true
 end
 
---- `select AT COUNT [TO]` selects what COUNT clicks at AT select, extended to the same kind of unit at TO. The page gives positions in UTF-16 units.
+--- `select AT COUNT [TO]` selects what COUNT clicks at AT select, extended to the same kind of unit at TO. With `only` at the end, COUNT 3 is always a
+--- sentence and 4 a paragraph, as for a click with Option. The page gives positions in UTF-16 units.
 local function click(window: Part, rest: string): (true) | (nil, Failure)
   local all = numbers(rest)
   local at, times, to = all[1], all[2], all[3]
@@ -1458,15 +1494,11 @@ local function click(window: Part, rest: string): (true) | (nil, Failure)
     return nil, Failure.new("select: the position is missing. Write a line such as `select 120 2`")
   end
   local body, kind = window.body, sort_of(window)
-  local unit = Units.click(body, kind, Lines.byte(body, at) + 1, times or 2, window.rendered)
+  local unit = (if String.ends_with(rest, " only") then Units.only else Units.click end)(body, kind, Lines.byte(body, at) + 1, times or 2, window.rendered)
   if unit == nil then return true end
   anchored(window, unit, times or 2)
   if to ~= nil then
-    local byte = Lines.byte(body, to) + 1
-    local other = if byte >= unit.from and byte < unit.past then nil else Units.click(body, kind, byte, times or 2, window.rendered) end
-    if other ~= nil then
-      unit = { from = math.min(unit.from, other.from), past = math.max(unit.past, other.past), level = unit.level }
-    end
+    unit = Units.reach(body, kind, unit, Lines.byte(body, to) + 1, times or 2, window.rendered)
   end
   window.grown = { unit }
   selects(window, unit)
@@ -1510,6 +1542,18 @@ end
 --- or either with a fragment. If `begin` is true, the file can be missing.
 local function open(from: Part, address: string, begin?: boolean): (true) | (nil, Failure)
   local name, lines, fragment = address_of(address)
+  --- Returns whether `one` is the name of a file or of a window.
+  local function exists(one: string): boolean
+    return Fs.stat(place(one, name_of(from))) ~= nil or window_of(one, name_of(from)) ~= nil
+  end
+  if exists(address) then
+    -- The name itself can contain colons.
+    name, lines, fragment = address, "", ""
+  elseif begin ~= true and not exists(name) then
+    -- The address can be the start of a line that a program printed.
+    local found = Lines.address(address, exists)
+    if found ~= nil then name, lines, fragment = address_of(found) end
+  end
   if Docs.holds(name) then
     local person = by_person
     local ready, why = Docs.ready()
@@ -1848,11 +1892,13 @@ local record Press
   word?: string
   --- The byte of the text that was clicked, if the page can search for the text instead.
   at?: integer
+  --- The whole line that was clicked, in the output of a program.
+  line?: string
 end
 local presses: Channel.Queue<Press>? = nil
 
-local function plumb(from: Part, rest: string, at?: integer, word?: string)
-  local _, _ = assert(presses):try_send({ text = rest, window = from.waits or from.id, person = by_person, at = at, word = word })
+local function plumb(from: Part, rest: string, at?: integer, word?: string, line?: string)
+  local _, _ = assert(presses):try_send({ text = rest, window = from.waits or from.id, person = by_person, at = at, word = word, line = line })
 end
 
 --- Returns the selection of the page in a window, or an empty range at the cursor or the end. A program does not use the selection of the person.
@@ -2246,6 +2292,16 @@ local function plumbing()
       tell({ kind = "browse", text = what })
     elseif verb == "run" and what ~= nil then
       shell(from, what)
+    end
+    if ok == nil and press.line ~= nil then
+      -- A click on the text of a line such as `plan.md:8:- a map` goes to that place too.
+      local place_there = Lines.address(press.line!, function(name: string): boolean
+        local its, _ = Fs.status(place(name, name_of(from)))
+        return its ~= nil and not its.is_dir
+      end, true)
+      if place_there ~= nil then
+        ok, unopened = open(from, place_there)
+      end
     end
     if ok == nil and (press.at == nil or (not search(from, press.text, press.at!) and press.text:find(":%d") ~= nil)) then
       trouble(from, tostring(unopened))
@@ -2743,12 +2799,13 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
       return true
     end
     local at = Lines.byte(window.body, numbers(rest)[1] or 0) + 1
+    local line = if prints(window) then window.body:match("[ \t]*([^\n]*)", Lines.start(window.body, Lines.at(window.body, at))) else nil end
     if at >= dot.from and at < dot.past then
-      plumb(window, String.trim(text), dot.past - 1)
+      plumb(window, String.trim(text), dot.past - 1, nil, line)
       return true
     end
     local name = Units.name(window.body, at)
-    if name ~= "" then plumb(window, name, at, Units.dotted(window.body, at)) end
+    if name ~= "" then plumb(window, name, at, Units.dotted(window.body, at), line) end
     return true
   end,
   -- `next` and `previous` select another occurrence of the selection.
@@ -3514,7 +3571,7 @@ going.complete = function(part: Part?, text: string): (true) | (nil, Failure)
     else
       page_tag = now.tag
       changed({ kind = "tag", id = id, text = page_tag })
-      worded(id, page_tag, false)
+      worded(id, page_tag)
     end
     now.cursor = Lines.units(now.tag, #now.before + #word)
     tell({ kind = "cursor", id = id, to = now.cursor })
@@ -3805,7 +3862,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
     end
     going.saying = nil
     changed({ kind = "tag", id = "page", text = page_tag })
-    worded("page", page_tag, false)
+    worded("page", page_tag)
     tell({ kind = "status", id = "page", html = Shown.line(going.status) })
     if going.shortcuts ~= nil then tell({ kind = "shortcuts", shortcuts = going.shortcuts }) end
     tell({ kind = "ready" })
@@ -3980,7 +4037,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
     end
   end
   if file == "tag" then
-    worded(if part == false then "page" else part.id end, if part == false then page_tag else part.tag end, part ~= false and part.windows == nil)
+    worded(if part == false then "page" else part.id end, if part == false then page_tag else part.tag end, if part ~= false and part.windows == nil then part else nil end)
   end
   if part ~= false and (person or file == "tag") then colored(part) end
   if part ~= false and new_at > 0 then light(part, new_at, new_bytes) end
@@ -4240,7 +4297,7 @@ Poll.run(function()
     if unread ~= "" then trouble(column, unread) end
   end
   changed({ kind = "tag", id = "page", text = page_tag })
-  worded("page", page_tag, false)
+  worded("page", page_tag)
   tell({ kind = "ready" })
   local lines = Own.text("start.sh"):gsub("#[^\n]*", "")
   if String.trim(lines) ~= "" then shell(active_column(), ". " .. Own.path("start.sh")) end
