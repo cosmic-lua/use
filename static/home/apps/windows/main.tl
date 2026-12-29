@@ -826,7 +826,7 @@ local function told_status(window: Part)
   local sends = window.listens
   if sends ~= nil then
     status = ""
-    if talks ~= "writing" then talks = String.trim(talks .. " [Stop](!Talk) " .. sends) end
+    if talks ~= "writing" then talks = String.trim(talks .. " [■](!Talk \"Stop\") " .. sends) end
   end
   local first = State.first(window.records or {})
   -- While a word is completed, the matches have the whole place.
@@ -2787,9 +2787,9 @@ local function talk(window: Part, rest: string): (true) | (nil, Failure)
   if what == nil then return nil, why end
   local in_body, sends = what["body"] == true, ""
   if in_body then
-    if is_free(window) then sends = "[Send](!Send)" end
+    if is_free(window) then sends = "[↑](!Send \"Send\")" end
   else
-    sends = "[" .. (if what["asking"] == true then "Note" elseif window.input == true then "Send" else "Run" end) .. "](!Enter)"
+    sends = if what["asking"] == true then "[+](!Enter \"Note\")" elseif window.input == true then "[↑](!Enter \"Send\")" else "[►](!Enter \"Run\")" end
   end
   window.talks, window.listens = "starting", sends
   told_status(window)
@@ -4590,7 +4590,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
       -- The search and the microphone are off in a new page.
       part.finds = nil
       told(part)
-      if part.listens ~= nil or not String.ends_with(part.talks or "", "](!Enter)") then
+      if part.listens ~= nil or (part.talks or ""):find("](!Enter ", 1, true) == nil then
         part.talks, part.listens = nil, nil
       end
       if part.windows == nil then told_status(part) end
@@ -4650,6 +4650,15 @@ local function write(path: string, data: string, person: boolean, asker?: string
   by_person, going.asker = person or (by ~= nil and (by.word == true or (by.typed_at ~= nil and Clock.monotonic_ns() - by.typed_at! < Clock.seconds(5)))), asker or ""
   if path == "page/drop" then return dropped(data) end
   if person and path == "page/came" then return going.came(data) end
+  if person and path == "page/bridge" then
+    -- An app gives the key that the passkey of the person made in their browser.
+    Poll.spawn(function()
+      local ok, why = require("lib.bridge").sign_in(data)
+      going.status = if ok == nil then "Not signed in to the bridge: " .. tostring(why) else "Signed in to the bridge" end
+      tell({ kind = "status", id = "page", html = Shown.line(going.status) })
+    end)
+    return true
+  end
   --- The first byte and the length of new text in a body that someone other than the person changed.
   local new_at, new_bytes = 0, 0
   local part, file = find(path, asker)
