@@ -92,14 +92,24 @@ class Tag {
     const element = made('tag');
     Object.assign(element, {contentEditable: 'plaintext-only', role: 'textbox', ariaLabel: 'Tag', spellcheck: false, autocapitalize: 'off', enterKeyHint: 'go'});
     Object.assign(this, {element, owner}); Tag.all.add(this);
+    element.addEventListener('blur', () => { if (this.completing || this.completes) this.complete('end'); });
     element.addEventListener('input', () => { this.fresh = true; Tag.mark(); write(`${owner.id}/tag`, element.textContent.replaceAll('\n', ' ')); if (owner.seeking) owner.seeks(); });
     element.addEventListener('keydown', event => {
       if (event.isComposing || event.defaultPrevented) return;
       if (event.key === 'Escape' && owner.seeking) { event.preventDefault(); owner.unseek(); return; }
+      if (event.key === 'Tab' && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        // Without a completion in progress, Shift+Tab leaves the tag, as elsewhere.
+        if (event.shiftKey && !this.completes) return;
+        event.preventDefault(); if (!owner.seeking) this.complete(event.shiftKey ? 'last' : 'next');
+        return;
+      }
+      if (event.key === 'Escape' && this.completes) { event.preventDefault(); this.complete('back'); return; }
+      if (event.key === 'Escape' && this.barred) { event.preventDefault(); this.unbar(); return; }
       if (event.key !== 'Enter') return;
       event.preventDefault();
       if (owner.seeking) owner.seeks(event.shiftKey ? 'last' : 'next'); else this.enter();
     });
+    element.addEventListener('blur', () => { this.barred = false; });
     element.addEventListener('pointermove', event => { if (event.pointerType === 'mouse') button.follow(this, event); });
     element.addEventListener('pointerleave', () => { button.leave(); Tag.mark(); });
     for (const type of ['pointerenter', 'focus', 'blur']) element.addEventListener(type, () => Tag.mark());
@@ -111,7 +121,7 @@ class Tag {
         const word = this.under(event);
         if (word) this.press(word.toString());
         // If text is selected in the window, the typed words are about that text, as after a selection by mouse.
-        else if (owner.rendered && owner.held?.text && !owner.asking) owner.begin();
+        else if (owner.held?.text && !owner.held.jumped && !owner.asking && !owner.seeking) owner.begin();
         return;
       }
       // Speech goes to the position of the cursor, so the cursor does not move.
@@ -150,6 +160,18 @@ class Tag {
     const from = before.toString().length;
     this.does('enter', `${JSON.stringify({from, to: from + (here ? here.toString().length : 0), note, fresh, asking, held: held && {text: held.text, start: held.start, end: held.end, jumped: held.jumped}})}`);
   }
+  /** Whether the right end of the tag lists the matches of a completion. */
+  get completes() { return Boolean(this.owner.status?.querySelector('a[href^="!Complete"]')); }
+  /** Asks the program to complete the word at the cursor: the `next` or the `last` match, `back` to the typed word, or `end`. */
+  complete(how) {
+    const {owner, element} = this;
+    // As with typing, the completion replaces selected text, such as the line after Cmd+K.
+    if ((how === 'next' || how === 'last') && !getSelection().isCollapsed) document.execCommand('delete');
+    const {anchorNode, anchorOffset} = getSelection();
+    // The answer can come after the cursor has left the tag.
+    this.completing = how === 'next' || how === 'last'; if (this.completing) this.fresh = true;
+    this.does('complete', JSON.stringify({at: anchorNode === element.firstChild ? anchorOffset : element.textContent.length, how, tag: element.textContent.replaceAll('\n', ' '), asking: !!owner.asking}));
+  }
   /** Runs a typed line. */
   run(line) { this.does('run', line); }
   /** Runs a command of the tag or a button of the body. */
@@ -168,12 +190,21 @@ class Tag {
     if (here && what === 'All' && !(owner.asking && !this.line)) return this.all();
     if (here && (what === 'Undo' || what === 'Redo')) return false;
     if (what === 'All') return window && owner.all();
+    if (what === 'Bar') { if (here && this.barred) this.unbar(); else this.bar(); return; }
     if (what === 'Find') return window && owner.seek();
     if (what === 'Look' && here && owner.seeking) return owner.seeks('next');
     if (what === 'More' || what === 'Less') return window && owner.grow(what === 'More');
     if (what === 'Run' || what === 'Now' || what === 'Shell') { if (!window) return false; if (talk.hears(owner)) return talk.stop(() => this.key(what, here)); if (what === 'Run' && !here && owner.console && !owner.rendered && !owner.held?.text && !owner.asking) return owner.enter(); owner.sent = owner.text; return this.does('key', `${what} ${JSON.stringify({here, asking: !!owner.asking, words: !!this.line})}`); }
     this.press(what);
   }
+  /** Moves the cursor to the line after the bar, and selects it, so that the next words replace it. */
+  bar() {
+    const {element} = this, text = element.textContent, at = text.indexOf('|') + 1;
+    if (!at) this.put(''); else { const start = text[at] === ' ' ? at + 1 : at; element.focus(); getSelection().setBaseAndExtent(element.firstChild, start, element.firstChild, text.length); }
+    this.barred = true;
+  }
+  /** Moves the cursor from the bar back into the text of the window. */
+  unbar() { this.barred = false; const {box} = this.owner.box ? this.owner : current ?? {}; box ? box.focus({preventScroll: true}) : this.element.blur(); }
   /** Does what the program answers to the shortcuts Run, Now and Shell. */
   act(as) {
     const {owner} = this;
@@ -567,12 +598,20 @@ function keep() {
   write('page/layout', JSON.stringify(columns.all.map(column => ({...share(column), windows: column.windows.all.map(share)}))));
 }
 
+/** Returns the right end of the tag of `owner`. */
+function status(owner) {
+  const element = made('status');
+  element.addEventListener('click', event => Window.prototype.follow.call(owner, event));
+  // A press on a match leaves the cursor in the tag.
+  element.addEventListener('mousedown', event => { if (event.target.closest('a[href^="!Complete"]')) event.preventDefault(); });
+  return element;
+}
 class Column {
   kind = 'column';
   constructor(id) {
-    this.id = id; this.tag = new Tag(this); this.windows = new Parts(false);
+    this.id = id; this.tag = new Tag(this); this.windows = new Parts(false); this.status = status(this);
     this.box = handle(this, () => columns);
-    this.element = made('column', made('line', this.box, this.tag.element), this.windows.element, edge(this));
+    this.element = made('column', made('line', this.box, this.tag.element, this.status), this.windows.element, edge(this));
   }
 }
 
@@ -583,7 +622,7 @@ function signed(heading, {clientX: x, clientY: y}) {
   if (!last) return false;
   const {left, bottom} = heading.getBoundingClientRect();
   // If the words fill the line, the sign is on the next one.
-  return (x > last.right && x < last.right + 45 && y > last.top - 6 && y < last.bottom + 6) || (y > last.bottom && y < bottom && x > left && x < left + 45);
+  return (x > last.right && x < last.right + last.height * 1.8 && y > last.top - 6 && y < last.bottom + 6) || (y > last.bottom && y < bottom && x > left && x < left + last.height * 1.8);
 }
 /** Returns the letters and digits of `text`, which Markdown shows unchanged, with the position of each. */
 function letters(text) {
@@ -693,7 +732,7 @@ let current;
 const step = () => history.state?.step ?? 0;
 /** Jumps to the window `to`, which `go` shows. */
 function jump(to, go) {
-  const from = parts.has(current?.id) ? (current === to && to.leaving) || current.where() : undefined, n = step(); to.leaving = undefined;
+  const from = parts.has(current?.id) ? current.where() : undefined, n = step();
   sees(to, 'smooth'); go(); to.box.focus({preventScroll: true}); to.choose();
   if (!from) return;
   history.pushState({step: n + 1}, '');
@@ -706,6 +745,7 @@ const prints = name => /(^|\/)\+[^/]*$/.test(name);
 
 /** Colors the selection of each window, which stays visible while the cursor is in a tag, and the marks of programs. */
 function lit() {
+  for (const one of parts.values()) if (one.asking) one.told();
   const all = [...parts.values()].filter(one => one.kind === 'window' && (one.held || one.marks));
   CSS.highlights?.set('held', new Highlight(...all.map(one => one.held && one.shows(one.held)).filter(Boolean)));
   CSS.highlights?.set('marked', new Highlight(...all.flatMap(one => one.marks.split(/\n{2,}/).map(mark => {
@@ -796,7 +836,7 @@ for (const type of ['dragover', 'drop']) addEventListener(type, event => {
 const COLORS = Object.fromEntries(['comment', 'constant', 'function', 'keyword', 'number', 'operator', 'property', 'string', 'type', 'emphasis', 'heading', 'link', 'mark', 'quote', 'strong'].map(kind => { const all = new Highlight(); all.priority = -1; CSS.highlights?.set(`c-${kind}`, all); return [kind, all]; }));
 
 class Window {
-  kind = 'window'; text = ''; latest = ''; rendered = false; marks = ''; held = null; asking = null; lighted = null;
+  kind = 'window'; text = ''; latest = ''; rendered = false; marks = ''; held = null; lighted = null; #asking = null;
   constructor(id) {
     this.id = id; this.tag = new Tag(this);
     this.body = made('body'); Object.assign(this.body, {ariaLabel: 'Body', tabIndex: 0});
@@ -804,7 +844,7 @@ class Window {
     // The layer with the same text behind the field, because a field cannot show highlights.
     this.under = made('under'); this.under.ariaHidden = 'true'; this.under.inert = true; this.signs = made('signs'); this.plain = made('plain', this.under, this.typed, this.signs);
     const under = event => columns.all.find(({element}) => { const {left, right} = element.getBoundingClientRect(); return event.clientX >= left && event.clientX < right; })?.windows;
-    this.status = made('status'); this.status.addEventListener('click', event => this.follow(event)); this.says = made('says'); this.wave = new Wave();
+    this.status = status(this); this.says = made('says'); this.wave = new Wave();
     this.element = made('window', made('line', handle(this, under), this.tag.element, this.wave.element, orbit(), this.says, this.status), this.body, this.plain, edge(this));
     this.tag.element.addEventListener('focusout', () => {
       // If the person typed no words, restore the previous line.
@@ -822,6 +862,19 @@ class Window {
     const began = () => { const {selectionStart: from, selectionEnd: to, value} = this.typed; this.began = to > from && to === value.length ? from : undefined; };
     this.typed.addEventListener('beforeinput', event => { if (!event.isComposing) began(); }); this.typed.addEventListener('compositionstart', began);
     this.typed.addEventListener('beforeinput', event => { if (this.console && event.inputType === 'insertLineBreak' && !event.isComposing) { event.preventDefault(); this.enter(); } });
+    this.typed.addEventListener('keydown', event => {
+      const {key, shiftKey, metaKey, ctrlKey, altKey, isComposing} = event, {tag} = this;
+      // An answer to an earlier Tab must not move the cursor back.
+      this.placed = false;
+      if (!this.console || metaKey || ctrlKey || altKey || isComposing) return;
+      if (key === 'Escape' && tag.completes) { event.preventDefault(); this.complete('back'); }
+      // As in a tag, Shift+Tab leaves the text if there is no completion.
+      if (key !== 'Tab' || (shiftKey && !tag.completes)) return;
+      // Above the last line there is nothing to complete, and Tab leaves the text too.
+      if (this.text.includes('\n', this.cursor[0])) return;
+      event.preventDefault(); this.complete(shiftKey ? 'last' : 'next');
+    });
+    this.typed.addEventListener('blur', () => { if (this.console && (this.completing || this.tag.completes)) this.complete('end'); });
     // The lines that end in pasted text run, if it goes to the last line.
     this.typed.addEventListener('paste', event => { this.ends = this.console && !this.text.includes('\n', this.cursor[1]) ? event.clipboardData.getData('text/plain').split(/\r\n?|\n/).length - 1 || undefined : undefined; });
     // Another text in the field would end the word that an input method composes. The program sends the text again after the next change.
@@ -919,7 +972,7 @@ class Window {
     if (!to) return;
     event.preventDefault();
     if (to.startsWith('!')) this.tag.press(decoded(to.slice(1)));
-    else write(`${this.id}/ctl`, `${event.metaKey || event.ctrlKey ? 'apart' : 'plumb'} ${link.dataset.open ?? (/^(https?|mailto):/.test(to) ? to : to.replace(/^\.\//, '').replace(/^[^#]*/, decoded))}`);
+    else write(`${this.id}/ctl`, `plumb ${link.dataset.open ?? (/^(https?|mailto):/.test(to) ? to : to.replace(/^\.\//, '').replace(/^[^#]*/, decoded))}`);
   }
   /** Shows the state that the program reported, in words. */
   works(state, words) { if (this.now === state && this.says.textContent === words) return; this.now = state; this.says.textContent = this.says.title = words; this.element.classList.toggle('works', state === 'working'); view.draw(); }
@@ -1140,9 +1193,7 @@ class Window {
     return tall;
   }
   /** Returns the position in this window: the selection and the visible part. */
-  where() { const {held} = this; return {id: this.id, name: this.name, held: held && {text: held.text, start: held.start, end: held.end}, top: this.box.scrollTop, follows: this.follows, ...(this.folds.length ? {folds: this.folds} : {})}; }
-  /** Stores the position in this text, because another text replaces it. */
-  leave() { this.leaving = this.where(); this.held = null; this.folds = []; this.follows = false; this.box.scrollTop = 0; lit(); }
+  where() { const {held} = this; return {id: this.id, name: this.name, held: held && {text: held.text, start: held.start, end: held.end, jumped: held.jumped}, top: this.box.scrollTop, follows: this.follows, ...(this.folds.length ? {folds: this.folds} : {})}; }
   /** Restores such a position. */
   back({held, top, follows, name, folds = []}, cursor = true) {
     this.folded = name;
@@ -1152,8 +1203,15 @@ class Window {
     if (held && !this.rendered && this.text.slice(held.start, held.end) === held.text) this.point(held.start, held.end);
     this.held = held; this.box.scrollTop = top; lit();
   }
+  /** Set while the tag has the words that the person types for the body: the `line` that returns afterwards, and whether they are a `note` in any case. */
+  get asking() { return this.#asking; }
+  set asking(its) {
+    this.#asking = its; this.told();
+  }
+  /** Says in the tag whether its words are a note. If nothing is selected and the program takes lines, they go to the program. */
+  told() { const its = this.#asking; this.element.classList.toggle('asking', Boolean(its && (its.note || this.held?.text || !this.input))); }
   /** Makes the tag ready for words, which begin with `text`. The previous line returns afterwards. */
-  begin(text = '', note = false) { this.asking ??= {line: this.tag.line}; this.asking.note ||= note; this.tag.put(text); }
+  begin(text = '', note = false) { this.asking = {line: this.asking?.line ?? this.tag.line, note: this.asking?.note || note}; this.tag.put(text); }
   /**
    * Handles the answer of the program to Enter. `run`: the line runs. `note`: a note was added, and `line` returns to the tag. `ask`: the tag waits
    * for the words of a note.
@@ -1226,6 +1284,14 @@ class Window {
     if (past < 0) { typed.setRangeText('\n', typed.value.length, typed.value.length, 'end'); this.ends = 1; this.edited(); }
     else write(`${this.id}/ctl`, `again ${JSON.stringify({line: text.slice(0, past).split('\n').at(-1)})}`);
     this.follows = true; typed.scrollTop = typed.scrollHeight;
+  }
+  /** Completes the word at the cursor in the last line of a console, as Tab does in a tag. */
+  complete(how) {
+    const {typed} = this; this.completing = how === 'next' || how === 'last'; this.placed = true;
+    // As with typing, the completion replaces selected text.
+    if (this.completing && typed.selectionStart !== typed.selectionEnd) { typed.setRangeText('', typed.selectionStart, typed.selectionEnd, 'end'); this.edited(); }
+    const {text, cursor: [from]} = this, start = text.lastIndexOf('\n') + 1;
+    write(`${this.id}/ctl`, `complete ${JSON.stringify({at: Math.max(from - start, 0), how, tag: text.slice(start), body: true})}`);
   }
   /** Returns the headings of the text, and their elements in the rendered text. */
   heads() { return headings(this.latest); }
@@ -1413,10 +1479,10 @@ class Window {
     });
     this.secret = field; this.element.firstChild.after(field); field.focus();
   }
-  state({rendered, hidden, free, fits, console, quoting, markdown}) {
+  state({rendered, hidden, free, fits, console, quoting, markdown, input}) {
     // A phone changes no letter of a line for the shell.
     if (this.console !== console) { this.console = console; Object.assign(this.typed, {autocapitalize: console ? 'off' : ''}); this.typed.setAttribute('autocorrect', console ? 'off' : 'on'); }
-    this.markdown = markdown;
+    this.markdown = markdown; this.input = input; this.told();
     this.quoting = quoting;
     this.fits = fits;
     this.free = free;
@@ -1693,7 +1759,7 @@ page.tag = new Tag(page);
 /** Writes `text` in the tag of the page, and shows the sign of work in the middle of the page or takes it away. */
 const tell = (text, works = false) => { page.tag.set(text); document.querySelector('.page').classList.toggle('loads', works); };
 tell('Loading cosmic', true);
-page.status = made('status'); page.status.addEventListener('click', event => Window.prototype.follow.call(page, event));
+page.status = status(page);
 document.querySelector('.page').append(made('line', page.tag.element, view.numbers, page.status, ...NEW ? [Object.assign(made('status'), {textContent: 'New: not saved', title: 'Each load starts a new machine, and the browser saves nothing of it'})] : []), columns.element, orbit());
 
 /** Whether the machine is locked with a passkey. */
@@ -1761,10 +1827,10 @@ machine.onmessage = event => {
     const {name, at} = sent.get(data.n); sent.delete(data.n);
     measures.add('round', name, start - at); measures.add('act', name, data.took);
   }
-  const one = parts.get(data.id), waits = TEXTS[kind] === 'body' && one?.composing;
+  const one = parts.get(data.id), text = kind === 'cursor' && data.body ? 'body' : TEXTS[kind], waits = text === 'body' && one?.composing;
   if (waits) one.missed = true;
   // A text that the person has changed since is outdated.
-  if (!waits && !(kind in TEXTS && writing.has(`${data.id ?? 'page'}/${TEXTS[kind]}`))) heard[kind]?.(data, data.id === 'page' ? page : parts.get(data.id));
+  if (!waits && !(text && writing.has(`${data.id ?? 'page'}/${text}`))) heard[kind]?.(data, data.id === 'page' ? page : parts.get(data.id));
   // The person has changed that program, so an update did not replace it.
   if (!kind) heard.failed({text: '~/apps/windows/main.tl is of an older version, whose messages this page does not know'});
   const ms = performance.now() - start;
@@ -1772,7 +1838,7 @@ machine.onmessage = event => {
   if (ms >= 1) measures.add('draw', kind, ms);
 };
 /** The messages that a write of the page can make outdated, with the file of that write. */
-const TEXTS = {layout: 'layout', tag: 'tag', body: 'body', more: 'body'};
+const TEXTS = {layout: 'layout', tag: 'tag', cursor: 'tag', body: 'body', more: 'body'};
 /** What the page does for each message of the program (home/lib/host.tl) and of the worker. `one` is the part with the id of the message, if there is one. */
 const heard = {
   restart() { goes_on = false; location.reload(); },
@@ -1789,7 +1855,7 @@ const heard = {
   strip({count, first: id, shares}) { view.count = count; if (id) first = id; Object.assign(view.known, JSON.parse(shares ?? '{}')); view.lay(); room(); },
   tag({text}, one) { one?.tag.set(text); },
   words({name, ranges}, one) { if (one) { one.name = name; one.tag.words = ranges; Tag.mark(); } },
-  status({html, work, says, listens}, one) { if (one) { one.status.innerHTML = html; if (one !== page) { one.element.classList.toggle('listens', Boolean(listens)); one.works(work ?? '', says ?? ''); } Tag.mark(); } },
+  status({html, work, says, listens}, one) { if (one) { one.status.innerHTML = html; if (one.kind === 'window') { one.element.classList.toggle('listens', Boolean(listens)); one.works(work ?? '', says ?? ''); } Tag.mark(); } },
   state({state}, one) { one?.state(state); },
   body({text, n}, one) { if (one) { room(); one.on = n; one.set(text); } },
   more({text, n}, one) { if (one) { room(); one.on = n; one.set(one.latest + text); } },
@@ -1809,13 +1875,15 @@ const heard = {
   light({from, to}, one) { one?.light(from, to); },
   latest(_, one) { if (one) { one.follows = true; one.follow_end(); } },
   top(_, one) { if (one?.box) { one.follows = false; one.box.scrollTop = 0; write(`${one.id}/where`, JSON.stringify(one.where())); } },
-  cursor(_, one) {
+  cursor({to, body}, one) {
+    const {tag, element} = one ?? {};
+    if (body) { if (one?.placed && document.activeElement === one.typed) one.point(to, to); return; }
+    if (to !== undefined) { if (tag && document.activeElement === tag.element) getSelection().collapse(tag.element.firstChild, to); return; }
     if (one?.console) { if (!finger || document.activeElement === one.typed) { one.typed.focus({preventScroll: true}); one.write(); one.follows = true; } return; }
-    const {tag, element} = one ?? {}; if (element && !finger) { tag.element.focus(); getSelection().collapse(tag.element.firstChild, tag.element.firstChild.length); }
+    if (element && !finger) { tag.element.focus(); getSelection().collapse(tag.element.firstChild, tag.element.firstChild.length); }
   },
   write(_, one) { if (one) jump(one, () => one.write()); },
   place({data, how}, one) { if (!one || (how === 'lost' && current)) return; const at = JSON.parse(data); if (how === 'before') one.before = at; else one.back(at); },
-  leaves(_, one) { one?.leave(); },
   act({how}, one) { one?.tag.act(how); },
   entered({how, text}, one) { one?.entered?.(how, text); },
   spoken({body, from, to}, one) { if (one && talk.live && talk.one === one) one.spoken(body, from, to); },
@@ -1826,6 +1894,7 @@ const heard = {
   hush({how}) { const {then} = talk; if (how === 'now') { talk.quit(); then?.(); } else talk.stop(); },
   map() { map.open(); },
   turn({by}) { view.turn(by); },
+  back() { back(); },
   column({n}) { view.go(n); },
   picture({name, data}) { picture(name, data); },
   browse({text}) { open(text, '_blank', 'noopener'); },

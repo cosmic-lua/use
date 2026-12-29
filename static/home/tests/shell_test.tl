@@ -1,10 +1,11 @@
 --- The app Shell, and the console in a window that it uses: what the person types in the text of a program, and the output of that program.
 
 local Desk = require("tests.desk")
+local Json = require("cosmic.json")
 local String = require("cosmic.string")
 local Test = require("cosmic.test")
 
-Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.txt", letters = "r" }, { path = "lib", letters = "r" }, { path = "settings.txt", letters = "r" }, { path = "shortcuts.txt", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "style.css", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.txt", letters = "r" } }, loopback = { "127.0.0.1" } }
+Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
 
 --- Starts a Shell from the window of home.md, and waits for its first prompt.
 local function shell(desk: Desk)
@@ -167,6 +168,66 @@ local function test_a_text_that_comes_back_runs_nothing()
     desk:types("+Shell", "cat made")
     desk:types("+Shell", "\n")
     reads(desk, "+Shell", text .. "cat made\nx\n$ ")
+  end)
+end
+
+--- Presses a key of the completion with the cursor `back` letters before the end of the last line, and returns that line and the matches.
+local function tab(desk: Desk, how: string, back?: integer): string
+  desk:settle()
+  local part = desk:window("+Shell")
+  local line = part.body:match("[^\n]*$") or ""
+  desk:write(part.id .. "/ctl", "complete " .. assert(Json.encode({ at = #line - (back or 0), how = how, tag = line, body = true })))
+  desk:settle()
+  local matches = part.status:gsub("<a[^>]*>(.-)</a>", "%1")
+  return (part.body:match("[^\n]*$") or "") .. "[" .. matches .. "]"
+end
+
+local function test_tab_completes_the_line()
+  Desk.run(function(desk)
+    shell(desk)
+    local function is(got: string, wanted: string)
+      assert(got == wanted, "is " .. got .. ", not " .. wanted .. "\n" .. desk:picture())
+    end
+    desk:types("+Shell", "mkdir d; touch d/plan.md d/plane.md 'my file'; clear\n")
+    reads(desk, "+Shell", "$ ")
+    desk:types("+Shell", "ls d/p")
+    is(tab(desk, "next"), "$ ls d/plan[plan.md plane.md]")
+    is(tab(desk, "next"), "$ ls d/plan.md[<b>plan.md</b> plane.md]")
+    is(tab(desk, "last"), "$ ls d/plane.md[<b>plane.md</b> plan.md]")
+    is(tab(desk, "back"), "$ ls d/p[]")
+    is(tab(desk, "next"), "$ ls d/plan[plan.md plane.md]")
+    desk:follow("+Shell", "plane.md")
+    is(tab(desk, "end"), "$ ls d/plane.md []")
+    -- Typing ends the list. The line then runs, and nothing before did.
+    desk:types("+Shell", "d/pl")
+    is(tab(desk, "next"), "$ ls d/plane.md d/plan[plan.md plane.md]")
+    desk:types("+Shell", "e")
+    is(tab(desk, "next"), "$ ls d/plane.md d/plane.md []")
+    desk:types("+Shell", "\n")
+    reads(desk, "+Shell", "$ ls d/plane.md d/plane.md \nd/plane.md\nd/plane.md\n$ ")
+    -- `Undo` takes back the completion and ends the list.
+    desk:types("+Shell", "ls d/p")
+    is(tab(desk, "next"), "$ ls d/plan[plan.md plane.md]")
+    desk:press("+Shell", "Undo")
+    desk:settle()
+    assert(desk:window("+Shell").status == "" and String.ends_with(desk:window("+Shell").body, "$ ls d/p"), desk:picture())
+    -- Output and the prompt that come before the line leave the list as it is.
+    desk:type("+Shell", "$ sleep 1")
+    desk:types("+Shell", "\n")
+    desk:types("+Shell", "ls d/p")
+    is(tab(desk, "next"), "ls d/plan[plan.md plane.md]")
+    desk:text("+Shell", "$ ls d/plan")
+    is(tab(desk, "next"), "$ ls d/plan.md[<b>plan.md</b> plane.md]")
+    desk:types("+Shell", "\n")
+    reads(desk, "+Shell", "$ sleep 1\n$ ls d/plan.md\nd/plan.md\n$ ")
+    -- A command of the shell, but none of the window. The word can be in the middle.
+    desk:types("+Shell", "sha25 my")
+    is(tab(desk, "next", 3), "$ sha256sum my[]")
+    is(tab(desk, "next"), "$ sha256sum my\\ file []")
+    is(tab(desk, "next", 20), "$ sha256sum my\\ file []")
+    desk:press("+Shell", "Undo")
+    desk:types("+Shell", " | Colum")
+    assert(tab(desk, "next"):find("Column", 1, true) == nil, desk:picture())
   end)
 end
 
