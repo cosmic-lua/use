@@ -7,8 +7,6 @@
 const made = (name, className, ...inside) => { const it = document.createElement(name); it.className = className; it.append(...inside); return it; };
 /** The space above a group and below the last one of a line, in pixels. */
 const ABOVE = 6, BELOW = 10;
-/** Returns a time in the form of the person's browser. */
-const time = at => { const its = new Date(at); return isNaN(its) ? at : its.toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'}); };
 /** Returns the last rectangle of a range that has some width, or its last one. */
 const last = range => { const all = [...range.getClientRects()]; return all.findLast(({width}) => width) ?? all.at(-1); };
 
@@ -41,7 +39,7 @@ export class Comments {
   get covers() { const {one} = this; return !one.rendered && one.text.includes('\r'); }
   /** Makes the sign and the group of a comment. */
   make(id) {
-    const texts = made('div', 'texts'), field = made('textarea', 'answer'), send = made('button', '', 'Answer'), shut = made('button', '', 'Close'), sign = made('button', 'remark'), group = made('div', 'group', texts, field, made('div', 'does', send, shut)), it = {id, sign, group, texts, field};
+    const texts = made('div', 'texts'), field = made('textarea', 'answer'), send = made('button', '', 'Answer'), shut = made('button', '', 'Close'), sign = made('button', 'remark'), group = made('div', 'group', texts, made('div', 'does', field, send, shut)), it = {id, sign, group, texts, field};
     Object.assign(field, {rows: 1, ariaLabel: 'Answer', placeholder: 'Answer', enterKeyHint: 'send'}); Object.assign(group, {role: 'group', ariaLabel: 'Comment'}); for (const one of [send, shut, sign]) one.type = 'button';
     group.dataset.id = sign.dataset.id = id;
     sign.addEventListener('click', event => { if (this.covers) { it.over = !it.over; this.drawing.draw(); } else this.say(it, {folded: !it.its.folded, all: event.altKey || undefined}); });
@@ -137,7 +135,7 @@ export class Comments {
     if (sign.title !== first) Object.assign(sign, {title: first, ariaLabel: `Comment: ${first}`}); sign.ariaExpanded = String(!folded); sign.classList.toggle('pale', Boolean(its.pale));
     const now = JSON.stringify(its.says); if (now === it.now) return; it.now = now;
     // The field stays in view below a new text.
-    if (document.activeElement === it.field) this.wanted = it.id;
-    texts.replaceChildren(...its.says.map(({at, by, html}) => { const text = made('div', 'text'); text.innerHTML = html; return made('div', 'said', made('div', 'who', made('b', '', by ?? 'you'), ` ${time(at)}`), text); }));
+    if (document.activeElement === it.field && its.says.length > texts.children.length) this.wanted = it.id;
+    texts.replaceChildren(...its.says.map(({html}) => { const text = made('div', 'said'); text.innerHTML = html; return text; }));
   }
 }

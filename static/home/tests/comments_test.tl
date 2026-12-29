@@ -20,7 +20,7 @@ end
 local function says(one: Host.Remark): string
   local out: mut {string} = {}
   for i, said in ipairs(one.says) do
-    out[i] = (said.by or "you") .. ": " .. said.text
+    out[i] = assert(said.html:match("^<p><b>([^<]+)</b> <time ")) .. ": " .. said.text
   end
   return table.concat(out, "; ")
 end
@@ -64,7 +64,7 @@ local function test_a_comment_gets_answers_and_is_closed_and_opened()
     local cook = desk:place("s.md", "Cook the beans")
     assert(comment(desk, "s.md", { text = "beans", start = cook + 9, ["end"] = cook + 14, words = "how long?" }) == nil, desk.refused)
     local both = talks(desk, "s.md", "c1 you: which?\nc2 you: how long?")
-    assert(both.comments![2]!.on.from == cook + 9 and both.comments![1]!.says[1]!.html:find("<p>which?</p>", 1, true) ~= nil)
+    assert(both.comments![2]!.on.from == cook + 9 and both.comments![1]!.says[1]!.html:find("</time> which?</p>", 1, true) ~= nil)
     assert(#both.marks! == 0)
     assert(comment(desk, "s.md", { id = "c1", words = "white ones" }) == nil)
     talks(desk, "s.md", "c1 you: which?; you: white ones\nc2 you: how long?")
