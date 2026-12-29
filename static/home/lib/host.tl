@@ -4,6 +4,11 @@
 ---     {"kind":"show","id":"k3f9a","from":120,"to":140,"jump":true}
 ---     {"n":7,"path":"k3f9a/ctl","data":"press Put"}
 ---
+--- `Tab` in a tag is the call `complete {"at":9,"how":"next"}` to the `ctl` of the window, the column or the page. The answer is a new `tag`, the place of
+--- the `cursor`, and the matches in the `status`, as links to `!Complete N`. A press on one is the call `press Complete N`. `how` can also be `last`
+--- (Shift+Tab), `back` (Escape) or `end` (the cursor leaves the tag). With `"body":true` it completes the last line of a console, and `at` is a position
+--- in that line. The answer is then a new `body`.
+---
 --- The program sends `ready` after its first state. It answers each call except `page/measure` with `did`, which has the number of the call, or 0.
 ---
 --- A position in a text is a number of UTF-16 units, from 0. A range has `from` and `to`, the position after its end. An `id` is that of a window or of
@@ -21,15 +26,16 @@ local record Host
     --- The tag of `id`, in `text`.
     "tag"
     --- The words in the tag of `id` that are commands, as pairs of positions in `ranges`, and the `name` of the window, or "".
+    --- `dim` has those of them that have nothing to do now, such as `Undo` without a change. A press on one does nothing.
     "words"
     --- The right end of the tag of `id`, in `html`. For a window also what its program does now, `work`, and the words for it, `says`, and
     --- whether the window hears speech, `listens`.
     "status"
     --- How to show the window `id`, in `state`.
     "state"
-    --- The text of the window `id`, in `text`.
+    --- The text of the window `id`, in `text`, and the number `n` of this update of it.
     "body"
-    --- More `text` at the end of the window `id`.
+    --- More `text` at the end of the window `id`, and the number `n` of this update of its text.
     "more"
     --- The rendered text of the window `id`, in `html`.
     "html"
@@ -42,8 +48,8 @@ local record Host
     "finds"
     --- The short forms of the times in the rendered texts, in `times`.
     "times"
-    --- The style of the page, in `text`.
-    "style"
+    --- The colors, fonts and sizes, in `theme`. The first one comes before the first `layout`.
+    "theme"
     --- The commands of the shortcuts, by key, in `shortcuts`.
     "shortcuts"
 
@@ -72,15 +78,14 @@ local record Host
     "latest"
     --- Scroll to the start of the window `id`.
     "top"
-    --- Put the cursor at the end of the tag of `id`.
+    --- Put the cursor at the end of the tag of `id`, or of its text if its state has `console`. With `to`, put it at that position of the tag, if the tag
+    --- has the cursor already. With `body` too, that is a position of the text.
     "cursor"
     --- Go to the window `id`, and put the cursor at the end of its text.
     "write"
     --- Bring the window `id` to the place that the host sent (`where`), `data`, in the form of the host: `before` its first text, `back` after a jump, or `lost` for a page that has
     --- no active window (`how`).
     "place"
-    --- The window `id` gets another text: remember the position for `Back`, and go to the start.
-    "leaves"
     --- Do for the window `id` what the key Cmd+Enter does now: `run`, `quote`, `send`, `now`, `back`, `now back` or `note WORD` (`how`).
     "act"
     --- What the line in the tag of `id` was: `run`, `ask` for the words of a note, or `note` (`how`). After a note, `text` then stands after the bar.
@@ -99,6 +104,8 @@ local record Host
     "map"
     --- Move the columns by one, to the left if `by` is -1 and to the right if it is 1.
     "turn"
+    --- Return to the place before the last jump.
+    "back"
     --- Show the column number `n`.
     "column"
     --- The picture `name`, in base64 in `data`.
@@ -136,10 +143,103 @@ local record Host
     free: boolean
     --- Whether it is only as high as its text.
     fits: boolean
+    --- Whether a program takes the lines that the person types at the end of its text.
+    console: boolean
     --- Whether the person writes about a quote.
     quoting: boolean
     --- The key that a program asks for: its host, the start of the key, and a prompt. Or "".
     hidden: string
+    --- Whether its text is Markdown, so that a host can fold its headings.
+    markdown: boolean
+  end
+
+  enum Scheme
+    "dark"
+    "light"
+    --- As the computer of the person says.
+    "both"
+  end
+  enum Side
+    "top"
+    "bottom"
+  end
+  --- The colors, each as #rrggbb or #rrggbbaa.
+  record Colors
+    --- The tag of the page.
+    top?: string
+    --- The tag of a column.
+    column?: string
+    --- The tag of a window.
+    tag?: string
+    --- The body.
+    paper?: string
+    --- The lines between the parts.
+    line?: string
+    --- Tags and headings.
+    ink?: string
+    --- The text of a body.
+    text?: string
+    --- Less important text.
+    soft?: string
+    --- Links and commands.
+    link?: string
+    --- Behind code.
+    field?: string
+    --- The selection.
+    pick?: string
+    --- What a program marked.
+    marked?: string
+    --- New text by someone else.
+    new?: string
+    --- The position of a deletion.
+    gone?: string
+    --- Syntax colors.
+    c_comment?: string
+    c_keyword?: string
+    c_string?: string
+    c_number?: string
+    c_constant?: string
+    c_function?: string
+    c_type?: string
+    c_property?: string
+    c_operator?: string
+    c_heading?: string
+    c_link?: string
+    c_strong?: string
+    c_emphasis?: string
+    c_quote?: string
+    c_mark?: string
+  end
+  record Sizes
+    --- The font of rendered texts, in points.
+    size?: number
+    --- The font of tags, code and plain texts, in points.
+    mono_size?: number
+    --- The height of a line, in times of its font.
+    spacing?: number
+    --- The space beside a text, in points.
+    pad?: number
+    --- The radius of the corners, in points.
+    round?: number
+    --- The maximum width of a line of text, in times of `size`.
+    width?: number
+    --- The minimum width of a column, in times of `size`.
+    column_width?: number
+  end
+  --- How everything looks: the file theme.tl of the person (lib/theme.tl). A file can leave out any value, and the message always has all of them
+  --- except `night`.
+  record Theme
+    scheme?: Scheme
+    colors?: Colors
+    --- The colors by night, if `scheme` is `both`.
+    night?: Colors
+    --- The names of the fonts for rendered texts, the first one that is there. A name can be one of CSS, such as `system-ui`.
+    sans?: {string}
+    --- The same for tags, code and plain texts.
+    mono?: {string}
+    sizes?: Sizes
+    --- The side of the tag of a window.
+    tags?: Side
   end
 
   --- A line of the program. The fields that go with each `kind` are above.
@@ -150,6 +250,7 @@ local record Host
     html?: string
     name?: string
     ranges?: {{integer}}
+    dim?: {{integer}}
     from?: integer
     to?: integer
     jump?: boolean
@@ -166,11 +267,14 @@ local record Host
     colors?: {string: {integer}}
     units?: integer
     times?: {string: string}
+    theme?: Theme
     shortcuts?: {string: string}
     how?: string
     body?: boolean
     by?: integer
     n?: integer
+    --- For `body`: this is the output of another run, so show it from its start and follow it.
+    anew?: boolean
     took?: number
     error?: string
     data?: string
@@ -181,6 +285,11 @@ local record Host
   --- A line of the host: the person wrote `data` to `path`. The paths are those of apps/windows/main.tl.
   record Call
     n?: integer
+    --- For a text that the person changed: the number of the last update of it (`body` or `more`) that the host has shown. The program then keeps
+    --- what others changed after that.
+    on?: integer
+    --- For the text of a console: the number of lines that Enter or a paste ended. They run.
+    lines?: integer
     path: string
     data: string
   end

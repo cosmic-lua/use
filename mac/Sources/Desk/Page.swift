@@ -21,7 +21,8 @@ public final class Page: NSView, Owner {
   private var key: Data?
   private var machine: Machine?
   private(set) var look: Look
-  private var style: Style
+  /// The theme. The app keeps it, so that the next start has its colors at once.
+  public var style: Style { didSet { dress(); room() } }
 
   var strip = Strip()
   private(set) var windows: [String: WindowView] = [:], columns: [String: ColumnView] = [:]
@@ -53,9 +54,9 @@ public final class Page: NSView, Owner {
   /// Counts the layouts of the program. A drag ends when a new one comes, because it can name other windows.
   private var layouts = 0
 
-  public init(_ places: Places, keys: Keys, seal: Seal) {
-    self.places = places; self.keys = keys; self.seal = seal; vault = Vault(places); bridge = Bridge(places)
-    style = Style((try? String(contentsOf: places.files.appendingPathComponent("style.css"), encoding: .utf8)) ?? "")
+  public init(_ places: Places, keys: Keys, seal: Seal, bridge: Bridge?) {
+    self.places = places; self.keys = keys; self.seal = seal; vault = Vault(places); self.bridge = bridge
+    style = Style()
     look = Look(style, dark: true); numbers = Numbers(look: look); status = Status(look: look)
     super.init(frame: .zero)
     for one in [bar, tag_, numbers, status, under, area] { addSubview(one) }
@@ -145,16 +146,16 @@ public final class Page: NSView, Owner {
     machine?.call(path, data, n: calls)
   }
   /// The pictures in the texts, by path, with the version of each file.
-  private var pictures: [String: (stamp: String, image: NSImage?)] = [:]
+  private var pictures: [String: (stamp: String, image: Picture?)] = [:]
   /// Returns the picture in a file. If the file is new or has changed, requests it.
-  func picture(_ file: String, _ stamp: String) -> NSImage? {
+  func picture(_ file: String, _ stamp: String) -> Picture? {
     let known = pictures[file]; if known?.stamp == stamp { return known?.image }
     pictures[file] = (stamp, known?.image); write("page/ctl", "picture \(file)"); return known?.image
   }
-  /// Gives a picture of pixels the size that a browser gives it: one point for each pixel.
-  private static func sized(_ image: NSImage) -> NSImage {
-    if let one = image.representations.first, one is NSBitmapImageRep { image.size = NSSize(width: one.pixelsWide, height: one.pixelsHigh) }
-    return image
+  /// Takes the bytes of the picture in a file.
+  private func took(_ file: String, _ data: Data?) {
+    pictures[file]?.image = data.flatMap { Picture($0) { [weak self] one in self?.windows.values.forEach { $0.sheet.moved(one) } } }
+    windows.values.forEach { $0.sheet.pictured(file) }
   }
   /// Whether the program has processed all that the person did.
   public var settled: Bool { seen == calls }
@@ -193,7 +194,8 @@ public final class Page: NSView, Owner {
       room()
     case "tag": its?.put(it.text ?? "")
     case "words":
-      its?.words = (it.ranges ?? []).compactMap { $0.count == 2 && $0[0] <= $0[1] && $0[1] <= its!.content.length ? NSRange(location: $0[0], length: $0[1] - $0[0]) : nil }
+      let ranges = { (all: [[Int]]?) in (all ?? []).compactMap { $0.count == 2 && $0[0] <= $0[1] && $0[1] <= its!.content.length ? NSRange(location: $0[0], length: $0[1] - $0[0]) : nil } }
+      if let its { its.dim = ranges(it.dim); its.words = ranges(it.ranges).filter { !its.dim.contains($0) } }
       one?.name = it.name ?? ""
     case "status":
       if it.id == "page" { status.pieces = pieces(it.html ?? "") }
@@ -203,11 +205,11 @@ public final class Page: NSView, Owner {
     case "more": one?.add(it.text ?? ""); room()
     case "html": one?.draw(it.html ?? ""); room()
     case "times": windows.values.forEach { $0.sheet.tell(it.times?.all ?? [:]) }
-    case "picture": if let file = it.name { pictures[file]?.image = it.data.flatMap { Data(base64Encoded: $0) }.flatMap(NSImage.init(data:)).map(Self.sized); windows.values.forEach { $0.sheet.pictured(file) } }
+    case "picture": if let file = it.name { took(file, it.data.flatMap { Data(base64Encoded: $0) }) }
     case "marks": one?.mark(it.text ?? "")
     case "colors": one?.color(it.colors?.all, units: it.units)
     case "finds": one?.found((it.ranges ?? []).filter { $0.count == 2 })
-    case "style": style = Style((try? String(contentsOf: places.files.appendingPathComponent("style.css"), encoding: .utf8)) ?? "", it.text ?? ""); dress()
+    case "theme": if let theme = it.theme { style = theme }
     case "shortcuts": shortcuts = it.shortcuts?.all ?? [:]
 
     case "focus": if let one { jump(one) }
@@ -222,7 +224,7 @@ public final class Page: NSView, Owner {
     case "place":
       guard let one, !(it.how == "lost" && current != nil), let place = it.data.flatMap({ try? JSONDecoder().decode(Where.self, from: Data($0.utf8)) }) else { return }
       if it.how == "before" { one.before = place } else { one.restore(place) }
-    case "leaves": one?.leave()
+    case "back": back()
     case "act": one?.tag_.act(it.how ?? "")
     case "entered": one?.entered(it.how ?? "", it.text ?? "")
     case "turn": turn(by: it.by ?? 0)
@@ -252,10 +254,10 @@ public final class Page: NSView, Owner {
     look = Look(style, dark: style.scheme == "dark" || (style.scheme != "light" && dark))
     window?.appearance = style.scheme == "dark" ? NSAppearance(named: .darkAqua) : style.scheme == "light" ? NSAppearance(named: .aqua) : nil
     window?.backgroundColor = look.top
-    bar.color = look.top; under.color = look.line; area.color = look.paper; tag_.look = look; numbers.look = look; status.look = look; strip.narrowest = look.style.number("column-width", 320)
+    bar.color = look.top; under.color = look.line; area.color = look.paper; tag_.look = look; numbers.look = look; status.look = look; strip.narrowest = look.style.number("column_width", 320)
     windows.values.forEach { $0.dress() }; columns.values.forEach { $0.dress() }; needsLayout = true
   }
-  public override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); if style.scheme.contains(" ") { dress() } }
+  public override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); if style.scheme == "both" { dress() } }
   public override func viewDidMoveToWindow() { dress() }
   public override func setFrameSize(_ size: NSSize) { super.setFrameSize(size); strip.width = size.width; strip.settle(); needsLayout = true; room() }
 
@@ -405,8 +407,7 @@ public final class Page: NSView, Owner {
   }
   /// Jumps to a window, which `go` shows. `Back` returns from there.
   func jump(_ to: WindowView, _ go: () -> Void = {}) {
-    let from = current.flatMap { windows[$0.id] == nil ? nil : $0 === to ? $0.leaving ?? $0.position : $0.position }
-    to.leaving = nil
+    let from = current.flatMap { windows[$0.id] == nil ? nil : $0.position }
     sees(to); go(); window?.makeFirstResponder(to.view); choose(to)
     guard let from else { return }
     write("page/ctl", "jumped \(json(["n": step, "from": from, "to": to.position]))"); step += 1
@@ -424,7 +425,7 @@ public final class Page: NSView, Owner {
     let name = names[key] ?? ((0xF704...0xF70F).contains(sign.value) ? "f\(sign.value - 0xF703)" : key), flags = event.modifierFlags
     return [(NSEvent.ModifierFlags.command, "cmd"), (.control, "ctrl"), (.option, "alt"), (.shift, "shift")].filter { flags.contains($0.0) }.map(\.1).joined(separator: "+") + (flags.intersection([.command, .control, .option, .shift]).isEmpty ? "" : "+") + name
   }
-  /// Does what the person's file `shortcuts` says about these keys: for the tag or window with the cursor, or else for the active window. Returns false if
+  /// Does what the person's file `shortcuts.tl` says about these keys: for the tag or window with the cursor, or else for the active window. Returns false if
   /// it says nothing about them.
   public func shortcut(_ event: NSEvent) -> Bool {
     let at = window?.firstResponder
@@ -451,15 +452,15 @@ public final class Page: NSView, Owner {
   }
   /// Stores files from outside, and opens each in a new window beside `one`. Returns false if there are none.
   func bring(_ board: NSPasteboard, beside one: WindowView?) -> Bool {
-    let near = one?.id ?? current?.id
-    func send(_ name: String, _ read: () throws -> Data) {
-      var its: [String: Any] = ["name": name]; its["window"] = near
-      do { its["data"] = try read().base64EncodedString() } catch { its["fault"] = error.localizedDescription }
-      write("page/drop", json(its))
-    }
-    if let files = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !files.isEmpty { files.forEach { file in send(file.lastPathComponent) { try Data(contentsOf: file) } }; return true }
+    if let files = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !files.isEmpty { bring(files, beside: one); return true }
     guard let image = board.data(forType: .png) ?? board.data(forType: .tiff).flatMap({ NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:]) }) else { return false }
-    send("image.png") { image }; return true
+    send("image.png", beside: one) { image }; return true
+  }
+  func bring(_ files: [URL], beside one: WindowView?) { for file in files { send(file.lastPathComponent, beside: one) { try Data(contentsOf: file) } } }
+  private func send(_ name: String, beside one: WindowView?, _ read: () throws -> Data) {
+    var its: [String: Any] = ["name": name]; its["window"] = one?.id ?? current?.id
+    do { its["data"] = try read().base64EncodedString() } catch { its["fault"] = error.localizedDescription }
+    write("page/drop", json(its))
   }
 }
 

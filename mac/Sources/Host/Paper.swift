@@ -13,9 +13,9 @@ public struct Paper {
   }
   public struct Run { public var range: NSRange, face: Face }
   public enum Side { case left, middle, right }
-  /// A paragraph. It ends with its line break.
+  /// A paragraph. It ends with its line break. Without `high` it has the normal height of a line.
   public struct Line {
-    public var range = NSRange(), high = 0.0, above = 0.0, left = 0.0, boxes: [Box] = [], side = Side.left
+    public var range = NSRange(), high: Double?, above = 0.0, left = 0.0, boxes: [Box] = [], side = Side.left
     /// Whether a sign stands before the paragraph, whether the paragraph is one line that ends with `…`, the place of the words after a label, and
     /// whether it has a picture or a field.
     public var hangs = false, cut = false, tab: Double?, items = false
@@ -23,7 +23,7 @@ public struct Paper {
   public enum Kind: Equatable { case code, words, quote, fold, rule, cell(row: Int, column: Int, table: Table) }
   /// A box around paragraphs.
   public final class Box { public let kind: Kind, above: Double, left: Double; init(_ kind: Kind, above: Double, left: Double) { self.kind = kind; self.above = above; self.left = left } }
-  public final class Table: Equatable { public var columns = 0; public static func == (a: Table, b: Table) -> Bool { a === b } }
+  public final class Table: Equatable { public var columns = 0, rows = 0; public static func == (a: Table, b: Table) -> Bool { a === b } }
   /// A part of a form that the person can change. `from` is its place in the text of the block, and a part without it cannot be changed.
   public struct Input: Equatable {
     public enum Kind { case text, check, radio }
@@ -138,7 +138,7 @@ public struct Paper {
   }
   /// Writes the sign that waits for its paragraph.
   private mutating func signs(_ line: inout Line) { if let one = sign { sign = nil; make(one.text + "\t", one.face); line.hangs = true } }
-  private mutating func paragraph(_ kids: [Node], _ face: Face, _ line: Line = Line(high: 1.4), between: String = "") {
+  private mutating func paragraph(_ kids: [Node], _ face: Face, _ line: Line = Line(), between: String = "") {
     var line = line
     if kids.allSatisfy({ $0.name.isEmpty && $0.text.allSatisfy(\.isWhitespace) }) { return }
     let from = end; signs(&line); let start = end
@@ -146,7 +146,7 @@ public struct Paper {
     ends(from, line, face)
   }
   /// Writes kids of any kind. Those that stand in a line make a paragraph together.
-  private mutating func flow(_ kids: [Node], _ face: Face, _ line: Line = Line(high: 1.4), between: String = "") {
+  private mutating func flow(_ kids: [Node], _ face: Face, _ line: Line = Line(), between: String = "") {
     var row: [Node] = []
     for kid in between.isEmpty ? kids : kids.filter({ !$0.name.isEmpty }) {
       if inline(kid) { row.append(kid); continue }
@@ -157,7 +157,7 @@ public struct Paper {
   private mutating func space(_ size: Double) { below = max(below, size) }
   /// Writes `inside` in a box. `room` is the space above and below the paragraphs in the box.
   private mutating func box(_ kind: Kind, _ inside: (inout Paper) -> Void) {
-    if sign != nil { var line = Line(high: 1.4); let from = end; signs(&line); ends(from, line, Face()) }
+    if sign != nil { var line = Line(); let from = end; signs(&line); ends(from, line, Face()) }
     let was = left; boxes.append(Box(kind, above: below, left: left)); left = 0; below = 0
     inside(&self); boxes.removeLast(); left = was; below = 0
   }
@@ -166,13 +166,13 @@ public struct Paper {
     var face = face
     switch node.name {
     case "": if top { flow([node], face) }
-    case "works": space(0); let from = end; face.color = "soft"; make("…", face); ends(from, Line(high: 1.4), face)
+    case "works": space(0); let from = end; face.color = "soft"; make("…", face); ends(from, Line(), face)
     case "h1", "h2", "h3", "h4", "h5", "h6":
       let size: Double = ["h1": 1.5, "h2": 1.19, "h3": 1.06][node.name] ?? 1; face.size *= size; face.bold = true; face.color = "ink"
       if !(top && place.first) { space(1.2 * size) }
       paragraph(node.kids, face, Line(high: node.name == "h1" ? 1.2 : 1.3)); space(0.3 * size)
     case "p":
-      if top && place.quoted { var line = Line(high: 1.4); line.side = .right; space(place.first ? 0 : 1.8); paragraph(node.kids, face, line); return }
+      if top && place.quoted { var line = Line(); line.side = .right; space(place.first ? 0 : 1.8); paragraph(node.kids, face, line); return }
       flow(node.kids, face); space(1)
     case "ul", "ol":
       left += 1.5; var n = Int(node["start"] ?? "") ?? 1
@@ -190,7 +190,7 @@ public struct Paper {
         walk(node, face)
         if its.end == from || its.text.character(at: its.end - 1) != 10 { its.put("\n", face) }
         var at = from
-        while at < its.end { let next = its.text.range(of: "\n", range: NSRange(location: at, length: its.end - at)); its.lines.append(Line(range: NSRange(location: at, length: NSMaxRange(next) - at), high: 1.4, boxes: its.boxes)); at = NSMaxRange(next) }
+        while at < its.end { let next = its.text.range(of: "\n", range: NSRange(location: at, length: its.end - at)); its.lines.append(Line(range: NSRange(location: at, length: NSMaxRange(next) - at), boxes: its.boxes)); at = NSMaxRange(next) }
       }
       space(1)
     case "blockquote":
@@ -202,11 +202,11 @@ public struct Paper {
     case "table":
       let table = Table(), above = below; var row = 0
       func rows(_ node: Node) -> [Node] { node.name == "tr" ? [node] : node.kids.flatMap(rows) }
-      let all = rows(node); table.columns = all.map(\.elements.count).max() ?? 0
+      let all = rows(node); table.columns = all.map(\.elements.count).max() ?? 0; table.rows = all.count
       for one in all {
         for column in 0..<table.columns {
           let cell = column < one.elements.count ? one.elements[column] : Node("td"); var its = face; if cell.name == "th" { its.bold = true; its.color = "ink" }
-          var line = Line(high: 1.4); line.side = cell["align"] == "right" ? .right : cell["align"] == "center" ? .middle : .left
+          var line = Line(); line.side = cell["align"] == "left" ? .left : cell["align"] == "center" ? .middle : .right
           below = row == 0 ? above : 0
           box(.cell(row: row, column: column, table: table)) { let from = $0.end; $0.flow(cell.kids, its, line); if $0.end == from { $0.ends(from, line, its, empty: true) } }
         }
@@ -214,7 +214,7 @@ public struct Paper {
       }
       space(1)
     case "form": block = Int(node["data-block"] ?? "") ?? 0; flow(node.kids, face); block = 0; space(0.9)
-    case "svg": let from = end; item(.drawing(node), face); ends(from, Line(high: 1.4), face)
+    case "svg": let from = end; item(.drawing(node), face); ends(from, Line(), face)
     case "details": details(node, face)
     case "div" where node.has("fold"):
       face.color = "soft"; face.size *= 0.88; sign = ("·", face); hidden = block > 0; var line = Line(high: 1.5); line.cut = true; left += 1; paragraph(node.kids, face, line); left -= 1; hidden = false
@@ -227,7 +227,7 @@ public struct Paper {
     for (n, kid) in node.elements.enumerated() {
       if n > 0 { space(gap) }
       if !inline(kid) { block(kid, face); continue }
-      var line = Line(high: gap < 0.5 ? 1.5 : 1.4); line.tab = kid.name == "label" || kid.has("choice") ? 7.75 : nil; paragraph([kid], face, line)
+      var line = Line(high: gap < 0.5 ? 1.5 : nil); line.tab = kid.name == "label" || kid.has("choice") ? 7.75 : nil; paragraph([kid], face, line)
     }
   }
   private mutating func details(_ node: Node, _ face: Face) {

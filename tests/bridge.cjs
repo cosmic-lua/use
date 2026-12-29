@@ -1,4 +1,4 @@
-// The page from a bridge (cmd/bridge/main.tl): the sign-in with a passkey of a stand-in device, and agents whose turns are processes of stand-ins for
+// The page from a bridge (cmd/bridge): the sign-in with a passkey of a stand-in device, and agents whose turns are processes of stand-ins for
 // Claude Code and Antigravity (data/claude, data/agy). BRIDGE names another bridge to test, such as `python3 FILE`.
 const {spawn, execFileSync} = require('child_process'), fs = require('fs'), net = require('net'), os = require('os'), path = require('path');
 require('./try.cjs')(async (page, site) => {

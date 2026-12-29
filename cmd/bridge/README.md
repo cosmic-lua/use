@@ -6,7 +6,7 @@ gives the page, starts a process of one of them for each turn of an agent, and p
 `main.tl` is the reference, in cosmic:
 
 ```sh
-bin/cosmic cmd/bridge/main.tl [PORT] [SITE]
+bin/cosmic cmd/bridge [PORT] [SITE]
 ```
 
 It prints the address where you sign in. The first time, you create a passkey there. Then type `Claude` or `Antigravity` in the tag of a window. PORT is 8100 and
@@ -33,9 +33,10 @@ The page and the bridge have the same origin, `http://localhost:PORT`. The brows
   lines `user` and `control_response`, and the `control_request` with the subtype `interrupt`. For all others it returns 400, because some of them
   start a program on the computer. For Antigravity, it accepts the answers and the requests that `METHODS` in `main.tl` lists. It chooses the
   folder and the tools of a conversation itself, and passes on only text.
-- `GET /agents?ID=SEEN&...` returns `{ID: {"lines": [...], "ended": false}, ...}` with the lines after the first SEEN ones. It waits up to 20
-  seconds for a line or an end. The bridge then deletes the SEEN lines. An agent that it does not know has ended. Without a query it returns `{}`
-  at once.
+- `GET /agents?ID=SEEN&...` returns `{ID: {"lines": [...], "ended": false, "why": ""}, ...}` with the lines after the first SEEN ones. If the agent has
+  ended, `why` can have the last words of its standard error. It waits up to 20
+  seconds for a line or an end. The bridge then deletes the SEEN lines. An agent that it does not know has ended. Without a query it returns
+  at once which programs this computer has: `{"programs": {"claude": true, "antigravity": false}}`. A bridge that returns `{}` has Claude Code.
 - `DELETE /agents/ID` ends the process and returns 204.
 
 Antigravity asks for the tools by MCP over HTTP, so the bridge passes these requests on:

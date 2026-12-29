@@ -1,10 +1,8 @@
-// What the dev server adds to each page (cmd/dev/main.tl). A saved file loads the page again. A saved stylesheet takes the place of the old one, and a saved
+// What the dev server adds to each page (cmd/dev). A saved file loads the page again. A saved stylesheet takes the place of the old one, and a saved
 // file of the home folder goes to the program that holds the windows. The faults of Teal are shown until they are fixed.
-const here = new URL(import.meta.url), seen = here.searchParams.get('page'), told = document.createElement('pre'), WORN = '/home/style.css';
+const here = new URL(import.meta.url), seen = here.searchParams.get('page'), told = document.createElement('pre');
 let css = here.searchParams.get('css'), came = Number(here.searchParams.get('came')), sending = Promise.resolve();
 Object.assign(told.style, {position: 'fixed', inset: 'auto 0 0', zIndex: 99999, margin: 0, padding: '12px 16px', maxHeight: '50vh', overflow: 'auto', whiteSpace: 'pre-wrap', font: '12px/1.5 monospace', color: '#fff', background: '#7a1f1f'});
-const text = () => fetch(WORN).then(got => got.text());
-let worn = text();
 
 /** Loads each stylesheet again. The old one stays until the new one is there, so nothing flashes. */
 async function styled() {
@@ -15,9 +13,6 @@ async function styled() {
     link.onload = () => { old.remove(); delete link.dataset.coming; done(); }; link.onerror = () => { link.remove(); done(); };
     old.after(link);
   })));
-  // The page also has the person's copy of this stylesheet, which wins. It changes too, unless the person has edited it.
-  const before = await worn, after = await (worn = text());
-  if (document.adoptedStyleSheets.length && localStorage.getItem('style') === before) { localStorage.setItem('style', after); document.adoptedStyleSheets[0].replaceSync(after); }
 }
 
 /** Sends the files of the home folder in `home`, the number of the newest change of each by its name, that this page does not have yet. */

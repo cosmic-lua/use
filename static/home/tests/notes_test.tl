@@ -3,12 +3,12 @@
 local Desk = require("tests.desk")
 local Test = require("cosmic.test")
 
-Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.txt", letters = "r" }, { path = "lib", letters = "r" }, { path = "settings.txt", letters = "r" }, { path = "shortcuts.txt", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "style.css", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.txt", letters = "r" } }, loopback = { "127.0.0.1" } }
+Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
 
 --- Writes the note `words` about `about` in the window `name`.
 local function note(desk: Desk, name: string, about: string, words: string)
   desk:select(name, about)
-  desk:line(name, words)
+  desk:comment(name, words)
   desk:select(name, "")
 end
 
@@ -64,7 +64,7 @@ local function test_the_address_of_a_short_note_finds_its_word_again()
     end
     for i, start in ipairs(starts) do
       w.held = { start = start, ["end"] = start + 6, text = "window" }
-      desk:line("w.md", "note " .. tostring(i))
+      desk:comment("w.md", "note " .. tostring(i))
     end
     w.held = nil
     local notes = desk:text("+Notes", "note " .. tostring(#starts))
@@ -125,11 +125,40 @@ local function test_a_quote_moves_to_the_notes_and_back()
   end, { files = { ["s.md"] = "One a. Two b. Three c.\n" } })
 end
 
+local function test_a_click_on_a_line_of_grep_goes_to_that_line()
+  Desk.run(function(desk)
+    --- Clicks `at` in the output `out`, and checks the file and the selection there.
+    local function goes(out: string, at: string, name: string, wanted: string)
+      if desk:has(name) ~= nil then desk:select(name, "") end
+      desk:ctl(out, "look " .. tostring(desk:place(out, at)))
+      desk:selected(name, wanted)
+    end
+    desk:line("home.md", "cd proj; grep -n map *")
+    desk:text("proj/+grep", "plan.md:3:- a map")
+    desk:ctl("proj/+grep", "look " .. tostring(desk:place("proj/+grep", "plan.md:3")))
+    desk:selected("proj/plan.md", "- a map")
+    goes("proj/+grep", "a map", "proj/plan.md", "- a map")
+    goes("proj/+grep", "b:4:c.txt", "proj/b:4:c.txt", "x map")
+    desk:line("proj/plan.md", "grep -rnC1 map .")
+    desk:text("proj/+grep", "./plan.md-2-- tickets")
+    goes("proj/+grep", "z map", "proj/plan.md-2-z.md", "z map")
+    goes("proj/+grep", "./plan.md-2", "proj/plan.md", "- tickets")
+    goes("proj/+grep", "nacks", "proj/plan.md", "- snacks")
+    desk:line("proj/plan.md", "echo 'plan.md:4:3: text'; echo 'at plan.md:3: in main'")
+    desk:text("proj/+echo", "in main")
+    goes("proj/+echo", "text", "proj/plan.md", "- snacks")
+    goes("proj/+echo", "plan.md:3", "proj/plan.md", "- a map")
+    -- A name of a missing file is no address in another file.
+    desk:line("home.md", "win plumb proj/plan.md-3-old")
+    desk:text("+Errors", "proj/plan.md-3-old: there is no such file")
+  end, { files = { ["proj/plan.md"] = "# Bring\n- tickets\n- a map\n- snacks\n", ["proj/b:4:c.txt"] = "one\nx map\n", ["proj/plan.md-2-z.md"] = "one\nz map\n" } })
+end
+
 local function test_a_fault_that_an_app_prints_leads_to_its_line()
   Desk.run(function(desk)
     desk:line("home.md", "cd proj; Bad")
-    local out = desk:text("+cd", "main.tl:2").body
-    desk:ctl("+cd", "look " .. tostring(assert(out:find("main.tl:2", 1, true)) - 1))
+    local out = desk:text("proj/+Bad", "main.tl:2").body
+    desk:ctl("proj/+Bad", "look " .. tostring(assert(out:find("main.tl:2", 1, true)) - 1))
     desk:window("apps/Bad/main.tl")
     desk:selected("apps/Bad/main.tl", 'local x: integer = "a"')
   end, { files = { ["proj/a.txt"] = "", ["apps/Bad/main.tl"] = 'local y = 1\nlocal x: integer = "a"\nprint(x, y)\n' } })

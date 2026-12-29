@@ -1,7 +1,8 @@
---- Corrects the output of speech recognition: names on the page, such as `parse_line` or `home.md`, and the entries of the person's file `words.txt`. A
+--- Corrects the output of speech recognition: names on the page, such as `parse_line` or `home.md`, and the entries of the person's file `words.tl`. A
 --- change to this file applies after the page loads again.
 
-local String = require("cosmic.string")
+local Data = require("lib.data")
+local Shape = require("cosmic.shape")
 
 local record Heard
   --- Maps what is heard, reduced to lower-case letters and digits, to what is written.
@@ -28,15 +29,15 @@ function Heard.add(names: mut {string: string}, text: string)
   end
 end
 
---- Adds the entries of the file `words.txt`. A line has the heard text, a colon and the replacement. A line without a colon is a word with its correct
---- spelling.
-function Heard.own(names: mut {string: string}, text: string)
-  for line in String.lines(text) do
-    local bare = String.trim(line)
-    if bare == "" or bare:sub(1, 1) == "#" then continue end
-    local said, meant = bare:match("^(.-)%s*:%s+(.+)$")
-    names[key_of(said or bare)] = meant or bare
+--- Adds the entries of the file `words.tl` with the content `text`. Returns the errors in it. If there is one, no entry counts.
+function Heard.own(names: mut {string: string}, text: string): {string}
+  local file = Data.file("words.tl", text, Shape.map(Shape.string))
+  if #file.faults > 0 then return file:sorted() end
+  for _, said in ipairs(file:names()) do
+    local meant = file.values[said]
+    if meant is string then names[key_of(said)] = meant end
   end
+  return {}
 end
 
 --- Replaces the spoken names in `text` with their written form. If `prose` is false, `text` is a line of the shell, and the capital letter at its

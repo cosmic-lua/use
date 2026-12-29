@@ -6,7 +6,9 @@ way of the editor Acme. The machine behind it is [cosmic](https://github.com/cos
 - `static/` is the page. `app.js` draws the windows and reports what a person does. `worker.js` starts the machine. `github.js` signs in to GitHub.
   `tailnet.js` starts the node of a tailnet (`tailnet.tl`) beside the machine, and leads the connections of programs to it.
 - `static/home/` has the files that a person finds in their home folder, among them all programs of the page: `apps/windows` holds the windows,
-  and each other folder of `apps` is an app. `home.md` is the first text that a person sees. A person can change each file in the page.
+  and each other folder of `apps` is an app. `home.md` is the first text that a person sees. It lists the parts of the guide in `guide/`,
+  and `practice/` has the file that the guide works with. If you change what the page does, change the part of the guide that describes it. A person
+  can change each file in the page.
 - [`static/home/lib/host.tl`] names each message between the program of the windows and the page, for another host or a test.
 - `mac/` is the same page as an app for the Mac, in Swift. It runs the machine as a normal program, and draws the windows itself.
 - `static/home/tests/` has the tests of these programs. `tests/` has the tests that need a browser.
@@ -14,6 +16,7 @@ way of the editor Acme. The machine behind it is [cosmic](https://github.com/cos
   the documentation: `/docs`, `/errors`, `/guides` and `/help`. `cmd/deploy` publishes it. `cmd/sign_in` is the Worker that passes the sign-in to
   GitHub on, because a page cannot read the answers of github.com. It stores nothing. `site/` has the modules of these programs.
 - `cmd/bridge/` lets the Claude Code or the Antigravity of a computer be the agent in a window (cmd/bridge/README.md).
+- `ios/` is the app for the iPhone and the iPad, for now one screen. `cmd/ios` compiles it and sends it to TestFlight.
 - `icon/` has the drawings of the app's icon. `app.svg` has round corners, for [`static/cosmic-192.png`] and [`static/cosmic-512.png`]. `square.svg` is
   for [`static/cosmic-square-512.png`]: iPhone and Android cut the corners themselves. A browser tab shows [`static/cosmic.svg`], a simpler drawing
   for small sizes, or the PNG if it cannot read SVG.
@@ -23,24 +26,28 @@ way of the editor Acme. The machine behind it is [cosmic](https://github.com/cos
 ## Change it and look at it
 
 ```sh
-bin/cosmic cmd/dev/main.tl
+bin/cosmic cmd/dev
 ```
 
 The page is then at http://localhost:8190. The first start makes the parts that the page needs from cosmic. After you save a file in `static/`, the
 page shows the change. A stylesheet takes effect at once. An app, a view or a text in `static/home/` goes to the running page: a window that runs the
 app by its name runs it again. Any other file loads the page again, such as a module in `lib/` or the app `windows`. The page also shows the faults of its Teal programs.
 
+With `?new` at the end of the address (http://localhost:8190/?new, https://use.cosmic.as/?new), each load starts a new machine. It has only the files that come
+with the page, and the browser does not store its disk or its keys.
+
 To change cosmic too, name the cosmic of a checkout. Build it once for all systems, because the page needs its WebAssembly core:
 
 ```sh
 (cd ../cosmic && bin/zig build boot -Dboot-cores=all)
-COSMIC_TOOL=../cosmic/bin/cosmic bin/cosmic cmd/dev/main.tl
+COSMIC_TOOL=../cosmic/bin/cosmic bin/cosmic cmd/dev
 ```
 
 A saved Teal file of cosmic then builds that cosmic, makes the parts again and loads the page. After a change of its C code or of
 `js/core.js`, run `bin/zig build` as above.
 
-The app for the Mac needs a Mac with Apple's command line tools. `bin/cosmic cmd/mac/main.tl make` makes it, and `check` in place of `make` tests it:
+The app for the Mac needs a Mac with Apple's command line tools. `bin/cosmic cmd/mac/main.tl make` makes it, and `check` in place of `make`
+tests it, with Node for the stand-ins of its agents (`tests/data`):
 
 ```sh
 bin/cosmic cmd/mac/main.tl make && open o/mac/cosmic.app
@@ -52,7 +59,7 @@ that only Touch ID or the password of this Mac gives. It cannot sign in to GitHu
 ## Check it
 
 ```sh
-bin/cosmic check && bin/cosmic test cmd && bin/cosmic cmd/site/main.tl check
+bin/cosmic check && bin/cosmic test cmd && bin/cosmic cmd/site check
 (cd static/home && COSMIC_TREE=. ../../bin/cosmic test tests)
 ```
 
@@ -61,7 +68,7 @@ sends the presses and lines of a person, and reads what the page would show. Mos
 the model. Write a test in this way unless it is about the browser itself: the selection, focus, sizes, storage or keys at the network.
 
 ```sh
-bin/cosmic cmd/site/main.tl make && bin/cosmic cmd/site/main.tl lay
+bin/cosmic cmd/site make
 node tests/run.mjs
 ```
 
@@ -69,16 +76,27 @@ The few tests of the browser need Node and the Playwright that [`tests/package.j
 
 ## Publish it
 
-`cmd/site/main.tl lay` also compiles the programs that each start runs ([`site/builds.tl`]), so that a browser does not have to. The page of `cmd/dev`
+`cmd/site make` also compiles the programs that each start runs ([`site/builds.tl`]), so that a browser does not have to. The page of `cmd/dev`
 compiles them itself.
 
 A push to `main` runs the workflow `site`. It runs the checks and the tests without a browser, and publishes the site if they pass. A pull
 request also runs the browser tests. https://use.cosmic.as/commit.txt
-names the commit that is published. A person who has the page open keeps the version that they have until they load the page again.
+names the commit that is published. After that, a page that is open can need a new load.
+The browser of each visitor keeps the files of the page (`cosmic pack --page --app`), so the page also starts without a network.
+
+The workflow `ios` sends the app to TestFlight when a person or an agent starts it, not at a push. App Store Connect must have the app first, with the
+bundle ID that the Xcode project names, and an internal group in its TestFlight tab, which then gets each build. The environment `apple` holds its key
+of App Store Connect ([`cmd/ios/main.tl`] names the variables):
+
+```sh
+gh workflow run ios.yml                 # sign the app and send it
+gh workflow run ios.yml -f what=build   # only compile it
+```
 
 A commit message that says "cosmic PR N" means pull request N of cosmic.
 
 [`bin/cosmic`]: bin/cosmic
+[`cmd/ios/main.tl`]: cmd/ios/main.tl
 [`site/builds.tl`]: site/builds.tl
 [`static/cosmic-192.png`]: static/cosmic-192.png
 [`static/cosmic-512.png`]: static/cosmic-512.png

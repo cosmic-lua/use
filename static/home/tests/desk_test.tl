@@ -3,7 +3,7 @@
 local Desk = require("tests.desk")
 local Test = require("cosmic.test")
 
-Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.txt", letters = "r" }, { path = "lib", letters = "r" }, { path = "settings.txt", letters = "r" }, { path = "shortcuts.txt", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "style.css", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.txt", letters = "r" } }, loopback = { "127.0.0.1" } }
+Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
 
 local function test_a_line_runs_in_its_own_window()
   Desk.run(function(desk)
@@ -12,5 +12,78 @@ local function test_a_line_runs_in_its_own_window()
     assert(desk:text("+echo", "hi").body == "hi\n", desk:picture())
     desk:line("home.md", "win ls")
     desk:text("+win", "home.md")
+  end)
+end
+
+local function test_cd_before_a_line_sets_the_folder()
+  Desk.run(function(desk)
+    desk:line("home.md", "cd sub && ls")
+    desk:text("sub/+ls", "one.txt")
+    assert(desk:window("sub/+ls").tag:find("| ls$") ~= nil, desk:picture())
+    -- A line in that window runs in its folder, and `cd` there leads on to another window.
+    desk:line("sub/+ls", "cd deep; cat two.txt")
+    desk:text("sub/deep/+cat", "two\n")
+    desk:line("sub/deep/+cat", "cd ../.. && cd 'sub' && pwd")
+    desk:text("sub/+pwd", "/sub\n")
+    desk:line("home.md", "cd / && cd ./bin//. && pwd")
+    desk:text("/bin/+pwd", "/bin\n")
+    desk:line("home.md", "cd sub && cd deep && cd - && true")
+    desk:text("sub/deep/+cd", "/sub\n")
+    desk:line("home.md", "cd sub && cd .. && cd - && true")
+    desk:text("+cd", "/sub\n")
+    desk:over("+cd")
+    -- The shell reports what is missing, and what only it can read stays in the line.
+    desk:line("home.md", "cd nowhere && ls")
+    desk:text("+cd", "nowhere")
+    desk:over("+cd")
+    desk:line("home.md", "cd $HOME/sub && ls")
+    desk:text("+cd", "one.txt")
+  end, { files = { ["sub/one.txt"] = "one\n", ["sub/deep/two.txt"] = "two\n" } })
+end
+
+local function test_new_opens_a_window_in_the_same_folder()
+  Desk.run(function(desk)
+    desk:line("home.md", "New sub/one.txt")
+    desk:press("sub/one.txt", "New")
+    local new = desk:window("sub/")
+    assert(new.body == "" and desk.focused == new.id, desk:picture())
+    desk:line("sub/", "pwd")
+    desk:text("sub/+pwd", "/sub\n")
+    -- The empty window does not take the place of the folder.
+    desk:line("home.md", "sub/")
+    desk:text("sub/", "one.txt")
+    desk:line("home.md", "sub/")
+    assert(#desk:ids() == 5, desk:picture())
+    -- A window of the home folder gets no name, as before.
+    desk:press("home.md", "New")
+    assert(desk:has("Get") ~= nil, desk:picture())
+    local later = Desk.again(desk)
+    assert(later.parts[new.id]!.body == "", later:picture())
+    later:close()
+  end, { files = { ["sub/one.txt"] = "one\n" } })
+end
+
+local function test_output_replaces_the_old_output_in_one_step()
+  Desk.run(function(desk)
+    local id = desk:id_of("home.md")
+    desk:write(id .. "/tag", "home.md Del cat |")
+    desk:write(id .. "/ctl", "run echo one")
+    desk:text("+echo", "one")
+    local out = desk:id_of("+echo")
+    desk:over("+echo")
+    local before = #desk.said
+    desk:write(id .. "/ctl", "run echo two")
+    desk:text("+echo", "two")
+    desk:over("+echo")
+    for i = before + 1, #desk.said do
+      local one = desk.said[i]!
+      assert(not (one.kind == "body" and one.id == out and one.text == ""), "the window was empty in between")
+      assert(not (one.kind == "tag" and one.id == out and (one.text or ""):find(" Stop ", 1, true) ~= nil), "Stop came for a short time")
+    end
+    -- A run without output still closes the window.
+    desk:write(id .. "/ctl", "run echo three >/dev/null")
+    desk:wait("no window", function(): true?
+      return if desk:has(out) == nil then true else nil end
+    end)
   end)
 end

@@ -1,4 +1,4 @@
-/* The pages of the documentation (pages.tl). The colors and fonts are those of home/style.css. */
+/* The pages of the documentation (pages.tl). The colors and fonts are those of home/theme.tl. */
 @font-face { font-family: Plex; src: url(fonts/IBMPlexSans-Regular.woff2) format("woff2"); font-weight: 400; font-display: swap; }
 @font-face { font-family: Plex; src: url(fonts/IBMPlexSans-SemiBold.woff2) format("woff2"); font-weight: 600; font-display: swap; }
 @font-face { font-family: "Plex Mono"; src: url(fonts/IBMPlexMono-Regular.woff2) format("woff2"); font-display: swap; }
@@ -19,7 +19,7 @@ nav { display: flex; gap: 18px; }
 #found p { margin: 0; padding: 6px 20px; color: var(--soft); }
 .page { max-width: 820px; margin: 0 auto; padding: 18px 20px 40px; overflow: visible; line-height: 1.55; }
 .page :is(h1, h2, h3) { scroll-margin-top: 64px; line-height: 1.25; overflow-wrap: anywhere; } .page h1 { margin: .8em 0 .5em; font-size: 28px; } .page h2 { margin: 2em 0 .5em; font-size: 20px; } .page h3 { margin: 1.6em 0 .4em; font-size: 17px; }
-.page :is(p, li) { max-width: 46em; overflow-wrap: anywhere; } .page li { margin: 4px 0; } .page a { text-underline-offset: 3px; } .page :target { color: var(--link); }
+.page :is(p, li) { max-width: 46em; overflow-wrap: anywhere; } .page li { margin: 4px 0; } .page a { text-decoration-thickness: 1px; text-underline-offset: .2em; } .page :target { color: var(--link); }
 .page pre { padding: 12px 15px; overflow-x: auto; background: var(--field); border-radius: 6px; font: 13.5px/1.5 var(--mono); } .page pre code { font: inherit; }
 .page a[href^="/try/"] { padding: 4px 12px; border: 1px solid var(--line); border-radius: 6px; color: var(--link); font-size: 14px; text-decoration: none; }
 main button { padding: 8px 18px; background: var(--field); border: 1px solid var(--line); border-radius: 6px; color: var(--link); font: inherit; cursor: pointer; }

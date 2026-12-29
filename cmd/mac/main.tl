@@ -1,7 +1,8 @@
 --- Makes and tests the Mac app (mac/), from the root of this repository, on a Mac with the command line tools of Xcode:
 ---
 --- - `bin/cosmic cmd/mac/main.tl make` makes the app, o/mac/cosmic.app;
---- - `bin/cosmic cmd/mac/main.tl check` makes it and tests its windows. The pictures of the tests are in o/mac/check.
+--- - `bin/cosmic cmd/mac/main.tl check` makes it and tests its windows. The pictures of the tests are in o/mac/check. It needs
+---   Node for the programs that stand in for Claude Code and Antigravity (tests/data).
 ---
 --- The app has its own cosmic, the one that runs this program, and the files of the page that its machine needs.
 
@@ -84,7 +85,7 @@ local function check()
   lay(OUT .. "/parts")
   assert(Fs.remove_tree(OUT .. "/check"))
   assert(Fs.mkdirs(OUT .. "/check"))
-  run({ program, OUT .. "/parts", OUT .. "/check" }, 5)
+  run({ program, OUT .. "/parts", OUT .. "/check", "tests/data" }, 12)
 end
 
 return function(argv: {string}): integer

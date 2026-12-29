@@ -1,6 +1,7 @@
 // Tests the windows of the app without a person: `check ROOT OUT`. ROOT is the folder that `cmd/mac/main.tl` lays out, and OUT gets a disk and pictures.
 // It shows no window on the screen, so it also works while the screen is locked.
 import AppKit
+import ImageIO
 import AVFoundation
 import Desk
 import Host
@@ -33,8 +34,8 @@ expect("a rendered place has its place in the source", letters.from(5) == 20 && 
 expect("a part of the source is found with its signs", letters.find(NSRange(location: 27, length: 8)).map { its[1].text.substring(with: $0) } == "& a.md:3", letters.find(NSRange(location: 27, length: 8)) ?? "none")
 expect("a text is found without its place", letters.find(nil, "**bold** &") == NSRange(location: 5, length: 4), letters.find(nil, "**bold** &") ?? "none")
 expect("the status has links", pieces("<a href=\"!Do%20it\">Do &amp; it</a> x") == [Piece(text: "Do & it", link: "!Do%20it"), Piece(text: " x")])
-let style = Style(":root { --a: light-dark(#fff, #00000080); /* --a: red; */ --size: 20px; --w: 2em }")
-expect("the style has colors and sizes", style.color("a", dark: false) == [1, 1, 1, 1] && style.color("a", dark: true)?.last.map { abs($0 - 0.5) < 0.01 } == true && style.number("w", 0) == 40)
+let style = try! JSONDecoder().decode(Style.self, from: Data(##"{"scheme":"both","colors":{"paper":"#ffffff"},"night":{"paper":"#00000080"},"sans":["Plex"],"mono":["Menlo"],"sizes":{"size":20,"width":2},"tags":"top"}"##.utf8))
+expect("the style has colors and sizes", style.color("paper", dark: false) == [1, 1, 1, 1] && style.color("paper", dark: true)?.last.map { abs($0 - 0.5) < 0.01 } == true && style.number("width", 0) == 40)
 
 final class Held: Keys { var its: [String: String] = [:]; func all() -> [String: String] { its }; func keep(_ key: String, for host: String) { its[host] = key } }
 /// Stands for the Secure Enclave, which needs a person.
@@ -46,7 +47,9 @@ final class Stand: Seal {
 let seal = Stand(), root = URL(fileURLWithPath: CommandLine.arguments[1]), out = URL(fileURLWithPath: CommandLine.arguments[2]), disk = out.appendingPathComponent("disk"), keys = Held()
 NSApplication.shared.setActivationPolicy(.prohibited)
 let places = Places(disk: disk, cosmic: root.appendingPathComponent("cosmic"), boot: root.appendingPathComponent("boot"), files: root.appendingPathComponent("home"), lock: root.appendingPathComponent("lock.tl"), bridge: root.appendingPathComponent("bridge.tl"))
-let desk = Desk(places, keys: keys, seal: seal, fonts: root.appendingPathComponent("fonts")), page = desk.page
+/// Stand-ins for Claude Code and Antigravity, which need Node (tests/data). They keep their files in a home folder of this test.
+let stand = URL(fileURLWithPath: CommandLine.arguments[3]).path, person = out.appendingPathComponent("person"), agents = ["HOME": person.path, "PATH": out.path + "/programs:" + stand + ":" + (ProcessInfo.processInfo.environment["PATH"] ?? "")]
+let desk = Desk(places, keys: keys, seal: seal, bridge: Bridge(places, variables: agents), fonts: root.appendingPathComponent("fonts")), page = desk.page
 
 /// Waits until `right` is true, for 30 seconds at most.
 @discardableResult func until(_ what: String, _ is_: @autoclosure () -> Any = "", within limit: Double = 30, _ right: () -> Bool) -> Bool {
@@ -57,6 +60,14 @@ let desk = Desk(places, keys: keys, seal: seal, fonts: root.appendingPathCompone
 func settle(_ seconds: Double = 0.3) { RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)); let end = Date(timeIntervalSinceNow: 10); while !page.settled && Date() < end { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01)) } }
 func picture(_ name: String) { settle(); page.picture(out.appendingPathComponent("\(name).png")) }
 
+// Another run of this program is an app that ends while its agent works, or that something kills.
+if CommandLine.arguments.count > 4 {
+  page.start(); until("the machine starts") { page.ready && page.tag("home.md") != nil }
+  page.ask("home.md", "Claude sonnet low"); until("an agent answers") { page.text("+Claude")?.contains("answers here by Claude Code") == true }; settle()
+  page.ask("+Claude", "wait"); until("it works") { page.tag("+Claude")?.contains("Stop") == true }; settle(1)
+  print("works"); fflush(stdout); _ = readLine(); page.stop(); exit(0)
+}
+
 let began = Date()
 page.start()
 until("the machine starts, and shows home.md") { page.ready && page.text("home.md")?.hasPrefix("# ") == true }
@@ -65,7 +76,7 @@ picture("1-start")
 
 page.line("home.md", "echo hello from the mac"); page.enter()
 until("a typed line runs", page.names) { page.text("+echo")?.contains("hello from the mac") == true }
-expect("the window of the output is only as high as its text", (page.height("+echo") ?? 999) < 200, page.height("+echo") ?? -1)
+until("the window of the output is only as high as its text", page.height("+echo") ?? -1) { (page.height("+echo") ?? 999) < 200 }
 
 let source = "local word = \"é 😀\" -- a comment\n\nlocal function two(): integer\n  return 2\nend\n"
 page.line(nil, "New trial.tl"); page.enter()
@@ -78,7 +89,7 @@ page.click("function", in: "trial.tl", times: 2); until("two clicks select a wor
 picture("2-colors"); expect("a text stays in place when its width changes", page.scrolled("home.md") == 0, page.scrolled("home.md") ?? -1)
 page.keys("alt+arrowup"); until("More selects more", page.selection("trial.tl") ?? "") { (page.selection("trial.tl") ?? "").count > 8 }
 page.keys("cmd+f"); settle(); page.line("trial.tl", ""); page.escape(); settle()
-page.press("Put", in: "trial.tl"); until("Put saves the file", page.tag("trial.tl") ?? "") { page.tag("trial.tl")?.contains("Put") == false }
+page.press("Put", in: "trial.tl"); until("Put saves the file", page.tag("trial.tl") ?? "") { page.offers("Put", in: "trial.tl") == false }
 page.keys("cmd+z"); until("Undo takes back a change") { page.text("trial.tl") != source.replacingOccurrences(of: "😀", with: "😀x") }
 
 page.line("trial.tl", "seq 1 3000"); page.enter()
@@ -91,7 +102,7 @@ page.press("Newcol", in: nil); page.press("Newcol", in: nil); settle()
 expect("there are more columns than fit", page.names.count > page.numbersInView.count, page.names)
 page.keys("cmd+1"); settle(); expect("Cmd+1 goes to the first column", page.numbersInView.first == 1, page.numbersInView)
 page.move("home.md", x: 0.9, y: 0.5); settle(); expect("a window moves to another column", page.names[0].contains("home.md") == false, page.names)
-page.keys("cmd+."); settle(); picture("4-columns")
+page.keys("cmd+."); settle(); picture("4-columns"); expect("the tag of each column is above its windows", page.topped)
 
 // The map. It shows the windows of all columns, also of those out of view.
 func map() { page.press("Map", in: nil); until("the map opens") { page.mapped }; settle(0.1) }
@@ -118,34 +129,38 @@ func runs(_ words: String) -> Bool {
   let ps = Process(), out = Pipe(); ps.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep"); ps.arguments = ["-f", words]; ps.standardOutput = out
   try! ps.run(); ps.waitUntilExit(); return ps.terminationStatus == 0
 }
-page.press("sleep 98765", in: "home.md")
-until("a program runs in a window") { runs("sleep 98765") }
+let nap = "sleep 9\(getpid())"
+page.press(nap, in: "home.md")
+until("a program runs in a window") { runs(nap) }
 let names = page.names, start = Date(), first = page.starts
 page.press("Restart", in: nil); until("Restart ends the machine and starts another one", page.names) { page.starts == first + 1 && page.ready && !page.names.isEmpty }
 expect("and it does not wait", -start.timeIntervalSinceNow < 4, -start.timeIntervalSinceNow)
-until("a program in a window ends with its machine", within: 1) { !runs("sleep 98765") }
+until("a program in a window ends with its machine", within: 1) { !runs(nap) }
 
 page.stop(); page.start()
 until("after a new start the windows are there again", page.names) { page.ready && page.names == names }
 picture("5-again")
 
 // The links of a rendered text.
-expect("a rendered text shows no Markdown", page.shown("home.md")?.contains("](shortcuts)") == false && page.shown("home.md")?.contains("## ") == false)
-expect("a link has the color of links", page.draws("shortcuts", in: "home.md", as: "link") && !page.draws("from shortcuts", in: "home.md", as: "link"))
-page.click("shortcuts", in: "home.md"); until("a click on a link follows it", page.names) { page.tag("shortcuts") != nil }
+open("own.md"); page.insert("# Own\n\n## Links\n\nThe keys come from [shortcuts](shortcuts.tl), and each window has tags.\n", in: "own.md"); settle(); page.press("Put", in: "own.md"); page.press("View", in: "own.md")
+until("a text of its own is rendered", page.tag("own.md") ?? "") { page.tag("own.md")?.contains("Edit") == true && page.shown("own.md")?.contains("Links") == true }; settle()
+expect("a rendered text shows no Markdown", page.shown("own.md")?.contains("](shortcuts.tl)") == false && page.shown("own.md")?.contains("## ") == false)
+expect("a link has the color of links", page.draws("shortcuts", in: "own.md", as: "link") && !page.draws("from", in: "own.md", as: "link"))
+page.click("shortcuts", in: "own.md"); until("a click on a link follows it", page.names) { page.tag("shortcuts.tl") != nil }
 picture("6-links")
-page.select("tags", in: "home.md"); map(); expect("the map takes the keyboard from a rendered text", !page.types(in: "home.md"))
-page.leave(); until("after the map the keyboard goes back to the rendered text") { !page.maps && page.types(in: "home.md") }
+page.select("tags", in: "own.md"); map(); expect("the map takes the keyboard from a rendered text", !page.types(in: "own.md"))
+page.leave(); until("after the map the keyboard goes back to the rendered text") { !page.maps && page.types(in: "own.md") }
 
-expect("a part of the rendered text is selected", page.selection("home.md") == "tags", page.selection("home.md") ?? "")
-page.press("Back", in: nil); until("Back to a place without a selection clears the selection", page.selection("home.md") ?? "") { page.selection("home.md") == nil }
+expect("a part of the rendered text is selected", page.selection("own.md") == "tags", page.selection("own.md") ?? "")
+page.press("Back", in: nil); until("Back to a place without a selection clears the selection", page.selection("own.md") ?? "") { page.selection("own.md") == nil }; settle(); page.press("Del", in: "own.md"); until("the window closes", page.names) { page.tag("own.md") == nil }; settle()
 
 // The lock.
 /// Runs the program that locks the disk, with a key and without a record.
-func locks(_ copy: String) -> Int32 {
-  let one = Process(), input = Pipe(); one.executableURL = URL(fileURLWithPath: "/bin/sh"); one.arguments = ["-c", "exec \"$0\" \"$@\"", places.cosmic.path, places.lock.path, disk.path, copy]
-  one.environment = ProcessInfo.processInfo.environment.merging(["COSMIC_BUILD_HOME": disk.path + "/builds", "COSMIC_MEASURE": ""]) { $1 }; one.standardInput = input; one.standardOutput = Pipe(); one.standardError = Pipe()
-  try! one.run(); try! input.fileHandleForWriting.write(contentsOf: seal.key); try! input.fileHandleForWriting.close(); one.waitUntilExit(); return one.terminationStatus
+func locks(_ copy: String) -> (status: Int32, output: String, errors: String) {
+  let one = Process(), input = Pipe(), output = Pipe(), errors = Pipe(); one.executableURL = URL(fileURLWithPath: "/bin/sh"); one.arguments = ["-c", "exec \"$0\" \"$@\"", places.cosmic.path, places.lock.path, disk.path, copy]
+  one.environment = ProcessInfo.processInfo.environment.merging(["COSMIC_BUILD_HOME": disk.path + "/builds", "COSMIC_MEASURE": ""]) { $1 }; one.standardInput = input; one.standardOutput = output; one.standardError = errors
+  try! one.run(); try! input.fileHandleForWriting.write(contentsOf: seal.key); try! input.fileHandleForWriting.close(); one.waitUntilExit()
+  let said = [output, errors].map { String(decoding: $0.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self) }; return (one.terminationStatus, said[0], said[1])
 }
 /// All rows of the open disk. Its file alone is not enough, because the last changes can still be in the log beside it.
 func rows() -> Data {
@@ -153,7 +168,9 @@ func rows() -> Data {
   try! one.run(); let all = output.fileHandleForReading.readDataToEndOfFile(); one.waitUntilExit(); return all
 }
 page.stop(); let rows_ = rows(), files = page.names
-expect("a lock whose app ended fails", locks("locking-a") != 0); expect("and it leaves the disk as it was", rows_.count > 1000 && rows() == rows_ && !has("locked.json") && !has("locked.db") && !has("locking-a"))
+let locked = locks("locking-a"); expect("a lock whose app ended fails after the copy", locked.status != 0 && locked.output == "ready\n" && locked.errors.contains("the app ended before"), locked); let now = rows(), rest = ["locked.json", "locked.db", "locking-a"].filter(has)
+let differs = Set(now.split(separator: 10)).symmetricDifference(rows_.split(separator: 10)).prefix(4).map { String(decoding: $0.prefix(160), as: UTF8.self) }
+expect("and it leaves the disk as it was", rows_.count > 1000 && now == rows_ && rest.isEmpty, [rows_.count, now.count, rest, differs] as [Any])
 try! Data("rest".utf8).write(to: disk.appendingPathComponent("locking-x")); page.start(); until("a start deletes the rest of a copy", page.names) { page.ready && page.names == files && !has("locking-x") }
 
 func has(_ file: String) -> Bool { FileManager.default.fileExists(atPath: disk.appendingPathComponent(file).path) }
@@ -174,6 +191,9 @@ seal.refuses = true; page.start(); settle(0.5); expect("the machine stays locked
 seal.refuses = false; page.start(); until("the person opens it", page.names) { page.ready && page.names == open_ }
 
 // The program changes the windows while the button of the mouse is down.
+func column(_ name: String) -> Int? { page.names.firstIndex { $0.split(separator: " ").contains(Substring(name)) } }
+/// Brings the column of a window into view.
+func view(_ name: String) { page.keys("cmd+\(column(name)! + 1)"); settle() }
 func open(_ name: String) { page.press("New \(name)", in: nil); until("\(name) opens", page.names) { page.tag(name) != nil }; settle() }
 open("link.md"); page.type("[words](words)", in: "link.md"); settle(); page.press("View", in: "link.md"); until("the text is rendered") { page.tag("link.md")?.contains("Edit") == true }
 settle(); page.click("words", in: "link.md", beside: true); settle(0.5); expect("a click beside a link does not follow it", page.tag("words") == nil, page.names)
@@ -226,7 +246,9 @@ The end.
 """
 open("rich.md"); page.insert(rendered, in: "rich.md"); settle(); page.press("View", in: "rich.md")
 until("a text with all kinds of elements is rendered", page.shown("rich.md") ?? "") { page.shown("rich.md")?.contains("ran 2 commands") == true && page.fields("rich.md").count == 4 }
-page.keys("cmd+1"); page.box("rich.md"); picture("7-rendered")
+view("rich.md"); page.box("rich.md"); picture("7-rendered")
+let ground = { (words: String) in [1.0, 6].map { page.behind(words, in: "rich.md", off: $0) } }
+expect("code in a line has a background", ground("code")[0] != ground("code")[1], ground("code")); expect("and the lines of a code block have none of their own", ground("local")[0] == ground("local")[1] && !ground("local")[0].isEmpty, ground("local"))
 expect("code in a heading has the font of code, in bold", page.font("code", in: "rich.md") == "IBMPlexMono-SmBld", page.font("code", in: "rich.md") ?? "")
 page.click("bold", in: "rich.md", times: 2); until("two clicks select a word of a rendered text", page.selection("rich.md") ?? "") { page.selection("rich.md") == "bold" }
 expect("and its place is that in the source", page.held("rich.md").map { (rendered as NSString).substring(with: NSRange(location: $0[0], length: $0[1] - $0[0])) } == "bold", page.held("rich.md") ?? [])
@@ -253,9 +275,8 @@ page.show("address", in: "folds.md"); expect("the address of a link, which is no
 page.press("Look hidden", in: "folds.md"); until("a search opens the folds around its match", page.shown("folds.md") ?? "") { page.selection("folds.md") == "hidden" }
 expect("and no others", page.opened("folds.md") == [1, 2], page.opened("folds.md"))
 
-func column(_ name: String) -> Int? { page.names.firstIndex { $0.split(separator: " ").contains(Substring(name)) } }
 for name in ["a.txt", "b.txt", "c.txt", "d.txt"] { open(name) }
-page.keys("cmd+1"); settle()
+view("trial.tl")
 page.drag("a.txt", onto: "trial.tl"); settle(); expect("a drag of the box moves a window", column("a.txt") == column("trial.tl"), page.names)
 let before = page.names
 page.drag("a.txt", onto: "b.txt") { page.press("Del", in: "c.txt") }; settle()
@@ -271,7 +292,7 @@ let there = page.names
 page.divide(above: "d.txt", by: -30) { page.press("Del", in: "d.txt"); until("the window below the line goes") { page.tag("d.txt") == nil } }; settle()
 expect("and the layout is that of the program", page.names == there.map { $0.split(separator: " ").filter { $0 != "d.txt" }.joined(separator: " ") }, [there, page.names])
 
-page.type("one", in: "b.txt"); until("a change offers Put") { page.tag("b.txt")?.contains("Undo Put Del") == true }
+page.type("one", in: "b.txt"); until("a change offers Put") { page.tag("b.txt")?.contains("Del Undo Redo Put") == true }; settle()
 page.hold("Undo", in: "b.txt") { page.press("Put", in: "b.txt") }; until("a press runs its command when the tag changes around it", page.text("b.txt") ?? "") { page.text("b.txt") != "one" }
 settle(); page.hold("Del", in: "b.txt") { page.retag("b.txt") { $0.replacingOccurrences(of: " Del", with: "") } }; settle(); expect("a press on a command that goes away does nothing", page.tag("b.txt") != nil, page.names)
 
@@ -282,37 +303,78 @@ page.keys("cmd+z"); expect("and nothing after the program changed the tag", page
 
 // Speech. The sound comes from a file, which `say` writes.
 final class Spoken: Sound {
-  nonisolated(unsafe) var words = "", stopped = false, started = 0, waits = false, waiting: CheckedContinuation<Void, Never>?
+  nonisolated(unsafe) var words = "", stopped = false, started = 0, waits = false, waiting: CheckedContinuation<Void, Never>?, fault: String?, lost: @MainActor () -> Void = {}
   nonisolated init() {}
   private let file = out.appendingPathComponent("said.aiff")
   func ready() async throws {
+    if let fault { throw Fault(fault) }
     if waits { await withCheckedContinuation { waiting = $0 }; return }
     let say = Process(); say.executableURL = URL(fileURLWithPath: "/usr/bin/say"); say.arguments = ["-v", "Samantha", "-o", file.path, words]
     try say.run(); say.waitUntilExit()
   }
-  func start(_ take: @escaping @Sendable (AVAudioPCMBuffer) -> Void) throws {
-    started += 1; stopped = false
+  func start(_ take: @escaping @Sendable (AVAudioPCMBuffer) -> Void, lost: @escaping @MainActor () -> Void) throws {
+    started += 1; stopped = false; self.lost = lost
     let sound = try AVAudioFile(forReading: file)
     while sound.framePosition < sound.length, let piece = AVAudioPCMBuffer(pcmFormat: sound.processingFormat, frameCapacity: 4096) { try sound.read(into: piece); take(piece) }
   }
   func stop() { stopped = true }
 }
-let spoken = Spoken(); page.hear(spoken)
+/// Stands for the speech recognition of macOS, which a virtual Mac does not have. It hears the words of `spoken`, one more with each piece of sound.
+/// With `waits` it starts when `waiting` goes on, and with `fault` it fails after the first words.
+final class Hears: Ears {
+  nonisolated(unsafe) var waits = false, waiting: CheckedContinuation<Void, Never>?, fault: String?
+  nonisolated init() {}
+  func ready() async throws -> String? { nil }
+  func hear() async throws -> Hearing {
+    if waits { await withCheckedContinuation { waiting = $0 } }
+    let fault = fault, all = spoken.words, parts = all.split(separator: " "), (words, out) = AsyncThrowingStream<(String, final: Bool), Error>.makeStream()
+    nonisolated(unsafe) var count = 0
+    return Hearing(take: { _ in count += 1; if let fault, count == 4 { out.finish(throwing: Fault(fault)) }; if count < parts.count { out.yield((parts[..<count].joined(separator: " "), final: false)) } }, finish: { out.yield((all, final: true)); out.finish() }, words: words)
+  }
+}
+let spoken = Spoken(), hears = Hears()
+/// Lets macOS hear the words, if it can.
+func own() { if #available(macOS 26, *), Recognizer.isAvailable { page.hear(spoken) } else { page.hear(spoken, hears) } }
+if #available(macOS 26, *), Recognizer.isAvailable {} else { print("     this Mac has no speech recognition: a stand-in hears the words") }
+own()
 spoken.words = "The quick brown fox jumps over the lazy dog."
 open("said.md"); page.type("Hear: ", in: "said.md"); settle(); page.put(cursor: 6, in: "said.md")
-page.press("Talk", in: "said.md"); until("words arrive while the person speaks", page.text("said.md") ?? "") { page.text("said.md")?.lowercased().contains("quick brown") == true }
+page.press("Talk", in: "said.md"); until("Talk starts, or offers the model of macOS", page.status("said.md")) { page.waves("said.md") > 0 || page.status("said.md").contains("Load the model") }
+if page.status("said.md").contains("Load the model") {
+  settle(); expect("the offer stays", page.status("said.md").contains("Load the model"), page.status("said.md"))
+  page.press("Load_speech", in: "said.md"); until("the model loads", page.status("said.md"), within: 240) { page.status("said.md").contains("ready") }; page.press("Talk", in: "said.md")
+}
+until("a wave shows the sound", page.status("said.md")) { page.waves("said.md") > 0 }; until("words arrive while the person speaks", page.text("said.md") ?? "") { page.text("said.md")?.lowercased().contains("quick brown") == true }
+until("the words that can change are marked", page.spoken("said.md") ?? "") { page.spoken("said.md")?.lowercased().hasPrefix("the quick") == true }; picture("speech")
 page.press("Talk", in: "said.md"); until("a second press of Talk ends the speech") { !page.listens }
 settle(); expect("the text has all words after the cursor", page.text("said.md")?.lowercased().hasPrefix("hear: the quick brown fox jumps over the lazy dog") == true, page.text("said.md") ?? "")
-expect("the microphone is off", spoken.stopped)
+expect("the microphone is off, and nothing is marked", spoken.stopped && page.spoken("said.md") == nil && page.waves("said.md") == 0)
 page.keys("cmd+z"); until("Undo takes back the whole speech", page.text("said.md") ?? "") { page.text("said.md") == "Hear: " }
+let speak = { page.put(cursor: 6, in: "said.md"); page.press("Talk", in: "said.md"); until("words arrive again", page.text("said.md") ?? "") { page.text("said.md")?.lowercased().contains("quick brown") == true } }
+speak(); page.insert("!", in: "said.md"); expect("typing ends the speech", !page.listens && spoken.stopped); settle()
+expect("and the words and the letter stay", page.text("said.md")?.lowercased().contains("quick brown") == true && page.text("said.md")?.contains("!") == true, page.text("said.md") ?? "")
+page.press("Undo", in: "said.md"); settle(); page.select(page.text("said.md")!, in: "said.md"); page.insert("Hear: ", in: "said.md"); settle()
+speak(); page.keys("escape"); expect("Escape stops the microphone", spoken.stopped); until("and the words stay", page.text("said.md") ?? "") { !page.listens && page.text("said.md")?.lowercased().contains("lazy dog") == true }
+settle(); page.select(page.text("said.md")!, in: "said.md"); page.insert("Hear: ", in: "said.md"); settle()
+speak(); MainActor.assumeIsolated { spoken.lost() }; until("a microphone that goes away ends the speech") { !page.listens && spoken.stopped }; settle()
+expect("and the words so far stay", page.text("said.md")?.lowercased().contains("quick brown") == true, page.text("said.md") ?? ""); page.select(page.text("said.md")!, in: "said.md"); page.insert("Hear: ", in: "said.md"); settle()
+spoken.fault = "allow the microphone"; let began_ = spoken.started; page.put(cursor: 6, in: "said.md"); page.press("Talk", in: "said.md"); until("a fault before the sound shows its reason", page.status("said.md")) { page.status("said.md").contains("allow the microphone") }
+settle(1); expect("and the reason stays", page.status("said.md").contains("allow the microphone") && !page.listens && spoken.started == began_, page.status("said.md"))
+spoken.fault = nil; speak(); page.press("Talk", in: "said.md"); until("a later Talk works", page.text("said.md") ?? "") { !page.listens && page.text("said.md")?.lowercased().contains("lazy dog") == true }
+settle(); expect("and no reason is left", !page.status("said.md").contains("allow"), page.status("said.md")); page.select(page.text("said.md")!, in: "said.md"); page.insert("Hear: ", in: "said.md"); settle()
 spoken.words = "A purple elephant."
-page.press("Talk", in: "home.md"); until("words for a rendered text go to its tag", page.tag("home.md") ?? "") { page.tag("home.md")?.lowercased().contains("purple") == true }
-page.enter(in: "home.md"); expect("Enter ends the speech at once", !page.listens && spoken.stopped)
+let before_ = spoken.started; page.press("Talk", in: "home.md"); until("the microphone starts") { spoken.started > before_ }; expect("no words are there yet", page.tag("home.md")?.lowercased().contains("purple") == false)
+page.enter(in: "home.md"); expect("Enter during speech stops the microphone", spoken.stopped)
 
 spoken.words = "The quick brown fox jumps over the lazy dog."
-until("Enter runs the spoken words", page.names) { page.tag("+a") != nil }; settle()
+until("and runs all words, once the last ones are there", page.tag("+a") ?? "\(page.names)") { !page.listens && page.tag("+a")?.lowercased().contains("a purple elephant") == true }; settle()
 spoken.waits = true; let sounds = spoken.started; page.press("Talk", in: "said.md"); until("a person waits for the sound") { spoken.waiting != nil }
-page.enter(in: "said.md"); expect("Enter ends the speech before the sound starts", !page.listens); spoken.waiting?.resume(); spoken.waiting = nil; spoken.waits = false; settle(0.5); expect("and then it never starts", spoken.started == sounds && !page.listens)
+page.enter(in: "said.md"); spoken.waiting?.resume(); spoken.waiting = nil; spoken.waits = false; until("Enter before the sound starts ends the speech") { !page.listens }; settle(0.5); expect("and the sound never starts", spoken.started == sounds)
+page.hear(spoken, hears); hears.waits = true; page.press("Talk", in: "said.md"); until("a person waits for the recognition") { hears.waiting != nil }
+page.press("Talk", in: "said.md"); hears.waiting?.resume(); hears.waiting = nil; hears.waits = false; until("a stop then ends the speech") { !page.listens }; settle(0.5); expect("and the microphone never starts", spoken.started == sounds)
+page.select(page.text("said.md")!, in: "said.md"); page.insert("Hear: ", in: "said.md"); hears.fault = "it broke"; page.press("Talk", in: "said.md"); until("a recognition that fails says why", page.status("said.md")) { !page.listens && page.status("said.md").contains("it broke") }
+settle(); expect("and the words so far stay", page.text("said.md")?.contains("The quick") == true && spoken.stopped, page.text("said.md") ?? ""); hears.fault = nil; own()
+page.select(page.text("said.md")!, in: "said.md"); page.insert("Hear: ", in: "said.md"); settle()
 spoken.words = "The quick brown fox jumps over the lazy dog."
 page.press("+Plan", in: nil); until("a window without a file opens", page.names) { page.tag("+Plan") != nil }; page.insert("My **plan**.\n\n", in: "+Plan"); settle(); page.press("View", in: "+Plan"); until("its text is rendered", page.shown("+Plan") ?? "") { page.shown("+Plan")?.contains("**") == false }
 page.press("Talk", in: "+Plan"); until("words for a rendered text of the person go to its end", page.text("+Plan") ?? "") { page.text("+Plan")?.lowercased().hasPrefix("my **plan**.\n\nthe quick brown") == true }
@@ -320,6 +382,98 @@ page.press("Talk", in: "+Plan"); until("the speech ends") { !page.listens }; set
 let all = page.names; page.put(cursor: 6, in: "said.md"); page.press("Talk", in: "said.md"); until("a person speaks again", page.text("said.md") ?? "") { page.listens && page.text("said.md")?.lowercased().contains("quick brown") == true }
 map(); page.press("Lock", in: nil); until("Lock ends the machine, the map and the speech", [page.maps, page.listens]) { page.names.isEmpty && !page.maps && !page.listens }; expect("and the microphone", spoken.stopped)
 page.start(); until("the person opens the machine again", page.names) { page.ready && page.names == all }; settle()
+
+// Pictures. Each frame has a color of its own.
+func image(_ name: String, _ wide: Int, _ high: Int, _ colors: [[Double]], _ frame: [CFString: Any], _ whole: [CFString: Any] = [:]) -> URL {
+  let file = out.appendingPathComponent(name), to = CGImageDestinationCreateWithURL(file as CFURL, (name.hasSuffix("gif") ? "com.compuserve.gif" : "public.png") as CFString, colors.count, nil)!
+  CGImageDestinationSetProperties(to, whole as CFDictionary)
+  for color in colors {
+    let one = CGContext(data: nil, width: wide, height: high, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    one.setFillColor(red: color[0], green: color[1], blue: color[2], alpha: 1); one.fill(CGRect(x: 0, y: 0, width: wide, height: high)); CGImageDestinationAddImage(to, one.makeImage()!, frame as CFDictionary)
+  }
+  CGImageDestinationFinalize(to); return file
+}
+let dots = { (n: Int) in [kCGImagePropertyDPIWidth: n, kCGImagePropertyDPIHeight: n] as [CFString: Any] }, hues = [[1.0, 0, 0], [0, 1, 0], [0, 0, 1]]
+let gif = { (loops: Int) in [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: loops]] as [CFString: Any] }, short = [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: 0.05]] as [CFString: Any]
+let shots = [image("dense.png", 400, 200, [hues[0]], dots(144)), image("plain.png", 400, 200, [hues[1]], [:]), image("print.png", 400, 200, [hues[2]], dots(300)), image("ever.gif", 120, 60, hues, short, gif(0)), image("once.gif", 120, 60, hues, short)]
+page.drop(shots, on: "home.md"); until("dropped files open", page.names) { shots.allSatisfy { page.tag($0.lastPathComponent) != nil } }
+for one in shots { page.press("Del", in: one.lastPathComponent) }; settle()
+open("shots.md"); page.insert("Pictures\n\n" + shots.enumerated().map { ($0 == 3 ? String(repeating: "words\n\n", count: 10) : "") + "![](\($1.lastPathComponent))\n\n" }.joined() + String(repeating: "words\n\n", count: 80), in: "shots.md"); settle(); page.box("shots.md"); page.press("View", in: "shots.md")
+let sizes = { page.pictures("shots.md").map { [Double($0.size.width), Double($0.size.height)] } }, full = [400.0, 200], small = [120.0, 60]
+until("a screenshot has two pixels for each point, and other pictures one", sizes()) { sizes() == [[200, 100], full, full, small, small] }
+/// Draws the page for some seconds, as a screen does, and returns the colors of a picture.
+func watch(_ n: Int, _ seconds: Double) -> [[Double]] {
+  var seen: [[Double]] = []; let end = Date(timeIntervalSinceNow: seconds)
+  while Date() < end { if let one = page.middle(n, in: "shots.md")?.map({ $0.rounded() }), !seen.contains(one) { seen.append(one) }; RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01)) }
+  return seen
+}
+let frames = { (n: Int) in page.pictures("shots.md")[n].frames }
+// It can come into sight for a moment, before the pictures above it have their sizes.
+settle(1.5); let idle = frames(3); _ = watch(3, 0.5); expect("a picture that nobody sees does not move", page.middle(3, in: "shots.md") == nil && frames(3) == idle, [idle, frames(3)]); picture("sizes")
+page.scroll("shots.md", to: 900); let moving = watch(3, 1); expect("a moving picture shows all its frames", Set(moving) == Set(hues) && frames(3) > 8, [moving, frames(3)] as [Any]); picture("moving")
+let blue = page.middle(4, in: "shots.md")?.map { $0.rounded() }, played = frames(4); _ = watch(4, 0.5)
+expect("a picture that plays once stays at its last frame", blue == hues[2] && page.middle(4, in: "shots.md")?.map { $0.rounded() } == hues[2] && frames(4) == played, [blue ?? [], played, frames(4)] as [Any])
+page.scroll("shots.md", to: 3000); _ = watch(3, 2); let still = frames(3); _ = watch(3, 0.5); expect("it stops after a scroll away from it", frames(3) == still, [still, frames(3)])
+page.scroll("shots.md", to: 900); let more = watch(3, 0.5); expect("and moves again after a scroll back", frames(3) > still + 3 && more.count == 3, [still, frames(3), more] as [Any])
+
+// The theme of the person.
+/// Returns whether the page behind the text of theme.tl has the color `right`.
+func paper(_ right: [Double]) -> Bool { let its = page.behind("local Host", in: "theme.tl"); return its.count == 3 && zip(its, right).allSatisfy { abs($0 - $1) < 0.02 } }
+func theme(_ values: String) { page.select(page.text("theme.tl")!, in: "theme.tl"); page.insert("local Host = require(\"lib.host\")\nlocal theme: Host.Theme = { \(values) }\nreturn theme\n", in: "theme.tl"); settle(); page.press("Put", in: "theme.tl") }
+let sees = { page.behind("local Host", in: "theme.tl") }, ten = [10 / 255.0, 10 / 255.0, 10 / 255.0], red = [0x60 / 255.0, 0x20 / 255.0, 0x20 / 255.0], light = [1, 1, 0xd0 / 255.0]
+open("theme.tl"); until("theme.tl opens with its text") { page.text("theme.tl")?.contains("Host.Theme") == true }; view("theme.tl"); page.box("theme.tl"); settle(); expect("the first theme is dark, with its tags at the top", paper(ten) && page.below("theme.tl") == false, sees())
+theme("colors = { paper = \"#602020\" }"); until("a changed color shows at once", sees()) { paper(red) }; expect("and the rest of the theme stays", page.below("theme.tl") == false)
+theme("colors = { paper = \"#602020\" }, tags = \"bottom\""); until("the tags go to the bottom", within: 2) { page.below("theme.tl") == true }; picture("tags-bottom")
+theme("colors = { paper = \"reed\" }"); until("a theme with a fault says why") { page.text("+Errors")?.contains("write a color such as") == true }; page.press("Del", in: "+Errors"); settle(); expect("and it changes nothing", paper(red) && page.below("theme.tl") == true, sees())
+page.appearance = NSAppearance(named: .aqua); theme("scheme = \"both\", colors = { paper = \"#ffffd0\" }, night = { paper = \"#602020\" }"); until("by day the page has its colors", sees()) { paper(light) && page.below("theme.tl") == false }
+page.appearance = NSAppearance(named: .darkAqua); until("by night it has the colors of the night", sees()) { paper(red) }; page.appearance = NSAppearance(named: .aqua); until("and by day the first ones again", sees()) { paper(light) }; page.appearance = nil
+page.ask("home.md", "cp ~/themes/acme.tl ~/theme.tl"); until("a program changes the theme", sees()) { paper([1, 1, 0xea / 255.0]) }; picture("acme")
+page.ask("home.md", "cp /use/theme.tl ~/theme.tl"); until("the first theme comes back", sees()) { paper(ten) }
+
+// The agents of this computer.
+for (words, name, by) in [("Claude sonnet low", "+Claude", "Claude Code"), ("Antigravity helium low", "+Antigravity", "Antigravity")] {
+  page.ask("home.md", words); until("\(by) answers in a window", [page.text(name) ?? "", page.tag("home.md") ?? ""] + page.names) { page.text(name)?.contains("answers here by \(by)") == true }; settle(0.5)
+  page.ask(name, "run echo $((6*7))"); until("and runs a line in the machine", page.text(name) ?? "") { page.text(name)?.contains("It printed 42.") == true }
+}
+page.box("+Claude"); picture("agent")
+/// The numbers of all processes that began from the process `of`, with their lines.
+func children(_ of: Int32) -> [(Int32, String)] {
+  let ps = Process(), output = Pipe(); ps.executableURL = URL(fileURLWithPath: "/bin/ps"); ps.arguments = ["-axo", "pid=,ppid=,command="]; ps.standardOutput = output; try! ps.run()
+  let all = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).split(separator: "\n").map { $0.split(separator: " ", maxSplits: 2).map(String.init) }.filter { $0.count == 3 }
+  var those: [(Int32, String)] = [], next = [of]
+  while let one = next.popLast() { for row in all where Int32(row[1]) == one { those.append((Int32(row[0])!, row[2])); next.append(Int32(row[0])!) } }
+  return those
+}
+for kill_ in [false, true] {
+  let app = Process(), input = Pipe(), output = Pipe(), folder = out.appendingPathComponent(kill_ ? "killed" : "ended"); try! FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+  app.executableURL = Bundle.main.executableURL; app.arguments = [root.path, folder.path, stand, "app"]; (app.standardInput, app.standardOutput) = (input, output); try! app.run()
+  var said = ""; while !said.contains("works\n") { let more = output.fileHandleForReading.availableData; if more.isEmpty { break }; said += String(decoding: more, as: UTF8.self) }
+  var its: [(Int32, String)] = []; until("another app has a bridge and an agent", its.map(\.1)) { its = children(app.processIdentifier); return its.contains { $0.1.contains("bridge.tl") } && its.contains { $0.1.contains(stand + "/claude") } }
+  if kill_ { kill(app.processIdentifier, SIGKILL) } else { input.fileHandleForWriting.write(Data("\n".utf8)) }
+  let left = { its.filter { kill($0.0, 0) == 0 } }
+  until(kill_ ? "nothing is left of an app that something killed" : "nothing is left of an app that ended", left(), within: 10) { left().isEmpty }
+}
+
+/// Writes a program for the shell and returns its path.
+func script(_ name: String, _ lines: String) -> String {
+  let file = out.appendingPathComponent("programs/\(name)"); try! FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+  try! Data("#!/bin/sh\n\(lines)\n".utf8).write(to: file); chmod(file.path, 0o755); return file.path
+}
+page.press("Del", in: "+Claude"); until("the window of the agent goes") { page.tag("+Claude") == nil }
+let broken = script("claude", "echo 'no model' >&2; exit 3"); page.ask("home.md", "Claude sonnet low"); until("a window for another agent opens") { page.tag("+Claude") != nil }; settle(0.5)
+page.ask("+Claude", "hello"); until("an agent that ends says why", page.text("+Claude") ?? "") { page.text("+Claude")?.contains("Claude Code ended: no model") == true }; try! FileManager.default.removeItem(atPath: broken)
+
+// The shell of the person says where their programs are.
+let says = "PATH=/one:/two /bin/sh -c \"$2\"", pid = { (name: String) in (try? String(contentsOfFile: out.path + "/programs/" + name, encoding: .utf8)).flatMap { Int32($0.trimmingCharacters(in: .whitespacesAndNewlines)) } ?? 0 }
+let shells = [("a shell that prints more says the PATH", script("prints", "echo $$ > \"$0.pid\"; echo before; \(says); echo after"), "/one:/two"),
+  ("a shell whose program holds the output says the PATH", script("holds", "echo $$ > \"$0.pid\"; /bin/sleep 60 & echo $! > \"$0.sleep\"; \(says); wait"), "/one:/two"),
+  ("a shell that hangs says nothing", script("hangs", "trap '' TERM; echo $$ > \"$0.pid\"; echo before; exec /bin/sleep 60"), nil)]
+for (what, shell, path) in shells {
+  let start = Date(), found = Bridge.path(shell, within: 1), took = -start.timeIntervalSinceNow
+  expect(what, found == path && took < 1.5, [found ?? "nothing", took]); let one = pid(shell.split(separator: "/").last! + ".pid")
+  until("and it is gone", one, within: 2) { one > 0 && kill(one, 0) != 0 }
+}
+kill(pid("holds.sleep"), SIGKILL)
 
 page.press("GitHub", in: nil); until("GitHub says that it does not work here yet", page.text("+GitHub") ?? "\(page.names)") { page.text("+GitHub")?.contains("cannot sign in to GitHub yet") == true }
 page.press("Docs", in: nil); until("Docs shows the documentation", page.text("+Docs") ?? "") { page.text("+Docs")?.contains("[Modules]") == true }
@@ -332,5 +486,6 @@ page.type("", in: "long.tl"); page.insert(long, in: "long.tl"); settle(1)
 let times = (0..<40).map { _ in let from = ContinuousClock.now; page.type("x", in: "long.tl"); page.picture(URL(fileURLWithPath: "/dev/null")); return Double((ContinuousClock.now - from).components.attoseconds) / 1e15 }.sorted()
 print(String(format: "     a letter in a text of 1 MB takes %.1f ms with a picture of the page, at most %.1f ms", times[20], times[39]))
 settle(1); expect("the program has the long text", page.settled)
-page.stop()
+let errors = page.text("+Errors"); page.stop()
+if wrong > 0, let errors { print("     +Errors: \(errors)") }
 print(wrong == 0 ? "all passed" : "\(wrong) failed"); exit(wrong == 0 ? 0 : 1)
