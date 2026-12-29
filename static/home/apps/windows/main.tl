@@ -383,6 +383,7 @@ local record Going
   mut commented: function(window: Part): (true) | (nil, Failure)
   --- What Enter does in the text of a console, and what the keys `Run`, `Now` and `Comment` do.
   mut enters: function(window: Part)
+  mut selects: function(window: Part, rest: string): (true) | (nil, Failure)
   --- The number of the last update of the text that the host had when it wrote the present lines of `ctl`.
   mut shown?: integer
   mut does: function(window: Part, key: string, what: {string: Json.Value}, does: function(part: Part?, line: string): (true) | (nil, Failure)): (true) | (nil, Failure)
@@ -478,7 +479,9 @@ local going: Going = {
   comments = function(): string return "" end, comment = function(_: Part?, _: string, _?: boolean): (true) | (nil, Failure)
     return true
   end,
-  commented = function(_: Part): (true) | (nil, Failure) return true end, enters = function(_: Part)
+  commented = function(_: Part): (true) | (nil, Failure) return true end, selects = function(_: Part, _: string): (true) | (nil, Failure)
+    return true
+  end, enters = function(_: Part)
   end,
   does = function(_: Part, _: string, _: {string: Json.Value}, _: function(part: Part?, line: string): (true) | (nil, Failure)): (true) | (nil, Failure)
     return true
@@ -3479,27 +3482,14 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
   -- `dot WHAT` is the same as `held WHAT`, from a host whose active window this program has named. What the host wrote for the last window meanwhile
   -- made that one active again here. If the program has named another window since, the `dot` of that one comes too.
   dot = function(window: Part, rest: string): (true) | (nil, Failure)
-    local what, why = Json.decode_object(rest)
-    if what == nil then return nil, why end
-    window.selected = what
+    local ok, why = going.selects(window, rest)
+    if ok == nil then return nil, why end
     if going.named == window.id then going.chooses(window) end
     return true
   end,
   -- `held WHAT` reports the selection of the page.
   held = function(window: Part, rest: string): (true) | (nil, Failure)
-    local what, why = Json.decode_object(rest)
-    if what == nil then return nil, why end
-    local its: mut {string: Json.Value} = {}
-    for name, value in pairs(what) do
-      its[name] = value
-    end
-    -- Others can have changed the text since the host got it, such as with new output above the line that the person types.
-    local start, last = Json.integer_of(what["start"]), Json.integer_of(what["end"])
-    if window.updates ~= nil and going.shown ~= nil and start ~= nil and last ~= nil then
-      its["start"], its["end"] = window.updates!:place(window.body, going.shown!, start), window.updates!:place(window.body, going.shown!, last)
-    end
-    window.selected = its
-    return true
+    return going.selects(window, rest)
   end,
   -- `find AT` begins a search from the first word after AT. The words are those after `Look` in the tag, now or as soon as the host has written them.
   find = function(window: Part, rest: string): (true) | (nil, Failure)
@@ -4554,6 +4544,24 @@ going.comment = function(part: Part?, rest: string, field?: boolean): (true) | (
       local _, _ = one.queue:try_send(assert(Json.encode({ kind = "comment", id = id!, window = "", name = short(path) })))
     end
   end
+  return true
+end
+
+--- Stores the selection of the host (`dot` and `held`).
+going.selects = function(window: Part, rest: string): (true) | (nil, Failure)
+  local what, why = Json.decode_object(rest)
+  if what == nil then return nil, why end
+  local its: mut {string: Json.Value} = {}
+  for name, value in pairs(what) do
+    its[name] = value
+  end
+  -- Others can have changed the text since the host got it, such as with new output above the line that the person types.
+  local start, last = Json.integer_of(what["start"]), Json.integer_of(what["end"])
+  if window.updates ~= nil and going.shown ~= nil and start ~= nil and last ~= nil then
+    its["start"] = window.updates!:place(window.body, going.shown!, start, false)
+    its["end"] = window.updates!:place(window.body, going.shown!, last, last > start)
+  end
+  window.selected = its
   return true
 end
 

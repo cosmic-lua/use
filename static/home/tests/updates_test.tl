@@ -98,9 +98,11 @@ local function test_a_position_moves_with_its_words()
   updates:sent("$ run\nout\n\u{e9}cho b")
   local body = updates:typed(typed, "$ run\nout\n\u{e9}cho b", on)
   assert(body == "$ run\nout\n\u{e9}cho bc", body)
-  assert(updates:place(body, on, 13) == 17 and updates:place(body, on, 6) == 10 and updates:place(body, on, 2) == 2)
+  assert(updates:place(body, on, 13, false) == 17 and updates:place(body, on, 6, false) == 10 and updates:place(body, on, 2, false) == 2)
   -- One in words that are gone comes to what stands there now. An unknown update changes nothing.
   local later = "$ x\nout\n\u{e9}cho bc"
-  assert(updates:place(later, on, 4) == 3 and updates:place(later, on, 13) == 15)
-  assert(updates:place(body, on + 9, 6) == 6)
+  assert(updates:place(later, on, 4, false) == 3 and updates:place(later, on, 13, false) == 15)
+  assert(updates:place(body, on + 9, 6, false) == 6)
+  -- What others add at the end of a selection is not in it.
+  assert(updates:place(body, on, 6, true) == 6 and updates:place(body, on, 13, true) == 17)
 end
