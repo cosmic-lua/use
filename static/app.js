@@ -497,6 +497,7 @@ function handle(part, into) {
 function edge(part) {
   const line = made('edge');
   line.addEventListener('pointerdown', down => {
+    view.climb?.end?.();
     const {within} = part, {across, seen, least} = within, before = seen[seen.indexOf(part) - 1];
     if (down.button !== 0 || !before) return;
     down.preventDefault(); line.setPointerCapture(down.pointerId); within.measure();
@@ -661,12 +662,12 @@ const view = {
     clearTimeout(its.timer);
     // The first scroll over a column that is not active goes to the window where the person was last.
     const here = current?.within === windows, last = here ? current : small.matches ? shown() : this.last(column), one = here || small.matches ? all[all.indexOf(last) + its.way] : last;
-    if (one !== its.one) { its.end?.(); if (its.sizes && its.part) windows.blend(its.sizes, 0); its.one = one; its.sizes = one && !small.matches ? windows.raised(one) : undefined; its.part = 0; }
+    if (one !== its.one) { its.end?.(); its.done = false; its.one = one; its.sizes = one && !small.matches ? windows.raised(one) : undefined; its.part = 0; }
     /** Moves the sizes to `part` of the way. If another scroll or change comes before the end, it calls `its.end`. */
     const glide = part => {
       const {sizes, part: from} = its, began = performance.now(); let over = false;
       if (!sizes) return;
-      its.end = () => { if (over) return; over = true; its.end = undefined; if (windows.all === all) { windows.blend(sizes, part); keep(); } };
+      its.end = (keeps = true) => { if (over) return; over = true; its.end = undefined; if (windows.all === all) { windows.blend(sizes, part); if (keeps) keep(); } };
       const step = time => {
         if (over) return;
         const done = Math.min(1, Math.max(0, time - began) / QUICK);
@@ -678,7 +679,10 @@ const view = {
     if (!one) return;
     if (Math.abs(its.off) < ENOUGH) {
       if (its.sizes && !still.matches) { its.part = Math.abs(its.off) / ENOUGH * RESIST; windows.blend(its.sizes, its.part); }
-      its.timer = setTimeout(() => { its.done = true; glide(0); }, 120); return;
+      its.timer = setTimeout(() => { its.done = true; glide(0); }, 120);
+      // Something else that changes the windows ends the scroll at once.
+      its.end = () => { clearTimeout(its.timer); its.end = undefined; its.done = true; if (its.part && windows.all === all) windows.blend(its.sizes, its.part = 0); };
+      return;
     }
     // The focus needs a window that is in view.
     if (one.element.classList.contains('off')) windows.blend(its.sizes, its.part = .01);
@@ -1816,7 +1820,8 @@ class Window {
 
 /** Shows exactly the columns and windows that `rows` lists. */
 function lay(rows) {
-  view.climb?.end?.();
+  // The program knows better where the windows are, so the end of a scroll does not write that.
+  view.climb?.end?.(false);
   const seen = new Set(), known = columns.all.length > 0, shown = current?.within?.seen.includes(current);
   const part = ({id, size}, Kind) => { if (!parts.has(id)) parts.set(id, new Kind(id)); const it = parts.get(id); it.size = size; seen.add(id); return it; };
   // If the first column in view is gone, the next one that is left takes its place, or else the one before it.
