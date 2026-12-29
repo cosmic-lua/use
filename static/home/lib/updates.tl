@@ -135,8 +135,8 @@ local class Updates
   end
 
   --- Returns where `unit`, a position in UTF-16 units of the text on the page, is in `body`, the text now. `on` is the number of the last update that
-  --- the page had. The position moves with the words behind it.
-  function place(self, body: string, on: integer, unit: integer): integer
+  --- the page had. The position moves with the words behind it, or, if it is the end of a selection (`last`), stays at those before it.
+  function place(self, body: string, on: integer, unit: integer, last: boolean): integer
     self:took(body)
     if on < self.gone or on > self.n then return unit end
     local changes = since(self.log, on)
@@ -144,7 +144,7 @@ local class Updates
     local at = Lines.byte(before(body, changes), unit)
     for _, one in ipairs(changes) do
       local from = one.at - 1
-      if from > at then continue end
+      if from > at or (last and from == at) then continue end
       at = if from + #one.was <= at then at + #one.now - #one.was else from + #one.now end
     end
     return Lines.units(body, at)
