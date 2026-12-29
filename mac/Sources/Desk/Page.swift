@@ -21,7 +21,8 @@ public final class Page: NSView, Owner {
   private var key: Data?
   private var machine: Machine?
   private(set) var look: Look
-  private var style: Style
+  /// The theme. The app keeps it, so that the next start has its colors at once.
+  public var style: Style { didSet { dress(); room() } }
 
   var strip = Strip()
   private(set) var windows: [String: WindowView] = [:], columns: [String: ColumnView] = [:]
@@ -207,7 +208,7 @@ public final class Page: NSView, Owner {
     case "marks": one?.mark(it.text ?? "")
     case "colors": one?.color(it.colors?.all, units: it.units)
     case "finds": one?.found((it.ranges ?? []).filter { $0.count == 2 })
-    case "theme": if let theme = it.theme { style = theme; dress() }
+    case "theme": if let theme = it.theme { style = theme }
     case "shortcuts": shortcuts = it.shortcuts?.all ?? [:]
 
     case "focus": if let one { jump(one) }

@@ -31,10 +31,13 @@ final class App: NSObject, NSApplicationDelegate {
     let places = Places(disk: disk, cosmic: bundle.appendingPathComponent("cosmic"), boot: bundle.appendingPathComponent("boot"), files: bundle.appendingPathComponent("home"), lock: bundle.appendingPathComponent("lock.tl"), bridge: bundle.appendingPathComponent("bridge.tl"))
     let desk = Desk(places, keys: Keychain(), seal: Enclave(), bridge: Bridge(places), fonts: bundle.appendingPathComponent("fonts"))
     self.desk = desk
+    if let style = UserDefaults.standard.data(forKey: "theme").flatMap({ try? JSONDecoder().decode(Style.self, from: $0) }) { desk.page.style = style }
     desk.window.setFrameAutosaveName("page"); desk.window.makeKeyAndOrderFront(nil); NSApp.activate(); desk.page.start()
   }
   func applicationShouldTerminateAfterLastWindowClosed(_: NSApplication) -> Bool { true }
-  func applicationWillTerminate(_: Notification) { desk?.page.stop() }
+  func applicationWillTerminate(_: Notification) {
+    if let desk { UserDefaults.standard.set(try? JSONEncoder().encode(desk.page.style), forKey: "theme"); desk.page.stop() }
+  }
 }
 
 /// The menus. The commands of the windows are in their tags, and their keys in the file `shortcuts.tl`, so the menus have only what every app has.

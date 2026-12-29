@@ -1,5 +1,5 @@
 /// How everything looks: the values of the person's theme.tl, as the program of the windows sends them (`Host.Theme` in static/home/lib/host.tl).
-public struct Style: Equatable, Decodable, Sendable {
+public struct Style: Equatable, Codable, Sendable {
   /// `dark`, `light`, or `both` for the choice of the system.
   public private(set) var scheme = "both"
   /// The names of the fonts, the first one that is there: for rendered texts, and for tags, code and plain texts.

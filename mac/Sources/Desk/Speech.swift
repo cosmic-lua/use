@@ -47,7 +47,7 @@ public struct Hearing {
 /// The speech recognition of macOS. A virtual Mac has none.
 @available(macOS 26, *) public final class Recognizer: Ears {
   public nonisolated static var isAvailable: Bool { SpeechTranscriber.isAvailable }
-  private var transcriber: SpeechTranscriber?
+  private var transcriber: SpeechTranscriber?, format: AVAudioFormat?
   static func transcriber() async -> SpeechTranscriber? {
     guard isAvailable, let locale = await SpeechTranscriber.supportedLocale(equivalentTo: .current) else { return nil }
     return SpeechTranscriber(locale: locale, preset: .progressiveTranscription)
@@ -56,10 +56,12 @@ public struct Hearing {
     transcriber = await Self.transcriber()
     guard let transcriber else { return "this computer has no speech recognition for \(Locale.current.identifier)" }
     // The model is part of macOS, but not of each Mac. The person decides about the download. Without a request, nothing is missing.
-    return try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) == nil ? nil : "[Load the model for speech](!Load_speech)"
+    if try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) != nil { return "[Load the model for speech](!Load_speech)" }
+    format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber])
+    return format == nil ? "the speech model takes no sound" : nil
   }
   public func hear() async throws -> Hearing {
-    guard let transcriber, let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else { throw Fault("the speech model takes no sound") }
+    guard let transcriber, let format else { throw Fault("the recognition is not ready") }
     let analyzer = SpeechAnalyzer(modules: [transcriber]), (inputs, input) = AsyncStream<AnalyzerInput>.makeStream(), turn = Turn(to: format)
     let words = AsyncThrowingStream<(String, final: Bool), Error> { out in
       // The results end when the analyzer has read all sound, or when it fails.

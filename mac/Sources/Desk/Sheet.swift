@@ -110,7 +110,7 @@ final class Sheet: Reader {
       }
     }
     for line in paper.lines {
-      let style = NSMutableParagraphStyle(), size_ = (out.attribute(Self.face, at: line.range.location, effectiveRange: nil) as? Paper.Face)?.size ?? 1, high = (line.high * size_ * size).rounded()
+      let style = NSMutableParagraphStyle(), size_ = (out.attribute(Self.face, at: line.range.location, effectiveRange: nil) as? Paper.Face)?.size ?? 1, high = ((line.high ?? look.style.number("spacing", 1.4)) * size_ * size).rounded()
       style.minimumLineHeight = high; if !line.items { style.maximumLineHeight = high }
       style.paragraphSpacingBefore = line.above * size; style.headIndent = line.left * size; style.firstLineHeadIndent = line.hangs ? max(line.left - 1.1, 0) * size : line.left * size
       if line.hangs { style.tabStops = [NSTextTab(textAlignment: .left, location: line.left * size)] } else if let tab = line.tab { style.tabStops = [NSTextTab(textAlignment: .left, location: (line.left + tab) * size)] }
@@ -190,7 +190,7 @@ final class Sheet: Reader {
       // Code in a paragraph.
       if face.code, !face.button {
         look.text.withAlphaComponent(0.13).setFill(); let high = (face.size * look.size * 1.3).rounded()
-        for box in boxes(range) { NSBezierPath(roundedRect: NSRect(x: box.minX - 2, y: box.maxY - high, width: box.width + 4, height: high), xRadius: 3, yRadius: 3).fill() }
+        for box in boxes(range) { NSBezierPath(roundedRect: NSRect(x: box.minX - 2, y: box.maxY - high, width: box.width + 4, height: high), xRadius: look.round, yRadius: look.round).fill() }
       }
       guard face.button, let box = button(range, face) else { return }
       look.tag.setFill(); look.line.setStroke(); let edge = NSBezierPath(rect: box.insetBy(dx: 0.5, dy: 0.5)); edge.fill(); edge.stroke()
@@ -333,7 +333,7 @@ private final class Frame: NSView {
   required init?(coder: NSCoder) { fatalError() }
   override func setFrameSize(_ size: NSSize) { super.setFrameSize(size); let high = field.intrinsicContentSize.height; field.frame = NSRect(x: 7, y: ((size.height - high) / 2).rounded(.down) - 1, width: max(size.width - 14, 0), height: high) }
   override func draw(_ rect: NSRect) {
-    let round = look.style.number("round", 3), edge = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: round, yRadius: round)
+    let round = look.round, edge = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: round, yRadius: round)
     look.field.setFill(); edge.fill(); (field.currentEditor() == nil ? look.line : look.link).setStroke(); edge.stroke()
   }
 }
@@ -365,8 +365,8 @@ final class Gap: NSTextAttachmentCell {
   }
   override func draw(withFrame frame: NSRect, in view: NSView?) {
     if case .amount(let part) = what {
-      look.field.setFill(); NSBezierPath(roundedRect: frame, xRadius: 3, yRadius: 3).fill()
-      look.link.setFill(); NSBezierPath(roundedRect: NSRect(x: frame.minX, y: frame.minY, width: frame.width * max(0, min(part, 1)), height: frame.height), xRadius: 3, yRadius: 3).fill()
+      look.field.setFill(); NSBezierPath(roundedRect: frame, xRadius: look.round, yRadius: look.round).fill()
+      look.link.setFill(); NSBezierPath(roundedRect: NSRect(x: frame.minX, y: frame.minY, width: frame.width * max(0, min(part, 1)), height: frame.height), xRadius: look.round, yRadius: look.round).fill()
     }
     picture?.draw(in: frame); drawing?.draw(in: frame, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
   }
@@ -376,7 +376,7 @@ final class Gap: NSTextAttachmentCell {
 /// The box of a code block, with round corners.
 private final class Round: NSTextBlock {
   private let color: NSColor, radius: CGFloat
-  init(_ look: Look) { color = look.field; radius = look.style.number("round", 3); super.init() }
+  init(_ look: Look) { color = look.field; radius = look.round; super.init() }
   required init?(coder: NSCoder) { fatalError() }
   override func drawBackground(withFrame frame: NSRect, in view: NSView?, characterRange: NSRange, layoutManager: NSLayoutManager) {
     // The frame has the space above the box and at its left.

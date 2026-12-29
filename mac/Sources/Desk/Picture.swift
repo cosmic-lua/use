@@ -8,7 +8,7 @@ import ImageIO
   /// The bytes of a moving picture, whether it moves, and the number of its frames that nobody has drawn.
   private let film: Data?
   private var moves = false, unseen = 0
-  /// How often it plays, or 0 for ever.
+  /// How often it plays, or 0 for ever. A file without a number plays once, as in a browser.
   private let plays: Int
   /// The number of frames so far.
   private(set) var frames = 0
@@ -27,7 +27,7 @@ import ImageIO
     film = source.map(CGImageSourceGetCount) ?? 0 > 1 ? data : nil
     // The part for the format has the number: GIF, PNG or WebP.
     let parts = source.flatMap { CGImageSourceCopyProperties($0, nil) as? [String: Any] }?.values.compactMap { $0 as? [String: Any] } ?? []
-    plays = parts.compactMap { $0["LoopCount"] as? Int }.first ?? 0
+    plays = parts.compactMap { $0["LoopCount"] as? Int }.first ?? 1
   }
 
   func draw(in frame: NSRect) {

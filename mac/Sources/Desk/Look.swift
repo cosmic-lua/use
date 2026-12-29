@@ -8,8 +8,8 @@ struct Look {
   let mono, bold, sans: NSFont
   /// The size of a rendered text.
   let size: CGFloat
-  /// The height of a line of a body and of a tag, and the space beside a text.
-  let high, tall, pad: CGFloat
+  /// The height of a line of a body and of a tag, the space beside a text, and the radius of the corners.
+  let high, tall, pad, round: CGFloat
   private let syntax: [String: NSColor]
 
   init(_ style: Style, dark: Bool) {
@@ -24,7 +24,7 @@ struct Look {
     self.size = style.number("size", 16); sans = Self.font(style.sans, self.size, .regular, sans: true)
     let size = style.number("mono_size", 14)
     mono = Self.font(style.mono, size, .regular); bold = Self.font(style.mono, 10, .semibold)
-    high = (size * style.number("spacing", 1.4)).rounded(); tall = (size * 1.5).rounded(); pad = style.number("pad", 16)
+    high = (size * style.number("spacing", 1.4)).rounded(); tall = (size * 1.5).rounded(); pad = style.number("pad", 16); round = style.number("round", 3)
   }
   /// The color of a kind of word.
   func color(of kind: String) -> NSColor { syntax[kind] ?? text }
@@ -51,7 +51,12 @@ struct Look {
   /// Returns the first of the fonts `names` that this computer has.
   private static func font(_ names: [String], _ size: Double, _ weight: NSFont.Weight, sans: Bool = false) -> NSFont {
     for name in names {
-      if ["monospace", "ui-monospace", "system-ui", "sans-serif"].contains(name) { break }
+      switch name {
+      case "monospace", "ui-monospace": return .monospacedSystemFont(ofSize: size, weight: weight)
+      case "system-ui", "sans-serif", "ui-sans-serif": return .systemFont(ofSize: size, weight: weight)
+      case "serif", "ui-serif": let plain = NSFont.systemFont(ofSize: size, weight: weight); return plain.fontDescriptor.withDesign(.serif).flatMap { NSFont(descriptor: $0, size: size) } ?? plain
+      default: break
+      }
       // The page has the font Plex under a shorter name.
       let family = ["Plex": "IBM Plex Sans", "Plex Mono": "IBM Plex Mono"][name] ?? name
       let face = NSFontDescriptor(fontAttributes: [.family: family, .traits: [NSFontDescriptor.TraitKey.weight: weight]])

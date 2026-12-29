@@ -320,16 +320,23 @@ final class Spoken: Sound {
   func stop() { stopped = true }
 }
 /// Stands for the speech recognition of macOS, which a virtual Mac does not have. It hears the words of `spoken`, one more with each piece of sound.
+/// With `waits` it starts when `waiting` goes on, and with `fault` it fails after the first words.
 final class Hears: Ears {
+  nonisolated(unsafe) var waits = false, waiting: CheckedContinuation<Void, Never>?, fault: String?
+  nonisolated init() {}
   func ready() async throws -> String? { nil }
   func hear() async throws -> Hearing {
-    let all = spoken.words, parts = all.split(separator: " "), (words, out) = AsyncThrowingStream<(String, final: Bool), Error>.makeStream()
+    if waits { await withCheckedContinuation { waiting = $0 } }
+    let fault = fault, all = spoken.words, parts = all.split(separator: " "), (words, out) = AsyncThrowingStream<(String, final: Bool), Error>.makeStream()
     nonisolated(unsafe) var count = 0
-    return Hearing(take: { _ in count += 1; if count < parts.count { out.yield((parts[..<count].joined(separator: " "), final: false)) } }, finish: { out.yield((all, final: true)); out.finish() }, words: words)
+    return Hearing(take: { _ in count += 1; if let fault, count == 4 { out.finish(throwing: Fault(fault)) }; if count < parts.count { out.yield((parts[..<count].joined(separator: " "), final: false)) } }, finish: { out.yield((all, final: true)); out.finish() }, words: words)
   }
 }
-let spoken = Spoken()
-if #available(macOS 26, *), Recognizer.isAvailable { page.hear(spoken) } else { print("     this Mac has no speech recognition: a stand-in hears the words"); page.hear(spoken, MainActor.assumeIsolated { Hears() }) }
+let spoken = Spoken(), hears = Hears()
+/// Lets macOS hear the words, if it can.
+func own() { if #available(macOS 26, *), Recognizer.isAvailable { page.hear(spoken) } else { page.hear(spoken, hears) } }
+if #available(macOS 26, *), Recognizer.isAvailable {} else { print("     this Mac has no speech recognition: a stand-in hears the words") }
+own()
 spoken.words = "The quick brown fox jumps over the lazy dog."
 open("said.md"); page.type("Hear: ", in: "said.md"); settle(); page.put(cursor: 6, in: "said.md")
 page.press("Talk", in: "said.md"); until("Talk starts, or offers the model of macOS", page.status("said.md")) { page.waves("said.md") > 0 || page.status("said.md").contains("Load the model") }
@@ -363,6 +370,11 @@ spoken.words = "The quick brown fox jumps over the lazy dog."
 until("and runs all words, once the last ones are there", page.tag("+a") ?? "\(page.names)") { !page.listens && page.tag("+a")?.lowercased().contains("a purple elephant") == true }; settle()
 spoken.waits = true; let sounds = spoken.started; page.press("Talk", in: "said.md"); until("a person waits for the sound") { spoken.waiting != nil }
 page.enter(in: "said.md"); spoken.waiting?.resume(); spoken.waiting = nil; spoken.waits = false; until("Enter before the sound starts ends the speech") { !page.listens }; settle(0.5); expect("and the sound never starts", spoken.started == sounds)
+page.hear(spoken, hears); hears.waits = true; page.press("Talk", in: "said.md"); until("a person waits for the recognition") { hears.waiting != nil }
+page.press("Talk", in: "said.md"); hears.waiting?.resume(); hears.waiting = nil; hears.waits = false; until("a stop then ends the speech") { !page.listens }; settle(0.5); expect("and the microphone never starts", spoken.started == sounds)
+page.select(page.text("said.md")!, in: "said.md"); page.insert("Hear: ", in: "said.md"); hears.fault = "it broke"; page.press("Talk", in: "said.md"); until("a recognition that fails says why", page.status("said.md")) { !page.listens && page.status("said.md").contains("it broke") }
+settle(); expect("and the words so far stay", page.text("said.md")?.contains("The quick") == true && spoken.stopped, page.text("said.md") ?? ""); hears.fault = nil; own()
+page.select(page.text("said.md")!, in: "said.md"); page.insert("Hear: ", in: "said.md"); settle()
 spoken.words = "The quick brown fox jumps over the lazy dog."
 page.press("+Plan", in: nil); until("a window without a file opens", page.names) { page.tag("+Plan") != nil }; page.insert("My **plan**.\n\n", in: "+Plan"); settle(); page.press("View", in: "+Plan"); until("its text is rendered", page.shown("+Plan") ?? "") { page.shown("+Plan")?.contains("**") == false }
 page.press("Talk", in: "+Plan"); until("words for a rendered text of the person go to its end", page.text("+Plan") ?? "") { page.text("+Plan")?.lowercased().hasPrefix("my **plan**.\n\nthe quick brown") == true }
@@ -383,7 +395,7 @@ func image(_ name: String, _ wide: Int, _ high: Int, _ colors: [[Double]], _ fra
 }
 let dots = { (n: Int) in [kCGImagePropertyDPIWidth: n, kCGImagePropertyDPIHeight: n] as [CFString: Any] }, hues = [[1.0, 0, 0], [0, 1, 0], [0, 0, 1]]
 let gif = { (loops: Int) in [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: loops]] as [CFString: Any] }, short = [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: 0.05]] as [CFString: Any]
-let shots = [image("dense.png", 400, 200, [hues[0]], dots(144)), image("plain.png", 400, 200, [hues[1]], [:]), image("print.png", 400, 200, [hues[2]], dots(300)), image("ever.gif", 120, 60, hues, short, gif(0)), image("once.gif", 120, 60, hues, short, gif(1))]
+let shots = [image("dense.png", 400, 200, [hues[0]], dots(144)), image("plain.png", 400, 200, [hues[1]], [:]), image("print.png", 400, 200, [hues[2]], dots(300)), image("ever.gif", 120, 60, hues, short, gif(0)), image("once.gif", 120, 60, hues, short)]
 page.drop(shots, on: "home.md"); until("dropped files open", page.names) { shots.allSatisfy { page.tag($0.lastPathComponent) != nil } }
 for one in shots { page.press("Del", in: one.lastPathComponent) }; settle()
 open("shots.md"); page.insert("Pictures\n\n" + shots.enumerated().map { ($0 == 3 ? String(repeating: "words\n\n", count: 10) : "") + "![](\($1.lastPathComponent))\n\n" }.joined() + String(repeating: "words\n\n", count: 80), in: "shots.md"); settle(); page.box("shots.md"); page.press("View", in: "shots.md")

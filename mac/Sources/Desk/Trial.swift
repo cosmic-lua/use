@@ -29,7 +29,8 @@ extension Page {
   /// Drops files on a window. The clipboard of a virtual Mac can hold no files: then the window gets them without it.
   public func drop(_ files: [URL], on name: String) {
     let board = NSPasteboard.withUniqueName(); defer { board.releaseGlobally() }
-    board.writeObjects(files as [NSURL]); if !bring(board, beside: named(name)) { bring(files, beside: named(name)) }
+    board.writeObjects(files as [NSURL])
+    if board.types?.isEmpty != false { print("     the clipboard of this Mac holds no files: the window gets them without it"); bring(files, beside: named(name)) } else { _ = bring(board, beside: named(name)) }
   }
   private func gaps(_ name: String) -> [(at: Int, gap: Gap)] {
     guard let view = named(name)?.sheet else { return [] }; var all: [(Int, Gap)] = []
