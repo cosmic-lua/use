@@ -7,10 +7,10 @@ The guide teaches the page in twelve short parts. Do them in order, or open the 
 First, the basics:
 
 1. [Windows](guide/01-windows.md): run a command with a click, and undo it.
-2. [Files](guide/02-files.md): open, change and save a text.
-3. [Selecting and finding](guide/03-selecting.md): select, search, jump and return.
-4. [Columns](guide/04-columns.md): arrange many windows.
-5. [Commands](guide/05-commands.md): run the shell, and change text with it.
+2. [Commands](guide/02-commands.md): use the shell, in a window or in any tag.
+3. [Files](guide/03-files.md): open, change and save a text.
+4. [Selecting and finding](guide/04-selecting.md): select, search, change, jump and return.
+5. [Columns](guide/05-columns.md): arrange many windows.
 
 Then, the work with agents:
 
