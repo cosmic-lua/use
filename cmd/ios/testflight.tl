@@ -122,7 +122,7 @@ local function builds(platform: string, given: {string: string}): {Build}
       if its["usesNonExemptEncryption"] == nil or its["usesNonExemptEncryption"] == Json.null then
         local reply = assert(Http.request("PATCH", "https://api.appstoreconnect.apple.com/v1/builds/" .. of, { headers = { Authorization = "Bearer " .. token, ["Content-Type"] = "application/json" }, timeout_ns = Clock.seconds(60), classical = true,
           body = '{"data":{"type":"builds","id":"' .. of .. '","attributes":{"usesNonExemptEncryption":false}}}' }))
-        print("answered for build " .. tostring(its["version"]) .. ": " .. reply.status)
+        print("answered for build " .. tostring(its["version"]) .. ": " .. tostring(reply.status))
       end
       all[#all + 1] = { number = tostring(its["version"]), uploaded = tostring(its["uploadedDate"]), processing = tostring(its["processingState"]), encryption = tostring(its["usesNonExemptEncryption"]), state = states[of] or "?" }
     end
