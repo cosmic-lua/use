@@ -238,7 +238,7 @@ final class WindowView: UIView, Owner {
   /// Selects again what a tap selected, after iOS has removed it. Returns whether there is such a selection, or whether its answer is still to come.
   func keeps() -> Bool {
     if selecting { return false }
-    if let held { hold(held.range) }
+    if let held { if !rendered, range(held.start, held.end).map({ body.content.substring(with: $0) }) != held.text { return false }; hold(held.range) }
     return held != nil || waiting
   }
   func selected(_ from: Reader) {

@@ -48,7 +48,6 @@ class Reader: Text, UITextViewDelegate {
   func renewed() { layoutManager.textContainerChangedGeometry(textContainer); setNeedsLayout(); DispatchQueue.main.async { [weak self] in self?.redraw() } }
 
   override func changes(_ range: NSRange, _ length: Int) {
-    grew = nil
     let move = { (one: NSRange) in let (from, to) = moved((one.location, NSMaxRange(one)), at: range.location, was: range.length, now: length); return NSRange(location: from, length: to - from) }
     marks = marks.map(move); finds = finds.map(move); lighted = lighted.map(move)
   }
@@ -75,8 +74,10 @@ class Reader: Text, UITextViewDelegate {
     let place = CGPoint(x: point.x - textContainerInset.left, y: point.y - textContainerInset.top)
     owner.tap(layoutManager.characterIndexForGlyph(at: layoutManager.glyphIndex(for: place, in: textContainer)))
   }
-  /// The time of the last tap that selects. No touch and no edit has come since.
+  /// The time of the last tap that selects. No other touch, no key and no edit by the person has come since.
   fileprivate var grew: Double?
+  override func insertText(_ text: String) { grew = nil; super.insertText(text) }
+  override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) { grew = nil; super.pressesBegan(presses, with: event) }
   /// Shows the menu for the selection, which iOS shows only after its own gestures, once the taps have ended.
   func offers() { more.waits() }
   fileprivate func menu(_ suggested: [UIMenuElement]) -> UIMenu? {
@@ -114,22 +115,25 @@ private final class Taps: UIGestureRecognizer, UIGestureRecognizerDelegate {
   init(_ reader: Reader) { self.reader = reader; super.init(target: nil, action: nil); addTarget(self, action: #selector(taps)); delegate = self; delaysTouchesEnded = false }
   @objc private func taps() { if state == .ended { reader?.grows(down) } }
 
+  /// Leaves the touch to iOS. What it does to the selection is then what the person wants.
+  private func fails() { reader?.grew = nil; state = .failed }
+
   override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
     guard let reader else { state = .failed; return }
-    reader.grew = nil; reader.before = (reader.owner?.held?.range, reader.owner?.waiting == true)
-    guard event.touches(for: self)?.count == 1, let touch = touches.first, touch.type != .indirectPointer else { last = nil; state = .failed; return }
+    reader.before = (reader.owner?.held?.range, reader.owner?.waiting == true)
+    guard event.touches(for: self)?.count == 1, let touch = touches.first, touch.type != .indirectPointer else { last = nil; fails(); return }
     down = touch.location(in: reader); began = touch.timestamp
     let quick = last.map { began - $0.time < 0.35 && hypot(down.x - $0.at.x, down.y - $0.at.y) < 24 && $0.top == reader.contentOffset.y } ?? false, on = reader.selects(down)
     last = (down, began, reader.contentOffset.y)
-    if !(on || quick) || reader.acts(down, selected: on) { state = .failed }
+    if !(on || quick) || reader.acts(down, selected: on) { fails() }
   }
   override func touchesMoved(_ touches: Set<UITouch>, with _: UIEvent) {
-    if let touch = touches.first, case let at = touch.location(in: reader), hypot(at.x - down.x, at.y - down.y) > 10 || touch.timestamp - began > 0.4 { last = nil; state = .failed }
+    if let touch = touches.first, case let at = touch.location(in: reader), hypot(at.x - down.x, at.y - down.y) > 10 || touch.timestamp - began > 0.4 { last = nil; fails() }
   }
   override func touchesEnded(_ touches: Set<UITouch>, with _: UIEvent) {
-    if let touch = touches.first, touch.timestamp - began > 0.4 { last = nil; state = .failed } else { state = .ended }
+    if let touch = touches.first, touch.timestamp - began > 0.4 { last = nil; fails() } else { state = .ended }
   }
-  override func touchesCancelled(_: Set<UITouch>, with _: UIEvent) { last = nil; state = .cancelled }
+  override func touchesCancelled(_: Set<UITouch>, with _: UIEvent) { last = nil; reader?.grew = nil; state = .cancelled }
 
   // The taps of iOS wait for this one. Its handles, its long press and the scroll go on beside it.
   private func isTap(_ one: UIGestureRecognizer) -> Bool { one is UITapGestureRecognizer || String(describing: type(of: one)).contains("Tap") }
@@ -246,6 +250,7 @@ final class Body: Reader {
     if !colors.isEmpty { coloring = true; colors.edited(at: range.location, was: range.length, now: length); coloring = false }
   }
   override func textView(_ view: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
+    grew = nil
     if let owner, owner.state.console, owner.ends == 0, markedTextRange == nil {
       if text == "\n" { owner.enters(); return false }
       if text == "\t" { if owner.isLast(range.location) { owner.complete("next") }; return false }
