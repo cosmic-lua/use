@@ -109,6 +109,8 @@ body { user-select: none; -webkit-user-select: none; }
 @media (hover: hover) { .window:not(:hover) .body > [data-fold=open]::after, .window:not(:hover) .sign[data-fold=open]::before { visibility: hidden; } }
 /* A link that runs a command. */
 a[href^="!"] { display: inline-block; margin: 1px 0; padding: 1px 9px; border: 1px solid var(--line); background: var(--tag); color: var(--ink); text-decoration: none; cursor: pointer; }
+/* At the top of a table, it is a word: a click sorts by that column (lib/folder.tl). */
+th > a[href^="!Sort "] { display: inline; white-space: nowrap; margin: 0; padding: 0; border: 0; background: none; } th > a[href^="!Sort "]:hover { color: var(--link); }
 /* In a tag, the button has the height of the line, because the padding of an inline box takes no space. */
 .status a[href^="!"] { display: inline; margin: 0; padding: 1px 6px; }
 a[href^="!"]:hover { border-color: var(--link); }
@@ -131,6 +133,8 @@ blockquote { margin: 1em 0; padding: 1px 0 1px 14px; border-left: 3px solid var(
 /* The time is at the right of the first line of the quote. */
 .body > p:has(> time:only-child):has(+ blockquote) { float: right; margin: 1.05em 0 0 16px; }
 th, td { padding: 3px 14px 3px 0; text-align: left; border-bottom: 1px solid var(--line); }
+/* A right-aligned column has numbers, and it keeps its width in a narrow window. */
+:is(th, td)[align=right] { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; } td > time { white-space: nowrap; }
 /* The result of a view in place of a block (lib/parts.tl). */
 .block { margin: 0 0 .9em; } .block .stack { display: grid; gap: 8px; } .block .row { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
 .block label, .choice { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; } .block .stack > label > span:first-child, .block .stack > .choice > span:first-child { flex: none; min-width: 7em; color: var(--soft); }
