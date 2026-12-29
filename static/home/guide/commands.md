@@ -56,7 +56,7 @@ Click a command in a tag, or type it after the bar and press Enter. It does the 
 
 - `Shell`: open a shell in the folder of the window. There, `Stop` ends only the command that runs, and `exit` closes the window.
 - `Agent`, `Gemini`, `GPT`, `OpenRouter`: start an agent that uses the API of a company with your key. `Agent anthropic` uses that of Anthropic.
-- `Claude`, `Antigravity`: start an agent that is the program of that name on your computer. This needs the app for the Mac, or a page that comes from a bridge, a small server on your computer.
+- `Claude`, `Antigravity`: start an agent that is the program of that name on your computer. This needs a bridge, a small server that you start on your computer, and the app for the Mac or a page that comes from the bridge.
 - `Docs WORDS`: search the documentation.
 - `GitHub`, `Tailnet`: connect the page.
 - `Measure`: show what is slow. `Measure SQL` runs a query on the records.

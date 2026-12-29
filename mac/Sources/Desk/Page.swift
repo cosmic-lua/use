@@ -15,9 +15,6 @@ public final class Page: NSView, Owner {
   var page: Page? { self }
   var active: Bool { false }
   private let places: Places, keys: Keys, seal: Seal, vault: Vault
-  /// It goes on after a restart of the machine, and ends with the app. Without it, the programs use the bridge that the person starts.
-  private let bridge: Bridge?
-  private var bridged = false
   /// Gives the key of this app for the bridge of the person.
   private let pass: Seal
   /// That key, while the person looks for the code of the bridge.
@@ -89,8 +86,8 @@ public final class Page: NSView, Owner {
   /// Counts the layouts of the program. A drag goes on from a new one, because it can name other windows.
   private var layouts = 0
 
-  public init(_ places: Places, keys: Keys, seal: Seal, pass: Seal, bridge: Bridge?, carry: Carry, nap: Nap? = nil) {
-    self.pass = pass; self.places = places; self.keys = keys; self.seal = seal; vault = Vault(places); self.bridge = bridge; self.carry = carry; self.nap = nap
+  public init(_ places: Places, keys: Keys, seal: Seal, pass: Seal, carry: Carry, nap: Nap? = nil) {
+    self.pass = pass; self.places = places; self.keys = keys; self.seal = seal; vault = Vault(places); self.carry = carry; self.nap = nap
     style = Style()
     look = Look(style, dark: true); numbers = Numbers(look: look); status = Status(look: look)
     super.init(frame: .zero)
@@ -145,12 +142,11 @@ public final class Page: NSView, Owner {
   private func run(_ plain: Bool) {
     loads()
     self.plain = plain; speed.running()
-    let carrier: Carrier; var saved = nap?.take(disk: key)
-    // The programs still know the bridge that ran beside them.
-    if plain || !(saved.map { bridge?.takes($0.rest.bridge) ?? $0.rest.bridge.isEmpty } ?? true) { nap?.forget(); saved = nil }
+    let carrier: Carrier; let saved = plain ? nil : nap?.take(disk: key)
+    if plain { nap?.forget() }
     do {
       try FileManager.default.createDirectory(at: places.disk, withIntermediateDirectories: true)
-      try vault.clean(); carrier = try carry.machine(plain, key != nil, bridge?.environment ?? ["BRIDGE": Bridge.person])
+      try vault.clean(); carrier = try carry.machine(plain, key != nil, ["BRIDGE": places.bridge])
     } catch { return failed("the machine did not start: \(error.localizedDescription)", "") }
     let machine = Machine(carrier, first: "/boot/main.tl", able: ["Draw", "Lock", "Talk"], key: key); self.machine = machine
     machine.heard = { [weak self, weak machine] all in guard let self else { return }
@@ -165,7 +161,6 @@ public final class Page: NSView, Owner {
       if self.waits != nil { self.waits = nil; self.start() } else { self.failed(why, faults) }
     }
     do {
-      if !bridged { bridged = true; bridge?.start() }
       waits = nil; goes = false
       if try machine.start(keys: keys.all(), saved: saved) {
         waits = Date(); goes = true
@@ -183,7 +178,7 @@ public final class Page: NSView, Owner {
     speed.records.flush()
     // Another version of the app starts the programs anew, with what they have stored.
     calls += 1; machine.stores(n: calls)
-    self.machine = nil; nap.save(machine, disk: key, bridge: bridge?.environment ?? [:])
+    self.machine = nil; nap.save(machine, disk: key)
   }
   private func failed(_ why: String, _ faults: String) {
     // A change of the person in one of the programs can be the reason. The original programs can repair it.
@@ -325,7 +320,7 @@ public final class Page: NSView, Owner {
 
   /// Opens an address in the browser of the person. The address of the sign-in to their bridge is for this app, which has its own key.
   public func browse(_ url: URL) {
-    let its = (bridge?.environment["BRIDGE"] ?? Bridge.person) + "/sign-in"
+    let its = places.bridge + "/sign-in"
     if url.absoluteString == its { signs = nil; signIn(new: false) } else if url.absoluteString == its + "#new" { signIn(new: true) } else { NSWorkspace.shared.open(url) }
   }
   /// Gives the machine the key of this app for the bridge. With `new` it also gives the code that the bridge printed, and makes a key if it holds none.

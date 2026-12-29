@@ -46,17 +46,13 @@ end
 
 --- The address of the bridge that an app names, or that which the page sends to its own bridge (bridge.js).
 local BRIDGE <const> = Env.get("BRIDGE") or "https://bridge.internal"
---- The secret of an app that starts its bridge beside the machine. The bridge can then answer later than the first program asks.
-local SECRET <const> = Env.get("BRIDGE_SESSION")
-local COMES <const> = SECRET ~= nil
---- Whether the person starts the bridge, and an app without a page connects to it. The person signs in there as in a page.
-local JOINS <const> = Env.get("BRIDGE") ~= nil and not COMES
+--- Whether an app without a page connects to the bridge that the person starts. The person signs in there as in a page.
+local JOINS <const> = Env.get("BRIDGE") ~= nil
 --- The file with the cookie of that sign-in. It is valid until the bridge ends.
 local COOKIE <const> = Own.HOME .. "/.bridge"
 
---- Returns the headers that let a request in: the secret of the app, or what a browser sends for a page.
+--- Returns the headers that let a request in: what a browser sends for a page.
 local function headers(): {string: string}
-  if COMES then return { authorization = "Bearer " .. SECRET! } end
   if not JOINS then return {} end
   local cookie, _ = Fs.read(COOKIE)
   return { cookie = cookie or "", ["sec-fetch-site"] = "same-origin" }
@@ -119,27 +115,15 @@ function Bridge.ask(method: string, path: string, body?: string): (string) | (ni
   return answer
 end
 
---- How often to ask a bridge that does not answer. Only the first question waits for a bridge that starts.
-local patience = if COMES then 40 else 1 end
 --- Whether the bridge answered once.
 local answered = false
 --- Whether the bridge of the person waits for their sign-in.
 local shut = false
 
 --- Returns which programs the bridge can start, `claude` and `antigravity`, or nil if no bridge answers or an app has not signed in to it. It asks each time, because a program can come
---- later. With `once`, it asks only one time and waits for 2 seconds at most, also for a bridge that starts.
-function Bridge.programs(once?: boolean): {string: boolean}?
-  local reply: Http.Reply? = nil
-  if once == true then
-    reply = Http.request("GET", BRIDGE .. "/agents", { timeout_ns = Clock.seconds(2), headers = headers() })
-  end
-  if once == true and reply == nil then return nil end
-  while reply == nil and patience > 0 do
-    reply = Http.request("GET", BRIDGE .. "/agents", { timeout_ns = Clock.seconds(10), headers = headers() })
-    patience = patience - 1
-    if reply == nil and patience > 0 then assert(Clock.sleep(Clock.ms(500))) end
-  end
-  patience = 1
+--- later. It waits for 2 seconds at most if it is `quick`, and else for 10.
+function Bridge.programs(quick?: boolean): {string: boolean}?
+  local reply, _ = Http.request("GET", BRIDGE .. "/agents", { timeout_ns = Clock.seconds(if quick == true then 2 else 10 end), headers = headers() })
   shut = JOINS and reply ~= nil and reply.status == 401
   if shut then return nil end
   if reply == nil or (reply.status ~= 200 and reply.status ~= 401) then return nil end
@@ -163,16 +147,13 @@ function Bridge.missing(program: string, command: string): string
     if JOINS then
       return "No bridge answers at " .. BRIDGE .. ". It is a small server that you start in a terminal: `bin/cosmic cmd/bridge` in a copy of cosmic-lua/use, or `python3 bridge.py` from [the guide](https://use.cosmic.as/guides/bridge)."
     end
-    if COMES then
-      return "The part of this app that starts it does not answer. Start the app again."
-    end
     if answered then return "The bridge does not answer any more. Start it again." end
-    return "The app for the Mac can start it, and so can a page that comes from a bridge, a small server on your computer. This page cannot."
+    return "A page that comes from a bridge, a small server on your computer, can start it, and so can the app for the Mac. This page cannot."
   end
   if programs[program] == nil then
     return "This bridge cannot start it. Use a newer version of cmd/bridge."
   end
-  return "This computer has no program `" .. command .. "` in its PATH. Install it" .. (if COMES then ", and start this app again if that does not help." else "." end)
+  return "This computer has no program `" .. command .. "` in its PATH. Install it."
 end
 
 --- The last words of the agents that ended with an error, by id.

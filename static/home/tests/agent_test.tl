@@ -494,7 +494,7 @@ local function test_an_agent_asks_for_a_model_and_a_key()
     desk:text("+Agent2", "gemini-4-neon answers here")
     -- Without a bridge there is no Claude Code. Its window says so, and offers the models that need only a key.
     desk:line("home.md", "Claude")
-    desk:text("+Claude", "claude/opus** needs Claude Code. The app for the Mac can start it")
+    desk:text("+Claude", "claude/opus** needs Claude Code. A page that comes from a bridge")
     desk:line("+Claude", "hello there")
     desk:text("+Claude", "Your words wait for Claude Code")
     desk:line("+Claude", "opus")
