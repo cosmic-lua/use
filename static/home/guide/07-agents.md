@@ -7,7 +7,7 @@ An agent is a program that gives your words to a model, and does the work that t
 You need a key of a company that has models: Anthropic, Google, OpenAI or OpenRouter.
 
 1. Open [practice/plan.md](~/practice/plan.md). An agent works in the folder of the window that starts it.
-2. Type `Agent` after the bar of its tag and press Enter. The window `practice/+Agent` opens and lists the models. The word stays in the tag, as each line that you run does.
+2. Type `Agent` after the bar of its tag and press Enter. The window `practice/+Agent` opens and lists the models.
 3. Click a model. For a model of OpenRouter, type its name after the bar of the tag of the agent.
 4. A field for the key appears in the body of the window. Type your key there and press Enter.
 

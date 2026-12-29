@@ -44,7 +44,9 @@ local part: Tour.Part = {
       title = "folders",
       text = "One shell runs all your lines, so its folder lasts. I go to `~/practice`. The name of the window follows.",
       show = function()
+        Tour.folder("practice")
         enter("cd ~/practice")
+        Tour.wait(function(): boolean return Tour.tag(shell):find("^%s*practice/") ~= nil end, 5)
       end,
       now = "Go back: type `cd ~/tour/` at the last `$` of [practice/+Shell](~/practice/+Shell), and press Enter.",
       done = function(): boolean return Tour.tag(shell):find("^%s*tour%d*/") ~= nil end,
@@ -69,7 +71,7 @@ local part: Tour.Part = {
         Tour.close({ GREP })
         Tour.line(PLAN, "grep -n map *")
       end,
-      now = "Change my line in the tag of [tour/plan.md](~/tour/plan.md) to `grep -n snacks *`, and press Enter.",
+      now = "Look for the snacks: type `grep -n snacks *` after the bar in the tag of [tour/plan.md](~/tour/plan.md), and press Enter.",
       done = function(): boolean return Tour.body(GREP):find("snacks", 1, true) ~= nil end,
     },
     {

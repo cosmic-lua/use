@@ -75,7 +75,7 @@ On a computer that is not a Mac, use Ctrl for Cmd and Alt for Option. [shortcuts
 - Option+Space: `Talk`, to start and to stop.
 - Cmd+1 to Cmd+9: `Column 1` to `Column 9`. Cmd+, and Cmd+. are `Left` and `Right`.
 
-Three actions have no line there: Tab completes the word at the cursor in a tag or in a `Shell`, Escape ends a search or the speech, and Cmd and a click follow the word at the mouse.
+Some keys have no line there: Tab completes the word at the cursor in a tag or in a `Shell`, Up and Down in a tag bring back the lines that ran there, Escape ends a search or the speech, and Cmd and a click follow the word at the mouse.
 
 ## the mouse
 

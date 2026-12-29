@@ -23,6 +23,10 @@ The page shows each action in its own windows, and then you do it. The guide see
 
 If you prefer a window where you type one line after the other, as in a terminal, click [Shell](<!Shell>). [The next part](02-commands.md) begins with it.
 
+## the lines that ran
+
+After a line ran, the bar is empty again, ready for another line. Press Up to bring back the last line, change it and press Enter. Up goes further back, and Down returns to what you typed. In a window with output, the first line of this history is the one that made it.
+
 ## names
 
 The part of a name before the slash is a folder. If the part after it starts with `+`, the window is not a file. It is the output of a program, or a text that you did not save.

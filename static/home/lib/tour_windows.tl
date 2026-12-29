@@ -33,7 +33,7 @@ local part: Tour.Part = {
         Tour.close({ DATE })
         Tour.line(PLAN, "echo hello")
       end,
-      now = "Click after the bar in the tag of [tour/plan.md](~/tour/plan.md). Replace my line with `date`, and press Enter.",
+      now = "Click after the bar in the tag of [tour/plan.md](~/tour/plan.md). Type `date`, and press Enter.",
       done = function(): boolean return Tour.body(DATE) ~= "" end,
     },
     {
@@ -41,11 +41,8 @@ local part: Tour.Part = {
       text = "`Del` closes a window. A file stays when its window closes.",
       show = function()
         Tour.plan()
-        for _, words in ipairs({ "echo hello", "date" }) do
-          if Tour.body("~/tour/+" .. (words:match("^%a+") or "")) == "" then
-            Tour.line(PLAN, words)
-          end
-        end
+        if Tour.body(ECHO) == "" then Tour.line(PLAN, "echo hello") end
+        if Tour.body(DATE) == "" then Tour.line(PLAN, "date") end
         Tour.press(ECHO, "Del")
       end,
       now = "Click `Del` in the tag of [tour/+date](~/tour/+date).",
@@ -56,11 +53,13 @@ local part: Tour.Part = {
       text = "Tab completes a word in a tag: a command, a program or the name of a file. I type `ec` and press Tab.",
       show = function()
         Tour.plan()
+        Tour.close({ DATE })
         Tour.type(PLAN, "ec")
         Tour.complete(PLAN)
+        Tour.write(PLAN, "ctl", "line")
       end,
-      now = "Replace my line in the tag of [tour/plan.md](~/tour/plan.md) with `da`, and press Tab. If you have no Tab key, press Skip.",
-      done = function(): boolean return side(true) == "date" end,
+      now = "Type `da` after the bar in the tag of [tour/plan.md](~/tour/plan.md), and press Tab. If you have no Tab key, press Skip.",
+      done = function(): boolean return side(true) == "date" or Tour.body(DATE) ~= "" end,
     },
     {
       title = "undo",

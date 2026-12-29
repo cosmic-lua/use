@@ -45,8 +45,7 @@ local function test_the_tour_of_the_windows()
     assert(desk:has("tour/+echo") == nil, desk:picture())
     desk:press("tour/+date", "Del")
     asks(desk, "let Tab write")
-    assert(desk:window(PLAN).tag:find("| echo ", 1, true) ~= nil, desk:picture())
-    desk:line(PLAN, "date")
+    desk:write(desk:window(PLAN).id .. "/tag", (desk:window(PLAN).tag:gsub("|.*", "| date ")))
     asks(desk, "undo")
     desk:press(PLAN, "Undo")
     asks(desk, "make a command")
@@ -167,6 +166,27 @@ local function test_the_person_changes_the_windows()
     desk:text("+Guide", "I do something")
     desk:press("+Guide", "Del")
     over(desk, 1)
+  end, { env = QUICK })
+end
+
+--- A plan that the person gave another name and another text is theirs, and another tour can take the window of this one.
+local function test_the_person_keeps_the_plan()
+  Desk.run(function(desk)
+    desk:line("home.md", "Guide")
+    asks(desk, "click a command")
+    local id = desk:window(PLAN).id
+    desk:write(id .. "/tag", (desk:window(PLAN).tag:gsub("tour/plan.md", "mine.md")))
+    desk:type(id, "my text")
+    desk:line("+Guide", "Guide 2")
+    asks(desk, "a shell")
+    assert(desk:window(id).body == "my text", desk:picture())
+    desk:follow("+Guide", "Skip")
+    asks(desk, "folders")
+    desk:follow("+Guide", "Stop")
+    desk:wait("the end of the tour", function(): true?
+      return if desk:file(".tour.json") == nil and #desk.columns == 1 then true else nil end
+    end)
+    assert(desk:window(id).body == "my text", desk:picture())
   end, { env = QUICK })
 end
 
