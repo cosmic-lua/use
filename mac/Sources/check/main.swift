@@ -103,16 +103,6 @@ page.line("home.md", "echo hello from the mac"); page.enter()
 until("a typed line runs", page.names) { page.text("+echo")?.contains("hello from the mac") == true }
 until("the window of the output is only as high as its text", page.height("+echo") ?? -1) { (page.height("+echo") ?? 999) < 200 }
 
-page.lags(0.1); settle()
-let kinds = ["page\tstart", "machine\tstart", "input\tkeydown", "frame\tkeydown", "round\troom", "act\troom", "size\tpage"]
-func recorded() -> Bool { let its = page.text("+Measure") ?? ""; return kinds.allSatisfy { its.contains($0 + "\n") } }
-// While another program writes its records, those of the app wait for the next time.
-for _ in 0..<10 where !recorded() {
-  page.line("home.md", "Measure \"SELECT kind, name FROM summary UNION SELECT kind, name FROM event\""); page.enter(); settle(1); page.lags(0.1)
-}
-expect("the machine has the records of the app", recorded(), page.text("+Measure") ?? "")
-page.press("Del", in: "+Measure"); until("Del closes a window", page.names) { page.tag("+Measure") == nil }; settle()
-
 let source = "local word = \"é 😀\" -- a comment\n\nlocal function two(): integer\n  return 2\nend\n"
 page.line(nil, "New trial.tl"); page.enter()
 until("a new file opens", page.names) { page.tag("trial.tl") != nil }
@@ -473,7 +463,8 @@ settle(1.5); let idle = frames(3); _ = watch(3, 0.5); expect("a picture that nob
 page.scroll("shots.md", to: 900); let moving = watch(3, 1); expect("a moving picture shows all its frames", Set(moving) == Set(hues) && frames(3) > 8, [moving, frames(3)] as [Any]); picture("moving")
 let blue = page.middle(4, in: "shots.md")?.map { $0.rounded() }, played = frames(4); _ = watch(4, 0.5)
 expect("a picture that plays once stays at its last frame", blue == hues[2] && page.middle(4, in: "shots.md")?.map { $0.rounded() } == hues[2] && frames(4) == played, [blue ?? [], played, frames(4)] as [Any])
-page.scroll("shots.md", to: 3000); _ = watch(3, 2); let still = frames(3); _ = watch(3, 0.5); expect("it stops after a scroll away from it", frames(3) == still, [still, frames(3)])
+// It plays 20 more frames, which take 2 s.
+page.scroll("shots.md", to: 3000); _ = watch(3, 3); let still = frames(3); _ = watch(3, 0.5); expect("it stops after a scroll away from it", frames(3) == still, [still, frames(3)])
 page.scroll("shots.md", to: 900); let more = watch(3, 1); expect("and moves again after a scroll back", frames(3) > still + 3 && more.count == 3, [still, frames(3), more] as [Any])
 
 // Drawing on a window. static/home/tests/drawing_test.tl has the rules for the words of a mark.
@@ -557,6 +548,17 @@ kill(pid("holds.sleep"), SIGKILL)
 
 page.press("GitHub", in: nil); until("GitHub says that it does not work here yet", page.text("+GitHub") ?? "\(page.names)") { page.text("+GitHub")?.contains("cannot sign in to GitHub yet") == true }
 page.press("Docs", in: nil); until("Docs shows the documentation", page.text("+Docs") ?? "") { page.text("+Docs")?.contains("[Modules]") == true }
+
+// The records of speed. This is late, because its window changes where the next ones open.
+page.lags(0.1); settle()
+let kinds = ["page\tstart", "machine\tstart", "input\tkeydown", "frame\tkeydown", "round\troom", "act\troom", "size\tpage"]
+func recorded() -> Bool { let its = page.text("+Measure") ?? ""; return kinds.allSatisfy { its.contains($0 + "\n") } }
+// While another program writes its records, those of the app wait for the next time.
+for _ in 0..<10 where !recorded() {
+  page.line(nil, "Measure \"SELECT kind, name FROM summary UNION SELECT kind, name FROM event\""); page.enter(); settle(1); page.lags(0.1)
+}
+expect("the machine has the records of the app", recorded(), page.text("+Measure") ?? "")
+page.press("Del", in: "+Measure"); until("Del closes a window", page.names) { page.tag("+Measure") == nil }; settle()
 expect("no program reports an error", page.text("+Errors") == nil, page.text("+Errors") ?? "")
 
 // The time from a letter to its text on the screen, in a text of 1 MB.
