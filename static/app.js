@@ -1850,7 +1850,7 @@ class Window {
 function lay(rows) {
   // The program knows better where the windows are, so the end of a scroll does not write that.
   view.climb?.end?.(false);
-  const seen = new Set(), known = columns.all.length > 0, shown = current?.within?.seen.includes(current);
+  const seen = new Set(), known = columns.all.length > 0, shown = current?.within?.seen.includes(current), here = current?.element.contains(document.activeElement);
   const part = ({id, size}, Kind) => { if (!parts.has(id)) parts.set(id, new Kind(id)); const it = parts.get(id); it.size = size; seen.add(id); return it; };
   // If the first column in view is gone, the next one that is left takes its place, or else the one before it.
   const {at} = view, before = columns.all, left = new Set(rows.map(({id}) => id));
@@ -1874,6 +1874,8 @@ function lay(rows) {
   // The program then sends the new active window.
   if (current && !parts.has(current.id)) current = undefined;
   if (map.on) map.fit(); else if (known) view.meet();
+  // An element that moves to another column loses the cursor.
+  if (here && document.activeElement === document.body) current?.box.focus({preventScroll: true});
 }
 /** The id of the first column in view and those of the first windows in view, until the columns arrive. */
 let first, tops = [];

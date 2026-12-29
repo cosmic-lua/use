@@ -56,8 +56,8 @@ end)
 --- Returns the command `does` for a place such as `3`, `b`, `3b` and `3 before b`. In `Move on`, the word is no place.
 local function spot(does: string): function(rest: string): string?
   return function(rest: string): string?
-    local at = Lines.spot(rest)
-    return if at.column ~= nil or (at.at ~= nil and rest:find("^%l%l$") == nil) then does .. " " .. rest else nil end
+    local one = rest:match("^%d*%s*(%l)$") or rest:match("^%d*%s*before%s+(%l)$") or rest:match("^%d+$")
+    return if one ~= nil then does .. " " .. rest else nil end
   end
 end
 reads(false, "Move 1", spot("move"))

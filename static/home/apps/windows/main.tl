@@ -3833,6 +3833,7 @@ end
 going.target = function(part: Part?, word: Words.Word): Part?
   local does = word.does:match("^%S+")!
   if word.page or (part == nil and (does == "talk" or does == "draw")) then return nil end
+  if does == "swap" and part == nil then return going.recent() end
   if does == "delcol" or word.does == "sort" then
     return if part == nil then active_column() elseif part.windows ~= nil then part else column_of(part) end
   end
