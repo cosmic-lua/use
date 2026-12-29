@@ -461,7 +461,22 @@ page.drag("kinds.tl", onto: "way.txt"); settle(); expect("the pointer stays on t
 mouse_.at = .zero; page.box("way.txt"); settle(); expect("and on one that was clicked", there_() == "way.txt handle", there_())
 page.hold("Del", in: "way.txt"); until("after Del the pointer is on the Del of the next window", there_()) { there_().hasPrefix("kinds.tl tag Del") }; settle(); moves = mouse_.moves
 page.click("local", in: "kinds.tl"); page.ask("home.md", "+echo done"); settle(1); expect("a click that only puts the cursor does not move it later", mouse_.moves == moves, there_())
-page.hold("Del", in: "kinds.tl"); until("the last window goes", page.names) { page.tag("kinds.tl") == nil }; settle(); page.points(nil)
+page.hold("Del", in: "kinds.tl"); until("the last window goes", page.names) { page.tag("kinds.tl") == nil }; settle()
+
+// With Cmd, a scroll up or down goes through the windows of a column.
+for name in ["one.txt", "two.txt", "three.txt"] { open(name); page.insert(String(repeating: "\(name)\n", count: 200), in: name) }
+let row_ = page.names.first { $0.contains("one.txt") }!.split(separator: " ").map(String.init)
+for _ in row_ { _ = page.swipe(120, over: row_[0]); settle(0.2) }
+let below_ = page.height(row_[1]) ?? 0, text_ = page.scrolled(row_[1])
+expect("the page takes a scroll with Cmd", page.swipe(-120, over: row_[1])); until("it goes to the next window", page.active_ ?? "") { page.active_ == row_[1] }
+until("which grows", [below_, page.height(row_[1]) as Any]) { (page.height(row_[1]) ?? 0) > below_ }; settle(); expect("and its text stays in place", page.scrolled(row_[1]) == text_, [text_, page.scrolled(row_[1])])
+expect("one more", page.swipe(-120, over: row_[1]) && page.active_ == row_[2], page.active_ ?? ""); settle()
+expect("a short one does nothing", page.swipe(40, over: row_[1]) && page.active_ == row_[2], page.active_ ?? "")
+expect("and back", page.swipe(120, over: row_[1]) && page.active_ == row_[1], page.active_ ?? ""); settle()
+expect("nothing is above the first one", page.swipe(120, over: row_[0]) && page.active_ == row_[0] && page.swipe(120, over: row_[0]) && page.active_ == row_[0], page.active_ ?? ""); settle()
+expect("without Cmd, the text scrolls", !page.swipe(-120, over: row_[1], held: false) && page.active_ == row_[0], page.active_ ?? ""); picture("scrolled")
+for name in ["one.txt", "two.txt", "three.txt"] { page.press("Del", in: name); until("\(name) closes", page.names) { page.tag(name) == nil } }
+settle(); page.points(nil)
 
 // Speech. The sound comes from a file, which `say` writes.
 final class Spoken: Sound {
