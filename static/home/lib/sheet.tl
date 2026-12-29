@@ -84,6 +84,8 @@ local class Sheet
   mut folded: mut {string: boolean}
   --- The words that the person has typed for a comment and not sent yet, by its id.
   mut drafts: mut {string: string}
+  --- Those of the other files that this window has shown, by path. The person can delete the name in the tag for a moment.
+  others: mut {string: mut {string: string}}
   --- The comments as the host got them last. One that is no longer in the file, such as after `rm`, stays while it has such words.
   mut sent: {Drawing.Mark}
 
@@ -120,6 +122,7 @@ local class Sheet
         local now = Drawing.moved(self.marks, its, body, known)
         self.marks, self.moved, touched = now.marks, Clock.monotonic_ns(), now.touched
       end
+      if #self.sent > 0 then self.sent = Drawing.moved(self.sent, its, body, known).marks end
       -- `Undo` and `Redo` have the marks at the present places of their words.
       local function follows(steps: {{Drawing.Mark}}): mut {{Drawing.Mark}}
         local out: mut {{Drawing.Mark}} = {}
@@ -150,9 +153,10 @@ local class Sheet
     local path = if whole == "" then "" else whole .. ".marks.svg" end
     if path ~= self.path then
       local had = #self.marks > 0 or self.tool ~= nil
+      self.others[self.path] = self.drafts
       self.name, self.path, self.stamp, self.marks, self.of, self.tool = name, path, "", {}, body, nil
       self.past, self.undone, self.moved, self.unread, self.warned = {}, {}, nil, nil, false
-      self.early, self.folded, self.drafts, self.sent = false, {}, {}, {}
+      self.early, self.folded, self.drafts, self.sent = false, {}, self.others[path] or {}, {}
       if had then Hook.told(self.id, false) end
     end
     self:follow(body)
@@ -416,7 +420,7 @@ Module.COMMANDS = COMMANDS
 function Module.on(told: function(id: string, done: boolean)) Hook.told = told end
 
 function Module.new(id: string): Sheet
-  return { id = id, name = "", path = "", stamp = "", marks = {}, of = "", early = false, late = false, past = {}, undone = {}, warned = false, folded = {}, drafts = {}, sent = {}, tool = nil, moved = nil, unread = nil, wrote = nil, placed = nil }
+  return { id = id, name = "", path = "", stamp = "", marks = {}, of = "", early = false, late = false, past = {}, undone = {}, warned = false, folded = {}, drafts = {}, others = {}, sent = {}, tool = nil, moved = nil, unread = nil, wrote = nil, placed = nil }
 end
 
 return Module

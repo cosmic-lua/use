@@ -165,6 +165,26 @@ local function test_unsent_words_keep_a_closed_comment()
       return #(said.comments or {}) == 1
     end, before).comments![1]!
     assert(late.closed == true and late.draft == "t" and late.id == "c2")
+    -- It moves with its words, and comes back with them after the person deleted the name in the tag for a moment.
+    local from = late.on.from
+    before = #desk.said
+    desk:type("s.md", "New\n" .. desk:window("s.md").body)
+    desk:line("home.md", "Comments add s.md Cook when?")
+    local moved = desk:heard("drawing", function(said): boolean
+      return #(said.comments or {}) == 2
+    end, before).comments!
+    assert(moved[2]!.id == "c2" and moved[2]!.on.from == from + 4, tostring(moved[2]!.on.from) .. " " .. tostring(from))
+    local id = desk:id_of("s.md")
+    assert(comment(desk, "s.md", { id = "c1", draft = "so" }) == nil)
+    before = #desk.said
+    desk:write(id .. "/tag", " | ")
+    desk:heard("drawing", function(said): boolean return #(said.comments or {}) == 0 end, before)
+    before = #desk.said
+    desk:write(id .. "/tag", "s.md | ")
+    local again = desk:heard("drawing", function(said): boolean
+      return #(said.comments or {}) > 0
+    end, before).comments![1]!
+    assert(again.id == "c1" and again.draft == "so", again.id)
     -- Words that cannot be added go back into the field.
     assert(comment(desk, "s.md", { id = "c9", words = "lost" }) ~= nil)
     desk:heard("answer", function(said): boolean return said.how == "c9" and said.text == "lost" end)
