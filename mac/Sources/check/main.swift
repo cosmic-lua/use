@@ -557,7 +557,11 @@ kill(pid("holds.sleep"), SIGKILL)
 page.press("GitHub", in: nil); until("GitHub shows a code", page.text("+GitHub") ?? "\(page.names)") { page.text("+GitHub")?.contains("Enter this code at") == true }
 let shows = page.text("+GitHub") ?? "", waits = keys.its["sign-in api.github.com"].flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] } ?? [:]
 expect("the app keeps the sign-in that waits, and there is no key yet", (waits["code"] as? String).map(shows.contains) == true && waits["device"] != nil && keys.its["api.github.com"] == nil, waits.keys.sorted())
-expect("no program gets the device code", (waits["device"] as? String).map { !shows.contains($0) } == true)
+// The app asks GitHub every 5 seconds. A machine that does not know the code any more would say that it has expired.
+if let code = waits["code"] as? String {
+  page.stop(); page.start(); until("the next machine shows the same code", page.text("+GitHub") ?? "\(page.names)") { page.ready && page.text("+GitHub")?.contains(code) == true }
+  settle(8); expect("and it still waits for the person", page.text("+GitHub")?.contains(code) == true, page.text("+GitHub") ?? "\(page.names)")
+}
 page.press("Docs", in: nil); until("Docs shows the documentation", page.text("+Docs") ?? "") { page.text("+Docs")?.contains("[Modules]") == true }
 
 // The records of speed. This is late, because its window changes where the next ones open.
