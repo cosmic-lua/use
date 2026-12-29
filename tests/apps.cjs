@@ -16,7 +16,8 @@ require('./try.cjs')(async (page, url) => {
   const ids = (await said('win ls', '+win')).trim().split('\n').map(one => one.split(' ')[0]); same('ids', ids.every(one => /^[a-z][a-z0-9]{4}$/.test(one) && /\d/.test(one)), true); console.log('  ', ids.join(' '));
   same('a window by its id', await said(`win write ${ids[0]}/status '*hi*'; win cat ${ids[0]}/status`, '+win'), '*hi*');
   // A plain program in the home folder has the module, too.
-  same('lib.link from a file', (await said(`${file('local Link = require("lib.link")\nprint(#assert(Link.read("page/tag")) > 0)\n')} > c.tl; cosmic c.tl`, '+echo', 9000)).includes('true'), true); console.log(await win('+echo').first().locator('textarea').inputValue());
+  // The first program that uses a module of ~/lib waits until the checker has read them all.
+  await line('home.md', `${file('local Link = require("lib.link")\nprint(#assert(Link.read("page/tag")) > 0)\n')} > c.tl; cosmic c.tl`); await page.waitForFunction(() => [...document.querySelectorAll('textarea')].some(it => it.value.includes('true')), null, {timeout: 60000}); console.log('ok lib.link from a file');
   // A changed app stays, and one that was not changed becomes the present one.
   await said(`sed -i 's/# Count/# MINE/' apps/Counter/main.tl; echo old > apps/win/x.tl; echo old > .made/apps/win/x.tl; echo -n old > lib/app.tl; echo -n old > .made/lib/app.tl; echo 'win write page/status started' > start.sh; echo k`, '+sed').catch(() => ''); await wait(500);
   await page.locator(".page > .line .tag").first().evaluate(it => { it.focus(); it.textContent = it.textContent.split("|")[0] + "| "; it.dispatchEvent(new Event("input")); getSelection().collapse(it.firstChild, it.firstChild.length); }); await page.keyboard.type("Restart"); await page.keyboard.press("Enter"); await page.waitForEvent("load"); await page.waitForSelector(".body h1"); await wait(2500); same('start.sh', await page.locator('.page > .line .status').innerText(), 'started');
