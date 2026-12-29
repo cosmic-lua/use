@@ -6,7 +6,7 @@ A line after the bar of a tag runs in a shell. `ls`, `grep`, `sed` and many othe
 
 1. Open [practice/plan.md](~/practice/plan.md). Type `grep -n map *` after the bar of its tag and press Enter.
 2. The window `practice/+grep` shows the output. The line runs in the folder of the window, so `*` means the files in `practice`.
-3. Change the line to `grep -n snacks *` and press Enter. The same window shows the new output.
+3. Press Up, change the line to `grep -n snacks *` and press Enter. The same window shows the new output.
 
 A command runs in the folder of its window. `cd practice && ls` runs `ls` in `practice`, and its window is `practice/+ls`.
 

@@ -24,8 +24,8 @@ require('./try.cjs')(async (page, url, {tags}) => {
   // Double and triple clicks, and Shift.
   const d = await box('two.md', 'second'); await page.mouse.dblclick(d.x + 5, d.y); await wait(100); same('a word', (await held()).at(-1)[1].trim(), 'second'); await wait(600); await page.mouse.click(d.x + 5, d.y, {clickCount: 3}); await wait(120); same('a paragraph', (await held()).at(-1)[1].trim(), 'The second text here.');
   await wait(600); await page.mouse.dblclick(d.x + 5, d.y); await wait(600); const e = await box('two.md', 'here'); await page.keyboard.down('Shift'); await page.mouse.click(e.right - 1, e.y); await page.keyboard.up('Shift'); await wait(100); same('Shift and a click', (await held()).at(-1)[1].trim(), 'second text here');
-  // The line of the shell comes back; a click leaves nothing selected.
-  await wait(600); await page.mouse.click(d.x + 5, d.y); await wait(100); same('nothing', (await held()).filter(one => one[0] === 'two.md'), []); await win('home.md').locator('.body').click({position: {x: 200, y: 5}}); await wait(100); same('the line is there again', (await tags()).find(one => one.startsWith('home.md')).includes('win plumb two.md'), true);
+  // A click leaves nothing selected, and the bar has no words of a note.
+  await wait(600); await page.mouse.click(d.x + 5, d.y); await wait(100); same('nothing', (await held()).filter(one => one[0] === 'two.md'), []); await win('home.md').locator('.body').click({position: {x: 200, y: 5}}); await wait(100); same('the bar is empty', (await tags()).find(one => one.startsWith('home.md')).split('|')[1].trim(), '');
   // In a text that is edited nothing changes.
   await win('two.md').locator('.tag').evaluate(it => { it.focus(); getSelection().collapse(it.firstChild, it.textContent.indexOf('Edit') + 1); }); await page.keyboard.press('Enter'); await wait(300); await win('two.md').locator('.typed').click(); await page.keyboard.press('Control+a'); await wait(80); same('in a field', await win('two.md').locator('.typed').evaluate(it => [it.selectionStart, it.selectionEnd === it.value.length, document.activeElement === it]), [0, true, true]);
 });

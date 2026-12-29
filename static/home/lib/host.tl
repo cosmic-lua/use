@@ -9,6 +9,8 @@
 --- (Shift+Tab), `back` (Escape) or `end` (the cursor leaves the tag). With `"body":true` it completes the last line of a console, and `at` is a position
 --- in that line. The answer is then a new `body`.
 ---
+--- Up and Down in the bar of a tag are the calls `past up` and `past down`. The answer is a new `tag` and the place of the cursor.
+---
 --- The program sends `ready` after its first state. It answers each call except `page/measure` with `did`, which has the number of the call, or 0.
 ---
 --- A position in a text is a number of UTF-16 units, from 0. A range has `from` and `to`, the position after its end. An `id` is that of a window or of

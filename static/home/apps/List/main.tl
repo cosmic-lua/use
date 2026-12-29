@@ -28,8 +28,8 @@ end
 
 --- Returns the label of a window. For a running program, this is the line that started it.
 local function called(row: Row): string
-  local tag, _ = Link.read(row.id .. "/tag")
-  local line = String.trim((tag or ""):match("|(.*)$") or "")
+  local ran, _ = Link.read(row.id .. "/ran")
+  local line = String.trim(ran or "")
   if row.name:find("^%+") ~= nil and row.status == "running" and line ~= "" then return line end
   return if row.name ~= "" then row.name else "unnamed" end
 end

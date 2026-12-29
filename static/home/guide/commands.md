@@ -56,6 +56,7 @@ Click a command in a tag, or type it after the bar and press Enter.
 On a computer that is not a Mac, use Ctrl for Cmd and Alt for Option. [shortcuts.tl](~/shortcuts.tl) sets these keys:
 
 - Tab, in a tag or in a `Shell`: complete the word at the cursor.
+- Up and Down, in a tag: bring back the lines that ran there. Down after the last one returns to what you typed.
 - Cmd+Enter: run the line at the cursor, send the text, or start and end a note.
 - Cmd+Shift+Enter: send the text now.
 - Option+Enter: run the selected text.
