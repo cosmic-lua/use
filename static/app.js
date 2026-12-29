@@ -6,7 +6,7 @@ import {Measures, browser, named, watch} from './measure.js';
 import {Drawing} from './drawing.js';
 import {Shown, change, hidden, moved} from './folds.js';
 import {Talk, Wave} from './talk.js';
-import {untimed} from './times.js';
+import './times.js';
 
 /** Returns an element with a class and its children. */
 const made = (name, ...inside) => { const it = document.createElement('div'); it.className = name; it.append(...inside); return it; };
@@ -1939,7 +1939,7 @@ class Window {
     for (const one of old.slice(from, old.length - end)) one.remove();
     const before = old[old.length - end] ?? null;
     for (const one of next.slice(from, next.length - end)) this.body.insertBefore(one, before);
-    this.mapped = null; untimed();
+    this.mapped = null;
     this.fit(); lit(); this.found(); this.follow_end();
     // The rendered text can come after the state of the window.
     if (this.rendered && this.stays && Math.abs(this.stays.top - this.body.scrollTop) < 1) this.stay(this.stays);
@@ -1971,7 +1971,6 @@ function lay(rows) {
   columns.lay();
   room();
   for (const [id, one] of parts) if (!seen.has(id)) { one.element.remove(); one.uncolor?.(); if (talk.one === one) talk.quit(false); one.tag.gone(); parts.delete(id); }
-  untimed();
   // The program then sends the new active window.
   if (current && !parts.has(current.id)) current = undefined;
   if (map.on) map.fit(); else if (known) view.meet();

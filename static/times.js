@@ -3,40 +3,46 @@
 
 /** The space between the box and the edge of the window, and the time. */
 const EDGE = 4;
-const box = Object.assign(document.createElement('div'), {className: 'full', id: 'full', popover: 'manual', role: 'tooltip'});
+const box = Object.assign(document.createElement('div'), {className: 'full', popover: 'manual', role: 'tooltip'});
 /** The time that the box belongs to, and whether a click opened it. */
 let at = null, stays = false;
+/** The place of the letters. They belong to `::after`, so the time itself has a width but no height, on the line of the letters. */
+const place = time => time.getClientRects()[0] ?? time.getBoundingClientRect();
 
 function show(time, clicked) {
-  if (at !== time) hide();
+  const {left, bottom: line} = place(time), was = at;
   at = time; stays = clicked;
   if (!box.isConnected) document.body.append(box);
-  box.textContent = time.dataset.long; time.setAttribute('aria-describedby', box.id);
-  // The letters of the time belong to `::after`, so its own box has a width but no height, on the line of the letters.
-  const edge = (time.closest('.window') ?? document.documentElement).getBoundingClientRect(), {left, bottom: line} = time.getClientRects()[0] ?? time.getBoundingClientRect(), size = parseFloat(getComputedStyle(time, '::after').fontSize);
+  box.textContent = time.dataset.long;
+  const edge = (time.closest('.window') ?? document.documentElement).getBoundingClientRect(), size = parseFloat(getComputedStyle(time, '::after').fontSize);
   box.style.maxWidth = `${edge.width - 2 * EDGE}px`; box.showPopover();
   const {offsetWidth: width, offsetHeight: height} = box, above = line - size - EDGE - height;
   box.style.left = `${Math.max(edge.left + EDGE, Math.min(left, edge.right - width - EDGE))}px`;
   box.style.top = `${above < edge.top + EDGE ? line + size * .4 + EDGE : above}px`;
+  // A scroll, a window that takes another place, a change of the text and the map all move the time, and then the box is at no time.
+  const stands = () => { if (at !== time) return; const now = place(time); if (time.isConnected && now.left === left && now.bottom === line) requestAnimationFrame(stands); else hide(); };
+  if (was !== time) requestAnimationFrame(stands);
 }
 /** Hides the box. */
 function hide() {
   if (!at) return;
-  at.removeAttribute('aria-describedby'); at = null; stays = false;
+  at = null; stays = false;
   if (box.isConnected) box.hidePopover();
 }
-/** Hides the box if its time is no longer in the page. */
-export const untimed = () => { if (at && !at.isConnected) hide(); };
 
 const time_of = ({target}) => target.closest?.('time[data-long]') ?? null;
 // A finger has no place on the page until it taps.
 document.addEventListener('pointerover', event => { const time = time_of(event); if (event.pointerType === 'mouse' && time && time !== at && !event.buttons) show(time, false); });
 document.addEventListener('pointerout', event => { if (at && !stays && time_of(event) === at) hide(); });
 document.addEventListener('focusin', event => {
-  const time = time_of(event); if (!time) return;
-  // After a click, the keys still go to the text.
-  if (time.matches(':focus-visible')) show(time, false); else time.closest('.body')?.focus({preventScroll: true});
+  const time = time_of(event); if (time) show(time, false);
 });
+// Only the keys give a time the focus. With the mouse, a drag that starts on it would select nothing, and the keys would no longer go to the text.
+document.addEventListener('pointerdown', event => {
+  const time = time_of(event); if (!time) return;
+  time.removeAttribute('tabindex');
+  for (const type of ['pointerup', 'pointercancel']) addEventListener(type, () => { time.tabIndex = 0; }, {once: true});
+}, true);
 document.addEventListener('focusout', event => { if (at && !stays && time_of(event) === at) hide(); });
 document.addEventListener('click', event => {
   if (box.contains(event.target)) return;
@@ -44,5 +50,3 @@ document.addEventListener('click', event => {
   if (time && plain && !(stays && time === at)) show(time, true); else hide();
 }, true);
 addEventListener('keydown', ({key}) => { if (key === 'Escape') hide(); }, true);
-addEventListener('scroll', ({target}) => { if (at && target.contains(at)) hide(); }, {capture: true, passive: true});
-addEventListener('resize', hide);
