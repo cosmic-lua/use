@@ -4,6 +4,8 @@ local Desk = require("tests.desk")
 local Drawing = require("lib.drawing")
 local Host = require("lib.host")
 local Json = require("cosmic.json")
+local Shown = require("lib.shown")
+local String = require("cosmic.string")
 local Test = require("cosmic.test")
 
 Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
@@ -53,6 +55,32 @@ local function test_the_file_has_the_comments_as_a_person_reads_them()
   assert(#again == 1 and again[1]!.on.text == "two cups" and again[1]!.closed == true)
   local said = again[1]!.says!
   assert(#said == 2 and said[1]!.by == nil and said[1]!.text == "enough <for> ten?" and said[2]!.by == "+Claude" and said[2]!.text == "Yes.\nFor eleven.", svg)
+end
+
+local function test_a_text_begins_with_its_writer_and_its_time()
+  local AT <const> = "2020-01-02T03:04:05Z"
+  local time = '<time datetime="' .. AT .. '" data-short="Jan 2, 2020" data-long="Thursday, January 2, 2020 at 3:04:05 AM UTC" tabindex="0">' .. AT .. "</time>"
+  assert(Shown.said("you", AT, "*yes*") == "<p><b>you</b> " .. time .. " <em>yes</em></p>\n", Shown.said("you", AT, "*yes*"))
+  local list = Shown.said("+A<b>", AT, "- one")
+  assert(String.starts_with(list, "<p><b>+A&lt;b&gt;</b> " .. time .. "</p><ul>"), list)
+  assert(Shown.said("you", "", "yes") == "<p><b>you</b> yes</p>\n", Shown.said("you", "", "yes"))
+end
+
+local function test_the_page_learns_the_times_of_comments()
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb s.txt")
+    desk:window("s.txt")
+    assert(comment(desk, "s.txt", { text = "beans", words = "which?" }) == nil, desk.refused)
+    local html = talks(desk, "s.txt", "c1 you: which?").comments![1]!.says[1]!.html
+    local at = assert(html:match('datetime="([^"]+)"'))
+    desk:ctl("s.txt", "whole " .. at)
+    desk:wait("the time", function(): true?
+      for _, said in ipairs(desk.said) do
+        if said.kind == "times" and (said.times or {})[at] ~= nil then return true end
+      end
+      return nil
+    end)
+  end, { files = { ["s.txt"] = "beans\n" } })
 end
 
 local function test_a_comment_gets_answers_and_is_closed_and_opened()

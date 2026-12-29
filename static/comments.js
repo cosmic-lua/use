@@ -133,7 +133,8 @@ export class Comments {
     it.its = its; const {sign, group, texts} = it, first = its.says[0].text, folded = this.covers ? !it.over : Boolean(its.folded), words = `${folded ? '▸' : '▾'}${its.says.length}`;
     group.classList.toggle('closed', Boolean(its.closed)); if (sign.textContent !== words) sign.textContent = words;
     if (sign.title !== first) Object.assign(sign, {title: first, ariaLabel: `Comment: ${first}`}); sign.ariaExpanded = String(!folded); sign.classList.toggle('pale', Boolean(its.pale));
-    const now = JSON.stringify(its.says); if (now === it.now) return; it.now = now;
+    // The short form of a time changes by itself (`times`).
+    const now = JSON.stringify(its.says.map(({html}) => html.replace(/ data-short="[^"]*"/g, ''))); if (now === it.now) return; it.now = now;
     // The field stays in view below a new text.
     if (document.activeElement === it.field && its.says.length > texts.children.length) this.wanted = it.id;
     texts.replaceChildren(...its.says.map(({html}) => { const text = made('div', 'said'); text.innerHTML = html; return text; }));

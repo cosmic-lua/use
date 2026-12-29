@@ -142,10 +142,14 @@ final class Group: Plain {
     if closes { groups?.leave() }
   }
 
-  func tell(_ times: [String: String]) { texts.forEach { $0.tell(times) } }
+  /// Shows other short forms of the times. A longer one can take another line.
+  func tell(_ times: [String: String]) {
+    let was = texts.map(\.textHeight); texts.forEach { $0.tell(times) }
+    if texts.map(\.textHeight) != was { lay(); groups?.again() }
+  }
   /// Shows the present texts of the comment.
   func fill(_ one: Remark, _ look: Look, wide: CGFloat) {
-    let other = one.says != its.says, dress = look.style != self.look.style || look.dark != self.look.dark || texts.isEmpty; its = one; self.look = look
+    let other = one.says != its.says, dress = look.style != self.look.style || look.dark != self.look.dark || texts.isEmpty, noted = note.isHidden == (one.closed == true); its = one; self.look = look
     sign.side = 3; sign.round = look.round; sign.turned = look.paper; sign.alphaValue = one.pale == true ? 0.5 : 1
     sign.set("\(folded ? "▸" : "▾")\(one.says.count)", look.mono, look.link); sign.name = "Comment: \(one.says.first?.text ?? "")"; sign.toolTip = one.says.first?.text
     if dress { color = nil; answer.look = look; send.set("Answer", look.mono, look.link); shut.set("Close", look.mono, look.link); send.name = "Answer"; shut.name = "Close"; note.font = look.mono; note.textColor = look.soft; needsDisplay = true }
@@ -158,7 +162,7 @@ final class Group: Plain {
         let text = Said(look: look); text.owner = groups?.home; text.draw(said.html, source: said.text); addSubview(text); return text
       }
     }
-    if other || dress || wide != self.wide { self.wide = wide; lay() }
+    if other || dress || noted || wide != self.wide { self.wide = wide; lay() }
   }
   private func lay() {
     let within = wide - 22; var y: CGFloat = 6
@@ -167,9 +171,10 @@ final class Group: Plain {
       one.setFrameSize(NSSize(width: within, height: 10)); let high = one.textHeight; one.frame = NSRect(x: 11, y: y, width: within, height: high); y += high
     }
     // The field and the two words are in one row. The words stay at its first line.
-    let row = (look.mono.pointSize * 1.5).rounded(), free = within - send.wide - shut.wide - 24
+    let row = (look.mono.pointSize * 1.5).rounded(), beside = within - send.wide - shut.wide - 24, free = beside < 120 ? within : beside
     y += 5; answer.setFrameSize(NSSize(width: free, height: 10)); let high = answer.textHeight + 6; answer.frame = NSRect(x: 11, y: y, width: free, height: high)
-    let first = y + ((answer.lineHeight + 6 - row) / 2).rounded(); send.frame = NSRect(x: 11 + free + 12, y: first, width: send.wide, height: row); shut.frame = NSRect(x: send.frame.maxX + 12, y: first, width: shut.wide, height: row); y += high + 6
+    // Without enough room beside them, the field has its own row.
+    let first = beside < 120 ? y + high + 4 : y + ((answer.lineHeight + 6 - row) / 2).rounded(); send.frame = NSRect(x: beside < 120 ? 11 : 11 + free + 12, y: first, width: send.wide, height: row); shut.frame = NSRect(x: send.frame.maxX + 12, y: first, width: shut.wide, height: row); y = max(y + high, shut.frame.maxY) + 6
     if !note.isHidden { note.sizeToFit(); note.setFrameOrigin(NSPoint(x: 11, y: y)); y += note.frame.height + 6 }
     setFrameSize(NSSize(width: wide, height: y)); needsDisplay = true
   }
