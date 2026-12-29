@@ -25,6 +25,7 @@ A button in a text can run a line too: [Count slowly](<!for i in 1 2 3 4 5; do e
 - The name of the window follows the folder: after `cd practice`, it is `practice/+Shell`.
 - If a command asks for text, such as `read`, it receives the lines that you type while it runs.
 - An app whose name begins with a capital letter, such as `Counter`, opens its own window.
+- `Map`, `New`, `Newcol` and `Tidy` do the same as in the tag of this window.
 
 Programs that fill a whole terminal, such as `vim`, do not work there. To change a file, open it in a window.
 

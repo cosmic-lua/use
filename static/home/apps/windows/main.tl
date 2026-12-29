@@ -212,6 +212,12 @@ local record Part
   mut talks?: string
   --- Set while the microphone writes into this window: the button that also sends the words, or an empty string.
   mut listens?: string
+  --- Whether the person ran a word here (lib/own.tl).
+  mut word?: boolean
+  --- The column of the window where the line of this one ran.
+  mut column?: string
+  --- The time when the person last typed a line in the text of this console.
+  mut typed_at?: integer
   --- Whether the program handles `Stop` itself.
   mut stops?: boolean
   --- Whether the page has colors for the text, and whether new colors are being computed.
@@ -303,6 +309,8 @@ local record Going
   --- Tells the page these marks and the tool. If the person is `done` with the drawing, tells the followers of the window too.
   mut drawn: function(window: Part, done: boolean)
   --- Takes new versions of files that came with the page: a JSON object with the text of each, by its name.
+  --- Runs a word (lib/own.tl) for the person or a program. The words of the person run one after the other, so that quick presses keep their order.
+  mut word: function(part: Part, line: string, values?: {string: Json.Value})
   mut came: function(text: string): (true) | (nil, Failure)
   --- Prepares a window for the text of another file, `name`.
   mut holds: function(window: Part, name: string)
@@ -329,7 +337,8 @@ local going: Going = {
   end, drawn = function(_: Part, _: boolean)
   end, holds = function(_: Part, _: string)
   end,
-  completed = function() end,
+  completed = function() end, word = function(_: Part, _: string, _values?: {string: Json.Value})
+  end,
   none = function(_: Part): string return "" end,
   complete = function(_: Part?, _: string): (true) | (nil, Failure) return true end,
 }
@@ -1656,16 +1665,40 @@ end
 
 --- Opens a window for each file in `names`, including files that do not exist yet. If there are no names, opens an empty window in the folder of `from`,
 --- whose tag starts with that folder.
+---
+--- `names` can also be JSON: the `names`, and the `folder` to which they belong, because a shell can be in another folder than its window.
 local function begin(from: Part, names: string): (true) | (nil, Failure)
-  if names == "" then
-    local folder = folder_of(from)
+  local all: mut {string} = {}
+  local folder = folder_of(from)
+  if names:sub(1, 1) == "{" then
+    local what, why = Json.decode_object(names)
+    if what == nil then return nil, why end
+    local there = Json.string_of(what["folder"]) or ""
+    local moved = there ~= "" and there ~= folder
+    if moved then folder = there end
+    for _, value in ipairs(Json.array_of(what["names"]) or {}) do
+      local name = Json.string_of(value) or ""
+      if moved and name:find("^[/~]") == nil then
+        name = Lines.path(folder .. "/" .. name) .. (if String.ends_with(name, "/") then "/" else "" end)
+      end
+      if name:find("%s") ~= nil then
+        return nil, Failure.new(name .. ": the name of a window cannot have a space")
+      end
+      all[#all + 1] = name
+    end
+  else
+    for name in names:gmatch("%S+") do
+      all[#all + 1] = name
+    end
+  end
+  if #all == 0 then
     local window = new_window(if from.windows ~= nil then from else column_of(from) end, (if folder == HOME then "" else short((folder:gsub("/$", "")) .. "/") end) .. " | ", if from.windows == nil then from else nil end)
     window.blank = true
     focus(window)
     return true
   end
-  for name in names:gmatch("%S+") do
-    local ok, why = open(from, name, true)
+  for _, name in ipairs(all) do
+    local ok, why = open(from, name:gsub("^%./", ""), true)
     if ok == nil then return nil, why end
   end
   return true
@@ -1781,6 +1814,8 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
     line, cwd_before, cwd = rest, cwd, path
   end
   local moves = cwd ~= folder_of(from)
+  -- A word needs no window, unless it prints something.
+  local quiet = Own.word(line:match("^%S+") or "")
   local called = short((cwd:gsub("/$", "")) .. "/+" .. (line:match("^[%w_.-]+") or "sh"))
   -- Reuse a window whose program has ended if it ran the same line, or a line with the same first word.
   local known: Part? = nil
@@ -1795,7 +1830,7 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
       known = one
     end
   end
-  local window = if from.windows == nil and prints(from) and apart ~= true and not moves then from
+  local window = if from.windows == nil and prints(from) and apart ~= true and not moves and not quiet then from
     elseif known ~= nil then known
     else made_window(free_name(called) .. " | ") end
   if window ~= from and window ~= known then window.waits = from.waits or from.id end
@@ -1829,17 +1864,31 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
   end
   -- A line that starts again keeps the window where the person ran it.
   window.asker = if again == true then window.asker or from.id elseif from.windows == nil then from.id else "" end
-  local env = shell_env(cwd, window.id, window.asker!)
+  window.word = if quiet and by_person then true else nil end
+  window.column = if from.windows ~= nil then from.id else column_of(from).id end
+  local env = shell_env(cwd, window.id, if window.asker ~= "" then window.asker! else window.column! end)
   if line ~= typed then env["OLDPWD"] = cwd_before end
   -- The values of the window's forms are variables of the shell.
   for name, value in pairs(values or {}) do
     local word = name:gsub("[^%w_]", "_")
     if word:find("^[%a_]") ~= nil then env[word] = tostring(value) end
   end
-  local script = assert(env["COMMANDS"]) .. Lines.listing(line)
+  -- A shell takes longer to start than most apps, so a line that is only an app and its words starts without one.
+  local argv, there: mut {string}, string = { assert(Proc.executable()), "main.tl" }, cwd
+  local plain = Own.plain(line)
+  -- The folder of a new file can be missing. A word does not need it, and the shell reports it for the others.
+  if plain ~= nil and (quiet or Fs.stat(cwd) ~= nil) then
+    for i = 2, #plain do
+      argv[#argv + 1] = plain[i]!
+    end
+    there = Own.app(plain[1]!)
+    env["PWD"], env["OLDPWD"], env["FROM"] = there, cwd, if Fs.stat(cwd) ~= nil then cwd else "" end
+  else
+    argv = { argv[1]!, "sh", "-c", assert(env["COMMANDS"]) .. Lines.listing(line) }
+  end
   local started = Clock.monotonic_ns()
-  local handle, why = Child.start({ assert(Proc.executable()), "sh", "-c", script },
-    { cwd = cwd, env = env, stdin = if input == nil then "null" else nil end, input = input, stdout = "stream", stderr = "stdout", timeout_ns = Child.FOREVER })
+  local handle, why = Child.start(argv,
+    { cwd = there, env = env, stdin = if input == nil then "null" else nil end, input = input, stdout = "stream", stderr = "stdout", timeout_ns = Child.FOREVER })
   -- A program that takes lines keeps its text when it restarts, as an agent keeps its transcript.
   if window.ran ~= line then window.input, window.console = nil, nil end
   window.ran = line
@@ -1939,6 +1988,51 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
     end
     stated(window)
   end)
+end
+
+--- A word that waits until those before it have ended.
+local record Waiting
+  part: Part
+  column: Part
+  line: string
+  values?: {string: Json.Value}
+end
+
+do
+  local queue: mut {Waiting} = {}
+  local busy = false
+  --- Runs the first word of the queue, and the next one after it has ended, or after a second.
+  local function next_word()
+    local one = table.remove(queue, 1)
+    busy = one ~= nil
+    if one == nil then return end
+    by_person, going.asker = true, ""
+    if parts[one.part.id] == one.part then
+      shell(one.part, one.line, nil, one.values)
+    else
+      -- The window is gone since. The line still runs in its folder.
+      shell(one.column, "cd " .. folder_of(one.part) .. " && " .. one.line, nil, one.values)
+    end
+    local window = parts[begun]
+    local handle = if window ~= nil then window.running else nil end
+    Poll.spawn(function()
+      for _ = 1, 500 do
+        if handle == nil or going.children[handle.pid] == nil or Clock.sleep(Clock.ms(2)) == nil then
+          break
+        end
+      end
+      next_word()
+    end)
+  end
+  going.word = function(part: Part, line: string, values?: {string: Json.Value})
+    if not by_person then
+      shell(part, line, nil, values)
+      return
+    end
+    local waiting: Waiting = { part = part, column = if part.windows ~= nil then part else column_of(part) end, line = line, values = values }
+    queue[#queue + 1] = waiting
+    if not busy then next_word() end
+  end
 end
 
 --- A press that waits for the plumber.
@@ -2371,7 +2465,14 @@ end
 --- Sends the program of a console a line. `typed` says whether it is a part of the text already.
 function Console.enters(window: Part, line: string, typed: boolean)
   local event: {string: Json.Value} = { kind = "line", text = line, typed = typed }
+<<<<<<< HEAD
   if by_person then going.spoke = Clock.monotonic_ns() end
+=======
+  if by_person then
+    spoke = Clock.monotonic_ns()
+    window.typed_at = spoke
+  end
+>>>>>>> origin/claude/project-thread-b72uzp
   if not happened(window, event) then wake(window, event) end
 end
 
@@ -3352,15 +3453,14 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     end
     if part == nil then
       if rest == "Back" then return control(nil, "back") end
-      if rest == "Newcol" then return control(nil, "newcol") end
-      if rest == "Tidy" then return control(nil, "tidy") end
-      if rest == "Map" then return control(nil, "map") end
       if rest == "Lock" then return control(nil, "lock") end
       if rest == "Talk" then return control(nil, "talk") end
       if rest == "Draw" then return control(nil, "draw") end
       if rest == "Restart" then return control(nil, "restart") end
-      if rest:match("^%S+") == "New" then
-        return begin(active_column(), (rest:gsub("^New%s*", "")))
+      local first = rest:match("^%S+") or ""
+      if Own.word(first) or (WORDS[first] == true and Own.has(first)) then
+        going.word(active_column(), rest)
+        return true
       end
       if goes_to(rest, active_column()) then return true end
       if is_file(rest, HOME .. "/") then return open(active_column(), rest) end
@@ -3392,17 +3492,19 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     local words = if part.windows == nil and part.input ~= true then text_command(rest) else nil end
     if words ~= nil then return edited(part, words) end
     local does = if part.windows ~= nil then COLUMN else WINDOW end
-    local command = if WORDS[rest] == true then does[rest:lower()] else nil end
+    -- An app comes before a command of this program with the same name.
+    local first = rest:match("^%S+") or ""
+    local app = Own.word(first) or (WORDS[first] == true and Own.has(first))
+    local command = if WORDS[rest] == true and not app then does[rest:lower()] else nil end
     if part.windows == nil then
       local pressed, input = word == "press", part.input == true
       -- The name of a window in a tag leads to that window, even if a program handles the presses there.
       if pressed and goes_to(rest, part) then return true end
-      if pressed and rest == "Map" then return control(nil, "map") end
       if pressed and rest == "Lock" then return control(nil, "lock") end
       if pressed and by_person then
         part.goes = Clock.monotonic_ns()
       end
-      if part.console == nil and (command == nil or (input and not pressed)) then
+      if part.console == nil and ((command == nil and not (app and WORDS[rest] == true)) or (input and not pressed)) then
         local event: mut {string: Json.Value} = { kind = if pressed then "press" else "line" end, text = rest }
         if pressed and next(values) ~= nil then event["values"] = values end
         local heard = happened(part, event)
@@ -3417,6 +3519,10 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     end
     if rest == "Draw" and part.windows == nil then return control(part, "draw") end
     if command ~= nil then return command(part, "") end
+    if app then
+      going.word(part, rest, values)
+      return true
+    end
     local sought = if part.windows == nil then rest:match("^Look%s+(.+)$") else nil end
     if sought ~= nil then
       if not search(part, sought, dot_of(part).past - 1) and #matches(part, sought) == 0 then
@@ -3433,7 +3539,6 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
       part.order = order
       return get(part)
     end
-    if rest:match("^New%s") ~= nil then return begin(part, (rest:gsub("^New%s+", ""))) end
     if goes_to(rest, part) then return true end
     if is_file(rest, folder_of(part) .. "/") then return open(part, rest) end
     if part.console ~= nil then
@@ -3853,6 +3958,8 @@ local function find(path: string, asker?: string): (Part | false, string) | (nil
   if id == "page" and file ~= nil then return false, file end
   local from = if asker ~= nil then parts[asker] else nil end
   local part = if id ~= nil then parts[id] or window_of(id, if from ~= nil then folder_of(from) .. "/" else nil end) else nil end
+  -- The window of the line can be gone before its program asks.
+  if part == nil and from ~= nil and id == from.asker then part = parts[from.column or ""] end
   if part == nil or file == nil then return nil, Failure.new(path .. ": there is no such file") end
   return part, file
 end
@@ -3971,7 +4078,9 @@ local function write(path: string, data: string, person: boolean, asker?: string
     going.first, going.fits, going.shares, going.unkept = Json.string_of(said["first"]) or "", Json.integer_of(said["fits"]) or 1, Json.string_of(said["shares"]) or "{}", true
     return true
   end
-  by_person, going.asker = person, asker or ""
+  local by = parts[asker or ""]
+  -- What a word does is what the person did who ran it, in a tag or just now in a console.
+  by_person, going.asker = person or (by ~= nil and (by.word == true or Clock.monotonic_ns() - (by.typed_at or 0) < Clock.seconds(5))), asker or ""
   if path == "page/drop" then return dropped(data) end
   if person and path == "page/came" then return going.came(data) end
   --- The first byte and the length of new text in a body that someone other than the person changed.

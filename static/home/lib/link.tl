@@ -3,20 +3,24 @@
 local Clock = require("cosmic.clock")
 local Env = require("cosmic.env")
 local Failure = require("cosmic.failure")
+local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Net = require("cosmic.net")
+local Proc = require("cosmic.proc")
 local Stream = require("cosmic.stream")
 local sys = require("cosmic.sys")
 
 local record Link
   --- The id of the window that shows this program, or "".
   own: string
-  --- The id of the window where the person ran the line of this program, or "" for the tag of a column or the page. It is `own` if they ran it in the window of the program.
+  --- The id of the window where the person ran the line of this program, or of the column for the tag of a column or the page. It is `own` if they ran it in the window of the program.
   from: string
   read: function(path: string): (string) | (nil, Failure)
   --- Reads a file and empties it in one step.
   take: function(path: string): (string) | (nil, Failure)
   write: function(path: string, data: string): (true) | (nil, Failure)
+  --- Runs a line of `ctl` for `id`: a window, a column or "page". If that fails, prints why and ends the program with the status 1.
+  does: function(id: string, line: string)
   --- Runs a line of the shell in a new window and returns the id of that window. The window appears in the column with the number `column`, if given.
   run: function(line: string, column?: integer): (string) | (nil, Failure)
   --- Sends `words` to the program of the window `name`, such as an agent, and does not wait for an answer.
@@ -87,6 +91,13 @@ function Link.write(path: string, data: string): (true) | (nil, Failure)
   if done == nil then return nil, conn end
   local _, _ = conn:close()
   return true
+end
+
+function Link.does(id: string, line: string)
+  local ok, why = Link.write(id .. "/ctl", line)
+  if ok ~= nil then return end
+  local _, _ = Fs.stderr:write(tostring(why) .. "\n")
+  Proc.exit(1)
 end
 
 function Link.run(line: string, column?: integer): (string) | (nil, Failure)

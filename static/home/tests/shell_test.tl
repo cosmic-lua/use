@@ -115,6 +115,44 @@ local function test_an_app_gets_its_own_window_and_notes_do_not_run()
   end)
 end
 
+local function test_a_word_of_the_tag_is_an_app()
+  Desk.run(function(desk)
+    shell(desk)
+    -- In the shell, a word acts for the window of the shell, and shows no window of its own.
+    desk:types("+Shell", "mkdir -p sub; cd sub; New a.txt && echo made\n")
+    reads(desk, "sub/+Shell", "$ mkdir -p sub; cd sub; New a.txt && echo made\nmade\n$ ")
+    assert(desk.focused == desk:window("sub/a.txt").id and desk:has("sub/+New") == nil, desk:picture())
+    -- A fault shows where the word ran, and the status says it.
+    desk:types("sub/+Shell", "clear; New /proc/none/ || echo no\n")
+    desk:text("sub/+Shell", "no\n$ ")
+    -- A window of output keeps its text, and its program goes on.
+    desk:line("home.md", "echo kept; sleep 60")
+    desk:text("+echo", "kept\n")
+    desk:line("+echo", "New sub/b.txt")
+    desk:window("sub/b.txt")
+    local part = desk:window("+echo")
+    assert(part.body == "kept\n" and part.state!.running, desk:picture())
+    -- Quick presses keep their order, also if the window goes at once. A name can have signs that a shell reads.
+    for i = 1, 5 do
+      desk:line("sub/b.txt", "New " .. tostring(i) .. "é'(x)&y.txt ./" .. tostring(i))
+    end
+    desk:press("sub/b.txt", "Del")
+    desk:window("sub/5")
+    assert(table.concat(desk:names(), " "):find("sub/1é'(x)&y.txt", 1, true) ~= nil, desk:picture())
+    desk:wait("the cursor in the last window", function(): true?
+      return if desk.focused == desk:window("sub/5").id then true else nil end
+    end)
+    -- The person's own version comes first.
+    desk:line("home.md", [[mkdir -p apps/Newcol; printf 'local Link = require("lib.link")\nLink.does(Link.from, "new mine.txt")\n' > apps/Newcol/main.tl]])
+    desk:wait("the program", function(): true?
+      return if #desk.columns == 2 and desk:has("+mkdir") == nil then true else nil end
+    end)
+    desk:press("page", "Newcol")
+    desk:window("mine.txt")
+    assert(#desk.columns == 2, desk:picture())
+  end)
+end
+
 local function test_output_with_carriage_returns_and_undo_keep_what_is_typed()
   Desk.run(function(desk)
     shell(desk)
