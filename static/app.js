@@ -253,7 +253,7 @@ class Tag {
    */
   grows() {
     const {element, room, inside} = this, line = element.parentElement, {offsetHeight: tall, offsetWidth: wide} = line, turned = wide !== this.wide;
-    if (!tall || (!turned && tall === room + this.covers)) return;
+    if (!tall || (!turned && tall === room + this.covers)) { this.rests(); return; }
     this.wide = wide;
     const covers = room && !turned && tall > room && inside && !+getComputedStyle(line).getPropertyValue('--tag-side') && line.getBoundingClientRect().top + tall <= columns.element.getBoundingClientRect().bottom;
     this.takes(covers ? room : tall, tall, !turned && inside);
@@ -264,13 +264,17 @@ class Tag {
     this.room = room; this.covers = tall - room; line.style.setProperty('--over', `${this.covers}px`);
     const place = box ? owner.element : line; place.classList.toggle('covers', this.covers > 0);
     if (!box) return;
-    // The window does not clip its tag now, so its text needs a limit.
-    if (this.covers) place.style.setProperty('--rest', `${Math.max(place.clientHeight - room, 0)}px`);
+    this.rests();
     if (room === was) return;
     // The browser can have limited the scroll to the new height already.
     const limited = box.scrollTop + box.clientHeight >= box.scrollHeight - 1, top = limited ? Math.max(box.last ?? 0, box.scrollTop) : box.scrollTop;
     owner.fit();
     if (keeps && top && !+getComputedStyle(line).getPropertyValue('--tag-side')) { box.scrollTop = top + room - was; box.last = box.scrollTop; }
+  }
+  /** Limits the text to its window, which does not clip its tag during a cover. */
+  rests() {
+    const {owner, covers, room} = this;
+    if (covers && owner instanceof Window) owner.element.style.setProperty('--rest', `${Math.max(owner.element.clientHeight - room, 0)}px`);
   }
   /** Ends the cover, when the person has left the tag or wants to see the text below it. */
   settles() { if (this.covers) this.takes(this.room + this.covers, this.room + this.covers, true); }
@@ -407,6 +411,7 @@ const lines_of = new WeakMap(), lines = new ResizeObserver(all => { for (const {
   let held = false; const settle = () => { if (!held && document.hasFocus()) for (const tag of Tag.all) if (tag.covers && !tag.inside) tag.settles(); };
   document.addEventListener('pointerdown', () => { held = true; }, true);
   for (const type of ['pointerup', 'pointercancel', 'dragend']) document.addEventListener(type, () => { held = false; setTimeout(settle); }, true);
+  addEventListener('blur', () => { held = false; });
   for (const type of ['focusin', 'focusout']) document.addEventListener(type, () => setTimeout(settle));
 }
 document.addEventListener('selectionchange', () => { const {activeElement: element} = document; if (element?.classList.contains('tag')) for (const tag of Tag.all) if (tag.element === element) tag.stay(); });
@@ -1233,7 +1238,7 @@ class Window {
         this.follow_end();
       }).observe(box);
     }
-    lines_of.set(this.element.firstChild, this.tag); lines.observe(this.element.firstChild);
+    for (const element of [this.element.firstChild, this.element]) { lines_of.set(element, this.tag); lines.observe(element); }
     // A person who scrolls up at the top of the text wants to see the lines that the tag covers.
     this.element.addEventListener('wheel', event => { if (event.deltaY < 0 && this.box.scrollTop <= 0) this.tag.settles(); }, {passive: true});
     // Store the position in the text, so that it can be restored when the window opens again.
