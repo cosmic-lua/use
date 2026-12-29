@@ -17,9 +17,9 @@ If you click in the tag and type there, the line runs, also while something is s
 
 This works in the rendered text and in its source.
 
-1. Select some words and press Cmd+Enter. You go to `+Notes`, with the cursor below the selected words.
+1. Select some words and press Cmd+Option+M. You go to `+Notes`, with the cursor below the selected words.
 2. Type your note.
-3. Press Cmd+Enter again. You return to the place where you were. Cmd+Shift+Enter also sends all notes to an agent, which [the next part](07-agents.md) explains.
+3. Press Cmd+Option+M again. You return to the place where you were. Cmd+Shift+Enter also sends all notes to an agent, which [the next part](07-agents.md) explains.
 
 Each folder has its own `+Notes`. It is a text like any other: click `Edit` in its tag to change your notes or delete some.
 

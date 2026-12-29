@@ -246,6 +246,10 @@ local record Going
   mut unkept: boolean
   --- Whether the last try to store the state failed.
   mut full: boolean
+  --- The commands of a window that need the page: its selection, its cursor or the search. The page does them for a shortcut, a typed line and a press.
+  acts: {string: boolean}
+  --- Selects another occurrence of the selection.
+  mut nearest: function(window: Part, back: boolean)
   --- Stores the state.
   mut keep: function()
   --- The source when this program started.
@@ -304,6 +308,7 @@ local record Going
   mut complete: function(part: Part?, text: string): (true) | (nil, Failure)
 end
 local going: Going = {
+  acts = { Look = true, Next = true, Previous = true, More = true, Less = true, All = true, Bar = true, Run = true, Now = true, Comment = true },
   fresh = {}, asker = "", children = {}, over = false,
   unkept = false, full = false, source = Own.source("windows"), port = 0, status = "", words = "", first = "", fits = 1, shares = "{}", count = 0,
   dress = function(_: string): {string} return {} end, keep = function() end, lists = function(_: string): boolean
@@ -316,7 +321,7 @@ local going: Going = {
   end, drawn = function(_: Part, _: boolean)
   end, holds = function(_: Part, _: string)
   end,
-  completed = function() end, column = function(_: string): Part? return nil end,
+  completed = function() end, nearest = function(_: Part, _: boolean) end, column = function(_: string): Part? return nil end,
   none = function(_: Part): string return "" end,
   complete = function(_: Part?, _: string): (true) | (nil, Failure) return true end,
 }
@@ -699,7 +704,7 @@ end
 
 --- Tells the page the status at the right of a window's tag.
 local function told_status(window: Part)
-  local status, talks = window.finds or if window.quoting == true then "Cmd+Enter: back" else window.status or "" end, window.talks or ""
+  local status, talks = window.finds or if window.quoting == true then "[back](!Comment)" else window.status or "" end, window.talks or ""
   -- During speech, there is space only for its buttons.
   local sends = window.listens
   if sends ~= nil then
@@ -2020,6 +2025,28 @@ local function search(window: Part, text: string, at: integer): boolean
   return its.from > at or its.past - 1 <= at
 end
 
+--- Selects the next occurrence of the selection, or of the word at the cursor, or the previous one if `back` is true. If the selection is a match of
+--- the last search, uses the words of that search.
+going.nearest = function(window: Part, back: boolean)
+  local dot, sought = dot_of(window), window.sought or ""
+  local text = window.body:sub(dot.from, dot.past - 1)
+  if text ~= "" and sought ~= "" and matches_at(text, sought) then text = sought end
+  if text == "" then text = Units.name(window.body, dot.from) end
+  if text == "" then return end
+  if not back then
+    search(window, text, dot.past - 1)
+    return
+  end
+  local all = matches(window, text)
+  local its = all[#all]
+  for _, one in ipairs(all) do
+    if one.past <= dot.from then its = one end
+  end
+  if its == nil then return end
+  window.sought = text
+  shows(window, its)
+end
+
 --- Replaces the bytes `at` of a window with `text`. The person can undo it, and sees where it is. A program that changes its own window only draws.
 local function put_text(window: Part, body: string, at: Edit.Range)
   if going.asker ~= window.id then
@@ -2834,9 +2861,7 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     local sought = window.sought or ""
     local same = text ~= "" and (text:lower() == sought:lower() or (sought ~= "" and matches_at(text, sought)))
     if rest == "" or (rest:find("again", 1, true) ~= nil and same) then
-      if same then text = sought end
-      if text == "" then text = Units.name(window.body, dot.from) end
-      if text ~= "" then search(window, text, dot.past - 1) end
+      going.nearest(window, false)
       return true
     end
     local at = Lines.byte(window.body, numbers(rest)[1] or 0) + 1
@@ -2849,32 +2874,42 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     if name ~= "" then plumb(window, name, at, Units.dotted(window.body, at), line) end
     return true
   end,
-  -- `key WHAT STATE` handles the shortcuts Run, Now and Shell (~/shortcuts.tl). STATE is JSON: `here`, whether the cursor is in the tag; `asking`, whether
+  -- `next` and `previous` select another occurrence of the selection.
+  next = function(window: Part): (true) | (nil, Failure)
+    going.nearest(window, false)
+    return true
+  end,
+  previous = function(window: Part): (true) | (nil, Failure)
+    going.nearest(window, true)
+    return true
+  end,
+  -- `key WHAT STATE` handles the commands Run, Now and Comment. STATE is JSON: `here`, whether the cursor is in the tag; `asking`, whether
   -- the tag waits for the words of a note; and `words`, whether it has some. The page then does what `act` says.
   key = function(window: Part, rest: string): (true) | (nil, Failure)
     local what, text = rest:match("^(%a+) (.*)$")
     local keys, why = Json.decode_object(text or "{}")
     if keys == nil then return nil, why end
     local here, asking, its = keys["here"] == true, keys["asking"] == true, window.selected or {}
-    local selected = String.trim(Json.string_of(its["text"]) or "") ~= "" and its["jumped"] ~= true
-    local now = what == "Now"
-    local act = ""
-    if what == "Shell" then
-      act = if window.rendered or here then "" else "run" end
-    elseif here and asking and keys["words"] == true then
+    local selected = String.trim(Json.string_of(its["text"]) or "") ~= ""
+    -- The words of a note are in the tag, or are not there yet.
+    local noting, in_text = here and asking and keys["words"] == true, not here or asking
+    local now, sends, act = what == "Now", false, ""
+    for _, one in ipairs(commands(window.tag, true)) do
+      if one.word == "Send" then sends = true end
+    end
+    if what == "Comment" then
+      act = if noting then "note" elseif window.quoting == true or called_so(NOTES, folder_of(window)) == window then "back" else "quote" end
+    elseif noting then
       -- First add the words to the notes as a note, then send all notes.
       act = if now then "note now" else "note send" end
-    elseif window.quoting == true then
-      act = if now then "now back" else "back" end
     elseif now then
-      act = "now"
-    elseif not is_free(window) and (not here or asking) and (selected or (window.rendered and not here)) then
-      act = "quote"
-    else
-      for _, one in ipairs(commands(window.tag, true)) do
-        if one.word == "Send" then act = "send" end
-      end
-      if act == "" and not here and not window.rendered then act = "run" end
+      act = if window.quoting == true then "now back" else "now" end
+    elseif selected and in_text and not (is_free(window) and sends) then
+      act = "run"
+    elseif sends then
+      act = "send"
+    elseif not here and not window.rendered then
+      act = "run"
     end
     if act ~= "" then tell({ kind = "act", id = window.id, how = act }) end
     return true
@@ -3341,6 +3376,13 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
   if word == "complete" then return going.complete(part, rest) end
   local match = if word == "press" then rest:match("^Complete (%d+)$") else nil end
   if match ~= nil then return going.complete(part, '{"match":' .. match .. "}") end
+  -- `runs JSON` runs the selected `text`, which can have several lines.
+  if word == "runs" and part ~= nil then
+    local its, why = Json.decode_object(rest)
+    if its == nil then return nil, why end
+    local text = Json.string_of(its["text"]) or ""
+    return control(part, "run " .. if part.input == true then (text:gsub("%s*\n%s*", " ")) else Lines.joined(text) end)
+  end
   if word == "run" or word == "press" then
     local view, n = rest:match("^(%u%l+)%s*(%d*)$")
     if (n == "" and (view == "Left" or view == "Right")) or (n ~= "" and n ~= nil and (view == "Column" or view == "Columns")) then
@@ -3413,6 +3455,11 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
         if input and not heard then wake(part, event) end
         if input or (heard and pressed) then return true end
       end
+    end
+    if rest == "Back" then return control(nil, "back") end
+    if by_person and part.windows == nil and (going.acts[rest] == true or rest:find("^Look%s") ~= nil) then
+      tell({ kind = "does", id = part.id, how = rest })
+      return true
     end
     if rest == "Draw" and part.windows == nil then return control(part, "draw") end
     if command ~= nil then return command(part, "") end
@@ -3676,8 +3723,8 @@ going.complete = function(part: Part?, text: string): (true) | (nil, Failure)
   end
   table.sort(names)
   local commands_here: mut {string} = {}
-  local known = if part == nil then { "New", "Newcol", "Tidy", "Map", "Lock", "Talk", "Restart" }
-    elseif is_window then { "New", "Look", "Edit", "View", "Get", "Put", "Undo", "Redo", "Note", "Send", "Now", "Stop", "Del", "Map", "Talk", "Move" }
+  local known = if part == nil then { "New", "Back", "Newcol", "Tidy", "Map", "Lock", "Talk", "Restart" }
+    elseif is_window then { "New", "Look", "Next", "Previous", "More", "Less", "All", "Run", "Comment", "Bar", "Back", "Edit", "View", "Get", "Put", "Undo", "Redo", "Note", "Send", "Now", "Stop", "Del", "Map", "Talk", "Move" }
     else { "New", "Sort", "Map", "Delcol" } end
   for _, one in ipairs(known) do
     commands_here[#commands_here + 1] = one
