@@ -49,13 +49,14 @@ local INFO <const> = [[
 --- one Mac, each with its own disk and keys.
 local ID <const>, STORE_ID <const> = "as.cosmic.use", "as.cosmic.app"
 local SANDBOX <const> = OUT .. "/sandbox"
---- What the sandbox allows: connections to the network, the microphone for Talk, and files that the person drops on a window.
+--- What the sandbox allows: connections to the network, and from the programs of the machine to the part of it that holds the keys (`server`), the microphone for Talk, and files that the person drops on a window.
 local ENTITLEMENTS <const> = [[
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>com.apple.security.app-sandbox</key><true/>
 <key>com.apple.security.network.client</key><true/>
+<key>com.apple.security.network.server</key><true/>
 <key>com.apple.security.device.audio-input</key><true/>
 <key>com.apple.security.files.user-selected.read-only</key><true/>
 </dict></plist>

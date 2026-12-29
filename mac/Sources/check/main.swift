@@ -51,7 +51,12 @@ expect("the status has links", pieces("<a href=\"!Do%20it\">Do &amp; it</a> x") 
 let style = try! JSONDecoder().decode(Style.self, from: Data(##"{"scheme":"both","colors":{"paper":"#ffffff"},"night":{"paper":"#00000080"},"sans":["Plex"],"mono":["Menlo"],"sizes":{"size":20,"width":2},"tags":"top"}"##.utf8))
 expect("the style has colors and sizes", style.color("paper", dark: false) == [1, 1, 1, 1] && style.color("paper", dark: true)?.last.map { abs($0 - 0.5) < 0.01 } == true && style.number("width", 0) == 40)
 
-final class Held: Keys { var its: [String: String] = [:]; func all() -> [String: String] { its }; func keep(_ key: String, for host: String) { its[host] = key } }
+final class Held: Keys {
+  private let lock = NSLock(); private var held: [String: String] = [:]
+  var its: [String: String] { all() }
+  func all() -> [String: String] { lock.withLock { held } }
+  func keep(_ key: String?, for host: String) { lock.withLock { held[host] = key } }
+}
 /// Stands for the Secure Enclave, which needs a person.
 final class Stand: Seal {
   let key = Data((0..<32).map { _ in UInt8.random(in: 0...255) }); var refuses = false, asked = 0
@@ -548,7 +553,11 @@ for (what, shell, path) in shells {
 }
 kill(pid("holds.sleep"), SIGKILL)
 
-page.press("GitHub", in: nil); until("GitHub says that it does not work here yet", page.text("+GitHub") ?? "\(page.names)") { page.text("+GitHub")?.contains("cannot sign in to GitHub yet") == true }
+// This asks GitHub itself for a code.
+page.press("GitHub", in: nil); until("GitHub shows a code", page.text("+GitHub") ?? "\(page.names)") { page.text("+GitHub")?.contains("Enter this code at") == true }
+let shows = page.text("+GitHub") ?? "", waits = keys.its["sign-in api.github.com"].flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] } ?? [:]
+expect("the app keeps the sign-in that waits, and there is no key yet", (waits["code"] as? String).map(shows.contains) == true && waits["device"] != nil && keys.its["api.github.com"] == nil, waits.keys.sorted())
+expect("no program gets the device code", (waits["device"] as? String).map { !shows.contains($0) } == true)
 page.press("Docs", in: nil); until("Docs shows the documentation", page.text("+Docs") ?? "") { page.text("+Docs")?.contains("[Modules]") == true }
 
 // The records of speed. This is late, because its window changes where the next ones open.

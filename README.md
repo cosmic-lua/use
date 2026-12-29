@@ -59,7 +59,7 @@ bin/cosmic cmd/mac/main.tl make && bin/cosmic cmd/mac/main.tl install made
 ```
 
 It keeps its files in `~/Library/Application Support/use`, and the keys of a person in the keychain. `Lock` encrypts its files with a key
-that only Touch ID or the password of this Mac gives. It cannot sign in to GitHub yet.
+that only Touch ID or the password of this Mac gives. The tokens of its sign-ins (`home/services.json`) are in the keychain too.
 
 ## Check it
 

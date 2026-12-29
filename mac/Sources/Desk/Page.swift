@@ -2,10 +2,11 @@ import AppKit
 import AuthenticationServices
 import Host
 
-/// Keeps the person's keys, by host.
+/// Keeps the person's keys, by host, and their sign-ins (`Machine.keeps`).
 public protocol Keys: AnyObject {
   func all() -> [String: String]
-  func keep(_ key: String, for host: String) throws
+  /// Keeps `key`, or deletes the one for `host` with nil. Any thread can call this.
+  func keep(_ key: String?, for host: String) throws
 }
 
 /// Draws the windows that static/home/apps/windows/main.tl holds, and reports the actions of the person to it. The page has a tag and columns, a column has
@@ -119,6 +120,7 @@ public final class Page: NSView, Owner, ASWebAuthenticationPresentationContextPr
       for one in all where machine === self.machine { self.speed.draws(one.kind) { self.heard(one) } }
       self.needsLayout = true
     }
+    machine.keeps = { [keys] in try keys.keep($0, for: $1) }
     machine.failed = { [weak self, weak machine] why, faults in if let self, machine === self.machine { self.failed(why, faults) } }
     do {
       if !bridged { bridged = true; bridge?.start() }
