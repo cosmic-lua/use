@@ -128,8 +128,8 @@ final class Group: Plain {
   }
   required init?(coder: NSCoder) { fatalError() }
   private var words: String { answer.string.trimmingCharacters(in: .whitespacesAndNewlines) }
-  /// Puts words back into the field that could not be added.
-  func takes(_ text: String) { answer.string = text + answer.string; answer.undoes.removeAllActions(); lay(); groups?.again() }
+  /// Puts words back into the field that could not be added. A comment that came back has them already.
+  func takes(_ text: String) { if answer.string.hasPrefix(text) { return }; answer.string = text + answer.string; answer.undoes.removeAllActions(); lay(); groups?.again() }
   func leave() { sign.removeFromSuperview(); removeFromSuperview() }
 
   /// Adds what the person typed as an answer, and closes the comment if `closes` is true. The program gives back words that it could not add.

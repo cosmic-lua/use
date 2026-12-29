@@ -63,9 +63,9 @@ export class Comments {
     this.say(it, {words, closed: closed || undefined}); it.field.value = '';
     if (closed) this.one.box.focus({preventScroll: true});
   }
-  /** Puts the cursor in the field of the comment `id`, or only the words `text` back into it. */
+  /** Puts the cursor in the field of the comment `id`, or only the words `text` back into it. A comment that came back has them already. */
   open(id, text) {
-    const it = this.shown.get(id), {box} = this.one; if (text) { if (it) it.field.value = `${text}${it.field.value}`; return; }
+    const it = this.shown.get(id), {box} = this.one; if (text) { if (it && !it.field.value.startsWith(text)) it.field.value = `${text}${it.field.value}`; return; }
     this.wanted = it && !it.its.folded ? undefined : id; if (this.wanted) return;
     if (this.covers && !it.over) { it.over = true; this.drawing.draw(); }
     it.field.focus({preventScroll: true});

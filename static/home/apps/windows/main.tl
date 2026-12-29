@@ -4462,8 +4462,7 @@ going.comment = function(part: Part?, rest: string, field?: boolean): (true) | (
   end
   local draft = Json.string_of(what["draft"])
   if id ~= nil and draft ~= nil and part ~= nil then
-    local drafts = going.sheet(part).drafts
-    if String.trim(draft) ~= "" then drafts[id] = draft else drafts[id] = nil end
+    going.sheet(part):keep(id, draft)
     return true
   end
   local only = id ~= nil and words == "" and closed == nil
@@ -4508,7 +4507,8 @@ going.comment = function(part: Part?, rest: string, field?: boolean): (true) | (
     local ok, undone = sheet:remark(id, said, closed)
     if ok == nil then
       if field == true and said ~= nil then
-        sheet.drafts[id] = words
+        sheet:keep(id, words)
+        going.drawn(window!, false)
         tell({ kind = "answer", id = window!.id, how = id, text = words })
       end
       return nil, undone

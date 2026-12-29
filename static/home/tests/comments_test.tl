@@ -154,6 +154,17 @@ local function test_unsent_words_keep_a_closed_comment()
     -- Without words in its field, it goes.
     assert(comment(desk, "s.md", { id = "c1", draft = "x" }) == nil and comment(desk, "s.md", { id = "c1", draft = " " }) == nil)
     assert(#closed("") == 0)
+    -- So does a comment whose file is gone, also when its first letter comes after that.
+    assert(comment(desk, "s.md", { text = "beans", words = "how many?" }) == nil, desk.refused)
+    talks(desk, "s.md", "c2 you: how many?")
+    local before = #desk.said
+    desk:line("home.md", "rm s.md.marks.svg")
+    desk:heard("drawing", function(said): boolean return #(said.comments or {}) == 0 end, before)
+    assert(comment(desk, "s.md", { id = "c2", draft = "t" }) == nil)
+    local late = desk:heard("drawing", function(said): boolean
+      return #(said.comments or {}) == 1
+    end, before).comments![1]!
+    assert(late.closed == true and late.draft == "t" and late.id == "c2")
     -- Words that cannot be added go back into the field.
     assert(comment(desk, "s.md", { id = "c9", words = "lost" }) ~= nil)
     desk:heard("answer", function(said): boolean return said.how == "c9" and said.text == "lost" end)
