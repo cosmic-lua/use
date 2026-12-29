@@ -20,6 +20,8 @@ final class Groups {
   /// Takes the comments from the program.
   func set(_ new: [Remark]) { if new.isEmpty && all.isEmpty { return }; all = new; again() }
   func edited(at: Int, was: Int, now: Int) { for n in all.indices { all[n].edited(at: at, was: was, now: now) } }
+  /// Shows other short forms of the times in the texts.
+  func tell(_ times: [String: String]) { shown.values.forEach { $0.tell(times) } }
   /// Puts the groups at their places again, with the next layout of the window.
   func again() { if all.isEmpty && shown.isEmpty { return }; late = true; owner.needsLayout = true }
   /// The groups and signs that a window shows, for the tests.
@@ -114,7 +116,7 @@ final class Group: Plain {
   private let id: String
   let sign = Press(), answer: Answer
   private let send = Press(), shut = Press(), note = NSTextField(labelWithString: "closed meanwhile")
-  private var its: Remark, look: Look, texts: [(who: NSTextField, text: Said)] = [], lines: [CGFloat] = []
+  private var its: Remark, look: Look, texts: [Said] = []
   private var wide: CGFloat = 0
   var folded: Bool { its.folded == true }
 
@@ -140,54 +142,53 @@ final class Group: Plain {
     if closes { groups?.leave() }
   }
 
-  private static let time: DateFormatter = { let one = DateFormatter(); one.dateStyle = .medium; one.timeStyle = .short; return one }()
-  private static func time(_ at: String) -> String {
-    let whole = ISO8601DateFormatter(), part = ISO8601DateFormatter(); part.formatOptions.insert(.withFractionalSeconds)
-    return (whole.date(from: at) ?? part.date(from: at)).map(time.string) ?? at
+  /// Shows other short forms of the times. A longer one can take another line.
+  func tell(_ times: [String: String]) {
+    let was = texts.map(\.textHeight); texts.forEach { $0.tell(times) }
+    if texts.map(\.textHeight) != was { lay(); groups?.again() }
   }
   /// Shows the present texts of the comment.
   func fill(_ one: Remark, _ look: Look, wide: CGFloat) {
-    let other = one.says != its.says, dress = look.style != self.look.style || look.dark != self.look.dark || texts.isEmpty; its = one; self.look = look
+    let other = one.says != its.says, dress = look.style != self.look.style || look.dark != self.look.dark || texts.isEmpty, noted = note.isHidden == (one.closed == true); its = one; self.look = look
     sign.side = 3; sign.round = look.round; sign.turned = look.paper; sign.alphaValue = one.pale == true ? 0.5 : 1
     sign.set("\(folded ? "▸" : "▾")\(one.says.count)", look.mono, look.link); sign.name = "Comment: \(one.says.first?.text ?? "")"; sign.toolTip = one.says.first?.text
     if dress { color = nil; answer.look = look; send.set("Answer", look.mono, look.link); shut.set("Close", look.mono, look.link); send.name = "Answer"; shut.name = "Close"; note.font = look.mono; note.textColor = look.soft; needsDisplay = true }
     note.isHidden = one.closed != true
     // The field stays in view below a new text.
-    if other, window?.firstResponder === answer { groups?.grown = self }
+    if one.says.count > texts.count, window?.firstResponder === answer { groups?.grown = self }
     if other || dress {
-      texts.forEach { $0.who.removeFromSuperview(); $0.text.removeFromSuperview() }
+      texts.forEach { $0.removeFromSuperview() }
       texts = one.says.map { said in
-        let who = NSTextField(labelWithString: ""), line = NSMutableAttributedString(string: said.by ?? "you", attributes: [.font: look.face(look.mono.pointSize, bold: true, mono: true), .foregroundColor: look.ink])
-        line.append(NSAttributedString(string: " \(Self.time(said.at))", attributes: [.font: look.mono, .foregroundColor: look.soft])); who.attributedStringValue = line; who.lineBreakMode = .byTruncatingTail
-        let text = Said(look: look); text.owner = groups?.home; text.draw(said.html, source: said.text); addSubview(who); addSubview(text); return (who, text)
+        let text = Said(look: look); text.owner = groups?.home; text.draw(said.html, source: said.text); addSubview(text); return text
       }
     }
-    if other || dress || wide != self.wide { self.wide = wide; lay() }
+    if other || dress || noted || wide != self.wide { self.wide = wide; lay() }
   }
   private func lay() {
-    let within = wide - 26, tall = look.mono.pointSize * 1.4; var y: CGFloat = 9; lines = []
+    let within = wide - 22; var y: CGFloat = 6
     for (n, one) in texts.enumerated() {
-      if n > 0 { y += 8; lines.append(y); y += 9 }
-      one.who.frame = NSRect(x: 11, y: y, width: within + 4, height: tall); y += tall + 4
-      one.text.setFrameSize(NSSize(width: within, height: 10)); let high = one.text.textHeight; one.text.frame = NSRect(x: 13, y: y, width: within, height: high); y += high
+      if n > 0 { y += 3 }
+      one.setFrameSize(NSSize(width: within, height: 10)); let high = one.textHeight; one.frame = NSRect(x: 11, y: y, width: within, height: high); y += high
     }
-    y += 8; answer.setFrameSize(NSSize(width: within, height: 10)); let high = answer.textHeight + 14; answer.frame = NSRect(x: 13, y: y, width: within, height: high); y += high + 6
-    let row = (look.mono.pointSize * 1.5).rounded(); send.frame = NSRect(x: 13, y: y, width: send.wide, height: row); shut.frame = NSRect(x: send.frame.maxX + 14, y: y, width: shut.wide, height: row)
-    note.sizeToFit(); note.setFrameOrigin(NSPoint(x: 13 + within - note.frame.width, y: y + (row - note.frame.height) / 2)); y += row + 9
+    // The field and the two words are in one row. The words stay at its first line.
+    let row = (look.mono.pointSize * 1.5).rounded(), beside = within - send.wide - shut.wide - 24, free = beside < 120 ? within : beside
+    y += 5; answer.setFrameSize(NSSize(width: free, height: 10)); let high = answer.textHeight + 6; answer.frame = NSRect(x: 11, y: y, width: free, height: high)
+    // Without enough room beside them, the field has its own row.
+    let first = beside < 120 ? y + high + 4 : y + ((answer.lineHeight + 6 - row) / 2).rounded(); send.frame = NSRect(x: beside < 120 ? 11 : 11 + free + 12, y: first, width: send.wide, height: row); shut.frame = NSRect(x: send.frame.maxX + 12, y: first, width: shut.wide, height: row); y = max(y + high, shut.frame.maxY) + 6
+    if !note.isHidden { note.sizeToFit(); note.setFrameOrigin(NSPoint(x: 11, y: y)); y += note.frame.height + 6 }
     setFrameSize(NSSize(width: wide, height: y)); needsDisplay = true
   }
   override func draw(_ dirty: NSRect) {
     let edge = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: look.round, yRadius: look.round)
-    look.tag.setFill(); edge.fill(); look.line.setStroke(); edge.stroke(); look.line.setFill()
-    for y in lines { NSRect(x: 13, y: y, width: wide - 26, height: 1).fill() }
+    look.tag.setFill(); edge.fill(); look.line.setStroke(); edge.stroke()
   }
   // What the person does in a group is not for the text around it.
   override func mouseDown(with event: NSEvent) { groups?.choose() }
   override func mouseDragged(with event: NSEvent) {}
   override func mouseUp(with event: NSEvent) {}
   override func resetCursorRects() { addCursorRect(bounds, cursor: .arrow) }
-  /// The texts, for the tests: who wrote each, and its words.
-  var said: [String] { zip(its.says, texts).map { "\($0.by ?? "you"): \($1.text.content.trimmingCharacters(in: .whitespacesAndNewlines))" } }
+  /// The texts, for the tests: who wrote each, when, and its words.
+  var said: [String] { texts.map { $0.content.trimmingCharacters(in: .whitespacesAndNewlines) } }
   func press(_ what: String) { switch what { case "Answer": send.does(nil); case "Close": shut.does(nil); default: sign.does(nil) } }
 }
 
@@ -206,11 +207,11 @@ final class Answer: Text {
   override var lineHeight: CGFloat { look.size * 1.45 }
   override var baseFont: NSFont { look.sans }
   override var attributes: [NSAttributedString.Key: Any] { [.font: look.sans, .foregroundColor: look.text] }
-  override func dressed() { super.dressed(); font = look.sans; typingAttributes = attributes; textContainerInset = NSSize(width: 9, height: 7) }
+  override func dressed() { super.dressed(); font = look.sans; typingAttributes = attributes; textContainerInset = NSSize(width: 7, height: 3) }
   override func drawBackground(in rect: NSRect) {
     let edge = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: look.round, yRadius: look.round)
     look.field.setFill(); edge.fill(); (window?.firstResponder === self ? look.link : look.line).setStroke(); edge.stroke()
-    if content.length == 0 { NSAttributedString(string: "Answer", attributes: [.font: look.sans, .foregroundColor: look.soft]).draw(with: NSRect(x: 9, y: 7 + base, width: 0, height: 0), options: []) }
+    if content.length == 0 { NSAttributedString(string: "Answer", attributes: [.font: look.sans, .foregroundColor: look.soft]).draw(with: NSRect(x: 7, y: 3 + base, width: 0, height: 0), options: []) }
     super.drawBackground(in: rect)
   }
   override func didChangeText() { super.didChangeText(); needsDisplay = true; grows() }

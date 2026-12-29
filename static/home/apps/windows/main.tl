@@ -203,6 +203,8 @@ local record Part
   mut grown?: {Units.Unit}
   --- The selection on the page, or the cursor, as the page sent it with the last action: JSON with `start`, `end` and `text`.
   mut selected?: {string: Json.Value}
+  --- The times of the comments on the window.
+  mut said?: {string}
   --- What the words after the bar of the tag are for (lib/line.tl).
   mut line?: Line.Line
   --- The text that a click or `Look` last searched for, and the number of the match, such as `2 of 5`, while the person types there.
@@ -919,8 +921,11 @@ end
 local function told_times(one?: string)
   local out: mut {string: string} = {}
   for _, window in pairs(parts) do
-    if not window.rendered then continue end
     for _, time in ipairs(window.times or {}) do
+      if not window.rendered then break end
+      if one == nil or one == time then out[time] = Shown.short(time) end
+    end
+    for _, time in ipairs(window.said or {}) do
       if one == nil or one == time then out[time] = Shown.short(time) end
     end
   end
@@ -5375,6 +5380,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
       Shown.zone = zone
       for _, one in pairs(parts) do
         if #(one.times or {}) > 0 or #(one.blocks or {}) > 0 then drawn(one) end
+        if #(one.said or {}) > 0 then going.drawn(one, false) end
       end
     end
     for _, row in ipairs(Json.array_of(said["parts"]) or {}) do
@@ -5858,7 +5864,12 @@ end
 going.drawn = function(window: Part, done: boolean)
   local sheet = window.sheet
   if sheet == nil or window.waits ~= nil then return end
-  local comments = sheet:talks(function(text: string): string return Shown.page(text).html end)
+  local times: mut {string} = {}
+  local comments = sheet:talks(function(its: Drawing.Said): string
+    times[#times + 1] = its.at
+    return Shown.said(its.by or "you", its.at, its.text)
+  end)
+  window.said = times
   local was = window.commented or ""
   if was ~= "" or #comments > 0 then marked(window) end
   tell({ kind = "drawing", id = window.id, marks = sheet:for_page(), comments = comments, tool = sheet.tool })
