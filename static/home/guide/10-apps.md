@@ -47,7 +47,7 @@ assert(Link.write(Link.from .. "/ctl", "get"))
 
 `Undo` brings the old file back.
 
-Such an app is a word: it shows no window, unless it prints something. `Map`, `New`, `Undo`, `Put`, `Del` and most other words of the tags are such apps too, so they also work in a [Shell](05-commands.md) and in scripts. Open [apps/Map/main.tl](~/apps/Map/main.tl) to see one, or change it. If you delete your version, the original comes back.
+Such an app is a word: it shows no window, unless it prints something. `Map`, `New`, `Undo`, `Put`, `Del` and the other words of the tags are such apps too, so they also work in a [Shell](02-commands.md) and in scripts. Open [apps/Map/main.tl](~/apps/Map/main.tl) to see one, or change it. If you delete your version, the original comes back.
 
 ## forms, meters and charts
 

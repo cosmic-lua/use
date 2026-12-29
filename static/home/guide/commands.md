@@ -1,6 +1,6 @@
 # all commands and keys
 
-Click a command in a tag, or type it after the bar and press Enter.
+Click a command in a tag, or type it after the bar and press Enter. In a `Shell` and in a script, it does the same for the window where the line runs.
 
 ## in the tag of a window
 
@@ -12,14 +12,14 @@ Click a command in a tag, or type it after the bar and press Enter.
 - `Send`, `Now`: send the text to an agent. `Now` interrupts the agent. You can add these words to any tag.
 - `New NAME`: open a file, or a new one. Without a name, open an empty window.
 - `Move 3`: move the window to column 3.
-- `Look WORDS`: find the words ([Selecting and finding](03-selecting.md)).
+- `Look WORDS`: find the words ([Selecting and finding](04-selecting.md)).
 - `Next`, `Previous`: go to the next or the previous match, or place that has the selected text.
 - `More`, `Less`, `All`: select a larger part, a smaller part, or the whole text.
 - `Run`: run the selected text, or the line at the cursor. In a window with `Send` in its tag, such as the notes, `Run` sends the text.
 - `Comment`: take the selected text to the notes, to write a comment there. The next `Comment` returns.
 - `Bar`: go to the line after the bar.
 - `Sort size`, `Sort changed`, `Sort name`: sort a list of files. If the list has that order already, it turns around.
-- `|LINE`, `<LINE`, `>LINE`: use the text with a line of the shell ([Commands](05-commands.md)).
+- `|LINE`, `<LINE`, `>LINE`: use the text with a line of the shell ([Selecting and finding](04-selecting.md)).
 - `Edit COMMAND`: change the text, such as `Edit s/old/new/g` ([lib/edit.tl](~/lib/edit.tl)).
 
 ## in the tag of a column
@@ -49,6 +49,7 @@ Click a command in a tag, or type it after the bar and press Enter.
 
 ## apps
 
+- `Shell`: open a shell in the folder of the window. There, `Stop` ends only the command that runs, and `exit` closes the window.
 - `Agent`, `Claude`, `Gemini`, `GPT`, `OpenRouter`: start an agent. If you open the page from a bridge, a small server on your own computer, `Claude` and `Antigravity` use the programs of these names there.
 - `Docs WORDS`: search the documentation.
 - `GitHub`, `Tailnet`: connect the page.
@@ -78,7 +79,7 @@ Three actions have no line there: Tab completes the word at the cursor in a tag 
 ## the mouse
 
 - Drag a handle to move a window or a column. Click it to give it the most space.
-- Two, three or more clicks select a word, a sentence, and larger parts ([Selecting and finding](03-selecting.md)).
+- Two, three or more clicks select a word, a sentence, and larger parts ([Selecting and finding](04-selecting.md)).
 - Point at a time such as `2026-12-27T21:42:53Z` to see it in full. The page shows how long ago it was.
 
 [All parts of the guide](~/home.md)
