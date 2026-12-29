@@ -223,6 +223,16 @@ extension Page {
     let (sign, code) = codes[parts.last!]!, event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: parts.dropLast().reduce(into: []) { $0.insert(flags[$1]!) }, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window!.windowNumber, context: nil, characters: sign, charactersIgnoringModifiers: sign, isARepeat: false, keyCode: code)!
     if !shortcut(event) { NSLog("no shortcut for %@", name) }
   }
+  /// Scrolls by `y` points over a window, in some steps, as a trackpad does. Returns whether the page took all of them.
+  public func swipe(_ y: Int32, over name: String, held: Bool = true) -> Bool {
+    guard let one = named(name) else { return false }
+    puts(one.convert(NSPoint(x: one.bounds.midX, y: one.bounds.midY), to: nil))
+    return (0..<4).map { n in
+      let its = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: y / 4, wheel2: 0, wheel3: 0)!
+      its.setIntegerValueField(.scrollWheelEventScrollPhase, value: n == 0 ? 1 : 2); its.flags = held ? .maskCommand : []
+      return swiped(NSEvent(cgEvent: its)!)
+    }.allSatisfy { $0 }
+  }
   private func mouse(_ kind: NSEvent.EventType, _ at: NSPoint, _ flags: NSEvent.ModifierFlags = [], clicks: Int = 1) -> NSEvent {
     NSEvent.mouseEvent(with: kind, location: at, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window!.windowNumber, context: nil, eventNumber: 0, clickCount: clicks, pressure: 1)!
   }

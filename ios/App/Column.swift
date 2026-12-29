@@ -51,13 +51,15 @@ final class ColumnView: UIView, Owner {
 final class Pages: UIScrollView {
   /// The page where the swipe began, and the one where it ends. The view is on the way there while `turning`.
   private var from = 0, goal = 0, turning = false
+  /// Whether it follows a finger that is on another part of the page (`Beside`).
+  private var follows = false
   init() {
     super.init(frame: .zero)
     decelerationRate = .fast; showsVerticalScrollIndicator = false; showsHorizontalScrollIndicator = false; contentInsetAdjustmentBehavior = .never; bounces = false; scrollsToTop = false; isDirectionalLockEnabled = true
   }
   required init?(coder: NSCoder) { fatalError() }
   /// Whether the person moves it, or it still moves after that.
-  var busy: Bool { isTracking || isDragging || isDecelerating || turning }
+  var busy: Bool { isTracking || isDragging || isDecelerating || turning || follows }
   func stands(_ change: () -> Void) { let was = delegate; delegate = nil; change(); delegate = was }
 
   private var across: Bool { contentSize.width > bounds.width + 1 }
@@ -71,9 +73,20 @@ final class Pages: UIScrollView {
     let on = abs(far) > 1 && (abs(speed) > 0.2 ? (speed > 0) == (far > 0) : abs(far) > one / 2)
     goal = max(0, min(from + (on ? far > 0 ? 1 : -1 : 0), count - 1)); return contentOffset
   }
+  private func place(_ to: CGFloat) -> CGPoint { across ? CGPoint(x: to, y: 0) : CGPoint(x: 0, y: to) }
+  /// Follows a finger that began on another part of the page, by at most one page. `by` is the way from its start.
+  func follow(_ by: CGFloat) {
+    if !follows { layer.removeAllAnimations(); begins(); follows = true }
+    contentOffset = place(max(0, min(CGFloat(from) * one + max(-one, min(by, one)), CGFloat(count - 1) * one)))
+  }
+  /// That finger leaves. After `enough` points, the view goes one page on, and else back.
+  func leave(_ by: CGFloat, _ enough: CGFloat, _ done: @escaping () -> Void) {
+    follow(by); follows = false
+    goal = max(0, min(from + (abs(by) >= enough ? by > 0 ? 1 : -1 : 0), count - 1)); ends(done)
+  }
   /// Goes the rest of the way. The iOS way for pages takes about twice this time.
   func ends(_ done: @escaping () -> Void) {
-    let to = CGFloat(goal) * one, place = across ? CGPoint(x: to, y: 0) : CGPoint(x: 0, y: to)
+    let place = place(CGFloat(goal) * one)
     if place == contentOffset { return done() }
     turning = true; setContentOffset(contentOffset, animated: false)
     UIView.animate(withDuration: 0.14, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) { self.contentOffset = place } completion: { _ in self.turning = false; done() }

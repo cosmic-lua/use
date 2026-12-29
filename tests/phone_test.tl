@@ -1,4 +1,5 @@
 local Clock = require("cosmic.clock")
+local Json = require("cosmic.json")
 local Page = require("tests.page")
 local Test = require("cosmic.test")
 
@@ -14,6 +15,29 @@ local function swipe(it: Page, x: number, y: number, dx: number, dy: number)
     assert(Clock.sleep(Clock.ms(16)))
   end
   assert(it.page:fingers({}))
+end
+
+--- One finger stays at (`x`, `y`), and another one beside it goes by each of the ways that follow, up or down.
+local function beside(it: Page, x: number, y: number, ...: number)
+  -- The event `touchEnd` has the finger that leaves. `Page.fingers` lifts only all of them.
+  local function touch(kind: string, id: integer, at_x: number, at_y: number)
+    local other: Json.Value = { id = id, x = at_x, y = at_y }
+    local all: {Json.Value} = if id == 1 or kind == "touchEnd" then { other } else { { id = 1, x = x, y = y }, other } end
+    assert(it.page:send("Input.dispatchTouchEvent", { type = kind, touchPoints = Json.array(all) }))
+  end
+  it:still()
+  touch("touchStart", 1, x, y)
+  assert(Clock.sleep(Clock.ms(200)))
+  for _, dy in ipairs({ ... }) do
+    touch("touchStart", 2, x + 150, y)
+    for n = 1, 10 do
+      touch("touchMove", 2, x + 150, y + (dy * n) / 10)
+      assert(Clock.sleep(Clock.ms(16)))
+    end
+    touch("touchEnd", 2, x + 150, y + dy)
+    assert(Clock.sleep(Clock.ms(400)))
+  end
+  touch("touchEnd", 1, x, y)
 end
 
 --- A phone: one window fills the page, swipes go to others, and a finger on a command brings no keyboard.
@@ -67,6 +91,17 @@ local function test_a_phone()
     here("down on the tag goes up", "home.md")
     down()
     here("and back", "+echo")
+    local TOP <const> = "Math.round(its.window('home.md').querySelector('.body').scrollTop)"
+    beside(it, 100, 300, 200)
+    here("a finger beside one that stays goes up", "home.md")
+    it:is("the person is there now", "its.current()", "home.md")
+    local top = it:get(TOP)
+    beside(it, 100, 400, -40)
+    here("a short way goes back", "home.md")
+    beside(it, 100, 400, -200, 200, -200)
+    here("three times, while the first finger stays", "+echo")
+    it:is("the text has not scrolled", TOP, top)
+    it:is("and no text is selected", "getSelection().isCollapsed", true)
     word("+echo", "Del")
     it:is("a finger on Del, no keyboard", "[!!its.window('+echo'), document.activeElement.className === 'tag']", { false, false })
     -- The page goes to a window that comes within five seconds of the press. On a machine with too much work, the first start of List takes longer,
@@ -112,5 +147,39 @@ local function test_a_phone()
     it:js("document.activeElement.blur()")
     assert(it.page:resize(393, 380))
     it:is("above the keyboard", "its.all('.window').every(it => it.getBoundingClientRect().height < 345)", true)
+  end)
+end
+
+--- A tablet shows the windows of a column below each other. There, too, a finger beside one that stays goes through them.
+local function test_a_tablet()
+  Page.run({ width = 1100, height = 800, phone = true }, function(it: Page)
+    for _, name in ipairs({ "a.txt", "b.txt" }) do
+      it:line("page", "New " .. name)
+      it:is("the new window is active", "its.current()", name)
+    end
+    it:still()
+    local names = assert(Json.array_of(it:get("its.names()")))
+    assert(#names == 3, tostring(#names))
+    -- The first finger chooses the window below it, as each press does.
+    local function on(name: Json.Value, ...: number)
+      local at = it:at("name => its.middle(its.window(name))", name)
+      beside(it, 100, at.y, ...)
+    end
+    on(names[1]!, -100)
+    it:is("one swipe goes to the next one", "its.current()", names[2]!)
+    it:is("it has half of the column or more", "(it => it.offsetHeight / it.parentElement.clientHeight >= .45)(document.querySelector('.window.current'))", true)
+    on(names[1]!, -100, -100)
+    it:is("two swipes beside the same finger", "its.current()", names[3]!)
+    it:is("no text has the keyboard", "document.activeElement.matches('textarea, .tag')", false)
+    on(names[3]!, -40)
+    it:is("a short way goes back", "its.current()", names[3]!)
+    on(names[3]!, 100)
+    it:is("and up", "its.current()", names[2]!)
+    -- Two fingers that arrive together are for the map.
+    for n = 0, 7 do
+      assert(it.page:fingers({ { x = 200 + n * 25, y = 300 }, { x = 800 - n * 25, y = 300 } }))
+    end
+    assert(it.page:fingers({}))
+    it:is("the map", MAP, 1)
   end)
 end

@@ -19,6 +19,48 @@ final class Test: XCTestCase {
     page.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap(); waits(app.keyboards.firstMatch)
   }
 
+  /// One finger stays at `at` for a while, and another one beside it goes by each of `ways`. XCTest has no public way to do this.
+  private func beside(_ at: CGPoint, _ ways: [CGFloat]) {
+    typealias New = @convention(c) (NSObject, Selector, CGPoint, Double) -> NSObject
+    typealias Move = @convention(c) (NSObject, Selector, CGPoint, Double) -> Void
+    typealias Lift = @convention(c) (NSObject, Selector, Double) -> Void
+    typealias Named = @convention(c) (NSObject, Selector, NSString, Int) -> NSObject
+    typealias Send = @convention(c) (NSObject, Selector, UnsafeMutableRawPointer?) -> Bool
+    func new(_ name: String) -> NSObject { (NSClassFromString(name) as AnyObject).perform(NSSelectorFromString("alloc")).takeUnretainedValue() as! NSObject }
+    func path(_ at: CGPoint, _ time: Double) -> NSObject { let one = new("XCPointerEventPath"), does = NSSelectorFromString("initForTouchAtPoint:offset:"); return unsafeBitCast(one.method(for: does), to: New.self)(one, does, at, time) }
+    func move(_ one: NSObject, _ to: CGPoint, _ time: Double) { let does = NSSelectorFromString("moveToPoint:atOffset:"); unsafeBitCast(one.method(for: does), to: Move.self)(one, does, to, time) }
+    func lift(_ one: NSObject, _ time: Double) { let does = NSSelectorFromString("liftUpAtOffset:"); unsafeBitCast(one.method(for: does), to: Lift.self)(one, does, time) }
+    let empty = new("XCSynthesizedEventRecord"), named = NSSelectorFromString("initWithName:interfaceOrientation:"), all = unsafeBitCast(empty.method(for: named), to: Named.self)(empty, named, "beside", 1)
+    let first = path(at, 0); var time = 0.3
+    for way in ways {
+      let place = { (part: CGFloat) in CGPoint(x: at.x + 120, y: at.y + way * part) }, one = path(place(0), time)
+      for n in 1...10 { move(one, place(CGFloat(n) / 10), time + 0.03 * Double(n)) }
+      lift(one, time + 0.35); all.perform(NSSelectorFromString("addPointerEventPath:"), with: one); time += 1
+    }
+    lift(first, time); all.perform(NSSelectorFromString("addPointerEventPath:"), with: first)
+    let send = NSSelectorFromString("synthesizeWithError:"); XCTAssert(unsafeBitCast(all.method(for: send), to: Send.self)(all, send, nil), "no fingers"); sleep(1)
+  }
+
+  /// A finger that scrolls beside one that stays still goes from window to window.
+  func testBeside() {
+    app.launch(); let home = app.otherElements["window home.md"]; waits(home, 60); sleep(1)
+    // Both windows are in one column.
+    for name in ["a.txt", "b.txt"] {
+      page.tap(); waits(app.keyboards.firstMatch); page.typeText("New \(name)\n"); waits(app.otherElements["window \(name)"]); sleep(1)
+    }
+    let small = app.frame.width <= 600, b = app.otherElements["window b.txt"]
+    let names = { self.app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window '")).allElementsBoundByIndex.filter { $0.frame.minX == b.frame.minX }.sorted { $0.frame.minY < $1.frame.minY } }
+    let all = names().map(\.identifier); print("the windows of the column:", all, names().map(\.frame)); XCTAssert(all.count >= 2, "\(all)")
+    let top = { self.app.otherElements[$0].frame }, at = CGPoint(x: b.frame.minX + 60, y: app.frame.midY)
+    picture("b1 before"); let was = names().map(\.frame)
+    beside(at, [200, 200, 200]); picture("b2 at the first window")
+    if small { XCTAssert(abs(top(all[0]).minY - was.map(\.minY).filter { $0 > 0 }.min()!) < 2, "\(names().map(\.frame))") } else { XCTAssert(names().map(\.frame) != was, "\(was)") }
+    let first = names().map(\.frame)
+    beside(at, [-30]); XCTAssertEqual(names().map(\.frame), first, "a short way goes back")
+    beside(at, [-200]); picture("b3 at the second window")
+    if small { XCTAssert(abs(top(all[1]).minY - first[0].minY) < 2, "\(names().map(\.frame))") } else { XCTAssert(names()[1].frame.height > first[1].height, "\(names().map(\.frame))") }
+  }
+
   func testWindows() {
     app.launch(); picture("0 start")
     let home = app.otherElements["window home.md"]

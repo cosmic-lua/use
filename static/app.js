@@ -739,7 +739,11 @@ const view = {
     this.rises = {its, windows}; write(`${one.id}/ctl`, 'raise');
   },
   /** Makes the window `one` active after a scroll to it. */
-  meets(one) { one.box.focus({preventScroll: true}); one.choose(); write(`${one.id}/where`, JSON.stringify(one.where())); },
+  meets(one) {
+    // After a scroll with a finger, the keyboard of the device does not come.
+    if (!finger) one.box.focus({preventScroll: true}); else if (!one.element.contains(document.activeElement)) document.activeElement?.blur?.();
+    one.choose(); write(`${one.id}/where`, JSON.stringify(one.where()));
+  },
   /** Moves the sizes of a scroll to `part` of the way. If another scroll or change comes before the end, it calls `its.end`. */
   glide(its, windows, part) {
     const {sizes, part: from} = its, {all} = windows, began = performance.now(); let over = false;
@@ -1189,7 +1193,8 @@ class Window {
     this.signs.addEventListener('mousedown', event => event.preventDefault());
     this.signs.addEventListener('click', event => { const {at} = event.target.dataset; if (at !== undefined) this.fold(+at, event.altKey); });
     new ResizeObserver(() => this.sign()).observe(this.typed);
-    for (const type of ['focusin', 'pointerdown']) this.element.addEventListener(type, () => { this.choose(); });
+    // A second finger can scroll from window to window (`pair`), so it chooses none.
+    for (const type of ['focusin', 'pointerdown']) this.element.addEventListener(type, ({isPrimary}) => { if (isPrimary !== false) this.choose(); });
     // Whether the last cursor in this window was in its text, and not in its tag.
     this.element.addEventListener('focusin', ({target}) => { if (target === this.typed || target === this.tag.element) this.inText = target === this.typed; });
     this.body.addEventListener('pointerdown', event => {
@@ -2099,7 +2104,64 @@ addEventListener('keydown', event => { if (map.on && event.key === 'Escape') { e
 let apart = 0;
 const gap = ({touches: [a, b]}) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
 addEventListener('touchstart', event => { apart = event.touches.length === 2 ? gap(event) : 0; }, {passive: true});
-addEventListener('touchmove', event => { if (event.touches.length === 2 && apart && !map.on && gap(event) < apart * .7) { apart = 0; map.open(); } }, {passive: true});
+addEventListener('touchmove', event => { if (event.touches.length === 2 && apart && !map.on && !pair.over && gap(event) < apart * .7) { apart = 0; map.open(); } }, {passive: true});
+/**
+ * Two fingers go through the windows of a column, as Cmd and a scroll do: `first` stays still, and the other one scrolls. While `over` is there, the
+ * text stays where it is. Two fingers that arrive together, or that both move, are for the map.
+ */
+const pair = {
+  first: undefined, over: undefined,
+  begins(event) {
+    const {touches, timeStamp, target} = event;
+    if (touches.length === 1) { const [{identifier: id, clientX: x, clientY: y}] = touches; this.ends(); this.end?.(); this.first = {id, x, y, at: timeStamp, free: getSelection().isCollapsed}; return; }
+    const {first} = this, held = this.finger(event), other = [...touches].find(one => one !== held), column = other && columns.all.find(({element}) => element.contains(other.target));
+    if (touches.length !== 2 || !held || !column || map.on || target.closest('.draws') || timeStamp - first.at < 120 || Math.hypot(held.clientX - first.x, held.clientY - first.y) > 12) { this.ends(); this.first = undefined; return; }
+    event.preventDefault();
+    // A finger that stays still selects a word, which is not what the person wants here.
+    if (first.free && !getSelection().isCollapsed) getSelection().removeAllRanges();
+    first.used = true;
+    if (small.matches) this.end?.(); else { view.climb?.end?.(); view.climb = undefined; }
+    const strip = column.windows.element;
+    this.over = {id: other.identifier, column, from: other.clientY, y: other.clientY, top: Math.round(strip.scrollTop / strip.clientHeight) * strip.clientHeight};
+    if (small.matches) strip.style.scrollSnapType = 'none';
+  },
+  finger({touches}) { return [...touches].find(({identifier}) => identifier === this.first?.id); },
+  moves(event) {
+    const {first, over} = this, held = this.finger(event);
+    if (!over) return;
+    event.preventDefault();
+    if (held && Math.hypot(held.clientX - first.x, held.clientY - first.y) > 12) { this.ends(); this.first = undefined; return; }
+    const other = [...event.touches].find(({identifier}) => identifier === over.id), strip = over.column.windows.element, high = strip.clientHeight;
+    if (!other) return;
+    if (small.matches) strip.scrollTop = over.top + Math.max(-high, Math.min(over.from - other.clientY, high));
+    else if (!view.climb?.turned && other.clientY !== over.y) view.step(over.column, over.y - other.clientY);
+    over.y = other.clientY;
+  },
+  lifts(event) {
+    if (this.first?.used) event.preventDefault();
+    const held = this.finger(event);
+    if (this.over && !(held && [...event.touches].some(({identifier}) => identifier === this.over.id))) this.ends(event.type === 'touchend');
+    if (!held) this.first = undefined;
+  },
+  /** Ends the scroll. On a phone, the window that follows the finger goes on to its place, or back if the finger did not go far (`on`). */
+  ends(on = false) {
+    const {over} = this; this.over = undefined;
+    if (!over || !small.matches) return;
+    const strip = over.column.windows.element, high = strip.clientHeight, far = over.from - over.y, from = strip.scrollTop, began = performance.now();
+    const to = Math.max(0, Math.min(over.top + (on && Math.abs(far) >= ENOUGH ? Math.sign(far) * high : 0), strip.scrollHeight - high));
+    const end = this.end = () => { if (this.end !== end) return; this.end = undefined; strip.scrollTop = to; strip.style.scrollSnapType = ''; settles(); };
+    const step = now => {
+      const part = still.matches ? 1 : Math.min(1, Math.max(0, now - began) / QUICK);
+      if (this.end !== end) return;
+      if (part === 1) return end();
+      strip.scrollTop = from + (to - from) * (1 - (1 - part) ** 3); requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  },
+};
+columns.element.addEventListener('touchstart', event => pair.begins(event), {passive: false});
+columns.element.addEventListener('touchmove', event => pair.moves(event), {passive: false});
+for (const type of ['touchend', 'touchcancel']) columns.element.addEventListener(type, event => pair.lifts(event), {passive: false});
 /** Returns the window that fills the page. */
 function shown() {
   const windows = view.seen[0]?.windows;

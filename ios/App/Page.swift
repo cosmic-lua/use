@@ -51,6 +51,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     slide.addSubview(tag_)
     across.delegate = self
     let pan = UIPanGestureRecognizer(target: self, action: #selector(panned)); pan.delegate = self; across.addGestureRecognizer(pan); self.pan = pan
+    let beside = Beside(); across.addGestureRecognizer(beside); beside.rests = { [weak self] in self?.rested($0) }; beside.begins = { [weak self] in self?.scrolls(from: $0) }; beside.moves = { [weak self] in self?.scrolled($0) }; beside.ends = { [weak self] in self?.scrolled($0, ends: true) }
     status.follow = { [weak self] piece in
       guard let self, let to = piece.link else { return }
       if to.hasPrefix("!") { self.tag_.press(to.dropFirst().removingPercentEncoding ?? String(to.dropFirst())) } else { self.write("page/ctl", "plumb \(piece.open ?? WindowView.address(to))") }
@@ -365,6 +366,40 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     if pan.state == .began { swiped = false }
     let way = pan.translation(in: self).x
     if !swiped && abs(way) > 60 { swiped = true; turn(by: way < 0 ? 1 : -1) }
+  }
+
+  // MARK: A finger that scrolls beside one that stays still
+
+  /// The column where it scrolls, and whether that has gone to another window.
+  private var scroll: (column: Message.Column, done: Bool)?
+  /// The text below the finger that stays still, and its cursor then.
+  private var rested: (text: Reader, at: Int)?
+  private func rested(_ at: CGPoint) {
+    let text = windows.values.first { $0.window != nil && $0.superview?.superview?.isHidden == false && $0.bounds.contains($0.convert(at, from: across)) }?.view
+    rested = text.flatMap { $0.selectedRange.length == 0 ? ($0, $0.selectedRange.location) : nil }
+  }
+  private func scrolls(from at: CGPoint) {
+    // The finger that stays still has selected a word, which is not what the person wants here.
+    if let rested, rested.text.selectedRange.length > 0 { rested.text.selectedRange = NSRange(location: min(rested.at, rested.text.content.length), length: 0) }
+    let n = small ? strip.columns.isEmpty ? nil : strip.at : strip.seen.first { columns[strip.columns[$0].id]!.frame.contains(at) }
+    scroll = n.map { (strip.columns[$0], false) }
+  }
+  /// The finger has moved by `y` points down. On a phone, the windows follow it.
+  private func scrolled(_ y: CGFloat, ends: Bool = false) {
+    guard let its = scroll, let n = strip.column(of: its.column.id) else { return }
+    if small, let rows = columns[its.column.id]?.rows {
+      if ends { rows.leave(-y, 60) { [weak self] in self?.settled(rows) } } else { rows.follow(-y) }
+    } else if !its.done && abs(y) > 60 { scroll?.done = true; step(by: y < 0 ? 1 : -1, in: strip.columns[n]) }
+    if ends { scroll = nil }
+  }
+  /// Goes to the next window below or above in `column`, and the program makes it larger. In a column that is not active, this is the window where the
+  /// person was last.
+  private func step(by: Int, in column: Message.Column) {
+    guard let last = last(column) else { return }
+    let all = column.windows, next = last === current ? all.firstIndex { $0.id == last.id }! + by : nil
+    if let next, !all.indices.contains(next) { return }
+    let one = next.map { windows[all[$0].id]! } ?? last
+    choose(one); one.place(); write("\(one.id)/ctl", "raise")
   }
 
   // MARK: Keys

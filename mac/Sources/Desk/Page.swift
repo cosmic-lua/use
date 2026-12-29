@@ -69,7 +69,7 @@ public final class Page: NSView, Owner {
   private(set) var seen = 0
   /// The number of jumps before this position.
   private var step = 0
-  private var told = "", rooming: Timer?, swipe = (way: 0.0, done: false, at: 0.0, on: false)
+  private var told = "", rooming: Timer?, swipe = (x: 0.0, y: 0.0, done: false, at: 0.0, on: false)
   /// Counts the layouts of the program. A drag ends when a new one comes, because it can name other windows.
   private var layouts = 0
 
@@ -572,15 +572,36 @@ public final class Page: NSView, Owner {
     let tag = at as? Tag
     return (tag ?? current?.tag_ ?? tag_).key(does, here: tag != nil)
   }
-  /// Moves the view with a scroll to the side that began with Cmd, by at most one column. Returns false if the scroll is not for the columns.
+  /// Moves the view with a scroll that began with Cmd: to the side by at most one column, and up or down by one window of the column under the pointer.
+  /// The text there does not scroll. Returns false if the scroll is not for the columns.
   public func swiped(_ event: NSEvent) -> Bool {
-    guard map == nil, strip.more > 0, abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) else { return false }
+    guard map == nil else { return false }
     // A mouse does not say when a scroll begins, so a pause ends one.
-    if event.phase == .began || event.phase == .mayBegin || event.timestamp - swipe.at > 0.12 { swipe = (0, false, 0, event.modifierFlags.contains(.command)) }
-    if !swipe.on { swipe.at = event.timestamp; return false }
-    swipe.way += event.scrollingDeltaX * (event.hasPreciseScrollingDeltas ? 1 : 16); swipe.at = event.timestamp
-    if !swipe.done && abs(swipe.way) > 80 { swipe.done = true; turn(by: swipe.way < 0 ? 1 : -1) }
+    if event.phase == .began || event.phase == .mayBegin || event.timestamp - swipe.at > 0.12 { swipe = (0, 0, false, 0, event.modifierFlags.contains(.command)) }
+    swipe.at = event.timestamp
+    if !swipe.on { return false }
+    // One step of a wheel is enough.
+    let far = { (by: CGFloat) in event.hasPreciseScrollingDeltas ? Double(by) : by == 0 ? 0 : by < 0 ? -100 : 100 }
+    swipe.x += far(event.scrollingDeltaX); swipe.y += far(event.scrollingDeltaY)
+    if swipe.done || max(abs(swipe.x), abs(swipe.y)) <= 80 { return true }
+    swipe.done = true
+    if abs(swipe.x) > abs(swipe.y) { turn(by: swipe.x < 0 ? 1 : -1) } else { step(by: swipe.y < 0 ? 1 : -1) }
     return true
+  }
+  /// Goes to the next window below or above in the column under the pointer, and the program makes it larger. In a column that is not active, this is the
+  /// window where the person was last. static/app.js has the same rule (`view.step`).
+  private func step(by: Int) {
+    let at = area.convert(window!.convertPoint(fromScreen: hand.pointer.at), from: nil); var side = 0.0
+    guard area.bounds.contains(at) else { return }
+    for (n, width) in zip(strip.seen, strip.widths) {
+      defer { side += width }
+      guard at.x >= side, at.x < side + width, let last = last(strip.columns[n]) else { continue }
+      let all = strip.columns[n].windows, next = last === current ? all.firstIndex { $0.id == last.id }! + by : nil
+      if let next, !all.indices.contains(next) { return }
+      let one = next.map { windows[all[$0].id]! } ?? last
+      window?.makeFirstResponder(one.view); choose(one); one.place(); write("\(one.id)/ctl", "raise")
+      return
+    }
   }
   /// Opens the files or the image of the clipboard. If it also has text, such as cells of a table, returns false.
   func pasted(_ beside: WindowView?) -> Bool {
