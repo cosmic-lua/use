@@ -224,8 +224,11 @@ local function test_no_word_that_the_host_lacks()
     assert((desk.refused or ""):find("Talk: this app cannot do that yet", 1, true) ~= nil, desk.refused)
     desk:ctl("home.md", "draw")
     assert((desk.refused or ""):find("Draw: this app cannot do that yet", 1, true) ~= nil, desk.refused)
-    desk:ctl("home.md", "draw pen")
-    assert(desk.refused == nil, desk.refused)
+    -- A program can still begin a drawing in a window, and end it.
+    for _, line in ipairs({ "draw pen", "draw" }) do
+      desk:ctl("home.md", line)
+      assert(desk.refused == nil, desk.refused)
+    end
     -- An app of the person with such a name is one like any other.
     desk:put("apps/Talk/main.tl", "print('mine')\n")
     types(desk, "page", "Do Tal")
