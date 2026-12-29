@@ -33,7 +33,9 @@ final class Tag: Text, UITextViewDelegate {
   override func dressed() { super.dressed(); textContainerInset = UIEdgeInsets(top: 7, left: look.pad, bottom: 7, right: 8); color() }
   /// The height of the tag in `width` points.
   func height(in width: CGFloat) -> CGFloat {
-    if bounds.width != width { bounds.size.width = width; layoutManager.ensureLayout(for: textContainer) }
+    if bounds.width != width { bounds.size.width = width }
+    // iOS ends the text at the foot of a view that does not scroll, so the rows below would not count.
+    textContainer.size = CGSize(width: width - textContainerInset.left - textContainerInset.right, height: .greatestFiniteMagnitude)
     return textHeight + 14
   }
   /// Gives the commands their color. `Put` says that a text is not saved, so it stands out in each window.
@@ -63,7 +65,7 @@ final class Tag: Text, UITextViewDelegate {
       return to - from == one.length ? NSRange(location: from, length: one.length) : nil
     }
     words = words.compactMap(moves); dim = dim.compactMap(moves)
-    setNeedsLayout()
+    setNeedsLayout(); superview?.setNeedsLayout()
   }
   /// Reports the text.
   private func wrote() {

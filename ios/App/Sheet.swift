@@ -146,7 +146,9 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
         }
         style.minimumLineHeight = high; if !line.items { style.maximumLineHeight = high }
         let own = left + line.left * size
-        style.paragraphSpacingBefore = above; style.paragraphSpacing = foot; style.headIndent = own; style.firstLineHeadIndent = !tabs.isEmpty ? own + first : line.hangs ? max(own - 1.1 * size, left) : own
+        // A sign with more letters, such as `10.`, needs more space before the words.
+        let sign = line.hangs ? out.mutableString.range(of: "\t", range: line.range).location : NSNotFound, hang = sign == NSNotFound ? 1.1 * size : max(1.1 * size, out.attributedSubstring(from: NSRange(location: line.range.location, length: sign - line.range.location)).size().width + 0.35 * size)
+        style.paragraphSpacingBefore = above; style.paragraphSpacing = foot; style.headIndent = own; style.firstLineHeadIndent = !tabs.isEmpty ? own + first : line.hangs ? max(own - hang, left) : own
         if boxes.contains(where: { $0.kind == .code }) { style.tailIndent = -14 }
         if !tabs.isEmpty { style.tabStops = tabs } else if line.hangs { style.tabStops = [NSTextTab(textAlignment: .left, location: own)] } else if let tab = line.tab { style.tabStops = [NSTextTab(textAlignment: .left, location: own + tab * size)] }
         style.alignment = count > 1 ? .left : line.side == .right ? .right : line.side == .middle ? .center : .left; style.lineBreakMode = line.cut ? .byTruncatingTail : .byWordWrapping
