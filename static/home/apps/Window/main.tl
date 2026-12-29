@@ -2,4 +2,4 @@
 
 local Link = require("lib.link")
 
-Link.does(Link.from, "window " .. (arg[1] or ""))
+Link.word("Window")

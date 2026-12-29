@@ -268,11 +268,7 @@ end
 
 local function test_a_window_without_a_name_has_no_marks()
   Desk.run(function(desk)
-    local before = #desk:ids()
     desk:line("home.md", "New")
-    desk:wait("a new window", function(): true?
-      return if #desk:ids() > before then true else nil end
-    end)
     local ids = desk:ids()
     for _, id in ipairs(ids) do
       if desk:window(id).tag:match("^%s*Get") ~= nil or desk:window(id).tag:match("^%s*View") ~= nil then

@@ -1,0 +1,213 @@
+local Child = require("cosmic.child")
+local Clock = require("cosmic.clock")
+local Env = require("cosmic.env")
+local Fs = require("cosmic.fs")
+local Http = require("cosmic.http")
+local Json = require("cosmic.json")
+local Net = require("cosmic.net")
+local Page = require("tests.page")
+local Proc = require("cosmic.proc")
+local Stream = require("cosmic.stream")
+local String = require("cosmic.string")
+local Test = require("cosmic.test")
+
+Test.policy{ timeout = 240, loopback = { "127.0.0.1" }, env = { "PATH", "HOME", "COSMIC_BROWSER", "BRIDGE", "XDG_CACHE_HOME" }, requires = { "env:COSMIC_BROWSER" } }
+
+--- A bridge (cmd/bridge/main.tl, or the command in the variable BRIDGE) in a home folder of its own, whose Claude Code and Antigravity are the stand-ins of the folder `bridge`.
+local class Bridge
+  home: string
+  port: integer
+  --- The site that it gives.
+  site: string
+  mut process?: Child.Handle
+
+  --- Starts the bridge, and returns the address that it prints.
+  function start(self): string
+    local here = assert(Fs.absolute("."))
+    local cosmic = here .. "/bin/cosmic"
+    local words: mut {string} = { cosmic, here .. "/cmd/bridge/main.tl" }
+    local other = Env.get("BRIDGE")
+    if other ~= nil then
+      words = { table.unpack(String.split(other, " ")) }
+      words[1] = assert(Proc.find(words[1]!))
+    end
+    words[#words + 1] = tostring(self.port)
+    words[#words + 1] = self.site
+    local process = assert(Child.start(words, {
+      env = { HOME = self.home, XDG_CACHE_HOME = Env.get("XDG_CACHE_HOME") or ((Env.get("HOME") or "") .. "/.cache"), COSMIC = cosmic, PATH = here .. "/tests/bridge:" .. (Env.get("PATH") or "") },
+      stdout = "stream", ends_with_parent = true, timeout_ns = Child.FOREVER,
+    }))
+    self.process = process
+    for line in Stream.lines(assert(process.stdout_stream)):each() do
+      return line
+    end
+    error("the bridge ended")
+  end
+end
+
+--- Returns the number of processes of the stand-in for Claude Code that this bridge runs.
+local function running(bridge: Bridge): integer
+  local out = 0
+  for _, id in ipairs(assert(Fs.list("/proc"))) do
+    if id:find("^%d+$") ~= nil then
+      local words, _ = Fs.read("/proc/" .. id .. "/cmdline")
+      local folder, _ = Fs.readlink("/proc/" .. id .. "/cwd")
+      if words ~= nil and folder ~= nil and words:find("/bridge/claude.tl\0", 1, true) ~= nil and folder:sub(1, #bridge.home) == bridge.home then
+        out = out + 1
+      end
+    end
+  end
+  return out
+end
+
+--- Waits until this bridge runs `wanted` processes of the stand-in for Claude Code. If a program ends between two requests for the lines of its agent, the
+--- page ends the agent only after a minute (static/bridge.js).
+local function runs(bridge: Bridge, wanted: integer)
+  local until_ns = Clock.monotonic_ns() + Clock.seconds(80)
+  while running(bridge) ~= wanted do
+    if Clock.monotonic_ns() > until_ns then
+      error(tostring(running(bridge)) .. " processes of claude and not " .. tostring(wanted), 2)
+    end
+    assert(Clock.sleep(Clock.ms(20)))
+  end
+end
+
+--- Removes the conversations that a stand-in keeps in `folder`.
+local function forget(folder: string)
+  for _, name in ipairs(assert(Fs.list(folder))) do
+    if name:find("%.json$") ~= nil then assert(Fs.remove(folder .. "/" .. name)) end
+  end
+end
+
+--- Runs `does` with a page that comes from a bridge, and the address that the bridge printed first. The page is at no address yet.
+local function with(does: function(it: Page, bridge: Bridge, first: string))
+  Page.run({}, function(it: Page)
+    it:passkeys()
+    local home <const> = assert(Fs.mkdtemp("bridge-"))
+    local free = assert(Net.listen(Net.tcp("127.0.0.1", 0)))
+    local port = assert(free.address.port)
+    assert(free:close())
+    local bridge: Bridge = { home = home, port = port, site = it.url:sub(1, -2), process = nil }
+    local first = bridge:start()
+    it.url = "http://localhost:" .. tostring(port) .. "/"
+    does(it, bridge, first)
+    assert(bridge.process!:stop())
+  end, true)
+end
+
+--- Goes to the address `at` of the sign-in, uses the passkey there, and waits for the page.
+local function sign_in(it: Page, at: string)
+  assert(it.page:go(at))
+  it:click("button")
+  it:is("the page after the sign-in", "location.pathname", "/")
+  it:ready()
+end
+
+--- Types `words` for the agent `name`, and waits for `answer` in its window.
+local function say(it: Page, name: string, words: string, answer: string)
+  it:line(name, words)
+  it:text(name, answer)
+end
+
+--- Types `wait` for the agent `name`, and waits until its stand-in has the word, in a conversation in `folder`. Then it works until something ends
+--- its turn. Words that come before that go to the agent together with the next ones.
+local function busy(it: Page, name: string, folder: string)
+  it:line(name, "wait")
+  local until_ns = Clock.monotonic_ns() + Clock.seconds(40)
+  while true do
+    for _, file in ipairs(assert(Fs.list(folder))) do
+      local kept, _ = Fs.read(folder .. "/" .. file)
+      if kept ~= nil and kept:find('"wait"]', 1, true) ~= nil then return end
+    end
+    assert(Clock.monotonic_ns() < until_ns, name .. " did not get the word")
+    assert(Clock.sleep(Clock.ms(20)))
+  end
+end
+
+--- Sends `lines` to a new agent with `options` by the page itself, and returns the status of each answer.
+local function sent(it: Page, options: Json.Value, lines: {string}): Json.Value
+  return it:get([[async (options, lines) => {
+    const {id} = await (await fetch('/agents', {method: 'POST', body: JSON.stringify(options)})).json(), all = [];
+    for (const line of lines) all.push((await fetch(`/agents/${id}`, {method: 'POST', body: line})).status);
+    await fetch(`/agents/${id}`, {method: 'DELETE'});
+    return all.join();
+  }]], options, Json.array(lines))
+end
+
+--- The sign-in with a passkey, the page's own path to an agent (static/bridge.js), and a page that loads again in the middle of a turn. The rest of the
+--- bridge is in static/home/tests/bridge_test.tl, without a page.
+local function test_the_sign_in_of_a_bridge()
+  with(function(it: Page, bridge: Bridge, first: string)
+    assert(first:find("^http://localhost:%d+/sign%-in#" .. ("."):rep(16)) ~= nil, first)
+    local function status(method: string, path: string, body?: string): integer
+      return assert(Http.request(method, "http://127.0.0.1:" .. tostring(bridge.port) .. path, { headers = { Host = "localhost:" .. tostring(bridge.port) }, body = body, timeout_ns = Clock.seconds(20) })).status
+    end
+    assert(status("GET", "/agents") == 401 and status("POST", "/agents", "{}") == 401 and status("POST", "/sign-in", '{"key":"x","code":"y"}') == 403, "no agent without the sign-in")
+    -- A window of Claude says where to sign in, and does not ask for a key.
+    it:go()
+    it:line("home.md", "Claude sonnet low")
+    it:text("+Claude", "sonnet answers here by Claude Code, with low effort")
+    say(it, "+Claude", "early", "Sign in at " .. it.url .. "sign-in")
+    sign_in(it, first)
+    local key = assert(Fs.read(bridge.home .. "/.use-bridge/key"))
+    assert(#key == 64 and key:find("[^0-9a-f]") == nil, "the bridge keeps only a hash")
+    say(it, "+Claude", "who are you", "sonnet with low, told agent.md.")
+    it:line("+Claude", "run while [ ! -e later ]; do sleep 0.1; done; echo later")
+    it:text("+Claude", "ran while [ ! -e later ]")
+    it:reload()
+    it:line("home.md", "echo > later")
+    it:text("+Claude", "It printed later.")
+    -- A window that closes ends its turn.
+    busy(it, "+Claude", bridge.home .. "/.use-bridge/work")
+    runs(bridge, 1)
+    it:command("+Claude", "Del")
+    runs(bridge, 0)
+    -- A line that would start a program on the computer does not reach Claude Code. This also checks a bridge that is not `main.tl`.
+    local none: {string: Json.Value} = {}
+    local got = sent(it, none, { '{"type":"control_request","request_id":"x","request":{"subtype":"mcp_set_servers","servers":{}}}', '{"type":"control_request","request_id":"x","request":{"subtype":"initialize"}}', "words", '{"type":"user",\n"message":{"role":"user","content":"hello"}}' })
+    assert(got == "400,400,400,204", tostring(got))
+  end)
+end
+
+--- More agents at once than a browser has connections to a server, an agent that asks another one, and a bridge that starts again.
+local function test_many_agents_of_a_bridge()
+  with(function(it: Page, bridge: Bridge, first: string)
+    sign_in(it, first)
+    local function name(n: integer): string
+      return "+Claude" .. (if n > 1 then tostring(n) else "" end)
+    end
+    it:line("home.md", "Show 9 Windows")
+    for n = 1, 8 do
+      it:line("home.md", "Claude")
+      it:text(name(n), "answers here")
+    end
+    for n = 1, 8 do
+      it:line(name(n), "run while [ ! -e go ]; do sleep 0.1; done; echo " .. tostring(n) .. tostring(n))
+    end
+    for n = 1, 8 do
+      it:text(name(n), "ran while")
+    end
+    it:line("home.md", "echo > go")
+    for n = 1, 8 do
+      it:text(name(n), "It printed " .. tostring(n) .. tostring(n) .. ".")
+    end
+    say(it, "+Claude", "ask +Claude3 hello", "It says: You said")
+    -- The process of the page in Chrome 158 can crash when it leaves a page where so many programs run.
+    for n = 2, 8 do
+      it:command(name(n), "Del")
+      it:is(name(n) .. " is closed", "!!its.window(" .. assert(Json.encode(name(n))) .. ")", false)
+    end
+    -- The person signs in with the same passkey, and the conversation is there.
+    assert(bridge.process!:stop())
+    local again = bridge:start()
+    assert(again == it.url .. "sign-in", again)
+    say(it, "+Claude", "hello", "Sign in at")
+    sign_in(it, again)
+    say(it, "+Claude", "recall", "ask +Claude3 hello, recall.")
+    -- Claude Code deleted the conversation.
+    forget(bridge.home .. "/.use-bridge/work")
+    it:line("+Claude", "anew")
+    it:text("+Claude", "no longer has the earlier conversation")
+    it:text("+Claude", "You said anew.")
+  end)
+end

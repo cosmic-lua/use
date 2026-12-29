@@ -11,14 +11,14 @@ public struct Message: Decodable, Sendable {
     public init(id: String, size: Double, windows: [Row]) { self.id = id; self.size = size; self.windows = windows }
   }
   public struct State: Decodable, Equatable, Sendable {
-    public var rendered = false, running = false, changed = false, input = false, free = false, fits = false, quoting = false, hidden = ""
+    public var rendered = false, running = false, changed = false, input = false, free = false, fits = false, console = false, quoting = false, hidden = ""
     public init() {}
   }
 
   public var kind = ""
   public var id: String?, text: String?, html: String?, name: String?, ranges: [[Int]]?, dim: [[Int]]?, from: Int?, to: Int?, jump: Bool?, mine: Bool?
   public var columns: [Column]?, count: Int?, first: String?, shares: String?, state: State?, work: String?, says: String?
-  public var colors: Named<[Int]>?, units: Int?, times: Named<String>?, shortcuts: Named<String>?, theme: Style?
+  public var colors: Named<[Int]>?, units: Int?, times: Named<String>?, shortcuts: Named<String>?, own: [String]?, theme: Style?
   public var how: String?, body: Bool?, by: Int?, n: Int?, took: Double?, listens: Bool?, levels: [Double]?, error: String?, data: String?, host: String?, key: String?
 }
 

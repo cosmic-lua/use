@@ -1,0 +1,351 @@
+local Clock = require("cosmic.clock")
+local Page = require("tests.page")
+local Browser = require("cosmic.browser")
+local Json = require("cosmic.json")
+local Test = require("cosmic.test")
+
+Test.policy{ timeout = 120, loopback = { "127.0.0.1" }, env = { "PATH", "HOME", "COSMIC_BROWSER" }, requires = { "env:COSMIC_BROWSER" } }
+
+local MAP <const> = "its.all('html.map').length"
+
+--- Makes `count` columns more.
+local function more(it: Page, count: integer)
+  for _ = 1, count do
+    local now = assert(Json.integer_of(it:get("its.all('.column').length")))
+    it:hit("Newcol")
+    it:is("a new column", "its.all('.column').length", now + 1)
+  end
+end
+
+--- The numbers of the columns in view, from left to right, once they fill the page and the buttons at the top show the same.
+local SEEN <const> = [[(() => {
+  const room = document.querySelector('.page > .parts').getBoundingClientRect(), at = it => it.getBoundingClientRect();
+  const all = its.all('.column').filter(it => at(it).right > room.left + 2 && at(it).left < room.right - 2).sort((a, b) => at(a).left - at(b).left);
+  const numbers = all.map(it => it.dataset.n), lit = its.all('.numbers > .seen').map(it => it.textContent);
+  return numbers.join() + (Math.abs(at(all[0]).left - room.left) < 2 && Math.abs(at(all.at(-1)).right - room.right) < 2 ? '' : ' askew') + (numbers.toSorted().join() === lit.toSorted().join() ? '' : ` but the numbers ${lit}`);
+})()]]
+
+--- Waits until the page shows the columns `numbers`, and nothing moves.
+local function seen(it: Page, what: string, numbers: string)
+  it:is(what, SEEN, numbers)
+  it:still()
+  it:is(what .. ", at rest", SEEN, numbers)
+end
+
+--- Returns the middle of the number `n` at the top of the page.
+local function number(it: Page, n: integer): Browser.Point
+  return it:at("n => its.middle(document.querySelector(`.numbers > [data-n=\"${n}\"]`))", n)
+end
+
+--- Columns change places by a drag, also those that were out of view.
+local function test_drag_a_column()
+  Page.run({}, function(it: Page)
+    more(it, 4)
+    it:js("its.all('.column > .line .tag').forEach((it, n) => { it.textContent = `c${n} |`; it.dispatchEvent(new Event('input')); })")
+    local NAMES <const> = "its.all('.column > .line .tag').map(it => it.textContent.slice(0, 2)).join()"
+    local function drag(n: integer, x: number)
+      it:drag(it:at("n => its.middle(its.all('.column > .line .handle')[n])", n), { x = x, y = 300 })
+    end
+    it:click(number(it, 1))
+    seen(it, "the first columns", "1,2")
+    drag(0, 800)
+    it:is("the first to the right", NAMES, "c1,c0,c2,c3,c4")
+    it:click(number(it, 5))
+    seen(it, "the last columns", "4,5")
+    drag(4, 200)
+    it:is("the last one to the left", NAMES, "c1,c0,c2,c4,c3")
+    it:reload()
+    it:is("after a reload", NAMES, "c1,c0,c2,c4,c3")
+  end)
+end
+
+--- More columns than the page shows wait at its sides. They come into view by their numbers, by a step, by a scroll and by a jump.
+local function test_columns_out_of_view()
+  Page.run({}, function(it: Page)
+    it:is("one column has no numbers", "document.querySelector('.numbers').checkVisibility()", false)
+    it:line("home.md", "New a.txt")
+    it:window("a.txt")
+    it:line("a.txt", "Move 2")
+    seen(it, "a window moves to a new column", "1,2")
+    it:line("home.md", "New b.txt")
+    it:window("b.txt")
+    it:line("b.txt", "Move 3")
+    it:is("its column", "its.order()", "home.md/a.txt/b.txt")
+    seen(it, "the third column waits", "1,2")
+    it:is("a window in view is active", "its.current()", "home.md")
+    it:press("Control+3")
+    seen(it, "by a key", "2,3")
+    it:is("its window is active", "its.current()", "b.txt")
+    it:type("words")
+    it:text("b.txt", "words")
+    it:press("Control+.")
+    seen(it, "nothing is at the right of the last", "2,3")
+    it:is("its window stays active", "its.current()", "b.txt")
+    it:press("Control+,")
+    seen(it, "to the left", "1,2")
+    it:is("one in view is active", "its.current()", "home.md")
+    it:press("Control+,")
+    seen(it, "nothing is at the left of the first", "1,2")
+    it:click(number(it, 3))
+    seen(it, "a click on a number", "2,3")
+    it:press("Control+1")
+    seen(it, "to the first", "1,2")
+    it:js("history.back()")
+    seen(it, "Back", "2,3")
+    it:press("Control+1")
+    seen(it, "and the first again", "1,2")
+    local function wheel(what: string, x: integer, numbers: string)
+      assert(it.page:move(300, 400))
+      assert(it.page:wheel(0, x))
+      seen(it, what, numbers)
+    end
+    -- Without the Command key, a scroll to the side moves nothing.
+    wheel("a scroll to the side", 500, "1,2")
+    for _ = 1, 10 do
+      assert(it.page:wheel(100, 90))
+    end
+    it:pause()
+    seen(it, "a scroll down and to the side", "1,2")
+    assert(it.page:key_down("Meta"))
+    wheel("a scroll to the right", 500, "2,3")
+    wheel("not beyond the last", 500, "2,3")
+    wheel("a scroll back", -500, "1,2")
+    wheel("not beyond the first", -500, "1,2")
+    wheel("a short scroll goes back", 60, "1,2")
+    assert(it.page:key_up("Meta"))
+    -- The steps of a strong swipe grow after the view has moved, and it still moves by one column.
+    more(it, 2)
+    seen(it, "five columns", "4,5")
+    it:press("Control+1")
+    seen(it, "the first two", "1,2")
+    assert(it.page:move(300, 400))
+    assert(it.page:key_down("Meta"))
+    for _, x in ipairs({ 4, 14, 40, 85, 150, 190, 200, 180, 90, 40, 10 }) do
+      assert(it.page:wheel(0, x))
+    end
+    seen(it, "a strong swipe", "2,3")
+    assert(it.page:key_up("Meta"))
+    it:command("column 5", "Delcol")
+    it:command("column 4", "Delcol")
+    it:is("three columns", "its.all('.column').length", 3)
+    -- A scroll on the tag of the page does nothing.
+    assert(it.page:move(20, 10))
+    assert(it.page:wheel(60))
+    it:pause()
+    it:is("the page stays", "[scrollY, document.body.scrollTop, document.querySelector('.page').scrollTop, getComputedStyle(document.documentElement).overflowY, getComputedStyle(document.documentElement).overscrollBehaviorY]", { 0, 0, 0, "hidden", "none" })
+    it:press("Control+2")
+    seen(it, "in view, with the next one", "2,3")
+    -- A drag to a number, and to the sign for a new column.
+    local function drag(name: string, n: integer)
+      local from = it:at("name => its.middle(its.window(name).querySelector('.handle'))", name)
+      assert(it.page:move(from.x, from.y))
+      assert(it.page:hold())
+      -- The sign for a new column shows during the drag, and moves the numbers.
+      assert(it.page:move(from.x + 40, from.y + 40, 3))
+      local to = number(it, n)
+      assert(it.page:move(to.x, to.y, 5))
+      assert(it.page:release())
+    end
+    drag("a.txt", 1)
+    it:is("to a number", "its.order()", "home.md+a.txt//b.txt")
+    drag("b.txt", 4)
+    it:is("to a new column", "its.order()", "home.md+a.txt///b.txt")
+    -- What a program reports in a column out of view shows on its number.
+    it:press("Control+1")
+    seen(it, "the first again", "1,2")
+    it:put("asks.sh", "win state blocked Which; echo x; sleep 100")
+    it:line("home.md", "win run --column 3 sh asks.sh")
+    it:is("a sign on the number", "(it => [it.dataset.state, it.offsetWidth, it.ariaLabel])(document.querySelector('.numbers > [data-n=\"3\"]'))", { "blocked", 24, "Column 3, blocked" })
+    seen(it, "the view stays", "1,2")
+  end)
+end
+
+--- With the Command key, a scroll goes through the windows of a column.
+local function test_a_scroll_goes_through_the_windows()
+  Page.run({}, function(it: Page)
+    for _, name in ipairs({ "a.txt", "b.txt", "c.txt" }) do
+      it:line("page", "New " .. name)
+      it:is("the new window is active", "its.current()", name)
+    end
+    it:still()
+    local order = assert(Json.array_of(it:get("its.names()")))
+    assert(#order == 4, tostring(#order))
+    local function swipe(...: number)
+      for _, y in ipairs({ ... }) do
+        assert(it.page:wheel(y))
+      end
+      it:still()
+    end
+    local function active(what: string, n: integer)
+      it:is(what, "its.current()", order[n]!)
+    end
+    local at = assert(math.tointeger(assert(Json.number_of(it:get("its.names().indexOf(its.current())"))))) + 1
+    assert(it.page:move(200, 350))
+    assert(it.page:key_down("Meta"))
+    for n = at - 1, 1, -1 do
+      swipe(-100)
+      active("up", n)
+      assert(Clock.sleep(Clock.ms(200)))
+    end
+    swipe(-100)
+    active("nothing is above it", 1)
+    local SHARE <const> = "(it => it.offsetHeight / it.parentElement.clientHeight >= .45)(document.querySelector('.window.current'))"
+    it:is("it has half of the column or more", SHARE, true)
+    assert(Clock.sleep(Clock.ms(200)))
+    swipe(5, 20, 60, 90, 60, 30, 10, 3)
+    active("one swipe goes to the next one", 2)
+    it:is("which has two thirds of the column", (SHARE:gsub("%.45", ".6")), true)
+    assert(Clock.sleep(Clock.ms(300)))
+    swipe(100)
+    active("one more", 3)
+    assert(it.page:key_up("Meta"))
+    assert(Clock.sleep(Clock.ms(300)))
+    -- A scroll goes on as it began, whatever happens to the key.
+    assert(it.page:wheel(30))
+    assert(it.page:key_down("Meta"))
+    swipe(-60, -50, -40)
+    active("a key during a plain scroll", 3)
+    assert(it.page:key_up("Meta"))
+    -- On a narrow page, the next window comes into view.
+    assert(it.page:resize(500, 700))
+    it:still()
+    assert(Clock.sleep(Clock.ms(300)))
+    assert(it.page:key_down("Meta"))
+    assert(it.page:move(200, 400))
+    swipe(-100)
+    assert(it.page:key_up("Meta"))
+    it:is("on a narrow page, it is in view", "Math.abs(document.querySelector('.window.current').getBoundingClientRect().top - document.querySelector('.column > .parts').getBoundingClientRect().top) < 3", true)
+  end)
+end
+
+--- The number of columns in view and their widths, which stay after a restart and on a page that was narrow for a time.
+local function test_how_many_columns_show()
+  Page.run({}, function(it: Page)
+    local WIDTHS <const> = "its.all('.column').map(it => it.getBoundingClientRect()).filter(({left, right}) => left > -5 && right < innerWidth + 5).sort((a, b) => a.left - b.left).map(it => Math.round(it.width)).join()"
+    more(it, 3)
+    seen(it, "two columns", "3,4")
+    it:line("page", "Show 3 Columns")
+    seen(it, "three columns", "2,3,4")
+    it:press("Control+,")
+    seen(it, "three to the left", "1,2,3")
+    it:line("page", "Show 1 Column")
+    seen(it, "one column", "1")
+    it:press("Control+4")
+    seen(it, "the last one", "4")
+    it:line("page", "Show 2 Columns")
+    seen(it, "two again", "3,4")
+    it:drag(it:at("() => { const {x} = its.all('.column')[3].getBoundingClientRect(); return {x, y: 400}; }"), { x = 470, y = 400 })
+    it:is("other widths", WIDTHS, "470,530")
+    it:restart()
+    seen(it, "after a restart", "3,4")
+    it:is("the same widths", WIDTHS, "470,530")
+    assert(it.page:resize(500, 700))
+    seen(it, "a narrow page", "3")
+    assert(it.page:resize(1000, 700))
+    seen(it, "a wide page", "3,4")
+    it:is("the widths again", WIDTHS, "470,530")
+    it:command("column 3", "Delcol")
+    seen(it, "without the first in view", "2,3")
+    it:command("column 3", "Delcol")
+    seen(it, "all fit, in the order of the numbers", "1,2")
+    -- Code that is wider than its window scrolls alone, also at its end.
+    more(it, 1)
+    it:click(number(it, 1))
+    seen(it, "the first of three", "1,2")
+    it:js([[() => {
+      const code = document.createElement('div'), wide = document.createElement('div'); code.id = 'wide';
+      code.style.cssText = 'position: fixed; left: 100px; top: 300px; width: 200px; height: 60px; overflow-x: auto; z-index: 9'; wide.style.cssText = 'width: 900px; height: 40px';
+      code.append(wide); document.querySelector('.column').append(code);
+    }]])
+    it:still()
+    assert(it.page:move(200, 320))
+    assert(it.page:wheel(0, 150))
+    it:is("the code scrolls", "document.querySelector('#wide').scrollLeft", 150)
+    seen(it, "and the columns stay", "1,2")
+    for _, x in ipairs({ 900, 900, 300 }) do
+      assert(it.page:wheel(0, x))
+    end
+    it:pause()
+    seen(it, "also at the end of the code", "1,2")
+  end)
+end
+
+--- The tag of a column stands above its windows. Short output is not scrolled.
+local function test_the_tag_of_a_column()
+  Page.run({}, function(it: Page)
+    it:is("it stands between the tag of the page and the windows", "(({top, bottom}) => [top >= document.querySelector('.page > .line').getBoundingClientRect().bottom - 1, bottom - top > 20, Math.abs(bottom - its.window('home.md').getBoundingClientRect().top) < 2])(document.querySelector('.column > .line').getBoundingClientRect())", { true, true, true })
+    -- Empty lines at the end count too, so that no scrollbar appears.
+    for _, line in ipairs({ "seq 7", "printf 'a\\n\\n\\n'" }) do
+      it:line("home.md", line)
+      local name = "+" .. (line:match("^%a+") or "")
+      it:over(name)
+      it:still()
+      it:is(line .. " is not scrolled", "(it => [it.value.length > 3, it.scrollTop, it.scrollHeight <= it.clientHeight])(its.field('" .. name .. "'))", { true, 0, true })
+    end
+  end)
+end
+
+--- `Map` shows all columns of a page that is wider than what shows, and goes into the one that a person clicks.
+local function test_the_map()
+  Page.run({}, function(it: Page)
+    local INSIDE <const> = "its.all('.window').map(it => { const {left, right} = it.getBoundingClientRect(); return left > -3 && right < innerWidth + 3; })"
+    it:line("home.md", "echo hi")
+    it:text("+echo", "hi\n")
+    more(it, 3)
+    it:is("columns stay readable", "its.all('.column').every(it => it.getBoundingClientRect().width >= 319)", true)
+    seen(it, "the new column is in sight", "4,5")
+    it:is("home.md is out of sight", INSIDE .. "[0]", false)
+    local was = it:get("document.querySelector('.page > .parts').scrollLeft")
+    it:hit("Map")
+    it:is("all in the map", "[" .. INSIDE .. ".every(Boolean), " .. MAP .. "]", { true, 1 })
+    it:press("Escape")
+    it:is("Escape goes back", "[" .. MAP .. ", document.querySelector('.page > .parts').scrollLeft]", { 0, was })
+    it:hit("Map")
+    it:is("the map", MAP, 1)
+    it:click(it:at("() => its.middle(its.window('home.md'))"))
+    it:is("into home.md", "[" .. MAP .. ", " .. INSIDE .. "[0], its.current()]", { 0, true, "home.md" })
+    it:line("home.md", "win write page/ctl map")
+    it:is("a program does it", MAP, 1)
+    it:still()
+    it:hit("Map")
+    it:is("Map again goes back", MAP, 0)
+  end)
+end
+
+--- Drags in the map: a window to an empty column, below another, and a whole column.
+local function test_drag_in_the_map()
+  Page.run({}, function(it: Page)
+    it:line("home.md", "echo hi")
+    it:text("+echo", "hi\n")
+    more(it, 3)
+    local ORDER <const> = "its.order()"
+    it:is("before", ORDER, "home.md/+echo///")
+    it:hit("Map")
+    it:is("the map", MAP, 1)
+    local function middle(name: string): Browser.Point
+      return it:at("name => its.middle(its.window(name))", name)
+    end
+    --- A place in the lower part of a window: a window that is dropped there goes below it.
+    local function lower(name: string): Browser.Point
+      return it:at("name => { const {x, y, width, height} = its.window(name).getBoundingClientRect(); return {x: x + width / 2, y: y + height * 3 / 4}; }", name)
+    end
+    local function column(n: integer, down: integer): Browser.Point
+      return it:at("(n, down) => { const {x, y, width} = its.all('.column')[n].getBoundingClientRect(); return {x: x + width / 2, y: y + down}; }", n, down)
+    end
+    it:drag(middle("home.md"), column(3, 60))
+    it:is("to an empty column", ORDER, "/+echo//home.md/")
+    it:drag(middle("+echo"), lower("home.md"))
+    it:is("below another", ORDER, "///home.md++echo/")
+    it:drag(middle("home.md"), lower("+echo"))
+    it:is("two change places", ORDER, "///+echo+home.md/")
+    it:drag(column(3, -10), it:at("() => { const {x, y} = its.all('.column')[0].getBoundingClientRect(); return {x: x + 5, y: y + 100}; }"))
+    it:is("a column by its bar", ORDER, "+echo+home.md////")
+    it:drag(middle("home.md"), { x = 700, y = 300 }, function() it:press("Escape") end)
+    it:pause()
+    it:is("Escape ends only the drag", "[" .. ORDER .. ", " .. MAP .. "]", { "+echo+home.md////", 1 })
+    it:click(middle("home.md"))
+    it:is("a click still goes in", "[" .. MAP .. ", its.current()]", { 0, "home.md" })
+    it:reload()
+    it:is("after a reload", ORDER, "+echo+home.md////")
+  end)
+end

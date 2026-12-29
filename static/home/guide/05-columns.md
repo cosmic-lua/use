@@ -26,7 +26,7 @@ A column shows three windows. The others wait above and below, and a thin bar ha
 
 You can have any number of columns. The page shows two, and the others wait at the left and the right. A program in a column that waits continues to run.
 
-The numbers at the top right are the columns. The bright ones are in view.
+The numbers at the top right are the columns. The frame is around those in view, and the number of an empty column is dim.
 
 - Click a number, or press Cmd and the number, to go to that column.
 - Cmd+. shows the next column at the right, and Cmd+, the next one at the left. You can also hold Cmd and scroll sideways, one column at a time. On other computers, hold Alt to scroll in these ways.

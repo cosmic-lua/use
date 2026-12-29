@@ -1,9 +1,11 @@
 --- The app Shell, and the console in a window that it uses: what the person types in the text of a program, and the output of that program.
 
 local Desk = require("tests.desk")
+local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local String = require("cosmic.string")
 local Test = require("cosmic.test")
+local Words = require("lib.words")
 
 Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
 
@@ -156,10 +158,21 @@ local function test_a_word_of_the_tag_is_an_app()
     desk:line(desk.column_ids[3]!, "New d.txt")
     desk:press(desk.column_ids[3]!, "Delcol")
     desk:window("d.txt")
+    -- The words for one window are for the window of the shell.
+    desk:line("home.md", "Shell")
+    reads(desk, "+Shell", "$ ")
+    desk:types("+Shell", "Sort size\n")
+    desk:text("+Shell", "this window does not show a folder\n$ ")
+    desk:types("+Shell", "echo $?\n")
+    desk:text("+Shell", "\n1\n")
+    desk:types("+Shell", "Del\n")
+    desk:wait("the end of the shell", function(): true?
+      return if desk:has("+Shell") == nil then true else nil end
+    end)
     -- The person's own version comes first.
     desk:line("home.md", [[mkdir -p apps/Newcol; printf 'local Link = require("lib.link")\nLink.does(Link.from, "new mine.txt")\n' > apps/Newcol/main.tl]])
     desk:wait("the program", function(): true?
-      return if #desk.columns == 2 and desk:has("+mkdir") == nil then true else nil end
+      return if #desk.columns == 2 and (desk:file("apps/Newcol/main.tl") or ""):find("mine.txt\")\n", 1, true) ~= nil then true else nil end
     end)
     desk:press("page", "Newcol")
     desk:window("mine.txt")
@@ -273,8 +286,10 @@ local function test_tab_completes_the_line()
     desk:types("+Shell", "ls d/p")
     is(tab(desk, "next"), "$ ls d/plan[plan.md plane.md]")
     desk:press("+Shell", "Undo")
-    desk:settle()
-    assert(desk:window("+Shell").status == "" and String.ends_with(desk:window("+Shell").body, "$ ls d/p"), desk:picture())
+    desk:wait("the text before the completion", function(): true?
+      local its = desk:window("+Shell")
+      return if its.status == "" and String.ends_with(its.body, "$ ls d/p") then true else nil end
+    end)
     -- Output and the prompt that come before the line leave the list as it is.
     desk:type("+Shell", "$ sleep 1")
     desk:types("+Shell", "\n")
@@ -290,8 +305,8 @@ local function test_tab_completes_the_line()
     is(tab(desk, "next"), "$ sha256sum my\\ file []")
     is(tab(desk, "next", 20), "$ sha256sum my\\ file []")
     desk:press("+Shell", "Undo")
-    desk:types("+Shell", " | Colum")
-    assert(tab(desk, "next"):find("Column", 1, true) == nil, desk:picture())
+    desk:types("+Shell", " | Mo")
+    assert(tab(desk, "next"):find("Mo[More Move]", 1, true) ~= nil, desk:picture())
   end)
 end
 
@@ -356,4 +371,90 @@ local function test_a_shell_that_ended_starts_again_for_a_line()
     desk:types("+Shell", "echo again\n")
     desk:text("+Shell", "echo again\nagain\n$ ")
   end)
+end
+
+local function test_the_words_that_need_the_page_are_apps_too()
+  Desk.run(function(desk)
+    shell(desk)
+    -- In the shell, they are for its window.
+    desk:types("+Shell", "Look echo; More; Column 1; Talk\n")
+    local id = desk:window("+Shell").id
+    desk:heard("does", function(said): boolean return said.how == "Look echo" and said.id == id end)
+    desk:heard("does", function(said): boolean return said.how == "More" end)
+    desk:heard("column", function(said): boolean return said.n == 1 end)
+    desk:heard("talk", function(said): boolean return said.id == id end)
+    desk:types("+Shell", "Column 9 || echo no\n")
+    desk:text("+Shell", "write a number from 1 to 2\nno\n")
+    -- A person's own version comes first. The page knows it, so its key and a press on it come to the program too.
+    desk:line("home.md", [[mkdir -p apps/Next; printf 'print("my own next")\n' > apps/Next/main.tl]])
+    desk:heard("shortcuts", function(said): boolean
+      return table.concat(said.own or {}, " ") == "Next"
+    end)
+    desk:press("home.md", "Next")
+    desk:text("+Next", "my own next")
+  end)
+end
+
+local function test_each_word_works_in_each_tag()
+  for _, one in ipairs(Words.ALL) do
+    local line = if one.takes == "must" then one.like else one.name end
+    assert((assert(Words.of(line)).name == one.name and Words.of(one.name .. " and more words") == nil) or one.takes ~= "", one.name)
+    assert(assert(Fs.read("apps/" .. one.name .. "/main.tl")):find('Link.' .. (if one.name == "New" then "does(" else 'word("' .. one.name .. '")' end), 1, true) ~= nil, one.name)
+  end
+  Desk.run(function(desk)
+    for _, one in ipairs(Words.ALL) do
+      local line = if one.takes == "must" then one.like else one.name end
+      for _, place in ipairs({ "window", "column", "page" }) do
+        -- The words that close something need a window again.
+        if desk:has("home.md") == nil then desk:line("page", "home.md") end
+        local column: string = desk.column_ids[1]!
+        for i, id in ipairs(desk.column_ids) do
+          for _, name in ipairs(desk.columns[i]!) do
+            if name == "home.md" then column = id end
+          end
+        end
+        desk:line(if place == "window" then "home.md" elseif place == "column" then column else "page" end, line)
+        desk:settle()
+        assert(desk:has("+" .. one.name) == nil, line .. " in the tag of the " .. place .. "\n" .. desk:picture())
+      end
+    end
+  end)
+end
+
+local function test_a_word_is_for_the_column_or_the_window_around_it()
+  Desk.run(function(desk)
+    desk:line("home.md", "Newcol")
+    assert(#desk.columns == 2, desk:picture())
+    desk:line(desk.column_ids[2]!, "New a.txt")
+    desk:type("a.txt", "one")
+    desk:line("a.txt", "Move 1")
+    -- A word for a window is for the last active one.
+    desk:line(desk.column_ids[2]!, "Put")
+    assert(desk:file("a.txt") == "one", desk:picture())
+    desk:line("page", "Undo")
+    assert(desk:window("a.txt").body == "", desk:picture())
+    desk:line("a.txt", "Move 2")
+    -- `Delcol` closes the column of the window, and its windows move.
+    desk:line("a.txt", "Delcol")
+    assert(#desk.columns == 1 and desk:has("a.txt") ~= nil, desk:picture())
+    desk:line(desk.column_ids[1]!, "Del")
+    assert(desk:has("a.txt") == nil and desk:has("home.md") ~= nil, desk:picture())
+    desk:line("home.md", "Del the last line")
+    desk:text("+Del", "Del takes no other words")
+  end)
+end
+
+local function test_an_app_that_reads_the_window_gets_its_words_from_the_shell()
+  Desk.run(function(desk)
+    desk:line("home.md", "Go pra* ~")
+    desk:text("+Go", "practice " .. desk.home)
+    -- A file that a line of the shell changed is read again.
+    shell(desk)
+    desk:types("+Shell", "echo one > f.md; win plumb f.md; sleep 0.5; echo two > f.md; New f.md\n")
+    desk:text("f.md", "two")
+    -- A line of `ctl` from a program is only for the part that it names.
+    desk:line("home.md", "win write " .. desk.column_ids[1]! .. "/ctl del")
+    desk:text("+win", "no such command")
+    assert(desk:has("home.md") ~= nil, desk:picture())
+  end, { files = { ["apps/Go/main.tl"] = 'local Link = require("lib.link")\nassert(Link.from ~= "")\nprint(table.concat(arg, " "))\n' } })
 end
