@@ -8,7 +8,7 @@
 ---   quits first, as with Cmd+Q.
 ---
 --- - `bin/cosmic cmd/mac/main.tl sandbox` makes the app as TestFlight gets it, o/mac/sandbox/cosmic.app, opens it, and tests that its machine works. It
----   needs Xcode. This app runs in the App Sandbox of macOS, so it cannot start Claude Code, and has no bridge in it (cmd/bridge/README.md);
+---   needs Xcode, and a Mac where this app was never opened. This app runs in the App Sandbox of macOS, so it cannot start Claude Code, and has no bridge in it (cmd/bridge/README.md);
 --- - `bin/cosmic cmd/mac/main.tl upload` signs that app and sends it to TestFlight. The workflow `mac` runs this. It needs the variables of
 ---   cmd/ios/testflight.tl.
 ---
@@ -211,8 +211,15 @@ local function sandbox()
   -- The first start copies the files to the disk and compiles the programs.
   assert(Clock.sleep(Clock.seconds(20)))
   quit(STORE_ID)
-  local theme = said({ "/usr/bin/plutil", "-extract", "theme", "raw", "-o", "-", its .. "/Preferences/" .. STORE_ID .. ".plist" })
-  assert(assert(Codec.unbase64(theme)):find('"paper"', 1, true) ~= nil, "the program of the windows did not start in the sandbox")
+  -- macOS writes the settings of an app to their file some time after the app.
+  local ends = Clock.monotonic_ns() + Clock.seconds(20)
+  while true do
+    local result = assert(Child.run({ "/usr/bin/plutil", "-extract", "theme", "raw", "-o", "-", its .. "/Preferences/" .. STORE_ID .. ".plist" }, { timeout_ns = Clock.seconds(10), stdout = "capture" }))
+    local theme = if result.ok then Codec.unbase64(String.trim(result.stdout or "")) else nil end
+    if theme ~= nil and theme:find('"paper"', 1, true) ~= nil then break end
+    assert(Clock.monotonic_ns() < ends, "the program of the windows did not start in the sandbox")
+    assert(Clock.sleep(Clock.ms(500)))
+  end
   print(app)
 end
 
