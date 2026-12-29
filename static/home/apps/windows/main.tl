@@ -1463,22 +1463,25 @@ local function reach(window: Part, rest: string): (true) | (nil, Failure)
   if at == nil then
     return nil, Failure.new("reach: the position is missing. Write a line such as `reach 120`")
   end
-  local body, anchor = window.body, window.anchor
-  local unit = Units.click(body, sort_of(window), Lines.byte(body, at) + 1, if anchor ~= nil then anchor.count else 2 end, window.rendered)
-  if unit == nil then return true end
+  local body, anchor, kind = window.body, window.anchor, sort_of(window)
+  local byte = Lines.byte(body, at) + 1
+  local unit: Units.Unit? = nil
   -- The text can have changed since the anchor was set.
   if anchor ~= nil and body:sub(anchor.unit.from, anchor.unit.past - 1) == anchor.text then
-    local first = anchor.unit
-    unit = { from = math.min(first.from, unit.from), past = math.max(first.past, unit.past), level = first.level }
+    unit = Units.reach(body, kind, anchor.unit, byte, anchor.count, window.rendered)
   else
-    anchored(window, unit, if anchor ~= nil then anchor.count else 2 end)
+    local count = if anchor ~= nil then anchor.count else 2 end
+    unit = Units.click(body, kind, byte, count, window.rendered)
+    if unit ~= nil then anchored(window, unit, count) end
   end
+  if unit == nil then return true end
   window.grown = { unit }
   selects(window, unit)
   return true
 end
 
---- `select AT COUNT [TO]` selects what COUNT clicks at AT select, extended to the same kind of unit at TO. The page gives positions in UTF-16 units.
+--- `select AT COUNT [TO]` selects what COUNT clicks at AT select, extended to the same kind of unit at TO. With `only` at the end, COUNT 3 is always a
+--- sentence and 4 a paragraph, as for a click with Option. The page gives positions in UTF-16 units.
 local function click(window: Part, rest: string): (true) | (nil, Failure)
   local all = numbers(rest)
   local at, times, to = all[1], all[2], all[3]
@@ -1486,15 +1489,11 @@ local function click(window: Part, rest: string): (true) | (nil, Failure)
     return nil, Failure.new("select: the position is missing. Write a line such as `select 120 2`")
   end
   local body, kind = window.body, sort_of(window)
-  local unit = Units.click(body, kind, Lines.byte(body, at) + 1, times or 2, window.rendered)
+  local unit = (if String.ends_with(rest, " only") then Units.only else Units.click end)(body, kind, Lines.byte(body, at) + 1, times or 2, window.rendered)
   if unit == nil then return true end
   anchored(window, unit, times or 2)
   if to ~= nil then
-    local byte = Lines.byte(body, to) + 1
-    local other = if byte >= unit.from and byte < unit.past then nil else Units.click(body, kind, byte, times or 2, window.rendered) end
-    if other ~= nil then
-      unit = { from = math.min(unit.from, other.from), past = math.max(unit.past, other.past), level = unit.level }
-    end
+    unit = Units.reach(body, kind, unit, Lines.byte(body, to) + 1, times or 2, window.rendered)
   end
   window.grown = { unit }
   selects(window, unit)
