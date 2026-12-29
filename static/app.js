@@ -6,6 +6,7 @@ import {Measures, browser, named, watch} from './measure.js';
 import {Drawing} from './drawing.js';
 import {Shown, change, hidden, moved} from './folds.js';
 import {Talk, Wave} from './talk.js';
+import './times.js';
 
 /** Returns an element with a class and its children. */
 const made = (name, ...inside) => { const it = document.createElement('div'); it.className = name; it.append(...inside); return it; };
@@ -1274,8 +1275,6 @@ class Window {
       if (target.dataset.fold !== undefined && target.parentElement === this.body && this.pressed && signed(target, event)) { this.fold(this.sections[this.elements().indexOf(target)].at, event.altKey); return; }
       // With Option, a press on a link selects its text (see count).
       if (event.altKey) { event.preventDefault(); return; }
-      const time = event.target.closest('time');
-      if (time && getSelection().isCollapsed) write(`${id}/ctl`, `whole ${time.dateTime}`);
       this.follow(event);
     });
     // A press on the selection starts a new selection. Without this, the browser drags the selected words.

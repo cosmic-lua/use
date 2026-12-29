@@ -90,6 +90,6 @@ Some keys have no line there: Tab completes the word at the cursor in a tag or i
 
 - Drag a handle to move a window or a column. Click it to give it the most space.
 - Two, three or more clicks select a word, a sentence, and larger parts ([Selecting and finding](04-selecting.md)).
-- Point at a time such as `2026-12-27T21:42:53Z` to see it in full. The page shows how long ago it was.
+- Point at a time such as `2026-12-27T21:42:53Z`, or click it, to see it in full. The page shows how long ago it was.
 
 [All parts of the guide](~/home.md)
