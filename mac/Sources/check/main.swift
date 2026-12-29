@@ -313,8 +313,8 @@ page.end("+Shell", "/bin/sleep 1; echo more"); page.enter(); page.end("+Shell", 
 page.end("+Shell", "\u{4f60}"); until("and comes after it", typed_()) { typed_().hasSuffix("more\nmore\n$ \u{4f60}") }; picture("shell")
 page.press("Del", in: "+Shell"); until("the shell closes", page.names) { page.tag("+Shell") == nil }; settle()
 page.line("home.md", " prac"); page.tab(); until("Tab in a tag completes a name", page.tag("home.md") ?? "") { page.tag("home.md")?.contains("practice") == true }; page.keys("escape"); settle()
-page.press("Note", in: "trial.tl"); until("the tag says that its words are a note") { page.notes("trial.tl") }; page.put(cursor: 0, in: "trial.tl"); settle()
-page.keys("cmd+k"); page.keys("cmd+k"); expect("Cmd+K goes to the tag and back", page.types(in: "trial.tl"))
+open("noted.txt"); page.press("Note", in: "noted.txt"); until("the tag says that its words are a note", page.tag("noted.txt") ?? "") { page.notes("noted.txt") }; page.put(cursor: 0, in: "noted.txt"); settle()
+page.keys("cmd+k"); let kept_ = page.types(in: "noted.txt"); page.keys("cmd+k"); expect("Cmd+K goes to the tag and back", !kept_ && page.types(in: "noted.txt")); page.press("Del", in: "noted.txt"); settle()
 
 // The pointer goes along with a click, as in Acme. A stand-in moves, and not the mouse of this computer.
 let mouse_ = Still(); page.points(mouse_); let there_ = { page.pointed(mouse_) }
