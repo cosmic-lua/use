@@ -859,8 +859,9 @@ addEventListener('copy', event => {
 function selection({held, rendered}) {
   if (!rendered || !held.range) return held.text;
   // Only a selection of the browser gives the visible lines, so create one briefly.
-  const at = getSelection(), {focusNode, focusOffset} = at;
-  at.removeAllRanges(); at.addRange(held.range); const text = at.toString() || held.text; at.collapse(focusNode, focusOffset);
+  const at = getSelection(), {anchorNode, anchorOffset, focusNode, focusOffset} = at;
+  at.removeAllRanges(); at.addRange(held.range); const text = at.toString() || held.text;
+  if (anchorNode) at.setBaseAndExtent(anchorNode, anchorOffset, focusNode, focusOffset); else at.removeAllRanges();
   return text;
 }
 

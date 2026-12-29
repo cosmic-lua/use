@@ -62,8 +62,11 @@ local function test_a_selection_runs_in_each_text_and_comment_takes_it_to_the_no
     desk:press("home.md", "Edit")
     desk:select("home.md", "text windows")
     does("home.md", "Run", "run")
-    desk:ctl("home.md", 'runs {"text":"echo a\\n# no\\nfor x in b c\\ndo\\n  echo $x\\ndone"}')
-    desk:text("+echo", "a\nb\nc\n")
+    desk:ctl("home.md", 'runs {"text":"echo a\\n\\necho b"}')
+    desk:text("+echo", "a\nb\n")
+    -- Lines that belong together stay as they are.
+    desk:ctl("home.md", 'runs {"text":"echo a # no\\ncase x in\\nx)\\n  echo \'it\\n; is\'\\n  ;;\\nesac"}')
+    desk:text("+eval", "a\nit\n; is\n")
     note(desk, "home.md", "text windows", "one")
     desk:press("+Notes", "Edit")
     desk:select("+Notes", "one")
