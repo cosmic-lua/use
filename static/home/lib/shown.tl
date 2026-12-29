@@ -290,7 +290,7 @@ end
 function Shown.linked_line(text: string, from?: integer): string
   local lead = #(text:match("^%s*") or "")
   local html = inner((paged(String.trim(text))))
-  if from == nil then return Places.bare(html) end
+  if from == nil or from < 1 then return Places.bare(html) end
   return (html:gsub("<@(%d+)", function(at: string): string
     return "<@" .. tostring((math.tointeger(tonumber(at)) or 1) + from + lead - 1)
   end))

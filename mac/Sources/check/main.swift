@@ -50,6 +50,8 @@ let letters = Letters(all_, its, places: [[0, 2, 4, 0, 1, 3], [0, 13, 5, 0, 2, 4
 expect("a rendered place has its place in the source", letters.from(13) == 20 && letters.source(NSRange(location: 13, length: 4)) == NSRange(location: 20, length: 4), letters.from(13))
 expect("the end of a paragraph is not the next one", letters.from(7) == 10 && letters.from(33) == 45 && letters.source(NSRange(location: 52, length: 5)) == NSRange(location: 64, length: 5), (letters.from(7), letters.from(33), letters.source(NSRange(location: 52, length: 5)) as Any))
 expect("a part of the source is found with its signs", letters.find(NSRange(location: 27, length: 8)).map(all_.substring) == "& a.md:3", letters.find(NSRange(location: 27, length: 8)) ?? "none")
+let link_ = Letters("a b c\n" as NSString, tree("<p>a <a href=\"./x.md\">b</a> c</p>").map { Paper($0, Paper.Place()) }, places: [[0, 0, 2, 0, 1, 1, 0, 7, 2]], source: "a [b](x.md) c")
+expect("a part of the source with a link is found by its words there", link_.find(NSRange(location: 0, length: 13), "a [b](x.md) c") == NSRange(location: 0, length: 5), link_.find(NSRange(location: 0, length: 13), "a [b](x.md) c") ?? "none")
 expect("a text is found without its place", letters.find(nil, "**bold** &") == NSRange(location: 13, length: 4), letters.find(nil, "**bold** &") ?? "none")
 expect("a call has the name of its file or its command", [("a1/body", "x"), ("a1/ctl", "press Get x"), ("a1/ctl", "a\nplumb secret"), ("page/layout", "[]"), ("a1/ctl", "")].map { Measures.named($0, $1) } == ["body", "press Get", "plumb", "layout", ""], Measures.named("a1/ctl", ""))
 var kept: [String] = [], takes = false; let measures = Measures(quiet: ["draw"]) { if takes { kept.append($0) }; return takes }
@@ -363,7 +365,7 @@ let ground = { (words: String) in [1.0, 14].map { page.behind(words, in: "rich.m
 expect("code in a line has a background", ground("code")[0] != ground("code")[1], ground("code")); expect("and the lines of a code block have none of their own", ground("local")[0] == ground("local")[1] && !ground("local")[0].isEmpty, ground("local"))
 expect("code in a heading has the font of code, in bold", page.font("code", in: "rich.md") == "IBMPlexMono-SmBld", page.font("code", in: "rich.md") ?? "")
 let under = page.line(under: "link", in: "rich.md"); expect("the line under a link is thin and stands below the letters", under.count == 2 && under[0] >= 2 && under[0] <= 4 && under[1] == 1, under)
-let all_ = page.picks("title", "return", in: "rich.md"); picture("selection"); expect("a selection has areas, and its copy has all words", all_.areas.count > 8 && all_.copy.hasPrefix("title with code\n"), all_)
+let picks_ = page.picks("title", "return", in: "rich.md"); picture("selection"); expect("a selection has areas, and its copy has all words", picks_.areas.count > 8 && picks_.copy.hasPrefix("title with code\n"), picks_)
 let cells = page.picks("Name", "b\n3", in: "rich.md"), rows__ = cells.areas
 expect("a selected table has one area for each row, without a gap between them", rows__.count == 3 && Set(rows__.map { Int($0.minX.rounded()) }).count == 1 && Set(rows__.map { Int($0.width.rounded()) }).count == 1 && zip(rows__, rows__.dropFirst()).allSatisfy { abs($1.minY - $0.maxY) < 2.5 }, rows__)
 expect("and a copy of it has a line for each row, with tabs", cells.copy == "Name\tSize\na long name in a cell\t12\nb\t3", cells.copy)

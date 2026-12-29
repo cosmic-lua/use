@@ -956,14 +956,19 @@ class Places {
   /** Returns the range that shows `start` to `end` of the source. If it does not have the words of `text`, returns the nearest one that has them. */
   find({text = '', start, end}) {
     const range = end === undefined ? undefined : this.shows(start, end), wanted = letters(text);
-    if (range && (!wanted || letters(range.toString()) === wanted)) return range;
+    // Signs do not count, because `text` can be from the source or from a rendered text. The source of a link also has its address.
+    if (range && (!wanted || letters(range.toString()) === wanted || letters(this.of.slice(start, end)) === wanted)) return range;
     if (!wanted) return undefined;
-    // Signs do not count, because `text` can be from the source or from a rendered text.
-    const at = []; let all = '';
-    for (const run of this.runs) for (const {0: word, index} of this.shown.slice(run.at, run.at + run.long).matchAll(/[\p{L}\p{N}]+/gu)) { for (let n = 0; n < word.length; n++) at.push([run.at + index + n, run.of + index + n]); all += word; }
+    const {at, all} = this.known ??= this.search();
     let best = -1; const far = n => Math.abs(at[n][1] - (start ?? 0));
     for (let n = all.indexOf(wanted); n >= 0; n = all.indexOf(wanted, n + 1)) if (best < 0 || far(n) < far(best)) best = n;
     return best < 0 ? undefined : this.range(at[best][0], at[best + wanted.length - 1][0] + 1);
+  }
+  /** Returns the letters and digits of all runs, and the places of each in `shown` and in the source. */
+  search() {
+    const at = []; let all = '';
+    for (const run of this.runs) for (const {0: word, index} of this.shown.slice(run.at, run.at + run.long).matchAll(/[\p{L}\p{N}]+/gu)) { for (let n = 0; n < word.length; n++) at.push([run.at + index + n, run.of + index + n]); all += word; }
+    return {at, all};
   }
   /** Returns the box of the letter at the position `at` of the source, or of the next one that is visible. */
   box(at) {

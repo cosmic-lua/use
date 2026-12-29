@@ -66,7 +66,7 @@ local function safe(text?: string): string return Html.raw(Html.escape(text or "
 --- Escapes `text`, which the text of the block has at the byte `at`. The sign before it gives its place (lib/places.tl).
 local function sourced(text?: string, at?: integer): string
   local its = text or ""
-  return if at == nil or its == "" then safe(its) else Places.sign(at, #its, #its) .. safe(its) end
+  return if at == nil or at < 1 or its == "" then safe(its) else Places.sign(at, #its, #its) .. safe(its) end
 end
 
 --- Returns the attributes that give the range of the text for a part.

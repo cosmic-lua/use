@@ -13,6 +13,9 @@ public struct Letters {
   private var runs: [Run] = [], made: [Paper.Made] = []
   /// The pictures, each with the number of its element and its number there.
   private var pictures: [[Int]: NSRange] = [:]
+  /// The letters and digits of all runs, each with its place in the rendered text and in the source. The first search for a text makes it.
+  private final class Known { var all: [Character] = [], at: [NSRange] = [], from: [Int] = [], made = false }
+  private let known = Known()
 
   /// `places` has the numbers of each element, whose look is in `papers`.
   public init(_ shown: NSString, _ papers: [Paper], places: [[Int]], source: String) {
@@ -68,15 +71,19 @@ public struct Letters {
   /// Returns where the rendered text shows `part` of the source. If that does not have the words of `text`, returns the nearest place that has them.
   public func find(_ part: NSRange?, _ text: String = "") -> NSRange? {
     let wanted = Self.letters(text), range = part.flatMap(shows)
-    if let range, wanted.isEmpty || Self.letters(words(range)) == wanted { return range }
+    // Signs do not count, because `text` can be from the source or from a rendered text. The source of a link also has its address.
+    if let range, let part, wanted.isEmpty || Self.letters(words(range)) == wanted || Self.letters(source.substring(with: NSIntersectionRange(part, NSRange(location: 0, length: source.length)))) == wanted { return range }
     if wanted.isEmpty { return nil }
-    // Signs do not count, because `text` can be from the source or from a rendered text.
-    var all: [Character] = [], at: [NSRange] = [], from: [Int] = []
-    for run in runs where run.long == run.taken {
-      shown.enumerateSubstrings(in: NSRange(location: run.at, length: run.long), options: .byComposedCharacterSequences) { one, range, _, _ in
-        for letter in one ?? "" where letter.isLetter || letter.isNumber { all.append(letter); at.append(range); from.append(run.from + range.location - run.at) }
+    if !known.made {
+      known.made = true
+      // A time is left out: its letters here are not those of the source.
+      for run in runs where run.long == run.taken {
+        shown.enumerateSubstrings(in: NSRange(location: run.at, length: run.long), options: .byComposedCharacterSequences) { [known] one, range, _, _ in
+          for letter in one ?? "" where letter.isLetter || letter.isNumber { known.all.append(letter); known.at.append(range); known.from.append(run.from + range.location - run.at) }
+        }
       }
     }
+    let all = known.all, at = known.at, from = known.from
     guard all.count >= wanted.count else { return nil }
     let near = part?.location ?? 0
     let best = (0...(all.count - wanted.count)).filter { all[$0] == wanted[0] && all[$0..<($0 + wanted.count)].elementsEqual(wanted) }.min { abs(from[$0] - near) < abs(from[$1] - near) }

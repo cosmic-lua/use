@@ -256,6 +256,21 @@ local function test_a_group_at_a_collapsed_heading_of_the_source()
   end)
 end
 
+--- The words of a comment are from the source, with the address of a link that no reader sees.
+local function test_a_comment_over_a_link()
+  Page.run({}, function(it: Page)
+    it:put("s.md", "# Soup\n\nSee [the list](list.md) first.\n")
+    it:line("home.md", "win plumb s.md")
+    it:is("the text", "!!its.words('s.md', 'first')", true)
+    it:drag(it:at("() => its.middle(its.words('s.md', 'See'))"), it:at("() => its.middle(its.words('s.md', 'first'))"))
+    it:is("the words", "/the list/.test(its.held('s.md'))", true)
+    it:type("why?")
+    it:press("Enter")
+    it:is("the group", GROUPS, "you: why?")
+    it:is("the link is marked too", "/the list/.test([...CSS.highlights.get('marked') ?? []].map(String).join())", true)
+  end)
+end
+
 --- The field of a text with `\r` cannot have empty lines, so a group there opens only for a press.
 local function test_a_group_covers_no_text_with_carriage_returns()
   Page.run({}, function(it: Page)
