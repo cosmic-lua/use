@@ -202,8 +202,6 @@ local record Part
   mut listens?: string
   --- Whether the program handles `Stop` itself.
   mut stops?: boolean
-  --- Whether that program has nothing to stop now.
-  mut idle?: boolean
   --- Whether the page has colors for the text, and whether new colors are being computed.
   mut colored?: boolean
   mut coloring?: boolean
@@ -377,10 +375,11 @@ going.none = function(window: Part): string
   local out: mut {string} = {}
   if #(window.steps or {}) == 0 then out[#out + 1] = "Undo" end
   if #(window.undone or {}) == 0 then out[#out + 1] = "Redo" end
-  if not window.changed and not prints(window) and (window.file or name_of(window)) == name_of(window) then
+  local name = name_of(window)
+  if not window.changed and not prints(window) and (window.file == name or name == "" or going.lists(name)) then
     out[#out + 1] = "Put"
   end
-  if window.running == nil or window.idle == true then out[#out + 1] = "Stop" end
+  if window.running == nil then out[#out + 1] = "Stop" end
   return table.concat(out, " ")
 end
 
@@ -1766,7 +1765,7 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
     going.children[handle.pid] = nil
     Speed.took("command", line, started, result == nil or Child.shell_status(result) ~= 0)
     if window.running ~= handle then return end
-    window.running, window.hidden, window.stops, window.idle = nil, nil, nil, nil
+    window.running, window.hidden, window.stops = nil, nil, nil
     if parts[window.id] == nil then return end
     -- The start of a report that did not come is output.
     if #(window.rest or "") > 0 and #window.rest! < 7 then
@@ -2830,10 +2829,8 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     end
     return true
   end,
-  -- The program handles `Stop` itself. `stops idle` says that it has nothing to stop now.
-  stops = function(window: Part, rest: string): (true) | (nil, Failure)
-    window.stops, window.idle = true, if rest == "idle" then true else nil end
-    offer(window)
+  stops = function(window: Part): (true) | (nil, Failure)
+    window.stops = true
     return true
   end,
   -- The program of this window takes the lines that are typed here.
@@ -4068,6 +4065,7 @@ local function back(): boolean
     if not column and one["body"] == false then
       local data, why = got(name_of(part), part.order)
       -- The pages of the documentation are not written yet.
+      part.file = name_of(part)
       part.body = data or if Docs.holds(name_of(part)) then "" else tostring(why) end
     end
     if name_of(part) == "+notes" then part.tag = part.tag:gsub("%+notes", NOTES) end

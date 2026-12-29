@@ -19,7 +19,7 @@ local sys = require("cosmic.sys")
 
 local own = Link.own
 local PROMPT <const>, MORE <const> = "$ ", "> "
---- The shell prints this in place of a prompt, with its folder. Before `MORE`, it is without a folder.
+--- The shell prints this in place of a prompt, with its folder.
 local MARK <const>, FOLDER <const> = "\27]7;\\w\7", "\27%]7;([^\7]*)\7"
 
 --- Returns one line for the shell that defines a command for each app. An app whose name begins with a capital letter draws its own window, so it
@@ -53,13 +53,13 @@ local function whole(text: string): integer
 end
 
 local env = Env.all()
-env["PS1"], env["PS2"], env["TERM"] = MARK, "\27]7;\7" .. MORE, "dumb"
+env["PS1"], env["PS2"], env["TERM"] = MARK, MORE, "dumb"
 env["PWD"] = assert(sys.getcwd())
 local events = assert(Link.follow(own))
 --- Whether the last text on the page ends its line. A window that shows an earlier shell already has the line that starts this one.
 local before = assert(Link.read(own .. "/body"))
 local fresh, resumes = before == "" or String.ends_with(before, "\n"), before ~= ""
-assert(Link.write(own .. "/ctl", "stops idle\nconsole\ncursor"))
+assert(Link.write(own .. "/ctl", "stops\nconsole\ncursor"))
 
 --- Writes to the window.
 local function says(text: string)
@@ -103,29 +103,13 @@ Poll.run(function()
   local input, output = assert(shell.stdin_stream), assert(shell.stdout_stream)
   --- The time of the last line for the shell, and the number of its prompts.
   local sent, prompts = 0, 0
-  --- The number of lines that the shell has not read yet. A line that another program reads stays in it until the next `Stop`.
-  local ahead = 0
-  --- Whether the tag shows that there is a command to stop.
-  local busy = false
-  --- Lights up `Stop` if a command runs for longer than a moment.
-  local function watch()
-    local count = prompts
-    Poll.spawn(function()
-      if Clock.sleep(Clock.ms(300)) ~= nil and prompts == count and not busy then
-        busy = true
-        local _, _ = Link.write(own .. "/ctl", "stops")
-      end
-    end)
-  end
   -- The shell can end while a line goes there.
   local function send(line: string)
-    sent, ahead = Clock.monotonic_ns(), ahead + 1
+    sent = Clock.monotonic_ns()
     local _, _ = input:write(line .. "\n")
-    watch()
   end
   --- Ends the command that runs, as Ctrl+C in a terminal.
   local function stops()
-    ahead = 0
     local _, _ = sys.kill(-shell.pid, sys.SIGINT)
     if Clock.monotonic_ns() - sent > Clock.seconds(1) then return end
     -- The shell ignores the signal while it has not started a new command yet, so the signal comes again.
@@ -176,19 +160,12 @@ Poll.run(function()
       local from, past, folder = rest:find(FOLDER)
       if from == nil or past == nil or folder == nil then break end
       says(plain(rest:sub(1, from - 1)))
-      rest = rest:sub(past + 1)
-      ahead = math.max(ahead - 1, 0)
-      if folder == "" then continue end
       prompts = prompts + 1
+      rest = rest:sub(past + 1)
       if quiet > 0 then
         quiet = quiet - 1
         continue
       end
-      if busy then
-        busy = false
-        assert(Link.write(own .. "/ctl", "stops idle"))
-      end
-      if ahead > 0 then watch() end
       named((folder:gsub("^~", Own.HOME)))
       if resumes then
         resumes = false
