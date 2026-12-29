@@ -73,6 +73,10 @@ page.start()
 until("the machine starts, and shows home.md") { page.ready && page.text("home.md")?.hasPrefix("# ") == true }
 print(String(format: "     it took %.2f s", -began.timeIntervalSinceNow))
 picture("1-start")
+// home.md has a list with the numbers 9 to 12.
+let (nine, twelve) = (page.place("Programs", in: "home.md"), page.place("Connections", in: "home.md"))
+expect("numbers of one and two digits stand beside their words", nine != nil && nine!.x == twelve?.x && twelve!.y - nine!.y < 3.5 * nine!.height, [nine, twelve])
+expect("code in a line has space beside it", { let (before, code) = (page.place("type", in: "home.md"), page.place("~/home.md", in: "home.md")); return before != nil && code != nil && code!.x - before!.x - before!.width > 7 }(), [page.place("type", in: "home.md"), page.place("~/home.md", in: "home.md")])
 
 page.line("home.md", "echo hello from the mac"); page.enter()
 until("a typed line runs", page.names) { page.text("+echo")?.contains("hello from the mac") == true }

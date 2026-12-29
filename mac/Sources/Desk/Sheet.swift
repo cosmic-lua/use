@@ -15,6 +15,9 @@ final class Sheet: Reader {
 
   /// The attributes of words that `follows` and the drawing read.
   static let face = NSAttributedString.Key("use.face")
+  /// The sign of a list, such as `10.`, that is wider than the space beside the text. It is drawn in the margin, as in the page, and its letters in the text
+  /// take no space.
+  private static let sign = NSAttributedString.Key("use.sign")
 
   override init(look: Look) { super.init(look: look); isEditable = false; isSelectable = true; textContainer!.widthTracksTextView = false }
   required init?(coder: NSCoder) { fatalError("use init(look:)") }
@@ -113,10 +116,10 @@ final class Sheet: Reader {
       let style = NSMutableParagraphStyle(), size_ = (out.attribute(Self.face, at: line.range.location, effectiveRange: nil) as? Paper.Face)?.size ?? 1, high = ((line.high ?? look.style.number("spacing", 1.4)) * size_ * size).rounded()
       style.minimumLineHeight = high; if !line.items { style.maximumLineHeight = high }
       style.paragraphSpacingBefore = line.above * size; style.headIndent = line.left * size; style.firstLineHeadIndent = line.left * size
-      // The sign of a list, such as `10.`, stands left of the text.
-      let sign = line.hangs ? out.attributedSubstring(from: NSRange(location: line.range.location, length: max(out.mutableString.range(of: "\t", range: line.range).location - line.range.location, 0))).size().width.rounded(.up) + 4 : 0
-      if line.hangs { style.firstLineHeadIndent = max(line.left * size - max(1.1 * size, sign), 0) }
-      if line.hangs { style.tabStops = [NSTextTab(textAlignment: .left, location: max(line.left * size, sign))] } else if let tab = line.tab { style.tabStops = [NSTextTab(textAlignment: .left, location: (line.left + tab) * size)] }
+      // The sign of a list, such as `1.`, stands left of the text.
+      let sign = line.hangs ? NSRange(location: line.range.location, length: max(out.mutableString.range(of: "\t", range: line.range).location - line.range.location, 0)) : NSRange()
+      let hang = max(1.1 * size, out.attributedSubstring(from: sign).size().width.rounded(.up) + 4), wide = hang > line.left * size
+      if line.hangs { style.firstLineHeadIndent = max(line.left * size - hang, 0); style.tabStops = [NSTextTab(textAlignment: .left, location: line.left * size)] } else if let tab = line.tab { style.tabStops = [NSTextTab(textAlignment: .left, location: (line.left + tab) * size)] }
       style.alignment = line.side == .right ? .right : line.side == .middle ? .center : .left; style.tighteningFactorForTruncation = 0; style.lineBreakMode = line.cut ? .byTruncatingTail : .byWordWrapping
       var room = textContainer!.size.width
       style.textBlocks = line.boxes.map { box in
@@ -127,10 +130,22 @@ final class Sheet: Reader {
       out.addAttribute(.paragraphStyle, value: style, range: line.range)
       // A line that is higher than its letters has them at its foot. This moves them to the middle.
       if !line.items, let font = out.attribute(.font, at: line.range.location, effectiveRange: nil) as? NSFont { out.addAttribute(.baselineOffset, value: max((high - font.ascender + font.descender) / 2, 0), range: line.range) }
+      if wide {
+        let one = NSMutableAttributedString(attributedString: out.attributedSubstring(from: sign)), its = NSMutableParagraphStyle(); (its.minimumLineHeight, its.maximumLineHeight) = (high, high)
+        one.addAttribute(.paragraphStyle, value: its, range: NSRange(location: 0, length: one.length))
+        out.addAttributes([Self.sign: one, .font: look.face(1), .foregroundColor: NSColor.clear], range: sign)
+      }
+    }
+    // Code in a paragraph has space on both sides, where the page draws its box.
+    for run in paper.runs where run.face.code && !run.face.button {
+      let space = Self.room(run.face, size), first = run.range.location, last = NSMaxRange(run.range) - 1
+      for at in [first - 1, last] where at >= 0 && at < out.length && out.mutableString.character(at: at) != 10 { out.addAttribute(.kern, value: space, range: NSRange(location: at, length: 1)) }
     }
     for (n, item) in paper.items.enumerated() { let one = NSTextAttachment(); one.attachmentCell = Gap(item.what, control(item.what, n), self); out.addAttribute(.attachment, value: one, range: NSRange(location: item.at, length: 1)) }
     return out
   }
+  /// The space beside code in a paragraph.
+  private static func room(_ face: Paper.Face, _ size: CGFloat) -> CGFloat { 0.3 * face.size * size }
   private func frame(_ box: Paper.Box, room: CGFloat, widths: inout [ObjectIdentifier: [CGFloat]], tables: inout [ObjectIdentifier: (NSTextTable, gap: CGFloat)]) -> NSTextBlock {
     let size = look.size, one: NSTextBlock
     func edge(_ side: NSRectEdge, _ width: CGFloat, _ color: NSColor) { one.setWidth(width, type: .absoluteValueType, for: .border, edge: side); one.setBorderColor(color, for: side) }
@@ -192,14 +207,20 @@ final class Sheet: Reader {
   }
   override func drawBackground(in rect: NSRect) {
     super.drawBackground(in: rect)
-    // The buttons.
     let seen = shown(rect); if seen.length == 0 { return }
+    textStorage!.enumerateAttribute(Self.sign, in: seen) { sign, range, _ in
+      guard let sign = sign as? NSAttributedString, let style = textStorage!.attribute(.paragraphStyle, at: range.location, effectiveRange: nil) as? NSParagraphStyle else { return }
+      let line = layoutManager!.lineFragmentUsedRect(forGlyphAt: layoutManager!.glyphIndexForCharacter(at: range.location), effectiveRange: nil), at = textContainerOrigin, size = sign.size()
+      let left = layoutManager!.lineFragmentRect(forGlyphAt: layoutManager!.glyphIndexForCharacter(at: range.location), effectiveRange: nil).minX
+      sign.draw(at: NSPoint(x: at.x + left + style.headIndent - 4 - size.width, y: at.y + line.maxY - style.minimumLineHeight))
+    }
+    // The buttons.
     textStorage!.enumerateAttribute(Self.face, in: seen) { face, range, _ in
       guard let face = face as? Paper.Face else { return }
       // Code in a paragraph.
       if face.code, !face.button {
-        look.text.withAlphaComponent(0.13).setFill(); let high = (face.size * look.size * 1.3).rounded()
-        for box in boxes(range) { NSBezierPath(roundedRect: NSRect(x: box.minX - 2, y: box.maxY - high, width: box.width + 4, height: high), xRadius: look.round, yRadius: look.round).fill() }
+        look.text.withAlphaComponent(0.13).setFill(); let high = (face.size * look.size * 1.3).rounded(), space = Self.room(face, look.size)
+        for box in boxes(range) { NSBezierPath(roundedRect: NSRect(x: box.minX - space, y: box.maxY - high, width: box.width + space, height: high), xRadius: look.round, yRadius: look.round).fill() }
       }
       guard face.button, let box = button(range, face) else { return }
       look.tag.setFill(); look.line.setStroke(); let edge = NSBezierPath(rect: box.insetBy(dx: 0.5, dy: 0.5)); edge.fill(); edge.stroke()

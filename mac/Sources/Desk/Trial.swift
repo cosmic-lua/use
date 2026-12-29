@@ -27,6 +27,8 @@ extension Page {
   public var says_: String { tag_.text }
   /// Whether the tag of a window is below its text.
   public func below(_ name: String) -> Bool? { layoutSubtreeIfNeeded(); return named(name).map { $0.convert($0.tag_.bounds, from: $0.tag_).minY >= $0.scroll.frame.maxY } }
+  /// Returns the box of the first `words` in a text.
+  public func place(_ words: String, in name: String) -> NSRect? { layoutSubtreeIfNeeded(); return named(name).flatMap { $0.view.boxes($0.view.content.range(of: words)).first } }
   public func status(_ name: String) -> String { named(name)?.status.pieces.map(\.text).joined() ?? "" }
   /// Puts another pointer in the place of the mouse, or the mouse if there is none.
   public func points(_ pointer: Pointer?) { hand.pointer = pointer ?? Mouse() }
