@@ -48,6 +48,7 @@ class Reader: Text, UITextViewDelegate {
   func renewed() { layoutManager.textContainerChangedGeometry(textContainer); setNeedsLayout(); DispatchQueue.main.async { [weak self] in self?.redraw() } }
 
   override func changes(_ range: NSRange, _ length: Int) {
+    grew = nil
     let move = { (one: NSRange) in let (from, to) = moved((one.location, NSMaxRange(one)), at: range.location, was: range.length, now: length); return NSRange(location: from, length: to - from) }
     marks = marks.map(move); finds = finds.map(move); lighted = lighted.map(move)
   }
@@ -70,10 +71,12 @@ class Reader: Text, UITextViewDelegate {
   /// Handles the second of two quick taps, or a tap on the selection. The program selects the word, or the next larger unit.
   fileprivate func grows(_ point: CGPoint) {
     guard let owner, content.length > 0 else { return }
-    more.hides(); owner.choose(); if !isFirstResponder { _ = becomeFirstResponder() }
+    grew = ProcessInfo.processInfo.systemUptime; more.hides(); owner.choose(); if !isFirstResponder { _ = becomeFirstResponder() }
     let place = CGPoint(x: point.x - textContainerInset.left, y: point.y - textContainerInset.top)
     owner.tap(layoutManager.characterIndexForGlyph(at: layoutManager.glyphIndex(for: place, in: textContainer)))
   }
+  /// The time of the last tap that selects. No touch and no edit has come since.
+  fileprivate var grew: Double?
   /// Shows the menu for the selection, which iOS shows only after its own gestures, once the taps have ended.
   func offers() { more.waits() }
   fileprivate func menu(_ suggested: [UIMenuElement]) -> UIMenu? {
@@ -92,7 +95,11 @@ class Reader: Text, UITextViewDelegate {
 
   func textViewDidBeginEditing(_: UITextView) { owner?.choose() }
   func textViewDidEndEditing(_: UITextView) { owner?.left(); owner?.page?.rests() }
-  func textViewDidChangeSelection(_: UITextView) { owner?.selected(self) }
+  func textViewDidChangeSelection(_: UITextView) {
+    // In a text to edit, iOS handles the first of two quick taps late, and then puts the cursor there after the second one has selected a word.
+    if let grew, selectedRange.length == 0, ProcessInfo.processInfo.systemUptime - grew < 1, owner?.keeps() == true { return }
+    owner?.selected(self)
+  }
   func scrollViewDidScroll(_: UIScrollView) { owner?.scrolled() }
   func textView(_: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool { changes(range, text.utf16.count); return true }
   func textView(_: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
@@ -109,7 +116,7 @@ private final class Taps: UIGestureRecognizer, UIGestureRecognizerDelegate {
 
   override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
     guard let reader else { state = .failed; return }
-    reader.before = (reader.owner?.held?.range, reader.owner?.waiting == true)
+    reader.grew = nil; reader.before = (reader.owner?.held?.range, reader.owner?.waiting == true)
     guard event.touches(for: self)?.count == 1, let touch = touches.first, touch.type != .indirectPointer else { last = nil; state = .failed; return }
     down = touch.location(in: reader); began = touch.timestamp
     let quick = last.map { began - $0.time < 0.35 && hypot(down.x - $0.at.x, down.y - $0.at.y) < 24 && $0.top == reader.contentOffset.y } ?? false, on = reader.selects(down)

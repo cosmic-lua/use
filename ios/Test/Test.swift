@@ -107,6 +107,7 @@ final class Test: XCTestCase {
     word.doubleTap(); word.tap(); sleep(1); picture("t11 quick taps")
     // The same in the source.
     away.tap(); app.buttons.matching(identifier: "Edit").allElementsBoundByIndex.first { $0.isHittable }?.tap(); sleep(1)
-    word.doubleTap(); sleep(1); picture("t12 word of the source"); word.tap(); sleep(2); picture("t13 its sentence")
+    word.doubleTap(); picture("t12 word of the source"); XCTAssert(copy.waitForExistence(timeout: 5), "no word"); picture("t13 its menu")
+    word.tap(); sleep(2); picture("t14 its sentence"); XCTAssert(copy.exists, "no sentence")
   }
 }

@@ -235,6 +235,12 @@ final class WindowView: UIView, Owner {
     if completing { complete("end") }
     if missed { missed = false; page?.write("\(id)/body", text) }
   }
+  /// Selects again what a tap selected, after iOS has removed it. Returns whether there is such a selection, or whether its answer is still to come.
+  func keeps() -> Bool {
+    if selecting { return false }
+    if let held { hold(held.range) }
+    return held != nil || waiting
+  }
   func selected(_ from: Reader) {
     let range = from.selectedRange; guard !selecting, from === view else { return }
     dropped = tapping
