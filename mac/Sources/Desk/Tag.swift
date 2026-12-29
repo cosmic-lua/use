@@ -56,7 +56,7 @@ final class Tag: Text {
   /// Whether the cursor is here, and whether a shortcut wrote `Go` or `Do` over the line.
   private var has = false, over = false
   /// The place of the first letter after the bar and its space, or 0 without a bar.
-  private var start: Int { bar == content.length ? 0 : min(bar + 2, content.length) }
+  private var start: Int { let past = bar + 1; return past > content.length ? 0 : past < content.length && content.character(at: past) == 32 ? past + 1 : past }
   /// Whether the line has a list of the program. The list itself can come a little later.
   private var lists: Bool {
     guard let page = owner?.page, let what = text.firstMatch(of: /^[^|]*\|\s*(Go|Do)\s/)?.1 else { return false }
@@ -74,7 +74,7 @@ final class Tag: Text {
     }
     owner?.page?.list.show(self, hides > 0 ? choices : [], chosen)
   }
-  func layoutManager(_ manager: NSLayoutManager, shouldGenerateGlyphs glyphs: UnsafePointer<CGGlyph>, properties: UnsafePointer<NSLayoutManager.GlyphProperty>, characterIndexes: UnsafePointer<Int>, font: NSFont, forGlyphRange range: NSRange) -> Int {
+  @objc(layoutManager:shouldGenerateGlyphs:properties:characterIndexes:font:forGlyphRange:) func layoutManager(_ manager: NSLayoutManager, shouldGenerateGlyphs glyphs: UnsafePointer<CGGlyph>, properties: UnsafePointer<NSLayoutManager.GlyphProperty>, characterIndexes: UnsafePointer<Int>, font: NSFont, forGlyphRange range: NSRange) -> Int {
     guard range.length > 0, characterIndexes[0] < hides else { return 0 }
     let all = (0..<range.length).map { characterIndexes[$0] < hides ? .null : properties[$0] }
     manager.setGlyphs(glyphs, properties: all, characterIndexes: characterIndexes, font: font, forGlyphRange: range)
@@ -159,7 +159,7 @@ final class Tag: Text {
   }
 
   /// Returns the command at `event`, if the mouse is on it.
-  private func command(at event: NSEvent) -> NSRange? { let point = convert(event.locationInWindow, from: nil); return words.first { boxes($0).contains { $0.insetBy(dx: -2, dy: -2).contains(point) } } }
+  private func command(at event: NSEvent) -> NSRange? { let point = convert(event.locationInWindow, from: nil); return words.first { $0.location >= hides && boxes($0).contains { $0.insetBy(dx: -2, dy: -2).contains(point) } } }
   override func updateTrackingAreas() {
     super.updateTrackingAreas()
     for area in trackingAreas where area.owner === self && area.userInfo?["tag"] != nil { removeTrackingArea(area) }

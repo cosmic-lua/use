@@ -5,7 +5,8 @@ import Host
 final class Choices: Plain {
   /// The tag whose list is in sight.
   private(set) weak var tag_: Tag?
-  private var all: [Message.Choice] = [], chosen = 0, over: Int? { didSet { if over != oldValue { needsDisplay = true } } }
+  private var all: [Message.Choice] = [], chosen = 0
+  private var over: Int? { didSet { if over != oldValue { needsDisplay = true } } }
   private var look: Look? { tag_?.look }
   private var row: CGFloat { (look?.tall ?? 0) + 6 }
 

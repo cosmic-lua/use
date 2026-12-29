@@ -284,7 +284,7 @@ public final class Page: NSView, Owner {
     case "back": back()
     case "act": one?.tag_.acts(it.how ?? "")
     // A command that needs the page. The words of a note that the person types now belong to it.
-    case "does": if let one { _ = one.tag_.act(it.how ?? "", here: one.asking != nil && one.tag_.isFocused, asked: true) }
+    case "does": if let one { _ = one.tag_.act(it.how ?? "", here: one.asking != nil && one.tag_.isFocused, asked: true) } else if it.id == "page" { _ = tag_.act(it.how ?? "", asked: true) }
     case "entered": one?.entered(it.how ?? "", it.text ?? "")
     case "turn": turn(by: it.by ?? 0)
     case "column": go(column: it.n ?? 0)

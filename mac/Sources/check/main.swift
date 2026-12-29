@@ -132,9 +132,10 @@ page.line(nil, "e"); until("letters choose among them", page.listed() as Any) { 
 page.arrow(#selector(NSResponder.moveDown(_:))); until("Down chooses the next one", page.listed() as Any) { page.listed()?.chosen == 2 }
 page.clear(nil); page.line(nil, "Go home.md"); until("the typed word has the list too", page.listed() as Any) { page.listed()?.lines.first?.hasPrefix("home.md") == true }
 page.enter(); until("Enter goes to the window, and the list ends", (page.listed() as Any, page.at)) { page.listed() == nil && page.at == "home.md" }
-page.line(nil, "half a line"); page.keys("cmd+shift+p"); until("Cmd+Shift+P lists the commands", page.listed() as Any) { page.listed().map { $0.line == "Do " && $0.lines.count > 5 } == true }
+page.clear(nil); page.line(nil, "half a line"); page.keys("cmd+shift+p"); until("Cmd+Shift+P lists the commands", page.listed() as Any) { page.listed().map { $0.line == "Do " && $0.lines.count > 5 } == true }
 page.escape(); until("Escape ends it, and the line comes back", (page.listed() as Any, page.line_)) { page.listed() == nil && page.line_ == "half a line" }
-page.keys("cmd+p"); until("the list comes again") { page.listed() != nil }; page.take(0); until("a click takes a line", page.listed() as Any) { page.listed() == nil }; page.clear(nil)
+page.keys("cmd+p"); until("the list comes again") { page.listed() != nil }; page.clear(nil); page.line(nil, "Go trial.tl"); until("the list has trial.tl") { page.listed()?.lines.first?.hasPrefix("trial.tl") == true }
+page.take(0); until("a click takes a line", (page.listed() as Any, page.at)) { page.listed() == nil && page.at == "trial.tl" }; page.clear(nil)
 page.line("+echo", ""); page.arrow(#selector(NSResponder.moveUp(_:))); until("Up brings back the line before", page.tag("+echo") ?? "") { page.tag("+echo")?.hasSuffix("| echo hello from the mac") == true }
 page.arrow(#selector(NSResponder.moveDown(_:))); until("and Down the empty line", page.tag("+echo") ?? "") { page.tag("+echo")?.hasSuffix("| ") == true }
 
