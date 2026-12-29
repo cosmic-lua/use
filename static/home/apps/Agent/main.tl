@@ -1038,13 +1038,19 @@ local function serve()
       if wrote ~= nil and wrote ~= by then
         learns = "Another program had the last turn in this window. `cosmic agent show --session " .. own .. " --full` prints what was said. "
       end
-      wrote = by
+      if by == "" then wrote = by end
     end
     keep()
-    local began = Clock.now_ns()
+    -- A late result can come after a change of the model.
+    local its, began = by, Clock.now_ns()
     talk.said = function(role: string, content: Json.Value, name?: string)
       -- A call of Antigravity can end after the turn. In the conversation of an API its result would have no call.
       if not stores or joined then return end
+      -- A program that did not start has no turn.
+      if wrote ~= its then
+        wrote = its
+        keep()
+      end
       local ok, why = Session.add(own, role, content, agent.model, name)
       if ok == nil then unstored(why) end
     end
@@ -1067,7 +1073,7 @@ local function serve()
         agent.model, agent.effort, by = now.model, level(now.model), now.by
         answers(now.model)
         turned = "The person changed your model or effort. Now " .. another() .. " "
-        if now.by ~= (wrote or now.by) then
+        if if stores then now.by ~= (wrote or now.by) else other end then
           tell("*" .. (if now.by == "" then "This model does not know what was said here before." else now.by .. " does not know what the last model said." end) ..
               (if stores then " It can read it in the session of this window." else "" end) .. "*")
         end
@@ -1102,9 +1108,8 @@ local function serve()
         if by ~= "" and by ~= session_by then
           session, talk.session, session_by = "", "", by
         end
-        turned = turned .. record()
-        local whole = words .. "\n\n(" .. turned .. "The time: " .. now_text() .. ". The windows now: " .. windows() .. ")"
-        turned = ""
+        local learns = record()
+        local whole = words .. "\n\n(" .. turned .. learns .. "The time: " .. now_text() .. ". The windows now: " .. windows() .. ")"
         local ok: true? = nil
         local why: Failure? = nil
         if by ~= "" then
@@ -1123,6 +1128,7 @@ local function serve()
             if marked == nil then alone(unmarked) end
           end
         end
+        if ok ~= nil or wrote == by then turned = "" end
         flush()
         if halted then
           said = "The person stopped the turn."

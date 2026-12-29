@@ -314,7 +314,7 @@ local function test_the_api_and_antigravity_in_one_window()
       desk:line("+Agent", "Model antigravity/helium")
       desk:text("+Agent", "Antigravity does not know what the last model said. It can read it in the session of this window.")
       -- It ends while its call still runs.
-      desk:line("+Agent", "run while [ ! -e go ]; do sleep 0.1; done; echo slept")
+      desk:line("+Agent", "run while [ ! -e go ]; do sleep 0.1; done; echo > late")
       desk:text("+Agent", "ran `` while [ ! -e go ]")
       runs(desk, bridge, "agy", 1)
       kill(bridge, "agy")
@@ -324,6 +324,11 @@ local function test_the_api_and_antigravity_in_one_window()
       say(desk, "+Agent", "two", "I heard two")
       desk:status("+Agent", "done")
       desk:line("home.md", "echo > go")
+      desk:wait("the end of the call", function(): true?
+        return if Fs.stat(desk.home .. "/late") ~= nil then true else nil end
+      end)
+      -- Its result arrives a moment later.
+      assert(Clock.sleep(Clock.seconds(1)))
       say(desk, "+Agent", "three", "I heard three")
       desk:status("+Agent", "done")
       local id <const> = desk:window("+Agent").id
