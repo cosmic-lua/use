@@ -2192,16 +2192,6 @@ local function open(from: Part, address: string, begin?: boolean): (true) | (nil
     by_person = person
     if ready == nil then return nil, why end
   end
-  -- A compiler error in an app names its file relative to the folder of the app.
-  if not String.starts_with(name, "/") and Fs.stat(place(name, name_of(from))) == nil then
-    for word in (from.ran or ""):gmatch("[%w_-]+") do
-      local there = Own.app(word) .. "/" .. name
-      if Fs.stat(there) ~= nil then
-        name = there
-        break
-      end
-    end
-  end
   -- The name of a folder ends with a slash, so that its window shows links and works in the folder.
   local there, _ = Fs.status(place(name, name_of(from)))
   if there ~= nil and there.is_dir and not String.ends_with(name, "/") then name = name .. "/" end
@@ -2441,14 +2431,16 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
     if word:find("^[%a_]") ~= nil then env[word] = tostring(value) end
   end
   -- A shell takes longer to start than most apps, so a line that is only an app and its words starts without one.
-  local argv, there: mut {string}, string = { assert(Proc.executable()), "main.tl" }, cwd
+  local argv, there: mut {string}, string = { assert(Proc.executable()) }, cwd
   local plain = Own.plain(line, Words.has(line:match("^%S+") or ""))
   -- The folder of a new file can be missing. A word does not need it, and the shell reports it for the others.
   if plain ~= nil and (quiet or Fs.stat(cwd) ~= nil) then
+    local program = Own.app(plain[1]!)
+    there = Own.base(program)
+    argv[#argv + 1] = program
     for i = 2, #plain do
       argv[#argv + 1] = plain[i]!
     end
-    there = Own.app(plain[1]!)
     env["PWD"], env["OLDPWD"], env["FROM"] = there, cwd, if Fs.stat(cwd) ~= nil then cwd else "" end
   else
     argv = { argv[1]!, "sh", "-c", assert(env["COMMANDS"]) .. Lines.listing(line) }
@@ -3042,8 +3034,7 @@ local function plumbing()
   local function said(path: string, now: string, line: string): (string) | (nil, string)
     if running == nil or source ~= now then
       if running ~= nil then local _, _ = sys.kill(running!.pid, sys.SIGKILL) end
-      Own.link(Fs.dirname(path))
-      local handle, why = Child.start({ assert(Proc.executable()), "main.tl" }, { cwd = Fs.dirname(path), stdin = "stream", stdout = "stream", stderr = "stdout", timeout_ns = Child.FOREVER })
+      local handle, why = Child.start({ assert(Proc.executable()), path }, { cwd = Own.base(path), stdin = "stream", stdout = "stream", stderr = "stdout", timeout_ns = Child.FOREVER })
       if handle == nil then return nil, tostring(why) end
       running, source, lines = handle, now, Stream.lines(assert(handle.stdout_stream)):each()
     end
@@ -3084,7 +3075,7 @@ local function plumbing()
     local mine = own()
     local answer, why = said(if mine ~= nil then OWN else FIRST end, mine or first, line)
     if answer == nil and mine ~= nil then
-      trouble(from, why:gsub("%f[%w/]main%.tl:", "apps/plumb/main.tl:") .. "\nThe original plumber handled this press instead of yours.")
+      trouble(from, why .. "\nThe original plumber handled this press instead of yours.")
       answer, why = said(FIRST, first, line)
     end
     by_person = press.person

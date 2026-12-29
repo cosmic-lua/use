@@ -51,9 +51,9 @@ end
 
 Link.own, Link.from = Env.get("WINDOWID") or "", Env.get("FROMID") or ""
 
--- An app starts in its own folder, because its modules are there. It then changes to the folder where the person ran it.
+-- An app starts in the home folder, because its modules are there (`Own.app`). It then changes to the folder where the person ran it.
 local from = Env.get("FROM") or ""
-if arg[0] == "main.tl" and from ~= "" then assert(sys.chdir(from)) end
+if from ~= "" and (arg[0] or ""):find("^/.*/apps/[^/]+/main%.tl$") ~= nil then assert(sys.chdir(from)) end
 
 --- Decodes a line of JSON. Returns an empty object if the line is not an object.
 local function object(line: string): {string: Json.Value}

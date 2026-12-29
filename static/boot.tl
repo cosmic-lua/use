@@ -89,6 +89,13 @@ local function files()
     put(HOME .. "/apps/plumb/main.tl", plumber)
     assert(Fs.remove(HOME .. "/plumb.tl"))
   end
+  -- Older versions linked `lib` into the folder of each app.
+  for _, root in ipairs({ HOME, CAME }) do
+    for _, name in ipairs(Fs.list(root .. "/apps") or {}) do
+      local link = root .. "/apps/" .. name .. "/lib"
+      if Fs.readlink(link) == "../../lib" then assert(Fs.remove(link)) end
+    end
+  end
   local names = assert(Fs.walk(CAME, { skip = function(entry: string): boolean
     return entry == "boot.tl"
   end }))
@@ -159,11 +166,11 @@ files()
 -- The person can edit keys.json, so an error in it must not stop the start.
 local fine, why = pcall(keys)
 if not fine then assert(Fs.stderr:write("keys.json: " .. tostring(why) .. "\n")) end
-local folder = Own.app("windows")
-Own.link(folder)
+local program = Own.app("windows")
+local folder = Own.base(program)
 assert(sys.chdir(folder))
 local env = Env.all()
 env["ABLE"], env["TERM"] = table.concat(arg, " "), "dumb"
 -- What programs keep on the disk, but not in the home folder. The file with the measurements is not in a volume, where each write costs more.
 env["COSMIC_BUILD_HOME"], env["COSMIC_MEASURE"] = DISK .. "/builds", DISK .. "/measures.db"
-error(tostring(Proc.exec({ assert(Proc.executable()), "main.tl" }, { env = env })))
+error(tostring(Proc.exec({ assert(Proc.executable()), program }, { env = env })))
