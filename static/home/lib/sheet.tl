@@ -71,6 +71,8 @@ local class Sheet
   mut past: mut {{Drawing.Mark}}
   mut undone: mut {{Drawing.Mark}}
   mut wrote?: Wrote
+  --- When the host last got the places of the marks. It can have a newer text than they fit, so for a moment it gets them after each change.
+  mut placed?: integer
   --- When a change of the text moved the marks, until the file has their new places.
   mut moved?: integer
   --- Why the file cannot be read, and whether the person knows it.
@@ -105,7 +107,17 @@ local class Sheet
       self.past, self.undone = follows(self.past), follows(self.undone)
     end
     self.of = body
-    if touched then Hook.told(self.id, false) end
+    if touched then
+      self:tell()
+    elseif #self.marks > 0 and self.placed ~= nil and Clock.monotonic_ns() - self.placed! < Clock.seconds(1) then
+      Hook.told(self.id, false)
+    end
+  end
+
+  --- Tells the host the places of the marks.
+  function tell(self)
+    self.placed = Clock.monotonic_ns()
+    Hook.told(self.id, false)
   end
 
   --- Reads the marks if the file has changed, or if the window now has another name. `whole` is the path of the text, or "".
@@ -156,7 +168,7 @@ local class Sheet
       return nil
     end
     local ok, why = self:save()
-    Hook.told(self.id, false)
+    self:tell()
     return if ok == nil then why else nil end
   end
 
@@ -237,16 +249,22 @@ local class Sheet
   function draw(self, its: Host.Stroke, body: string): (true) | (nil, Failure)
     local now, last = Clock.monotonic_ns(), self.wrote
     local all = its
+    local joins: Drawing.Mark? = nil
     if its.kind == "pen" and its.id == nil and last ~= nil and last.of == body and now - last.at < SOON and beside(Drawing.around(its.path or ""), last.box) then
       for _, one in ipairs(self.marks) do
         if one.id == last.id and one.path == last.path then
+          joins = one
           all = { kind = "pen", id = one.id, path = last.path .. (its.path or ""), near = its.near }
         end
       end
     end
     local mark, why = Drawing.taken(self.marks, all, body)
     if mark == nil then return nil, why end
-    local ok, unset = self:set(Drawing.put(self.marks, mark))
+    local whole = mark
+    if joins ~= nil then
+      whole = { id = mark.id, kind = mark.kind, on = Drawing.joined(joins.on, mark.on, body), path = mark.path }
+    end
+    local ok, unset = self:set(Drawing.put(self.marks, whole))
     if ok == nil then return nil, unset end
     if its.kind == "pen" and its.id == nil and mark.path ~= nil then
       self.wrote = { at = now, id = mark.id, path = mark.path!, box = Drawing.around(mark.path!), of = body }
@@ -320,7 +338,7 @@ Module.COMMANDS = COMMANDS
 function Module.on(told: function(id: string, done: boolean)) Hook.told = told end
 
 function Module.new(id: string): Sheet
-  return { id = id, name = "", path = "", stamp = "", marks = {}, of = "", early = false, past = {}, undone = {}, warned = false, tool = nil, moved = nil, unread = nil, wrote = nil }
+  return { id = id, name = "", path = "", stamp = "", marks = {}, of = "", early = false, past = {}, undone = {}, warned = false, tool = nil, moved = nil, unread = nil, wrote = nil, placed = nil }
 end
 
 return Module

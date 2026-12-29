@@ -169,10 +169,11 @@ local record Host
     "text"
   end
   --- Words in the text of a window. The host knows the rectangle in which they stand now. Without words, that is the start of the text, without a size.
-  --- Then a `wide` says that a picture is the whole text of the window, and its rectangle counts.
   record Spot
     from: integer
     to: integer
+    --- The words are the source of a picture, or, without words, the whole text of the window can be one. Then its rectangle counts.
+    picture?: boolean
     --- For a picture: its width when the mark was drawn. If it has another width now, all distances of the mark change with it.
     wide?: number
   end

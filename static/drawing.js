@@ -13,10 +13,10 @@ const IMAGE = /!\[[^\]\n]*\]\((?:<([^>\n]*)>|([^)\s]*))[^)\n]*\)/g;
 const last = address => { const name = address.split('/').pop(); try { return decodeURIComponent(name); } catch { return name; } };
 /** Returns `path`, the lines of a pen, with each point changed by `to`. */
 const each = (path, to) => path.replace(/(-?[\d.]+)[\s,]+(-?[\d.]+)/g, (_, x, y) => { const at = to({x: +x, y: +y}); return `${whole(at.x)} ${whole(at.y)}`; });
-/** Returns `marks` after their text changed from `was` to `now`. This only moves the words behind the change. If that is not enough, the program sends the marks again. */
+/** Returns `marks` after their text changed from `was` to `now`. This only moves the words behind the change. If that is not enough, the program sends the marks again. Until then, a mark without its words is not visible. */
 function moved(marks, was, now) {
   const {from, past, text} = change(was, now), more = text.length - (past - from);
-  const spot = one => one && one.to > one.from ? {...one, from: one.from < from ? one.from : one.from >= past ? one.from + more : from, to: one.to <= from ? one.to : one.to >= past ? one.to + more : from + text.length} : one;
+  const spot = one => one && one.to > one.from ? past - from && !text && from <= one.from && past >= one.to ? {...one, from: -1, to: -1} : {...one, from: one.from < from ? one.from : one.from >= past ? one.from + more : from, to: one.to <= from ? one.to : one.to >= past ? one.to + more : from + text.length} : one;
   return marks.map(mark => ({...mark, on: spot(mark.on), to: spot(mark.to)}));
 }
 
@@ -102,11 +102,12 @@ export class Drawing {
     return this.box({left, top, width: Math.max(...all.map(one => one.right)) - left, height: Math.max(...all.map(one => one.bottom)) - top});
   }
   /** Returns the box of the words of `spot` now, or undefined if they are not visible. `scale` is that of an image. */
-  words({from, to, wide}) {
-    const {one} = this, image = wide && (to > from ? one.rendered && this.images().find(({its}) => its.index === from)?.img : this.whole);
-    if (image) { const box = this.box(image.getBoundingClientRect()); return {...box, scale: box.w / wide}; }
+  words({from, to, picture, wide}) {
+    if (from < 0) return undefined;
+    const {one} = this, image = picture && (to > from ? one.rendered && this.images().find(({its}) => its.index === from)?.img : this.whole);
+    if (image) { const box = this.box(image.getBoundingClientRect()); return {...box, scale: wide ? box.w / wide : 1}; }
     if (to <= from) return {x: 0, y: 0, w: 0, h: 0, scale: 1};
-    const box = !wide && this.around(one.rendered ? one.places().find({start: from, end: to}) : one.range(from, to));
+    const box = !picture && this.around(one.rendered ? one.places().find({start: from, end: to}) : one.range(from, to));
     return box ? {...box, scale: 1} : undefined;
   }
   /** Returns `mark` with its numbers for the text as it is on the screen now, or undefined if its words are not visible. */
@@ -163,7 +164,7 @@ export class Drawing {
     const {one, whole: picture} = this, {text} = one, flat = (from, to, {x, y, w, h}) => ({from, to, x: whole(x), y: whole(y), w: whole(w), h: whole(h)});
     if (picture) return {at: 0, text: '', words: [flat(0, 0, this.box(picture.getBoundingClientRect()))]};
     // One word above and one below are enough, but beside a table the browser can give another row.
-    const ends = [this.source({x: 0, y: top - 30}) ?? 0, this.source({x: one.box.clientWidth, y: bottom + 30}) ?? text.length], at = Math.max(Math.min(...ends) - 200, 0), past = Math.max(...ends) + 200, part = text.slice(at, past);
+    const ends = [this.source({x: 0, y: top - 30}) ?? 0, this.source({x: one.box.clientWidth, y: bottom + 30}) ?? text.length], half = at => at + (/[\uDC00-\uDFFF]/.test(text[at] ?? '') ? 1 : 0), at = half(Math.max(Math.min(...ends) - 200, 0)), past = half(Math.max(...ends) + 200), part = text.slice(at, past);
     const images = one.rendered ? this.images().map(({img, its}) => ({from: its.index, to: its.index + its[0].length, img})).filter(({from, to}) => from >= at && to <= at + part.length) : [];
     const words = [...part.matchAll(/[\p{L}\p{N}_]+/gu)].map(its => ({start: at + its.index, end: at + its.index + its[0].length})).filter(({start}) => !images.some(({from, to}) => start >= from && start < to));
     const all = [...one.places().each(one.rendered ? words : words.map(({start, end}) => ({start: one.visible.out(start), end: one.visible.out(end), from: start, to: end}))).flatMap(range => { const box = this.around(range), {start, end, from = start, to = end} = range.part; return box ? [flat(from - at, to - at, box)] : []; }), ...images.map(({from, to, img}) => flat(from - at, to - at, this.box(img.getBoundingClientRect())))];

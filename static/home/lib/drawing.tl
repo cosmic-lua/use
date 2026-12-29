@@ -290,6 +290,22 @@ local function slim(path: string): string
   end))
 end
 
+--- Returns whether `text` is the source of a picture, and nothing more.
+local function is_picture(text: string): boolean
+  return text:find("^!%[[^%]\n]*%]%([^\n]*%)$") ~= nil and text:find("%).*%]%(") == nil
+end
+
+--- Returns the words of a mark on `was` to which the person has added a line on `now`, in the same text.
+function Drawing.joined(was: Drawing.Place, now: Drawing.Place, body: string): Drawing.Place
+  if was.box == nil or now.box == nil or was.past <= was.from or now.past <= now.from or is_picture(was.text) or is_picture(now.text) then
+    return was
+  end
+  local from, past = math.min(was.from, now.from), math.max(was.past, now.past)
+  local a, b = was.box!, now.box!
+  local x, y = math.min(a[1]!, b[1]!), math.min(a[2]!, b[2]!)
+  return { from = from, past = past, text = body:sub(from, past - 1), box = { x, y, math.max(a[1]! + a[3]!, b[1]! + b[3]!) - x, math.max(a[2]! + a[4]!, b[2]! + b[4]!) - y } }
+end
+
 --- Reads the mark that the person drew, which the host sent as JSON.
 function Drawing.stroke(data: string): (Host.Stroke) | (nil, Failure)
   return STROKE:decode_into(data)
@@ -330,6 +346,13 @@ local function covered(near: Host.Near, body: string, x1: number, y1: number, x2
     local far = math.sqrt(math.max(one.x - x, 0, x - one.x - one.w) ^ 2 + math.max(one.y - y, 0, y - one.y - one.h) ^ 2)
     if far < least then best, least = i, far end
   end
+  for i = first or 1, last do
+    -- A picture with words beside it changes its size alone, so the mark is only on the picture.
+    local one = near.words[i]!
+    if is_picture(near.text:sub(Lines.byte(near.text, one.from) + 1, Lines.byte(near.text, one.to))) then
+      return spanned(near, i, i, body)
+    end
+  end
   if first ~= nil then return spanned(near, first, last, body) end
   if best > 0 then return spanned(near, best, best, body) end
   return { from = 1, past = 1, text = "", box = { 0, 0, 0, 0 } }
@@ -361,6 +384,8 @@ function Drawing.taken(marks: {Drawing.Mark}, its: Host.Stroke, body: string): (
   end
   --- Returns the place of the rectangle, or that of the end which the person did not move. The host sent the present rectangle of its words.
   local function place(stays?: Drawing.Place, box?: {number}, x1: number, y1: number, x2: number, y2: number): Drawing.Place
+    -- The numbers of an arrow without a rectangle count from the start of the text, and that stays so.
+    if stays ~= nil and stays.box == nil and was!.points ~= nil then return stays end
     if stays ~= nil and box ~= nil then
       return { from = stays.from, past = stays.past, text = stays.text, whole = stays.whole, inside = stays.inside, box = box }
     end
@@ -424,13 +449,25 @@ end
 
 --- Returns `marks` for the host, which counts in UTF-16 units.
 function Drawing.sent(marks: {Drawing.Mark}, body: string): {Host.Mark}
+  local known, count = 0, 0
+  --- Returns the number of units in the first `bytes` bytes, counted from the last place that was asked for.
+  local function units(bytes: integer): integer
+    if bytes >= known then
+      count = count + Lines.units(body:sub(known + 1, bytes), bytes - known)
+    else
+      count = count - Lines.units(body:sub(bytes + 1, known), known - bytes)
+    end
+    known = bytes
+    return count
+  end
   --- `loose` says that the numbers of the mark do not belong to a rectangle of words, as in a file that a program wrote. They count from the start of the text.
   local function spot(place: Drawing.Place, loose: boolean): Host.Spot
     if loose then return { from = 0, to = 0 } end
     local from, past = place.from, place.past
     if gone(place) then from, past = beside_letter(body, from) end
-    local wide = if place.box ~= nil and (place.text == "" or place.text:find("^!%[") ~= nil) then place.box![3] else nil end
-    return { from = Lines.units(body, from - 1), to = Lines.units(body, past - 1), wide = if wide ~= nil and wide > 0 then wide else nil end }
+    local picture = not gone(place) and (place.text == "" or is_picture(place.text))
+    local wide = if picture and place.box ~= nil then place.box![3] else nil end
+    return { from = units(from - 1), to = units(past - 1), picture = if picture then true else nil end, wide = if wide ~= nil and wide > 0 then wide else nil end }
   end
   --- Returns the point `x`, `y` as a distance from a corner of the words: the first one, or the last one.
   local function point(place: Drawing.Place, x: number, y: number, last?: boolean): {number}

@@ -151,13 +151,16 @@ local function test_a_stroke_beside_no_words_or_on_a_picture()
   assert(empty.on.text == "")
   local at = Drawing.sent({ empty }, "")[1]!
   assert(at.points![2]![3] == 30 and at.on.wide == nil)
-  -- A picture is a word, with its source. One without a source is the whole text of its window.
+  -- A picture is a word, with its source. A mark on it and its words is only on the picture, because its size changes alone. One without a source is the whole text of its window.
   local body = "Look: ![a](a.png) here"
   local picture: Host.Near = { at = 0, text = body, words = { { from = 0, to = 4, x = 0, y = 90, w = 40, h = 20 }, { from = 6, to = 17, x = 60, y = 0, w = 200, h = 100 } } }
   local mark = assert(Drawing.taken({}, { kind = "box", points = { 100, 20, 120, 40 }, near = picture }, body))
   assert(mark.on.text == "![a](a.png)")
   local sent = Drawing.sent({ mark }, body)[1]!
   assert(sent.on.wide == 200 and sent.points![1]![3] == 40)
+  assert(assert(Drawing.taken({}, { kind = "box", points = { -5, -5, 270, 120 }, near = picture }, body)).on.text == "![a](a.png)")
+  local named = Drawing.sent({ one('<rect data-on="![a](a.png)"/>', body) }, body)[1]!
+  assert(named.on.picture == true and named.on.wide == nil and named.points![2]![1] == 1)
   local whole = assert(Drawing.taken({}, { kind = "pen", path = "M10 10L40 40", near = { at = 0, text = "", words = { { from = 0, to = 0, x = 5, y = 5, w = 300, h = 100 } } } }, body))
   local its = Drawing.sent({ whole }, body)[1]!
   assert(its.on.from == 0 and its.on.to == 0 and its.on.wide == 300 and its.path == "M5 5L35 35", its.path)
@@ -193,6 +196,10 @@ local function test_a_moved_end_of_an_arrow_leaves_the_other_one()
   local first = taken({ kind = "arrow", points = { 60, 65, 60, 78 } })
   local now = taken({ kind = "arrow", id = first.id, moved = 2, points = { 60, 65, 100, 62 }, on = { 40, 40, 30, 20 } }, { first })
   assert(now.on.text == "two" and now.to!.text == "cups" and now.on.from == first.on.from)
+  -- The numbers of an arrow in a file can count from the start of the text. The other end keeps them.
+  local loose = one('<line id="m1" data-on="two" data-to="Cook" x1="60" y1="90" x2="10" y2="100"/>', TEXT)
+  local its = Drawing.sent({ taken({ kind = "arrow", id = "m1", moved = 2, points = { 60, 90, 100, 62 }, on = { 0, 0, 0, 0 } }, { loose }) }, TEXT)[1]!
+  assert(its.on.to == 0 and its.points![1]![3] == 60 and its.points![1]![4] == 90)
   -- New words of a text change nothing else.
   local label = taken({ kind = "text", points = { 170, 75 }, text = "how many?" })
   local again = assert(Drawing.taken({ label }, { kind = "text", id = label.id, text = "why?" }, TEXT))
@@ -358,18 +365,19 @@ local function test_lines_soon_after_each_other_are_one_mark()
   Desk.run(function(desk)
     desk:line("home.md", "win plumb s.md")
     desk:press("s.md", "Draw")
-    local from = desk:place("s.md", "two")
+    local from, words = desk:place("s.md", "two"), "two"
     local function line(path: string)
-      desk:ctl("s.md", "stroke " .. assert(Json.encode({ kind = "pen", path = path, near = { at = from, text = "two", words = Json.array({ { from = 0, to = 3, x = 0, y = 0, w = 30, h = 20 } }) } })))
+      desk:ctl("s.md", "stroke " .. assert(Json.encode({ kind = "pen", path = path, near = { at = from, text = words, words = Json.array({ { from = 0, to = #words, x = 0, y = 0, w = 30, h = 20 } }) } })))
       assert(desk.refused == nil, desk.refused)
     end
     line("M0 0L10 10")
+    from, words = from + 4, "cups"
     line("M10 0L0 10")
-    local one_mark = drawn(desk, "s.md", "two")
+    local one_mark = drawn(desk, "s.md", "two cups")
     assert(one_mark.marks![1]!.path == "M0 0L10 10M10 0L0 10", one_mark.marks![1]!.path)
     -- One that is far away is another mark, and `Undo` takes back one line.
     line("M200 0L210 10")
-    drawn(desk, "s.md", "two two")
+    drawn(desk, "s.md", "two cups cups")
     desk:press("s.md", "Undo")
     desk:press("s.md", "Undo")
     assert(drawn(desk, "s.md", "two").marks![1]!.path == "M0 0L10 10")
