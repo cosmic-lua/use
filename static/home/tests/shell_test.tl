@@ -142,6 +142,20 @@ local function test_a_word_of_the_tag_is_an_app()
     desk:wait("the cursor in the last window", function(): true?
       return if desk.focused == desk:window("sub/5").id then true else nil end
     end)
+    -- The same in a folder that is not there yet, and in a column that goes.
+    desk:line("home.md", "New none/a.txt")
+    desk:line("none/a.txt", "New b.txt")
+    desk:line("none/a.txt", "New c.txt")
+    desk:press("none/a.txt", "Del")
+    desk:window("none/b.txt")
+    desk:window("none/c.txt")
+    desk:press("page", "Newcol")
+    desk:wait("a third column", function(): true?
+      return if #desk.columns == 3 then true else nil end
+    end)
+    desk:line(desk.column_ids[3]!, "New d.txt")
+    desk:press(desk.column_ids[3]!, "Delcol")
+    desk:window("d.txt")
     -- The person's own version comes first.
     desk:line("home.md", [[mkdir -p apps/Newcol; printf 'local Link = require("lib.link")\nLink.does(Link.from, "new mine.txt")\n' > apps/Newcol/main.tl]])
     desk:wait("the program", function(): true?

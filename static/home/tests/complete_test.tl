@@ -10,6 +10,12 @@ Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, gran
 --- Types `text` as the tag of `name`, with the cursor at the `^` in it. An empty `text` leaves the tag as it is.
 local function types(desk: Desk, name: string, text: string)
   local id = desk:id_of(name)
+  -- The program adds the command words of a new window after its text. They would replace what is typed before that.
+  if desk.parts[id] ~= nil then
+    desk:wait("the commands of " .. name, function(): true?
+      return if #desk.parts[id]!.words > 0 then true else nil end
+    end)
+  end
   local tag = text:gsub("%^", "")
   if id == "page" then desk.page_tag = tag else desk.parts[id]!.tag = tag end
   desk:write(id .. "/tag", tag)
