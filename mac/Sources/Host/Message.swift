@@ -20,7 +20,7 @@ public struct Message: Decodable, Sendable {
   public var columns: [Column]?, count: Int?, first: String?, shares: String?, state: State?, work: String?, says: String?
   public var colors: Named<[Int]>?, units: Int?, times: Named<String>?, shortcuts: Named<String>?, own: [String]?, theme: Style?
   public var marks: [Mark]?, tool: String?
-  public var how: String?, body: Bool?, by: Int?, n: Int?, took: Double?, listens: Bool?, levels: [Double]?, error: String?, data: String?, host: String?, key: String?
+  public var how: String?, body: Bool?, anew: Bool?, by: Int?, n: Int?, took: Double?, listens: Bool?, levels: [Double]?, error: String?, data: String?, host: String?, key: String?
 }
 
 /// A table by name. An empty one can arrive as an empty list, because Teal has one kind of table.
