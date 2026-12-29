@@ -168,10 +168,12 @@ final class Tag: Text {
   override func mouseMoved(with event: NSEvent) { super.mouseMoved(with: event); point(owner?.page?.map == nil ? command(at: event) : nil); if under != nil { NSCursor.pointingHand.set() } }
   override func mouseExited(with event: NSEvent) { super.mouseExited(with: event); point(nil); hovers = false }
   /// Returns the command that a press runs.
-  private func pressed(by event: NSEvent) -> NSRange? { owner?.page?.hand.isFirst(event) == true && event.modifierFlags.intersection([.shift, .option]).isEmpty ? command(at: event) : nil }
+  private func pressed(by event: NSEvent) -> NSRange? { event.modifierFlags.intersection([.shift, .option]).isEmpty ? command(at: event) : nil }
   override func mouseDown(with event: NSEvent) {
     window_?.choose()
     guard let word = pressed(by: event) else { return super.mouseDown(with: event) }
+    // The second press of a double click runs nothing.
+    guard owner?.page?.hand.isFirst(event) == true else { return }
     // A press runs the command when the button goes up on it. A drag from it selects text.
     let start = event.locationInWindow, name = content.substring(with: word)
     down = true; point(word); needsDisplay = true
