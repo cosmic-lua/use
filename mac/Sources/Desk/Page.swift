@@ -200,7 +200,8 @@ public final class Page: NSView, Owner {
       if let first = it.first, !first.isEmpty { strip.first = first }
       if let shares = it.shares, let known = try? JSONDecoder().decode([String: [Double]].self, from: Data(shares.utf8)) { for (n, all) in known { if let n = Int(n), all.count == n { strip.known[n] = all } } }
       room()
-    case "tag": its?.put(it.text ?? "")
+    // The new words can take another number of rows.
+    case "tag": its?.put(it.text ?? ""); one?.needsLayout = true; needsLayout = true
     case "words":
       let ranges = { (all: [[Int]]?) in (all ?? []).compactMap { $0.count == 2 && $0[0] <= $0[1] && $0[1] <= its!.content.length ? NSRange(location: $0[0], length: $0[1] - $0[0]) : nil } }
       if let its { its.dim = ranges(it.dim); its.words = ranges(it.ranges).filter { !its.dim.contains($0) } }

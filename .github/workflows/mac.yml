@@ -24,7 +24,7 @@
         },
         {name: "make the app", run: "bin/cosmic cmd/mac/main.tl make && tar -czf o/mac/cosmic.app.tar.gz -C o/mac cosmic.app"},
         {name: "test", run: "/usr/bin/time -l bin/cosmic cmd/mac/main.tl check"},
-        {name: "show", run: "cd o/mac/check && for n in draws marks chosen pale; do sips -Z 1100 -s format jpeg -s formatOptions 60 $n.png --out /tmp/$n.jpg >/dev/null; echo PIC $n; base64 -b 150 -i /tmp/$n.jpg; echo END; done"},
+        {name: "show", run: "cd o/mac/check && for n in marks chosen; do sips -Z 1100 -s format jpeg -s formatOptions 60 $n.png --out /tmp/$n.jpg >/dev/null; echo PIC $n; base64 -b 150 -i /tmp/$n.jpg; echo END; done"},
         {
           uses: "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9", # v7.0.2
           if: "!cancelled()",

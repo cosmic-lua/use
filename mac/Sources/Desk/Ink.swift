@@ -91,14 +91,15 @@ final class Ink: NSView, NSTextFieldDelegate {
       context.saveGState(); defer { context.restoreGState() }
       let mine = mark.id != nil && mark.id == chosen, path = path(mark)
       if mark.pale { context.setAlpha(0.4); context.setLineDash(phase: 0, lengths: [2, 6]) }
+      context.setStrokeColor(look.pen.cgColor); context.setFillColor(look.paper.cgColor)
       if mine { context.saveGState(); context.setShadow(offset: .zero, blur: 6, color: look.pen.cgColor) }
-      context.setStrokeColor(look.pen.cgColor); context.addPath(path)
+      context.addPath(path)
       if mark.kind == .text {
-        context.setLineWidth(1); context.setFillColor(look.paper.cgColor); context.drawPath(using: .fillStroke); let at = mark.points.first ?? .zero
+        context.setLineWidth(1); context.drawPath(using: .fillStroke); let at = mark.points.first ?? .zero
         if mine { context.restoreGState() }
         for (n, line) in words(mark).enumerated() { line.draw(at: NSPoint(x: at.x, y: at.y - look.mono.ascender + CGFloat(n) * row)) }
       } else { context.setLineWidth(2.5); context.strokePath(); if mine { context.restoreGState() } }
-      if mine { context.setLineDash(phase: 0, lengths: []); context.setLineWidth(2); context.setFillColor(look.paper.cgColor); for end in mark.ends { context.addEllipse(in: CGRect(x: end.x - 5, y: end.y - 5, width: 10, height: 10)); context.drawPath(using: .fillStroke) } }
+      if mine { context.setLineDash(phase: 0, lengths: []); context.setLineWidth(2); for end in mark.ends { context.addEllipse(in: CGRect(x: end.x - 5, y: end.y - 5, width: 10, height: 10)); context.drawPath(using: .fillStroke) } }
     }
   }
   /// Returns the mark at a point of the text, the last one first.

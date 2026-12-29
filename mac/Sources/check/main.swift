@@ -466,6 +466,7 @@ page.scroll("shots.md", to: 900); let more = watch(3, 1); expect("and moves agai
 open("soup.md"); page.insert("# Soup\n\nBuy **two** cups of beans.\n\nCook the beans.\n", in: "soup.md"); settle(); page.press("Put", in: "soup.md"); page.press("View", in: "soup.md"); page.box("soup.md")
 until("a text to draw on is rendered") { page.shown("soup.md")?.contains("Buy two cups") == true }; settle()
 page.press("Draw", in: nil); until("Draw begins with the pen", page.tag("soup.md") ?? "") { page.tool("soup.md") == "pen" && page.inks("soup.md") }
+expect("the tag has all rows of the tools", page.whole("soup.md") == true)
 page.press("Box", in: "soup.md"); until("a press in the tag changes the tool") { page.tool("soup.md") == "box" }
 page.stroke("soup.md", from: "two", to: "cups") { picture("draws") }; until("a box is on the words that it covers", page.marks("soup.md")) { page.marks("soup.md") == ["box two** cups [6, 4, 6, 4]"] }
 page.press("Arrow", in: "soup.md"); until("the arrow is the tool") { page.tool("soup.md") == "arrow" }; page.stroke("soup.md", from: "Cook", to: "Soup", off: .zero); until("an arrow is drawn", page.marks("soup.md")) { page.marks("soup.md").last?.hasPrefix("arrow Cook") == true }
