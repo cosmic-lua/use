@@ -36,6 +36,8 @@ extension Page {
   public func scrolled(_ name: String) -> Double? { named(name)?.top }
   public func scroll(_ name: String, to top: Double) { named(name)?.top = top }
   public func height(_ name: String) -> Double? { (named(name)?.frame.height).map { Double($0) } }
+  /// The height of the tag of a window.
+  public func tagHeight(_ name: String) -> Double? { (named(name)?.bar.frame.height).map { Double($0) } }
   /// The color of the letters of `words` in the text of a window, as the name of its kind.
   public func kind(_ words: String, in name: String) -> String? { guard let one = named(name) else { return nil }; let at = one.body.content.range(of: words); return at.location == NSNotFound ? nil : one.body.colors.color(at: at.location).kind }
   public func marked(_ name: String) -> [String] { guard let one = named(name) else { return [] }; return one.view.marks.map { one.view.content.substring(with: $0) } }

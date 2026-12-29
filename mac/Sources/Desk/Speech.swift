@@ -280,7 +280,7 @@ extension Page {
   public func hear(_ sound: Sound, _ ears: Ears? = nil) { talk.sound = sound; talk.ears = ears }
 }
 
-/// A sound wave in the tag of a window, which moves to the left with each new level. It disappears when no more levels arrive.
+/// The lower half of a sound wave, which hangs from the top edge of the tag of a window and moves to the left with each new level. It disappears when no more levels arrive.
 final class Wave: Plain {
   private var levels: [Double] = [], rest: Timer?
   var ink = NSColor.linkColor
@@ -294,6 +294,6 @@ final class Wave: Plain {
   var count: Int { levels.count }
   override func draw(_ dirty: NSRect) {
     ink.setFill()
-    for (n, level) in levels.enumerated() { let tall = max(2, min(level, 1) * bounds.height); NSRect(x: bounds.width - Double(levels.count - n) * 3, y: (bounds.height - tall) / 2, width: 2, height: tall).fill() }
+    for (n, level) in levels.enumerated() { let tall = max(2, min(level, 1) * bounds.height); NSRect(x: bounds.width - Double(levels.count - n) * 3, y: 0, width: 2, height: tall).fill() }
   }
 }

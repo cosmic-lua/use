@@ -62,7 +62,7 @@ final class WindowView: Plain, Owner {
     scroll.documentView = body; scroll.hasVerticalScroller = true; scroll.drawsBackground = false; scroll.autohidesScrollers = true; body.autoresizingMask = .width; sheet.autoresizingMask = .width
     scroll.contentView.postsBoundsChangedNotifications = true
     NotificationCenter.default.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification, object: scroll.contentView)
-    for one in [bar, handle, tag_, wave, says, status, scroll, ink, under] { addSubview(one) }
+    for one in [bar, wave, handle, tag_, says, status, scroll, ink, under] { addSubview(one) }
     wave.isHidden = true
     // A tag with several rows can be higher than a small window.
     clipsToBounds = true
@@ -82,7 +82,7 @@ final class WindowView: Plain, Owner {
   func dress() {
     guard let look = page?.look else { return }
     color = look.paper; bar.color = look.tag; under.color = look.line
-    body.look = look; sheet.look = look; tag_.look = look; says.look = look; status.look = look; handle.look = look; wave.ink = look.link; ink.again()
+    body.look = look; sheet.look = look; tag_.look = look; says.look = look; status.look = look; handle.look = look; wave.ink = look.tag.blended(withFraction: 0.28, of: look.link) ?? look.link; ink.again()
     needsLayout = true
   }
 
@@ -90,14 +90,13 @@ final class WindowView: Plain, Owner {
 
   /// The widths of the status and of the state of the program. If the words of the tag need the room, the state gets less, down to five letters.
   private var widths: (status: CGFloat, says: CGFloat) {
-    let right = min(status.wide, bounds.width * 0.5), want = min(says.wide, bounds.width * 0.45); if want == 0 { return (right, 0) }
+    // A message about the microphone gets more space, so that the buttons after it stay in view.
+    let right = min(status.wide, listens ? max(bounds.width - 86, 0) : bounds.width * 0.5), want = min(says.wide, bounds.width * 0.45); if want == 0 { return (right, 0) }
     return (right, max(min(want, bounds.width - 26 - right - tag_.wide), min(want, 5 * (page?.look.mono.pointSize ?? 14) + 12)))
   }
   private var free: CGFloat { widths.status + widths.says }
   /// The height of the tag for the present width, with the line under it.
-  /// During speech, the wave and the buttons have a row of their own below the words of the tag, which keep their full width.
-  var barHeight: CGFloat { listens ? tag_.height(in: max(bounds.width - 40, 60)) + row + 1 : tag_.height(in: max(bounds.width - 26 - free, 60)) + 1 }
-  private var row: CGFloat { (page?.look.tall ?? 0) + 7 }
+  var barHeight: CGFloat { tag_.height(in: max(bounds.width - 26 - free, 60)) + 1 }
   /// The height of the whole text, with the space around it.
   var textHeight: CGFloat { view.textHeight + 28 }
   /// The height that the window has at most: one with the output of a program is not higher than its text.
@@ -114,9 +113,8 @@ final class WindowView: Plain, Owner {
     bar.frame = NSRect(x: 0, y: top, width: wide, height: high); under.frame = NSRect(x: 0, y: below ? top : top + high - 1, width: wide, height: 1)
     handle.frame = NSRect(x: 12, y: top + 6 + ((look.tall - 14) / 2).rounded(), width: 14, height: 14)
     tag_.setFrameOrigin(NSPoint(x: 26, y: top)); status.frame = NSRect(x: wide - right, y: top, width: right, height: high - 1); says.frame = NSRect(x: wide - right - middle, y: top, width: middle, height: high - 1)
-    // The words of a status stand 6 points below its top.
-    if listens { let foot = top + high - 1 - row, right = min(status.wide, wide); status.frame = NSRect(x: wide - right, y: foot - 4, width: right, height: row + 4); says.frame = .zero; wave.frame = NSRect(x: 12, y: foot, width: max(wide - right - 24, 40), height: look.tall) }
-    else { let its = min(150, max(wide - 26 - 60, 0)); wave.frame = NSRect(x: wide - right - middle - its - 12, y: top + 6, width: its, height: look.tall) }
+    // The wave hangs from the top edge of the tag, behind the words, and takes no space.
+    wave.frame = NSRect(x: 0, y: top, width: wide, height: look.tall + 6)
     let gap = secret == nil ? 0 : 48.0; secret?.frame = NSRect(x: look.pad, y: (below ? 0 : high) + 14, width: max(wide - 2 * look.pad, 0), height: 28)
     let place = NSRect(x: 0, y: (below ? 0 : high) + gap, width: wide, height: max(room - gap, 0))
     if scroll.frame != place {
