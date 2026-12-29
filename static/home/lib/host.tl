@@ -55,7 +55,8 @@ local record Host
     "times"
     --- The colors, fonts and sizes, in `theme`. The first one comes before the first `layout`.
     "theme"
-    --- The commands of the shortcuts, by key, in `shortcuts`.
+    --- The commands of the shortcuts, by key, in `shortcuts`. `own` has the words of the tags of which the person has an own version. The page sends a
+    --- press on one of them, or its key, to the program, and does not do it itself.
     "shortcuts"
 
     -- Messages that ask for one action, in their order.
@@ -136,6 +137,8 @@ local record Host
     id: string
     size: number
     windows: {Row}
+    --- Whether the page shows the column now. Only a program that reads `page/layout` gets this.
+    seen?: boolean
   end
 
   --- How the host shows a window.
@@ -313,6 +316,7 @@ local record Host
     times?: {string: string}
     theme?: Theme
     shortcuts?: {string: string}
+    own?: {string}
     how?: string
     body?: boolean
     by?: integer

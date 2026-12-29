@@ -63,7 +63,7 @@ local function test_new_opens_a_window_in_the_same_folder()
     assert(#desk:ids() == 5, desk:picture())
     -- A window of the home folder gets no name, as before.
     desk:press("home.md", "New")
-    desk:window("Get")
+    assert(desk:has("Get") ~= nil, desk:picture())
     local later = Desk.again(desk)
     assert(later.parts[new.id]!.body == "", later:picture())
     later:close()

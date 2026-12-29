@@ -1,6 +1,7 @@
 --- Programs and their windows: who gets a line or a press, and how programs talk to one another.
 
 local Desk = require("tests.desk")
+local String = require("cosmic.string")
 local Test = require("cosmic.test")
 
 Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
@@ -39,10 +40,8 @@ local function test_programs_ask_and_answer_one_another()
   Desk.run(function(desk)
     -- The first one compiles the program. A second one that starts at the same time can wait for that, and says so in its window.
     desk:line("home.md", "win run -i Echo")
-    desk:wait("the first program", function(): true?
-      local one = desk:has("+Echo")
-      return if one ~= nil and one.says == "idle" then true else nil end
-    end)
+    -- Two that compile the app at the same time wait for one another, and say so in the window.
+    desk:status("+Echo", "idle")
     desk:line("home.md", "win run -i Echo")
     desk:wait("both programs", function(): true?
       local one, two = desk:has("+Echo"), desk:has("+Echo2")
@@ -61,6 +60,36 @@ local function test_programs_ask_and_answer_one_another()
     assert(said(desk, "win ask +Echo back") == "you said back\n", desk:picture())
     assert(said(desk, "win say home.md x") == "win: home.md/say: the program of that window does not take lines\nexit 1\n", desk:picture())
   end, { files = { ["apps/Echo/main.tl"] = ECHO } })
+end
+
+local function test_a_program_gets_the_id_of_what_it_opens()
+  Desk.run(function(desk)
+    local id = String.trim(said(desk, "win write -i ctl 'open ~/practice/plan.md'"))
+    assert(id == desk:window("practice/plan.md").id, desk:picture())
+    -- A file that is on the page already, a file with no window yet, and a write that opens nothing.
+    assert(String.trim(said(desk, "win write -i ctl 'open ~/practice/plan.md'")) == id, desk:picture())
+    assert(String.trim(said(desk, "win write -i ctl 'new ~/fresh.md'")) == desk:window("fresh.md").id, desk:picture())
+    -- A window whose file is gone.
+    assert(String.trim(said(desk, "win write fresh.md/ctl put; rm ~/fresh.md; win write -i ctl 'new ~/fresh.md'")) == desk:window("fresh.md").id, desk:picture())
+    assert(said(desk, "win write -i fresh.md/tag 'fresh.md |'") == "\n", desk:picture())
+    -- A new column, and a program in it by its id.
+    local column = String.trim(said(desk, "win write -i page/ctl newcol"))
+    assert(column == desk.column_ids[#desk.column_ids], desk:picture())
+    local program = String.trim(said(desk, "win run -i --column " .. column .. " echo there"))
+    assert(program == desk:text("+echo", "there").id and desk.columns[#desk.columns]![1] == program, desk:picture())
+    assert(said(desk, "win run --column x echo no"):find("--column needs the number", 1, true) ~= nil, desk:picture())
+    -- Words in a tag do not run.
+    assert(said(desk, "win type fresh.md echo typed; win type --slowly practice/plan.md 'a é b'; win cat fresh.md/tag; echo; win cat practice/plan.md/tag"):find("| echo typed\n.*| a é b") ~= nil, desk:picture())
+    assert(said(desk, "win type fresh.md \"$(printf 'one\\ndel')\"; win cat fresh.md/tag"):find("| one del", 1, true) ~= nil, desk:picture())
+    -- A window without a file, and a program that runs again in a new column.
+    assert(String.trim(said(desk, "win write -i ctl 'run +Plan'")) == desk:window("+Plan").id, desk:picture())
+    desk:over("+echo")
+    assert(String.trim(said(desk, "win run -i --column 9 echo there")) == program, desk:picture())
+    -- A note about the first place of a text.
+    said(desk, [[win write practice/plan.md/ctl 'note {"text":"snacks","words":"which ones?"}'; echo ok]])
+    assert(desk:text("practice/+Notes", "which ones?").body:find("> snacks", 1, true) ~= nil, desk:picture())
+    assert(said(desk, [[win write practice/plan.md/ctl 'note {"text":"no such words","words":"x"}']]):find("does not contain", 1, true) ~= nil, desk:picture())
+  end)
 end
 
 local function test_two_programs_of_one_pipe_use_win()

@@ -117,7 +117,7 @@ function ClaudeCode.prompt(talk: Bridge.Talk, words: string): (true) | (nil, Fai
     end
     local line, late = lines:receive(Clock.ms(100))
     if line == false then
-      trouble = unsent or Bridge.ended(id, "Claude Code")
+      trouble = Bridge.ended(id, "Claude Code", unsent)
     elseif line ~= nil then
       trouble = take(line)
     elseif late.kind ~= "timeout" then

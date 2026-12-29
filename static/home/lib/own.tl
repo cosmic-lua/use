@@ -2,6 +2,7 @@
 
 local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
+local String = require("cosmic.string")
 
 local record Own
   HOME: string
@@ -64,17 +65,36 @@ function Own.has(name: string): boolean
   return name:find("^[%a_][%w_-]*$") ~= nil and Fs.stat(Own.path("apps/" .. name .. "/main.tl")) ~= nil
 end
 
---- Returns true if the app `name` is a word: a command for the page or for the window where it runs ([`Link.does`] and [`Link.from`]). It shows no window of its own.
+--- Returns true if the person has their own version of the app `name`.
+function Own.mine(name: string): boolean
+  local path = Own.path("apps/" .. name .. "/main.tl")
+  if not Own.has(name) or String.starts_with(path, Own.CAME .. "/") then return false end
+  local came, _ = Fs.read(Own.CAME .. "/apps/" .. name .. "/main.tl")
+  return came ~= Own.text("apps/" .. name .. "/main.tl")
+end
+
+--- Returns the names of the apps of which the person has an own version.
+function Own.own(): {string}
+  local out: mut {string} = {}
+  local names, _ = Fs.list(Own.HOME .. "/apps")
+  for _, name in ipairs(names or {}) do
+    if Own.mine(name) then out[#out + 1] = name end
+  end
+  table.sort(out)
+  return out
+end
+
+--- Returns true if the app `name` is a word: a command for the page or for the window where it runs ([`Link.word`], [`Link.does`], [`Link.from`]). It shows no window of its own.
 function Own.word(name: string): boolean
   if not Own.has(name) then return false end
   local source = Own.text("apps/" .. name .. "/main.tl")
-  return (source:find("Link.does(", 1, true) ~= nil or source:find("Link.from", 1, true) ~= nil) and source:find("Link.own", 1, true) == nil
+  return (source:find("Link.word(", 1, true) ~= nil or source:find("Link.does(", 1, true) ~= nil or source:find("Link.from", 1, true) ~= nil) and source:find("Link.own", 1, true) == nil and source:find("WINDOWID", 1, true) == nil
 end
 
---- Returns the words of a line that only runs an app, without anything that a shell must read. Returns nil for another line. In the line of a word,
---- fewer signs are for the shell, because the name of a file can have the others, and `New *.md` lists files.
-function Own.plain(line: string): {string}?
-  if Own.word(line:match("^%S+") or "") then
+--- Returns the words of a line that only runs an app, without anything that a shell must read. Returns nil for another line. In the line of a `word`
+--- of the tags, fewer signs are for the shell, because the name of a file can have the others, and `New *.md` lists files.
+function Own.plain(line: string, word: boolean): {string}?
+  if word then
     local _, quotes = line:gsub("'", "")
     if quotes > 1 or line:find('[;|<>$`"\\\n]') ~= nil or (line .. " "):find("&[&%s]") ~= nil then
       return nil
@@ -83,8 +103,8 @@ function Own.plain(line: string): {string}?
     return nil
   end
   local all: mut {string} = {}
-  for word in line:gmatch("%S+") do
-    all[#all + 1] = word
+  for one in line:gmatch("%S+") do
+    all[#all + 1] = one
   end
   local first = all[1]
   if first == nil or not Own.has(first) then return nil end
