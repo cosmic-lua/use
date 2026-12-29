@@ -17,7 +17,11 @@ end
 
 local function test_a_search_keeps_the_line_that_it_replaces()
   local line = Line.new("make test")
-  assert(typed(line, "make test", { "L", "Lo", "Loo", "Look", "Look ", "Look a" }) == "search|make test")
+  assert(typed(line, "make test", { "L", "Lo", "Loo", "Look", "Look " }) == "begin|make test")
+  -- The search waits for the place from which it goes.
+  assert(typed(line, "Look ", { "Look a" }) == "|make test")
+  line:look("Look a", 0)
+  assert(typed(line, "Look a", { "Look ab" }) == "search|make test")
   assert(line:back() == "make test")
   -- Also when the person deletes the line first, or types another one before.
   assert(typed(Line.new("make"), "make", { "mak", "ma", "m", "", "L", "Look " }) == "begin|make")

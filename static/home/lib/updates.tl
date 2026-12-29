@@ -3,6 +3,7 @@
 --- last one that it has. Here are the changes since then.
 
 local Json = require("cosmic.json")
+local Lines = require("lib.lines")
 
 --- The maximum number of changes that are kept, and the maximum size in bytes of their texts.
 local MOST <const>, BYTES <const> = 4096, 8 << 20
@@ -65,12 +66,43 @@ local function after(text: string, change: Change): string
   return text:sub(1, change.at - 1) .. change.now .. text:sub(change.at + #change.was)
 end
 
-local class Updates
-  --- A change, and the number of the update that tells the page of it.
-  record Update
-    n: integer
-    change: Change
+--- A change, and the number of the update that tells the page of it.
+local record Update
+  n: integer
+  change: Change
+end
+
+--- Returns the changes in `log` that the page did not have when it had the update `on`, oldest first. Output that follows other output is one change.
+local function since(log: {Update}, on: integer): {Change}
+  local runs: mut {mut {at: integer, was: string, parts: mut {string}, size: integer}} = {}
+  for _, one in ipairs(log) do
+    if one.n <= on then continue end
+    local its, last = one.change, runs[#runs]
+    if last ~= nil and its.was == "" and its.at == last.at + last.size then
+      last.parts[#last.parts + 1] = its.now
+      last.size = last.size + #its.now
+    else
+      runs[#runs + 1] = { at = its.at, was = its.was, parts = { its.now }, size = #its.now }
+    end
   end
+  local changes: mut {Change} = {}
+  for i, one in ipairs(runs) do
+    changes[i] = { at = one.at, was = one.was, now = table.concat(one.parts) }
+  end
+  return changes
+end
+
+--- Returns the text before `changes` were made. After them it is `body`.
+local function before(body: string, changes: {Change}): string
+  local base = body
+  for i = #changes, 1, -1 do
+    local one = changes[i]!
+    base = after(base, { at = one.at, was = one.now, now = one.was })
+  end
+  return base
+end
+
+local class Updates
   --- The text after all changes.
   mut text: string
   --- The number of the last update, and of the last one whose changes are not kept any more.
@@ -102,6 +134,22 @@ local class Updates
     return self.n
   end
 
+  --- Returns where `unit`, a position in UTF-16 units of the text on the page, is in `body`, the text now. `on` is the number of the last update that
+  --- the page had. The position moves with the words behind it.
+  function place(self, body: string, on: integer, unit: integer): integer
+    self:took(body)
+    if on < self.gone or on > self.n then return unit end
+    local changes = since(self.log, on)
+    if #changes == 0 then return unit end
+    local at = Lines.byte(before(body, changes), unit)
+    for _, one in ipairs(changes) do
+      local from = one.at - 1
+      if from > at then continue end
+      at = if from + #one.was <= at then at + #one.now - #one.was else from + #one.now end
+    end
+    return Lines.units(body, at)
+  end
+
   --- Returns whether there are changes that the page did not have when the person typed last.
   function waits(self): boolean return #self.log > 0 end
 
@@ -112,28 +160,8 @@ local class Updates
     local log, last = self.log, self.n + 1
     self.log, self.bytes, self.text = {}, 0, data
     if on == nil or on < self.gone or on > self.n then return data end
-    -- Output that follows other output is one change.
-    local runs: mut {mut {at: integer, was: string, parts: mut {string}, size: integer}} = {}
-    for _, one in ipairs(log) do
-      if one.n <= on then continue end
-      local its, before = one.change, runs[#runs]
-      if before ~= nil and its.was == "" and its.at == before.at + before.size then
-        before.parts[#before.parts + 1] = its.now
-        before.size = before.size + #its.now
-      else
-        runs[#runs + 1] = { at = its.at, was = its.was, parts = { its.now }, size = #its.now }
-      end
-    end
-    local changes: mut {Change} = {}
-    for i, one in ipairs(runs) do
-      changes[i] = { at = one.at, was = one.was, now = table.concat(one.parts) }
-    end
-    local base = body
-    for i = #changes, 1, -1 do
-      local one = changes[i]!
-      base = after(base, { at = one.at, was = one.now, now = one.was })
-    end
-    local its = difference(base, data)
+    local changes = since(log, on)
+    local its = difference(before(body, changes), data)
     local mine: Change = { at = its.at, was = its.was, now = its.now }
     for _, one in ipairs(changes) do
       if not moved(one, mine) then return data end
