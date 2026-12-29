@@ -3871,7 +3871,8 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     if its == nil then return nil, Failure.new(rest .. ": there is no such word") end
     return control(going.target(part, its), its.does)
   end
-  local able, lack = Able.does(word)
+  -- A line such as `draw pen` is for this program, and not for the host.
+  local able, lack = Able.does(if rest == "" then word else "" end)
   if able == nil then return nil, lack end
   if word == "run" or word == "press" then
     rest = String.trim(rest)

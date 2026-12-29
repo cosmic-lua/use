@@ -1,6 +1,7 @@
 --- What a few letters find in the list below `Go` and `Do`.
 
 local Desk = require("tests.desk")
+local Fs = require("cosmic.fs")
 local Lines = require("lib.lines")
 local Palette = require("lib.palette")
 local String = require("cosmic.string")
@@ -223,6 +224,14 @@ local function test_no_word_that_the_host_lacks()
     assert((desk.refused or ""):find("Talk: this app cannot do that yet", 1, true) ~= nil, desk.refused)
     desk:ctl("home.md", "draw")
     assert((desk.refused or ""):find("Draw: this app cannot do that yet", 1, true) ~= nil, desk.refused)
+    desk:ctl("home.md", "draw pen")
+    assert(desk.refused == nil, desk.refused)
+    -- An app of the person with such a name is one like any other.
+    desk:put("apps/Talk/main.tl", "print('mine')\n")
+    types(desk, "page", "Do Tal")
+    assert(String.starts_with(listed(desk), ">Talk"), listed(desk))
+    desk:ctl("page", "pick gone")
+    assert(Fs.remove(desk.home .. "/apps/Talk/main.tl"))
     desk:ctl("page", "lock")
     desk:heard("lock", function(): boolean return true end)
     -- A later version of the host can listen.
