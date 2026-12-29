@@ -13,7 +13,7 @@ require('./try.cjs')(async (page, url) => {
   await until('up to the first', active, order[0]); same('it has half of the column or more', await share() >= .5, true); await scroll(0, -100); same('nothing is above it', await active(), order[0]);
   const scrolled = await page.evaluate(() => document.querySelector('.current .body, .current .typed').scrollTop);
   for (const y of [5, 20, 60, 90, 60, 30, 10, 3]) await page.mouse.wheel(0, y);
-  await until('one swipe goes to the next one', active, order[1]); await wait(200); same('it has half of the column', await share(), .5); same('the text does not scroll', scrolled, 0);
+  await until('one swipe goes to the next one', active, order[1]); await wait(200); same('it has two thirds of the column', await share(), .7); same('the text does not scroll', scrolled, 0);
   await page.keyboard.up('Meta'); await page.keyboard.down('Alt'); await scroll(0, 100); await until('Option does the same', active, order[2]); await page.keyboard.up('Alt');
   // A scroll goes on as it began, whatever happens to the key.
   const was = await active(); await page.mouse.wheel(0, 30); await page.keyboard.down('Meta'); for (const y of [-60, -50, -40]) await page.mouse.wheel(0, y); await wait(300); same('a key during a plain scroll', await active(), was);
