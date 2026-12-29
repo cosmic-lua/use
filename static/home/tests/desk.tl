@@ -115,6 +115,10 @@ local class Desk
   parts: mut {string: Part}
   --- The ids of the windows, by column.
   mut columns: mut {{string}}
+  --- The numbers of the columns in view, such as `2,3`.
+  mut seen: string
+  --- Whether the page holds the view itself, as the apps for the Mac and the iPhone do.
+  mut reports: boolean
   column_ids: mut {string}
   mut page_tag: string
   mut page_status: string
@@ -124,7 +128,7 @@ local class Desk
   mut restart: boolean
   child: Child.Handle
   --- The size of the page.
-  width: integer
+  mut width: integer
   height: integer
   --- The descriptor that the program reads.
   input: integer
@@ -156,7 +160,7 @@ local class Desk
       if kind == "status" then self.page_status = html end
       return
     end
-    if id ~= "" then
+    if id ~= "" and kind ~= "layout" then
       local part = part_of(self.parts, id)
       if kind == "tag" then
         part.tag = text
@@ -198,6 +202,7 @@ local class Desk
         table.remove(self.columns)
         table.remove(self.column_ids)
       end
+      local seen: mut {string} = {}
       for _, column in ipairs(assert(said.columns)) do
         local ids: mut {string} = {}
         for _, one in ipairs(column.windows) do
@@ -205,7 +210,9 @@ local class Desk
         end
         self.columns[#self.columns + 1] = ids
         self.column_ids[#self.column_ids + 1] = column.id
+        if column.seen == true then seen[#seen + 1] = tostring(#self.column_ids) end
       end
+      self.seen = table.concat(seen, ",")
     elseif kind == "restart" then
       self.restart = true
     elseif kind == "ready" then
@@ -214,6 +221,39 @@ local class Desk
       self.did = assert(said.n)
       if self.did == self.asked then self.refused = said.error end
     end
+  end
+
+  --- The names of the windows in view, by column, such as `home.md a.txt | b.txt`.
+  function shown(self): string
+    local out: mut {string} = {}
+    for i = #self.said, 1, -1 do
+      local columns = self.said[i]!.columns
+      if columns == nil then continue end
+      for n, column in ipairs(columns) do
+        local names: mut {string} = {}
+        for _, one in ipairs(column.windows) do
+          if one.seen then
+            names[#names + 1] = (part_of(self.parts, one.id).tag:match("^%s*([^%s|]*)")) or ""
+          end
+        end
+        out[n] = table.concat(names, " ")
+      end
+      break
+    end
+    return table.concat(out, " | ")
+  end
+
+  --- Returns the window `name` as the last layout has it.
+  function row(self, name: string): Host.Row
+    local id = self:window(name).id
+    for i = #self.said, 1, -1 do
+      for _, column in ipairs(self.said[i]!.columns or {}) do
+        for _, one in ipairs(column.windows) do
+          if one.id == id then return one end
+        end
+      end
+    end
+    error(name .. " is in no layout")
   end
 
   --- Returns what the page shows, for the message of a test that fails.
@@ -515,11 +555,7 @@ local class Desk
       rows[#rows + 1] = { id = id, tag = 24, text = 20 * (lines + 1) }
     end
     self.sent = self.sent + 1
-    assert(self.writer:write(assert(Json.encode({ n = self.sent, path = "page/room", data = assert(Json.encode({ width = self.width, zone = "UTC", parts = Json.array(rows) })) })) .. "\n"))
-    -- The page shows two columns. A new column comes into view, and it is the last one.
-    self.sent = self.sent + 1
-    local view = assert(Json.encode({ first = self.column_ids[math.max(1, #self.column_ids - 1)] or "", fits = math.min(2, #self.column_ids), shares = "{}" }))
-    assert(self.writer:write(assert(Json.encode({ n = self.sent, path = "page/view", data = view })) .. "\n"))
+    assert(self.writer:write(assert(Json.encode({ n = self.sent, path = "page/room", data = assert(Json.encode({ width = self.width, least = if self.reports then Json.null else 320 end, single = self.width <= 600, zone = "UTC", parts = Json.array(rows) })) })) .. "\n"))
   end
 
   --- Ends the program as a person who closes the page, which keeps the state of the windows.
@@ -555,7 +591,7 @@ local function start(home: string, options: Desk.Options): Desk
   local started = Test.cosmic({ "main.tl" }, { cwd = home .. "/apps/windows", env = env, stdin = pipe.reader, stdout = "stream", stderr = "inherit", timeout_ns = Child.FOREVER })
   local child = assert(Child.start(started.argv, started.options))
   assert(sys.close(pipe.reader))
-  local desk: Desk = { home = home, env = options.env, parts = {}, columns = {}, column_ids = {}, page_tag = "", page_status = "", said = {}, restart = false, child = child, input = pipe.writer, writer = Stream.to_fd(pipe.writer), ready = false, ended = false, sent = 0, did = 0, asked = 0, width = options.width or 1000, height = options.height or 700, refused = nil, focused = "" }
+  local desk: Desk = { home = home, env = options.env, parts = {}, columns = {}, seen = "", reports = false, column_ids = {}, page_tag = "", page_status = "", said = {}, restart = false, child = child, input = pipe.writer, writer = Stream.to_fd(pipe.writer), ready = false, ended = false, sent = 0, did = 0, asked = 0, width = options.width or 1000, height = options.height or 700, refused = nil, focused = "" }
   Poll.spawn(function()
     for line in Stream.lines(assert(child.stdout_stream), 64 << 20):each() do
       local said = assert(MESSAGE:decode_into(line))

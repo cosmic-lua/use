@@ -3,6 +3,7 @@
 import AppKit
 import ImageIO
 import AVFoundation
+import CryptoKit
 import Desk
 import Host
 import Inside
@@ -57,18 +58,18 @@ final class Held: Keys {
   func all() -> [String: String] { lock.withLock { held } }
   func keep(_ key: String?, for host: String) { lock.withLock { held[host] = key } }
 }
-/// Stands for the Secure Enclave, which needs a person.
+/// Stands for the Secure Enclave and for a passkey, which need a person.
 final class Stand: Seal {
   let key = Data((0..<32).map { _ in UInt8.random(in: 0...255) }); var refuses = false, asked = 0
   func make() async throws -> (key: Data, record: Data) { let record = Data("{\"stand\": 1}".utf8); return (try await open(record), record) }
   func open(_ record: Data) async throws -> Data { asked += 1; if refuses { throw Fault("nobody confirmed") }; return key }
 }
-let seal = Stand(), root = URL(fileURLWithPath: CommandLine.arguments[1]), out = URL(fileURLWithPath: CommandLine.arguments[2]), disk = out.appendingPathComponent("disk"), keys = Held()
+let seal = Stand(), pass = Stand(), root = URL(fileURLWithPath: CommandLine.arguments[1]), out = URL(fileURLWithPath: CommandLine.arguments[2]), disk = out.appendingPathComponent("disk"), keys = Held()
 NSApplication.shared.setActivationPolicy(.prohibited)
 let places = Places(disk: disk, cosmic: root.appendingPathComponent("cosmic"), bridge: root.appendingPathComponent("bridge.tl"))
 /// Stand-ins for Claude Code and Antigravity (tests/bridge), which `COSMIC` runs. They keep their files in a home folder of this test.
 let stand = URL(fileURLWithPath: CommandLine.arguments[3]).path, person = out.appendingPathComponent("person"), agents = ["HOME": person.path, "COSMIC": root.appendingPathComponent("cosmic").path, "PATH": out.path + "/programs:" + stand + ":" + (ProcessInfo.processInfo.environment["PATH"] ?? "")]
-let desk = Desk(places, keys: keys, seal: seal, bridge: Bridge(places, variables: agents), carry: Inside.carry(disk: disk, parts: root), fonts: root.appendingPathComponent("fonts")), page = desk.page
+let helper = Bridge(places, variables: agents)!, desk = Desk(places, keys: keys, seal: seal, pass: pass, bridge: helper, carry: Inside.carry(disk: disk, parts: root), fonts: root.appendingPathComponent("fonts")), page = desk.page
 
 /// Waits until `right` is true, for 30 seconds at most.
 @discardableResult func until(_ what: String, _ is_: @autoclosure () -> Any = "", within limit: Double = 30, _ right: () -> Bool) -> Bool {
@@ -537,6 +538,16 @@ func script(_ name: String, _ lines: String) -> String {
   let file = out.appendingPathComponent("programs/\(name)"); try! FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
   try! Data("#!/bin/sh\n\(lines)\n".utf8).write(to: file); chmod(file.path, 0o755); return file.path
 }
+// The app of TestFlight signs in to the bridge that the person started. The bridge of this test has no such key at first.
+let door = URL(string: helper.environment["BRIDGE"]! + "/sign-in")!; var codes = 0; page.code = { codes += 1; return " http://localhost:8100/sign-in#wrong\n" }
+page.browse(door); until("the first sign-in asks for the code, and a wrong one does not open the bridge", page.says) { page.says == "Not signed in to the bridge: this is not the code that it printed last" && codes == 1 && pass.asked == 1 }
+page.press("win write page/status hello", in: nil); until("the status is another one", page.says) { page.says == "hello" }
+page.browse(door); until("a key that the bridge does not know needs the code, and asks for the passkey only once", [page.says, codes, pass.asked] as [Any]) { page.says.hasPrefix("Not signed in") && codes == 2 && pass.asked == 2 }
+page.browse(URL(string: door.absoluteString + "#new")!); until("a person can ask for a new key", [codes, pass.asked]) { codes == 3 && pass.asked == 3 }
+let doors = person.appendingPathComponent(".use-bridge"); try! FileManager.default.createDirectory(at: doors, withIntermediateDirectories: true)
+let hex = { (data: any Sequence<UInt8>) in data.map { String(format: "%02x", $0) }.joined() }; try! Data(("00\n" + hex(SHA256.hash(data: Data(hex(pass.key).utf8)))).utf8).write(to: doors.appendingPathComponent("key"))
+page.browse(door); until("a key that it knows opens it", page.says) { page.says == "Signed in to the bridge" }; expect("without the code", codes == 3 && pass.asked == 4, [codes, pass.asked])
+
 page.press("Del", in: "+Claude"); until("the window of the agent goes") { page.tag("+Claude") == nil }
 let broken = script("claude", "echo 'no model' >&2; exit 3"); page.ask("home.md", "Claude sonnet low"); until("a window for another agent opens") { page.tag("+Claude") != nil }; settle(0.5)
 page.ask("+Claude", "hello"); until("an agent that ends says why", page.text("+Claude") ?? "") { page.text("+Claude")?.contains("Claude Code ended: no model") == true }; try! FileManager.default.removeItem(atPath: broken)

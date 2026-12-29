@@ -23,6 +23,10 @@ https://cosmic-desktop.cosmic-as.workers.dev/*
 ]]
 local PAGES <const>: {string} = { "/", "/index.html", "/invite", "/your*", "/try/*", "/docs*", "/errors*", "/guides*", "/help*", "/sign-in*" }
 
+--- The apps that can use the passkeys of this site, by the id of their team at Apple and their own. Apple's servers read this file, and give it to the Macs
+--- and iPhones that have the app.
+local APPS <const> = '{"webcredentials":{"apps":["5843679PR7.as.cosmic.app"]}}\n'
+
 local function put(path: string, data: string)
   assert(Fs.mkdirs(Fs.dirname(path)))
   assert(Fs.write(path, data))
@@ -64,6 +68,8 @@ local function make()
   for _, folder in ipairs({ "apps", "lib", "views" }) do
     headers[#headers + 1] = "/home/" .. folder .. "/*\n  Content-Type: text/plain; charset=utf-8\n"
   end
+  put(making .. "/.well-known/apple-app-site-association", APPS)
+  headers[#headers + 1] = "/.well-known/apple-app-site-association\n  Content-Type: application/json\n"
   put(making .. "/_headers", table.concat(headers))
   -- A browser does not keep the documentation, which is larger than the page and its programs are.
   local online: mut {string} = { "404.html" }
