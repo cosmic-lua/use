@@ -135,9 +135,9 @@ public final class Page: NSView, Owner {
     }
     do {
       if !bridged { bridged = true; bridge?.start() }
-      waits = nil; goes = saved != nil
+      waits = nil; goes = false
       if try machine.start(keys: keys.all(), saved: saved) {
-        waits = Date()
+        waits = Date(); goes = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self, weak machine] in if let self, let machine, machine === self.machine, self.waits != nil { self.stop(); self.start() } }
       }
       room()
