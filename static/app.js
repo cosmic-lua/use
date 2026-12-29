@@ -98,7 +98,13 @@ class Tag {
     Object.assign(element, {contentEditable: 'plaintext-only', role: 'textbox', ariaLabel: 'Tag', spellcheck: false, autocapitalize: 'off', enterKeyHint: 'go'});
     Object.assign(this, {element, owner}); Tag.all.add(this);
     element.addEventListener('blur', () => { if (this.completing || this.completes) this.complete('end'); });
-    element.addEventListener('input', () => { this.fresh = true; Tag.mark(); write(`${owner.id}/tag`, element.textContent.replaceAll('\n', ' ')); if (owner.seeking) owner.seeks(); });
+    element.addEventListener('focus', () => this.stays());
+    element.addEventListener('input', event => {
+      this.fresh = true; Tag.mark(); write(`${owner.id}/tag`, element.textContent.replaceAll('\n', ' '));
+      // A typed `Look` searches as the shortcut does. In the tag of an agent, the words are a message, and over a selection they are a note.
+      if (event.isTrusted && owner.kind === 'window' && !owner.seeking && !owner.asking && !owner.input && /\|\s*Look\s/.test(element.textContent)) owner.sought();
+      if (owner.seeking) owner.seeks();
+    });
     element.addEventListener('keydown', event => {
       if (event.isComposing || event.defaultPrevented) return;
       if (event.key === 'Escape' && owner.seeking) { event.preventDefault(); owner.unseek(); return; }
@@ -112,7 +118,8 @@ class Tag {
       if (event.key === 'Escape' && this.barred) { event.preventDefault(); this.unbar(); return; }
       if (event.key !== 'Enter') return;
       event.preventDefault();
-      if (owner.seeking) owner.seeks(event.shiftKey ? 'last' : 'next'); else this.enter();
+      // On a word before the bar, Enter runs that word, also during a search.
+      if (owner.seeking && getSelection().focusOffset > element.textContent.indexOf('|')) owner.seeks(event.shiftKey ? 'last' : 'next'); else this.enter();
     });
     element.addEventListener('blur', () => { this.barred = false; });
     element.addEventListener('pointermove', event => { if (event.pointerType === 'mouse') button.follow(this, event); });
@@ -162,7 +169,7 @@ class Tag {
     if (talk.hears(owner)) return talk.stop(() => this.enter(note));
     const {asking, held} = owner, at = getSelection(), before = new Range(), here = at.rangeCount && element.contains(at.anchorNode) ? at.getRangeAt(0) : undefined;
     before.selectNodeContents(element); if (here) before.setEnd(here.startContainer, here.startOffset);
-    const from = before.toString().length;
+    const from = before.toString().length; this.stays();
     this.does('enter', `${JSON.stringify({from, to: from + (here ? here.toString().length : 0), note, fresh, asking, held: held && {text: held.text, start: held.start, end: held.end, jumped: held.jumped}})}`);
   }
   /** Whether the right end of the tag lists the matches of a completion. */
@@ -179,28 +186,40 @@ class Tag {
   }
   /** Runs a typed line. */
   run(line) { this.does('run', line); }
-  /** Runs a command of the tag or a button of the body. */
+  /** Runs a command of the tag, a button of the body, or the line of a shortcut. The program answers with `does` if the command is one of `act`. */
   press(what) {
     const {owner} = this;
-    if (what === 'Back' && owner.kind === 'page') back(); else if (what === 'Draw' && owner.kind === 'page') sketch(); else if (what === 'Talk' && owner.kind !== 'column') speak(owner); else if (what === 'Load_speech') talk.load(owner); else if (what === 'Enter' && owner.kind === 'window') this.enter(); else if (what === 'Note' && owner.kind === 'window') this.enter(true); else if ((what === 'Send' || what === 'Now') && owner.kind === 'window') owner.send(what.toLowerCase()); else this.does('press', what);
+    if (what === 'Back' && owner.kind === 'page') back(); else if (what === 'Draw' && owner.kind === 'page') sketch(); else if (what === 'Talk' && owner.kind !== 'column') speak(owner); else if (what === 'Load_speech') talk.load(owner); else if (what === 'Enter' && owner.kind === 'window') this.enter(); else if (what === 'Note' && owner.kind === 'window') this.enter(true); else if (what === 'Send' && owner.kind === 'window') owner.send('send'); else this.does('press', what);
   }
-  /** Runs a shortcut. `here` is true if the cursor is in the tag. Returns false if the browser must handle the keys itself. */
+  /**
+   * Does the commands that need the page: the selection, the cursor or the search. A shortcut, a typed line and a press all come here. `here` is true if
+   * the command is for the text of the tag. Returns undefined if the page does not know the command, and false if only a window has it.
+   */
+  act(what, here = false) {
+    const {owner} = this, look = /^Look(?:\s+(.*))?$/.exec(what);
+    if (what === 'Back') { back(); return true; }
+    if (what === 'Bar') { if (here && this.barred) this.unbar(); else this.bar(); return true; }
+    if (owner.kind !== 'window') return look || /^(Next|Previous|All|More|Less|Run|Now|Comment)$/.test(what) ? false : undefined;
+    if (look) owner.seek(look[1]);
+    else if (what === 'Next' || what === 'Previous') { if (owner.seeking && document.activeElement === this.element) owner.seeks(what === 'Next' ? 'next' : 'last'); else this.does(what.toLowerCase(), ''); }
+    else if (what === 'All') owner.all();
+    else if (what === 'More' || what === 'Less') owner.grow(what === 'More');
+    else if (what === 'Run' || what === 'Now' || what === 'Comment') {
+      if (talk.hears(owner)) talk.stop(() => this.act(what, here));
+      else if (what === 'Run' && !here && owner.console && !owner.rendered && !owner.held?.text && !owner.asking) owner.enter();
+      else { owner.sent = owner.text; this.does('key', `${what} ${JSON.stringify({here, asking: !!owner.asking, words: !!this.line})}`); }
+    } else return undefined;
+    return true;
+  }
+  /** Runs the line of a shortcut. `here` is true if the cursor is in the tag. Returns false if the browser must handle the keys itself. */
   key(what, here) {
-    const {owner} = this, window = owner.kind === 'window';
-    if (what === 'Back') return back();
-    if (what === 'Left' || what === 'Right') return view.turn(what === 'Left' ? -1 : 1);
-    const number = /^Column ([1-9]\d*)$/.exec(what)?.[1];
-    if (number) return view.go(Number(number));
+    const {owner} = this;
     // If the cursor is in the tag, these shortcuts apply to the text of the tag, unless the tag waits for the words of a note.
     if (here && what === 'All' && !(owner.asking && !this.line)) return this.all();
     if (here && (what === 'Undo' || what === 'Redo')) return false;
-    if (what === 'All') return window && owner.all();
-    if (what === 'Bar') { if (here && this.barred) this.unbar(); else this.bar(); return; }
-    if (what === 'Find') return window && owner.seek();
-    if (what === 'Look' && here && owner.seeking) return owner.seeks('next');
-    if (what === 'More' || what === 'Less') return window && owner.grow(what === 'More');
-    if (what === 'Run' || what === 'Now' || what === 'Shell') { if (!window) return false; if (talk.hears(owner)) return talk.stop(() => this.key(what, here)); if (what === 'Run' && !here && owner.console && !owner.rendered && !owner.held?.text && !owner.asking) return owner.enter(); owner.sent = owner.text; return this.does('key', `${what} ${JSON.stringify({here, asking: !!owner.asking, words: !!this.line})}`); }
-    this.press(what);
+    const did = this.act(what, here);
+    if (did === undefined) this.press(what);
+    return did;
   }
   /** Moves the cursor to the line after the bar, and selects it, so that the next words replace it. */
   bar() {
@@ -210,10 +229,11 @@ class Tag {
   }
   /** Moves the cursor from the bar back into the text of the window. */
   unbar() { this.barred = false; const {box} = this.owner.box ? this.owner : current ?? {}; box ? box.focus({preventScroll: true}) : this.element.blur(); }
-  /** Does what the program answers to the shortcuts Run, Now and Shell. */
-  act(as) {
+  /** Does what the program answers to Run, Now and Comment. */
+  acts(as) {
     const {owner} = this;
     if (as === 'run') owner.run(); else if (as === 'quote') owner.quote(); else if (as === 'send' || as === 'now') owner.send(as, owner.sent);
+    else if (as === 'note') this.enter(true);
     else if (as.startsWith('note ')) { this.enter(true); write(`${owner.id}/ctl`, `${as.slice(5)} notes`); }
     else { if (as === 'now back') owner.send('now', owner.sent); owner.noted(); back(); }
   }
@@ -241,6 +261,8 @@ class Tag {
     const [start, end] = left ? [0, text.slice(0, bar).trimEnd().length] : right ? [bar + 1 + text.slice(bar + 1).search(/\S|$/), text.length] : [0, text.length];
     if (from <= start && to >= end) at.setBaseAndExtent(node, 0, node, text.length); else at.setBaseAndExtent(node, start, node, end);
   }
+  /** Remembers the line, which returns after a search that replaces it. */
+  stays() { if (!/^Look\b/.test(this.line)) this.was = this.line; }
   /** Returns the text after the bar. */
   get line() { return this.element.textContent.split('|').slice(1).join('|').trim(); }
   /** Sets the text after the bar to `line`. If `cursor` is true, moves the cursor to its end. */
@@ -261,7 +283,7 @@ class Tag {
       // Keep the cursor beside the same words.
       at.collapse(element.firstChild ?? element, Math.max(0, Math.min(text.length, same === inside ? inside : inside + text.length - old.length)));
     }
-    Tag.mark();
+    this.stays(); Tag.mark();
   }
   gone() { Tag.all.delete(this); if (button.tag === this) button.leave(); Tag.mark(); }
 }
@@ -404,8 +426,8 @@ CSS.registerProperty?.({name: '--column-width', syntax: '<length>', inherits: tr
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 /** A scroll moves the view after this many pixels. Before that, the page follows by this share of the way. The rest of the move takes QUICK milliseconds. */
 const ENOUGH = 80, RESIST = .35, QUICK = 140;
-/** The states of a program that a column shows while it is out of view, the most urgent first. */
-const URGENT = ['blocked', 'error', 'done', 'working'];
+/** The states of a program that the number of a column shows, the most urgent first. */
+const URGENT = ['blocked', 'error', 'working', 'done'];
 /**
  * Returns whether the step `x` of a scroll at the time `now` belongs to one that has moved the view: what the fingers still do, and what a trackpad
  * sends after they have left. A scroll that became much slower and then faster is a new one. One
@@ -527,7 +549,7 @@ const view = {
     if (!still.matches) { strip.style.scrollSnapType = 'none'; strip.scrollLeft = this.start + its.off * RESIST; }
     its.timer = setTimeout(() => { its.done = true; this.slide(); }, 120);
   },
-  /** A scroll up or down with Cmd or Option, as `pull` is for one to a side. */
+  /** A scroll up or down with Cmd, as `pull` is for one to a side. */
   climb: undefined,
   /**
    * Goes to the next window of `column` below or above, after a scroll by `y` pixels: one window for each scroll. The window grows with resistance, as
@@ -590,13 +612,13 @@ const view = {
     const {all} = columns, {seen, numbers} = this;
     while (numbers.children.length > all.length + 1) numbers.lastChild.remove();
     while (numbers.children.length < all.length + 1) {
-      const one = document.createElement('button'), n = numbers.children.length + 1; one.textContent = one.dataset.n = n; one.append(orbit()); one.tabIndex = -1;
+      const one = document.createElement('button'), n = numbers.children.length + 1; one.textContent = one.dataset.n = n; one.tabIndex = -1;
       one.addEventListener('mousedown', event => event.preventDefault()); one.addEventListener('click', () => this.go(n)); numbers.append(one);
     }
     [...numbers.children].forEach((one, n) => {
       const shows = seen.includes(all[n]);
-      // A column out of view shows the most urgent state of its windows.
-      const state = shows ? '' : URGENT.find(state => all[n]?.windows.all.some(({now}) => now === state)) ?? ''; one.dataset.state = state;
+      // The number shows the most urgent state of the windows in the column, in view or not. The person sees the end of a work in the current window itself.
+      const state = URGENT.find(state => all[n]?.windows.all.some(one => one.now === state && !(one === current && (state === 'done' || state === 'error')))) ?? ''; one.dataset.state = state;
       one.classList.toggle('seen', shows); one.ariaCurrent = shows ? 'true' : null; one.classList.toggle('next', n === all.length); one.ariaLabel = n === all.length ? 'A new column' : `Column ${n + 1}${state ? `, ${state}` : ''}`;
     });
     numbers.classList.toggle('some', all.length > 1);
@@ -833,14 +855,17 @@ addEventListener('keydown', event => {
 addEventListener('copy', event => {
   const {held, tag} = current ?? {};
   if (!held?.text || document.activeElement !== tag.element || !getSelection().isCollapsed) return;
-  let {text} = held;
-  if (current.rendered && held.range) {
-    // Only a selection of the browser gives the visible lines, so create one briefly.
-    const at = getSelection(), {focusNode, focusOffset} = at;
-    at.removeAllRanges(); at.addRange(held.range); text = at.toString() || text; at.collapse(focusNode, focusOffset);
-  }
-  event.preventDefault(); event.clipboardData.setData('text/plain', text);
+  event.preventDefault(); event.clipboardData.setData('text/plain', selection(current));
 });
+/** Returns the selected text of a window, with the line breaks that the person sees. */
+function selection({held, rendered}) {
+  if (!rendered || !held.range) return held.text;
+  // Only a selection of the browser gives the visible lines, so create one briefly.
+  const at = getSelection(), {anchorNode, anchorOffset, focusNode, focusOffset} = at;
+  at.removeAllRanges(); at.addRange(held.range); const text = at.toString() || held.text;
+  if (anchorNode) at.setBaseAndExtent(anchorNode, anchorOffset, focusNode, focusOffset); else at.removeAllRanges();
+  return text;
+}
 
 /** The images in the texts, by path: the time of the last change of the file, and the address of its bytes in this page. */
 const pictures = new Map();
@@ -1041,7 +1066,7 @@ class Window {
   /** Makes this window active. Only the active window has a selection. */
   choose() {
     if (current !== this) current?.element?.classList.remove('current');
-    const other = current !== this; if (other && current?.quoting) current.noted(); if (other) current?.saw(); current = this; const column = columns.all.find(({windows}) => windows === this.within); if (column) column.was = this; this.element.classList.add('current'); if (other) Tag.mark();
+    const other = current !== this; if (other && current?.quoting) current.noted(); if (other) current?.saw(); current = this; const column = columns.all.find(({windows}) => windows === this.within); if (column) column.was = this; this.element.classList.add('current'); if (other) { Tag.mark(); view.draw(); }
     this.saw();
   }
   /** Returns whether text is selected in the rendered body. A selection that starts in this window also ends in it, wherever the mouse is. */
@@ -1143,11 +1168,11 @@ class Window {
   }
   /** Returns the visible range of a selection. */
   shows(held) { return held.range?.startContainer.isConnected && !held.range.collapsed ? held.range : this.find(held); }
-  /** Runs the line at the cursor, or the selection. */
+  /** Runs the selection, or the line at the cursor. */
   run() {
-    const {text: value, cursor: [from, to]} = this;
-    const line = from === to ? value.slice(value.lastIndexOf('\n', from - 1) + 1).split('\n')[0] : value.slice(from, to);
-    if (line.trim()) this.tag.run(line.trim());
+    const {text: value, held, rendered, cursor: [from]} = this;
+    const line = held?.text ? selection(this) : (rendered ? '' : value.slice(value.lastIndexOf('\n', from - 1) + 1).split('\n')[0]);
+    if (line.trim()) this.tag.does('runs', JSON.stringify({text: line.trim()}));
   }
   /**
    * Sends the selection, or else the whole text, to the program that reads it. A text that belongs only to the person is emptied immediately, so
@@ -1182,14 +1207,23 @@ class Window {
     const {text, start, end} = this.held ?? this.before ?? {}, {looked} = this; this.looked = {x, y};
     write(`${this.id}/ctl`, `held ${JSON.stringify({text, start, end})}\nlook ${at}${looked && Math.hypot(x - looked.x, y - looked.y) < 4 ? ' again' : ''}`);
   }
-  /** Writes `Look` in the tag, with the selected words. The page then shows the matches while the person types. The previous line returns on Escape. */
-  seek() {
-    const {tag, held, asking, box} = this, {element} = tag, here = document.activeElement === element, {left, top} = box.getBoundingClientRect();
-    const words = !here && held?.text && held.text.length < 200 && !held.text.includes('\n') ? held.text.trim() : /^Look\s+(.*)$/.exec(tag.line)?.[1] ?? '';
-    // The search starts at the selection, at the cursor, or at the first visible line.
-    if (!here || !this.seeking) this.seeking = {line: this.seeking?.line ?? asking?.line ?? tag.line, from: held?.start ?? (document.activeElement === this.typed ? this.cursor[0] : this.under_mouse({clientX: left + 24, clientY: top + 24})) ?? 0};
-    this.asking = null; tag.put(`Look ${words}`);
+  /**
+   * Writes `Look` in the tag, with the `words`, the selected words, or those that are there already. The page then shows the matches while the person
+   * types. The previous line returns on Escape.
+   */
+  seek(words) {
+    const {tag, held} = this, {element} = tag, inside = this.seeking && document.activeElement === element;
+    words ??= !inside && held?.text && held.text.length < 200 && !held.text.includes('\n') ? held.text.trim() : /^Look\s+(.*)$/.exec(tag.line)?.[1] ?? '';
+    this.sought(); tag.put(`Look ${words}`);
     const node = element.firstChild; getSelection().setBaseAndExtent(node, node.length - words.length, node, node.length);
+  }
+  /** Begins a search: at the selection, at the cursor, or at the first visible line. */
+  sought() {
+    const {tag, held, asking, box, seeking} = this, here = document.activeElement === tag.element, {left, top} = box.getBoundingClientRect();
+    // The person can have typed `Look` over the line that was there.
+    const line = seeking?.line ?? asking?.line ?? (/^Look\b/.test(tag.line) ? tag.was ?? '' : tag.line);
+    if (!here || !seeking) this.seeking = {line, from: held?.start ?? (document.activeElement === this.typed ? this.cursor[0] : this.under_mouse({clientX: left + 24, clientY: top + 24})) ?? 0};
+    this.asking = null;
   }
   /** Searches for the words after `Look`: from the start of the search, or for the `next` or the `last` match before it. */
   seeks(how = this.seeking.from) {
@@ -1244,7 +1278,7 @@ class Window {
   }
   /** Adds the selection to the notes and moves there for a comment. If nothing is selected, only moves there. */
   quote() {
-    const {held, asking, tag} = this, {text, start, end} = held?.jumped ? {} : held ?? {};
+    const {held, asking, tag} = this, {text, start, end} = held ?? {};
     write(`${this.id}/ctl`, `quote ${JSON.stringify({text, start, end})}`);
     if (asking) { this.asking = null; tag.put(asking.line, false); }
     if (!text) return;
@@ -1853,22 +1887,22 @@ function settles() {
 columns.element.addEventListener('scroll', event => { if (!map.on && event.target.matches?.('.parts') && (small.matches || event.target === columns.element)) settles(); }, true);
 // A finger takes over from a move that still goes on.
 columns.element.addEventListener('touchstart', () => { if (view.goal) { view.goal = undefined; columns.element.style.scrollSnapType = ''; } }, {passive: true});
-/** The scroll of a wheel or a trackpad that goes on now, and whether it began with Cmd or Option (`held`). It goes on as it began. As in `spent`, one that became much slower and then faster is a new one. */
+/** The scroll of a wheel or a trackpad that goes on now, and whether it began with Cmd (`held`). It goes on as it began. As in `spent`, one that became much slower and then faster is a new one. */
 const wheel = {at: 0, held: false, last: 0, most: 0, slows: false};
 columns.element.addEventListener('wheel', event => {
   const {deltaX, deltaY, deltaMode, target} = event, unit = deltaMode ? 16 : 1, x = deltaX * unit, column = columns.all.find(({element}) => element.contains(target));
-  // With Cmd or Option, the scroll moves between windows and columns, and never the text below the pointer.
+  // With Cmd (Alt on other computers, where the browser zooms with Ctrl), the scroll moves between windows and columns, and never the text below the pointer.
   const now = performance.now(), far = Math.max(Math.abs(deltaX), Math.abs(deltaY)) * unit;
-  if (now - wheel.at > 120 || (wheel.slows && far >= wheel.last * 1.5 + 20)) Object.assign(wheel, {held: event.metaKey || event.altKey, most: 0, slows: false});
+  if (now - wheel.at > 120 || (wheel.slows && far >= wheel.last * 1.5 + 20)) Object.assign(wheel, {held: event.metaKey || (!mac && event.altKey), most: 0, slows: false});
   wheel.most = Math.max(wheel.most, far); wheel.slows ||= far < wheel.most / 2; wheel.last = far; wheel.at = now;
   if (wheel.held && !event.ctrlKey && column && !document.documentElement.classList.contains('map')) {
     event.preventDefault(); if (Math.abs(deltaX) <= Math.abs(deltaY)) view.step(column, deltaY * unit); else if (view.more) view.drag(x);
     return;
   }
-  if (Math.abs(deltaX) <= Math.abs(deltaY) || document.documentElement.classList.contains('map') || !view.more || event.ctrlKey) return;
-  // Code that is wider than its window scrolls first.
-  for (let one = target; one !== columns.element && !(view.pull && performance.now() - view.pull.at < 120); one = one.parentElement) if (one.scrollWidth > one.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(one).overflowX) && (x < 0 ? one.scrollLeft > 0 : one.scrollLeft + one.clientWidth < one.scrollWidth - 1)) return;
-  event.preventDefault(); view.drag(x);
+  if (Math.abs(deltaX) <= Math.abs(deltaY) || event.ctrlKey) return;
+  // Without Cmd, a sideways scroll moves only wide text below the pointer. It never moves the columns.
+  for (let one = target; one !== columns.element; one = one.parentElement) if (one.scrollWidth > one.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(one).overflowX) && (x < 0 ? one.scrollLeft > 0 : one.scrollLeft + one.clientWidth < one.scrollWidth - 1)) return;
+  event.preventDefault();
 }, {passive: false});
 /** The keyboard of a phone covers the page, so set the height of the page to the visible part. */
 function fit() {
@@ -1992,7 +2026,7 @@ const heard = {
   strip({count, first: id, shares}) { view.count = count; if (id) first = id; Object.assign(view.known, JSON.parse(shares ?? '{}')); view.lay(); room(); },
   tag({text}, one) { one?.tag.set(text); one?.fit?.(); },
   words({name, ranges, dim}, one) { if (one) { one.name = name; one.tag.words = ranges; one.tag.dim = dim; Tag.mark(); } },
-  status({html, work, says, listens}, one) { if (one) { one.status.innerHTML = html; if (one.kind === 'window') { one.element.classList.toggle('listens', Boolean(listens)); one.works(work ?? '', says ?? ''); } Tag.mark(); } },
+  status({html, work, says, listens}, one) { if (one) { one.status.innerHTML = html; if (one.kind === 'window') { one.element.classList.toggle('listens', Boolean(listens)); one.works(work ?? '', says ?? ''); one.fit(); } Tag.mark(); } },
   state({state}, one) { one?.state(state); },
   body({text, n, anew}, one) { if (one) { room(); one.on = n; if (anew) { one.box.scrollTop = 0; one.follows = true; } one.set(text); } },
   more({text, n}, one) { if (one) { room(); one.on = n; one.set(one.latest + text); } },
@@ -2022,7 +2056,9 @@ const heard = {
   },
   write(_, one) { if (one) jump(one, () => one.write()); },
   place({data, how}, one) { if (!one || (how === 'lost' && current)) return; const at = JSON.parse(data); if (how === 'before') one.before = at; else if (how === 'lost') one.again(); else one.back(at); },
-  act({how}, one) { one?.tag.act(how); },
+  act({how}, one) { one?.tag.acts(how); },
+  // A command that needs the page. The words of a note that the person types now belong to it.
+  does({how}, one) { one?.tag.act(how, Boolean(one.asking) && document.activeElement === one.tag.element); },
   entered({how, text}, one) { one?.entered?.(how, text); },
   spoken({body, from, to}, one) { if (one && talk.live && talk.one === one) one.spoken(body, from, to); },
   level({levels}, one) { one?.wave.add(...levels); },
