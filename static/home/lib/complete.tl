@@ -5,6 +5,7 @@ local Clock = require("cosmic.clock")
 local type Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
 local Html = require("cosmic.html")
+local Models = require("cosmic.agent.models")
 local Proc = require("cosmic.proc")
 local String = require("cosmic.string")
 
@@ -66,7 +67,16 @@ local record Complete
   end
 end
 
-Complete.MODELS = { anthropic = { "opus", "sonnet", "haiku" }, claude = { "claude/opus", "claude/sonnet", "claude/haiku" }, gemini = { "helium", "neon", "carbon", "lite" }, openai = { "sol", "astra", "terra", "luna" } }
+--- Returns the short names of the models of `provider`, with `before` in front of each.
+local function names_of(provider: string, before: string): {string}
+  local out: mut {string} = {}
+  for _, one in ipairs(Models.of(provider)) do
+    out[#out + 1] = before .. one.name
+  end
+  return out
+end
+
+Complete.MODELS = { anthropic = names_of("anthropic", ""), claude = names_of("anthropic", "claude/"), gemini = names_of("gemini", ""), openai = names_of("openai", "") }
 Complete.EFFORTS = { "low", "medium", "high", "xhigh", "max" }
 
 --- The commands of the shell, which do not change.
