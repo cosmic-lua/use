@@ -102,6 +102,31 @@ local function test_a_program_that_prints_nothing_stays_hidden()
   end, { files = { ["quiet.sh"] = "sleep 100\n" } })
 end
 
+local function test_list_draws_a_table_of_the_windows()
+  Desk.run(function(desk)
+    desk:line("home.md", "echo one | cat")
+    desk:over("+echo")
+    desk:line("page", "Newcol")
+    desk:line("home.md", "win run sh wait.sh")
+    desk:line("page", "List")
+    desk:line("home.md", "win run sh quiet.sh 'e\\|f'")
+    desk:drawn("+List", "x|y")
+    desk:drawn("+List", "sh quiet.sh")
+    local html = desk:window("+List")
+    assert(select(2, html.html:gsub("<table", "")) == 1, html.html)
+    -- A `|` in the status or in the name does not end the cell: the id is still in the last one.
+    for row in html.html:gmatch("<tr>(.-)</tr>") do
+      if row:find(">Del</a>", 1, true) ~= nil then
+        assert(row:find("<td[^>]*>%w+</td>%s*$") ~= nil, row)
+      end
+    end
+    local _, count = html.html:gsub(">Del</a>", "")
+    assert(count >= 4, html.html)
+    assert(html.body:find("| [1](<!column 1>) | [`home.md`](<home.md>) | ", 1, true) ~= nil, html.body)
+    assert(html.body:find("| none | ", 1, true) ~= nil, html.body)
+  end, { files = { ["wait.sh"] = "win state working 'x|y'\nsleep 100\n", ["quiet.sh"] = "sleep 100\n" } })
+end
+
 local function test_tidy_closes_the_output_of_programs_that_ended()
   Desk.run(function(desk)
     desk:line("home.md", "echo one")

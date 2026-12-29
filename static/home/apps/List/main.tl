@@ -1,9 +1,10 @@
---- Lists all windows, by column, with links to go to a window and to close it: run `List` in any tag.
+--- Lists all windows in a table, by column, with links to go to a window and to close it: run `List` in any tag.
 
 local Json = require("cosmic.json")
 local Link = require("lib.link")
 local Poll = require("cosmic.poll")
 local String = require("cosmic.string")
+local Table = require("lib.table")
 
 local own = Link.own
 
@@ -49,30 +50,39 @@ end
 
 local shown = ""
 local function draw()
-  local lines: mut {string: string} = {}
-  local hidden: mut {string} = {}
+  local by_id: mut {string: Row} = {}
+  local hidden: mut {Row} = {}
   for _, row in ipairs(rows()) do
-    -- The name of a window links to it.
+    if row.hidden then hidden[#hidden + 1] = row else by_id[row.id] = row end
+  end
+  local cells: mut {{string}} = {}
+  local function add(place: string, row: Row)
     local name = "`" .. called(row):gsub("`", "'") .. "`"
-    local text = "- " .. (if row.hidden or row.name == "" then name else "[" .. name .. "](<" .. row.name .. ">)" end) .. " " .. row.id .. " " .. (if row.status ~= "" then "*" .. row.status:gsub("%p", "\\%0") .. "* " else "" end)
-    if row.hidden then
-      hidden[#hidden + 1] = text .. "[Show](<!show " .. row.id .. ">) [Del](<!del " .. row.id .. ">)\n"
-    else
-      lines[row.id] = text .. "[Del](<!del " .. row.id .. ">)\n"
-    end
+    cells[#cells + 1] = {
+      place,
+      -- The name of a window links to it.
+      if row.hidden or row.name == "" then name else "[" .. name .. "](<" .. row.name .. ">)" end,
+      -- The table takes care of a `|`.
+      (row.status:gsub("[^%P|]", "\\%0")),
+      (if row.hidden then "[Show](<!show " .. row.id .. ">) " else "" end) .. "[Del](<!del " .. row.id .. ">)",
+      -- The person rarely needs it, so it is the part that a phone does not show at once.
+      row.id,
+    }
   end
-  local out: mut {string} = {}
+  -- Only the first window of a column has the button of the column.
   for n, ids in ipairs(layout()) do
-    out[#out + 1] = "[Column " .. tostring(n) .. "](<!column " .. tostring(n) .. ">)\n\n"
+    local place = "[" .. tostring(n) .. "](<!column " .. tostring(n) .. ">)"
+    local before = #cells
     for _, id in ipairs(ids) do
-      out[#out + 1] = lines[id] or ""
+      local row = by_id[id]
+      if row ~= nil then add(if #cells == before then place else "" end, row) end
     end
-    out[#out + 1] = "\n"
+    if #cells == before then cells[#cells + 1] = { place } end
   end
-  if #hidden > 0 then
-    out[#out + 1] = "**Programs without a window**\n\n" .. table.concat(hidden)
+  for i, row in ipairs(hidden) do
+    add(if i == 1 then "none" else "" end, row)
   end
-  local text = table.concat(out)
+  local text = Table.text({ "column", "name", "status", "", "id" }, cells)
   if text == shown then return end
   shown = text
   assert(Link.write(own .. "/body", text))
