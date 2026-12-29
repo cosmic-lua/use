@@ -157,6 +157,12 @@ local class Desk
       assert(self.writer:write(assert(Json.encode({ n = self.sent, path = "page/info", data = facts })) .. "\n"))
       return
     end
+    if kind == "sel" then
+      self.sent = self.sent + 1
+      local part = part_of(self.parts, id)
+      assert(self.writer:write(assert(Json.encode({ n = self.sent, path = id .. "/sel", data = if part.held ~= nil then assert(Json.encode(part.held!)) else "{}" end, on = part.on or Json.null })) .. "\n"))
+      return
+    end
     if id == "page" then
       if kind == "tag" then self.page_tag = text end
       if kind == "status" then self.page_status = html end

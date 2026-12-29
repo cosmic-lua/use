@@ -63,6 +63,32 @@ local function test_programs_ask_and_answer_one_another()
   end, { files = { ["apps/Echo/main.tl"] = ECHO } })
 end
 
+local function test_a_program_reads_what_the_person_selected()
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb s.md")
+    desk:window("s.md")
+    local count = 0
+    --- Returns what `win cat s.md/sel` prints.
+    local function selected(): string
+      count = count + 1
+      local name = "out" .. tostring(count)
+      desk:line("home.md", "win cat s.md/sel > part; mv part " .. name)
+      return desk:wait("the file " .. name, function(): string? return desk:file(name) end)
+    end
+    assert(selected() == "", selected())
+    -- The window of the person is another one, and the program has not heard of the selection.
+    desk:select("s.md", "two cups")
+    local its = selected()
+    assert(its:find("[s.md:3](<./s.md:3", 1, true) == 1 and its:find("\n\n> two cups\n", 1, true) ~= nil, its)
+    desk:line("home.md", "printf 'New\\n\\n# Soup\\n\\nBuy two cups.\\n' | win write s.md/body")
+    desk:text("s.md", "New")
+    desk:select("s.md", "two cups")
+    assert(selected():find("[s.md:5](", 1, true) == 1, selected())
+    desk:select("s.md", "")
+    assert(selected() == "", selected())
+  end, { files = { ["s.md"] = "# Soup\n\nBuy two cups.\n" } })
+end
+
 local function test_a_program_gets_the_id_of_what_it_opens()
   Desk.run(function(desk)
     local id = String.trim(said(desk, "win write -i ctl 'open ~/practice/plan.md'"))
