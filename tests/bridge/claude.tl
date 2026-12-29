@@ -31,6 +31,8 @@ local kept, waiting: mut {string}, mut {string} = {}, {}
 --- The results of the requests to the page, by id.
 local answers: mut {string: Json.Value} = {}
 local count = 0
+--- What the turns of this process cost, in USD.
+local cost = 0.0
 local ready, works, interrupted = false, false, false
 
 local function say(line: mut {string: Json.Value})
@@ -56,6 +58,8 @@ end
 assert(sys.set_nonblocking(0, true))
 Poll.run(function()
   local news = Poll.notifier()
+  --- The ids of the calls of tools, by the id of their request.
+  local uses: mut {string: string} = {}
 
   --- Sends a message of MCP to the page, and returns the id of the request.
   local function send(method: string, params: Object): string
@@ -71,7 +75,12 @@ Poll.run(function()
     while answers[id] == nil and not interrupted do
       assert(news:wait())
     end
-    return answers[id]
+    local answer = answers[id]
+    -- It repeats the result of a tool as the message that the model gets.
+    if answer ~= nil and uses[id] ~= nil then
+      say({ type = "user", message = { role = "user", content = Json.array({ { type = "tool_result", tool_use_id = uses[id]!, content = assert(Json.object_of(answer))["content"]! } }) } })
+    end
+    return answer
   end
   --- Returns the text of the result of a tool.
   local function text_of(value: Json.Value?): string?
@@ -80,7 +89,11 @@ Poll.run(function()
     return assert(Json.string_of(assert(first)["text"]))
   end
   local function call(tool: string, given: Object): string
-    return send("tools/call", { name = tool, arguments = given })
+    local use = "toolu_" .. tostring(count)
+    say({ type = "assistant", message = { role = "assistant", model = "claude-played", content = Json.array({ { type = "tool_use", id = use, name = "mcp__machine__" .. tool, input = given } }) } })
+    local id = send("tools/call", { name = tool, arguments = given })
+    uses[id] = use
+    return id
   end
 
   local function turn(words: string)
@@ -128,7 +141,8 @@ Poll.run(function()
     else
       speak("You said " .. first .. ".")
     end
-    say({ type = "result", subtype = if failed then "error_during_execution" else "success" end, is_error = failed })
+    cost = cost + 0.25
+    say({ type = "result", subtype = if failed then "error_during_execution" else "success" end, is_error = failed, total_cost_usd = cost })
     works = false
     if #waiting > 0 then turn(table.remove(waiting, 1) or "") end
   end

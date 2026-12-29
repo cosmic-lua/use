@@ -381,11 +381,11 @@ let before = page.names
 page.drag("a.txt", onto: "b.txt") { page.press("Del", in: "c.txt") }; settle()
 expect("a drag ends when the program changes the windows", page.tag("c.txt") == nil && column("a.txt") == column("trial.tl"), [before, page.names])
 page.drag("a.txt", onto: "b.txt") { page.press("Del", in: "a.txt") }; settle(); expect("the program can delete the window that is dragged", page.tag("a.txt") == nil, page.names)
-open("e.txt"); let low = page.height("b.txt")!
+open("e.txt"); view("b.txt"); let low = page.height("b.txt")!
 page.box("b.txt") { page.press("Del", in: "e.txt"); until("a layout comes while the button is on a box") { page.tag("e.txt") == nil } }; settle()
-expect("a click on a box makes its window high, also then", page.height("b.txt")! > low + 100 && page.height("b.txt")! > 2 * page.height("d.txt")!, [low, page.height("b.txt")!, page.height("d.txt")!])
-page.box("b.txt"); settle(); expect("and a second click makes the windows equal", abs(page.height("b.txt")! - page.height("d.txt")!) < 2, [page.height("b.txt")!, page.height("d.txt")!])
-let high = page.height("d.txt")!
+expect("a click on a box makes its window high, also then", page.height("b.txt")! > low + 100 && page.height("b.txt")! > 2 * page.height("d.txt")!, [low, page.height("b.txt")!, page.height("d.txt")!, page.names, page.numbersInView])
+view("b.txt"); page.box("b.txt"); settle(); expect("and a second click makes the windows equal", abs(page.height("b.txt")! - page.height("d.txt")!) < 2, [page.height("b.txt")!, page.height("d.txt")!])
+view("b.txt"); let high = page.height("d.txt")!
 page.divide(above: "d.txt", by: -30); settle(); expect("a drag of a line divides two windows", abs(page.height("d.txt")! - high - 30) < 2, [high, page.height("d.txt")!])
 let there = page.names
 page.divide(above: "d.txt", by: -30) { page.press("Del", in: "d.txt"); until("the window below the line goes") { page.tag("d.txt") == nil } }; settle()

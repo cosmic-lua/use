@@ -12,21 +12,24 @@ const FAULTS = {
   'service-not-allowed': 'iOS has no speech recognition for an app on the home screen. Use the microphone key of the keyboard, or open this page in Safari',
 };
 
-/** A sound wave in the line of a tag, which moves to the left with each new level. It disappears when no more levels arrive. */
+/** The number of levels in a dot of the wave, the pixels from one dot to the next, and the width of the smallest and of the largest dot. */
+const EACH = 4, WIDE = 10, LEAST = 2, MOST = 6;
+/** The sound as a row of dots above the words of a tag, which moves to the left. A dot is the loudest of `EACH` levels. The wave disappears when no more levels arrive. */
 export class Wave {
-  element = document.createElement('canvas'); levels = [];
+  element = document.createElement('canvas'); dots = []; count = 0;
   constructor() { Object.assign(this.element, {className: 'wave', hidden: true, role: 'img', ariaLabel: 'Sound'}); }
   /** Adds levels between 0 and 1. */
   add(...levels) {
     const {element} = this;
     element.hidden = false; clearTimeout(this.rests); this.rests = setTimeout(() => this.clear(), 1000);
-    const {clientWidth: wide, clientHeight: high} = element, dots = devicePixelRatio, most = Math.ceil(wide / 3), brush = element.getContext('2d');
-    this.levels = [...this.levels, ...levels].slice(-Math.max(most, 1));
+    const {clientWidth: wide, clientHeight: high} = element, scale = devicePixelRatio, most = Math.ceil(wide / WIDE), brush = element.getContext('2d');
+    for (const level of levels) { if (this.count++ % EACH) this.dots.push(Math.max(this.dots.pop(), level)); else this.dots.push(level); }
+    this.dots = this.dots.slice(-Math.max(most, 1));
     // This also erases the canvas.
-    element.width = wide * dots; element.height = high * dots; brush.scale(dots, dots); brush.fillStyle = getComputedStyle(element).color;
-    this.levels.forEach((level, n) => { const tall = Math.max(2, Math.min(level, 1) * high); brush.fillRect(wide - (this.levels.length - n) * 3, (high - tall) / 2, 2, tall); });
+    element.width = wide * scale; element.height = high * scale; brush.scale(scale, scale); brush.fillStyle = getComputedStyle(element).color;
+    this.dots.forEach((level, n) => { brush.beginPath(); brush.arc(wide - (this.dots.length - n - .5) * WIDE, high / 2, (LEAST + Math.max(0, Math.min(level, 1)) * (MOST - LEAST)) / 2, 0, 2 * Math.PI); brush.fill(); });
   }
-  clear() { clearTimeout(this.rests); this.levels = []; this.element.hidden = true; }
+  clear() { clearTimeout(this.rests); this.dots = []; this.count = 0; this.element.hidden = true; }
 }
 /** Converts loudness to the height of a wave: 0 for the noise of a quiet room, and almost 1 for a loud voice. */
 const height = loud => Math.max(0, 1 + Math.log10(Math.max(loud, 1e-6)) / 2.5);
@@ -73,7 +76,7 @@ export class Talk {
       onlevel: loud => {
         if (!mine() || this.stopping === live) return;
         one.wave.add(height(loud)); began ||= performance.now(); loudest = Math.max(loudest, loud);
-        says(loudest < SILENT && performance.now() - began > SILENT_MS ? 'no sound from the microphone' : '');
+        says(loudest < SILENT && performance.now() - began > SILENT_MS ? 'no sound' : '');
       },
       onresult: ({results}) => { if (!mine()) return; words = [...results].map(one => one[0].transcript.trim()).filter(Boolean).join(' '); this.tell(one, `heard ${JSON.stringify({text: words})}`); },
       onerror: ({error}) => { if (!/^(no-speech|aborted)$/.test(error)) fault = `speech recognition failed: ${FAULTS[error] ?? error}`; if (fault) this.ends(fault); },
