@@ -329,6 +329,7 @@ class Parts {
   to(one) { const {at, fits} = this, n = this.all.indexOf(one); return n < at ? n : Math.max(at, n - fits + 1); }
   /** Brings the window `one` into view. */
   show(one) {
+    view.climb?.end?.();
     const to = this.to(one);
     if (to === this.at) return;
     this.first = this.all[to]; this.forget(); this.lay(); view.tell();
@@ -457,7 +458,7 @@ function handle(part, into) {
     down.preventDefault();
     const drag = new AbortController(), {signal} = drag, before = new Map();
     let moved = false, {first} = view, onto;
-    const hold = parts => { if (!before.has(parts)) { parts.measure(); before.set(parts, {was: parts.all.map(one => [one, one.size]), from: parts.first}); } };
+    const hold = parts => { if (!before.has(parts)) { view.climb?.end?.(); parts.measure(); before.set(parts, {was: parts.all.map(one => [one, one.size]), from: parts.first}); } };
     hold(part.within);
     // Restore the original layout before each move, so that the path of the pointer has no effect on the result.
     const back = () => { for (const [parts, {was, from}] of before) { parts.all = was.map(([one, size]) => { one.size = size; return one; }); parts.first = from; parts.left = undefined; } view.first = first; };
@@ -1815,7 +1816,8 @@ class Window {
 
 /** Shows exactly the columns and windows that `rows` lists. */
 function lay(rows) {
-  const seen = new Set(), known = columns.all.length > 0;
+  view.climb?.end?.();
+  const seen = new Set(), known = columns.all.length > 0, shown = current?.within?.seen.includes(current);
   const part = ({id, size}, Kind) => { if (!parts.has(id)) parts.set(id, new Kind(id)); const it = parts.get(id); it.size = size; seen.add(id); return it; };
   // If the first column in view is gone, the next one that is left takes its place, or else the one before it.
   const {at} = view, before = columns.all, left = new Set(rows.map(({id}) => id));
@@ -1829,7 +1831,10 @@ function lay(rows) {
     return column;
   });
   if (typeof first === 'string') { view.first = columns.all.find(({id}) => id === first); first = undefined; }
-  for (const column of columns.all) column.windows.lay(); columns.lay();
+  for (const column of columns.all) column.windows.lay();
+  // A new window of a program does not push the active one out of view.
+  if (shown && parts.has(current.id)) current.within.show(current);
+  columns.lay();
   room();
   for (const [id, one] of parts) if (!seen.has(id)) { one.element.remove(); one.uncolor?.(); if (talk.one === one) talk.quit(false); one.tag.gone(); parts.delete(id); }
   // The program then sends the new active window.
@@ -1943,8 +1948,9 @@ const map = {
     if (!this.on) return;
     this.on = false;
     const to = one ?? (parts.has(current?.id) ? current : undefined), small = columns.element.style.transform;
-    this.turn(false);
+    this.turn(false); view.tell();
     if (!to) return;
+    to.within?.show(to);
     if (one || this.moved) sees(to);
     this.moved = false;
     const place = to.element.getBoundingClientRect(); this.turn(true);
@@ -2132,7 +2138,7 @@ const heard = {
   did({n, error}) { seen = n; for (const [path, last] of writing) if (last <= n) writing.delete(path); if (error) console.warn(error); },
 
   layout({columns}) { document.querySelector('.page').classList.remove('loads'); lay(columns); },
-  strip({count, rows, first: id, tops: ids, shares}) { if (ids) tops = ids; if (rows) { view.rows = rows; for (const column of columns.all) { const {windows, was} = column; windows.lay(); if (windows.all.includes(was)) windows.show(was); } view.meet(); } if (count) view.count = count; if (id) first = id; Object.assign(view.known, JSON.parse(shares ?? '{}')); view.lay(); room(); },
+  strip({count, rows, first: id, tops: ids, shares}) { if (ids) tops = ids; if (rows) { view.rows = rows; for (const column of columns.all) { const {windows, was} = column; windows.forget(); windows.lay(); if (windows.all.includes(was)) windows.show(was); } view.meet(); } if (count) view.count = count; if (id) first = id; Object.assign(view.known, JSON.parse(shares ?? '{}')); view.lay(); room(); },
   // A line that a program wrote is not one that the person typed.
   tag({text}, one) { if (!one) return; const {line} = one.tag; one.tag.set(text); if (one.tag.line !== line) one.tag.fresh = false; one.fit?.(); },
   words({name, ranges, dim}, one) { if (one) { one.name = name; one.tag.words = ranges; one.tag.dim = dim; Tag.mark(); } },
