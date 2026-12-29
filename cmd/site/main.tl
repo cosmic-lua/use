@@ -9,6 +9,7 @@
 
 local Apps = require("site.apps")
 local Builds = require("site.builds")
+local Commit = require("site.commit")
 local Files = require("site.files")
 local Fs = require("cosmic.fs")
 local Made = require("site.made")
@@ -36,9 +37,17 @@ local function make()
   for _, name in ipairs(Files.page()) do
     put(making .. "/" .. name, assert(Fs.read(Files.UI .. "/" .. name)))
   end
+  local html = assert(Fs.read(Files.UI .. "/index.html"))
+  local commit = Commit.now()
+  if commit ~= nil then
+    local count: integer
+    html, count = html:gsub("<title>", '<meta name="commit" content="' .. commit .. '">\n%0', 1)
+    assert(count == 1, "index.html has no title")
+    put(making .. "/index.html", html)
+  end
   put(making .. "/home.js", Files.home())
   -- An address without a page shows this page too.
-  put(making .. "/404.html", assert(Fs.read(Files.UI .. "/index.html")))
+  put(making .. "/404.html", html)
   put(making .. "/theme.css", assert(Fs.read(Files.OUT .. "/page/theme.css")))
   local pages = Files.OUT .. "/pages"
   for _, name in ipairs((assert(Fs.walk(pages)))) do

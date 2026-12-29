@@ -12,6 +12,7 @@
 
 local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
+local Commit = require("site.commit")
 local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
 local Proc = require("cosmic.proc")
@@ -86,7 +87,9 @@ local function make()
   assert(Fs.mkdirs(APP .. "/Contents/MacOS"))
   copy(program, APP .. "/Contents/MacOS/cosmic")
   assert(Fs.chmod(APP .. "/Contents/MacOS/cosmic", 0x1ed))
-  assert(Fs.write(APP .. "/Contents/Info.plist", INFO))
+  local commit = Commit.now()
+  -- The app `Info` shows it (mac/Sources/Host/Facts.swift).
+  assert(Fs.write(APP .. "/Contents/Info.plist", if commit ~= nil then (INFO:gsub("</dict>", "<key>Commit</key><string>" .. commit .. "</string>\n%0")) else INFO end))
   -- A Mac with Apple silicon starts only signed programs. This signature names nobody.
   run({ "/usr/bin/codesign", "--force", "--sign", "-", APP }, 1)
   print(APP)
