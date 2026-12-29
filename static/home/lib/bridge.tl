@@ -67,7 +67,9 @@ local answered = false
 --- later. With `once`, it asks only one time and waits for 2 seconds at most, also for a bridge that starts.
 function Bridge.programs(once?: boolean): {string: boolean}?
   local reply: Http.Reply? = nil
-  if once == true then reply = Http.request("GET", BRIDGE, { timeout_ns = Clock.seconds(2), headers = HEADERS }) end
+  if once == true then
+    reply = Http.request("GET", BRIDGE, { timeout_ns = Clock.seconds(2), headers = HEADERS })
+  end
   if once == true and reply == nil then return nil end
   while reply == nil and patience > 0 do
     reply = Http.request("GET", BRIDGE, { timeout_ns = Clock.seconds(10), headers = HEADERS })

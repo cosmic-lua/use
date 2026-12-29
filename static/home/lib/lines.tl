@@ -125,6 +125,11 @@ function Lines.place(name: string): integer?
   return n
 end
 
+--- Returns the letter of the window at the place `n` of its column.
+function Lines.letter(n: integer): string
+  return (if n > 26 then Lines.letter((n - 1) // 26) else "" end) .. string.char(97 + (n - 1) % 26)
+end
+
 --- Returns the column and the place in it that `words` name, as in `3`, `b`, `3b` and `3 before b`. What is not there is nil.
 function Lines.spot(words: string): Lines.Spot
   local n, name = words:match("^%s*(%d*)%s*(%l?%l?)%s*$")
