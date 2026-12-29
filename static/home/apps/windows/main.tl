@@ -3105,7 +3105,9 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
   move = function(window: Part, rest: string): (true) | (nil, Failure)
     local spot = Lines.spot(rest)
     local n, at = spot.column, spot.at
-    if n == nil and at == nil then
+    local column = if n == nil then column_of(window) else columns[n] end
+    -- A letter after the last window means the end, but `to` is a word.
+    if (n == nil and at == nil) or (at ~= nil and at > 26 and (column == nil or at > #column.windows!)) then
       return nil, Failure.new("Move: write a place, such as 3 for a column, b for a window, or 3b for both")
     end
     local from = column_of(window)
@@ -3114,8 +3116,9 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
       if at == nil then return true end
       -- In its own column, a window keeps its size.
       local all = assert(to.windows)
-      table.remove(all, index_of_part(all, window))
-      table.insert(all, math.min(at, #all + 1), window)
+      local was = index_of_part(all, window)
+      table.remove(all, was)
+      table.insert(all, math.min(if was < at then at - 1 else at end, #all + 1), window)
     else
       take(assert(from.windows), window)
       if at == nil then put_in(to, window) else going.put_at(to, window, at) end
@@ -3594,6 +3597,13 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     local view, n = rest:match("^(%u%l+)%s*(%d*)$")
     if (n == "" and (view == "Left" or view == "Right")) or (n ~= "" and n ~= nil and view == "Column") then
       return control(nil, rest:lower())
+    end
+    local mover, named = rest:match("^(%a+)%s+(.+)$")
+    local spot = Lines.spot(named or "")
+    -- A window with an agent moves too, instead of a message to the agent.
+    if part ~= nil and part.input == true and (mover == "Move" or mover == "Swap") and (spot.column ~= nil or spot.at ~= nil) then
+      going.word(part, rest)
+      return true
     end
     if part == nil then
       if rest == "Back" then return control(nil, "back") end

@@ -197,8 +197,8 @@ function Complete.find(asked: Complete.Asked): Complete.Found
   if bar ~= nil and shown ~= nil and not asked.note then
     return { word = word, matches = plain(begin_with(if shown == "" then numbers(4) else { "Columns", "Windows" } end, word)) }
   end
-  -- These two are apps, so they are not in the list.
-  local takes = command == "Move" or command == "Swap"
+  -- These two are apps, so they are not in the list. They are words of a window, and `Swap` also one of a column.
+  local takes = asked.named and (command == "Move" or command == "Swap")
   for _, one in ipairs(asked.commands) do
     takes = takes or one == command
   end

@@ -132,7 +132,9 @@ function Lines.spot(words: string): Lines.Spot
   local column = math.tointeger(tonumber(n or ""))
   local at = Lines.place(name or "")
   -- A line with something else in it has no meaning.
-  if column == 0 or (name ~= nil and name ~= "" and at == nil) then return {} end
+  if column == 0 or (n ~= nil and n ~= "" and column == nil) or (name ~= nil and name ~= "" and at == nil) then
+    return {}
+  end
   return { column = column, at = at }
 end
 

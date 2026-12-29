@@ -1843,10 +1843,11 @@ function lay(rows) {
     const column = part(row, Column), {windows} = column, {all} = windows, at = Math.max(0, all.indexOf(windows.first)), now = row.windows.map(one => part(one, Window));
     if (all.length === now.length && all.every((one, n) => one === now[n])) return column;
     windows.all = now; windows.moves = undefined; windows.forget();
-    // As with the columns, the next window takes the place of one that is gone.
-    windows.first = known ? [...all.slice(at), ...all.slice(0, at).reverse()].find(one => now.includes(one)) : now.find(({id}) => tops.includes(id));
+    // As with the columns, the next window takes the place of one that is gone. If the windows only change places, the same places stay in view.
+    windows.first = known ? all.length === now.length ? now[at] : [...all.slice(at), ...all.slice(0, at).reverse()].find(one => now.includes(one)) : now.find(({id}) => tops.includes(id));
     return column;
   });
+  if (columns.all.length === before.length && before.every(({id}) => left.has(id))) view.first = columns.all[at];
   if (typeof first === 'string') { view.first = columns.all.find(({id}) => id === first); first = undefined; }
   for (const column of columns.all) column.windows.lay();
   // A new window of a program does not push the active one out of view.
