@@ -88,13 +88,13 @@ end
 function Own.word(name: string): boolean
   if not Own.has(name) then return false end
   local source = Own.text("apps/" .. name .. "/main.tl")
-  return (source:find("Link.word(", 1, true) ~= nil or source:find("Link.does(", 1, true) ~= nil or source:find("Link.from", 1, true) ~= nil) and source:find("Link.own", 1, true) == nil
+  return (source:find("Link.word(", 1, true) ~= nil or source:find("Link.does(", 1, true) ~= nil or source:find("Link.from", 1, true) ~= nil) and source:find("Link.own", 1, true) == nil and source:find("WINDOWID", 1, true) == nil
 end
 
---- Returns the words of a line that only runs an app, without anything that a shell must read. Returns nil for another line. In the line of a word,
---- fewer signs are for the shell, because the name of a file can have the others, and `New *.md` lists files.
-function Own.plain(line: string): {string}?
-  if Own.word(line:match("^%S+") or "") then
+--- Returns the words of a line that only runs an app, without anything that a shell must read. Returns nil for another line. In the line of a `word`
+--- of the tags, fewer signs are for the shell, because the name of a file can have the others, and `New *.md` lists files.
+function Own.plain(line: string, word: boolean): {string}?
+  if word then
     local _, quotes = line:gsub("'", "")
     if quotes > 1 or line:find('[;|<>$`"\\\n]') ~= nil or (line .. " "):find("&[&%s]") ~= nil then
       return nil
@@ -103,8 +103,8 @@ function Own.plain(line: string): {string}?
     return nil
   end
   local all: mut {string} = {}
-  for word in line:gmatch("%S+") do
-    all[#all + 1] = word
+  for one in line:gmatch("%S+") do
+    all[#all + 1] = one
   end
   local first = all[1]
   if first == nil or not Own.has(first) then return nil end

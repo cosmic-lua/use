@@ -443,3 +443,18 @@ local function test_a_word_is_for_the_column_or_the_window_around_it()
     desk:text("+Del", "Del takes no other words")
   end)
 end
+
+local function test_an_app_that_reads_the_window_gets_its_words_from_the_shell()
+  Desk.run(function(desk)
+    desk:line("home.md", "Go pra* ~")
+    desk:text("+Go", "practice " .. desk.home)
+    -- A file that a line of the shell changed is read again.
+    shell(desk)
+    desk:types("+Shell", "echo one > f.md; win plumb f.md; sleep 0.5; echo two > f.md; New f.md\n")
+    desk:text("f.md", "two")
+    -- A line of `ctl` from a program is only for the part that it names.
+    desk:line("home.md", "win write " .. desk.column_ids[1]! .. "/ctl del")
+    desk:text("+win", "no such command")
+    assert(desk:has("home.md") ~= nil, desk:picture())
+  end, { files = { ["apps/Go/main.tl"] = 'local Link = require("lib.link")\nassert(Link.from ~= "")\nprint(table.concat(arg, " "))\n' } })
+end

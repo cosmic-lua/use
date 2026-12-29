@@ -282,6 +282,9 @@ local record Going
   mut recently: string
   --- Returns that window, or another one if it is gone.
   mut recent: function(): Part?
+  --- Returns the window, the column or the page (nil) for a word that the person typed in the tag of `part`. A word for a column is for the column of
+  --- a window, and a word for a window is for the last active one.
+  mut target: function(part: Part?, word: Words.Word): Part?
   --- Sends the page the shortcuts, and the names of the words of which the person has an own version.
   mut keys: function()
   --- The last text of words.tl without an error.
@@ -332,7 +335,9 @@ local record Going
   mut complete: function(part: Part?, text: string): (true) | (nil, Failure)
 end
 local going: Going = {
-  recently = "", recent = function(): Part? return nil end, keys = function() end,
+  recently = "", recent = function(): Part? return nil end, keys = function() end, target = function(part: Part?, _: Words.Word): Part?
+    return part
+  end,
   begun = "", past = Past.new(), retag = function(_: Part?, _: string) end, ran = function(_: Part?, _: string)
   end,
   recall = function(_: Part?, _: string): (true) | (nil, Failure) return true end,
@@ -1658,7 +1663,7 @@ local function open(from: Part, address: string, begin?: boolean): (true) | (nil
   local shown = window_of(name, name_of(from))
   if shown ~= nil and not (shown.blank == true and String.ends_with(name, "/")) then
     appear(shown)
-    if not by_person and not prints(shown) and not shown.changed then
+    if (not by_person or going.asker ~= "") and not prints(shown) and not shown.changed then
       local ok, unread = get(shown)
       -- `new` also shows the window of a file that is gone.
       if ok == nil and begin ~= true then return nil, unread end
@@ -1904,7 +1909,7 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
   end
   -- A shell takes longer to start than most apps, so a line that is only an app and its words starts without one.
   local argv, there: mut {string}, string = { assert(Proc.executable()), "main.tl" }, cwd
-  local plain = Own.plain(line)
+  local plain = Own.plain(line, Words.has(line:match("^%S+") or ""))
   -- The folder of a new file can be missing. A word does not need it, and the shell reports it for the others.
   if plain ~= nil and (quiet or Fs.stat(cwd) ~= nil) then
     for i = 2, #plain do
@@ -3498,6 +3503,12 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     local text = Json.string_of(its["text"]) or ""
     return control(part, "run " .. if part.input == true then (text:gsub("%s*\n%s*", " ")) else Lines.joined(text) end)
   end
+  -- `word LINE` does a word of the tags for the app of that name ([`Link.word`]).
+  if word == "word" then
+    local its = Words.of(rest)
+    if its == nil then return nil, Failure.new(rest .. ": there is no such word") end
+    return control(going.target(part, its), its.does)
+  end
   if word == "run" or word == "press" then
     rest = String.trim(rest)
     -- A word of the tags does the same wherever it is typed. A person's own version comes first, and runs as any other app.
@@ -3505,10 +3516,10 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     local mine = Own.mine(first)
     local its = if mine then nil else Words.of(rest) end
     if its ~= nil and (its.name == "Left" or its.name == "Right" or its.name == "Column" or its.name == "Columns" or its.name == "Move") then
-      return control(if its.page then nil else part end, its.does)
+      return control(going.target(part, its), its.does)
     end
     if part == nil then
-      if its ~= nil then return control(nil, its.does) end
+      if its ~= nil then return control(going.target(nil, its), its.does) end
       if goes_to(rest, active_column()) then return true end
       if is_file(rest, HOME .. "/") then return open(active_column(), rest) end
       -- Output for a command of the page appears in its last column, or in a new one.
@@ -3539,7 +3550,7 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     local words = if part.windows == nil and part.input ~= true and not mine then text_command(rest) else nil end
     if words ~= nil then return edited(part, words) end
     -- A program does not get the words that this program adds to its tag. It can have buttons with the other names.
-    local ours = WORDS[rest] == true and WINDOW[rest:lower()] ~= nil
+    local ours = WORDS[rest] == true and rest ~= "Sort" and WINDOW[rest:lower()] ~= nil
     if part.windows == nil then
       local pressed, input = word == "press", part.input == true
       -- The name of a window in a tag leads to that window, even if a program handles the presses there.
@@ -3563,7 +3574,7 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
         if input or (heard and pressed) then return true end
       end
     end
-    if its ~= nil then return control(if its.page then nil else part end, its.does) end
+    if its ~= nil then return control(going.target(part, its), its.does) end
     if mine then
       shell(part, rest, nil, values)
       return true
@@ -3672,12 +3683,6 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
       laid()
       return true
     end
-    if COLUMN[word] ~= nil then return control(active_column(), line) end
-    if WINDOW[word] ~= nil or word == "does" then
-      local recent = going.recent()
-      if recent == nil then return nil, Failure.new(word .. ": there is no window") end
-      return control(recent, line)
-    end
     if word ~= "newcol" then return nil, Failure.new(word .. ": the page has no such command") end
     local column = new_column()
     going.begun = column.id
@@ -3691,14 +3696,7 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     if word ~= "draw" then going.drawn(part, false) end
     return nil, why
   end
-  -- A command for a window that comes from a column is for the last active window, and one for a column is for the column of the window.
-  if part.windows ~= nil and COLUMN[word] == nil and (WINDOW[word] ~= nil or word == "does") then
-    return control(nil, line)
-  end
-  if part.windows == nil and (WINDOW[word] == nil or (word == "sort" and rest == "")) and COLUMN[word] ~= nil then
-    return control(column_of(part), line)
-  end
-  if word == "does" then
+  if word == "does" and part.windows == nil then
     -- `does WORDS` does a word that needs the page: its selection, its cursor or the search. For a program, this program does what it can.
     local sought = rest:match("^Look%s+(.+)$")
     if by_person or (sought == nil and WINDOW[rest:lower()] == nil) then
@@ -3718,7 +3716,18 @@ end
 
 going.keys = function()
   if going.shortcuts == nil then return end
-  tell({ kind = "shortcuts", shortcuts = going.shortcuts, own = Own.own() })
+  local own = Own.own()
+  tell({ kind = "shortcuts", shortcuts = going.shortcuts, own = if #own > 0 then own else nil end })
+end
+
+going.target = function(part: Part?, word: Words.Word): Part?
+  local does = word.does:match("^%S+")!
+  if word.page or (part == nil and (does == "talk" or does == "draw")) then return nil end
+  if does == "delcol" or word.does == "sort" then
+    return if part == nil then active_column() elseif part.windows ~= nil then part else column_of(part) end
+  end
+  if part ~= nil and (part.windows == nil or COLUMN[does] ~= nil) then return part end
+  return if COLUMN[does] ~= nil then active_column() else going.recent() end
 end
 
 going.recent = function(): Part?

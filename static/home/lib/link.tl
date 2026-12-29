@@ -113,12 +113,11 @@ end
 
 function Link.word(name: string)
   local line = table.concat({ name, table.unpack(arg) }, " ")
-  local word = Words.of(line)
-  if word == nil then
+  if Words.of(line) == nil then
     local _, _ = Fs.stderr:write(if #arg > 0 then name .. " takes no other words\n" else name .. " needs a number, such as " .. name .. " 3\n" end)
     Proc.exit(1)
   end
-  Link.does(if word.page then "page" else Link.from end, word.does)
+  Link.does(if Link.from ~= "" then Link.from else "page" end, "word " .. line)
 end
 
 function Link.run(line: string, column?: integer | string): (string) | (nil, Failure)

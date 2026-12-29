@@ -16,6 +16,7 @@ local record Words
 
   ALL: {Word}
   of: function(line: string): Words.Word?
+  has: function(name: string): boolean
 end
 
 local ALL: mut {Words.Word} = {}
@@ -34,6 +35,14 @@ add(false, "", { "Next does Next", "Previous does Previous", "More does More", "
 add(false, "some", { "New", "Edit", "Sort", "Look does Look" })
 add(false, "must", { "Move" })
 Words.ALL = ALL
+
+--- Returns true if `name` is a word of the tags.
+function Words.has(name: string): boolean
+  for _, one in ipairs(Words.ALL) do
+    if one.name == name then return true end
+  end
+  return false
+end
 
 --- Returns the word that `line` runs, with the whole line of `ctl` in `does`. Returns nil for any other line, such as `Del the last line`.
 function Words.of(line: string): Words.Word?
