@@ -146,7 +146,7 @@ public struct Hearing {
     guard mine == count, live, !stopping, let one else { return }
     // 0 is the noise of a quiet room, and a loud voice is almost 1.
     one.wave.add([max(0, 1 + log10(max(loud, 1e-6)) / 2.5)]); if began == nil { began = Date() }; loudest = max(loudest, loud)
-    let now = loudest < Self.silent && -began!.timeIntervalSinceNow > Self.patience ? "no sound from the microphone" : ""
+    let now = loudest < Self.silent && -began!.timeIntervalSinceNow > Self.patience ? "no sound" : ""
     if now != said { said = now; says(one, now) }
   }
   private func after(_ seconds: Double, _ then: @escaping @MainActor () -> Void) { Task { try? await Task.sleep(for: .seconds(seconds)); then() } }
