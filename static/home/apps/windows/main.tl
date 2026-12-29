@@ -3181,9 +3181,13 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
   -- word at AT.
   tap = function(window: Part, rest: string): (true) | (nil, Failure)
     local at, its = numbers(rest)[1], window.selected or {}
-    if at == nil then return nil, Failure.new("tap: the position is missing. Write a line such as `tap 120`") end
+    if at == nil then
+      return nil, Failure.new("tap: the position is missing. Write a line such as `tap 120`")
+    end
     local from, past = Json.integer_of(its["start"]) or 0, Json.integer_of(its["end"]) or 0
-    if from < past and at >= from and at <= past then return larger(window, ("%d %d"):format(from, past), true) end
+    if from < past and at >= from and at <= past then
+      return larger(window, ("%d %d"):format(from, past), true)
+    end
     if String.trim(window.body) == "" then
       -- The page waits for an answer to each tap.
       selects(window, { from = 1, past = 1, level = 2 })

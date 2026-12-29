@@ -1394,7 +1394,7 @@ class Window {
       if (up.at - down.at > 400) return;
       last = up;
       const on = !!this.held?.text && [...this.shows(this.held)?.getClientRects() ?? []].some(it => over(it, touch)), quick = !!before && up.at - before.at < 400 && near(up, before, 24);
-      if (!on && (!quick || target.closest('a'))) { this.drop(); return; }
+      if (!on && (!quick || target.closest('a, time, summary'))) { this.drop(); return; }
       const at = this.under_mouse(touch); if (at === undefined) return;
       // The browser would move the cursor or follow the link.
       event.preventDefault(); this.choose(); box.focus({preventScroll: true});
