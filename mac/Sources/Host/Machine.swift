@@ -96,8 +96,9 @@ public final class Machine {
   }
 
   /// Writes `data` to `path`, as the person. `n` is the number of this call, which the program returns in `did`.
-  public func call(_ path: String, _ data: String, n: Int) {
-    ask(["id": Self.windows, "input": Data((json(["n": n, "path": path, "data": data]) + "\n").utf8).base64EncodedString()])
+  /// `more` are the other fields of the call (`Host.Call` in static/home/lib/host.tl).
+  public func call(_ path: String, _ data: String, n: Int, _ more: [String: Int] = [:]) {
+    ask(["id": Self.windows, "input": Data((json((["n": n, "path": path, "data": data] as [String: Any]).merging(more) { $1 }) + "\n").utf8).base64EncodedString()])
   }
 
   /// Gives the machine the person's key for `host`.
