@@ -59,7 +59,7 @@ export class Comments {
   answer(it, closed) {
     const words = it.field.value.trim(); if (!words && !closed) { it.field.focus(); return; }
     // An answer to a comment that is closed meanwhile opens it again. The words stay in the field until they are in the comment.
-    this.say(it, {words, closed: closed || (it.its.closed ? false : undefined)}); it.sent = words;
+    this.say(it, {words, closed: closed || (it.its.closed ? false : undefined)}); it.sent = words; it.shut = closed;
     if (closed) this.one.box.focus({preventScroll: true});
   }
   /** Puts the cursor in the field of the comment `id`. */
@@ -69,9 +69,9 @@ export class Comments {
     it.field.focus({preventScroll: true});
     const its = it.group.getBoundingClientRect(), {top, bottom} = box.getBoundingClientRect(); if (its.bottom > bottom) box.scrollTop += Math.min(its.bottom - bottom + BELOW, its.top - top - 40);
   }
-  /** Returns those of `now` that are not in `next` and have an answer that the person did not send. An agent can close a comment while the person types. */
+  /** Returns those of `now` that are not in `next` and have words in their field that the person did not close them with. An agent can close a comment while the person types. */
   kept(now, next) { return now.filter(({id}) => !next.some(one => one.id === id) && this.unsent(id)).map(one => ({...one, closed: true, folded: undefined})); }
-  unsent(id) { const it = this.shown.get(id), words = it?.field.value.trim(); return Boolean(words) && words !== it.sent; }
+  unsent(id) { const it = this.shown.get(id), words = it?.field.value.trim(); return Boolean(words) && !(it.shut && words === it.sent); }
   /** Draws `all`, the comments with their words at the present places. */
   draw(all) {
     const {one, element, shown} = this;

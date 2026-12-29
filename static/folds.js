@@ -36,11 +36,11 @@ export class Shown {
   }
   /** Returns the visible position for a position in the text. The end of a line is before its gap. */
   out(at) { let now = at; for (const {from, to, more} of this.others) { if (at <= from) break; now += more - (Math.min(at, to) - from); } return now; }
-  /** Returns the position in the text for a visible position. At a hidden part, this is the position before it, or behind it if `behind` is true. In a gap, it is the end of its line. */
+  /** Returns the position in the text for a visible position. At a hidden part, this is the position before it, or behind it if `behind` is true. In a gap, it is the end of its line, where a hidden part can also begin. */
   in(at, behind) {
     for (const {from, to, more} of this.others) {
       if (at < from || (at === from && !behind)) break;
-      if (more && at <= from + more) return from;
+      if (more && at <= from + more) return behind ? this.parts.find(one => one.from === from)?.to ?? from : from;
       at += to - from - more;
     }
     return at;
@@ -48,7 +48,7 @@ export class Shown {
   /** Returns the gap that has the visible position `at`, as its first and its last position in the lines after it, or undefined. */
   gap(at) { const its = this.gaps.find(one => { const from = this.out(one.at); return at > from && at <= from + one.lines; }); return its && {from: this.out(its.at), past: this.out(its.at) + its.lines + 1}; }
   /** The visible end of the text, without a gap after it. */
-  get last() { return this.out(this.of.length); }
+  get last() { const part = this.parts.at(-1); return this.out(part?.to === this.of.length ? part.from : this.of.length); }
   /** Returns the visible start of the last collapsed heading if its section goes on to the end of the text, or else -1. */
   get final() { const last = this.parts.at(-1); return last?.to === this.of.length ? this.out(last.at) : -1; }
   /** Returns the position in the text for the visible end `to` of a selection from `from`. A selection of the whole last heading includes its section. */

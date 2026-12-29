@@ -1130,7 +1130,8 @@ class Window {
     // The selection before a change tells what the change replaced. While an input method works, the field differs from the text that it shows, so each
     // change counts from the text at the start (`base`).
     const picks = () => { this.picked = [this.typed.selectionStart, this.typed.selectionEnd]; };
-    this.typed.addEventListener('beforeinput', event => { if (!event.isComposing) picks(); });
+    // Undo and redo of the browser change other places than the selection.
+    this.typed.addEventListener('beforeinput', event => { if (event.inputType.startsWith('history')) this.picked = undefined; else if (!event.isComposing) picks(); });
     this.typed.addEventListener('compositionstart', () => { picks(); if (this.visible.others.length) this.base = {visible: this.visible, sections: this.sections}; });
     for (const type of ['compositionend', 'blur']) this.typed.addEventListener(type, () => { if (this.base) this.edited(); });
     this.typed.addEventListener('beforeinput', event => { if (this.console && event.inputType === 'insertLineBreak' && !event.isComposing) { event.preventDefault(); this.enter(); } });
@@ -1793,7 +1794,7 @@ class Window {
     const {coming, latest, sections} = this;
     if (text !== latest && (sections.length || coming)) { this.sections = coming?.units === text.length ? coming.sections : moved(sections, change(latest, text)); this.coming = null; }
     // The selection stays on its words while the person types a comment on them.
-    if (this.asking && this.held?.start !== undefined && text !== latest) { const its = change(latest, text), start = shifted(this.held.start, its), end = shifted(this.held.end, its); this.held = text.slice(start, end).trim() ? {...this.held, start, end, text: this.rendered ? this.held.text : text.slice(start, end), range: undefined} : null; }
+    if (this.asking && this.held?.start !== undefined && text !== latest) { const its = change(latest, text), {start: at} = this.held, start = at >= its.past ? at + its.text.length - (its.past - its.from) : shifted(at, its), end = Math.max(start, shifted(this.held.end, its)); this.held = text.slice(start, end).trim() ? {...this.held, start, end, text: this.rendered ? this.held.text : text.slice(start, end), range: undefined} : null; }
     this.latest = text;
     if (this.rendered) return;
     let at = this.cursor;

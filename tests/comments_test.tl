@@ -156,6 +156,12 @@ local function test_a_comment_is_below_its_line_in_the_source()
     it:press("Enter")
     it:type("Cook")
     saved("as before", "ab\nBuy two cups!\nCook the beans\nlast")
+    -- The browser's undo changes its own place, and not the selection.
+    it:type("z")
+    saved("a letter", "ab\nBuy two cups!\nCookz the beans\nlast")
+    it:press("Control+a")
+    it:press("Control+z")
+    saved("undone", "ab\nBuy two cups!\nCook the beans\nlast")
     -- A comment on the last line. What a person types there stays above it.
     it:line("home.md", "Comments add s.md last really?")
     it:is("two groups", GROUPS, "you: enough? | you: really?")
@@ -206,7 +212,7 @@ local function test_a_change_leaves_the_words_of_a_new_comment()
     it:line("home.md", "win plumb s.md")
     for _, source in ipairs({ false, true }) do
       -- The change comes while the person types.
-      it:line("home.md", "sleep 4; printf '# Soup\\n\\nMore " .. (if source then "and more" else "" end) .. "\\n\\nBuy **two** cups of beans.\\n\\nCook the beans.\\n' | win write s.md/body")
+      it:line("home.md", "sleep 4; printf '# Soup\\n\\nMore\\n\\nBuy **two** cups of beans.\\n\\n" .. (if source then "Now " else "" end) .. "Cook the beans.\\n' | win write s.md/body")
       if source then it:command("s.md", "Edit") end
       it:is("the text", if source then "its.field('s.md').offsetHeight > 0 && its.field('s.md').value.includes('Cook') && its.tag('s.md').textContent.includes('View')" else "!!its.words('s.md', 'Cook')" end, true)
       if source then
@@ -220,13 +226,33 @@ local function test_a_change_leaves_the_words_of_a_new_comment()
       it:press("Control+Alt+m")
       it:is("the tag waits for words", "[its.window('s.md').matches('.asking'), its.after('s.md')]", { true, "" })
       it:type("how ")
-      it:text("s.md", if source then "More and more" else "More" end)
+      it:text("s.md", if source then "Now Cook" else "More" end)
       it:type("long?")
       it:press("Enter")
       it:is("the comment is on the word", "[...its.window('s.md').querySelectorAll('.remark')].map(one => one.title).join()", if source then "how long?,how long?" else "how long?" end)
       local listed = it:sh("Comments list s.md")
       assert(select(2, listed:gsub('on "Cook"', "")) == (if source then 2 else 1 end), listed)
     end
+  end)
+end
+
+--- A collapsed heading that has a group: the section below stays whatever the person deletes beside it.
+local function test_a_group_at_a_collapsed_heading_of_the_source()
+  Page.run({}, function(it: Page)
+    it:put("s.md", "# Soup\nhidden body\n# Tea\nend\n")
+    it:line("home.md", "win plumb s.md")
+    it:command("s.md", "Edit")
+    it:is("the source", "its.field('s.md')?.value.includes('Tea') && !!its.window('s.md').querySelector('.sign')", true)
+    it:line("home.md", "Comments add s.md Soup enough?")
+    it:is("the group", GROUPS, "you: enough?")
+    it:click(it:part("s.md", ".sign"))
+    it:is("collapsed", "its.field('s.md').value.replace(/\\n+/g, '\\n')", "# Soup\n# Tea\nend\n")
+    it:is("the group stays", GROUPS, "you: enough?")
+    it:js("() => { const field = its.field('s.md'), at = field.value.indexOf('# Tea'); field.focus(); field.setSelectionRange(at, at); }")
+    it:press("Backspace")
+    it:is("the headings are joined in the field", "its.field('s.md').value.replace(/\\n+/g, '\\n').includes('# Tea\\nend')", true)
+    local body = it:sh("win cat s.md/body")
+    assert(body:find("hidden body# Tea\nend", 1, true) ~= nil, body)
   end)
 end
 
