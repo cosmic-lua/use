@@ -285,6 +285,23 @@ local function test_the_tag_of_a_column()
   end)
 end
 
+--- A tag that gets another row while the person types lies over the text, and no letter below it moves. The person who scrolls up sees the covered lines.
+local function test_a_long_tag_covers_the_text()
+  Page.run({}, function(it: Page)
+    local PLACES <const> = "[...document.querySelectorAll('.window .body h1, .window .body p')].slice(0, 4).map(one => Math.round(one.getBoundingClientRect().top))"
+    local TALL <const> = "document.querySelector('.window > .line').offsetHeight > 40"
+    local before = it:get(PLACES)
+    it:js("its.cursor('home.md', -1)")
+    it:type(("words "):rep(40))
+    it:is("the tag has more rows", TALL, true)
+    it:is("the text stays", PLACES, before)
+    it:js("document.querySelector('.window .body').focus()")
+    it:is("also when the person goes back to it", PLACES, before)
+    it:js("document.querySelector('.window .body').dispatchEvent(new WheelEvent('wheel', { deltaY: -10, bubbles: true }))")
+    it:is("the first line is below the tag", "document.querySelector('.window .body').getBoundingClientRect().top >= document.querySelector('.window > .line').getBoundingClientRect().bottom - 1", true)
+  end)
+end
+
 --- `Map` shows all columns of a page that is wider than what shows, and goes into the one that a person clicks.
 local function test_the_map()
   Page.run({}, function(it: Page)

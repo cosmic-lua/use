@@ -34,7 +34,10 @@ body { user-select: none; -webkit-user-select: none; }
 .window.off { min-height: 0; max-height: 0 !important; visibility: hidden; }
 /* The letters of the windows above and below those in view. */
 .others { flex: none; display: flex; gap: 3px; overflow: auto hidden; scrollbar-width: none; padding: 3px 8px; background: var(--column); border-bottom: 1px solid var(--line); } .parts + .others { border: solid var(--line); border-width: 1px 0 0; } .others:empty { display: none; }
-.line { flex: none; display: flex; background: var(--tag); border-bottom: 1px solid var(--line); }
+.line { flex: none; display: flex; box-sizing: border-box; background: var(--tag); border-bottom: 1px solid var(--line); }
+/* A tag that gets more rows while the person types lies over the text below it, and the text does not move (app.js). `--over` is the height of that part. */
+.line { margin-bottom: calc(var(--over, 0px)*-1); } .window > .line { margin: calc(var(--over, 0px)*-1*var(--tag-side, 0)) 0 calc(var(--over, 0px)*(var(--tag-side, 0) - 1)); }
+.window.covers { overflow: visible; z-index: 3; } .window.covers > .line, .line.covers { position: relative; z-index: 3; } .page > .line.covers { z-index: 4; }
 /* The side of the tag of a window: 0 is the top, and 1 is the bottom (home/theme.tl). */
 .window > .line { order: calc(var(--tag-side, 0) * 2); border: solid var(--line); border-width: calc(var(--tag-side, 0) * 1px) 0 calc((1 - var(--tag-side, 0)) * 1px); } .window > .secret { order: 1; margin-bottom: 14px; } .window > :is(.body, .plain) { order: 1; }
 .column > .line { background: var(--column); } .page > .line { background: var(--top); }
