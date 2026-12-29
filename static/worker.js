@@ -6,7 +6,7 @@ import {Host, PrivateFiles, loadProgram} from './host.mjs';
 import {Keys, Signer} from './keys.mjs';
 import {fetching} from './worker_http.mjs';
 import {Measures} from './measure.js';
-import {bridged, leave} from './bridge.js';
+import {offerSockets} from './sockets.mjs';
 // The dev server and `cmd/site make` write this list of the files of static/home (site/files.tl).
 import {HOME_FILES} from './home.js';
 import {OPEN, alone, lock, passkey} from './lock.js';
@@ -77,7 +77,7 @@ let leaves, left = false;
 let newer = false;
 onmessage = async ({data}) => {
   if (data.leaves) {
-    left = true; leave();
+    left = true;
     try { await leaves?.(); } catch (error) { console.error(error); }
     return Atomics.store(data.leaves, 0, 1);
   }
@@ -109,6 +109,19 @@ async function compiled() {
   } catch (error) { console.warn(`the programs are compiled here: ${error.message}`); return null; }
 }
 
+/**
+ * Returns the names of the sockets of the computer that gives this page (`cosmic machine --page`), and its address for the variable COMPUTER. Before the
+ * sign-in it names none. Any other page has no such computer.
+ */
+async function computer() {
+  if (location.hostname !== 'localhost') return {sockets: []};
+  try {
+    const got = await fetch('/sockets', {cache: 'no-store'});
+    if (got.status === 401) return {sockets: [], address: location.origin};
+    return got.ok ? {sockets: (await got.json()).sockets, address: location.origin} : {sockets: []};
+  } catch { return {sockets: []}; }
+}
+
 /** Opens the disk of the machine and the keys. If the machine is locked, first waits for the key. A new machine has no disk to open, so this returns null. */
 async function opened(module) {
   if (!NEW) await alone();
@@ -135,9 +148,10 @@ function signed(services) {
 }
 
 try {
+  const found = computer();
   const [{module, bytes}, programs, boot, ...came] = await Promise.all([loadProgram(location.origin), compiled(),
     ...['boot.tl', ...HOME_FILES.map(name => `home/${name}`)].map(name => fetch(name).then(async got => { if (!got.ok) throw new Error(`${name} did not load (${got.status})`); return new Uint8Array(await got.arrayBuffer()); }))]);
-  reached('files'); const disk = await opened(module), old = disk && await before(disk, module);
+  reached('files'); const {sockets, address} = await found, disk = await opened(module), old = disk && await before(disk, module);
   reached('disk');
   const services = JSON.parse(new TextDecoder().decode(came[HOME_FILES.indexOf('services.json')]));
   signer = new Signer({keys, module, cosmic: bytes, services, reach: (url, how) => fetch(relayed(new URL(url).href), how), fault});
@@ -147,9 +161,10 @@ try {
   const sum = await digest([String(PLAIN), boot, ...came, listed]);
   tailnet = new Tailnet({keys, own: [new URL(RELAY).host, ...services.map(it => it.host)], module, cosmic: bytes, fault});
   // `/carried` on a new disk says that there are no files to copy (static/boot.tl).
-  const made = new Host({measure: hosted, args: ['cosmic', '--database', '/cosmic.db', 'machine', `${DISK}/machine.db`], workers: crossOriginIsolated,
+  const made = new Host({measure: hosted, args: ['cosmic', '--database', '/cosmic.db', 'machine', '--socket', '/run', `${DISK}/machine.db`], workers: crossOriginIsolated,
     files: {...programs && {[COMPILED]: programs}, ...!disk && {[`${DISK}/carried`]: new Uint8Array()}, '/cosmic.db': bytes, '/boot/main.tl': boot, '/boot/lib/own.tl': came[HOME_FILES.indexOf('lib/own.tl')], ...Object.fromEntries(HOME_FILES.map((name, n) => [`/use/${name}`, came[n]])), '/use/services.json': listed},
-    env: {PATH: '/bin', XDG_CACHE_HOME: `${DISK}/cache`, ...programs && {COSMIC_COMPILED: COMPILED}, ...Object.fromEntries(services.map(it => [it.variable, `key:${it.host}`])), ...PLAIN && {PLAIN: '1'}}, schemes: tailnet.schemes(fetching(bridged(signed(services)))), out: (fd, bytes) => (fd === 1 ? happened : broken)(bytes)});
+    env: {PATH: '/bin', ...address && {COMPUTER: address}, XDG_CACHE_HOME: `${DISK}/cache`, ...programs && {COSMIC_COMPILED: COMPILED}, ...Object.fromEntries(services.map(it => [it.variable, `key:${it.host}`])), ...PLAIN && {PLAIN: '1'}}, schemes: tailnet.schemes(fetching(signed(services))), out: (fd, bytes) => (fd === 1 ? happened : broken)(bytes)});
+  offerSockets(made, sockets);
   if (disk) made.mount(DISK, disk);
   if (old) made.mount('/before', old);
   made.stdin.opened();
@@ -161,6 +176,8 @@ try {
     await signer.rests(); };
   // If the window program did not answer the last page in 5 seconds, it hangs, and the machine starts again.
   const resumed = await (disk && made.resume(disk, module, note => note.sum === sum && !note.hangs));
+  // The saved machine has the sockets of its time.
+  if (resumed) offerSockets(made, sockets);
   host = made;
   if (resumed) { woken = true; waits_since = performance.now(); resumed.note.rests.forEach((rest, n) => streams[n].back(rest)); ask({n: 0, path: 'page/again', data: ''}); } else request({start: {words: ['/boot/main.tl', 'Draw', 'Lock', 'Talk', 'Tailnet']}});
   early.splice(0).forEach(ask);

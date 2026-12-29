@@ -3,28 +3,24 @@
 ---
 ---     Agent [COMPANY] [MODEL] [EFFORT]
 ---
---- An agent works in one of two ways, and the name of its model says which:
+--- cosmic's own agent (cosmic.agent) works in this program, with the tools below. The name of the model says who answers (cosmic.agent.choice):
 ---
---- - `opus`: cosmic's own agent (cosmic.agent) works in this program. It calls the API of the company with the person's key.
---- - `claude/opus` and `antigravity/helium`: a program on the person's computer, Claude Code or Antigravity, is the agent. It runs as a child of the
----   bridge (lib/bridge.tl) with the tools below, and uses its own sign-in.
+--- - `opus`: the API of the company, with the person's key, or what listens at a Unix socket with the name of the company, such as `anthropic`.
+--- - `claude/opus` and `antigravity/helium`: Claude Code or Antigravity on the person's computer, with its own sign-in. The machine starts it at its socket
+---   `computer`. COMPUTER is the address of the `cosmic machine --page` that gives it.
 ---
---- COMPANY is `any`, `anthropic`, `gemini`, `openai` or `openrouter` for the first way, and `claude` or `antigravity` for the second. The apps Claude,
---- Antigravity, Gemini, GPT and OpenRouter pass theirs.
+--- COMPANY is `any`, `anthropic`, `gemini`, `openai`, `openrouter`, `claude` or `antigravity`. The apps Claude, Antigravity, Gemini, GPT and OpenRouter
+--- pass theirs.
 ---
 --- The agent asks for a model if none is chosen and the company does not imply one. It asks for a key if none is stored. `Model`, `Effort` and `Key`
 --- in its tag ask again. `Comments` gives the open comments on the windows to the model, and `Comments practice/` those on all files of that folder.
 --- Any other line that the person types goes to the model.
 
 local Agent = require("cosmic.agent")
-local Anthropic = require("cosmic.agent.anthropic")
 local Channel = require("cosmic.channel")
 local Child = require("cosmic.child")
 local Comments = require("lib.comments")
 local Choice = require("cosmic.agent.choice")
-local Antigravity = require("lib.antigravity")
-local Bridge = require("lib.bridge")
-local ClaudeCode = require("lib.claude_code")
 local Complete = require("lib.complete")
 local Clock = require("cosmic.clock")
 local Env = require("cosmic.env")
@@ -34,6 +30,7 @@ local Inbox = require("cosmic.agent.inbox")
 local Json = require("cosmic.json")
 local Keys = require("cosmic.agent.keys")
 local Link = require("lib.link")
+local Machine = require("cosmic.machine")
 local Models = require("cosmic.agent.models")
 local Own = require("lib.own")
 local Session = require("lib.session")
@@ -73,40 +70,26 @@ local function chosen(): string
 end
 
 --- Returns whether the models of `company` run in a program on the person's computer, and not by an API with a key.
-local function outside(company: string): boolean
-  return company == ClaudeCode.COMPANY or company == Antigravity.COMPANY
-end
+local function outside(company: string): boolean return Models.PROGRAMS[company] ~= nil end
 
 --- Returns the company of the model `name`, or nil if no company has it.
-local function company_of(name: string): string?
-  if Antigravity.model(name) ~= nil then return Antigravity.COMPANY end
-  if ClaudeCode.model(name) ~= nil then return ClaudeCode.COMPANY end
-  -- OpenRouter has all other names with a slash.
-  return if outside(name:match("^[^/]*") or "") then nil else Choice.provider(name) end
-end
+local function company_of(name: string): string? return Choice.provider(name) end
 
---- Returns the program on the person's computer that answers with `model` in place of an API (lib/bridge.tl), or "".
-local function outsider(): string
+--- Returns the backend for `model`. Returns nil and why if it cannot answer, and whether only its key is missing.
+local function backend(): (Choice.Backend) | (nil, Failure, boolean)
   local company = company_of(model) or ""
-  return if outside(company) then CALLED[company]! else "" end
-end
-
---- Returns the backend for `model`, or nil if no key of its company is stored, or if this machine cannot reach its program.
-local function backend(): Choice.Backend?
-  local company = company_of(model) or ""
-  if outside(company) then
-    local there = Bridge.programs()
-    if there == nil or there[company] ~= true then return nil end
-    return { provider = Anthropic.provider, sign = function(): {string: string} return {} end, base_url = "", model = model }
+  if outside(company) and Machine.sockets()["computer"] == nil then
+    local page = Env.get("COMPUTER")
+    return nil, Failure.new(if page ~= nil then "[Sign in](" .. page .. "/sign-in) to the `cosmic machine --page` of your computer, which must run in a terminal there."
+      else "This page has no way to your computer. Run `cosmic machine --page` in a terminal there, and open the address that it prints." end), false
   end
   -- The file contains only names, so it is not secret, but [`Keys.read`] requires this mode.
   if Fs.stat(Own.KEYS) ~= nil then assert(Fs.chmod(Own.KEYS, 0x180)) end
   local keys = assert(Keys.read(Own.KEYS))
-  if keys[company] == nil then return nil end
   local function env(name: string): string?
     return if name == Keys.VARIABLES[company] then keys[company] else Env.get(name) end
   end
-  return assert(Choice.backend(env, { provider = company, model = model }))
+  return Choice.backend(env, { provider = company, model = model })
 end
 
 --- The kind of the last output, which decides how to separate the next one.
@@ -539,16 +522,12 @@ local WORDS <const>: {string} = String.split(Settings.now().agent!.tag!, " ")
 --- The words that it added before.
 local offered: mut {string: boolean} = {}
 
---- The id of the conversation in Claude Code or Antigravity, or "", and which of them has it.
-local session, session_by = "", ""
---- Who had the last turn of the session of this window: "" for the API, or Claude Code or Antigravity. It is nil before the first turn.
-local wrote: string? = nil
 --- Whether the conversation can be stored. If not, the agent works without it.
 local stores = true
 
 --- Stores the state of this program for its next start.
 local function keep()
-  assert(Fs.write(KEPT, assert(Json.encode({ model = model, effort = effort, session = session, session_by = session_by, wrote = wrote or false, words = Json.array(WORDS), listed = listed, list_name = list_name, owed = owed }))))
+  assert(Fs.write(KEPT, assert(Json.encode({ model = model, effort = effort, words = Json.array(WORDS), listed = listed, list_name = list_name, owed = owed }))))
 end
 
 --- Restores the stored state and returns true, or returns false if nothing is stored.
@@ -556,8 +535,7 @@ local function back(): boolean
   local text = Fs.read(KEPT)
   local kept = if text ~= nil then Json.decode_object(text) else nil end
   if kept == nil then return false end
-  model, effort, session, session_by = word(kept, "model"), word(kept, "effort"), word(kept, "session"), word(kept, "session_by")
-  wrote = Json.string_of(kept["wrote"])
+  model, effort = word(kept, "model"), word(kept, "effort")
   listed, list_name, owed = word(kept, "listed"), word(kept, "list_name"), word(kept, "owed")
   for _, one in ipairs(Json.array_of(kept["words"]) or {}) do
     offered[Json.string_of(one) or ""] = true
@@ -663,7 +641,7 @@ end
 local MENU <const>: {string: string} = {
   anthropic = "Claude, with a key of Anthropic: " .. buttons(Complete.MODELS["anthropic"]!, "model"),
   claude = "Claude Code of this computer: " .. buttons(Complete.MODELS["claude"]!, "model"),
-  antigravity = "Antigravity of this computer: " .. buttons(Antigravity.CHOICES, "model"),
+  antigravity = "Antigravity of this computer: " .. buttons(Complete.MODELS["antigravity"]!, "model"),
   gemini = "Gemini: " .. buttons(Complete.MODELS["gemini"]!, "model"),
   openai = "GPT: " .. buttons(Complete.MODELS["openai"]!, "model"),
   openrouter = "OpenRouter: type the name of a model, such as `" .. Models.FIRST["openrouter"]! .. "`",
@@ -675,10 +653,10 @@ local choosing = false
 local function menu()
   choosing = true
   local out: mut {string} = {}
-  local there: {string: boolean}? = if COMPANY == "any" then Bridge.programs() else nil end
-  for _, company in ipairs({ ClaudeCode.COMPANY, Antigravity.COMPANY, "anthropic", "gemini", "openai", "openrouter" }) do
-    -- `Agent` offers only the programs that are there. A window of a program also offers the models that need only a key.
-    if COMPANY == company or (COMPANY == "any" and (not outside(company) or (there ~= nil and there[company] == true))) or (outside(COMPANY) and company == "anthropic") then
+  local there = Machine.sockets()["computer"] ~= nil
+  for _, company in ipairs({ "claude", "antigravity", "anthropic", "gemini", "openai", "openrouter" }) do
+    -- `Agent` offers the programs only if it can reach the computer. A window of a program also offers the models that need only a key.
+    if COMPANY == company or (COMPANY == "any" and (not outside(company) or there)) or (outside(COMPANY) and company == "anthropic") then
       out[#out + 1] = "- " .. (MENU[company] or "")
     end
   end
@@ -764,11 +742,10 @@ local function settings(event: {string: Json.Value}): boolean
   return true
 end
 
---- Says that this machine cannot start the program of `model`, and offers the models that need only a key.
-local function unreached(company: string)
-  local name, program = CALLED[company]!, if company == Antigravity.COMPANY then "agy" else "claude" end
+--- Says why the program of `model` cannot start, and offers the models that need only a key.
+local function unreached(why: Failure)
   choosing = true
-  tell("**" .. model .. "** needs " .. name .. ". " .. Bridge.missing(company, program) .. " [Try again](<!model " .. model .. ">)\n\n" .. (MENU["anthropic"] or ""))
+  tell("**" .. model .. "** needs " .. CALLED[company_of(model) or ""]! .. ". " .. tostring(why) .. " [Try again](<!model " .. model .. ">)\n\n" .. (MENU["anthropic"] or ""))
 end
 
 --- Asks for the model and its key until both are present, and returns the backend. Returns nil if the window closes.
@@ -781,7 +758,7 @@ local function ready(): Choice.Backend?
   end
   local asked = ""
   while true do
-    local now = backend()
+    local now, why, unsigned = backend()
     if model ~= "" and now ~= nil then
       if asked ~= "" then assert(Link.write(own .. "/ctl", "hidden")) end
       doing("idle")
@@ -801,7 +778,11 @@ local function ready(): Choice.Backend?
       if asked ~= "" and not outside(asked) then assert(Link.write(own .. "/ctl", "hidden")) end
       asked = company
       doing("blocked", "needs " .. CALLED[company]!, "question")
-      unreached(company)
+      unreached(why!)
+    elseif company ~= asked and not (unsigned == true) then
+      asked = company
+      doing("blocked", "needs another model", "question")
+      tell("**" .. model .. "** cannot answer: " .. tostring(why))
     elseif company ~= asked then
       asked = company
       doing("blocked", "needs a key", "auth")
@@ -826,6 +807,12 @@ local function ready(): Choice.Backend?
       end
     end
   end
+end
+
+--- Returns whether the failure `why` of a turn says that Claude Code has no valid sign-in.
+local function signed_out(why: string): boolean
+  local words = why:lower()
+  return words:find("authenticat", 1, true) ~= nil or words:find("/login", 1, true) ~= nil or words:find("not logged in", 1, true) ~= nil
 end
 
 --- Adds the words of this program to the tag. It adds each word only once, because the person can remove it.
@@ -878,7 +865,7 @@ local function serve()
       effort = Settings.now().agent!.effort!
     end
     if model == "" and COMPANY ~= "any" then
-      model = Models.FIRST[COMPANY] or if COMPANY == ClaudeCode.COMPANY then "claude/opus" else "antigravity/helium" end
+      model = Models.FIRST[COMPANY]!
     end
   end
   assert(Link.write(own .. "/ctl", "input\nstops\nview\nline"))
@@ -924,9 +911,8 @@ local function serve()
   local function level(name: string): string
     return if effort ~= "" then effort else Agent.effort(name) end
   end
-  local by = outsider()
   local function answers(name: string)
-    tell("*" .. name .. " answers here by " .. (if by ~= "" then by else "the API of " .. CALLED[company_of(model) or ""]! end) .. ", with " .. level(name) .. " effort.*")
+    tell("*" .. name .. " answers here by " .. (if outside(company_of(model) or "") then "" else "the API of " end) .. CALLED[company_of(model) or ""]! .. ", with " .. level(name) .. " effort.*")
   end
   if not held then answers(first.model) end
   --- What the model learns with the next words after a change of the model or the effort.
@@ -948,7 +934,7 @@ local function serve()
       ended = if stored ~= nil then stored.ended else nil end })
   end
   local agent = made(first)
-  --- Whether `agent` holds the conversation of the session. Claude Code and Antigravity add to the session without it.
+  --- Whether `agent` holds the conversation of the session.
   local joined = false
   --- Lets the agent go on without the database.
   local function alone(why: Failure)
@@ -992,12 +978,6 @@ local function serve()
     return out
   end
   agent.on, agent.stopping, agent.steering = hears, stopping, steering
-  local talk: Bridge.Talk = { session = session, model = "", effort = "", system = SYSTEM .. "\n\n" .. where, tools = TOOLS, together = { ask = true, read = true }, cwd = cwd, on = comes,
-    steering = steering, stopping = stopping, begun = function(id: string)
-      session = id
-      keep()
-    end, said = function(_: string, _: Json.Value, _?: string) end, turned = function(_: Json.Value, _?: number, _?: string)
-    end }
   --- Lets `agent` continue the session of this window.
   local function join(): (true) | (nil, Failure)
     local stored, unread = Session.load(own)
@@ -1009,55 +989,17 @@ local function serve()
     -- The program can have ended while a tool ran.
     local settled, unsettled = one:settle()
     if settled == nil then return nil, unsettled end
-    if wrote ~= nil and wrote ~= "" then
-      -- The calls of Claude Code and Antigravity are not in the form that each API takes.
-      local cleared, uncleared = one:clear()
-      if cleared == nil then return nil, uncleared end
-    end
     agent, joined = one, true
     return true
   end
-  --- Lets the next turn go to the session of this window, whoever has the turn. Returns what the model learns if another program had the last turn.
-  local function record(): string
-    if stores then
-      local entered, why = Session.enter(own, cwd, agent.model)
-      if entered == nil then
-        alone(why)
-      elseif by == "" and not joined then
-        local ok, unjoined = join()
-        if ok == nil then alone(unjoined) end
-      end
-    end
-    if by ~= "" then joined = false end
-    local learns = ""
-    -- Without the database `wrote` stays, because the session does not have this turn.
-    if stores then
-      if wrote ~= nil and wrote ~= by then
-        learns = "Another program had the last turn in this window. `cosmic agent show --session " .. own .. " --full` prints what was said. "
-      end
-      if by == "" then wrote = by end
-    end
-    keep()
-    -- A late result can come after a change of the model.
-    local its, began = by, Clock.now_ns()
-    talk.said = function(role: string, content: Json.Value, name?: string)
-      -- A call of Antigravity can end after the turn. In the conversation of an API its result would have no call.
-      if not stores or joined then return end
-      -- A program that did not start has no turn.
-      if wrote ~= its then
-        wrote = its
-        keep()
-      end
-      local ok, why = Session.add(own, role, content, agent.model, name)
-      if ok == nil then unstored(why) end
-    end
-    talk.turned = function(line: Json.Value, cost?: number, failed?: string)
-      if not stores then return end
-      local ok, why = Session.turn(own, { model = agent.model, effort = agent.effort, system = talk.system, began = began, line = line, cost = cost, error = failed })
-      if ok == nil then unstored(why) end
-      began = Clock.now_ns()
-    end
-    return learns
+  --- Lets the next turn go to the session of this window.
+  local function record()
+    if not stores then return end
+    local entered, why = Session.enter(own, cwd, agent.model)
+    if entered == nil then return alone(why) end
+    if joined then return end
+    local ok, unjoined = join()
+    if ok == nil then alone(unjoined) end
   end
   while true do
     local event = take()
@@ -1065,18 +1007,14 @@ local function serve()
     if settings(event) then
       local now = ready()
       if now == nil then break end
-      local its = outsider()
-      local other = its ~= by
-      if now.model ~= agent.model or level(now.model) ~= agent.effort or other then
-        agent.model, agent.effort, by = now.model, level(now.model), its
+      if now.model ~= agent.model or level(now.model) ~= agent.effort or now.provider.name ~= agent.provider.name then
+        -- The next program or API gets what was said so far.
+        agent:close()
+        agent.provider, agent.base_url, agent.model, agent.effort = now.provider, now.base_url, now.model, level(now.model)
         answers(now.model)
         turned = "The person changed your model or effort. Now " .. another() .. " "
-        if if stores then its ~= (wrote or its) else other end then
-          tell("*" .. (if its == "" then "This model does not know what was said here before." else its .. " does not know what the last model said." end) ..
-              (if stores then " It can read it in the session of this window." else "" end) .. "*")
-        end
       end
-      agent.provider, agent.sign, agent.base_url = now.provider, now.sign, now.base_url
+      agent.sign = now.sign
       keep()
     elseif event["kind"] ~= "typed" then
       choosing = false
@@ -1097,31 +1035,16 @@ local function serve()
         owed = ""
         if changed ~= "" then words = words .. "\n\n(" .. changed .. ")" end
         lists = false
-        -- The two do not know the conversations of each other.
-        if by ~= "" and by ~= session_by then
-          session, talk.session, session_by = "", "", by
+        record()
+        local whole = words .. "\n\n(" .. turned .. "The time: " .. now_text() .. ". The windows now: " .. windows() .. ")"
+        local ok, why = agent:prompt(whole)
+        local db, id = agent.db, agent.id
+        if ok == nil and not inbox:stopping() and db ~= nil and id ~= nil then
+          -- The database, and not the model, can be the cause. Then the next turn does without it.
+          local marked, unmarked = Sessions.mark(db, id, 0, false)
+          if marked == nil then alone(unmarked) end
         end
-        local learns = record()
-        local whole = words .. "\n\n(" .. turned .. learns .. "The time: " .. now_text() .. ". The windows now: " .. windows() .. ")"
-        local ok: true? = nil
-        local why: Failure? = nil
-        if by ~= "" then
-          talk.model, talk.effort = agent.model, agent.effort
-          if by == "Antigravity" then
-            ok, why = Antigravity.prompt(talk, whole)
-          else
-            ok, why = ClaudeCode.prompt(talk, whole)
-          end
-        else
-          ok, why = agent:prompt(whole)
-          local db, id = agent.db, agent.id
-          if ok == nil and not inbox:stopping() and db ~= nil and id ~= nil then
-            -- The database, and not the model, can be the cause. Then the next turn does without it.
-            local marked, unmarked = Sessions.mark(db, id, 0, false)
-            if marked == nil then alone(unmarked) end
-          end
-        end
-        if ok ~= nil or wrote == by then turned = "" end
+        if ok ~= nil then turned = "" end
         flush()
         if inbox:stopping() then
           said = "The person stopped the turn."
@@ -1130,10 +1053,11 @@ local function serve()
         elseif ok == nil then
           said = "The turn failed: " .. tostring(why)
           result, says = "error", String.split(said, "\n")[1] or ""
-          local help = if by == "Claude Code" and ClaudeCode.signed_out(tostring(why)) then
+          local company = company_of(model) or ""
+          local help = if company == "claude" and signed_out(tostring(why)) then
             "Claude Code on your computer needs a new sign-in. Run `claude` in a terminal there, type `/login`, and then send your message again."
             else
-            "To use " .. (if by ~= "" then "another model, press `Model`" else "another key or another model, press `Key` or `Model`" end) .. " in the tag."
+            "To use " .. (if outside(company) then "another model, press `Model`" else "another key or another model, press `Key` or `Model`" end) .. " in the tag."
             end
           speak((if last == "words" then "\n\n" else "" end) .. "**The turn failed:** " .. tostring(why) .. "\n\n" .. help)
         end
