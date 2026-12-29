@@ -52,8 +52,8 @@ const sent = new Map();
 export function write(path, data, lines, at) {
   // A line of `ctl` does not change a text here, so it needs no confirmation.
   if (!path.endsWith('/ctl')) writing.set(path, ++writes); else ++writes;
-  // The number of the last update of the text that this change was made in.
-  const [, id] = /^(.+)\/body$/.exec(path) ?? [], on = parts.get(id)?.on;
+  // The number of the last update of the text that this change was made in, or that has the selection.
+  const [, id] = /^(.+)\/(?:body|ctl)$/.exec(path) ?? [], on = parts.get(id)?.on;
   sent.set(writes, {name: named(path, data), at: performance.now()});
   machine.postMessage({n: writes, path, data, on, lines, at}); return writes;
 }
@@ -179,20 +179,17 @@ class Tag {
     const {focusNode, focusOffset} = getSelection();
     return focusNode ? this.commands().find(range => range.isPointInRange(focusNode, focusOffset)) : undefined;
   }
-  /**
-   * Reports Enter with everything that decides its meaning: the selection in the tag, whether the person typed there, and the selection in the
-   * window.
-   */
-  enter(comment = false) {
+  /** Reports Enter, or the command `key`, with everything that decides its meaning: the selection in the tag, and whether the person typed there. */
+  enter(key, here = true) {
     const {owner, element, fresh} = this;
     // Enter during speech means: these words, and then Enter.
-    if (talk.hears(owner)) return talk.stop(() => this.enter(comment));
-    const {asking, held} = owner, at = getSelection(), before = new Range(), here = at.rangeCount && element.contains(at.anchorNode) ? at.getRangeAt(0) : undefined;
-    before.selectNodeContents(element); if (here) before.setEnd(here.startContainer, here.startOffset);
+    if (talk.hears(owner)) return talk.stop(() => this.enter(key, here));
+    const {asking, held, rendered} = owner, at = getSelection(), before = new Range(), part = at.rangeCount && element.contains(at.anchorNode) ? at.getRangeAt(0) : undefined;
+    before.selectNodeContents(element); if (part) before.setEnd(part.startContainer, part.startOffset);
     const from = before.toString().length; this.stays();
-    this.does('enter', `${JSON.stringify({from, to: from + (here ? here.toString().length : 0), comment, fresh, asking, held: held && {text: held.text, start: held.start, end: held.end, jumped: held.jumped}})}`);
+    this.does(key ? `key ${key}` : 'enter', JSON.stringify({here, from, to: from + (part ? part.toString().length : 0), fresh, asking, lines: key && rendered && held?.text ? selection(owner) : undefined}));
     // The program empties the bar when the line runs. The page does it at once, so that the next words do not join the line.
-    if (fresh && !comment && !asking && here && (here.collapsed || here.toString().trim() === this.line) && this.start && from >= this.start) { this.set(element.textContent.slice(0, this.start)); this.fresh = false; }
+    if (fresh && !key && !asking && part && (part.collapsed || part.toString().trim() === this.line) && this.start && from >= this.start) { this.set(element.textContent.slice(0, this.start)); this.fresh = false; }
   }
   /** The place of the first letter after the bar and its space, or 0 without a bar. */
   get start() { return /^[^|]*\| ?/.exec(this.element.textContent)?.[0].length ?? 0; }
@@ -297,7 +294,7 @@ class Tag {
   /** Runs a command of the tag, a button of the body, or the line of a shortcut. The program answers with `does` if the command is one of `act`. */
   press(what) {
     const {owner} = this;
-    if (theirs.has(what)) this.does('press', what); else if (what === 'Back' && owner.kind === 'page') write('page/ctl', 'back'); else if (what === 'Draw' && owner.kind === 'page') sketch(); else if (what === 'Talk' && owner.kind !== 'column') speak(owner); else if (what === 'Load_speech') talk.load(owner); else if (what === 'Enter' && owner.kind === 'window') this.enter(); else if (what === 'Comment' && owner.kind === 'window') this.act(what, true); else if (what === 'Send' && owner.kind === 'window') owner.send('send'); else this.does('press', what);
+    if (theirs.has(what)) this.does('press', what); else if (what === 'Back' && owner.kind === 'page') write('page/ctl', 'back'); else if (what === 'Draw' && owner.kind === 'page') sketch(); else if (what === 'Talk' && owner.kind !== 'column') speak(owner); else if (what === 'Load_speech') talk.load(owner); else if (what === 'Enter' && owner.kind === 'window') this.enter(); else if (what === 'Comment' && owner.kind === 'window') this.enter(what); else if (what === 'Send' && talk.hears(owner)) talk.stop(() => this.press(what)); else this.does('press', what);
   }
   /**
    * Does the commands that need the page: the selection, the cursor or the search. A shortcut, a typed line and a press all come here. `here` is true if
@@ -321,11 +318,8 @@ class Tag {
     else if (what === 'Next' || what === 'Previous') { if (owner.seeking && document.activeElement === this.element) owner.seeks(what === 'Next' ? 'next' : 'last'); else this.does(what.toLowerCase(), ''); }
     else if (what === 'All') owner.all();
     else if (what === 'More' || what === 'Less') owner.grow(what === 'More');
-    else if (what === 'Run' || what === 'Now' || what === 'Comment') {
-      if (talk.hears(owner)) talk.stop(() => this.act(what, here, true));
-      else if (what === 'Run' && !here && owner.console && !owner.rendered && !owner.held?.text && !owner.asking) owner.enter();
-      else { owner.sent = owner.text; this.does('key', `${what} ${JSON.stringify({here, asking: !!owner.asking, words: !!this.line})}`); }
-    } else return undefined;
+    else if (what === 'Run' || what === 'Now' || what === 'Comment') { owner.placed = true; this.enter(what, here); }
+    else return undefined;
     return true;
   }
   /** Runs the line of a shortcut. `here` is true if the cursor is in the tag. Returns false if the browser must handle the keys itself. */
@@ -346,12 +340,6 @@ class Tag {
   }
   /** Moves the cursor from the bar back into the text of the window. */
   unbar() { this.barred = false; const {box} = this.owner.box ? this.owner : current ?? {}; box ? box.focus({preventScroll: true}) : this.element.blur(); }
-  /** Does what the program answers to Run, Now and Comment. */
-  acts(as) {
-    const {owner} = this;
-    if (as === 'run') owner.run(); else if (as === 'send' || as === 'now') owner.send(as, owner.sent); else if (as === 'comment') this.enter(true);
-    else owner.drawing.comments.open(as.slice('comment '.length));
-  }
   /** Writes a line of `ctl`, after the selection that it can apply to. */
   does(how, words) { const {owner} = this; write(`${owner.id}/ctl`, `${owner.kind === 'window' ? `held ${JSON.stringify(owner.dot)}\n` : ''}${how} ${words.replaceAll('\n', ' ')}`); }
   /**
@@ -1112,11 +1100,11 @@ class Window {
     this.typed.addEventListener('beforeinput', event => { if (event.inputType.startsWith('history')) this.picked = undefined; else if (!event.isComposing) picks(); });
     this.typed.addEventListener('compositionstart', () => { picks(); if (this.visible.others.length) this.base = {visible: this.visible, sections: this.sections}; });
     for (const type of ['compositionend', 'blur']) this.typed.addEventListener(type, () => { if (this.base) this.edited(); });
-    this.typed.addEventListener('beforeinput', event => { if (this.console && event.inputType === 'insertLineBreak' && !event.isComposing) { event.preventDefault(); this.enter(); } });
+    this.typed.addEventListener('beforeinput', event => { if (this.console && event.inputType === 'insertLineBreak' && !event.isComposing) { event.preventDefault(); this.tag.does('enter', '{"body":true}'); const {length} = this.text; this.held = null; this.point(length, length); lit(); } });
     this.typed.addEventListener('keydown', event => {
       const {key, shiftKey, metaKey, ctrlKey, altKey, isComposing} = event, {tag} = this; this.pressing = key;
       // An answer to an earlier Tab must not move the cursor back.
-      this.placed = false;
+      if (!event.defaultPrevented) this.placed = false;
       if (!this.console || metaKey || ctrlKey || altKey || isComposing) return;
       if (key === 'Escape' && tag.completes) { event.preventDefault(); this.complete('back'); }
       // In the last line, Up and Down bring back the lines that ran, as in a tag. Above it, they move the cursor.
@@ -1374,7 +1362,7 @@ class Window {
   /** Selects a part of the text. If the person is typing in the tag, the cursor stays there. */
   take({start, end}) {
     const away = document.activeElement === this.tag.element; this.reveal(start);
-    if (start === end) { if (!away) { if (this.rendered) getSelection().removeAllRanges(); else this.point(start, end); } this.held = null; lit(); return; }
+    if (start === end) { if (!this.rendered) this.point(start, end); else if (!away) getSelection().removeAllRanges(); this.held = null; lit(); return; }
     const range = this.rendered ? this.places().find({start, end}) : this.range(start, end);
     if (!range) return;
     if (!this.rendered) { if (!away) { this.typed.focus({preventScroll: true}); this.point(start, end); } }
@@ -1391,26 +1379,6 @@ class Window {
   }
   /** Returns the visible range of a selection. */
   shows(held) { return held.range?.startContainer.isConnected && !held.range.collapsed ? held.range : this.find(held); }
-  /** Runs the selection, or the line at the cursor. */
-  run() {
-    const {text: value, held, rendered, cursor: [from]} = this;
-    const line = held?.text ? selection(this) : (rendered ? '' : value.slice(value.lastIndexOf('\n', from - 1) + 1).split('\n')[0]);
-    if (line.trim()) this.tag.does('runs', JSON.stringify({text: line.trim()}));
-  }
-  /**
-   * Sends the selection, or else the whole text, to the program that reads it. A text that belongs only to the person is emptied immediately, so
-   * that later typing is not part of the message. `before` is the text at the time of the shortcut: what the person typed since then stays.
-   */
-  send(how, before = this.text) {
-    if (talk.hears(this)) return talk.stop(() => this.send(how));
-    const {held, typed} = this;
-    if (held?.text) { write(`${this.id}/ctl`, `${how} ${JSON.stringify({text: held.text, start: held.start, end: held.end})}`); this.held = null; if (!this.rendered) typed.setSelectionRange(typed.selectionEnd, typed.selectionEnd); lit(); return; }
-    const free = this.free && !this.rendered && this.text, more = free && this.text.startsWith(before) ? this.text.slice(before.length) : '';
-    if (more) write(`${this.id}/body`, before);
-    if (free) { this.sections = []; this.gaps = []; this.text = this.latest = more; this.visible = new Shown(more, []); typed.value = more; this.mapped = null; this.on = undefined; if (this.colored) this.mirror(); this.sign(); lit(); }
-    write(`${this.id}/ctl`, how);
-    if (more) write(`${this.id}/body`, more);
-  }
   /** Makes the text editable and types `letters` at its end. */
   compose(letters) {
     if (this.letters === undefined) { this.letters = ''; write(`${this.id}/ctl`, 'edit'); }
@@ -1668,17 +1636,6 @@ class Window {
     if (all !== old) write(`${this.id}/body`, all, this.ends, closed ? at : undefined);
     this.ends = undefined;
     if (this.colored) this.mirror(); this.sign(); lit();
-  }
-  /**
-   * Enter in a console. It sends the line at the end, wherever the cursor is in it. A line above goes to the program again, and does not change. Then the
-   * cursor is at the end.
-   */
-  enter() {
-    const {typed, text, cursor: [, at]} = this, past = text.indexOf('\n', at);
-    this.held = null; this.write();
-    if (past < 0) { typed.setRangeText('\n', this.visible.last, this.visible.last, 'end'); this.ends = 1; this.edited(); }
-    else write(`${this.id}/ctl`, `again ${JSON.stringify({line: text.slice(0, past).split('\n').at(-1)})}`);
-    this.follows = true; typed.scrollTop = typed.scrollHeight;
   }
   /** Completes the word at the cursor in the last line of a console, as Tab does in a tag. */
   complete(how) {
@@ -2390,13 +2347,13 @@ const heard = {
   top(_, one) { if (one?.box) { one.follows = false; one.box.scrollTop = 0; write(`${one.id}/where`, JSON.stringify(one.where())); } },
   cursor({to, body}, one) {
     const {tag, element} = one ?? {};
-    if (body) { if (one?.placed && document.activeElement === one.typed) one.point(to, to); return; }
+    if (body) { if (one?.placed && document.activeElement === one.typed) { one.held = null; one.point(to, to); lit(); } return; }
     if (to !== undefined) { if (tag) { tag.fresh = true; if (document.activeElement === tag.element) getSelection().collapse(tag.element.firstChild, Math.min(to, tag.element.textContent.length)); } return; }
     if (one?.console) { if (!finger || document.activeElement === one.typed) { one.typed.focus({preventScroll: true}); one.write(); one.follows = true; } return; }
     if (tag && !finger) { tag.element.focus(); getSelection().collapse(tag.element.firstChild, tag.element.firstChild.length); }
   },
   place({data, how}, one) { if (!one || (how === 'lost' && seen < chose)) return; const at = JSON.parse(data); if (how === 'before') one.before = at; else if (how === 'lost') one.again(); else one.back(at); },
-  act({how}, one) { one?.tag.acts(how); },
+  answer({how}, one) { one?.drawing.comments.open(how); },
   // A command that needs the page. The words of a comment that the person types now belong to it.
   does({how}, one) { one?.tag.act(how, Boolean(one.asking) && document.activeElement === one.tag.element, true); },
   entered({how, text}, one) { one?.entered?.(how, text); },

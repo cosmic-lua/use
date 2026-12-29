@@ -455,7 +455,7 @@ page.end("+Shell", "sleep 1; echo late"); page.enter(); page.end("+Shell", "echo
 settle(); expect("and the cursor stays behind it", page.rest("+Shell") == "", page.rest("+Shell") ?? ""); page.put(cursor: 4, in: "+Shell"); page.enter(); until("Enter in a line above runs it again", typed_()) { typed_().hasSuffix("$ echo one\none\n$ echo ") }
 settle(); page.end("+Shell", "prac"); page.tab(); until("Tab completes the name of a folder", typed_()) { typed_().hasSuffix("$ echo practice/") }; settle(); expect("and puts the cursor behind it", page.rest("+Shell") == "", page.rest("+Shell") ?? "")
 page.enter(); until("the completed line runs", typed_()) { typed_().hasSuffix("$ echo practice/\npractice/\n$ ") }; settle()
-page.end("+Shell", "sleep 1; echo more"); page.enter(); page.end("+Shell", "ni", composes: true); settle(2.5); expect("output does not end the word of an input method", typed_().hasSuffix("more\nni") || typed_().hasSuffix("more\n$ ni"), typed_())
+page.end("+Shell", "sleep 1; echo more"); page.enter(); until("Enter ends the line", typed_()) { typed_().hasSuffix("echo more\n") }; page.end("+Shell", "ni", composes: true); settle(2.5); expect("output does not end the word of an input method", typed_().hasSuffix("more\nni") || typed_().hasSuffix("more\n$ ni"), typed_())
 page.end("+Shell", "\u{4f60}"); until("and comes after it", typed_()) { typed_().hasSuffix("more\nmore\n$ \u{4f60}") }; picture("shell")
 page.end("+Shell", ""); page.pastes("; echo two\r\necho three\r\n", in: "+Shell"); until("pasted lines run", typed_()) { typed_().contains("\ntwo\n") && typed_().hasSuffix("three\n$ ") }
 page.press("Del", in: "+Shell"); until("the shell closes", page.names) { page.tag("+Shell") == nil }; settle()

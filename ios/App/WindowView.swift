@@ -39,8 +39,6 @@ final class WindowView: UIView, Owner {
   /// For the text of a console: the number of lines that the change in progress ends, and whether a completion goes on.
   var ends = 0
   private var completing = false
-  /// The text when the person pressed the keys that can send it.
-  var sent = ""
   /// What the program gives the window: `all` the space, only its `tag`, or nothing. Whether it follows the end of its text, and the position for a text that has not come yet.
   var how: String?, follows = true, before: Where?
   private var shown = false, last = 0.0, telling: Timer?, dark: Timer?, selecting = false
@@ -271,15 +269,8 @@ final class WindowView: UIView, Owner {
     let at = held?.range ?? NSRange(location: rendered ? sheet.letters.from(sheet.selectedRange.location) : body.selectedRange.location, length: 0)
     page?.write("\(id)/ctl", more ? "more \(at.location) \(NSMaxRange(at))" : "less")
   }
-  /// Enter in a console. It sends the line at the end, wherever the cursor is in it. A line above goes to the program again, and does not change. Then the
-  /// cursor is at the end.
-  func enters() {
-    let all = body.content, at = NSMaxRange(body.selectedRange), past = all.range(of: "\n", range: NSRange(location: at, length: all.length - at)).location
-    body.selectedRange = NSRange(location: all.length, length: 0); completing = false
-    if past == NSNotFound { ends = 1; body.insertText("\n") }
-    else { page?.write("\(id)/ctl", "again \(json(["line": all.substring(with: all.lineRange(for: NSRange(location: past, length: 0))).trimmingCharacters(in: .newlines)]))") }
-    follows = true; top = .greatestFiniteMagnitude
-  }
+  /// Reports Enter in the text of a console.
+  func enters() { completing = false; tag_.does("enter", json(["body": true])); body.selectedRange = NSRange(location: body.content.length, length: 0) }
   /// Whether the last line of a console has the text from `at`.
   func isLast(_ at: Int) -> Bool { state.console && body.content.range(of: "\n", range: NSRange(location: at, length: body.content.length - at)).location == NSNotFound }
   /// Completes the word at the cursor in the last line of a console, as Tab does in a tag: the `next` match, or `end`.
@@ -289,21 +280,6 @@ final class WindowView: UIView, Owner {
     if completing && body.selectedRange.length > 0 { body.insertText("") }
     let all = body.content, start = all.range(of: "\n", options: .backwards).location, from = start == NSNotFound ? 0 : start + 1
     page?.write("\(id)/ctl", "complete \(json(["at": max(body.selectedRange.location - from, 0), "how": how, "tag": all.substring(from: from), "body": true]))")
-  }
-  /// Runs the line at the cursor, or the selection.
-  func run() {
-    let all = body.content, line = (held?.text ?? (rendered ? "" : all.substring(with: all.lineRange(for: body.selectedRange)))).trimmingCharacters(in: .whitespacesAndNewlines)
-    if !line.isEmpty { tag_.does("runs", json(["text": line])) }
-  }
-  /// Sends the selection, or else the whole text, to the program that reads it. A text that belongs only to the person is emptied at once, so that later
-  /// typing is not part of the message. `before` is the text at the time of the shortcut: what the person typed since then stays.
-  func send(_ how: String, before: String? = nil) {
-    if let one = held { page?.write("\(id)/ctl", "\(how) \(json(["text": one.text, "start": one.start, "end": one.end]))"); return hold(NSRange(location: one.end, length: 0)) }
-    let now = text, before = before ?? now, free = state.free && !rendered && !now.isEmpty, more = free && now.hasPrefix(before) ? String(now.dropFirst(before.count)) : ""
-    if !more.isEmpty { page?.write("\(id)/body", before) }
-    if free { quietly { body.put(more) } }
-    page?.write("\(id)/ctl", how)
-    if !more.isEmpty { page?.write("\(id)/body", more) }
   }
   /// Makes the tag ready for an answer to the comment `id`.
   func answers(_ id: String) { asking = (asking?.line ?? tag_.line, true, id); tag_.enters("") }

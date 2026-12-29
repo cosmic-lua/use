@@ -500,8 +500,7 @@ local class Desk
     if id == "page" then self.page_tag = tag else part_of(self.parts, id).tag = tag end
     self:write(id .. "/tag", tag)
     local at = length(tag)
-    local what: mut {string: Json.Value} = { from = at, to = at, comment = false, fresh = true }
-    if part ~= nil and part.held ~= nil then what["held"] = part.held! end
+    local what: mut {string: Json.Value} = { from = at, to = at, fresh = true }
     if asking == true then what["asking"] = { line = "", id = answers or "" } end
     self:ctl(id, "enter " .. assert(Json.encode(what)))
   end

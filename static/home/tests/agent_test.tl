@@ -198,16 +198,22 @@ local function test_a_text_is_sent_to_an_agent()
     desk:line("home.md", "+Plan")
     desk:status("+Plan", "to +OpenRouter")
     desk:type("+Plan", "first thing")
-    desk:ctl("+Plan", 'key Run {"here":false,"asking":false,"words":false}')
-    desk:heard("act", function(said): boolean return said.how == "send" end)
-    desk:ctl("+Plan", "send")
+    local had = desk:window("+Plan").on
+    desk:ctl("+Plan", 'key Run {"here":false}')
+    -- What the person types before the page knows that the text has gone belongs to the next message.
+    desk:type("+Plan", "first thing, and more", had)
     desk:text("+OpenRouter", "I heard ")
     assert(model.told[#model.told]!:sub(-11) == "first thing", model.told[#model.told]!)
+    desk:wait("the next message", function(): true?
+      return if desk:window("+Plan").body == ", and more" then true else nil end
+    end)
+    desk:press("+Plan", "Undo")
     desk:press("+Plan", "Undo")
     desk:text("+Plan", "first thing")
     -- Only what is selected goes.
     desk:type("+Plan", "one two three")
-    desk:ctl("+Plan", 'send {"text":"two","start":4,"end":7}')
+    desk:select("+Plan", "two")
+    desk:ctl("+Plan", 'key Now {"here":true}')
     desk:wait("the selection for the model", function(): true?
       return if model.told[#model.told]!:sub(-5) == "\n\ntwo" then true else nil end
     end)

@@ -274,16 +274,15 @@ final class Tag: Text {
     setSelectedRange(now.location <= from && NSMaxRange(now) >= to ? NSRange(location: 0, length: length) : NSRange(location: from, length: to - from))
   }
 
-  /// Reports Enter with everything that decides its meaning: the selection in the tag, whether the person typed there, and the selection in the window.
-  func enter(comment: Bool = false) {
+  /// Reports Enter, or the command `key`, with everything that decides its meaning: the selection in the tag, and whether the person typed there.
+  func enter(_ key: String? = nil, here: Bool = true) {
     // Enter during speech means: these words, and then Enter.
-    if let one = window_, let talk = one.page?.talk, talk.hears(one) { return talk.stop { [weak self] in self?.enter(comment: comment) } }
+    if let one = window_, let talk = one.page?.talk, talk.hears(one) { return talk.stop { [weak self] in self?.enter(key, here: here) } }
     let at = isFocused ? selectedRange() : NSRange(location: content.length, length: 0)
-    var what: [String: Any] = ["from": at.location, "to": NSMaxRange(at), "comment": comment, "fresh": fresh]
+    var what: [String: Any] = ["from": at.location, "to": NSMaxRange(at), "here": here, "fresh": fresh]
     if let asking = window_?.asking { what["asking"] = ["line": asking.line, "comment": asking.comment] }
-    if let held = window_?.held { what["held"] = held.json }
-    let line = line, own = isFocused && at.location >= start && start > 0 && (at.length == 0 || content.substring(with: at).trimmingCharacters(in: .whitespaces) == line), empties = fresh && !comment && window_?.asking == nil && own
-    stays(); does("enter", json(what))
+    let line = line, own = isFocused && at.location >= start && start > 0 && (at.length == 0 || content.substring(with: at).trimmingCharacters(in: .whitespaces) == line), empties = fresh && key == nil && window_?.asking == nil && own
+    stays(); does(key.map { "key \($0)" } ?? "enter", json(what))
     // The program empties the bar when the line runs. The app does it at once, so that the next words do not join the line.
     if empties { let first = start; put(content.substring(to: first)); fresh = false; setSelectedRange(NSRange(location: first, length: 0)) }
   }
@@ -296,7 +295,7 @@ final class Tag: Text {
     case ("Talk", _) where !(owner is ColumnView): page.speak(window_)
     case ("Load_speech", let one?): page.talk.load(one)
     case ("Enter", .some): enter()
-    case ("Send", let one?): one.send("send")
+    case ("Send", let one?) where page.talk.hears(one): page.talk.stop { [weak self] in self?.press(what) }
     default: does("press", what)
     }
   }
@@ -315,10 +314,7 @@ final class Tag: Text {
     case "Next", "Previous": if one.seeking != nil && isFocused { one.seeks(what == "Next" ? "next" : "last") } else { does(what.lowercased(), "") }
     case "All": window?.makeFirstResponder(one.view); one.view.setSelectedRange(NSRange(location: 0, length: one.view.content.length))
     case "More", "Less": one.grow(what == "More")
-    case "Run", "Now", "Comment":
-      if page.talk.hears(one) { page.talk.stop { [weak self] in _ = self?.act(what, here: here, asked: true) }; return true }
-      if what == "Run" && !here && one.state.console && !one.rendered && one.held == nil && one.asking == nil { one.enters(); return true }
-      one.sent = one.text; does("key", "\(what) \(json(["here": here, "asking": one.asking != nil, "words": !line.isEmpty]))")
+    case "Run", "Now", "Comment": one.enters(what, here: here)
     default: return nil
     }
     return true
@@ -336,17 +332,6 @@ final class Tag: Text {
       press(what)
     }
     return true
-  }
-  /// Does what the program answers to Run, Now and Comment.
-  func acts(_ how: String) {
-    guard let one = window_ else { return }
-    switch how {
-    case "run": one.run()
-    case "send", "now": one.send(how, before: one.sent)
-    case "comment": enter(comment: true)
-    // The app shows no card. The words in the tag are then an answer to the comment `c1` of `comment c1`.
-    default: one.groups.open(String(how.dropFirst("comment ".count)))
-    }
   }
   /// Writes a line of `ctl`, after the selection that it can apply to.
   func does(_ how: String, _ words: String) {

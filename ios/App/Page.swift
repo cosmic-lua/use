@@ -103,8 +103,8 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     // A line of `ctl` does not change a text here, so it needs no confirmation.
     if !path.hasSuffix("/ctl") { writing[path] = calls }
     var more = lines > 0 ? ["lines": lines] : [:]; if let at { more["at"] = at }
-    // The last update of the text in which the person made this change. The program keeps what others have added since.
-    if path.hasSuffix("/body"), let on = windows[String(path.dropLast(5))]?.on { more["on"] = on }
+    // The last update of the text in which the person made this change or this selection. The program keeps what others have added since.
+    if path.hasSuffix("/body") || path.hasSuffix("/ctl"), let on = windows[String(path.prefix { $0 != "/" })]?.on { more["on"] = on }
     machine?.call(path, data, n: calls, more)
   }
   /// The box with the full time of a short one.
@@ -199,7 +199,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
       if it.how == "before" { one.before = place } else { one.restore(place) }
     // The app has no history of its own.
     case .back: break
-    case .act: one?.tag_.acts(it.how ?? "")
+    case .answer: one?.answers(it.how ?? "")
     // A command that needs the page. The words of a comment that the person types now belong to it.
     case .does: _ = its?.act(it.how ?? "", here: one?.asking != nil && its?.isFirstResponder == true, asked: true)
     case .entered: one?.entered(it.how ?? "", it.text ?? "")
