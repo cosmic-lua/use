@@ -5214,28 +5214,34 @@ Poll.run(function()
       reads, unread = unread, false
       addressed()
       local paths: mut {string} = {}
+      -- The file with the marks of each window, or "", by the id of the window.
+      local at: mut {string: string} = {}
       for _, one in ipairs(ordered()) do
         local name = if one.windows == nil and one.waits == nil then going.held(one) else "" end
-        local path = place(name) .. ".marks.svg"
-        if name ~= "" then paths[#paths + 1] = path end
+        local path = if name == "" then "" else place(name) .. ".marks.svg" end
+        at[one.id] = path
+        if path ~= "" then paths[#paths + 1] = path end
       end
       table.sort(paths)
       local sheets = table.concat(paths, "\0")
       if sheets ~= sheeted then
         sheeted, unsheeted = sheets, true
         if sheeting ~= nil then sheeting!:cancel() end
-        sheeting = Poll.spawn(function()
+        sheeting = if #paths == 0 then nil else Poll.spawn(function()
           Own.follow(paths, function()
             unsheeted = true
           end)
-        end)
+        end) end
       end
       local looks = unsheeted
       unsheeted = false
       for _, one in ipairs(ordered()) do
         if one.windows ~= nil or one.waits ~= nil then continue end
         local sheet = one.sheet
-        if sheet == nil or sheet.late or looks then sheet = going.sheet(one) end
+        -- The text or the name can have changed without the sheet, as after a change in a form.
+        if sheet == nil or sheet.late or looks or sheet.of ~= one.body or sheet.path ~= at[one.id] then
+          sheet = going.sheet(one)
+        end
         local fault = sheet!:tend()
         if fault ~= nil then trouble(one, tostring(fault)) end
       end

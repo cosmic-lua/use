@@ -116,7 +116,8 @@ func busy(_ seconds: Double) -> Double {
   let before = used(), from = Date(); RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)); return (used() - before) / -from.timeIntervalSinceNow
 }
 var parts_ = [Double]()
-until("at rest, the app uses less than a hundredth of a processor", parts_) { parts_.append(busy(2)); return parts_.last! < 0.01 }
+repeat { parts_.append(busy(2)) } while parts_.last! >= 0.01 && parts_.count < 12
+expect("at rest, the app uses less than a hundredth of a processor", parts_.last! < 0.01, parts_)
 print("     it uses \(parts_.map { String(format: "%.2f %%", 100 * $0) }.joined(separator: ", "))")
 page.type("x", in: "trial.tl", after: "😀"); expect("the colors move with a letter at once", page.kind("-- a", in: "trial.tl") == "comment" && page.kind(" -- a", in: "trial.tl") == nil)
 settle(); expect("the text is as typed", page.text("trial.tl") == source.replacingOccurrences(of: "😀", with: "😀x"), page.text("trial.tl") ?? "")
