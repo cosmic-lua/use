@@ -265,13 +265,14 @@ final class WindowView: UIView, Owner {
     if to.hasPrefix("!") { return tag_.press(Self.plain(String(to.dropFirst()))) }
     page?.write("\(id)/ctl", "plumb \(open ?? Self.address(to))")
   }
-  /// Reports a tap that selects, at a letter of the text in view.
-  func tap(_ at: Int) {
+  /// Reports a tap that selects, at a letter of the text in view. `was` is the selection when it began: in a text to edit, iOS can select the word itself at the
+  /// second of two quick taps, before this one is known.
+  func tap(_ at: Int, _ was: (held: Held?, waits: Bool)) {
     // Until the program answers, it knows the selection better than the view.
-    page?.write("\(id)/ctl", (waiting ? "" : "held \(json(dot))\n") + "tap \(rendered ? sheet.letters.from(at) : at)"); tapping += 1
+    page?.write("\(id)/ctl", (was.waits ? "" : "held \(json(was.held?.json ?? [:]))\n") + "tap \(rendered ? sheet.letters.from(at) : at)"); tapping += 1
   }
   /// Removes the selection `was`, if it is still there, after a tap beside it.
-  func drop(_ was: (range: NSRange?, waits: Bool)) { dropped = tapping; if let held, was.waits || was.range == held.range { hold(NSRange()) } }
+  func drop(_ was: (held: Held?, waits: Bool)) { dropped = tapping; if let held, was.waits || was.held?.range == held.range { hold(NSRange()) } }
   var waiting: Bool { tapping > dropped }
   /// The number of taps without an answer yet, and how many of the next answers are too late.
   private var tapping = 0, dropped = 0

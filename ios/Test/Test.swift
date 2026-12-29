@@ -118,6 +118,7 @@ final class Test: XCTestCase {
     away.tap(); app.buttons.matching(identifier: "Edit").allElementsBoundByIndex.first { $0.isHittable }?.tap(); sleep(1)
     word.doubleTap(); picture("t12 word of the source"); XCTAssert(copy.waitForExistence(timeout: 5), "no word"); picture("t13 its menu")
     word.tap(); sleep(2); picture("t14 its sentence"); XCTAssert(copy.exists, "no sentence")
-    away.tap(); sleep(1); word.doubleTap(); word.tap(); sleep(2); picture("t15 quick taps in the source"); XCTAssert(copy.exists, "nothing after quick taps")
+    // The first tap beside the text only closes the menu.
+    away.tap(); sleep(1); away.tap(); sleep(1); picture("t15 nothing in the source"); word.doubleTap(); word.tap(); sleep(2); picture("t16 quick taps in the source"); XCTAssert(copy.exists, "nothing after quick taps")
   }
 }
