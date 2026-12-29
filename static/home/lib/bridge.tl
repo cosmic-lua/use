@@ -3,10 +3,13 @@
 
 local Channel = require("cosmic.channel")
 local Clock = require("cosmic.clock")
+local Cookies = require("cosmic.web.cookies")
 local Env = require("cosmic.env")
 local Failure = require("cosmic.failure")
+local Fs = require("cosmic.fs")
 local Http = require("cosmic.http")
 local Json = require("cosmic.json")
+local Own = require("lib.own")
 local Speed = require("lib.speed")
 local Tools = require("cosmic.agent.tools")
 
@@ -40,12 +43,37 @@ local record Bridge
   end
 end
 
---- The address of the bridge that the app around this machine started, or that which the page sends to its own bridge (bridge.js).
-local BRIDGE <const> = (Env.get("BRIDGE") or "https://bridge.internal") .. "/agents"
---- Whether that app starts its bridge beside the machine, so that the bridge can answer later than the first program asks.
-local COMES <const> = Env.get("BRIDGE") ~= nil
---- The secret of the app. A page has a cookie in its place.
-local HEADERS <const>: {string: string} = { authorization = "Bearer " .. (Env.get("BRIDGE_SESSION") or "") }
+--- The address of the bridge that an app names, or that which the page sends to its own bridge (bridge.js).
+local BRIDGE <const> = Env.get("BRIDGE") or "https://bridge.internal"
+--- The secret of an app that starts its bridge beside the machine. The bridge can then answer later than the first program asks.
+local SECRET <const> = Env.get("BRIDGE_SESSION")
+local COMES <const> = SECRET ~= nil
+--- Whether the person starts the bridge, and an app without a page connects to it. The person signs in there as in a page.
+local JOINS <const> = Env.get("BRIDGE") ~= nil and not COMES
+--- The file with the cookie of that sign-in. It is valid until the bridge ends.
+local COOKIE <const> = Own.HOME .. "/.bridge"
+
+--- Returns the headers that let a request in: the secret of the app, or what a browser sends for a page.
+local function headers(): {string: string}
+  if COMES then return { authorization = "Bearer " .. SECRET! } end
+  if not JOINS then return {} end
+  local cookie, _ = Fs.read(COOKIE)
+  return { cookie = cookie or "", ["sec-fetch-site"] = "same-origin" }
+end
+
+--- The link that an app opens in the browser of the person, where they use their passkey (static/sign-in.js).
+local SIGN_IN <const> = "[Sign in to the bridge](" .. BRIDGE .. "/sign-in?app)"
+
+--- Signs in with `key`, which comes from the passkey, for all programs of this machine.
+function Bridge.sign_in(key: string): (true) | (nil, Failure)
+  local reply, why = Http.request("POST", BRIDGE .. "/sign-in", { timeout_ns = Clock.seconds(20), body = assert(Json.encode({ key = key, code = "" })) })
+  if reply == nil then return nil, why end
+  local cookie = Cookies.parse_set_cookie(reply.headers["set-cookie"] or "")
+  if reply.status ~= 204 or cookie == nil then
+    return nil, Failure.new("the bridge answered " .. tostring(reply.status))
+  end
+  return Fs.save(COOKIE, cookie.name .. "=" .. cookie.value, 0x180)
+end
 
 --- Sends a request to the bridge and returns the body of its answer. While the page loads again, no request succeeds, so this tries for 10 seconds.
 --- If only the answer was lost, the bridge gets the request twice.
@@ -53,9 +81,10 @@ local function sent(method: string, path: string, body?: string): (string) | (ni
   local trouble: Failure? = nil
   for _ = 1, 20 do
     -- An agent can be quiet for longer than a request can by default.
-    local reply, why = Http.request(method, BRIDGE .. path, { timeout_ns = Http.FOREVER, low_speed_bytes = 0, headers = HEADERS, body = body, max_bytes = 1 << 30 })
+    local reply, why = Http.request(method, BRIDGE .. "/agents" .. path, { timeout_ns = Http.FOREVER, low_speed_bytes = 0, headers = headers(), body = body, max_bytes = 1 << 30 })
     if reply ~= nil then
       if reply.status < 300 then return reply.body end
+      if JOINS and reply.status == 401 then return nil, Failure.new(SIGN_IN .. " again") end
       return nil, Failure.new(if reply.body ~= "" then reply.body else "the bridge answered " .. tostring(reply.status) end)
     end
     trouble = why
@@ -84,17 +113,21 @@ end
 local patience = if COMES then 40 else 1 end
 --- Whether the bridge answered once.
 local answered = false
+--- Whether the bridge of the person waits for their sign-in.
+local shut = false
 
---- Returns which programs the bridge can start, `claude` and `antigravity`, or nil if no bridge answers. It asks each time, because a program can come
+--- Returns which programs the bridge can start, `claude` and `antigravity`, or nil if no bridge answers or an app has not signed in to it. It asks each time, because a program can come
 --- later.
 function Bridge.programs(): {string: boolean}?
   local reply: Http.Reply? = nil
   while reply == nil and patience > 0 do
-    reply = Http.request("GET", BRIDGE, { timeout_ns = Clock.seconds(10), headers = HEADERS })
+    reply = Http.request("GET", BRIDGE .. "/agents", { timeout_ns = Clock.seconds(10), headers = headers() })
     patience = patience - 1
     if reply == nil and patience > 0 then assert(Clock.sleep(Clock.ms(500))) end
   end
   patience = 1
+  shut = JOINS and reply ~= nil and reply.status == 401
+  if shut then return nil end
   if reply == nil or (reply.status ~= 200 and reply.status ~= 401) then return nil end
   answered = true
   -- A bridge that waits for the sign-in answers with 401. The first turn then says where to sign in.
@@ -110,6 +143,12 @@ end
 function Bridge.missing(program: string, command: string): string
   local programs = Bridge.programs()
   if programs == nil then
+    if shut then
+      return SIGN_IN .. ". If you have no passkey for it yet, first open the address that the bridge printed."
+    end
+    if JOINS then
+      return "No bridge answers at " .. BRIDGE .. ". It is a small server that you start in a terminal: `bin/cosmic cmd/bridge` in a copy of cosmic-lua/use, or `python3 bridge.py` from [the guide](https://use.cosmic.as/guides/bridge)."
+    end
     if COMES then
       return "The part of this app that starts it does not answer. Start the app again."
     end

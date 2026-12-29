@@ -21,7 +21,7 @@ The key is stored outside the reach of programs. An agent can use the key, but i
 
 If your computer has Claude Code, it can be the agent. Then you need no key here, because it uses its own sign-in. Type `Claude`, or `Claude opus high`. `Antigravity` does the same with the Antigravity of your computer.
 
-This works in the app for the Mac, and on a page that comes from a bridge, a small server on your own computer. Both kinds of agent have the same tools: they work in this machine and not on the files of your computer. The first line of the window says which one answers:
+This works in the app for the Mac, and on a page that comes from a bridge, a small server on your own computer. If you have the app from TestFlight, start the bridge too: `Claude` says how. Both kinds of agent have the same tools: they work in this machine and not on the files of your computer. The first line of the window says which one answers:
 
 - `claude-opus-5-6 answers here by the API of Anthropic`: the agent of cosmic, with your key.
 - `claude/opus answers here by Claude Code`: Claude Code on your computer.
