@@ -13,6 +13,9 @@
 --- and `data-on-near` finds them if the lines have moved (lib/fragment.tl).
 --- If words of these were deleted, `data-on-was` has all of them, and `data-on` those that are left.
 --- `data-on-box` is the rectangle of the words, `x y width height`, when the mark was drawn.
+---
+--- The host knows where words stand, takes the pointer and draws the shapes. All else about a mark is here: on which words a stroke is, where these words
+--- are after an edit, and which corner of them each point of a mark stays with.
 
 local Failure = require("cosmic.failure")
 local Fragment = require("lib.fragment")
@@ -48,7 +51,7 @@ local record Drawing
     path?: string
     text?: string
   end
-  --- Marks after a change of their text, and whether more than their positions changed.
+  --- Marks after a change of their text, and whether the host has to get them again.
   record Moved
     marks: {Mark}
     touched: boolean
@@ -57,7 +60,9 @@ end
 
 --- The color of the lines in the file. The page uses that of the theme.
 local COLOR <const> = "#fe8c2c"
-local MARK <const> = Shape.record_of("lib.host.Mark"):strict()
+local STROKE <const> = Shape.record_of("lib.host.Stroke"):strict()
+--- The number of letters in a line of a text on a window.
+local LINE <const> = 36
 --- The elements of the file, and their attributes for `points`.
 local ELEMENTS <const>: {string: Host.Shape} = { rect = "box", line = "arrow", text = "text", path = "pen" }
 
@@ -113,7 +118,7 @@ local function beside(place: Drawing.Place, its: Updates.Change, body: string): 
   return { at = its.at - back, was = if its.was == "" then "" else text end, now = if its.now == "" then "" else text end }
 end
 
---- Returns `place` after the change `its`, which made the text `body`, and whether more than its position changed.
+--- Returns `place` after the change `change`, which made the text `body`, and whether the host has to know: it only moves the words behind a change.
 local function moved(place: Drawing.Place, change: Updates.Change, body: string): (Drawing.Place, boolean)
   local its = beside(place, change, body)
   local past, more = its.at + #its.was, #its.now - #its.was
@@ -136,8 +141,8 @@ local function moved(place: Drawing.Place, change: Updates.Change, body: string)
     end
   end
   if past <= place.from then
-    if more == 0 then return place, false end
-    return { from = place.from + more, past = place.past + more, text = place.text, whole = place.whole, inside = place.inside, box = place.box }, false
+    if more == 0 then return place, its ~= change end
+    return { from = place.from + more, past = place.past + more, text = place.text, whole = place.whole, inside = place.inside, box = place.box }, its ~= change
   end
   if its.at == place.past and its.was == "" and place.whole ~= nil then
     -- The person types other words in the place of those.
@@ -166,7 +171,7 @@ local function with(mark: Drawing.Mark, on: Drawing.Place, to?: Drawing.Place): 
   return { id = mark.id, kind = mark.kind, on = on, to = to, points = mark.points, path = mark.path, text = mark.text }
 end
 
---- Returns `marks` after the change `its` of their text, which is `now` since, and whether more than their positions changed.
+--- Returns `marks` after the change `its` of their text, which is `now` since, and whether the host has to get them again.
 --- `known` has the places that were moved already, because many steps of `Undo` have the same ones.
 function Drawing.moved(marks: {Drawing.Mark}, its: Updates.Change, now: string, known?: mut {Drawing.Place: Drawing.Place}): Drawing.Moved
   local touched = false
@@ -174,7 +179,8 @@ function Drawing.moved(marks: {Drawing.Mark}, its: Updates.Change, now: string, 
     local before = if known ~= nil then known[place] else nil end
     if before ~= nil then return before end
     local after, changed = moved(place, its, now)
-    touched = touched or changed
+    -- Without its words, a mark is at a letter beside them, and that can be another one now.
+    touched = touched or changed or gone(after)
     if known ~= nil then known[place] = after end
     return after
   end
@@ -195,7 +201,7 @@ local function new_id(marks: {Drawing.Mark}): string
 end
 
 --- Returns `marks` with `mark`, in the place of the one with the same id.
-local function put(marks: {Drawing.Mark}, mark: Drawing.Mark): {Drawing.Mark}
+function Drawing.put(marks: {Drawing.Mark}, mark: Drawing.Mark): {Drawing.Mark}
   local out: mut {Drawing.Mark} = {}
   local known = false
   for i, one in ipairs(marks) do
@@ -223,26 +229,190 @@ local function wrong(kind: Host.Shape, points?: {number}, path?: string, text?: 
   return nil
 end
 
---- Returns `marks` with the mark that the page sent as JSON ([`Host.Mark`]). Without an `id`, it is a new one.
-function Drawing.taken(marks: {Drawing.Mark}, data: string, body: string): ({Drawing.Mark}) | (nil, Failure)
-  local its, why = MARK:decode_into(data)
-  if its == nil then return nil, why end
-  local fault = wrong(its.kind, its.points, its.path, its.text)
-  if fault ~= nil then return nil, Failure.new("stroke: " .. fault) end
-  local function place(spot: Host.Spot): Drawing.Place
-    local from = Lines.byte(body, spot.from) + 1
-    local past = math.max(from, Lines.byte(body, spot.to) + 1)
-    -- The words are deleted, or the text has changed since the page sent this.
-    if spot.from == spot.to then
-      return { from = from, past = from, text = spot.text, box = spot.box }
+--- Returns `value` with one digit after the point.
+local function number(value: number): string
+  return (("%.1f"):format(value):gsub("%.0$", ""))
+end
+
+--- Calls `each` with each point of the lines of a pen, and returns the lines with the points that it returns.
+local function each_point(path: string, each: function(x: number, y: number): (number, number)): string
+  return (path:gsub("(-?[%d.]+)[%s,]+(-?[%d.]+)", function(a: string, b: string): string
+    local x, y = each(tonumber(a) or 0, tonumber(b) or 0)
+    return number(x) .. " " .. number(y)
+  end))
+end
+
+--- Returns the smallest rectangle around the lines of a pen.
+function Drawing.around(path: string): {number}
+  local left, top, right, bottom = math.huge, math.huge, -math.huge, -math.huge
+  each_point(path, function(x: number, y: number): (number, number)
+    left, top, right, bottom = math.min(left, x), math.min(top, y), math.max(right, x), math.max(bottom, y)
+    return x, y
+  end)
+  return if left > right then { 0, 0, 0, 0 } else { left, top, right - left, bottom - top } end
+end
+
+--- Returns the lines of a pen with only those points that are needed to see their form.
+local function slim(path: string): string
+  return (path:gsub("[^M]+", function(line: string): string
+    local xs: mut {number} = {}
+    local ys: mut {number} = {}
+    each_point(line, function(x: number, y: number): (number, number)
+      xs[#xs + 1], ys[#ys + 1] = x, y
+      return x, y
+    end)
+    local stays: mut {integer: boolean} = { [1] = true, [#xs] = true }
+    -- The parts of the line whose points between their ends are not decided.
+    local parts: mut {{integer}} = { { 1, #xs } }
+    while #parts > 0 do
+      local part = table.remove(parts)!
+      local first, last = part[1]!, part[2]!
+      if last - first < 2 then continue end
+      local x1, y1, x2, y2 = xs[first]!, ys[first]!, xs[last]!, ys[last]!
+      local long = math.sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2)
+      local far, at = 0.0, first
+      for i = first + 1, last - 1 do
+        local x, y = xs[i]!, ys[i]!
+        local off = if long > 0 then math.abs((x2 - x1) * (y1 - y) - (x1 - x) * (y2 - y1)) / long else math.sqrt((x - x1) ^ 2 + (y - y1) ^ 2) end
+        if off > far then far, at = off, i end
+      end
+      if far >= 0.8 then
+        stays[at] = true
+        parts[#parts + 1] = { first, at }
+        parts[#parts + 1] = { at, last }
+      end
     end
-    if body:sub(from, past - 1) ~= spot.text then
-      return settled({ from = from, past = from, text = spot.text, box = spot.box }, body)
+    local out: mut {string} = {}
+    for i = 1, #xs do
+      if stays[i] == true then out[#out + 1] = number(xs[i]!) .. " " .. number(ys[i]!) end
     end
-    return { from = from, past = past, text = spot.text, box = spot.box }
+    return table.concat(out, "L")
+  end))
+end
+
+--- Returns whether `text` is the source of a picture, and nothing more.
+local function is_picture(text: string): boolean
+  local rest = text:match("^!%[[^%]\n]*%]%(([^\n]*)%)$")
+  return rest ~= nil and rest:find("](", 1, true) == nil
+end
+
+--- Reads the mark that the person drew, which the host sent as JSON.
+function Drawing.stroke(data: string): (Host.Stroke) | (nil, Failure)
+  return STROKE:decode_into(data)
+end
+
+--- Returns the place of the words `first` to `last` of those that the host sent, in `body`.
+local function spanned(near: Host.Near, first: integer, last: integer, body: string): Drawing.Place
+  local left, top, right, bottom = math.huge, math.huge, -math.huge, -math.huge
+  for i = first, last do
+    local one = near.words[i]!
+    left, top, right, bottom = math.min(left, one.x), math.min(top, one.y), math.max(right, one.x + one.w), math.max(bottom, one.y + one.h)
   end
-  local id = its.id or ""
-  return put(marks, { id = if id == "" then new_id(marks) else id end, kind = its.kind, on = place(its.on), to = if its.to ~= nil then place(its.to!) else nil end, points = its.points, path = its.path, text = its.text })
+  local box: {number} = { left, top, right - left, bottom - top }
+  local from, past = Lines.byte(near.text, near.words[first]!.from) + 1, Lines.byte(near.text, near.words[last]!.to) + 1
+  local text = near.text:sub(from, past - 1)
+  if text == "" then return { from = 1, past = 1, text = "", box = box } end
+  local start = Lines.byte(body, near.at) + from
+  if body:sub(start, start + #text - 1) == text then
+    return { from = start, past = start + #text, text = text, box = box }
+  end
+  -- The text has changed since the host sent this.
+  return settled({ from = start, past = start, text = text, box = box }, body)
+end
+
+--- Returns the words of a mark on `was` to which the person has added a line on `now`, in the same text. `near` has the words near the new line. If it
+--- does not have all words from the first to the last one, the mark stays on `was`.
+function Drawing.joined(was: Drawing.Place, now: Drawing.Place, near: Host.Near, body: string): Drawing.Place
+  if was.past <= was.from or now.past <= now.from or is_picture(was.text) or is_picture(now.text) then
+    return was
+  end
+  local from, past = math.min(was.from, now.from), math.max(was.past, now.past)
+  local first: integer? = nil
+  for i = 1, #near.words do
+    local one = spanned(near, i, i, body)
+    if one.from == from then first = i end
+    if first ~= nil and one.past == past then return spanned(near, first, i, body) end
+  end
+  return was
+end
+
+--- Returns the place of the words that a stroke is on: those in the rectangle from `x1`, `y1` to `x2`, `y2`, or else the word that is nearest to its
+--- middle. If the text has no words, the stroke is on the window.
+local function covered(near: Host.Near, body: string, x1: number, y1: number, x2: number, y2: number): Drawing.Place
+  local first: integer? = nil
+  local last, best, least = 0, 0, math.huge
+  local x, y = (x1 + x2) / 2, (y1 + y2) / 2
+  for i, one in ipairs(near.words) do
+    local middle = one.x + one.w / 2
+    -- A flat rectangle, as of a line under words, goes through them, and a higher one has their middles.
+    local level = if y2 - y1 < one.h then y >= one.y and y <= one.y + one.h else one.y + one.h / 2 >= y1 and one.y + one.h / 2 <= y2 end
+    if level and middle >= x1 and middle <= x2 then
+      first, last = first or i, i
+    end
+    local far = math.sqrt(math.max(one.x - x, 0, x - one.x - one.w) ^ 2 + math.max(one.y - y, 0, y - one.y - one.h) ^ 2)
+    if far < least then best, least = i, far end
+  end
+  for i = first or 1, last do
+    -- A picture with words beside it changes its size alone, so the mark is only on the picture.
+    local one = near.words[i]!
+    if is_picture(near.text:sub(Lines.byte(near.text, one.from) + 1, Lines.byte(near.text, one.to))) then
+      return spanned(near, i, i, body)
+    end
+  end
+  if first ~= nil then return spanned(near, first, last, body) end
+  if best > 0 then return spanned(near, best, best, body) end
+  return { from = 1, past = 1, text = "", box = { 0, 0, 0, 0 } }
+end
+
+--- Returns the mark for what the person drew. If it has the `id` of one of `marks`, it is that mark after a change.
+function Drawing.taken(marks: {Drawing.Mark}, its: Host.Stroke, body: string): (Drawing.Mark) | (nil, Failure)
+  local was: Drawing.Mark? = nil
+  for _, one in ipairs(marks) do
+    if one.id == its.id then was = one end
+  end
+  if its.id ~= nil and (was == nil or was!.kind ~= its.kind) then
+    return nil, Failure.new("stroke: there is no " .. its.kind .. " with the id " .. its.id!)
+  end
+  local at, near = its.points, its.near
+  local path = if its.path ~= nil then slim(its.path!) else nil end
+  if was ~= nil and at == nil and path == nil then
+    -- Only the words of a text changed.
+    at, path = was!.points, was!.path
+  elseif near == nil or (at == nil and path == nil) then
+    return nil, Failure.new("stroke: it has no numbers, or not the words near them")
+  end
+  local text = its.text or (if was ~= nil then was!.text else nil end)
+  local fault = wrong(its.kind, at, path, text)
+  if fault ~= nil then return nil, Failure.new("stroke: " .. fault) end
+  local id = its.id or new_id(marks)
+  if near == nil then
+    return { id = id, kind = its.kind, on = was!.on, to = was!.to, points = at, path = path, text = text }
+  end
+  --- Returns the place of the rectangle, or that of the end which the person did not move. The host sent the present rectangle of its words.
+  local function place(stays?: Drawing.Place, box?: {number}, x1: number, y1: number, x2: number, y2: number): Drawing.Place
+    -- The numbers of an arrow without a rectangle count from the start of the text, and that stays so.
+    if stays ~= nil and stays.box == nil and was!.points ~= nil then return stays end
+    if stays ~= nil and box ~= nil then
+      return { from = stays.from, past = stays.past, text = stays.text, whole = stays.whole, inside = stays.inside, box = box }
+    end
+    return covered(near, body, x1, y1, x2, y2)
+  end
+  local on: Drawing.Place
+  local to: Drawing.Place? = nil
+  if its.kind == "arrow" and at ~= nil then
+    on = place(if was ~= nil and its.moved == 2 then was!.on else nil end, its.on, at[1]!, at[2]!, at[1]!, at[2]!)
+    to = place(if was ~= nil and its.moved == 1 then was!.to else nil end, its.to, at[3]!, at[4]!, at[3]!, at[4]!)
+  elseif its.kind == "text" and at ~= nil then
+    on = place(nil, nil, at[1]!, at[2]! - 5, at[1]!, at[2]! - 5)
+  elseif its.kind == "box" and at ~= nil then
+    on = place(nil, nil, at[1]!, at[2]!, at[3]!, at[4]!)
+  else
+    local box = Drawing.around(path or "")
+    local x, y, w, h = box[1]!, box[2]!, box[3]!, box[4]!
+    -- A flat line is below its words or through them. A circle is a little larger than its words.
+    on = if h < 14 then place(nil, nil, x, y - 6, x + w, y - 6) else place(nil, nil, x + w * 0.05, y + h * 0.1, x + w * 0.95, y + h * 0.9) end
+  end
+  return { id = id, kind = its.kind, on = on, to = to, points = at, path = path, text = text }
 end
 
 --- Returns `marks` without those that `ids` names.
@@ -254,14 +424,85 @@ function Drawing.without(marks: {Drawing.Mark}, ids: string): {Drawing.Mark}
   return out
 end
 
---- Returns `marks` for the page, which counts in UTF-16 units.
+--- Returns the start of the letter at which a mark is without its words, and the byte after it: the next letter, or else the last one.
+local function beside_letter(body: string, from: integer): (integer, integer)
+  local at = body:find("[%w\194-\244]", from)
+  local back = math.min(from, #body)
+  while at == nil and back > 0 do
+    if body:find("^[%w\194-\244]", back) ~= nil then at = back end
+    back = back - 1
+  end
+  if at == nil then return 1, 1 end
+  local _, last = body:find("^.[\128-\191]*", at)
+  return at, (last or at) + 1
+end
+
+--- Returns the words of a text in lines.
+local function rows(text: string): {string}
+  local out: mut {string} = { "" }
+  for word in text:gmatch("%S+") do
+    local last = out[#out]!
+    if last == "" then
+      out[#out] = word
+    elseif (utf8.len(last) or #last) + (utf8.len(word) or #word) >= LINE then
+      out[#out + 1] = word
+    else
+      out[#out] = last .. " " .. word
+    end
+  end
+  return out
+end
+
+--- Returns `marks` for the host, which counts in UTF-16 units.
 function Drawing.sent(marks: {Drawing.Mark}, body: string): {Host.Mark}
-  local function spot(place: Drawing.Place): Host.Spot
-    return { from = Lines.units(body, place.from - 1), to = Lines.units(body, place.past - 1), text = place.text, box = place.box }
+  local known, count = 0, 0
+  --- Returns the number of units in the first `bytes` bytes, counted from the last place that was asked for.
+  local function units(bytes: integer): integer
+    if bytes >= known then
+      count = count + Lines.units(body:sub(known + 1, bytes), bytes - known)
+    else
+      count = count - Lines.units(body:sub(bytes + 1, known), known - bytes)
+    end
+    known = bytes
+    return count
+  end
+  --- `loose` says that the numbers of the mark do not belong to a rectangle of words, as in a file that a program wrote. They count from the start of the text.
+  local function spot(place: Drawing.Place, loose: boolean): Host.Spot
+    if loose then return { from = 0, to = 0 } end
+    local from, past = place.from, place.past
+    if gone(place) then from, past = beside_letter(body, from) end
+    local picture = not gone(place) and (place.text == "" or is_picture(place.text))
+    local wide = if picture and place.box ~= nil then place.box![3] else nil end
+    return { from = units(from - 1), to = units(past - 1), picture = if picture then true else nil end, wide = if wide ~= nil and wide > 0 then wide else nil end }
+  end
+  --- Returns the point `x`, `y` as a distance from a corner of the words: the first one, or the last one.
+  local function point(place: Drawing.Place, x: number, y: number, last?: boolean): {number}
+    local box = place.box or { 0, 0, 0, 0 }
+    local part = if last == true then 1 else 0 end
+    return { part, part, x - box[1]! - part * box[3]!, y - box[2]! - part * box[4]! }
   end
   local out: mut {Host.Mark} = {}
   for i, one in ipairs(marks) do
-    out[i] = { id = one.id, kind = one.kind, on = spot(one.on), to = if one.to ~= nil then spot(one.to!) else nil end, points = one.points, path = one.path, text = one.text }
+    local on, at = one.on, one.points
+    local to = one.to or on
+    local points: {{number}}? = nil
+    if one.kind == "box" then
+      -- The box keeps its distance from the words at each side, so it grows and shrinks with them.
+      points = if at ~= nil then { point(on, at[1]!, at[2]!), point(on, at[3]!, at[4]!, not gone(on) and on.box ~= nil) } else { { 0, 0, -4, -2 }, { 1, 1, 4, 2 } } end
+    elseif one.kind == "text" then
+      points = if at ~= nil then { point(on, at[1]!, at[2]!) } else { { 0, 1, 0, 18 } } end
+    elseif one.kind == "arrow" and at ~= nil then
+      points = { point(on, at[1]!, at[2]!), point(to, at[3]!, at[4]!) }
+    end
+    local path = if one.kind == "pen" then each_point(one.path or "", function(x: number, y: number): (number, number)
+      local its = point(on, x, y)
+      return its[3]!, its[4]!
+    end) else nil end
+    local numbers = at ~= nil or path ~= nil
+    out[i] = {
+      id = one.id, kind = one.kind, on = spot(on, numbers and on.box == nil), to = if one.to ~= nil then spot(to, numbers and to.box == nil) else nil end,
+      points = points, path = path, text = one.text, lines = if one.text ~= nil then rows(one.text!) else nil end, pale = if gone(on) or gone(to) then true else nil end,
+    }
   end
   return Json.array(out)
 end
@@ -301,10 +542,6 @@ end
 --- Returns `text` without the control characters that XML does not have.
 local function clean(text: string): string
   return (text:gsub("[%z\1-\8\11\12\14-\31]", " "))
-end
-
-local function number(value: number): string
-  return (("%.1f"):format(value):gsub("%.0$", ""))
 end
 
 --- Returns the file for `marks`, which are on the text `body` with the name `name`.
@@ -456,7 +693,7 @@ function Drawing.read(text: string, body: string): ({Drawing.Mark}) | (nil, Fail
       return nil, Failure.new("<" .. one.name .. (if id ~= "" then ' id="' .. id .. '"' else "" end) .. ">: " .. fault)
     end
     if id:find("^[%w_-]+$") == nil then id = new_id(marks) end
-    marks = put(marks, { id = id, kind = kind, on = place("data-on"), to = if its["data-to"] ~= nil then place("data-to") else nil end, points = points, path = if kind == "pen" then its["d"] else nil end, text = said })
+    marks = Drawing.put(marks, { id = id, kind = kind, on = place("data-on"), to = if its["data-to"] ~= nil then place("data-to") else nil end, points = points, path = if kind == "pen" then its["d"] else nil end, text = said })
     return true
   end
   for _, one in ipairs(Xml.children(root)) do
