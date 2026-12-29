@@ -3,6 +3,7 @@
 // changes to the same paths as any program.
 
 import {Measures, browser, named, watch} from './measure.js';
+import {Drawing} from './drawing.js';
 import {Shown, change, headings, hidden, lined, moved, section} from './folds.js';
 import {Talk, Wave} from './talk.js';
 
@@ -87,6 +88,7 @@ class Tag {
   static mark() {
     button.follow(); const all = [...Tag.all], here = tag => tag.element.parentElement?.matches(':hover, :focus-within, .current > .line');
     CSS.highlights?.set('command', new Highlight(...all.filter(here).flatMap(tag => tag.commands()))); CSS.highlights?.set('quiet', new Highlight(...all.filter(tag => !here(tag)).flatMap(tag => tag.commands())));
+    CSS.highlights?.set('tool', new Highlight(...all.flatMap(tag => tag.owner.drawing?.tool ? tag.commands().filter(range => range.toString().toLowerCase() === tag.owner.drawing.tool) : [])));
   }
   constructor(owner) {
     const element = made('tag');
@@ -155,7 +157,7 @@ class Tag {
   /** Runs a command of the tag or a button of the body. */
   press(what) {
     const {owner} = this;
-    if (what === 'Back' && owner.kind === 'page') back(); else if (what === 'Talk' && owner.kind !== 'column') speak(owner); else if (what === 'Load_speech') talk.load(owner); else if (what === 'Enter' && owner.kind === 'window') this.enter(); else if (what === 'Note' && owner.kind === 'window') this.enter(true); else if ((what === 'Send' || what === 'Now') && owner.kind === 'window') owner.send(what.toLowerCase()); else this.does('press', what);
+    if (what === 'Back' && owner.kind === 'page') back(); else if (what === 'Draw' && owner.kind === 'page') sketch(); else if (what === 'Talk' && owner.kind !== 'column') speak(owner); else if (what === 'Load_speech') talk.load(owner); else if (what === 'Enter' && owner.kind === 'window') this.enter(); else if (what === 'Note' && owner.kind === 'window') this.enter(true); else if ((what === 'Send' || what === 'Now') && owner.kind === 'window') owner.send(what.toLowerCase()); else this.does('press', what);
   }
   /** Runs a shortcut. `here` is true if the cursor is in the tag. Returns false if the browser must handle the keys itself. */
   key(what, here) {
@@ -739,7 +741,7 @@ function shortcut({key, code, metaKey, ctrlKey, altKey, shiftKey}) {
 addEventListener('keydown', event => {
   if (event.isComposing) return;
   const does = shortcut(event), at = document.activeElement, tag = [...Tag.all].find(one => one.element === at);
-  if (!does || at.className === 'secret') return;
+  if (!does || at.matches('.secret, .label')) return;
   const owner = tag?.owner ?? (parts.has(current?.id) ? current : page);
   if (owner.tag.key(does, Boolean(tag)) !== false) event.preventDefault();
 }, true);
@@ -806,6 +808,7 @@ class Window {
     const under = event => columns.all.find(({element}) => { const {left, right} = element.getBoundingClientRect(); return event.clientX >= left && event.clientX < right; })?.windows;
     this.status = made('status'); this.status.addEventListener('click', event => this.follow(event)); this.says = made('says'); this.wave = new Wave();
     this.element = made('window', made('line', handle(this, under), this.tag.element, this.wave.element, orbit(), this.says, this.status), this.body, this.plain, edge(this));
+    this.drawing = new Drawing(this, line => write(`${id}/ctl`, line)); this.element.append(this.drawing.element);
     this.tag.element.addEventListener('focusout', () => {
       // If the person typed no words, restore the previous line.
       if (this.seeking) this.tag.does('find', 'end');
@@ -1046,8 +1049,8 @@ class Window {
   }
   /** Returns the selection for the program, or the cursor of a plain window. */
   get dot() {
-    const {held} = this;
-    return held ? {text: held.text, start: held.start, end: held.end, jumped: held.jumped} : this.rendered ? {} : {text: '', start: this.cursor[1], end: this.cursor[1]};
+    const {held} = this, mark = this.drawing.chosen;
+    return held ? {text: held.text, start: held.start, end: held.end, jumped: held.jumped, mark} : this.rendered ? {mark} : {text: '', start: this.cursor[1], end: this.cursor[1], mark};
   }
   /** Follows the word at a position, or the selection if it contains the position. Reports `again` if the mouse has not moved since the last time. */
   look(at, {clientX: x, clientY: y}) {
@@ -1350,7 +1353,7 @@ class Window {
     let at = this.cursor;
     // A change above the cursor moves it with its words. Without this, the output of a console moves it into another line.
     if (text !== this.text) { const {from, past, text: now} = change(this.text, text), last = this.text.length; at = at.map(n => n < from || (n === from && n === last) ? n : n >= past ? n + now.length - past + from : Math.min(n, from + now.length)); }
-    this.text = text; this.look_at(text); this.mapped = null; this.fill(this.visible.text, at); if (this.colored) this.mirror(); this.found(); this.sign();
+    this.text = text; this.look_at(text); this.mapped = null; this.fill(this.visible.text, at); if (this.colored) this.mirror(); this.found(); this.sign(); this.drawing.later();
   }
   /** Copies the text of the field to the layer behind it. Only the changed part is replaced, so that the colors stay with their words. */
   mirror() {
@@ -1424,6 +1427,7 @@ class Window {
     this.rendered = rendered; this.body.hidden = !rendered; this.plain.hidden = rendered; this.mapped = null;
     this.set(this.latest); this.follow_end();
     if (rendered) this.collapse([...this.body.children]);
+    this.drawing.later();
     if (!rendered && this.letters !== undefined) {
       this.reveal(this.text.length);
       const {typed, letters} = this, gap = !typed.value || typed.value.endsWith('\n\n') ? '' : typed.value.endsWith('\n') ? '\n' : '\n\n'; this.letters = undefined;
@@ -1688,6 +1692,8 @@ function speak(one) {
   if (one?.kind !== 'window') one = parts.has(current?.id) ? current : view.seen.flatMap(({windows}) => windows.all)[0];
   if (one) { one.choose(); talk.press(one, () => one.hears()); }
 }
+/** Starts or ends the drawing on the active window. */
+function sketch() { const one = parts.has(current?.id) ? current : view.seen.flatMap(({windows}) => windows.all)[0]; if (one) { one.choose(); one.tag.does('draw', ''); } }
 const page = {id: 'page', kind: 'page'};
 page.tag = new Tag(page);
 /** Writes `text` in the tag of the page, and shows the sign of work in the middle of the page or takes it away. */
@@ -1794,6 +1800,7 @@ const heard = {
   body({text, n}, one) { if (one) { room(); one.on = n; one.set(text); } },
   more({text, n}, one) { if (one) { room(); one.on = n; one.set(one.latest + text); } },
   html({html}, one) { one?.draw(html); },
+  drawing({marks, tool}, one) { if (one === page) sketch(); else if (one) { one.drawing.set(marks, tool); Tag.mark(); } },
   marks({text}, one) { one?.mark(text); },
   colors({colors, units}, one) { one?.color(colors, units); },
   finds({ranges}, one) { one?.matched(ranges); },

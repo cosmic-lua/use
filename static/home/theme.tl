@@ -33,6 +33,8 @@ local theme: Host.Theme = {
     marked = "#ffde8040",
     new = "#97c4ff40",
     gone = "#fe8c2c",
+    -- The marks that you draw on a window.
+    pen = "#fe8c2c",
     -- Syntax colors, for code and for Markdown that you edit.
     c_comment = "#8a8a8a",
     c_keyword = "#b969f3",

@@ -1,0 +1,246 @@
+--- The marks on one window, and the file that has them (lib/drawing.tl). The file is the truth: if a program or an agent changes it, the window shows that.
+
+local Clock = require("cosmic.clock")
+local Drawing = require("lib.drawing")
+local Failure = require("cosmic.failure")
+local Fs = require("cosmic.fs")
+local Host = require("lib.host")
+local String = require("cosmic.string")
+
+--- The number of changes that `Undo` can take back.
+local STEPS_MOST <const> = 200
+--- The tools, and all commands in the tag while the person draws, in their order.
+local TOOLS <const>: {string} = { "Pen", "Arrow", "Box", "Text" }
+local COMMANDS <const>: {string} = { "Pen", "Arrow", "Box", "Text", "Erase", "Done" }
+
+local record Hook
+  --- Called with the id of the window after each change of its marks or its tool.
+  mut told: function(id: string, done: boolean)
+end
+Hook.told = function(_: string, _: boolean) end
+
+--- Returns whether `words` has `word`.
+local function has(words: {string}, word: string): boolean
+  for _, one in ipairs(words) do
+    if one == word then return true end
+  end
+  return false
+end
+
+--- Returns what tells whether the file at `path` has changed, or "" if it is not there.
+local function stamp_of(path: string): string
+  local there = Fs.stat(path)
+  return if there == nil then "" else tostring(there.mtime_ns) .. ":" .. tostring(there.size) end
+end
+
+local class Sheet
+  --- The id of the window, its name, and the file of the marks, or "" for a window without a name.
+  id: string
+  mut name: string
+  mut path: string
+  --- What told last whether the file has changed.
+  mut stamp: string
+  mut marks: {Drawing.Mark}
+  --- The text that the places of the marks fit.
+  mut of: string
+  --- The tool, while the person draws.
+  mut tool?: string
+  --- The marks before each change, and those that were undone.
+  mut past: mut {{Drawing.Mark}}
+  mut undone: mut {{Drawing.Mark}}
+  --- When a change of the text moved the marks, until the file has their new places.
+  mut moved?: integer
+  --- Why the file cannot be read, and whether the person knows it.
+  mut unread?: Failure
+  mut warned: boolean
+
+  --- Returns the marks for the page.
+  function for_page(self): {Host.Mark} return Drawing.sent(self.marks, self.of) end
+
+  --- Moves the marks with their words after a change of the text. The page does the same, so it has to know only what more has changed.
+  function follow(self, body: string)
+    if self.of == body then return end
+    local touched = false
+    if #self.marks > 0 then
+      local now = Drawing.moved(self.marks, self.of, body)
+      self.marks, self.moved, touched = now.marks, Clock.monotonic_ns(), now.touched
+    end
+    self.of = body
+    if touched then Hook.told(self.id, false) end
+  end
+
+  --- Reads the marks if the file has changed, or if the window now has another name. `whole` is the path of the text, or "".
+  function look(self, name: string, whole: string, body: string)
+    local path = if whole == "" then "" else whole .. ".marks.svg" end
+    if path ~= self.path then
+      local had = #self.marks > 0 or self.tool ~= nil
+      self.name, self.path, self.stamp, self.marks, self.of, self.tool = name, path, "", {}, body, nil
+      self.past, self.undone, self.moved, self.unread, self.warned = {}, {}, nil, nil, false
+      if had then Hook.told(self.id, false) end
+    end
+    self:follow(body)
+    local stamp = if path == "" then "" else stamp_of(path) end
+    -- The marks look for their words, so the text comes first.
+    if stamp == self.stamp or (body == "" and stamp ~= "" and self.stamp == "") then return end
+    self.unread, self.warned = nil, false
+    local marks: {Drawing.Mark} = {}
+    if stamp ~= "" then
+      local text, why = Fs.read(path)
+      if text ~= nil then
+        local its, fault = Drawing.read(text, body)
+        if its ~= nil then
+          marks = its
+        else
+          self.unread = Failure.new(path .. ": " .. tostring(fault))
+        end
+      else
+        self.unread = why
+      end
+    end
+    self.stamp = stamp
+    -- After an error, the last marks stay on the page.
+    if self.unread ~= nil then return end
+    if #self.marks > 0 then self.past[#self.past + 1], self.undone = self.marks, {} end
+    self.marks, self.moved = marks, nil
+    Hook.told(self.id, false)
+  end
+
+  --- Stores the marks once the text rests after a change. Returns an error that the person does not know.
+  function tend(self): Failure?
+    if self.unread ~= nil then
+      if self.warned then return nil end
+      self.warned = true
+      return self.unread
+    end
+    if self.moved == nil or Clock.monotonic_ns() - self.moved! < Clock.seconds(1) then
+      return nil
+    end
+    local ok, why = self:save()
+    Hook.told(self.id, false)
+    return if ok == nil then why else nil end
+  end
+
+  --- Removes the file.
+  function forget(self)
+    if self.stamp ~= "" then local _, _ = Fs.remove(self.path) end
+    self.stamp = ""
+  end
+
+  --- Writes the file. Without marks there is none.
+  function save(self): (true) | (nil, Failure)
+    self.moved = nil
+    if #self.marks == 0 then
+      self:forget()
+      return true
+    end
+    local text, why = self:text()
+    if text == nil then return nil, why end
+    local made, unmade = Fs.mkdirs(Fs.dirname(self.path))
+    if made == nil then return nil, unmade end
+    local ok, unwritten = Fs.write(self.path, text)
+    if ok == nil then return nil, unwritten end
+    self.stamp = stamp_of(self.path)
+    return true
+  end
+
+  --- Returns the marks as SVG.
+  function text(self): (string) | (nil, Failure)
+    if self.unread ~= nil then return nil, self.unread! end
+    return Drawing.write(self.marks, self.of, if self.name ~= "" then self.name else self.id end)
+  end
+
+  --- Replaces the marks, so that `Undo` can return to the earlier ones.
+  function set(self, marks: {Drawing.Mark}): (true) | (nil, Failure)
+    if self.path == "" then
+      return nil, Failure.new("Draw: the tag contains no name for the file of the marks. Type one at its start")
+    end
+    if self.unread ~= nil then return nil, self.unread! end
+    self.past[#self.past + 1], self.undone, self.marks = self.marks, {}, marks
+    if #self.past > STEPS_MOST then table.remove(self.past, 1) end
+    Hook.told(self.id, false)
+    return self:save()
+  end
+
+  --- Replaces the marks by those of the SVG `data`. An empty text removes all of them.
+  function write(self, data: string, body: string): (true) | (nil, Failure)
+    local none: {Drawing.Mark} = {}
+    local marks = none
+    if String.trim(data) ~= "" then
+      local its, why = Drawing.read(data, body)
+      if its == nil then return nil, why end
+      marks = its
+    end
+    -- This also mends a file that cannot be read.
+    self.unread = nil
+    return self:set(marks)
+  end
+
+  --- Returns whether a press on `word` is about the marks now, and not about the text.
+  function takes(self, word: string): boolean
+    return self.tool ~= nil and (word == "Undo" or word == "Redo" or word == "Draw" or has(COMMANDS, word))
+  end
+
+  --- Does a line of `ctl`:
+  --- - `draw` starts the drawing with the pen, or ends it. `draw box` starts it with that tool, and `draw done` ends it.
+  --- - `stroke MARK` adds a mark, or changes the one with the same id. MARK is JSON ([`Host.Mark`]).
+  --- - `erase ID...` removes marks.
+  function control(self, word: string, rest: string, body: string): (true) | (nil, Failure)
+    if word == "stroke" then
+      local marks, why = Drawing.taken(self.marks, rest, body)
+      if marks == nil then return nil, why end
+      return self:set(marks)
+    end
+    if word == "erase" then
+      if rest == "" then return nil, Failure.new("erase: write the id of a mark") end
+      return self:set(Drawing.without(self.marks, rest))
+    end
+    if rest == "done" or rest == "draw" or (rest == "" and self.tool ~= nil) then
+      self.tool = nil
+    elseif self.path == "" then
+      return nil, Failure.new("Draw: the tag contains no name for the file of the marks. Type one at its start")
+    elseif rest == "" then
+      self.tool = "pen"
+    elseif has(TOOLS, rest:sub(1, 1):upper() .. rest:sub(2)) then
+      self.tool = rest
+    else
+      return nil, Failure.new("draw: write pen, arrow, box, text or done")
+    end
+    Hook.told(self.id, self.tool == nil)
+    return true
+  end
+
+  --- Does a press on a word that `takes` accepts. `selected` is the id of the mark that the person selected.
+  function press(self, word: string, body: string, selected?: string): (true) | (nil, Failure)
+    if word == "Erase" then
+      if selected == nil then return nil, Failure.new("Erase: click a mark first") end
+      return self:control("erase", selected, body)
+    end
+    if word ~= "Undo" and word ~= "Redo" then return self:control("draw", word:lower(), body) end
+    local from, to = self.past, self.undone
+    if word == "Redo" then from, to = to, from end
+    local marks = table.remove(from)
+    if marks == nil then return true end
+    to[#to + 1] = self.marks
+    self.marks = Drawing.settled(marks, body)
+    Hook.told(self.id, false)
+    return self:save()
+  end
+end
+
+local record Module
+  type Sheet = Sheet
+  COMMANDS: {string}
+  --- Sets what is called with the id of a window after each change of its marks or its tool. `done` is true if the person ended the drawing.
+  on: function(told: function(id: string, done: boolean))
+  new: function(id: string): Sheet
+end
+
+Module.COMMANDS = COMMANDS
+
+function Module.on(told: function(id: string, done: boolean)) Hook.told = told end
+
+function Module.new(id: string): Sheet
+  return { id = id, name = "", path = "", stamp = "", marks = {}, of = "", past = {}, undone = {}, warned = false, tool = nil, moved = nil, unread = nil }
+end
+
+return Module
