@@ -834,6 +834,8 @@ addEventListener('popstate', () => write('page/ctl', `go ${step()}`));
 /** Returns whether a window with that name shows the output of a program. */
 const prints = name => /(^|\/)\+[^/]*$/.test(name);
 
+/** Takes the mark of `cells` off, without a trace, because `draw` compares elements. */
+function unpick(one) { one.classList.remove('picked'); if (!one.className) one.removeAttribute('class'); }
 /** Marks the cells of tables and the code in paragraphs that `ranges` hold whole. The style fills them, so that a selection over them has no gaps. */
 function cells(ranges) {
   const now = new Set();
@@ -845,7 +847,7 @@ function cells(ranges) {
       if (!first || (range.isPointInRange(first, 0) && range.isPointInRange(last, last.length))) now.add(cell);
     }
   }
-  for (const one of document.querySelectorAll('.picked')) if (!now.has(one)) one.classList.remove('picked');
+  for (const one of document.querySelectorAll('.picked')) if (!now.has(one)) unpick(one);
   for (const one of now) one.classList.add('picked');
 }
 
@@ -1749,7 +1751,7 @@ class Window {
   /** Shows the rendered text `html`. Unchanged elements stay in place, which prevents a flash and keeps the selection. */
   draw(html) {
     const coming = document.createElement('template'); coming.innerHTML = html;
-    this.text = this.latest;
+    this.text = this.latest; this.body.querySelectorAll('.picked').forEach(unpick);
     coming.content.querySelectorAll('img[data-file]').forEach(pictured);
     const old = [...this.body.children], next = [...coming.content.children]; this.collapse(next);
     let from = 0, end = 0;

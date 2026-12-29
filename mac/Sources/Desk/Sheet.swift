@@ -230,11 +230,11 @@ final class Sheet: Reader {
       look.tag.setFill(); look.line.setStroke(); let edge = NSBezierPath(rect: box.insetBy(dx: 0.5, dy: 0.5)); edge.fill(); edge.stroke()
     }
   }
-  /// Draws the selection. The boxes of code and of buttons stay in sight on it.
-  func pick() {
-    let all = selected(shown(visibleRect)); guard !all.isEmpty, let context = NSGraphicsContext.current else { return }
+  /// Draws the selection in the part `seen`. The boxes of code and of buttons stay in sight on it.
+  func pick(_ seen: NSRange) {
+    let all = selected(seen); guard !all.isEmpty, let context = NSGraphicsContext.current else { return }
     look.pick.setFill(); all.forEach { $0.fill(using: .sourceOver) }
-    context.saveGraphicsState(); let clip = NSBezierPath(); all.forEach { clip.appendRect($0) }; clip.addClip(); frames(NSIntersectionRange(selectedRange(), shown(visibleRect))); context.restoreGraphicsState()
+    context.saveGraphicsState(); let clip = NSBezierPath(); all.forEach { clip.appendRect($0) }; clip.addClip(); frames(NSIntersectionRange(selectedRange(), seen)); context.restoreGraphicsState()
   }
   /// Returns the area of the selection in the part `seen`: each line as wide as its selected letters, and the selected cells of a table row as one area.
   func selected(_ seen: NSRange) -> [NSRect] {

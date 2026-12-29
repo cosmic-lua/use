@@ -132,7 +132,7 @@ private final class Manager: NSLayoutManager {
     guard let a = a.usingColorSpace(.sRGB), let b = b.usingColorSpace(.sRGB) else { return false }
     return abs(a.redComponent - b.redComponent) + abs(a.greenComponent - b.greenComponent) + abs(a.blueComponent - b.blueComponent) + abs(a.alphaComponent - b.alphaComponent) < 0.01
   }
-  override func drawBackground(forGlyphRange glyphs: NSRange, at origin: NSPoint) { super.drawBackground(forGlyphRange: glyphs, at: origin); (firstTextView as? Sheet)?.pick() }
+  override func drawBackground(forGlyphRange glyphs: NSRange, at origin: NSPoint) { super.drawBackground(forGlyphRange: glyphs, at: origin); (firstTextView as? Sheet)?.pick(characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)) }
   /// Draws the line under a link as style.css does: one point thin, and a fifth of the size of the letters below them.
   override func drawUnderline(forGlyphRange range: NSRange, underlineType: NSUnderlineStyle, baselineOffset: CGFloat, lineFragmentRect line: NSRect, lineFragmentGlyphRange: NSRange, containerOrigin origin: NSPoint) {
     guard let storage = textStorage, let container = textContainer(forGlyphAt: range.location, effectiveRange: nil), storage.attribute(Sheet.face, at: characterIndexForGlyph(at: range.location), effectiveRange: nil) != nil else {
