@@ -133,7 +133,7 @@ try {
   // `/carried` on a new disk says that there are no files to copy (static/boot.tl).
   const made = new Host({measure: hosted, args: ['cosmic', '--database', '/cosmic.db', 'machine', `${DISK}/machine.db`], workers: crossOriginIsolated,
     files: {...programs && {[COMPILED]: programs}, ...!disk && {[`${DISK}/carried`]: new Uint8Array()}, '/cosmic.db': bytes, '/boot/main.tl': boot, '/boot/lib/own.tl': came[HOME_FILES.indexOf('lib/own.tl')], ...Object.fromEntries(HOME_FILES.map((name, n) => [`/use/${name}`, came[n]])), '/use/services.json': listed},
-    env: {PATH: '/bin', ...programs && {COSMIC_COMPILED: COMPILED}, ...services.variables, ...PLAIN && {PLAIN: '1'}}, schemes: tailnet.schemes(fetching(bridged(services.signed(fetch)))), out: (fd, bytes) => (fd === 1 ? happened : broken)(bytes)});
+    env: {PATH: '/bin', XDG_CACHE_HOME: `${DISK}/cache`, ...programs && {COSMIC_COMPILED: COMPILED}, ...services.variables, ...PLAIN && {PLAIN: '1'}}, schemes: tailnet.schemes(fetching(bridged(services.signed(fetch)))), out: (fd, bytes) => (fd === 1 ? happened : broken)(bytes)});
   if (disk) made.mount(DISK, disk);
   if (old) made.mount('/before', old);
   made.stdin.opened();
