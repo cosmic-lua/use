@@ -5,6 +5,8 @@ import Host
 protocol Owner: AnyObject {
   var id: String { get }
   var page: Page? { get }
+  /// The words at the right end of the tag.
+  var status: Status { get }
   /// Whether the commands in the tag stand out.
   var active: Bool { get }
 }
@@ -154,7 +156,7 @@ final class Tag: Text {
   }
   private func unbar() { barred = false; window?.makeFirstResponder((window_ ?? owner?.page?.current)?.view) }
   private var completing = false
-  private var completes: Bool { (window_?.status ?? (owner === owner?.page ? owner?.page?.status : nil))?.completes == true }
+  private var completes: Bool { owner?.status.completes == true }
   /// Asks the program to complete the word at the cursor: the `next` or the `last` match, `back` to the typed word, or `end`.
   private func complete(_ how: String) {
     completing = how == "next" || how == "last"

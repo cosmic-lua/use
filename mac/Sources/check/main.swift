@@ -311,8 +311,9 @@ settle(); page.end("+Shell", "prac"); page.tab(); until("Tab completes the name 
 page.enter(); until("the completed line runs", typed_()) { typed_().hasSuffix("$ echo practice/\npractice/\n$ ") }; settle()
 page.end("+Shell", "/bin/sleep 1; echo more"); page.enter(); page.end("+Shell", "ni", composes: true); settle(2.5); expect("output does not end the word of an input method", typed_().hasSuffix("more\nni") || typed_().hasSuffix("more\n$ ni"), typed_())
 page.end("+Shell", "\u{4f60}"); until("and comes after it", typed_()) { typed_().hasSuffix("more\nmore\n$ \u{4f60}") }; picture("shell")
+page.end("+Shell", ""); page.pastes("; echo two\r\necho three\r\n", in: "+Shell"); until("pasted lines run", typed_()) { typed_().contains("\ntwo\n") && typed_().hasSuffix("three\n$ ") }
 page.press("Del", in: "+Shell"); until("the shell closes", page.names) { page.tag("+Shell") == nil }; settle()
-page.line("home.md", " prac"); page.tab(); until("Tab in a tag completes a name", page.tag("home.md") ?? "") { page.tag("home.md")?.contains("practice") == true }; page.keys("escape"); settle()
+page.line("home.md", " prac"); page.tab(); until("Tab in a tag completes a name", page.tag("home.md") ?? "") { page.tag("home.md")?.contains("practice") == true }; page.escape(); until("and Escape brings the typed word back", page.tag("home.md") ?? "") { page.tag("home.md")?.hasSuffix(" prac") == true }
 open("noted.txt"); page.press("Note", in: "noted.txt"); until("the tag says that its words are a note", page.tag("noted.txt") ?? "") { page.notes("noted.txt") }; page.put(cursor: 0, in: "noted.txt"); settle()
 page.keys("cmd+k"); let kept_ = page.types(in: "noted.txt"); page.keys("cmd+k"); expect("Cmd+K goes to the tag and back", !kept_ && page.types(in: "noted.txt")); page.press("Del", in: "noted.txt"); settle()
 

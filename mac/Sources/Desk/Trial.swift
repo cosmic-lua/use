@@ -118,6 +118,7 @@ extension Page {
   /// Puts the cursor in the text of a window.
   public func put(cursor at: Int, in name: String) { if let one = named(name) { window?.makeFirstResponder(one.body); one.body.setSelectedRange(NSRange(location: at, length: 0)) } }
   public func enter() { (window?.firstResponder as? NSTextView)?.doCommand(by: #selector(NSResponder.insertNewline(_:))) }
+  public func pastes(_ text: String, in name: String) { if let one = named(name) { one.body.setSelectedRange(NSRange(location: one.body.content.length, length: 0)); one.body.pastes(text, one) } }
   public func tab() { (window?.firstResponder as? NSTextView)?.doCommand(by: #selector(NSResponder.insertTab(_:))) }
   /// Types at the end of the text of a window. With `composes`, an input method has not ended the word.
   public func end(_ name: String, _ text: String, composes: Bool = false) {

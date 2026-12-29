@@ -207,6 +207,7 @@ public final class Page: NSView, Owner {
       one?.name = it.name ?? ""
     case "status":
       if it.id == "page" { status.pieces = pieces(it.html ?? "") }
+      if let column { column.status.pieces = pieces(it.html ?? ""); needsLayout = true }
       if let one { one.status.pieces = pieces(it.html ?? ""); one.work = it.work ?? ""; one.listens = it.listens == true; one.says.pieces = (it.says ?? "").isEmpty ? [] : [Piece(text: it.says!)]; one.needsLayout = true }
     case "state": if let state = it.state { one?.take(state) }
     case "body": one?.set(it.text ?? "", n: it.n); room()

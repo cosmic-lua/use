@@ -112,8 +112,11 @@ final class Sheet: Reader {
     for line in paper.lines {
       let style = NSMutableParagraphStyle(), size_ = (out.attribute(Self.face, at: line.range.location, effectiveRange: nil) as? Paper.Face)?.size ?? 1, high = ((line.high ?? look.style.number("spacing", 1.4)) * size_ * size).rounded()
       style.minimumLineHeight = high; if !line.items { style.maximumLineHeight = high }
-      style.paragraphSpacingBefore = line.above * size; style.headIndent = line.left * size; style.firstLineHeadIndent = line.hangs ? max(line.left - 1.1, 0) * size : line.left * size
-      if line.hangs { style.tabStops = [NSTextTab(textAlignment: .left, location: line.left * size)] } else if let tab = line.tab { style.tabStops = [NSTextTab(textAlignment: .left, location: (line.left + tab) * size)] }
+      style.paragraphSpacingBefore = line.above * size; style.headIndent = line.left * size; style.firstLineHeadIndent = line.left * size
+      // The sign of a list, such as `10.`, stands left of the text.
+      let sign = line.hangs ? out.attributedSubstring(from: NSRange(location: line.range.location, length: max(out.mutableString.range(of: "\t", range: line.range).location - line.range.location, 0))).size().width.rounded(.up) + 4 : 0
+      if line.hangs { style.firstLineHeadIndent = max(line.left * size - max(1.1 * size, sign), 0) }
+      if line.hangs { style.tabStops = [NSTextTab(textAlignment: .left, location: max(line.left * size, sign))] } else if let tab = line.tab { style.tabStops = [NSTextTab(textAlignment: .left, location: (line.left + tab) * size)] }
       style.alignment = line.side == .right ? .right : line.side == .middle ? .center : .left; style.tighteningFactorForTruncation = 0; style.lineBreakMode = line.cut ? .byTruncatingTail : .byWordWrapping
       var room = textContainer!.size.width
       style.textBlocks = line.boxes.map { box in

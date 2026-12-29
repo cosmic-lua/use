@@ -59,9 +59,10 @@ class Text: NSTextView, NSLayoutManagerDelegate {
     let was = selectedRange(), last = was.length == 0 && was.location == storage.length, now = text.length
     changes(range, now)
     storage.replaceCharacters(in: range, with: text)
-    let place = { (n: Int) in n < range.location ? n : n >= NSMaxRange(range) ? n + now - range.length : min(n, range.location + now) }
-    let from = last ? storage.length : place(was.location)
-    setSelectedRange(NSRange(location: from, length: last ? 0 : max(place(NSMaxRange(was)) - from, 0)))
+    // At an insertion, the cursor and the start of a selection move behind the new words, and the end of a selection stays before them.
+    let place = { (n: Int, end: Bool) in n < range.location || end && n == range.location ? n : n >= NSMaxRange(range) ? n + now - range.length : min(n, range.location + now) }
+    let from = last ? storage.length : place(was.location, false)
+    setSelectedRange(NSRange(location: from, length: was.length == 0 ? 0 : max(place(NSMaxRange(was), true) - from, 0)))
     needsDisplay = true
   }
   /// Is called before `length` units replace the part `range` of the text.

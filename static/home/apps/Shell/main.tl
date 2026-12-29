@@ -22,10 +22,10 @@ local PROMPT <const>, MORE <const> = "$ ", "> "
 --- The shell prints this in place of a prompt, with its folder.
 local MARK <const>, FOLDER <const> = "\27]7;\\w\7", "\27%]7;([^\7]*)\7"
 
---- Returns the first line for the shell. It sets the prompt, and defines a command for each app. An app whose name begins with a capital letter draws
---- its own window, so it gets one.
+--- Returns one line for the shell that defines a command for each app. An app whose name begins with a capital letter draws its own window, so it
+--- gets one.
 local function commands(): string
-  local out: mut {string} = { "PS1=$MARK; unset MARK", (Env.get("COMMANDS") or ""):gsub("\n", "; ") .. ":" }
+  local out: mut {string} = { (Env.get("COMMANDS") or ""):gsub("\n", "; ") .. ":" }
   for _, name in ipairs(Own.apps()) do
     if name:find("^%u") ~= nil then
       out[#out + 1] = name .. "() { win run \"$(printf '%q ' " .. name .. " \"$@\")\"; }"
@@ -149,9 +149,10 @@ Poll.run(function()
     end
     ends()
   end)
+  send("PS1=$MARK; unset MARK")
   send(commands())
-  --- Whether the first line for the shell has run. What comes before is the prompt of the shell itself.
-  local began = false
+  --- The number of prompts that do not show: the first one, before the definitions of the commands. What comes before it is the shell's own prompt.
+  local quiet = 1
   local rest = ""
   while true do
     local data = output:read(65536)
@@ -160,10 +161,13 @@ Poll.run(function()
     while true do
       local from, past, folder = rest:find(FOLDER)
       if from == nil or past == nil or folder == nil then break end
-      if began then says(plain(rest:sub(1, from - 1))) end
-      began = true
+      if prompts > 0 then says(plain(rest:sub(1, from - 1))) end
       prompts = prompts + 1
       rest = rest:sub(past + 1)
+      if quiet > 0 then
+        quiet = quiet - 1
+        continue
+      end
       named((folder:gsub("^~", Own.HOME)))
       if resumes then
         resumes = false
@@ -171,7 +175,7 @@ Poll.run(function()
         says((if fresh then "" else "\n" end) .. PROMPT)
       end
     end
-    if not began then continue end
+    if prompts == 0 then continue end
     local cut = whole(rest)
     says(plain(rest:sub(1, cut - 1)))
     rest = rest:sub(cut)

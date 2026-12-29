@@ -344,7 +344,7 @@ final class WindowView: Plain, Owner {
     }
     let now = text, before = before ?? now, free = state.free && !rendered && !now.isEmpty, more = free && now.hasPrefix(before) ? String(now.dropFirst(before.count)) : ""
     if !more.isEmpty { page?.write("\(id)/body", before) }
-    if free { selecting = true; body.put(more); selecting = false }
+    if free { on = nil; selecting = true; body.put(more); selecting = false }
     page?.write("\(id)/ctl", how)
     if !more.isEmpty { page?.write("\(id)/body", more) }
   }

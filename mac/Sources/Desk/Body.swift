@@ -26,8 +26,13 @@ final class Body: Reader {
   }
   override func paste(_ sender: Any?) {
     // The lines that end in pasted text run, if it goes to the last line.
-    if let owner, owner.isLast(NSMaxRange(selectedRange())) { owner.ends = NSPasteboard.general.string(forType: .string)?.filter { $0 == "\n" || $0 == "\r" || $0 == "\r\n" }.count ?? 0 }
-    super.paste(sender); owner?.ends = 0
+    guard let owner, owner.state.console, let text = NSPasteboard.general.string(forType: .string) else { return super.paste(sender) }
+    pastes(text, owner)
+  }
+  func pastes(_ text: String, _ owner: WindowView) {
+    let all = text.replacing(/\r\n?/, with: "\n")
+    if owner.isLast(NSMaxRange(selectedRange())) { owner.ends = all.utf8.count { $0 == 10 } }
+    insertText(all, replacementRange: selectedRange()); owner.ends = 0
   }
   override func didChangeText() { super.didChangeText(); owner?.typed() }
 
