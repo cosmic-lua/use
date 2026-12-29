@@ -291,6 +291,11 @@ local record Going
   mut port: integer
   --- The Markdown at the right of the page's tag.
   mut status: string
+  --- Shows words of the host there for a moment, such as why a command does nothing in an app. Then the status returns.
+  mut notice: function(text: string)
+  --- The number of the last such words, and the words while they show.
+  mut noticed: integer
+  mut passing?: string
   --- The last shortcuts without an error, by key.
   mut shortcuts?: {string: string}
   --- The id of the window where the person last did something.
@@ -392,7 +397,8 @@ local going: Going = {
   end,
   recall = function(_: Part?, _: string): (true) | (nil, Failure) return true end,
   fresh = {}, asker = "", children = {}, over = false,
-  unkept = false, full = false, source = Own.source("windows"), port = 0, status = "", words = "", view = View.new(2), layout = function(): {Host.Column}
+  unkept = false, full = false, source = Own.source("windows"), port = 0, status = "", notice = function(_: string)
+  end, noticed = 0, words = "", view = View.new(2), layout = function(): {Host.Column}
     return {}
   end, shows = function() end, bring = function(_: string)
   end, turn = function(_: integer): (true) | (nil, Failure) return true end, last_in = function(_: Part): Part?
@@ -4464,13 +4470,30 @@ going.pick = function(part: Part?, text: string): (true) | (nil, Failure)
   return open(its or going.recent() or active_column(), (if String.starts_with(one.does, "/") then one.does else place(one.text) end) .. line)
 end
 
+going.notice = function(text: string)
+  going.noticed, going.passing = going.noticed + 1, text
+  local mine = going.noticed
+  local function says_it()
+    -- The matches of a completion are there now, and the words follow them.
+    if going.completing == nil or going.completing!.id ~= "page" then
+      tell({ kind = "status", id = "page", html = Shown.line(going.passing or going.status) })
+    end
+  end
+  says_it()
+  Poll.spawn(function()
+    if Clock.sleep(Clock.seconds(5)) == nil or mine ~= going.noticed then return end
+    going.passing = nil
+    says_it()
+  end)
+end
+
 going.completed = function()
   local was = going.completing
   if was == nil then return end
   going.completing = nil
   local part = parts[was.id]
   if was.id == "page" then
-    tell({ kind = "status", id = "page", html = Shown.line(going.status) })
+    tell({ kind = "status", id = "page", html = Shown.line(going.passing or going.status) })
   elseif part ~= nil and part.windows == nil then
     told_status(part)
   elseif part ~= nil then
@@ -4890,7 +4913,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
     going.saying = nil
     changed({ kind = "tag", id = "page", text = page_tag })
     worded("page", page_tag)
-    tell({ kind = "status", id = "page", html = Shown.line(going.status) })
+    tell({ kind = "status", id = "page", html = Shown.line(going.passing or going.status) })
     going.keys()
     tell({ kind = "ready" })
     return true
@@ -4957,8 +4980,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
     Poll.spawn(function()
       local ok, why = require("lib.bridge").sign_in(data)
       if ok == false then return tell({ kind = "browse", text = require("lib.bridge").NEW }) end
-      going.status = if ok == nil then "Not signed in to the bridge: " .. tostring(why) else "Signed in to the bridge" end
-      tell({ kind = "status", id = "page", html = Shown.line(going.status) })
+      going.notice(if ok == nil then "Not signed in to the bridge: " .. tostring(why) else "Signed in to the bridge" end)
     end)
     return true
   end
@@ -4995,7 +5017,15 @@ local function write(path: string, data: string, person: boolean, asker?: string
     end
     return true
   elseif file == "status" then
-    if part == false then going.status = data else part.status = data end
+    if part == false and person then
+      going.notice(data)
+      return true
+    end
+    if part == false then
+      going.status, going.passing, going.noticed = data, nil, going.noticed + 1
+    else
+      part.status = data
+    end
     if part == false and going.completing ~= nil and going.completing!.id == "page" then
       return true
     end
