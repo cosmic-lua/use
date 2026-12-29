@@ -111,7 +111,7 @@ function Services.window(name: string, about: function(token: string): (string) 
   assert(Link.write(own .. "/ctl", "view"))
   if not signed_in() then start() end
   for event in events do
-    if event["kind"] == "press" and (event["text"] == "again" or event["text"] == "look" and not signed_in()) then start() end
+    if event["kind"] == "press" and (event["text"] == "again" or (event["text"] == "look" and not signed_in())) then start() end
   end
 end
 
