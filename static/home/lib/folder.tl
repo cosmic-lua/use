@@ -13,7 +13,7 @@ local record Entry
   is_dir: boolean
   --- The size as the table shows it.
   size: string
-  --- The time of the last change, or "" for an entry that went away meanwhile.
+  --- The time of the last change, or "" if it is not known.
   changed: string
 end
 
@@ -41,7 +41,13 @@ local function count_of(path: string): string
   for _, name in ipairs(names) do
     if is_plain(name) then count = count + 1 end
   end
-  return tostring(count) .. (if count == 1 then " item" else " items" end)
+  return String.counted(count, "item")
+end
+
+--- Returns the time of the last change as text, or "" for one that [`cosmic.time`] cannot hold, such as a year after 2261.
+local function stamp(seconds: integer): string
+  if math.abs(seconds) > 9000000000 then return "" end
+  return Time.format_rfc3339(seconds * 1000000000)
 end
 
 local function entry(folder: string, name: string): Entry
@@ -54,7 +60,7 @@ local function entry(folder: string, name: string): Entry
   end
   if its == nil then return { name = name, is_dir = false, size = "", changed = "" } end
   local is_dir = its.kind == "dir"
-  return { name = name, is_dir = is_dir, size = if is_dir then count_of(path) else Folder.size(its.size) end, changed = Time.format_rfc3339(its.mtime * 1000000000) }
+  return { name = name, is_dir = is_dir, size = if is_dir then count_of(path) else Folder.size(its.size) end, changed = stamp(its.mtime) }
 end
 
 --- Returns the cell of the table with the link to an entry.
@@ -62,7 +68,8 @@ local function link(folder: string, one: Entry): string
   local shown = one.name .. (if one.is_dir then "/" else "" end)
   local words = String.as_utf8(shown):gsub("%c", "?"):gsub("[\\`*_~%[%]<>|&!]", "\\%0")
   -- The page decodes the address of a link.
-  local address = (folder .. "/" .. shown):gsub("[%c%%<>|\\&]", function(sign: string): string
+  local signs = if String.as_utf8(shown) == shown then "[%c%%<>|\\&]" else "[%c%%<>|\\&\x80-\xFF]" end
+  local address = (folder .. "/" .. shown):gsub(signs, function(sign: string): string
     return ("%%%02X"):format(sign:byte()!)
   end)
   return "[" .. words .. "](<" .. address .. ">)"
