@@ -1,6 +1,8 @@
 # Flow-style YAML, as cosmic lays it out.
 {
   name: "mac",
+  # cmd/testflight finds the last upload by this name. GitHub names the other runs itself.
+  "run-name": "${{ inputs.upload && 'mac to TestFlight' || '' }}",
 
   # Compiles the app for the Mac (mac/) and tests its windows without a screen, for each pull request that changes what the app is made of. The
   # pictures of the tests are in the artifact of the run.
@@ -44,7 +46,7 @@
       if: "inputs.upload",
       needs: ["machine", "mac"],
       "runs-on": "xcode-27",
-      "timeout-minutes": 20,
+      "timeout-minutes": 50,
       # It holds the key of App Store Connect.
       environment: "apple",
       steps: [
