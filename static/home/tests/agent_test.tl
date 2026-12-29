@@ -53,7 +53,6 @@ local function test_an_agent_keeps_its_session()
   end)
 end
 
-
 --- Without its database, an agent says so and works. If the person deletes the database, the agent begins its session anew.
 local function test_an_agent_without_its_session()
   Model.run(function(said) return "I heard " .. said end, function(desk, model)

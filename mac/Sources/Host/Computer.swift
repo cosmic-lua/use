@@ -14,16 +14,18 @@ public final class Computer: @unchecked Sendable {
   public init(_ places: Places) {
     address = places.computer; file = places.disk.appendingPathComponent("computer.cookie"); folder = places.disk.appendingPathComponent("root/run")
     let how = URLSessionConfiguration.ephemeral; how.httpShouldSetCookies = false; how.httpCookieAcceptPolicy = .never; how.connectionProxyDictionary = [:]; how.httpMaximumConnectionsPerHost = 256
+    // A connection can be silent for hours, such as while Claude Code waits for the person.
+    how.timeoutIntervalForRequest = 604800
     session = URLSession(configuration: how); cookie = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
   }
 
-  private func request(_ path: String, scheme: String = "http") -> URLRequest {
+  private func request(_ path: String, scheme: String = "http", waits: Double = 20) -> URLRequest {
     var its = URLRequest(url: URL(string: address.replacingOccurrences(of: "http", with: scheme, options: .anchored) + path)!)
-    its.setValue(lock.withLock { cookie }, forHTTPHeaderField: "Cookie"); return its
+    its.timeoutInterval = waits; its.setValue(lock.withLock { cookie }, forHTTPHeaderField: "Cookie"); return its
   }
   /// Signs in with the key of this app. The first time, the computer needs the `code` that it printed. Returns false if it does not know the key and there is no code.
   public func signIn(_ key: Data, code: String) async throws -> Bool {
-    var asks = request("/sign-in"); asks.httpMethod = "POST"; asks.timeoutInterval = 20
+    var asks = request("/sign-in"); asks.httpMethod = "POST"
     asks.httpBody = try JSONEncoder().encode(["key": key.map { String(format: "%02x", $0) }.joined(), "code": code])
     let (_, answer) = try await session.data(for: asks), its = answer as? HTTPURLResponse, status = its?.statusCode ?? 0
     if status == 403 { if code.isEmpty { return false }; throw Fault("this is not the code that it printed last") }
@@ -35,12 +37,14 @@ public final class Computer: @unchecked Sendable {
   /// Asks for the names of the sockets, and puts them into the folder of the machine. There are none before the sign-in.
   public func look() async {
     struct Names: Decodable { var sockets: [String] }
-    var asks = request("/sockets"); asks.timeoutInterval = 5; asks.cachePolicy = .reloadIgnoringLocalCacheData
+    var asks = request("/sockets", waits: 5); asks.cachePolicy = .reloadIgnoringLocalCacheData
     let came = try? await session.data(for: asks), names = came.flatMap { try? JSONDecoder().decode(Names.self, from: $0.0).sockets } ?? []
     try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    let files = Set(names.map { "\($0).sock" }), old = Set((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [])
+    // The names from here are empty files. A link there is one that the person made.
+    let files = Set(names.map { "\($0).sock" }), all = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey])) ?? []
+    let old = Set(all.filter { let its = try? $0.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]); return its?.isRegularFile == true && its?.fileSize == 0 }.map(\.lastPathComponent))
     for name in old.subtracting(files) { try? FileManager.default.removeItem(at: folder.appendingPathComponent(name)) }
-    for name in files.subtracting(old) { FileManager.default.createFile(atPath: folder.appendingPathComponent(name).path, contents: nil) }
+    for name in files.subtracting(all.map(\.lastPathComponent)) { FileManager.default.createFile(atPath: folder.appendingPathComponent(name).path, contents: nil) }
   }
   /// Connects a program to the Unix socket at `path` in the machine. Returns a descriptor for the program, or a number of errno below 0. This waits for the connection.
   public func connect(_ path: String) -> Int32 {
@@ -49,11 +53,12 @@ public final class Computer: @unchecked Sendable {
     else if path.hasPrefix("/run/"), path.hasSuffix(".sock") { (name, there) = (String(path.dropFirst(5).dropLast(5)), nil) } else { return -ENOENT }
     var ends: [Int32] = [0, 0]
     if socketpair(AF_UNIX, SOCK_STREAM, 0, &ends) != 0 { return -errno }
-    let safe = name.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "", task = session.webSocketTask(with: request("/sockets/\(safe)", scheme: "ws"))
+    let safe = name.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "", asks = request("/sockets/\(safe)", scheme: "ws", waits: 604800), task = session.webSocketTask(with: asks)
     // One message of the page can have the output of a program.
     task.maximumMessageSize = 1 << 27
     if Joint(task, ends[0], there).start() { return ends[1] }
-    close(ends[0]); close(ends[1]); return -ECONNREFUSED
+    // If the sign-in is not valid any more, the names go, and a program can see that.
+    close(ends[0]); close(ends[1]); Task { await look() }; return -ECONNREFUSED
   }
 }
 
@@ -68,8 +73,8 @@ private final class Joint: NSObject, URLSessionWebSocketDelegate, @unchecked Sen
   init(_ task: URLSessionWebSocketTask, _ file: Int32, _ there: String?) { self.task = task; self.file = file; self.there = there }
   /// Opens the WebSocket, and returns whether that worked.
   func start() -> Bool {
-    task.delegate = self; task.resume(); opened.wait()
-    guard lock.withLock({ opens }) else { return false }
+    task.delegate = self; task.resume()
+    guard opened.wait(timeout: .now() + 10) == .success, lock.withLock({ opens }) else { task.cancel(); return false }
     receive()
     let thread = Thread { [self] in sends(); left() }
     thread.name = "socket"; thread.stackSize = 1 << 19; thread.start(); return true
@@ -97,13 +102,13 @@ private final class Joint: NSObject, URLSessionWebSocketDelegate, @unchecked Sen
     if right { right = there == nil ? send(Data()) : ask(["eof": true]) }
     // A program that only ended its bytes still reads. One that closed its end has no peer any more, and what runs for it at the other end must end too.
     var name = sockaddr_un(), size = socklen_t(MemoryLayout<sockaddr_un>.size)
-    while right, task.closeCode == .invalid, withUnsafeMutablePointer(to: &name, { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getpeername(file, $0, &size) } }) == 0 { usleep(100_000); size = socklen_t(MemoryLayout<sockaddr_un>.size) }
+    while right, withUnsafeMutablePointer(to: &name, { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getpeername(file, $0, &size) } }) == 0 { usleep(100_000); size = socklen_t(MemoryLayout<sockaddr_un>.size) }
     // The Unix socket of the computer takes what the program wrote last.
     if there != nil, right { DispatchQueue.global().asyncAfter(deadline: .now() + 60) { [task] in task.cancel(with: .normalClosure, reason: nil) } } else { task.cancel(with: .normalClosure, reason: nil) }
   }
   private func receive() {
     task.receive { [self] came in writing.async { [self] in
-      guard case .success(let message) = came, takes(message) else { shutdown(file, SHUT_RDWR); return left() }
+      guard case .success(let message) = came, takes(message) else { shutdown(file, SHUT_RDWR); task.cancel(with: .normalClosure, reason: nil); return left() }
       receive()
     } }
   }
@@ -118,6 +123,7 @@ private final class Joint: NSObject, URLSessionWebSocketDelegate, @unchecked Sen
     for line in events.take(bytes) {
       guard let event = try? JSONDecoder().decode(Event.self, from: line) else { return false }
       if let output = event.output.flatMap({ Data(base64Encoded: $0) }) { write(output) }
+      if let error = event.error { NSLog("the socket %@ of the computer: %@", there ?? "", error) }
       if event.eof == true { shutdown(file, SHUT_WR) }
       if event.exit != nil { return false }
     }

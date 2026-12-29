@@ -17,6 +17,7 @@ local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
 local Message = require("cmd.mac.message")
 local Net = require("cosmic.net")
+local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local Stream = require("cosmic.stream")
 local String = require("cosmic.string")
@@ -36,6 +37,7 @@ local INFO <const> = [[
 <key>CFBundleShortVersionString</key><string>0.1</string>
 <key>CFBundleVersion</key><string>BUILD</string>
 <key>LSMinimumSystemVersion</key><string>15.0</string>
+<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSMicrophoneUsageDescription</key><string>Talk writes down what you say. The sound does not leave this Mac.</string>
 <key>NSSpeechRecognitionUsageDescription</key><string>Talk writes down what you say. The sound does not leave this Mac.</string>MORE
@@ -164,7 +166,7 @@ local function computer(): (Child.Handle, string)
   local here, cosmic = assert(Fs.absolute(".")), assert(Proc.executable())
   local out = here .. "/" .. OUT .. "/check"
   assert(Fs.mkdirs(out .. "/person"))
-  local process = assert(Child.start({ cosmic, "machine", "--page", port }, {
+  local process = assert(Child.start({ cosmic, "machine", "--page", port, "--socket", out .. "/person" }, {
     env = { HOME = out .. "/person", XDG_CACHE_HOME = Env.get("XDG_CACHE_HOME") or (assert(Env.get("HOME")) .. "/.cache"), TMPDIR = Env.get("TMPDIR") or "/tmp", COSMIC = cosmic,
       PATH = out .. "/programs:" .. here .. "/tests/computer:" .. (Env.get("PATH") or "") },
     stdout = "stream", ends_with_parent = true, timeout_ns = Child.FOREVER,
@@ -181,7 +183,21 @@ local function check()
   assert(Fs.remove_tree(OUT .. "/check"))
   assert(Fs.mkdirs(OUT .. "/check"))
   local process, address = computer()
+  -- A server that answers what it gets.
+  local echo = assert(Net.listen(Net.unix(assert(Fs.absolute(OUT .. "/check/person/echo.sock")))))
+  local serving = Poll.spawn(function()
+    while true do
+      local conn, _ = echo:accept()
+      if conn == nil then return end
+      Poll.spawn(function()
+        local _, _ = Stream.copy(conn, conn)
+        local _, _ = conn:close()
+      end)
+    end
+  end)
   run({ program, OUT .. "/parts", OUT .. "/check", address }, 12)
+  serving:cancel()
+  assert(echo:close())
   assert(process:stop())
 end
 

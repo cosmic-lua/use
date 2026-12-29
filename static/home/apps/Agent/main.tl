@@ -80,8 +80,8 @@ local function backend(): (Choice.Backend) | (nil, Failure, boolean)
   local company = company_of(model) or ""
   if outside(company) and Machine.sockets()["computer"] == nil then
     local page = Env.get("COMPUTER")
-    return nil, Failure.new(if page ~= nil then "[Sign in](" .. page .. "/sign-in) to the `cosmic machine --page` of your computer, which must run in a terminal there."
-      else "This page has no way to your computer. Run `cosmic machine --page` in a terminal there, and open the address that it prints." end), false
+    return nil, Failure.new(if page ~= nil then "[Sign in](" .. page .. "/sign-in) to your computer. `cosmic machine --page 8100` must run in a terminal there."
+      else "This page has no way to your computer. Run `cosmic machine --page 8100` in a terminal there, and open the address that it prints." end), false
   end
   -- The file contains only names, so it is not secret, but [`Keys.read`] requires this mode.
   if Fs.stat(Own.KEYS) ~= nil then assert(Fs.chmod(Own.KEYS, 0x180)) end
@@ -1007,7 +1007,7 @@ local function serve()
     if settings(event) then
       local now = ready()
       if now == nil then break end
-      if now.model ~= agent.model or level(now.model) ~= agent.effort or now.provider.name ~= agent.provider.name then
+      if now.model ~= agent.model or level(now.model) ~= agent.effort or now.provider.name ~= agent.provider.name or now.base_url ~= agent.base_url then
         -- The next program or API gets what was said so far.
         agent:close()
         agent.provider, agent.base_url, agent.model, agent.effort = now.provider, now.base_url, now.model, level(now.model)
@@ -1054,8 +1054,11 @@ local function serve()
           said = "The turn failed: " .. tostring(why)
           result, says = "error", String.split(said, "\n")[1] or ""
           local company = company_of(model) or ""
+          local page = Env.get("COMPUTER")
           local help = if company == "claude" and signed_out(tostring(why)) then
             "Claude Code on your computer needs a new sign-in. Run `claude` in a terminal there, type `/login`, and then send your message again."
+            elseif outside(company) and page ~= nil then
+            "If `cosmic machine --page 8100` on your computer ended, start it again there, [sign in](" .. page .. "/sign-in), and then send your message again. To use another model, press `Model` in the tag."
             else
             "To use " .. (if outside(company) then "another model, press `Model`" else "another key or another model, press `Key` or `Model`" end) .. " in the tag."
             end

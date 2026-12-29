@@ -706,7 +706,28 @@ code = door; page.browse(signs); until("the right code opens it, and the app ask
 page.press("win write page/status hello", in: nil); until("the status is another one", page.says) { page.says == "hello" }
 page.browse(signs); until("a key that it knows opens it", page.says) { page.says == "Signed in to your computer" }; expect("without the code", codes == 2 && pass.asked == 3, [codes, pass.asked])
 
-// The Claude Code of this computer, and a socket of it.
+// The sockets of the computer. The echo server of cmd/mac/main.tl ends its answer when it has all bytes.
+func echoes(_ path: String, _ bytes: Data) -> Data {
+  let file = computer.connect(path); if file < 0 { return Data("errno \(-file)".utf8) }
+  Thread { bytes.withUnsafeBytes { all in var at = 0; while at < all.count { let done = write(file, all.baseAddress! + at, all.count - at); if done <= 0 { break }; at += done } }; shutdown(file, SHUT_WR) }.start()
+  var got = Data(), room = [UInt8](repeating: 0, count: 65536)
+  while case let n = read(file, &room, room.count), n > 0 { got.append(contentsOf: room[..<n]) }
+  close(file); return got
+}
+let many = Data((0..<3_000_000).map { UInt8(truncatingIfNeeded: $0 &* 31) }), run = disk.appendingPathComponent("root/run"), person = out.appendingPathComponent("person/echo.sock").path
+expect("the machine has the names of the sockets", FileManager.default.fileExists(atPath: run.appendingPathComponent("echo.sock").path) && FileManager.default.fileExists(atPath: run.appendingPathComponent("computer.sock").path))
+expect("a socket carries all bytes, and the end of each direction", echoes("/run/echo.sock", many) == many)
+expect("and so does any other Unix socket of the computer", echoes("/run/computer" + person, many) == many)
+expect("where nothing listens, nothing comes", echoes("/run/computer/nobody.sock", Data("a".utf8)).isEmpty)
+expect("a name that is not there is refused", computer.connect("/run/nobody.sock") < 0)
+// As after a new start of `cosmic machine --page`: the sign-in is not valid. A link of the person stays.
+let other = Computer(Places(disk: out.appendingPathComponent("other"), computer: places.computer)), others = out.appendingPathComponent("other/root/run")
+try! FileManager.default.createDirectory(at: others, withIntermediateDirectories: true)
+FileManager.default.createFile(atPath: others.appendingPathComponent("computer.sock").path, contents: nil); symlink("/run/computer/a.sock", others.appendingPathComponent("a.sock").path)
+expect("no sign-in, no connection", other.connect("/run/computer.sock") == -ECONNREFUSED)
+until("and the names go") { (try? FileManager.default.contentsOfDirectory(atPath: others.path)) == ["a.sock"] }
+
+// The Claude Code of this computer.
 page.ask("+Claude", "claude/sonnet"); until("Claude Code answers in a window", page.text("+Claude") ?? "") { page.text("+Claude")?.contains("answers here by Claude Code") == true }; settle(0.5)
 page.ask("+Claude", "run echo $((6*7))"); until("and runs a line in the machine", page.text("+Claude") ?? "") { page.text("+Claude")?.contains("It printed 42.") == true }
 page.box("+Claude"); picture("agent")
