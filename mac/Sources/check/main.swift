@@ -316,8 +316,8 @@ open("code.md"); page.insert((1...40).map { "\(String(repeating: "x", count: $0)
   + (1...20).map { "\($0 % 2 == 0 ? "> " : "- ")\(String(repeating: "x", count: 2 * $0)) with some more words before it and so near to the end of the line, the folder `/disk` and `cosmic test`.\n\n" }.joined()
   + "| one | two |\n| --- | --- |\n" + (1...20).map { "| \(String(repeating: "word ", count: 12)) | \(String(repeating: "x", count: 2 * $0)) and some words before `/disk` and `cosmic test` |\n" }.joined() + "\n"
   + "- a list with `\(String(repeating: "one/folder in/another ", count: 12))end` in it\n", in: "code.md"); settle(); page.press("View", in: "code.md")
-until("a text with code is rendered") { page.shown("code.md")?.contains("a list with") == true && page.pieces("code.md").count == 161 }; view("code.md"); picture("code")
-let short = page.pieces("code.md").dropLast(), long_ = page.pieces("code.md").last!
+until("a text with code is rendered") { page.shown("code.md")?.contains("a list with") == true && page.codes("code.md").count == 161 }; view("code.md"); picture("code")
+let short = page.codes("code.md").dropLast(), long_ = page.codes("code.md").last!
 expect("short code goes to the next line as a whole", short.allSatisfy { $0.boxes.count == 1 } && Set(short.map { $0.boxes[0].minX.rounded() }).count > 10, short.filter { $0.boxes.count != 1 })
 expect("each box is as wide as its letters", Set(short.map { "\($0.words) \($0.boxes[0].width.rounded())" }).count == 2, Set(short.map { "\($0.words) \($0.boxes[0].width.rounded())" }))
 expect("long code breaks at a space or after a slash, and fills its lines", long_.boxes.count > 1 && long_.boxes.count < 8 && long_.boxes.dropLast().allSatisfy { $0.width > long_.boxes.map(\.width).max()! * 0.7 }, long_)

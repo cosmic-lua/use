@@ -14,7 +14,7 @@ extension Page {
     return (Int((high / look.tall).rounded()), one.bar.frame.height >= high + 12 && one.scroll.frame.minY >= tag.minY + high + 12)
   }
   /// The boxes of each piece of code in the paragraphs of a rendered text, by its words.
-  public func pieces(_ name: String) -> [(words: String, boxes: [NSRect])] {
+  public func codes(_ name: String) -> [(words: String, boxes: [NSRect])] {
     guard let sheet = named(name)?.sheet, let text = sheet.textStorage else { return [] }
     var out: [(String, [NSRect])] = []
     text.enumerateAttribute(Sheet.face, in: NSRange(location: 0, length: text.length)) { face, range, _ in
