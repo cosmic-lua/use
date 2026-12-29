@@ -134,20 +134,20 @@ final class Numbers: UIView {
 /// person, a frame with dashes while one works, a full frame after an error, and a line below after its end.
 private final class Number: UIControl {
   let wide: CGFloat
-  private let words = UILabel(), back = UIView(), mark = CAShapeLayer(), state: String?, round: CGFloat
+  private let words = UILabel(), back = UIView(), mark = CAShapeLayer(), sign: String?, round: CGFloat
   init(_ n: Int, _ one: Numbers.One, _ look: Look) {
-    let blocked = one.state == "blocked"; state = one.state; round = look.round
+    let blocked = one.sign == "blocked"; sign = one.state; round = look.round
     words.text = "\(n)"; words.font = look.mono; words.textAlignment = .center; words.textColor = blocked ? look.paper : one.seen ? look.ink : look.soft
     wide = max(words.intrinsicContentSize.width.rounded(.up) + 16, 26)
     super.init(frame: .zero)
     back.isUserInteractionEnabled = false; back.layer.cornerRadius = look.round
     if one.seen { back.backgroundColor = look.tag; back.layer.borderWidth = 1; back.layer.borderColor = look.line.cgColor }
     if blocked { back.backgroundColor = look.gone }
-    mark.fillColor = nil; mark.lineWidth = state == "working" ? 1.5 : 2; mark.strokeColor = (state == "error" ? look.gone : look.link).cgColor
-    if state == "working" { mark.lineDashPattern = [4, 3] }
-    mark.isHidden = state == nil || blocked
+    mark.fillColor = nil; mark.lineWidth = sign == "working" ? 1.5 : 2; mark.strokeColor = (sign == "error" ? look.gone : look.link).cgColor
+    if sign == "working" { mark.lineDashPattern = [4, 3] }
+    mark.isHidden = sign == nil || blocked
     addSubview(back); back.layer.addSublayer(mark); addSubview(words)
-    isAccessibilityElement = true; accessibilityTraits = one.seen ? [.button, .selected] : .button; accessibilityLabel = "Column \(n)" + (state.map { ", \($0)" } ?? ""); accessibilityIdentifier = "column \(n)"
+    isAccessibilityElement = true; accessibilityTraits = one.seen ? [.button, .selected] : .button; accessibilityLabel = "Column \(n)" + (sign.map { ", \($0)" } ?? ""); accessibilityIdentifier = "column \(n)"
   }
   required init?(coder: NSCoder) { fatalError() }
   override var isHighlighted: Bool { didSet { words.alpha = isHighlighted ? 0.5 : 1 } }
@@ -155,6 +155,6 @@ private final class Number: UIControl {
     super.layoutSubviews()
     words.frame = bounds; back.frame = bounds.insetBy(dx: 0, dy: 4)
     let box = back.bounds.insetBy(dx: 2, dy: 2)
-    if state == "done" { let line = UIBezierPath(); line.move(to: CGPoint(x: box.minX + 3, y: box.maxY - 1)); line.addLine(to: CGPoint(x: box.maxX - 3, y: box.maxY - 1)); mark.path = line.cgPath } else { mark.path = UIBezierPath(roundedRect: box, cornerRadius: max(round - 1, 0)).cgPath }
+    if sign == "done" { let line = UIBezierPath(); line.move(to: CGPoint(x: box.minX + 3, y: box.maxY - 1)); line.addLine(to: CGPoint(x: box.maxX - 3, y: box.maxY - 1)); mark.path = line.cgPath } else { mark.path = UIBezierPath(roundedRect: box, cornerRadius: max(round - 1, 0)).cgPath }
   }
 }
