@@ -49,7 +49,10 @@ final class Ink: NSView, NSTextFieldDelegate {
   private func box(_ spot: Mark.Spot) -> CGRect? {
     if spot.lost { return nil }
     if spot.picture == true, let box = spot.to > spot.from ? owner.pictures.first(where: { $0.range.location == spot.from })?.box : owner.picture { return box }
-    return spot.to > spot.from ? spot.picture != true ? owner.box(spot.range) : nil : .zero
+    if spot.to <= spot.from { return .zero }
+    // In the source, a program's mark on a picture is on its words.
+    let words = spot.picture != true || (!owner.rendered && spot.wide == nil)
+    return words ? owner.box(spot.range) : nil
   }
   private func placed(_ mark: Mark) -> Placed? {
     guard let on = box(mark.on) else { return nil }
