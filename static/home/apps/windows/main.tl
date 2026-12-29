@@ -1484,22 +1484,25 @@ local function reach(window: Part, rest: string): (true) | (nil, Failure)
   if at == nil then
     return nil, Failure.new("reach: the position is missing. Write a line such as `reach 120`")
   end
-  local body, anchor = window.body, window.anchor
-  local unit = Units.click(body, sort_of(window), Lines.byte(body, at) + 1, if anchor ~= nil then anchor.count else 2 end, window.rendered)
-  if unit == nil then return true end
+  local body, anchor, kind = window.body, window.anchor, sort_of(window)
+  local byte = Lines.byte(body, at) + 1
+  local unit: Units.Unit? = nil
   -- The text can have changed since the anchor was set.
   if anchor ~= nil and body:sub(anchor.unit.from, anchor.unit.past - 1) == anchor.text then
-    local first = anchor.unit
-    unit = { from = math.min(first.from, unit.from), past = math.max(first.past, unit.past), level = first.level }
+    unit = Units.reach(body, kind, anchor.unit, byte, anchor.count, window.rendered)
   else
-    anchored(window, unit, if anchor ~= nil then anchor.count else 2 end)
+    local count = if anchor ~= nil then anchor.count else 2 end
+    unit = Units.click(body, kind, byte, count, window.rendered)
+    if unit ~= nil then anchored(window, unit, count) end
   end
+  if unit == nil then return true end
   window.grown = { unit }
   selects(window, unit)
   return true
 end
 
---- `select AT COUNT [TO]` selects what COUNT clicks at AT select, extended to the same kind of unit at TO. The page gives positions in UTF-16 units.
+--- `select AT COUNT [TO]` selects what COUNT clicks at AT select, extended to the same kind of unit at TO. With `only` at the end, COUNT 3 is always a
+--- sentence and 4 a paragraph, as for a click with Option. The page gives positions in UTF-16 units.
 local function click(window: Part, rest: string): (true) | (nil, Failure)
   local all = numbers(rest)
   local at, times, to = all[1], all[2], all[3]
@@ -1507,15 +1510,11 @@ local function click(window: Part, rest: string): (true) | (nil, Failure)
     return nil, Failure.new("select: the position is missing. Write a line such as `select 120 2`")
   end
   local body, kind = window.body, sort_of(window)
-  local unit = Units.click(body, kind, Lines.byte(body, at) + 1, times or 2, window.rendered)
+  local unit = (if String.ends_with(rest, " only") then Units.only else Units.click end)(body, kind, Lines.byte(body, at) + 1, times or 2, window.rendered)
   if unit == nil then return true end
   anchored(window, unit, times or 2)
   if to ~= nil then
-    local byte = Lines.byte(body, to) + 1
-    local other = if byte >= unit.from and byte < unit.past then nil else Units.click(body, kind, byte, times or 2, window.rendered) end
-    if other ~= nil then
-      unit = { from = math.min(unit.from, other.from), past = math.max(unit.past, other.past), level = unit.level }
-    end
+    unit = Units.reach(body, kind, unit, Lines.byte(body, to) + 1, times or 2, window.rendered)
   end
   window.grown = { unit }
   selects(window, unit)
@@ -1559,6 +1558,18 @@ end
 --- or either with a fragment. If `begin` is true, the file can be missing.
 local function open(from: Part, address: string, begin?: boolean): (true) | (nil, Failure)
   local name, lines, fragment = address_of(address)
+  --- Returns whether `one` is the name of a file or of a window.
+  local function exists(one: string): boolean
+    return Fs.stat(place(one, name_of(from))) ~= nil or window_of(one, name_of(from)) ~= nil
+  end
+  if exists(address) then
+    -- The name itself can contain colons.
+    name, lines, fragment = address, "", ""
+  elseif begin ~= true and not exists(name) then
+    -- The address can be the start of a line that a program printed.
+    local found = Lines.address(address, exists)
+    if found ~= nil then name, lines, fragment = address_of(found) end
+  end
   if Docs.holds(name) then
     local person = by_person
     local ready, why = Docs.ready()
@@ -1897,11 +1908,13 @@ local record Press
   word?: string
   --- The byte of the text that was clicked, if the page can search for the text instead.
   at?: integer
+  --- The whole line that was clicked, in the output of a program.
+  line?: string
 end
 local presses: Channel.Queue<Press>? = nil
 
-local function plumb(from: Part, rest: string, at?: integer, word?: string)
-  local _, _ = assert(presses):try_send({ text = rest, window = from.waits or from.id, person = by_person, at = at, word = word })
+local function plumb(from: Part, rest: string, at?: integer, word?: string, line?: string)
+  local _, _ = assert(presses):try_send({ text = rest, window = from.waits or from.id, person = by_person, at = at, word = word, line = line })
 end
 
 --- Returns the selection of the page in a window, or an empty range at the cursor or the end. A program does not use the selection of the person.
@@ -2273,6 +2286,16 @@ local function plumbing()
       tell({ kind = "browse", text = what })
     elseif verb == "run" and what ~= nil then
       shell(from, what)
+    end
+    if ok == nil and press.line ~= nil then
+      -- A click on the text of a line such as `plan.md:8:- a map` goes to that place too.
+      local place_there = Lines.address(press.line!, function(name: string): boolean
+        local its, _ = Fs.status(place(name, name_of(from)))
+        return its ~= nil and not its.is_dir
+      end, true)
+      if place_there ~= nil then
+        ok, unopened = open(from, place_there)
+      end
     end
     if ok == nil and (press.at == nil or (not search(from, press.text, press.at!) and press.text:find(":%d") ~= nil)) then
       trouble(from, tostring(unopened))
@@ -2782,12 +2805,13 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
       return true
     end
     local at = Lines.byte(window.body, numbers(rest)[1] or 0) + 1
+    local line = if prints(window) then window.body:match("[ \t]*([^\n]*)", Lines.start(window.body, Lines.at(window.body, at))) else nil end
     if at >= dot.from and at < dot.past then
-      plumb(window, String.trim(text), dot.past - 1)
+      plumb(window, String.trim(text), dot.past - 1, nil, line)
       return true
     end
     local name = Units.name(window.body, at)
-    if name ~= "" then plumb(window, name, at, Units.dotted(window.body, at)) end
+    if name ~= "" then plumb(window, name, at, Units.dotted(window.body, at), line) end
     return true
   end,
   -- `key WHAT STATE` handles the shortcuts Run, Now and Shell (~/shortcuts.tl). STATE is JSON: `here`, whether the cursor is in the tag; `asking`, whether
