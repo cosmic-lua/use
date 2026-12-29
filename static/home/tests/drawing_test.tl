@@ -1,0 +1,294 @@
+--- The marks on a window: how they follow their words, their file, and the commands for them (lib/drawing.tl, lib/sheet.tl).
+
+local Desk = require("tests.desk")
+local Drawing = require("lib.drawing")
+local Host = require("lib.host")
+local Json = require("cosmic.json")
+local Test = require("cosmic.test")
+local Updates = require("lib.updates")
+
+Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
+
+local TEXT <const> = "# Soup\n\nBuy two cups of beans, and more beans.\n\nCook the beans.\n"
+
+--- Returns the only mark of a file with `mark`, for the text `body`.
+local function one(mark: string, body: string): Drawing.Mark
+  local marks = assert(Drawing.read('<svg xmlns="http://www.w3.org/2000/svg">' .. mark .. "</svg>", body))
+  assert(#marks == 1)
+  return marks[1]!
+end
+
+local function change(marks: {Drawing.Mark}, was: string, now: string): Drawing.Moved
+  return Drawing.moved(marks, Updates.difference(was, now), now)
+end
+
+--- Returns the words of the mark `mark` after `body` changed to `now`, or "gone".
+local function after(mark: Drawing.Mark, body: string, now: string): string
+  local on = change({ mark }, body, now).marks[1]!.on
+  assert(on.past == on.from or now:sub(on.from, on.past - 1) == on.text)
+  return if on.past == on.from then "gone" else on.text end
+end
+
+local function test_a_mark_follows_its_words()
+  local cups = one('<rect data-on="two cups"/>', TEXT)
+  local function with(was: string, now: string): string
+    local from, to = TEXT:find(was, 1, true)
+    return after(cups, TEXT, TEXT:sub(1, from! - 1) .. now .. TEXT:sub(to! + 1))
+  end
+  assert(with("# Soup", "# Soup for ten — ok") == "two cups")
+  assert(with("Buy ", "Buy at once ") == "two cups")
+  assert(with(" of beans, and", " or so, and") == "two cups")
+  assert(with("two cups", "two big cups") == "two big cups")
+  assert(with("two cups", "two") == "two")
+  assert(with("two cups ", "") == "gone")
+  assert(with("Buy two", "Take") == "cups")
+  -- One large change that has the words again, as from an agent that writes the whole text.
+  assert(after(cups, TEXT, "New.\n\n" .. TEXT:gsub("beans", "peas"):gsub("Buy", "Take")) == "two cups")
+end
+
+local function test_words_that_come_back_get_their_mark()
+  local cups = one('<rect data-on="two cups"/>', TEXT)
+  local less = TEXT:gsub("two cups of ", "")
+  local gone = change({ cups }, TEXT, less)
+  assert(gone.touched and Drawing.title(gone.marks[1]!) == "Box around “two cups” (deleted)", Drawing.title(gone.marks[1]!))
+  assert(change(gone.marks, less, "x" .. less).marks[1]!.on.text == "two cups")
+  assert(change(gone.marks, less, TEXT).marks[1]!.on.from == cups.on.from)
+end
+
+local function test_words_deleted_letter_by_letter_come_back()
+  local at = assert(TEXT:find("two cups", 1, true))
+  local marks: {Drawing.Mark} = { one('<rect data-on="two cups"/>', TEXT) }
+  local body = TEXT
+  local function to(now: string)
+    marks, body = change(marks, body, now).marks, now
+  end
+  for n = 7, 0, -1 do
+    to(TEXT:sub(1, at - 1 + n) .. TEXT:sub(at + 8))
+  end
+  assert(marks[1]!.on.past == marks[1]!.on.from and marks[1]!.on.text == "two cups")
+  local left = body
+  for n = 1, 8 do
+    to(TEXT:sub(1, at - 1 + n) .. TEXT:sub(at + 8))
+  end
+  assert(marks[1]!.on.from == at and marks[1]!.on.text == "two cups" and marks[1]!.on.whole == nil, marks[1]!.on.text)
+  -- The same words at another place are other words.
+  to(left)
+  to(left .. "Wash two cups.\n")
+  assert(marks[1]!.on.past == marks[1]!.on.from)
+  local again = assert(Drawing.read(assert(Drawing.write(marks, body, "x")), body))
+  assert(again[1]!.on.past == again[1]!.on.from and again[1]!.on.text == "two cups" and again[1]!.on.from == marks[1]!.on.from)
+end
+
+local function test_typing_beside_the_words_does_not_change_them()
+  local function of(words: string, was: string, ...: string): string
+    local marks: {Drawing.Mark} = { one('<rect data-on="' .. words .. '"/>', was) }
+    local body = was
+    for _, now in ipairs({ ... }) do
+      marks, body = change(marks, body, now).marks, now
+    end
+    local on = marks[1]!.on
+    return if on.past == on.from then "gone" else tostring(on.from) .. " " .. on.text end
+  end
+  assert(of("cups", "the cups", "the ccups", "the cocups", "the cold cups") == "10 cups")
+  assert(of("cups", "the cold cups", "the cups") == "5 cups")
+  assert(of("cups", "the cups.", "the cupss.") == "5 cups")
+  -- Other words, typed over these.
+  assert(of("two cups", "Buy two cups.", "Buy t.", "Buy th.", "Buy three.", "Buy three .") == "5 three")
+  assert(of("two cups", "Buy two cups.", "Buy t.", "Buy th.", "Buy t.", "Buy two cups.") == "5 two cups")
+  assert(of("---", "a --- b", "a  b", "a --- b") == "3 ---")
+  -- The second of two equal words, in a passage that is cut and put back.
+  local cups = Drawing.read('<svg><rect data-on="cups" data-on-at="1:16"/></svg>', "Two cups, four cups. End")
+  local less = change(assert(cups), "Two cups, four cups. End", "End").marks
+  assert(change(less, "End", "Two cups, four cups. End").marks[1]!.on.from == 16)
+end
+
+local function test_a_mark_from_the_page_fits_a_text_that_changed_meanwhile()
+  local at = TEXT:find("two cups", 1, true)! - 1
+  local function taken(now: string): Drawing.Place
+    return assert(Drawing.taken({}, assert(Json.encode({ kind = "box", on = { from = at, to = at + 8, text = "two cups" } })), now))[1]!.on
+  end
+  assert(taken("New line.\n" .. TEXT).from == at + 11)
+  assert(taken((TEXT:gsub("two cups ", ""))).text == "two cups")
+end
+
+local function test_a_file_finds_the_words_nearest_to_the_old_place()
+  -- `beans` is there three times.
+  local at = one('<path d="M0 0L9 9" data-on="beans" data-on-at="5:10"/>', TEXT)
+  assert(at.on.from == TEXT:find("beans.\n$"))
+  local text = assert(Drawing.write({ at }, TEXT, "soup.md"))
+  assert(text:find('data-on-at="5:10"', 1, true) ~= nil and text:find("<title>Drawing on “beans”</title>", 1, true) ~= nil, text)
+  local longer = "é line\n\n" .. TEXT
+  assert(assert(Drawing.read(text, longer))[1]!.on.from == longer:find("beans.\n$"))
+end
+
+local function test_a_file_keeps_each_kind_of_mark()
+  local body = "a \"b\" <c>\nd 😀 e\n"
+  local marks = assert(Drawing.read('<svg xmlns="http://www.w3.org/2000/svg"><defs/><rect id="m3" data-on="&quot;b&quot; &lt;c>&#10;d" data-on-box="1 2 3 4" x="1.5" y="2" width="30" height="20"/><line data-on="d" data-to="e" x1="1" y1="2" x2="3" y2="-4"/><text data-on="😀" x="5" y="6">is it &amp; so?</text><path d="M1 2L3 4M5 6" data-on=""/></svg>', body))
+  local again = assert(Drawing.read(assert(Drawing.write(marks, body, "x")), body))
+  assert(assert(Json.encode_any(Drawing.sent(marks, body))) == assert(Json.encode_any(Drawing.sent(again, body))))
+  assert(marks[1]!.points![3] == 31.5 and marks[2]!.id == "m4" and marks[3]!.text == "is it & so?")
+  -- The page counts in UTF-16 units.
+  local sent = Drawing.sent(marks, body)
+  assert(sent[2]!.to!.from == 15, tostring(sent[2]!.to!.from))
+end
+
+local function test_a_file_with_something_else_says_so()
+  local function why(mark: string): string
+    local marks, fault = Drawing.read("<svg>" .. mark .. "</svg>", TEXT)
+    assert(marks == nil)
+    return tostring(fault)
+  end
+  assert(why("<circle/>"):find("<circle> is not a mark. Write rect, line, text or path", 1, true) ~= nil)
+  assert(why('<path id="p" d="M1 1C2 2"/>'):find("can contain only M, L and numbers", 1, true) ~= nil)
+  assert(why('<rect x="1" y="a" width="2" height="3"/>'):find("numbers", 1, true) ~= nil)
+  assert(why("<text/>"):find("it has no words", 1, true) ~= nil)
+end
+
+--- Waits until the page has marks for the window `name` whose words are `words`, with a space between them.
+local function drawn(desk: Desk, name: string, words: string): Host.Message
+  local id = desk:window(name).id
+  return desk:wait("the marks on: " .. words, function(): Host.Message?
+    for i = #desk.said, 1, -1 do
+      local said = desk.said[i]!
+      if said.kind == "drawing" and said.id == id then
+        local all: mut {string} = {}
+        for n, mark in ipairs(said.marks!) do
+          all[n] = if mark.on.from == mark.on.to then "-" else mark.on.text end
+        end
+        return if table.concat(all, " ") == words then said else nil end
+      end
+    end
+    return nil
+  end)
+end
+
+--- Draws a box around the first `words` in a window, as the page does.
+local function box(desk: Desk, name: string, words: string)
+  local from = desk:place(name, words)
+  desk:ctl(name, "stroke " .. assert(Json.encode({ kind = "box", on = { from = from, to = from + #words, text = words, box = Json.array({ 1, 2, 3, 4 }) }, points = Json.array({ 0, 0, 9, 9 }) })))
+  assert(desk.refused == nil, desk.refused)
+end
+
+local function test_the_tag_has_the_tools_while_the_person_draws()
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb s.md")
+    desk:commands("s.md", "Edit Get Del")
+    desk:press("s.md", "Draw")
+    desk:commands("s.md", "Edit Get Del Pen Arrow Box Text Erase Done")
+    assert(drawn(desk, "s.md", "").tool == "pen")
+    desk:press("s.md", "Box")
+    assert(drawn(desk, "s.md", "").tool == "box")
+    box(desk, "s.md", "two cups")
+    box(desk, "s.md", "Cook")
+    drawn(desk, "s.md", "two cups Cook")
+    assert(desk:file("s.md.marks.svg")!:find("Box around “two cups”", 1, true) ~= nil)
+    -- `Undo` is about the marks now.
+    desk:commands("s.md", "Edit Get Del Undo Pen Arrow Box Text Erase Done")
+    desk:press("s.md", "Undo")
+    drawn(desk, "s.md", "two cups")
+    desk:press("s.md", "Redo")
+    drawn(desk, "s.md", "two cups Cook")
+    desk:press("s.md", "Erase")
+    desk:text("+Errors", "Erase: click a mark first")
+    desk:window("s.md").held = { mark = "m1" }
+    desk:press("s.md", "Erase")
+    drawn(desk, "s.md", "Cook")
+    desk:press("s.md", "Done")
+    desk:commands("s.md", "Edit Get Del")
+    assert(drawn(desk, "s.md", "Cook").tool == nil)
+    -- The last mark takes the file with it.
+    desk:ctl("s.md", "erase m2")
+    assert(desk:file("s.md.marks.svg") == nil)
+  end, { files = { ["s.md"] = TEXT } })
+end
+
+local function test_the_marks_follow_an_edit_and_stay_after_a_reload()
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb s.md")
+    desk:press("s.md", "Edit")
+    box(desk, "s.md", "two cups")
+    desk:type("s.md", "Now:\n" .. TEXT)
+    -- The page moves the marks itself. The file follows when the text rests.
+    desk:wait("the new place in the file", function(): true?
+      return if desk:file("s.md.marks.svg")!:find('data-on-at="4:5"', 1, true) ~= nil then true else nil end
+    end)
+    desk:type("s.md", "Now:\n" .. TEXT:gsub("two cups ", ""))
+    drawn(desk, "s.md", "-")
+    desk:press("s.md", "Undo")
+    drawn(desk, "s.md", "two cups")
+    local again = Desk.again(desk)
+    drawn(again, "s.md", "two cups")
+    again:close()
+  end, { files = { ["s.md"] = TEXT } })
+end
+
+local function test_a_program_draws()
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb s.md")
+    desk:window("s.md")
+    desk:line("home.md", "echo '<svg><rect data-on=\"two cups\"/></svg>' | win write s.md/drawing; win cat s.md/drawing")
+    drawn(desk, "s.md", "two cups")
+    desk:text("+echo", "Box around “two cups”")
+    -- The file works too, and a fault in it does not remove the marks.
+    desk:put("s.md.marks.svg", '<svg><line data-on="Cook" data-to="two cups"/></svg>')
+    drawn(desk, "s.md", "Cook")
+    desk:put("s.md.marks.svg", "<svg><circle/></svg>")
+    desk:text("+Errors", "<circle> is not a mark")
+    drawn(desk, "s.md", "Cook")
+    desk:ctl("s.md", "erase m1")
+    assert(desk.refused ~= nil and desk:file("s.md.marks.svg") == "<svg><circle/></svg>")
+    desk:ctl("s.md", "draw")
+    desk:press("s.md", "Undo")
+    assert(desk:file("s.md.marks.svg") == "<svg><circle/></svg>")
+  end, { files = { ["s.md"] = TEXT } })
+end
+
+local function test_undo_leaves_the_other_marks_on_their_words()
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb s.md")
+    desk:press("s.md", "Edit")
+    box(desk, "s.md", "beans, and")
+    box(desk, "s.md", "Cook")
+    desk:type("s.md", (TEXT:gsub("beans, and", "peas, and")))
+    drawn(desk, "s.md", "peas, and Cook")
+    desk:ctl("s.md", "draw")
+    desk:press("s.md", "Undo")
+    drawn(desk, "s.md", "peas, and")
+  end, { files = { ["s.md"] = TEXT } })
+end
+
+local function test_an_empty_text_keeps_the_marks_of_its_file()
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb s.md")
+    drawn(desk, "s.md", "-")
+    box(desk, "s.md", "")
+    assert(desk:file("s.md.marks.svg")!:find('data-on-was="Cook"', 1, true) ~= nil)
+  end, { files = { ["s.md"] = "", ["s.md.marks.svg"] = '<svg><rect data-on="Cook"/></svg>' } })
+end
+
+local function test_a_window_without_a_name_has_no_marks()
+  Desk.run(function(desk)
+    desk:line("home.md", "New")
+    local ids = desk:ids()
+    for _, id in ipairs(ids) do
+      if desk:window(id).tag:match("^%s*Get") ~= nil or desk:window(id).tag:match("^%s*View") ~= nil then
+        desk:press(id, "Draw")
+        assert((desk.refused or ""):find("Type one at its start", 1, true) ~= nil, desk.refused)
+        return
+      end
+    end
+    error(desk:picture())
+  end)
+end
+
+local function test_the_marks_on_output_go_with_it()
+  Desk.run(function(desk)
+    desk:line("home.md", "echo one two")
+    desk:text("+echo", "one two")
+    desk:over("+echo")
+    box(desk, "+echo", "two")
+    assert(desk:file("+echo.marks.svg") ~= nil)
+    desk:press("+echo", "Del")
+    assert(desk:file("+echo.marks.svg") == nil)
+  end)
+end
