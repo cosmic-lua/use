@@ -4,6 +4,7 @@ local Desk = require("tests.desk")
 local Drawing = require("lib.drawing")
 local Host = require("lib.host")
 local Json = require("cosmic.json")
+local Lines = require("lib.lines")
 local Test = require("cosmic.test")
 local Updates = require("lib.updates")
 
@@ -102,13 +103,165 @@ local function test_typing_beside_the_words_does_not_change_them()
   assert(change(less, "End", "Two cups, four cups. End").marks[1]!.on.from == 16)
 end
 
-local function test_a_mark_from_the_page_fits_a_text_that_changed_meanwhile()
-  local at = TEXT:find("two cups", 1, true)! - 1
-  local function taken(now: string): Drawing.Place
-    return assert(Drawing.taken({}, assert(Json.encode({ kind = "box", on = { from = at, to = at + 8, text = "two cups" } })), now))[1]!.on
+--- Returns the words of `text` as a window shows them: each letter is 10 points wide, and each line 20 high. `left` is the number of units before it.
+local function near(text: string, left?: integer): Host.Near
+  local words: mut {Host.Word} = {}
+  local y, at = 0, 1
+  for line in text:gmatch("([^\n]*)\n?") do
+    for from, word, past in line:gmatch("()([%w_\128-\255]+)()") do
+      words[#words + 1] = { from = Lines.units(text, at + math.tointeger(from)! - 2), to = Lines.units(text, at + math.tointeger(past)! - 2), x = (math.tointeger(from)! - 1) * 10, y = y, w = #tostring(word) * 10, h = 20 }
+    end
+    y, at = y + 20, at + #line + 1
   end
-  assert(taken("New line.\n" .. TEXT).from == at + 11)
-  assert(taken((TEXT:gsub("two cups ", ""))).text == "two cups")
+  return { at = left or 0, text = text, words = Json.array(words) }
+end
+
+--- Returns the mark for a stroke on TEXT, whose text is `body` by now.
+local function taken(its: Host.Stroke, marks?: {Drawing.Mark}, body?: string): Drawing.Mark
+  local all = { kind = its.kind, id = its.id, points = its.points, path = its.path, text = its.text, moved = its.moved, on = its.on, to = its.to, near = its.near or near(TEXT) }
+  return assert(Drawing.taken(marks or {}, all, body or TEXT))
+end
+
+local function test_a_stroke_is_on_the_words_that_it_covers()
+  local function box(x1: number, y1: number, x2: number, y2: number): string
+    return taken({ kind = "box", points = { x1, y1, x2, y2 } }).on.text
+  end
+  -- "Buy two cups of beans, and more beans." is the third line, from y = 40.
+  assert(box(36, 38, 125, 62) == "two cups")
+  assert(box(60, 38, 215, 62) == "cups of beans")
+  -- Inside of a word, and beside all words.
+  assert(box(45, 45, 60, 55) == "two")
+  assert(box(500, 45, 600, 55) == "beans")
+  assert(box(10, 300, 30, 340) == "Cook")
+  assert(box(-5, 38, 400, 105) == "Buy two cups of beans, and more beans.\n\nCook the beans")
+  -- A line below words, one through them, and a circle around them.
+  local function pen(path: string): string return taken({ kind = "pen", path = path }).on.text end
+  assert(pen("M42 63L80 64L118 63") == "two cups")
+  assert(pen("M42 50L118 51") == "two cups")
+  assert(pen("M35 50L80 36L125 50L80 64L35 50") == "two cups")
+  local arrow = taken({ kind = "arrow", points = { 60, 65, 60, 78 } })
+  assert(arrow.on.text == "two" and arrow.to!.text == "the")
+  assert(taken({ kind = "text", points = { 170, 75 }, text = "how many?" }).on.text == "beans")
+  local on = taken({ kind = "box", points = { 36, 38, 125, 62 } }).on
+  assert(on.from == TEXT:find("two cups", 1, true) and table.concat(on.box!, " ") == "40 40 80 20")
+end
+
+local function test_a_stroke_beside_no_words_or_on_a_picture()
+  local empty = assert(Drawing.taken({}, { kind = "box", points = { 1, 2, 30, 40 }, near = near("") }, ""))
+  assert(empty.on.text == "")
+  local at = Drawing.sent({ empty }, "")[1]!
+  assert(at.points![2]![3] == 30 and at.on.wide == nil)
+  -- A picture is a word, with its source. A mark on it and its words is only on the picture, because its size changes alone. One without a source is the whole text of its window.
+  local body = "Look: ![a](a.png) here"
+  local picture: Host.Near = { at = 0, text = body, words = { { from = 0, to = 4, x = 0, y = 90, w = 40, h = 20 }, { from = 6, to = 17, x = 60, y = 0, w = 200, h = 100 } } }
+  local mark = assert(Drawing.taken({}, { kind = "box", points = { 100, 20, 120, 40 }, near = picture }, body))
+  assert(mark.on.text == "![a](a.png)")
+  local sent = Drawing.sent({ mark }, body)[1]!
+  assert(sent.on.wide == 200 and sent.points![1]![3] == 40)
+  assert(assert(Drawing.taken({}, { kind = "box", points = { -5, -5, 270, 120 }, near = picture }, body)).on.text == "![a](a.png)")
+  local named = Drawing.sent({ one('<rect data-on="![a](a.png)"/>', body) }, body)[1]!
+  assert(named.on.picture == true and named.on.wide == nil and named.points![2]![1] == 1)
+  -- Its description can contain parentheses. Two pictures are not one.
+  local function wide(text: string): number?
+    local on = assert(Drawing.taken({}, { kind = "box", points = { 1, 1, 9, 9 }, near = { at = 0, text = text, words = { { from = 0, to = #text, x = 0, y = 0, w = 50, h = 20 } } } }, text))
+    return Drawing.sent({ on }, text)[1]!.on.wide
+  end
+  assert(wide("![Plan (old)](plan.png)") == 50 and wide("![a](b (1).png)") == 50 and wide("![a](a.png) ![b](b.png)") == nil)
+  local whole = assert(Drawing.taken({}, { kind = "pen", path = "M10 10L40 40", near = { at = 0, text = "", words = { { from = 0, to = 0, x = 5, y = 5, w = 300, h = 100 } } } }, body))
+  local its = Drawing.sent({ whole }, body)[1]!
+  assert(its.on.from == 0 and its.on.to == 0 and its.on.wide == 300 and its.path == "M5 5L35 35", its.path)
+end
+
+local function test_each_point_of_a_mark_stays_with_a_corner_of_its_words()
+  local function sent(mark: Drawing.Mark, body?: string): Host.Mark
+    return Drawing.sent({ mark }, body or TEXT)[1]!
+  end
+  local function points(mark: Drawing.Mark, body?: string): string
+    return assert(Json.encode_any(sent(mark, body).points!))
+  end
+  local drawn = taken({ kind = "box", points = { 36, 38, 125, 63 } })
+  assert(points(drawn) == "[[0,0,-4,-2],[1,1,5,3]]", points(drawn))
+  -- Without its words, it keeps its size at the next letter, or at the last one.
+  local less = TEXT:gsub("two cups ", "")
+  local gone = change({ drawn }, TEXT, less).marks[1]!
+  local its = sent(gone, less)
+  assert(its.pale == true and less:sub(its.on.from + 1, its.on.to) == "o" and points(gone, less) == "[[0,0,-4,-2],[0,0,85,23]]", points(gone, less))
+  local short = "# Soup\n\nBuy é.\n"
+  its = sent(change({ drawn }, TEXT, short).marks[1]!, short)
+  assert(its.pale == true and its.on.from == 12 and its.on.to == 13)
+  its = sent(change({ drawn }, TEXT, "# Soup\n\nBuy ").marks[1]!, "# Soup\n\nBuy ")
+  assert(its.pale == true and its.on.from == 10 and its.on.to == 11)
+  -- A program can write only the words. The numbers of a file without a rectangle count from the start of the text.
+  assert(points(one('<rect data-on="two cups"/>', TEXT)) == "[[0,0,-4,-2],[1,1,4,2]]")
+  assert(sent(one('<line data-on="Buy" data-to="Cook"/>', TEXT)).points == nil)
+  its = sent(one('<rect data-on="two cups" x="7" y="8" width="10" height="10"/>', TEXT))
+  assert(its.on.from == 0 and its.on.to == 0 and its.points![2]![3] == 17 and its.points![2]![1] == 0)
+end
+
+local function test_two_lines_on_two_rows_have_the_rectangle_of_all_words_between_them()
+  local body = "aa bb two\ncc dd cups ee"
+  local all = near(body)
+  local function on(path: string): Drawing.Place
+    return assert(Drawing.taken({}, { kind = "pen", path = path, near = all }, body)).on
+  end
+  local first, second = on("M60 21L90 21"), on("M60 41L100 41")
+  assert(first.text == "two" and second.text == "cups")
+  local both = Drawing.joined(first, second, all, body)
+  assert(both.text == "two\ncc dd cups" and table.concat(both.box!, " ") == "0 0 100 40", table.concat(both.box!, " "))
+  -- Without all of the words, the mark stays on the first ones.
+  assert(Drawing.joined(first, second, { at = 0, text = body, words = Json.array({ all.words[6]! }) }, body) == first)
+end
+
+local function test_a_moved_end_of_an_arrow_leaves_the_other_one()
+  local first = taken({ kind = "arrow", points = { 60, 65, 60, 78 } })
+  local now = taken({ kind = "arrow", id = first.id, moved = 2, points = { 60, 65, 100, 62 }, on = { 40, 40, 30, 20 } }, { first })
+  assert(now.on.text == "two" and now.to!.text == "cups" and now.on.from == first.on.from)
+  -- The numbers of an arrow in a file can count from the start of the text. The other end keeps them.
+  local loose = one('<line id="m1" data-on="two" data-to="Cook" x1="60" y1="90" x2="10" y2="100"/>', TEXT)
+  local its = Drawing.sent({ taken({ kind = "arrow", id = "m1", moved = 2, points = { 60, 90, 100, 62 }, on = { 0, 0, 0, 0 } }, { loose }) }, TEXT)[1]!
+  assert(its.on.to == 0 and its.points![1]![3] == 60 and its.points![1]![4] == 90)
+  -- New words of a text change nothing else.
+  local label = taken({ kind = "text", points = { 170, 75 }, text = "how many?" })
+  local again = assert(Drawing.taken({ label }, { kind = "text", id = label.id, text = "why?" }, TEXT))
+  assert(again.text == "why?" and again.on == label.on and again.points == label.points)
+  local none, why = Drawing.taken({}, { kind = "text", id = "m9", text = "why?" }, TEXT)
+  assert(none == nil and tostring(why):find("there is no text with the id m9", 1, true) ~= nil)
+end
+
+local function test_a_stroke_keeps_only_the_points_that_it_needs()
+  local straight: mut {string} = {}
+  for i = 0, 100 do
+    straight[#straight + 1] = tostring(i) .. " " .. tostring((i % 2) * 0.3)
+  end
+  local path = taken({ kind = "pen", path = "M" .. table.concat(straight, "L") .. "M0 0L50 50L100 0" }).path!
+  assert(path == "M0 0L100 0M0 0L50 50L100 0", path)
+end
+
+local function test_a_long_text_has_lines()
+  local lines = Drawing.sent({ taken({ kind = "text", points = { 0, 0 }, text = "one two three four five six seven eight nine" }) }, TEXT)[1]!.lines!
+  assert(table.concat(lines, "|") == "one two three four five six seven|eight nine", table.concat(lines, "|"))
+end
+
+local function test_the_host_gets_what_it_cannot_move_itself()
+  local cups: {Drawing.Mark} = { one('<rect data-on="cups"/>', "the cups") }
+  assert(not change(cups, "the cups", "at the cups").touched)
+  assert(not change(cups, "the cups", "the cups.").touched)
+  assert(change(cups, "the cups", "the cup").touched)
+  -- The host takes this letter for a part of the word.
+  assert(change(cups, "the cups", "the ccups").touched)
+end
+
+local function test_a_stroke_fits_a_text_that_changed_meanwhile()
+  local at = TEXT:find("two cups", 1, true)! - 1
+  local function on(now: string): Drawing.Place
+    return taken({ kind = "box", points = { 36, 38, 125, 62 } }, nil, now).on
+  end
+  assert(on("New line.\n" .. TEXT).from == at + 11)
+  assert(on((TEXT:gsub("two cups ", ""))).text == "two cups")
+  -- Units are not bytes, in the text and before it.
+  local body = "é😀\nfür zwei Tassen"
+  local mark = assert(Drawing.taken({}, { kind = "box", points = { 45, -1, 200, 21 }, near = near("für zwei Tassen", 4) }, body))
+  assert(mark.on.text == "zwei Tassen" and mark.on.from == body:find("zwei", 1, true), mark.on.text)
 end
 
 local function test_a_file_finds_the_words_nearest_to_the_old_place()
@@ -123,7 +276,7 @@ end
 
 local function test_a_file_keeps_each_kind_of_mark()
   local body = "a \"b\" <c>\nd 😀 e\n"
-  local marks = assert(Drawing.read('<svg xmlns="http://www.w3.org/2000/svg"><defs/><rect id="m3" data-on="&quot;b&quot; &lt;c>&#10;d" data-on-box="1 2 3 4" x="1.5" y="2" width="30" height="20"/><line data-on="d" data-to="e" x1="1" y1="2" x2="3" y2="-4"/><text data-on="😀" x="5" y="6">is it &amp; so?</text><path d="M1 2L3 4M5 6" data-on=""/></svg>', body))
+  local marks = assert(Drawing.read('<svg xmlns="http://www.w3.org/2000/svg"><defs/><rect id="m3" data-on="&quot;b&quot; &lt;c>&#10;d" data-on-box="1 2 3 4" x="1.5" y="2" width="30" height="20"/><line data-on="d" data-on-box="1 1 1 1" data-to="e" data-to-box="2 2 2 2" x1="1" y1="2" x2="3" y2="-4"/><text data-on="😀" x="5" y="6">is it &amp; so?</text><path d="M1 2L3 4M5 6" data-on=""/></svg>', body))
   local again = assert(Drawing.read(assert(Drawing.write(marks, body, "x")), body))
   assert(assert(Json.encode_any(Drawing.sent(marks, body))) == assert(Json.encode_any(Drawing.sent(again, body))))
   assert(marks[1]!.points![3] == 31.5 and marks[2]!.id == "m4" and marks[3]!.text == "is it & so?")
@@ -144,6 +297,12 @@ local function test_a_file_with_something_else_says_so()
   assert(why("<text/>"):find("it has no words", 1, true) ~= nil)
 end
 
+--- Returns the words of a spot in the text of a window.
+local function words_of(desk: Desk, id: string, spot: Host.Spot): string
+  local body = desk:window(id).body
+  return body:sub(Lines.byte(body, spot.from) + 1, Lines.byte(body, spot.to))
+end
+
 --- Waits until the page has marks for the window `name` whose words are `words`, with a space between them.
 local function drawn(desk: Desk, name: string, words: string): Host.Message
   local id = desk:window(name).id
@@ -153,7 +312,7 @@ local function drawn(desk: Desk, name: string, words: string): Host.Message
       if said.kind == "drawing" and said.id == id then
         local all: mut {string} = {}
         for n, mark in ipairs(said.marks!) do
-          all[n] = if mark.on.from == mark.on.to then "-" else mark.on.text end
+          all[n] = if mark.pale == true then "-" else words_of(desk, id, mark.on) end
         end
         return if table.concat(all, " ") == words then said else nil end
       end
@@ -165,7 +324,7 @@ end
 --- Draws a box around the first `words` in a window, as the page does.
 local function box(desk: Desk, name: string, words: string)
   local from = desk:place(name, words)
-  desk:ctl(name, "stroke " .. assert(Json.encode({ kind = "box", on = { from = from, to = from + #words, text = words, box = Json.array({ 1, 2, 3, 4 }) }, points = Json.array({ 0, 0, 9, 9 }) })))
+  desk:ctl(name, "stroke " .. assert(Json.encode({ kind = "box", points = Json.array({ 0, 0, 9, 9 }), near = { at = from, text = words, words = Json.array(if words == "" then {} else { { from = 0, to = #words, x = 1, y = 2, w = 3, h = 4 } } end) } })))
   assert(desk.refused == nil, desk.refused)
 end
 
@@ -208,7 +367,7 @@ local function test_the_marks_follow_an_edit_and_stay_after_a_reload()
     desk:press("s.md", "Edit")
     box(desk, "s.md", "two cups")
     desk:type("s.md", "Now:\n" .. TEXT)
-    -- The page moves the marks itself. The file follows when the text rests.
+    -- The host moves the marks itself. The file follows when the text rests.
     desk:wait("the new place in the file", function(): true?
       return if desk:file("s.md.marks.svg")!:find('data-on-at="4:5"', 1, true) ~= nil then true else nil end
     end)
@@ -219,6 +378,33 @@ local function test_the_marks_follow_an_edit_and_stay_after_a_reload()
     local again = Desk.again(desk)
     drawn(again, "s.md", "two cups")
     again:close()
+  end, { files = { ["s.md"] = TEXT } })
+end
+
+local function test_lines_soon_after_each_other_are_one_mark()
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb s.md")
+    desk:press("s.md", "Draw")
+    local from, text = desk:place("s.md", "two"), "two"
+    local words: {Host.Word} = { { from = 0, to = 3, x = 0, y = 0, w = 30, h = 20 } }
+    local function line(path: string)
+      desk:ctl("s.md", "stroke " .. assert(Json.encode_any({ kind = "pen", path = path, near = { at = from, text = text, words = Json.array(words) } })))
+      assert(desk.refused == nil, desk.refused)
+    end
+    line("M0 0L10 10")
+    text = "two cups"
+    words = { { from = 0, to = 3, x = 40, y = 0, w = 30, h = 20 }, { from = 4, to = 8, x = 0, y = 0, w = 30, h = 20 } }
+    line("M10 0L0 10")
+    local one_mark = drawn(desk, "s.md", "two cups")
+    assert(one_mark.marks![1]!.path == "M0 0L10 10M10 0L0 10", one_mark.marks![1]!.path)
+    -- One that is far away is another mark, and `Undo` takes back one line.
+    from, text = from + 4, "cups"
+    words = { { from = 0, to = 4, x = 0, y = 0, w = 30, h = 20 } }
+    line("M200 0L210 10")
+    drawn(desk, "s.md", "two cups cups")
+    desk:press("s.md", "Undo")
+    desk:press("s.md", "Undo")
+    assert(drawn(desk, "s.md", "two").marks![1]!.path == "M0 0L10 10")
   end, { files = { ["s.md"] = TEXT } })
 end
 

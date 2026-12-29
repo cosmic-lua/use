@@ -57,7 +57,7 @@ export function write(path, data, lines) {
   // The number of the last update of the text that this change was made in.
   const [, id] = /^(.+)\/body$/.exec(path) ?? [], on = parts.get(id)?.on;
   sent.set(writes, {name: named(path, data), at: performance.now()});
-  machine.postMessage({n: writes, path, data, on, lines});
+  machine.postMessage({n: writes, path, data, on, lines}); return writes;
 }
 
 /** Returns whether the mouse is on a word with the rectangle `box`. */
@@ -891,13 +891,13 @@ class Places {
     });
     return some ? range : undefined;
   }
-  /** Returns the visible range of each part of the source. The parts are in order and do not overlap. */
+  /** Returns the visible range of each part of the source, with the part in `part`. The parts are in order and do not overlap. */
   each(parts) {
     const out = []; let n = 0, range;
     for (const {node, in: inside, of} of this.pieces) inside.forEach((at, k) => {
       while (n < parts.length && of[k] >= parts[n].end) { n++; range = undefined; }
       if (n === parts.length || of[k] < parts[n].start) return;
-      if (!range) { range = new Range(); range.setStart(node, at); out.push(range); }
+      if (!range) { range = new Range(); range.part = parts[n]; range.setStart(node, at); out.push(range); }
       range.setEnd(node, at + 1);
     });
     return out;
@@ -2169,7 +2169,7 @@ const heard = {
     const output = document.createElement('pre'), link = document.createElement('a'); output.textContent = faults ?? ''; Object.assign(link, whole || NEW ? {href: location.pathname + location.search, textContent: 'Reload the page'} : {href: '?plain', textContent: 'Start with the original files. Your files stay in ~/'});
     tell(text); columns.element.replaceChildren(made('body', link, output));
   },
-  did({n, error}) { seen = n; for (const [path, last] of writing) if (last <= n) writing.delete(path); if (error) console.warn(error); },
+  did({n, error}) { seen = n; for (const one of parts.values()) one.drawing?.did(n); for (const [path, last] of writing) if (last <= n) writing.delete(path); if (error) console.warn(error); },
 
   layout({columns}) { document.querySelector('.page').classList.remove('loads'); lay(columns); },
   strip({count, rows, first: id, tops: ids, shares}) { if (ids) tops = ids; if (rows) { view.rows = rows; for (const column of columns.all) { const {windows, was} = column; windows.forget(); windows.lay(); if (windows.all.includes(was)) windows.show(was); } view.meet(); } if (count) view.count = count; if (id) first = id; Object.assign(view.known, JSON.parse(shares ?? '{}')); view.lay(); room(); },
