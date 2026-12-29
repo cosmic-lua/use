@@ -34,7 +34,8 @@ struct Look {
     func hex(_ color: UIColor) -> String { var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0; color.getRed(&r, green: &g, blue: &b, alpha: nil); return String(format: "#%02x%02x%02x", Int(r * 255), Int(g * 255), Int(b * 255)) }
     switch kind {
     case "bar": return ["fill": hex(link)]
-    case "at": return ["fill": hex(soft), "font-family": "system-ui", "font-size": "11", "text-anchor": "middle"]
+    case "line": return ["stroke": hex(link)]
+    case "at": return ["fill": hex(soft), "font-family": "system-ui", "font-size": "11"]
     case "axis": return ["stroke": hex(line)]
     default: return [:]
     }
