@@ -2,7 +2,7 @@
 
 A program or an agent can do what you do with a click. The command `win` reads and changes the windows as if they were files. A Teal program uses [lib/link.tl](~/lib/link.tl), with the same paths.
 
-Each window has an id, such as `k3f9a`. You can use its name in place of the id. A name can change, and an id does not. The variable `WINDOWID` has the id of the program's own window. A program can also leave out this id: `win write body WORDS`.
+Each window has an id, such as `k3f9a`. You can use its name in place of the id. A name can change, and an id does not. The variable `WINDOWID` has the id of the program's own window, and `FROMID` has the id of the window where you ran the line. A program can also leave out this id: `win write body WORDS`.
 
 ## read
 
@@ -17,7 +17,7 @@ Each window has an id, such as `k3f9a`. You can use its name in place of the id.
 
 - `win write k3f9a/body WORDS` replaces the text. Without words, it reads the standard input. A write to `k3f9a/add` adds to the end.
 - `win write k3f9a/tag "plan.md Del make |"` sets the tag. The words become commands.
-- `win write k3f9a/tag "guide/02-files.md Edit Get Del |"` and then `win write k3f9a/ctl get` show another file in the same window.
+- `win write k3f9a/tag "guide/02-files.md Edit Get Del |"` and then `win write k3f9a/ctl get` show another file in the same window. [Apps](10-apps.md) makes a command of it.
 - `win write k3f9a/status "14:46"` shows a short text at the right of the tag. It is Markdown, so it can contain a button: `[Stop](!Stop)`.
 - `win plumb ~/practice/plan.md:5` shows line 5 of that file, as a click on the address does.
 - `win write k3f9a/ctl COMMAND` runs one of these commands:

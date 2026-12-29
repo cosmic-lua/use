@@ -16,9 +16,11 @@ local function pages(): {string}
   return out
 end
 
---- Returns the first program in Teal of the page `path`.
-local function program(path: string): string
-  return (assert(assert(Fs.read(path)):match("```tl\n(.-)```"), path))
+--- Returns the first program in Teal of the page `path`, or the first one after the word `after`.
+local function program(path: string, after?: string): string
+  local text = assert(Fs.read(path))
+  local from = if after ~= nil then assert(text:find("`" .. after .. " ", 1, true), after) else 1 end
+  return (assert(text:match("```tl\n(.-)```", from), path))
 end
 
 local function test_each_link_of_the_guide_leads_to_a_file()
@@ -38,13 +40,12 @@ local function test_each_link_of_the_guide_leads_to_a_file()
   assert(#dead == 0, table.concat(dead, "\n"))
 end
 
-local function test_a_command_shows_another_file_in_a_window()
-  Desk.run(function(desk)
-    desk:follow("home.md", "Windows")
-    local id = desk:window("guide/01-windows.md").id
-    desk:line("home.md", "win write " .. id .. "/tag 'guide/02-files.md Edit Get Del |'; win write " .. id .. "/ctl get")
-    desk:text("guide/02-files.md", "# 2. files")
-    assert(desk:window("guide/02-files.md").id == id, desk:picture())
+--- Waits until the state of a window has this value, which the page can get after the text.
+local function shows(desk: Desk, name: string, what: "rendered" | "changed", wanted: boolean)
+  desk:wait(name .. " " .. what .. ": " .. tostring(wanted), function(): true?
+    local state = desk:window(name).state
+    if state == nil then return nil end
+    return if (if what == "rendered" then state.rendered else state.changed end) == wanted then true else nil end
   end)
 end
 
@@ -56,5 +57,52 @@ local function test_the_programs_of_the_guide_run()
     desk:line("guide/09-programs.md", "Dice")
     desk:follow("guide/+Dice", "Roll")
     desk:text("guide/+Dice", "You rolled")
-  end, { files = { ["practice/bring.tl"] = program("guide/09-programs.md"), ["apps/Dice/main.tl"] = program("guide/10-apps.md") } })
+    local called = "guide/08-several-agents.md"
+    -- The command `Go` shows another file in the window of its line.
+    local id = desk:window("guide/09-programs.md").id
+    desk:line("guide/09-programs.md", "Go guide/08-several-agents.md")
+    desk:text("guide/08-several-agents.md", "# 8. ")
+    assert(desk:window("guide/08-several-agents.md").id == id, desk:picture())
+    -- `Undo` brings back the old text with its name.
+    desk:press("guide/08-several-agents.md", "Undo")
+    desk:text("guide/09-programs.md", "# 9. ")
+    assert(desk:window("guide/09-programs.md").id == id, desk:picture())
+    shows(desk, "guide/09-programs.md", "changed", false)
+    desk:press("guide/09-programs.md", "Redo")
+    desk:text("guide/08-several-agents.md", "# 8. ")
+    -- Files with the same text, and a folder without its slash.
+    for _, name in ipairs({ "a.md", "b.md", "practice" }) do
+      desk:line(called, "Go " .. name)
+      called = if name == "practice" then "practice/" else name end
+      desk:wait(called, function(): true?
+        local window = desk:has(called)
+        return if window ~= nil and window.id == id and window.tag:find(" Undo ", 1, true) ~= nil then true else nil end
+      end)
+    end
+    shows(desk, "practice/", "rendered", true)
+    for _, name in ipairs({ "b.md", "a.md", "guide/08-several-agents.md" }) do
+      desk:press(called, "Undo")
+      called = name
+      desk:wait(called, function(): true?
+        return if desk:has(called) ~= nil then true else nil end
+      end)
+    end
+    -- In the window of an output.
+    desk:line("home.md", "echo hello")
+    desk:text("+echo", "hello")
+    desk:line("+echo", "Go a.md")
+    desk:text("a.md", "same")
+    shows(desk, "a.md", "rendered", true)
+    desk:press("a.md", "Undo")
+    desk:window("+echo")
+    -- Letters that the person types in the name are not files.
+    local typed = desk:window("+echo").id
+    for _, name in ipairs({ "b", "b.", "b.m", "b.md" }) do
+      desk:write(typed .. "/tag", name .. " Get Del Undo |")
+    end
+    desk:press(typed, "Get")
+    desk:text("b.md", "same")
+    desk:press(typed, "Undo")
+    assert(desk:window("+echo").id == typed, desk:picture())
+  end, { files = { ["a.md"] = "same", ["b.md"] = "same", ["practice/bring.tl"] = program("guide/09-programs.md"), ["apps/Dice/main.tl"] = program("guide/10-apps.md"), ["apps/Go/main.tl"] = program("guide/10-apps.md", "Go") } })
 end
