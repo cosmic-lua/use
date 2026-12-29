@@ -55,7 +55,7 @@ final class Test: XCTestCase {
     // A closed section takes no space in the rendered text, and in its source.
     end(); page.typeText("~/guide/01-windows.md\n")
     let guide = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window ' AND identifier CONTAINS '01-windows'")).firstMatch, signs = guide.buttons.matching(identifier: "section")
-    waits(guide); waits(signs.firstMatch); app.buttons["Hide"].firstMatch.tap(); sleep(1); picture("15 sections")
+    waits(guide); waits(signs.firstMatch); sleep(1); picture("15 sections")
     let closed = guide.buttons.matching(NSPredicate(format: "label == 'Open the section'"))
     signs.element(boundBy: 1).tap(); waits(closed.firstMatch); picture("16 section closed")
     guide.buttons["Edit"].firstMatch.tap(); sleep(2); waits(closed.firstMatch); picture("17 source closed")

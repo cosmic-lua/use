@@ -39,7 +39,7 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
   /// Shows `html`, which the program made from `source`, with its sections.
   func draw(_ html: String, source: String, _ sections: [Section]) { self.source = source; self.sections = sections; short = [:]; mapped = nil; nodes = tree(html).filter { !$0.name.isEmpty || !$0.text.allSatisfy(\.isWhitespace) }; make() }
   /// Shows the open sections. The rendered text can be older than them, and then the next one comes.
-  func outline(_ new: [Section]) { sections = new; make() }
+  func outline(_ new: [Section]) { if nodes.filter(Self.isHeading).count == new.count { sections = new; make() } }
   private static func isHeading(_ node: Node) -> Bool { ["h1", "h2", "h3", "h4", "h5", "h6"].contains(node.name) }
   /// Shows other short forms of times.
   func tell(_ times: [String: String]) {
@@ -63,7 +63,11 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
     let known = nodes.filter(Self.isHeading).count == sections.count; var section = 0, past = 0, hidden = Set<Int>(), heads: [(n: Int, its: Section)] = []
     if known {
       for (n, node) in nodes.enumerated() {
-        if Self.isHeading(node) { let its = sections[section]; section += 1; if its.at >= past { past = 0; if its.to > its.from { heads.append((n, its)); if its.closed { past = its.to } }; continue } }
+        if Self.isHeading(node) { let its = sections[section]; section += 1; if its.at >= past { past = 0; 
+          // A sign needs something between this heading and the next.
+          if n + 1 < nodes.count, !(Self.isHeading(nodes[n + 1]) && sections[section].at >= its.to) { heads.append((n, its)); if its.closed { past = its.to } }
+          continue
+        } }
         if past > 0 { hidden.insert(n) }
       }
     }
@@ -77,6 +81,7 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
     for (n, node) in all.enumerated() {
       let its = spot(n, folds, above)
       if n == same, n < parts.count, parts[n].node == node, parts[n].place == its, !again(parts[n]) { new.append(parts[n]); same += 1 }
+      else if case let late = parts.count - (all.count - n), parts.indices.contains(late), parts[late].node == node, parts[late].place == its, !again(parts[late]) { new.append(parts[late]) }
       else { let paper = Paper(node, its, short: short); new.append(Part(node: node, place: its, paper: paper, words: string(paper, n))) }
       folds += its.open.count; above = new[n].paper.below
     }
@@ -92,8 +97,10 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
     parts = new; mapped = nil
     let top = contentOffset
     if let owner { owner.quietly { replace(range, with: words) } } else { replace(range, with: words) }
-    if let owner, owner.page?.full?.superview === owner { owner.page?.full?.removeFromSuperview() }
-    contentOffset = top; place(); setNeedsLayout(); owner?.drawn()
+    contentOffset = top; place(); setNeedsLayout()
+    // The box of a time stays if the time stands where it was.
+    if let owner, let full = owner.page?.full, full.superview === owner, !(full.time < content.length && (textStorage.attribute(Self.face, at: full.time, effectiveRange: nil) as? Paper.Face)?.title == full.text && boxes(whole_(full.time) { $0.title == full.text }).first.map { convert($0, to: owner) == full.place } == true) { full.removeFromSuperview() }
+     owner?.drawn()
   }
 
   // MARK: The look

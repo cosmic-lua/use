@@ -94,7 +94,7 @@ final class WindowView: UIView, Owner {
     says.frame = CGRect(x: wide - right - middle, y: top + line, width: max(middle - 8, 0), height: row); status.frame = CGRect(x: wide - right, y: top + line, width: max(right - 8, 0), height: row)
     let gap = secret == nil ? 0 : 54.0, start = below ? 0 : high; secret?.frame = CGRect(x: 16, y: start + 10, width: max(wide - 32, 0), height: 38)
     let place = CGRect(x: 0, y: start + gap, width: wide, height: max(bounds.height - high - gap, 0))
-    for one in [body, sheet] where one.frame != place { let was = one.contentOffset; let wide = one.frame.width != place.width; one.frame = place; one.contentOffset = was; one.widened(); if wide { one.renewed(); page?.full?.removeFromSuperview() } }
+    for one in [body, sheet] where one.frame != place { let was = one.contentOffset; let wide = one.frame.width != place.width; one.frame = place; one.contentOffset = was; if wide { one.renewed() }; one.widened(); if wide { page?.full?.removeFromSuperview() } }
     followEnd()
   }
 
@@ -135,6 +135,7 @@ final class WindowView: UIView, Owner {
     if was.hidden != state.hidden { ask(state.hidden) }
     if was.rendered != state.rendered {
       let part = held, had = body.isFirstResponder; held = nil; body.isHidden = state.rendered; sheet.isHidden = !state.rendered
+      if state.rendered { sheet.outline(body.sections) }
       if had && state.rendered { body.resignFirstResponder() }
       mark(marking); found(matches); if let part, let range = range(part.start, part.end) { hold(range, jumped: part.jumped) }; page?.room()
     }
@@ -145,7 +146,12 @@ final class WindowView: UIView, Owner {
     guard let units, units == body.content.length, body.markedTextRange == nil else { coming = (sections, units ?? 0); return }
     coming = nil; refold(sections)
   }
-  private func refold(_ sections: [Section]) { if sections == body.sections { return }; quietly { body.outline(sections); sheet.outline(sections) }; page?.room() }
+  private func refold(_ sections: [Section]) {
+    let same = sections == body.sections, at = top
+    quietly { body.outline(sections); if rendered && !same { sheet.outline(sections) } }
+    // The text can be shorter now.
+    if !same { top = at; page?.room() }
+  }
   /// Opens the sections that hide the position `at` of the source.
   private func reveal(_ at: Int) {
     if !body.sections.contains(where: { $0.hides(at) }) { return }
@@ -214,6 +220,7 @@ final class WindowView: UIView, Owner {
   func saw() { if work == "done" || work == "error" { tag_.does("seen", "") } }
   func typed() {
     held = nil; body.lighted = nil; if body.markedTextRange == nil { missed = false }
+    body.sign()
     // The program opens the section that hides the new words.
     page?.write("\(id)/body", text, lines: ends, at: body.sections.contains { $0.closed } ? NSMaxRange(body.selectedRange) : nil); ends = 0; page?.room()
     if let coming { outline(coming.sections, units: coming.units) }

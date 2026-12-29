@@ -31,7 +31,7 @@ class Reader: Text, UITextViewDelegate {
       guard let box = boxes(NSRange(location: sign.after, length: 1)).last else { continue }
       if used == buttons.count { let new = Turn(); new.reader = self; buttons.append(new); addSubview(new) }
       let one = buttons[used], wide = sign.closed ? 64.0 : 44.0; used += 1; one.take(sign, look)
-      let place = CGRect(x: min(box.maxX, bounds.width - wide), y: box.midY - 20, width: wide, height: 40); if one.frame != place { one.frame = place }
+      let place = CGRect(x: min(box.maxX, bounds.width - (sign.closed ? 44 : 26)), y: box.midY - 20, width: wide, height: 40); if one.frame != place { one.frame = place }
     }
     buttons[used...].forEach { $0.removeFromSuperview() }; buttons.removeSubrange(used...)
   }
@@ -97,12 +97,14 @@ final class Body: Reader {
   func outline(_ new: [Section]) {
     sections = new; let was = parts; parts = content.contains("\r") ? [] : new.hidden; sign()
     if was == parts { return }
+    if selectedRange.length == 0, let one = parts.first(where: { $0.hides(selectedRange.location) }) { selectedRange.location = one.from }
     let all = NSRange(location: 0, length: content.length), top = contentOffset
     layoutManager.invalidateGlyphs(forCharacterRange: all, changeInLength: 0, actualCharacterRange: nil); layoutManager.invalidateLayout(forCharacterRange: all, actualCharacterRange: nil)
     textStorage.beginEditing(); textStorage.edited(.editedAttributes, range: all, changeInLength: 0); textStorage.endEditing()
     contentOffset = top; setNeedsLayout(); setNeedsDisplay()
   }
-  private func sign() {
+  /// Finds the letters where the signs stand.
+  func sign() {
     signs = content.contains("\r") ? [] : sections.filter { one in one.to > one.from && one.from <= content.length && one.from > one.at && !parts.contains { one.at >= $0.from && one.at < $0.to } }.map { one in
       // The sign of a heading with a line below it is at its words.
       let line = content.range(of: "\n", options: .backwards, range: NSRange(location: one.at, length: one.from - one.at - 1)).location
@@ -161,4 +163,11 @@ final class Body: Reader {
     return super.textView(view, shouldChangeTextIn: range, replacementText: text)
   }
   func textViewDidChange(_: UITextView) { owner?.typed() }
+  private var cursor = 0
+  // The cursor jumps over a closed section.
+  override func textViewDidChangeSelection(_ view: UITextView) {
+    let at = selectedRange, on = at.location > cursor; cursor = at.location
+    if at.length == 0, markedTextRange == nil, let one = parts.first(where: { $0.hides(at.location) }) { let to = on && one.to < content.length ? one.to + 1 : one.from; if to != at.location { selectedRange = NSRange(location: to, length: 0); return } }
+    super.textViewDidChangeSelection(view)
+  }
 }
