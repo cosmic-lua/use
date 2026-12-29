@@ -47,7 +47,14 @@ Antigravity asks for the tools by MCP over HTTP, so the bridge passes these requ
 
 ## An app in place of the page
 
-An app outside of a browser, such as the Mac app, starts its own bridge beside `cosmic machine`, so nobody signs in:
+An app that must not start programs, such as the Mac app from TestFlight, uses the bridge of the person as a page does:
+
+- It gives the machine only the variable `BRIDGE`, which is `http://localhost:8100`.
+- It opens `/sign-in?app` in the browser of the person. After the passkey, that page goes to `as.cosmic.app:KEY`, which the browser gives to
+  the app that opened it. The machine signs in with this key and sends the cookie and `Sec-Fetch-Site: same-origin`.
+- If a program ends without a word, its agent stays. The bridge ends it when another agent starts more than an hour later.
+
+The Mac app outside of TestFlight starts its own bridge beside `cosmic machine`, so nobody signs in:
 
 - It starts `cosmic cmd/bridge/main.tl PORT` with a new secret in the variable `BRIDGE_SESSION`, and keeps the standard input open. The bridge
   ends with its agents when that input ends. A line on the standard output says that it is ready.
