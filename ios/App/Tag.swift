@@ -129,7 +129,8 @@ final class Tag: Text, UITextViewDelegate {
   @objc private func down() { does("pick", "down") }
   override var keyCommands: [UIKeyCommand]? {
     let stop = UIKeyCommand(action: #selector(leaves), input: UIKeyCommand.inputEscape)
-    if lists {
+    // The arrows belong to a word that the keyboard composes.
+    if lists, markedTextRange == nil {
       let all = [stop, UIKeyCommand(action: #selector(up), input: UIKeyCommand.inputUpArrow), UIKeyCommand(action: #selector(down), input: UIKeyCommand.inputDownArrow)]
       all.forEach { $0.wantsPriorityOverSystemBehavior = true }; return all
     }

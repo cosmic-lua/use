@@ -174,15 +174,19 @@ final class Choices: UIScrollView {
   init(look: Look) { self.look = look; super.init(frame: .zero); isHidden = true; bounces = false; contentInsetAdjustmentBehavior = .never; accessibilityIdentifier = "choices" }
   required init?(coder: NSCoder) { fatalError() }
   override func touchesShouldCancel(in view: UIView) -> Bool { true }
-  /// Shows the list of `tag` below it, in the space `place` of `page`. Without a tag or a list, it shows nothing.
+  /// Shows the list of `tag` below it, or above it if there is more space, in the part `place` of `page`. Without a tag or a list, it shows nothing.
   func stand(_ tag: Tag?, in place: CGRect, of page: UIView) {
     guard let tag, tag.lists, !tag.choices.isEmpty else { isHidden = true; return }
-    if tag !== tag_ || shown != tag.choices || chosen != tag.chosen { (tag_, shown, chosen) = (tag, tag.choices, tag.chosen); make() }
-    let high = max(look.tall + 18, 40), top = max(tag.convert(tag.bounds, to: page).maxY + 1, place.minY)
+    let anew = tag !== tag_ || shown != tag.choices || chosen != tag.chosen
+    if anew { (tag_, shown, chosen) = (tag, tag.choices, tag.chosen); make() }
+    let high = max(look.tall + 18, 40), full = high * CGFloat(lines.count), its = tag.convert(tag.bounds, to: page), foot = max(its.maxY + 1, place.minY)
+    let below = max(place.maxY - foot, 0), above = max(its.minY - 1 - place.minY, 0), up = full > below && above > below, size = min(full, up ? above : below)
     isHidden = false; backgroundColor = look.tag
-    frame = CGRect(x: place.minX, y: top, width: place.width, height: max(min(high * CGFloat(lines.count), place.maxY - top), 0)); contentSize = CGSize(width: place.width, height: high * CGFloat(lines.count))
+    frame = CGRect(x: place.minX, y: up ? its.minY - 1 - size : foot, width: place.width, height: size); contentSize = CGSize(width: place.width, height: full)
     for (n, one) in lines.enumerated() { one.frame = CGRect(x: 0, y: high * CGFloat(n), width: place.width, height: high) }
-    if lines.indices.contains(chosen - 1) { scrollRectToVisible(lines[chosen - 1].frame, animated: false) }
+    // The person can scroll the list, so only a new one moves to its chosen line.
+    if anew { contentOffset = .zero }
+    if anew, lines.indices.contains(chosen - 1) { scrollRectToVisible(lines[chosen - 1].frame, animated: false) }
   }
   private func make() {
     lines.forEach { $0.removeFromSuperview() }

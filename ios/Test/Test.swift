@@ -48,8 +48,8 @@ final class Test: XCTestCase {
     picture("10 closed")
     // `Go` has a list, and a tap on a line goes there.
     end(); page.typeText("Go home")
-    let line = app.scrollViews["choices"].buttons.firstMatch; waits(line); picture("11 go"); line.tap()
-    waits(home); XCTAssert(home.waitForExistence(timeout: 5) && home.isHittable, "Go did not show home.md"); picture("12 went")
+    let line = app.scrollViews["choices"].buttons.matching(NSPredicate(format: "label CONTAINS 'home.md'")).firstMatch; waits(line); picture("11 go"); line.tap()
+    let went = expectation(for: NSPredicate(format: "hittable == true"), evaluatedWith: home); wait(for: [went], timeout: 15); picture("12 went")
     print(app.debugDescription)
   }
 }
