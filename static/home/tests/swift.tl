@@ -74,7 +74,8 @@ function Swift.text(): string
         its = its or ENUMS[values[i]!]
       end
       local name = assert(its, where .. ": add its enum to ENUMS")
-      enums[name] = table.concat(values, ", ")
+      -- `switch` is a word of Swift.
+      enums[name] = "`" .. table.concat(values, "`, `") .. "`"
       return name
     end
     return (assert(LEAVES[node.kind] or known[sign_of(node)], where .. ": add its record to ALL, before the one that has it"))

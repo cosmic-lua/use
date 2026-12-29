@@ -33,7 +33,9 @@ The folder `/use` has the original of each file. A new version of the page repla
 
 ## have more than one
 
-An address such as [use.cosmic.as/~work](https://use.cosmic.as/~work) opens an environment of its own, with other files, keys and windows. The first load makes it. Choose any name with small letters, numbers, `_`, `-` and `.`. Unlike your normal page, it does not start without a network. Each one can be open in its own tab at the same time, and `Lock` locks only the one where you use it.
+An environment has its own files, keys and windows. [Switch](!Switch) lists yours, and a click on a name opens it. `Switch work` opens the environment `work`, and makes it if it is new. `Switch /` opens the first one. Choose any name with small letters, numbers, `_`, `-` and `.`.
+
+In the page, `work` has the address [use.cosmic.as/~work](https://use.cosmic.as/~work). Unlike your normal page, it does not start without a network. Each one can be open in its own tab at the same time, and `Lock` locks only the one where you use it.
 
 ## look into the disk
 
