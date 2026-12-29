@@ -29,7 +29,7 @@ local theme: Host.Theme = {
     link = "#009fff",
     -- Backgrounds: code, your selection, marks of a program, new text by someone else, and the position of a deletion.
     field = "#1d1d1d",
-    pick = "#009fff4d",
+    pick = "#009fff80",
     marked = "#ffde8040",
     new = "#97c4ff40",
     gone = "#fe8c2c",
