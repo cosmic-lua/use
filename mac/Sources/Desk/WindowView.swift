@@ -36,8 +36,6 @@ final class WindowView: Plain, Owner {
   private var letters: String?
   /// Whether the person set the height of the window, whether it follows the end of its text, and the position for a text that has not come yet.
   var sized = false, follows = true, before: Where?
-  /// The position in the text that another text has replaced, for a jump from here.
-  var leaving: [String: Any]?
   private var shown = false, last = 0.0, growing = false, pressing = false, looked: NSPoint?, telling: Timer?, dark: Timer?, selecting = false, placing = false
   /// Whether the window listens. The end of the last words that were spoken.
   var listens = false, ended: Int?
@@ -56,7 +54,7 @@ final class WindowView: Plain, Owner {
     wave.isHidden = true
     // A tag with several rows can be higher than a small window.
     clipsToBounds = true
-    status.follow = { [weak self] piece, event in self?.follow(piece.link!, open: piece.open, event) }
+    status.follow = { [weak self] piece, _ in self?.follow(piece.link!, open: piece.open) }
     handle.pressed = { [weak self] event in if let self { self.page?.drag(self.id, event) } }
     registerForDraggedTypes([.fileURL, .png, .tiff]); dress()
   }
@@ -263,9 +261,9 @@ final class WindowView: Plain, Owner {
   }
   private static func plain(_ text: String) -> String { (text.removingPercentEncoding ?? text).replacing(/\s*\n\s*/, with: " ") }
   /// Follows a link, or runs its command.
-  func follow(_ to: String, open: String?, _ event: NSEvent) {
+  func follow(_ to: String, open: String?) {
     if to.hasPrefix("!") { return tag_.press(Self.plain(String(to.dropFirst()))) }
-    page?.write("\(id)/ctl", "\(event.modifierFlags.contains(.command) ? "apart" : "plumb") \(open ?? Self.address(to))")
+    page?.write("\(id)/ctl", "plumb \(open ?? Self.address(to))")
   }
   /// Requests the next larger unit, or the previous one.
   func grow(_ more: Bool) {
@@ -380,11 +378,6 @@ final class WindowView: Plain, Owner {
     var out: [String: Any] = ["id": id, "name": name, "top": top, "follows": follows]
     if let held { out["held"] = ["text": held.text, "start": held.start, "end": held.end] }
     return out
-  }
-  /// Remembers the position in this text, because another text replaces it.
-  func leave() {
-    leaving = position
-    hold(NSRange(location: 0, length: 0)); follows = false; top = 0
   }
   /// Goes to such a position.
   func restore(_ place: Where, cursor: Bool = true) {

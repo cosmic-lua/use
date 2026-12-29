@@ -4,6 +4,10 @@
 ---     {"kind":"show","id":"k3f9a","from":120,"to":140,"jump":true}
 ---     {"n":7,"path":"k3f9a/ctl","data":"press Put"}
 ---
+--- `Tab` in a tag is the call `complete {"at":9,"how":"next"}` to the `ctl` of the window, the column or the page. The answer is a new `tag`, the place of
+--- the `cursor`, and the matches in the `status`, as links to `!Complete N`. A press on one is the call `press Complete N`. `how` can also be `last`
+--- (Shift+Tab), `back` (Escape) or `end` (the cursor leaves the tag).
+---
 --- The program sends `ready` after its first state. It answers each call except `page/measure` with `did`, which has the number of the call, or 0.
 ---
 --- A position in a text is a number of UTF-16 units, from 0. A range has `from` and `to`, the position after its end. An `id` is that of a window or of
@@ -75,15 +79,14 @@ local record Host
     "latest"
     --- Scroll to the start of the window `id`.
     "top"
-    --- Put the cursor at the end of the tag of `id`, or of its text if its state has `console`.
+    --- Put the cursor at the end of the tag of `id`, or of its text if its state has `console`. With `to`, put it at that position of the tag, if the tag
+    --- has the cursor already.
     "cursor"
     --- Go to the window `id`, and put the cursor at the end of its text.
     "write"
     --- Bring the window `id` to the place that the host sent (`where`), `data`, in the form of the host: `before` its first text, `back` after a jump, or `lost` for a page that has
     --- no active window (`how`).
     "place"
-    --- The window `id` gets another text: remember the position for `Back`, and go to the start.
-    "leaves"
     --- Do for the window `id` what the key Cmd+Enter does now: `run`, `quote`, `send`, `now`, `back`, `now back` or `note WORD` (`how`).
     "act"
     --- What the line in the tag of `id` was: `run`, `ask` for the words of a note, or `note` (`how`). After a note, `text` then stands after the bar.
@@ -102,6 +105,8 @@ local record Host
     "map"
     --- Move the columns by one, to the left if `by` is -1 and to the right if it is 1.
     "turn"
+    --- Return to the place before the last jump.
+    "back"
     --- Show the column number `n`.
     "column"
     --- The picture `name`, in base64 in `data`.

@@ -75,7 +75,7 @@ local function test_a_program_that_prints_nothing_stays_hidden()
     end)
     columns(desk, "home.md | +List")
     desk:follow("+List", "Show")
-    desk:commands("+sh", "Stop Del")
+    desk:commands("+sh", "Del Stop")
     desk:ctl("+sh", "hide")
     desk:wait("the list without it", function(): true?
       return if desk:has("+sh") == nil then true else nil end
@@ -123,7 +123,7 @@ end
 local function test_the_demo_leaves_the_work_of_the_person()
   Desk.run(function(desk)
     desk:select("home.md", "text windows")
-    desk:line("home.md", "foo")
+    desk:comment("home.md", "foo")
     desk:text("+Notes", "foo")
     desk:select("home.md", "")
     local notes = desk:window("+Notes").body

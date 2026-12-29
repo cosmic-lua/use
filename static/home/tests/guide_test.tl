@@ -1,4 +1,4 @@
---- The guide (~/guide): its links lead to files, its programs compile and run, and its parts open in one window.
+--- The guide (~/guide): its links lead to files and its programs compile and run.
 
 local Desk = require("tests.desk")
 local Fs = require("cosmic.fs")
@@ -38,41 +38,13 @@ local function test_each_link_of_the_guide_leads_to_a_file()
   assert(#dead == 0, table.concat(dead, "\n"))
 end
 
-local function test_the_parts_of_the_guide_open_in_one_window()
+local function test_a_command_shows_another_file_in_a_window()
   Desk.run(function(desk)
     desk:follow("home.md", "Windows")
     local id = desk:window("guide/01-windows.md").id
-    local count = #desk:ids()
-    desk:follow("guide/01-windows.md", "Files")
-    assert(desk:window("guide/02-files.md").id == id and #desk:ids() == count, desk:picture())
-    -- Other files get a window of their own, and so does a part that is opened with Cmd.
-    desk:follow("guide/02-files.md", "practice/plan.md")
-    assert(desk:window("practice/plan.md").id ~= id, desk:picture())
-    desk:follow("guide/02-files.md", "Selecting and finding", true)
-    assert(desk:window("guide/03-selecting.md").id ~= id and desk:window("guide/02-files.md").id == id, desk:picture())
-  end)
-end
-
-local function test_a_new_file_in_the_folder_of_the_guide_keeps_the_page()
-  Desk.run(function(desk)
-    desk:follow("home.md", "Files")
-    local id = desk:window("guide/02-files.md").id
-    desk:line("guide/02-files.md", "New list.md")
-    assert(desk:window("guide/list.md").id ~= id and desk:window("guide/02-files.md").id == id, desk:picture())
-  end)
-end
-
-local function test_a_field_for_a_key_goes_with_its_page()
-  Desk.run(function(desk)
-    desk:follow("home.md", "Connections")
-    desk:follow("guide/12-connections.md", "Add a key for api.example.com")
-    desk:wait("the field for the key", function(): true?
-      return if desk:window("guide/12-connections.md").state!.hidden ~= "" then true else nil end
-    end)
-    desk:follow("guide/12-connections.md", "all commands and keys")
-    desk:wait("the page without the field", function(): true?
-      return if desk:window("guide/commands.md").state!.hidden == "" then true else nil end
-    end)
+    desk:line("home.md", "win write " .. id .. "/tag 'guide/02-files.md Edit Get Del |'; win write " .. id .. "/ctl get")
+    desk:text("guide/02-files.md", "# 2. files")
+    assert(desk:window("guide/02-files.md").id == id, desk:picture())
   end)
 end
 

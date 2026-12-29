@@ -43,6 +43,8 @@ body { user-select: none; -webkit-user-select: none; }
 .edge:hover, .edge.held { background: color-mix(in srgb, var(--link) 45%, transparent); transition: background 0s .1s; }
 /* The status that a program writes at the right of a tag. */
 .status { flex: none; max-width: 50%; padding: 6px 12px 6px 0; color: var(--ink); font: var(--mono-size)/1.5 var(--mono); white-space: pre; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; } .status:empty { display: none; }
+/* The tag has the words of a note. */
+.asking > .line::after { content: 'note'; flex: none; padding: 6px 12px 6px 0; color: var(--link); font: var(--mono-size)/1.5 var(--mono); }
 /* The sound wave of a window that listens (talk.js). */
 .wave { flex: 0 1 150px; min-width: 40px; width: 0; height: calc(var(--mono-size)*1.5); margin: 6px 12px 6px 0; color: var(--link); }
 /* During speech, the wave and the buttons have a row of their own below the words of the tag, which keep their full width. */
@@ -113,9 +115,9 @@ body { user-select: none; -webkit-user-select: none; }
 .label { position: absolute; width: 260px; padding: 3px 5px; border: 1px solid var(--pen); border-radius: var(--round); background: var(--paper); color: var(--pen); font: var(--mono-size)/1.3 var(--mono); outline: 0; pointer-events: auto; user-select: text; -webkit-user-select: text; }
 ::highlight(tool) { background: color-mix(in srgb, var(--pen) 45%, transparent); color: var(--ink); }
 /* The sign after the words of a heading, which collapses its section. The page shows it while the pointer is on the text, and always if the section is collapsed. */
-.body > [data-fold]::after, .sign::before { content: '\a0▾'; color: var(--soft); font: 15px/1 var(--mono); white-space: pre; cursor: pointer; }
+.body > [data-fold]::after, .sign::before { content: '\a0▾'; color: var(--soft); font: .85em/1 var(--mono); white-space: pre; cursor: pointer; }
 .body > [data-fold=closed]::after, .sign[data-fold=closed]::before { content: '\a0▸ …'; }
-.signs { position: absolute; top: 0; left: 0; width: 0; height: 0; } .sign { position: absolute; padding-right: 6px; display: flex; align-items: center; cursor: pointer; }
+.signs { position: absolute; top: 0; left: 0; width: 0; height: 0; font-size: calc(var(--mono-size)*1.2); } .sign { position: absolute; padding-right: 6px; display: flex; align-items: center; cursor: pointer; }
 @media (hover: hover) { .window:not(:hover) .body > [data-fold=open]::after, .window:not(:hover) .sign[data-fold=open]::before { visibility: hidden; } }
 /* A link that runs a command. */
 a[href^="!"] { display: inline-block; margin: 1px 0; padding: 1px 9px; border: 1px solid var(--line); background: var(--tag); color: var(--ink); text-decoration: none; cursor: pointer; }

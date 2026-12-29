@@ -19,6 +19,7 @@ Each window has an id, such as `k3f9a`. You can use its name in place of the id.
 - `win write k3f9a/body WORDS` replaces the text. Without words, it reads the standard input. A write to `k3f9a/add` adds to the end.
 - `win write k3f9a/drawing '<svg><rect data-on="two cups"/></svg>'` replaces the marks. A `rect` is a box, a `line` an arrow, a `text` a text, and a `path` a line of the pen. `data-on` has the words that the mark is on, and `data-to` those at the end of an arrow. The page finds the place. `data-on-at="5:1"` gives the line and the letter, if the words are there more than once.
 - `win write k3f9a/tag "plan.md Del make |"` sets the tag. The words become commands.
+- `win write k3f9a/tag "guide/02-files.md Edit Get Del |"` and then `win write k3f9a/ctl get` show another file in the same window.
 - `win write k3f9a/status "14:46"` shows a short text at the right of the tag. It is Markdown, so it can contain a button: `[Stop](!Stop)`.
 - `win plumb ~/practice/plan.md:5` shows line 5 of that file, as a click on the address does.
 - `win write k3f9a/ctl COMMAND` runs one of these commands:
