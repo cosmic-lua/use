@@ -9,6 +9,7 @@
 --- A test waits for a result (`is`, `text`, `window`), and never for a time.
 
 local Browser = require("cosmic.browser")
+local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
 local Codec = require("cosmic.codec")
 local Env = require("cosmic.env")
@@ -100,6 +101,13 @@ local class Page
 
   --- Waits until the page shows home.md and its commands, and knows the shortcuts.
   function ready(self)
+    local came = self.page:wait("() => !!document.querySelector('.window .body h1')")
+    print("ready", Clock.monotonic_ns() // 1000000, came, self.url)
+    if came == nil then
+      local out = assert(Child.run({ "/bin/sh", "-c", "ps -eo pid,ppid,stat,rss,pcpu,etimes,args --sort=-rss | cut -c1-200 | grep -v grep | head -40; free -m; ss -tnp | head -60" }, { timeout_ns = Clock.seconds(20) }))
+      print(out.stdout)
+      print(tostring(self.page:send("Page.getFrameTree")))
+    end
     self:is("home.md", "!!document.querySelector('.window .body h1') && its.window('home.md').querySelector('.tag').textContent.includes(' Del ') && its.keyed === true", true)
   end
 
