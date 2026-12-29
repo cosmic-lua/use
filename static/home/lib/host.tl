@@ -43,10 +43,12 @@ local record Host
     --- With `id`, the layout is the answer to an act on that part, or the next message goes to it. The host then makes no other window active.
     ---
     --- The program gets this in `page/room`: the `width` of the host, `least`, the minimum width of a column, and `single`, whether it shows one column,
-    --- however wide it is. `page/ctl` moves the view: `left`, `right`, `turn BY`, which is also for a move that the host has made itself, and
-    --- `column N`. `ID/ctl` has `size` for a click on the handle of a column or a window, `raise` after a scroll to a window, and `focus` for a window that
+    --- however wide it is. `page/ctl` moves the view: `left`, `right`, `turn BY` and `column N`. `ID/ctl` has `first` for a column to which
+    --- the host has moved itself, `size` for a click on the handle of a column or a window, `raise` after a scroll to a window, and `focus` for a window that
     --- is out of view. After a drag in the map, `ID/ctl` has `move COLUMN N` for a window and `move N` for a column: the new place, from 1, among the
-    --- others there. After another drag, the host writes `page/layout` in the form of this message. For each window, `page/room` has the height of its tag,
+    --- others there. After a drag of a window by its handle, it has `drop COLUMN Y`: into that column, Y points below the first window in view there. After
+    --- one of a line, it has `divide SIZE`, the new size of the window above `ID` or of the column at its left, in points. A host shows a drag itself
+    --- until the layout with the `id` comes, which is always the answer to such an act. For each window, `page/room` has the height of its tag,
     --- `tag`, and of all its text, `text`, its height now, `high`, and its maximum height if it has one, `most`.
     "layout"
     --- How many windows a column shows, in `rows`.
