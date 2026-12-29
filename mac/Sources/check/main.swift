@@ -442,7 +442,8 @@ page.end("+Shell", "\u{4f60}"); until("and comes after it", typed_()) { typed_()
 page.end("+Shell", ""); page.pastes("; echo two\r\necho three\r\n", in: "+Shell"); until("pasted lines run", typed_()) { typed_().contains("\ntwo\n") && typed_().hasSuffix("three\n$ ") }
 page.press("Del", in: "+Shell"); until("the shell closes", page.names) { page.tag("+Shell") == nil }; settle()
 page.line("home.md", " th"); page.tab(); until("Tab in a tag completes a name", page.tag("home.md") ?? "") { page.tag("home.md")?.contains("theme") == true }; settle(); page.escape(); until("and Escape brings the typed word back", page.tag("home.md") ?? "") { page.tag("home.md")?.hasSuffix(" th") == true }
-open("noted.txt"); page.press("Note", in: "noted.txt"); until("the tag says that its words are a note", page.tag("noted.txt") ?? "") { page.notes("noted.txt") }; page.put(cursor: 0, in: "noted.txt"); settle()
+open("noted.txt"); page.insert("two cups", in: "noted.txt"); settle(); page.select("cups", in: "noted.txt"); page.press("Comment", in: "noted.txt"); until("the tag says that its words are a comment", page.tag("noted.txt") ?? "") { page.comments("noted.txt") }
+page.line("noted.txt", "enough?"); page.enter(); until("the words of a comment are marked", page.marked("noted.txt")) { page.marked("noted.txt") == ["cups"] && !page.comments("noted.txt") }; page.put(cursor: 0, in: "noted.txt"); settle()
 page.keys("cmd+k"); let kept_ = page.types(in: "noted.txt"); page.keys("cmd+k"); expect("Cmd+K goes to the tag and back", !kept_ && page.types(in: "noted.txt")); page.press("Del", in: "noted.txt"); settle()
 
 // The pointer goes along with a click, as in Acme. A stand-in moves, and not the mouse of this computer.

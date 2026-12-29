@@ -99,13 +99,14 @@ end
 
 --- Returns the comments, the newest first. `where` is a folder, with all files below it, or one text. If it is "", these are the comments on all open
 --- windows. A name is one in the folder `folder`. `agent` is the id of the window of an agent that asks: the comments on the transcript of another
---- agent are for that one, so they are left out unless `where` names it.
-function Comments.find(where: string, folder: string, agent?: string): ({Comments.Found}) | (nil, Failure)
+--- agent are for that one, so they are left out unless `where` names it. The second result says which files of marks cannot be read.
+function Comments.find(where: string, folder: string, agent?: string): ({Comments.Found}, {string}) | (nil, Failure)
   local data, why = Link.read("page/comments")
   if data == nil then return nil, why end
   local open, wrong = OPEN:decode_into(data)
   if open == nil then return nil, wrong end
   local out: mut {Comments.Found} = {}
+  local unread_files: mut {string} = {}
   local function add(of: Comments.Text)
     local name = seen_from(of.path, folder)
     for _, item in ipairs(of.comments) do
@@ -147,7 +148,8 @@ function Comments.find(where: string, folder: string, agent?: string): ({Comment
       if shown[path] == true or svg == nil or body == nil then continue end
       local marks, fault = Drawing.read(svg, body)
       if marks == nil then
-        return nil, Failure.new(path .. MARKS .. ": " .. tostring(fault))
+        unread_files[#unread_files + 1] = seen_from(path, folder) .. MARKS .. ": " .. tostring(fault)
+        continue
       end
       add({ path = path, window = "", talks = false, comments = Comments.of(marks, body) })
     end
@@ -158,7 +160,7 @@ function Comments.find(where: string, folder: string, agent?: string): ({Comment
     if a.of.path ~= b.of.path then return a.of.path < b.of.path end
     return a.item.id < b.item.id
   end)
-  return out
+  return out, unread_files
 end
 
 --- Changes the comment `name`, such as `plan.md#c3`: adds `words` if they are not empty, and closes it or opens it again. Without words and without
@@ -182,8 +184,8 @@ function Comments.add(name: string, folder: string, text: string, words: string)
   return true
 end
 
---- Returns the text of comments for an agent or a script. Only those that are open, unless `all` is true.
-function Comments.listed(found: {Comments.Found}, all?: boolean): string
+--- Returns the text of comments for an agent or a script. Only those that are open, unless `all` is true. `unread` are the files that cannot be read.
+function Comments.listed(found: {Comments.Found}, unread: {string}, all?: boolean): string
   local out: mut {string} = {}
   for _, one in ipairs(found) do
     local item = one.item
@@ -193,6 +195,9 @@ function Comments.listed(found: {Comments.Found}, all?: boolean): string
       rows[#rows + 1] = "  " .. (said.by or "the person") .. (if said.at ~= "" then ", " .. said.at else "" end) .. ": " .. said.text:gsub("\n", "\n  ")
     end
     out[#out + 1] = table.concat(rows, "\n") .. "\n"
+  end
+  for _, one in ipairs(unread) do
+    out[#out + 1] = "cannot read " .. one .. "\n"
   end
   return table.concat(out, "\n")
 end
