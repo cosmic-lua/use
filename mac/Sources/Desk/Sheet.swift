@@ -412,6 +412,11 @@ class Sheet: Reader {
     let range = selectedRange(); if range.length == 0 { return }
     NSPasteboard.general.clearContents(); NSPasteboard.general.setString(copied(range), forType: .string)
   }
+  // Pasted text goes where typed text goes.
+  override func paste(_ sender: Any?) {
+    guard let owner, owner.page?.pasted(owner) != true, let text = pasted, !text.isEmpty else { return }
+    owner.begins(text)
+  }
   override var acceptableDragTypes: [NSPasteboard.PasteboardType] { [] }
 
   /// Opens the folds that hide a part of the source, and returns where the text shows that part.
