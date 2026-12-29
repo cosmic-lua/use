@@ -215,7 +215,10 @@ final class Sheet: Reader {
       let left = layoutManager!.lineFragmentRect(forGlyphAt: layoutManager!.glyphIndexForCharacter(at: range.location), effectiveRange: nil).minX
       sign.draw(at: NSPoint(x: at.x + left + style.headIndent - 4 - size.width, y: at.y + line.maxY - style.minimumLineHeight))
     }
-    // The buttons.
+    frames(seen)
+  }
+  /// Draws the boxes of code in a paragraph, and of buttons.
+  private func frames(_ seen: NSRange) {
     textStorage!.enumerateAttribute(Self.face, in: seen) { face, range, _ in
       guard let face = face as? Paper.Face else { return }
       // Code in a paragraph.
@@ -226,6 +229,56 @@ final class Sheet: Reader {
       guard face.button, let box = button(range, face) else { return }
       look.tag.setFill(); look.line.setStroke(); let edge = NSBezierPath(rect: box.insetBy(dx: 0.5, dy: 0.5)); edge.fill(); edge.stroke()
     }
+  }
+  /// Draws the selection in the part `seen`. The boxes of code and of buttons stay in sight on it.
+  func pick(_ seen: NSRange) {
+    let all = selected(seen); guard !all.isEmpty, let context = NSGraphicsContext.current else { return }
+    look.pick.setFill(); all.forEach { $0.fill(using: .sourceOver) }
+    context.saveGraphicsState(); let clip = NSBezierPath(); all.forEach { clip.appendRect($0) }; clip.addClip(); frames(NSIntersectionRange(selectedRange(), seen)); context.restoreGraphicsState()
+  }
+  /// Returns the area of the selection in the part `seen`: each line as wide as its selected letters, and the selected cells of a table row as one area.
+  func selected(_ seen: NSRange) -> [NSRect] {
+    let all = selectedRange(), storage = textStorage!, manager = layoutManager!, origin = textContainerOrigin, end = min(NSMaxRange(all), NSMaxRange(seen)); if all.length == 0 { return [] }
+    var out: [NSRect] = [], row: (table: NSTextTable, n: Int)?, at = max(all.location, seen.location)
+    while at < end {
+      let part = content.paragraphRange(for: NSRange(location: at, length: 0)), style = storage.attribute(.paragraphStyle, at: part.location, effectiveRange: nil) as? NSParagraphStyle
+      if let cell = style?.textBlocks.last as? NSTextTableBlock {
+        let whole = storage.range(of: cell, at: part.location), words = NSRange(location: whole.location, length: max(whole.length - 1, 0))
+        if NSUnionRange(all, words) == all, NSUnionRange(whole, all) != whole {
+          var box = manager.boundsRect(for: cell, glyphRange: manager.glyphRange(forCharacterRange: whole, actualCharacterRange: nil))
+          let wide = { (edge: NSRectEdge) in cell.width(for: .margin, edge: edge) + cell.width(for: .border, edge: edge) }
+          box = NSRect(x: box.minX + wide(.minX) + origin.x, y: box.minY + wide(.minY) + origin.y, width: box.width - wide(.minX) - wide(.maxX), height: box.height - wide(.minY) - wide(.maxY))
+          if let row, row.table === cell.table, row.n == cell.startingRow { out[out.count - 1] = out.last!.union(box) } else { out.append(box) }
+          row = (cell.table, cell.startingRow); at = NSMaxRange(whole); continue
+        }
+      }
+      row = nil; at = NSMaxRange(part)
+      var words = NSIntersectionRange(all, part); if words.length > 0, content.character(at: NSMaxRange(words) - 1) == 10 { words.length -= 1 }
+      // The sign of a list is not a part of the text.
+      if let style, style.firstLineHeadIndent < style.headIndent, case let tab = content.range(of: "\t", range: part), tab.location != NSNotFound, NSMaxRange(tab) > words.location { let past = NSMaxRange(tab); words = past < NSMaxRange(words) ? NSRange(location: past, length: NSMaxRange(words) - past) : NSRange() }
+      if words.length == 0 { continue }
+      let glyphs = manager.glyphRange(forCharacterRange: words, actualCharacterRange: nil), first = manager.glyphIndexForCharacter(at: part.location)
+      manager.enumerateLineFragments(forGlyphRange: glyphs) { _, _, container, line, _ in
+        let box = manager.boundingRect(forGlyphRange: NSIntersectionRange(line, glyphs), in: container); if box.width <= 0 { return }
+        // The space above the first line belongs to the line.
+        let high = style.map { $0.maximumLineHeight > 0 ? min($0.minimumLineHeight, box.height) : box.height - (line.location == first ? $0.paragraphSpacingBefore : 0) } ?? box.height
+        out.append(NSRect(x: box.minX, y: box.maxY - high, width: box.width, height: high).offsetBy(dx: origin.x, dy: origin.y))
+      }
+    }
+    return out
+  }
+  override func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
+    let was = selectedRange(); super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting); if was != selectedRange() { needsDisplay = true }
+  }
+  /// Returns the words of a part of the text for a copy. The cells of a table row stand in one line, with tabs between them, as from a browser.
+  func copied(_ range: NSRange) -> String {
+    var out = "", at = range.location
+    while at < NSMaxRange(range) {
+      let whole = content.paragraphRange(for: NSRange(location: at, length: 0)), part = NSIntersectionRange(whole, range), cell = (textStorage!.attribute(.paragraphStyle, at: whole.location, effectiveRange: nil) as? NSParagraphStyle)?.textBlocks.last as? NSTextTableBlock
+      at = NSMaxRange(whole)
+      if let cell, cell.startingColumn < cell.table.numberOfColumns - 1, NSMaxRange(part) == at, NSMaxRange(textStorage!.range(of: cell, at: whole.location)) == at { out += letters.words(NSRange(location: part.location, length: part.length - 1)) + "\t" } else { out += letters.words(part) }
+    }
+    return out
   }
   /// Returns the box of the code `range` in each line, which is as wide as its letters there and `space` on both sides.
   func pieces(_ range: NSRange, _ space: CGFloat) -> [NSRect] {
@@ -288,7 +341,7 @@ final class Sheet: Reader {
   }
   override func copy(_ sender: Any?) {
     let range = selectedRange(); if range.length == 0 { return }
-    NSPasteboard.general.clearContents(); NSPasteboard.general.setString(letters.words(range), forType: .string)
+    NSPasteboard.general.clearContents(); NSPasteboard.general.setString(copied(range), forType: .string)
   }
   override var acceptableDragTypes: [NSPasteboard.PasteboardType] { [] }
 

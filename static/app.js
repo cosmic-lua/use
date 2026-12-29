@@ -1041,6 +1041,23 @@ addEventListener('popstate', () => write('page/ctl', `go ${step()}`));
 /** Returns whether a window with that name shows the output of a program. */
 const prints = name => /(^|\/)\+[^/]*$/.test(name);
 
+/** Takes the mark of `cells` off, without a trace, because `draw` compares elements. */
+function unpick(one) { one.classList.remove('picked'); if (!one.className) one.removeAttribute('class'); }
+/** Marks the cells of tables and the code in paragraphs that `ranges` hold whole. The style fills them, so that a selection over them has no gaps. */
+function cells(ranges) {
+  const now = new Set();
+  for (const range of ranges) {
+    const over = range.commonAncestorContainer; if (over.nodeType !== 1) continue;
+    for (const cell of (over.closest('table') ?? over).querySelectorAll('th, td, :not(pre) > code')) {
+      if (!range.intersectsNode(cell) || cell.contains(over)) continue;
+      const walk = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT), first = walk.nextNode(); let last = first; for (let one; (one = walk.nextNode());) last = one;
+      if (!first || (range.isPointInRange(first, 0) && range.isPointInRange(last, last.length))) now.add(cell);
+    }
+  }
+  for (const one of document.querySelectorAll('.picked')) if (!now.has(one)) unpick(one);
+  for (const one of now) one.classList.add('picked');
+}
+
 /**
  * Colors the selection of each window, which stays visible while the cursor is in a tag. In a rendered text, the style hides the selection of the
  * browser. A field with the cursor shows its own, because each new highlight draws the whole colored layer behind it again.
@@ -1050,6 +1067,7 @@ function picked() {
   if (!CSS.highlights) return;
   const all = new Highlight(...[...parts.values()].map(one => one.kind === 'window' && one.held && document.activeElement !== one.typed && one.shows(one.held)).filter(Boolean));
   all.priority = 1; CSS.highlights.set('held', all);
+  cells([...all]);
 }
 /** Colors the selections, the marks of programs and the changes. */
 function lit() {
@@ -1928,7 +1946,7 @@ class Window {
   /** Shows the rendered text `html`. Unchanged elements stay in place, which prevents a flash and keeps the selection. */
   draw(html) {
     const coming = document.createElement('template'); coming.innerHTML = html;
-    this.text = this.latest;
+    this.text = this.latest; this.body.querySelectorAll('.picked').forEach(unpick);
     coming.content.querySelectorAll('img[data-file]').forEach(pictured);
     const old = [...this.body.children], next = [...coming.content.children]; this.collapse(next);
     let from = 0, end = 0;

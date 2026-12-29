@@ -15,6 +15,12 @@ extension Page {
     let high = one.tag_.textHeight
     return (Int((high / look.tall).rounded()), one.bar.frame.height >= high + 12)
   }
+  /// Selects a part of a rendered text, from the start of `from` to the end of `to`. Returns the areas of the selection, and what a copy has.
+  public func picks(_ from: String, _ to: String, in name: String) -> (areas: [NSRect], copy: String) {
+    guard let sheet = named(name)?.sheet else { return ([], "") }
+    layoutSubtreeIfNeeded(); let one = sheet.content.range(of: from), two = sheet.content.range(of: to), range = NSUnionRange(one, two); guard one.length > 0, two.length > 0 else { return ([], "") }
+    window?.makeFirstResponder(sheet); sheet.setSelectedRange(range); return (sheet.selected(range), sheet.copied(range))
+  }
   /// The boxes of each piece of code in the paragraphs of a rendered text, by its words.
   public func codes(_ name: String) -> [(words: String, boxes: [NSRect])] {
     guard let sheet = named(name)?.sheet, let text = sheet.textStorage else { return [] }
