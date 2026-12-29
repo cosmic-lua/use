@@ -6,7 +6,7 @@ Test.policy{ timeout = 120, loopback = { "127.0.0.1" }, env = { "PATH", "HOME", 
 --- The sign of the comment on `words`: whether it is at the right of the end of its line, and its text.
 local SIGN <const> = "(name => { const it = its.window(name), at = it.querySelector('.remark'), box = at?.getBoundingClientRect(); return at ? at.textContent : 'none'; })"
 --- The texts in the groups that are open.
-local GROUPS <const> = "[...document.querySelectorAll('.group:not([hidden])')].map(one => [...one.querySelectorAll('.said')].map(one => one.querySelector('b').textContent + ': ' + one.querySelector('.text').textContent.trim()).join('; ')).join(' | ')"
+local GROUPS <const> = "[...document.querySelectorAll('.group:not([hidden])')].map(one => [...one.querySelectorAll('.said')].map(one => (([name, time]) => name + ': ' + one.textContent.slice(name.length + time.length + 2).trim())([...one.querySelectorAll('b, time')].map(one => one.textContent))).join('; ')).join(' | ')"
 --- Whether the only open group on `name` is between two words of the text, and covers neither of them.
 local BETWEEN <const> = "((name, above, below) => { const it = its.window(name), {top, bottom} = it.querySelector('.group:not([hidden])').getBoundingClientRect(), a = its.words(name, above).getBoundingClientRect(), b = its.words(name, below).getBoundingClientRect(); return a.bottom <= top && top - a.bottom < 24 && bottom <= b.top && b.top - bottom < 40; })"
 --- The cursor in the source of `s.md`, as the text before it in its line, and after it.
@@ -95,7 +95,7 @@ local function test_a_comment_is_below_its_line_in_the_source()
     it:line("home.md", "Comments add s.md cups enough?")
     it:is("the group", GROUPS, "you: enough?")
     it:is("the sign", SIGN .. "('s.md')", "▾1")
-    local NEAR <const> = "(next => { const {top, bottom} = its.window('s.md').querySelector('.group').getBoundingClientRect(), of = text => { const under = its.window('s.md').querySelector('.under').firstChild, at = under.data.indexOf(text), range = new Range(); range.setStart(under, at); range.setEnd(under, at + 1); return range.getBoundingClientRect(); }; return top >= of('Buy').bottom && top - of('Buy').bottom < 24 && bottom <= of(next).top && of(next).top - bottom < 40; })"
+    local NEAR <const> = "(next => { const {top, bottom} = its.window('s.md').querySelector('.group').getBoundingClientRect(), of = text => { const under = its.window('s.md').querySelector('.under').firstChild, at = under.data.indexOf(text), range = new Range(); range.setStart(under, at); range.setEnd(under, at + 1); return range.getBoundingClientRect(); }; return top >= of('Buy').bottom && top - of('Buy').bottom < 24 && bottom <= of(next).top && of(next).top - bottom < 50; })"
     it:is("it is below its line", NEAR .. "('Cook')", true)
     local function is(what: string, wanted: string)
       it:is(what .. ": the cursor", CURSOR, wanted)

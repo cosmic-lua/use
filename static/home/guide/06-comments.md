@@ -18,7 +18,9 @@ This also works in the source of a text, where the group is under the line: sele
 
 If you click in the tag and type there, the line runs, also while something is selected. On a phone, that line is a comment. Click in the text first to remove the selection. A line that begins with `|`, `<`, `>` or `Edit` runs on the selection.
 
-The apps for the Mac and the iPhone do not show the groups yet. They mark the words, and Cmd+Option+M waits for an answer in the tag.
+A comment shows how long ago it was written. Point at that time, or click it, to see the time in full.
+
+The app for the iPhone does not show the groups yet. It marks the words, and Cmd+Option+M waits for an answer in the tag.
 
 A comment is on its words. It moves with them if you change the text. If you delete the words, the sign becomes pale, and it is back if the words are back.
 
