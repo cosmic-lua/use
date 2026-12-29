@@ -1112,17 +1112,41 @@ local function get(window: Part): (true) | (nil, Failure)
   if name == "" then
     return nil, Failure.new("Get: the tag contains no file name. Type one at its start")
   end
+  local there, _ = Fs.status(place(name))
+  if there ~= nil and there.is_dir and not String.ends_with(name, "/") then
+    window.tag = name .. "/" .. (window.tag:match("^%s*%S+(.*)$") or " | ")
+    tagged(window)
+    name = name .. "/"
+  end
   local data, why = got(name)
   if data == nil then return nil, why end
   window.changed, window.blank = false, nil
   -- Record the old text, so that the person can undo the loss of unsaved changes.
   remember(window, data, false)
-  local was = window.holds or name
-  local other = place(was) ~= place(name)
+  local was = window.holds
+  local other = was == nil or place(was) ~= place(name)
   if other then
-    local step = (window.steps or {})[#(window.steps or {})]
-    if step ~= nil and data ~= window.body then step.from, step.to = was, name end
+    if was ~= nil then
+      local steps = window.steps or {}
+      -- Two files can have the same text.
+      if data == window.body then
+        steps[#steps + 1] = { at = 1, was = "", now = "", typed = 0 }
+        window.undone = nil
+      end
+      window.steps = steps
+      local step = steps[#steps]!
+      step.from, step.to = was, name
+    end
     going.holds(window, name)
+    -- The words that come and go, such as `Undo`, can be missing in a tag that a program wrote. `offer` adds them again.
+    local left = halves(window.tag) .. " "
+    local words: mut {string} = {}
+    for _, word in ipairs(String.split(window.offered, " ")) do
+      if index_of({ "Stop", "Undo", "Redo", "Put" }, word) == nil or left:find(" " .. word .. " ", 1, true) ~= nil then
+        words[#words + 1] = word
+      end
+    end
+    window.offered = table.concat(words, " ")
   end
   window.holds = name
   if data ~= window.body then
@@ -1650,7 +1674,7 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
     if window.waits == nil then tell({ kind = "came", id = window.id }) end
   end
   -- A line that starts again keeps the window where the person ran it.
-  window.asker = if again == true then window.asker or from.id else from.id end
+  window.asker = if again == true then window.asker or from.id elseif from.windows == nil then from.id else "" end
   local env = shell_env(cwd, window.id, window.asker!)
   if line ~= typed then env["OLDPWD"] = cwd_before end
   -- The values of the window's forms are variables of the shell.
@@ -3578,6 +3602,10 @@ local function write(path: string, data: string, person: boolean, asker?: string
     if part == false then
       page_tag = tag
     else
+      -- The name of a window that shows no file, such as `+echo`, can change to that of a file.
+      if part.windows == nil and part.holds == nil and name_of(part) ~= "" then
+        part.holds = name_of(part)
+      end
       part.tag = tag
     end
   elseif part == false then
@@ -3814,6 +3842,7 @@ local function back(): boolean
     if not column and one["body"] == false then
       local data, why = got(name_of(part))
       -- The pages of the documentation are not written yet.
+      part.holds = if data ~= nil then name_of(part) else nil end
       part.body = data or if Docs.holds(name_of(part)) then "" else tostring(why) end
     end
     if name_of(part) == "+notes" then part.tag = part.tag:gsub("%+notes", NOTES) end

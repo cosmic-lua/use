@@ -48,6 +48,7 @@ local function test_the_programs_of_the_guide_run()
     desk:line("guide/09-programs.md", "Dice")
     desk:follow("guide/+Dice", "Roll")
     desk:text("guide/+Dice", "You rolled")
+    local called = "guide/08-several-agents.md"
     -- The command `Go` shows another file in the window of its line.
     local id = desk:window("guide/09-programs.md").id
     desk:line("guide/09-programs.md", "Go guide/08-several-agents.md")
@@ -59,5 +60,30 @@ local function test_the_programs_of_the_guide_run()
     assert(desk:window("guide/09-programs.md").id == id and desk:window("guide/09-programs.md").state!.changed ~= true, desk:picture())
     desk:press("guide/09-programs.md", "Redo")
     desk:text("guide/08-several-agents.md", "# 8. ")
-  end, { files = { ["practice/bring.tl"] = program("guide/09-programs.md"), ["apps/Dice/main.tl"] = program("guide/10-apps.md"), ["apps/Go/main.tl"] = program("guide/10-apps.md", "Go") } })
+    -- Files with the same text, and a folder without its slash.
+    for _, name in ipairs({ "a.md", "b.md", "practice" }) do
+      desk:line(called, "Go " .. name)
+      called = if name == "practice" then "practice/" else name end
+      desk:wait(called, function(): true?
+        local window = desk:has(called)
+        return if window ~= nil and window.id == id and window.tag:find(" Undo ", 1, true) ~= nil then true else nil end
+      end)
+    end
+    assert(desk:window("practice/").state!.rendered == true, desk:picture())
+    for _, name in ipairs({ "b.md", "a.md", "guide/08-several-agents.md" }) do
+      desk:press(called, "Undo")
+      called = name
+      desk:wait(called, function(): true?
+        return if desk:has(called) ~= nil then true else nil end
+      end)
+    end
+    -- In the window of an output.
+    desk:line("home.md", "echo hello")
+    desk:text("+echo", "hello")
+    desk:line("+echo", "Go a.md")
+    desk:text("a.md", "same")
+    assert(desk:window("a.md").state!.rendered == true, desk:picture())
+    desk:press("a.md", "Undo")
+    desk:window("+echo")
+  end, { files = { ["a.md"] = "same", ["b.md"] = "same", ["practice/bring.tl"] = program("guide/09-programs.md"), ["apps/Dice/main.tl"] = program("guide/10-apps.md"), ["apps/Go/main.tl"] = program("guide/10-apps.md", "Go") } })
 end
