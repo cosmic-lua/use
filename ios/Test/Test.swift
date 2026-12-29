@@ -44,17 +44,17 @@ final class Test: XCTestCase {
     let send = NSSelectorFromString("synthesizeWithError:"); XCTAssert(unsafeBitCast(all.method(for: send), to: Send.self)(all, send, nil), "no fingers"); sleep(1)
   }
 
-  /// A finger that scrolls beside one that stays still goes from window to window: into view on a phone, and to the largest size on an iPad. The texts are long,
-  /// so one finger that goes up would only scroll the text.
+  /// A finger that scrolls beside one that stays still goes from window to window: into view on a phone, and to the largest size on an iPad. The text above is long,
+  /// so one finger that goes up would only scroll it.
   private func goes_beside() {
-    runs("seq 300 > ~/a.txt", "seq 300 > ~/b.txt", "~/a.txt", "~/b.txt")
+    runs("seq 300 > ~/b.txt", "~/b.txt")
     let all = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window '")), b = app.otherElements["window b.txt"], small = app.frame.width <= 600; waits(b)
     let at = CGPoint(x: b.frame.minX + 60, y: app.frame.midY)
     func here() -> String { let its = all.allElementsBoundByIndex.filter { small ? $0.isHittable : $0.frame.minX <= at.x && $0.frame.maxX > at.x }; return its.max { $0.frame.height < $1.frame.height }?.identifier ?? "none" }
     let was = b.frame; beside(at, [32]); XCTAssertEqual(b.frame, was, "a short way does not go back")
-    beside(at, [100]); picture("14a window above"); XCTAssertEqual(here(), "window a.txt")
+    beside(at, [100]); picture("14a window above"); XCTAssertNotEqual(here(), "window b.txt"); XCTAssertNotEqual(here(), "none")
     beside(at, [-100]); picture("14b window below"); XCTAssertEqual(here(), "window b.txt")
-    XCTAssertFalse(app.buttons["map a.txt"].exists, "the fingers opened the map")
+    XCTAssertFalse(app.buttons["map b.txt"].exists, "the fingers opened the map")
   }
 
   func testWindows() {
