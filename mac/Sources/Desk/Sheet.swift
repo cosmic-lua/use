@@ -132,7 +132,8 @@ final class Sheet: Reader {
         let id = ObjectIdentifier(box); if let known = frames[id] { return known }
         let one = frame(box, room: room, widths: &widths, tables: &tables); frames[id] = one; return one
       }
-      out.addAttribute(.paragraphStyle, value: style, range: line.range)
+      if case .cell(_, let column, let table)? = line.boxes.last?.kind { room = widths[ObjectIdentifier(table)]![column] }
+      out.addAttributes([.paragraphStyle: style, Self.lost: textContainer!.size.width - room + line.left * size], range: line.range)
       // A line that is higher than its letters has them at its foot. This moves them to the middle.
       if !line.items, let font = out.attribute(.font, at: line.range.location, effectiveRange: nil) as? NSFont { out.addAttribute(.baselineOffset, value: max((high - font.ascender + font.descender) / 2, 0), range: line.range) }
       if wide {
@@ -220,11 +221,35 @@ final class Sheet: Reader {
       // Code in a paragraph.
       if face.code, !face.button {
         look.text.withAlphaComponent(0.13).setFill(); let high = (face.size * look.size * 1.3).rounded(), space = Self.room(face, look.size)
-        for box in boxes(range) { NSBezierPath(roundedRect: NSRect(x: box.minX - space, y: box.maxY - high, width: box.width + space, height: high), xRadius: look.round, yRadius: look.round).fill() }
+        for box in pieces(range, space) { NSBezierPath(roundedRect: NSRect(x: box.minX, y: box.maxY - high, width: box.width, height: high), xRadius: look.round, yRadius: look.round).fill() }
       }
       guard face.button, let box = button(range, face) else { return }
       look.tag.setFill(); look.line.setStroke(); let edge = NSBezierPath(rect: box.insetBy(dx: 0.5, dy: 0.5)); edge.fill(); edge.stroke()
     }
+  }
+  /// Returns the box of the code `range` in each line, which is as wide as its letters there and `space` on both sides.
+  func pieces(_ range: NSRange, _ space: CGFloat) -> [NSRect] {
+    let manager = layoutManager!, all = manager.glyphRange(forCharacterRange: range, actualCharacterRange: nil), at = textContainerOrigin; var out: [NSRect] = []
+    manager.enumerateLineFragments(forGlyphRange: all) { _, used, container, line, _ in
+      var its = manager.characterRange(forGlyphRange: NSIntersectionRange(line, all), actualGlyphRange: nil)
+      while its.length > 0, self.content.character(at: NSMaxRange(its) - 1) == 32 { its.length -= 1 }
+      if its.length == 0 { return }
+      let box = manager.boundingRect(forGlyphRange: manager.glyphRange(forCharacterRange: its, actualCharacterRange: nil), in: container)
+      // The last letter has the space at its right already.
+      let end = self.textStorage!.attribute(.kern, at: NSMaxRange(its) - 1, effectiveRange: nil) == nil ? box.maxX + space : box.maxX
+      out.append(NSRect(x: box.minX - space, y: box.minY, width: end - box.minX + space, height: box.height).offsetBy(dx: at.x, dy: at.y))
+    }
+    return out
+  }
+  /// The width of the text that a line does not have, because of its boxes and its place in a list.
+  private static let lost = NSAttributedString.Key("lost")
+  /// Code in a paragraph goes to the next line as a whole. If it is longer than a line, it breaks at a space or after a slash.
+  @objc(layoutManager:shouldBreakLineByWordBeforeCharacterAtIndex:) func breaks(_ manager: NSLayoutManager, before at: Int) -> Bool {
+    let storage = textStorage!; guard at > 0, at < storage.length, let face = storage.attribute(Self.face, at: at, effectiveRange: nil) as? Paper.Face, face.code, !face.button else { return true }
+    let all = whole(at) { $0.code && !$0.button }; if all.location == at { return true }
+    let lost = storage.attribute(Self.lost, at: at, effectiveRange: nil) as? CGFloat ?? 0
+    if storage.attributedSubstring(from: all).size().width <= textContainer!.size.width - lost { return false }
+    return [32, 47].contains(content.character(at: at - 1))
   }
   /// Returns the box of the button that has `range`. Its look can change in the middle.
   private func button(_ range: NSRange, _ face: Paper.Face) -> NSRect? {

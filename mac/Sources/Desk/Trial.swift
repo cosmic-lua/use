@@ -6,6 +6,15 @@ extension Page {
   /// The window whose name is `name`.
   func named(_ name: String) -> WindowView? { windows.values.first { $0.name == name } }
   public func text(_ name: String) -> String? { named(name)?.text }
+  /// The boxes of each piece of code in the paragraphs of a rendered text, by its words.
+  public func pieces(_ name: String) -> [(words: String, boxes: [NSRect])] {
+    guard let sheet = named(name)?.sheet, let text = sheet.textStorage else { return [] }
+    var out: [(String, [NSRect])] = []
+    text.enumerateAttribute(Sheet.face, in: NSRange(location: 0, length: text.length)) { face, range, _ in
+      if let face = face as? Paper.Face, face.code, !face.button { out.append((sheet.content.substring(with: range), sheet.pieces(range, 4))) }
+    }
+    return out
+  }
   public func tag(_ name: String) -> String? { named(name)?.tag_.text }
   /// Whether a command in the tag of a window has something to do.
   public func offers(_ command: String, in name: String) -> Bool? { named(name).map { one in one.tag_.words.contains { one.tag_.content.substring(with: $0) == command } } }
