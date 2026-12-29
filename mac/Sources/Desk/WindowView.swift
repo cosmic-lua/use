@@ -192,6 +192,13 @@ final class WindowView: Plain, Owner {
     if rendered && sheet.reveal(range) == nil { return }
     hold(range, jumped: true); view.sight(view.selectedRange())
   }
+  /// The place for the pointer: on the first letter of the selection, or if that is not in sight, at the start of the text in sight.
+  var spot: NSPoint {
+    let seen = scroll.documentVisibleRect, at = view.selectedRange().location
+    let box = view.boxes(NSRange(location: at, length: at < view.content.length ? 1 : 0)).first { seen.contains(NSPoint(x: $0.midX, y: $0.midY)) }
+    let point = box.map { NSPoint(x: $0.minX + 4, y: $0.maxY - 4) } ?? NSPoint(x: seen.minX + body.look.pad + 4, y: seen.minY + min(14 + body.look.high - 4, seen.height / 2))
+    return view.convert(point, to: nil)
+  }
   /// Selects a part of the source, or nothing if it is empty.
   func hold(_ range: NSRange, jumped: Bool = false) {
     selecting = true; defer { selecting = false }

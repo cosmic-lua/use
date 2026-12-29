@@ -109,7 +109,7 @@ final class Tag: Text {
     }
     down = false; needsDisplay = true
     // The program can change the tag while the button is down.
-    if words.contains(where: { content.substring(with: $0) == name }) { press(name) }
+    if words.contains(where: { content.substring(with: $0) == name }) { if let owner { owner.page?.hand.pressed(name, in: owner.id) }; press(name) }
   }
 
   override func becomeFirstResponder() -> Bool { let did = super.becomeFirstResponder(); if did { window_?.choose() }; return did }

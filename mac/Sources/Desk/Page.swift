@@ -70,6 +70,8 @@ public final class Page: NSView, Owner {
   required init?(coder: NSCoder) { fatalError() }
   public override var isFlipped: Bool { true }
 
+  let hand = Hand()
+
   // MARK: The machine
 
   /// Starts the machine. With `plain` it runs the original of each program. A locked machine first asks the person.
@@ -211,9 +213,9 @@ public final class Page: NSView, Owner {
     case "theme": if let theme = it.theme { style = theme }
     case "shortcuts": shortcuts = it.shortcuts?.all ?? [:]
 
-    case "focus": if let one { jump(one) }
+    case "focus": if let one { jump(one); lead(to: one) }
     case "came": if map == nil, let id = it.id, let n = strip.column(of: id) { strip.show(n); tell() }
-    case "show": if let one, let from = it.from, let to = it.to { if it.jump == true { jump(one) { one.show(from, to) } } else { one.show(from, to) } }
+    case "show": if let one, let from = it.from, let to = it.to { if it.jump == true { jump(one) { one.show(from, to) }; lead(to: one) } else { one.show(from, to) } }
     case "select": if let from = it.from, let to = it.to { one?.chosen(from, to, mine: it.mine == true) }
     case "light": if let from = it.from, let to = it.to { one?.light(from, to) }
     case "latest": one?.latest()
@@ -237,17 +239,39 @@ public final class Page: NSView, Owner {
 
   /// Shows exactly the columns and windows that `rows` lists.
   private func lay(_ rows: [Message.Column]) {
+    // A click on `Del` closes its window.
+    var closed: (id: String, column: String, n: Int)?
+    if let press = hand.command, press.name == "Del", let n = strip.column(of: press.id), let k = strip.columns[n].windows.firstIndex(where: { $0.id == press.id }) { closed = (press.id, strip.columns[n].id, k) }
     strip.lay(rows); layouts += 1; edges.forEach { $0.cancel() }
     var left = Set(windows.keys).union(columns.keys)
     for row in rows {
       if columns[row.id] == nil { let one = ColumnView(id: row.id, page: self); columns[row.id] = one; addSubview(one) }
       left.remove(row.id)
-      for its in row.windows { if windows[its.id] == nil { let one = WindowView(id: its.id, page: self); windows[its.id] = one; area.addSubview(one) }; left.remove(its.id) }
+      for its in row.windows { if windows[its.id] == nil { let one = WindowView(id: its.id, page: self); windows[its.id] = one; area.addSubview(one); hand.new.insert(its.id) }; left.remove(its.id) }
     }
     if let one = talk.one, left.contains(one.id) { talk.quit(there: false) }
     for id in left { windows.removeValue(forKey: id)?.removeFromSuperview(); columns.removeValue(forKey: id)?.removeFromSuperview() }
     room(); needsLayout = true; meet()
+    if let id = hand.carried, strip.column(of: id) != nil { hand.carried = nil; hold(id) }
+    if let closed, left.contains(closed.id), !hand.returns(from: closed.id) { next(closed.column, closed.n) }
   }
+  /// Puts the pointer into the window that a click has opened or found. A command of a tag leaves it where it is, for another click, unless the window is new.
+  private func lead(to one: WindowView) {
+    let new = hand.new.contains(one.id)
+    if map == nil && (new || hand.command == nil) { layoutSubtreeIfNeeded(); hand.follow(to: screen(one.spot), opens: new ? one.id : nil) }
+  }
+  /// Keeps the pointer on the handle of a window or a column that has moved.
+  private func hold(_ id: String) {
+    layoutSubtreeIfNeeded()
+    if let handle = windows[id]?.handle ?? columns[id]?.handle, handle.superview?.isHidden == false { hand.follow(to: screen(handle.convert(NSPoint(x: handle.bounds.midX, y: handle.bounds.midY), to: nil))) }
+  }
+  /// After `Del`, puts the pointer on the `Del` of the window that came up to the place `n` of a column, for another click.
+  private func next(_ column: String, _ n: Int) {
+    guard map == nil, let row = strip.seen.map({ strip.columns[$0] }).first(where: { $0.id == column }), n < row.windows.count, let tag = windows[row.windows[n].id]?.tag_ else { return }
+    layoutSubtreeIfNeeded()
+    if let del = tag.words.first(where: { tag.content.substring(with: $0) == "Del" }), let box = tag.boxes(del).first { hand.follow(to: screen(tag.convert(NSPoint(x: box.minX + 4, y: box.maxY - 4), to: nil))) }
+  }
+  private func screen(_ point: NSPoint) -> NSPoint { window?.convertPoint(toScreen: point) ?? point }
   private func dress() {
     let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
     look = Look(style, dark: style.scheme == "dark" || (style.scheme != "light" && dark))
@@ -330,9 +354,10 @@ public final class Page: NSView, Owner {
       needsLayout = true; layoutSubtreeIfNeeded()
     }
     let onto = numbers.onto; numbers.dragging = false; numbers.onto = nil; needsLayout = true
-    if let onto { return write("\(id)/ctl", "move \(onto)") }
+    hand.dragged()
+    if let onto { hand.carried = id; return write("\(id)/ctl", "move \(onto)") }
     if !moved { layoutSubtreeIfNeeded(); measured(); one?.sized = true; strip.most(id) }
-    keep()
+    keep(); hold(id)
   }
   /// Moves a window or a column to `point` of the area below the tag of the page. `was` is the layout before.
   func drop(_ id: String, at point: NSPoint, from was: Strip) {
@@ -427,6 +452,7 @@ public final class Page: NSView, Owner {
   /// Does what the person's file `shortcuts.tl` says about these keys: for the tag or window with the cursor, or else for the active window. Returns false if
   /// it says nothing about them.
   public func shortcut(_ event: NSEvent) -> Bool {
+    hand.typed()
     let at = window?.firstResponder
     // Escape stops the microphone, unless it ends something else first.
     if event.keyCode == 53, talk.live, map == nil, (at as? Tag)?.window_?.seeking == nil, (at as? NSTextView)?.hasMarkedText() != true { talk.stop(); return true }

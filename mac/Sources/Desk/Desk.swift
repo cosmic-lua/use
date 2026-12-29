@@ -13,8 +13,9 @@ public final class Desk: NSObject, NSWindowDelegate {
     super.init()
     window.title = "cosmic"; window.titlebarAppearsTransparent = true; window.isReleasedWhenClosed = false; window.tabbingMode = .disallowed
     window.minSize = NSSize(width: 360, height: 240); window.contentView = page; window.delegate = self; window.center()
-    watch = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .scrollWheel]) { [weak self] event in
+    watch = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .scrollWheel, .leftMouseDown]) { [weak self] event in
       guard let self, event.window === self.window else { return event }
+      if event.type == .leftMouseDown { self.page.hand.clicked(); return event }
       return (event.type == .keyDown ? self.page.shortcut(event) : self.page.swiped(event)) ? nil : event
     }
   }
