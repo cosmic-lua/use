@@ -146,8 +146,17 @@ class Tag {
     element.addEventListener('pointerleave', () => { button.leave(); Tag.mark(); });
     for (const type of ['pointerenter', 'focus', 'blur']) element.addEventListener(type, () => Tag.mark());
     for (const [type, down] of [['pointerdown', true], ['pointerup', false], ['pointerleave', false]]) element.addEventListener(type, () => button.element.classList.toggle('down', down));
-    // A tap on a command does not move the cursor, so the keyboard stays closed. Quick clicks on a command each run it, and select nothing.
-    element.addEventListener('mousedown', event => { const word = (finger || event.button === 0) && this.under(event)?.toString(); if ((word && (finger || word === 'Talk' || event.detail > 1)) || (finger && this.under(event, true))) event.preventDefault(); });
+    // A press on a command does not move the cursor: the person goes on in the text, and the keyboard of a phone stays closed. A drag from it selects text.
+    element.addEventListener('mousedown', event => {
+      this.pressed = !finger && event.button === 0 && !event.shiftKey && this.on(event) ? event : undefined;
+      if (this.pressed || (finger && (this.under(event) || this.under(event, true)))) event.preventDefault();
+    });
+    element.addEventListener('pointermove', event => {
+      const {pressed} = this; if (!pressed || !(event.buttons & 1) || (!pressed.drags && Math.hypot(event.clientX - pressed.clientX, event.clientY - pressed.clientY) < 4)) return;
+      const place = ({clientX: x, clientY: y}) => document.caretPositionFromPoint?.(x, y) ?? caret(x, y), node = element.firstChild;
+      if (!pressed.drags) { pressed.drags = place(pressed); element.setPointerCapture(event.pointerId); element.focus({preventScroll: true}); }
+      const from = pressed.drags, to = place(event); if (from?.offsetNode === node && to?.offsetNode === node) getSelection().setBaseAndExtent(node, from.offset, node, to.offset);
+    });
     element.addEventListener('click', event => {
       if (finger) {
         const word = this.under(event);
@@ -156,11 +165,10 @@ class Tag {
         else if (owner.held?.text && !owner.held.jumped && !this.mode) owner.begin();
         return;
       }
-      // Speech goes to the position of the cursor, so the cursor does not move.
-      if (this.under(event)?.toString() === 'Talk') { this.press('Talk'); return; }
-      const range = getSelection().isCollapsed ? this.at() : undefined, box = range?.getBoundingClientRect();
-      // A click beside a word also moves the cursor to the word, but it runs nothing.
-      if (box && over(box, event)) this.press(range.toString());
+      const {pressed} = this, word = pressed && !pressed.drags && this.on(event)?.toString(); this.pressed = undefined; if (!word) return;
+      // From another window, the cursor goes to the text of this one. `Talk` itself goes to the last cursor here.
+      if (owner.kind === 'window' && word !== 'Talk' && !owner.element.contains(document.activeElement)) owner.box.focus({preventScroll: true});
+      this.press(word);
     });
   }
   /** Returns the ranges of the commands, according to the program, or if `dim` is true, of those that have nothing to do now. */
@@ -174,6 +182,8 @@ class Tag {
   }
   /** Returns the command under a finger, with a larger margin than for a mouse, or one that has nothing to do now if `dim` is true. */
   under({clientX: x, clientY: y}, dim) { return this.commands(dim).find(range => [...range.getClientRects()].some(({left, right, top, bottom}) => x >= left - 4 && x <= right + 4 && y >= top - 6 && y <= bottom + 6)); }
+  /** Returns the range of the command on which the mouse is. */
+  on(event) { return this.commands().find(range => over(range.getBoundingClientRect(), event)); }
   /** Returns the range of the command that contains the cursor. */
   at() {
     const {focusNode, focusOffset} = getSelection();
