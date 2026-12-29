@@ -370,6 +370,9 @@ local record Going
   mut comment: function(part: Part?, rest: string): (true) | (nil, Failure)
   --- Shows the comment at the cursor, or the next one.
   mut commented: function(window: Part): (true) | (nil, Failure)
+  --- What Enter does in the text of a console, and what the keys `Run`, `Now` and `Comment` do.
+  mut enters: function(window: Part)
+  mut does: function(window: Part, key: string, what: {string: Json.Value}, does: function(part: Part?, line: string): (true) | (nil, Failure)): (true) | (nil, Failure)
   mut lists: function(name: string): boolean
   --- Tells the page the columns to show.
   mut strip: function()
@@ -458,7 +461,11 @@ local going: Going = {
   comments = function(): string return "" end, comment = function(_: Part?, _: string): (true) | (nil, Failure)
     return true
   end,
-  commented = function(_: Part): (true) | (nil, Failure) return true end,
+  commented = function(_: Part): (true) | (nil, Failure) return true end, enters = function(_: Part)
+  end,
+  does = function(_: Part, _: string, _: {string: Json.Value}, _: function(part: Part?, line: string): (true) | (nil, Failure)): (true) | (nil, Failure)
+    return true
+  end,
   completed = function() end, nearest = function(_: Part, _: boolean) end, column = function(_: string): Part?
     return nil
   end,
@@ -3227,34 +3234,30 @@ local function addressed()
 end
 
 --- Sends a text to the program that reads the person's input, such as an agent:
---- - the selection, as JSON with its `text` and position
+--- - what the person has selected
 --- - otherwise the line after the bar, if the program of this window takes lines, or the whole text
 ---
---- A text that belongs only to the person is emptied in the same step, so that later typing belongs to the next message. If `now` is true, the
---- program must stop its current work and handle this text first.
-local function send(window: Part, rest: string, now: boolean): (true) | (nil, Failure)
-  local from = window
-  local what: {string: Json.Value}? = nil
-  if String.starts_with(rest, "{") then
-    local got_it, why = Json.decode_object(rest)
-    if got_it == nil then return nil, why end
-    what = got_it
-  end
+--- A text that belongs only to the person loses these words in the same step. What the person types before the page knows that belongs to the next message
+--- (lib/updates.tl). If `now` is true, the program must stop its current work and handle this text first.
+local function send(from: Part, now: boolean): (true) | (nil, Failure)
+  local held = if by_person then from.selected else nil end
+  local what = if held ~= nil and String.trim(Json.string_of(held["text"]) or "") ~= "" then held else nil end
   local takes = from.input == true and what == nil
   local text = if what ~= nil then quoted_of(from, what) elseif takes then after_bar(from) else fresh(from.body, name_of(from)) end
-  --- The remaining text of a window that belongs only to the person.
-  local left = ""
-  if what ~= nil and is_free(from) then
-    local start, past = Lines.byte(from.body, Json.integer_of(what["start"]) or 0), Lines.byte(from.body, Json.integer_of(what["end"]) or 0)
-    text = fresh(from.body:sub(start + 1, past), name_of(from))
-    left = from.body:sub(1, start) .. from.body:sub(past + 1)
+  --- The remaining text of a window that belongs only to the person, and the position of the cursor after a selection.
+  local left, at = "", 0
+  if what ~= nil then
+    local dot = dot_of(from)
+    at = dot.past
+    if is_free(from) then
+      text = fresh(from.body:sub(dot.from, dot.past - 1), name_of(from))
+      left, at = from.body:sub(1, dot.from - 1) .. from.body:sub(dot.past), dot.from
+    end
   end
   text = String.trim(text)
   if text == "" then return true end
   local to = if takes then from else reader(from) end
   if to == nil then
-    -- The page may have already emptied its copy.
-    set_body(from, from.body)
     return nil, Failure.new("Send: there is no agent to receive this. Type Claude, Gemini or Agent in a tag, and press Enter")
   end
   local event: mut {string: Json.Value} = { kind = "line", text = text }
@@ -3266,6 +3269,11 @@ local function send(window: Part, rest: string, now: boolean): (true) | (nil, Fa
     offer(from)
   elseif what == nil and not takes then
     event["text"] = "[" .. called_by(from, to.id) .. "](<" .. called_by(from, to.id) .. ">)\n\n" .. text
+  end
+  if what ~= nil then
+    -- Nothing is selected any more, and the cursor is where the selection was.
+    from.selected = nil
+    tell({ kind = "select", id = from.id, from = Lines.units(from.body, at - 1), to = Lines.units(from.body, at - 1) })
   end
   if not happened(to, event) then wake(to, event) end
   tell({ kind = "latest", id = to.id })
@@ -3448,46 +3456,6 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     going.nearest(window, true)
     return true
   end,
-  -- `key WHAT STATE` handles the commands Run, Now and Comment. STATE is JSON: `here`, whether the cursor is in the tag; `asking`, whether
-  -- the tag waits for the words of a comment; and `words`, whether it has some. The page then does what `act` says.
-  key = function(window: Part, rest: string): (true) | (nil, Failure)
-    local what, text = rest:match("^(%a+) (.*)$")
-    local keys, why = Json.decode_object(text or "{}")
-    if keys == nil then return nil, why end
-    local here, asking, its = keys["here"] == true, keys["asking"] == true, window.selected or {}
-    local selected = String.trim(Json.string_of(its["text"]) or "") ~= ""
-    -- The words of a comment are in the tag, or are not there yet.
-    local noting, in_text = here and asking and keys["words"] == true, not here or asking
-    local now, sends, act = what == "Now", false, ""
-    for _, one in ipairs(commands(window.tag, true)) do
-      if one.word == "Send" then sends = true end
-    end
-    if what == "Comment" then
-      -- The words of a comment that the page has just shown are selected too.
-      local shown = its["jumped"] == true
-      if shown then
-        shown = false
-        local dot = dot_of(window)
-        for _, one in ipairs(going.sheet(window).marks) do
-          shown = shown or (one.kind == "comment" and one.closed ~= true and one.on.from == dot.from and one.on.past == dot.past)
-        end
-      end
-      if not noting and (not selected or shown) then return going.commented(window) end
-      act = "comment"
-    elseif noting then
-      act = "comment"
-    elseif now then
-      act = "now"
-    elseif selected and in_text and not (is_free(window) and sends) then
-      act = "run"
-    elseif sends then
-      act = "send"
-    elseif not here and not window.rendered then
-      act = "run"
-    end
-    if act ~= "" then tell({ kind = "act", id = window.id, how = act }) end
-    return true
-  end,
   -- For the apps in mac/ and ios/: a click on a time shows the full time in its place. Another click shows the time since then. The page shows it in a
   -- box (times.js).
   whole = function(_: Part, rest: string): (true) | (nil, Failure)
@@ -3623,11 +3591,11 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     plumb(from, rest)
     return true
   end,
-  send = function(window: Part, rest: string): (true) | (nil, Failure)
-    return send(window, rest, false)
+  send = function(window: Part): (true) | (nil, Failure)
+    return send(window, false)
   end,
-  now = function(window: Part, rest: string): (true) | (nil, Failure)
-    return send(window, rest, true)
+  now = function(window: Part): (true) | (nil, Failure)
+    return send(window, true)
   end,
   line = function(window: Part, rest: string): (true) | (nil, Failure)
     set_line(window, rest)
@@ -3669,16 +3637,6 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     -- The slash at the end keeps a space before it.
     window.folder = if rest ~= "" then (rest:gsub("(.)/$", "%1")) else nil end
     going.unkept = true
-    return true
-  end,
-  -- `again LINE` runs a line above the end of the text of a console again. LINE is JSON with the `line`.
-  again = function(window: Part, rest: string): (true) | (nil, Failure)
-    local what, why = Json.decode_object(rest)
-    if what == nil then return nil, why end
-    local line = Json.string_of(what["line"])
-    if window.console ~= nil and line ~= nil and String.trim(line) ~= "" then
-      Console.enters(window, line, false)
-    end
     return true
   end,
 }
@@ -3838,15 +3796,20 @@ end
 --- Runs one `ctl` command.
 local type Does = function(Part?, string): (true) | (nil, Failure)
 
---- `enter WHAT` handles Enter in a tag, or `Comment`. WHAT is JSON:
+--- `enter WHAT` handles Enter in a tag. WHAT is JSON:
 --- - `from` and `to`: the selection in the tag
---- - `comment`: whether the command was `Comment`
+--- - `here`: for `key`, whether the cursor is in the tag
 --- - `fresh`: whether the line after the bar was typed since the last Enter
 --- - `asking`: the line that the words for a comment replaced, `comment` if they are one in any case, and the `id` of the comment that they answer
---- - `held`: the selection in the window
-local function enter(part: Part?, text: string, does: Does): (true) | (nil, Failure)
-  local what, why = Json.decode_object(text)
-  if what == nil then return nil, why end
+--- - `lines`: the selected words of a rendered text as the person sees them, if a line break in them is not one of the text
+--- - `body`: for Enter in the text of a console, only this
+---
+--- With `comment`, the line is a comment in any case.
+local function enter(part: Part?, what: {string: Json.Value}, does: Does, comment?: boolean): (true) | (nil, Failure)
+  if what["body"] == true then
+    if part ~= nil then going.enters(part) end
+    return true
+  end
   local tag = if part ~= nil then part.tag else page_tag end
   local is_window = part ~= nil and part.windows == nil
   local from, to = Lines.byte(tag, Json.integer_of(what["from"]) or 0), Lines.byte(tag, Json.integer_of(what["to"]) or 0)
@@ -3857,7 +3820,7 @@ local function enter(part: Part?, text: string, does: Does): (true) | (nil, Fail
     told_status(part)
   end
   local asking = if what["asking"] ~= nil then Json.object_of(what["asking"]) else nil end
-  local held = if what["held"] ~= nil then Json.object_of(what["held"]) else nil end
+  local held = if is_window then assert(part).selected else nil end
   local text_held = if held ~= nil then Json.string_of(held["text"]) or "" else "" end
   -- A line that Up has just brought back counts as typed, also before the page has shown it.
   local past = if part ~= nil then part.past else going.past end
@@ -3886,10 +3849,7 @@ local function enter(part: Part?, text: string, does: Does): (true) | (nil, Fail
     tell({ kind = "entered", id = window.id, how = "comment", text = if asking ~= nil then Json.string_of(asking["line"]) or "" else "" end })
     return true
   end
-  if what["comment"] == true then
-    if is_window then return give() end
-    return true
-  end
+  if comment == true then return give() end
   local chosen = String.trim(tag:sub(from + 1, to))
   -- After Cmd+K, the whole line is selected. That is the line, and not a part of it.
   if chosen == line and from >= bar then chosen = "" end
@@ -4098,22 +4058,21 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     going.keep()
     return true
   end
-  if word == "enter" then
+  if word == "enter" or word == "key" then
+    -- `key WHAT STATE` is `Run`, `Now` or `Comment` for a window. STATE is that of `enter`.
+    local key, how = rest:match("^(%a*) ?(.*)$")
+    local what, why = Json.decode_object(how or "{}")
+    if what == nil then return nil, why end
     going.completed()
-    return enter(part, rest, control)
+    if word == "enter" then return enter(part, what, control) end
+    if part == nil then return true end
+    return going.does(part, key or "", what, control)
   end
   if word == "complete" then return going.complete(part, rest) end
   if word == "past" then return going.recall(part, rest) end
   if word == "pick" then return going.pick(part, rest) end
   local match = if word == "press" then rest:match("^Complete (%d+)$") else nil end
   if match ~= nil then return going.complete(part, '{"match":' .. match .. "}") end
-  -- `runs JSON` runs the selected `text`, which can have several lines.
-  if word == "runs" and part ~= nil then
-    local its, why = Json.decode_object(rest)
-    if its == nil then return nil, why end
-    local text = Json.string_of(its["text"]) or ""
-    return control(part, "run " .. if part.input == true then (text:gsub("%s*\n%s*", " ")) else Lines.joined(text) end)
-  end
   -- `word LINE` does a word of the tags for the app of that name ([`Link.word`]).
   if word == "word" then
     local its = Words.of(rest)
@@ -4406,7 +4365,7 @@ going.comment = function(part: Part?, rest: string): (true) | (nil, Failure)
       sheet:fold(id!, false, false)
       Outline.open(assert(window), one.on.from - 1)
       tell({ kind = "show", id = assert(window).id, from = Lines.units(body, one.on.from - 1), to = Lines.units(body, one.on.past - 1) })
-      tell({ kind = "act", id = assert(window).id, how = "comment " .. id! })
+      tell({ kind = "answer", id = assert(window).id, how = id! })
       return true
     end
     return nil, Failure.new("there is no comment " .. id! .. " on " .. sheet.name)
@@ -4448,6 +4407,50 @@ going.comment = function(part: Part?, rest: string): (true) | (nil, Failure)
     end
   end
   return true
+end
+
+--- Enter in the text of a console. The line at the end goes to the program, wherever the cursor is in it. A line above goes there again, and does not
+--- change. Then the cursor is at the end.
+going.enters = function(window: Part)
+  if window.console == nil then return end
+  local body, at = window.body, dot_of(window).past
+  local past = body:find("\n", at, true)
+  tell({ kind = "cursor", id = window.id, body = true, to = Lines.units(body, #body) })
+  if past ~= nil then
+    local line = body:sub(Lines.start(body, Lines.at(body, at)), past - 1)
+    if String.trim(line) ~= "" then Console.enters(window, line, false) end
+  else
+    Console.typed(window, body .. "\n", 1)
+    sent_body(window)
+    offer(window)
+  end
+  tell({ kind = "latest", id = window.id })
+end
+
+--- `key WHAT STATE`: does what `Run`, `Now` or `Comment` means at this moment (lib/acts.tl).
+going.does = function(window: Part, key: string, what: {string: Json.Value}, does: function(part: Part?, line: string): (true) | (nil, Failure)): (true) | (nil, Failure)
+  local its: {string: Json.Value} = window.selected or {}
+  local dot, asking = dot_of(window), if what["asking"] ~= nil then Json.object_of(what["asking"]) else nil end
+  local sends, shown = false, false
+  for _, one in ipairs(commands(window.tag, true)) do
+    if one.word == "Send" then sends = true end
+  end
+  -- The words of a comment that the page has just shown are selected too.
+  for _, one in ipairs(going.sheet(window).marks) do
+    shown = shown or (its["jumped"] == true and one.kind == "comment" and one.closed ~= true and one.on.from == dot.from and one.on.past == dot.past)
+  end
+  local act = require("lib.acts").of(key, { here = what["here"] == true, asking = asking ~= nil, words = after_bar(window) ~= "", selected = String.trim(Json.string_of(its["text"]) or "") ~= "", shown = shown, sends = sends, free = is_free(window), rendered = window.rendered, console = window.console ~= nil })
+  if act == "comment" then return enter(window, what, does, true) end
+  if act == "answer" then return going.commented(window) end
+  if act == "send" or act == "now" then return send(window, act == "now") end
+  if act == "enter" then going.enters(window) end
+  if act ~= "run" then return true end
+  local text = String.trim(Json.string_of(what["lines"]) or Json.string_of(its["text"]) or "")
+  if text == "" and not window.rendered then
+    text = String.trim(window.body:match("[^\n]*", Lines.start(window.body, Lines.at(window.body, dot.from))) or "")
+  end
+  if text == "" then return true end
+  return does(window, "run " .. if window.input == true then (text:gsub("%s*\n%s*", " ")) else Lines.joined(text) end)
 end
 
 going.commented = function(window: Part): (true) | (nil, Failure)

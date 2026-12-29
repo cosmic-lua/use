@@ -199,7 +199,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
       if it.how == "before" { one.before = place } else { one.restore(place) }
     // The app has no history of its own.
     case .back: break
-    case .act: one?.tag_.acts(it.how ?? "")
+    case .answer: one?.answers(it.how ?? "")
     // A command that needs the page. The words of a comment that the person types now belong to it.
     case .does: _ = its?.act(it.how ?? "", here: one?.asking != nil && its?.isFirstResponder == true, asked: true)
     case .entered: one?.entered(it.how ?? "", it.text ?? "")

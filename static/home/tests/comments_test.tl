@@ -175,7 +175,7 @@ local function test_the_window_shows_the_open_comments_and_follows_them()
     -- `Answer` goes to the comment on the page.
     local after = #desk.said
     desk:follow("+Comments", "Answer")
-    desk:heard("act", function(said): boolean return said.how == "comment c1" end, after)
+    desk:heard("answer", function(said): boolean return said.how == "c1" end, after)
     assert(comment(desk, "s.md", { id = "c1", words = "for eight" }) == nil)
     desk:text("+Comments", "for eight")
     desk:follow("+Comments", "Close")
@@ -191,22 +191,19 @@ end
 
 local function test_the_commands_know_whether_words_are_a_comment()
   Desk.run(function(desk)
-    local function does(name: string, line: string, how: string)
-      local after = #desk.said
-      desk:ctl(name, "key " .. line)
-      desk:heard("act", function(said): boolean return said.how == how end, after)
-    end
-    local here <const>, away <const> = ' {"here":true,"asking":true,"words":true}', ' {"here":false,"asking":false,"words":false}'
+    local away <const> = ' {"here":false}'
     desk:line("home.md", "win plumb s.md")
     desk:select("s.md", "two cups")
-    does("s.md", "Run" .. away, "run")
     -- `Comment` asks for the words, and the words go to the comment, whichever key ends them.
-    does("s.md", "Comment" .. away, "comment")
-    for _, word in ipairs({ "Comment", "Run", "Now" }) do
-      does("s.md", word .. here, "comment")
+    for i, word in ipairs({ "Comment", "Run", "Now" }) do
+      local after = #desk.said
+      desk:ctl("s.md", "key Comment" .. away)
+      desk:heard("entered", function(said): boolean return said.how == "ask" end, after)
+      local id, words = desk:window("s.md").id, "number " .. tostring(i)
+      desk:write(id .. "/tag", "s.md Edit Get Del | " .. words)
+      desk:ctl("s.md", "key " .. word .. ' {"here":true,"fresh":true,"asking":{"line":""}}')
+      assert(desk:commented("s.md", words) == "two cups")
     end
-    desk:ctl("s.md", 'enter {"from":0,"to":0,"comment":true,"fresh":true,"held":{"text":"two cups","start":12,"end":20}}')
-    desk:heard("entered", function(said): boolean return said.how == "ask" end)
     desk:comment("s.md", "Edit this")
     assert(desk:commented("s.md", "Edit this") == "two cups")
     desk:wait("the color of the words", function(): true?
@@ -215,12 +212,14 @@ local function test_the_commands_know_whether_words_are_a_comment()
     end)
     -- Without a selection, it shows the next one, or says what to do.
     desk:select("s.md", "")
-    does("s.md", "Comment" .. away, "comment c1")
+    local shown = #desk.said
+    desk:ctl("s.md", "key Comment" .. away)
+    desk:heard("answer", function(said): boolean return said.how == "c1" end, shown)
     desk:ctl("home.md", "key Comment" .. away)
     assert(desk.refused == "Comment: select some words first", desk.refused)
     -- Words that cannot be a comment stay in the tag.
     local after = #desk.said
-    desk:ctl("home.md", 'enter {"from":0,"to":0,"comment":true,"fresh":true,"asking":{"line":""}}')
+    desk:ctl("home.md", 'key Comment {"here":true,"fresh":true,"asking":{"line":""}}')
     for i = after + 1, #desk.said do
       assert(desk.said[i]!.how ~= "comment", "the words are gone")
     end

@@ -310,7 +310,7 @@ public final class Page: NSView, Owner {
       if it.how == "before" { one.before = place } else { one.restore(place) }
     // The app has no history of its own.
     case .back: break
-    case .act: one?.tag_.acts(it.how ?? "")
+    case .answer: one?.groups.open(it.how ?? "")
     // A command that needs the page. The words of a comment that the person types now belong to it.
     case .does: if let one { _ = one.tag_.act(it.how ?? "", here: one.asking != nil && one.tag_.isFocused, asked: true) } else if it.id == "page" { _ = tag_.act(it.how ?? "", asked: true) }
     case .entered: one?.entered(it.how ?? "", it.text ?? "")

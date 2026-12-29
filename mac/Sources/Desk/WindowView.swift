@@ -46,8 +46,6 @@ final class WindowView: Plain, Owner {
   /// For the text of a console: the number of lines that the change in progress ends, whether a completion goes on, and whether the cursor waits for it.
   var ends = 0
   private var completing = false, placed = false
-  /// The text when the person pressed the keys that can send it.
-  var sent = ""
   /// The letters that wait until the text can be edited.
   private var letters: String?
   /// Whether the person set the height of the window, whether it follows the end of its text, and the position for a text that has not come yet.
@@ -349,15 +347,8 @@ final class WindowView: Plain, Owner {
 
   // MARK: A console
 
-  /// Enter in a console. It sends the line at the end, wherever the cursor is in it. A line above goes to the program again, and does not change. Then the
-  /// cursor is at the end.
-  func enters() {
-    let all = body.content, at = NSMaxRange(body.selectedRange()), past = all.range(of: "\n", range: NSRange(location: at, length: all.length - at)).location
-    write()
-    if past == NSNotFound { ends = 1; body.insertText("\n", replacementRange: body.selectedRange()) }
-    else { page?.write("\(id)/ctl", "again \(json(["line": all.substring(with: all.lineRange(for: NSRange(location: past, length: 0))).trimmingCharacters(in: .newlines)]))") }
-    follows = true; top = .greatestFiniteMagnitude
-  }
+  /// Reports Enter in the text of a console, or a command that can mean it. The cursor then goes to the end, unless the person has pressed a key since.
+  func enters(_ key: String? = nil, here: Bool = false) { placed = true; if let key { tag_.enter(key, here: here) } else { tag_.does("enter", json(["body": true])) } }
   /// Whether the last line of a console has the text from `at`.
   func isLast(_ at: Int) -> Bool { state.console && body.content.range(of: "\n", range: NSRange(location: at, length: body.content.length - at)).location == NSNotFound }
   /// Whether the right end of the tag lists the matches of a completion.
@@ -376,24 +367,6 @@ final class WindowView: Plain, Owner {
   /// The cursor has left the text.
   func left() { if state.console && (completing || completes) { complete("end") } }
 
-  /// Runs the selection, or the line at the cursor.
-  func run() {
-    let all = body.content, line = (held?.text ?? (rendered ? "" : all.substring(with: all.lineRange(for: body.selectedRange())))).trimmingCharacters(in: .whitespacesAndNewlines)
-    if !line.isEmpty { tag_.does("runs", json(["text": line])) }
-  }
-  /// Sends the selection, or else the whole text, to the program that reads it. A text that belongs only to the person is emptied at once, so that later
-  /// typing is not part of the message. `before` is the text at the time of the shortcut: what the person typed since then stays.
-  func send(_ how: String, before: String? = nil) {
-    if let talk = page?.talk, talk.hears(self) { return talk.stop { [weak self] in self?.send(how) } }
-    if let one = held {
-      page?.write("\(id)/ctl", "\(how) \(json(["text": one.text, "start": one.start, "end": one.end]))"); hold(NSRange(location: one.end, length: 0)); return
-    }
-    let now = text, before = before ?? now, free = state.free && !rendered && !now.isEmpty, more = free && now.hasPrefix(before) ? String(now.dropFirst(before.count)) : ""
-    if !more.isEmpty { page?.write("\(id)/body", before) }
-    if free { on = nil; selecting = true; body.put(more); selecting = false }
-    page?.write("\(id)/ctl", how)
-    if !more.isEmpty { page?.write("\(id)/body", more) }
-  }
   /// Takes letters that the person typed in a rendered text.
   func begins(_ letters: String) {
     if state.free && held == nil {

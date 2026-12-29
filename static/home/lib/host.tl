@@ -12,6 +12,11 @@
 --- Up and Down in the bar of a tag are the calls `past up` and `past down`. The answer is a new `tag` and the place of the cursor.
 --- `past up body` and `past down body` are the same in the last line of a console, with a new `body`.
 ---
+--- Enter in a tag is the call `enter STATE`, and the commands `Run`, `Now` and `Comment` are `key Run STATE` and so on, wherever the cursor is. STATE is
+--- JSON: the selection in the tag, `from` and `to`, whether the cursor is there, `here`, and whether the person has typed there, `fresh`. The line
+--- `held`, which comes before each act on a window, has the selection of its text, or the cursor. The program does the rest. Enter in the text of a
+--- console is `enter {"body":true}`.
+---
 --- The program stores a change within 2 seconds. The call `store` to `page/ctl` stores all changes before its `did`: a host sends it before it ends the
 --- machine without the end of its input.
 ---
@@ -134,9 +139,8 @@ local record Host
     --- Bring the window `id` to the place that the host sent (`where`), `data`, in the form of the host: `before` its first text, `back` after a jump, or `lost` after the
     --- active window was closed (`how`).
     "place"
-    --- Do for the window `id` what `Run`, `Now` or `Comment` does now (`how`): `run`, `send`, `now`, or `comment`, which reports
-    --- the words in the tag with `enter` as a comment. `comment c1` puts the cursor in the field of that comment.
-    "act"
+    --- Put the cursor in the field for an answer to the comment `how` of the window `id`.
+    "answer"
     --- Do the command `how` for the window `id`, such as `Look WORDS` or `More`. It needs the selection, the cursor or the search of the page.
     "does"
     --- What the line in the tag of `id` was: `run`, `ask` for the words of a comment, or `comment` (`how`). After a comment, `text` then stands after the bar.

@@ -139,15 +139,14 @@ final class Tag: Text, UITextViewDelegate {
   func textViewDidBeginEditing(_: UITextView) { window_?.choose() }
   func textViewDidEndEditing(_: UITextView) { if completing { complete("end") }; if lists || over { over = false; does("pick", "gone") }; owner?.page?.setNeedsLayout(); window_?.leftTag(); (superview as? Slide)?.contentOffset = .zero; owner?.page?.rests() }
 
-  /// Reports Enter with everything that decides its meaning: the selection in the tag, whether the person typed there, and the selection in the window.
-  func enter(comment: Bool = false) {
+  /// Reports Enter, or the command `key`, with everything that decides its meaning: the selection in the tag, and whether the person typed there.
+  func enter(_ key: String? = nil, here: Bool = true) {
     let at = isFirstResponder ? selectedRange : NSRange(location: content.length, length: 0)
-    var what: [String: Any] = ["from": at.location, "to": NSMaxRange(at), "comment": comment, "fresh": fresh]
+    var what: [String: Any] = ["from": at.location, "to": NSMaxRange(at), "here": here, "fresh": fresh]
     if let asking = window_?.asking { what["asking"] = ["line": asking.line, "comment": asking.comment, "id": asking.id ?? ""] }
-    if let held = window_?.held { what["held"] = held.json }
-    does("enter", json(what))
+    does(key.map { "key \($0)" } ?? "enter", json(what))
     // The output of the line is behind the keyboard.
-    if !comment && window_?.asking == nil { resignFirstResponder() }
+    if key == nil && window_?.asking == nil { resignFirstResponder() }
   }
   /// Runs a command of the tag or of the text.
   func press(_ what: String) {
@@ -158,7 +157,6 @@ final class Tag: Text, UITextViewDelegate {
     case ("Back", nil): page.back()
     case ("Look", let one?) where one.seeking != nil: one.seeks("next")
     case ("Enter", .some): enter()
-    case ("Send", let one?): one.send("send")
     default: does("press", what)
     }
   }
@@ -183,9 +181,7 @@ final class Tag: Text, UITextViewDelegate {
     // iOS shows a selection only in the text with the focus.
     case "All": one.view.becomeFirstResponder(); one.view.selectAll(nil)
     case "More", "Less": one.grow(what == "More")
-    // In a console, this sends the typed line, as Enter does.
-    case "Run" where !here && one.state.console && !one.rendered && (one.held?.text ?? "").isEmpty && one.asking == nil: one.enters()
-    case "Run", "Now", "Comment": one.sent = one.text; does("key", "\(what) \(json(["here": here, "asking": one.asking != nil, "words": !line.isEmpty]))")
+    case "Run", "Now", "Comment": enter(what, here: here)
     default: return nil
     }
     return true
@@ -199,17 +195,6 @@ final class Tag: Text, UITextViewDelegate {
     case "Undo" where here: undoManager?.undo()
     case "Redo" where here: undoManager?.redo()
     default: if act(what, here: here) == nil { press(what) }
-    }
-  }
-  /// Does what the program answers to Run, Now and Comment.
-  func acts(_ how: String) {
-    guard let one = window_ else { return }
-    switch how {
-    case "run": one.run()
-    case "send", "now": one.send(how, before: one.sent)
-    case "comment": enter(comment: true)
-    // The app shows no card. The words in the tag are then an answer to the comment `c1` of `comment c1`.
-    default: one.answers(String(how.dropFirst("comment ".count)))
     }
   }
   /// Writes a line of `ctl`, after the selection that it can apply to.
