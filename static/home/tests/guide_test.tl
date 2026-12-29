@@ -40,6 +40,15 @@ local function test_each_link_of_the_guide_leads_to_a_file()
   assert(#dead == 0, table.concat(dead, "\n"))
 end
 
+--- Waits until the state of a window has this value, which the page can get after the text.
+local function shows(desk: Desk, name: string, what: "rendered" | "changed", wanted: boolean)
+  desk:wait(name .. " " .. what .. ": " .. tostring(wanted), function(): true?
+    local state = desk:window(name).state
+    if state == nil then return nil end
+    return if (if what == "rendered" then state.rendered else state.changed end) == wanted then true else nil end
+  end)
+end
+
 local function test_the_programs_of_the_guide_run()
   Desk.run(function(desk)
     desk:follow("home.md", "Programs")
@@ -57,7 +66,8 @@ local function test_the_programs_of_the_guide_run()
     -- `Undo` brings back the old text with its name.
     desk:press("guide/08-several-agents.md", "Undo")
     desk:text("guide/09-programs.md", "# 9. ")
-    assert(desk:window("guide/09-programs.md").id == id and desk:window("guide/09-programs.md").state!.changed ~= true, desk:picture())
+    assert(desk:window("guide/09-programs.md").id == id, desk:picture())
+    shows(desk, "guide/09-programs.md", "changed", false)
     desk:press("guide/09-programs.md", "Redo")
     desk:text("guide/08-several-agents.md", "# 8. ")
     -- Files with the same text, and a folder without its slash.
@@ -69,7 +79,7 @@ local function test_the_programs_of_the_guide_run()
         return if window ~= nil and window.id == id and window.tag:find(" Undo ", 1, true) ~= nil then true else nil end
       end)
     end
-    assert(desk:window("practice/").state!.rendered == true, desk:picture())
+    shows(desk, "practice/", "rendered", true)
     for _, name in ipairs({ "b.md", "a.md", "guide/08-several-agents.md" }) do
       desk:press(called, "Undo")
       called = name
@@ -82,7 +92,7 @@ local function test_the_programs_of_the_guide_run()
     desk:text("+echo", "hello")
     desk:line("+echo", "Go a.md")
     desk:text("a.md", "same")
-    assert(desk:window("a.md").state!.rendered == true, desk:picture())
+    shows(desk, "a.md", "rendered", true)
     desk:press("a.md", "Undo")
     desk:window("+echo")
     -- Letters that the person types in the name are not files.
