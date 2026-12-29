@@ -77,7 +77,7 @@ final class Numbers: Plain, NSViewToolTipOwner {
   private var words: [String] { all.indices.map { String($0 + 1) } + (dragging ? ["\(all.count + 1)"] : []) }
   private func string(_ word: String, _ color: NSColor) -> NSAttributedString { NSAttributedString(string: word, attributes: [.font: look.mono, .foregroundColor: color]) }
   private var boxes: [NSRect] {
-    var x = 0.0
+    var x = 1.0
     return words.map { let width = max(24, string($0, look.ink).size().width.rounded(.up) + 12); defer { x += width + 3 }; return NSRect(x: x, y: 6, width: width, height: look.tall) }
   }
   var wide: CGFloat { all.count > 1 || dragging ? (boxes.last?.maxX ?? 0) + 8 : 0 }
