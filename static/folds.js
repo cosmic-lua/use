@@ -54,14 +54,19 @@ export class Shown {
   /** Returns the position in the text for the visible end `to` of a selection from `from`. A selection of the whole last heading includes its section. */
   end(from, to) { return to >= this.last && from <= this.final ? this.of.length : this.in(to); }
   /**
-   * Returns the text after the person changed the visible text to `now`, with the cursor at `cursor`. A hidden part is deleted only if the person
-   * deleted the letters on both sides of it. `began` is the start of a selection up to the end of the text that the change replaced: it includes the
-   * last hidden part if it began before the heading, or at the heading and nothing replaced it.
+   * Returns the text after the person changed the visible text to `now`, with the cursor at `cursor`. `picked` is the selection before that, as its
+   * visible start and end. A hidden part is deleted only if the person deleted the letters on both sides of it, or if a selection up to the end of the
+   * text began before its heading, or at the heading and nothing replaced it.
    */
-  typed(now, cursor, began = Infinity) {
-    const old = this.text; let past = old.length - (now.length - cursor), from = Math.min(change(old, now, cursor).from, past), text = now.slice(from, cursor);
+  typed(now, cursor, picked) {
+    const old = this.text; let from, past; if (now === old) return {from: this.in(cursor), past: this.in(cursor), text: '', all: this.of};
+    // The new words stand in the place of the selection. If that is not so, a key deleted letters, or the browser changed other words.
+    if (picked && now.length - (old.length - picked[1]) >= picked[0] && now.startsWith(old.slice(0, picked[0])) && now.endsWith(old.slice(picked[1]))) [from, past] = picked;
+    else { past = old.length - (now.length - cursor); from = Math.min(change(old, now, cursor).from, past); }
+    let text = now.slice(from, now.length - (old.length - past));
     // The cursor is not always at the end of the new words, for example with an input method.
-    if (past < 0 || old.slice(past) !== now.slice(cursor)) ({from, past, text} = change(old, now));
+    if (past < 0 || old.slice(past) !== now.slice(now.length - (old.length - past))) ({from, past, text} = change(old, now));
+    const began = picked && picked[1] > picked[0] && picked[1] >= this.last ? picked[0] : Infinity;
     const start = this.in(from, past > from), {final} = this; let end = past >= this.last && (began < final || (began === final && now.length === began)) ? this.of.length : Math.max(start, this.in(past));
     // The person deleted only a line of a gap: the key deletes the line break behind it.
     if (end === start && past > from && !text) end = Math.min(start + 1, this.of.length);

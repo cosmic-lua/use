@@ -136,6 +136,26 @@ local function test_a_comment_is_below_its_line_in_the_source()
     it:press("Enter")
     it:press("Shift+ArrowUp")
     it:is("a selection over the group has no empty lines", "(it => { const data = new DataTransfer(); it.dispatchEvent(new ClipboardEvent('copy', {clipboardData: data, cancelable: true})); return data.getData('text/plain'); })(its.field('s.md'))", "Buy two cups!\n")
+    -- A selection from the end of the line, over the group, is replaced by what the person types, also by a line break.
+    local AFTER <const> = "() => { const field = its.field('s.md'), {value} = field; field.focus(); field.setSelectionRange(value.indexOf('cups!') + 5, value.indexOf('Cook') + 4); }"
+    it:js(AFTER)
+    it:press("Enter")
+    saved("Enter replaced a selection", "ab\nBuy two cups!\n the beans\nlast", " the")
+    it:type("Cook")
+    saved("typed there", "ab\nBuy two cups!\nCook the beans\nlast")
+    -- An input method that writes at the end of the line, and then over the group.
+    local COMPOSE <const> = [[words => { const field = its.field('s.md'), from = field.selectionStart; field.dispatchEvent(new CompositionEvent('compositionstart')); let to = field.selectionEnd;
+      for (let i = 1; i <= words.length; i++) { field.setRangeText(words.slice(0, i), from, to, 'end'); to = from + i; field.dispatchEvent(new InputEvent('input', {isComposing: true})); }
+      field.dispatchEvent(new CompositionEvent('compositionend')); }]]
+    it:js("() => { const field = its.field('s.md'), at = field.value.indexOf('cups!') + 5; field.focus(); field.setSelectionRange(at, at); (" .. COMPOSE .. ")('ni!'); }")
+    saved("an input method", "ab\nBuy two cups!ni!\nCook the beans\nlast")
+    it:press("Backspace", 3)
+    it:js("() => { (" .. AFTER .. ")(); (" .. COMPOSE .. ")('ni'); }")
+    saved("an input method over the group", "ab\nBuy two cups!ni the beans\nlast", "last")
+    it:press("Backspace", 2)
+    it:press("Enter")
+    it:type("Cook")
+    saved("as before", "ab\nBuy two cups!\nCook the beans\nlast")
     -- A comment on the last line. What a person types there stays above it.
     it:line("home.md", "Comments add s.md last really?")
     it:is("two groups", GROUPS, "you: enough? | you: really?")
@@ -148,5 +168,81 @@ local function test_a_comment_is_below_its_line_in_the_source()
     it:click(it:part("s.md", ".remark"), nil, { "Alt" })
     it:is("only the text is left", "its.field('s.md').value", "ab\nBuy two cups!\nCook the beans\nlast one")
     it:is("the signs", "[...its.window('s.md').querySelectorAll('.remark')].map(one => one.textContent).join()", "▸1,▸1")
+  end)
+end
+
+--- What the person types in a group is not lost if the program refuses it, or if another one closes the comment.
+local function test_an_answer_is_not_lost()
+  Page.run({}, function(it: Page)
+    it:put("s.md", TEXT)
+    it:line("home.md", "win plumb s.md")
+    it:is("the text", "!!its.words('s.md', 'Cook')", true)
+    it:line("home.md", "Comments add s.md cups enough?")
+    it:is("the group", GROUPS, "you: enough?")
+    it:click(it:part("s.md", ".answer"))
+    it:type("half")
+    it:line("home.md", "Comments close s.md#c1")
+    it:is("it is closed, and the words stay", "[document.querySelector('.group').className, document.querySelector('.answer').value]", { "group closed", "half" })
+    it:line("home.md", "printf '# Soup\\n\\nNew words.\\n\\nBuy **two** cups of beans.\\n\\nCook the beans.\\n' | win write s.md/body")
+    it:text("s.md", "New words")
+    it:is("the group moves with its paragraph", BETWEEN .. "('s.md', 'cups', 'Cook')", true)
+    it:click(it:part("s.md", ".answer"))
+    it:press("Enter")
+    it:is("the answer opens it again", "[" .. GROUPS .. ", document.querySelector('.group').className, document.querySelector('.answer').value]", { "you: enough?; you: half", "group", "" })
+    -- The file of the marks cannot be written.
+    it:line("home.md", "rm s.md.marks.svg; mkdir -p s.md.marks.svg/x")
+    it:click(it:part("s.md", ".answer"))
+    it:type("again")
+    it:press("Enter")
+    it:pause()
+    it:is("the words are not lost", "/again/.test(" .. GROUPS .. " + document.querySelector('.answer')?.value)", true)
+  end)
+end
+
+--- The words that a comment will be on stay selected while a program changes other words.
+local function test_a_change_leaves_the_words_of_a_new_comment()
+  Page.run({}, function(it: Page)
+    it:put("s.md", TEXT)
+    it:line("home.md", "win plumb s.md")
+    for _, source in ipairs({ false, true }) do
+      -- The change comes while the person types.
+      it:line("home.md", "sleep 4; printf '# Soup\\n\\nMore " .. (if source then "and more" else "" end) .. "\\n\\nBuy **two** cups of beans.\\n\\nCook the beans.\\n' | win write s.md/body")
+      if source then it:command("s.md", "Edit") end
+      it:is("the text", if source then "its.field('s.md').offsetHeight > 0 && its.field('s.md').value.includes('Cook') && its.tag('s.md').textContent.includes('View')" else "!!its.words('s.md', 'Cook')" end, true)
+      if source then
+        it:js("() => { const field = its.field('s.md'), at = field.value.indexOf('Cook'); field.focus(); field.setSelectionRange(at, at); }")
+        it:press("Shift+ArrowRight", 4)
+      else
+        it:click(it:at("() => its.middle(its.words('s.md', 'Cook'))"), { count = 2 })
+      end
+      -- The browser itself colors the selection in a field.
+      it:is("the word", if source then "(it => it.value.slice(it.selectionStart, it.selectionEnd))(its.field('s.md'))" else "its.held('s.md')" end, "Cook")
+      it:press("Control+Alt+m")
+      it:is("the tag waits for words", "[its.window('s.md').matches('.asking'), its.after('s.md')]", { true, "" })
+      it:type("how ")
+      it:text("s.md", if source then "More and more" else "More" end)
+      it:type("long?")
+      it:press("Enter")
+      it:is("the comment is on the word", "[...its.window('s.md').querySelectorAll('.remark')].map(one => one.title).join()", if source then "how long?,how long?" else "how long?" end)
+      local listed = it:sh("Comments list s.md")
+      assert(select(2, listed:gsub('on "Cook"', "")) == (if source then 2 else 1 end), listed)
+    end
+  end)
+end
+
+--- The field of a text with `\r` cannot have empty lines, so a group there opens only for a press.
+local function test_a_group_covers_no_text_with_carriage_returns()
+  Page.run({}, function(it: Page)
+    it:put("s.txt", "ab\r\nBuy two cups\r\nCook the beans\r\n")
+    it:line("home.md", "win plumb s.txt")
+    it:is("the source", "!!its.field('s.txt')", true)
+    it:line("home.md", "Comments add s.txt cups enough?")
+    it:is("the sign", SIGN .. "('s.txt')", "▸1")
+    it:is("no group", GROUPS, "")
+    it:click(it:part("s.txt", ".remark"))
+    it:is("the group", GROUPS, "you: enough?")
+    it:is("the sign is open", SIGN .. "('s.txt')", "▾1")
+    it:click(it:part("s.txt", ".remark"))
+    it:is("folded", GROUPS, "")
   end)
 end

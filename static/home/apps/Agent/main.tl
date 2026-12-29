@@ -367,9 +367,9 @@ local TOOLS <const>: {Tools.Tool} = {
     all = "boolean: optional: true lists the closed ones too",
   }, function(input: Tools.Object): Tools.Result
     local where = word(input, "where")
-    local found, why = Comments.find(where, cwd, own)
-    if found == nil then return bad(why) end
-    local text = Comments.listed(found, input["all"] == true)
+    local found, unread = Comments.find(where, cwd, own)
+    if found == nil then return bad(unread) end
+    local text = Comments.listed(found, unread, input["all"] == true)
     step("read the comments" .. (if where ~= "" then " in [" .. where .. "](<" .. where .. ">)" else "" end))
     return good(if text == "" then "There are none." else text end)
   end),
@@ -621,7 +621,12 @@ local function heard(event: {string: Json.Value}): string
   end
   -- `Comments` in the tag, with a folder or a text after it if the person typed one. A line that names none is a message.
   local where = words:match("^Comments%s+(%S+)$") or if words == "Comments" then "" else nil end
-  local found = if where ~= nil then Comments.find(where, cwd, own) else nil end
+  local none: {string} = {}
+  local found, unread: {Comments.Found}?, {string} = nil, none
+  if where ~= nil then
+    local all, wrong = Comments.find(where, cwd, own)
+    if all ~= nil then found, unread = all, wrong end
+  end
   if where ~= nil and found ~= nil then
     local open: mut {string} = {}
     for _, one in ipairs(found) do
@@ -630,9 +635,12 @@ local function heard(event: {string: Json.Value}): string
       open[#open + 1] = "- [" .. address .. "](<" .. one.of.path .. ":" .. one.item.lines .. one.item.fragment .. ">) " .. one.item.says[#one.item.says]!.text:gsub("\n", " ")
     end
     local count = String.counted(#open, "open comment") .. (if where ~= "" then " in " .. where else " on the open windows" end)
+    for _, one in ipairs(unread) do
+      open[#open + 1] = "- cannot read " .. one
+    end
     quoted(count .. (if #open > 0 then ":\n\n" .. table.concat(open, "\n") else "" end))
     if #open == 0 then return "" end
-    return "The person asks you to work on these comments:\n\n" .. Comments.listed(found)
+    return "The person asks you to work on these comments:\n\n" .. Comments.listed(found, unread)
   end
   quoted(words)
   return words

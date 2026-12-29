@@ -245,7 +245,8 @@ local record Host
   end
   --- An open comment on words of a window. The host shows its texts and a field for an answer as a group under the line of the words, and at the end of
   --- that line a sign with the number of the texts. If the comment is `folded`, it shows only the sign. A press on it writes `folded` for this comment, and
-  --- with Option for `all` on the window. The host moves the words behind a change as those of a mark. Lines of `ctl`: `comment {"text":"two cups","start":4,"end":12,"words":"enough?"}` makes a
+  --- with Option for `all` on the window. The host moves the words behind a change as those of a mark. A host without groups marks the words, and takes an answer in the tag
+  --- (`asking` with the `id` in `enter`). Lines of `ctl`: `comment {"text":"two cups","start":4,"end":12,"words":"enough?"}` makes a
   --- comment on the selection, `comment {"id":"c1","words":"yes"}` adds an answer, and `comment {"id":"c1","closed":true}` closes it.
   --- `comment {"id":"c1","folded":true,"all":true}` folds all.
   record Remark

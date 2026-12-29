@@ -35,7 +35,7 @@ end
 
 --- Returns `text` as a quote of Markdown.
 local function quote(text: string): string
-  return "> " .. text:gsub("\n+", "\n> ") .. "\n"
+  return "> " .. text:gsub("\n", "\n> ") .. "\n"
 end
 
 --- Returns a button.
@@ -44,7 +44,7 @@ local function button(name: string, line: string): string
 end
 
 --- Returns the text of the window. With `all`, it has the closed comments too.
-local function page(where: string, found: {Comments.Found}, all: boolean): string
+local function page(where: string, found: {Comments.Found}, unread: {string}, all: boolean): string
   local open = 0
   for _, one in ipairs(found) do
     if not one.item.closed then open = open + 1 end
@@ -55,6 +55,9 @@ local function page(where: string, found: {Comments.Found}, all: boolean): strin
   if where == "" then
     out[1] = out[1]! .. "\n`Comments ./` in a tag also shows those on the other files of its folder.\n"
   end
+  for _, one in ipairs(unread) do
+    out[#out + 1] = quote("Cannot read " .. one)
+  end
   for _, one in ipairs(found) do
     local item, name = one.item, one.name
     if item.closed and not all then continue end
@@ -64,7 +67,7 @@ local function page(where: string, found: {Comments.Found}, all: boolean): strin
     out[#out + 1] = "---\n\n[" .. address .. "](<" .. one.of.path .. ":" .. item.lines .. item.fragment .. ">) " .. (if item.closed then button("Open again", "open " .. id) else button("Answer", "answer " .. id) .. " " .. button("Close", "close " .. id) end) .. "\n"
     out[#out + 1] = quote(item.words) .. (if item.deleted then "\nThese words are deleted.\n" else "" end)
     for _, said in ipairs(item.says) do
-      out[#out + 1] = "**" .. (said.by or "you") .. "** " .. said.at .. "\n\n" .. said.text .. "\n"
+      out[#out + 1] = "**" .. (said.by or "you") .. "** " .. said.at .. "\n\n" .. quote(said.text)
     end
   end
   return table.concat(out, "\n")
@@ -75,9 +78,9 @@ local function show(where: string)
   local all, written = false, ""
   local due: integer? = nil
   local function draw()
-    local found, why = Comments.find(where, folder)
-    if found == nil then fails(why) end
-    local text = page(where, found, all)
+    local found, unread = Comments.find(where, folder)
+    if found == nil then fails(unread) end
+    local text = page(where, found, unread, all)
     if text == written then return end
     written = text
     assert(Link.write(own .. "/body", text))
@@ -119,9 +122,9 @@ end
 local verb = arg[1] or ""
 if verb == "list" then
   local all = arg[2] == "--all"
-  local found, why = Comments.find(arg[if all then 3 else 2 end] or "", folder)
-  if found == nil then fails(why) end
-  assert(Fs.stdout:write(Comments.listed(found, all)))
+  local found, unread = Comments.find(arg[if all then 3 else 2 end] or "", folder)
+  if found == nil then fails(unread) end
+  assert(Fs.stdout:write(Comments.listed(found, unread, all)))
 elseif verb == "add" and #arg >= 4 then
   local ok, why = Comments.add(arg[2]!, folder, arg[3]!, table.concat(arg, " ", 4))
   if ok == nil then fails(why) end

@@ -54,6 +54,7 @@ export class Drawing {
   /** Takes the marks, the open comments and the tool from the program. */
   set(marks, comments, tool) {
     const {one} = this;
+    const {fitted} = this, kept = this.comments.kept(fitted.comments, comments); if (kept.length) comments = [...comments, ...moved(kept, fitted.of, one.latest)];
     this.sent = this.now = {marks, comments, of: one.latest};
     if (!marks.some(({id}) => id === this.chosen)) this.chosen = undefined;
     const other = tool !== this.tool;

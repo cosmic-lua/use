@@ -17,7 +17,7 @@ local function addresses(desk: Desk, count: integer): {string: string}
   desk:line("home.md", "Comments")
   local text = desk:text("+Comments", tostring(count) .. " open comment").body
   local out: mut {string: string} = {}
-  for to, words in text:gmatch("%]%(<([^!>][^>]*)>%).-%*%*you%*%* %S+\n\n([^\n]+)\n") do
+  for to, words in text:gmatch("%]%(<([^!>][^>]*)>%).-%*%*you%*%* %S+\n\n> ([^\n]+)\n") do
     out[words] = to
   end
   return out

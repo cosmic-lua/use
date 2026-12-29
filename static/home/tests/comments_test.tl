@@ -249,3 +249,17 @@ local function test_a_text_under_a_new_name_takes_its_comments_along()
     assert(desk:file("new.md.marks.svg") ~= nil and desk:file("s.md.marks.svg") ~= nil)
   end, { files = { ["s.md"] = TEXT } })
 end
+
+local function test_a_damaged_file_of_marks_does_not_hide_the_others()
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb food/t.md")
+    desk:line("home.md", [[Comments add food/t.md "two cups" "$(printf 'enough?\n```\nhalf a block')"]])
+    desk:commented("food/t.md", "enough?\n```\nhalf a block")
+    desk:line("home.md", "Comments ./food")
+    -- The damaged file is named, and an open block in a comment does not take the buttons behind it.
+    desk:text("+Comments", "> Cannot read food/s.md.marks.svg: ")
+    desk:text("+Comments", "> enough?\n> ```\n> half a block")
+    desk:line("home.md", "Comments list food")
+    desk:text("+Comments2", "cannot read food/s.md.marks.svg: ")
+  end, { files = { ["food/t.md"] = TEXT, ["food/s.md"] = TEXT, ["food/s.md.marks.svg"] = "<svg><g" } })
+end

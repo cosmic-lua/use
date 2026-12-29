@@ -367,7 +367,7 @@ final class WindowView: Plain, Owner {
   }
   /// Makes the tag ready for words, which begin with `text`. The previous line returns afterwards.
   private func begin(_ text: String = "", comment: Bool = false) {
-    asking = (asking?.line ?? tag_.line, asking?.comment == true || comment, asking?.id); tag_.enters(text)
+    asking = (asking?.line ?? tag_.line, asking?.comment == true || comment, comment ? asking?.id : nil); tag_.enters(text)
   }
   /// Makes the tag ready for an answer to the comment `id`.
   func answers(_ id: String) { asking = (asking?.line ?? tag_.line, true, id); tag_.enters("") }

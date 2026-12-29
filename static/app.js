@@ -1127,10 +1127,12 @@ class Window {
     // A browser's find that ignores `inert` scrolls the colored text to a match. The field follows it, so that its selection and cursor stay on the same words.
     this.under.addEventListener('scroll', () => { if (this.under.scrollTop !== this.leveled) { this.typed.scrollTop = this.under.scrollTop; this.level(); } });
     this.typed.addEventListener('input', event => this.edited(event.isComposing));
-    this.typed.addEventListener('compositionend', () => { this.began = undefined; if (this.visible.others.length) this.edited(); });
-    // An input method selects its own words before it replaces them, so there only the selection at its start counts.
-    const began = () => { const {selectionStart: from, selectionEnd: to, value} = this.typed; this.began = to > from && to === value.length ? from : undefined; };
-    this.typed.addEventListener('beforeinput', event => { if (!event.isComposing) began(); }); this.typed.addEventListener('compositionstart', began);
+    // The selection before a change tells what the change replaced. While an input method works, the field differs from the text that it shows, so each
+    // change counts from the text at the start (`base`).
+    const picks = () => { this.picked = [this.typed.selectionStart, this.typed.selectionEnd]; };
+    this.typed.addEventListener('beforeinput', event => { if (!event.isComposing) picks(); });
+    this.typed.addEventListener('compositionstart', () => { picks(); if (this.visible.others.length) this.base = {visible: this.visible, sections: this.sections}; });
+    for (const type of ['compositionend', 'blur']) this.typed.addEventListener(type, () => { if (this.base) this.edited(); });
     this.typed.addEventListener('beforeinput', event => { if (this.console && event.inputType === 'insertLineBreak' && !event.isComposing) { event.preventDefault(); this.enter(); } });
     this.typed.addEventListener('keydown', event => {
       const {key, shiftKey, metaKey, ctrlKey, altKey, isComposing} = event, {tag} = this; this.pressing = key;
@@ -1161,7 +1163,7 @@ class Window {
       const [from, to] = this.cursor;
       if (!this.visible.others.some(one => one.from < to && one.to > from || one.more && one.from >= from && one.from < to)) return;
       event.preventDefault(); event.clipboardData.setData('text/plain', this.text.slice(from, to));
-      if (type === 'cut') { const {typed} = this; began(); typed.setRangeText('', typed.selectionStart, typed.selectionEnd, 'end'); typed.dispatchEvent(new Event('input')); }
+      if (type === 'cut') { const {typed} = this; picks(); typed.setRangeText('', typed.selectionStart, typed.selectionEnd, 'end'); typed.dispatchEvent(new Event('input')); }
     });
     // A drag would move only the visible text.
     this.typed.addEventListener('dragstart', event => { const [from, to] = this.cursor; if (this.visible.others.some(one => one.from <= to && one.to >= from)) event.preventDefault(); });
@@ -1207,6 +1209,8 @@ class Window {
       if (this.selected()) this.hold();
     });
     const hold = () => {
+      // While the tag takes the words of a comment, only the person changes the selection, and then the field is active.
+      if (this.asking && document.activeElement !== this.typed) return;
       const [from, to] = this.cursor;
       if (from === to ? !this.held : this.held?.start === from && this.held.end === to) return;
       this.held = from === to ? null : {text: this.text.slice(from, to), start: from, end: to}; picked();
@@ -1638,13 +1642,13 @@ class Window {
   }
   /** Takes what the person typed. While an input method works (`composing`), the text of the field stays as it is. */
   edited(composing) {
-    const {typed, text: old, visible: {others}} = this;
+    const {typed, text: old, base, picked} = this, {visible, sections} = base ?? this;
     // Without a collapsed section and a comment, the field has the whole text. The browser has changed all line breaks in it to `\n`.
-    const edit = others.length ? this.visible.typed(typed.value, typed.selectionEnd, this.began) : {...(this.sections.length ? change(old, typed.value) : {from: 0, past: 0, text: ''}), all: typed.value}, {all, from, text} = edit;
-    const at = others.length ? from + text.length : typed.selectionEnd, closed = this.sections.some(one => one.closed);
-    this.began = undefined;
+    const others = visible.others.length, edit = others ? visible.typed(typed.value, typed.selectionEnd, picked) : {...(sections.length ? change(old, typed.value) : {from: 0, past: 0, text: ''}), all: typed.value}, {all, from, text} = edit;
+    const at = others ? from + text.length : typed.selectionEnd, closed = sections.some(one => one.closed);
+    if (!composing) this.base = this.picked = undefined;
     this.text = this.latest = all; this.held = this.lighted = null; this.mapped = null;
-    this.sections = old.includes('\r') ? [] : moved(this.sections, edit); this.look_at(all);
+    this.sections = old.includes('\r') ? [] : moved(sections, edit); this.look_at(all);
     if (this.visible.text !== typed.value && !composing) { typed.value = this.visible.text; this.point(at, at); }
     else if (!composing && this.visible.gap(typed.selectionEnd)) this.point(at, at);
     // The program opens the section that hides the new words.
@@ -1758,7 +1762,7 @@ class Window {
   light(start, end) {
     const {text, box} = this;
     if (!this.rendered) this.point(end, end);
-    this.held = null; this.gone?.remove();
+    if (!this.asking) this.held = null; this.gone?.remove();
     if (start < end) {
       // Extend the highlight to whole words.
       while (start > 0 && /\S/.test(text[start - 1]) && /\S/.test(text[start])) start--;
@@ -1788,6 +1792,8 @@ class Window {
   set(text) {
     const {coming, latest, sections} = this;
     if (text !== latest && (sections.length || coming)) { this.sections = coming?.units === text.length ? coming.sections : moved(sections, change(latest, text)); this.coming = null; }
+    // The selection stays on its words while the person types a comment on them.
+    if (this.asking && this.held?.start !== undefined && text !== latest) { const its = change(latest, text), start = shifted(this.held.start, its), end = shifted(this.held.end, its); this.held = text.slice(start, end).trim() ? {...this.held, start, end, text: this.rendered ? this.held.text : text.slice(start, end), range: undefined} : null; }
     this.latest = text;
     if (this.rendered) return;
     let at = this.cursor;

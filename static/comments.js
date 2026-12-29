@@ -37,12 +37,14 @@ export class Comments {
   }
   /** Returns whether `node` is in a group or a sign. */
   holds(node) { return this.element.contains(node); }
+  /** Whether an open group lies over the text, because the field of a text with `\r` cannot have empty lines for it. It then opens only for a press. */
+  get covers() { const {one} = this; return !one.rendered && one.text.includes('\r'); }
   /** Makes the sign and the group of a comment. */
   make(id) {
     const texts = made('div', 'texts'), field = made('textarea', 'answer'), send = made('button', '', 'Answer'), shut = made('button', '', 'Close'), sign = made('button', 'remark'), group = made('div', 'group', texts, field, made('div', 'does', send, shut)), it = {id, sign, group, texts, field};
     Object.assign(field, {rows: 1, ariaLabel: 'Answer', placeholder: 'Answer', enterKeyHint: 'send'}); Object.assign(group, {role: 'group', ariaLabel: 'Comment'}); for (const one of [send, shut, sign]) one.type = 'button';
     group.dataset.id = sign.dataset.id = id;
-    sign.addEventListener('click', event => this.say(it, {folded: !it.its.folded, all: event.altKey || undefined}));
+    sign.addEventListener('click', event => { if (this.covers) { it.over = !it.over; this.drawing.draw(); } else this.say(it, {folded: !it.its.folded, all: event.altKey || undefined}); });
     send.addEventListener('click', () => this.answer(it)); shut.addEventListener('click', () => this.answer(it, true));
     texts.addEventListener('click', event => this.one.follow(event));
     group.addEventListener('keydown', event => {
@@ -56,21 +58,25 @@ export class Comments {
   /** Adds what the person typed as an answer. If `closed` is true, also closes the comment. */
   answer(it, closed) {
     const words = it.field.value.trim(); if (!words && !closed) { it.field.focus(); return; }
-    this.say(it, {words, closed: closed || undefined}); it.field.value = '';
+    // An answer to a comment that is closed meanwhile opens it again. The words stay in the field until they are in the comment.
+    this.say(it, {words, closed: closed || (it.its.closed ? false : undefined)}); it.sent = words;
     if (closed) this.one.box.focus({preventScroll: true});
   }
   /** Puts the cursor in the field of the comment `id`. */
   open(id) {
     const it = this.shown.get(id), {box} = this.one; this.wanted = it && !it.its.folded ? undefined : id; if (this.wanted) return;
+    if (this.covers && !it.over) { it.over = true; this.drawing.draw(); }
     it.field.focus({preventScroll: true});
     const its = it.group.getBoundingClientRect(), {top, bottom} = box.getBoundingClientRect(); if (its.bottom > bottom) box.scrollTop += Math.min(its.bottom - bottom + BELOW, its.top - top - 40);
   }
+  /** Returns those of `now` that are not in `next` and have an answer that the person did not send. An agent can close a comment while the person types. */
+  kept(now, next) { return now.filter(({id}) => !next.some(one => one.id === id) && this.unsent(id)).map(one => ({...one, closed: true, folded: undefined})); }
+  unsent(id) { const it = this.shown.get(id), words = it?.field.value.trim(); return Boolean(words) && words !== it.sent; }
   /** Draws `all`, the comments with their words at the present places. */
   draw(all) {
     const {one, element, shown} = this;
     for (const its of all) this.fill(shown.get(its.id) ?? this.make(its.id), its);
-    // An agent can close a comment while the person types an answer. The words that are not sent stay.
-    for (const it of [...shown.values()]) if (!all.some(({id}) => id === it.id)) { it.group.classList.toggle('closed', Boolean(it.field.value.trim())); if (it.field.value.trim()) continue; it.sign.remove(); it.group.remove(); this.sizes.unobserve(it.group); shown.delete(it.id); }
+    for (const it of [...shown.values()]) if (!all.some(({id}) => id === it.id)) { it.sign.remove(); it.group.remove(); this.sizes.unobserve(it.group); shown.delete(it.id); }
     const within = shown.size ? one.rendered ? one.body : one.plain : null;
     if (element.parentNode !== within) { this.loose(); if (!within) element.remove(); else if (one.rendered) within.prepend(element); else within.append(element); }
     if (!one.rendered) this.loose();
@@ -80,7 +86,7 @@ export class Comments {
     const lines = new Map();
     for (const it of [...shown.values()].sort((a, b) => a.its.on.from - b.its.on.from)) {
       const line = it.its.on.from < 0 ? undefined : one.rendered ? this.block(it.its.on) : one.line_end(it.its.on.to), {sign, group, its} = it;
-      sign.hidden = line === undefined; group.hidden = line === undefined || Boolean(its.folded);
+      sign.hidden = line === undefined; group.hidden = line === undefined || Boolean(this.covers ? !it.over : its.folded);
       if (line !== undefined) lines.set(line, [...lines.get(line) ?? [], it]);
     }
     const high = its => its.reduce((sum, {group}) => sum + (group.hidden ? 0 : group.offsetHeight + ABOVE), 0);
@@ -127,10 +133,11 @@ export class Comments {
   }
   /** Shows the present texts of a comment. */
   fill(it, its) {
-    it.its = its; const {sign, group, texts} = it, first = its.says[0].text, words = `${its.folded ? '▸' : '▾'}${its.says.length}`;
-    group.classList.remove('closed'); if (sign.textContent !== words) sign.textContent = words;
-    if (sign.title !== first) Object.assign(sign, {title: first, ariaLabel: `Comment: ${first}`}); sign.ariaExpanded = String(!its.folded); sign.classList.toggle('pale', Boolean(its.pale));
+    it.its = its; const {sign, group, texts} = it, first = its.says[0].text, folded = this.covers ? !it.over : Boolean(its.folded), words = `${folded ? '▸' : '▾'}${its.says.length}`;
+    group.classList.toggle('closed', Boolean(its.closed)); if (sign.textContent !== words) sign.textContent = words;
+    if (sign.title !== first) Object.assign(sign, {title: first, ariaLabel: `Comment: ${first}`}); sign.ariaExpanded = String(!folded); sign.classList.toggle('pale', Boolean(its.pale));
     const now = JSON.stringify(its.says); if (now === it.now) return; it.now = now;
+    if (it.sent && its.says.some(({text: said, by}) => !by && said === it.sent)) { const {value} = it.field; if (value.trimStart().startsWith(it.sent)) it.field.value = value.trimStart().slice(it.sent.length).trimStart(); it.sent = undefined; }
     // The field stays in view below a new text.
     if (document.activeElement === it.field) this.wanted = it.id;
     texts.replaceChildren(...its.says.map(({at, by, html}) => { const text = made('div', 'text'); text.innerHTML = html; return made('div', 'said', made('div', 'who', made('b', '', by ?? 'you'), ` ${time(at)}`), text); }));
