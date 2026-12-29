@@ -5,7 +5,7 @@
 --- `../cosmic/bin/cosmic cmd/machine/main.tl NATIVE`
 ---
 --- It also compiles the programs of a start there (site/builds.tl), and keeps that cosmic. After a change of the programs, `o/machine/cosmic
---- cmd/machine/main.tl` compiles them again. An app with older ones works, but compiles the programs that changed at its first start.
+--- cmd/machine/main.tl` compiles them again. An app with older ones works, but compiles the programs that changed at its first start, and `cmd/mac/main.tl check` then fails.
 
 local Builds = require("site.builds")
 local Fs = require("cosmic.fs")
