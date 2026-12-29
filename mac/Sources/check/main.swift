@@ -89,7 +89,7 @@ page.click("function", in: "trial.tl", times: 2); until("two clicks select a wor
 picture("2-colors"); expect("a text stays in place when its width changes", page.scrolled("home.md") == 0, page.scrolled("home.md") ?? -1)
 page.keys("alt+arrowup"); until("More selects more", page.selection("trial.tl") ?? "") { (page.selection("trial.tl") ?? "").count > 8 }
 page.keys("cmd+f"); settle(); page.line("trial.tl", ""); page.escape(); settle()
-page.press("Put", in: "trial.tl"); until("Put saves the file", page.tag("trial.tl") ?? "") { page.tag("trial.tl")?.contains("Put") == false }
+page.press("Put", in: "trial.tl"); until("Put saves the file", page.tag("trial.tl") ?? "") { page.offers("Put", in: "trial.tl") == false }
 page.keys("cmd+z"); until("Undo takes back a change") { page.text("trial.tl") != source.replacingOccurrences(of: "😀", with: "😀x") }
 
 page.line("trial.tl", "seq 1 3000"); page.enter()

@@ -32,6 +32,21 @@ local function test_undo_redo_and_put_keep_their_place()
     has("l.txt", "l.txt Get Del Undo Redo Put |", "Redo Put")
     desk:press("l.txt", "Undo")
     has("l.txt", "l.txt Get Del Undo Redo Put |", "Undo")
+    -- A command that someone removed comes back when it has something to do again.
+    desk:press("l.txt", "Put")
+    has("l.txt", "l.txt Get Del Undo Redo Put |", "Undo Put")
+    desk:write(desk:window("l.txt").id .. "/tag", "l.txt |")
+    desk:type("l.txt", LIST .. "y")
+    has("l.txt", "l.txt Undo Put |", "")
+    desk:press("l.txt", "Put")
+    has("l.txt", "l.txt Undo Put |", "Put")
+    -- With another name, `Put` makes a new file.
+    local part = desk:window("l.txt")
+    part.tag = "m.txt Undo Put |"
+    desk:write(part.id .. "/tag", part.tag)
+    has("m.txt", "m.txt Undo Put |", "")
+    desk:press("m.txt", "Put")
+    has("m.txt", "m.txt Undo Put |", "Put")
     -- A rendered text cannot be typed in, so its tag has only the commands that do something.
     has("home.md", "home.md Edit Get Del |", "")
     desk:press("home.md", "Edit")

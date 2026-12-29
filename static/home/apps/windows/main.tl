@@ -119,6 +119,8 @@ local record Part
   mut size: number
   --- The commands that were last added to the tag.
   mut offered: string
+  --- The name of the file that the text came from or went to. With another name in the tag, `Put` makes a new file.
+  mut file?: string
   --- The commands in the tag that have nothing to do now, with a space between them.
   mut dim?: string
   --- Set only for a column.
@@ -375,7 +377,9 @@ going.none = function(window: Part): string
   local out: mut {string} = {}
   if #(window.steps or {}) == 0 then out[#out + 1] = "Undo" end
   if #(window.undone or {}) == 0 then out[#out + 1] = "Redo" end
-  if not window.changed and not prints(window) then out[#out + 1] = "Put" end
+  if not window.changed and not prints(window) and (window.file or name_of(window)) == name_of(window) then
+    out[#out + 1] = "Put"
+  end
   if window.running == nil or window.idle == true then out[#out + 1] = "Stop" end
   return table.concat(out, " ")
 end
@@ -458,9 +462,20 @@ local function offer(window: Part)
   if not window.rendered or #(window.undone or {}) > 0 then out[#out + 1] = "Redo" end
   if (not window.rendered or window.changed) and not prints(window) then out[#out + 1] = "Put" end
   if window.running ~= nil then out[#out + 1] = "Stop" end
+  local was = String.split(window.dim or "", " ")
   if window.dim ~= going.none(window) then worded(window.id, window.tag, window) end
-  local now, before = table.concat(out, " "), String.split(window.offered, " ")
-  if now == window.offered then return end
+  local dim = String.split(window.dim or "", " ")
+  local now, lit = table.concat(out, " "), false
+  local before: mut {string} = {}
+  for _, word in ipairs(String.split(window.offered, " ")) do
+    -- A command that has something to do again counts as a new one, so that it comes back if someone removed it.
+    if index_of(was, word) ~= nil and index_of(dim, word) == nil then
+      lit = true
+    else
+      before[#before + 1] = word
+    end
+  end
+  if now == window.offered and not lit then return end
   window.offered = now
   local left, right = halves(window.tag)
   local words: mut {string} = {}
@@ -1162,6 +1177,7 @@ local function get(window: Part): (true) | (nil, Failure)
     window.undone = nil
   end
   window.changed, window.blank = false, nil
+  window.file = name
   -- The name in the tag can have changed from that of a file.
   if lists and not window.rendered then
     window.rendered = true
@@ -1192,7 +1208,7 @@ local function put(window: Part): (true) | (nil, Failure)
   if made == nil then return nil, why end
   local ok, unwritten = Fs.write(path, window.body)
   if ok == nil then return nil, unwritten end
-  window.changed, window.blank = false, nil
+  window.changed, window.blank, window.file = false, nil, name
   stated(window)
   return true
 end
@@ -1518,7 +1534,7 @@ local function open(from: Part, address: string, begin?: boolean): (true) | (nil
   local window = new_window(if from.windows ~= nil then from else column_of(from) end, called .. " | ", if from.windows == nil then from else nil end)
   window.rendered = not begins and kind_of(called) ~= ""
   -- The file does not exist until the first `Put`.
-  window.changed = begins
+  window.changed, window.file = begins, called
   stated(window)
   set_body(window, data or "")
   show(window, lines, fragment)

@@ -92,6 +92,13 @@ local function test_stop_ends_the_command_and_not_the_shell()
     desk:types("+Shell", "=6\n")
     desk:commands("+Shell", "Del")
     assert(tag:find("Del Undo Redo Stop |", 1, true) ~= nil and desk:window("+Shell").tag == tag, desk:picture())
+    -- A line that was typed ahead can be stopped too.
+    desk:types("+Shell", "clear; sleep 0.5\n")
+    desk:types("+Shell", "for i in 1; do\nsleep 60; done\n")
+    desk:text("+Shell", "$ > ")
+    desk:commands("+Shell", "Del Stop")
+    desk:press("+Shell", "Stop")
+    desk:commands("+Shell", "Del")
     -- A command reads what the person types.
     desk:types("+Shell", "clear; read y; echo $x $y\n")
     reads(desk, "+Shell", "")
