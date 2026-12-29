@@ -110,7 +110,7 @@ local function test_an_app_gets_its_own_window_and_notes_do_not_run()
     desk:line("home.md", "+Plan")
     desk:type("+Plan", "echo no")
     desk:press("+Plan", "Send")
-    desk:text("+Errors", "there is no agent to receive this")
+    desk:text("+Send", "there is no agent to receive this")
     assert(desk:window("+Shell").body == "$ Counter\n$ ", desk:picture())
   end)
 end
@@ -303,7 +303,7 @@ local function test_tab_completes_the_line()
     is(tab(desk, "next", 20), "$ sha256sum my\\ file []")
     desk:press("+Shell", "Undo")
     desk:types("+Shell", " | Colum")
-    assert(tab(desk, "next"):find("Column", 1, true) == nil, desk:picture())
+    assert(tab(desk, "next"):find("Column[Column Columns]", 1, true) ~= nil, desk:picture())
   end)
 end
 
@@ -367,5 +367,27 @@ local function test_a_shell_that_ended_starts_again_for_a_line()
     desk:types("+Shell", (if text == desk:window("+Shell").body then "" else "\n" end))
     desk:types("+Shell", "echo again\n")
     desk:text("+Shell", "echo again\nagain\n$ ")
+  end)
+end
+
+local function test_the_words_that_need_the_page_are_apps_too()
+  Desk.run(function(desk)
+    shell(desk)
+    -- In the shell, they are for its window.
+    desk:types("+Shell", "Look echo; More; Column 1; Talk\n")
+    local id = desk:window("+Shell").id
+    desk:heard("does", function(said): boolean return said.how == "Look echo" and said.id == id end)
+    desk:heard("does", function(said): boolean return said.how == "More" end)
+    desk:heard("column", function(said): boolean return said.n == 1 end)
+    desk:heard("talk", function(said): boolean return said.id == id end)
+    desk:types("+Shell", "Column 9 || echo no\n")
+    desk:text("+Shell", "write a number from 1 to 2\nno\n")
+    -- A person's own version comes first, also for a key. The page gets the line of the key with a space, which it does not know.
+    desk:line("home.md", [[mkdir -p apps/Next; printf 'print("my own next")\n' > apps/Next/main.tl]])
+    desk:heard("shortcuts", function(said): boolean
+      return said.shortcuts!["cmd+g"] == " Next" and said.shortcuts!["cmd+shift+g"] == "Previous"
+    end)
+    desk:press("home.md", " Next")
+    desk:text("+Next", "my own next")
   end)
 end

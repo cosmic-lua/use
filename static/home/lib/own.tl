@@ -2,6 +2,7 @@
 
 local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
+local String = require("cosmic.string")
 
 local record Own
   HOME: string
@@ -62,6 +63,14 @@ end
 --- Returns true if there is an app with that name.
 function Own.has(name: string): boolean
   return name:find("^[%a_][%w_-]*$") ~= nil and Fs.stat(Own.path("apps/" .. name .. "/main.tl")) ~= nil
+end
+
+--- Returns true if the person has their own version of the app `name`.
+function Own.mine(name: string): boolean
+  local path = Own.path("apps/" .. name .. "/main.tl")
+  if not Own.has(name) or String.starts_with(path, Own.CAME .. "/") then return false end
+  local came, _ = Fs.read(Own.CAME .. "/apps/" .. name .. "/main.tl")
+  return came ~= Own.text("apps/" .. name .. "/main.tl")
 end
 
 --- Returns true if the app `name` is a word: a command for the page or for the window where it runs ([`Link.does`], [`Link.from`]). It shows no window of its own.

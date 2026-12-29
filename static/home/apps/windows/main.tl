@@ -263,6 +263,10 @@ local record Going
   mut status: string
   --- The last shortcuts without an error, by key.
   mut shortcuts?: {string: string}
+  --- Returns the words that the page does itself, and that the person has an own version of.
+  own_words: function(): {string}
+  --- Returns the shortcuts for the page. The page does not know its words with a space in front, so [`own_words`] come to this program.
+  mut keys: function(): {string: string}
   --- The last text of words.tl without an error.
   mut words: string
   --- The last theme without an error.
@@ -312,6 +316,14 @@ local record Going
   mut complete: function(part: Part?, text: string): (true) | (nil, Failure)
 end
 local going: Going = {
+  own_words = function(): {string}
+    local out: mut {string} = {}
+    for _, one in ipairs({ "All", "Bar", "Comment", "Less", "Look", "More", "Next", "Now", "Previous", "Run", "Talk" }) do
+      if Own.mine(one) then out[#out + 1] = one end
+    end
+    return out
+  end,
+  keys = function(): {string: string} return {} end,
   acts = { Look = true, Next = true, Previous = true, More = true, Less = true, All = true, Bar = true, Run = true, Now = true, Comment = true },
   fresh = {}, asker = "", children = {}, over = false,
   unkept = false, full = false, source = Own.source("windows"), port = 0, status = "", words = "", first = "", fits = 1, shares = "{}", count = 0,
@@ -3138,6 +3150,14 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
   end,
 }
 local COLUMN <const>: {string: function(column: Part, rest: string): (true) | (nil, Failure)} = {
+  talk = function(_: Part): (true) | (nil, Failure)
+    tell({ kind = "talk", id = "page" })
+    return true
+  end,
+  draw = function(_: Part): (true) | (nil, Failure)
+    tell({ kind = "drawing", id = "page" })
+    return true
+  end,
   map = function(_: Part, _: string): (true) | (nil, Failure)
     tell({ kind = "map" })
     return true
@@ -3459,20 +3479,31 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     local text = Json.string_of(its["text"]) or ""
     return control(part, "run " .. if part.input == true then (text:gsub("%s*\n%s*", " ")) else Lines.joined(text) end)
   end
-  if word == "run" or word == "press" then
-    local view, n = rest:match("^(%u%l+)%s*(%d*)$")
-    if (n == "" and (view == "Left" or view == "Right")) or (n ~= "" and n ~= nil and (view == "Column" or view == "Columns")) then
-      return control(nil, rest:lower())
+  if word == "does" and part ~= nil then
+    local how = String.trim(rest)
+    if part.windows ~= nil then
+      return nil, Failure.new((how:match("^%S+") or word) .. ": use it in a window")
     end
-    if part ~= nil and part.windows == nil and n ~= "" and n ~= nil and view == "Move" then
-      return control(part, "move " .. n)
+    local sought = how:match("^Look%s+(.+)$")
+    if by_person or (sought == nil and WINDOW[how:lower()] == nil) then
+      tell({ kind = "does", id = part.id, how = how })
+      return true
+    end
+    if sought == nil then return WINDOW[how:lower()]!(part, "") end
+    if not search(part, sought, dot_of(part).past - 1) and #matches(part, sought) == 0 then
+      return nil, Failure.new("Look: there is no match for " .. sought)
+    end
+    return true
+  end
+  if word == "run" or word == "press" then
+    rest = String.trim(rest)
+    local view, n = rest:match("^(%u%l+)%s*(%d*)$")
+    if (n == "" and (view == "Left" or view == "Right")) or (n ~= "" and n ~= nil and (view == "Column" or view == "Columns")) or
+        (part ~= nil and part.windows == nil and n ~= "" and n ~= nil and view == "Move") then
+      going.word(part or active_column(), rest)
+      return true
     end
     if part == nil then
-      if rest == "Back" then return control(nil, "back") end
-      if rest == "Lock" then return control(nil, "lock") end
-      if rest == "Talk" then return control(nil, "talk") end
-      if rest == "Draw" then return control(nil, "draw") end
-      if rest == "Restart" then return control(nil, "restart") end
       local first = rest:match("^%S+") or ""
       if Own.word(first) or (WORDS[first] == true and Own.has(first)) then
         going.word(active_column(), rest)
@@ -3516,7 +3547,10 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
       local pressed, input = word == "press", part.input == true
       -- The name of a window in a tag leads to that window, even if a program handles the presses there.
       if pressed and goes_to(rest, part) then return true end
-      if pressed and rest == "Lock" then return control(nil, "lock") end
+      if pressed and rest == "Lock" then
+        going.word(part, rest)
+        return true
+      end
       if pressed and by_person then
         part.goes = Clock.monotonic_ns()
       end
@@ -3533,22 +3567,14 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
         if input or (heard and pressed) then return true end
       end
     end
-    if rest == "Back" then return control(nil, "back") end
-    if by_person and part.windows == nil and (going.acts[rest] == true or rest:find("^Look%s") ~= nil) then
+    -- The page does these at once, unless the person has an own version.
+    if by_person and part.windows == nil and (going.acts[rest] == true or rest:find("^Look%s") ~= nil) and not Own.mine(first) then
       tell({ kind = "does", id = part.id, how = rest })
       return true
     end
-    if rest == "Draw" and part.windows == nil then return control(part, "draw") end
     if command ~= nil then return command(part, "") end
     if app then
       going.word(part, rest, values)
-      return true
-    end
-    local sought = if part.windows == nil then rest:match("^Look%s+(.+)$") else nil end
-    if sought ~= nil then
-      if not search(part, sought, dot_of(part).past - 1) and #matches(part, sought) == 0 then
-        return nil, Failure.new("Look: there is no match for " .. sought)
-      end
       return true
     end
     if goes_to(rest, part) then return true end
@@ -3676,6 +3702,15 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
   return does(part, rest)
 end
 
+going.keys = function(): {string: string}
+  local out: mut {string: string} = {}
+  local mine = going.own_words()
+  for key, line in pairs(going.shortcuts or {}) do
+    out[key] = (if index_of(mine, line:match("^%S+") or "") ~= nil then " " else "" end) .. line
+  end
+  return out
+end
+
 going.completed = function()
   local was = going.completing
   if was == nil then return end
@@ -3797,7 +3832,7 @@ going.complete = function(part: Part?, text: string): (true) | (nil, Failure)
   end
   table.sort(names)
   local commands_here: mut {string} = {}
-  local known = if part == nil then { "New", "Back", "Newcol", "Tidy", "Map", "Lock", "Talk", "Restart" }
+  local known = if part == nil then { "New", "Back", "Newcol", "Tidy", "Map", "Lock", "Talk", "Draw", "Restart" }
     elseif is_window then { "New", "Look", "Next", "Previous", "More", "Less", "All", "Run", "Comment", "Bar", "Back", "Edit", "View", "Get", "Put", "Undo", "Redo", "Note", "Send", "Now", "Stop", "Del", "Map", "Talk", "Move" }
     else { "New", "Sort", "Map", "Delcol" } end
   for _, one in ipairs(known) do
@@ -4036,7 +4071,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
     changed({ kind = "tag", id = "page", text = page_tag })
     worded("page", page_tag)
     tell({ kind = "status", id = "page", html = Shown.line(going.status) })
-    if going.shortcuts ~= nil then tell({ kind = "shortcuts", shortcuts = going.shortcuts }) end
+    if going.shortcuts ~= nil then tell({ kind = "shortcuts", shortcuts = going.keys() }) end
     tell({ kind = "ready" })
     return true
   end
@@ -4558,13 +4593,19 @@ Poll.run(function()
       if #faults > 0 then trouble(active_column(), table.concat(faults, "\n")) end
     end
     told_faults(theme_faults)
-    local checked = false
+    local checked, owned = false, ""
     repeat
       addressed()
       for _, one in ipairs(ordered()) do
         if one.windows ~= nil or one.waits ~= nil then continue end
         local fault = going.sheet(one):tend()
         if fault ~= nil then trouble(one, tostring(fault)) end
+      end
+      -- With an own version of a word, or without it again, the page gets other lines for the keys.
+      local mine = table.concat(going.own_words(), " ")
+      if mine ~= owned then
+        owned = mine
+        if going.shortcuts ~= nil then tell({ kind = "shortcuts", shortcuts = going.keys() }) end
       end
       local theme, keys, its = anew("theme.tl"), anew("shortcuts.tl"), anew("kinds.tl")
       if theme ~= nil then told_faults(going.dress(theme)) end
@@ -4576,7 +4617,7 @@ Poll.run(function()
         elseif going.shortcuts == nil then
           going.shortcuts = Shortcuts.read(Own.original("shortcuts.tl")).does
         end
-        tell({ kind = "shortcuts", shortcuts = going.shortcuts })
+        tell({ kind = "shortcuts", shortcuts = going.keys() })
         told_faults(found.faults)
       end
       if anew("settings.tl") ~= nil then told_faults(Settings.faults()) end
