@@ -435,9 +435,11 @@ local class Desk
       end
       return nil
     end)
-    to = (to:gsub("%%(%x%x)", function(digits: string): string
+    -- As app.js, which leaves the part after `#` as it is.
+    local file = (to:match("^[^#]*") or ""):gsub("%%(%x%x)", function(digits: string): string
       return string.char(math.tointeger(tonumber(digits, 16)) or 0)
-    end))
+    end)
+    to = file .. (to:match("#.*$") or "")
     if String.starts_with(to, "!") then
       self:press(name, to:sub(2))
     else

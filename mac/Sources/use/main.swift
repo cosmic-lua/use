@@ -17,8 +17,14 @@ final class Keychain: Keys {
     }
     return out
   }
-  func keep(_ key: String, for host: String) throws {
-    let one = its.merging([kSecAttrAccount: host]) { $1 }, data = [kSecValueData: Data(key.utf8)]
+  func keep(_ key: String?, for host: String) throws {
+    let one = its.merging([kSecAttrAccount: host]) { $1 }
+    guard let key else {
+      let status = SecItemDelete(one as CFDictionary)
+      if status != errSecSuccess, status != errSecItemNotFound { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
+      return
+    }
+    let data = [kSecValueData: Data(key.utf8)]
     var status = SecItemUpdate(one as CFDictionary, data as CFDictionary)
     if status == errSecItemNotFound { status = SecItemAdd(one.merging(data) { $1 } as CFDictionary, nil) }
     if status != errSecSuccess { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }

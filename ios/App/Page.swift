@@ -75,6 +75,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
         for one in all where machine === self.machine { self.heard(one) }
         self.setNeedsLayout()
       }
+      machine.keeps = { [keys] in try keys.keep($0, for: $1) }
       machine.failed = { [weak self, weak machine] why, faults in if let self, machine === self.machine { self.failed(why, faults) } }
       try machine.start(keys: keys.all()); room()
     } catch { failed("The machine did not start: \(error.localizedDescription)", "") }
@@ -131,8 +132,6 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     case "lock": say("This app cannot lock the machine yet")
     case "map": show_map()
     case "talk": say("This app cannot listen or speak yet")
-    // Without the answer, the program waits for ever.
-    case "github": if let id = it.id { write("\(id)/ctl", "github failed This app cannot sign in to GitHub yet") }
     case "hush", "spoken", "level", "said": break
 
     case "layout": lay(it.columns ?? [])
