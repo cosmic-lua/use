@@ -6,8 +6,8 @@
 ---
 --- The host can set these variables. `DISK` is the folder with the disk of the machine, `/disk` in the page. `USE_FILES` is a folder with the files
 --- that came with the host. Each start puts them in /use as they are there. In the page they are in /use from the start. `PLAIN`
---- is above. `XDG_CACHE_HOME` and `COSMIC_COMPILED` (site/builds.tl) are for this program too, so it cannot set them. It sets the others that are the
---- same in each host.
+--- is above. `PATH`, `XDG_CACHE_HOME` and `COSMIC_COMPILED` (site/builds.tl) are for this program too, so the host sets them. This program sets the others that
+--- are the same in each host.
 ---
 --- The words after the path of this program name what the host can do, such as `Lock Talk`. They are in the variable `ABLE` of all programs (lib/able.tl).
 
