@@ -29,4 +29,4 @@ Then, your own programs and settings:
 
 Two pages are for reference: [all commands and keys](guide/commands.md), and [windows as files](guide/win.md) for programs.
 
-[Docs](!Docs) has the documentation of cosmic, the language and the tools behind this page.
+[Docs](!Docs) has the documentation of cosmic, the language and the tools behind this page. [Info](!Info) has the versions and the state of your system.

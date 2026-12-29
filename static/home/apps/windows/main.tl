@@ -7,7 +7,7 @@
 --- - `page/tag`, `page/ctl`, `page/status` and `page/event` are the tag, the commands, the status and the events of the whole page. `page/layout`
 ---   lists the columns, their windows and the share of each. The number of a column is its place in that list. A program that writes back what it read
 ---   restores the page, with the columns that were in view (`seen`): a column or window that is gone is left out, and a window that came since then
----   stays.
+---   stays. `page/info` has what the host tells about itself and the system ([`Host.Facts`] in lib/host.tl).
 --- - `ID/tag` and `ID/ctl` belong to a column or a window. A write to `ctl` runs one command for each line, and a read returns the state. The answer
 ---   to a write has the id of the window that it opened or started, or of the column that it made, as `began`.
 --- - `ID/body` is the text of a window. A write to `ID/add` appends to it. A read with `take` also empties the body, in one step.
@@ -348,6 +348,8 @@ local record Going
   mut drawn: function(window: Part, done: boolean)
   --- Takes new versions of files that came with the page: a JSON object with the text of each, by its name.
   mut came: function(text: string): (true) | (nil, Failure)
+  --- The last answer of the host to `info`, or nil while it has not come.
+  mut info?: string
   --- Prepares a window for the text of another file, `name`.
   mut holds: function(window: Part, name: string)
   --- The completion in progress in a tag, and the function that ends it. `complete` handles a line `complete` of `ctl`.
@@ -824,7 +826,7 @@ local function told_status(window: Part)
   local sends = window.listens
   if sends ~= nil then
     status = ""
-    if talks ~= "writing" then talks = String.trim(talks .. " [Stop](!Talk) " .. sends) end
+    if talks ~= "writing" then talks = String.trim(talks .. " [■](!Talk \"Stop\") " .. sends) end
   end
   local first = State.first(window.records or {})
   -- While a word is completed, the matches have the whole place.
@@ -2787,9 +2789,9 @@ local function talk(window: Part, rest: string): (true) | (nil, Failure)
   if what == nil then return nil, why end
   local in_body, sends = what["body"] == true, ""
   if in_body then
-    if is_free(window) then sends = "[Send](!Send)" end
+    if is_free(window) then sends = "[↑](!Send \"Send\")" end
   else
-    sends = "[" .. (if what["asking"] == true then "Note" elseif window.input == true then "Send" else "Run" end) .. "](!Enter)"
+    sends = if what["asking"] == true then "[+](!Enter \"Note\")" elseif window.input == true then "[↑](!Enter \"Send\")" else "[►](!Enter \"Run\")" end
   end
   window.talks, window.listens = "starting", sends
   told_status(window)
@@ -4525,6 +4527,15 @@ local function read(path: string, asker?: string): (string) | (nil, Failure)
       return assert(Json.encode_any(layout(true))) .. "\n"
     elseif file == "status" then
       return going.status
+    elseif file == "info" then
+      going.info = nil
+      tell({ kind = "info" })
+      for _ = 1, 300 do
+        if going.info ~= nil or Clock.sleep(Clock.ms(10)) == nil then break end
+      end
+      local info = going.info
+      if info == nil then return nil, Failure.new("the host does not say how it is") end
+      return info .. "\n"
     end
   elseif file == "tag" then
     return part.tag
@@ -4581,7 +4592,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
       -- The search and the microphone are off in a new page.
       part.finds = nil
       told(part)
-      if part.listens ~= nil or not String.ends_with(part.talks or "", "](!Enter)") then
+      if part.listens ~= nil or (part.talks or ""):find("](!Enter ", 1, true) == nil then
         part.talks, part.listens = nil, nil
       end
       if part.windows == nil then told_status(part) end
@@ -4617,6 +4628,10 @@ local function write(path: string, data: string, person: boolean, asker?: string
     end
     return true
   end
+  if person and path == "page/info" then
+    going.info = data
+    return true
+  end
   if person and path == "page/view" then
     local said, why = Json.decode_object(data)
     if said == nil then return nil, why end
@@ -4637,6 +4652,15 @@ local function write(path: string, data: string, person: boolean, asker?: string
   by_person, going.asker = person or (by ~= nil and (by.word == true or (by.typed_at ~= nil and Clock.monotonic_ns() - by.typed_at! < Clock.seconds(5)))), asker or ""
   if path == "page/drop" then return dropped(data) end
   if person and path == "page/came" then return going.came(data) end
+  if person and path == "page/bridge" then
+    -- An app gives the key that the passkey of the person made in their browser.
+    Poll.spawn(function()
+      local ok, why = require("lib.bridge").sign_in(data)
+      going.status = if ok == nil then "Not signed in to the bridge: " .. tostring(why) else "Signed in to the bridge" end
+      tell({ kind = "status", id = "page", html = Shown.line(going.status) })
+    end)
+    return true
+  end
   --- The first byte and the length of new text in a body that someone other than the person changed.
   local new_at, new_bytes = 0, 0
   local part, file = find(path, asker)

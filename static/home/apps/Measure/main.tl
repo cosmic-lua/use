@@ -26,10 +26,10 @@ end
 
 --- From the person's view of the page down to the storage.
 local KINDS <const>: {Kind} = {
-  { kind = "page", means = "from the request for the page until it shows the windows" },
+  { kind = "page", means = "from the request for the page, or the start of the app, until it shows the windows" },
   { kind = "machine", means = "from the start of the machine until its windows are ready" },
   { kind = "input", means = "from a key or a press to the next picture, if it took 16 ms or more" },
-  { kind = "frame", means = "a picture that took more than 50 ms, by the script that took the most of it" },
+  { kind = "frame", means = "a picture that took more than 50 ms, by the part of the work that took the most of it" },
   { kind = "round", means = "from a change on the page until the window program has processed it" },
   { kind = "act", means = "the part of that time in the window program" },
   { kind = "draw", means = "the page shows a change, if it took 1 ms or more" },
@@ -43,7 +43,7 @@ local KINDS <const>: {Kind} = {
   { kind = "serve", means = "a request that a program answers" },
   { kind = "sql", means = "an SQL statement of a program" },
   { kind = "child", means = "a program that another one runs and waits for" },
-  { kind = "size", means = "the size of the page at its start and every 5 minutes: memory and storage in bytes, elements, windows. It has no time" },
+  { kind = "size", means = "the size of the page or the app at its start and every 5 minutes: memory and storage in bytes, elements, windows. It has no time" },
   { kind = "error", means = "an error of the page. It has no time" },
   { kind = "lost", means = "records that did not fit. It has no time" },
 }
