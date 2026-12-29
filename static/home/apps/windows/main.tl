@@ -72,6 +72,7 @@ local Theme = require("lib.theme")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local Rand = require("cosmic.rand")
+local Sections = require("lib.sections")
 local Stream = require("cosmic.stream")
 local String = require("cosmic.string")
 local Time = require("cosmic.time")
@@ -222,6 +223,9 @@ local record Part
   mut coloring?: boolean
   --- The person's last position in the text: the selection and the visible part.
   mut where?: string
+  --- The headings of the text, and which of their sections are collapsed. `outlined` is whether the page has any.
+  mut sections?: Sections
+  mut outlined?: boolean
   --- The marks that are drawn on the window.
   mut sheet?: Sheet.Sheet
 end
@@ -572,6 +576,36 @@ local function state(window: Part): Host.State
   return { rendered = window.rendered, running = window.running ~= nil, changed = window.changed, input = window.input == true, free = is_free(window), fits = window.ran ~= nil and window.input ~= true and window.console == nil, console = window.console ~= nil, quoting = window.quoting == true, hidden = window.hidden or "", markdown = is_free(window) or kind_of(name_of(window)) == "markdown" }
 end
 
+--- The collapsed sections of the windows (lib/sections.tl).
+local record Outline
+end
+
+--- Returns the headings of a Markdown window.
+function Outline.of(window: Part): Sections
+  local its = window.sections or Sections.new(window.body, {})
+  window.sections = its
+  its:follow(window.body)
+  return its
+end
+
+--- Sends the page the headings of a window.
+function Outline.sent(window: Part)
+  local shows = window.windows == nil and (kind_of(name_of(window)) == "markdown" or is_free(window) or (window.rendered and prints(window)))
+  local all: {Host.Section} = {}
+  if shows and #window.body <= MOST.colors then all = Outline.of(window):for_page() end
+  if #all == 0 and window.outlined ~= true then return end
+  window.outlined = #all > 0
+  tell({ kind = "sections", id = window.id, sections = Json.array(all), units = Lines.units(window.body, #window.body) })
+end
+
+--- Opens the sections that hide the place after `bytes` bytes of a window.
+function Outline.open(window: Part, bytes: integer)
+  if window.sections ~= nil and Outline.of(window):open(bytes) then
+    going.unkept = true
+    Outline.sent(window)
+  end
+end
+
 --- Sends the page the syntax colors of a source text, if its name implies a known language. The colors follow after a short delay, so that several
 --- quick changes are colored once. Each position is relative to the previous one, in UTF-16 units. `units` is the length of the text, by which the
 --- page recognizes outdated colors.
@@ -584,6 +618,7 @@ local function colored(window: Part)
     local language = Highlight.language(name_of(window))
     local text = window.body
     if window.rendered or parts[window.id] ~= window then return end
+    Outline.sent(window)
     -- A larger text gets no colors.
     if language == nil or #text > MOST.colors then
       if window.colored == true then tell({ kind = "colors", id = window.id }) end
@@ -696,6 +731,7 @@ local function drawn(window: Part)
   if missing then return end
   window.blocks = blocks
   window.times = its.times
+  Outline.sent(window)
   tell({ kind = "html", id = window.id, html = its.html })
 end
 --- Sends the page the rendered text, unless the page already has it. With `later`, marks the text as changed and sends it a moment later.
@@ -788,6 +824,7 @@ local function sent_body(window: Part, more?: string, anew?: boolean)
   end
   tell({ kind = if more ~= nil then "more" else "body" end, id = window.id, text = more or window.body, n = updates:sent(window.body), anew = anew })
   if window.sheet ~= nil then window.sheet!:follow(window.body) end
+  if window.sections ~= nil then window.sections!:follow(window.body) end
 end
 
 --- A window whose program takes the lines that the person types in the text.
@@ -1088,6 +1125,14 @@ local function told(part: Part)
     if at ~= nil then
       tell({ kind = "place", id = part.id, data = assert(Json.encode(at)), how = "before" })
     end
+    local closed: mut {integer} = {}
+    if at ~= nil and at["closed"] ~= nil then
+      for _, one in ipairs(Json.array_of(at["closed"]!) or {}) do
+        closed[#closed + 1] = Json.integer_of(one) or 0
+      end
+    end
+    if #closed > 0 and part.sections == nil then part.sections = Sections.new(part.body, closed) end
+    Outline.sent(part)
     sent_body(part)
     drawn(part)
     marked(part)
@@ -1249,7 +1294,7 @@ local function got(name: string, order?: string): (string) | (nil, Failure)
 end
 
 function going.holds(window: Part, name: string)
-  window.holds, window.rendered, window.hidden = name, kind_of(name) ~= "", nil
+  window.holds, window.rendered, window.hidden, window.sections = name, kind_of(name) ~= "", nil, nil
 end
 
 local function get(window: Part): (true) | (nil, Failure)
@@ -1387,6 +1432,17 @@ local function happened(window: Part, event: {string: Json.Value}): boolean
   return own
 end
 
+--- Returns the position of a window with its collapsed sections, to store it.
+function Outline.place(window: Part): string
+  local at = if window.where ~= nil then Json.decode_object(window.where!) else nil end
+  local out: mut {string: Json.Value} = {}
+  for name, value in pairs(at or {}) do
+    out[name] = value
+  end
+  if window.sections ~= nil then out["closed"] = Json.array(Outline.of(window).closed) end
+  return assert(Json.encode(out))
+end
+
 local function close(window: Part)
   stop(window)
   happened(window, { kind = "ended" })
@@ -1398,7 +1454,7 @@ local function close(window: Part)
     one.queue:close()
   end
   local name = name_of(window)
-  if name ~= "" and not prints(window) then places[name] = window.where or "{}" end
+  if name ~= "" and not prints(window) then places[name] = Outline.place(window) end
   -- The marks on the output of a program go with it.
   if prints(window) and window.sheet ~= nil then window.sheet!:forget() end
   laid()
@@ -1482,6 +1538,7 @@ end
 --- Scrolls the page to new text in a body and highlights it: `bytes` bytes from the byte `at`, or the position of a deletion.
 local function light(window: Part, at: integer, bytes: integer)
   caught_up(window)
+  Outline.open(window, at - 1)
   tell({ kind = "light", id = window.id, from = Lines.units(window.body, at - 1), to = Lines.units(window.body, at - 1 + bytes) })
 end
 
@@ -1505,6 +1562,7 @@ local function show(window: Part, lines: string, fragment: string)
     end
   end
   caught_up(window)
+  Outline.open(window, from - 1)
   tell({ kind = "show", id = window.id, from = Lines.units(body, from - 1), to = Lines.units(body, to), jump = by_person })
 end
 
@@ -1526,6 +1584,7 @@ end
 --- Selects a part of a text on the page.
 local function selects(window: Part, unit: Units.Unit)
   caught_up(window)
+  Outline.open(window, unit.from - 1)
   tell({ kind = "select", id = window.id, from = Lines.units(window.body, unit.from - 1), to = Lines.units(window.body, unit.past - 1), mine = by_person })
 end
 
@@ -2001,6 +2060,7 @@ end
 --- Selects the bytes `at` on the page and scrolls to them.
 local function shows(window: Part, at: Edit.Range)
   caught_up(window)
+  Outline.open(window, at.from - 1)
   tell({ kind = "show", id = window.id, from = Lines.units(window.body, at.from - 1), to = Lines.units(window.body, at.past - 1), jump = by_person })
 end
 
@@ -2647,6 +2707,7 @@ local function words_came(window: Part, rest: string): (true) | (nil, Failure)
   if not last then
     -- The line stands at the end of the tag.
     local all, ahead = if one.in_body then whole else window.tag end, if one.in_body then 0 else #window.tag - #whole end
+    if one.in_body then Outline.open(window, past) end
     tell({ kind = "spoken", id = window.id, body = one.in_body, from = Lines.units(all, ahead + past - #text), to = Lines.units(all, ahead + past) })
   end
   if last then
@@ -2654,6 +2715,7 @@ local function words_came(window: Part, rest: string): (true) | (nil, Failure)
     window.talks = if text ~= "" and not one.in_body then window.listens else nil end
     window.listens = nil
     told_status(window)
+    if one.in_body then Outline.open(window, past) end
     tell({ kind = "said", id = window.id, body = one.in_body, to = Lines.units(whole, past) })
   end
   return true
@@ -2830,6 +2892,18 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     noted(window)
     return true
   end,
+  -- `fold AT` collapses the section of the heading at a position, or opens it, and `fold AT all` does so with all of its level.
+  fold = function(window: Part, rest: string): (true) | (nil, Failure)
+    Outline.of(window):turn(Lines.byte(window.body, numbers(rest)[1] or 0) + 1, String.ends_with(rest, " all"))
+    going.unkept = true
+    Outline.sent(window)
+    return true
+  end,
+  -- `reveal AT` opens the sections that hide a position.
+  reveal = function(window: Part, rest: string): (true) | (nil, Failure)
+    Outline.open(window, Lines.byte(window.body, numbers(rest)[1] or 0))
+    return true
+  end,
   more = larger,
   less = function(window: Part): (true) | (nil, Failure)
     smaller(window)
@@ -2878,6 +2952,7 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
       window.sought, window.finds = words, tostring(n) .. " of " .. tostring(#all)
       local its = assert(all[n])
       caught_up(window)
+      Outline.open(window, its.from - 1)
       tell({ kind = "show", id = window.id, from = Lines.units(body, its.from - 1), to = Lines.units(body, its.past - 1) })
     end
     told_status(window)
@@ -4054,7 +4129,7 @@ end
 
 --- Writes `data` to a path. `person` is true if the page made the change and already shows it. `on` is then the number of the last update of the body
 --- that the page had.
-local function write(path: string, data: string, person: boolean, asker?: string, ask?: string, on?: integer, lines?: integer): (true) | (nil, Failure)
+local function write(path: string, data: string, person: boolean, asker?: string, ask?: string, on?: integer, lines?: integer, cursor?: integer): (true) | (nil, Failure)
   if person and path == "page/again" then
     -- The page has loaded again and needs the whole state. This program continues from its state in the last page (worker.js).
     -- If this program has changed, the page loads again and starts the new one.
@@ -4240,6 +4315,13 @@ local function write(path: string, data: string, person: boolean, asker?: string
       part.body = body
     end
     if person and part.sheet ~= nil then part.sheet!:follow(body) end
+    if person and part.sections ~= nil then
+      Outline.of(part)
+      if cursor ~= nil then
+        local bytes, more = Lines.byte(data, cursor), Updates.difference(data, body)
+        Outline.open(part, if more.at <= bytes then bytes + #more.now - #more.was else bytes end)
+      end
+    end
     part.old = nil
     if not person and asker ~= part.id and data ~= "" then new_at, new_bytes = at, #now end
     if data == "" and is_notes(part) then forget(folder_of(part)) end
@@ -4374,7 +4456,7 @@ local function keep()
     if (part.waits ~= nil and part.away ~= true) or (part.away == true and part.ran ~= nil and part.input ~= true and part.console == nil) then
       continue
     end
-    all[#all + 1] = { away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, noted = part.noted or "", input = part.input == true, console = part.console or Json.null, offered = part.offered, steps = Updates.stored(part.steps), undone = Updates.stored(part.undone), ran = part.ran or "", past = Json.array(if part.past ~= nil then part.past!.lines else {} end), asker = part.asker or Json.null, holds = part.holds or "", order = part.order or "", rendered = part.rendered, changed = part.changed, blank = part.blank == true, where = part.where or "",
+    all[#all + 1] = { away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, noted = part.noted or "", input = part.input == true, console = part.console or Json.null, offered = part.offered, steps = Updates.stored(part.steps), undone = Updates.stored(part.undone), ran = part.ran or "", past = Json.array(if part.past ~= nil then part.past!.lines else {} end), asker = part.asker or Json.null, holds = part.holds or "", order = part.order or "", rendered = part.rendered, changed = part.changed, blank = part.blank == true, where = if part.sections ~= nil then Outline.place(part) else part.where or "" end,
       column = part.windows ~= nil, body = if part.changed or part.blank == true or prints(part) or name_of(part) == "" then part.body else false end }
   end
   local ok, why = Fs.write(KEPT, assert(Json.encode({ began = "with Draw", tag = page_tag, past = Json.array(going.past.lines), first = going.first, shares = going.shares, layout = assert(Json.encode_any(layout())), parts = Json.array(all), places = places_out(), trail = trail_out() })))
@@ -4687,7 +4769,7 @@ Poll.run(function()
       continue
     end
     local began = Clock.monotonic_ns()
-    local ok, why = write(path, data, true, nil, nil, Json.integer_of(call["on"]), Json.integer_of(call["lines"]))
+    local ok, why = write(path, data, true, nil, nil, Json.integer_of(call["on"]), Json.integer_of(call["lines"]), Json.integer_of(call["at"]))
     -- The page can have made changes since it sent this line. The number tells it which updates are older than those changes.
     tell({ kind = "did", n = Json.integer_of(call["n"]) or 0, took = (Clock.monotonic_ns() - began) / 1000000, error = if ok == nil then tostring(why) else nil end })
     -- The page takes no update of a text that it has just changed, so what a program changed meanwhile goes there now.
