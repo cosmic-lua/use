@@ -1,6 +1,6 @@
 // Signs in to a bridge (cmd/bridge/README.md) with a passkey. The bridge receives a key that comes from the passkey, and stores only the hash of it. The
 // first sign-in makes the passkey. It needs the code that the bridge printed, which the address has after `#`. An app opens this page with `?app`, and
-// receives the key at an address that only it gets. It then signs in with it.
+// receives the key at an address of its own. It then signs in with it.
 import {askPasskey, makePasskey} from './passkey.mjs';
 
 const button = document.querySelector('#sign-in'), says = document.querySelector('#says'), code = location.hash.slice(1), encoder = new TextEncoder();
