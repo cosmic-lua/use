@@ -225,6 +225,7 @@ local function test_a_program_restores_the_layout()
       return if text ~= "" then text else nil end
     end)
     columns(desk, "home.md | +echo | +Plan +Gone")
+    local seen = desk.seen
     -- One window closes, one comes in a column of the layout, one comes in a new column, and a column closes.
     desk:press("+Gone", "Del")
     desk:line("home.md", "+Beside")
@@ -236,18 +237,13 @@ local function test_a_program_restores_the_layout()
     -- The page itself must name all windows.
     desk:write("page/layout", before)
     assert(desk.refused ~= nil, desk:picture())
-    local said = #desk.said
     desk:line("home.md", "win write page/layout < before; rm before")
     desk:wait("the end of the line", function(): true?
       return if desk:file("before") == nil then true else nil end
     end)
     columns(desk, "home.md +Beside | +echo | +Plan +Far")
-    -- The columns that were in view come back into view, the first one last.
-    local shown: mut {string} = {}
-    for i = said + 1, #desk.said do
-      if desk.said[i]!.kind == "came" then shown[#shown + 1] = desk.said[i]!.id or "" end
-    end
-    assert(#shown == 2, table.concat(shown, " "))
+    -- The columns that were in view come back into view.
+    assert(desk.seen == seen, desk.seen .. ", and before " .. seen)
   end)
 end
 

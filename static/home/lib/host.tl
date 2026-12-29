@@ -22,9 +22,16 @@ local record Host
     -- Messages that say how something is now. A newer one replaces an older one of the same kind and id.
     -- Three are different: `more` adds to a text, `times` changes only the times that it names, and `strip` changes only the fields that it has.
 
-    --- The columns and their windows, in `columns`. What is not in it is gone.
+    --- The columns and their windows, in `columns`, and which columns are in view. What is not in it is gone. The host draws the columns with `seen`
+    --- beside each other. The others wait at their left and right, in the same order. If only the view changed, the host moves the columns there.
+    --- With `id`, the next message goes to that part, so the host makes no other window active before it.
+    ---
+    --- The program gets this in `page/room`: the `width` of the host, `least`, the minimum width of a column, and `single`, whether it shows one column,
+    --- however wide it is. `page/ctl` moves the view: `left`, `right`, `turn BY`, which is also for a move that the host has made itself, and
+    --- `column N`. `ID/ctl` has `size` for a click on the handle of a column, and `focus` for a window that is out of view. After a drag, the host
+    --- writes `page/layout` in the form of this message. If the program gets a `page/view` with `first`, the host holds the view itself.
     "layout"
-    --- How many columns fit in the page, in `count`, and how many windows a column shows, in `rows`. At the start also the id of the first one, `first`, those of the first window in view of each column, `tops`, and `shares`, which the host sent (`page/view`).
+    --- How many windows a column shows, in `rows`. At the start also the ids of the first window in view of each column, `tops`. For a host that holds the view itself also `count`, the number of columns in view, and `first` and `shares`, which it sent (`page/view`).
     "strip"
     --- The tag of `id`, in `text`.
     "tag"
@@ -118,13 +125,13 @@ local record Host
     "hush"
     --- Show all windows small.
     "map"
-    --- Move the columns by one, to the left if `by` is -1 and to the right if it is 1.
+    --- Move the columns by one, to the left if `by` is -1 and to the right if it is 1. Only for a host that holds the view itself.
     "turn"
     --- Return to the place before the last jump.
     "back"
     --- Give the window `id` a size in its column. `how` is `all` for all the space, `tag` for only its tag, or `share` for its share from before.
     "size"
-    --- Show the column number `n`.
+    --- Show the column number `n`. Only for a host that holds the view itself.
     "column"
     --- The picture `name`, in base64 in `data`.
     "picture"
@@ -143,10 +150,11 @@ local record Host
   end
   record Column
     id: string
+    --- Its share of the width. A column out of view has that of the place where it would be.
     size: number
     windows: {Row}
-    --- Whether the page shows the column now. Only a program that reads `page/layout` gets this.
-    seen?: boolean
+    --- Whether it is in view.
+    seen: boolean
   end
 
   --- How the host shows a window.
