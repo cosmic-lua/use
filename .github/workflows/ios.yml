@@ -19,7 +19,7 @@
   concurrency: {group: "ios-${{ inputs.what }}", "cancel-in-progress": false},
 
   # The commit of cosmic that the app has in it.
-  env: {COSMIC: "138bcd28aab1b40e3e1e1eb6df81cca0ce772c3b"},
+  env: {COSMIC: "3716fa82857c13487693a2c2686c8d933f57b14f"},
 
   jobs: {
     # The library and the database of cosmic, which need no Mac.
