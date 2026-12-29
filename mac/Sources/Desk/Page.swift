@@ -47,6 +47,8 @@ public final class Page: NSView, Owner {
   /// The lines between the columns and between the windows.
   private(set) var edges: [Edge] = []
   private var shortcuts: [String: String] = [:]
+  /// The words of the tags of which the person has an own version. The program runs them.
+  private(set) var theirs: Set<String> = []
   /// Whether the program has sent its first state.
   public private(set) var ready = false
   /// How many machines this page has started.
@@ -248,7 +250,7 @@ public final class Page: NSView, Owner {
     case "colors": one?.color(it.colors?.all, units: it.units)
     case "finds": one?.found((it.ranges ?? []).filter { $0.count == 2 })
     case "theme": if let theme = it.theme { style = theme }
-    case "shortcuts": shortcuts = it.shortcuts?.all ?? [:]
+    case "shortcuts": shortcuts = it.shortcuts?.all ?? [:]; theirs = Set(it.own ?? [])
 
     case "focus": if let one { jump(one); lead(to: one) }
     case "came": if map == nil, let id = it.id, let n = strip.column(of: id) { strip.show(n); tell(); if let one, hand.new.contains(id) { needsLayout = true; lead(to: one) } }
@@ -269,7 +271,7 @@ public final class Page: NSView, Owner {
     case "back": back()
     case "act": one?.tag_.acts(it.how ?? "")
     // A command that needs the page. The words of a note that the person types now belong to it.
-    case "does": if let one { _ = one.tag_.act(it.how ?? "", here: one.asking != nil && one.tag_.isFocused) }
+    case "does": if let one { _ = one.tag_.act(it.how ?? "", here: one.asking != nil && one.tag_.isFocused, asked: true) }
     case "entered": one?.entered(it.how ?? "", it.text ?? "")
     case "turn": turn(by: it.by ?? 0)
     case "column": go(column: it.n ?? 0)
