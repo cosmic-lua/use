@@ -102,8 +102,13 @@ function Swift.text(): string
     local field = MESSAGE.fields![name]!
     fields[i] = "  public var " .. name .. ": " .. type_of(field, "Message." .. name) .. (if field.optional then "?" else "" end) .. "\n"
   end
-  for name, members in pairs(enums) do
-    parts[#parts + 1] = "  public enum " .. name .. ": String, Codable, Sendable { case " .. members .. " }\n"
+  local named: mut {string} = {}
+  for name, _ in pairs(enums) do
+    named[#named + 1] = name
+  end
+  table.sort(named)
+  for _, name in ipairs(named) do
+    parts[#parts + 1] = "  public enum " .. name .. ": String, Codable, Sendable { case " .. enums[name]! .. " }\n"
   end
   return "// static/home/tests/swift.tl makes this file from static/home/lib/host.tl, which says what each part means.\n\npublic struct Message: Decodable, Sendable {\n" .. table.concat(fields) .. "\n" .. table.concat(parts) .. "}"
 end
