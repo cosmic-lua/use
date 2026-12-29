@@ -15,11 +15,10 @@ public final class Page: NSView, Owner {
   var page: Page? { self }
   var active: Bool { false }
   private let places: Places, keys: Keys, seal: Seal, vault: Vault
-  /// Gives the key of this app for the bridge of the person.
+  /// Gives the key of this app for the computer of the person.
   private let pass: Seal
-  /// That key, while the person looks for the code of the bridge.
-  private var signs: Data?
-  /// Asks the person for the code that the bridge printed. Returns nil if they cancel.
+  private let computer: Computer
+  /// Asks the person for the code that `cosmic machine --page` printed. Returns nil if they cancel.
   public lazy var code: @MainActor () async -> String? = { [weak self] in await self?.asksCode() }
   private let carry: Carry
   /// The programs while the app is closed. Without it, each start of the app starts them anew.
@@ -83,8 +82,8 @@ public final class Page: NSView, Owner {
   /// Counts the layouts of the program. A drag goes on from a new one, because it can name other windows.
   private var layouts = 0
 
-  public init(_ places: Places, keys: Keys, seal: Seal, pass: Seal, carry: Carry, nap: Nap? = nil) {
-    self.pass = pass; self.places = places; self.keys = keys; self.seal = seal; vault = Vault(places); self.carry = carry; self.nap = nap
+  public init(_ places: Places, keys: Keys, seal: Seal, pass: Seal, computer: Computer, carry: Carry, nap: Nap? = nil) {
+    self.pass = pass; self.computer = computer; self.places = places; self.keys = keys; self.seal = seal; vault = Vault(places); self.carry = carry; self.nap = nap
     style = Style()
     look = Look(style, dark: true); numbers = Numbers(look: look); status = Status(look: look)
     super.init(frame: .zero)
@@ -137,13 +136,13 @@ public final class Page: NSView, Owner {
   /// Takes away all windows and the map, and ends the speech.
   private func empty() { talk.quit(there: false); map?.removeFromSuperview(); map = nil; lay([]) }
   private func run(_ plain: Bool) {
-    loads()
+    loads(); Task { [computer] in await computer.look() }
     self.plain = plain; speed.running()
     let carrier: Carrier; let kept = nap?.take(disk: key), saved = plain ? nil : kept
     if plain { nap?.forget() }
     do {
       try FileManager.default.createDirectory(at: places.disk, withIntermediateDirectories: true)
-      try vault.clean(); carrier = try carry.machine(plain, key != nil, ["BRIDGE": places.bridge])
+      try vault.clean(); carrier = try carry.machine(plain, key != nil, ["COMPUTER": places.computer])
     } catch { return failed("the machine did not start: \(error.localizedDescription)", "") }
     let machine = Machine(carrier, first: "/boot/main.tl", able: ["Draw", "Lock", "Talk"], key: key); self.machine = machine
     machine.heard = { [weak self, weak machine] all in guard let self else { return }
@@ -318,35 +317,30 @@ public final class Page: NSView, Owner {
     }
   }
 
-  /// Opens an address in the browser of the person. The address of the sign-in to their bridge is for this app, which has its own key.
-  public func browse(_ url: URL) {
-    let its = places.bridge + "/sign-in"
-    if url.absoluteString == its { signs = nil; signIn(new: false) } else if url.absoluteString == its + "#new" { signIn(new: true) } else { NSWorkspace.shared.open(url) }
-  }
-  /// Gives the machine the key of this app for the bridge. With `new` it also gives the code that the bridge printed, and makes a key if it holds none.
-  private func signIn(new: Bool) {
-    let file = places.disk.appendingPathComponent("bridge.passkey")
-    Task { @MainActor [weak self, pass, code] in
+  /// Opens an address in the browser of the person. The address of the sign-in to their computer is for this app, which has its own key.
+  public func browse(_ url: URL) { if url.absoluteString == places.computer + "/sign-in" { signIn() } else { NSWorkspace.shared.open(url) } }
+  /// Signs in to the computer with the passkey of this app. If the computer does not know it, or it is gone, this asks for the code that the computer printed. That also
+  /// makes a new passkey if this one is gone.
+  private func signIn() {
+    let file = places.disk.appendingPathComponent("computer.passkey")
+    Task { @MainActor [weak self, pass, code, computer] in
       do {
         let record = FileManager.default.fileExists(atPath: file.path) ? try Data(contentsOf: file) : nil
-        var its = ""
-        if new || record == nil {
-          guard let said = await code() else { self?.signs = nil; return }
-          // The person can also paste the whole address that the bridge printed.
-          its = String(said.split(separator: "#").last ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-        var key = self?.signs
-        if key == nil, !new, let record { key = try await pass.open(record) }
+        var key: Data?
+        if let record { key = try? await pass.open(record) }
+        if let key, try await computer.signIn(key, code: "") { self?.write("page/status", "Signed in to your computer"); return }
+        guard let said = await code() else { return }
         if key == nil { let made = try await pass.make(); try made.record.write(to: file, options: .atomic); key = made.key }
-        self?.signs = its.isEmpty ? key : nil
-        self?.write("page/bridge", key!.map { String(format: "%02x", $0) }.joined() + " " + its)
-      } catch { self?.write("page/status", "Not signed in to the bridge: \(error.localizedDescription)") }
+        // The person can also paste the whole address that the computer printed.
+        _ = try await computer.signIn(key!, code: String(said.split(separator: "#").last ?? "").trimmingCharacters(in: .whitespacesAndNewlines))
+        self?.write("page/status", "Signed in to your computer")
+      } catch { self?.write("page/status", "Not signed in to your computer: \(error.localizedDescription)") }
     }
   }
   private func asksCode() async -> String? {
     guard let window else { return nil }
     let ask = NSAlert(), field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
-    ask.messageText = "Sign in to the bridge"; ask.informativeText = "Paste the code that the bridge printed in your terminal. The bridge then knows this app."
+    ask.messageText = "Sign in to your computer"; ask.informativeText = "Paste the code that `cosmic machine --page` printed in your terminal. It then knows this app."
     ask.accessoryView = field; ask.addButton(withTitle: "Sign in"); ask.addButton(withTitle: "Cancel"); ask.window.initialFirstResponder = field
     return await ask.beginSheetModal(for: window) == .alertFirstButtonReturn ? field.stringValue : nil
   }

@@ -1,5 +1,5 @@
 // Tests the windows of the app without a person: `check ROOT OUT DOOR`. ROOT is the folder that `cmd/mac/main.tl` lays out, OUT gets a disk and pictures, and DOOR is
-// the address of a bridge, with its code.
+// the address of a `cosmic machine --page`, with its code.
 // It shows no window on the screen, so it also works while the screen is locked.
 import AppKit
 import ImageIO
@@ -78,9 +78,9 @@ final class Kept: Safe { var key: Data?; func put(_ key: Data) { self.key = key 
 let safe = Kept()
 let seal = Stand(), pass = Stand(), root = URL(fileURLWithPath: CommandLine.arguments[1]), out = URL(fileURLWithPath: CommandLine.arguments[2]), disk = out.appendingPathComponent("disk"), keys = Held()
 NSApplication.shared.setActivationPolicy(.prohibited)
-/// The address that the bridge printed, with its code. Its agents are stand-ins for Claude Code and Antigravity (cmd/mac/main.tl).
-let door = CommandLine.arguments[3], places = Places(disk: disk, bridge: String(door.split(separator: "/sign-in")[0]))
-let desk = Desk(places, keys: keys, seal: seal, pass: pass, carry: Inside.carry(disk: disk, parts: root), nap: Nap(places, build: "1", safe: safe), fonts: root.appendingPathComponent("fonts")), page = desk.page
+/// The address that `cosmic machine --page` printed, with its code. Its Claude Code is a stand-in (cmd/mac/main.tl).
+let door = CommandLine.arguments[3], places = Places(disk: disk, computer: String(door.split(separator: "/sign-in")[0])), computer = Computer(places)
+let desk = Desk(places, keys: keys, seal: seal, pass: pass, computer: computer, carry: Inside.carry(disk: disk, parts: root, computer: computer), nap: Nap(places, build: "1", safe: safe), fonts: root.appendingPathComponent("fonts")), page = desk.page
 
 /// Waits until `right` is true, for 30 seconds at most.
 @discardableResult func until(_ what: String, _ is_: @autoclosure () -> Any = "", within limit: Double = 30, _ right: () -> Bool) -> Bool {
@@ -697,20 +697,18 @@ page.appearance = NSAppearance(named: .darkAqua); until("by night it has the col
 page.ask("home.md", "cp ~/themes/acme.tl ~/theme.tl"); until("a program changes the theme", sees()) { paper([1, 1, 0xea / 255.0]) }; picture("acme")
 page.ask("home.md", "cp /use/theme.tl ~/theme.tl"); until("the first theme comes back", sees()) { paper(ten) }
 
-// The app signs in to the bridge that the person started. The bridge does not know the key of the app at first.
-let signs = URL(string: places.bridge + "/sign-in")!; var codes = 0, code = " http://localhost:8100/sign-in#wrong\n"; page.code = { codes += 1; return code }
-page.browse(signs); until("the first sign-in asks for the code, and a wrong one does not open the bridge", page.says) { page.says == "Not signed in to the bridge: this is not the code that it printed last" && codes == 1 && pass.asked == 1 }
+// Without the sign-in, no program reaches the computer.
+page.ask("home.md", "Claude sonnet low"); until("the window of an agent says where to sign in", page.text("+Claude") ?? "") { page.text("+Claude")?.contains("[Sign in](\(places.computer)/sign-in)") == true }
+// The app signs in to the computer. That does not know the key of the app at first.
+let signs = URL(string: places.computer + "/sign-in")!; var codes = 0, code = " http://localhost:8100/sign-in#wrong\n"; page.code = { codes += 1; return code }
+page.browse(signs); until("the first sign-in asks for the code, and a wrong one is refused", page.says) { page.says == "Not signed in to your computer: this is not the code that it printed last" && codes == 1 && pass.asked == 1 }
+code = door; page.browse(signs); until("the right code opens it, and the app asks for the passkey only once", [page.says, codes, pass.asked] as [Any]) { page.says == "Signed in to your computer" && codes == 2 && pass.asked == 2 }
 page.press("win write page/status hello", in: nil); until("the status is another one", page.says) { page.says == "hello" }
-page.browse(signs); until("a key that the bridge does not know needs the code, and asks for the passkey only once", [page.says, codes, pass.asked] as [Any]) { page.says.hasPrefix("Not signed in") && codes == 2 && pass.asked == 2 }
-code = door; page.browse(URL(string: signs.absoluteString + "#new")!); until("a person can ask for a new key, and the right code opens the bridge", [page.says, codes, pass.asked] as [Any]) { page.says == "Signed in to the bridge" && codes == 3 && pass.asked == 3 }
-page.press("win write page/status hello", in: nil); until("the status is another one again", page.says) { page.says == "hello" }
-page.browse(signs); until("a key that it knows opens it", page.says) { page.says == "Signed in to the bridge" }; expect("without the code", codes == 3 && pass.asked == 4, [codes, pass.asked])
+page.browse(signs); until("a key that it knows opens it", page.says) { page.says == "Signed in to your computer" }; expect("without the code", codes == 2 && pass.asked == 3, [codes, pass.asked])
 
-// The agents of this computer.
-for (words, name, by) in [("Claude sonnet low", "+Claude", "Claude Code"), ("Antigravity helium low", "+Antigravity", "Antigravity")] {
-  page.ask("home.md", words); until("\(by) answers in a window", [page.text(name) ?? "", page.tag("home.md") ?? ""] + page.names) { page.text(name)?.contains("answers here by \(by)") == true }; settle(0.5)
-  page.ask(name, "run echo $((6*7))"); until("and runs a line in the machine", page.text(name) ?? "") { page.text(name)?.contains("It printed 42.") == true }
-}
+// The Claude Code of this computer, and a socket of it.
+page.ask("+Claude", "claude/sonnet"); until("Claude Code answers in a window", page.text("+Claude") ?? "") { page.text("+Claude")?.contains("answers here by Claude Code") == true }; settle(0.5)
+page.ask("+Claude", "run echo $((6*7))"); until("and runs a line in the machine", page.text("+Claude") ?? "") { page.text("+Claude")?.contains("It printed 42.") == true }
 page.box("+Claude"); picture("agent")
 
 /// Writes a program for the shell and returns its path.

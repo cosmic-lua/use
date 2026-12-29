@@ -58,8 +58,8 @@ final class App: NSObject, NSApplicationDelegate {
   private let works = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "programs and agents work in the machine")
   func applicationDidFinishLaunching(_: Notification) {
     let bundle = Bundle.main.resourceURL!, disk = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("use")
-    let places = Places(disk: disk)
-    let desk = Desk(places, keys: Keychain(), seal: Enclave(), pass: Passkey(), carry: Inside.carry(disk: disk, parts: bundle), nap: Nap(places, build: Closed.build, safe: Closed()), fonts: bundle.appendingPathComponent("fonts"))
+    let places = Places(disk: disk), computer = Computer(places)
+    let desk = Desk(places, keys: Keychain(), seal: Enclave(), pass: Passkey(), computer: computer, carry: Inside.carry(disk: disk, parts: bundle, computer: computer), nap: Nap(places, build: Closed.build, safe: Closed()), fonts: bundle.appendingPathComponent("fonts"))
     self.desk = desk
     if let style = UserDefaults.standard.data(forKey: "theme").flatMap({ try? JSONDecoder().decode(Style.self, from: $0) }) { desk.page.style = style }
     desk.window.setFrameAutosaveName("page"); desk.window.makeKeyAndOrderFront(nil); NSApp.activate(); desk.page.start()
