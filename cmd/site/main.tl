@@ -36,6 +36,7 @@ local function make()
   for _, name in ipairs(Files.page()) do
     put(making .. "/" .. name, assert(Fs.read(Files.UI .. "/" .. name)))
   end
+  put(making .. "/home.js", Files.home())
   -- An address without a page shows this page too.
   put(making .. "/404.html", assert(Fs.read(Files.UI .. "/index.html")))
   put(making .. "/theme.css", assert(Fs.read(Files.OUT .. "/page/theme.css")))

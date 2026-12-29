@@ -32,7 +32,7 @@ public final class Inside: Carrier {
     var files = rlimit(); getrlimit(RLIMIT_NOFILE, &files)
     if files.rlim_cur < 8192 { files.rlim_cur = min(8192, files.rlim_max); setrlimit(RLIMIT_NOFILE, &files) }
     for name in ["disk", "tmp"] { try FileManager.default.createDirectory(at: root.appendingPathComponent(name), withIntermediateDirectories: true) }
-    let words = ["cosmic", "--database", "/bin/cosmic"] + words, variables = ["PATH=/bin", "TERM=dumb", "TMPDIR=/tmp", "COSMIC_BUILD_HOME=/disk/builds", "XDG_CACHE_HOME=/disk/cache"] + more
+    let words = ["cosmic", "--database", "/bin/cosmic"] + words, variables = ["PATH=/bin", "TERM=dumb", "TMPDIR=/tmp", "TZ=\(TimeZone.current.identifier)", "COSMIC_BUILD_HOME=/disk/builds", "XDG_CACHE_HOME=/disk/cache"] + more
     let places = [("/", root), ("/bin/cosmic", parts.appendingPathComponent("cosmic.db"))] + places
     // The host copies all of these.
     var held: [UnsafeMutablePointer<CChar>] = []; defer { held.forEach { free($0) } }
