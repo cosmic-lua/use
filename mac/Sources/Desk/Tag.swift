@@ -36,6 +36,8 @@ final class Tag: Text {
   required init?(coder: NSCoder) { fatalError("use init(look:owner:)") }
   override var attributes: [NSAttributedString.Key: Any] { [.font: look.mono, .foregroundColor: look.ink] }
   override func dressed() { super.dressed(); textContainerInset = NSSize(width: 8, height: 6) }
+  /// The width of the tag with all of its words in one line, and room for the cursor.
+  var wide: CGFloat { (textStorage!.size().width + 20).rounded(.up) }
   /// The height of the tag in `width` points.
   func height(in width: CGFloat) -> CGFloat {
     if frame.width != width { setFrameSize(NSSize(width: width, height: frame.height)) }

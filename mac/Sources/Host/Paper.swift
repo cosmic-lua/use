@@ -19,6 +19,8 @@ public struct Paper {
     /// Whether a sign stands before the paragraph, whether the paragraph is one line that ends with `…`, the place of the words after a label, and
     /// whether it has a picture or a field.
     public var hangs = false, cut = false, tab: Double?, items = false
+    /// Whether it is a step of a list, whose sign the person can press.
+    public var step = false
   }
   public enum Kind: Equatable { case code, words, quote, fold, rule, cell(row: Int, column: Int, table: Table) }
   /// A box around paragraphs.
@@ -26,7 +28,7 @@ public struct Paper {
   public final class Table: Equatable { public var columns = 0, rows = 0; public static func == (a: Table, b: Table) -> Bool { a === b } }
   /// A part of a form that the person can change. `from` is its place in the text of the block, and a part without it cannot be changed.
   public struct Input: Equatable {
-    public enum Kind { case text, check, radio }
+    public enum Kind { case text, check, radio, step }
     public var kind = Kind.text, block = 0, name = "", from: Int?, was = "", value = "", on = false, off = "", yes = "", now = ""
   }
   public enum Thing: Equatable { case image(file: String, stamp: String, alt: String), drawing(Node), input(Input), amount(Double) }
@@ -105,8 +107,7 @@ public struct Paper {
     case "img": return item(.image(file: node["data-file"] ?? "", stamp: node["data-stamp"] ?? "", alt: node["alt"] ?? ""), face)
     case "progress": return item(.amount(Double(node["value"] ?? "") ?? 0), face)
     case "input":
-      let kind: Input.Kind = node["type"] == "checkbox" ? .check : node["type"] == "radio" ? .radio : .text
-      return item(.input(Input(kind: kind, block: block, name: node["data-name"] ?? "", from: node["data-from"].flatMap { Int($0) }, was: node["data-was"] ?? "", value: node["value"] ?? "", on: node["checked"] != nil, off: node["data-off"] ?? "", yes: node["data-on"] ?? "", now: node["data-now"] ?? "")), face)
+      return item(.input(input(node)), face)
     case "label" where node.has("pick"):
       for (n, kid) in node.elements.enumerated() { if n > 0 { make("\u{a0}", face) }; inline(kid, face, from: start) }
       return
@@ -121,6 +122,11 @@ public struct Paper {
     for kid in node.kids { inline(kid, face, from: start) }
   }
 
+  private func input(_ node: Node) -> Input {
+    let kind: Input.Kind = node["type"] == "checkbox" ? .check : node["type"] == "radio" ? .radio : .text
+    return Input(kind: kind, block: block, name: node["data-name"] ?? "", from: node["data-from"].flatMap { Int($0) }, was: node["data-was"] ?? "", value: node["value"] ?? "", on: node["checked"] != nil, off: node["data-off"] ?? "", yes: node["data-on"] ?? "", now: node["data-now"] ?? "")
+  }
+
   // MARK: Paragraphs
 
   /// Ends the paragraph that began at `from`. An empty one goes away, unless a cell needs it.
@@ -133,7 +139,7 @@ public struct Paper {
     }
     if end == from && !empty && !line.hangs { return }
     put("\n", face)
-    line.range = NSRange(location: from, length: end - from); line.above = below; line.left = left; line.boxes = boxes; line.items = items.last.map { $0.at >= from } == true
+    line.range = NSRange(location: from, length: end - from); line.above = below; line.left = left; line.boxes = boxes; line.items = !line.step && items.last.map { $0.at >= from } == true
     lines.append(line); below = 0
   }
   /// Writes the sign that waits for its paragraph.
@@ -218,7 +224,8 @@ public struct Paper {
     case "details": details(node, face)
     case "div" where node.has("fold"):
       face.color = "soft"; face.size *= 0.88; sign = ("·", face); hidden = block > 0; var line = Line(high: 1.5); line.cut = true; left += 1; paragraph(node.kids, face, line); left -= 1; hidden = false
-    case "div" where node.has("stack"): stack(node, face, gap: 0.5)
+    case "div" where node.has("stack"): stack(node, face, gap: node.elements.contains { $0.has("step") } ? 0.13 : 0.5)
+    case "div" where node.has("step"): step(node, face)
     case "div" where node.has("row"): flow(node.kids, face, between: "  ")
     default: flow(node.kids, face)
     }
@@ -229,6 +236,15 @@ public struct Paper {
       if !inline(kid) { block(kid, face); continue }
       var line = Line(high: gap < 0.5 ? 1.5 : nil); line.tab = kid.name == "label" || kid.has("choice") ? 7.75 : nil; paragraph([kid], face, line)
     }
+  }
+  /// Writes a step of a list: its sign, and its words beside that. The value of the sign is the state of the step.
+  private mutating func step(_ node: Node, _ face: Face) {
+    var face = face, line = Line(); let from = end, state = node["data-state"] ?? ""; line.step = true; line.hangs = true
+    face.bold = state == "working"; if state == "done" { face.color = "soft" }
+    for one in node.elements where one.name == "input" { var its = input(one); its.kind = .step; its.value = state; item(.input(its), face) }
+    make("\t", face); left += 1.6; let start = end
+    for one in node.elements where one.name != "input" { inline(one, face, from: start) }
+    ends(from, line, face); left -= 1.6
   }
   private mutating func details(_ node: Node, _ face: Face) {
     var face = face; let n = fold, its = node.has("fold"), open = place.open.indices.contains(n - place.fold) && place.open[n - place.fold]

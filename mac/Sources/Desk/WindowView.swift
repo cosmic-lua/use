@@ -83,7 +83,12 @@ final class WindowView: Plain, Owner {
 
   // MARK: Layout
 
-  private var free: CGFloat { min(status.wide, bounds.width * 0.5) + min(says.wide, bounds.width * 0.45) }
+  /// The widths of the status and of the state of the program. If the words of the tag need the room, the state gets less, down to five letters.
+  private var widths: (status: CGFloat, says: CGFloat) {
+    let right = min(status.wide, bounds.width * 0.5), want = min(says.wide, bounds.width * 0.45); if want == 0 { return (right, 0) }
+    return (right, max(min(want, bounds.width - 26 - right - tag_.wide), min(want, 5 * (page?.look.mono.pointSize ?? 14) + 12)))
+  }
+  private var free: CGFloat { widths.status + widths.says }
   /// The height of the tag for the present width, with the line under it.
   /// During speech, the wave and the buttons have a row of their own below the words of the tag, which keep their full width.
   var barHeight: CGFloat { listens ? tag_.height(in: max(bounds.width - 40, 60)) + row + 1 : tag_.height(in: max(bounds.width - 26 - free, 60)) + 1 }
@@ -97,7 +102,7 @@ final class WindowView: Plain, Owner {
   override func layout() {
     super.layout()
     guard let look = page?.look else { return }
-    let high = barHeight, wide = bounds.width, right = min(status.wide, wide * 0.5), middle = min(says.wide, wide * 0.45), below = look.style.tags == "bottom"
+    let high = barHeight, wide = bounds.width, (right, middle) = widths, below = look.style.tags == "bottom"
     let top = below ? bounds.height - high : 0, room = max(bounds.height - high, 0)
     bar.frame = NSRect(x: 0, y: top, width: wide, height: high); under.frame = NSRect(x: 0, y: below ? top : top + high - 1, width: wide, height: 1)
     handle.frame = NSRect(x: 12, y: top + 6 + ((look.tall - 14) / 2).rounded(), width: 14, height: 14)
