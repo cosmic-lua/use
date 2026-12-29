@@ -28,6 +28,7 @@ local record Host
     --- The tag of `id`, in `text`.
     "tag"
     --- The words in the tag of `id` that are commands, as pairs of positions in `ranges`, and the `name` of the window, or "".
+    --- `dim` has those of them that have nothing to do now, such as `Undo` without a change. A press on one does nothing.
     "words"
     --- The right end of the tag of `id`, in `html`. For a window also what its program does now, `work`, and the words for it, `says`, and
     --- whether the window hears speech, `listens`.
@@ -251,6 +252,7 @@ local record Host
     html?: string
     name?: string
     ranges?: {{integer}}
+    dim?: {{integer}}
     from?: integer
     to?: integer
     jump?: boolean
