@@ -106,7 +106,7 @@ final class Sheet: Reader {
     for line in paper.lines {
       for case let .cell(_, column, table) in line.boxes.map(\.kind) {
         let id = ObjectIdentifier(table); if widths[id] == nil { widths[id] = [CGFloat](repeating: 0, count: table.columns) }
-        widths[id]![column] = max(widths[id]![column], out.attributedSubstring(from: line.range).size().width.rounded(.up) + 15 + line.left * size)
+        widths[id]![column] = max(widths[id]![column], out.attributedSubstring(from: line.range).size().width.rounded(.up) + 1 + (column < table.columns - 1 ? 28 : 0) + line.left * size)
       }
     }
     for line in paper.lines {
@@ -140,8 +140,11 @@ final class Sheet: Reader {
         widths[id] = divided(wants: widths[id]!, room: room - box.left * size)
       }
       let cell = NSTextTableBlock(table: all, startingRow: row, rowSpan: 1, startingColumn: column, columnSpan: 1); one = cell
-      cell.setContentWidth(max(widths[id]![column] - 14, 1), type: .absoluteValueType); cell.verticalAlignment = .topAlignment
-      pad(.minY, 3); pad(.maxY, 3); pad(.maxX, 14); edge(.maxY, 1, look.line)
+      let first = row == 0, last = row == table.rows - 1, gap: CGFloat = column < table.columns - 1 ? 28 : 0
+      cell.setContentWidth(max(widths[id]![column] - gap, 1), type: .absoluteValueType); cell.verticalAlignment = .topAlignment
+      // A line above the table, one below, and a thinner one under its heading, as in style.css.
+      pad(.minY, row < 2 ? 7 : 5); pad(.maxY, first || last ? 7 : 5); pad(.maxX, gap)
+      if first { edge(.minY, 2, look.line) }; if first || last { edge(.maxY, last ? 2 : 1, look.line) }
     case .code: one = Round(look); pad(.minX, 14); pad(.maxX, 14); pad(.minY, 10); pad(.maxY, 10)
     case .words, .quote: one = NSTextBlock(); edge(.minX, 3, box.kind == .words ? look.link : look.line); pad(.minX, 14); pad(.minY, 0.3 * size); pad(.maxY, 0.3 * size)
     case .fold: one = NSTextBlock(); edge(.minX, 1, look.line); pad(.minX, 11)
