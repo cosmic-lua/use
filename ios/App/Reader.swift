@@ -1,5 +1,6 @@
 import Host
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 
 /// What Body, the source, and Sheet, the rendered text, have in common: the marks, the selection and the menu for it.
 class Reader: Text, UITextViewDelegate {
@@ -39,8 +40,8 @@ class Reader: Text, UITextViewDelegate {
     if first.minY < contentOffset.y || first.maxY > contentOffset.y + bounds.height { owner?.top = first.minY - 60 }
   }
 
-  /// The selection when the present touch began.
-  fileprivate(set) var before: NSRange?
+  /// The selection when the present touch began, and whether the answer to an earlier tap was still to come.
+  fileprivate(set) var before: (range: NSRange?, waits: Bool) = (nil, false)
   /// Returns whether `point` is on the selection.
   func selects(_ point: CGPoint) -> Bool { owner?.held != nil && boxes(selectedRange).contains { $0.insetBy(dx: -4, dy: -4).contains(point) } }
   /// Returns whether a tap at `point` has an effect of its own, such as that of a link, or that of a box to tick, which it also has in a selection.
@@ -87,7 +88,7 @@ private final class Taps: UIGestureRecognizer, UIGestureRecognizerDelegate {
 
   override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
     guard let reader else { state = .failed; return }
-    reader.before = reader.owner?.held?.range
+    reader.before = (reader.owner?.held?.range, reader.owner?.waiting == true)
     guard event.touches(for: self)?.count == 1, let touch = touches.first, touch.type != .indirectPointer else { last = nil; state = .failed; return }
     down = touch.location(in: reader); began = touch.timestamp
     let quick = last.map { began - $0.time < 0.35 && hypot(down.x - $0.at.x, down.y - $0.at.y) < 24 && $0.top == reader.contentOffset.y } ?? false, on = reader.selects(down)

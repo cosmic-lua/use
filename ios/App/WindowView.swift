@@ -183,9 +183,9 @@ final class WindowView: UIView, Owner {
     // iOS shows a selection only in the view that has the keys.
     if range.length > 0 { view.lighted = view.isFirstResponder ? nil : view.selectedRange }
   }
-  func chosen(_ start: Int, _ end: Int) {
+  func chosen(_ start: Int, _ end: Int, mine: Bool) {
     // Each tap has an answer. It is ignored if the person has tapped beside the selection since.
-    if tapping > 0 { tapping -= 1; if dropped > 0 { dropped -= 1; return } }
+    if mine && tapping > 0 { tapping -= 1; if dropped > 0 { dropped -= 1; return } }
     if let range = range(start, end) { hold(range); if range.length > 0 { view.offers() } }
   }
   /// Lights up a change by someone else for a moment: the new words, or the position of a deletion.
@@ -213,6 +213,7 @@ final class WindowView: UIView, Owner {
   }
   func selected(_ from: Reader) {
     let range = from.selectedRange; guard !selecting, from === view else { return }
+    dropped = tapping
     if from.lighted != nil && dark?.isValid != true { from.lighted = nil }
     if rendered { held = range.length == 0 ? nil : sheet.letters.source(range).map { Held(text: sheet.letters.words(range), start: $0.location, end: NSMaxRange($0)) } }
     else if held?.range != range { held = range.length == 0 ? nil : Held(text: body.content.substring(with: range), start: range.location, end: NSMaxRange(range)) }
@@ -237,10 +238,11 @@ final class WindowView: UIView, Owner {
   /// Reports a tap that selects, at a letter of the text in view.
   func tap(_ at: Int) {
     // Until the program answers, it knows the selection better than the view.
-    page?.write("\(id)/ctl", (tapping > dropped ? "" : "held \(json(dot))\n") + "tap \(rendered ? sheet.letters.from(at) : at)"); tapping += 1
+    page?.write("\(id)/ctl", (waiting ? "" : "held \(json(dot))\n") + "tap \(rendered ? sheet.letters.from(at) : at)"); tapping += 1
   }
   /// Removes the selection `was`, if it is still there, after a tap beside it.
-  func drop(_ was: NSRange?) { dropped = tapping; if let was, held?.range == was { hold(NSRange()) } }
+  func drop(_ was: (range: NSRange?, waits: Bool)) { dropped = tapping; if let held, was.waits || was.range == held.range { hold(NSRange()) } }
+  var waiting: Bool { tapping > dropped }
   /// The number of taps without an answer yet, and how many of the next answers are too late.
   private var tapping = 0, dropped = 0
   /// Requests the next larger unit, or the previous one.

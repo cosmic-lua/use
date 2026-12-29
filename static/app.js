@@ -69,7 +69,9 @@ const caret = (x, y) => { const at = document.caretRangeFromPoint?.(x, y); retur
 const small = matchMedia('(max-width: 600px)');
 /** Whether the last press was by a finger. */
 let finger = false;
-addEventListener('pointerdown', event => { finger = event.pointerType === 'touch'; }, true);
+/** Whether it was by a mouse, and not by a finger or a pen. */
+let mouse = true;
+addEventListener('pointerdown', event => { finger = event.pointerType === 'touch'; mouse = event.pointerType === 'mouse'; }, true);
 
 /** The button that appears around the command under the mouse. It lies over the tag, so that the text does not change, and it lets presses through. */
 const button = {
@@ -1201,7 +1203,7 @@ class Window {
       this.before = this.held;
       // Another button, or a press on a box to tick, leaves the selection of the browser as it is.
       // A finger can also begin a scroll here (see touches).
-      if (event.button === 0 && event.pointerType === 'mouse' && !event.target.closest('input')) { this.held = null; lit(); }
+      if (event.button === 0 && mouse && !event.target.closest('input')) { this.held = null; lit(); }
       // A drag over the words can end on the sign, so the press must begin there too.
       this.pressed = event.target.dataset.fold !== undefined && signed(event.target, event);
     });
@@ -1227,7 +1229,7 @@ class Window {
     // Store the position in the text, so that it can be restored when the window opens again.
     let telling;
     for (const box of [this.body, this.typed]) box.addEventListener('scroll', () => { clearTimeout(telling); telling = setTimeout(() => { if (!parts.has(id)) return; write(`${id}/where`, JSON.stringify(this.where())); if (box === this.box) this.lines(); }, 150); });
-    for (const box of [this.body, this.typed]) box.addEventListener('mousedown', event => this.count(event));
+    for (const box of [this.body, this.typed]) box.addEventListener('mousedown', event => { if (!mouse && !event.target.closest('input')) this.drop(); this.count(event); });
     document.addEventListener('selectionchange', () => {
       if (this.selected()) this.hold();
     });
@@ -1243,7 +1245,7 @@ class Window {
       if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
       this.look(this.cursor[0], event);
     });
-    this.typed.addEventListener('pointerdown', event => { this.before = this.held; if (event.pointerType === 'mouse') { this.held = null; lit(); } });
+    this.typed.addEventListener('pointerdown', () => { this.before = this.held; if (mouse) { this.held = null; lit(); } });
     for (const box of [this.body, this.typed]) this.touches(box);
     // A rendered body is not editable, so typed text goes to the tag: select a text, then type a comment on it.
     this.body.addEventListener('keydown', event => {
@@ -1381,18 +1383,18 @@ class Window {
    */
   touches(box) {
     let down, last; this.tapping = this.dropped = 0;
-    const near = (one, other, most) => Math.hypot(one.x - other.x, one.y - other.y) <= most, none = () => { this.held = null; this.dropped = this.tapping; lit(); };
+    const near = (one, other, most) => Math.hypot(one.x - other.x, one.y - other.y) <= most;
     box.addEventListener('touchstart', event => {
       const [{clientX: x, clientY: y}] = event.touches; down = event.touches.length === 1 ? {x, y, at: event.timeStamp} : undefined;
     }, {passive: true});
     box.addEventListener('touchend', event => {
       const [touch] = event.changedTouches, up = {x: touch.clientX, y: touch.clientY, at: event.timeStamp}, {target} = event, before = last; last = undefined;
       if (!down || event.touches.length || this.drawing.tool || !near(up, down, 10) || target.closest('input, select, button') || target.dataset.fold !== undefined && signed(target, touch)) return;
-      // A long press selects a word, and other slow taps remove the selection.
-      if (up.at - down.at > 400) { setTimeout(() => { if (this.rendered ? !this.selected() : this.typed.selectionStart === this.typed.selectionEnd) none(); }); return; }
+      // A long press selects a word. After any other slow tap comes a mousedown.
+      if (up.at - down.at > 400) return;
       last = up;
       const on = !!this.held?.text && [...this.shows(this.held)?.getClientRects() ?? []].some(it => over(it, touch)), quick = !!before && up.at - before.at < 400 && near(up, before, 24);
-      if (!on && (!quick || target.closest('a'))) { none(); return; }
+      if (!on && (!quick || target.closest('a'))) { this.drop(); return; }
       const at = this.under_mouse(touch); if (at === undefined) return;
       // The browser would move the cursor or follow the link.
       event.preventDefault(); this.choose(); box.focus({preventScroll: true});
@@ -1401,6 +1403,8 @@ class Window {
     });
     box.addEventListener('touchcancel', () => { down = last = undefined; });
   }
+  /** Removes the selection after a tap beside it. The answers to earlier taps are too late now. */
+  drop() { this.held = null; this.dropped = this.tapping; lit(); }
   /** Applies a selection from the program. An answer to a click is ignored if another click followed. */
   chosen(part, mine) {
     const {clicked, growing} = this;
