@@ -19,7 +19,7 @@
 ---
 --- After the command `Look`, a host sends `find AT`, the place where the search begins: the selection, the cursor, or the first position in view. Then it
 --- writes `Look WORDS` in the tag. If the person has typed `Look` themselves, the message `mode` says so first. The program searches at each change of the
---- tag. Enter is the next match, with `"back":true` in STATE the last one, `escape` ends the search, and `leaves` says that the cursor has left the tag.
+--- tag. Enter is the next match, with `"back":true` in STATE the last one. Escape is `escape`, which ends the search, or a list. `leaves` says that the cursor has left a tag.
 ---
 --- Before a host writes words for the text in the tag, such as those of a comment on the selection, it sends `words {}`. The program returns the line that
 --- was there.
@@ -98,14 +98,15 @@ local record Host
     --- each heading. A click on that is the line `fold AT` of `ctl`, and with Option `fold AT all`: all sections of that level. `reveal AT` opens
     --- those that hide a position.
     "sections"
-    --- What the words after the bar of the tag of the window `id` are for, in `how`: `look` for a search, `comment` for a comment on the text, `words` for the
-    --- program of the window, or nothing for a line to run. With `jump`, the cursor goes to the end of the tag, or without `how` back to the text.
+    --- What the words after the bar of the tag of `id` are for, in `how`: `look` for a search, `comment` for a comment on the text, `words` for the program
+    --- of the window, `list` for the choice in a list, or nothing for a line to run. With `list`, the host shows only the line. With `jump`, the cursor goes
+    --- to the end of the tag, or without `how` back to the text.
     "mode"
     --- The matches of a search in the window `id`, as pairs of positions in `ranges`.
     "finds"
     --- The list below the tag of `id`, in `choices`, and the number of the chosen one, `at`: 0 if nothing fits, and nothing if there is no list any
-    --- more. The host sends the keys of the list and a press on a line to `ctl`, as `pick up`, `pick down`, `pick write` for Tab, `pick end` for Escape, or
-    --- `pick N`, and `pick gone` when the tag loses the cursor. For `Go` and `Do` (`does`), it writes the word and a space after the bar of the page.
+    --- more. The host sends the keys of the list and a press on a line to `ctl`, as `pick up`, `pick down`, `pick write` for Tab, or
+    --- `pick N`. For `Go` and `Do` (`does`), it writes the word and a space after the bar of the page.
     "choices"
     --- The short forms of the times in the rendered texts, in `times`.
     "times"

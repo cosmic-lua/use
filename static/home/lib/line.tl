@@ -1,5 +1,5 @@
---- What the words after the bar of a window's tag are for now: a line to run, the words of a search, or words for the text of the window. While they are
---- not a line to run, the line that was there is kept, and returns afterwards.
+--- What the words after the bar of a tag are for now: a line to run, the words of a search, words for the text of the window, or the choice in a list.
+--- While they are not a line to run, the line that was there is kept, and returns afterwards.
 
 local String = require("cosmic.string")
 
@@ -8,6 +8,8 @@ local enum How
   "look"
   --- The person types them for the text: they are a comment on it, or words for its program.
   "words"
+  --- The words after `Go` or `Do` choose from a list. This also stays while the person deletes the word, and the list is not there.
+  "list"
 end
 
 --- What a change of the line means for the search: a new one begins, the words of this one changed, or it ends.
@@ -17,10 +19,17 @@ local enum Change
   "end"
 end
 
---- Whether the line is the start of the word `Look`, or a search.
-local function looks(line: string): boolean
-  return String.starts_with("Look", line) or line:match("^Look%s") ~= nil
+--- Whether the line is one of these words, or the start of one, with or without other words. The person often types it over another line.
+local function begins(line: string, words: {string}): boolean
+  if line == "" then return false end
+  for _, word in ipairs(words) do
+    if String.starts_with(word, line) or String.starts_with(line, word .. " ") then return true end
+  end
+  return false
 end
+
+local LIST <const>: {string} = { "Go", "Do" }
+local ALL <const>: {string} = { "Go", "Do", "Look" }
 
 --- Returns the words that `line` searches for, or nil if it is not a search.
 local function words_of(line: string): string?
@@ -42,11 +51,11 @@ local class Line
 
   --- Remembers a line that is there now, unless it stands in the place of another one.
   function put(self, line: string)
-    if self.how == nil and not looks(line) then self.kept = line end
+    if self.how == nil and not begins(line, ALL) then self.kept = line end
   end
 
-  --- The person has changed the line from `was` to `now`, which can end with a space. In a tag that takes `lines` for a program, `Look` is one of its words.
-  function typed(self, was: string, now: string, lines: boolean): Change?
+  --- The person has changed the line to `now`, which can end with a space. In a tag that does not search (`no_look`), `Look` is a word like others.
+  function typed(self, now: string, no_look: boolean): Change?
     local line = String.trim(now)
     if self.how == "words" then return nil end
     if self.how == "look" then
@@ -56,14 +65,18 @@ local class Line
       self:put(line)
       return "end"
     end
-    if not lines and now:match("^%s*Look%s") ~= nil then
-      self.how, self.from, self.away = "look", 0, false
-      return "begin"
+    if self.how == "list" then
+      if line == "" or begins(line, LIST) then return nil end
+      self.how = nil
     end
-    -- While the person deletes a line, it can still return. They often write `Look` in its place.
-    if #line >= #was then self:put(line) end
-    return nil
+    self:put(line)
+    if no_look or now:match("^%s*Look%s") == nil then return nil end
+    self.how, self.from, self.away = "look", 0, false
+    return "begin"
   end
+
+  --- Begins the choice in a list.
+  function list(self) self.how = "list" end
 
   --- Begins a search from a position, or begins it again there.
   function look(self, line: string, from: integer)
@@ -99,7 +112,7 @@ local record Module
 end
 
 function Module.new(line: string): Line
-  return { kept = if looks(line) then "" else line end, from = 0, away = false, comment = false, how = nil, answers = nil }
+  return { kept = if begins(line, ALL) then "" else line end, from = 0, away = false, comment = false, how = nil, answers = nil }
 end
 
 Module.words = words_of
