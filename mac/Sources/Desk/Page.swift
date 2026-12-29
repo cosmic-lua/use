@@ -78,22 +78,28 @@ public final class Page: NSView, Owner, ASWebAuthenticationPresentationContextPr
   public override var isFlipped: Bool { true }
 
   let hand = Hand()
+  /// Records how long things take. The machine keeps the records.
+  private(set) lazy var speed = Speed(self, disk: places.disk) { [weak self] records in
+    guard let machine = self?.machine else { return false }
+    machine.call("page/measure", records, n: 0); return true
+  }
 
   // MARK: The machine
 
   /// Starts the machine. With `plain` it runs the original of each program. A locked machine first asks the person.
   public func start(plain: Bool = false) {
-    failure?.removeFromSuperview(); failure = nil; starts += 1; empty(); pictures = pictures.mapValues { ("", $0.image) }
+    speed.starting(); failure?.removeFromSuperview(); failure = nil; starts += 1; empty(); pictures = pictures.mapValues { ("", $0.image) }
     strip.first = nil; (writing, calls, seen, step, told, ready) = ([:], 0, 0, 0, "", false); status.pieces = []; tag_.put("Loading cosmic"); tag_.words = []
     let start = starts, found = Result { try vault.record }
     if case .failure(let error) = found { return failed("The app cannot read locked.json", error.localizedDescription) }
     guard case .success(let record?) = found, key == nil else { return run(plain) }
     tag_.put("The machine is locked")
+    let asked = Date()
     Task { @MainActor [weak self, seal] in
       let key = await Result { try await seal.open(record) }
       guard let self, start == self.starts else { return }
       switch key {
-      case .success(let key): self.key = key; self.run(plain)
+      case .success(let key): self.key = key; self.speed.confirmed(-asked.timeIntervalSinceNow); self.run(plain)
       case .failure(let error): self.closed("The machine is locked: \(error.localizedDescription)")
       }
     }
@@ -101,6 +107,7 @@ public final class Page: NSView, Owner, ASWebAuthenticationPresentationContextPr
   /// Takes away all windows and the map, and ends the speech.
   private func empty() { talk.quit(there: false); map?.removeFromSuperview(); map = nil; lay([]) }
   private func run(_ plain: Bool) {
+    speed.running()
     let carrier: Carrier
     do {
       try FileManager.default.createDirectory(at: places.disk, withIntermediateDirectories: true)
@@ -109,7 +116,7 @@ public final class Page: NSView, Owner, ASWebAuthenticationPresentationContextPr
     let machine = Machine(carrier, first: "/boot/main.tl", key: key); self.machine = machine
     machine.heard = { [weak self, weak machine] all in guard let self else { return }
       // A message can end this machine.
-      for one in all where machine === self.machine { self.heard(one) }
+      for one in all where machine === self.machine { self.speed.draws(one.kind) { self.heard(one) } }
       self.needsLayout = true
     }
     machine.failed = { [weak self, weak machine] why, faults in if let self, machine === self.machine { self.failed(why, faults) } }
@@ -120,7 +127,7 @@ public final class Page: NSView, Owner, ASWebAuthenticationPresentationContextPr
     } catch { failed("the machine did not start: \(error.localizedDescription)", "") }
   }
   /// Ends the machine, after its programs have stored their state.
-  public func stop() { let machine = machine; self.machine = nil; machine?.stop() }
+  public func stop() { speed.records.flush(); let machine = machine; self.machine = nil; machine?.stop() }
   private func failed(_ why: String, _ faults: String) {
     // A change of the person in one of the programs can be the reason. The original programs can repair it.
     ended(why, faults, [Piece(text: "Start again", link: "!again"), Piece(text: " "), Piece(text: "Start with the original files", link: "!plain"), Piece(text: " Your files stay in ~/")])
@@ -154,7 +161,7 @@ public final class Page: NSView, Owner, ASWebAuthenticationPresentationContextPr
   /// Writes `data` to `path`, as a program does.
   /// `lines` is the number of lines that the person has ended in a text for a program.
   func write(_ path: String, _ data: String, lines: Int = 0) {
-    calls += 1
+    calls += 1; speed.sends(calls, path, data)
     // A line of `ctl` does not change a text here, so it needs no confirmation.
     if !path.hasSuffix("/ctl") { writing[path] = calls }
     var more = lines > 0 ? ["lines": lines] : [:]
@@ -188,12 +195,13 @@ public final class Page: NSView, Owner, ASWebAuthenticationPresentationContextPr
     let one = it.id.flatMap { windows[$0] }, column = it.id.flatMap { columns[$0] }, its = it.id == "page" ? tag_ : one?.tag_ ?? column?.tag_
     switch it.kind {
     case "did":
-      seen = it.n ?? 0; writing = writing.filter { $0.value > seen }; windows.values.forEach { $0.ink.did(seen) }
+      seen = it.n ?? 0; speed.did(seen, it.took ?? 0); writing = writing.filter { $0.value > seen }; windows.values.forEach { $0.ink.did(seen) }
       if let error = it.error { NSLog("%@", error) }
-    case "ready": ready = true
+    case "ready": ready = true; speed.ready()
     case "keep": if let host = it.host, let key = it.key { keep(key, for: host) }
     case "restart": stop(); start()
     case "lock": lock()
+    case "info": write("page/info", Facts.text("app for the Mac", size: bounds.size, scale: window.map { Double($0.backingScaleFactor) }, disk: places.disk, locked: key != nil, keys: keys.all().keys.sorted()))
     case "map": show_map()
     case "talk": speak(one)
     case "hush": if it.how == "now" { talk.hush() } else { talk.stop() }
@@ -324,8 +332,8 @@ public final class Page: NSView, Owner, ASWebAuthenticationPresentationContextPr
   public override func viewDidMoveToWindow() { dress() }
   public override func setFrameSize(_ size: NSSize) { super.setFrameSize(size); hand.forget(); strip.width = size.width; strip.settle(); needsLayout = true; room() }
 
-  public override func layout() {
-    super.layout()
+  public override func layout() { speed.timed(Speed.layout) { super.layout(); place() } }
+  private func place() {
     let wide = bounds.width, right = min(status.wide, wide * 0.6), middle = min(numbers.wide, wide * 0.4), high = tag_.height(in: max(wide - 8 - right - middle, 60)) + 1
     bar.frame = NSRect(x: 0, y: 0, width: wide, height: high); under.frame = NSRect(x: 0, y: high - 1, width: wide, height: 1)
     tag_.setFrameOrigin(NSPoint(x: 8, y: 0)); numbers.frame = NSRect(x: wide - right - middle, y: 0, width: middle, height: high - 1); status.frame = NSRect(x: wide - right, y: 0, width: right, height: high - 1)
@@ -388,7 +396,7 @@ public final class Page: NSView, Owner, ASWebAuthenticationPresentationContextPr
     while let event = window?.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) {
       let at = event.locationInWindow
       if self.layouts != layouts && (moved || event.type != .leftMouseUp) { numbers.dragging = false; numbers.onto = nil; return }
-      if event.type == .leftMouseUp { break }
+      if event.type == .leftMouseUp { speed.hears(event); break }
       if !moved && hypot(at.x - down.locationInWindow.x, at.y - down.locationInWindow.y) < 4 { continue }
       moved = true; NSCursor.closedHand.set(); numbers.dragging = one != nil; drop(id, at: area.convert(at, from: nil), from: was)
       numbers.onto = one == nil ? nil : numbers.number(at: numbers.convert(at, from: nil))

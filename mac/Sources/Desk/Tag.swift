@@ -124,7 +124,7 @@ final class Tag: Text {
         if hypot(next.locationInWindow.x - start.x, next.locationInWindow.y - start.y) < 4 { continue }
         down = false; point(nil); window?.postEvent(next, atStart: true); super.mouseDown(with: event); return
       }
-      break
+      owner?.page?.speed.hears(next); break
     }
     down = false; needsDisplay = true
     // The program can change the tag while the button is down.

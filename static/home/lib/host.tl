@@ -14,6 +14,10 @@
 ---
 --- The program sends `ready` after its first state. It answers each call except `page/measure` with `did`, which has the number of the call, or 0.
 ---
+--- `page/measure` takes records of how long things took in the host, for the app Measure, which explains their kinds: a list of
+--- `{"kind":"input","name":"keydown","ms":31.5,"at":1798515474926,"more":{"waited":2}}`. `at` is in ms since 1970. Only `kind`, `name` and `at` are
+--- necessary.
+---
 --- A position in a text is a number of UTF-16 units, from 0. A range has `from` and `to`, the position after its end. An `id` is that of a window or of
 --- a column, or `page`.
 
@@ -50,6 +54,11 @@ local record Host
     --- The syntax colors of the window `id`, for its text of `units` length. `colors` has a list for each color: the distance from the start of the
     --- last range, then the length, for each range. Without `colors` the text has none.
     "colors"
+    --- The headings of the window `id` and their sections, in `sections`, for its text of `units` length. If that is not the text that the host has, this
+    --- fits the next one. When the text changes, a host moves the sections with it until the next message. It hides the closed ones, and shows a sign at
+    --- each heading. A click on that is the line `fold AT` of `ctl`, and with Option `fold AT all`: all sections of that level. `reveal AT` opens
+    --- those that hide a position.
+    "sections"
     --- The matches of a search in the window `id`, as pairs of positions in `ranges`.
     "finds"
     --- The list below the tag of `id`, in `choices`, and the number of the chosen one, `at`: 0 if nothing fits, and nothing if there is no list any
@@ -129,6 +138,8 @@ local record Host
     "restart"
     --- Lock the machine.
     "lock"
+    --- Say how the host is now: it writes [`Facts`] in JSON to `page/info`.
+    "info"
   end
 
   --- A window in the layout, with its share of the space.
@@ -164,8 +175,16 @@ local record Host
     quoting: boolean
     --- The key that a program asks for: its host, the start of the key, and a prompt. Or "".
     hidden: string
-    --- Whether its text is Markdown, so that a host can fold its headings.
+    --- Whether its source is Markdown, so that a host shows signs at its headings.
     markdown: boolean
+  end
+
+  --- A heading in a text, which goes from `at` to before `from`, and its section, which goes from there to before `to`. A section without a text has no sign.
+  record Section
+    at: integer
+    from: integer
+    to: integer
+    closed: boolean
   end
 
   enum Shape
@@ -326,6 +345,41 @@ local record Host
     tags?: Side
   end
 
+  --- What a host tells about itself and the system, for a report of a fault (apps/Info). It leaves out what it cannot know. It tells nothing secret.
+  record Facts
+    --- What draws the windows, such as `page` or `app for the Mac`.
+    app: string
+    --- The site of the page, and whether the browser runs it as an installed app.
+    address?: string
+    installed?: boolean
+    --- The version of an app, with the number of its build.
+    version?: string
+    --- The commit of cosmic-lua/use from which the host and the files of the home folder were made, and that of the site as it is published now.
+    commit?: string
+    newest?: string
+    --- The system with its version, and the model of the device.
+    system?: string
+    device?: string
+    --- The browser with its version, and all that it says about itself.
+    browser?: string
+    agent?: string
+    cores?: integer
+    --- In bytes.
+    memory?: number
+    --- The size of the page in points, and the pixels of a point.
+    width?: number
+    height?: number
+    scale?: number
+    --- The bytes that the host stores, and those that it can still store.
+    used?: number
+    free?: number
+    --- Whether a key of the person encrypts the disk.
+    locked?: boolean
+    --- The hosts for which there is a key.
+    keys?: {string}
+    tailnet?: boolean
+  end
+
   --- A line of the list below a tag, and the words at its right end, such as a key.
   record Choice
     text: string
@@ -361,6 +415,7 @@ local record Host
     marks?: {Mark}
     tool?: string
     colors?: {string: {integer}}
+    sections?: {Section}
     units?: integer
     choices?: {Choice}
     at?: integer
@@ -387,6 +442,8 @@ local record Host
     --- For a text that the person changed: the number of the last update of it (`body` or `more`) that the host has shown. The program then keeps
     --- what others changed after that.
     on?: integer
+    --- For a text with closed sections: the position of the cursor after the change. If it is in such a section, that opens.
+    at?: integer
     --- For the text of a console: the number of lines that Enter or a paste ended. They run.
     lines?: integer
     path: string

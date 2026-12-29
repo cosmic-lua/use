@@ -18,6 +18,7 @@
 local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
 local Codec = require("cosmic.codec")
+local Commit = require("site.commit")
 local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
 local Proc = require("cosmic.proc")
@@ -133,6 +134,9 @@ local function bundle(app: string, id: string, number: string, more: string)
   assert(Fs.mkdirs(app .. "/Contents/MacOS"))
   copy(program, app .. "/Contents/MacOS/cosmic")
   assert(Fs.chmod(app .. "/Contents/MacOS/cosmic", 0x1ed))
+  local commit = Commit.now()
+  -- The app `Info` shows it (mac/Sources/Host/Facts.swift).
+  if commit ~= nil then more = more .. "\n<key>Commit</key><string>" .. commit .. "</string>" end
   assert(Fs.write(app .. "/Contents/Info.plist", (INFO:gsub("%f[%w]ID%f[%W]", id):gsub("%f[%w]BUILD%f[%W]", number):gsub("%f[%w]MORE%f[%W]", more))))
 end
 
