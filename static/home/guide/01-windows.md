@@ -19,7 +19,7 @@ If this window is small, click the small box at the left of its tag. The window 
 
 1. Click `Edit` in the tag of this window. The body shows the source of this text, and `View` replaces `Edit`. Click `View` to return.
 2. Click after the bar of this tag, type `echo hello`, and press Enter. A new window, `guide/+echo`, shows the output.
-3. The line stays in the tag, so you can run it again with Enter. To run another line, replace it: change it to `echo again` and press Enter.
+3. The bar is empty again, ready for another line. Press Up to bring back the last line, change it to `echo again`, and press Enter. Up goes further back, and Down returns to what you typed. In a window with output, the first line of this history is the one that made it.
 4. Click `Del` in the tag of `guide/+echo`. The window closes.
 
 If you prefer a window where you type one line after the other, as in a terminal, click [Shell](<!Shell>). [The next part](02-commands.md) begins with it.
