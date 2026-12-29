@@ -86,6 +86,8 @@ local record Host
     "place"
     --- Do for the window `id` what the key Cmd+Enter does now: `run`, `quote`, `send`, `now`, `back`, `now back` or `note WORD` (`how`).
     "act"
+    --- Do the command `how` for the window `id`, such as `Look WORDS` or `More`. It needs the selection, the cursor or the search of the page.
+    "does"
     --- What the line in the tag of `id` was: `run`, `ask` for the words of a note, or `note` (`how`). After a note, `text` then stands after the bar.
     "entered"
     --- The words that came so far of the speech for the window `id`, as a range in the text if `body` is true, else in the tag. Others can replace them.

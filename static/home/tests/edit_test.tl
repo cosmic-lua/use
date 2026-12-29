@@ -100,11 +100,22 @@ local function test_look_goes_from_match_to_match()
     look(first, third, " again")
     look(first, first, " again")
     look(first, second, " again")
-    desk:line("c.md", "Look again")
+    -- The page does these commands, however the person gives them. Then `find` searches, and `next` and `previous` go on from the selection.
+    for _, words in ipairs({ "Look again", "Look", "Next", "Previous", "More", "Less", "All", "Run", "Now", "Execute", "Bar" }) do
+      desk:line("c.md", words)
+      desk:heard("does", function(said): boolean return said.how == words end)
+    end
+    desk:ctl("c.md", "find 0 again")
     desk:selected("c.md", "again")
-    desk:select("c.md", "")
-    desk:line("c.md", "Look zebra")
-    desk:text("+Errors", "no match for zebra")
+    desk:select("c.md", "cat")
+    for i, goal in ipairs({ second, third, second, first, third, first }) do
+      local how = if i >= 3 and i <= 5 then "previous" else "next" end
+      desk:ctl("c.md", how)
+      desk:wait("match " .. tostring(i) .. " after " .. how, function(): true?
+        local held = desk:window("c.md").held
+        return if held ~= nil and held["start"] == goal and held["text"] == "cat" then true else nil end
+      end)
+    end
   end, { files = { ["c.md"] = CATS } })
 end
 

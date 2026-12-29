@@ -325,17 +325,24 @@ final class WindowView: Plain, Owner {
   /// Ends the comment below a quote.
   func noted() { state.quoting = false; page?.write("\(id)/ctl", "noted") }
 
-  /// Writes `Look` in the tag, with the selected words. The window then shows the matches while the person types.
-  func seek() {
-    let here = tag_.isFocused, words: String
-    if !here, let one = held, one.text.count < 200, !one.text.contains("\n") { words = one.text.trimmingCharacters(in: .whitespaces) }
+  /// Writes `Look` in the tag, with the words `given`, the selected words, or those that are there already. The window then shows the matches while the
+  /// person types.
+  func seek(_ given: String? = nil) {
+    let inside = seeking != nil && tag_.isFocused, words: String
+    if let given { words = given } else if !inside, let one = held, !one.text.isEmpty, one.text.count < 200, !one.text.contains("\n") { words = one.text.trimmingCharacters(in: .whitespaces) }
     else { words = tag_.line.firstMatch(of: /^Look\s+(.*)$/).map { String($0.1) } ?? "" }
-    let view = view, first = view.source(window?.firstResponder === view ? view.selectedRange().location : view.shown(scroll.documentVisibleRect).location)
-    if !here || seeking == nil { seeking = (seeking?.line ?? asking?.line ?? tag_.line, held?.start ?? first) }
-    asking = nil
+    sought()
     // The tag gets the cursor first, because a tag that loses it ends the search.
     window?.makeFirstResponder(tag_); tag_.enters("Look \(words)"); seeks()
     tag_.setSelectedRange(NSRange(location: tag_.content.length - words.utf16.count, length: words.utf16.count))
+  }
+  /// Begins a search: at the selection, at the cursor, or at the first visible line.
+  func sought() {
+    let view = view, first = view.source(window?.firstResponder === view ? view.selectedRange().location : view.shown(scroll.documentVisibleRect).location)
+    // The person can have typed `Look` over the line that was there.
+    let typed = { (line: String) in line.firstMatch(of: /^Look\b/) != nil }, line = seeking?.line ?? asking?.line ?? (typed(tag_.line) ? (typed(tag_.was) ? "" : tag_.was) : tag_.line)
+    if !tag_.isFocused || seeking == nil { seeking = (line, held?.start ?? first) }
+    asking = nil
   }
   /// Searches for the words after `Look`: from the start of the search, or for the `next` or the `last` match before it.
   func seeks(_ how: String? = nil) {
