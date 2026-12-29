@@ -1,6 +1,7 @@
 // Tests the windows of the app without a person: `check ROOT OUT`. ROOT is the folder that `cmd/mac/main.tl` lays out, and OUT gets a disk and pictures.
 // It shows no window on the screen, so it also works while the screen is locked.
 import AppKit
+import ImageIO
 import AVFoundation
 import Desk
 import Host
@@ -33,8 +34,8 @@ expect("a rendered place has its place in the source", letters.from(5) == 20 && 
 expect("a part of the source is found with its signs", letters.find(NSRange(location: 27, length: 8)).map { its[1].text.substring(with: $0) } == "& a.md:3", letters.find(NSRange(location: 27, length: 8)) ?? "none")
 expect("a text is found without its place", letters.find(nil, "**bold** &") == NSRange(location: 5, length: 4), letters.find(nil, "**bold** &") ?? "none")
 expect("the status has links", pieces("<a href=\"!Do%20it\">Do &amp; it</a> x") == [Piece(text: "Do & it", link: "!Do%20it"), Piece(text: " x")])
-let style = Style(":root { --a: light-dark(#fff, #00000080); /* --a: red; */ --size: 20px; --w: 2em }")
-expect("the style has colors and sizes", style.color("a", dark: false) == [1, 1, 1, 1] && style.color("a", dark: true)?.last.map { abs($0 - 0.5) < 0.01 } == true && style.number("w", 0) == 40)
+let style = try! JSONDecoder().decode(Style.self, from: Data(##"{"scheme":"both","colors":{"paper":"#ffffff"},"night":{"paper":"#00000080"},"sans":["Plex"],"mono":["Menlo"],"sizes":{"size":20,"width":2},"tags":"top"}"##.utf8))
+expect("the style has colors and sizes", style.color("paper", dark: false) == [1, 1, 1, 1] && style.color("paper", dark: true)?.last.map { abs($0 - 0.5) < 0.01 } == true && style.number("width", 0) == 40)
 
 final class Held: Keys { var its: [String: String] = [:]; func all() -> [String: String] { its }; func keep(_ key: String, for host: String) { its[host] = key } }
 /// Stands for the Secure Enclave, which needs a person.
@@ -141,11 +142,11 @@ until("after a new start the windows are there again", page.names) { page.ready 
 picture("5-again")
 
 // The links of a rendered text.
-open("own.md"); page.insert("# Own\n\n## Links\n\nThe keys come from [shortcuts](shortcuts.txt), and each window has tags.\n", in: "own.md"); settle(); page.press("Put", in: "own.md"); page.press("View", in: "own.md")
+open("own.md"); page.insert("# Own\n\n## Links\n\nThe keys come from [shortcuts](shortcuts.tl), and each window has tags.\n", in: "own.md"); settle(); page.press("Put", in: "own.md"); page.press("View", in: "own.md")
 until("a text of its own is rendered", page.tag("own.md") ?? "") { page.tag("own.md")?.contains("Edit") == true && page.shown("own.md")?.contains("Links") == true }; settle()
-expect("a rendered text shows no Markdown", page.shown("own.md")?.contains("](shortcuts.txt)") == false && page.shown("own.md")?.contains("## ") == false)
+expect("a rendered text shows no Markdown", page.shown("own.md")?.contains("](shortcuts.tl)") == false && page.shown("own.md")?.contains("## ") == false)
 expect("a link has the color of links", page.draws("shortcuts", in: "own.md", as: "link") && !page.draws("from", in: "own.md", as: "link"))
-page.click("shortcuts", in: "own.md"); until("a click on a link follows it", page.names) { page.tag("shortcuts.txt") != nil }
+page.click("shortcuts", in: "own.md"); until("a click on a link follows it", page.names) { page.tag("shortcuts.tl") != nil }
 picture("6-links")
 page.select("tags", in: "own.md"); map(); expect("the map takes the keyboard from a rendered text", !page.types(in: "own.md"))
 page.leave(); until("after the map the keyboard goes back to the rendered text") { !page.maps && page.types(in: "own.md") }
@@ -167,7 +168,9 @@ func rows() -> Data {
   try! one.run(); let all = output.fileHandleForReading.readDataToEndOfFile(); one.waitUntilExit(); return all
 }
 page.stop(); let rows_ = rows(), files = page.names
-let locked = locks("locking-a"); expect("a lock whose app ended fails after the copy", locked.status != 0 && locked.output == "ready\n" && locked.errors.contains("the app ended before"), locked); expect("and it leaves the disk as it was", rows_.count > 1000 && rows() == rows_ && !has("locked.json") && !has("locked.db") && !has("locking-a"))
+let locked = locks("locking-a"); expect("a lock whose app ended fails after the copy", locked.status != 0 && locked.output == "ready\n" && locked.errors.contains("the app ended before"), locked); let now = rows(), rest = ["locked.json", "locked.db", "locking-a"].filter(has)
+let differs = Set(now.split(separator: 10)).symmetricDifference(rows_.split(separator: 10)).prefix(4).map { String(decoding: $0.prefix(160), as: UTF8.self) }
+expect("and it leaves the disk as it was", rows_.count > 1000 && now == rows_ && rest.isEmpty, [rows_.count, now.count, rest, differs] as [Any])
 try! Data("rest".utf8).write(to: disk.appendingPathComponent("locking-x")); page.start(); until("a start deletes the rest of a copy", page.names) { page.ready && page.names == files && !has("locking-x") }
 
 func has(_ file: String) -> Bool { FileManager.default.fileExists(atPath: disk.appendingPathComponent(file).path) }
@@ -316,10 +319,32 @@ final class Spoken: Sound {
   }
   func stop() { stopped = true }
 }
-let spoken = Spoken(); page.hear(spoken)
+/// Stands for the speech recognition of macOS, which a virtual Mac does not have. It hears the words of `spoken`, one more with each piece of sound.
+/// With `waits` it starts when `waiting` goes on, and with `fault` it fails after the first words.
+final class Hears: Ears {
+  nonisolated(unsafe) var waits = false, waiting: CheckedContinuation<Void, Never>?, fault: String?
+  nonisolated init() {}
+  func ready() async throws -> String? { nil }
+  func hear() async throws -> Hearing {
+    if waits { await withCheckedContinuation { waiting = $0 } }
+    let fault = fault, all = spoken.words, parts = all.split(separator: " "), (words, out) = AsyncThrowingStream<(String, final: Bool), Error>.makeStream()
+    nonisolated(unsafe) var count = 0
+    return Hearing(take: { _ in count += 1; if let fault, count == 4 { out.finish(throwing: Fault(fault)) }; if count < parts.count { out.yield((parts[..<count].joined(separator: " "), final: false)) } }, finish: { out.yield((all, final: true)); out.finish() }, words: words)
+  }
+}
+let spoken = Spoken(), hears = Hears()
+/// Lets macOS hear the words, if it can.
+func own() { if #available(macOS 26, *), Recognizer.isAvailable { page.hear(spoken) } else { page.hear(spoken, hears) } }
+if #available(macOS 26, *), Recognizer.isAvailable {} else { print("     this Mac has no speech recognition: a stand-in hears the words") }
+own()
 spoken.words = "The quick brown fox jumps over the lazy dog."
 open("said.md"); page.type("Hear: ", in: "said.md"); settle(); page.put(cursor: 6, in: "said.md")
-page.press("Talk", in: "said.md"); until("a wave shows the sound") { page.waves("said.md") > 0 }; until("words arrive while the person speaks", page.text("said.md") ?? "") { page.text("said.md")?.lowercased().contains("quick brown") == true }
+page.press("Talk", in: "said.md"); until("Talk starts, or offers the model of macOS", page.status("said.md")) { page.waves("said.md") > 0 || page.status("said.md").contains("Load the model") }
+if page.status("said.md").contains("Load the model") {
+  settle(); expect("the offer stays", page.status("said.md").contains("Load the model"), page.status("said.md"))
+  page.press("Load_speech", in: "said.md"); until("the model loads", page.status("said.md"), within: 240) { page.status("said.md").contains("ready") }; page.press("Talk", in: "said.md")
+}
+until("a wave shows the sound", page.status("said.md")) { page.waves("said.md") > 0 }; until("words arrive while the person speaks", page.text("said.md") ?? "") { page.text("said.md")?.lowercased().contains("quick brown") == true }
 until("the words that can change are marked", page.spoken("said.md") ?? "") { page.spoken("said.md")?.lowercased().hasPrefix("the quick") == true }; picture("speech")
 page.press("Talk", in: "said.md"); until("a second press of Talk ends the speech") { !page.listens }
 settle(); expect("the text has all words after the cursor", page.text("said.md")?.lowercased().hasPrefix("hear: the quick brown fox jumps over the lazy dog") == true, page.text("said.md") ?? "")
@@ -345,6 +370,11 @@ spoken.words = "The quick brown fox jumps over the lazy dog."
 until("and runs all words, once the last ones are there", page.tag("+a") ?? "\(page.names)") { !page.listens && page.tag("+a")?.lowercased().contains("a purple elephant") == true }; settle()
 spoken.waits = true; let sounds = spoken.started; page.press("Talk", in: "said.md"); until("a person waits for the sound") { spoken.waiting != nil }
 page.enter(in: "said.md"); spoken.waiting?.resume(); spoken.waiting = nil; spoken.waits = false; until("Enter before the sound starts ends the speech") { !page.listens }; settle(0.5); expect("and the sound never starts", spoken.started == sounds)
+page.hear(spoken, hears); hears.waits = true; page.press("Talk", in: "said.md"); until("a person waits for the recognition") { hears.waiting != nil }
+page.press("Talk", in: "said.md"); hears.waiting?.resume(); hears.waiting = nil; hears.waits = false; until("a stop then ends the speech") { !page.listens }; settle(0.5); expect("and the microphone never starts", spoken.started == sounds)
+page.select(page.text("said.md")!, in: "said.md"); page.insert("Hear: ", in: "said.md"); hears.fault = "it broke"; page.press("Talk", in: "said.md"); until("a recognition that fails says why", page.status("said.md")) { !page.listens && page.status("said.md").contains("it broke") }
+settle(); expect("and the words so far stay", page.text("said.md")?.contains("The quick") == true && spoken.stopped, page.text("said.md") ?? ""); hears.fault = nil; own()
+page.select(page.text("said.md")!, in: "said.md"); page.insert("Hear: ", in: "said.md"); settle()
 spoken.words = "The quick brown fox jumps over the lazy dog."
 page.press("+Plan", in: nil); until("a window without a file opens", page.names) { page.tag("+Plan") != nil }; page.insert("My **plan**.\n\n", in: "+Plan"); settle(); page.press("View", in: "+Plan"); until("its text is rendered", page.shown("+Plan") ?? "") { page.shown("+Plan")?.contains("**") == false }
 page.press("Talk", in: "+Plan"); until("words for a rendered text of the person go to its end", page.text("+Plan") ?? "") { page.text("+Plan")?.lowercased().hasPrefix("my **plan**.\n\nthe quick brown") == true }
@@ -352,6 +382,53 @@ page.press("Talk", in: "+Plan"); until("the speech ends") { !page.listens }; set
 let all = page.names; page.put(cursor: 6, in: "said.md"); page.press("Talk", in: "said.md"); until("a person speaks again", page.text("said.md") ?? "") { page.listens && page.text("said.md")?.lowercased().contains("quick brown") == true }
 map(); page.press("Lock", in: nil); until("Lock ends the machine, the map and the speech", [page.maps, page.listens]) { page.names.isEmpty && !page.maps && !page.listens }; expect("and the microphone", spoken.stopped)
 page.start(); until("the person opens the machine again", page.names) { page.ready && page.names == all }; settle()
+
+// Pictures. Each frame has a color of its own.
+func image(_ name: String, _ wide: Int, _ high: Int, _ colors: [[Double]], _ frame: [CFString: Any], _ whole: [CFString: Any] = [:]) -> URL {
+  let file = out.appendingPathComponent(name), to = CGImageDestinationCreateWithURL(file as CFURL, (name.hasSuffix("gif") ? "com.compuserve.gif" : "public.png") as CFString, colors.count, nil)!
+  CGImageDestinationSetProperties(to, whole as CFDictionary)
+  for color in colors {
+    let one = CGContext(data: nil, width: wide, height: high, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    one.setFillColor(red: color[0], green: color[1], blue: color[2], alpha: 1); one.fill(CGRect(x: 0, y: 0, width: wide, height: high)); CGImageDestinationAddImage(to, one.makeImage()!, frame as CFDictionary)
+  }
+  CGImageDestinationFinalize(to); return file
+}
+let dots = { (n: Int) in [kCGImagePropertyDPIWidth: n, kCGImagePropertyDPIHeight: n] as [CFString: Any] }, hues = [[1.0, 0, 0], [0, 1, 0], [0, 0, 1]]
+let gif = { (loops: Int) in [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: loops]] as [CFString: Any] }, short = [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: 0.05]] as [CFString: Any]
+let shots = [image("dense.png", 400, 200, [hues[0]], dots(144)), image("plain.png", 400, 200, [hues[1]], [:]), image("print.png", 400, 200, [hues[2]], dots(300)), image("ever.gif", 120, 60, hues, short, gif(0)), image("once.gif", 120, 60, hues, short)]
+page.drop(shots, on: "home.md"); until("dropped files open", page.names) { shots.allSatisfy { page.tag($0.lastPathComponent) != nil } }
+for one in shots { page.press("Del", in: one.lastPathComponent) }; settle()
+open("shots.md"); page.insert("Pictures\n\n" + shots.enumerated().map { ($0 == 3 ? String(repeating: "words\n\n", count: 10) : "") + "![](\($1.lastPathComponent))\n\n" }.joined() + String(repeating: "words\n\n", count: 80), in: "shots.md"); settle(); page.box("shots.md"); page.press("View", in: "shots.md")
+let sizes = { page.pictures("shots.md").map { [Double($0.size.width), Double($0.size.height)] } }, full = [400.0, 200], small = [120.0, 60]
+until("a screenshot has two pixels for each point, and other pictures one", sizes()) { sizes() == [[200, 100], full, full, small, small] }
+/// Draws the page for some seconds, as a screen does, and returns the colors of a picture.
+func watch(_ n: Int, _ seconds: Double) -> [[Double]] {
+  var seen: [[Double]] = []; let end = Date(timeIntervalSinceNow: seconds)
+  while Date() < end { if let one = page.middle(n, in: "shots.md")?.map({ $0.rounded() }), !seen.contains(one) { seen.append(one) }; RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01)) }
+  return seen
+}
+let frames = { (n: Int) in page.pictures("shots.md")[n].frames }
+// It can come into sight for a moment, before the pictures above it have their sizes.
+settle(1.5); let idle = frames(3); _ = watch(3, 0.5); expect("a picture that nobody sees does not move", page.middle(3, in: "shots.md") == nil && frames(3) == idle, [idle, frames(3)]); picture("sizes")
+page.scroll("shots.md", to: 900); let moving = watch(3, 1); expect("a moving picture shows all its frames", Set(moving) == Set(hues) && frames(3) > 8, [moving, frames(3)] as [Any]); picture("moving")
+let blue = page.middle(4, in: "shots.md")?.map { $0.rounded() }, played = frames(4); _ = watch(4, 0.5)
+expect("a picture that plays once stays at its last frame", blue == hues[2] && page.middle(4, in: "shots.md")?.map { $0.rounded() } == hues[2] && frames(4) == played, [blue ?? [], played, frames(4)] as [Any])
+page.scroll("shots.md", to: 3000); _ = watch(3, 2); let still = frames(3); _ = watch(3, 0.5); expect("it stops after a scroll away from it", frames(3) == still, [still, frames(3)])
+page.scroll("shots.md", to: 900); let more = watch(3, 0.5); expect("and moves again after a scroll back", frames(3) > still + 3 && more.count == 3, [still, frames(3), more] as [Any])
+
+// The theme of the person.
+/// Returns whether the page behind the text of theme.tl has the color `right`.
+func paper(_ right: [Double]) -> Bool { let its = page.behind("local Host", in: "theme.tl"); return its.count == 3 && zip(its, right).allSatisfy { abs($0 - $1) < 0.02 } }
+func theme(_ values: String) { page.select(page.text("theme.tl")!, in: "theme.tl"); page.insert("local Host = require(\"lib.host\")\nlocal theme: Host.Theme = { \(values) }\nreturn theme\n", in: "theme.tl"); settle(); page.press("Put", in: "theme.tl") }
+let sees = { page.behind("local Host", in: "theme.tl") }, ten = [10 / 255.0, 10 / 255.0, 10 / 255.0], red = [0x60 / 255.0, 0x20 / 255.0, 0x20 / 255.0], light = [1, 1, 0xd0 / 255.0]
+open("theme.tl"); until("theme.tl opens with its text") { page.text("theme.tl")?.contains("Host.Theme") == true }; view("theme.tl"); page.box("theme.tl"); settle(); expect("the first theme is dark, with its tags at the top", paper(ten) && page.below("theme.tl") == false, sees())
+theme("colors = { paper = \"#602020\" }"); until("a changed color shows at once", sees()) { paper(red) }; expect("and the rest of the theme stays", page.below("theme.tl") == false)
+theme("colors = { paper = \"#602020\" }, tags = \"bottom\""); until("the tags go to the bottom", within: 2) { page.below("theme.tl") == true }; picture("tags-bottom")
+theme("colors = { paper = \"reed\" }"); until("a theme with a fault says why") { page.text("+Errors")?.contains("write a color such as") == true }; page.press("Del", in: "+Errors"); settle(); expect("and it changes nothing", paper(red) && page.below("theme.tl") == true, sees())
+page.appearance = NSAppearance(named: .aqua); theme("scheme = \"both\", colors = { paper = \"#ffffd0\" }, night = { paper = \"#602020\" }"); until("by day the page has its colors", sees()) { paper(light) && page.below("theme.tl") == false }
+page.appearance = NSAppearance(named: .darkAqua); until("by night it has the colors of the night", sees()) { paper(red) }; page.appearance = NSAppearance(named: .aqua); until("and by day the first ones again", sees()) { paper(light) }; page.appearance = nil
+page.ask("home.md", "cp ~/themes/acme.tl ~/theme.tl"); until("a program changes the theme", sees()) { paper([1, 1, 0xea / 255.0]) }; picture("acme")
+page.ask("home.md", "cp /use/theme.tl ~/theme.tl"); until("the first theme comes back", sees()) { paper(ten) }
 
 // The agents of this computer.
 for (words, name, by) in [("Claude sonnet low", "+Claude", "Claude Code"), ("Antigravity helium low", "+Antigravity", "Antigravity")] {
@@ -409,5 +486,6 @@ page.type("", in: "long.tl"); page.insert(long, in: "long.tl"); settle(1)
 let times = (0..<40).map { _ in let from = ContinuousClock.now; page.type("x", in: "long.tl"); page.picture(URL(fileURLWithPath: "/dev/null")); return Double((ContinuousClock.now - from).components.attoseconds) / 1e15 }.sorted()
 print(String(format: "     a letter in a text of 1 MB takes %.1f ms with a picture of the page, at most %.1f ms", times[20], times[39]))
 settle(1); expect("the program has the long text", page.settled)
-page.stop()
+let errors = page.text("+Errors"); page.stop()
+if wrong > 0, let errors { print("     +Errors: \(errors)") }
 print(wrong == 0 ? "all passed" : "\(wrong) failed"); exit(wrong == 0 ? 0 : 1)

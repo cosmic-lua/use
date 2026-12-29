@@ -31,6 +31,16 @@ The folder `/use` has the original of each file. A new version of the page repla
 - If the page does not work after a change, add `?plain` to its address. The page then uses the originals and keeps your files, so that you can correct them.
 - To see the page as it comes, open [use.cosmic.as/?new](https://use.cosmic.as/?new). Each load starts a new machine, without your files, keys and windows. The browser does not save it, and your normal page stays as it is.
 
+## look into the disk
+
+All files of the home folder are in one SQLite database, and `cosmic sql` can read it. Its table `file` has a row for each file: the path from the home folder, the size, and the times in nanoseconds. Each button asks a question. Its line is then in the tag of `+cosmic`, so you can change it and press Enter:
+
+- [The largest files](<!cosmic sql "SELECT path, size FROM file WHERE path IS NOT NULL ORDER BY size DESC LIMIT 20" ${DISK:-/disk}/machine.db>)
+- [The files that changed in the last hour](<!cosmic sql "SELECT path, (unixepoch() - modified / 1000000000) / 60 AS minutes_ago FROM file WHERE kind = 'file' AND path NOT LIKE '/.%' AND unixepoch() - modified / 1000000000 BETWEEN 0 AND 3600 ORDER BY modified DESC" ${DISK:-/disk}/machine.db>), without those whose path starts with `/.`
+- [The space of the files in each folder](<!cosmic sql "SELECT directory, count(*) AS files, sum(size) AS bytes FROM file WHERE kind = 'file' AND path IS NOT NULL GROUP BY directory ORDER BY bytes DESC" ${DISK:-/disk}/machine.db>), without its subfolders
+
+The folder `/.made` has the page's own copies of the files that it gave you. Leave them as they are. Only read this database: a program that writes to it can damage your files. A new version of the page can change its tables. In the app for the Mac, this does not work after `Lock`.
+
 ## install the page
 
 You can install the page as an app, and start it without a network.
