@@ -21,6 +21,8 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   private(set) weak var current: WindowView?
   private(set) lazy var tag_ = Tag(look: look, owner: self)
   private let bar = UIView(), under = UIView(), numbers: Numbers, status: Status, across = Pages()
+  /// On a phone, the tag of the page is one row that moves to the side.
+  private let slide = Slide()
   let drawings = Drawings()
   /// Covers the view that draws the pictures.
   private let cover = UIView()
@@ -41,7 +43,8 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     self.root = root; self.parts = parts; self.keys = keys
     style = UserDefaults.standard.data(forKey: "theme").flatMap { try? JSONDecoder().decode(Style.self, from: $0) } ?? Style(); look = Look(style, dark: true); numbers = Numbers(look: look); status = Status(look: look)
     super.init(frame: UIScreen.main.bounds)
-    for one in [bar, tag_, numbers, status, under, across] { addSubview(one) }
+    for one in [bar, slide, numbers, status, under, across] { addSubview(one) }
+    slide.addSubview(tag_)
     across.delegate = self
     let pan = UIPanGestureRecognizer(target: self, action: #selector(panned)); pan.delegate = self; across.addGestureRecognizer(pan); self.pan = pan
     status.follow = { [weak self] piece in
@@ -157,7 +160,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
 
     case "focus": if let one { jump(one) }
     case "came":
-      if let one, small { jump(one) } else if let id = it.id, let n = strip.column(of: id) { strip.show(n); glide() }
+      if let one, small { jump(one) } else if let id = it.id, let n = strip.column(of: id) { strip.show(n); shift() }
     case "show": if let one, let from = it.from, let to = it.to { if it.jump == true { jump(one) { one.show(from, to) } } else { one.show(from, to) } }
     case "select": if let from = it.from, let to = it.to { one?.chosen(from, to) }
     case "light": if let from = it.from, let to = it.to { one?.light(from, to) }
@@ -173,7 +176,9 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
       guard let one, !(it.how == "lost" && current != nil), let place = it.data.flatMap({ try? JSONDecoder().decode(Where.self, from: Data($0.utf8)) }) else { return }
       if it.how == "before" { one.before = place } else { one.restore(place) }
     case "back": back()
-    case "act": one?.tag_.act(it.how ?? "")
+    case "act": one?.tag_.acts(it.how ?? "")
+    // A command that needs the page. The words of a note that the person types now belong to it.
+    case "does": if let one { _ = one.tag_.act(it.how ?? "", here: one.asking != nil && one.tag_.isFirstResponder) }
     case "entered": one?.entered(it.how ?? "", it.text ?? "")
     case "turn": turn(by: it.by ?? 0)
     case "column": go(column: it.n ?? 0)
@@ -212,10 +217,11 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
 
   override func layoutSubviews() {
     super.layoutSubviews()
-    let safe = safeAreaInsets, left = safe.left, wide = max(bounds.width - safe.left - safe.right, 1), right = min(status.wide, wide * 0.5), middle = min(numbers.wide, wide * 0.5)
-    let high = tag_.height(in: max(wide - right - middle, 60)) + 1, top = safe.top + high
+    let safe = safeAreaInsets, left = safe.left, wide = max(bounds.width - safe.left - safe.right, 1), right = min(status.wide, wide * 0.5), middle = min(numbers.wide, wide * (small ? 0.36 : 0.5))
+    let free = max(wide - right - middle, 60), row = small ? max(tag_.row, free) : free, high = tag_.height(in: row) + 1, top = safe.top + high
     cover.frame = bounds; bar.frame = CGRect(x: 0, y: 0, width: bounds.width, height: top); under.frame = CGRect(x: 0, y: top - 1, width: bounds.width, height: 1)
-    tag_.frame = CGRect(x: left, y: safe.top, width: max(wide - right - middle, 60), height: high - 1)
+    slide.frame = CGRect(x: left, y: safe.top, width: free, height: high - 1); tag_.frame = CGRect(x: 0, y: 0, width: row, height: high - 1); slide.contentSize = tag_.frame.size
+    if slide.contentOffset.x > row - free { slide.contentOffset.x = row - free }
     numbers.frame = CGRect(x: left + wide - right - middle, y: safe.top, width: max(middle - 8, 0), height: high - 1); status.frame = CGRect(x: left + wide - right, y: safe.top, width: max(right - 8, 0), height: high - 1)
     let room = CGSize(width: wide, height: max(bounds.height - top - covered, 0)), floor = covered > 0 ? 0 : safe.bottom
     across.stands { across.frame = CGRect(origin: CGPoint(x: left, y: top), size: room) }
@@ -225,8 +231,8 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     small ? alone(room, floor) : beside(room, floor)
     let shown = strip.seen
     numbers.all = strip.columns.enumerated().map { n, column in
-      let states = column.windows.compactMap { windows[$0.id]?.work }
-      return Numbers.One(state: Numbers.signs.first { states.contains($0.0) }?.0, seen: shown.contains(n))
+      let states = column.windows.compactMap { windows[$0.id].flatMap { one in one === current && (["done", "error"].contains(one.work)) ? nil : one.work } }
+      return Numbers.One(state: Numbers.states.first { states.contains($0) }, seen: shown.contains(n))
     }
     tell()
   }
@@ -236,7 +242,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     across.isScrollEnabled = strip.columns.count > 1
     for (n, column) in strip.columns.enumerated() {
       let view = columns[column.id]!, all = column.windows.map { windows[$0.id]! }
-      view.isHidden = false; view.small = true; view.frame = CGRect(x: room.width * CGFloat(n), y: 0, width: room.width, height: room.height)
+      view.isHidden = false; view.small = !all.isEmpty; view.frame = CGRect(x: room.width * CGFloat(n), y: 0, width: room.width, height: room.height)
       all.forEach { $0.rest(floor, bounces: false) }; view.stand(all, all.map { _ in room.height }, line: false)
     }
     if !across.busy { across.contentOffset = CGPoint(x: room.width * CGFloat(strip.at), y: 0) }
@@ -276,21 +282,21 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
 
   // MARK: The view
 
-  /// Takes the new places, and shows the way there.
-  private func glide() { UIView.animate(withDuration: 0.25, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) { self.setNeedsLayout(); self.layoutIfNeeded() } }
+  /// A tap or a command shows its result at once. Only a swipe moves the page.
+  private func shift() { UIView.performWithoutAnimation { setNeedsLayout(); layoutIfNeeded() } }
   /// Moves the view by `by` columns.
-  func turn(by: Int) { strip.turn(by: by); glide(); meet() }
+  func turn(by: Int) { strip.turn(by: by); shift(); meet() }
   /// Goes to the column with the number `n`, from 1: to the window in it where the person was last.
   func go(column n: Int) {
     guard strip.columns.indices.contains(n - 1) else { return }
-    if let one = last(strip.columns[n - 1]) { jump(one) } else { strip.show(n - 1); glide() }
+    if let one = last(strip.columns[n - 1]) { jump(one) } else { strip.show(n - 1); shift() }
   }
   private func last(_ column: Message.Column) -> WindowView? {
     if let one = columns[column.id]?.last, column.windows.contains(where: { $0.id == one.id }) { return one }
     return column.windows.first.flatMap { windows[$0.id] }
   }
   /// Brings a window into view.
-  func sees(_ one: WindowView) { if let n = strip.column(of: one.id) { columns[strip.columns[n].id]!.last = one; strip.show(n); glide() } }
+  func sees(_ one: WindowView) { if let n = strip.column(of: one.id) { columns[strip.columns[n].id]!.last = one; strip.show(n); shift() } }
   /// If the active window left the view, makes a window in view active.
   private func meet() {
     guard let current, let n = strip.column(of: current.id), !strip.seen.contains(n) else { return }
@@ -318,8 +324,9 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   func back() { if step > 0 { step -= 1; write("page/ctl", "go \(step)") } }
 
   // The person moved to another column or window by a swipe. The one in view is the active one.
-  func scrollViewDidEndDecelerating(_ view: UIScrollView) { settled(view) }
-  func scrollViewDidEndDragging(_ view: UIScrollView, willDecelerate more: Bool) { if !more { settled(view) } }
+  func scrollViewWillBeginDragging(_ view: UIScrollView) { (view as? Pages)?.begins() }
+  func scrollViewWillEndDragging(_ view: UIScrollView, withVelocity speed: CGPoint, targetContentOffset to: UnsafeMutablePointer<CGPoint>) { if let view = view as? Pages { to.pointee = view.lifts(speed) } }
+  func scrollViewDidEndDragging(_ view: UIScrollView, willDecelerate _: Bool) { (view as? Pages)?.ends { [weak self] in self?.settled(view) } }
   private func settled(_ view: UIScrollView) {
     guard small, !strip.columns.isEmpty else { return }
     func place(_ at: CGFloat, _ size: CGFloat, _ count: Int) -> Int { max(0, min(Int((at / max(size, 1)).rounded()), count - 1)) }

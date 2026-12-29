@@ -57,7 +57,7 @@ final class Body: Reader {
     super.init(look: look)
     func key(_ name: String) -> () -> Void { { [weak self] in self?.owner?.tag_.key(name) } }
     func types(_ sign: String) -> () -> Void { { [weak self] in self?.insertText(sign) } }
-    inputAccessoryView = Row([("Hide", { [weak self] in self?.resignFirstResponder() }), ("Run", key("Run")), ("Shell", key("Shell")), ("tab", { [weak self] in if let self, let owner = self.owner, owner.isLast(self.selectedRange.location) { owner.complete("next") } else { self?.insertText("  ") } }), ("|", types("|")), ("/", types("/")), ("`", types("`")), ("-", types("-"))])
+    inputAccessoryView = Row([("Hide", { [weak self] in self?.resignFirstResponder() }), ("Run", key("Run")), ("Comment", key("Comment")), ("tab", { [weak self] in if let self, let owner = self.owner, owner.isLast(self.selectedRange.location) { owner.complete("next") } else { self?.insertText("  ") } }), ("|", types("|")), ("/", types("/")), ("`", types("`")), ("-", types("-"))])
   }
   required init?(coder: NSCoder) { fatalError("use init(look:)") }
   override func dressed() { super.dressed(); paint() }

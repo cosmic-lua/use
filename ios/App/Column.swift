@@ -44,36 +44,117 @@ final class ColumnView: UIView, Owner {
 
 /// A scroll view that stops at each page. While its own layout changes, its delegate hears nothing.
 final class Pages: UIScrollView {
+  /// The page where the swipe began, and the one where it ends. The view is on the way there while `turning`.
+  private var from = 0, goal = 0, turning = false
   init() {
     super.init(frame: .zero)
-    isPagingEnabled = true; showsVerticalScrollIndicator = false; showsHorizontalScrollIndicator = false; contentInsetAdjustmentBehavior = .never; bounces = false; scrollsToTop = false; isDirectionalLockEnabled = true
+    decelerationRate = .fast; showsVerticalScrollIndicator = false; showsHorizontalScrollIndicator = false; contentInsetAdjustmentBehavior = .never; bounces = false; scrollsToTop = false; isDirectionalLockEnabled = true
   }
   required init?(coder: NSCoder) { fatalError() }
   /// Whether the person moves it, or it still moves after that.
-  var busy: Bool { isTracking || isDragging || isDecelerating }
+  var busy: Bool { isTracking || isDragging || isDecelerating || turning }
   func stands(_ change: () -> Void) { let was = delegate; delegate = nil; change(); delegate = was }
+
+  private var across: Bool { contentSize.width > bounds.width + 1 }
+  private var one: CGFloat { max(across ? bounds.width : bounds.height, 1) }
+  private var at: CGFloat { across ? contentOffset.x : contentOffset.y }
+  private var count: Int { Int(((across ? contentSize.width : contentSize.height) / one).rounded()) }
+  func begins() { from = Int((at / one).rounded()) }
+  /// The finger leaves at `speed`. A quick swipe goes one page on, and a slow one to the nearer page.
+  func lifts(_ speed: CGPoint) -> CGPoint {
+    let far = at - CGFloat(from) * one, speed = across ? speed.x : speed.y
+    let on = abs(far) > 1 && (abs(speed) > 0.2 ? (speed > 0) == (far > 0) : abs(far) > one / 2)
+    goal = max(0, min(from + (on ? far > 0 ? 1 : -1 : 0), count - 1)); return contentOffset
+  }
+  /// Goes the rest of the way. The iOS way for pages takes about twice this time.
+  func ends(_ done: @escaping () -> Void) {
+    let to = CGFloat(goal) * one, place = across ? CGPoint(x: to, y: 0) : CGPoint(x: 0, y: to)
+    if place == contentOffset { return done() }
+    turning = true; setContentOffset(contentOffset, animated: false)
+    UIView.animate(withDuration: 0.14, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) { self.contentOffset = place } completion: { _ in self.turning = false; if !self.isTracking { done() } }
+  }
 }
 
-/// The numbers of the columns. Those in view stand out, and a tap goes to a column.
-final class Numbers: UIStackView {
+/// Holds one row that can be wider than this view, and moves to the side then. It fades out at an edge where more follows.
+final class Slide: UIScrollView {
+  private let fade = CAGradientLayer()
+  init() {
+    super.init(frame: .zero)
+    showsVerticalScrollIndicator = false; showsHorizontalScrollIndicator = false; contentInsetAdjustmentBehavior = .never; scrollsToTop = false; bounces = false
+    fade.startPoint = CGPoint(x: 0, y: 0.5); fade.endPoint = CGPoint(x: 1, y: 0.5)
+  }
+  required init?(coder: NSCoder) { fatalError() }
+  // A swipe can begin on a button.
+  override func touchesShouldCancel(in view: UIView) -> Bool { true }
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    let left = contentOffset.x > 1, right = contentOffset.x + bounds.width < contentSize.width - 1
+    guard left || right, bounds.width > 0 else { layer.mask = nil; return }
+    CATransaction.begin(); CATransaction.setDisableActions(true); defer { CATransaction.commit() }
+    let part = min(28 / bounds.width, 0.5), clear = UIColor.clear.cgColor, full = UIColor.black.cgColor
+    fade.frame = bounds; fade.colors = [left ? clear : full, full, full, right ? clear : full]; fade.locations = [0, part, 1 - part, 1].map { NSNumber(value: Double($0)) }
+    if layer.mask !== fade { layer.mask = fade }
+  }
+}
+
+/// The numbers of the columns. Those in view stand out, and a tap goes to a column. If there is no space for all, they move to the side.
+final class Numbers: UIView {
   struct One: Equatable { let state: String?, seen: Bool }
-  /// The sign for a column out of view, by the most urgent state of its programs.
-  static let signs = [("blocked", "?"), ("error", "!"), ("done", "✓"), ("working", "…")]
+  /// The states of a program that a number shows, the most urgent first.
+  static let states = ["blocked", "error", "working", "done"]
   var look: Look { didSet { make() } }
   var all: [One] = [] { didSet { if all != oldValue { make() } } }
   var go: (Int) -> Void = { _ in }
-  init(look: Look) { self.look = look; super.init(frame: .zero); alignment = .center; spacing = 0 }
+  private let slide = Slide()
+  private var each: [Number] = [], shown: [One] = []
+  init(look: Look) { self.look = look; super.init(frame: .zero); addSubview(slide) }
   required init(coder: NSCoder) { fatalError() }
   private func make() {
-    arrangedSubviews.forEach { $0.removeFromSuperview() }
+    each.forEach { $0.removeFromSuperview() }; each = []
     guard all.count > 1 else { return }
     for (n, one) in all.enumerated() {
-      var its = UIButton.Configuration.plain(); let sign = one.seen ? "" : Self.signs.first { $0.0 == one.state }?.1 ?? ""
-      its.attributedTitle = AttributedString("\(n + 1)\(sign)", attributes: AttributeContainer([.font: look.mono, .foregroundColor: one.seen ? look.ink : look.soft]))
-      its.contentInsets = NSDirectionalEdgeInsets(top: 5, leading: 10, bottom: 5, trailing: 10); its.background.cornerRadius = look.round
-      if one.seen { its.background.backgroundColor = look.tag; its.background.strokeColor = look.line }
-      let button = UIButton(configuration: its, primaryAction: UIAction { [weak self] _ in self?.go(n + 1) }); button.accessibilityIdentifier = "column \(n + 1)"; addArrangedSubview(button)
+      let number = Number(n + 1, one, look); number.addAction(UIAction { [weak self] _ in self?.go(n + 1) }, for: .touchUpInside); slide.addSubview(number); each.append(number)
     }
+    setNeedsLayout()
   }
-  var wide: CGFloat { arrangedSubviews.isEmpty ? 0 : systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).width + 8 }
+  var wide: CGFloat { each.isEmpty ? 0 : each.reduce(8) { $0 + $1.wide } }
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    var x = 0.0
+    for one in each { one.frame = CGRect(x: x, y: 0, width: one.wide, height: bounds.height); x += one.wide }
+    let same = slide.frame == bounds && shown == all; slide.frame = bounds; slide.contentSize = CGSize(width: x, height: bounds.height)
+    if same { return }
+    shown = all
+    let seen = zip(each, all).filter { $0.1.seen }.map { $0.0.frame }
+    if let first = seen.first { slide.scrollRectToVisible(seen.dropFirst().reduce(first) { $0.union($1) }.insetBy(dx: -14, dy: 0), animated: false) }
+  }
+}
+
+/// The number of a column. It takes a touch on the full height of the tag. The state has the form of static/style.css: filled if a program waits for the
+/// person, a frame with dashes while one works, a full frame after an error, and a line below after its end.
+private final class Number: UIControl {
+  let wide: CGFloat
+  private let words = UILabel(), back = UIView(), mark = CAShapeLayer(), state: String?, round: CGFloat
+  init(_ n: Int, _ one: Numbers.One, _ look: Look) {
+    let blocked = one.state == "blocked"; state = one.state; round = look.round
+    words.text = "\(n)"; words.font = look.mono; words.textAlignment = .center; words.textColor = blocked ? look.paper : one.seen ? look.ink : look.soft
+    wide = max(words.intrinsicContentSize.width.rounded(.up) + 16, 26)
+    super.init(frame: .zero)
+    back.isUserInteractionEnabled = false; back.layer.cornerRadius = look.round
+    if one.seen { back.backgroundColor = look.tag; back.layer.borderWidth = 1; back.layer.borderColor = look.line.cgColor }
+    if blocked { back.backgroundColor = look.gone }
+    mark.fillColor = nil; mark.lineWidth = state == "working" ? 1.5 : 2; mark.strokeColor = (state == "error" ? look.gone : look.link).cgColor
+    if state == "working" { mark.lineDashPattern = [4, 3] }
+    mark.isHidden = state == nil || blocked
+    addSubview(back); back.layer.addSublayer(mark); addSubview(words)
+    isAccessibilityElement = true; accessibilityTraits = one.seen ? [.button, .selected] : .button; accessibilityLabel = "Column \(n)" + (state.map { ", \($0)" } ?? ""); accessibilityIdentifier = "column \(n)"
+  }
+  required init?(coder: NSCoder) { fatalError() }
+  override var isHighlighted: Bool { didSet { words.alpha = isHighlighted ? 0.5 : 1 } }
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    words.frame = bounds; back.frame = bounds.insetBy(dx: 0, dy: 4)
+    let box = back.bounds.insetBy(dx: 2, dy: 2)
+    if state == "done" { let line = UIBezierPath(); line.move(to: CGPoint(x: box.minX + 3, y: box.maxY - 1)); line.addLine(to: CGPoint(x: box.maxX - 3, y: box.maxY - 1)); mark.path = line.cgPath } else { mark.path = UIBezierPath(roundedRect: box, cornerRadius: max(round - 1, 0)).cgPath }
+  }
 }

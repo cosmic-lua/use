@@ -38,6 +38,13 @@ final class Tag: Text, UITextViewDelegate {
     textContainer.size = CGSize(width: width - textContainerInset.left - textContainerInset.right, height: .greatestFiniteMagnitude)
     return textHeight + 14
   }
+  /// The width of the text as one row.
+  var row: CGFloat { textStorage.size().width.rounded(.up) + textContainerInset.left + textContainerInset.right + 2 }
+  /// Keeps the cursor in view in a row that moves to the side.
+  func textViewDidChangeSelection(_: UITextView) {
+    guard isFirstResponder, superview is Slide else { return }
+    DispatchQueue.main.async { if self.isFirstResponder, let end = self.selectedTextRange?.end, let slide = self.superview as? Slide { slide.scrollRectToVisible(self.caretRect(for: end).insetBy(dx: -30, dy: 0), animated: false) } }
+  }
   /// Gives the commands their color. `Put` says that a text is not saved, so it stands out in each window.
   func color() {
     textStorage.addAttribute(.foregroundColor, value: look.ink, range: NSRange(location: 0, length: content.length))
@@ -105,7 +112,7 @@ final class Tag: Text, UITextViewDelegate {
   @objc private func leaves() { if let one = window_, one.seeking != nil { one.unseek() } else { resignFirstResponder() } }
   override var keyCommands: [UIKeyCommand]? { window_?.seeking == nil ? nil : [UIKeyCommand(action: #selector(leaves), input: UIKeyCommand.inputEscape)] }
   func textViewDidBeginEditing(_: UITextView) { window_?.choose() }
-  func textViewDidEndEditing(_: UITextView) { if completing { complete("end") }; window_?.leftTag(); owner?.page?.rests() }
+  func textViewDidEndEditing(_: UITextView) { if completing { complete("end") }; window_?.leftTag(); (superview as? Slide)?.contentOffset = .zero; owner?.page?.rests() }
 
   /// Reports Enter with everything that decides its meaning: the selection in the tag, whether the person typed there, and the selection in the window.
   func enter(note: Bool = false) {
@@ -126,36 +133,46 @@ final class Tag: Text, UITextViewDelegate {
     case ("Look", let one?) where one.seeking != nil: one.seeks("next")
     case ("Enter", .some): enter()
     case ("Note", .some): enter(note: true)
-    case ("Send", let one?), ("Now", let one?): one.send(what.lowercased())
+    case ("Send", let one?): one.send("send")
     default: does("press", what)
     }
   }
-  /// Runs a shortcut of the person's file `shortcuts.tl`.
-  func key(_ what: String) {
-    guard let page = owner?.page else { return }
-    if let number = what.wholeMatch(of: /Column ([1-9]\d*)/) { return page.go(column: Int(number.1)!) }
+  /// Does the commands that need the page: the selection, the cursor or the search. A shortcut, a typed line and a press all come here. `here` is true
+  /// if the command is for the text of the tag. Returns nil if the page does not know the command, and false if only a window has it.
+  func act(_ what: String, here: Bool = false) -> Bool? {
+    guard let page = owner?.page else { return false }
+    if what == "Back" { page.back(); return true }
+    if what == "Bar" { focus(); selectedRange = NSRange(location: min(bar + 2, content.length), length: max(content.length - bar - 2, 0)); return true }
+    guard let one = window_ else { return what.wholeMatch(of: /Look.*|Next|Previous|All|More|Less|Run|Now|Comment/) == nil ? nil : false }
+    if let look = what.wholeMatch(of: /Look(?:\s+(.*))?/) { one.seek(look.1.map { String($0) }); return true }
     switch what {
-    case "Back": page.back()
-    case "Left", "Right": page.turn(by: what == "Left" ? -1 : 1)
-    case "All": if isFirstResponder { selectAll(nil) } else { window_?.view.selectAll(nil) }
-    case "Undo" where isFirstResponder: undoManager?.undo()
-    case "Redo" where isFirstResponder: undoManager?.redo()
-    case "Find" where window_ != nil: window_?.seek()
-    case "Look" where isFirstResponder && window_?.seeking != nil: window_?.seeks("next")
-    case "More", "Less": window_?.grow(what == "More")
-    case "Run", "Now", "Shell":
-      guard let one = window_ else { return }
-      one.sent = one.text; does("key", "\(what) \(json(["here": isFirstResponder, "asking": one.asking != nil, "words": !line.isEmpty]))")
-    default: press(what)
+    case "Next", "Previous": if one.seeking != nil && isFirstResponder { one.seeks(what == "Next" ? "next" : "last") } else { does(what.lowercased(), "") }
+    case "All": one.view.selectAll(nil)
+    case "More", "Less": one.grow(what == "More")
+    case "Run", "Now", "Comment": one.sent = one.text; does("key", "\(what) \(json(["here": here, "asking": one.asking != nil, "words": !line.isEmpty]))")
+    default: return nil
+    }
+    return true
+  }
+  /// Runs the line of a shortcut in the person's file `shortcuts.tl`.
+  func key(_ what: String) {
+    let here = isFirstResponder
+    switch what {
+    // If the cursor is in the tag, these shortcuts apply to the text of the tag, unless the tag waits for the words of a note.
+    case "All" where here && !(window_?.asking != nil && line.isEmpty): selectAll(nil)
+    case "Undo" where here: undoManager?.undo()
+    case "Redo" where here: undoManager?.redo()
+    default: if act(what, here: here) == nil { press(what) }
     }
   }
-  /// Does what the program answers to the shortcuts Run, Now and Shell.
-  func act(_ how: String) {
+  /// Does what the program answers to Run, Now and Comment.
+  func acts(_ how: String) {
     guard let one = window_ else { return }
     switch how {
     case "run": one.run()
     case "quote": one.quote()
     case "send", "now": one.send(how, before: one.sent)
+    case "note": enter(note: true)
     case _ where how.hasPrefix("note "): enter(note: true); one.page?.write("\(one.id)/ctl", "\(how.dropFirst(5)) notes")
     default: if how == "now back" { one.send("now", before: one.sent) }; one.noted(); one.page?.back()
     }

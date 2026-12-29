@@ -47,6 +47,8 @@ final class Desk: UIViewController {
     // A keyboard that floats over an iPad covers no edge.
     let its = page.convert(end, from: screen.coordinateSpace).intersection(page.bounds), covered = its.isEmpty || its.maxY < page.bounds.maxY - 1 || its.width < page.bounds.width * 0.9 ? 0 : its.height
     let time = note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double ?? 0
+    // A window that is new has its place before the keyboard moves the page, or it would grow out of a corner.
+    UIView.performWithoutAnimation { page.layoutIfNeeded() }
     page.covered = covered
     UIView.animate(withDuration: time) { self.page.setNeedsLayout(); self.page.layoutIfNeeded(); self.page.shows() }
   }

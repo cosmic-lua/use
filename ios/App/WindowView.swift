@@ -249,9 +249,8 @@ final class WindowView: UIView, Owner {
   }
   /// Runs the line at the cursor, or the selection.
   func run() {
-    if rendered { return }
-    let all = body.content, at = body.selectedRange, line = all.substring(with: at.length > 0 ? at : all.lineRange(for: at)).trimmingCharacters(in: .whitespacesAndNewlines)
-    if !line.isEmpty { tag_.does("run", line) }
+    let all = body.content, line = (held?.text ?? (rendered ? "" : all.substring(with: all.lineRange(for: body.selectedRange)))).trimmingCharacters(in: .whitespacesAndNewlines)
+    if !line.isEmpty { tag_.does("runs", json(["text": line])) }
   }
   /// Sends the selection, or else the whole text, to the program that reads it. A text that belongs only to the person is emptied at once, so that later
   /// typing is not part of the message. `before` is the text at the time of the shortcut: what the person typed since then stays.
@@ -278,13 +277,15 @@ final class WindowView: UIView, Owner {
   }
   /// Adds the selection to the notes and moves there for a comment. If nothing is selected, only moves there.
   func quote() {
-    let one = held?.jumped == true ? nil : held
-    page?.write("\(id)/ctl", "quote \(json(one?.json ?? [:]))"); if let one { hold(NSRange(location: one.end, length: 0)) }
+    let one = held
+    page?.write("\(id)/ctl", "quote \(json(one?.json ?? [:]))")
+    if let line = asking?.line { asking = nil; tag_.enters(line, cursor: false) }
+    if let one { hold(NSRange(location: one.end, length: 0)) }
   }
-  /// Writes `Look` in the tag, with the selected words. The window then shows the matches while the person types.
-  func seek() {
+  /// Writes `Look` in the tag, with the words `given`, the selected words, or those that are there already. The window then shows the matches while the person types.
+  func seek(_ given: String? = nil) {
     let here = tag_.isFirstResponder, words: String
-    if !here, let one = held, one.text.count < 200, !one.text.contains("\n") { words = one.text.trimmingCharacters(in: .whitespaces) }
+    if let given { words = given } else if !here || seeking == nil, let one = held, !one.text.isEmpty, one.text.count < 200, !one.text.contains("\n") { words = one.text.trimmingCharacters(in: .whitespaces) }
     else { words = tag_.line.firstMatch(of: /^Look\s+(.*)$/).map { String($0.1) } ?? "" }
     if !here || seeking == nil { seeking = (seeking?.line ?? asking?.line ?? tag_.line, held?.start ?? (rendered ? sheet.letters.from(sheet.selectedRange.location) : body.selectedRange.location)) }
     asking = nil; tag_.enters("Look \(words)"); seeks()
