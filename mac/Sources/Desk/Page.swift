@@ -1,6 +1,5 @@
 import AppKit
 import Host
-import LocalAuthentication
 
 /// Keeps the person's keys, by host.
 public protocol Keys: AnyObject {
@@ -279,7 +278,7 @@ public final class Page: NSView, Owner {
   }
   /// Gives the machine the key of this app for the bridge. With `new` it also gives the code that the bridge printed, and makes a key if it holds none.
   private func signIn(new: Bool) {
-    let file = places.disk.appendingPathComponent("bridge.json")
+    let file = places.disk.appendingPathComponent("bridge.passkey")
     Task { @MainActor [weak self, pass, code] in
       do {
         let record = FileManager.default.fileExists(atPath: file.path) ? try Data(contentsOf: file) : nil
@@ -290,10 +289,7 @@ public final class Page: NSView, Owner {
           its = String(said.split(separator: "#").last ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         }
         var key = self?.signs
-        if key == nil, !new, let record {
-          // The record of another Mac opens nothing here, and a new key takes its place. The person cannot have caused another error than one of `LAError`.
-          do { key = try await pass.open(record) } catch where !(error is LAError) { self?.signIn(new: true); return }
-        }
+        if key == nil, !new, let record { key = try await pass.open(record) }
         if key == nil { let made = try await pass.make(); try made.record.write(to: file, options: .atomic); key = made.key }
         self?.signs = its.isEmpty ? key : nil
         self?.write("page/bridge", key!.map { String(format: "%02x", $0) }.joined() + " " + its)

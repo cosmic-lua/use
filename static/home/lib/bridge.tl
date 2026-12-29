@@ -62,9 +62,9 @@ local function headers(): {string: string}
   return { cookie = cookie or "", ["sec-fetch-site"] = "same-origin" }
 end
 
---- The link at which an app asks the person for its key, with Touch ID (mac/Sources/Desk/Page.swift).
+--- The link at which an app asks the person for its key, a passkey (mac/Sources/Desk/Page.swift).
 local SIGN_IN <const> = "[Sign in to the bridge](" .. BRIDGE .. "/sign-in)"
---- The address at which the app also asks for the code that the bridge printed.
+--- The address at which the app also asks for the code that the bridge printed, and can make a new passkey.
 Bridge.NEW = BRIDGE .. "/sign-in#new"
 
 --- Signs in for all programs of this machine with `given`: the key of the app, a space, and the code that the bridge printed, or nothing for a key that the
@@ -157,7 +157,7 @@ function Bridge.missing(program: string, command: string): string
   local programs = Bridge.programs()
   if programs == nil then
     if shut then
-      return SIGN_IN .. ". The first time, this app asks for the code that the bridge printed."
+      return SIGN_IN .. ". The first time, this app asks for the code that the bridge printed. If its passkey is gone, [make a new one](" .. Bridge.NEW .. ")."
     end
     if JOINS then
       return "No bridge answers at " .. BRIDGE .. ". It is a small server that you start in a terminal: `bin/cosmic cmd/bridge` in a copy of cosmic-lua/use, or `python3 bridge.py` from [the guide](https://use.cosmic.as/guides/bridge)."
