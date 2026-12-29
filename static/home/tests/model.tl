@@ -71,9 +71,9 @@ local function streamed(answer: string | Model.Call): string
   return "data: " .. first .. "\n\ndata: " .. last .. "\n\ndata: [DONE]\n\n"
 end
 
---- Runs `does` with a desk where the agent `OpenRouter` runs in the window `+OpenRouter`. `answers` returns what the model says or calls after `said`,
+--- Runs `does` with the variables that make an agent of OpenRouter use the model of the test. `answers` returns what the model says or calls after `said`,
 --- the words of the person or the result of a tool, and `role` says which. It can wait, as a slow model does.
-function Model.run(answers: function(said: string, role: string): string | Model.Call, does: function(desk: Desk, model: Model), options?: Desk.Options)
+function Model.serves(answers: function(said: string, role: string): string | Model.Call, does: function(env: {string: string}, model: Model))
   local model: Model = { told = {}, messages = 0, open = 0 }
   local troubles = assert(Server.serving({ handle = function(request: Server.Request): Server.Reply
     if request.method == "GET" then
@@ -95,6 +95,14 @@ function Model.run(answers: function(said: string, role: string): string | Model
     model.open = model.open - 1
     return { status = 200, headers = { ["content-type"] = "text/event-stream" }, body = streamed(answer) }
   end }, function(address: Net.Address)
+    does({ OPENROUTER_BASE_URL = "http://127.0.0.1:" .. tostring(address.port) }, model)
+  end))
+  assert(#troubles == 0, table.concat(troubles, "\n"))
+end
+
+--- Runs `does` with a desk where the agent `OpenRouter` runs in the window `+OpenRouter`, with the model of [`Model.serves`].
+function Model.run(answers: function(said: string, role: string): string | Model.Call, does: function(desk: Desk, model: Model), options?: Desk.Options)
+  Model.serves(answers, function(env, model)
     local none: Desk.Options = {}
     local its = options or none
     local files: mut {string: string | false} = { ["keys.json"] = '{"openrouter":"key:openrouter.ai"}' }
@@ -108,9 +116,8 @@ function Model.run(answers: function(said: string, role: string): string | Model
       desk:text("+OpenRouter", "answers here")
       desk:select("home.md", "")
       does(desk, model)
-    end, { files = files, width = its.width, height = its.height, env = { OPENROUTER_BASE_URL = "http://127.0.0.1:" .. tostring(address.port) } })
-  end))
-  assert(#troubles == 0, table.concat(troubles, "\n"))
+    end, { files = files, width = its.width, height = its.height, env = env })
+  end)
 end
 
 return Model
