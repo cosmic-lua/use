@@ -141,6 +141,7 @@ local function test_a_click_on_a_line_of_grep_goes_to_that_line()
     goes("proj/+grep", "b:4:c.txt", "proj/b:4:c.txt", "x map")
     desk:line("proj/plan.md", "grep -rnC1 map .")
     desk:text("proj/+grep", "./plan.md-2-- tickets")
+    goes("proj/+grep", "z map", "proj/plan.md-2-z.md", "z map")
     goes("proj/+grep", "./plan.md-2", "proj/plan.md", "- tickets")
     goes("proj/+grep", "nacks", "proj/plan.md", "- snacks")
     desk:line("proj/plan.md", "echo 'plan.md:4:3: text'; echo 'at plan.md:3: in main'")
@@ -150,7 +151,7 @@ local function test_a_click_on_a_line_of_grep_goes_to_that_line()
     -- A name of a missing file is no address in another file.
     desk:line("home.md", "win plumb proj/plan.md-3-old")
     desk:text("+Errors", "proj/plan.md-3-old: there is no such file")
-  end, { files = { ["proj/plan.md"] = "# Bring\n- tickets\n- a map\n- snacks\n", ["proj/b:4:c.txt"] = "one\nx map\n" } })
+  end, { files = { ["proj/plan.md"] = "# Bring\n- tickets\n- a map\n- snacks\n", ["proj/b:4:c.txt"] = "one\nx map\n", ["proj/plan.md-2-z.md"] = "one\nz map\n" } })
 end
 
 local function test_a_fault_that_an_app_prints_leads_to_its_line()

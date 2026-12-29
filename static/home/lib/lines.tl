@@ -61,12 +61,14 @@ end
 --- line. If `whole` is true, `text` is a whole line, and can also have the form `plan.md-8-text` of `grep`. `exists` tells whether a name is that of a
 --- file. Returns nil if there is no address.
 function Lines.address(text: string, exists: function(name: string): boolean, whole?: boolean): string?
+  local found: string? = nil
   for past, sign, line, after in text:gmatch("()([:%-])(%d+)%f[%D]()") do
     local name, next_one = text:sub(1, past - 1), text:sub(after, after)
     local ends = if sign == ":" then next_one:find("[%w_]") == nil else whole == true and next_one == "-" end
-    if ends and name ~= "" and exists(name) then return name .. ":" .. line end
+    -- The longest name counts, because the name of one file can be the start of another.
+    if ends and name ~= "" and exists(name) then found = name .. ":" .. line end
   end
-  return nil
+  return found
 end
 
 --- Returns the line of the shell that runs `line`. If the line is only an `ls`, the output marks each folder with a slash. `ls` in a longer line
