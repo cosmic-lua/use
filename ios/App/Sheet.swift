@@ -63,11 +63,11 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
     let known = nodes.filter(Self.isHeading).count == sections.count; var section = 0, past = 0, hidden = Set<Int>(), heads: [(n: Int, its: Section)] = []
     if known {
       for (n, node) in nodes.enumerated() {
-        if Self.isHeading(node) { let its = sections[section]; section += 1; if its.at >= past { past = 0; 
+        if Self.isHeading(node) {
+          let its = sections[section]; section += 1
           // A sign needs something between this heading and the next.
-          if n + 1 < nodes.count, !(Self.isHeading(nodes[n + 1]) && sections[section].at >= its.to) { heads.append((n, its)); if its.closed { past = its.to } }
-          continue
-        } }
+          if its.at >= past { past = 0; if n + 1 < nodes.count, !(Self.isHeading(nodes[n + 1]) && sections[section].at >= its.to) { heads.append((n, its)); if its.closed { past = its.to } }; continue }
+        }
         if past > 0 { hidden.insert(n) }
       }
     }

@@ -61,7 +61,11 @@ final class Test: XCTestCase {
     guide.buttons["Edit"].firstMatch.tap(); sleep(2); waits(closed.firstMatch); picture("17 source closed")
     closed.firstMatch.tap(); XCTAssert(closed.firstMatch.waitForNonExistence(timeout: 10), "the section did not open"); picture("18 source open")
     // A tap on a short time shows it in full.
-    end(); page.typeText("echo 2026-12-01T10:00:00Z > ~/time.md; ~/time.md\n"); sleep(3); picture("19 time")
+    end(); page.typeText("echo 2026-12-01T10:00:00Z > ~/time.md; ~/time.md\n"); sleep(3)
+    let clock = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window ' AND identifier CONTAINS 'time.md'")).firstMatch; waits(clock)
+    let words = clock.textViews.element(boundBy: 1); words.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 30, dy: 26)).tap(); sleep(1); picture("19 time")
+    XCTAssert(clock.staticTexts["full time"].exists, "no box with the full time")
+    end(); page.typeText("Info\n"); sleep(4); picture("20 info")
     print(app.debugDescription)
   }
 }
