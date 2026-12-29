@@ -1182,7 +1182,7 @@ local function appear(window: Part)
   -- The program can have reported something before.
   told_status(window)
   offer(window)
-  if Clock.monotonic_ns() - (window.goes or 0) < Clock.seconds(5) then
+  if Clock.monotonic_ns() - (window.goes or -Clock.seconds(5)) < Clock.seconds(5) then
     tell({ kind = "came", id = window.id })
   end
   window.goes = nil
@@ -3008,7 +3008,7 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
   end,
   -- Puts the cursor at the end of the tag, or of the text of a console, if the person started the program of this window just now.
   cursor = function(window: Part): (true) | (nil, Failure)
-    if Clock.monotonic_ns() - (going.spoke or 0) < Clock.seconds(5) then
+    if Clock.monotonic_ns() - (going.spoke or -Clock.seconds(5)) < Clock.seconds(5) then
       tell({ kind = "cursor", id = window.id })
     end
     return true
@@ -3018,7 +3018,7 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
   end,
   plumb = function(from: Part, rest: string): (true) | (nil, Failure)
     -- A page of the documentation that opens soon after the person ran a line is an answer to that line, so `Back` returns from it.
-    if Docs.holds(rest) and Clock.monotonic_ns() - (going.spoke or 0) < Clock.seconds(5) then
+    if Docs.holds(rest) and Clock.monotonic_ns() - (going.spoke or -Clock.seconds(5)) < Clock.seconds(5) then
       by_person = true
     end
     plumb(from, rest)
@@ -4126,7 +4126,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
   end
   -- The same applies to the window that a program shows after a press.
   local shower = if asker ~= nil then parts[asker] else nil end
-  if part ~= false and file == "ctl" and String.trim(data) == "show" and shower ~= nil and shower ~= part and Clock.monotonic_ns() - (shower.goes or 0) < Clock.seconds(5) then
+  if part ~= false and file == "ctl" and String.trim(data) == "show" and shower ~= nil and shower ~= part and Clock.monotonic_ns() - (shower.goes or -Clock.seconds(5)) < Clock.seconds(5) then
     shower.goes = nil
     tell({ kind = "came", id = part.id })
   end
