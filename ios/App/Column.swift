@@ -102,7 +102,7 @@ final class Slide: UIScrollView {
   }
 }
 
-/// The numbers of the columns. One frame is around those in view, and a tap goes to a column. If there is no space for all, they move to the side.
+/// The numbers of the columns. One frame is around those in view, or two if the first column follows the last one on an iPad, and a tap goes to a column. If there is no space for all, they move to the side.
 final class Numbers: UIView {
   struct One: Equatable { let state: String?, seen: Bool, empty: Bool }
   /// The states of a program that a number shows, the most urgent first.
@@ -110,13 +110,13 @@ final class Numbers: UIView {
   var look: Look { didSet { make() } }
   var all: [One] = [] { didSet { if all != oldValue { make() } } }
   var go: (Int) -> Void = { _ in }
-  private let slide = Slide(), frame_ = UIView()
+  private let slide = Slide(), frames = [UIView(), UIView()]
   private var each: [Number] = [], shown: [One] = []
-  init(look: Look) { self.look = look; super.init(frame: .zero); addSubview(slide); slide.addSubview(frame_); frame_.layer.borderWidth = 1 }
+  init(look: Look) { self.look = look; super.init(frame: .zero); addSubview(slide); for one in frames { slide.addSubview(one); one.layer.borderWidth = 1 } }
   required init(coder: NSCoder) { fatalError() }
   private func make() {
-    each.forEach { $0.removeFromSuperview() }; each = []
-    frame_.isHidden = all.count < 2; frame_.backgroundColor = look.tag; frame_.layer.borderColor = look.soft.cgColor; frame_.layer.cornerRadius = look.round
+    each.forEach { $0.removeFromSuperview() }; each = []; shown = []
+    for one in frames { one.isHidden = all.count < 2; one.backgroundColor = look.tag; one.layer.borderColor = look.soft.cgColor; one.layer.cornerRadius = look.round }
     guard all.count > 1 else { return }
     for (n, one) in all.enumerated() {
       let number = Number(n + 1, one, look); number.addAction(UIAction { [weak self] _ in self?.go(n + 1) }, for: .touchUpInside); slide.addSubview(number); each.append(number)
@@ -131,8 +131,10 @@ final class Numbers: UIView {
     let same = slide.frame == bounds && shown == all; slide.frame = bounds; slide.contentSize = CGSize(width: x, height: bounds.height)
     if same { return }
     shown = all
-    let seen = zip(each, all).filter { $0.1.seen }.map { $0.0.frame }
-    if let first = seen.first { let place = seen.dropFirst().reduce(first) { $0.union($1) }; frame_.frame = place.insetBy(dx: 0, dy: 4); slide.scrollRectToVisible(place.insetBy(dx: -14, dy: 0), animated: false) }
+    var runs: [CGRect] = [], beside = false
+    for (one, its) in zip(each, all) { if its.seen { if beside { runs[runs.count - 1] = runs.last!.union(one.frame) } else { runs.append(one.frame) } }; beside = its.seen }
+    for (n, one) in frames.enumerated() { one.frame = n < runs.count ? runs[n].insetBy(dx: 0, dy: 4) : .zero }
+    if let first = runs.last { slide.scrollRectToVisible(first.insetBy(dx: -14, dy: 0), animated: false) }
   }
 }
 

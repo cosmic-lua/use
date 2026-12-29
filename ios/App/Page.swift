@@ -28,6 +28,8 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   private let cover = UIView()
   private var failure: Failure?
   private var shortcuts: [String: String] = [:]
+  /// The words of the tags of which the person has an own version. The program does them.
+  private(set) var theirs: Set<String> = []
   /// The height of the part that the keyboard covers.
   var covered = 0.0
   /// Whether one window fills the page, as on a phone. static/style.css uses the same width.
@@ -160,7 +162,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     case "colors": one?.color(it.colors?.all, units: it.units)
     case "finds": one?.found((it.ranges ?? []).filter { $0.count == 2 })
     case "theme": if let theme = it.theme { style = theme }
-    case "shortcuts": shortcuts = it.shortcuts?.all ?? [:]
+    case "shortcuts": shortcuts = it.shortcuts?.all ?? [:]; theirs = Set(it.own ?? [])
 
     case "focus": if let one { jump(one) }
     case "came":
@@ -182,7 +184,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     case "back": back()
     case "act": one?.tag_.acts(it.how ?? "")
     // A command that needs the page. The words of a note that the person types now belong to it.
-    case "does": if let one { _ = one.tag_.act(it.how ?? "", here: one.asking != nil && one.tag_.isFirstResponder) }
+    case "does": if let one { _ = one.tag_.act(it.how ?? "", here: one.asking != nil && one.tag_.isFirstResponder, asked: true) }
     case "entered": one?.entered(it.how ?? "", it.text ?? "")
     case "turn": turn(by: it.by ?? 0)
     case "column": go(column: it.n ?? 0)

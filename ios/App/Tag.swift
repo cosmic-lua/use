@@ -128,6 +128,7 @@ final class Tag: Text, UITextViewDelegate {
   func press(_ what: String) {
     guard let page = owner?.page else { return }
     window_?.choose()
+    if page.theirs.contains(what) { does("press", what); return }
     switch (what, window_) {
     case ("Back", nil): page.back()
     case ("Look", let one?) where one.seeking != nil: one.seeks("next")
@@ -138,18 +139,21 @@ final class Tag: Text, UITextViewDelegate {
     }
   }
   /// Does the commands that need the page: the selection, the cursor or the search. A shortcut, a typed line and a press all come here. `here` is true
-  /// if the command is for the text of the tag. Returns nil if the page does not know the command, and false if only a window has it.
-  func act(_ what: String, here: Bool = false) -> Bool? {
+  /// if the command is for the text of the tag. Returns nil if the program must do it: the page does not know it, it is for the last active window, or
+  /// the person has an own version. `asked` is true if the program asks for it.
+  func act(_ what: String, here: Bool = false, asked: Bool = false) -> Bool? {
     guard let page = owner?.page else { return false }
+    if !asked && page.theirs.contains(what) { return nil }
     if what == "Back" { page.back(); return true }
     if what == "Bar" { focus(); selectedRange = NSRange(location: min(bar + 2, content.length), length: max(content.length - bar - 2, 0)); return true }
-    guard let one = window_ else { return what.wholeMatch(of: /Look.*|Next|Previous|All|More|Less|Run|Now|Comment/) == nil ? nil : false }
+    guard let one = window_ else { return nil }
     if let look = what.wholeMatch(of: /Look(?:\s+(.*))?/) { one.seek(look.1.map { String($0) }); return true }
     switch what {
     case "Next", "Previous": if one.seeking != nil && isFirstResponder { one.seeks(what == "Next" ? "next" : "last") } else { does(what.lowercased(), "") }
     // iOS shows a selection only in the text with the focus.
     case "All": one.view.becomeFirstResponder(); one.view.selectAll(nil)
     case "More", "Less": one.grow(what == "More")
+    case "Note": enter(note: true)
     // In a console, this sends the typed line, as Enter does.
     case "Run" where !here && one.state.console && !one.rendered && (one.held?.text ?? "").isEmpty && one.asking == nil: one.enters()
     case "Run", "Now", "Comment": one.sent = one.text; does("key", "\(what) \(json(["here": here, "asking": one.asking != nil, "words": !line.isEmpty]))")
