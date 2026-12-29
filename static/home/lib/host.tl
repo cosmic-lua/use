@@ -407,6 +407,30 @@ local record Host
     --- The minimum width of a column, in times of `size`.
     column_width?: number
   end
+  --- The sizes in a rendered text. Fonts are in times of the font around them (that of a time is in times of `size`), and lines and spaces in times of the font of their words.
+  record Rendered
+    h1?: number
+    h2?: number
+    h3?: number
+    --- The font of code in a block, of a time, and of the line of an action.
+    code?: number
+    time?: number
+    fold?: number
+    --- The height of a line in a heading of the first level, in another heading, and in the line of an action.
+    h1_line?: number
+    heading_line?: number
+    fold_line?: number
+    --- The space above and below a heading.
+    heading_above?: number
+    heading_below?: number
+    --- The space below a paragraph, a list, a table and code, and that below a form or another block of a view.
+    paragraph?: number
+    block?: number
+    --- The space above a rule, and above the words of the person in the transcript of an agent.
+    section?: number
+    --- How far a list stands to the right.
+    list?: number
+  end
   --- How everything looks: the file theme.tl of the person (lib/theme.tl). A file can leave out any value, and the message always has all of them
   --- except `night`.
   record Theme
@@ -419,6 +443,7 @@ local record Host
     --- The same for tags, code and plain texts.
     mono?: {string}
     sizes?: Sizes
+    rendered?: Rendered
     --- The side of the tag of a window.
     tags?: Side
   end

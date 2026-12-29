@@ -4,7 +4,7 @@ The page is made of files in your home folder. Open one, change it and click `Pu
 
 ## colors
 
-[theme.tl](~/theme.tl) sets the colors, the fonts and the sizes, such as the smallest width of a column (`column_width`). The file is Teal, but it can hold only values, and it never runs. The page uses a change at once. If the file has an error, the last theme stays, and `+Errors` names the line. Try a theme. Acme is light, the original is dark, and the other one follows your computer:
+[theme.tl](~/theme.tl) sets the colors, the fonts and the sizes, such as the smallest width of a column (`column_width`) or the size of a heading in a rendered text (`rendered.h1`). The file is Teal, but it can hold only values, and it never runs. The page uses a change at once. If the file has an error, the last theme stays, and `+Errors` names the line. Try a theme. Acme is light, the original is dark, and the other one follows your computer:
 
 [Acme](<!cp ~/themes/acme.tl ~/theme.tl>) [Day and night](<!cp ~/themes/day-night.tl ~/theme.tl>) [Original](<!cp /use/theme.tl ~/theme.tl>)
 

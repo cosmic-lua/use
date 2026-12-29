@@ -39,16 +39,18 @@ expect("a drag of a corner turns a box round", Placed(.box, [CGPoint(x: 0, y: 0)
 
 // A rendered text and its source.
 let html = "<h1>One <em>two</em></h1>\n\n<p>Some <strong>bold</strong> &amp; <a href=\"./a.md:3\" data-open=\"a.md:3\">a.md:3</a>\nwords</p>\n\n<ul>\n<li>first</li>\n<li>second\n<ul>\n<li>inner</li>\n</ul></li>\n</ul>"
-let its = tree(html).filter { !$0.name.isEmpty }.map { Paper($0, Paper.Place()) }
+let style = try! JSONDecoder().decode(Style.self, from: Data(##"{"scheme":"both","colors":{"paper":"#ffffff"},"night":{"paper":"#00000080"},"sans":["Plex"],"mono":["Menlo"],"sizes":{"size":20,"width":2},"rendered":{"list":1.5,"h1":2},"tags":"top"}"##.utf8))
+let its = tree(html).filter { !$0.name.isEmpty }.map { Paper($0, Paper.Place(), style) }
 expect("a rendered text has the words of its elements", its.map { String($0.text) } == ["One two\n", "Some bold & a.md:3 words\n", "•\tfirst\n•\tsecond\n•\tinner\n"], its.map { String($0.text) })
 expect("words keep their look", its[1].runs.first { $0.face.link != nil }?.face.open == "a.md:3" && its[1].runs.contains { $0.face.bold && $0.range == NSRange(location: 5, length: 4) }, its[1].runs)
+expect("the program gives the sizes", its[0].runs[0].face.size == 2, its[0].runs[0].face.size)
 expect("a list in a list stands further to the right", its[2].lines.map(\.left) == [1.5, 1.5, 3], its[2].lines.map(\.left))
 let all_ = its.map { String($0.text) }.joined() as NSString, source_ = "# One *two*\n\nSome **bold** & a.md:3\nwords\n\n- first\n- second\n  - inner\n"
 let letters = Letters(all_, its, places: [[0, 2, 4, 0, 1, 3], [0, 13, 5, 0, 2, 4, 0, 2, 15], [1, 45, 5, 1, 3, 6, 2, 5, 5]], source: source_)
 expect("a rendered place has its place in the source", letters.from(13) == 20 && letters.source(NSRange(location: 13, length: 4)) == NSRange(location: 20, length: 4), letters.from(13))
 expect("the end of a paragraph is not the next one", letters.from(7) == 10 && letters.from(33) == 45 && letters.source(NSRange(location: 52, length: 5)) == NSRange(location: 64, length: 5), (letters.from(7), letters.from(33), letters.source(NSRange(location: 52, length: 5)) as Any))
 expect("a part of the source is found with its signs", letters.find(NSRange(location: 27, length: 8)).map(all_.substring) == "& a.md:3", letters.find(NSRange(location: 27, length: 8)) ?? "none")
-let link_ = Letters("a b c\n" as NSString, tree("<p>a <a href=\"./x.md\">b</a> c</p>").map { Paper($0, Paper.Place()) }, places: [[0, 0, 2, 0, 1, 1, 0, 7, 2]], source: "a [b](x.md) c")
+let link_ = Letters("a b c\n" as NSString, tree("<p>a <a href=\"./x.md\">b</a> c</p>").map { Paper($0, Paper.Place(), style) }, places: [[0, 0, 2, 0, 1, 1, 0, 7, 2]], source: "a [b](x.md) c")
 expect("a part of the source with a link is found by its words there", link_.find(NSRange(location: 0, length: 13), "a [b](x.md) c") == NSRange(location: 0, length: 5), link_.find(NSRange(location: 0, length: 13), "a [b](x.md) c") ?? "none")
 expect("a text is found without its place", letters.find(nil, "**bold** &") == NSRange(location: 13, length: 4), letters.find(nil, "**bold** &") ?? "none")
 expect("a call has the name of its file or its command", [("a1/body", "x"), ("a1/ctl", "press Get x"), ("a1/ctl", "a\nplumb secret"), ("page/layout", "[]"), ("a1/ctl", "")].map { Measures.named($0, $1) } == ["body", "press Get", "plumb", "layout", ""], Measures.named("a1/ctl", ""))
@@ -57,7 +59,6 @@ measures.add("round", "body", 1.234, at: Date(timeIntervalSince1970: 1)); measur
 takes = true; measures.flush(); measures.flush()
 expect("records wait for the machine, and too many are counted", kept.count == 1 && kept[0].hasPrefix(#"[{"at":1000,"kind":"round","ms":1.23,"name":"body"},"#) && kept[0].contains(#""kind":"lost","more":{"count":201}"#), kept.map { $0.prefix(80) + "..." + $0.suffix(120) })
 expect("the status has links", pieces("<a href=\"!Do%20it\" data-press=\"Do it\">Do &amp; it</a> x") == [Piece(text: "Do & it", link: "!Do%20it", press: "Do it"), Piece(text: " x")])
-let style = try! JSONDecoder().decode(Style.self, from: Data(##"{"scheme":"both","colors":{"paper":"#ffffff"},"night":{"paper":"#00000080"},"sans":["Plex"],"mono":["Menlo"],"sizes":{"size":20,"width":2},"tags":"top"}"##.utf8))
 expect("the style has colors and sizes", style.color("paper", dark: false) == [1, 1, 1, 1] && style.color("paper", dark: true)?.last.map { abs($0 - 0.5) < 0.01 } == true && style.number("width", 0) == 40)
 
 final class Held: Keys {

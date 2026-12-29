@@ -103,7 +103,7 @@ class Sheet: Reader {
       // An element from the end keeps its look if the ones before it became more or fewer.
       let reused = old.flatMap { $0.node == node && $0.place == its && !again($0) ? $0 : nil }, moved = late >= same && late < parts.count && late >= 0 && parts[late].node == node && parts[late].place == its && !again(parts[late]) ? parts[late] : nil
       if reused != nil && same == n { same += 1; ends = 0 } else if moved != nil { ends += 1 } else { ends = 0 }
-      let part = (same > n ? reused : moved) ?? Part(node: node, place: its, paper: Paper(node, its, short: short))
+      let part = (same > n ? reused : moved) ?? Part(node: node, place: its, paper: Paper(node, its, look.style, short: short))
       new.append(part); folds += its.open.count; above = part.paper.below
     }
     ends = min(ends, parts.count - same, new.count - same)
@@ -421,7 +421,7 @@ class Sheet: Reader {
     var papers: [Paper] = [], count = 0, folds: [(fold: Int, range: NSRange)] = [], at = 0; let shown = NSMutableString()
     for node in nodes {
       var its = Paper.Place(); its.fold = count; its.open = Array(repeating: true, count: node.count("details")); count += its.open.count
-      let paper = Paper(node, its); papers.append(paper); shown.append(paper.text as String)
+      let paper = Paper(node, its, look.style); papers.append(paper); shown.append(paper.text as String)
       folds += paper.folds.map { ($0.fold, NSRange(location: $0.range.location + at, length: $0.range.length)) }; at += paper.text.length
     }
     guard !Set(0..<count).isSubset(of: open), let found = Letters(shown, papers, places: places, source: text).find(part) else { return nil }
