@@ -121,6 +121,92 @@ local function test_a_person_divides_the_width()
   is(again, "2,3 470+530")
 end
 
+--- Returns the numbers of the windows of the column `c` in view.
+local function letters(view: View): string
+  local out = ""
+  for n = 1, #view.windows["c"]! do
+    if view:shows("c", n) then out = out .. view.windows["c"]![n]! end
+  end
+  return out
+end
+
+--- Fills the column `c` with the windows `all`.
+local function fill(view: View, all: string, stays?: string)
+  local ids: mut {string} = {}
+  for id in all:gmatch(".") do
+    ids[#ids + 1] = id
+  end
+  view:fill({ c = ids }, stays)
+end
+
+local function test_a_column_shows_some_of_its_windows()
+  local view = View.new(2)
+  view.tops["c"] = "b"
+  fill(view, "abcde")
+  assert(letters(view) == "bcd", letters(view))
+  assert(view:reveal("c", "a") and letters(view) == "abc", letters(view))
+  assert(not view:reveal("c", "c") and not view:reveal("c", "x"))
+  assert(view:reveal("c", "e") and letters(view) == "cde", letters(view))
+  -- The next window takes the place of one that is gone, or else the one before it.
+  fill(view, "abde")
+  assert(letters(view) == "bde", letters(view))
+  fill(view, "ab")
+  assert(letters(view) == "ab", letters(view))
+  -- A new window does not push that of the person out of view.
+  view.rows = 2
+  fill(view, "xyab", "b")
+  assert(letters(view) == "ab", letters(view))
+  view.tops["c"] = "x"
+  fill(view, "xzyab", "y")
+  assert(letters(view) == "zy", letters(view))
+  -- Windows that change places leave the same places in view.
+  fill(view, "abxzy")
+  assert(letters(view) == "bx", letters(view))
+  view.single = true
+  assert(letters(view) == "abxzy", letters(view))
+end
+
+--- Returns `sizes` as whole numbers.
+local function whole(sizes: {number}): string
+  local out: mut {string} = {}
+  for i, one in ipairs(sizes) do
+    out[i] = tostring(math.floor(one + 0.5))
+  end
+  return table.concat(out, " ")
+end
+
+local function test_the_sizes_of_the_windows()
+  local HUGE <const> = math.huge
+  -- Two thirds of the space, which the others give by what they can spare.
+  assert(whole(View.raised({ 200, 200, 200 }, 2, false, HUGE, 600)) == "100 400 100")
+  assert(whole(View.raised({ 34, 200, 366 }, 1, false, HUGE, 600)) == "400 78 122", whole(View.raised({ 34, 200, 366 }, 1, false, HUGE, 600)))
+  assert(whole(View.raised({ 200, 200, 200 }, 2, false, 250, 600)) == "175 250 175")
+  -- It has more already.
+  assert(whole(View.raised({ 50, 500, 50 }, 2, false, HUGE, 600)) == "50 500 50")
+  -- It was not in view, and has no space yet.
+  assert(whole(View.raised({ 300, 300, 7 }, 3, true, HUGE, 600)) == "100 100 400", whole(View.raised({ 300, 300, 7 }, 3, true, HUGE, 600)))
+  local view = View.new(2)
+  fill(view, "abc")
+  local function clicks(id: string, now: {string: number}, wanted: string, how?: string): {string: number}
+    local new = view:give("c", id, how, now, 600)
+    local got = whole({ new["a"]!, new["b"]!, new["c"]! })
+    if got ~= wanted then error("got " .. got .. ", wanted " .. wanted, 2) end
+    return new
+  end
+  -- All the space, the share from before, only the tag, and all the space again.
+  local now = clicks("a", { a = 300, b = 200, c = 100 }, "532 34 34")
+  now = clicks("a", now, "300 200 100")
+  now = clicks("a", now, "34 377 189")
+  now = clicks("a", now, "532 34 34")
+  -- Another window: the shares are still those from before.
+  now = clicks("b", now, "34 532 34")
+  now = clicks("b", now, "300 200 100", "share")
+  assert(view.given["c"]!.tag)
+  -- Without sizes from before, all are equal.
+  view.given["c"] = nil
+  local _ = clicks("b", now, "200 200 200", "share")
+end
+
 --- Waits until the page shows the columns `numbers`.
 local function sees(desk: Desk, numbers: string)
   desk:wait("the columns " .. numbers .. " in view, not " .. desk.seen, function(): true?
@@ -203,7 +289,7 @@ local function test_a_drag_changes_the_view()
   end)
 end
 
---- A page of an older version holds the view itself, as the apps for the Mac and the iPhone do.
+--- A page can hold the view itself, as the apps for the Mac and the iPhone do.
 local function test_a_page_that_holds_the_view()
   Desk.run(function(desk)
     desk.reports = true
@@ -218,9 +304,91 @@ local function test_a_page_that_holds_the_view()
     desk:heard("column", function(one: Host.Message): boolean return one.n == 3 end, said)
     desk:ctl("home.md", "show")
     sees(desk, "1,2")
+    -- The columns of a layout come back into view, the first one last.
+    desk:line("home.md", "win cat page/layout > before; win write page/layout < before; rm before")
+    desk:heard("came", function(one: Host.Message): boolean return one.id == desk.column_ids[2] end, said)
+    desk:heard("came", function(one: Host.Message): boolean return one.id == first end, said)
+    -- This page goes round from the last column to the first one.
+    local last = desk.column_ids[3]!
+    desk:write("page/view", '{"first":"' .. last .. '","fits":2,"shares":"{}"}')
+    desk:line("page", "New z.txt")
+    desk:window("z.txt")
+    assert(#desk.columns[3]! == 1, desk:picture())
+    desk:write("page/view", '{"first":"' .. first .. '","fits":2,"shares":"{}"}')
     -- The new window goes to the last column that this page reported.
     desk:line("home.md", "echo hi")
     desk:text("+echo", "hi")
     assert(#desk.columns[2]! == 1, desk:picture())
+  end)
+end
+
+local function test_a_window_that_a_person_moves_stays_in_view()
+  Desk.run(function(desk)
+    for _, name in ipairs({ "a.txt", "b.txt" }) do
+      desk:line("page", "New " .. name)
+      desk:window(name)
+    end
+    desk:press("page", "Newcol")
+    desk:line("home.md", "New c.txt")
+    desk:window("c.txt")
+    desk:line("c.txt", "Move 2")
+    for _, place in ipairs({ "1d", "2", "1a", "2", "1" }) do
+      desk:line("c.txt", "Move " .. place)
+      assert((" " .. desk:shown() .. " "):find(" c.txt ", 1, true) ~= nil, place .. ": " .. desk:shown())
+    end
+  end)
+end
+
+local function test_a_refused_layout_shows_what_the_page_did_not_have()
+  Desk.run(function(desk)
+    desk:line("home.md", "New a.txt")
+    local a = desk:window("a.txt").id
+    local said = #desk.said + 1
+    desk:write("page/layout", string.format('[{"id":%q,"size":1,"seen":true,"windows":[{"id":%q,"size":1,"seen":true}]}]', desk.column_ids[1]!, desk:window("home.md").id))
+    assert(desk.refused ~= nil)
+    -- The page takes nothing for such a window before the answer to its write.
+    while desk.said[said]!.kind ~= "did" do said = said + 1 end
+    desk:heard("layout", function(_: Host.Message): boolean return true end, said)
+    desk:heard("tag", function(one: Host.Message): boolean return one.id == a end, said)
+    desk:heard("body", function(one: Host.Message): boolean return one.id == a end, said)
+  end)
+end
+
+local function test_the_program_holds_the_windows_in_view()
+  Desk.run(function(desk)
+    for _, name in ipairs({ "a.txt", "b.txt", "c.txt" }) do
+      desk:line("page", "New " .. name)
+      desk:window(name)
+    end
+    local function shows(what: string, wanted: string)
+      desk:wait(what .. ": " .. wanted .. ", not " .. desk:shown(), function(): true?
+        return if desk:shown() == wanted then true else nil end
+      end)
+    end
+    local order = desk:names()
+    assert(#order == 4 and #desk.columns == 1, desk:picture())
+    local up, down = table.concat({ order[1]!, order[2]!, order[3]! }, " "), table.concat({ order[2]!, order[3]!, order[4]! }, " ")
+    desk:ctl(order[4]!, "focus")
+    shows("the last windows", down)
+    -- A scroll goes to a window out of view, which gets two thirds of the space.
+    desk:ctl(order[1]!, "raise")
+    shows("the first windows", up)
+    local all = 0.0
+    for i = 1, 3 do
+      all = all + desk:row(order[i]!).size
+    end
+    assert(math.abs(desk:row(order[1]!).size / all - 2 / 3) < 0.01, tostring(desk:row(order[1]!).size / all))
+    -- A click on the handle.
+    desk:ctl(order[1]!, "size")
+    assert(desk:row(order[1]!).how == "all" and desk:row(order[2]!).size == 34, desk:picture())
+    desk:ctl(order[1]!, "size")
+    assert(desk:row(order[1]!).how == nil)
+    desk:ctl(order[1]!, "size")
+    assert(desk:row(order[1]!).how == "tag" and desk:row(order[1]!).size == 34)
+    desk:line("page", "Show 1 Window")
+    shows("one window, where the person was", order[1]!)
+    local again = Desk.again(desk)
+    assert(again:shown() == order[1]!, again:shown())
+    again:close()
   end)
 end

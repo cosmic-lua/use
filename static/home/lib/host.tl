@@ -28,14 +28,15 @@ local record Host
 
     --- The columns and their windows, in `columns`, and which columns are in view. What is not in it is gone. The host draws the columns with `seen`
     --- beside each other. The others wait at their left and right, in the same order. If only the view changed, the host moves the columns there.
-    --- With `id`, the next message goes to that part, so the host makes no other window active before it.
+    --- With `id`, the layout is the answer to an act on that part, or the next message goes to it. The host then makes no other window active.
     ---
     --- The program gets this in `page/room`: the `width` of the host, `least`, the minimum width of a column, and `single`, whether it shows one column,
     --- however wide it is. `page/ctl` moves the view: `left`, `right`, `turn BY`, which is also for a move that the host has made itself, and
-    --- `column N`. `ID/ctl` has `size` for a click on the handle of a column, and `focus` for a window that is out of view. After a drag, the host
-    --- writes `page/layout` in the form of this message. If the program gets a `page/view` with `first`, the host holds the view itself.
+    --- `column N`. `ID/ctl` has `size` for a click on the handle of a column or a window, `raise` after a scroll to a window, and `focus` for a window that
+    --- is out of view. After a drag, the host writes `page/layout` in the form of this message. For each window, `page/room` has the height of its tag,
+    --- `tag`, and of all its text, `text`, its height now, `high`, and its maximum height if it has one, `most`. If the program gets a `page/view` with `first`, the host holds the view itself.
     "layout"
-    --- How many windows a column shows, in `rows`. At the start also the ids of the first window in view of each column, `tops`. For a host that holds the view itself also `count`, the number of columns in view, and `first` and `shares`, which it sent (`page/view`).
+    --- How many windows a column shows, in `rows`. For a host that holds the view itself also `count`, the number of columns in view, and `first` and `shares`, which it sent (`page/view`).
     "strip"
     --- The tag of `id`, in `text`.
     "tag"
@@ -133,7 +134,8 @@ local record Host
     "turn"
     --- Return to the place before the last jump.
     "back"
-    --- Give the window `id` a size in its column. `how` is `all` for all the space, `tag` for only its tag, or `share` for its share from before.
+    --- Give the window `id` a size in its column. `how` is `all` for all the space, `tag` for only its tag, or `share` for its share from before. Only for
+    --- a host that holds the view itself.
     "size"
     --- Show the column number `n`. Only for a host that holds the view itself.
     "column"
@@ -145,12 +147,19 @@ local record Host
     "restart"
     --- Lock the machine.
     "lock"
+    --- Say how the host is now: it writes [`Facts`] in JSON to `page/info`.
+    "info"
   end
 
   --- A window in the layout, with its share of the space.
   record Row
     id: string
+    --- Its share of the height of the windows in view. A window out of view keeps the share that it had.
     size: number
+    --- Whether it is in view in its column. The others wait above and below it, in the same order, and a host shows a letter for each.
+    seen: boolean
+    --- `all` if the window has all the space, also more than its text needs, or `tag` if only its tag shows.
+    how?: string
   end
   record Column
     id: string
@@ -351,6 +360,41 @@ local record Host
     tags?: Side
   end
 
+  --- What a host tells about itself and the system, for a report of a fault (apps/Info). It leaves out what it cannot know. It tells nothing secret.
+  record Facts
+    --- What draws the windows, such as `page` or `app for the Mac`.
+    app: string
+    --- The site of the page, and whether the browser runs it as an installed app.
+    address?: string
+    installed?: boolean
+    --- The version of an app, with the number of its build.
+    version?: string
+    --- The commit of cosmic-lua/use from which the host and the files of the home folder were made, and that of the site as it is published now.
+    commit?: string
+    newest?: string
+    --- The system with its version, and the model of the device.
+    system?: string
+    device?: string
+    --- The browser with its version, and all that it says about itself.
+    browser?: string
+    agent?: string
+    cores?: integer
+    --- In bytes.
+    memory?: number
+    --- The size of the page in points, and the pixels of a point.
+    width?: number
+    height?: number
+    scale?: number
+    --- The bytes that the host stores, and those that it can still store.
+    used?: number
+    free?: number
+    --- Whether a key of the person encrypts the disk.
+    locked?: boolean
+    --- The hosts for which there is a key.
+    keys?: {string}
+    tailnet?: boolean
+  end
+
   --- A line of the list below a tag, and the words at its right end, such as a key.
   record Choice
     text: string
@@ -376,7 +420,6 @@ local record Host
     count?: integer
     rows?: integer
     first?: string
-    tops?: {string}
     shares?: string
     state?: State
     work?: string

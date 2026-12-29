@@ -4,9 +4,9 @@ import Host
 import Inside
 import Security
 
-/// Keeps the keys in the person's keychain, where the programs of the machine cannot read them.
+/// Keeps the keys in the person's keychain, by the id of the app, where the programs of the machine cannot read them.
 final class Keychain: Keys {
-  private let its: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: "as.cosmic.use"]
+  private let its: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: Bundle.main.bundleIdentifier ?? "as.cosmic.use"]
   func all() -> [String: String] {
     var found: CFTypeRef?
     guard SecItemCopyMatching(its.merging([kSecMatchLimit: kSecMatchLimitAll, kSecReturnAttributes: true]) { $1 } as CFDictionary, &found) == errSecSuccess, let items = found as? [[CFString: Any]] else { return [:] }

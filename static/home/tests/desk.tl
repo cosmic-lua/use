@@ -110,12 +110,14 @@ local class Desk
   end
   --- The home folder of this desk.
   home: string
+  --- The variables that the test added.
+  env?: {string: string}
   parts: mut {string: Part}
   --- The ids of the windows, by column.
   mut columns: mut {{string}}
   --- The numbers of the columns in view, such as `2,3`.
   mut seen: string
-  --- Whether the page holds the view itself, as one of an older version does.
+  --- Whether the page holds the view itself, as the apps for the Mac and the iPhone do.
   mut reports: boolean
   column_ids: mut {string}
   mut page_tag: string
@@ -147,6 +149,12 @@ local class Desk
     self.said[#self.said + 1] = said
     local kind, id = said.kind, said.id or ""
     local text, html = said.text or "", said.html or ""
+    if kind == "info" then
+      self.sent = self.sent + 1
+      local facts = assert(Json.encode({ app = "test", commit = ("ab"):rep(20), width = self.width, height = self.height, used = 2500000, locked = false, keys = Json.array({ "api.example.com" }), tailnet = false }))
+      assert(self.writer:write(assert(Json.encode({ n = self.sent, path = "page/info", data = facts })) .. "\n"))
+      return
+    end
     if id == "page" then
       if kind == "tag" then self.page_tag = text end
       if kind == "status" then self.page_status = html end
@@ -213,6 +221,39 @@ local class Desk
       self.did = assert(said.n)
       if self.did == self.asked then self.refused = said.error end
     end
+  end
+
+  --- The names of the windows in view, by column, such as `home.md a.txt | b.txt`.
+  function shown(self): string
+    local out: mut {string} = {}
+    for i = #self.said, 1, -1 do
+      local columns = self.said[i]!.columns
+      if columns == nil then continue end
+      for n, column in ipairs(columns) do
+        local names: mut {string} = {}
+        for _, one in ipairs(column.windows) do
+          if one.seen then
+            names[#names + 1] = (part_of(self.parts, one.id).tag:match("^%s*([^%s|]*)")) or ""
+          end
+        end
+        out[n] = table.concat(names, " ")
+      end
+      break
+    end
+    return table.concat(out, " | ")
+  end
+
+  --- Returns the window `name` as the last layout has it.
+  function row(self, name: string): Host.Row
+    local id = self:window(name).id
+    for i = #self.said, 1, -1 do
+      for _, column in ipairs(self.said[i]!.columns or {}) do
+        for _, one in ipairs(column.windows) do
+          if one.id == id then return one end
+        end
+      end
+    end
+    error(name .. " is in no layout")
   end
 
   --- Returns what the page shows, for the message of a test that fails.
@@ -550,7 +591,7 @@ local function start(home: string, options: Desk.Options): Desk
   local started = Test.cosmic({ "main.tl" }, { cwd = home .. "/apps/windows", env = env, stdin = pipe.reader, stdout = "stream", stderr = "inherit", timeout_ns = Child.FOREVER })
   local child = assert(Child.start(started.argv, started.options))
   assert(sys.close(pipe.reader))
-  local desk: Desk = { home = home, parts = {}, columns = {}, seen = "", reports = false, column_ids = {}, page_tag = "", page_status = "", said = {}, restart = false, child = child, input = pipe.writer, writer = Stream.to_fd(pipe.writer), ready = false, ended = false, sent = 0, did = 0, asked = 0, width = options.width or 1000, height = options.height or 700, refused = nil, focused = "" }
+  local desk: Desk = { home = home, env = options.env, parts = {}, columns = {}, seen = "", reports = false, column_ids = {}, page_tag = "", page_status = "", said = {}, restart = false, child = child, input = pipe.writer, writer = Stream.to_fd(pipe.writer), ready = false, ended = false, sent = 0, did = 0, asked = 0, width = options.width or 1000, height = options.height or 700, refused = nil, focused = "" }
   Poll.spawn(function()
     for line in Stream.lines(assert(child.stdout_stream), 64 << 20):each() do
       local said = assert(MESSAGE:decode_into(line))
@@ -568,7 +609,7 @@ end
 --- Closes the page and opens it again with a new machine: what is stored stays, and the programs have ended.
 function Desk.again(desk: Desk): Desk
   desk:close()
-  return start(desk.home, { width = desk.width, height = desk.height })
+  return start(desk.home, { width = desk.width, height = desk.height, env = desk.env })
 end
 
 --- Runs `does` with a desk that has just started, within the [`Poll.run`] of the caller.

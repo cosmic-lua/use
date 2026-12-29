@@ -59,10 +59,10 @@ body { user-select: none; -webkit-user-select: none; }
 .status { flex: none; max-width: 50%; padding: 6px 12px 6px 0; color: var(--ink); font: var(--mono-size)/1.5 var(--mono); white-space: pre; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; } .status:empty { display: none; }
 /* The tag has the words of a note. */
 .asking > .line::after { content: 'note'; flex: none; padding: 6px 12px 6px 0; color: var(--link); font: var(--mono-size)/1.5 var(--mono); }
-/* The sound wave of a window that listens (talk.js). */
-.wave { flex: 0 1 150px; min-width: 40px; width: 0; height: calc(var(--mono-size)*1.5); margin: 6px 12px 6px 0; color: var(--link); }
-/* During speech, the wave and the buttons have a row of their own below the words of the tag, which keep their full width. */
-.listens > .line { flex-wrap: wrap; } .listens > .line > .tag { flex-basis: calc(100% - 40px); } .listens > .line > .wave { flex: 1 1 0; margin: 0 12px 7px; } .listens > .line > .status { margin-left: auto; padding-top: 2px; max-width: 100%; white-space: pre-wrap; }
+/* The sound wave of a window that listens (talk.js). Its dots are in the free space above the words of the tag. */
+.window > .line { position: relative; isolation: isolate; } .wave { position: absolute; z-index: -1; top: 0; left: 0; width: 100%; height: 8px; color: color-mix(in srgb, var(--link) 45%, var(--tag)); pointer-events: none; }
+/* During speech, the status is one short word and its buttons, which stay in view. */
+.listens > .line > .status { max-width: none; }
 /* The state that a program reports. */
 .says { flex: 0 1 auto; min-width: 5em; max-width: 45%; padding: 6px 12px 6px 0; color: var(--ink); font: var(--mono-size)/1.5 var(--mono); white-space: pre; overflow: hidden; text-overflow: ellipsis; } .says:empty { display: none; }
 /* The number of a column and the letter of a window out of view show the state of the programs and keep their place and size: filled if a program waits for the person, a dashed line below if
@@ -157,7 +157,9 @@ pre { background: var(--field); padding: 10px 14px; border-radius: var(--round);
 pre code { font-size: .9em; }
 hr { margin: 1.8em 0 1em; border: 0; border-top: 1px solid var(--line); }
 /* The element contains the full time, for a selection. The page shows the time since then (app.js). */
-time { font-size: 0; cursor: default; } time::after { content: attr(data-short); font-size: calc(var(--size)*.82); color: var(--soft); }
+/* A time shows how long ago it is. The dots say that there is more: times.js shows it in full in a box above the page. */
+time { font-size: 0; cursor: default; outline: 0; } time::after { content: attr(data-short); font-size: calc(var(--size)*.82); color: var(--soft); text-decoration: underline dotted 1px; text-underline-offset: .25em; } time:focus-visible::after { outline: 1px solid var(--link); outline-offset: 2px; }
+.full { position: fixed; inset: auto; margin: 0; padding: 3px 8px; box-sizing: border-box; border: 1px solid var(--line); border-radius: var(--round); background: var(--paper); color: var(--text); font: calc(var(--size)*.82)/1.5 var(--sans); box-shadow: 0 6px 20px #0004; }
 blockquote { margin: 1em 0; padding: 1px 0 1px 14px; border-left: 3px solid var(--line); color: var(--soft); } blockquote > :first-child { margin-top: .3em; } blockquote > :last-child { margin-bottom: .3em; }
 /* In the transcript of an agent, a quote contains the words of the person. */
 .body > blockquote { border-color: var(--link); color: var(--ink); } .body > blockquote:not(:first-child) { margin-top: 1.8em; }
@@ -179,7 +181,7 @@ thead:not(:only-child) { border-bottom: 1px solid var(--line); } tr:first-child 
 .block input:not([type]) { flex: 1; min-width: 6em; max-width: 24em; padding: 4px 8px; border: 1px solid var(--line); border-radius: var(--round); background: var(--field); color: inherit; font: var(--mono-size)/1.5 var(--mono); outline: 0; } .block input:not([type]):focus { border-color: var(--link); }
 .block input[type] { width: 16px; height: 16px; margin: 0; accent-color: var(--link); }
 progress { appearance: none; flex: 1; min-width: 6em; max-width: 24em; height: 10px; border: 0; border-radius: var(--round); background: var(--field); overflow: hidden; } progress::-webkit-progress-bar { background: var(--field); } progress::-webkit-progress-value { background: var(--link); transition: width .2s; } progress::-moz-progress-bar { background: var(--link); }
-.chart { display: block; max-width: 100%; height: auto; } .chart .bar { fill: var(--link); } .chart .at { fill: var(--soft); font: 11px var(--sans); text-anchor: middle; } .chart .axis { stroke: var(--line); }
+.chart { display: block; max-width: 100%; height: auto; } .chart .bar { fill: var(--link); } .chart .line { stroke: var(--link); } .chart .at { fill: var(--soft); font: 11px var(--sans); font-variant-numeric: tabular-nums; } .chart .axis { stroke: var(--line); }
 /* A line that opens. The actions of an agent are such lines, so that its words stand out. */
 .step { display: flex; gap: 8px; align-items: baseline; } .block .step input[type] { appearance: none; flex: none; width: 1.1em; height: auto; background: none; border: 0; cursor: pointer; color: var(--soft); font: inherit; text-align: center; } .step input::before { content: '○'; } .step input:focus-visible { outline: 1px solid var(--link); }
 .step[data-state=done] { color: var(--soft); } .step[data-state=done] input::before { content: '✓'; } .step[data-state=working] input::before { content: '▸'; } .step[data-state=blocked] input::before { content: '?'; } .step[data-state=working] > span { font-weight: 600; } .step:is([data-state=working], [data-state=blocked]) input[type] { color: var(--link); }
@@ -208,7 +210,7 @@ details > summary, div.fold { position: relative; padding-left: 16px; } details 
   .column, .window { flex: 0 0 100% !important; min-width: 0; max-height: none !important; scroll-snap-align: start; scroll-snap-stop: always; }
   :is(.numbers, .others) > button { min-width: 30px; line-height: 1.7; }
   .column { padding: 0 !important; border: 0 !important; } .column > .line, .handle, .edge { display: none; }
-  .tag { padding: 9px 12px 9px var(--pad); line-height: 1.7; } :is(.status, .says) { padding: 9px 12px 9px 0; line-height: 1.7; } .works > .line > .orbit { margin-top: calc(9px + var(--mono-size)*.275); } .listens > .line > .status { padding-top: 2px; }
+  .tag { padding: 9px 12px 9px var(--pad); line-height: 1.7; } :is(.status, .says) { padding: 9px 12px 9px 0; line-height: 1.7; } .works > .line > .orbit { margin-top: calc(9px + var(--mono-size)*.275); }
   .page > .line > .tag, .page > .line > .status { padding-block: 6px; }
   .map .page > .parts, .map .column > .parts { gap: 28px; }
 }

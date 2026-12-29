@@ -192,6 +192,28 @@ local function test_the_sign_in_to_another_service()
   end, true)
 end
 
+--- Asks the node for the next state, and stops before there is one. Prints whether the answer had begun
+--- within 5 seconds, and whether it was complete.
+local WAITS <const> = [[
+local Clock = require("cosmic.clock")
+local Http = require("cosmic.http")
+local Net = require("cosmic.net")
+local Poll = require("cosmic.poll")
+local URL <const>, VIA <const> = "http://tailnet/page/look", Net.unix("/var/run/tailscale/tailscaled.sock")
+Poll.run(function()
+  local seen = assert(Http.request("POST", URL, { via = VIA, body = "", timeout_ns = Clock.seconds(20) })).body
+  local began = Clock.monotonic_ns()
+  local answer = assert(Http.open(URL, { method = "POST", via = VIA, body = seen, timeout_ns = Clock.seconds(20) }))
+  local soon, whole = Clock.monotonic_ns() - began < Clock.seconds(5), false
+  local reading = Poll.spawn(function()
+    whole = answer.body:read() ~= nil
+  end)
+  assert(Clock.sleep(Clock.ms(700)))
+  reading:cancel()
+  print(soon, whole)
+end)
+]]
+
 --- The node of the tailnet, without a tailnet: it starts only if it is needed, says why it cannot join, tries again after a reload, and leaves public
 --- sites to the browser. A test with other machines needs a control server, so it is by hand: `Tailnet join --login-server URL --control-key KEY`.
 local function test_the_node_of_a_tailnet()
@@ -214,6 +236,9 @@ local function test_the_node_of_a_tailnet()
     assert(nodes == 1, tostring(nodes) .. " nodes")
     it:sh("win run Tailnet")
     it:text("+Tailnet", "not on a tailnet")
+    -- An answer that waits for a change begins at once, or `Measure` would count the wait as a slow request.
+    it:put("waits.tl", WAITS)
+    same(it:sh("cosmic waits.tl"), "true\tfalse")
     said = it:sh("Tailnet join --login-server http://127.0.0.1:9 --control-key mkey:" .. ("9"):rep(64))
     assert(said:find("^joining%. The last try failed: .") ~= nil, said)
     it:text("+Tailnet", "The last try failed")

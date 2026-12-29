@@ -40,4 +40,8 @@ Type `Lock` in the tag at the top and press Enter. The page asks for a passkey, 
 
 The page records how long its work takes, in the file `/disk/measures.db`. [Measure](<!Measure>) shows a report. If something is slow, ask an agent why: it can read the same records. To delete them, run `rm /disk/measures.db` and load the page again.
 
+## when something is wrong
+
+[Info](<!Info>) shows the versions, your system, the disk, the connections and the last errors. It has no keys, only the names of their hosts, and it sends nothing. Read it, then copy it into your report.
+
 You know the whole page now. Keep [all commands and keys](commands.md) for reference, and return to [the start](~/home.md) when you like.

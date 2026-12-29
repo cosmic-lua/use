@@ -35,7 +35,7 @@ Each window has an id, such as `k3f9a`. You can use its name in place of the id.
   - `console` lets the program receive the lines that the person types in the text of the window, as [Shell](~/apps/Shell/main.tl) does. Output goes in before the text that is typed.
   - `talk` starts to listen, and `hush` stops.
   - `draw` starts to draw. `draw pen`, `draw arrow`, `draw box` and `draw text` choose the tool, and `draw done` ends it. `erase m1` removes the mark `m1`.
-  - `level 0.2 0.7` adds two bars to a sound wave in the tag. A level is between 0 and 1.
+  - `level 0.2 0.7` moves the sound wave in the tag. A level is between 0 and 1, and four levels make a dot.
 
 ## run programs and talk to them
 
@@ -63,7 +63,7 @@ In Teal, call `State.working("Pushing image", 40)`, `State.blocked`, `State.done
 ## the page
 
 - `page/tag` is the tag at the top, and `page/status` is the text at its right.
-- `page/layout` lists the columns and their windows, as JSON. `seen` marks the columns that are in view, and `size` is their share of the width. A write restores a layout:
+- `page/layout` lists the columns and their windows, as JSON. `seen` marks the columns and windows that are in view, and `size` is the share of the width of a column, or of the height of a window. A write restores a layout:
 
   ```sh
   before=$(win cat page/layout)
