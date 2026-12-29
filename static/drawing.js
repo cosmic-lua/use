@@ -220,10 +220,11 @@ export class Drawing {
     let from = Math.min(one_end, other), to = Math.max(one_end, other);
     while (from > 0 && letter.test(text[from - 1]) && letter.test(text[from] ?? ' ')) from--;
     while (to < text.length && letter.test(text[to]) && (to === from || letter.test(text[to - 1]))) to++;
-    if (!letter.test(text.slice(from, to))) {
-      // Take the nearer one of the word before and the word after.
+    // Beside a line, the browser can give the start of the next one. Take the nearest one of this word, the word before and the word after.
+    const its = text.slice(from, to), found = letter.test(its);
+    if (!found || a === b) {
       const before = /[\p{L}\p{N}_]+(?=[^\p{L}\p{N}_]*$)/u.exec(text.slice(0, from)), next = /[\p{L}\p{N}_]+/u.exec(text.slice(to));
-      const near = [[before, before?.index], [next, to + next?.index]].filter(([word]) => word).map(([[word], start]) => {
+      const near = [found && [[its], from], [before, before?.index], [next, to + next?.index]].filter(one => one).filter(([word]) => word).map(([[word], start]) => {
         const its = {from: start, to: start + word.length, text: word}, box = this.words(its), {x, y} = {x: (a.x + b.x) / 2, y: (a.y + b.y) / 2};
         return {...its, far: box ? Math.hypot(Math.max(box.x - x, 0, x - box.x - box.w), Math.max(box.y - y, 0, y - box.y - box.h)) : Infinity};
       }).sort((one, other) => one.far - other.far)[0];
