@@ -121,6 +121,12 @@ final class WindowView: Plain, Owner {
     tag_.setFrameOrigin(NSPoint(x: 26, y: top)); status.frame = NSRect(x: wide - right, y: top, width: right, height: high - 1); says.frame = NSRect(x: wide - right - middle, y: top, width: middle, height: high - 1)
     // The dots of the wave are in the free space above the words of the tag.
     wave.frame = NSRect(x: 0, y: top, width: wide, height: Wave.high)
+    // The field for a secret stands below the whole tag, and the text below that.
+    let base = secret == nil ? oneRow : high + 48, more: CGFloat = secret == nil ? max(high - oneRow, 0) : 0, over: (top: CGFloat, bottom: CGFloat) = below ? (top: 0, bottom: more) : (top: more, bottom: 0); secret?.frame = NSRect(x: look.pad, y: (below ? 0 : high) + 14, width: max(wide - 2 * look.pad, 0), height: 28)
+    let place = NSRect(x: 0, y: below ? 0 : base, width: wide, height: max(bounds.height - base, 0))
+    // At the start of a text, it stays in sight below the tag, but not before the person has left the tag.
+    let start = !tag_.isFocused && (self.top <= -Double(self.over.top) || left_ && self.top <= 0), another = scroll.frame != place; left_ = false
+    if another || over != self.over || start && self.top != -Double(over.top) {
       // AppKit scrolls to the cursor when the width of a text changes. The text stays where it was.
       let was = self.top; placing = true
       self.over = over; scroll.contentInsets = NSEdgeInsets(top: over.top, left: 0, bottom: over.bottom, right: 0)
