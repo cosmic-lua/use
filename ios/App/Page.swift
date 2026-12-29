@@ -122,12 +122,14 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     self.machine = nil; nap.save(machine, disk: nil)
   }
 
-  /// The app is in the background. iOS lets it work there for about half a minute, in which the programs go on. Then the machine is saved.
+  /// The app is in the background. iOS lets it work there for about half a minute, in which the programs go on. The machine is saved after 25 seconds of it, or
+  /// when iOS says that the time ends. A test in a simulator has no such end.
   func goes_away() {
     guard machine != nil, works == .invalid else { return }
     write("page/ctl", "store")
     works = UIApplication.shared.beginBackgroundTask { [weak self] in self?.sleeps() }
-    if works == .invalid { sleeps() }
+    if works == .invalid { return sleeps() }
+    let one = works; DispatchQueue.main.asyncAfter(deadline: .now() + 25) { [weak self] in if let self, self.works == one { self.sleeps() } }
   }
   /// Saves the machine until the person comes back.
   func sleeps() {
