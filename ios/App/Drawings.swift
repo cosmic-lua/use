@@ -24,6 +24,8 @@ final class Drawings: NSObject, WKNavigationDelegate {
     if now?.xml != xml { waits.removeAll { $0.place == place }; waits.append((place, xml)); next() }
     return last[place]?.picture
   }
+  /// Another environment can have other pictures at the same places.
+  func forget() { (last, waits) = ([:], []) }
   private func next() {
     guard now == nil, !waits.isEmpty else { return }
     let one = waits.removeFirst(), xml = one.xml, size = Self.size(xml); now = one

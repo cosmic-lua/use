@@ -152,7 +152,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   private func opens(_ name: String) {
     if name == self.name { return say("This environment is open already") }
     do { try FileManager.default.createDirectory(at: folders.folder(name), withIntermediateDirectories: true) } catch { return say("This environment cannot open: \(error.localizedDescription)") }
-    close(); (self.name, keys) = (name, Keychain(name)); drawings.last = [:]; start()
+    close(); (self.name, keys) = (name, Keychain(name)); drawings.forget(); start()
   }
 
   /// Writes `data` to `path`, as a program does.
