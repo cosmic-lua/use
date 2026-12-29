@@ -324,7 +324,7 @@ local record Going
   mut follow: function()
   mut measured: function(column: Part): mut {Part}
   mut heights: function(column: Part): {string: number}
-  --- Runs `size` and `raise` of `ctl`.
+  --- `size` of `ctl`, and what `next` and `previous` do with the window.
   mut sized: function(window: Part, how?: string)
   mut raised: function(window: Part)
   mut put_at: function(column: Part, window: Part, at: integer)
@@ -338,8 +338,20 @@ local record Going
   mut divided: function(part: Part, size: number): (true) | (nil, Failure)
   mut swaps: function(column: Part, n?: integer): (true) | (nil, Failure)
   mut layout: function(): {Host.Column}
-  --- Sends the page the columns, their windows and the view. `id` is the part that the next message goes to.
-  mut shows: function(id?: string)
+  --- Sends the page the columns, their windows and the view. `id` is the part that an act was on, or that the next message goes to. With `stays`, the
+  --- active window can be out of view.
+  mut shows: function(id?: string, stays?: boolean)
+  --- Makes `window` the active one here. `named` is the last window that this program made active and told the host.
+  mut chooses: function(window: Part)
+  mut named: string
+  --- If the active window has left the view, makes another one active: `id` if that is a window, or in the first column in view the one where the person
+  --- was last.
+  mut meets: function(id?: string)
+  --- Goes to the next window below or above in `column`, and brings it forward. If the active one is not there, it is the one where the person was last.
+  mut scrolls: function(column: Part, by: integer)
+  --- The number of jumps before the place where the person is now, and the way to another number.
+  mut step: integer
+  mut steps: function(by: integer): (true) | (nil, Failure)
   --- The commands that are not in the tag of the page because the host lacks them ([`Able.tag`]).
   mut lacking: {string}
   --- Tells the host what the numbers of the columns and the letters of the windows show, if that changed. `signed` is what it has.
@@ -450,7 +462,11 @@ local going: Going = {
   completed = function() end, nearest = function(_: Part, _: boolean) end, column = function(_: string): Part?
     return nil
   end,
-  turns = 0, picked = function(_: string) end, choices = function(_: string, _?: Part): {Palette.Item}
+  turns = 0, named = "", step = 0, steps = function(_: integer): (true) | (nil, Failure)
+    return true
+  end, chooses = function(_: Part)
+  end, meets = function(_?: string) end, scrolls = function(_: Part, _: integer) end,
+  picked = function(_: string) end, choices = function(_: string, _?: Part): {Palette.Item}
     return {}
   end, line = "", picking_word = function(_: string): boolean
     return false
@@ -464,11 +480,14 @@ local function tell(what: Host.Message)
   -- The page can have closed its windows already, and a message would show them again.
   if going.over then return end
   -- The page gets the columns with this part in view first.
-  if what.id ~= nil and (what.kind == "focus" or what.kind == "came" or (what.kind == "show" and what.jump == true) or (what.kind == "place" and what.how == "back")) then
+  if what.id ~= nil and (what.kind == "focus" or what.kind == "came" or (what.kind == "show" and what.jump == true) or (what.kind == "place" and what.how ~= "before")) then
     going.bring(what.id!)
+    local part = parts[what.id!]
+    if what.kind ~= "came" and part ~= nil then going.chooses(part) end
   end
   assert(Fs.stdout:write(assert(Json.encode_any(what)) .. "\n"))
   going.stir()
+  if what.kind == "came" then going.meets(what.id) end
   if what.kind == "layout" or what.kind == "status" or what.kind == "words" then going.signs() end
 end
 
@@ -1125,11 +1144,12 @@ local function listed()
   end
 end
 
-going.shows = function(id?: string)
+going.shows = function(id?: string, stays?: boolean)
   for _, one in pairs(sizes.windows) do
     one.high = nil
   end
   changed({ kind = "layout", id = id, columns = going.layout() })
+  if stays ~= true then going.meets() end
 end
 
 going.follow = function()
@@ -1149,10 +1169,10 @@ going.follow = function()
   going.view:fill(rows, going.recently)
 end
 
---- Sends the page the columns after a change of them. `id` is the part that an act was on.
-local function laid(id?: string)
+--- Sends the page the columns after a change of them, as `going.shows` does.
+local function laid(id?: string, stays?: boolean)
   going.follow()
-  going.shows(id)
+  going.shows(id, stays)
   listed()
 end
 
@@ -1176,7 +1196,7 @@ going.bring = function(id: string)
       if one.id == id then its, moved = true, going.view:reveal(column.id, id) end
     end
     if its and going.view:show(i) then moved = true end
-    if moved then going.shows(id) end
+    if moved then going.shows(id, true) end
   end
 end
 
@@ -1372,7 +1392,8 @@ going.placed = function(window: Part, column: Part?, at: integer): (true) | (nil
     take(assert(from.windows), window)
     going.put_at(column, window, math.max(at, 1))
   end
-  laid(window.id)
+  -- The person drags in the map, and goes back to the active window after that.
+  laid(window.id, true)
   return true
 end
 
@@ -1566,6 +1587,53 @@ end
 
 --- The column where the person last did something, or the first one in view if that one is out of view.
 local active = ""
+going.chooses = function(window: Part)
+  if window.windows ~= nil then return end
+  active = column_of(window).id
+  going.recently, going.turns = window.id, going.turns + 1
+  window.turn = going.turns
+end
+
+going.meets = function(id?: string)
+  local last = parts[going.recently]
+  if last == nil or last.waits ~= nil then return end
+  local next_one: Part?
+  for i, column in ipairs(columns) do
+    if not going.view:has(i) then continue end
+    local its = going.last_in(column)
+    local first: Part?
+    for n, one in ipairs(column.windows or {}) do
+      if not going.view:shows(column.id, n) then continue end
+      if one == last then return end
+      if first == nil or one == its then first = one end
+      if one.id == id then next_one = one end
+    end
+    next_one = next_one or first
+  end
+  if next_one == nil then return end
+  going.chooses(next_one)
+  going.named = next_one.id
+  tell({ kind = "active", id = next_one.id })
+end
+
+going.scrolls = function(column: Part, by: integer)
+  local last = parts[going.recently]
+  local n = 0
+  for i, one in ipairs(column.windows or {}) do
+    if one == last then n = i end
+  end
+  local to = if n > 0 then column.windows![n + by] else going.last_in(column) end
+  if to == nil then
+    -- The page waits for a layout.
+    going.shows(column.id)
+    return
+  end
+  going.chooses(to)
+  going.raised(to)
+  going.named = to.id
+  tell({ kind = "active", id = to.id })
+end
+
 local function active_column(): Part
   for n = 1, going.view:fits() do
     if in_view(n).id == active then return in_view(n) end
@@ -1835,6 +1903,7 @@ function Outline.place(window: Part): string
 end
 
 local function close(window: Part)
+  local was = going.recently == window.id
   stop(window)
   happened(window, { kind = "ended" })
   if window.waits == nil then take(assert(column_of(window).windows), window) end
@@ -1848,6 +1917,7 @@ local function close(window: Part)
   -- The marks on the output of a program go with it.
   if prints(window) and window.sheet ~= nil then window.sheet!:forget() end
   laid()
+  if not was then return end
   -- The previous window becomes active again, at the position that the person left.
   local came, latest = 0, 0
   for n, one in pairs(trail) do
@@ -3289,6 +3359,15 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     smaller(window)
     return true
   end,
+  -- `dot WHAT` is the same as `held WHAT`, from a host whose active window this program has named. What the host wrote for the last window meanwhile
+  -- made that one active again here. If the program has named another window since, the `dot` of that one comes too.
+  dot = function(window: Part, rest: string): (true) | (nil, Failure)
+    local what, why = Json.decode_object(rest)
+    if what == nil then return nil, why end
+    window.selected = what
+    if going.named == window.id then going.chooses(window) end
+    return true
+  end,
   -- `held WHAT` reports the selection of the page.
   held = function(window: Part, rest: string): (true) | (nil, Failure)
     local what, why = Json.decode_object(rest)
@@ -3627,7 +3706,7 @@ local COLUMN <const>: {string: function(column: Part, rest: string): (true) | (n
       return nil, Failure.new("move: write the new number of the column")
     end
     going.rank(columns, column, at)
-    laid(column.id)
+    laid(column.id, true)
     return true
   end,
   -- `divide SIZE` gives the column at the left SIZE points of the width of both.
@@ -3638,6 +3717,15 @@ local COLUMN <const>: {string: function(column: Part, rest: string): (true) | (n
   first = function(column: Part): (true) | (nil, Failure)
     local _ = going.view:turn(index_of_part(columns, column) - going.view:at())
     going.shows(column.id)
+    return true
+  end,
+  -- `next` and `previous` go to the window below or above, after a scroll over the column.
+  next = function(column: Part): (true) | (nil, Failure)
+    going.scrolls(column, 1)
+    return true
+  end,
+  previous = function(column: Part): (true) | (nil, Failure)
+    going.scrolls(column, -1)
     return true
   end,
   -- `show` brings the column into view.
@@ -3733,6 +3821,18 @@ local function went(n: integer): (true) | (nil, Failure)
     tell({ kind = "place", id = window.id, data = assert(Json.encode(at)), how = "back" })
   end
   return true
+end
+
+going.steps = function(steps: integer): (true) | (nil, Failure)
+  -- Only the last places are kept.
+  local by = steps
+  while by ~= 0 and trail[going.step + by + 1] == nil do
+    by = by - (if by > 0 then 1 else -1 end)
+  end
+  if by == 0 then return true end
+  going.step = going.step + by
+  going.unkept = true
+  return went(going.step + 1)
 end
 
 --- Runs one `ctl` command.
@@ -3982,10 +4082,6 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     going.sized(part, if rest ~= "" then rest else nil end)
     return true
   end
-  if word == "raise" and part ~= nil and part.windows == nil then
-    going.raised(part)
-    return true
-  end
   -- `window b` goes to the second window of this column.
   if word == "window" and part ~= nil then
     local column = if part.windows ~= nil then part else column_of(part) end
@@ -4119,10 +4215,11 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
       return Docs.ready()
     end
     if word == "jumped" then
-      -- `jumped WHAT` reports that the person moved from one position to another, as step `n` of the page.
+      -- `jumped WHAT` reports that the person moved from one position to another.
       local what, why = Json.decode_object(rest)
       if what == nil then return nil, why end
-      local n = (Json.integer_of(what["n"]) or 0) + 1
+      going.step = going.step + 1
+      local n = going.step
       for one in pairs(trail) do
         if one > n or one < n - 200 then trail[one] = nil end
       end
@@ -4146,16 +4243,16 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
       tell({ kind = "picture", name = rest, data = Codec.base64(data) })
       return true
     end
-    if word == "go" then return went((math.tointeger(tonumber(rest)) or 0) + 1) end
+    -- The person went by some steps in the history of the browser, or one step back.
+    if word == "go" then return going.steps(math.tointeger(tonumber(rest)) or 0) end
     if word == "new" then return begin(active_column(), rest) end
     if word == "left" or word == "right" then
       return going.turn(if word == "left" then -1 else 1 end)
     end
-    -- A finger has moved the columns already.
     if word == "turn" then return going.turn(math.tointeger(tonumber(rest)) or 0) end
     if word == "back" then
-      tell({ kind = "back" })
-      return true
+      if trail[going.step] ~= nil then tell({ kind = "back" }) end
+      return going.steps(-1)
     end
     if word == "column" or word == "columns" or word == "windows" then
       local n = math.tointeger(tonumber(rest))
@@ -5018,6 +5115,10 @@ local function read(path: string, asker?: string): (string) | (nil, Failure)
   return nil, Failure.new(path .. ": cannot be read")
 end
 
+--- The commands of a host after which the active window stays the same, or this program names it. If one fails because something else has changed the
+--- layout since, the person gets no error: the host has the new layout.
+local QUIET <const>: {string: boolean} = { move = true, drop = true, divide = true, first = true, dot = true, next = true, previous = true }
+
 --- Writes `data` to a path. `person` is true if the page made the change and already shows it. `on` is then the number of the last update of the body
 --- that the page had.
 local function write(path: string, data: string, person: boolean, asker?: string, ask?: string, on?: integer, lines?: integer, cursor?: integer): (true) | (nil, Failure)
@@ -5032,7 +5133,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
     local _ = going.dress(Own.text("theme.tl"))
     going.strip()
     going.signed = ""
-    laid()
+    laid(nil, true)
     going.completing = nil
     if going.picking ~= nil then
       local _, _ = going.pick(parts[going.picking!.id], "end")
@@ -5129,18 +5230,14 @@ local function write(path: string, data: string, person: boolean, asker?: string
     tell({ kind = "came", id = part.id })
   end
   -- `where` also comes when a text scrolls by itself, and the person can move a window while they are in another one.
-  if person and part ~= false and file ~= "where" and (file ~= "ctl" or (data:find("^move ") or data:find("^drop ") or data:find("^divide ")) == nil) then
-    active = if part.windows ~= nil then part.id else column_of(part).id end
-    if part.windows == nil then
-      going.recently, going.turns = part.id, going.turns + 1
-      part.turn = going.turns
-    end
+  if person and part ~= false and file ~= "where" and (file ~= "ctl" or QUIET[data:match("^%l*") or ""] == nil) then
+    if part.windows ~= nil then active = part.id else going.chooses(part) end
   end
   if file == "ctl" then
     for line in String.lines(data) do
       local ok, why = control(if part == false then nil else part end, line)
       if ok == nil then
-        if person then
+        if person and QUIET[line:match("^%l*") or ""] == nil then
           trouble(if part == false then active_column() else part end, tostring(why))
         end
         return nil, why
@@ -5407,7 +5504,7 @@ local function keep()
     all[#all + 1] = { away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, input = part.input == true, console = part.console or Json.null, folder = part.folder or Json.null, entered = Json.array(if part.entered ~= nil then part.entered!.lines else {} end), offered = part.offered, steps = Updates.stored(part.steps), undone = Updates.stored(part.undone), ran = part.ran or "", past = Json.array(if part.past ~= nil then part.past!.lines else {} end), asker = part.asker or Json.null, holds = part.holds or "", order = part.order or "", rendered = part.rendered, changed = part.changed, blank = part.blank == true, where = if part.sections ~= nil then Outline.place(part) else part.where or "" end,
       column = part.windows ~= nil, body = if part.changed or part.blank == true or prints(part) or name_of(part) == "" then part.body else false end }
   end
-  local ok, why = Fs.write(KEPT, assert(Json.encode({ began = "with Draw", lacking = Json.array(going.lacking), tag = if going.line ~= "" then String.trim((halves(page_tag))) .. " | " .. going.line else page_tag end, past = Json.array(going.past.lines), first = going.view.first, shares = going.view:stored(), width = going.view.width, least = going.view.least, single = going.view.single, layout = assert(Json.encode_any(going.layout())), parts = Json.array(all), places = places_out(), trail = trail_out(), tops = going.view.tops })))
+  local ok, why = Fs.write(KEPT, assert(Json.encode({ began = "with Draw", lacking = Json.array(going.lacking), tag = if going.line ~= "" then String.trim((halves(page_tag))) .. " | " .. going.line else page_tag end, past = Json.array(going.past.lines), first = going.view.first, shares = going.view:stored(), width = going.view.width, least = going.view.least, single = going.view.single, layout = assert(Json.encode_any(going.layout())), parts = Json.array(all), places = places_out(), trail = trail_out(), step = going.step, tops = going.view.tops })))
   if ok ~= nil then
     going.full = false
     return
@@ -5511,6 +5608,7 @@ local function back(): boolean
       places[name] = Json.string_of(where) or "{}"
     end
   end
+  going.step = Json.integer_of(kept["step"]) or 0
   if kept["trail"] ~= nil then
     for n, one in pairs(Json.object_of(kept["trail"]!) or {}) do
       trail[math.tointeger(tonumber(n)) or 0] = Json.object_of(one) or {}

@@ -154,6 +154,8 @@ end
 
 local function test_back_is_a_command_of_the_page()
   Desk.run(function(desk)
+    local home = desk:id_of("home.md")
+    desk:write("page/ctl", 'jumped {"from":{"id":"' .. home .. '","top":0},"to":{"id":"' .. home .. '","top":0}}')
     desk:line("page", "Back")
     desk:heard("back", function(_): boolean return true end)
     assert(desk:has("+Back") == nil and desk:has("+Errors") == nil, desk:picture())

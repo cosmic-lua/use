@@ -40,15 +40,16 @@ local record Host
 
     --- The columns and their windows, in `columns`, and which columns are in view. What is not in it is gone. The host draws the columns with `seen`
     --- beside each other. The others wait at their left and right, in the same order. If only the view changed, the host moves the columns there.
-    --- With `id`, the layout is the answer to an act on that part, or the next message goes to it. The host then makes no other window active.
+    --- With `id`, the layout is the answer to an act on that part, or the next message goes to it.
     ---
     --- The program gets this in `page/room`: the `width` of the host, `least`, the minimum width of a column, and `single`, whether it shows one column,
     --- however wide it is. `page/ctl` moves the view: `left`, `right`, `turn BY` and `column N`. `ID/ctl` has `first` for a column to which
-    --- the host has moved itself, `size` for a click on the handle of a column or a window, `raise` after a scroll to a window, and `focus` for a window that
-    --- is out of view. After a drag in the map, `ID/ctl` has `move COLUMN N` for a window and `move N` for a column: the new place, from 1, among the
-    --- others there. After a drag of a window by its handle, it has `drop COLUMN Y`: into that column, Y points below the first window in view there. After
-    --- one of a line, it has `divide SIZE`, the new size of the window above `ID` or of the column at its left, in points. A host shows a drag itself
-    --- until the layout with the `id` comes, which is always the answer to such an act. For each window, `page/room` has the height of its tag,
+    --- the host has moved itself, `size` for a click on the handle of a column or a window, `focus` for a window that
+    --- is out of view, and `next` or `previous` after a scroll over a column to the window below or above. After a drag in the map, `ID/ctl` has
+    --- `move COLUMN N` for a window and `move N` for a column: the new place, from 1, among the others there. After a drag of a window by its handle, it
+    --- has `drop COLUMN Y`: into that column, Y points below the first window in view there. After one of a line, it has `divide SIZE`, the new size of the
+    --- window above `ID` or of the column at its left, in points. A layout is always the answer to such an act. A host shows what the person dragged at
+    --- its new place until the next layout comes. For each window, `page/room` has the height of its tag,
     --- `tag`, and of all its text, `text`, its height now, `high`, and its maximum height if it has one, `most`.
     "layout"
     --- How many windows a column shows, in `rows`.
@@ -110,6 +111,11 @@ local record Host
     "did"
     --- Give the cursor to `id`.
     "focus"
+    --- The window `id` is the active one now, because the last one has left the view or the person has scrolled to this one. If the cursor was in a
+    --- window, it goes there. On a touch screen, the keyboard goes away instead. The host names each other window that becomes active: `ID/ctl` has `held`
+    --- with its selection. Here it answers with `dot`. If the program has not done the last `held` yet, the person has chosen another window since, and
+    --- the host takes no notice of this, nor of `place` with `lost`.
+    "active"
     --- Scroll to `id`, which has appeared because of the person.
     "came"
     --- Show the range in the window `id`. With `jump` the person went there, and can go back.
@@ -125,8 +131,8 @@ local record Host
     --- Put the cursor at the end of the tag of `id`, or of its text if its state has `console`. With `to`, put it at that position of the tag, if the tag
     --- has the cursor already. With `body` too, that is a position of the text.
     "cursor"
-    --- Bring the window `id` to the place that the host sent (`where`), `data`, in the form of the host: `before` its first text, `back` after a jump, or `lost` for a page that has
-    --- no active window (`how`).
+    --- Bring the window `id` to the place that the host sent (`where`), `data`, in the form of the host: `before` its first text, `back` after a jump, or `lost` after the
+    --- active window was closed (`how`).
     "place"
     --- Do for the window `id` what `Run`, `Now` or `Comment` does now (`how`): `run`, `send`, `now`, or `comment`, which reports
     --- the words in the tag with `enter` as a comment. `comment c1` puts the cursor in the field of that comment.
@@ -147,7 +153,8 @@ local record Host
     "hush"
     --- Show all windows small.
     "map"
-    --- Return to the place before the last jump.
+    --- The person has gone back by one jump, which `page/ctl` reports as `jumped`. A host with a history of its own goes back there too. If the person goes
+    --- through that history, `page/ctl` has `go BY`.
     "back"
     --- The picture `name`, in base64 in `data`.
     "picture"

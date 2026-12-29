@@ -297,7 +297,7 @@ class Tag {
   /** Runs a command of the tag, a button of the body, or the line of a shortcut. The program answers with `does` if the command is one of `act`. */
   press(what) {
     const {owner} = this;
-    if (theirs.has(what)) this.does('press', what); else if (what === 'Back' && owner.kind === 'page') back(); else if (what === 'Draw' && owner.kind === 'page') sketch(); else if (what === 'Talk' && owner.kind !== 'column') speak(owner); else if (what === 'Load_speech') talk.load(owner); else if (what === 'Enter' && owner.kind === 'window') this.enter(); else if (what === 'Comment' && owner.kind === 'window') this.act(what, true); else if (what === 'Send' && owner.kind === 'window') owner.send('send'); else this.does('press', what);
+    if (theirs.has(what)) this.does('press', what); else if (what === 'Back' && owner.kind === 'page') write('page/ctl', 'back'); else if (what === 'Draw' && owner.kind === 'page') sketch(); else if (what === 'Talk' && owner.kind !== 'column') speak(owner); else if (what === 'Load_speech') talk.load(owner); else if (what === 'Enter' && owner.kind === 'window') this.enter(); else if (what === 'Comment' && owner.kind === 'window') this.act(what, true); else if (what === 'Send' && owner.kind === 'window') owner.send('send'); else this.does('press', what);
   }
   /**
    * Does the commands that need the page: the selection, the cursor or the search. A shortcut, a typed line and a press all come here. `here` is true if
@@ -307,7 +307,7 @@ class Tag {
   act(what, here = false, asked = false) {
     const {owner} = this, look = /^Look(?:\s+(.*))?$/.exec(what);
     if (!asked && theirs.has(what)) return undefined;
-    if (what === 'Back') { back(); return true; }
+    if (what === 'Back') { write('page/ctl', 'back'); return true; }
     if (what === 'Bar') { if (here && this.barred) this.unbar(); else this.bar(); return true; }
     // The program shows the list when it gets the tag.
     if (what === 'Go' || what === 'Do') {
@@ -501,7 +501,7 @@ class Parts {
   }
   /**
    * Returns a way of the windows from their present sizes to those with which `part` has two thirds of the space. The page goes only a part of it, while
-   * a scroll meets resistance, and then the program says the new sizes (`raise`).
+   * a scroll meets resistance, and then the program says the new sizes (`next`).
    */
   toward(part) {
     this.measure();
@@ -660,18 +660,8 @@ const view = {
   rest() { this.goal = undefined; columns.element.style.scrollSnapType = ''; this.place(); },
   /** Goes to the column with the number `n`: to the window in it where the person was last. */
   go(n) { if (map.on) map.close(); if (columns.all[n - 1]) write('page/ctl', `column ${n}`); },
-  /** Returns the window of `column` where the person was last. */
+  /** Returns the window of `column` where the person was last. A scroll shows it before the program does. */
   last({windows: {all}, was}) { return all.includes(was) ? was : all[0]; },
-  /** If the active window left the view, makes a window in view active: `one`, or the last one of the person. */
-  meet(one) {
-    if (!parts.has(current?.id) || !current.within || this.seen.some(({windows}) => windows === current.within && windows.seen.includes(current))) return;
-    const typed = current.element.contains(document.activeElement);
-    one ??= this.seen.map(column => { const last = this.last(column), {seen} = column.windows; return seen.includes(last) ? last : seen[0]; }).find(Boolean);
-    if (typed) document.activeElement.blur();
-    if (!one) return;
-    one.choose(); if (typed && !finger) one.box.focus({preventScroll: true});
-    write(`${one.id}/where`, JSON.stringify(one.where()));
-  },
   /** After a scroll by the person, the column at the left side of the page is the first one. */
   settle() {
     const {all} = columns, wide = this.widths(), strip = columns.element;
@@ -683,7 +673,7 @@ const view = {
       const by = n - this.at;
       // The columns are there already, so the page does not wait for the program.
       if (by) { const {shares} = this; this.first = all[n]; if (!small.matches) this.places = shares.map((_, at) => shares[mod(at + by, shares.length)]); this.mine = all[n].id; write(`${this.mine}/ctl`, 'first'); }
-      this.rest(); if (by) { this.draw(); if (!small.matches) this.meet(); }
+      this.rest(); if (by) this.draw();
       return;
     }
   },
@@ -731,18 +721,12 @@ const view = {
       return false;
     }
     its.done = its.turned = true; its.end = undefined;
-    if (small.matches) { sees(one, 'smooth'); this.meets(one); return true; }
-    this.rises = {its, windows, from: current}; write(`${one.id}/ctl`, 'raise');
+    if (small.matches) { sees(one, 'smooth'); one.box.focus({preventScroll: true}); one.choose(); write(`${one.id}/where`, JSON.stringify(one.where())); return true; }
+    this.rises = {its, windows, from: current}; write(`${column.id}/ctl`, its.way > 0 ? 'next' : 'previous');
     return true;
   },
   /** Ends a scroll in `column` that did not go far enough: the windows go back to their sizes. */
   falls({windows}) { const its = this.climb; if (!its || its.done || its.all !== windows.all) return; its.done = true; if (its.sizes) this.glide(its, windows, 0); },
-  /** Makes the window `one` active after a scroll to it. */
-  meets(one, touch = false) {
-    // After a scroll with a finger, the keyboard of the device does not come.
-    if (!touch) one.box.focus({preventScroll: true}); else if (!one.element.contains(document.activeElement)) document.activeElement?.blur?.();
-    one.choose(); write(`${one.id}/where`, JSON.stringify(one.where()));
-  },
   /** Moves the sizes of a scroll to `part` of the way. If another scroll or change comes before the end, it calls `its.end`. */
   glide(its, windows, part) {
     const {sizes, part: from} = its, {all} = windows, began = performance.now(); let over = false;
@@ -761,7 +745,7 @@ const view = {
     windows.measure();
     const {all, seen: next} = windows, was = all.map(({size}) => size);
     its.sizes = {seen, next, from: all.map(one => from.get(one) ?? 0), to: all.map((one, n) => next.includes(one) ? was[n] : 0), was}; its.part = 0;
-    this.meets(its.one, its.touch); this.climb = its; this.glide(its, windows, 1);
+    this.climb = its; this.glide(its, windows, 1);
   },
   /** Moves the row until the view is at its place, fast at first and then slower. */
   slide() {
@@ -962,20 +946,21 @@ class Places {
   }
 }
 
-// The active window. Each jump is an entry in the browser history, so Back and Forward follow the jumps. The program stores the position of each
-// entry.
-let current;
+// The active window. The number of the last write that named it.
+let current, chose = 0;
+// Each jump is an entry in the browser history, so Back and Forward of the browser follow the jumps. The program stores the position of each entry.
 const step = () => history.state?.step ?? 0;
+/** The entry where the page is, and the number of steps that it makes itself because the program has gone back. */
+let entry = step(), follows = 0;
 /** Jumps to the window `to`, which `go` shows. */
 function jump(to, go) {
-  const from = parts.has(current?.id) ? current.where() : undefined, n = step();
+  const from = parts.has(current?.id) ? current.where() : undefined;
   sees(to, 'smooth'); go(); to.box.focus({preventScroll: true}); to.choose();
   if (!from) return;
-  history.pushState({step: n + 1}, '');
-  write('page/ctl', `jumped ${JSON.stringify({n, from, to: to.where()})}`);
+  history.pushState({step: entry = step() + 1}, '');
+  write('page/ctl', `jumped ${JSON.stringify({from, to: to.where()})}`);
 }
-function back() { if (step() > 0) history.back(); }
-addEventListener('popstate', () => write('page/ctl', `go ${step()}`));
+addEventListener('popstate', () => { const by = step() - entry; entry += by; if (follows) follows--; else if (by) write('page/ctl', `go ${by}`); });
 
 /** Takes the mark of `cells` off, without a trace, because `draw` compares elements. */
 function unpick(one) { one.classList.remove('picked'); if (!one.className) one.removeAttribute('class'); }
@@ -1270,12 +1255,12 @@ class Window {
   works(state, words) { if (this.now === state && this.says.textContent === words) return; this.now = state; this.says.textContent = this.says.title = words; this.element.classList.toggle('works', state === 'working'); }
   /** Reports that the person has seen the result of the program. */
   saw() { if (this.now === 'done' || this.now === 'error') this.tag.does('seen', ''); }
-  /** Makes this window active. Only the active window has a selection. */
-  choose() {
+  /** Makes this window active. Only the active window has a selection. With `named`, the program has named it. */
+  choose(named = false) {
     if (current !== this) current?.element?.classList.remove('current');
     const other = current !== this; if (other) current?.saw(); current = this; const column = column_of(this.within); if (column) column.was = this; this.element.classList.add('current'); if (other) { Tag.mark(); view.draw(); }
     // A command in the tag of the page is for the window where the person is, also after only a click there.
-    if (other) write(`${this.id}/ctl`, `held ${JSON.stringify(this.dot)}`);
+    if (other) { const n = write(`${this.id}/ctl`, `${named ? 'dot' : 'held'} ${JSON.stringify(this.dot)}`); if (!named) chose = n; }
     this.saw();
   }
   /** Returns whether text is selected in the rendered body. A selection that starts in this window also ends in it, wherever the mouse is. */
@@ -1546,7 +1531,7 @@ class Window {
     this.held = held; this.box.scrollTop = top; lit();
   }
   /** Makes the window active again where it stands, because the active one was closed. The person can have scrolled it since the last jump. */
-  again() { if (!visible(this)) { write(`${this.id}/ctl`, 'focus'); return; } sees(this, 'smooth'); this.box.focus({preventScroll: true}); this.choose(); }
+  again() { sees(this, 'smooth'); this.box.focus({preventScroll: true}); this.choose(); }
   /** Returns the first letter in view, as its node and its place there. */
   first() {
     const {box, under, rendered} = this, top = box.getBoundingClientRect().top + 1;
@@ -1963,13 +1948,14 @@ class Window {
   }
 }
 
-/** Shows exactly the columns and windows that `rows` lists. `next` is the part that the layout answers for or that the next message goes to: then no other window becomes active. */
+/** Shows exactly the columns and windows that `rows` lists. `next` is the part that the layout answers for or that the next message goes to. */
 function lay(rows, next) {
   if (rows.some(({seen}) => seen === undefined)) { heard.failed({text: OLD}); return; }
   // A scroll waits for this layout, and goes on from the sizes that show now.
-  const rises = view.rises?.its.one.id === next ? view.rises : undefined, high = new Map(rises?.windows.all.filter(one => !one.element.classList.contains('off')).map(one => [one, one.element.getBoundingClientRect().height])), low = rises?.windows.seen;
-  if (rises) view.rises = undefined; view.climb?.end?.(); dragged?.back(); map.drops?.();
-  const seen = new Set(), known = columns.all.length > 0, here = current?.element.contains(document.activeElement);
+  const rises = view.rises?.windows.all.includes(parts.get(next)) ? view.rises : undefined, high = new Map(rises?.windows.all.filter(one => !one.element.classList.contains('off')).map(one => [one, one.element.getBoundingClientRect().height])), low = rises?.windows.seen;
+  if (rises) rises.its.one = parts.get(next);
+  if (rises || column_of(view.rises?.windows)?.id === next) view.rises = undefined; view.climb?.end?.(); dragged?.back(); map.drops?.();
+  const seen = new Set(), here = current?.element.contains(document.activeElement);
   const part = ({id, size, letter}, Kind) => { if (!parts.has(id)) parts.set(id, new Kind(id)); const it = parts.get(id); it.size = size; it.letter = letter; seen.add(id); return it; }, fitted = [];
   // If only the view changed, the columns move there.
   const strip = columns.element, from = strip.scrollLeft, before = columns.all, same = before.length === rows.length && before.every(({id}, n) => id === rows[n].id), was = view.first, away = finger && !view.goal && Math.abs(from - view.start) > 2;
@@ -1989,7 +1975,7 @@ function lay(rows, next) {
   for (const [id, one] of parts) if (!seen.has(id)) { one.element.remove(); one.uncolor?.(); if (talk.one === one) talk.quit(false); one.tag.gone(); parts.delete(id); }
   // The program then sends the new active window.
   if (current && !parts.has(current.id)) current = undefined;
-  if (map.on) map.fit(); else if (known && !next) view.meet();
+  if (map.on) map.fit();
   // An element that moves to another column loses the cursor.
   if (here && document.activeElement === document.body) current?.box.focus({preventScroll: true});
   dragged?.again();
@@ -2352,7 +2338,7 @@ machine.onmessage = event => {
   if (ms >= 1) measures.add('draw', kind, ms);
 };
 /** The messages that a write of the page can make outdated, with the file of that write. */
-const TEXTS = {layout: 'layout', tag: 'tag', cursor: 'tag', body: 'body', more: 'body'};
+const TEXTS = {tag: 'tag', cursor: 'tag', body: 'body', more: 'body'};
 /** What the page does for each message of the program (home/lib/host.tl) and of the worker. `one` is the part with the id of the message, if there is one. */
 const heard = {
   info({keys, tailnet}) { facts().then(its => write('page/info', JSON.stringify({...its, keys, tailnet}))); },
@@ -2389,7 +2375,14 @@ const heard = {
 
   focus(_, one) { if (one && map.on) map.came(one); else if (one) jump(one, () => {}); },
   // Scroll to the output of what the person started. On a phone, that window then becomes the active one.
-  came(_, one) { if (map.on) { if (one && map.goes?.to === one) map.came(one); } else if (one) { if (small.matches && one.kind === 'window') jump(one, () => {}); else { sees(one, 'smooth'); view.meet(one.kind === 'window' ? one : undefined); } } },
+  came(_, one) { if (map.on) { if (one && map.goes?.to === one) map.came(one); } else if (one) { if (small.matches && one.kind === 'window') jump(one, () => {}); else sees(one, 'smooth'); } },
+  active(_, one) {
+    if (!one || one === current || seen < chose) return;
+    // After a scroll with a finger, the keyboard of the device does not come.
+    const at = document.activeElement, inside = at?.closest('.window');
+    if (inside) at.blur(); one.choose(true);
+    if (!finger && !map.on && (inside || at === document.body)) one.box.focus({preventScroll: true});
+  },
   show({from, to, jump: jumps}, one) { const go = () => one.show(from, to); if (one) (jumps ? jump(one, go) : go()); },
   select({from, to, mine}, one) { one?.chosen({start: from, end: to}, mine); },
   light({from, to}, one) { one?.light(from, to); },
@@ -2402,7 +2395,7 @@ const heard = {
     if (one?.console) { if (!finger || document.activeElement === one.typed) { one.typed.focus({preventScroll: true}); one.write(); one.follows = true; } return; }
     if (tag && !finger) { tag.element.focus(); getSelection().collapse(tag.element.firstChild, tag.element.firstChild.length); }
   },
-  place({data, how}, one) { if (!one || (how === 'lost' && current)) return; const at = JSON.parse(data); if (how === 'before') one.before = at; else if (how === 'lost') one.again(); else one.back(at); },
+  place({data, how}, one) { if (!one || (how === 'lost' && seen < chose)) return; const at = JSON.parse(data); if (how === 'before') one.before = at; else if (how === 'lost') one.again(); else one.back(at); },
   act({how}, one) { one?.tag.acts(how); },
   // A command that needs the page. The words of a comment that the person types now belong to it.
   does({how}, one) { one?.tag.act(how, Boolean(one.asking) && document.activeElement === one.tag.element, true); },
@@ -2414,7 +2407,7 @@ const heard = {
   // `now`: a program or the person has changed the text, so no more words come. An action that waits for them runs with this text.
   hush({how}) { const {then} = talk; if (how === 'now') { talk.quit(); then?.(); } else talk.stop(); },
   map() { map.open(); },
-  back() { back(); },
+  back() { if (entry > follows) { follows++; history.back(); } },
   picture({name, data}) { picture(name, data); },
   browse({text}) { open(text, '_blank', 'noopener'); },
 };
