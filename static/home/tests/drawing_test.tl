@@ -1,5 +1,6 @@
 --- The marks on a window: how they follow their words, their file, and the commands for them (lib/drawing.tl, lib/sheet.tl).
 
+local Clock = require("cosmic.clock")
 local Desk = require("tests.desk")
 local Drawing = require("lib.drawing")
 local Host = require("lib.host")
@@ -476,5 +477,34 @@ local function test_the_marks_on_output_go_with_it()
     assert(desk:file("+echo.marks.svg") ~= nil)
     desk:press("+echo", "Del")
     assert(desk:file("+echo.marks.svg") == nil)
+  end)
+end
+
+--- Waits until the program of the windows has looked at the last change of a file, so that only the next change makes it look again.
+local function rest() assert(Clock.sleep(Clock.ms(700))) end
+
+local function test_marks_follow_a_change_in_a_form()
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb s.md")
+    desk:press("s.md", "Draw")
+    box(desk, "s.md", "Soup")
+    rest()
+    local before = desk:file("s.md.marks.svg")!:match('data%-on%-at="[^"]*"')
+    desk:ctl("s.md", 'change {"block":1,"from":3,"was":"[ ]","now":"[x] Really","name":"Soup"}')
+    desk:wait("the file has the new place of the mark", function(): boolean?
+      local text = desk:file("s.md.marks.svg")
+      return if text ~= nil and text:match('data%-on%-at="[^"]*"') ~= before then true else nil end
+    end)
+  end, { files = { ["s.md"] = "```form\n- [ ] Soup\n```\n" } })
+end
+
+local function test_no_window_has_a_name()
+  Desk.run(function(desk)
+    desk:line("page", "New")
+    rest()
+    desk:press("home.md", "Del")
+    rest()
+    desk:line("page", "echo it lives")
+    desk:text("+echo", "it lives")
   end)
 end
