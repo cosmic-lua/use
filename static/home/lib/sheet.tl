@@ -6,6 +6,7 @@ local Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
 local Host = require("lib.host")
 local String = require("cosmic.string")
+local Updates = require("lib.updates")
 
 --- The number of changes that `Undo` can take back.
 local STEPS_MOST <const> = 200
@@ -43,6 +44,8 @@ local class Sheet
   mut marks: {Drawing.Mark}
   --- The text that the places of the marks fit.
   mut of: string
+  --- Whether the file was read before the window had a text, in which the marks look for their words.
+  mut early: boolean
   --- The tool, while the person draws.
   mut tool?: string
   --- The marks before each change, and those that were undone.
@@ -61,9 +64,24 @@ local class Sheet
   function follow(self, body: string)
     if self.of == body then return end
     local touched = false
-    if #self.marks > 0 then
-      local now = Drawing.moved(self.marks, self.of, body)
-      self.marks, self.moved, touched = now.marks, Clock.monotonic_ns(), now.touched
+    if self.early then
+      self.early, self.stamp = false, ""
+    else
+      local its = Updates.difference(self.of, body)
+      if #self.marks > 0 then
+        local now = Drawing.moved(self.marks, its, body)
+        self.marks, self.moved, touched = now.marks, Clock.monotonic_ns(), now.touched
+      end
+      -- `Undo` and `Redo` have the marks at the present places of their words.
+      local function follows(steps: {{Drawing.Mark}}): mut {{Drawing.Mark}}
+        local out: mut {{Drawing.Mark}} = {}
+        for i, marks in ipairs(steps) do
+          local now = Drawing.moved(marks, its, body).marks
+          out[i] = now
+        end
+        return out
+      end
+      self.past, self.undone = follows(self.past), follows(self.undone)
     end
     self.of = body
     if touched then Hook.told(self.id, false) end
@@ -76,12 +94,13 @@ local class Sheet
       local had = #self.marks > 0 or self.tool ~= nil
       self.name, self.path, self.stamp, self.marks, self.of, self.tool = name, path, "", {}, body, nil
       self.past, self.undone, self.moved, self.unread, self.warned = {}, {}, nil, nil, false
+      self.early = false
       if had then Hook.told(self.id, false) end
     end
     self:follow(body)
     local stamp = if path == "" then "" else stamp_of(path) end
-    -- The marks look for their words, so the text comes first.
-    if stamp == self.stamp or (body == "" and stamp ~= "" and self.stamp == "") then return end
+    if stamp == self.stamp then return end
+    local again = self.stamp == ""
     self.unread, self.warned = nil, false
     local marks: {Drawing.Mark} = {}
     if stamp ~= "" then
@@ -100,8 +119,10 @@ local class Sheet
     self.stamp = stamp
     -- After an error, the last marks stay on the page.
     if self.unread ~= nil then return end
-    if #self.marks > 0 then self.past[#self.past + 1], self.undone = self.marks, {} end
-    self.marks, self.moved = marks, nil
+    if #self.marks > 0 and not again then
+      self.past[#self.past + 1], self.undone = self.marks, {}
+    end
+    self.marks, self.moved, self.early = marks, nil, body == "" and #marks > 0
     Hook.told(self.id, false)
   end
 
@@ -139,7 +160,7 @@ local class Sheet
     if made == nil then return nil, unmade end
     local ok, unwritten = Fs.write(self.path, text)
     if ok == nil then return nil, unwritten end
-    self.stamp = stamp_of(self.path)
+    self.stamp, self.early = stamp_of(self.path), false
     return true
   end
 
@@ -155,10 +176,17 @@ local class Sheet
       return nil, Failure.new("Draw: the tag contains no name for the file of the marks. Type one at its start")
     end
     if self.unread ~= nil then return nil, self.unread! end
-    self.past[#self.past + 1], self.undone, self.marks = self.marks, {}, marks
+    local was = self.marks
+    self.marks = marks
+    local ok, why = self:save()
+    if ok == nil then
+      self.marks = was
+      return nil, why
+    end
+    self.past[#self.past + 1], self.undone = was, {}
     if #self.past > STEPS_MOST then table.remove(self.past, 1) end
     Hook.told(self.id, false)
-    return self:save()
+    return true
   end
 
   --- Replaces the marks by those of the SVG `data`. An empty text removes all of them.
@@ -171,8 +199,14 @@ local class Sheet
       marks = its
     end
     -- This also mends a file that cannot be read.
+    local unread = self.unread
     self.unread = nil
-    return self:set(marks)
+    local ok, why = self:set(marks)
+    if ok == nil then
+      self.unread = unread
+      return nil, why
+    end
+    return true
   end
 
   --- Returns whether a press on `word` is about the marks now, and not about the text.
@@ -216,12 +250,13 @@ local class Sheet
       return self:control("erase", selected, body)
     end
     if word ~= "Undo" and word ~= "Redo" then return self:control("draw", word:lower(), body) end
+    if self.unread ~= nil then return nil, self.unread! end
     local from, to = self.past, self.undone
     if word == "Redo" then from, to = to, from end
     local marks = table.remove(from)
     if marks == nil then return true end
     to[#to + 1] = self.marks
-    self.marks = Drawing.settled(marks, body)
+    self.marks = marks
     Hook.told(self.id, false)
     return self:save()
   end
@@ -240,7 +275,7 @@ Module.COMMANDS = COMMANDS
 function Module.on(told: function(id: string, done: boolean)) Hook.told = told end
 
 function Module.new(id: string): Sheet
-  return { id = id, name = "", path = "", stamp = "", marks = {}, of = "", past = {}, undone = {}, warned = false, tool = nil, moved = nil, unread = nil }
+  return { id = id, name = "", path = "", stamp = "", marks = {}, of = "", early = false, past = {}, undone = {}, warned = false, tool = nil, moved = nil, unread = nil }
 end
 
 return Module

@@ -8,7 +8,9 @@ const NAMESPACE = 'http://www.w3.org/2000/svg';
 const node = (name, attributes = {}, ...inside) => { const it = document.createElementNS(NAMESPACE, name); for (const [key, value] of Object.entries(attributes)) it.setAttribute(key, value); it.append(...inside); return it; };
 const letter = /[\p{L}\p{N}_]/u, whole = n => Math.round(n * 10) / 10;
 /** An image in the source of a Markdown text. */
-const IMAGE = /!\[[^\]\n]*\]\((?:<[^>\n]*>|[^)\n]*)\)/g;
+const IMAGE = /!\[[^\]\n]*\]\((?:<([^>\n]*)>|([^)\s]*))[^)\n]*\)/g;
+/** Returns the last part of an address. */
+const last = address => { const name = address.split('/').pop(); try { return decodeURIComponent(name); } catch { return name; } };
 /** The number of letters in a line of a text on the window. */
 const LINE = 36;
 
@@ -74,14 +76,20 @@ export class Drawing {
   }
   /** Takes the marks and the tool from the program. */
   set(marks, tool) {
-    const {one} = this, began = tool && !this.tool;
+    const {one} = this;
     this.sent = this.now = {marks, of: one.latest}; this.waits = undefined;
     if (!marks.some(({id}) => id === this.chosen)) this.chosen = undefined;
+    // The program answers to a line of the pen with the id of its mark.
+    if (this.wrote && !this.wrote.id) this.wrote.id = marks.findLast(({path}) => path === this.wrote.path)?.id;
+    const other = tool !== this.tool;
     if (this.tool && !tool) { this.keep(); this.chosen = undefined; if (document.activeElement === this.element) one.box.focus({preventScroll: true}); }
     this.tool = tool; one.element.classList.toggle('draws', Boolean(tool)); one.element.dataset.tool = tool ?? '';
-    if (began) { getSelection().removeAllRanges(); this.element.focus({preventScroll: true}); }
+    // The keys are for the marks, also after a click on a tool in the tag.
+    if (tool && other && !this.field && one.element.classList.contains('current')) this.focus();
     this.draw();
   }
+  /** Takes the keys. A cursor that stays in the tag would take them back at its next change. */
+  focus() { getSelection().removeAllRanges(); this.element.focus({preventScroll: true}); }
   /** The marks for the text that the window shows now. */
   get marks() {
     const {text} = this.one;
@@ -105,7 +113,16 @@ export class Drawing {
     const {one} = this, all = one.rendered ? [...one.body.querySelectorAll('img')] : [];
     // The whole text of the window can be an image too.
     if (!text) return all.length === 1 && /\/body\.svg$/.test(all[0].dataset.file) ? all[0] : undefined;
-    return text.startsWith('![') ? all[[...one.text.matchAll(IMAGE)].findIndex(({index}) => index === from)] : undefined;
+    return text.startsWith('![') ? this.images().find(({its}) => its.index === from)?.img : undefined;
+  }
+  /** Returns the images of the rendered text, each with its place in the source. An image without a file, or in code, is only in the source. */
+  images() {
+    const {one} = this, source = [...one.text.matchAll(IMAGE)], out = []; let n = 0;
+    for (const img of one.body.querySelectorAll('img')) {
+      const name = last(img.dataset.file ?? img.src), at = source.findIndex(([, a, b], k) => k >= n && last(a ?? b) === name);
+      if (at >= 0) { out.push({img, its: source[at]}); n = at + 1; }
+    }
+    return out;
   }
   /** Returns the box of the words of `spot` now, or undefined if they are not visible. `scale` is that of an image. */
   words(spot) {
@@ -173,19 +190,22 @@ export class Drawing {
   under({clientX, clientY}) { return document.elementsFromPoint(clientX, clientY).find(one => this.ink.contains(one) && one.closest('.mark'))?.closest('.mark').dataset.id || undefined; }
   /** Returns the position in the source that is nearest to a point of the text. */
   source({x, y}) {
-    const {one, element} = this, {left, top, size} = this.origin(), {left: l, right, top: t, bottom} = one.box.getBoundingClientRect(), into = (n, least, most) => Math.max(least + 2, Math.min(most - 2, n));
-    // The marks lie over the text.
-    element.style.visibility = 'hidden';
-    try { return one.under_mouse({clientX: into(left + x * size, l, right), clientY: into(top + y * size, t, bottom)}); } finally { element.style.visibility = ''; }
+    const {one, element} = this, {left, top, size} = this.origin(), {left: l, right, top: t, bottom} = one.box.getBoundingClientRect(), into = (n, least, most) => Math.max(least + 2, Math.min(most - 2, n)), {box} = one, was = box.scrollTop;
+    // The browser finds only text that is in view. The marks lie over it.
+    const down = top + y * size, more = down < t || down > bottom ? (down - (t + bottom) / 2) / size : 0;
+    element.style.visibility = 'hidden'; if (more) box.scrollTop = was + more;
+    try { return one.under_mouse({clientX: into(left + x * size, l, right), clientY: into(down - (box.scrollTop - was) * size, t, bottom)}); } finally { element.style.visibility = ''; if (more) box.scrollTop = was; }
   }
+  /** Returns `spot` with the box of its words as it is now. */
+  boxed(spot) { const {x, y, w, h} = this.words(spot) ?? {x: 0, y: 0, w: 0, h: 0}; return {...spot, box: [x, y, w, h].map(whole)}; }
   /** Returns the words from the point `a` to the point `b`, which a mark there is on. */
   spot(a, b = a) {
-    const {one} = this, {text} = one, {left, top, size} = this.origin(), boxed = spot => { const {x, y, w, h} = this.words(spot) ?? {x: 0, y: 0, w: 0, h: 0}; return {...spot, box: [x, y, w, h].map(whole)}; };
+    const {one} = this, {text} = one, {left, top, size} = this.origin(), boxed = spot => this.boxed(spot);
     const middle = {x: (left + (a.x + b.x) / 2 * size), y: top + (a.y + b.y) / 2 * size};
     if (one.rendered) {
       const images = [...one.body.querySelectorAll('img')], n = images.findIndex(img => { const {left, right, top, bottom} = img.getBoundingClientRect(); return middle.x >= left && middle.x <= right && middle.y >= top && middle.y <= bottom; });
       if (n >= 0 && /\/body\.svg$/.test(images[n].dataset.file)) return boxed({from: 0, to: 0, text: ''});
-      const its = n >= 0 && [...text.matchAll(IMAGE)][n]; if (its) return boxed({from: its.index, to: its.index + its[0].length, text: its[0]});
+      const its = n >= 0 && this.images().find(({img}) => img === images[n])?.its; if (its) return boxed({from: its.index, to: its.index + its[0].length, text: its[0]});
     }
     const one_end = this.source(a), other = this.source(b);
     if (one_end === undefined || other === undefined || !/[\p{L}\p{N}]/u.test(text)) return boxed({from: 0, to: 0, text: ''});
@@ -216,16 +236,16 @@ export class Drawing {
     if (h < 14) return {...mark, on: this.spot({x, y: y - 6}, {x: x + w, y: y - 6})};
     return {...mark, on: this.spot({x: x + w * .12, y: y + h * .25}, {x: x + w * .88, y: y + h * .75})};
   }
-  /** Sends a new or changed mark, and shows it until the program answers. */
-  send(mark) {
-    const {id, kind, on, to, points: at, path, text} = this.on(mark), its = {id, kind, on, to, points: at?.map(whole), path, text};
+  /** Sends a new or changed mark, and shows it until the program answers. If the ends of an arrow in `keeps` did not move, they stay on their words. */
+  send(mark, keeps = {}) {
+    const {id, kind, on, to, points: at, path, text} = {...this.on(mark), ...keeps}, its = {id, kind, on, to, points: at?.map(whole), path, text};
     this.waits = its; this.draw(); this.write(`stroke ${JSON.stringify(its)}`);
   }
 
   /** Follows a pointer: a drag draws, or moves the selected mark or one of its ends. A click selects the mark there. */
   down(event) {
     if (!this.inside(event) || event.button !== 0) return;
-    event.preventDefault(); event.stopPropagation(); this.keep(); this.one.choose(); this.element.focus({preventScroll: true});
+    event.preventDefault(); event.stopPropagation(); this.keep(); this.one.choose(); this.focus();
     const {tool, one} = this, start = this.at(event), id = this.under(event), end = event.target.dataset?.x !== undefined ? event.target.dataset : undefined, mark = id && id === this.chosen ? this.marks.find(its => its.id === id) : undefined, from = mark && this.place(mark);
     const drag = new AbortController(), {signal} = drag, trail = [start]; let moves = false;
     /** Returns the mark for the pointer at `to`. */
@@ -251,7 +271,7 @@ export class Drawing {
       if (up.pointerId !== pointerId) return;
       off();
       if (moves && (from || tool !== 'text')) {
-        if (tool === 'pen' && !from) this.wrote_line(slim(trail)); else this.send(drawn(this.at(up)));
+        if (tool === 'pen' && !from) this.wrote_line(slim(trail)); else this.send(drawn(this.at(up)), end && from.kind === 'arrow' ? end.x === '0' ? {to: mark.to && this.boxed(mark.to)} : {on: this.boxed(mark.on)} : {});
         return;
       }
       // The browser reports no double click, because the shape under the first click is drawn again.
@@ -265,11 +285,12 @@ export class Drawing {
   }
   /** Sends a line of the pen. A line soon after another one and near it is a part of the same mark, as in a written word. */
   wrote_line(trail) {
-    const now = performance.now(), {wrote, marks} = this, last = marks.at(-1), box = around(trail), path = `M${trail.map(({x, y}) => `${whole(x)} ${whole(y)}`).join('L')}`;
+    const now = performance.now(), {wrote, one: {text}} = this, box = around(trail), path = `M${trail.map(({x, y}) => `${whole(x)} ${whole(y)}`).join('L')}`;
     const near = ({x, y, w, h}) => box.x < x + w + 30 && box.x + box.w > x - 30 && box.y < y + h + 30 && box.y + box.h > y - 30;
-    const joins = wrote && now - wrote.at < 1500 && last?.kind === 'pen' && last.id === (wrote.id ?? last.id) && near(wrote.box), before = joins && this.place(last);
-    const its = before ? {kind: 'pen', id: last.id, path: before.path + path} : {kind: 'pen', path};
-    this.wrote = {at: now, box: around(points(its.path)), id: its.id}; this.send(its);
+    const last = wrote?.id && now - wrote.at < 1500 && near(wrote.box) ? this.marks.find(({id}) => id === wrote.id) : undefined;
+    // The program can still be at work on the line before this one, so its path comes from here.
+    const before = last && (wrote.text === text ? wrote : this.place(last)), its = before ? {kind: 'pen', id: last.id, path: before.path + path} : {kind: 'pen', path};
+    this.wrote = {at: now, box: around(points(its.path)), id: its.id, path: its.path, text}; this.send(its);
   }
   /** Opens a field for a text at a point, or for the text of `mark`. */
   ask([x, y], mark) {
@@ -277,12 +298,12 @@ export class Drawing {
     Object.assign(field.style, {left: `${x - 5}px`, top: `${y - 20}px`}); this.field = field; this.layer.append(field); field.focus({preventScroll: true});
     this.keeps = () => {
       const text = field.value.trim(); this.keeps = this.field = undefined; field.remove();
-      if (text && text !== mark?.text) this.send({...mark, kind: 'text', points: [x, y], text}); else if (mark && !text) this.write(`erase ${mark.id}`);
+      if (text && text !== mark?.text) this.send({...mark, kind: 'text', points: [x, y], text}, mark && {on: this.boxed(mark.on)}); else if (mark && !text) this.write(`erase ${mark.id}`);
     };
     field.addEventListener('keydown', event => {
       event.stopPropagation();
       if (event.isComposing || (event.key !== 'Enter' && event.key !== 'Escape')) return;
-      event.preventDefault(); if (event.key === 'Escape') field.value = mark?.text ?? ''; this.keep(); this.element.focus({preventScroll: true});
+      event.preventDefault(); if (event.key === 'Escape') field.value = mark?.text ?? ''; this.keep(); this.focus();
     });
     field.addEventListener('blur', () => this.keep());
   }

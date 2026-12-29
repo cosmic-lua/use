@@ -11,6 +11,7 @@
 --- `data-on` has the words of the source text that the mark is on, and `data-to` those at the end of an arrow. A program has to write only these: without
 --- numbers, the page places the mark at the words. `data-on-at` (`3:5`, the line and the character) says which of several equal words is meant,
 --- and `data-on-near` finds them if the lines have moved (lib/fragment.tl).
+--- If words of these were deleted, `data-on-was` has all of them, and `data-on` those that are left.
 --- `data-on-box` is the rectangle of the words, `x y width height`, when the mark was drawn.
 
 local Failure = require("cosmic.failure")
@@ -30,6 +31,8 @@ local record Drawing
     from: integer
     past: integer
     text: string
+    --- All the words, if some of them were deleted since.
+    whole?: string
     box?: {number}
   end
   record Mark
@@ -90,18 +93,37 @@ local function settled(place: Drawing.Place, body: string): Drawing.Place
   return { from = near, past = near, text = place.text, box = place.box }
 end
 
+--- Returns the place of `words` in `body` that is nearest to the byte `near` and touches the bytes from `from` to before `past`, or nil.
+local function returned(words: string, body: string, near: integer, from: integer, past: integer): integer?
+  local first = math.max(1, from - #words + 1)
+  local at = nearest(body:sub(first, past + #words - 2), words, near - first + 1)
+  return if at ~= nil then first + at - 1 else nil end
+end
+
 --- Returns `place` after the change `its`, which made the text `body`, and whether more than its position changed.
 local function moved(place: Drawing.Place, its: Updates.Change, body: string): (Drawing.Place, boolean)
   local past, more = its.at + #its.was, #its.now - #its.was
+  local whole = place.whole or place.text
+  --- Returns the place with the words from `from` to before `to`. If none are left, the mark waits for all of them.
   local function at(from: integer, to: integer): Drawing.Place
-    return { from = from, past = to, text = if to > from then body:sub(from, to - 1) else place.text end, box = place.box }
+    local text = body:sub(from, to - 1)
+    if text:find("[%w\128-\255]") == nil and whole:find("[%w\128-\255]") ~= nil then
+      return { from = from, past = from, text = whole, box = place.box }
+    end
+    -- Words that someone added are a part of the whole from now on.
+    local less = text ~= whole and (#its.now < #its.was or whole:find(text, 1, true) ~= nil)
+    return { from = from, past = to, text = text, whole = if less then whole else nil end, box = place.box }
   end
-  if gone(place) and #its.now >= #place.text then
-    -- The words can come back, for example by `Undo`.
-    local back = nearest(its.now, place.text, place.from - its.at + 1)
-    if back ~= nil then return at(its.at + back - 1, its.at + back - 1 + #place.text), true end
+  if place.text ~= "" and (gone(place) or place.whole ~= nil) and its.at - #whole <= place.past and place.from <= past + #whole then
+    -- The words can come back, by `Undo` or letter by letter.
+    local back = returned(whole, body, place.from, its.at, its.at + #its.now)
+    if back ~= nil then
+      return { from = back, past = back + #whole, text = whole, box = place.box }, true
+    end
   end
-  if past <= place.from then return at(place.from + more, place.past + more), false end
+  if past <= place.from then
+    return { from = place.from + more, past = place.past + more, text = place.text, whole = place.whole, box = place.box }, false
+  end
   if its.at >= place.past then return place, false end
   if its.at >= place.from and past <= place.past then
     return at(place.from, place.past + more), true
@@ -121,9 +143,9 @@ local function with(mark: Drawing.Mark, on: Drawing.Place, to?: Drawing.Place): 
   return { id = mark.id, kind = mark.kind, on = on, to = to, points = mark.points, path = mark.path, text = mark.text }
 end
 
---- Returns `marks` after their text changed from `was` to `now`, and whether more than their positions changed.
-function Drawing.moved(marks: {Drawing.Mark}, was: string, now: string): Drawing.Moved
-  local its, touched = Updates.difference(was, now), false
+--- Returns `marks` after the change `its` of their text, which is `now` since, and whether more than their positions changed.
+function Drawing.moved(marks: {Drawing.Mark}, its: Updates.Change, now: string): Drawing.Moved
+  local touched = false
   local out: mut {Drawing.Mark} = {}
   for i, one in ipairs(marks) do
     local on, changed = moved(one.on, its, now)
@@ -136,15 +158,6 @@ function Drawing.moved(marks: {Drawing.Mark}, was: string, now: string): Drawing
     out[i] = with(one, on, to)
   end
   return { marks = out, touched = touched }
-end
-
---- Returns `marks`, which fit an earlier text, with the places of their words in `body`.
-function Drawing.settled(marks: {Drawing.Mark}, body: string): {Drawing.Mark}
-  local out: mut {Drawing.Mark} = {}
-  for i, one in ipairs(marks) do
-    out[i] = with(one, settled(one.on, body), if one.to ~= nil then settled(one.to!, body) else nil end)
-  end
-  return out
 end
 
 --- Returns an id that no mark of `marks` has.
@@ -194,7 +207,14 @@ function Drawing.taken(marks: {Drawing.Mark}, data: string, body: string): ({Dra
   local function place(spot: Host.Spot): Drawing.Place
     local from = Lines.byte(body, spot.from) + 1
     local past = math.max(from, Lines.byte(body, spot.to) + 1)
-    return { from = from, past = past, text = body:sub(from, past - 1), box = spot.box }
+    -- The words are deleted, or the text has changed since the page sent this.
+    if spot.from == spot.to then
+      return { from = from, past = from, text = spot.text, box = spot.box }
+    end
+    if body:sub(from, past - 1) ~= spot.text then
+      return settled({ from = from, past = from, text = spot.text, box = spot.box }, body)
+    end
+    return { from = from, past = past, text = spot.text, box = spot.box }
   end
   local id = its.id or ""
   return put(marks, { id = if id == "" then new_id(marks) else id end, kind = its.kind, on = place(its.on), to = if its.to ~= nil then place(its.to!) else nil end, points = its.points, path = its.path, text = its.text })
@@ -253,6 +273,11 @@ local function byte_of(body: string, at: string): integer
   return from + math.min((utf8.offset(text, math.tointeger(tonumber(char)) or 1) or (#text + 1)) - 1, #text)
 end
 
+--- Returns `text` without the control characters that XML does not have.
+local function clean(text: string): string
+  return (text:gsub("[%z\1-\8\11\12\14-\31]", " "))
+end
+
 local function number(value: number): string
   return (("%.1f"):format(value):gsub("%.0$", ""))
 end
@@ -283,7 +308,13 @@ function Drawing.write(marks: {Drawing.Mark}, body: string, name: string): (stri
   end
   line()
   for _, one in ipairs(marks) do
-    local its: mut {string: string} = { id = one.id, ["data-on"] = one.on.text, ["data-on-at"] = position(body, one.on.from), ["data-on-near"] = near(one.on) }
+    local its: mut {string: string} = { id = one.id }
+    local function placed(attribute: string, place: Drawing.Place)
+      its[attribute], its[attribute .. "-at"], its[attribute .. "-near"] = if gone(place) then "" else clean(place.text) end, position(body, place.from), near(place)
+      local whole = if gone(place) then place.text else place.whole end
+      if whole ~= nil then its[attribute .. "-was"] = clean(whole) end
+    end
+    placed("data-on", one.on)
     local function boxed(attribute: string, box?: {number})
       if box == nil then return end
       local all: mut {string} = {}
@@ -294,7 +325,7 @@ function Drawing.write(marks: {Drawing.Mark}, body: string, name: string): (stri
     end
     boxed("data-on-box", one.on.box)
     if one.to ~= nil then
-      its["data-to"], its["data-to-at"], its["data-to-near"] = one.to!.text, position(body, one.to!.from), near(one.to!)
+      placed("data-to", one.to!)
       boxed("data-to-box", one.to!.box)
     end
     local at, element = one.points, "path"
@@ -326,8 +357,11 @@ function Drawing.write(marks: {Drawing.Mark}, body: string, name: string): (stri
       end
     end
     out[#out + 1] = { kind = "start", name = element, attributes = its }
-    titled(Drawing.title(one))
-    if one.kind == "text" then out[#out + 1] = { kind = "text", text = one.text or "" } end
+    titled(clean(Drawing.title(one)))
+    if one.kind == "text" then
+      local said = clean(one.text or "")
+      out[#out + 1] = { kind = "text", text = said }
+    end
     out[#out + 1] = { kind = "end", name = element }
     line()
   end
@@ -364,7 +398,14 @@ function Drawing.read(text: string, body: string): ({Drawing.Mark}) | (nil, Fail
       local from, rect, near = byte_of(body, its[words .. "-at"] or ""), numbers(its[words .. "-box"]), its[words .. "-near"] or ""
       local found = if near ~= "" then Fragment.find(body, near, from, true) else nil end
       if found ~= nil then from = found.from end
-      return settled({ from = from, past = from, text = its[words] or "", box = if rect ~= nil and #rect == 4 then rect else nil end }, body)
+      local left, whole, box = its[words] or "", its[words .. "-was"] or "", if rect ~= nil and #rect == 4 then rect else nil end
+      if left == "" and whole ~= "" then
+        -- These words were deleted. Equal words at another place are not the ones that the mark is on.
+        local back = returned(whole, body, from, from, from + 1)
+        return { from = back or from, past = if back ~= nil then back + #whole else from end, text = whole, box = box }
+      end
+      local on = settled({ from = from, past = from, text = left, box = box }, body)
+      return { from = on.from, past = on.past, text = on.text, whole = if whole ~= "" then whole else nil end, box = box }
     end
     local points: {number}? = nil
     if kind == "arrow" and its["x1"] ~= nil then

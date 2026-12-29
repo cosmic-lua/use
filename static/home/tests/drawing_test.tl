@@ -5,6 +5,7 @@ local Drawing = require("lib.drawing")
 local Host = require("lib.host")
 local Json = require("cosmic.json")
 local Test = require("cosmic.test")
+local Updates = require("lib.updates")
 
 Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
 
@@ -17,26 +18,30 @@ local function one(mark: string, body: string): Drawing.Mark
   return marks[1]!
 end
 
+local function change(marks: {Drawing.Mark}, was: string, now: string): Drawing.Moved
+  return Drawing.moved(marks, Updates.difference(was, now), now)
+end
+
 --- Returns the words of the mark `mark` after `body` changed to `now`, or "gone".
 local function after(mark: Drawing.Mark, body: string, now: string): string
-  local on = Drawing.moved({ mark }, body, now).marks[1]!.on
+  local on = change({ mark }, body, now).marks[1]!.on
   assert(on.past == on.from or now:sub(on.from, on.past - 1) == on.text)
   return if on.past == on.from then "gone" else on.text end
 end
 
 local function test_a_mark_follows_its_words()
   local cups = one('<rect data-on="two cups"/>', TEXT)
-  local function change(was: string, now: string): string
+  local function with(was: string, now: string): string
     local from, to = TEXT:find(was, 1, true)
     return after(cups, TEXT, TEXT:sub(1, from! - 1) .. now .. TEXT:sub(to! + 1))
   end
-  assert(change("# Soup", "# Soup for ten — ok") == "two cups")
-  assert(change("Buy ", "Buy at once ") == "two cups")
-  assert(change(" of beans, and", " or so, and") == "two cups")
-  assert(change("two cups", "two big cups") == "two big cups")
-  assert(change("two cups", "two") == "two")
-  assert(change("two cups ", "") == "gone")
-  assert(change("Buy two", "Take") == "cups")
+  assert(with("# Soup", "# Soup for ten — ok") == "two cups")
+  assert(with("Buy ", "Buy at once ") == "two cups")
+  assert(with(" of beans, and", " or so, and") == "two cups")
+  assert(with("two cups", "two big cups") == "two big cups")
+  assert(with("two cups", "two") == "two")
+  assert(with("two cups ", "") == "gone")
+  assert(with("Buy two", "Take") == "cups")
   -- One large change that has the words again, as from an agent that writes the whole text.
   assert(after(cups, TEXT, "New.\n\n" .. TEXT:gsub("beans", "peas"):gsub("Buy", "Take")) == "two cups")
 end
@@ -44,10 +49,43 @@ end
 local function test_words_that_come_back_get_their_mark()
   local cups = one('<rect data-on="two cups"/>', TEXT)
   local less = TEXT:gsub("two cups of ", "")
-  local gone = Drawing.moved({ cups }, TEXT, less)
+  local gone = change({ cups }, TEXT, less)
   assert(gone.touched and Drawing.title(gone.marks[1]!) == "Box around “two cups” (deleted)", Drawing.title(gone.marks[1]!))
-  assert(Drawing.moved(gone.marks, less, "x" .. less).marks[1]!.on.text == "two cups")
-  assert(Drawing.moved(gone.marks, less, TEXT).marks[1]!.on.from == cups.on.from)
+  assert(change(gone.marks, less, "x" .. less).marks[1]!.on.text == "two cups")
+  assert(change(gone.marks, less, TEXT).marks[1]!.on.from == cups.on.from)
+end
+
+local function test_words_deleted_letter_by_letter_come_back()
+  local at = assert(TEXT:find("two cups", 1, true))
+  local marks: {Drawing.Mark} = { one('<rect data-on="two cups"/>', TEXT) }
+  local body = TEXT
+  local function to(now: string)
+    marks, body = change(marks, body, now).marks, now
+  end
+  for n = 7, 0, -1 do
+    to(TEXT:sub(1, at - 1 + n) .. TEXT:sub(at + 8))
+  end
+  assert(marks[1]!.on.past == marks[1]!.on.from and marks[1]!.on.text == "two cups")
+  local left = body
+  for n = 1, 8 do
+    to(TEXT:sub(1, at - 1 + n) .. TEXT:sub(at + 8))
+  end
+  assert(marks[1]!.on.from == at and marks[1]!.on.text == "two cups" and marks[1]!.on.whole == nil, marks[1]!.on.text)
+  -- The same words at another place are other words.
+  to(left)
+  to(left .. "Wash two cups.\n")
+  assert(marks[1]!.on.past == marks[1]!.on.from)
+  local again = assert(Drawing.read(assert(Drawing.write(marks, body, "x")), body))
+  assert(again[1]!.on.past == again[1]!.on.from and again[1]!.on.text == "two cups" and again[1]!.on.from == marks[1]!.on.from)
+end
+
+local function test_a_mark_from_the_page_fits_a_text_that_changed_meanwhile()
+  local at = TEXT:find("two cups", 1, true)! - 1
+  local function taken(now: string): Drawing.Place
+    return assert(Drawing.taken({}, assert(Json.encode({ kind = "box", on = { from = at, to = at + 8, text = "two cups" } })), now))[1]!.on
+  end
+  assert(taken("New line.\n" .. TEXT).from == at + 11)
+  assert(taken((TEXT:gsub("two cups ", ""))).text == "two cups")
 end
 
 local function test_a_file_finds_the_words_nearest_to_the_old_place()
@@ -176,7 +214,33 @@ local function test_a_program_draws()
     drawn(desk, "s.md", "Cook")
     desk:ctl("s.md", "erase m1")
     assert(desk.refused ~= nil and desk:file("s.md.marks.svg") == "<svg><circle/></svg>")
+    desk:ctl("s.md", "draw")
+    desk:press("s.md", "Undo")
+    assert(desk:file("s.md.marks.svg") == "<svg><circle/></svg>")
   end, { files = { ["s.md"] = TEXT } })
+end
+
+local function test_undo_leaves_the_other_marks_on_their_words()
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb s.md")
+    desk:press("s.md", "Edit")
+    box(desk, "s.md", "beans, and")
+    box(desk, "s.md", "Cook")
+    desk:type("s.md", (TEXT:gsub("beans, and", "peas, and")))
+    drawn(desk, "s.md", "peas, and Cook")
+    desk:ctl("s.md", "draw")
+    desk:press("s.md", "Undo")
+    drawn(desk, "s.md", "peas, and")
+  end, { files = { ["s.md"] = TEXT } })
+end
+
+local function test_an_empty_text_keeps_the_marks_of_its_file()
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb s.md")
+    drawn(desk, "s.md", "-")
+    box(desk, "s.md", "")
+    assert(desk:file("s.md.marks.svg")!:find('data-on-was="Cook"', 1, true) ~= nil)
+  end, { files = { ["s.md"] = "", ["s.md.marks.svg"] = '<svg><rect data-on="Cook"/></svg>' } })
 end
 
 local function test_a_window_without_a_name_has_no_marks()

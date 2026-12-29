@@ -3205,7 +3205,7 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     if words ~= nil then return edited(part, words) end
     local does = if part.windows ~= nil then COLUMN else WINDOW end
     local command = if WORDS[rest] == true then does[rest:lower()] else nil end
-    if part.windows == nil and rest ~= "Draw" then
+    if part.windows == nil then
       local pressed, input = word == "press", part.input == true
       -- The name of a window in a tag leads to that window, even if a program handles the presses there.
       if pressed and goes_to(rest, part) then return true end
@@ -3347,7 +3347,11 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     return true
   end
   if part.windows == nil and (word == "draw" or word == "stroke" or word == "erase") then
-    return going.sheet(part):control(word, rest, part.body)
+    local ok, why = going.sheet(part):control(word, rest, part.body)
+    -- The page shows what the person drew until it gets the marks again.
+    if ok ~= nil then return true end
+    if word ~= "draw" then going.drawn(part, false) end
+    return nil, why
   end
   local does = (if part.windows ~= nil then COLUMN else WINDOW end)[word]
   if does == nil then return nil, Failure.new(word .. ": there is no such command of ctl") end
