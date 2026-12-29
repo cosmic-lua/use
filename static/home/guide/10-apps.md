@@ -36,7 +36,7 @@ After you change the program, click `Stop` in the window of the app, and run it 
 
 ## a command for the window
 
-A program knows the window where you ran its line: `Link.from`, or `$FROMID` in the shell. This command shows another file in that window. Store it as `~/apps/Go/main.tl`, and run `Go guide/11-your-page.md` in this tag. A name in a tag starts at the home folder:
+A program knows the window where you ran its line: `Link.from`, or `$FROMID` in the shell. This command shows another file in that window. Store it as `~/apps/Here/main.tl`, and run `Here guide/11-your-page.md` in this tag. A name in a tag starts at the home folder:
 
 ```tl
 local Link = require("lib.link")

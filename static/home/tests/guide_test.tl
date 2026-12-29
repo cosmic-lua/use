@@ -58,9 +58,9 @@ local function test_the_programs_of_the_guide_run()
     desk:follow("guide/+Dice", "Roll")
     desk:text("guide/+Dice", "You rolled")
     local called = "guide/08-several-agents.md"
-    -- The command `Go` shows another file in the window of its line.
+    -- The command `Here` shows another file in the window of its line.
     local id = desk:window("guide/09-programs.md").id
-    desk:line("guide/09-programs.md", "Go guide/08-several-agents.md")
+    desk:line("guide/09-programs.md", "Here guide/08-several-agents.md")
     desk:text("guide/08-several-agents.md", "# 8. ")
     assert(desk:window("guide/08-several-agents.md").id == id, desk:picture())
     -- `Undo` brings back the old text with its name.
@@ -72,7 +72,7 @@ local function test_the_programs_of_the_guide_run()
     desk:text("guide/08-several-agents.md", "# 8. ")
     -- Files with the same text, and a folder without its slash.
     for _, name in ipairs({ "a.md", "b.md", "practice" }) do
-      desk:line(called, "Go " .. name)
+      desk:line(called, "Here " .. name)
       called = if name == "practice" then "practice/" else name end
       desk:wait(called, function(): true?
         local window = desk:has(called)
@@ -90,7 +90,7 @@ local function test_the_programs_of_the_guide_run()
     -- In the window of an output.
     desk:line("home.md", "echo hello")
     desk:text("+echo", "hello")
-    desk:line("+echo", "Go a.md")
+    desk:line("+echo", "Here a.md")
     desk:text("a.md", "same")
     shows(desk, "a.md", "rendered", true)
     desk:press("a.md", "Undo")
@@ -104,5 +104,5 @@ local function test_the_programs_of_the_guide_run()
     desk:text("b.md", "same")
     desk:press(typed, "Undo")
     assert(desk:window("+echo").id == typed, desk:picture())
-  end, { files = { ["a.md"] = "same", ["b.md"] = "same", ["practice/bring.tl"] = program("guide/09-programs.md"), ["apps/Dice/main.tl"] = program("guide/10-apps.md"), ["apps/Go/main.tl"] = program("guide/10-apps.md", "Go") } })
+  end, { files = { ["a.md"] = "same", ["b.md"] = "same", ["practice/bring.tl"] = program("guide/09-programs.md"), ["apps/Dice/main.tl"] = program("guide/10-apps.md"), ["apps/Here/main.tl"] = program("guide/10-apps.md", "Here") } })
 end

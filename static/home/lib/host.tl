@@ -56,6 +56,10 @@ local record Host
     "colors"
     --- The matches of a search in the window `id`, as pairs of positions in `ranges`.
     "finds"
+    --- The list below the tag of `id`, in `choices`, and the number of the chosen one, `at`: 0 if nothing fits, and nothing if there is no list any
+    --- more. The host sends the keys of the list and a press on a line to `ctl`, as `pick up`, `pick down`, `pick write` for Tab, `pick end` for Escape, or
+    --- `pick N`, and `pick gone` when the tag loses the cursor. For `Go` and `Do` (`does`), it writes the word and a space after the bar of the page.
+    "choices"
     --- The short forms of the times in the rendered texts, in `times`.
     "times"
     --- The colors, fonts and sizes, in `theme`. The first one comes before the first `layout`.
@@ -68,8 +72,6 @@ local record Host
 
     --- Keep the `key` for the server `host` outside of the machine. Only boot.tl sends this, before it becomes the program of the windows.
     "keep"
-    --- Sign in to GitHub for the window `id`. The host tells it each step by a line `github` of `ctl`, and keeps the token outside of the machine.
-    "github"
 
     --- The program has sent its first state.
     "ready"
@@ -328,6 +330,14 @@ local record Host
     tags?: Side
   end
 
+  --- A line of the list below a tag, and the words at its right end, such as a key.
+  record Choice
+    text: string
+    note?: string
+    --- Whether it is a command of a tag, which has the color of one.
+    here?: boolean
+  end
+
   --- A line of the program. The fields that go with each `kind` are above.
   record Message
     kind: Kind
@@ -356,6 +366,8 @@ local record Host
     tool?: string
     colors?: {string: {integer}}
     units?: integer
+    choices?: {Choice}
+    at?: integer
     times?: {string: string}
     theme?: Theme
     shortcuts?: {string: string}

@@ -1,0 +1,207 @@
+--- What a few letters find in the list below `Go` and `Do`.
+
+local Desk = require("tests.desk")
+local Lines = require("lib.lines")
+local Palette = require("lib.palette")
+local String = require("cosmic.string")
+local Test = require("cosmic.test")
+
+Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
+
+--- Returns the texts of the best of `names`, with spaces between them.
+local function best(query: string, names: {string}): string
+  local items: mut {Palette.Item} = {}
+  for n, name in ipairs(names) do
+    items[n] = { text = name, does = name }
+  end
+  local out: mut {string} = {}
+  for n, one in ipairs(Palette.best(query, items, 3)) do
+    out[n] = one.text
+  end
+  return table.concat(out, " ")
+end
+
+local function test_the_start_of_a_name_comes_first()
+  assert(best("pl", { "guide/apple.md", "lib/plan.tl", "x/my-plan.md" }) == "lib/plan.tl x/my-plan.md guide/apple.md")
+  assert(best("PLAN", { "a/plan", "plane" }) == "a/plan plane")
+end
+
+local function test_letters_in_order_are_enough()
+  assert(best("gcol", { "guide/05-columns.md", "lib/colors.tl" }) == "guide/05-columns.md")
+  assert(best("xyz", { "lib/colors.tl" }) == "")
+end
+
+local function test_all_words_must_fit_and_equal_ones_keep_their_order()
+  assert(best("guide md", { "guide/a.md", "guide/b.md", "lib/c.md" }) == "guide/a.md guide/b.md")
+  assert(best("", { "z", "a", "m", "b" }) == "z a m")
+end
+
+--- Returns the list that the page shows now, with a `>` before the chosen line, and "" without a list.
+local function listed(desk: Desk): string
+  local out: mut {string} = {}
+  for i = #desk.said, 1, -1 do
+    local one = desk.said[i]!
+    if one.kind == "choices" then
+      if one.at == 0 then return "nothing fits" end
+      for n, choice in ipairs(one.choices or {}) do
+        out[n] = (if n == one.at then ">" else "" end) .. choice.text
+      end
+      break
+    end
+  end
+  return table.concat(out, " ")
+end
+
+--- Types `line` after the bar of `id`.
+local function types(desk: Desk, id: string, line: string)
+  local tag = (if id == "page" then desk.page_tag else desk.parts[id]!.tag end):match("^[^|]*")! .. "| " .. line
+  if id == "page" then desk.page_tag = tag else desk.parts[id]!.tag = tag end
+  desk:write(id .. "/tag", tag)
+end
+
+local function test_go_finds_windows_and_files()
+  Desk.run(function(desk)
+    desk:line("home.md", "New sub/plan.md")
+    local plan = desk:window("sub/plan.md").id
+    local home = desk:window("home.md").id
+    desk:ctl(home, "held {}")
+    -- The page writes the word itself, for the key and for a program.
+    desk:ctl(home, "run Go")
+    assert(desk.said[#desk.said - 1]!.how == "Go" or desk.said[#desk.said]!.how == "Go")
+    types(desk, "page", "Go ")
+    -- Enter goes to the window where the person was before.
+    assert(String.starts_with(listed(desk), ">sub/plan.md home.md "), listed(desk))
+    types(desk, "page", "Go zet")
+    assert(String.starts_with(listed(desk), ">sub/zeta.txt"), listed(desk))
+    desk:ctl("page", "pick 1")
+    local zeta = desk:window("sub/zeta.txt").id
+    assert(listed(desk) == "" and String.ends_with(desk.page_tag, " | "), desk.page_tag)
+    -- A typed line does the same, also in the tag of a window. Tab keeps the choice, and the number of the line.
+    types(desk, plan, "Go sub/pla:1")
+    assert(listed(desk) == ">sub/plan.md sub/plane.md", listed(desk))
+    desk:ctl(plan, "pick down")
+    desk:ctl("page", "pick down")
+    desk:ctl(plan, "pick write")
+    assert(String.ends_with(desk.parts[plan]!.tag, "| Go sub/plane.md:1") and listed(desk) == ">sub/plane.md", listed(desk))
+    desk.focused = ""
+    desk:line(plan, "Go zeta")
+    assert(desk.focused == zeta and listed(desk) == "")
+    -- A window that closed in the meantime opens again.
+    types(desk, "page", "Go zeta")
+    desk:press(zeta, "Del")
+    desk:ctl("page", "pick 1")
+    desk:text("sub/zeta.txt", "zeta")
+  end, { files = { ["sub/plan.md"] = "", ["sub/plane.md"] = "", ["sub/zeta.txt"] = "zeta" } })
+end
+
+local function test_the_words_as_typed_come_first()
+  assert(best("show 1 w", { "Show 1 Column", "Show 1 Window" }) == "Show 1 Window Show 1 Column")
+end
+
+local function test_a_place_has_the_letter_of_the_window()
+  for n, letter in ipairs({ "a", "b" }) do
+    assert(Lines.letter(n) == letter)
+  end
+  for _, n in ipairs({ 26, 27, 52, 53, 702 }) do
+    assert(Lines.place(Lines.letter(n)) == n)
+  end
+end
+
+local function test_the_whole_name_comes_first()
+  assert(best("plan.md", { "sub/plan.md", "plan.md" }) == "plan.md sub/plan.md")
+end
+
+local function test_do_runs_a_command_and_the_line_of_the_page_comes_back()
+  Desk.run(function(desk)
+    local function line(wanted: string)
+      assert(listed(desk) == "" and String.ends_with(desk.page_tag, "| " .. wanted), desk.page_tag)
+    end
+    types(desk, "page", "echo hi")
+    desk:ctl("page", "pick over echo hi")
+    types(desk, "page", "Do ")
+    types(desk, "page", "Do")
+    desk:ctl("page", "pick gone")
+    line("echo hi")
+    desk:ctl("page", "pick over echo hi")
+    types(desk, "page", "Do newc")
+    assert(listed(desk) == ">Newcol", listed(desk))
+    desk:ctl("page", "pick end")
+    line("echo hi")
+    local columns = #desk.columns
+    desk:ctl("page", "pick over echo hi")
+    types(desk, "page", "Do newc")
+    desk:ctl("page", "pick 1")
+    assert(#desk.columns == columns + 1)
+    line("echo hi")
+    -- Also if nothing fits, and if the cursor goes elsewhere.
+    desk:ctl("page", "pick over echo hi")
+    types(desk, "page", "Do zzqq")
+    assert(listed(desk) == "nothing fits", listed(desk))
+    desk:ctl("page", "pick gone")
+    line("echo hi")
+    -- A person who types the word has no line that comes back.
+    desk:ctl("page", "pick over echo hi")
+    for _, one in ipairs({ "Go ", "foo", "", "D", "Do", "Do ", "Do ma" }) do
+      types(desk, "page", one)
+    end
+    desk:ctl("page", "pick end")
+    line("")
+  end)
+end
+
+local function test_do_begins_with_the_commands_of_the_tag()
+  Desk.run(function(desk)
+    local home = desk:window("home.md").id
+    types(desk, home, "Do ")
+    assert(String.starts_with(listed(desk), ">Edit Get Del Left "), listed(desk))
+    types(desk, home, "")
+    -- In the page, the commands of the window where the person was are first, and they are for that window.
+    desk:line("home.md", "New plan.md")
+    local plan = desk:window("plan.md").id
+    desk:write(plan .. "/tag", (desk.parts[plan]!.tag:gsub(" |", " date |")))
+    desk:ctl(plan, "held {}")
+    types(desk, "page", "Do ")
+    assert(listed(desk):find("Del .*date Back Newcol Tidy List Map Talk Draw") ~= nil and listed(desk):find("Undo", 1, true) == nil, listed(desk))
+    types(desk, "page", "Do del")
+    assert(listed(desk) == ">Del Delcol", listed(desk))
+    desk:ctl("page", "pick 1")
+    assert(desk:has("plan.md") == nil and desk:has("home.md") ~= nil, desk:picture())
+  end)
+end
+
+--- The words of a window whose program takes lines are presses, and no message for the program.
+local function test_do_closes_the_window_of_a_program_that_takes_lines()
+  Desk.run(function(desk)
+    desk:line("home.md", "win run -i Hears")
+    desk:text("+Hears", "ready")
+    local id = desk:window("+Hears").id
+    desk:write(id .. "/tag", (desk.parts[id]!.tag:gsub(" |", " Allow |")))
+    desk:ctl(id, "held {}")
+    types(desk, "page", "Do allow")
+    desk:ctl("page", "pick 1")
+    desk:text("+Hears", "press Allow")
+    types(desk, "page", "Do del")
+    desk:ctl("page", "pick 1")
+    desk:wait("the end of the window", function(): true?
+      return if desk:has("+Hears") == nil then true else nil end
+    end)
+  end, { files = { ["apps/Hears/main.tl"] = [[
+local Link = require("lib.link")
+local events = assert(Link.follow(Link.own))
+assert(Link.write(Link.own .. "/ctl", "input"))
+assert(Link.write(Link.own .. "/add", "ready\n"))
+for event in events do
+  assert(Link.write(Link.own .. "/add", tostring(event["kind"]) .. " " .. tostring(event["text"]) .. "\n"))
+end
+]] } })
+end
+
+--- `Do` hides the commands of the tag, so it does not stay there when the person goes elsewhere.
+local function test_the_word_leaves_the_tag_with_its_list()
+  Desk.run(function(desk)
+    local home = desk:window("home.md").id
+    types(desk, home, "Do zzqq")
+    desk:ctl(home, "pick gone")
+    assert(String.ends_with(desk.parts[home]!.tag, " | ") and listed(desk) == "", desk.parts[home]!.tag)
+  end)
+end
