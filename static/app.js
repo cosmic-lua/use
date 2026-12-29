@@ -400,7 +400,7 @@ function handle(part, into) {
     const move = event => {
       last = event;
       if (!moved && Math.hypot(event.clientX - down.clientX, event.clientY - down.clientY) < 4) return;
-      moved = true; document.documentElement.classList.add('dragging'); box.classList.add('held');
+      moved = true; document.documentElement.classList.add('dragging'); box.classList.add('held'); view.frame();
       // On the number of a column, the window waits for the release of the button.
       onto?.classList.remove('onto'); onto = part.kind === 'window' ? document.elementFromPoint(event.clientX, event.clientY)?.closest('.numbers > button') : undefined; onto?.classList.add('onto');
       if (onto) { back(); for (const parts of before.keys()) parts.lay(); return; }
@@ -412,7 +412,7 @@ function handle(part, into) {
       for (const parts of before.keys()) parts.lay();
     };
     addEventListener('pointermove', move, {signal});
-    addEventListener('pointerup', () => { end(); if (onto) write(`${part.id}/ctl`, `move ${onto.dataset.n}`); else if (moved) keep(); else part.within.most(part); }, {signal});
+    addEventListener('pointerup', () => { end(); if (onto) write(`${part.id}/ctl`, `move ${onto.dataset.n}`); else if (moved) { keep(); view.draw(); } else part.within.most(part); }, {signal});
     addEventListener('pointercancel', () => { end(); back(); for (const parts of before.keys()) parts.lay(); }, {signal});
   });
   box.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); part.within.most(part); } });
@@ -634,16 +634,27 @@ const view = {
     while (numbers.children.length > all.length + 1) numbers.lastChild.remove();
     while (numbers.children.length < all.length + 1) {
       const one = document.createElement('button'), n = numbers.children.length + 1; one.textContent = one.dataset.n = n; one.tabIndex = -1;
-      one.addEventListener('mousedown', event => event.preventDefault()); one.addEventListener('click', () => this.go(n)); numbers.append(one);
+      one.addEventListener('mousedown', event => event.preventDefault()); one.addEventListener('click', () => this.go(n)); one.addEventListener('mouseenter', () => { one.title = this.says(n); }); numbers.append(one);
     }
     [...numbers.children].forEach((one, n) => {
       const shows = seen.includes(all[n]);
-      // The number shows the most urgent state of the windows in the column, in view or not. The person sees the end of a work in the current window itself.
-      const state = URGENT.find(state => all[n]?.windows.all.some(one => one.now === state && !(one === current && (state === 'done' || state === 'error')))) ?? ''; one.dataset.state = state;
-      one.classList.toggle('seen', shows); one.ariaCurrent = shows ? 'true' : null; one.classList.toggle('next', n === all.length); one.ariaLabel = n === all.length ? 'A new column' : `Column ${n + 1}${state ? `, ${state}` : ''}`;
+      // The number shows the most urgent state of the windows in the column, in view or not, until that state changes.
+      const state = URGENT.find(state => all[n]?.windows.all.some(one => one.now === state)) ?? ''; one.dataset.state = state;
+      one.classList.toggle('seen', shows); one.classList.toggle('empty', all[n]?.windows.all.length === 0); one.ariaCurrent = shows ? 'true' : null; one.classList.toggle('next', n === all.length); one.ariaLabel = n === all.length ? 'A new column' : `Column ${n + 1}${state ? `, ${state}` : ''}`;
     });
     numbers.classList.toggle('some', all.length > 1);
+    this.frame();
     const one = numbers.children[this.at]; numbers.scrollLeft = one.offsetLeft - (numbers.clientWidth - one.offsetWidth) / 2;
+  },
+  /** Puts one frame around the numbers in view. It moves with the columns. */
+  frame() {
+    const {numbers, at, seen} = this, one = numbers.children[at], last = numbers.children[at + seen.length - 1];
+    if (one && last) { numbers.style.setProperty('--from', `${one.offsetLeft}px`); numbers.style.setProperty('--wide', `${last.offsetLeft + last.offsetWidth - one.offsetLeft}px`); }
+  },
+  /** Returns what is in the column `n`, in words, such as `3: +Demo waits for you`. */
+  says(n) {
+    const words = {blocked: ' waits for you', error: ' failed', working: ' works', done: ' is done'}, column = columns.all[n - 1];
+    return column ? `${n}: ${column.windows.all.map(({name, now}) => (name || 'a window without a name') + (words[now] ?? '')).join(', ') || 'empty'}` : 'A new column';
   },
   /** Reports the columns in view, which windows/main.tl uses to place a new window, and the widths, which it stores. */
   tell() {

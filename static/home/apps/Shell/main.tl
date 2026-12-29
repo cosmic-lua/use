@@ -53,7 +53,8 @@ local function whole(text: string): integer
 end
 
 local env = Env.all()
-env["PS1"], env["PS2"], env["TERM"] = MARK, MORE, "dumb"
+-- On a Mac, cosmic starts by way of `/bin/sh`, which drops PS1.
+env["MARK"], env["PS1"], env["PS2"], env["TERM"] = MARK, nil, MORE, "dumb"
 env["PWD"], env["FROMID"] = assert(sys.getcwd()), own
 local events = assert(Link.follow(own))
 --- Whether the last text on the page ends its line. A window that shows an earlier shell already has the line that starts this one.
@@ -148,8 +149,9 @@ Poll.run(function()
     end
     ends()
   end)
+  send("PS1=$MARK; unset MARK")
   send(commands())
-  --- The number of prompts that do not show: the first one, before the definitions of the commands.
+  --- The number of prompts that do not show: the first one, before the definitions of the commands. What comes before it is the shell's own prompt.
   local quiet = 1
   local rest = ""
   while true do
@@ -159,7 +161,7 @@ Poll.run(function()
     while true do
       local from, past, folder = rest:find(FOLDER)
       if from == nil or past == nil or folder == nil then break end
-      says(plain(rest:sub(1, from - 1)))
+      if prompts > 0 then says(plain(rest:sub(1, from - 1))) end
       prompts = prompts + 1
       rest = rest:sub(past + 1)
       if quiet > 0 then
@@ -173,6 +175,7 @@ Poll.run(function()
         says((if fresh then "" else "\n" end) .. PROMPT)
       end
     end
+    if prompts == 0 then continue end
     local cut = whole(rest)
     says(plain(rest:sub(1, cut - 1)))
     rest = rest:sub(cut)
