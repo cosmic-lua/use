@@ -57,6 +57,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     across.delegate = self
     let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched)); pinch.delegate = self; addGestureRecognizer(pinch); self.pinch = pinch
     let pan = UIPanGestureRecognizer(target: self, action: #selector(panned)); pan.maximumNumberOfTouches = 1; pan.delegate = self; across.addGestureRecognizer(pan); self.pan = pan
+    let beside = Beside(); across.addGestureRecognizer(beside); beside.rests = { [weak self] in self?.rested($0) }; beside.begins = { [weak self] in self?.scrolls(from: $0) }; beside.moves = { [weak self] in self?.scrolled($0) }; beside.ends = { [weak self] in self?.scrolled($0, ends: true) }; beside.rested = { [weak self] in self?.halted.forEach { $0.isEnabled = true }; self?.halted = [] }
     status.follow = { [weak self] piece in
       guard let self, let to = piece.link else { return }
       if to.hasPrefix("!") { self.tag_.press(to.dropFirst().removingPercentEncoding ?? String(to.dropFirst())) } else { self.write("page/ctl", "plumb \(piece.open ?? WindowView.address(to))") }
@@ -436,10 +437,10 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   }
   private var pinch: UIPinchGestureRecognizer?, fingers: [CGPoint] = []
   /// Two fingers that go together show the map, and two that go apart open the window under them. On the page both must move, because one finger that rests is
-  /// another gesture.
+  /// another gesture (`Beside`).
   @objc private func pinched(_ pinch: UIPinchGestureRecognizer) {
     if pinch.state == .began { fingers = (0..<pinch.numberOfTouches).map { pinch.location(ofTouch: $0, in: self) } }
-    guard pinch.state == .changed, fingers.count == 2, pinch.numberOfTouches == 2 else { return }
+    guard halted.isEmpty, pinch.state == .changed, fingers.count == 2, pinch.numberOfTouches == 2 else { return }
     let now = (0..<2).map { pinch.location(ofTouch: $0, in: self) }, both = zip(fingers, now).allSatisfy { hypot($0.x - $1.x, $0.y - $1.y) > 10 }
     if map == nil, both, pinch.scale < 0.75 { fingers = []; show_map() }
     else if let map, pinch.scale > 1.3 { let at = pinch.location(in: map); fingers = []; unmap(map.part(at: at)) }
@@ -457,6 +458,53 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     if pan.state == .began { swiped = false }
     let way = pan.translation(in: self).x
     if !swiped && abs(way) > 60 { swiped = true; turn(by: way < 0 ? 1 : -1) }
+  }
+
+  // MARK: A finger that scrolls beside one that stays still
+
+  /// The column where it scrolls, its windows on a phone, and whether the scroll has gone to another window.
+  private var scroll: (column: String, rows: Pages?, done: Bool)?
+  /// The window below the finger that stays still, its text, and the cursor then.
+  private weak var held: WindowView?
+  private var below: (text: Reader, at: Int, typed: Bool)?
+  private func rested(_ at: CGPoint) {
+    held = windows.values.first { $0.window != nil && !$0.isHidden && $0.superview?.superview?.isHidden == false && $0.bounds.contains($0.convert(at, from: across)) }; let text = held?.view
+    below = text.flatMap { $0.selectedRange.length == 0 ? ($0, $0.selectedRange.location, $0.isFirstResponder) : nil }
+  }
+  /// The scrolls that iOS does, which stop for that time. iOS stops them only for the first swipe of the second finger.
+  private var halted: [UIGestureRecognizer] = []
+  private func scrolls(from at: CGPoint) {
+    if halted.isEmpty {
+      halted = ([across] + columns.values.map(\.rows) + windows.values.flatMap { [$0.body, $0.sheet] as [UIScrollView] }).map(\.panGestureRecognizer).filter(\.isEnabled)
+      halted.forEach { $0.isEnabled = false }
+      // On an iPad, a scroll starts from that window, as in the page. iOS makes it active only after a long press.
+      if !small, map == nil, let held { choose(held) }
+    }
+    // The finger that stays still has selected a word or moved the cursor, which is not what the person wants here.
+    if let (text, at, typed) = below {
+      for one in text.gestureRecognizers ?? [] where one.state == .began || one.state == .changed { one.isEnabled = false; one.isEnabled = true }
+      let was = NSRange(location: min(at, text.content.length), length: 0); if text.selectedRange != was { text.selectedRange = was }
+      if !typed && text.isFirstResponder { text.resignFirstResponder() }
+    }
+    let n = map != nil ? nil : small ? strip.columns.isEmpty ? nil : strip.at : strip.seen.first { columns[strip.columns[$0].id]!.frame.contains(at) }
+    scroll = n.map { let id = strip.columns[$0].id; return (id, small ? columns[id]?.rows : nil, false) }
+  }
+  /// The finger has moved by `y` points down. On a phone, the windows follow it.
+  private func scrolled(_ y: CGFloat, ends: Bool = false) {
+    guard let its = scroll else { return }
+    if let rows = its.rows {
+      if ends { rows.leave(-y, 60) { [weak self] in self?.stopped(rows) } } else { rows.follow(-y) }
+    } else if !its.done && abs(y) > 60, let n = strip.column(of: its.column) { scroll?.done = true; step(by: y < 0 ? 1 : -1, in: strip.columns[n]) }
+    if ends { scroll = nil }
+  }
+  /// Goes to the next window below or above in `column`, and the program makes it larger. In a column that is not active, this is the window where the
+  /// person was last.
+  private func step(by: Int, in column: Message.Column) {
+    guard let last = last(column) else { return }
+    let all = column.windows, next = last === current ? all.firstIndex { $0.id == last.id }! + by : nil
+    if let next, !all.indices.contains(next) { return }
+    let one = next.map { windows[all[$0].id]! } ?? last
+    choose(one); one.place(); write("\(one.id)/ctl", "raise")
   }
 
   // MARK: Keys
