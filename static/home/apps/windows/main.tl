@@ -1122,17 +1122,11 @@ going.last_in = function(column: Part): Part?
 end
 
 going.turn = function(by: integer): (true) | (nil, Failure)
-  if going.view.reported ~= nil then
-    tell({ kind = "turn", by = by })
-  elseif going.view:turn(by) then
-    going.shows()
-  end
+  if going.view:turn(by) then going.shows() end
   return true
 end
 
 going.bring = function(id: string)
-  -- The apps for the Mac and the iPhone do this themselves.
-  if going.view.reported ~= nil then return end
   for i, column in ipairs(columns) do
     local its, moved = column.id == id, false
     for _, one in ipairs(column.windows or {}) do
@@ -1243,7 +1237,7 @@ local function put_in(column: Part, window: Part, from?: Part)
     if here ~= nil and here.size > (largest.size * 2) / 3 then at = own end
   end
   -- In a full column, another window leaves the view for the new one. It is not the one where the person is.
-  if not going.view:whole() and own > 0 and #windows >= going.view.rows then at, share = own, 0 end
+  if not going.view.single and own > 0 and #windows >= going.view.rows then at, share = own, 0 end
   local before = assert(windows[at])
   if body(before) <= 3 * MOST.line then grow(column, before) end
   if share == 0 then share = before.size / 2 end
@@ -1296,7 +1290,7 @@ local function take(all: mut {Part}, part: Part)
     if one == part then
       table.remove(all, i)
       -- The widths belong to the places on the page. A window from outside the view takes the place of this one.
-      if part.windows ~= nil or (not going.view:whole() and #all >= going.view.rows) then return end
+      if part.windows ~= nil or (not going.view.single and #all >= going.view.rows) then return end
       local heir = all[i] or all[i - 1]
       if heir ~= nil then heir.size = heir.size + part.size end
       return
@@ -3798,11 +3792,7 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     if rest ~= "" and rest ~= "all" and rest ~= "share" and rest ~= "tag" then
       return nil, Failure.new("size: write all, share or tag")
     end
-    if going.view.reported ~= nil then
-      tell({ kind = "size", id = part.id, how = rest })
-    else
-      going.sized(part, if rest ~= "" then rest else nil end)
-    end
+    going.sized(part, if rest ~= "" then rest else nil end)
     return true
   end
   if word == "raise" and part ~= nil and part.windows == nil then
@@ -3982,10 +3972,6 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
         return nil, Failure.new(word .. ": write a number" .. (if word == "column" then " from 1 to " .. tostring(#columns) else ", such as " .. word .. " 3" end))
       end
       if word ~= "column" then return Settings.set("page", word, n) end
-      if going.view.reported ~= nil then
-        tell({ kind = "column", n = n })
-        return true
-      end
       -- The person goes to the window where they were last in that column.
       local column = columns[n]!
       local last = going.last_in(column)
@@ -4763,19 +4749,13 @@ local function lay(text: string, restores: boolean): (true) | (nil, Failure)
     end
   end
   going.follow()
-  if going.view.reported == nil then going.view:take(first, widths) end
+  going.view:take(first, widths)
   for column, id in pairs(tops) do
     going.view.tops[column] = id
   end
   laid()
   for _, column in ipairs(back) do
     told(column)
-  end
-  -- From the last to the first, so that the first one is in view at the end even if the page now shows fewer columns.
-  for i = #all, 1, -1 do
-    if restores and going.view.reported ~= nil and all[i]!.seen == true then
-      tell({ kind = "came", id = columns[i]!.id })
-    end
   end
   return true
 end
@@ -4897,12 +4877,12 @@ local function write(path: string, data: string, person: boolean, asker?: string
     if least ~= nil then
       local view = going.view
       local single = said["single"] == true
-      if view.width ~= sizes.page or view.least ~= least or view.single ~= single or view.reported ~= nil then
+      if view.width ~= sizes.page or view.least ~= least or view.single ~= single then
         local was = Json.encode_any(going.layout())
         local last = parts[going.recently]
         local mine = if last ~= nil and last.windows == nil and last.waits == nil then index_of_part(columns, column_of(last)) else 0 end
         local seen = view:has(mine)
-        view.width, view.least, view.single, view.reported = sizes.page, least, single, nil
+        view.width, view.least, view.single = sizes.page, least, single
         view:settle()
         for _, column in ipairs(columns) do
           local _ = view:reveal(column.id, going.recently)
@@ -4933,17 +4913,6 @@ local function write(path: string, data: string, person: boolean, asker?: string
   end
   if person and path == "page/info" then
     going.info = data
-    return true
-  end
-  if person and path == "page/view" then
-    local said, why = Json.decode_object(data)
-    if said == nil then return nil, why end
-    going.unkept = true
-    -- The apps for the Mac and the iPhone hold the view themselves.
-    if said["first"] ~= nil then
-      going.view.first, going.view.reported = Json.string_of(said["first"]) or "", Json.integer_of(said["fits"]) or 1
-      going.view:restore(Json.string_of(said["shares"]) or "{}")
-    end
     return true
   end
   local by = parts[asker or ""]
@@ -5281,9 +5250,9 @@ going.dress = function(text: string): {string}
   return its.faults
 end
 
---- Tells the page how many columns to show, the first one, and their widths.
+--- Tells the page how many windows a column shows.
 going.strip = function()
-  tell({ kind = "strip", count = going.view.count, rows = going.view.rows, first = going.view.first, shares = going.view:stored() })
+  tell({ kind = "strip", rows = going.view.rows })
 end
 
 --- Returns the string in `value`, or nil if it is empty.
@@ -5613,7 +5582,6 @@ Poll.run(function()
       if reads and wanted() ~= going.view.count then
         going.view.count = wanted()
         going.view:settle()
-        tell({ kind = "strip", count = going.view.count })
         going.shows()
       end
       local rows = if reads then math.max(Settings.now().page!.windows!, 1) else going.view.rows end
@@ -5627,7 +5595,7 @@ Poll.run(function()
             local _ = going.view:reveal(column.id, last.id)
           end
         end
-        tell({ kind = "strip", rows = rows })
+        going.strip()
         going.shows()
       end
       if its ~= nil then
