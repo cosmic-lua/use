@@ -128,6 +128,9 @@ local function test_a_fault_that_an_app_prints_leads_to_its_line()
     out = desk:text("proj/+Worse", "apps/Worse/part.tl:1").body
     desk:ctl("proj/+Worse", "look " .. tostring(assert(out:find("part.tl:1", 1, true)) - 1))
     desk:window("apps/Worse/part.tl")
+    -- `New` there makes a file in the folder of the window.
+    desk:line("proj/+Worse", "New lib/link.tl")
+    desk:window("proj/lib/link.tl")
   end, { files = {
     ["proj/a.txt"] = "", ["apps/Bad/main.tl"] = 'local y = 1\nlocal x: integer = "a"\nprint(x, y)\n',
     ["apps/Worse/main.tl"] = 'local Part = require("apps.Worse.part")\nprint(Part.x)\n',
