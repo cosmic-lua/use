@@ -2,16 +2,11 @@
 
 The page has a shell: `ls`, `grep`, `sed` and many other tools are here, and they work on your files. You can type a line in the window of a shell, or in the tag of any window.
 
+[Show me](<!Guide 2>), step by step.
+
 ## a shell
 
-If no shell is open yet, click [Shell](<!Shell>). A window opens, with a `$` where you type. Its name ends with `+Shell`. Try these lines, each with Enter:
-
-1. `pwd` prints the folder of the shell. The shell starts in the folder of the window where you clicked, here `guide`.
-2. `cd ~/practice` goes to another folder. The name of the window becomes `practice/+Shell`.
-3. `ls` lists the files there.
-4. Type `cat pl` and press Tab. The page completes the name to `plan.md`. Press Enter to print the file.
-5. `sleep 60` waits for a minute. Click `Stop` in the tag of the shell to end it. The shell stays.
-6. `exit` closes the window.
+[Shell](<!Shell>) opens a window with a `$` where you type. It starts in the folder of the window where you clicked. `exit` closes it.
 
 One shell runs all lines of its window, so folders and variables last. More about it:
 
@@ -24,11 +19,7 @@ Programs that fill a whole terminal, such as `vim`, do not work there. To change
 
 ## a line in a tag
 
-For one command you need no shell window. A line after the bar of a tag runs too, and its output gets a window of its own:
-
-1. Open [practice/plan.md](~/practice/plan.md). Type `grep -n map *` after the bar of its tag and press Enter.
-2. The window `practice/+grep` shows the output. The line runs in the folder of the window, so `*` means the files in `practice`.
-3. Change the line to `grep -n snacks *` and press Enter. The same window shows the new output.
+For one command you need no shell window. A line after the bar of a tag runs too, and its output gets a window of its own. If you type `grep -n map *` in the tag of [practice/plan.md](~/practice/plan.md), the window `practice/+grep` shows the output. The line runs in the folder of the window, so `*` means the files in `practice`. If you change the line and press Enter again, the same window shows the new output.
 
 In the tag of a shell, the line goes to that shell. In any other tag, each line runs alone, so `cd` lasts only for its line. `cd practice && ls` runs `ls` in `practice`, and its window is `practice/+ls`.
 
