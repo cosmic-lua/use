@@ -165,6 +165,7 @@ local function bundle_for_store(app: string, number: string)
   end
   bundle(app, STORE_ID, number, more)
   local allows = OUT .. "/sandbox.entitlements"
+  assert(Fs.mkdirs(OUT))
   assert(Fs.write(allows, ENTITLEMENTS))
   -- The export for TestFlight keeps what this signature allows.
   run({ "/usr/bin/codesign", "--force", "--options", "runtime", "--entitlements", allows, "--sign", "-", app }, 1)
