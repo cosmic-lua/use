@@ -240,7 +240,7 @@ extension WindowView {
     }
     if state.free && asking == nil && held == nil { return ["body": true, "start": end, "end": end] }
     // The words are a comment on the selection.
-    if let held, !held.jumped, asking == nil { asking = (tag_.line, false); tag_.enters("") }
+    if let held, !held.jumped, asking == nil { asking = (tag_.line, false, nil); tag_.enters("") }
     defer { tag_.fresh = true }
     return ["fresh": tag_.fresh || asking != nil, "asking": asking != nil]
   }

@@ -182,13 +182,12 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
       if let to = it.to { if it.body != true { its?.fresh = true }; if let text = it.body == true ? one?.body : its, text.isFirstResponder { text.selectedRange = NSRange(location: min(to, text.content.length), length: 0) } }
       else if let one, one.state.console { one.write(); one.follows = true }
       else { its?.focus() }
-    case "write": if let one { jump(one) { one.write() } }
     case "place":
       guard let one, !(it.how == "lost" && current != nil), let place = it.data.flatMap({ try? JSONDecoder().decode(Where.self, from: Data($0.utf8)) }) else { return }
       if it.how == "before" { one.before = place } else { one.restore(place) }
     case "back": back()
     case "act": one?.tag_.acts(it.how ?? "")
-    // A command that needs the page. The words of a note that the person types now belong to it.
+    // A command that needs the page. The words of a comment that the person types now belong to it.
     case "does": _ = its?.act(it.how ?? "", here: one?.asking != nil && its?.isFirstResponder == true, asked: true)
     case "entered": one?.entered(it.how ?? "", it.text ?? "")
     case "turn": turn(by: it.by ?? 0)
@@ -325,7 +324,6 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   /// Makes a window active.
   func choose(_ one: WindowView) {
     if current !== one {
-      if current?.state.quoting == true { current?.noted() }
       current?.saw(); let was = current; current = one
       // The keyboard belongs to the window that the person left.
       if let was, was.body.isFirstResponder || was.tag_.isFirstResponder { was.endEditing(true) }

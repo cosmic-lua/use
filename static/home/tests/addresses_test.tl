@@ -1,87 +1,31 @@
---- Notes, the addresses in them, and the plumber, which decides what an address or a word opens.
+--- Addresses, those of comments among them, and the plumber, which decides what an address or a word opens.
 
 local Desk = require("tests.desk")
 local Test = require("cosmic.test")
 
 Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
 
---- Writes the note `words` about `about` in the window `name`.
-local function note(desk: Desk, name: string, about: string, words: string)
+--- Makes a comment on `about` in the window `name`.
+local function comment(desk: Desk, name: string, about: string, words: string)
   desk:select(name, about)
   desk:comment(name, words)
   desk:select(name, "")
 end
 
-local function test_a_note_has_an_address_the_words_and_a_quote()
-  Desk.run(function(desk)
-    desk:line("home.md", "win plumb s.md")
-    note(desk, "s.md", "Two b.", "why b?")
-    local text = desk:text("+Notes", "why b?").body
-    assert(text:find("[s.md:1](<./s.md:1", 1, true) == 1 and text:find("\n\n> Two b.\n\nwhy b?\n", 1, true) ~= nil, text)
-    desk:drawn("+Notes", "<blockquote>")
-    -- What is noted is marked in its window.
-    desk:wait("the mark", function(): true?
-      return if desk:window("s.md").marks:find("Two b.", 1, true) ~= nil then true else nil end
-    end)
-    -- The notes stay, and an address in them leads to the words.
-    local again = Desk.again(desk)
-    again:follow("+Notes", "s.md:1")
-    again:selected("s.md", "Two b")
-    again:line("home.md", "win take +Notes/body")
-    again:text("+win", "why b?")
-    assert(again:window("+Notes").body == "", again:picture())
-    again:close()
-  end, { files = { ["s.md"] = "One a. Two b. Three c.\n" } })
-end
-
-local function test_a_note_begins_a_new_paragraph()
-  Desk.run(function(desk)
-    note(desk, "home.md", "text windows", "one")
-    desk:window("+Notes")
-    for _, old in ipairs({ "foo bar", "foo bar\n", "foo bar\n\n" }) do
-      desk:press("+Notes", "Edit")
-      desk:type("+Notes", old)
-      note(desk, "home.md", "text windows", "two")
-      local text = desk:text("+Notes", "two").body
-      assert(text:sub(1, 18) == "foo bar\n\n[home.md:", text)
-    end
-  end)
-end
-
-local function test_a_selection_runs_in_each_text_and_comment_takes_it_to_the_notes()
-  Desk.run(function(desk)
-    local state <const> = ' {"here":false,"asking":true,"words":false}'
-    local function does(name: string, what: string, how: string)
-      local after = #desk.said
-      desk:ctl(name, "key " .. what .. state)
-      desk:heard("act", function(said): boolean return said.how == how end, after)
-    end
-    desk:select("home.md", "text windows")
-    does("home.md", "Run", "run")
-    does("home.md", "Comment", "quote")
-    desk:press("home.md", "Edit")
-    desk:select("home.md", "text windows")
-    does("home.md", "Run", "run")
-    desk:ctl("home.md", 'runs {"text":"echo a\\n\\necho b"}')
-    desk:text("+echo", "a\nb\n")
-    -- Lines that belong together stay as they are.
-    desk:ctl("home.md", 'runs {"text":"echo a # no\\ncase x in\\nx)\\n  echo \'it\\n; is\'\\n  ;;\\nesac"}')
-    desk:text("+eval", "a\nit\n; is\n")
-    note(desk, "home.md", "text windows", "one")
-    desk:press("+Notes", "Edit")
-    desk:select("+Notes", "one")
-    does("+Notes", "Run", "send")
-    -- A text without a file has notes too.
-    desk:line("home.md", "+Plan")
-    desk:type("+Plan", "first thing")
-    desk:select("+Plan", "first")
-    does("+Plan", "Comment", "quote")
-  end)
+--- Shows the comments in the window `+Comments`, and returns the addresses there, by the words of the comment, when `count` comments are there.
+local function addresses(desk: Desk, count: integer): {string: string}
+  desk:line("home.md", "Comments")
+  local text = desk:text("+Comments", tostring(count) .. " open comment").body
+  local out: mut {string: string} = {}
+  for to, words in text:gmatch("%]%(<([^!>][^>]*)>%).-%*%*you%*%* %S+\n\n([^\n]+)\n") do
+    out[words] = to
+  end
+  return out
 end
 
 local WORDS <const> = "A window is here, a window there.\n\n- one window\n- two\n\n> a quoted window\n\nThe last window, and a window.\n"
 
-local function test_the_address_of_a_short_note_finds_its_word_again()
+local function test_the_address_of_a_short_comment_finds_its_word_again()
   Desk.run(function(desk)
     desk:line("home.md", "win plumb w.md")
     local w = desk:window("w.md")
@@ -95,64 +39,51 @@ local function test_the_address_of_a_short_note_finds_its_word_again()
     end
     for i, start in ipairs(starts) do
       w.held = { start = start, ["end"] = start + 6, text = "window" }
-      desk:comment("w.md", "note " .. tostring(i))
+      desk:comment("w.md", "comment " .. tostring(i))
     end
     w.held = nil
-    local notes = desk:text("+Notes", "note " .. tostring(#starts))
+    assert(#starts == 6)
+    local all = addresses(desk, 6)
     -- Lines come above.
     local above <const> = "A window here.\n\n"
     desk:press("w.md", "Edit")
     desk:type("w.md", above:rep(6) .. WORDS)
     desk:press("w.md", "View")
-    local i = 0
-    for to in notes.body:gmatch("%]%(<%./(.-)>%)") do
-      i = i + 1
+    for i, start in ipairs(starts) do
       w.held = nil
-      desk:ctl("+Notes", "plumb " .. to)
+      local to = all["comment " .. tostring(i)]!
+      desk:ctl("home.md", "plumb " .. to)
       desk:selected("w.md", "window")
       local held = assert(w.held)
-      assert(held["start"] == starts[i]! + 6 * #above and held["text"] == "window", tostring(i) .. ": " .. to .. " is at " .. tostring(held["start"]))
+      assert(held["start"] == start + 6 * #above and held["text"] == "window", tostring(i) .. ": " .. to .. " is at " .. tostring(held["start"]))
     end
-    assert(i == #starts and i == 6, tostring(i))
   end, { files = { ["w.md"] = WORDS } })
 end
 
 local function test_an_address_names_the_lines_of_a_block()
   Desk.run(function(desk)
     desk:line("home.md", "win plumb w.md")
-    for i, one in ipairs({ { "one window\n- two", "3,4" }, { "a quoted window", "6" }, { "The last", "8" } }) do
-      note(desk, "w.md", one[1]!, "note " .. tostring(i))
-      desk:text("+Notes", "[w.md:" .. one[2]! .. "]")
+    for _, one in ipairs({ { "one window\n- two", "3,4" }, { "a quoted window", "6" }, { "The last", "8" } }) do
+      comment(desk, "w.md", one[1]!, "comment " .. one[2]!)
+    end
+    for words, to in pairs(addresses(desk, 3)) do
+      assert(to:find("/w.md:" .. words:match("%S+$")! .. "#", 1, true) ~= nil, words .. ": " .. to)
     end
     desk:press("w.md", "Edit")
-    desk:follow("+Notes", "w.md:6")
+    desk:follow("+Comments", "w.md:6")
     desk:selected("w.md", "a quoted window")
   end, { files = { ["w.md"] = WORDS } })
 end
 
-local function test_a_note_whose_words_are_gone_says_so()
+local function test_an_address_whose_words_are_gone_says_so()
   Desk.run(function(desk)
     desk:line("home.md", "win plumb s.md")
-    note(desk, "s.md", "Two b.", "hm")
+    comment(desk, "s.md", "Two b.", "hm")
+    local to = addresses(desk, 1)["hm"]!
     desk:press("s.md", "Edit")
     desk:type("s.md", "One a. Six f. Three c.\n")
-    desk:follow("+Notes", "s.md:1")
+    desk:ctl("home.md", "plumb " .. to)
     desk:text("+Errors", "s.md:1: the text no longer contains the words of that address")
-  end, { files = { ["s.md"] = "One a. Two b. Three c.\n" } })
-end
-
-local function test_a_quote_moves_to_the_notes_and_back()
-  Desk.run(function(desk)
-    desk:line("home.md", "win plumb s.md")
-    desk:window("s.md")
-    desk:ctl("s.md", 'quote {"text":"Two b.","start":7,"end":13}')
-    local notes = desk:window("+Notes")
-    assert(notes.body:sub(-10) == "> Two b.\n\n" and notes.status:find("back", 1, true) ~= nil, desk:picture())
-    desk:type("+Notes", notes.body .. "why b?")
-    desk:ctl("+Notes", 'key Comment {"here":false,"asking":false,"words":false}')
-    desk:heard("act", function(said): boolean return said.how == "back" end)
-    desk:ctl("+Notes", "noted")
-    assert(notes.status == "" and notes.state!.rendered, desk:picture())
   end, { files = { ["s.md"] = "One a. Two b. Three c.\n" } })
 end
 

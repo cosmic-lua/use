@@ -122,7 +122,7 @@ local function test_talk_a_line()
   end, true)
 end
 
---- A note about what is selected, and words in a text: at the cursor, with a space, as one change.
+--- A comment on what is selected, and words in a text: at the cursor, with a space, as one change.
 local function test_talk_in_a_text()
   Page.run({}, function(it: Page)
     played(it)
@@ -132,17 +132,17 @@ local function test_talk_in_a_text()
     end
     choose()
     it:hit("Talk")
-    it:is("a note is offered", "its.status('home.md')", "starting ■ +")
+    it:is("a comment is offered", "its.status('home.md')", "starting ■ +")
     late(it, "This is nice, see home dot md.")
     it:click(it:part("home.md", ".status a", "+"))
-    it:text("+Notes", "This is nice, see home.md.")
-    -- Cmd+Enter before the first words adds the note with its words.
+    it:is("the comment", "its.window('home.md').querySelector('.remark')?.title", "This is nice, see home.md.")
+    -- Cmd+Enter before the first words adds the comment with its words.
     choose()
     it:hit("Talk")
     it:is("it listens again", "its.status('home.md')", "starting ■ +")
     late(it, "Late remark.")
     it:press("Control+Alt+m")
-    it:text("+Notes", "Late remark.")
+    it:is("the other comment", "[...its.window('home.md').querySelectorAll('.remark')].map(one => one.title).join()", "This is nice, see home.md.,Late remark.")
     it:line("home.md", "printf 'one two' > b.txt; win plumb b.txt")
     local VALUE <const> = "its.field('b.txt').value"
     -- The window comes before its text, and the text would move the cursor.

@@ -27,8 +27,8 @@ final class WindowView: UIView, Owner {
   var work = "" { didSet { sheet.working(work == "working") } }
   /// The selection.
   private(set) var held: Held?
-  /// The line of the tag before it asked for words, and whether the words are a note.
-  var asking: (line: String, note: Bool)?
+  /// The line of the tag before it asked for words, and whether the words are a comment, or an answer to the one with the `id`.
+  var asking: (line: String, comment: Bool, id: String?)?
   /// The line of the tag before a search, and where the search began.
   var seeking: (line: String, from: Int)?
   /// The number of the last update of the text by the program, and whether another came while the keyboard composed a word.
@@ -269,25 +269,20 @@ final class WindowView: UIView, Owner {
     page?.write("\(id)/ctl", how)
     if !more.isEmpty { page?.write("\(id)/body", more) }
   }
-  /// Handles the answer of the program to Enter. `run`: the line runs. `note`: a note was added, and `line` returns to the tag. `ask`: the tag waits for
-  /// the words of a note.
+  /// Makes the tag ready for an answer to the comment `id`.
+  func answers(_ id: String) { asking = (asking?.line ?? tag_.line, true, id); tag_.enters("") }
+  /// Handles the answer of the program to Enter. `run`: the line runs. `comment`: a comment was added, and `line` returns to the tag. `ask`: the tag waits for
+  /// the words of a comment.
   func entered(_ how: String, _ line: String) {
-    if how == "ask" { asking = (asking?.line ?? tag_.line, true); return tag_.enters("") }
+    if how == "ask" { asking = (asking?.line ?? tag_.line, true, asking?.id); return tag_.enters("") }
     asking = nil; tag_.fresh = false
-    if how != "note" { return }
+    if how != "comment" { return }
     hold(NSRange(location: held?.end ?? body.selectedRange.location, length: 0)); tag_.enters(line, cursor: false); tag_.resignFirstResponder()
   }
   /// The cursor has left the tag. If the person typed no words, the previous line returns.
   func leftTag() {
     if seeking != nil { tag_.does("find", "end") }
     if let line = asking?.line, tag_.line.isEmpty { asking = nil; tag_.enters(line, cursor: false) }
-  }
-  /// Adds the selection to the notes and moves there for a comment. If nothing is selected, only moves there.
-  func quote() {
-    let one = held
-    page?.write("\(id)/ctl", "quote \(json(one?.json ?? [:]))")
-    if let line = asking?.line { asking = nil; tag_.enters(line, cursor: false) }
-    if let one { hold(NSRange(location: one.end, length: 0)) }
   }
   /// Writes `Look` in the tag, with the words `given`, the selected words, or those that are there already. The window then shows the matches while the person types.
   func seek(_ given: String? = nil) {
@@ -309,8 +304,6 @@ final class WindowView: UIView, Owner {
     guard let line = seeking?.line else { return }
     seeking = nil; tag_.enters(line, cursor: false); tag_.does("find", "end"); tag_.resignFirstResponder()
   }
-  /// Ends the comment below a quote.
-  func noted() { state.quoting = false; page?.write("\(id)/ctl", "noted") }
 
   // MARK: Positions
 

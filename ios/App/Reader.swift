@@ -43,7 +43,7 @@ class Reader: Text, UITextViewDelegate {
   func textView(_: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool { changes(range, text.utf16.count); return true }
   func textView(_: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
     guard let owner, range.length > 0 else { return nil }
-    let own = [UIAction(title: "Note") { _ in owner.choose(); owner.quote() }, UIAction(title: "Open") { _ in owner.choose(); owner.open() }]
+    let own = [UIAction(title: "Comment") { _ in owner.choose(); _ = owner.tag_.act("Comment") }, UIAction(title: "Open") { _ in owner.choose(); owner.open() }]
     return UIMenu(children: own + suggestedActions)
   }
 }
