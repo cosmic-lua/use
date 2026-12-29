@@ -29,6 +29,13 @@ local record Row
   sizes: {number}
 end
 
+--- Returns the number `word` with at most six digits, but with all digits before the point as far as they fit.
+local function shorter(word: string, size: number): string
+  if #word <= 7 then return word end
+  local whole = ("%.0f"):format(size)
+  return if math.abs(size) >= 1e5 and #whole <= 12 then whole else ("%.6g"):format(size) end
+end
+
 --- Returns the row of `line` with its last `count` numbers, or nil if it has fewer.
 local function row_of(line: string, count: integer): Row?
   local name = line
@@ -41,7 +48,7 @@ local function row_of(line: string, count: integer): Row?
     if before == nil or word == nil or size == nil or math.abs(size) > 1e100 then return nil end
     name = before
     table.insert(words, 1, word)
-    table.insert(short, 1, if #word > 7 then ("%.6g"):format(size) else word end)
+    table.insert(short, 1, shorter(word, size))
     table.insert(sizes, 1, size + 0.0)
   end
   return { name = String.trim(name), words = words, short = short, sizes = sizes }
