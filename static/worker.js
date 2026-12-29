@@ -35,6 +35,8 @@ const request = what => host.stdin.push(encoder.encode(JSON.stringify({id: WINDO
 const ask = call => request({input: encoder.encode(JSON.stringify(call) + '\n').toBase64()});
 /** The file with the measurements. It is not in the volume, where each write costs more. */
 const MEASURES = `${DISK}/measures.db`;
+/** The file in the machine with the compiled programs. */
+const COMPILED = '/boot/compiled';
 const measures = new Measures(records => { if (host) ask({path: 'page/measure', data: JSON.stringify(records)}); }, ['commit']);
 /** The time at which the start of the machine reached each step, and how long it waited for the passkey, in ms. */
 let passkey_ms = 0;
@@ -100,76 +102,13 @@ async function before(disk, module) {
   return PrivateFiles.open('ui', {key: OPEN, module, wait: 5000, spare: 0});
 }
 
-/** Where cosmic keeps what it compiled, on the disk. */
-const KEPT = '/cache/cosmic/standalone';
-/** Returns the compiled programs that `loading` (`builds`) gives: the name of each file in `KEPT`, and its bytes. */
-async function compiled(loading) {
-  const all = await loading.all, start = all.indexOf(10) + 1, list = JSON.parse(new TextDecoder().decode(all.subarray(0, start)));
-  if (list.reduce((size, one) => size + one.size, start) !== all.length) throw new Error('they did not load completely');
-  let at = start;
-  return list.map(({path, size}) => ({path, data: all.subarray(at, at += size)}));
-}
-/** Returns the first files of the disk of a new machine: the programs that a start runs, compiled. Without them, cosmic compiles the programs. */
-async function first(loading) {
-  // boot.tl needs the folder of the disk, and there are no files to copy.
-  const files = {[`${DISK}/carried`]: new Uint8Array()};
-  try { for (const {path, data} of await compiled(loading)) files[`${DISK}${KEPT}/${path}`] = data; } catch (error) { console.warn(`the programs are compiled here: ${error.message}`); }
-  return files;
-}
-
-/**
- * Puts the compiled programs that a start runs on the disk, so that this start does not compile them (site/builds.tl). `loading` is what `builds`
- * returns. `sum` names the version of cosmic and of the programs. The file `/compiled` has the one for which this was done last. If they do not load,
- * cosmic compiles the programs. The next start does not try again, because a change of the disk would end the saved machine.
- * It first removes all that cosmic compiled before, so that the disk does not grow with each version. cosmic compiles a person's own programs again.
- */
-async function build(disk, loading, sum) {
-  const files = new Map(disk.list().map(({path, kind, bytes}) => [path, {kind, bytes}])), mark = files.get('/compiled')?.bytes, was = new Uint8Array(mark?.size ?? 0);
-  mark?.read(was, 0);
-  if (new TextDecoder().decode(was) === sum) return loading.stop();
-  const remove = path => { const {bytes} = files.get(path); disk.remove(bytes, path); disk.release(bytes); files.delete(path); };
-  const create = async (path, kind, mode, data) => {
-    if (files.has(path)) { if (kind === 'dir') return; remove(path); }
-    if (disk.low) await disk.refill();
-    const bytes = disk.create(path, kind, mode);
-    files.set(path, {kind, bytes});
-    if (data) bytes.write(data, 0);
-  };
-  let list = [];
-  try { list = await compiled(loading); } catch (error) { console.warn(`the programs are compiled here: ${error.message}`); }
-  // Until 2026-12-29 these programs had build directories, of some MB for each version.
-  if (files.has('/built')) { for (const [path, {kind}] of [...files]) if (kind === 'file' && path.startsWith('/builds/')) remove(path); remove('/built'); }
-  const clear = () => { for (const [path, {kind}] of [...files]) if (kind === 'file' && path.startsWith(`${KEPT}/`)) remove(path); };
-  clear();
+/** Loads the programs that a start runs, compiled (site/builds.tl), or returns null if that fails. cosmic then compiles them in the machine. */
+async function compiled() {
   try {
-    for (let at = KEPT.indexOf('/', 1); at > 0; at = KEPT.indexOf('/', at + 1)) await create(KEPT.slice(0, at), 'dir', 0o700);
-    await create(KEPT, 'dir', 0o700);
-    for (const {path, data} of list) await create(`${KEPT}/${path}`, 'file', 0o600, data);
-    disk.commit();
-  } catch (error) {
-    // The browser can have no space for them. A file whose bytes are not there would run as an empty program.
-    clear();
-    throw error;
-  } finally { await create('/compiled', 'file', 0o644, encoder.encode(sum)); disk.commit(); }
-}
-/** How long the compiled programs may send nothing, in ms. To compile the programs takes far more data, so a slow line has all the time that it needs. */
-const SILENT = 20000;
-/** Loads the compiled programs. `all` is a promise of their bytes, and `stop` ends the load. */
-function builds() {
-  const end = new AbortController();
-  const all = (async () => {
-    let timer; const parts = [], waits = () => { clearTimeout(timer); timer = setTimeout(() => end.abort(new Error(`nothing came for ${SILENT / 1000} s`)), SILENT); };
-    try {
-      waits();
-      const got = await fetch('builds.wasm', {signal: end.signal});
-      if (!got.ok) throw new Error(`they did not load (${got.status})`);
-      for (const reader = got.body.getReader(); ;) { const {done, value} = await reader.read(); if (done) break; waits(); parts.push(value); }
-      return new Uint8Array(await new Blob(parts).arrayBuffer());
-    } finally { clearTimeout(timer); }
-  })();
-  // The disk is not open yet when this can fail.
-  all.catch(() => {});
-  return {all, stop: () => end.abort()};
+    const got = await fetch('builds.wasm');
+    if (!got.ok) throw new Error(`they did not load (${got.status})`);
+    return new Uint8Array(await got.arrayBuffer());
+  } catch (error) { console.warn(`the programs are compiled here: ${error.message}`); return null; }
 }
 
 /** Opens the disk of the machine and the keys. If the machine is locked, first waits for the key. A new machine has no disk to open, so this returns null. */
@@ -198,8 +137,7 @@ function signed(services) {
 }
 
 try {
-  const loading = builds();
-  const [{module, bytes}, boot, ...came] = await Promise.all([loadProgram(location.origin),
+  const [{module, bytes}, programs, boot, ...came] = await Promise.all([loadProgram(location.origin), compiled(),
     ...['boot.tl', ...HOME_FILES.map(name => `home/${name}`)].map(name => fetch(name).then(async got => { if (!got.ok) throw new Error(`${name} did not load (${got.status})`); return new Uint8Array(await got.arrayBuffer()); }))]);
   reached('files'); const disk = await opened(module), old = disk && await before(disk, module);
   reached('disk');
@@ -207,15 +145,13 @@ try {
   signer = new Signer({keys, module, cosmic: bytes, services, reach: (url, how) => fetch(relayed(new URL(url).href), how), fault});
   const listed = encoder.encode(JSON.stringify(services.map(it => ({...it, code: relayed(it.code), token: relayed(it.token)}))));
   const digest = async parts => new Uint8Array(await crypto.subtle.digest('SHA-256', await new Blob(parts).arrayBuffer())).toHex(), streams = [happened, said];
-  const own = disk ? {} : await first(loading);
-  if (disk) await build(disk, loading, await digest([bytes.sum, boot, ...came])).catch(error => console.warn(`the compiled programs are not on the disk: ${error.message}`));
   // A new version of these files starts the machine again.
   const sum = await digest([String(PLAIN), boot, ...came, listed]);
-  reached('built');
   tailnet = new Tailnet({keys, own: [new URL(RELAY).host, ...services.map(it => it.host)], module, cosmic: bytes, fault});
+  // `/carried` on a new disk says that there are no files to copy (static/boot.tl).
   const made = new Host({measure: hosted, args: ['cosmic', '--database', '/cosmic.db', 'machine', `${DISK}/machine.db`], workers: crossOriginIsolated,
-    files: {...own, '/cosmic.db': bytes, '/boot/main.tl': boot, '/boot/lib/own.tl': came[HOME_FILES.indexOf('lib/own.tl')], ...Object.fromEntries(HOME_FILES.map((name, n) => [`/use/${name}`, came[n]])), '/use/services.json': listed},
-    env: {PATH: '/bin', TERM: 'dumb', COSMIC_BUILD_HOME: `${DISK}/builds`, XDG_CACHE_HOME: `${DISK}/cache`, COSMIC_MEASURE: MEASURES, ...Object.fromEntries(services.map(it => [it.variable, `key:${it.host}`])), ...PLAIN && {PLAIN: '1'}}, schemes: tailnet.schemes(fetching(bridged(signed(services)))), out: (fd, bytes) => (fd === 1 ? happened : broken)(bytes)});
+    files: {...programs && {[COMPILED]: programs}, ...!disk && {[`${DISK}/carried`]: new Uint8Array()}, '/cosmic.db': bytes, '/boot/main.tl': boot, '/boot/lib/own.tl': came[HOME_FILES.indexOf('lib/own.tl')], ...Object.fromEntries(HOME_FILES.map((name, n) => [`/use/${name}`, came[n]])), '/use/services.json': listed},
+    env: {PATH: '/bin', TERM: 'dumb', COSMIC_BUILD_HOME: `${DISK}/builds`, XDG_CACHE_HOME: `${DISK}/cache`, COSMIC_MEASURE: MEASURES, ...programs && {COSMIC_COMPILED: COMPILED}, ...Object.fromEntries(services.map(it => [it.variable, `key:${it.host}`])), ...PLAIN && {PLAIN: '1'}}, schemes: tailnet.schemes(fetching(bridged(signed(services)))), out: (fd, bytes) => (fd === 1 ? happened : broken)(bytes)});
   if (disk) made.mount(DISK, disk);
   if (old) made.mount('/before', old);
   made.stdin.opened();

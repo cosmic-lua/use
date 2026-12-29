@@ -83,8 +83,8 @@ because cosmic does not see that the site or a file of the page has changed. `bi
 
 ## Publish it
 
-`cmd/site make` also compiles the programs that each start runs, and the modules in `lib/` ([`site/builds.tl`]), so that a browser does not have to. The page of `cmd/dev`
-compiles them itself.
+`cmd/site make` also compiles the programs that each start runs, and the modules in `lib/` ([`site/builds.tl`]), so that a browser does not have to. `cmd/dev`
+does the same when a page asks for them.
 
 A push to `main` runs the workflow `site`. It runs the checks and the tests without a browser, and publishes the site if they pass. A pull
 request also runs the browser tests. https://use.cosmic.as/commit.txt

@@ -7,6 +7,7 @@
 --- checkout: a change of its Teal builds it too, and `bin/zig build` there is enough after a change of its C.
 
 local Apps = require("site.apps")
+local Builds = require("site.builds")
 local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
 local Env = require("cosmic.env")
@@ -223,6 +224,16 @@ local function serve(port: integer)
           all[name] = value
         end
         return { status = 200, headers = all, body = Files.home() }
+      end),
+      Web.get("/builds.wasm", function(_: Web.Request): Web.Response
+        -- cosmic keeps what it compiled, so this compiles only what changed. The page shows a fault itself.
+        local file = Files.OUT .. "/builds"
+        local ok, _ = pcall(Builds.make, Files.UI, file)
+        local all: mut {string: string} = { ["Content-Type"] = "application/wasm", ["Cache-Control"] = "no-store" }
+        for name, value in pairs(headers) do
+          all[name] = value
+        end
+        return { status = if ok then 200 else 500 end, headers = all, body = if ok then assert(Fs.read(file)) else "" end }
       end),
       Web.get("/", answer),
       Web.get("/*path", answer),

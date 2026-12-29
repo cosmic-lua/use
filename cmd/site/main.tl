@@ -58,7 +58,7 @@ local function make()
     put(making .. "/" .. name, assert(Fs.read(pages .. "/" .. name)))
   end
   -- Cloudflare compresses a file with this ending.
-  put(making .. "/builds.wasm", Builds.made(Files.UI))
+  Builds.make(Files.UI, making .. "/builds.wasm")
   put(making .. "/_redirects", assert(Fs.read(Files.REDIRECTS)))
   local headers: mut {string} = { HEADERS }
   for _, page in ipairs(PAGES) do
