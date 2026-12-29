@@ -69,7 +69,7 @@ local function upload(given: {string: string}): boolean
     "CURRENT_PROJECT_VERSION=" .. given["BUILD_NUMBER"]!, "CODE_SIGNING_ALLOWED=NO", "COSMIC_COMMIT=" .. (Commit.now() or ""), "archive" })
   passed = passed and Testflight.send(archive, work, given)
   assert(Fs.remove_tree(work))
-  return passed
+  return passed and Testflight.arrives("IOS", given)
 end
 
 return function(argv: {string}): integer
@@ -80,7 +80,7 @@ return function(argv: {string}): integer
   elseif argv[1] == "builds" and #argv == 1 then
     local given = Testflight.given()
     if given == nil then return 2 end
-    Testflight.builds("as.cosmic.app", given)
+    Testflight.report(given)
     return 0
   elseif argv[1] == "upload" and #argv == 1 then
     local given = Testflight.given()

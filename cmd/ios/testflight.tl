@@ -16,6 +16,9 @@ local Proc = require("cosmic.proc")
 local record Testflight
 end
 
+--- The app at Apple, for all platforms.
+local BUNDLE <const> = "as.cosmic.app"
+
 --- The variables that `upload` needs.
 local NEEDS <const> = {
   { name = "APPLE_TEAM_ID", about = "the team, from Membership details at developer.apple.com" },
@@ -88,27 +91,63 @@ local function read(one: Json.Value): string, {string: Json.Value}
   return Json.string_of(its["id"]) or "", Json.object_of(its["attributes"]) or {}
 end
 
---- Writes what Apple says about the newest builds of the app `bundle`, and which groups of testers get them.
-function Testflight.builds(bundle: string, given: {string: string})
-  local apps = ask("apps?fields[apps]=bundleId&filter[bundleId]=" .. bundle, given)
-  for _, app in ipairs(apps) do
-    local id = read(app)
-    local groups = ask("apps/" .. id .. "/betaGroups?fields[betaGroups]=isInternalGroup,hasAccessToAllBuilds", given)
-    for n, group in ipairs(groups) do
-      local _, its = read(group)
-      print(("group %d: internal %s, gets all builds %s"):format(n, tostring(its["isInternalGroup"]), tostring(its["hasAccessToAllBuilds"])))
-    end
-    local builds, details = ask("builds?filter[app]=" .. id .. "&sort=-uploadedDate&limit=20&include=buildBetaDetail&fields[builds]=version,uploadedDate,processingState,usesNonExemptEncryption,buildBetaDetail&fields[buildBetaDetails]=internalBuildState", given)
+--- What Apple says about a build.
+local record Build
+  number: string
+  uploaded: string
+  processing: string
+  --- `nil` until someone said whether the app has encryption that the export rules name. Testers get no build before that.
+  encryption: string
+  state: string
+end
+
+--- Returns the newest builds for `platform`, which is `IOS` or `MAC_OS`.
+local function builds(platform: string, given: {string: string}): {Build}
+  local all: mut {Build} = {}
+  for _, app in ipairs((ask("apps?fields[apps]=bundleId&filter[bundleId]=" .. BUNDLE, given))) do
+    local found, details = ask("builds?filter[app]=" .. read(app) .. "&filter[preReleaseVersion.platform]=" .. platform .. "&sort=-uploadedDate&limit=10&include=buildBetaDetail&fields[builds]=version,uploadedDate,processingState,usesNonExemptEncryption,buildBetaDetail&fields[buildBetaDetails]=internalBuildState", given)
     local states: mut {string: string} = {}
     for _, detail in ipairs(details) do
       local of, its = read(detail)
       states[of] = tostring(its["internalBuildState"])
     end
-    for _, build in ipairs(builds) do
+    for _, build in ipairs(found) do
       local of, its = read(build)
-      print(("build %s of %s: %s, encryption %s, %s"):format(tostring(its["version"]), tostring(its["uploadedDate"]), tostring(its["processingState"]), tostring(its["usesNonExemptEncryption"]), states[of] or "?"))
+      all[#all + 1] = { number = tostring(its["version"]), uploaded = tostring(its["uploadedDate"]), processing = tostring(its["processingState"]), encryption = tostring(its["usesNonExemptEncryption"]), state = states[of] or "?" }
     end
   end
+  return all
+end
+
+--- Writes what Apple says about the newest builds.
+function Testflight.report(given: {string: string})
+  for _, platform in ipairs({ "IOS", "MAC_OS" }) do
+    for _, build in ipairs(builds(platform, given)) do
+      print(("%s build %s of %s: %s, encryption %s, %s"):format(platform, build.number, build.uploaded, build.processing, build.encryption, build.state))
+    end
+  end
+end
+
+--- Waits until the testers can install the build that was sent for `platform`, and returns whether they can. An upload alone does not say that.
+function Testflight.arrives(platform: string, given: {string: string}): boolean
+  local last = "Apple does not list it"
+  for _ = 1, 30 do
+    for _, build in ipairs(builds(platform, given)) do
+      if build.number == given["BUILD_NUMBER"] then
+        last = build.processing .. ", " .. build.state
+      end
+    end
+    if last:find("BETA_TESTING", 1, true) ~= nil then
+      print("testflight: the testers can install build " .. given["BUILD_NUMBER"]!)
+      return true
+    end
+    if last:find("MISSING_EXPORT_COMPLIANCE", 1, true) ~= nil or last:find("INVALID", 1, true) ~= nil or last:find("FAILED", 1, true) ~= nil then
+      break
+    end
+    assert(Clock.sleep(Clock.seconds(20)))
+  end
+  local _, _ = Fs.stderr:write("testflight: the testers cannot install build " .. given["BUILD_NUMBER"]! .. ": " .. last .. "\n")
+  return false
 end
 
 return Testflight
