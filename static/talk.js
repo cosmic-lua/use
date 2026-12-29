@@ -12,7 +12,7 @@ const FAULTS = {
   'service-not-allowed': 'iOS has no speech recognition for an app on the home screen. Use the microphone key of the keyboard, or open this page in Safari',
 };
 
-/** A sound wave in the line of a tag, which moves to the left with each new level. It disappears when no more levels arrive. */
+/** The lower half of a sound wave, which hangs from the top edge of a tag and moves to the left with each new level. It disappears when no more levels arrive. */
 export class Wave {
   element = document.createElement('canvas'); levels = [];
   constructor() { Object.assign(this.element, {className: 'wave', hidden: true, role: 'img', ariaLabel: 'Sound'}); }
@@ -24,7 +24,7 @@ export class Wave {
     this.levels = [...this.levels, ...levels].slice(-Math.max(most, 1));
     // This also erases the canvas.
     element.width = wide * dots; element.height = high * dots; brush.scale(dots, dots); brush.fillStyle = getComputedStyle(element).color;
-    this.levels.forEach((level, n) => { const tall = Math.max(2, Math.min(level, 1) * high); brush.fillRect(wide - (this.levels.length - n) * 3, (high - tall) / 2, 2, tall); });
+    this.levels.forEach((level, n) => { const tall = Math.max(2, Math.min(level, 1) * high); brush.fillRect(wide - (this.levels.length - n) * 3, 0, 2, tall); });
   }
   clear() { clearTimeout(this.rests); this.levels = []; this.element.hidden = true; }
 }
