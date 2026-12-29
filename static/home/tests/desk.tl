@@ -9,8 +9,8 @@
 --- Each desk has its own home folder, a copy of this one. A test waits for a result (`wait`, `window`, `text`), and never for a time. After `write` and
 --- all that uses it, the program has finished that action, and what it said about it is here.
 ---
---- Each desk compiles the programs again, which takes most of the time of a test. If the variable DESK_CACHE names a folder where the test can
---- write, all desks share it for this. The sandbox of a test does not let it write there.
+--- If the variable DESK_CACHE names a folder where the test can write, all desks share there what they compile. Otherwise each desk compiles the
+--- programs again, which takes most of the time of a test. The sandbox of a test does not let it write there.
 ---
 --- A module of tests that uses this needs the policy that `desk_test.tl` has.
 
@@ -521,8 +521,8 @@ local class Desk
   end
 end
 
---- Returns the folder for what the programs of a desk compile.
-local function cache_of(root: string): string
+--- Returns the folder for what the programs of a test compile, whose own folder is `root`.
+function Desk.cache_of(root: string): string
   local shared = Env.get("DESK_CACHE")
   if shared ~= nil and Fs.mkdirs(shared) ~= nil then
     local probe = shared .. "/" .. Fs.basename(root)
@@ -540,7 +540,7 @@ local function start(home: string, options: Desk.Options): Desk
   -- The program waits for its input beside its other tasks only if the pipe does not block.
   assert(sys.set_nonblocking(pipe.reader, true))
   local root = Fs.dirname(home)
-  local env: mut {string: string} = { HOME = home, CAME = root .. "/came", DOCS = root .. "/docs", XDG_CACHE_HOME = cache_of(root), TMPDIR = root .. "/tmp", PATH = "/usr/bin:/bin", TERM = "dumb", COSMIC_MEASURE = root .. "/measures.db" }
+  local env: mut {string: string} = { HOME = home, CAME = root .. "/came", DOCS = root .. "/docs", XDG_CACHE_HOME = Desk.cache_of(root), TMPDIR = root .. "/tmp", PATH = "/usr/bin:/bin", TERM = "dumb", COSMIC_MEASURE = root .. "/measures.db" }
   for name, value in pairs(options.env or {}) do
     env[name] = value
   end

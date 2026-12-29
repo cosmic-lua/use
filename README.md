@@ -7,7 +7,7 @@ way of the editor Acme. The machine behind it is [cosmic](https://github.com/cos
   `tailnet.js` starts the node of a tailnet (`tailnet.tl`) beside the machine, and leads the connections of programs to it.
 - `static/home/` has the files that a person finds in their home folder, among them all programs of the page: `apps/windows` holds the windows,
   and each other folder of `apps` is an app. `home.md` is the first text that a person sees. It lists the parts of the guide in `guide/`,
-  and `practice/` has the file that the guide works with. If you change what the page does, change the part of the guide that describes it. A person
+  and `practice/` has the file that the guide works with. The app `Guide` shows the first parts step by step (`lib/tour.tl`). If you change what the page does, change the part of the guide that describes it. A person
   can change each file in the page.
 - [`static/home/lib/host.tl`] names each message between the program of the windows and the page, for another host or a test.
 - `mac/` is the same page as an app for the Mac, in Swift. It runs the machine as a normal program, and draws the windows itself.
@@ -60,12 +60,14 @@ that only Touch ID or the password of this Mac gives. It cannot sign in to GitHu
 
 ```sh
 bin/cosmic check && bin/cosmic test cmd site && bin/cosmic cmd/site check
-(cd static/home && COSMIC_TREE=. ../../bin/cosmic test tests)
-(cd static/home && COSMIC_TREE=. COSMIC_TEST_SANDBOX=0 USE_ROOT=../.. ../../bin/cosmic test tests/bridge_test.tl)
+(cd static/home && COSMIC_TREE=. COSMIC_TEST_SANDBOX=0 USE_ROOT=../.. DESK_CACHE=/tmp/desk-cache ../../bin/cosmic test --jobs 8 tests)
 ```
 
+`DESK_CACHE` is a folder where the tests share the programs that they compile. Without it, or in the sandbox of a test, each test compiles them again,
+which takes most of its time.
+
 `apps/windows` holds all state of the page and decides everything, so its tests need no browser. `tests/desk.tl` starts it and plays the page: it
-sends the presses and lines of a person, and reads what the page would show. Most take one or two seconds. For an agent, `tests/model.tl` also plays
+sends the presses and lines of a person, and reads what the page would show. Most take less than half a second. For an agent, `tests/model.tl` also plays
 the model. Write a test in this way unless it is about the browser itself: the selection, focus, sizes, storage or keys at the network.
 
 ```sh
@@ -79,7 +81,7 @@ because cosmic does not see that the site or a file of the page has changed. `bi
 
 ## Publish it
 
-`cmd/site make` also compiles the programs that each start runs ([`site/builds.tl`]), so that a browser does not have to. The page of `cmd/dev`
+`cmd/site make` also compiles the programs that each start runs, and the modules in `lib/` ([`site/builds.tl`]), so that a browser does not have to. The page of `cmd/dev`
 compiles them itself.
 
 A push to `main` runs the workflow `site`. It runs the checks and the tests without a browser, and publishes the site if they pass. A pull
