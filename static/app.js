@@ -82,7 +82,7 @@ const button = {
 };
 /** The tag of `owner`, which has an `id` and a `kind`. */
 class Tag {
-  words = []; dim = [];
+  words = []; dim = []; choices = [];
   static all = new Set();
   /** Colors the commands in all tags. */
   static mark() {
@@ -97,17 +97,28 @@ class Tag {
     const element = made('tag');
     Object.assign(element, {contentEditable: 'plaintext-only', role: 'textbox', ariaLabel: 'Tag', spellcheck: false, autocapitalize: 'off', enterKeyHint: 'go'});
     Object.assign(this, {element, owner}); Tag.all.add(this);
-    element.addEventListener('blur', () => { if (this.completing || this.completes) this.complete('end'); });
-    element.addEventListener('focus', () => this.stays());
+    element.addEventListener('blur', () => { if (this.completing || this.completes) this.complete('end'); if ((this.lists || this.over) && document.hasFocus()) { this.over = false; this.does('pick', 'gone'); } this.shows(); });
+    element.addEventListener('focus', () => { this.stays(); this.shows(); });
     element.addEventListener('input', event => {
-      this.fresh = true; Tag.mark(); write(`${owner.id}/tag`, element.textContent.replaceAll('\n', ' '));
+      this.fresh = true; if (!/^(G|D|(Go|Do)\b.*)?$/.test(this.line)) this.over = false; Tag.mark(); write(`${owner.id}/tag`, element.textContent.replaceAll('\n', ' '));
       // A typed `Look` searches as the shortcut does. In the tag of an agent, the words are a message, and over a selection they are a note.
       if (event.isTrusted && owner.kind === 'window' && !owner.seeking && !owner.asking && !owner.input && /\|\s*Look\s/.test(element.textContent)) owner.sought();
       if (owner.seeking) owner.seeks();
+      this.alone();
+    });
+    // No key deletes the text that a list hides.
+    element.addEventListener('beforeinput', event => {
+      const [range] = this.lists ? event.getTargetRanges() : [], node = element.firstChild, {start} = this;
+      if (!range || (range.startContainer === node && range.startOffset >= start)) return;
+      event.preventDefault();
+      const end = range.endContainer === node ? range.endOffset : node.length;
+      if (end > start) { getSelection().setBaseAndExtent(node, start, node, end); document.execCommand('delete'); }
     });
     element.addEventListener('keydown', event => {
       if (event.isComposing || event.defaultPrevented) return;
       if (event.key === 'Escape' && owner.seeking) { event.preventDefault(); owner.unseek(); return; }
+      const picks = this.lists && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey && {ArrowUp: 'up', ArrowDown: 'down', Tab: 'write', Escape: 'end'}[event.key];
+      if (picks) { event.preventDefault(); this.does('pick', picks); if (picks === 'end') this.unbar(); return; }
       if (event.key === 'Tab' && !event.metaKey && !event.ctrlKey && !event.altKey) {
         // Without a completion in progress, Shift+Tab leaves the tag, as elsewhere.
         if (event.shiftKey && !this.completes) return;
@@ -126,7 +137,7 @@ class Tag {
       if (event.key !== 'Enter') return;
       event.preventDefault();
       // On a word before the bar, Enter runs that word, also during a search.
-      if (owner.seeking && getSelection().focusOffset > element.textContent.indexOf('|')) owner.seeks(event.shiftKey ? 'last' : 'next'); else this.enter();
+      if (owner.seeking && getSelection().focusOffset > element.textContent.indexOf('|')) owner.seeks(event.shiftKey ? 'last' : 'next'); else { const lists = owner === page && this.lists; this.enter(); if (lists) this.unbar(); }
     });
     element.addEventListener('blur', () => { this.barred = false; });
     element.addEventListener('pointermove', event => { if (event.pointerType === 'mouse') button.follow(this, event); });
@@ -190,6 +201,48 @@ class Tag {
     const range = new Range(); range.setStart(node, up ? start : at); range.setEnd(node, up ? at : node.length);
     return new Set([...range.getClientRects()].map(({top}) => Math.round(top))).size < 2;
   }
+  /** Whether the line after the bar has a list of the program. The list itself can come a little later. */
+  get lists() { const {owner, element} = this, word = /^[^|]*\|\s*(Go|Do)\s/.exec(element.textContent)?.[1]; return Boolean(word) && !theirs.has(word) && !owner.input && !owner.asking; }
+  /**
+   * While `Go` or `Do` is in the line, only the line is visible, in the place of the whole tag. The text before it stays in the tag, at the left of the
+   * edge, as its words are the name and the commands of the window.
+   */
+  alone() {
+    const {element} = this, {style} = element, alone = this.lists && document.activeElement === element;
+    element.classList.toggle('alone', alone); style.textIndent = '';
+    if (!alone) return;
+    const range = new Range(), node = element.firstChild; range.setStart(node, 0); range.setEnd(node, this.start);
+    // In one row, whatever its length.
+    style.whiteSpace = 'pre'; const {width} = range.getBoundingClientRect(); style.whiteSpace = ''; style.textIndent = `${-width}px`;
+  }
+  /** Keeps the cursor in the visible text. */
+  stay() {
+    if (!this.lists) return;
+    const node = this.element.firstChild, {start} = this, {anchorNode, anchorOffset, focusNode, focusOffset} = getSelection(), at = (one, offset) => one === node ? Math.max(offset, start) : offset ? node.length : start;
+    const from = at(anchorNode, anchorOffset), to = at(focusNode, focusOffset);
+    if (anchorNode !== node || focusNode !== node || from !== anchorOffset || to !== focusOffset) getSelection().setBaseAndExtent(node, from, node, to);
+  }
+  /** Shows the list of the program in the place of the tag, while the cursor is in the tag. */
+  shows() {
+    this.alone();
+    const {element, choices, chosen} = this, here = this.lists && choices.length > 0 && document.activeElement === element;
+    if (!here) { this.list?.remove(); this.list = undefined; return; }
+    if (!this.list) {
+      this.list = Object.assign(made('choices'), {popover: 'manual', role: 'listbox'});
+      // A press on a line leaves the cursor in the tag.
+      this.list.addEventListener('mousedown', event => event.preventDefault());
+      this.list.addEventListener('click', event => { const n = [...this.list.children].indexOf(event.target.closest('.found')); if (n < 0) return; this.does('pick', String(n + 1)); if (this.owner === page) this.unbar(); });
+      element.after(this.list); this.list.showPopover();
+    }
+    this.list.replaceChildren(...choices.map(({text, note, here}, n) => {
+      const one = made('found', Object.assign(made('text'), {textContent: text}), Object.assign(made('note'), {textContent: note ?? ''}));
+      one.role = 'option'; one.ariaSelected = String(n + 1 === chosen); one.classList.toggle('here', Boolean(here)); return one;
+    }));
+    const range = new Range(), node = element.firstChild; range.setStart(node, Math.min(this.start, node.length)); range.collapse(true);
+    const {left} = range.getBoundingClientRect(), {top, bottom} = element.getBoundingClientRect(), {offsetWidth: width, offsetHeight: height} = this.list;
+    this.list.style.left = `${Math.max(4, Math.min(left - 9, innerWidth - width - 4))}px`;
+    this.list.style.top = `${bottom + height > innerHeight ? Math.max(4, top - height) : bottom}px`;
+  }
   /** Whether the right end of the tag lists the matches of a completion. */
   get completes() { return Boolean(this.owner.status?.querySelector('a[href^="!Complete"]')); }
   /** Asks the program to complete the word at the cursor: the `next` or the `last` match, `back` to the typed word, or `end`. */
@@ -219,6 +272,13 @@ class Tag {
     if (!asked && theirs.has(what)) return undefined;
     if (what === 'Back') { back(); return true; }
     if (what === 'Bar') { if (here && this.barred) this.unbar(); else this.bar(); return true; }
+    // The program shows the list when it gets the tag.
+    if (what === 'Go' || what === 'Do') {
+      const {tag} = page;
+      // The line in the bar comes back after the list.
+      if (!tag.lists && !tag.over) { tag.over = true; tag.does('pick', `over ${tag.line}`); }
+      tag.put(`${what} `); tag.fresh = tag.barred = true; return true;
+    }
     if (owner.kind !== 'window') return undefined;
     if (look) owner.seek(look[1]);
     else if (what === 'Next' || what === 'Previous') { if (owner.seeking && document.activeElement === this.element) owner.seeks(what === 'Next' ? 'next' : 'last'); else this.does(what.toLowerCase(), ''); }
@@ -296,7 +356,8 @@ class Tag {
   set(text) {
     const {element} = this, old = element.textContent, at = getSelection();
     if (old === text) return;
-    const inside = element.contains(at.focusNode) && at.focusNode.nodeType === Node.TEXT_NODE ? at.focusOffset : -1;
+    // The selection can still be in a tag that has lost the cursor. To move it would bring the cursor back.
+    const inside = document.activeElement === element && element.contains(at.focusNode) && at.focusNode.nodeType === Node.TEXT_NODE ? at.focusOffset : -1;
     element.textContent = text;
     if (inside >= 0) {
       let same = 0;
@@ -304,10 +365,11 @@ class Tag {
       // Keep the cursor beside the same words.
       at.collapse(element.firstChild ?? element, Math.max(0, Math.min(text.length, same === inside ? inside : inside + text.length - old.length)));
     }
-    this.stays(); Tag.mark();
+    this.stays(); Tag.mark(); this.alone();
   }
   gone() { Tag.all.delete(this); if (button.tag === this) button.leave(); Tag.mark(); }
 }
+document.addEventListener('selectionchange', () => { const {activeElement: element} = document; if (element?.classList.contains('tag')) for (const tag of Tag.all) if (tag.element === element) tag.stay(); });
 
 /** Returns the letter of the window at the place `n` of its column: a to z, then aa, ab and so on. */
 const letter = n => (n < 26 ? '' : letter(Math.floor(n / 26) - 1)) + String.fromCharCode(97 + n % 26);
@@ -1205,6 +1267,8 @@ class Window {
   choose() {
     if (current !== this) current?.element?.classList.remove('current');
     const other = current !== this; if (other && current?.quoting) current.noted(); if (other) current?.saw(); current = this; const column = columns.all.find(({windows}) => windows === this.within); if (column) column.was = this; this.element.classList.add('current'); if (other) { Tag.mark(); view.draw(); }
+    // A command in the tag of the page is for the window where the person is, also after only a click there.
+    if (other) write(`${this.id}/ctl`, `held ${JSON.stringify(this.dot)}`);
     this.saw();
   }
   /** Returns whether text is selected in the rendered body. A selection that starts in this window also ends in it, wherever the mouse is. */
@@ -2174,6 +2238,7 @@ const heard = {
   marks({text}, one) { one?.mark(text); },
   colors({colors, units}, one) { one?.color(colors, units); },
   sections({sections, units}, one) { one?.outline(sections, units); },
+  choices({choices = [], at}, one) { if (one) { Object.assign(one.tag, {choices, chosen: at}); one.tag.shows(); } },
   finds({ranges}, one) { one?.matched(ranges); },
   times({times}) { for (const time of document.querySelectorAll('time')) time.dataset.short = times[time.dateTime] ?? time.dataset.short; },
   theme({theme}) { wear(dress(theme)); },
@@ -2193,7 +2258,7 @@ const heard = {
     if (body) { if (one?.placed && document.activeElement === one.typed) one.point(to, to); return; }
     if (to !== undefined) { if (tag) { tag.fresh = true; if (document.activeElement === tag.element) getSelection().collapse(tag.element.firstChild, Math.min(to, tag.element.textContent.length)); } return; }
     if (one?.console) { if (!finger || document.activeElement === one.typed) { one.typed.focus({preventScroll: true}); one.write(); one.follows = true; } return; }
-    if (element && !finger) { tag.element.focus(); getSelection().collapse(tag.element.firstChild, tag.element.firstChild.length); }
+    if (tag && !finger) { tag.element.focus(); getSelection().collapse(tag.element.firstChild, tag.element.firstChild.length); }
   },
   write(_, one) { if (one) jump(one, () => one.write()); },
   place({data, how}, one) { if (!one || (how === 'lost' && current)) return; const at = JSON.parse(data); if (how === 'before') one.before = at; else if (how === 'lost') one.again(); else one.back(at); },
