@@ -268,7 +268,7 @@ final class WindowView: UIView, Owner {
     page?.write("\(id)/ctl", more ? "more \(at.location) \(NSMaxRange(at))" : "less")
   }
   /// Reports Enter in the text of a console.
-  func enters() { completing = false; tag_.does("enter", json(["body": true])) }
+  func enters() { completing = false; tag_.does("enter", json(["body": true])); body.selectedRange = NSRange(location: body.content.length, length: 0) }
   /// Whether the last line of a console has the text from `at`.
   func isLast(_ at: Int) -> Bool { state.console && body.content.range(of: "\n", range: NSRange(location: at, length: body.content.length - at)).location == NSNotFound }
   /// Completes the word at the cursor in the last line of a console, as Tab does in a tag: the `next` match, or `end`.

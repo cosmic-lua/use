@@ -214,8 +214,8 @@ public final class Page: NSView, Owner {
     // A line of `ctl` does not change a text here, so it needs no confirmation.
     if !path.hasSuffix("/ctl") { writing[path] = calls }
     var more = lines > 0 ? ["lines": lines] : [:]; if let at { more["at"] = at }
-    // The last update of the text in which the person made this change. The program keeps what others have added since.
-    if path.hasSuffix("/body"), let on = windows[String(path.dropLast(5))]?.on { more["on"] = on }
+    // The last update of the text in which the person made this change or this selection. The program keeps what others have added since.
+    if path.hasSuffix("/body") || path.hasSuffix("/ctl"), let on = windows[String(path.prefix { $0 != "/" })]?.on { more["on"] = on }
     machine?.call(path, data, n: calls, more)
   }
   /// The pictures in the texts, by path, with the version of each file.

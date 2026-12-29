@@ -217,6 +217,18 @@ local function test_a_line_returns_to_the_tag_of_a_window()
   end)
 end
 
+--- So does the line of the page, also after a restart.
+local function test_a_line_of_the_page_returns_after_a_restart()
+  Desk.run(function(desk)
+    types(desk, "page", "half a line")
+    local again = Desk.again(desk)
+    types(again, "page", "Go ")
+    again:ctl("page", "escape")
+    assert(String.ends_with(again.page_tag, " | half a line"), again.page_tag)
+    again:close()
+  end)
+end
+
 --- The program offers only what the host can do.
 local function test_no_word_that_the_host_lacks()
   local env: mut {string: string} = { ABLE = "Lock" }
