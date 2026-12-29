@@ -79,8 +79,6 @@ local record Host
     --- Bring the window `id` to the place that the host sent (`where`), `data`, in the form of the host: `before` its first text, `back` after a jump, or `lost` for a page that has
     --- no active window (`how`).
     "place"
-    --- The window `id` gets another text: remember the position for `Back`, and go to the start.
-    "leaves"
     --- Do for the window `id` what the key Cmd+Enter does now: `run`, `quote`, `send`, `now`, `back`, `now back` or `note WORD` (`how`).
     "act"
     --- What the line in the tag of `id` was: `run`, `ask` for the words of a note, or `note` (`how`). After a note, `text` then stands after the bar.

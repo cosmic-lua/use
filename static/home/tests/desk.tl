@@ -364,8 +364,8 @@ local class Desk
     self:ctl(name, "press " .. word)
   end
 
-  --- Presses the link whose text is `text` in the rendered body or the status of a window. `apart` is a press with Cmd.
-  function follow(self, name: string, text: string, apart?: boolean)
+  --- Presses the link whose text is `text` in the rendered body or the status of a window.
+  function follow(self, name: string, text: string)
     local to = self:wait("the link " .. text .. " in " .. name, function(): string?
       local part = self:has(name)
       if part == nil then return nil end
@@ -382,7 +382,7 @@ local class Desk
     if String.starts_with(to, "!") then
       self:press(name, to:sub(2))
     else
-      self:ctl(name, (if apart == true then "apart" else "plumb" end) .. " " .. (to:gsub("^%./", "")))
+      self:ctl(name, "plumb " .. (to:gsub("^%./", "")))
     end
   end
 
