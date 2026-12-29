@@ -284,7 +284,7 @@ public final class Page: NSView, Owner {
     case .drawing: one?.ink.set(it.marks ?? [], it.tool); one?.groups.set(it.comments ?? [])
     case .sections: one?.outline(it.sections ?? [], units: it.units)
     case .colors: one?.color(it.colors?.all, units: it.units)
-    case .mode: one?.means(it.how, it.jump == true)
+    case .mode: its?.means(it.how, it.jump == true)
     case .finds: one?.found((it.ranges ?? []).filter { $0.count == 2 })
     case .theme: if let theme = it.theme { style = theme }
     case .shortcuts: shortcuts = it.shortcuts?.all ?? [:]; theirs = Set(it.own ?? [])
@@ -643,7 +643,7 @@ public final class Page: NSView, Owner {
     let at = window?.firstResponder
     if event.keyCode == 53 { full.shuts() }
     // Escape stops the microphone, unless it ends something else first.
-    if event.keyCode == 53, talk.live, map == nil, (at as? Tag)?.window_?.mode != "look", (at as? NSTextView)?.hasMarkedText() != true { talk.stop(); return true }
+    if event.keyCode == 53, talk.live, map == nil, (at as? Tag)?.mode != "look", (at as? NSTextView)?.hasMarkedText() != true { talk.stop(); return true }
     guard let does = Self.name(event).flatMap({ shortcuts[$0] }) else { return false }
     if let text = at as? NSTextView, text.hasMarkedText() || text.isFieldEditor { return false }
     if let answer = at as? Answer { return answer.undo(does) }

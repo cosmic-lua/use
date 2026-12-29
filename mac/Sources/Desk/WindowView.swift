@@ -37,10 +37,8 @@ final class WindowView: Plain, Owner {
   var inText = false
   private(set) var held: Held?
   var whole: NSRange?
-  /// What the words in the tag are for: `look` for a search, `comment` or `words` for the text, or nil for a line to run. The program says it.
-  private(set) var mode: String? { didSet { if status.comment != (mode == "comment") { status.comment = mode == "comment"; needsLayout = true } } }
   /// Whether the tag has words that the person types for the text.
-  var asking: Bool { mode == "comment" || mode == "words" }
+  var asking: Bool { tag_.mode == "comment" || tag_.mode == "words" }
   /// The number of the last update of the text by the program, and whether another came while an input method composed a word.
   private(set) var on: Int?
   private var missed = false
@@ -375,24 +373,16 @@ final class WindowView: Plain, Owner {
     } else { begin(letters) }
   }
   /// Makes the tag ready for words, which begin with `text`. The program returns the previous line afterwards.
-  func begin(_ text: String = "") { if !asking { mode = "words" }; tag_.does("words", "{}"); tag_.enters(text) }
-  /// The program says what the words in the tag are for. With `jump`, the cursor goes to the tag, or back to the text.
-  func means(_ how: String?, _ jump: Bool) {
-    // The person has typed `Look`.
-    if how == "look" && mode != "look" { sought() }
-    mode = how
-    if jump { if how != nil { tag_.focus() } else { window?.makeFirstResponder(view) } }
-  }
+  func begin(_ text: String = "") { if !asking { tag_.mode = "words" }; tag_.does("words", "{}"); tag_.enters(text) }
   /// The cursor has left the tag.
   func leftTag() {
     left_ = true; needsLayout = true
-    if mode != nil { tag_.does("leaves", "") }
   }
 
   /// Writes `Look` in the tag, with the words `given`, the selected words, or those that are there already. The window then shows the matches while the
   /// person types.
   func seek(_ given: String? = nil) {
-    let inside = mode == "look" && tag_.isFocused, words: String
+    let inside = tag_.mode == "look" && tag_.isFocused, words: String
     if let given { words = given } else if !inside, let one = held, !one.text.isEmpty, one.text.count < 200, !one.text.contains("\n") { words = one.text.trimmingCharacters(in: .whitespaces) }
     else { words = tag_.line.firstMatch(of: /^Look\s+(.*)$/).map { String($0.1) } ?? "" }
     if !inside { sought() }
@@ -401,9 +391,9 @@ final class WindowView: Plain, Owner {
     tag_.setSelectedRange(NSRange(location: tag_.content.length - words.utf16.count, length: words.utf16.count))
   }
   /// Says where a search begins: at the selection, at the cursor, or at the first visible line.
-  private func sought() {
+  func sought() {
     let view = view, first = view.source(window?.firstResponder === view ? view.selectedRange().location : view.shown(seen).location)
-    mode = "look"; tag_.does("find", String(held?.start ?? first))
+    tag_.mode = "look"; tag_.does("find", String(held?.start ?? first))
   }
 
   // MARK: Positions

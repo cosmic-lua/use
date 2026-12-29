@@ -277,11 +277,12 @@ local record Going
   --- Selects another occurrence of the selection.
   mut nearest: function(window: Part, back: boolean)
   --- What the words in the tag of a window are for, and the changes of it (lib/line.tl).
-  mut typing: function(window: Part): Line.Line
-  mut mode: function(window: Part, takes: boolean)
+  mut typing: function(part: Part?): Line.Line
+  mut mode: function(part: Part?, takes: boolean)
   mut asks: function(window: Part, comment: boolean, id?: string)
   mut unmode: function(window: Part, takes: boolean)
-  mut typed: function(window: Part, was: string)
+  mut typed: function(part: Part?)
+  mut leaves: function(part: Part?)
   mut seeks: function(window: Part, how: string)
   mut found: function(window: Part, words: string, how?: string)
   --- Stores the state.
@@ -424,8 +425,8 @@ local record Going
   mut pick: function(part: Part?, text: string): (true) | (nil, Failure)
   mut picks: function(part: Part?)
   mut picking_word: function(line: string): boolean
-  --- The line that the bar of the page had before the list.
-  mut line: string
+  --- What the words in the bar of the page are for.
+  mut bar: Line.Line
   mut picked: function(id: string)
   mut choices: function(word: string, part?: Part): {Palette.Item}
   mut turns: integer
@@ -437,9 +438,10 @@ local going: Going = {
   recently = "", recent = function(): Part? return nil end, keys = function() end, target = function(part: Part?, _: Words.Word): Part?
     return part
   end,
-  begun = "", past = Past.new(), typing = function(_: Part): Line.Line return Line.new("") end, mode = function(_: Part, _: boolean)
+  begun = "", past = Past.new(), typing = function(_: Part?): Line.Line return Line.new("") end, mode = function(_: Part?, _: boolean)
   end, asks = function(_: Part, _: boolean, _?: string) end,
-  unmode = function(_: Part, _: boolean) end, typed = function(_: Part, _: string) end, seeks = function(_: Part, _: string)
+  unmode = function(_: Part?, _: boolean) end, typed = function(_: Part?) end, leaves = function(_: Part?)
+  end, seeks = function(_: Part, _: string)
   end, found = function(_: Part, _: string, _?: string) end, retag = function(_: Part?, _: string)
   end, entry = function(_: Part, _: string, _: integer)
   end, ran = function(_: Part?, _: string)
@@ -495,7 +497,7 @@ local going: Going = {
   end, meets = function(_?: string) end, scrolls = function(_: Part, _: integer) end,
   picked = function(_: string) end, choices = function(_: string, _?: Part): {Palette.Item}
     return {}
-  end, line = "", picking_word = function(_: string): boolean
+  end, bar = Line.new(""), picking_word = function(_: string): boolean
     return false
   end, picks = function(_: Part?)
   end, pick = function(_: Part?, _: string): (true) | (nil, Failure) return true end,
@@ -2693,19 +2695,26 @@ going.seeks = function(window: Part, how: string)
   going.found(window, Line.words(after_bar(window)) or "", how)
 end
 
-going.typing = function(window: Part): Line.Line
-  local line = window.line or Line.new(after_bar(window))
-  window.line = line
+going.typing = function(part: Part?): Line.Line
+  if part == nil then return going.bar end
+  local line = part.line or Line.new(after_bar(part))
+  part.line = line
   return line
 end
 
 --- Tells the host what the words in the tag are for. If `takes` is true, the cursor goes to the tag, or back to the text.
-going.mode = function(window: Part, takes: boolean)
-  local line = going.typing(window)
-  local held = Json.string_of((window.selected or {})["text"]) or ""
-  -- If nothing is selected and the program takes lines, they go to the program.
-  local how: string? = if line.how == "words" and (line.comment or held ~= "" or window.input ~= true) then "comment" else line.how end
-  tell({ kind = "mode", id = window.id, how = how, jump = takes })
+going.mode = function(part: Part?, takes: boolean)
+  local line = going.typing(part)
+  local how: string? = line.how
+  if how == "list" then
+    local now = going.picking
+    if now == nil or now.id ~= (if part ~= nil then part.id else "page" end) then how = nil end
+  elseif how == "words" and part ~= nil then
+    local held = Json.string_of((part.selected or {})["text"]) or ""
+    -- If nothing is selected and the program takes lines, they go to the program.
+    if line.comment or held ~= "" or part.input ~= true then how = "comment" end
+  end
+  tell({ kind = "mode", id = if part ~= nil then part.id else "page" end, how = how, jump = takes })
 end
 
 --- Begins to take words for the text.
@@ -2724,17 +2733,39 @@ going.unmode = function(window: Part, takes: boolean)
   going.mode(window, takes)
 end
 
---- The person has changed the tag of a window.
-going.typed = function(window: Part, was: string)
-  local _, now = halves(window.tag)
-  local change = going.typing(window):typed(was, now, window.input == true)
+--- The person has changed the tag of a part, or of the page.
+going.typed = function(part: Part?)
+  local window = if part ~= nil and part.windows == nil then part else nil end
+  local _, now = halves(if part ~= nil then part.tag else page_tag end)
+  local change = going.typing(part):typed(now, window == nil or window.input == true)
+  if window == nil or change == nil then return end
   if change == "end" then
     going.found(window, "")
   elseif change == "search" then
     going.seeks(window, "")
   end
   -- The host answers a new search with the place where it begins (`find AT`), and the search goes from there.
-  if change == "begin" or change == "end" then going.mode(window, false) end
+  if change ~= "search" then going.mode(window, false) end
+end
+
+--- The cursor has left the tag of a part, or of the page.
+going.leaves = function(part: Part?)
+  local id = if part ~= nil then part.id else "page" end
+  local now, line = going.completing, going.typing(part)
+  if now ~= nil and now.id == id and not now.body then going.completed() end
+  if line.how == "list" then
+    local _, _ = going.pick(part, "gone")
+    return
+  end
+  if part == nil or part.windows ~= nil then return end
+  if line.how == "look" then going.found(part, "") end
+  -- The words of speech can still come.
+  if part.listens ~= nil then return end
+  local back = line:leave(after_bar(part))
+  if back ~= nil then
+    going.retag(part, String.trim((halves(part.tag))) .. " | " .. back)
+    going.mode(part, false)
+  end
 end
 
 --- Selects the next occurrence of the selection, or of the word at the cursor, or the previous one if `back` is true. If the selection is a match of
@@ -3499,11 +3530,6 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     if Line.words(line) ~= nil then going.seeks(window, "") end
     return true
   end,
-  -- `escape` ends the search. The match stays selected.
-  escape = function(window: Part): (true) | (nil, Failure)
-    if going.typing(window).how == "look" then going.unmode(window, true) end
-    return true
-  end,
   -- `words WHAT` begins to take the words in the tag for the text. WHAT is JSON: `comment`, if they are a comment in any case, and the `id` of the comment
   -- that they answer.
   words = function(window: Part, rest: string): (true) | (nil, Failure)
@@ -3511,19 +3537,6 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     if what == nil then return nil, why end
     going.asks(window, what["comment"] == true, Json.string_of(what["id"]))
     going.mode(window, false)
-    return true
-  end,
-  -- The cursor has left the tag.
-  leaves = function(window: Part): (true) | (nil, Failure)
-    local line = going.typing(window)
-    if line.how == "look" then going.found(window, "") end
-    -- The words of speech can still come.
-    if window.listens ~= nil then return true end
-    local back = line:leave(after_bar(window))
-    if back ~= nil then
-      going.retag(window, String.trim((halves(window.tag))) .. " | " .. back)
-      going.mode(window, false)
-    end
     return true
   end,
   -- `look AT` follows the word at a position, or the selection if it contains the position. The plumber decides what the word means. If it names no
@@ -4188,6 +4201,15 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
   end
   if word == "complete" then return going.complete(part, rest) end
   if word == "past" then return going.recall(part, rest) end
+  if word == "leaves" then
+    going.leaves(part)
+    return true
+  end
+  -- `escape` ends the search, where the match stays selected, or the list.
+  if word == "escape" then
+    if going.typing(part).how == "look" then going.unmode(assert(part), true) end
+    return going.pick(part, "end")
+  end
   if word == "pick" then return going.pick(part, rest) end
   local match = if word == "press" then rest:match("^Complete (%d+)$") else nil end
   if match ~= nil then return going.complete(part, '{"match":' .. match .. "}") end
@@ -4654,7 +4676,6 @@ going.retag = function(part: Part?, tag: string)
     part.tag = tag
     tagged(part)
     if part.windows == nil then
-      going.typing(part):put(after_bar(part))
       colored(part)
       happened(part, { kind = "tag", typed = by_person })
     end
@@ -4663,6 +4684,8 @@ going.retag = function(part: Part?, tag: string)
     changed({ kind = "tag", id = "page", text = page_tag })
     worded("page", page_tag)
   end
+  local _, line = halves(tag)
+  going.typing(part):put(String.trim(line))
 end
 
 going.ran = function(part: Part?, line: string)
@@ -4774,20 +4797,21 @@ going.picks = function(part: Part?)
   line = line:gsub("^%s+", "")
   local word, query = line:match("^(%a%a)%s+(.*)$")
   local lists = (word == "Go" or word == "Do") and (part == nil or part.input ~= true) and not Own.mine(word!)
-  -- Another line in its place means that the old one does not come back.
-  if part == nil and not lists and not going.picking_word(line) then going.line = "" end
   local now = going.picking
   if now ~= nil and (not lists or now.id ~= id) then
     going.picking = nil
     going.picked(now.id)
+    going.mode(parts[now.id], false)
     now = nil
   end
   if not lists then return end
+  going.typing(part):list()
   local list: Palette.Going = if now ~= nil and now.word == word then now else { id = id, word = assert(word), items = going.choices(assert(word), part), shown = {}, at = 1, query = "" } end
   list.query, list.at = String.trim(assert(query)), 1
   list.shown = Palette.best((list.query:gsub(":%d+$", "")), list.items, 12)
   going.picking = list
   going.picked(id)
+  if now == nil then going.mode(part, false) end
 end
 
 --- `pick WHAT` handles the list below `Go` and `Do`:
@@ -4796,15 +4820,9 @@ end
 --- - a number: takes that line
 --- - `up`, `down`: chooses another line
 --- - `write`: writes the chosen line in the tag
---- - `over LINE`: the key writes the word over this line of the page's tag, which comes back at the end of the list
---- - `end`: takes the list and its word away
+--- - `end`: takes the list and its word away, and the line from before comes back
 --- - `gone`: the cursor has left the tag
 going.pick = function(part: Part?, text: string): (true) | (nil, Failure)
-  local over = text:match("^over%s*(.*)$")
-  if over ~= nil then
-    going.line = over
-    return true
-  end
   local word, query = text:match("^(%a+)%s*(.*)$")
   if word ~= "Go" and word ~= "Do" then word = nil end
   local now = going.picking
@@ -4815,10 +4833,10 @@ going.pick = function(part: Part?, text: string): (true) | (nil, Failure)
   if now == nil then
     if word == nil then
       -- The person deleted the word, so the list ended before.
-      local left, right = halves(page_tag)
-      if part == nil and going.line ~= "" and (text == "end" or text == "gone") and going.picking_word(right) then
-        going.retag(nil, String.trim(left) .. " | " .. going.line)
-        going.line = ""
+      local line = going.typing(part)
+      if line.how == "list" and (text == "end" or text == "gone") then
+        going.retag(part, String.trim((halves(if part ~= nil then part.tag else page_tag end))) .. " | " .. line:back())
+        going.mode(part, text == "end")
       end
       return true
     end
@@ -4853,10 +4871,11 @@ going.pick = function(part: Part?, text: string): (true) | (nil, Failure)
     going.picked(list.id)
     right = String.trim(right)
     -- The line that the word replaced comes back. The word does not stay without its list, as it would hide the commands of the tag again.
+    local back = going.typing(its):back()
     if right == "" or String.starts_with(right .. " ", list.word .. " ") then
-      going.retag(its, tag .. if its == nil then going.line else "" end)
+      going.retag(its, tag .. back)
     end
-    if its == nil then going.line = "" end
+    going.mode(its, text == "end" or (its == nil and text ~= "gone"))
   end
   if text == "end" or text == "gone" then return true end
   if one == nil then
@@ -5279,7 +5298,7 @@ end
 
 --- The commands of a host after which the active window stays the same, or this program names it. If one fails because something else has changed the
 --- layout since, the person gets no error: the host has the new layout.
-local QUIET <const>: {string: boolean} = { move = true, drop = true, divide = true, first = true, dot = true, next = true, previous = true }
+local QUIET <const>: {string: boolean} = { move = true, drop = true, divide = true, first = true, dot = true, next = true, previous = true, leaves = true }
 
 --- Writes `data` to a path. `person` is true if the page made the change and already shows it. `on` is then the number of the last update of the body
 --- that the page had.
@@ -5298,7 +5317,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
     laid(nil, true)
     going.completing = nil
     if going.picking ~= nil then
-      local _, _ = going.pick(parts[going.picking!.id], "end")
+      local _, _ = going.pick(parts[going.picking!.id], "gone")
     end
     for _, part in pairs(parts) do
       if part.waits ~= nil then continue end
@@ -5382,7 +5401,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
   local new_at, new_bytes = 0, 0
   local part, file = find(path, asker)
   if part == nil then return nil, file end
-  if part ~= false and file ~= "say" and file ~= "status" and file ~= "state" and file ~= "answer" and (file ~= "ctl" or (not String.starts_with(data, "plumb ") and data:find("^start%S* ") == nil and data:find("^hide%s*$") == nil and data:find("^del%s*$") == nil)) and (part.away ~= true or part.quiet == true or asker ~= part.id) then
+  if part ~= false and file ~= "say" and file ~= "status" and file ~= "state" and file ~= "answer" and (file ~= "ctl" or (not String.starts_with(data, "plumb ") and data:find("^start%S* ") == nil and data:find("^hide%s*$") == nil and data ~= "leaves" and data:find("^del%s*$") == nil)) and (part.away ~= true or part.quiet == true or asker ~= part.id) then
     appear(part)
   end
   -- The same applies to the window that a program shows after a press.
@@ -5450,13 +5469,11 @@ local function write(path: string, data: string, person: boolean, asker?: string
     return true
   elseif file == "tag" then
     local tag = data:gsub("\n.*$", "")
-    local was = ""
     if part == false then
       page_tag = tag
     else
-      was = after_bar(part)
       -- The line from before the change can return.
-      if part.windows == nil then local _ = going.typing(part) end
+      local _ = going.typing(part)
       -- A program can change the name of a window that shows no file, such as `+echo`, to that of a file.
       if not person and part.windows == nil and prints(part) and Fs.basename(part.holds or "+"):sub(1, 1) == "+" then
         part.holds = name_of(part)
@@ -5472,9 +5489,13 @@ local function write(path: string, data: string, person: boolean, asker?: string
     if going.completing ~= nil and going.completing!.id == its and not going.completing!.body and going.completing!.tag ~= tag then
       going.completed()
     end
-    if person then going.picks(if part == false then nil else part end) end
-    if part ~= false and part.windows == nil then
-      if person then going.typed(part, was) else going.typing(part):put(after_bar(part)) end
+    local mine = if part == false then nil else part end
+    if person then
+      going.typed(mine)
+      going.picks(mine)
+    else
+      local _, line = halves(tag)
+      going.typing(mine):put(String.trim(line))
     end
   elseif part == false then
     if file == "layout" then
@@ -5674,7 +5695,7 @@ local function keep()
     all[#all + 1] = { away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, input = part.input == true, console = part.console or Json.null, folder = part.folder or Json.null, entered = Json.array(if part.entered ~= nil then part.entered!.lines else {} end), offered = part.offered, steps = Updates.stored(part.steps), undone = Updates.stored(part.undone), ran = part.ran or "", past = Json.array(if part.past ~= nil then part.past!.lines else {} end), asker = part.asker or Json.null, holds = part.holds or "", order = part.order or "", rendered = part.rendered, changed = part.changed, blank = part.blank == true, where = if part.sections ~= nil then Outline.place(part) else part.where or "" end,
       column = part.windows ~= nil, body = if part.changed or part.blank == true or prints(part) or name_of(part) == "" then part.body else false end }
   end
-  local ok, why = Fs.write(KEPT, assert(Json.encode({ began = "with Draw", lacking = Json.array(going.lacking), tag = if going.line ~= "" then String.trim((halves(page_tag))) .. " | " .. going.line else page_tag end, past = Json.array(going.past.lines), first = going.view.first, shares = going.view:stored(), width = going.view.width, least = going.view.least, single = going.view.single, layout = assert(Json.encode_any(going.layout())), parts = Json.array(all), places = places_out(), trail = trail_out(), step = going.step, tops = going.view.tops })))
+  local ok, why = Fs.write(KEPT, assert(Json.encode({ began = "with Draw", lacking = Json.array(going.lacking), tag = if going.bar.how ~= nil then String.trim((halves(page_tag))) .. " | " .. going.bar.kept else page_tag end, past = Json.array(going.past.lines), first = going.view.first, shares = going.view:stored(), width = going.view.width, least = going.view.least, single = going.view.single, layout = assert(Json.encode_any(going.layout())), parts = Json.array(all), places = places_out(), trail = trail_out(), step = going.step, tops = going.view.tops })))
   if ok ~= nil then
     going.full = false
     return
@@ -5727,6 +5748,8 @@ local function back(): boolean
     return false
   end
   page_tag = Json.string_of(kept["tag"]) or page_tag
+  local _, bar = halves(page_tag)
+  going.bar = Line.new(String.trim(bar))
   --- Returns the stored lines of a history.
   local function lines_in(value: Json.Value?): Past.Lines
     local all: mut {string} = {}

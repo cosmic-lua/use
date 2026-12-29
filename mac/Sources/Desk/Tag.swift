@@ -50,15 +50,15 @@ final class Tag: Text {
   private var choices: [Message.Choice] = [], chosen = 0
   /// The number of letters at the start that are not in sight: while the line has a list, only the line is.
   private(set) var hides = 0
-  /// Whether the cursor is here, and whether a shortcut wrote `Go` or `Do` over the line.
-  private var has = false, over = false
+  /// What the words after the bar are for: `look` for a search, `comment` or `words` for the text, `list` for the choice in a list, or nil for a line to
+  /// run. The program says it.
+  var mode: String?
+  /// Whether the cursor is here.
+  private var has = false
   /// The place of the first letter after the bar and its space, or 0 without a bar.
   private var start: Int { let past = bar + 1; return past > content.length ? 0 : past < content.length && content.character(at: past) == 32 ? past + 1 : past }
   /// Whether the line has a list of the program. The list itself can come a little later.
-  private var lists: Bool {
-    guard let page = owner?.page, let what = text.firstMatch(of: /^[^|]*\|\s*(Go|Do)\s/)?.1 else { return false }
-    return !page.theirs.contains(String(what)) && window_?.state.input != true && window_?.asking != true
-  }
+  private var lists: Bool { mode == "list" }
   func choose(_ all: [Message.Choice], _ at: Int) { choices = all; chosen = at; shows() }
   /// Shows the line alone and the list, while the cursor is in the tag.
   private func shows() {
@@ -83,12 +83,17 @@ final class Tag: Text {
     super.setSelectedRanges(first == 0 ? ranges : ranges.map { let one = $0.rangeValue, from = max(one.location, first); return NSValue(range: NSRange(location: from, length: max(NSMaxRange(one), from) - from)) }, affinity: affinity, stillSelecting: stillSelecting)
   }
   /// Reports a key of the list, or the number of a line. The program answers.
-  func picks(_ how: String) { does("pick", how); if how == "end" || Int(how) != nil && owner === owner?.page { unbar() } }
-  /// Writes `Go` or `Do` in the line, which comes back after the list.
-  private func ask(_ what: String) {
-    if !lists && !over { over = true; does("pick", "over \(line)") }
-    enters("\(what) "); fresh = true; barred = true
+  func picks(_ how: String) { does("pick", how) }
+  /// The program says what the words are for. With `jump`, the cursor comes here, or goes back to the text.
+  func means(_ how: String?, _ jump: Bool) {
+    // The person has typed `Look`.
+    if how == "look" && mode != "look" { window_?.sought() }
+    mode = how; shows()
+    if let one = window_, one.status.comment != (how == "comment") { one.status.comment = how == "comment"; one.needsLayout = true }
+    if jump { if how != nil { focus() } else { unbar() } }
   }
+  /// Writes `Go` or `Do` in the line, which comes back after the list.
+  private func ask(_ what: String) { mode = "list"; enters("\(what) "); fresh = true; barred = true }
 
   var text: String { content as String }
   private var bar: Int { let at = content.range(of: "|").location; return at == NSNotFound ? content.length : at }
@@ -120,8 +125,6 @@ final class Tag: Text {
   /// Reports the text.
   private func wrote() {
     guard let owner else { return }
-    if line.wholeMatch(of: /(G|D|(Go|Do)\b.*)?/) == nil { over = false }
-    shows()
     owner.page?.write("\(owner.id)/tag", text.replacingOccurrences(of: "\n", with: " ")); owner.page?.needsLayout = true
   }
   override func shouldChangeText(in range: NSRange, replacementString text: String?) -> Bool {
@@ -190,8 +193,8 @@ final class Tag: Text {
   }
   override func resignFirstResponder() -> Bool { let did = super.resignFirstResponder(); if did { left() }; return did }
   private func left() {
-    has = false; needsDisplay = true; barred = false; if completing || completes { complete("end") }
-    if lists || over { over = false; does("pick", "gone") }
+    has = false; needsDisplay = true; barred = false
+    if let owner { owner.page?.write("\(owner.id)/ctl", "leaves") }
     shows(); window_?.leftTag()
   }
 
@@ -209,15 +212,14 @@ final class Tag: Text {
     case #selector(moveUp(_:)) where lists: picks("up")
     case #selector(moveDown(_:)) where lists: picks("down")
     case #selector(insertTab(_:)) where lists: picks("write")
-    case #selector(cancelOperation(_:)) where lists: picks("end")
     case #selector(moveUp(_:)), #selector(moveDown(_:)): vertical(selector)
     case #selector(insertNewline(_:)), #selector(insertNewlineIgnoringFieldEditor(_:)), #selector(insertLineBreak(_:)):
-      let leaves = lists && owner === owner?.page; enter(back: NSApp.currentEvent?.modifierFlags.contains(.shift) == true); if leaves { unbar() }
-    case #selector(cancelOperation(_:)) where window_?.mode == "look": does("escape", "")
+      enter(back: NSApp.currentEvent?.modifierFlags.contains(.shift) == true)
+    case #selector(cancelOperation(_:)) where mode == "look" || lists: does("escape", "")
     case #selector(cancelOperation(_:)) where completes: complete("back")
     case #selector(cancelOperation(_:)) where barred: unbar()
     case #selector(cancelOperation(_:)): break
-    case #selector(insertTab(_:)): if window_?.mode != "look" { complete("next") }
+    case #selector(insertTab(_:)): if mode != "look" { complete("next") }
     case #selector(insertBacktab(_:)): if completes { complete("last") }
     case #selector(moveToBeginningOfLine(_:)), #selector(moveToBeginningOfParagraph(_:)), #selector(moveToLeftEndOfLine(_:)): begin()
     default: super.doCommand(by: selector)
@@ -225,7 +227,7 @@ final class Tag: Text {
   }
   /// Moves the cursor by a row. From the first row of the line, Up brings back the line before, and from the last one, Down the line after.
   private func vertical(_ selector: Selector) {
-    let up = selector == #selector(moveUp(_:)), start = start, at = max(selectedRange().location, start), free = window_?.mode == nil
+    let up = selector == #selector(moveUp(_:)), start = start, at = max(selectedRange().location, start), free = mode == nil
     guard free, start > 0, selectedRange().location >= start - 1 else { return super.doCommand(by: selector) }
     let rows = Set(boxes(up ? NSRange(location: start, length: at - start) : NSRange(location: at, length: content.length - at)).map { $0.minY.rounded() })
     if rows.count < 2 { return does("past", up ? "up" : "down") }
@@ -243,11 +245,10 @@ final class Tag: Text {
     barred = true
   }
   private func unbar() { barred = false; window?.makeFirstResponder((window_ ?? owner?.page?.current)?.view) }
-  private var completing = false
   private var completes: Bool { owner?.status.completes == true }
   /// Asks the program to complete the word at the cursor: the `next` or the `last` match, `back` to the typed word, or `end`.
   private func complete(_ how: String) {
-    completing = how == "next" || how == "last"
+    let completing = how == "next" || how == "last"
     // As with typing, the completion replaces selected text.
     if completing { if selectedRange().length > 0 { insertText("", replacementRange: selectedRange()) }; fresh = true }
     does("complete", json(["at": selectedRange().location, "how": how, "tag": text.replacingOccurrences(of: "\n", with: " ")]))
@@ -274,7 +275,7 @@ final class Tag: Text {
     if let one = window_, let talk = one.page?.talk, talk.hears(one) { return talk.stop { [weak self] in self?.enter(key, here: here, back: back) } }
     let at = isFocused ? selectedRange() : NSRange(location: content.length, length: 0)
     let what: [String: Any] = ["from": at.location, "to": NSMaxRange(at), "here": here, "fresh": fresh, "back": back]
-    let line = line, own = isFocused && at.location >= start && start > 0 && (at.length == 0 || content.substring(with: at).trimmingCharacters(in: .whitespaces) == line), empties = fresh && key == nil && window_?.mode == nil && own
+    let line = line, own = isFocused && at.location >= start && start > 0 && (at.length == 0 || content.substring(with: at).trimmingCharacters(in: .whitespaces) == line), empties = fresh && key == nil && mode == nil && own
     does(key.map { "key \($0)" } ?? "enter", json(what))
     // The program empties the bar when the line runs. The app does it at once, so that the next words do not join the line.
     if empties { let first = start; put(content.substring(to: first)); fresh = false; setSelectedRange(NSRange(location: first, length: 0)) }
