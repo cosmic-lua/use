@@ -2296,6 +2296,7 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
       -- The command had no output, so remove its hidden window.
       parts[window.id] = nil
       if window.away == true then listed() end
+      going.unkept = true
       going.stir()
       return
     end
