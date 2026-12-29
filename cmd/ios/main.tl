@@ -35,6 +35,7 @@ local function lay()
   -- The first program runs before the files are in the machine, so it has its own copy of this module.
   copy("static/home/lib/own.tl", to .. "/boot/lib/own.tl")
   copy(MACHINE .. "/cosmic.db", to .. "/cosmic.db")
+  copy(MACHINE .. "/compiled", to .. "/boot/compiled")
   assert(Fs.remove_tree("mac/CosmicHost.xcframework"))
   assert(Fs.copy_tree(MACHINE .. "/CosmicHost.xcframework", "mac/CosmicHost.xcframework"))
   Message.make()

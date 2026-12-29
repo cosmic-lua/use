@@ -3,7 +3,11 @@
 --- and the database must be from the same cosmic, so the cosmic of that checkout runs this program, from the root of this repository:
 ---
 --- `../cosmic/bin/cosmic cmd/machine/main.tl NATIVE`
+---
+--- It also compiles the programs of a start there (site/builds.tl), and keeps that cosmic. After a change of the programs, `o/machine/cosmic
+--- cmd/machine/main.tl` compiles them again. An app with older ones works, but compiles the programs that changed at its first start, and `cmd/mac/main.tl check` then fails.
 
+local Builds = require("site.builds")
 local Fs = require("cosmic.fs")
 local Proc = require("cosmic.proc")
 
@@ -53,14 +57,18 @@ local function machine(native: string)
       '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict>\n' ..
       "<key>AvailableLibraries</key><array>\n" .. listed .. "</array>\n" ..
       "<key>CFBundlePackageType</key><string>XFWK</string><key>XCFrameworkFormatVersion</key><string>1.0</string>\n</dict></plist>\n"))
-  assert(Fs.write(MACHINE .. "/cosmic.db", database_of(assert(Proc.executable()))))
+  local cosmic = assert(Proc.executable())
+  assert(Fs.write(MACHINE .. "/cosmic.db", database_of(cosmic)))
+  copy(cosmic, MACHINE .. "/cosmic")
+  assert(Fs.chmod(MACHINE .. "/cosmic", 0x1ed))
 end
 
 return function(argv: {string}): integer
-  if #argv ~= 1 then
-    local _, _ = Fs.stderr:write("usage: cmd/machine/main.tl NATIVE\n")
+  if #argv > 1 then
+    local _, _ = Fs.stderr:write("usage: cmd/machine/main.tl [NATIVE]\n")
     return 2
   end
-  machine(argv[1]!)
+  if argv[1] ~= nil then machine(argv[1]!) end
+  Builds.make("static", MACHINE .. "/compiled", { "mac/lock.tl" })
   return 0
 end

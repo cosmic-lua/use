@@ -114,6 +114,7 @@ local function lay(to: string)
   assert(Fs.mkdirs(to .. "/lock"))
   copy("mac/lock.tl", to .. "/lock/lock.tl")
   copy(MACHINE .. "/cosmic.db", to .. "/cosmic.db")
+  copy(MACHINE .. "/compiled", to .. "/boot/compiled")
 end
 
 --- Returns what a command writes, without the last line break.
@@ -212,8 +213,8 @@ local function sandbox()
     assert(Clock.monotonic_ns() < until_ns, "the machine did not start in the sandbox")
     assert(Clock.sleep(Clock.ms(200)))
   end
-  -- The first start copies the files to the disk and compiles the programs.
-  assert(Clock.sleep(Clock.seconds(20)))
+  -- The first start copies the files to the disk.
+  assert(Clock.sleep(Clock.seconds(8)))
   quit()
   -- macOS writes the settings of an app to their file some time after the app.
   local ends = Clock.monotonic_ns() + Clock.seconds(20)

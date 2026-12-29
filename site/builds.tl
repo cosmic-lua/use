@@ -20,8 +20,8 @@ local function copied(from: string, to: string)
   assert(Fs.write(to, assert(Fs.read(from))))
 end
 
---- Writes the compiled programs in `ui` to the file `to`. Only the cosmic that compiled them can use them: that of the database `database`, or this one.
-function Builds.make(ui: string, to: string, database?: string)
+--- Writes the compiled programs in `ui` to the file `to`. Only this cosmic can use them. `more` are other programs, each one file.
+function Builds.make(ui: string, to: string, more?: {string})
   local work = assert(Fs.absolute(assert(Fs.mkdtemp("use-builds-"))))
   local _ <close> = Defer.new(function() local _, _ = Fs.remove_tree(work) end)
   copied(ui .. "/boot.tl", work .. "/boot/main.tl")
@@ -32,20 +32,16 @@ function Builds.make(ui: string, to: string, database?: string)
     all[#all + 1] = "local type _ = require(\"lib." .. name:gsub("%.tl$", "") .. "\")\n"
   end
   assert(Fs.write(work .. "/home/main.tl", table.concat(all)))
-  local words: mut {string} = { assert(Proc.executable()) }
-  if database ~= nil then
-    words[#words + 1] = "--database"
-    words[#words + 1] = database
-  end
-  for _, word in ipairs({ "compile", "--pack", to, work .. "/boot/main.tl", work .. "/home/main.tl" }) do
-    words[#words + 1] = word
-  end
+  local words: mut {string} = { assert(Proc.executable()), "compile", "--pack", to, work .. "/boot/main.tl", work .. "/home/main.tl" }
   for _, app in ipairs(APPS) do
     local home = work .. "/home/apps/" .. app
     copied(ui .. "/home/apps/" .. app .. "/main.tl", home .. "/main.tl")
     -- As in the machine (`Own.link`).
     assert(Fs.symlink("../../lib", home .. "/lib"))
     words[#words + 1] = home .. "/main.tl"
+  end
+  for _, path in ipairs(more or {}) do
+    words[#words + 1] = path
   end
   local ran = assert(Child.run(words, { timeout_ns = Clock.seconds(120) }))
   assert(Child.shell_status(ran) == 0, "the programs of a start did not compile")
