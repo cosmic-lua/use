@@ -298,6 +298,6 @@ final class Wave: Plain {
   var count: Int { dots.count }
   override func draw(_ dirty: NSRect) {
     ink.setFill()
-    for (n, level) in dots.enumerated() { let size = Self.least + min(level, 1) * (Self.most - Self.least); NSBezierPath(ovalIn: NSRect(x: bounds.width - (Double(dots.count - n) - 0.5) * Self.wide - size / 2, y: (bounds.height - size) / 2, width: size, height: size)).fill() }
+    for (n, level) in dots.enumerated() { let size = Self.least + max(0, min(level, 1)) * (Self.most - Self.least); NSBezierPath(ovalIn: NSRect(x: bounds.width - (Double(dots.count - n) - 0.5) * Self.wide - size / 2, y: (bounds.height - size) / 2, width: size, height: size)).fill() }
   }
 }
