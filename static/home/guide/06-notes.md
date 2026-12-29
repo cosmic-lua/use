@@ -23,7 +23,11 @@ This works in the rendered text and in its source.
 
 Each folder has its own `+Notes`. It is a text like any other: click `Edit` in its tag to change your notes or delete some.
 
-Notes become useful when an agent reads them. This demo shows it with an agent that has fixed answers: [Show me, step by step](<!Demo>).
+Notes become useful when an agent reads them. This demo shows it with an agent that has fixed answers:
+
+[Show me, step by step](<!Demo>) [Open its program](<!~/apps/Demo/main.tl>)
+
+The demo is one short program, and it does only what any program can do. Look at it, also if you do not know Teal yet. Change a sentence, click `Put`, and run `Demo` again.
 
 ## draw
 

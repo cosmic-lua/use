@@ -16,7 +16,7 @@ require('./try.cjs')(async (page, url) => {
   await run('home.md', 'win run --column 3 sh job.sh'); await until('+sh', 'working 40%: Pushing <b>image</b>');
   same('the report is not output', await body('+sh'), 'begins\n'); same('the number shows it', await number(3), ['working', 22, 'Column 3, working']); same('its tag shows it', await win('+sh').locator('.line > .orbit').evaluate(it => it.checkVisibility()), true);
   const go = n => run('home.md', `echo > go${n}`);
-  await go(1); await until('+sh', 'blocked: Which one?'); same('blocked', await number(3), ['blocked', 22, 'Column 3, blocked']); await page.keyboard.press('Control+.'); await page.waitForFunction(() => document.querySelectorAll('.numbers > *')[2].classList.contains('seen')); same('the sign stays in view', (await number(3)).slice(0, 2), ['blocked', 22]); await page.keyboard.press('Control+,'); await wait(300);
+  await go(1); await until('+sh', 'waiting: Which one?'); same('blocked', await number(3), ['blocked', 22, 'Column 3, blocked']); await page.keyboard.press('Control+.'); await page.waitForFunction(() => document.querySelectorAll('.numbers > *')[2].classList.contains('seen')); same('the sign stays in view', (await number(3)).slice(0, 2), ['blocked', 22]); await page.keyboard.press('Control+,'); await wait(300);
   await go(2); await until('+sh', 'error: No room'); same('error', (await number(3)).slice(0, 2), ['error', 22]);
   await go(3); await until('+sh', 'idle'); same('idle has no sign', (await number(3)).slice(0, 2), ['', 22]);
   await go(4); await until('+sh', 'done: Pushed'); await wait(500); same('a result stays when the program has ended', [await number(3), await body('+sh')], [['done', 22, 'Column 3, done'], 'begins\nends\n']);

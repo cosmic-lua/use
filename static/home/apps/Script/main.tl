@@ -9,7 +9,13 @@ local String = require("cosmic.string")
 
 local own = Link.own
 
-local function say(text: string) assert(Link.write(own .. "/add", text)) end
+--- The answer so far.
+local said = ""
+
+local function say(text: string)
+  said = said .. text
+  assert(Link.write(own .. "/add", text))
+end
 local function rest(ms: integer) assert(Clock.sleep(Clock.ms(ms))) end
 
 --- Adds `text` word by word, as the answer of a model arrives.
@@ -46,6 +52,7 @@ end
 
 local function answer(words: string)
   say("---\n\n> " .. words .. "\n\n")
+  said = ""
   rest(300)
   local source = words:match("^read%s+(%S+)%s*$")
   if source ~= nil then
@@ -67,6 +74,9 @@ local function serve()
       assert(Link.write(own .. "/ctl", "line"))
       State.working()
       answer(Json.string_of(event["text"]) or "")
+      -- A program that asked with [`Link.ask`] waits for this.
+      local ask = Json.string_of(event["ask"])
+      if ask ~= nil then assert(Link.answer(ask, String.trim(said))) end
       State.done()
     end
   end
