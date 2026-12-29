@@ -196,7 +196,9 @@ function Comments.listed(found: {Comments.Found}, unread: {string}, all?: boolea
     end
     out[#out + 1] = table.concat(rows, "\n") .. "\n"
   end
-  for _, one in ipairs(unread) do out[#out + 1] = "cannot read " .. one .. "\n" end
+  for _, one in ipairs(unread) do
+    out[#out + 1] = "cannot read " .. one .. "\n"
+  end
   return table.concat(out, "\n")
 end
 
