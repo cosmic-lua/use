@@ -103,8 +103,12 @@ class Tag {
         event.preventDefault(); if (!owner.seeking) this.complete(event.shiftKey ? 'last' : 'next');
         return;
       }
-      if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey && !owner.seeking && !owner.asking && this.ends(event.key === 'ArrowUp')) {
-        event.preventDefault(); this.fresh = true; this.does('past', event.key === 'ArrowUp' ? 'up' : 'down'); return;
+      if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey && !owner.seeking && !owner.asking) {
+        const up = event.key === 'ArrowUp', {start} = this, at = getSelection();
+        if (this.ends(up)) { event.preventDefault(); this.does('past', up ? 'up' : 'down'); }
+        // From a lower row, Up stays in the line after the bar, so that the next Up brings back the line before.
+        else if (up && start && at.isCollapsed && at.focusNode === element.firstChild && at.focusOffset > start) { event.preventDefault(); at.modify('move', 'backward', 'line'); if (at.focusOffset < start) at.collapse(element.firstChild, start); }
+        return;
       }
       if (event.key === 'Escape' && this.completes) { event.preventDefault(); this.complete('back'); return; }
       if (event.key === 'Escape' && this.barred) { event.preventDefault(); this.unbar(); return; }
@@ -162,12 +166,16 @@ class Tag {
     before.selectNodeContents(element); if (here) before.setEnd(here.startContainer, here.startOffset);
     const from = before.toString().length;
     this.does('enter', `${JSON.stringify({from, to: from + (here ? here.toString().length : 0), note, fresh, asking, held: held && {text: held.text, start: held.start, end: held.end, jumped: held.jumped}})}`);
+    // The program empties the bar when the line runs. The page does it at once, so that the next words do not join the line.
+    if (fresh && !note && !asking && here?.collapsed && this.start && from >= this.start) { this.set(element.textContent.slice(0, this.start)); this.fresh = false; }
   }
+  /** The place of the first letter after the bar and its space, or 0 without a bar. */
+  get start() { return /^[^|]*\| ?/.exec(this.element.textContent)?.[0].length ?? 0; }
   /** Whether the cursor is after the bar, in the first visual row of the line (`up`) or in the last one. */
   ends(up) {
-    const node = this.element.firstChild, bar = this.element.textContent.indexOf('|') + 1, {focusNode, focusOffset: at} = getSelection();
-    if (!bar || focusNode !== node || at < bar) return false;
-    const range = new Range(); range.setStart(node, up ? bar : at); range.setEnd(node, up ? at : node.length);
+    const node = this.element.firstChild, {start} = this, {focusNode, focusOffset} = getSelection(), at = Math.max(focusOffset, start);
+    if (!start || focusNode !== node || focusOffset < start - 1) return false;
+    const range = new Range(); range.setStart(node, up ? start : at); range.setEnd(node, up ? at : node.length);
     return new Set([...range.getClientRects()].map(({top}) => Math.round(top))).size < 2;
   }
   /** Whether the right end of the tag lists the matches of a completion. */
@@ -785,11 +793,20 @@ addEventListener('popstate', () => write('page/ctl', `go ${step()}`));
 /** Returns whether a window with that name shows the output of a program. */
 const prints = name => /(^|\/)\+[^/]*$/.test(name);
 
-/** Colors the selection of each window, which stays visible while the cursor is in a tag, and the marks of programs. */
-function lit() {
+/**
+ * Colors the selection of each window, which stays visible while the cursor is in a tag. In a rendered text, the style hides the selection of the
+ * browser. A field with the cursor shows its own, because each new highlight draws the whole colored layer behind it again.
+ */
+function picked() {
   for (const one of parts.values()) if (one.asking) one.told();
-  const all = [...parts.values()].filter(one => one.kind === 'window' && (one.held || one.marks));
-  CSS.highlights?.set('held', new Highlight(...all.map(one => one.held && one.shows(one.held)).filter(Boolean)));
+  if (!CSS.highlights) return;
+  const all = new Highlight(...[...parts.values()].map(one => one.kind === 'window' && one.held && document.activeElement !== one.typed && one.shows(one.held)).filter(Boolean));
+  all.priority = 1; CSS.highlights.set('held', all);
+}
+/** Colors the selections, the marks of programs and the changes. */
+function lit() {
+  picked();
+  const all = [...parts.values()].filter(one => one.kind === 'window' && one.marks);
   CSS.highlights?.set('marked', new Highlight(...all.flatMap(one => one.marks.split(/\n{2,}/).map(mark => {
     // A mark is a text, after its position in the source if it is known: `#120,#140 the text`.
     const [, start, end, text] = mark.match(/^#(\d+),#(\d+) (.*)$/s) ?? [];
@@ -940,7 +957,9 @@ class Window {
       // A Shift-click extends the selection, even after the cursor has left it.
       const from = event.shiftKey && this.held && this.find(this.held);
       if (from) getSelection().setBaseAndExtent(from.startContainer, from.startOffset, from.endContainer, from.endOffset);
-      this.before = this.held; this.held = null; lit();
+      this.before = this.held;
+      // Another button, or a press on a box to tick, leaves the selection of the browser as it is.
+      if (event.button === 0 && !event.target.closest('input')) { this.held = null; lit(); }
       // A drag over the words can end on the sign, so the press must begin there too.
       this.pressed = event.target.dataset.fold !== undefined && signed(event.target, event);
     });
@@ -969,9 +988,11 @@ class Window {
     });
     const hold = () => {
       const [from, to] = this.cursor;
-      if (this.held?.start !== from || this.held.end !== to) this.held = from === to ? null : {text: this.text.slice(from, to), start: from, end: to}; lit();
+      if (from === to ? !this.held : this.held?.start === from && this.held.end === to) return;
+      this.held = from === to ? null : {text: this.text.slice(from, to), start: from, end: to}; picked();
     };
     for (const type of ['select', 'keyup', 'pointerup']) this.typed.addEventListener(type, hold);
+    for (const type of ['focus', 'blur']) this.typed.addEventListener(type, picked);
     // In a plain window, a Cmd-click or Ctrl-click follows the word.
     this.typed.addEventListener('click', event => {
       if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
@@ -1047,7 +1068,7 @@ class Window {
     const {range: was} = this.held ?? {};
     // If the selection was made by its position in the source, that position is more exact than one derived from the rendered text.
     if (was && was.startContainer === range.startContainer && was.startOffset === range.startOffset && was.endContainer === range.endContainer && was.endOffset === range.endOffset) return;
-    this.held = {text: range.toString(), ...this.places().source(range), range}; lit();
+    this.held = {text: range.toString(), ...this.places().source(range), range}; picked();
   }
   /** Returns the position in the source under the mouse. */
   under_mouse({clientX, clientY}) {
@@ -1317,7 +1338,8 @@ class Window {
    */
   entered(as, line) {
     if (as === 'ask') return this.begin('', true);
-    this.asking = null; this.tag.fresh = false;
+    if (this.asking || as !== 'run') this.tag.fresh = false;
+    this.asking = null;
     if (as !== 'note') return;
     this.held = null; lit(); this.tag.put(line, false);
     // After a note, the focus returns to the text.
@@ -1959,7 +1981,8 @@ const heard = {
 
   layout({columns}) { document.querySelector('.page').classList.remove('loads'); lay(columns); },
   strip({count, first: id, shares}) { view.count = count; if (id) first = id; Object.assign(view.known, JSON.parse(shares ?? '{}')); view.lay(); room(); },
-  tag({text}, one) { one?.tag.set(text); one?.fit?.(); },
+  // A line that a program wrote is not one that the person typed.
+  tag({text}, one) { if (!one) return; const {line} = one.tag; one.tag.set(text); if (one.tag.line !== line) one.tag.fresh = false; one.fit?.(); },
   words({name, ranges}, one) { if (one) { one.name = name; one.tag.words = ranges; Tag.mark(); } },
   status({html, work, says, listens}, one) { if (one) { one.status.innerHTML = html; if (one.kind === 'window') { one.element.classList.toggle('listens', Boolean(listens)); one.works(work ?? '', says ?? ''); } Tag.mark(); } },
   state({state}, one) { one?.state(state); },
@@ -1984,7 +2007,7 @@ const heard = {
   cursor({to, body}, one) {
     const {tag, element} = one ?? {};
     if (body) { if (one?.placed && document.activeElement === one.typed) one.point(to, to); return; }
-    if (to !== undefined) { if (tag && document.activeElement === tag.element) getSelection().collapse(tag.element.firstChild, to); return; }
+    if (to !== undefined) { if (tag) { tag.fresh = true; if (document.activeElement === tag.element) getSelection().collapse(tag.element.firstChild, Math.min(to, tag.element.textContent.length)); } return; }
     if (one?.console) { if (!finger || document.activeElement === one.typed) { one.typed.focus({preventScroll: true}); one.write(); one.follows = true; } return; }
     if (element && !finger) { tag.element.focus(); getSelection().collapse(tag.element.firstChild, tag.element.firstChild.length); }
   },

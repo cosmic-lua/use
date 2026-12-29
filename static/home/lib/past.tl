@@ -14,6 +14,7 @@ local record Past
   new: function(lines?: {string}): Past.Lines
   add: function(past: Past.Lines, line: string)
   step: function(past: Past.Lines, now: string, back: boolean): string?
+  shows: function(past: Past.Lines, now: string): boolean
 end
 
 --- The maximum number of lines that a tag remembers.
@@ -48,6 +49,11 @@ function Past.step(past: Past.Lines, now: string, back: boolean): string?
   if to < 0 or to > #past.lines then return nil end
   past.back = to
   return if to == 0 then past.typed else past.lines[#past.lines - to + 1] end
+end
+
+--- Returns whether the last step brought back `now`.
+function Past.shows(past: Past.Lines, now: string): boolean
+  return past.back > 0 and past.lines[#past.lines - past.back + 1] == now
 end
 
 return Past
