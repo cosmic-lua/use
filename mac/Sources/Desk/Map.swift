@@ -106,7 +106,7 @@ final class Map: NSView {
       // The program can close what is dragged.
       guard (windows + columns).contains(where: { $0.id == id }) else { return }
       if next.type == .keyDown { if next.keyCode == 53 { return }; continue }
-      if next.type == .leftMouseUp { break }
+      if next.type == .leftMouseUp { page.speed.hears(next); break }
       let at = convert(next.locationInWindow, from: nil)
       if to == nil && hypot(at.x - start.x, at.y - start.y) < 6 { continue }
       to = place(id, at); mark = to!.mark; dragged = (id, NSPoint(x: at.x - start.x, y: at.y - start.y)); NSCursor.closedHand.set()
