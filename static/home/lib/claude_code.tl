@@ -7,6 +7,7 @@
 
 local Bridge = require("lib.bridge")
 local Channel = require("cosmic.channel")
+local Choice = require("cosmic.agent.choice")
 local Clock = require("cosmic.clock")
 local Failure = require("cosmic.failure")
 local Json = require("cosmic.json")
@@ -20,11 +21,21 @@ local NONE <const>: Object = {}
 local HERE <const> = "\n\nOther messages can name the folder, the shell and the operating system of another computer. Your tools do not reach it. They work in the machine of this page."
 
 local record ClaudeCode
+  COMPANY: string
+end
+
+--- The company of the models that Claude Code runs, in names such as `claude/opus`. The name `opus` alone is that of the API of Anthropic.
+ClaudeCode.COMPANY = "claude"
+
+--- Returns the name in Claude Code of the model `name`, such as `opus` for `claude/opus`, or nil if Claude Code has no such model.
+function ClaudeCode.model(name: string): string?
+  local short = name:match("^claude/(.+)$")
+  return if short ~= nil and Choice.provider(short) == "anthropic" then short else nil end
 end
 
 --- Runs one turn of `talk` with `words`, and with the words that `steering` returns meanwhile.
 function ClaudeCode.prompt(talk: Bridge.Talk, words: string): (true) | (nil, Failure)
-  local made, unmade = Bridge.ask("POST", "", assert(Json.encode({ model = talk.model, effort = talk.effort, resume = talk.session, system = talk.system .. HERE })))
+  local made, unmade = Bridge.ask("POST", "", assert(Json.encode({ model = ClaudeCode.model(talk.model) or "", effort = talk.effort, resume = talk.session, system = talk.system .. HERE })))
   if made == nil then return nil, unmade end
   local id = Json.string_of(assert(Json.decode_object(made))["id"]) or ""
   local lines: Channel.Queue<Object> = Channel.new({ capacity = 1 << 20 })

@@ -58,25 +58,37 @@ function Bridge.ask(method: string, path: string, body?: string): (string) | (ni
   return nil, Failure.new("the bridge does not answer: " .. tostring(trouble))
 end
 
-local found: boolean? = nil
---- Returns whether there is a bridge that can start Claude Code.
-function Bridge.here(): boolean
+--- The programs that the bridge can start, as far as it said so.
+local there: mut {string: boolean} = {}
+--- Returns whether there is a bridge.
+function Bridge.here(): boolean return there["bridge"] == true end
+
+--- Returns whether there is a bridge that can start `program`, which is `claude` or `antigravity`. A program that is missing can come later, so this
+--- asks again until it is there.
+function Bridge.has(program: string): boolean
   local tries = 0
-  while found == nil do
+  while there[program] ~= true do
     tries = tries + 1
     local reply, _ = Http.request("GET", BRIDGE, { timeout_ns = Clock.seconds(10), headers = HEADERS })
     if reply == nil and COMES and tries < 40 then
       assert(Clock.sleep(Clock.ms(500)))
       continue
     end
-    -- A bridge that waits for the sign-in answers with 401.
+    -- A bridge that waits for the sign-in answers with 401. The first turn then says where to sign in.
     if reply == nil or (reply.status ~= 200 and reply.status ~= 401) then return false end
-    -- Another bridge than cmd/bridge can leave this out.
+    there["bridge"] = true
+    if reply.status == 401 then return true end
+    -- Another bridge than cmd/bridge can leave this out, and then has only Claude Code.
     local said, _ = Json.decode_object(reply.body)
     local programs = if said ~= nil then Json.object_of(said["programs"]) else nil end
-    found = programs == nil or programs["claude"] == true
+    if programs == nil then
+      there["claude"] = true
+    elseif programs[program] == true then
+      there[program] = true
+    end
+    break
   end
-  return found!
+  return there[program] == true
 end
 
 --- The last words of the agents that ended with an error, by id.

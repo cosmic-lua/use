@@ -64,7 +64,7 @@ local record Complete
   end
 end
 
-Complete.MODELS = { anthropic = { "opus", "sonnet", "haiku" }, gemini = { "helium", "neon", "carbon", "lite" }, openai = { "sol", "astra", "terra", "luna" } }
+Complete.MODELS = { anthropic = { "opus", "sonnet", "haiku" }, claude = { "claude/opus", "claude/sonnet", "claude/haiku" }, gemini = { "helium", "neon", "carbon", "lite" }, openai = { "sol", "astra", "terra", "luna" } }
 Complete.EFFORTS = { "low", "medium", "high", "xhigh", "max" }
 
 --- The commands of the shell, which do not change.
@@ -186,7 +186,7 @@ function Complete.find(asked: Complete.Asked): Complete.Found
     values = Complete.EFFORTS
   elseif command == "Model" then
     local all: mut {string} = {}
-    for _, company in ipairs({ "anthropic", "gemini", "openai", "antigravity" }) do
+    for _, company in ipairs({ "anthropic", "gemini", "openai", "claude", "antigravity" }) do
       -- That module needs much of cosmic, and the start of the page does not wait for it.
       local its = if company == "antigravity" then require("lib.antigravity").CHOICES else Complete.MODELS[company] or {} end
       for _, name in ipairs(its) do

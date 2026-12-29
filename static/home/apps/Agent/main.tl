@@ -3,7 +3,14 @@
 ---
 ---     Agent [COMPANY] [MODEL] [EFFORT]
 ---
---- COMPANY is `any`, `anthropic`, `antigravity`, `gemini`, `openai` or `openrouter`. The apps Claude, Gemini, GPT and OpenRouter pass their company.
+--- An agent works in one of two ways, and the name of its model says which:
+---
+--- - `opus`: cosmic's own agent (cosmic.agent) works in this program. It calls the API of the company with the person's key.
+--- - `claude/opus` and `antigravity/helium`: a program on the person's computer, Claude Code or Antigravity, is the agent. It runs as a child of the
+---   bridge (lib/bridge.tl) with the tools below, and uses its own sign-in.
+---
+--- COMPANY is `any`, `anthropic`, `gemini`, `openai` or `openrouter` for the first way, and `claude` or `antigravity` for the second. The apps Claude,
+--- Antigravity, Gemini, GPT and OpenRouter pass theirs.
 ---
 --- The agent asks for a model if none is chosen and the company does not imply one. It asks for a key if none is stored. `Model`, `Effort` and `Key`
 --- in its tag ask again. `Take` gives the notes in +Notes to the model and empties that window. `Read` leaves the notes there, and `Read NAME` reads
@@ -62,9 +69,9 @@ end
 
 --- The company of this agent, or "any".
 local COMPANY <const> = arg[1] or "any"
-local CALLED <const>: {string: string} = { anthropic = "Anthropic", gemini = "Google", openai = "OpenAI", openrouter = "OpenRouter" }
+local CALLED <const>: {string: string} = { anthropic = "Anthropic", antigravity = "Antigravity", claude = "Claude Code", gemini = "Google", openai = "OpenAI", openrouter = "OpenRouter" }
 --- The default model of each company.
-local FIRST <const>: {string: string} = { anthropic = Agent.MODEL, antigravity = "antigravity/helium", gemini = Gemini.MODEL, openai = "sol", openrouter = OpenRouter.MODEL }
+local FIRST <const>: {string: string} = { anthropic = Agent.MODEL, antigravity = "antigravity/helium", claude = "claude/opus", gemini = Gemini.MODEL, openai = "sol", openrouter = OpenRouter.MODEL }
 --- The short name of this window's model, or "" if no model is chosen yet.
 local model = ""
 --- The effort of the model, or "" for the default of the model.
@@ -79,21 +86,27 @@ end
 --- Returns the company of the model `name`, or nil if no company has it.
 local function company_of(name: string): string?
   if Antigravity.model(name) ~= nil then return Antigravity.COMPANY end
+  if ClaudeCode.model(name) ~= nil then return ClaudeCode.COMPANY end
   return Choice.provider(name)
 end
 
---- Returns the whole name of a model of Antigravity in a window that has only these, and any other name as it is.
-local function full(name: string): string
-  local whole = "antigravity/" .. name
-  return if COMPANY == Antigravity.COMPANY and Antigravity.model(whole) ~= nil then whole else name end
+--- Returns whether the models of `company` run in a program on the person's computer, and not by an API with a key.
+local function outside(company: string): boolean
+  return company == ClaudeCode.COMPANY or company == Antigravity.COMPANY
 end
 
---- Returns the backend for `model`, or nil if no key of its company is stored. A page that comes from a bridge needs no key for Claude.
+--- Returns the whole name of a model that the person typed: in a window of Claude Code or Antigravity, `opus` is a model of that program.
+local function full(name: string): string
+  local whole = COMPANY .. "/" .. name
+  return if outside(COMPANY) and company_of(whole) == COMPANY then whole else name end
+end
+
+--- Returns the backend for `model`, or nil if no key of its company is stored, or if this machine cannot reach its program.
 local function backend(): Backend?
   local company = company_of(model) or ""
-  local by = if company == Antigravity.COMPANY then "Antigravity" elseif company == "anthropic" and Bridge.here() then "Claude Code" else "" end
-  if by ~= "" then
-    return { provider = Anthropic.provider, sign = function(): {string: string} return {} end, base = "", model = model, by = by }
+  if outside(company) then
+    if not Bridge.has(company) then return nil end
+    return { provider = Anthropic.provider, sign = function(): {string: string} return {} end, base = "", model = model, by = CALLED[company]! }
   end
   -- The file contains only names, so it is not secret, but [`Keys.read`] requires this mode.
   if Fs.stat(Own.KEYS) ~= nil then assert(Fs.chmod(Own.KEYS, 0x180)) end
@@ -649,8 +662,9 @@ local function buttons(names: {string}, what: string): string
   return table.concat(out, " ")
 end
 local MENU <const>: {string: string} = {
-  anthropic = "Claude: " .. buttons(Complete.MODELS["anthropic"]!, "model"),
-  antigravity = "Antigravity, on a page that comes from a bridge: " .. buttons(Antigravity.CHOICES, "model"),
+  anthropic = "Claude, with a key of Anthropic: " .. buttons(Complete.MODELS["anthropic"]!, "model"),
+  claude = "Claude Code of this computer: " .. buttons(Complete.MODELS["claude"]!, "model"),
+  antigravity = "Antigravity of this computer: " .. buttons(Antigravity.CHOICES, "model"),
   gemini = "Gemini: " .. buttons(Complete.MODELS["gemini"]!, "model"),
   openai = "GPT: " .. buttons(Complete.MODELS["openai"]!, "model"),
   openrouter = "OpenRouter: type the name of a model, such as `" .. OpenRouter.MODEL .. "`",
@@ -662,8 +676,11 @@ local choosing = false
 local function menu()
   choosing = true
   local out: mut {string} = {}
-  for _, company in ipairs({ "anthropic", Antigravity.COMPANY, "gemini", "openai", "openrouter" }) do
-    if COMPANY == "any" or COMPANY == company then out[#out + 1] = "- " .. (MENU[company] or "") end
+  for _, company in ipairs({ ClaudeCode.COMPANY, Antigravity.COMPANY, "anthropic", "gemini", "openai", "openrouter" }) do
+    -- `Agent` offers only the programs that are there.
+    if COMPANY == company or (COMPANY == "any" and (not outside(company) or Bridge.has(company))) then
+      out[#out + 1] = "- " .. (MENU[company] or "")
+    end
   end
   tell("**Which model?**\n\n" .. table.concat(out, "\n"))
 end
@@ -676,9 +693,10 @@ local function remember(name: string, value: string)
 end
 
 --- Sets the model to `name`, or reports that it is unknown. The next `Agent` starts with the same model.
-local function pick(given: string)
-  local name = full(given)
-  if company_of(name) == nil or (name:find("^antigravity/") ~= nil and Antigravity.model(name) == nil) then
+local function pick(name: string)
+  -- OpenRouter has all other names with a slash.
+  local company = company_of(name)
+  if company == nil or (company == "openrouter" and outside(name:match("^[^/]*") or "")) then
     tell("There is no model " .. name .. ".")
     return
   end
@@ -708,12 +726,12 @@ local function setting(event: {string: Json.Value}): (string, string) | (nil)
       return what, value or ""
     end
   elseif event["kind"] == "line" and (choosing or model == "") and company_of(full(text)) ~= nil and not text:find("%s") then
-    return "model", text
+    return "model", full(text)
   elseif event["kind"] == "line" then
     -- `Model NAME` and `Effort NAME` are commands if a company has such a model: OpenRouter has each name with a slash. Any other line is for the model.
     local what, value = text:match("^(%u%l+)%s+(%S+)$")
     if what == "Model" and value ~= nil and company_of(full(value)) ~= nil then
-      return "model", value
+      return "model", full(value)
     end
     if what == "Effort" and value ~= nil then
       for _, one in ipairs(EFFORTS) do
@@ -728,7 +746,9 @@ end
 local function settings(event: {string: Json.Value}): boolean
   local what, value = setting(event)
   if what == nil then return false end
-  if what == "key" then
+  if what == "key" and outside(company_of(model) or "") then
+    tell(CALLED[company_of(model)!]! .. " uses its own sign-in and no key. For an agent with a key, press `Model`.")
+  elseif what == "key" then
     assert(Keys.keep(Own.KEYS, company_of(model) or ""))
   elseif what == "model" then
     if value == "" then menu() else pick(value) end
@@ -738,6 +758,14 @@ local function settings(event: {string: Json.Value}): boolean
     think(value)
   end
   return true
+end
+
+--- Says that this machine cannot start the program of `model`, and offers the models that need only a key.
+local function unreached(company: string)
+  local name, program = CALLED[company]!, if company == Antigravity.COMPANY then "agy" else "claude" end
+  local why = if Bridge.here() then "This computer has no program `" .. program .. "` in its PATH. Install it, and then send your words again."
+    else "The app for the Mac can start it, and so can a page that comes from a bridge, a small server on your computer. This page cannot." end
+  tell("**" .. model .. "** needs " .. name .. ". " .. why .. "\n\n" .. (MENU["anthropic"] or ""))
 end
 
 --- Asks for the model and its key until both are present, and returns the backend. Returns nil if the window closes.
@@ -755,10 +783,15 @@ local function ready(events: Events): Backend?
       return now
     end
     local company = if model == "" then "" else company_of(model) or "" end
-    if company ~= asked then
+    if company ~= asked and outside(company) then
+      if asked ~= "" and not outside(asked) then assert(Link.write(own .. "/ctl", "hidden")) end
+      asked = company
+      doing("blocked", "needs " .. CALLED[company]!, "question")
+      unreached(company)
+    elseif company ~= asked then
       asked = company
       doing("blocked", "needs a key", "auth")
-      tell("**" .. model .. "** needs a key of " .. (CALLED[company] or company) .. ". The browser stores the key and sends it only to " .. (Own.HOSTS[company] or "") .. ". No program or agent can read it.")
+      tell("**" .. model .. "** needs a key of " .. (CALLED[company] or company) .. ". The key is stored outside of the machine and goes only to " .. (Own.HOSTS[company] or "") .. ". No program or agent can read it.")
       assert(Link.write(own .. "/ctl", "hidden " .. (Own.HOSTS[company] or "") .. " " .. (Own.BEGINS[company] or "") .. " Type a key of " .. (CALLED[company] or company) .. " and press Enter"))
     end
     local event = events:receive()
@@ -815,7 +848,7 @@ local function serve()
     local last_one = chosen()
     local named = arg[2] or ""
     if named ~= "" then
-      pick(named)
+      pick(full(named))
     elseif COMPANY == "any" or company_of(last_one) == COMPANY then
       model = last_one
     end
@@ -877,11 +910,11 @@ local function serve()
   end
   local by = first.by
   local function answers(name: string)
-    tell("*" .. name .. " answers here" .. (if by ~= "" then " by " .. by else "" end) .. ", with " .. level(name) .. " effort.*")
+    tell("*" .. name .. " answers here by " .. (if by ~= "" then by else "the API of " .. CALLED[company_of(model) or ""]! end) .. ", with " .. level(name) .. " effort.*")
   end
   if held == nil then answers(first.model) end
   local cwd = assert(sys.getcwd())
-  local where = "Your id is " .. own .. ", which is also the id of your window. Your folder is " .. cwd .. ". A name without a / at the start is relative to it."
+  local where = "Your id is " .. own .. ", which is also the id of your window. Your folder is " .. cwd .. ". A name without a / at the start is relative to it. `win run -i Agent " .. (company_of(model) or "any") .. " " .. model .. "` starts another agent of your kind."
   local agent = Agent.new({ provider = first.provider, sign = first.sign, base_url = first.base, model = first.model, effort = level(first.model), cwd = cwd, tools = TOOLS, system = SYSTEM,
     where = where, messages = messages })
   messages = agent.messages
