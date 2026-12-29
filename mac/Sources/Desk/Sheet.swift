@@ -248,7 +248,9 @@ final class Sheet: Reader {
     let storage = textStorage!; guard at > 0, at < storage.length, let face = storage.attribute(Self.face, at: at, effectiveRange: nil) as? Paper.Face, face.code, !face.button else { return true }
     let all = whole(at) { $0.code && !$0.button }; if all.location == at { return true }
     let lost = storage.attribute(Self.lost, at: at, effectiveRange: nil) as? CGFloat ?? 0
-    if storage.attributedSubstring(from: all).size().width <= textContainer!.size.width - lost { return false }
+    // The width of the letters alone, without the indents and the boxes of the paragraph.
+    let words = NSMutableAttributedString(attributedString: storage.attributedSubstring(from: all)); words.removeAttribute(.paragraphStyle, range: NSRange(location: 0, length: words.length))
+    if words.size().width <= textContainer!.size.width - lost { return false }
     return [32, 47].contains(content.character(at: at - 1))
   }
   /// Returns the box of the button that has `range`. Its look can change in the middle.

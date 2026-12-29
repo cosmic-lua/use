@@ -266,8 +266,10 @@ page.press("Edit", in: "rich.md"); until("Edit shows the source again") { page.s
 
 // Code at the end of a line.
 open("code.md"); page.insert((1...40).map { "\(String(repeating: "x", count: $0)) with some more words before it and so near to the end of the line, the folder `/disk` and `cosmic test`.\n\n" }.joined()
+  + (1...20).map { "\($0 % 2 == 0 ? "> " : "- ")\(String(repeating: "x", count: 2 * $0)) with some more words before it and so near to the end of the line, the folder `/disk` and `cosmic test`.\n\n" }.joined()
+  + "| one | two |\n| --- | --- |\n" + (1...20).map { "| \(String(repeating: "word ", count: 12)) | \(String(repeating: "x", count: 2 * $0)) and some words before `/disk` and `cosmic test` |\n" }.joined() + "\n"
   + "- a list with `\(String(repeating: "one/folder in/another ", count: 12))end` in it\n", in: "code.md"); settle(); page.press("View", in: "code.md")
-until("a text with code is rendered") { page.shown("code.md")?.contains("a list with") == true && page.pieces("code.md").count == 81 }; view("code.md"); picture("code")
+until("a text with code is rendered") { page.shown("code.md")?.contains("a list with") == true && page.pieces("code.md").count == 161 }; view("code.md"); picture("code")
 let short = page.pieces("code.md").dropLast(), long_ = page.pieces("code.md").last!
 expect("short code goes to the next line as a whole", short.allSatisfy { $0.boxes.count == 1 } && Set(short.map { $0.boxes[0].minX.rounded() }).count > 10, short.filter { $0.boxes.count != 1 })
 expect("each box is as wide as its letters", Set(short.map { "\($0.words) \($0.boxes[0].width.rounded())" }).count == 2, Set(short.map { "\($0.words) \($0.boxes[0].width.rounded())" }))
