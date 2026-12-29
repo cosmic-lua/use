@@ -31,6 +31,7 @@ Click a command in a tag, or type it after the bar and press Enter.
 - `List`: list all windows.
 - `Map`: show all windows, small.
 - `Talk`: write down what you say.
+- `Draw`: draw on the active window. Its tag gets `Pen`, `Arrow`, `Box`, `Text`, `Erase` and `Done`.
 - `Columns 3`: show three columns. `Column 3` goes to column 3, and `Left` and `Right` go to the next column.
 - `Restart`: end all programs, and start the page again.
 - `Lock`: lock your files with a passkey.
