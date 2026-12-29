@@ -20,7 +20,9 @@ body { user-select: none; -webkit-user-select: none; }
 .parts { flex: 1; min-height: 0; display: flex; }
 .column > .parts { flex-direction: column; }
 /* If the columns do not all fit, the page shows some of them and scrolls sideways. */
-.page > .parts { overflow: auto hidden; scrollbar-width: none; overscroll-behavior: none; } .page > .parts::-webkit-scrollbar { display: none; }
+.page > .parts { overflow: hidden; scrollbar-width: none; overscroll-behavior: none; } .page > .parts::-webkit-scrollbar { display: none; }
+/* A finger scrolls the columns. A wheel or a trackpad does it only with Cmd (app.js). */
+@media (any-pointer: coarse) { .page > .parts { overflow-x: auto; } }
 .page > .parts { scroll-snap-type: x mandatory; } .column { border-left: 1px solid var(--line); scroll-snap-align: start; scroll-snap-stop: always; } .column.leads { border-left-color: transparent; }
 /* The numbers of the columns. Those in view stand out. The last one is a new column, and appears during a drag. */
 .numbers { flex: 0 1 auto; position: relative; min-width: 0; overflow-x: auto; overscroll-behavior: none; scrollbar-width: none; display: none; padding: 6px 8px 6px 0; } .numbers.some, .dragging .numbers { display: flex; }
