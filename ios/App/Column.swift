@@ -10,38 +10,41 @@ final class ColumnView: UIView, Owner {
   private(set) lazy var status = Status(look: page!.look)
   /// The windows stand in this.
   let rows = Pages()
+  let handle: Handle
   private let bar = UIView(), under = UIView(), side = UIView()
   /// The window where the person was last. On a phone it is the one in view.
   weak var last: WindowView?
   var small = false
 
   init(id: String, page: Page) {
-    self.id = id; self.page = page; super.init(frame: .zero); clipsToBounds = true
-    for one in [bar, tag_, status, under, rows, side] { addSubview(one) }
+    self.id = id; self.page = page; handle = Handle(look: page.look); super.init(frame: .zero); clipsToBounds = true
+    handle.addAction(UIAction { [weak self] _ in if let self { self.page?.most(self.id) } }, for: .touchUpInside)
+    for one in [bar, handle, tag_, status, under, rows, side] { addSubview(one) }
     status.follow = { [weak self] piece in if let to = piece.link, to.hasPrefix("!") { self?.tag_.press(to.dropFirst().removingPercentEncoding ?? String(to.dropFirst())) } }
     rows.delegate = page; dress()
   }
   required init?(coder: NSCoder) { fatalError() }
-  func dress() { guard let look = page?.look else { return }; bar.backgroundColor = look.column; under.backgroundColor = look.line; side.backgroundColor = look.line; tag_.look = look; status.look = look }
+  func dress() { guard let look = page?.look else { return }; bar.backgroundColor = look.column; under.backgroundColor = look.line; side.backgroundColor = look.line; tag_.look = look; status.look = look; handle.look = look }
 
   var active: Bool { true }
   private func right(_ width: CGFloat) -> CGFloat { min(status.wide, width * 0.5) }
-  func barHeight(in width: CGFloat) -> CGFloat { small ? 0 : tag_.height(in: max(width - right(width), 60)) + 1 }
-  /// Puts the windows `all` below each other. `sizes` has their heights.
-  func stand(_ all: [WindowView], _ sizes: [CGFloat], line: Bool) {
+  func barHeight(in width: CGFloat) -> CGFloat { small ? 0 : tag_.height(in: max(width - right(width) - Handle.wide, 60)) + 1 }
+  /// Puts the windows `all` below each other. `sizes` has their heights. In the map, all of them are in view, with the space `map` between them.
+  func stand(_ all: [WindowView], _ sizes: [CGFloat], line: Bool, map: CGFloat? = nil) {
     let high = barHeight(in: bounds.width - (line ? 1 : 0)), left = line ? 1.0 : 0, wide = bounds.width - left
-    for one in [bar, tag_, status, under] { one.isHidden = small }; let right = right(wide)
+    for one in [bar, handle, tag_, status, under] { one.isHidden = small }; let right = right(wide)
     side.isHidden = !line; side.frame = CGRect(x: 0, y: 0, width: 1, height: bounds.height)
-    bar.frame = CGRect(x: left, y: 0, width: wide, height: high); under.frame = CGRect(x: left, y: high - 1, width: wide, height: 1); tag_.frame = CGRect(x: left, y: 0, width: max(wide - right, 60), height: max(high - 1, 0))
+    bar.frame = CGRect(x: left, y: 0, width: wide, height: high); under.frame = CGRect(x: left, y: high - 1, width: wide, height: 1); handle.frame = CGRect(x: left, y: 0, width: Handle.wide, height: max(high - 1, 0)); tag_.frame = CGRect(x: left + Handle.wide, y: 0, width: max(wide - right - Handle.wide, 60), height: max(high - 1, 0))
     status.frame = CGRect(x: left + wide - right, y: 0, width: max(right - 8, 0), height: max(high - 1, 0))
     let place = CGRect(x: left, y: high, width: wide, height: max(bounds.height - high, 0))
-    rows.stands { rows.frame = place; rows.contentSize = CGSize(width: wide, height: small ? CGFloat(all.count) * place.height : place.height) }
-    rows.isScrollEnabled = small && all.count > 1
+    rows.stands { rows.frame = place; rows.contentSize = CGSize(width: wide, height: small && map == nil ? CGFloat(all.count) * place.height : place.height) }
+    rows.isScrollEnabled = small && map == nil && all.count > 1
     var y = 0.0
     for (one, size) in zip(all, sizes) {
       if one.superview !== rows { rows.addSubview(one) }
-      one.frame = CGRect(x: 0, y: y.rounded(), width: wide, height: (y + size).rounded() - y.rounded()); y += size
+      one.frame = CGRect(x: 0, y: y.rounded(), width: wide, height: (y + size).rounded() - y.rounded()); y += size + (map ?? 0)
     }
+    if map != nil { rows.stands { rows.contentOffset = .zero }; return }
     guard !rows.busy else { return }
     rows.contentOffset = CGPoint(x: 0, y: small ? CGFloat(all.firstIndex { $0 === last } ?? 0) * place.height : 0)
   }
