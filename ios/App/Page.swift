@@ -373,14 +373,14 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   /// The column where it scrolls, and whether that has gone to another window.
   private var scroll: (column: Message.Column, done: Bool)?
   /// The text below the finger that stays still, and its cursor then.
-  private var rested: (text: Reader, at: Int)?
+  private var below: (text: Reader, at: Int)?
   private func rested(_ at: CGPoint) {
     let text = windows.values.first { $0.window != nil && $0.superview?.superview?.isHidden == false && $0.bounds.contains($0.convert(at, from: across)) }?.view
-    rested = text.flatMap { $0.selectedRange.length == 0 ? ($0, $0.selectedRange.location) : nil }
+    below = text.flatMap { $0.selectedRange.length == 0 ? ($0, $0.selectedRange.location) : nil }
   }
   private func scrolls(from at: CGPoint) {
     // The finger that stays still has selected a word, which is not what the person wants here.
-    if let rested, rested.text.selectedRange.length > 0 { rested.text.selectedRange = NSRange(location: min(rested.at, rested.text.content.length), length: 0) }
+    if let below, below.text.selectedRange.length > 0 { below.text.selectedRange = NSRange(location: min(below.at, below.text.content.length), length: 0) }
     let n = small ? strip.columns.isEmpty ? nil : strip.at : strip.seen.first { columns[strip.columns[$0].id]!.frame.contains(at) }
     scroll = n.map { (strip.columns[$0], false) }
   }

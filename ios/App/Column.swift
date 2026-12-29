@@ -86,7 +86,7 @@ final class Pages: UIScrollView {
   }
   /// Goes the rest of the way. The iOS way for pages takes about twice this time.
   func ends(_ done: @escaping () -> Void) {
-    let place = place(CGFloat(goal) * one)
+    let place = self.place(CGFloat(goal) * one)
     if place == contentOffset { return done() }
     turning = true; setContentOffset(contentOffset, animated: false)
     UIView.animate(withDuration: 0.14, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) { self.contentOffset = place } completion: { _ in self.turning = false; done() }

@@ -18,7 +18,7 @@ final class Beside: UIGestureRecognizer {
 
   override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
     for touch in touches.sorted(by: { $0.timestamp < $1.timestamp }) {
-      guard let first else { first = (touch, place(touch)); came = touch.timestamp; rests(place(touch)); continue }
+      guard let first = self.first else { self.first = (touch, place(touch)); came = touch.timestamp; rests(place(touch)); continue }
       if second != nil || touch === first.touch { continue }
       guard still, touch.timestamp - came >= 0.12 else { return over() }
       second = (touch, place(touch).y); state = state == .possible ? .began : .changed; begins(place(touch))
