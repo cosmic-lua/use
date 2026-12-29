@@ -1,6 +1,10 @@
 import Host
 import Inside
 import UIKit
+import os
+
+/// What happens to a saved machine, for the log of the device. It holds nothing of the person.
+private let journal = Logger(subsystem: "as.cosmic.app", category: "machine")
 
 /// Draws the windows that static/home/apps/windows/main.tl holds, and reports the actions of the person to it. The page has a tag and columns, a column has
 /// a tag and windows, and a window has a tag and a body. The page makes no decisions about them. This is the form of static/app.js for the iPhone and the iPad.
@@ -90,6 +94,8 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     failure?.removeFromSuperview(); failure = nil; folds(); lay([]); pictures = [:]; strip.first = nil
     (writing, calls, seen, chose, mine) = ([:], 0, 0, 0, nil); status.pieces = []; tag_.put("Loading cosmic"); tag_.words = []
   }
+  /// The seconds that a saved machine has to answer. A new process on a busy device can need more than five.
+  private static let patience = 15.0
   private func run(_ plain: Bool) {
     self.plain = plain; ready = false; waits = nil
     let kept = nap.take(disk: nil), saved = plain ? nil : kept
@@ -105,11 +111,13 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
       machine.failed = { [weak self, weak machine] why, faults in
         guard let self, machine === self.machine else { return }
         // A saved machine that ends before it answers starts anew.
-        if self.waits != nil { self.start() } else { self.failed(why, faults) }
+        if self.waits != nil { journal.error("the saved machine ended: \(why, privacy: .public)"); self.start() } else { self.failed(why, faults) }
       }
       if try machine.start(keys: keys.all(), saved: saved) {
         waits = Date()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self, weak machine] in if let self, let machine, machine === self.machine, self.waits != nil { self.stop(); self.start() } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.patience) { [weak self, weak machine] in
+          if let self, let machine, machine === self.machine, self.waits != nil { journal.error("the saved machine did not answer"); self.stop(); self.start() }
+        }
       } else { blank() }
       room()
     } catch { failed("The machine did not start: \(error.localizedDescription)", "") }
@@ -117,9 +125,9 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   /// Saves the machine and ends it. The next start goes on with its programs.
   func close() {
     // A machine that hangs, or that did not start, is not worth saving.
-    guard let machine, !plain, waits.map({ $0.timeIntervalSinceNow > -5 }) ?? ready else { return stop() }
+    guard let machine, !plain, waits.map({ $0.timeIntervalSinceNow > -Self.patience }) ?? ready else { return stop() }
     calls += 1; machine.stores(n: calls)
-    self.machine = nil; nap.save(machine, disk: nil)
+    self.machine = nil; let saved = nap.save(machine, disk: nil); if saved { journal.notice("the machine was saved") } else { journal.error("the machine was not saved") }
   }
 
   /// The app is in the background. iOS lets it work there for about half a minute, in which the programs go on. The machine is saved after 25 seconds of it, or
@@ -195,7 +203,10 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
       seen = it.n ?? 0; writing = writing.filter { $0.value > seen }
       if let error = it.error { NSLog("%@", error) }
       map?.drops(seen)
-      if it.n == 0, waits != nil { waits = nil; if it.error != nil { stop(); start() } }
+      if it.n == 0, let since = waits {
+        waits = nil; journal.notice("the saved machine answered after \(-since.timeIntervalSinceNow) s\(it.error.map { ": " + $0 } ?? "", privacy: .public)")
+        if it.error != nil { stop(); start() }
+      }
     case .ready: ready = true; accessibilityIdentifier = name.isEmpty ? "ready" : "ready \(name)"; folders.ran(name)
     case .keep: if let host = it.host, let key = it.key { keep(key, for: host) }
     case .restart: stop(); start()

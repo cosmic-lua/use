@@ -86,7 +86,7 @@ public final class Inside: Carrier {
   public func resume(from file: URL, key: Data) -> Bool {
     var why: UnsafePointer<CChar>?
     let goes_on = key.withUnsafeBytes { cosmic_host_resume(host, file.path, $0.bindMemory(to: UInt8.self).baseAddress, &why) }
-    if !goes_on { NSLog("the saved machine cannot go on: %@", why.map { String(cString: $0) } ?? "no reason") }
+    if !goes_on { NSLog("the saved machine cannot go on: %{public}@", why.map { String(cString: $0) } ?? "no reason") }
     return goes_on
   }
   public func end() { lock.withLock { if !ended { cosmic_host_signal(host, 9) } } }
