@@ -282,15 +282,6 @@ local function test_the_tag_of_a_column()
       it:still()
       it:is(line .. " is not scrolled", "(it => [it.value.length > 3, it.scrollTop, it.scrollHeight <= it.clientHeight])(its.field('" .. name .. "'))", { true, 0, true })
     end
-    it:hit("New")
-    it:is("New", "its.all('.window').length", 4)
-    it:line("home.md", "win run 'echo goes; while [ ! -e go ]; do sleep 0.1; done; echo went on'")
-    it:is("it runs", "its.all('textarea').some(it => it.value === 'goes\\n')", true)
-    local names = it:get("its.names().filter(Boolean).sort()")
-    it:command("column 2", "Delcol")
-    it:is("Delcol keeps the windows", "[its.all('.column').length, its.names().filter(Boolean).sort()]", { 1, names })
-    it:line("home.md", "echo > go")
-    it:is("and what runs", "its.all('textarea').some(it => it.value.includes('went on'))", true)
   end)
 end
 

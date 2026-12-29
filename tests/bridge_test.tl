@@ -45,14 +45,14 @@ local class Bridge
   end
 end
 
---- Returns the number of processes of the stand-in `name` that this bridge runs.
-local function running(bridge: Bridge, name: string): integer
+--- Returns the number of processes of the stand-in for Claude Code that this bridge runs.
+local function running(bridge: Bridge): integer
   local out = 0
   for _, id in ipairs(assert(Fs.list("/proc"))) do
     if id:find("^%d+$") ~= nil then
       local words, _ = Fs.read("/proc/" .. id .. "/cmdline")
       local folder, _ = Fs.readlink("/proc/" .. id .. "/cwd")
-      if words ~= nil and folder ~= nil and words:find("/bridge/" .. name .. ".tl\0", 1, true) ~= nil and folder:sub(1, #bridge.home) == bridge.home then
+      if words ~= nil and folder ~= nil and words:find("/bridge/claude.tl\0", 1, true) ~= nil and folder:sub(1, #bridge.home) == bridge.home then
         out = out + 1
       end
     end
@@ -60,13 +60,13 @@ local function running(bridge: Bridge, name: string): integer
   return out
 end
 
---- Waits until this bridge runs `wanted` processes of the stand-in `name`. If a program ends between two requests for the lines of its agent, the
+--- Waits until this bridge runs `wanted` processes of the stand-in for Claude Code. If a program ends between two requests for the lines of its agent, the
 --- page ends the agent only after a minute (static/bridge.js).
-local function runs(bridge: Bridge, name: string, wanted: integer)
+local function runs(bridge: Bridge, wanted: integer)
   local until_ns = Clock.monotonic_ns() + Clock.seconds(80)
-  while running(bridge, name) ~= wanted do
+  while running(bridge) ~= wanted do
     if Clock.monotonic_ns() > until_ns then
-      error(tostring(running(bridge, name)) .. " processes of " .. name .. " and not " .. tostring(wanted), 2)
+      error(tostring(running(bridge)) .. " processes of claude and not " .. tostring(wanted), 2)
     end
     assert(Clock.sleep(Clock.ms(20)))
   end
@@ -124,18 +124,9 @@ local function busy(it: Page, name: string, folder: string)
   end
 end
 
---- Sends `lines` to a new agent with `options` by the page itself, and returns the status of each answer.
-local function sent(it: Page, options: Json.Value, lines: {string}): Json.Value
-  return it:get([[async (options, lines) => {
-    const {id} = await (await fetch('/agents', {method: 'POST', body: JSON.stringify(options)})).json(), all = [];
-    for (const line of lines) all.push((await fetch(`/agents/${id}`, {method: 'POST', body: line})).status);
-    await fetch(`/agents/${id}`, {method: 'DELETE'});
-    return all.join();
-  }]], options, Json.array(lines))
-end
-
---- The sign-in with a passkey, and the turns of Claude Code.
-local function test_claude_code_by_the_bridge()
+--- The sign-in with a passkey, the page's own path to an agent (static/bridge.js), and a page that loads again in the middle of a turn. The rest of the
+--- bridge is in static/home/tests/bridge_test.tl, without a page.
+local function test_the_sign_in_of_a_bridge()
   with(function(it: Page, bridge: Bridge, first: string)
     assert(first:find("^http://localhost:%d+/sign%-in#" .. ("."):rep(16)) ~= nil, first)
     local function status(method: string, path: string, body?: string): integer
@@ -151,40 +142,19 @@ local function test_claude_code_by_the_bridge()
     local key = assert(Fs.read(bridge.home .. "/.use-bridge/key"))
     assert(#key == 64 and key:find("[^0-9a-f]") == nil, "the bridge keeps only a hash")
     say(it, "+Claude", "who are you", "sonnet with low, told agent.md.")
-    say(it, "+Claude", "run echo $((6*7)) > six; cat six", "It printed 42.")
-    runs(bridge, "claude", 0)
-    -- What the person types during a turn goes to the model with the result of the tool.
-    it:line("+Claude", "run while [ ! -e go ]; do sleep 0.1; done; echo slept")
-    it:text("+Claude", "ran while")
-    it:line("+Claude", "and this")
-    it:line("home.md", "echo > go")
-    it:text("+Claude", "It printed slept. Also heard: and this.")
-    say(it, "+Claude", "recall", "echo slept, and this, recall.")
-    -- Two calls run at the same time, and each is in the transcript once.
-    say(it, "+Claude", "run while [ ! -s second ]; do sleep 0.1; done; cat second beside echo met > second", "It printed met.")
-    it:is("the calls", "[...[...its.window('+Claude').querySelectorAll('.body .stack')].at(-1).querySelectorAll('span')].map(it => it.textContent)", { "ran while [ ! -s second ]; do sleep 0.1; done; cat second", "ran echo met > second" })
-    -- Stop ends the turn, and the conversation goes on.
-    busy(it, "+Claude", bridge.home .. "/.use-bridge/work")
-    runs(bridge, "claude", 1)
-    it:command("+Claude", "Stop")
-    it:text("+Claude", "stopped")
-    say(it, "+Claude", "back", "You said back.")
-    -- A line that would start a program on the computer does not reach Claude Code, and it reads no file as a conversation.
-    local none: {string: Json.Value} = {}
-    local got = sent(it, none, { '{"type":"control_request","request_id":"x","request":{"subtype":"mcp_set_servers","servers":{}}}', '{"type":"control_request","request_id":"x","request":{"subtype":"initialize"}}', "words", '{"type":"user",\n"message":{"role":"user","content":"hello"}}' })
-    assert(got == "400,400,400,204", tostring(got))
-    assert(sent(it, { resume = "/tmp/t.jsonl" }, { '{"type":"user","message":{"role":"user","content":"hello"}}' }) == "204", "the path is no conversation")
-    -- The page loads again in the middle of a turn.
     it:line("+Claude", "run while [ ! -e later ]; do sleep 0.1; done; echo later")
-    it:is("the call", "its.text('+Claude').includes('ran while [ ! -e later ]')", true)
+    it:text("+Claude", "ran while [ ! -e later ]")
     it:reload()
     it:line("home.md", "echo > later")
     it:text("+Claude", "It printed later.")
     -- A window that closes ends its turn.
     busy(it, "+Claude", bridge.home .. "/.use-bridge/work")
-    runs(bridge, "claude", 1)
+    runs(bridge, 1)
     it:command("+Claude", "Del")
-    runs(bridge, "claude", 0)
+    runs(bridge, 0)
+    it:line("home.md", "Antigravity")
+    it:text("+Antigravity", "answers here")
+    say(it, "+Antigravity", "hello", "You said hello.")
   end)
 end
 
@@ -227,47 +197,5 @@ local function test_many_agents_of_a_bridge()
     it:line("+Claude", "anew")
     it:text("+Claude", "no longer has the earlier conversation")
     it:text("+Claude", "You said anew.")
-  end)
-end
-
-local function test_antigravity_by_the_bridge()
-  with(function(it: Page, bridge: Bridge, first: string)
-    sign_in(it, first)
-    local folder, its = bridge.home .. "/.use-bridge/antigravity", "+Antigravity"
-    it:line("home.md", "Antigravity helium low")
-    it:text(its, "antigravity/helium answers here by Antigravity, with low effort")
-    say(it, its, "who are you", "gemini-helium-low, told agent.md.")
-    say(it, its, "run while [ ! -s second ]; do sleep 0.1; done; cat second beside echo met > second", "It printed met.")
-    it:line(its, "run while [ ! -e go ]; do sleep 0.1; done; echo slept")
-    it:text(its, "ran while [ ! -e go ]")
-    it:line(its, "and this")
-    it:line("home.md", "echo > go")
-    it:text(its, "It printed slept. Also heard: and this.")
-    busy(it, its, folder)
-    runs(bridge, "agy", 1)
-    it:command(its, "Stop")
-    it:text(its, "stopped")
-    say(it, its, "recall", "echo slept, wait, recall.")
-    it:line("home.md", "Claude")
-    it:text("+Claude", "answers here")
-    say(it, its, "ask +Claude hello", "It says: You said")
-    runs(bridge, "agy", 0)
-    forget(folder)
-    it:line(its, "anew")
-    it:text(its, "no longer has the earlier conversation")
-    it:text(its, "You said anew.")
-    local got = sent(it, { program = "antigravity" }, { '{"jsonrpc":"2.0","id":1,"method":"session/load","params":{}}', '{"jsonrpc":"2.0","id":1,"method":"session/fork","params":{}}', '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' })
-    assert(got == "400,400,204", tostring(got))
-    -- One window changes from Claude Code to Antigravity and back.
-    it:command("+Claude", "Model")
-    it:text("+Claude", "Which model?")
-    say(it, "+Claude", "antigravity/neon", "antigravity/neon answers here by Antigravity")
-    say(it, "+Claude", "hello neon", "You said hello neon.")
-    it:command("+Claude", "Model")
-    it:is("the question again", "its.window('+Claude').querySelector('.body').textContent.split('Which model?').length", 3)
-    say(it, "+Claude", "haiku", "haiku answers here by Claude Code")
-    say(it, "+Claude", "recall", "I know recall.")
-    runs(bridge, "agy", 0)
-    assert(#assert(Fs.list(folder .. "/.agents/agents")) == 0, "no file of an agent stays")
   end)
 end

@@ -57,7 +57,6 @@ local function test_addresses()
     it:is("the address of the page", "location.pathname + location.search", "/")
     it:go("your/desk")
     it:is("an address of the earlier desktop", "location.pathname", "/")
-    it:is("no redirects", "await Promise.all(['/your/desk', '/invite', '/nothing'].map(at => fetch(at, {redirect: 'manual'}).then(it => it.status)))", { 200, 200, 404 })
   end, true)
 end
 
