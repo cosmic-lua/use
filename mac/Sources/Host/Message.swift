@@ -3,11 +3,12 @@ import Foundation
 /// A line of the program that holds the windows. static/home/lib/host.tl names each `kind` and its fields.
 public struct Message: Decodable, Sendable {
   public struct Row: Codable, Equatable, Sendable {
-    public var id: String, size: Double
+    /// `seen` tells whether it is in view, and `how` whether it has all the space (`all`) or shows only its `tag`.
+    public var id: String, size: Double, seen: Bool? = nil, how: String? = nil
     public init(id: String, size: Double) { self.id = id; self.size = size }
   }
   public struct Column: Codable, Equatable, Sendable {
-    public var id: String, size: Double, windows: [Row]
+    public var id: String, size: Double, windows: [Row], seen: Bool? = nil
     public init(id: String, size: Double, windows: [Row]) { self.id = id; self.size = size; self.windows = windows }
   }
   public struct State: Decodable, Equatable, Sendable {
@@ -20,7 +21,7 @@ public struct Message: Decodable, Sendable {
 
   public var kind = ""
   public var id: String?, text: String?, html: String?, name: String?, ranges: [[Int]]?, dim: [[Int]]?, from: Int?, to: Int?, jump: Bool?, mine: Bool?
-  public var columns: [Column]?, count: Int?, first: String?, shares: String?, state: State?, work: String?, says: String?
+  public var columns: [Column]?, count: Int?, rows: Int?, first: String?, shares: String?, state: State?, work: String?, says: String?
   public var colors: Named<[Int]>?, units: Int?, times: Named<String>?, shortcuts: Named<String>?, own: [String]?, theme: Style?
   public var marks: [Mark]?, tool: String?
   public var choices: [Choice]?, at: Int?, sections: [Section]?
