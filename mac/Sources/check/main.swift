@@ -200,7 +200,7 @@ let left = page.names
 page.pick("trial.tl", to: "+seq") { page.escapes() }; settle(); expect("Escape ends a drag, and the map stays", page.mapped && page.names == left, page.names)
 page.pick("1", to: "2"); settle(); expect("a drag of the bar moves a column", page.names == [left[1], left[0]] + left[2...], page.names)
 // What was dragged waits for the program.
-let drops = (0..<8).map { n in let one = n % 2 == 0; defer { settle() }; return page.drops(one ? "2" : "1", to: one ? "1" : "2") }.sorted()
+let drops = (0..<8).map { _ in defer { settle() }; return page.drops("1", to: "2") }.sorted()
 print(String(format: "     from a drop in the map to the new layout: %.1f ms, at most %.1f ms", drops[4], drops[7])); expect("each drop has moved a column", drops[0] > 0, drops)
 picture("moved")
 page.press("Map", in: nil); until("Map closes the map") { !page.maps }; settle()

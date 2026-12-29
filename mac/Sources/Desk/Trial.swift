@@ -366,7 +366,9 @@ extension Page {
       if from == nil, self?.map?.dropped != nil { from = now } else if took == 0, let from, self?.map?.dropped == nil { took = (now - from) * 1000 }
     }
     RunLoop.main.add(clock, forMode: .common); defer { clock.invalidate() }
-    pick(name, to: other); return took
+    pick(name, to: other); let end = Date(timeIntervalSinceNow: 5)
+    while took == 0 && Date() < end { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.001)) }
+    return took
   }
   /// Presses Escape in the map.
   public func leave() { if let map { map.keyDown(with: key("\u{1b}", 53)) } }
