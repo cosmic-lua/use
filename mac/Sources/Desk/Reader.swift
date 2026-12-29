@@ -87,8 +87,8 @@ class Reader: Text {
   func sight(_ range: NSRange) {
     layoutManager!.ensureLayout(forCharacterRange: NSRange(location: 0, length: NSMaxRange(range)))
     let at = NSRange(location: min(range.location, max(content.length - 1, 0)), length: min(max(range.length, 1), content.length))
-    guard let scroll = enclosingScrollView, let first = boxes(at).first else { return }
-    let seen = scroll.documentVisibleRect
-    if first.minY < seen.minY || first.maxY > seen.maxY { owner?.top = first.minY - max(min(60, (seen.height - first.height) / 2), 0) }
+    guard let owner, let first = boxes(at).first else { return }
+    let seen = owner.seen
+    if first.minY < seen.minY || first.maxY > seen.maxY { owner.top += Double(first.minY - seen.minY) - Double(max(min(60, (seen.height - first.height) / 2), 0)) }
   }
 }

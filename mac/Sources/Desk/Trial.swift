@@ -33,6 +33,8 @@ extension Page {
   public var numbersInView: [Int] { strip.seen.map { $0 + 1 } }
   public func selection(_ name: String) -> String? { named(name)?.held?.text }
   public var active_: String? { current?.name }
+  /// Returns the place of the first letter of a text in its window, and the lowest point of the tag.
+  public func starts(_ name: String) -> (letter: Double, tag: Double)? { layoutSubtreeIfNeeded(); return named(name).flatMap { one in one.view.boxes(NSRange(location: 0, length: 1)).first.map { (one.convert($0, from: one.view).minY, one.bar.frame.maxY) } } }
   public func scrolled(_ name: String) -> Double? { named(name)?.top }
   public func scroll(_ name: String, to top: Double) { named(name)?.top = top }
   public func height(_ name: String) -> Double? { (named(name)?.frame.height).map { Double($0) } }
@@ -61,7 +63,7 @@ extension Page {
     for (id, one) in windows where !one.isHidden && one.convert(one.bounds, to: nil).contains(point) {
       let name = one.name.isEmpty ? id : one.name
       if one.handle.convert(one.handle.bounds, to: nil).contains(point) { return "\(name) handle" }
-      for (text, box) in [(one.tag_, one.tag_.bounds), (one.view, one.scroll.documentVisibleRect)] as [(Text, NSRect)] where text.convert(box, to: nil).contains(point) {
+      for (text, box) in [(one.tag_, one.tag_.bounds), (one.view, one.seen)] as [(Text, NSRect)] where text.convert(box, to: nil).contains(point) {
         let at = text.convert(point, from: nil); guard let n = (0..<text.content.length).first(where: { text.boxes(NSRange(location: $0, length: 1)).contains { $0.contains(at) } }) else { return "\(name) \(text === one.tag_ ? "tag" : "text")" }
         return "\(name) \(text === one.tag_ ? "tag" : "text") \(text.content.substring(from: n).prefix(12))"
       }

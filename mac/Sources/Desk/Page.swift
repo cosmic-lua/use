@@ -262,7 +262,7 @@ public final class Page: NSView, Owner {
     case "select": if let from = it.from, let to = it.to { one?.chosen(from, to, mine: it.mine == true) }
     case "light": if let from = it.from, let to = it.to { one?.light(from, to) }
     case "latest": one?.latest()
-    case "top": if let one { one.follows = false; one.top = 0; one.place() }
+    case "top": if let one { one.follows = false; one.top = -.greatestFiniteMagnitude; one.place() }
     case "cursor":
       if it.body == true { if let to = it.to { one?.places(to) } }
       else if let to = it.to { if let its, its.isFocused { its.setSelectedRange(NSRange(location: min(to, its.content.length), length: 0)) } }

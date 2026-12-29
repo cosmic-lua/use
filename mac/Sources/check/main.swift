@@ -92,10 +92,15 @@ expect("code in a line has space beside it", { let (before, code) = (page.place(
 
 // A line that is longer than the tag.
 let words = String(repeating: "words of a long line ", count: 12)
+let still = page.starts("home.md")
 for name in ["home.md", nil] {
-  page.line(name, words); settle(); expect("a tag grows with the rows of its line, and the text moves down (\(name ?? "the page"))", page.rows(name).count > 1 && page.rows(name).whole, page.rows(name))
-  if name != nil { picture("rows") }
+  page.line(name, words); settle(); expect("a tag grows with the rows of its line, with all of its letters (\(name ?? "the page"))", page.rows(name).count > 1 && page.rows(name).whole, page.rows(name))
+  if name != nil {
+    picture("rows"); expect("the text below it does not move", page.starts("home.md")?.letter == still?.letter, page.starts("home.md") as Any)
+    page.scroll("home.md", to: -1000); expect("the person can scroll to the covered lines", page.starts("home.md").map { $0.letter > $0.tag } == true, page.starts("home.md") as Any)
+  }
   page.clear(name); settle(); expect("and has one row again without it", page.rows(name) == (1, true), page.rows(name))
+  if name != nil { expect("and the text is where it was", page.starts("home.md")?.letter == still?.letter, page.starts("home.md") as Any) }
 }
 page.line("home.md", "echo hello from the mac"); page.enter()
 until("a typed line runs", page.names) { page.text("+echo")?.contains("hello from the mac") == true }
