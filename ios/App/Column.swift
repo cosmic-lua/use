@@ -176,7 +176,7 @@ final class Choices: UIScrollView {
   override func touchesShouldCancel(in view: UIView) -> Bool { true }
   /// Shows the list of `tag` below it, or above it if there is more space, in the part `place` of `page`. Without a tag or a list, it shows nothing.
   func stand(_ tag: Tag?, in place: CGRect, of page: UIView) {
-    guard let tag, tag.lists, !tag.choices.isEmpty else { isHidden = true; return }
+    guard let tag, tag.lists, !tag.choices.isEmpty else { isHidden = true; shown = []; return }
     let anew = tag !== tag_ || shown != tag.choices || chosen != tag.chosen
     if anew { (tag_, shown, chosen) = (tag, tag.choices, tag.chosen); make() }
     let high = max(look.tall + 18, 40), full = high * CGFloat(lines.count), its = tag.convert(tag.bounds, to: page), foot = max(its.maxY + 1, place.minY)
