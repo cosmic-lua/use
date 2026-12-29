@@ -3,6 +3,7 @@
 
 local Env = require("cosmic.env")
 local type Failure = require("cosmic.failure")
+local Own = require("lib.own")
 
 local record Able
   record Tag
@@ -15,13 +16,18 @@ end
 local WORDS <const>: {string} = { "Draw", "Lock", "Talk", "Tailnet" }
 
 --- Returns true if `word` needs something that this host does not have. Without `ABLE`, as in a test, it has all.
-function Able.lacks(word: string): boolean
+local function missing(word: string): boolean
   local able = Env.get("ABLE")
   if able == nil then return false end
   for _, one in ipairs(WORDS) do
     if one == word then return (" " .. able .. " "):find(" " .. word .. " ", 1, true) == nil end
   end
   return false
+end
+
+--- Returns true if `word` does nothing here, because this host lacks what it needs. An app of the person with that name needs nothing of the host.
+function Able.lacks(word: string): boolean
+  return missing(word) and not Own.mine(word)
 end
 
 --- Returns those of `words` that this host has.
@@ -33,10 +39,10 @@ function Able.of(words: {string}): {string}
   return out
 end
 
---- Fails if this host lacks what the line `word` of `ctl`, such as `lock`, asks for.
+--- Says that nothing will happen if only the host can do the line `word` of `ctl`, such as `lock`, and lacks that.
 function Able.does(word: string): (true) | (nil, Failure)
   local name = word:sub(1, 1):upper() .. word:sub(2)
-  if Able.lacks(name) then return nil, Failure.new(name .. ": this app cannot do that yet") end
+  if missing(name) then return nil, Failure.new(name .. ": this app cannot do that yet") end
   return true
 end
 

@@ -82,6 +82,10 @@ local function test_the_program_says_what_the_signs_show()
       end)
     end
     shows("blocked", "+sh waits for you")
+    -- A page that loads again gets them again.
+    local before = #desk.said
+    desk:write("page/again", "")
+    desk:heard("signs", function(): boolean return true end, before)
     desk:put("go1", "")
     shows("done", "+sh is done")
     desk:over("+sh")

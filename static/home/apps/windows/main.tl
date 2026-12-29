@@ -876,7 +876,9 @@ local function told_status(window: Part)
   local sends = window.listens
   if sends ~= nil then
     status = ""
-    if talks ~= Heard.STATES["writing"] then talks = String.trim(talks .. " [■](!Talk \"Stop\") " .. sends) end
+    if talks ~= Heard.STATES["writing"] then
+      talks = String.trim(talks .. " [■](!Talk \"Stop\") " .. sends)
+    end
   end
   local first = State.first(window.records or {})
   -- While a word is completed, the matches have the whole place.
@@ -3111,10 +3113,12 @@ end
 local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (nil, Failure)} = {
   talk = talk,
   heard = words_came,
-  -- `hears STATE` says how the speech goes (`Heard.STATES`), and `talks TEXT` why there is none.
+  -- `hears STATE` says how the speech goes ([`lib.heard.STATES`]), and `talks TEXT` why there is none.
   hears = function(window: Part, rest: string): (true) | (nil, Failure)
     local words = Heard.STATES[rest]
-    if words == nil then return nil, Failure.new("hears: `" .. rest .. "` is no state of a speech") end
+    if words == nil then
+      return nil, Failure.new("hears: `" .. rest .. "` is no state of a speech")
+    end
     window.talks = words
     told_status(window)
     return true
@@ -3906,7 +3910,9 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     if its == nil then return nil, Failure.new(rest .. ": there is no such word") end
     return control(going.target(part, its), its.does)
   end
-  local able, lack = Able.does(word)
+  -- In a window, `draw pen` is for this program and not for the host, and so is the end of a drawing.
+  local here = part ~= nil and (rest ~= "" or (word == "draw" and part.sheet ~= nil and part.sheet!.tool ~= nil))
+  local able, lack = Able.does(if here then "" else word end)
   if able == nil then return nil, lack end
   if word == "run" or word == "press" then
     rest = String.trim(rest)
