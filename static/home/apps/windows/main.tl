@@ -4385,6 +4385,16 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
       tell({ kind = "lock" })
       return true
     end
+    if word == "switch" then
+      -- The list has done its work. It would be out of date when the person comes back.
+      for _, one in ipairs(ordered()) do
+        if Fs.basename(name_of(one)) == "+Switch" then close(one) end
+      end
+      -- A page has the name in its address, and an app in the name of a folder. `/` is the first environment.
+      going.keep()
+      tell({ kind = "switch", name = if rest == "/" then "" else (rest:lower():gsub("[^%w_.-]+", "-")) end })
+      return true
+    end
     if word == "talk" then
       tell({ kind = "talk", id = "page" })
       return true

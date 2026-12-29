@@ -2240,13 +2240,19 @@ function started() {
   sizes(); setInterval(() => { if (!document.hidden) sizes(); }, 300_000);
 }
 const OLD = '~/apps/windows/main.tl is of an older version, whose messages this page does not know';
+/** Returns the names of the environments in the browser's storage (lock.js). */
+async function environments() {
+  const names = new Set(NAMED ? [NAMED] : []);
+  for await (const entry of (await navigator.storage.getDirectory()).keys()) { const name = /^(?:machine|locked)~(.+)$/.exec(entry)?.[1]; if (name) names.add(name); }
+  return [...names];
+}
 /** Returns what the page knows about itself and the system (`Host.Facts` in home/lib/host.tl). `cmd/site make` writes the commit into index.html. */
 async function facts() {
   const commit = document.querySelector('meta[name=commit]')?.content, {browser: its, cores, width, height} = browser();
-  const [{usage, quota} = {}, newest] = await Promise.all([navigator.storage?.estimate?.().catch(() => {}),
+  const [{usage, quota} = {}, names, newest] = await Promise.all([navigator.storage?.estimate?.().catch(() => {}), environments().catch(() => []),
     // Without a network, or at a site that is not published, there is none.
     commit && fetch('/commit.txt', {cache: 'no-store', signal: AbortSignal.timeout(1500)}).then(async got => got.ok ? /^[0-9a-f]{40}$/m.exec(await got.text())?.[0] : undefined).catch(() => {})]);
-  return {app: NEW ? 'page with a new machine' : 'page', address: location.origin + (NAMED ? `/~${NAMED}` : ''), installed: matchMedia('(display-mode: standalone)').matches, commit, newest, system: navigator.userAgentData?.platform || navigator.platform, browser: its, agent: navigator.userAgent, cores,
+  return {app: NEW ? 'page with a new machine' : 'page', address: location.origin + (NAMED ? `/~${NAMED}` : ''), name: NEW ? undefined : NAMED ?? '', names, installed: matchMedia('(display-mode: standalone)').matches, commit, newest, system: navigator.userAgentData?.platform || navigator.platform, browser: its, agent: navigator.userAgent, cores,
     memory: navigator.deviceMemory && navigator.deviceMemory * 2 ** 30, width, height, scale: devicePixelRatio, used: usage, free: quota === undefined ? undefined : quota - usage, locked: NEW ? undefined : locked};
 }
 let ready = 0;
@@ -2279,6 +2285,8 @@ const TEXTS = {tag: 'tag', cursor: 'tag', body: 'body', more: 'body'};
 const heard = {
   info({keys, tailnet}) { facts().then(its => write('page/info', JSON.stringify({...its, keys, tailnet}))); },
   restart() { goes_on = false; location.reload(); },
+  // The page saves this machine as it closes.
+  switch({name}) { if (!NEW && name === (NAMED ?? '')) write('page/status', 'This environment is open already'); else location.assign(name ? `/~${name}` : '/'); },
   failed({text, faults, whole}) {
     goes_on = false;
     fresh = null;

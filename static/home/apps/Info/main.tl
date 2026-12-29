@@ -95,6 +95,7 @@ if facts.app ~= "" then
   say("Version", (if facts.version ~= nil then facts.version! .. ", " else "" end) .. (if commit ~= nil then "[" .. commit:sub(1, 12) .. "](https://github.com/cosmic-lua/use/commit/" .. commit .. ")" else "not a published one" end) ..
       (if commit ~= nil and facts.newest ~= nil and facts.newest ~= commit then ". A newer one is there: " .. facts.newest!:sub(1, 12) .. ". Load the page again to get it" else "" end))
 end
+if facts.name ~= nil and facts.name ~= "" then say("Environment", "`" .. facts.name! .. "`") end
 say("cosmic", cosmic())
 say("System", list(facts.system, facts.device, if facts.cores ~= nil then tostring(facts.cores) .. " cores" else nil end, if facts.memory ~= nil then size(facts.memory!) .. " of memory" else nil end))
 say("Browser", list(facts.browser, if facts.agent ~= nil then "`" .. facts.agent! .. "`" else nil end))
