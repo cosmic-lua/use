@@ -113,7 +113,7 @@ final class Tag: Text {
   }
 
   override func becomeFirstResponder() -> Bool { let did = super.becomeFirstResponder(); if did { window_?.choose() }; return did }
-  override func resignFirstResponder() -> Bool { let did = super.resignFirstResponder(); if did { if completing || completes { complete("end") }; window_?.leftTag() }; return did }
+  override func resignFirstResponder() -> Bool { let did = super.resignFirstResponder(); if did { barred = false; if completing || completes { complete("end") }; window_?.leftTag() }; return did }
 
   /// Copies the text that is selected in the window if none is selected here, because the cursor can be in the tag after a selection.
   override func copy(_ sender: Any?) {
@@ -128,6 +128,7 @@ final class Tag: Text {
     case #selector(insertNewline(_:)), #selector(insertNewlineIgnoringFieldEditor(_:)), #selector(insertLineBreak(_:)):
       if let one = window_, one.seeking != nil { one.seeks(NSApp.currentEvent?.modifierFlags.contains(.shift) == true ? "last" : "next") } else { enter() }
     case #selector(cancelOperation(_:)) where completes: complete("back")
+    case #selector(cancelOperation(_:)) where barred: unbar()
     case #selector(cancelOperation(_:)): if let one = window_, one.seeking != nil { one.unseek() }
     case #selector(insertTab(_:)): if window_?.seeking == nil { complete("next") }
     case #selector(insertBacktab(_:)): if completes { complete("last") }
@@ -135,6 +136,17 @@ final class Tag: Text {
     default: super.doCommand(by: selector)
     }
   }
+  /// Whether the cursor came to the line by the shortcut `Bar`, which then goes back.
+  private var barred = false
+  /// Moves the cursor to the line after the bar, and selects it, so that the next words replace it.
+  private func toBar() {
+    if bar == content.length { enters("") } else {
+      let at = bar + 1, start = at < content.length && content.character(at: at) == 32 ? at + 1 : at
+      window?.makeFirstResponder(self); setSelectedRange(NSRange(location: start, length: content.length - start))
+    }
+    barred = true
+  }
+  private func unbar() { barred = false; window?.makeFirstResponder((window_ ?? owner?.page?.current)?.view) }
   private var completing = false
   private var completes: Bool { (window_?.status ?? (owner === owner?.page ? owner?.page?.status : nil))?.completes == true }
   /// Asks the program to complete the word at the cursor: the `next` or the `last` match, `back` to the typed word, or `end`.
@@ -195,6 +207,7 @@ final class Tag: Text {
     case "Undo" where here: undoManager?.undo()
     case "Redo" where here: undoManager?.redo()
     case "Look" where here && one?.seeking != nil: one?.seeks("next")
+    case "Bar": if here && barred { unbar() } else { toBar() }
     case "All", "Find", "More", "Less", "Run", "Now", "Shell":
       guard let one else { return false }
       switch what {

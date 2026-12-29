@@ -50,7 +50,7 @@ public final class Page: NSView, Owner {
   private(set) var seen = 0
   /// The number of jumps before this position.
   private var step = 0
-  private var told = "", rooming: Timer?, swipe = (way: 0.0, done: false, at: 0.0)
+  private var told = "", rooming: Timer?, swipe = (way: 0.0, done: false, at: 0.0, on: false)
   /// Counts the layouts of the program. A drag ends when a new one comes, because it can name other windows.
   private var layouts = 0
 
@@ -472,11 +472,12 @@ public final class Page: NSView, Owner {
     let tag = at as? Tag
     return (tag ?? current?.tag_ ?? tag_).key(does, here: tag != nil)
   }
-  /// Moves the view with a scroll to the side, by at most one column. Returns false if the scroll is not for the columns.
+  /// Moves the view with a scroll to the side that began with Cmd, by at most one column. Returns false if the scroll is not for the columns.
   public func swiped(_ event: NSEvent) -> Bool {
     guard map == nil, strip.more > 0, abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) else { return false }
     // A mouse does not say when a scroll begins, so a pause ends one.
-    if event.phase == .began || event.phase == .mayBegin || event.timestamp - swipe.at > 0.12 { swipe = (0, false, 0) }
+    if event.phase == .began || event.phase == .mayBegin || event.timestamp - swipe.at > 0.12 { swipe = (0, false, 0, event.modifierFlags.contains(.command)) }
+    if !swipe.on { swipe.at = event.timestamp; return false }
     swipe.way += event.scrollingDeltaX * (event.hasPreciseScrollingDeltas ? 1 : 16); swipe.at = event.timestamp
     if !swipe.done && abs(swipe.way) > 80 { swipe.done = true; turn(by: swipe.way < 0 ? 1 : -1) }
     return true
