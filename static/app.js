@@ -725,7 +725,7 @@ const view = {
     const its = this.climb; its.at = now; its.last = y; its.most = Math.max(its.most, Math.abs(y)); its.off = Math.max(-ENOUGH, Math.min(touch ? y : its.off + y, ENOUGH)); its.way = Math.sign(its.off);
     clearTimeout(its.timer);
     // The first scroll over a column that is not active goes to the window where the person was last.
-    const active = this.rises?.windows === windows ? this.rises.its.one : current, here = active?.within === windows, last = here ? active : small.matches ? shown() : this.last(column), one = here || small.matches ? all[all.indexOf(last) + its.way] : last;
+    const {rises} = this, active = rises?.windows === windows && rises.from === current && all.includes(rises.its.one) ? rises.its.one : current, here = active?.within === windows, last = here ? active : small.matches ? shown() : this.last(column), one = here || small.matches ? all[all.indexOf(last) + its.way] : last;
     if (one !== its.one) { its.end?.(); its.done = false; its.one = one; its.sizes = one && !small.matches ? windows.toward(one) : undefined; its.part = 0; }
     if (!one) return false;
     if (Math.abs(its.off) < ENOUGH) {
@@ -737,7 +737,7 @@ const view = {
     }
     its.done = its.turned = true; its.end = undefined;
     if (small.matches) { sees(one, 'smooth'); this.meets(one); return true; }
-    this.rises = {its, windows}; write(`${one.id}/ctl`, 'raise');
+    this.rises = {its, windows, from: current}; write(`${one.id}/ctl`, 'raise');
     return true;
   },
   /** Ends a scroll in `column` that did not go far enough: the windows go back to their sizes. */
@@ -2119,7 +2119,7 @@ const pair = {
     const {touches, timeStamp} = event;
     if (touches.length === 1) { const [{identifier: id, clientX: x, clientY: y, target}] = touches; this.ends(); this.end?.(); this.first = {id, x, y, target, at: timeStamp, free: getSelection().isCollapsed}; return; }
     const {first} = this, held = this.finger(event), other = [...touches].find(one => one !== held), column = other && columns.all.find(({element}) => element.contains(other.target));
-    if (touches.length !== 2 || held?.target !== first?.target || !column || map.on || other.target.closest('.draws') || timeStamp - first.at < 120 || !this.rests(held)) { this.ends(); this.first = undefined; return; }
+    if (touches.length !== 2 || !held || held.target !== first.target || !column || map.on || other.target.closest('.draws') || timeStamp - first.at < 120 || !this.rests(held)) { this.ends(); this.first = undefined; return; }
     event.preventDefault(); this.end?.();
     // A finger that stays still selects a word, which is not what the person wants here.
     if (first.free && !getSelection().isCollapsed) getSelection().removeAllRanges();
