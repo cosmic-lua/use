@@ -15,6 +15,9 @@ final class App: UIResponder, UIApplicationDelegate {
   func application(_: UIApplication, configurationForConnecting session: UISceneSession, options _: UIScene.ConnectionOptions) -> UISceneConfiguration {
     let one = UISceneConfiguration(name: nil, sessionRole: session.role); one.delegateClass = Scene.self; return one
   }
+  /// The person has locked the device. The keychain closes a few seconds later, and then a sign-in that changes could not be stored.
+  func applicationProtectedDataWillBecomeUnavailable(_: UIApplication) { Self.page.sleeps() }
+  func applicationWillTerminate(_: UIApplication) { Self.page.close() }
 }
 
 final class Scene: UIResponder, UIWindowSceneDelegate {
@@ -24,6 +27,8 @@ final class Scene: UIResponder, UIWindowSceneDelegate {
     let window = UIWindow(windowScene: scene); self.window = window
     window.rootViewController = Desk(); window.makeKeyAndVisible()
   }
+  func sceneDidEnterBackground(_: UIScene) { App.page.goes_away() }
+  func sceneDidBecomeActive(_: UIScene) { App.page.wakes() }
 }
 
 /// The screen with the page.
