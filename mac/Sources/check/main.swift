@@ -53,7 +53,7 @@ let style = try! JSONDecoder().decode(Style.self, from: Data(##"{"scheme":"both"
 expect("the style has colors and sizes", style.color("paper", dark: false) == [1, 1, 1, 1] && style.color("paper", dark: true)?.last.map { abs($0 - 0.5) < 0.01 } == true && style.number("width", 0) == 40)
 
 final class Held: Keys { var its: [String: String] = [:]; func all() -> [String: String] { its }; func keep(_ key: String, for host: String) { its[host] = key } }
-/// Stands for the Secure Enclave, which needs a person.
+/// Stands for the Secure Enclave and for a passkey, which need a person.
 final class Stand: Seal {
   let key = Data((0..<32).map { _ in UInt8.random(in: 0...255) }); var refuses = false, asked = 0
   func make() async throws -> (key: Data, record: Data) { let record = Data("{\"stand\": 1}".utf8); return (try await open(record), record) }
@@ -655,11 +655,11 @@ func script(_ name: String, _ lines: String) -> String {
 let door = URL(string: helper.environment["BRIDGE"]! + "/sign-in")!; var codes = 0; page.code = { codes += 1; return " http://localhost:8100/sign-in#wrong\n" }
 page.browse(door); until("the first sign-in asks for the code, and a wrong one does not open the bridge", page.says) { page.says == "Not signed in to the bridge: this is not the code that it printed last" && codes == 1 && pass.asked == 1 }
 page.press("win write page/status hello", in: nil); until("the status is another one", page.says) { page.says == "hello" }
-page.browse(door); until("a key that the bridge does not know needs the code, and Touch ID only once", [page.says, codes, pass.asked] as [Any]) { page.says.hasPrefix("Not signed in") && codes == 2 && pass.asked == 2 }
-pass.refuses = true; page.browse(door); until("a record that opens nothing gets a new key", [codes, pass.asked]) { codes == 3 && pass.asked == 4 }; pass.refuses = false
+page.browse(door); until("a key that the bridge does not know needs the code, and asks for the passkey only once", [page.says, codes, pass.asked] as [Any]) { page.says.hasPrefix("Not signed in") && codes == 2 && pass.asked == 2 }
+page.browse(URL(string: door.absoluteString + "#new")!); until("a person can ask for a new key", [codes, pass.asked]) { codes == 3 && pass.asked == 3 }
 let doors = person.appendingPathComponent(".use-bridge"); try! FileManager.default.createDirectory(at: doors, withIntermediateDirectories: true)
 let hex = { (data: any Sequence<UInt8>) in data.map { String(format: "%02x", $0) }.joined() }; try! Data(("00\n" + hex(SHA256.hash(data: Data(hex(pass.key).utf8)))).utf8).write(to: doors.appendingPathComponent("key"))
-page.browse(door); until("a key that it knows opens it", page.says) { page.says == "Signed in to the bridge" }; expect("without the code", codes == 3 && pass.asked == 5, [codes, pass.asked])
+page.browse(door); until("a key that it knows opens it", page.says) { page.says == "Signed in to the bridge" }; expect("without the code", codes == 3 && pass.asked == 4, [codes, pass.asked])
 
 page.press("Del", in: "+Claude"); until("the window of the agent goes") { page.tag("+Claude") == nil }
 let broken = script("claude", "echo 'no model' >&2; exit 3"); page.ask("home.md", "Claude sonnet low"); until("a window for another agent opens") { page.tag("+Claude") != nil }; settle(0.5)

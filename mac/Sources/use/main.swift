@@ -53,7 +53,7 @@ final class App: NSObject, NSApplicationDelegate {
   func applicationDidFinishLaunching(_: Notification) {
     let bundle = Bundle.main.resourceURL!, disk = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("use")
     let places = Places(disk: disk, cosmic: bundle.appendingPathComponent("cosmic"), bridge: bundle.appendingPathComponent("bridge.tl"))
-    let desk = Desk(places, keys: Keychain(), seal: Enclave(for: "disk", "open your files"), pass: Enclave(for: "bridge", "sign in to the bridge"), bridge: Bridge(places), carry: Inside.carry(disk: disk, parts: bundle), nap: Nap(places, build: Closed.build, safe: Closed()), fonts: bundle.appendingPathComponent("fonts"))
+    let desk = Desk(places, keys: Keychain(), seal: Enclave(), pass: Passkey(), bridge: Bridge(places), carry: Inside.carry(disk: disk, parts: bundle), nap: Nap(places, build: Closed.build, safe: Closed()), fonts: bundle.appendingPathComponent("fonts"))
     self.desk = desk
     if let style = UserDefaults.standard.data(forKey: "theme").flatMap({ try? JSONDecoder().decode(Style.self, from: $0) }) { desk.page.style = style }
     desk.window.setFrameAutosaveName("page"); desk.window.makeKeyAndOrderFront(nil); NSApp.activate(); desk.page.start()
