@@ -19,7 +19,8 @@ local record Entry
   --- The size in bytes, or for a folder the number of its entries.
   amount: integer
   --- The time of the last change in nanoseconds, and as text, or "" for an entry that went away meanwhile.
-  at: integer
+  seconds: integer
+  nanoseconds: integer
   changed: string
 end
 
@@ -69,6 +70,12 @@ local function count_of(path: string): integer?
   return count
 end
 
+--- Returns the time of the last change as text, or "" for one that [`cosmic.time`] cannot hold, such as a year after 2261.
+local function stamp(seconds: integer): string
+  if math.abs(seconds) > 9000000000 then return "" end
+  return Time.format_rfc3339(seconds * 1000000000)
+end
+
 local function entry(folder: string, name: string): Entry
   local path = folder .. "/" .. name
   -- A link counts as its target. One without a target is still an entry.
@@ -78,12 +85,12 @@ local function entry(folder: string, name: string): Entry
     its = bare
   end
   if its == nil then
-    return { name = name, is_dir = false, size = "", amount = 0, at = 0, changed = "" }
+    return { name = name, is_dir = false, size = "", amount = 0, seconds = 0, nanoseconds = 0, changed = "" }
   end
   local is_dir = its.kind == "dir"
   local amount = if is_dir then count_of(path) else its.size end
-  local size = if amount == nil then "" elseif is_dir then tostring(amount) .. (if amount == 1 then " item" else " items" end) else Folder.size(amount) end
-  return { name = name, is_dir = is_dir, size = size, amount = amount or 0, at = its.mtime * 1000000000 + its.mtime_ns, changed = Time.format_rfc3339(its.mtime * 1000000000) }
+  local size = if amount == nil then "" elseif is_dir then String.counted(amount, "item") else Folder.size(amount) end
+  return { name = name, is_dir = is_dir, size = size, amount = amount or 0, seconds = its.mtime, nanoseconds = its.mtime_ns, changed = stamp(its.mtime) }
 end
 
 --- Returns the cell of the table with the link to an entry.
@@ -141,7 +148,10 @@ function Folder.text(path: string, order?: string): (string) | (nil, Failure)
     if a.is_dir ~= b.is_dir then return a.is_dir end
     -- The order of the names decides between equal entries, in both directions.
     if by == "size" and a.amount ~= b.amount then return (a.amount > b.amount) ~= back end
-    if by == "changed" and a.at ~= b.at then return (a.at > b.at) ~= back end
+    if by == "changed" and a.seconds ~= b.seconds then return (a.seconds > b.seconds) ~= back end
+    if by == "changed" and a.nanoseconds ~= b.nanoseconds then
+      return (a.nanoseconds > b.nanoseconds) ~= back
+    end
     if by == "name" then return if back then a.name > b.name else a.name < b.name end end
     return a.name < b.name
   end)

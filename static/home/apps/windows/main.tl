@@ -239,6 +239,8 @@ local record Going
   mut shares: string
   --- The speech in progress.
   mut saying?: Saying
+  --- Returns true if a window with this name lists a folder (lib/folder.tl).
+  mut lists: function(name: string): boolean
   --- Tells the page the columns to show.
   mut strip: function()
   --- The id of the window whose program makes the present call, or "".
@@ -259,7 +261,9 @@ end
 local going: Going = {
   fresh = {}, asker = "", children = {}, over = false,
   unkept = false, full = false, source = Own.source("windows"), port = 0, status = "", words = "", first = "", fits = 1, shares = "{}", count = 0,
-  dress = function(_: string): {string} return {} end, keep = function() end, strip = function() end, reported = function(_: Part, _: {string})
+  dress = function(_: string): {string} return {} end, keep = function() end, lists = function(_: string): boolean
+    return false
+  end, strip = function() end, reported = function(_: Part, _: {string})
   end, stated = function(_: Part)
   end,
   came = function(_: string): (true) | (nil, Failure) return true end,
@@ -374,9 +378,13 @@ local function place(name: string, beside?: string): string
   return (folder:gsub("/$", "")) .. "/" .. (name:gsub("^%./", ""))
 end
 
+going.lists = function(name: string): boolean
+  return name ~= "" and Folder.is(place(name))
+end
+
 --- Returns how to show the file `name`: `markdown`, `image`, the name of a view, or "" for its source.
 local function kind_of(name: string): string
-  if Folder.is(place(name)) then return "markdown" end
+  if going.lists(name) then return "markdown" end
   local how = Kinds.of(kinds, name)
   return if how == "markdown" or how == "image" or views[how] == true then how else "" end
 end
@@ -390,7 +398,7 @@ end
 --- has stopped applying in between.
 local function offer(window: Part)
   local out: mut {string} = {}
-  if is_free(window) or (not prints(window) and kind_of(name_of(window)) ~= "" and not Folder.is(place(name_of(window))) and not is_picture(window)) then
+  if is_free(window) or (not prints(window) and kind_of(name_of(window)) ~= "" and not going.lists(name_of(window)) and not is_picture(window)) then
     out[1] = if window.rendered then "Edit" else "View" end
   end
   if window.running ~= nil then out[#out + 1] = "Stop" end
@@ -548,10 +556,10 @@ local function drawn(window: Part)
     blocks[#blocks + 1] = one
     return '<form class="block" data-block="' .. tostring(at) .. '" data-view="' .. name .. '">' .. one.html .. "</form>"
   end, function(address: string): string, string
-    if kind_of(address) ~= "image" then return "", "" end
     local path = place(address:gsub("%%(%x%x)", function(hex: string): string
       return string.char(tonumber(hex, 16) or 0)
     end), name_of(window))
+    if kind_of(path) ~= "image" then return "", "" end
     local there = Fs.stat(path)
     if there == nil then return "", "" end
     return path, tostring(there.mtime_ns)
@@ -1094,12 +1102,9 @@ local function get(window: Part): (true) | (nil, Failure)
   end
   local data, why = got(name, window.order)
   if data == nil then return nil, why end
-  local lists = Folder.is(place(name))
-  if lists and not window.changed and window.blank ~= true then
-    -- There is nothing to undo in a list of files.
-    window.steps, window.undone = nil, nil
-  else
-    -- Record the old text, so that the person can undo the loss of unsaved changes.
+  local lists = going.lists(name)
+  -- Record the old text, so that the person can undo the loss of unsaved changes. A list has none, unless the window had a text before it.
+  if not lists or window.changed or window.blank == true or #(window.steps or {}) > 0 then
     remember(window, data, false)
   end
   window.changed, window.blank = false, nil
@@ -1125,7 +1130,7 @@ local function put(window: Part): (true) | (nil, Failure)
   if is_picture(window) then
     return nil, Failure.new("Put: the window shows the image " .. name .. ", and its text is not the image. Change the name to one that ends in .md")
   end
-  if Folder.is(place(name)) then
+  if going.lists(name) then
     return nil, Failure.new("Put: " .. name .. " lists a folder. Write the name of the file after it in the tag")
   end
   local path = place(name)
@@ -1271,7 +1276,7 @@ local function fresh(text: string, beside_name: string): string
     local window = window_of(name, beside_name)
     local file, _ = got(place(name, beside_name))
     local body = if window ~= nil then window.body else file or "" end
-    local found = Fragment.find(body, fragment, Lines.start(body, math.tointeger(tonumber(lines:match("^%d+") or "")) or 1), is_markdown(name))
+    local found = Fragment.find(body, fragment, Lines.start(body, math.tointeger(tonumber(lines:match("^%d+") or "")) or 1), is_markdown(place(name, beside_name)))
     if found ~= nil then lines = Lines.between(body, found.from, found.to) end
     return "[" .. name .. ":" .. lines .. "](<./" .. name .. ":" .. lines .. fragment .. ">)"
   end))
@@ -2865,6 +2870,8 @@ local COLUMN <const>: {string: function(column: Part, rest: string): (true) | (n
 --- Returns true if a word in a tag is the name of a file to open. A word that starts with `./` is a program to run.
 local function is_file(word: string, folder: string): boolean
   if word:find("%s") ~= nil or String.starts_with(word, "./") then return false end
+  -- In `cat<*.md`, the shell reads the `*`.
+  if word:find("*", 1, true) ~= nil and word:find("[<>|;&$]") ~= nil then return false end
   return got(short(place((word:gsub(":%d+$", ""):gsub(":%d+,%d+$", "")), folder))) ~= nil
 end
 
@@ -3204,7 +3211,7 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
       end
       return true
     end
-    local column = if part.windows == nil and Folder.is(place(name_of(part))) then rest:match("^Sort%s+(.+)$") else nil end
+    local column = if part.windows == nil and going.lists(name_of(part)) then rest:match("^Sort%s+(.+)$") else nil end
     if column ~= nil then
       local order = Folder.turned(part.order or "name", column)
       if order == nil then
