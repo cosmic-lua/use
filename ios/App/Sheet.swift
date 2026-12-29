@@ -122,7 +122,7 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
     func pad(_ kind: Paper.Kind) -> CGFloat { switch kind { case .code: 14; case .words, .quote: 17; case .fold: 12; default: 0 } }
     while n < lines.count {
       // A row of a table is one line if all its cells fit beside each other. If not, they stand below each other.
-      var count = 1, tabs: [NSTextTab] = [], first = 0.0
+      var count = 1, tabs: [NSTextTab] = [], first: CGFloat = 0
       if case let .cell(row, 0, table)? = lines[n].boxes.last?.kind {
         while n + count < lines.count, case let .cell(other, _, its)? = lines[n + count].boxes.last?.kind, its == table, other == row { count += 1 }
         let left = lines[n].boxes.dropLast().reduce(0) { $0 + $1.left * size + pad($1.kind) } + lines[n].boxes.last!.left * size
@@ -165,7 +165,7 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
     var wide = [CGFloat](repeating: 0, count: table.columns)
     for line in lines { if case let .cell(_, column, its)? = line.boxes.last?.kind, its == table { wide[column] = max(wide[column], size(line)) } }
     let breaks = CGFloat(table.columns - 1), all = wide.reduce(0, +); if table.columns < 2 || all + 14 * breaks > room { return (0, []) }
-    let gap = all + 28 * breaks > room ? 14.0 : 28.0; var at = left, first = 0.0, tabs: [NSTextTab] = []
+    let gap = all + 28 * breaks > room ? 14.0 : 28.0; var at = left, first: CGFloat = 0, tabs: [NSTextTab] = []
     for (k, its) in wide.enumerated() {
       let part = lines[n + k].side == .right ? 1.0 : lines[n + k].side == .middle ? 0.5 : 0
       if k == 0 { first = (its - size(lines[n])) * part } else { tabs.append(NSTextTab(textAlignment: part == 1 ? .right : part == 0 ? .left : .center, location: at + its * part)) }
