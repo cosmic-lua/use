@@ -1000,6 +1000,8 @@ class Window {
     this.signs.addEventListener('click', event => { const {at} = event.target.dataset; if (at !== undefined) this.fold(+at, event.altKey); });
     new ResizeObserver(() => this.sign()).observe(this.typed);
     for (const type of ['focusin', 'pointerdown']) this.element.addEventListener(type, () => { this.choose(); });
+    // Whether the last cursor in this window was in its text, and not in its tag.
+    this.element.addEventListener('focusin', ({target}) => { if (target === this.typed || target === this.tag.element) this.inText = target === this.typed; });
     this.body.addEventListener('pointerdown', event => {
       // A Shift-click extends the selection, even after the cursor has left it.
       const from = event.shiftKey && this.held && this.find(this.held);
@@ -1273,10 +1275,11 @@ class Window {
     const found = this.rendered ? its.each(all) : all.map(({start, end}) => this.range(start, end));
     CSS.highlights?.set('found', new Highlight(...found));
   }
-  /** Returns the destination of speech, which is the destination of typed text. */
+  /** Returns the destination of speech: the last cursor in the window, in its text or in its tag. */
   hears() {
     this.ended = undefined;
-    const {typed, rendered, free, held, tag} = this, inside = document.activeElement === typed;
+    const {typed, rendered, free, held, tag} = this, inside = this.inText && !rendered;
+    if (inside && !finger && document.activeElement !== typed) typed.focus({preventScroll: true});
     if (inside || (free && !this.asking && !held?.text)) {
       const end = this.latest.length;
       if (!inside) return {body: true, start: end, end};
