@@ -168,3 +168,40 @@ local function test_do_begins_with_the_commands_of_the_tag()
     assert(desk:has("plan.md") == nil and desk:has("home.md") ~= nil, desk:picture())
   end)
 end
+
+--- The words of a window whose program takes lines are presses, and no message for the program.
+local function test_do_closes_the_window_of_a_program_that_takes_lines()
+  Desk.run(function(desk)
+    desk:line("home.md", "win run -i Hears")
+    desk:text("+Hears", "ready")
+    local id = desk:window("+Hears").id
+    desk:write(id .. "/tag", (desk.parts[id]!.tag:gsub(" |", " Allow |")))
+    desk:ctl(id, "held {}")
+    types(desk, "page", "Do allow")
+    desk:ctl("page", "pick 1")
+    desk:text("+Hears", "press Allow")
+    types(desk, "page", "Do del")
+    desk:ctl("page", "pick 1")
+    desk:wait("the end of the window", function(): true?
+      return if desk:has("+Hears") == nil then true else nil end
+    end)
+  end, { files = { ["apps/Hears/main.tl"] = [[
+local Link = require("lib.link")
+local events = assert(Link.follow(Link.own))
+assert(Link.write(Link.own .. "/ctl", "input"))
+assert(Link.write(Link.own .. "/add", "ready\n"))
+for event in events do
+  assert(Link.write(Link.own .. "/add", tostring(event["kind"]) .. " " .. tostring(event["text"]) .. "\n"))
+end
+]] } })
+end
+
+--- `Do` hides the commands of the tag, so it does not stay there when the person goes elsewhere.
+local function test_the_word_leaves_the_tag_with_its_list()
+  Desk.run(function(desk)
+    local home = desk:window("home.md").id
+    types(desk, home, "Do zzqq")
+    desk:ctl(home, "pick gone")
+    assert(String.ends_with(desk.parts[home]!.tag, " | ") and listed(desk) == "", desk.parts[home]!.tag)
+  end)
+end

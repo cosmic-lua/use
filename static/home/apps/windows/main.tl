@@ -4044,8 +4044,8 @@ going.pick = function(part: Part?, text: string): (true) | (nil, Failure)
     going.picking = nil
     going.picked(list.id)
     right = String.trim(right)
-    -- The line that the word replaced comes back. If the person leaves the tag of a window, the words stay there.
-    if (right == "" or String.starts_with(right .. " ", list.word .. " ")) and (its == nil or text ~= "gone") then
+    -- The line that the word replaced comes back. The word does not stay without its list, as it would hide the commands of the tag again.
+    if right == "" or String.starts_with(right .. " ", list.word .. " ") then
       going.retag(its, tag .. if its == nil then going.line else "" end)
     end
     if its == nil then going.line = "" end
@@ -4058,7 +4058,8 @@ going.pick = function(part: Part?, text: string): (true) | (nil, Failure)
     local on = one.on or list.id
     -- The window of the command can have closed in the meantime.
     if on ~= "page" and parts[on] == nil then return true end
-    return control(parts[on], "run " .. one.does)
+    -- A command of the tag of a window is a press on it: a program that takes lines would get any other word as a message.
+    return control(parts[on], (if one.on ~= nil and on ~= "page" then "press " else "run " end) .. one.does)
   end
   local window = parts[one.does]
   if window ~= nil and line == "" then

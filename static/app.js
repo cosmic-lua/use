@@ -140,13 +140,6 @@ class Tag {
       if (owner.seeking && getSelection().focusOffset > element.textContent.indexOf('|')) owner.seeks(event.shiftKey ? 'last' : 'next'); else { const lists = owner === page && this.lists; this.enter(); if (lists) this.unbar(); }
     });
     element.addEventListener('blur', () => { this.barred = false; });
-    // The cursor stays in the visible text. A tag that is gone has no focus.
-    document.addEventListener('selectionchange', () => {
-      if (document.activeElement !== element || !this.lists) return;
-      const node = element.firstChild, {start} = this, {anchorNode, anchorOffset, focusNode, focusOffset} = getSelection(), at = (one, offset) => one === node ? Math.max(offset, start) : offset ? node.length : start;
-      const from = at(anchorNode, anchorOffset), to = at(focusNode, focusOffset);
-      if (anchorNode !== node || focusNode !== node || from !== anchorOffset || to !== focusOffset) getSelection().setBaseAndExtent(node, from, node, to);
-    });
     element.addEventListener('pointermove', event => { if (event.pointerType === 'mouse') button.follow(this, event); });
     element.addEventListener('pointerleave', () => { button.leave(); Tag.mark(); });
     for (const type of ['pointerenter', 'focus', 'blur']) element.addEventListener(type, () => Tag.mark());
@@ -221,6 +214,13 @@ class Tag {
     const range = new Range(), node = element.firstChild; range.setStart(node, 0); range.setEnd(node, this.start);
     // In one row, whatever its length.
     style.whiteSpace = 'pre'; const {width} = range.getBoundingClientRect(); style.whiteSpace = ''; style.textIndent = `${-width}px`;
+  }
+  /** Keeps the cursor in the visible text. */
+  stay() {
+    if (!this.lists) return;
+    const node = this.element.firstChild, {start} = this, {anchorNode, anchorOffset, focusNode, focusOffset} = getSelection(), at = (one, offset) => one === node ? Math.max(offset, start) : offset ? node.length : start;
+    const from = at(anchorNode, anchorOffset), to = at(focusNode, focusOffset);
+    if (anchorNode !== node || focusNode !== node || from !== anchorOffset || to !== focusOffset) getSelection().setBaseAndExtent(node, from, node, to);
   }
   /** Shows the list of the program in the place of the tag, while the cursor is in the tag. */
   shows() {
@@ -369,6 +369,7 @@ class Tag {
   }
   gone() { Tag.all.delete(this); if (button.tag === this) button.leave(); Tag.mark(); }
 }
+document.addEventListener('selectionchange', () => { const {activeElement: element} = document; if (element?.classList.contains('tag')) for (const tag of Tag.all) if (tag.element === element) tag.stay(); });
 
 /** Returns the letter of the window at the place `n` of its column: a to z, then aa, ab and so on. */
 const letter = n => (n < 26 ? '' : letter(Math.floor(n / 26) - 1)) + String.fromCharCode(97 + n % 26);
