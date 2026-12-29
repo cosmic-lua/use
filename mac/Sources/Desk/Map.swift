@@ -12,7 +12,9 @@ final class Map: NSView {
   private(set) var windows: [Part] = [], columns: [Part] = []
   private(set) var mark: NSRect?, over: String?, dragged: (id: String, by: NSPoint)?
   /// The call for a drag that has ended. What was dragged stays where the person left it until the program has moved it.
-  private(set) var dropped: Int?
+  private(set) var dropped: Int? { didSet { waits?(dropped != nil) } }
+  /// Learns when a drag waits for the program, and when it does no more, to measure that time.
+  var waits: ((Bool) -> Void)?
   /// The zoom goes from the page (0) to the map (1). `anchor` is the place on the page of the window from which it starts or at which it ends.
   private(set) var part = 1.0
   private var anchor: (id: String, box: NSRect)?, clock: Timer?

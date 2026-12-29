@@ -361,11 +361,8 @@ extension Page {
   /// Drags in the map, and returns the time in ms from the end of the drag to the layout of the program.
   public func drops(_ name: String, to other: String) -> Double {
     var from: TimeInterval?, took = 0.0
-    let clock = Timer(timeInterval: 0.0005, repeats: true) { [weak self] _ in
-      let now = ProcessInfo.processInfo.systemUptime
-      if from == nil, self?.map?.dropped != nil { from = now } else if took == 0, let from, self?.map?.dropped == nil { took = (now - from) * 1000 }
-    }
-    RunLoop.main.add(clock, forMode: .common); defer { clock.invalidate() }
+    map?.waits = { waits in let now = ProcessInfo.processInfo.systemUptime; if waits { from = now } else if let from, took == 0 { took = (now - from) * 1000 } }
+    defer { map?.waits = nil }
     pick(name, to: other); let end = Date(timeIntervalSinceNow: 5)
     while took == 0 && Date() < end { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.001)) }
     return took
