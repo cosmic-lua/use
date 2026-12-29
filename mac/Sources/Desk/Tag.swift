@@ -80,7 +80,7 @@ final class Tag: Text {
     super.drawBackground(in: rect)
     // The command under the mouse looks like a button.
     guard let under, let box = boxes(under).first else { return }
-    let edge = NSBezierPath(roundedRect: box.insetBy(dx: -3.5, dy: 0.5), xRadius: 3, yRadius: 3)
+    let edge = NSBezierPath(roundedRect: box.insetBy(dx: -3.5, dy: 0.5), xRadius: look.round, yRadius: look.round)
     look.link.withAlphaComponent(down ? 0.34 : 0.14).setFill(); edge.fill(); look.link.setStroke(); edge.stroke()
   }
 

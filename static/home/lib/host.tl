@@ -6,7 +6,8 @@
 ---
 --- `Tab` in a tag is the call `complete {"at":9,"how":"next"}` to the `ctl` of the window, the column or the page. The answer is a new `tag`, the place of
 --- the `cursor`, and the matches in the `status`, as links to `!Complete N`. A press on one is the call `press Complete N`. `how` can also be `last`
---- (Shift+Tab), `back` (Escape) or `end` (the cursor leaves the tag).
+--- (Shift+Tab), `back` (Escape) or `end` (the cursor leaves the tag). With `"body":true` it completes the last line of a console, and `at` is a position
+--- in that line. The answer is then a new `body`.
 ---
 --- The program sends `ready` after its first state. It answers each call except `page/measure` with `did`, which has the number of the call, or 0.
 ---
@@ -80,7 +81,7 @@ local record Host
     --- Scroll to the start of the window `id`.
     "top"
     --- Put the cursor at the end of the tag of `id`, or of its text if its state has `console`. With `to`, put it at that position of the tag, if the tag
-    --- has the cursor already.
+    --- has the cursor already. With `body` too, that is a position of the text.
     "cursor"
     --- Go to the window `id`, and put the cursor at the end of its text.
     "write"

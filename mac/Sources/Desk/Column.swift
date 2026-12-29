@@ -81,7 +81,7 @@ final class Numbers: Plain {
   override func draw(_ dirty: NSRect) {
     super.draw(dirty)
     for (n, (word, box)) in zip(words, boxes).enumerated() {
-      let seen = n < all.count && all[n].seen, here = onto == n + 1, words = string(word, here ? look.paper : seen ? look.ink : look.soft), edge = NSBezierPath(roundedRect: box.insetBy(dx: 0.5, dy: 0.5), xRadius: 3, yRadius: 3)
+      let seen = n < all.count && all[n].seen, here = onto == n + 1, words = string(word, here ? look.paper : seen ? look.ink : look.soft), edge = NSBezierPath(roundedRect: box.insetBy(dx: 0.5, dy: 0.5), xRadius: look.round, yRadius: look.round)
       if here { look.link.setFill(); edge.fill() } else if seen { look.tag.setFill(); edge.fill(); look.line.setStroke(); edge.stroke() }
       let size = words.size(); words.draw(at: NSPoint(x: box.midX - size.width / 2, y: box.midY - size.height / 2))
     }

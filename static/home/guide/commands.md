@@ -13,6 +13,7 @@ Click a command in a tag, or type it after the bar and press Enter.
 - `New NAME`: open a file, or a new one. Without a name, open an empty window.
 - `Move 3`: move the window to column 3.
 - `Look WORDS`: find the words.
+- `Sort size`, `Sort changed`, `Sort name`: sort a list of files. If the list has that order already, it turns around.
 - `|LINE`, `<LINE`, `>LINE`: use the text with a line of the shell ([Commands](05-commands.md)).
 - `Edit COMMAND`: change the text, such as `Edit s/old/new/g` ([lib/edit.tl](~/lib/edit.tl)).
 
@@ -54,7 +55,7 @@ Click a command in a tag, or type it after the bar and press Enter.
 
 On a computer that is not a Mac, use Ctrl for Cmd and Alt for Option. [shortcuts.tl](~/shortcuts.tl) sets these keys:
 
-- Tab, in a tag: complete the word at the cursor.
+- Tab, in a tag or in a `Shell`: complete the word at the cursor.
 - Cmd+Enter: run the line at the cursor, send the text, or start and end a note.
 - Cmd+Shift+Enter: send the text now.
 - Option+Enter: run the selected text.

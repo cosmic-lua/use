@@ -12,7 +12,9 @@ Your files are in the home folder, [~/](~/). They stay in this browser. A window
 
 ## open and make files
 
-- Click a link to a file or a folder. A folder opens as a list of links.
+- Click a link to a file or a folder. A folder opens as a list of its files, each with its size, the time of its last change and a link. For a folder in the list, the number of its files is in place of the size. A click on a time shows it in full.
+- Click `size`, `changed` or `name` at the top of such a list to sort by it. A second click turns the order around.
+- Type `*.md` after the bar to list only the names that end in `.md`. A `*` stands for any text, also in a name with a folder, such as `~/guide/*win*`.
 - Type the name of a file after the bar of a tag and press Enter. A number after the name, such as in `~/home.md:5`, is a line of the file.
 - Type `New list.md` to make a file. An empty window opens, and `Put` makes the file. If the file exists, `New` opens it.
 - Click `New` without a name to open an empty window in the same folder. Its tag starts with the folder. Write the name of the file after it.
