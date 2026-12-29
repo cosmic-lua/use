@@ -8,12 +8,12 @@ extension Page {
   public func text(_ name: String) -> String? { named(name)?.text }
   /// Forgets the key of the disk, as an app that starts.
   public func forgets() { key = nil }
-  /// The rows of the tag of a window, or of the page, and whether its background holds them all with the text below them.
+  /// The rows of the tag of a window, or of the page, and whether its background holds them all.
   public func rows(_ name: String?) -> (count: Int, whole: Bool) {
     guard let name else { let high = tag_.textHeight; return (Int((high / look.tall).rounded()), area.frame.minY >= high + 12) }
     guard let one = named(name) else { return (0, false) }
-    let high = one.tag_.textHeight, tag = one.convert(one.tag_.bounds, from: one.tag_)
-    return (Int((high / look.tall).rounded()), one.bar.frame.height >= high + 12 && one.scroll.frame.minY >= tag.minY + high + 12)
+    let high = one.tag_.textHeight
+    return (Int((high / look.tall).rounded()), one.bar.frame.height >= high + 12)
   }
   /// The boxes of each piece of code in the paragraphs of a rendered text, by its words.
   public func codes(_ name: String) -> [(words: String, boxes: [NSRect])] {
@@ -33,8 +33,10 @@ extension Page {
   public var numbersInView: [Int] { strip.seen.map { $0 + 1 } }
   public func selection(_ name: String) -> String? { named(name)?.held?.text }
   public var active_: String? { current?.name }
+  /// Moves the cursor from the tag of a window to its text.
+  public func leaves(_ name: String) { if let one = named(name) { window?.makeFirstResponder(one.view) } }
   /// Returns the place of the first letter of a text in its window, and the lowest point of the tag.
-  public func starts(_ name: String) -> (letter: Double, tag: Double)? { layoutSubtreeIfNeeded(); return named(name).flatMap { one in one.view.boxes(NSRange(location: 0, length: 1)).first.map { (one.convert($0, from: one.view).minY, one.bar.frame.maxY) } } }
+  public func starts(_ name: String) -> (letter: Double, tag: Double)? { layoutSubtreeIfNeeded(); return named(name).flatMap { one in one.view.boxes(NSRange(location: 0, length: 1)).first.map { (Double(one.convert($0, from: one.view).minY), Double(one.bar.frame.maxY)) } } }
   public func scrolled(_ name: String) -> Double? { named(name)?.top }
   public func scroll(_ name: String, to top: Double) { named(name)?.top = top }
   public func height(_ name: String) -> Double? { (named(name)?.frame.height).map { Double($0) } }

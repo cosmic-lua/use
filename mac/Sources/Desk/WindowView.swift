@@ -98,13 +98,15 @@ final class WindowView: Plain, Owner {
   /// The height of the tag for the present width, with the line under it.
   var barHeight: CGFloat { tag_.height(in: max(bounds.width - 26 - free, 60)) + 1 }
   /// The height of a tag with one row. The rows below the first one lie over the text, which does not move when they come and go.
-  private var first: CGFloat { (page?.look.tall ?? 0) + 13 }
+  private var oneRow: CGFloat { (page?.look.tall ?? 0) + 13 }
   /// The height of the text that the tag covers, at the top and at the bottom. The person can scroll that much further.
   private var over: (top: CGFloat, bottom: CGFloat) = (0, 0)
+  /// Whether the cursor has left the tag since the last layout.
+  private var left_ = false
   /// The height of the whole text, with the space around it.
   var textHeight: CGFloat { view.textHeight + 28 }
   /// The height that the window has at most: one with the output of a program is not higher than its text.
-  var most: CGFloat { state.fits && !sized ? (tag_.isFocused ? first : barHeight) + max(textHeight, 76) + 1 : .infinity }
+  var most: CGFloat { state.fits && !sized ? (tag_.isFocused ? oneRow : barHeight) + max(textHeight, 76) + 1 : .infinity }
   /// Takes the width that the window will have, so that the heights are right before the window has its place.
   func widen(_ width: CGFloat) { if bounds.width != width { setFrameSize(NSSize(width: width, height: max(bounds.height, Strip.lowest))); layout() } }
   /// Lays the parts out again if the tag has another height than before.
@@ -120,15 +122,16 @@ final class WindowView: Plain, Owner {
     // The wave hangs from the top edge of the tag, behind the words, and takes no space.
     wave.frame = NSRect(x: 0, y: top, width: wide, height: look.tall + 6)
     // The field for a secret stands below the whole tag, and the text below that.
-    let base = secret == nil ? first : high + 48, more: CGFloat = secret == nil ? max(high - first, 0) : 0, over: (top: CGFloat, bottom: CGFloat) = below ? (top: 0, bottom: more) : (top: more, bottom: 0); secret?.frame = NSRect(x: look.pad, y: (below ? 0 : high) + 14, width: max(wide - 2 * look.pad, 0), height: 28)
+    let base = secret == nil ? oneRow : high + 48, more: CGFloat = secret == nil ? max(high - oneRow, 0) : 0, over: (top: CGFloat, bottom: CGFloat) = below ? (top: 0, bottom: more) : (top: more, bottom: 0); secret?.frame = NSRect(x: look.pad, y: (below ? 0 : high) + 14, width: max(wide - 2 * look.pad, 0), height: 28)
     let place = NSRect(x: 0, y: below ? 0 : base, width: wide, height: max(bounds.height - base, 0))
-    if scroll.frame != place || over != self.over {
+    // At the start of a text, it stays in sight below the tag, but not before the person has left the tag.
+    let start = !tag_.isFocused && (self.top <= -Double(self.over.top) || left_ && self.top <= 0), another = scroll.frame != place; left_ = false
+    if another || over != self.over || start && self.top != -Double(over.top) {
       // AppKit scrolls to the cursor when the width of a text changes. The text stays where it was.
-      // At the start of a text, it stays in sight below the tag, unless the person types in the tag now.
-      let was = self.top, start = was <= -Double(self.over.top) && !tag_.isFocused; placing = true
+      let was = self.top; placing = true
       self.over = over; scroll.contentInsets = NSEdgeInsets(top: over.top, left: 0, bottom: over.bottom, right: 0)
       scroll.frame = place; body.minSize = NSSize(width: 0, height: scroll.contentSize.height); sheet.minSize = body.minSize; self.top = start ? -Double(over.top) : was
-      placing = false; last = self.top; followEnd()
+      placing = false; last = self.top; if another { followEnd() }
     }
     ink.frame = convert(scroll.contentView.bounds, from: scroll.contentView); ink.again()
   }
@@ -392,6 +395,7 @@ final class WindowView: Plain, Owner {
   }
   /// The cursor has left the tag. If the person typed no words, the previous line returns.
   func leftTag() {
+    left_ = true; needsLayout = true
     if seeking != nil { tag_.does("find", "end") }
     if let line = asking?.line, tag_.line.isEmpty, page?.talk.hears(self) != true { asking = nil; tag_.enters(line, cursor: false) }
   }

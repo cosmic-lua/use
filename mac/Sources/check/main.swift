@@ -97,6 +97,7 @@ for name in ["home.md", nil] {
   page.line(name, words); settle(); expect("a tag grows with the rows of its line, with all of its letters (\(name ?? "the page"))", page.rows(name).count > 1 && page.rows(name).whole, page.rows(name))
   if name != nil {
     picture("rows"); expect("the text below it does not move", page.starts("home.md")?.letter == still?.letter, page.starts("home.md") as Any)
+    page.leaves("home.md"); expect("it moves below the tag when the person leaves the tag", page.starts("home.md").map { $0.letter > $0.tag } == true, page.starts("home.md") as Any)
     page.scroll("home.md", to: -1000); expect("the person can scroll to the covered lines", page.starts("home.md").map { $0.letter > $0.tag } == true, page.starts("home.md") as Any)
   }
   page.clear(name); settle(); expect("and has one row again without it", page.rows(name) == (1, true), page.rows(name))
