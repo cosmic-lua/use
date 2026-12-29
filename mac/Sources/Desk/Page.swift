@@ -149,7 +149,10 @@ public final class Page: NSView, Owner {
   public func close() {
     // A machine that hangs, or that did not start, is not worth saving.
     guard let nap, let machine, !plain, waits.map({ $0.timeIntervalSinceNow > -5 }) ?? ready else { return stop() }
-    speed.records.flush(); self.machine = nil; nap.save(machine, disk: key, bridge: bridge?.environment ?? [:])
+    speed.records.flush()
+    // Another version of the app starts the programs anew, with what they have stored.
+    calls += 1; machine.stores(n: calls)
+    self.machine = nil; nap.save(machine, disk: key, bridge: bridge?.environment ?? [:])
   }
   private func failed(_ why: String, _ faults: String) {
     // A change of the person in one of the programs can be the reason. The original programs can repair it.

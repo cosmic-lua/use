@@ -3715,6 +3715,11 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     tell({ kind = "focus", id = one.id })
     return true
   end
+  if word == "store" then
+    going.unkept = false
+    going.keep()
+    return true
+  end
   if word == "enter" then
     going.completed()
     return enter(part, rest, control)
