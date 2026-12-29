@@ -11,6 +11,7 @@
 --- - `ID/tag` and `ID/ctl` belong to a column or a window. A write to `ctl` runs one command for each line, and a read returns the state. The answer
 ---   to a write has the id of the window that it opened or started, or of the column that it made, as `began`.
 --- - `ID/body` is the text of a window. A write to `ID/add` appends to it. A read with `take` also empties the body, in one step.
+--- - `ID/sel` is the text that the person has selected in a window, below its address, or nothing. The host answers with the selection of this moment.
 --- - `ID/ran` is the line that made the text of a window, or nothing.
 --- - `ID/event` has the events of a window, for the program that follows it.
 --- - `ID/status` is Markdown that shows at the right of the tag, such as a clock or a button. It is not part of the text of the tag.
@@ -203,6 +204,8 @@ local record Part
   mut grown?: {Units.Unit}
   --- The selection on the page, or the cursor, as the page sent it with the last action: JSON with `start`, `end` and `text`.
   mut selected?: {string: Json.Value}
+  --- Whether a program waits for the host to say what is selected.
+  mut choosing?: boolean
   --- What the words after the bar of the tag are for (lib/line.tl).
   mut line?: Line.Line
   --- The text that a click or `Look` last searched for, and the number of the match, such as `2 of 5`, while the person types there.
@@ -4593,7 +4596,7 @@ going.selects = function(window: Part, rest: string): (true) | (nil, Failure)
     its["start"] = window.updates!:place(window.body, going.shown!, start, false)
     its["end"] = window.updates!:place(window.body, going.shown!, last, last > start)
   end
-  window.selected = its
+  window.selected, window.choosing = its, nil
   return true
 end
 
@@ -5293,6 +5296,20 @@ local function read(path: string, asker?: string): (string) | (nil, Failure)
     return going.sheet(part):text()
   elseif part.windows == nil and file == "body" then
     return part.body
+  elseif part.windows == nil and file == "sel" then
+    -- The host does not know a hidden window.
+    if part.waits ~= nil then return "" end
+    part.choosing = true
+    tell({ kind = "sel", id = part.id })
+    for _ = 1, 300 do
+      if part.choosing ~= true or Clock.sleep(Clock.ms(10)) == nil then break end
+    end
+    if part.choosing == true then
+      return nil, Failure.new(path .. ": the host does not say what is selected")
+    end
+    -- A place that this program shows, such as that of a link, is not what the person selected.
+    local its = part.selected
+    return if its == nil or its["jumped"] == true or (Json.string_of(its["text"]) or "") == "" then "" else quoted_of(part, its) end
   elseif part.windows == nil and file == "ctl" then
     return assert(Json.encode_any(state(part))) .. "\n"
   elseif part.windows == nil and file == "values" then
@@ -5392,6 +5409,12 @@ local function write(path: string, data: string, person: boolean, asker?: string
   if person and path == "page/info" then
     going.info = data
     return true
+  end
+  -- The answer to `sel`. It is no act of the person, so the active window stays the same.
+  local chosen = if person then parts[path:match("^(%w+)/sel$") or ""] else nil end
+  if chosen ~= nil then
+    going.shown = on
+    return going.selects(chosen, data)
   end
   local by = parts[asker or ""]
   -- What a word does is what the person did who ran it, in a tag or just now in a console.

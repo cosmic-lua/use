@@ -258,6 +258,25 @@ local function test_a_group_at_a_collapsed_heading_of_the_source()
   end)
 end
 
+--- A program reads what the person has selected, also if they did nothing with it yet.
+local function test_a_program_reads_the_selection()
+  Page.run({}, function(it: Page)
+    it:put("s.md", TEXT)
+    it:line("home.md", "win plumb s.md")
+    it:is("the text", "!!its.words('s.md', 'Cook')", true)
+    it:click(it:at("() => its.middle(its.words('s.md', 'cups'))"), { count = 2 })
+    it:is("the word", "its.held('s.md')", "cups")
+    local rendered = it:sh("win cat s.md/sel")
+    assert(rendered:find("[s.md:3](", 1, true) == 1 and rendered:find("\n> cups", 1, true) ~= nil, rendered)
+    it:command("s.md", "Edit")
+    it:is("the source", "its.field('s.md')?.offsetHeight > 0", true)
+    it:js("() => { const field = its.field('s.md'), at = field.value.indexOf('Cook'); field.focus(); field.setSelectionRange(at, at); }")
+    it:press("Shift+ArrowRight", 4)
+    local source = it:sh("win cat s.md/sel")
+    assert(source:find("[s.md:5](", 1, true) == 1 and source:find("\n> Cook", 1, true) ~= nil, source)
+  end)
+end
+
 --- The words of a comment are from the source, with the address of a link that no reader sees.
 local function test_a_comment_over_a_link()
   Page.run({}, function(it: Page)

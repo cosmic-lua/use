@@ -183,6 +183,8 @@ local record Host
     "switch"
     --- Say how the host is now: it writes [`Facts`] in JSON to `page/info`.
     "info"
+    --- Say what the person has selected in the window `id`: write the JSON of `held` to `ID/sel`.
+    "sel"
   end
 
   --- A window in the layout, with its share of the space.

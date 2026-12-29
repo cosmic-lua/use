@@ -11,6 +11,7 @@ Each window has an id, such as `k3f9a`. You can use its name in place of the id.
 - `win take +Plan/body` prints the text and empties the window.
 - `win cat k3f9a/state` prints what its program reported, as JSON.
 - `win cat k3f9a/values` prints the values of its forms, as JSON.
+- `win cat k3f9a/sel` prints the text that you selected in the window, below its address. It prints nothing if nothing is selected.
 - `win cat k3f9a/drawing` prints the marks and the comments on the window, as SVG. `win cat page/comments` prints the comments on all windows, as JSON.
 - `win follow k3f9a` prints each event of the window. `win follow page` prints the events of all windows, with each new comment.
 
