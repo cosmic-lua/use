@@ -12,6 +12,18 @@
 --- Up and Down in the bar of a tag are the calls `past up` and `past down`. The answer is a new `tag` and the place of the cursor.
 --- `past up body` and `past down body` are the same in the last line of a console, with a new `body`.
 ---
+--- Enter in a tag is the call `enter STATE`, and the commands `Run`, `Now` and `Comment` are `key Run STATE` and so on, wherever the cursor is. STATE is
+--- JSON: the selection in the tag, `from` and `to`, whether the cursor is there, `here`, and whether the person has typed there, `fresh`. The line
+--- `held`, which comes before each act on a window, has the selection of its text, or the cursor. The program does the rest. Enter in the text of a
+--- console is `enter {"body":true}`.
+---
+--- After the command `Look`, a host sends `find AT`, the place where the search begins: the selection, the cursor, or the first position in view. Then it
+--- writes `Look WORDS` in the tag. If the person has typed `Look` themselves, the message `mode` says so first. The program searches at each change of the
+--- tag. Enter is the next match, with `"back":true` in STATE the last one. Escape is `escape`, which ends the search, or a list. `leaves` says that the cursor has left a tag.
+---
+--- Before a host writes words for the text in the tag, such as those of a comment on the selection, it sends `words {}`. The program returns the line that
+--- was there.
+---
 --- The program stores a change within 2 seconds. The call `store` to `page/ctl` stores all changes before its `did`: a host sends it before it ends the
 --- machine without the end of its input.
 ---
@@ -86,11 +98,15 @@ local record Host
     --- each heading. A click on that is the line `fold AT` of `ctl`, and with Option `fold AT all`: all sections of that level. `reveal AT` opens
     --- those that hide a position.
     "sections"
+    --- What the words after the bar of the tag of `id` are for, in `how`: `look` for a search, `comment` for a comment on the text, `words` for the program
+    --- of the window, `list` for the choice in a list, or nothing for a line to run. With `list`, the host shows only the line. With `jump`, the cursor goes
+    --- to the end of the tag, or without `how` back to the text.
+    "mode"
     --- The matches of a search in the window `id`, as pairs of positions in `ranges`.
     "finds"
     --- The list below the tag of `id`, in `choices`, and the number of the chosen one, `at`: 0 if nothing fits, and nothing if there is no list any
-    --- more. The host sends the keys of the list and a press on a line to `ctl`, as `pick up`, `pick down`, `pick write` for Tab, `pick end` for Escape, or
-    --- `pick N`, and `pick gone` when the tag loses the cursor. For `Go` and `Do` (`does`), it writes the word and a space after the bar of the page.
+    --- more. The host sends the keys of the list and a press on a line to `ctl`, as `pick up`, `pick down`, `pick write` for Tab, or
+    --- `pick N`. For `Go` and `Do` (`does`), it writes the word and a space after the bar of the page.
     "choices"
     --- The short forms of the times in the rendered texts, in `times`.
     "times"
@@ -134,13 +150,11 @@ local record Host
     --- Bring the window `id` to the place that the host sent (`where`), `data`, in the form of the host: `before` its first text, `back` after a jump, or `lost` after the
     --- active window was closed (`how`).
     "place"
-    --- Do for the window `id` what `Run`, `Now` or `Comment` does now (`how`): `run`, `send`, `now`, or `comment`, which reports
-    --- the words in the tag with `enter` as a comment. `comment c1` puts the cursor in the field of that comment.
-    "act"
+    --- Put the cursor in the field for an answer to the comment `how` of the window `id`. With `text`, only put these words back into the field, because they
+    --- could not be added.
+    "answer"
     --- Do the command `how` for the window `id`, such as `Look WORDS` or `More`. It needs the selection, the cursor or the search of the page.
     "does"
-    --- What the line in the tag of `id` was: `run`, `ask` for the words of a comment, or `comment` (`how`). After a comment, `text` then stands after the bar.
-    "entered"
     --- The words that came so far of the speech for the window `id`, as a range in the text if `body` is true, else in the tag. Others can replace them.
     "spoken"
     --- How loud the speech for the window `id` is: `levels` from 0 to 1, the newest last.
@@ -299,9 +313,10 @@ local record Host
   --- An open comment on words of a window. The host shows its texts and a field for an answer as a group under the line of the words, and at the end of
   --- that line a sign with the number of the texts. If the comment is `folded`, it shows only the sign. A press on it writes `folded` for this comment, and
   --- with Option for `all` on the window. The host moves the words behind a change as those of a mark. A host without groups marks the words, and takes an answer in the tag
-  --- (`asking` with the `id` in `enter`). Lines of `ctl`: `comment {"text":"two cups","start":4,"end":12,"words":"enough?"}` makes a
+  --- (`words {"id":"c1"}`). Lines of `ctl`: `comment {"text":"two cups","start":4,"end":12,"words":"enough?"}` makes a
   --- comment on the selection, `comment {"id":"c1","words":"yes"}` adds an answer, and `comment {"id":"c1","closed":true}` closes it.
-  --- `comment {"id":"c1","folded":true,"all":true}` folds all.
+  --- `comment {"id":"c1","folded":true,"all":true}` folds all. After each change of the field, `comment {"id":"c1","draft":"ye"}` has its words, so that a
+  --- comment with unsent words stays when another closes it. The host empties the field when it sends them.
   record Remark
     id: string
     on: Spot
@@ -309,6 +324,10 @@ local record Host
     --- Whether the words were deleted. The comment is then at a letter beside their place.
     pale?: boolean
     folded?: boolean
+    --- Whether another has closed it while the person types an answer.
+    closed?: boolean
+    --- What the person has typed for it and not sent yet. It is for the field of a group that the host makes anew.
+    draft?: string
   end
   --- A word of the text, or the source of a picture: a range in the `text` of [`Near`], and its rectangle.
   record Word
@@ -553,7 +572,7 @@ local record Host
   record Call
     n?: integer
     --- For a text that the person changed: the number of the last update of it (`body` or `more`) that the host has shown. The program then keeps
-    --- what others changed after that.
+    --- what others changed after that. For a line of `ctl`, it is that of the text in which the selection is (`held`).
     on?: integer
     --- For a text with closed sections: the position of the cursor after the change. If it is in such a section, that opens.
     at?: integer

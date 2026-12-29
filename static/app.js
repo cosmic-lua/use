@@ -52,8 +52,8 @@ const sent = new Map();
 export function write(path, data, lines, at) {
   // A line of `ctl` does not change a text here, so it needs no confirmation.
   if (!path.endsWith('/ctl')) writing.set(path, ++writes); else ++writes;
-  // The number of the last update of the text that this change was made in.
-  const [, id] = /^(.+)\/body$/.exec(path) ?? [], on = parts.get(id)?.on;
+  // The number of the last update of the text that this change was made in, or that has the selection.
+  const [, id] = /^(.+)\/(?:body|ctl)$/.exec(path) ?? [], on = parts.get(id)?.on;
   sent.set(writes, {name: named(path, data), at: performance.now()});
   machine.postMessage({n: writes, path, data, on, lines, at}); return writes;
 }
@@ -85,6 +85,11 @@ const button = {
 /** The tag of `owner`, which has an `id` and a `kind`. */
 class Tag {
   words = []; dim = []; choices = []; covers = 0;
+  /**
+   * What the words after the bar are for: `look` for a search, `comment` or `words` for the text, `list` for the choice in a list, or undefined for a
+   * line to run. The program says it.
+   */
+  mode = undefined;
   static all = new Set();
   /** Colors the commands in all tags. */
   static mark() {
@@ -99,13 +104,10 @@ class Tag {
     const element = made('tag');
     Object.assign(element, {contentEditable: 'plaintext-only', role: 'textbox', ariaLabel: 'Tag', spellcheck: false, autocapitalize: 'off', enterKeyHint: 'go'});
     Object.assign(this, {element, owner}); Tag.all.add(this);
-    element.addEventListener('blur', () => { if (this.completing || this.completes) this.complete('end'); if ((this.lists || this.over) && document.hasFocus()) { this.over = false; this.does('pick', 'gone'); } this.shows(); });
-    element.addEventListener('focus', () => { this.stays(); this.shows(); });
-    element.addEventListener('input', event => {
-      this.fresh = true; if (!/^(G|D|(Go|Do)\b.*)?$/.test(this.line)) this.over = false; Tag.mark(); write(`${owner.id}/tag`, element.textContent.replaceAll('\n', ' '));
-      // A typed `Look` searches as the shortcut does. In the tag of an agent, the words are a message, and over a selection they are a comment.
-      if (event.isTrusted && owner.kind === 'window' && !owner.seeking && !owner.asking && !owner.input && /\|\s*Look\s/.test(element.textContent)) owner.sought();
-      if (owner.seeking) owner.seeks();
+    element.addEventListener('blur', () => { this.barred = false; if (document.hasFocus()) write(`${owner.id}/ctl`, 'leaves'); this.shows(); });
+    element.addEventListener('focus', () => this.shows());
+    element.addEventListener('input', () => {
+      this.fresh = true; Tag.mark(); write(`${owner.id}/tag`, element.textContent.replaceAll('\n', ' '));
       this.alone(); this.grows();
     });
     // No key deletes the text that a list hides.
@@ -118,16 +120,16 @@ class Tag {
     });
     element.addEventListener('keydown', event => {
       if (event.isComposing || event.defaultPrevented) return;
-      if (event.key === 'Escape' && owner.seeking) { event.preventDefault(); owner.unseek(); return; }
-      const picks = this.lists && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey && {ArrowUp: 'up', ArrowDown: 'down', Tab: 'write', Escape: 'end'}[event.key];
-      if (picks) { event.preventDefault(); this.does('pick', picks); if (picks === 'end') this.unbar(); return; }
+      if (event.key === 'Escape' && (this.mode === 'look' || this.lists)) { event.preventDefault(); this.does('escape', ''); return; }
+      const picks = this.lists && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey && {ArrowUp: 'up', ArrowDown: 'down', Tab: 'write'}[event.key];
+      if (picks) { event.preventDefault(); this.does('pick', picks); return; }
       if (event.key === 'Tab' && !event.metaKey && !event.ctrlKey && !event.altKey) {
         // Without a completion in progress, Shift+Tab leaves the tag, as elsewhere.
         if (event.shiftKey && !this.completes) return;
-        event.preventDefault(); if (!owner.seeking) this.complete(event.shiftKey ? 'last' : 'next');
+        event.preventDefault(); if (this.mode !== 'look') this.complete(event.shiftKey ? 'last' : 'next');
         return;
       }
-      if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey && !owner.seeking && !owner.asking) {
+      if ((event.key === 'ArrowUp' || event.key === 'ArrowDown') && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey && !this.mode) {
         const up = event.key === 'ArrowUp', {start} = this, at = getSelection();
         if (this.ends(up)) { event.preventDefault(); this.does('past', up ? 'up' : 'down'); }
         // From a lower row, Up stays in the line after the bar, so that the next Up brings back the line before.
@@ -138,29 +140,35 @@ class Tag {
       if (event.key === 'Escape' && this.barred) { event.preventDefault(); this.unbar(); return; }
       if (event.key !== 'Enter') return;
       event.preventDefault();
-      // On a word before the bar, Enter runs that word, also during a search.
-      if (owner.seeking && getSelection().focusOffset > element.textContent.indexOf('|')) owner.seeks(event.shiftKey ? 'last' : 'next'); else { const lists = owner === page && this.lists; this.enter(); if (lists) this.unbar(); }
+      this.enter(undefined, true, event.shiftKey);
     });
-    element.addEventListener('blur', () => { this.barred = false; });
     element.addEventListener('pointermove', event => { if (event.pointerType === 'mouse') button.follow(this, event); });
     element.addEventListener('pointerleave', () => { button.leave(); Tag.mark(); });
     for (const type of ['pointerenter', 'focus', 'blur']) element.addEventListener(type, () => Tag.mark());
     for (const [type, down] of [['pointerdown', true], ['pointerup', false], ['pointerleave', false]]) element.addEventListener(type, () => button.element.classList.toggle('down', down));
-    // A tap on a command does not move the cursor, so the keyboard stays closed. Quick clicks on a command each run it, and select nothing.
-    element.addEventListener('mousedown', event => { const word = (finger || event.button === 0) && this.under(event)?.toString(); if ((word && (finger || word === 'Talk' || event.detail > 1)) || (finger && this.under(event, true))) event.preventDefault(); });
+    // A press on a command does not move the cursor: the person goes on in the text, and the keyboard of a phone stays closed. A drag from it selects text.
+    element.addEventListener('mousedown', event => {
+      this.pressed = !finger && event.button === 0 && !event.shiftKey && this.on(event) ? event : undefined;
+      if (this.pressed || (finger && (this.under(event) || this.under(event, true)))) event.preventDefault();
+    });
+    element.addEventListener('pointermove', event => {
+      const {pressed} = this; if (!pressed || !(event.buttons & 1) || (!pressed.drags && Math.hypot(event.clientX - pressed.clientX, event.clientY - pressed.clientY) < 4)) return;
+      const place = ({clientX: x, clientY: y}) => document.caretPositionFromPoint?.(x, y) ?? caret(x, y), node = element.firstChild;
+      if (!pressed.drags) { pressed.drags = place(pressed); element.setPointerCapture(event.pointerId); element.focus({preventScroll: true}); }
+      const from = pressed.drags, to = place(event); if (from?.offsetNode === node && to?.offsetNode === node) getSelection().setBaseAndExtent(node, from.offset, node, to.offset);
+    });
     element.addEventListener('click', event => {
       if (finger) {
         const word = this.under(event);
         if (word) this.press(word.toString()); else if (this.under(event, true)) return;
         // If text is selected in the window, the typed words are about that text, as after a selection by mouse.
-        else if (owner.held?.text && !owner.held.jumped && !owner.asking && !owner.seeking) owner.begin();
+        else if (owner.held?.text && !owner.held.jumped && !this.mode) owner.begin();
         return;
       }
-      // Speech goes to the position of the cursor, so the cursor does not move.
-      if (this.under(event)?.toString() === 'Talk') { this.press('Talk'); return; }
-      const range = getSelection().isCollapsed ? this.at() : undefined, box = range?.getBoundingClientRect();
-      // A click beside a word also moves the cursor to the word, but it runs nothing.
-      if (box && over(box, event)) this.press(range.toString());
+      const {pressed} = this, word = pressed && !pressed.drags && this.on(event)?.toString(); this.pressed = undefined; if (!word) return;
+      // From another window, the cursor goes to the text of this one. `Talk` itself goes to the last cursor here.
+      if (owner.kind === 'window' && word !== 'Talk' && !owner.element.contains(document.activeElement)) owner.box.focus({preventScroll: true});
+      this.press(word);
     });
   }
   /** Returns the ranges of the commands, according to the program, or if `dim` is true, of those that have nothing to do now. */
@@ -174,25 +182,24 @@ class Tag {
   }
   /** Returns the command under a finger, with a larger margin than for a mouse, or one that has nothing to do now if `dim` is true. */
   under({clientX: x, clientY: y}, dim) { return this.commands(dim).find(range => [...range.getClientRects()].some(({left, right, top, bottom}) => x >= left - 4 && x <= right + 4 && y >= top - 6 && y <= bottom + 6)); }
+  /** Returns the range of the command on which the mouse is. */
+  on(event) { return this.commands().find(range => over(range.getBoundingClientRect(), event)); }
   /** Returns the range of the command that contains the cursor. */
   at() {
     const {focusNode, focusOffset} = getSelection();
     return focusNode ? this.commands().find(range => range.isPointInRange(focusNode, focusOffset)) : undefined;
   }
-  /**
-   * Reports Enter with everything that decides its meaning: the selection in the tag, whether the person typed there, and the selection in the
-   * window.
-   */
-  enter(comment = false) {
+  /** Reports Enter, or the command `key`, with everything that decides its meaning: the selection in the tag, and whether the person typed there. `back` is true for Shift. */
+  enter(key, here = true, back = undefined) {
     const {owner, element, fresh} = this;
     // Enter during speech means: these words, and then Enter.
-    if (talk.hears(owner)) return talk.stop(() => this.enter(comment));
-    const {asking, held} = owner, at = getSelection(), before = new Range(), here = at.rangeCount && element.contains(at.anchorNode) ? at.getRangeAt(0) : undefined;
-    before.selectNodeContents(element); if (here) before.setEnd(here.startContainer, here.startOffset);
-    const from = before.toString().length; this.stays();
-    this.does('enter', `${JSON.stringify({from, to: from + (here ? here.toString().length : 0), comment, fresh, asking, held: held && {text: held.text, start: held.start, end: held.end, jumped: held.jumped}})}`);
+    if (talk.hears(owner)) return talk.stop(() => this.enter(key, here, back));
+    const {mode, held, rendered} = owner, at = getSelection(), before = new Range(), part = at.rangeCount && element.contains(at.anchorNode) ? at.getRangeAt(0) : undefined;
+    before.selectNodeContents(element); if (part) before.setEnd(part.startContainer, part.startOffset);
+    const from = before.toString().length;
+    this.does(key ? `key ${key}` : 'enter', JSON.stringify({here, from, to: from + (part ? part.toString().length : 0), fresh, back, lines: key && rendered && held?.text ? selection(owner) : undefined}));
     // The program empties the bar when the line runs. The page does it at once, so that the next words do not join the line.
-    if (fresh && !comment && !asking && here && (here.collapsed || here.toString().trim() === this.line) && this.start && from >= this.start) { this.set(element.textContent.slice(0, this.start)); this.fresh = false; }
+    if (fresh && !key && !mode && part && (part.collapsed || part.toString().trim() === this.line) && this.start && from >= this.start) { this.set(element.textContent.slice(0, this.start)); this.fresh = false; }
   }
   /** The place of the first letter after the bar and its space, or 0 without a bar. */
   get start() { return /^[^|]*\| ?/.exec(this.element.textContent)?.[0].length ?? 0; }
@@ -204,7 +211,7 @@ class Tag {
     return new Set([...range.getClientRects()].map(({top}) => Math.round(top))).size < 2;
   }
   /** Whether the line after the bar has a list of the program. The list itself can come a little later. */
-  get lists() { const {owner, element} = this, word = /^[^|]*\|\s*(Go|Do)\s/.exec(element.textContent)?.[1]; return Boolean(word) && !theirs.has(word) && !owner.input && !owner.asking; }
+  get lists() { return this.mode === 'list'; }
   /**
    * While `Go` or `Do` is in the line, only the line is visible, in the place of the whole tag. The text before it stays in the tag, at the left of the
    * edge, as its words are the name and the commands of the window.
@@ -235,7 +242,7 @@ class Tag {
       this.list = Object.assign(made('choices'), {popover: 'manual', role: 'listbox'});
       // A press on a line leaves the cursor in the tag.
       this.list.addEventListener('mousedown', event => event.preventDefault());
-      this.list.addEventListener('click', event => { const n = [...this.list.children].indexOf(event.target.closest('.found')); if (n < 0) return; this.does('pick', String(n + 1)); if (this.owner === page) this.unbar(); });
+      this.list.addEventListener('click', event => { const n = [...this.list.children].indexOf(event.target.closest('.found')); if (n < 0) return; this.does('pick', String(n + 1)); });
       element.after(this.list); this.list.showPopover();
     }
     this.list.replaceChildren(...choices.map(({text, note, here}, n) => {
@@ -288,16 +295,15 @@ class Tag {
     // As with typing, the completion replaces selected text, such as the line after Cmd+K.
     if ((how === 'next' || how === 'last') && !getSelection().isCollapsed) document.execCommand('delete');
     const {anchorNode, anchorOffset} = getSelection();
-    // The answer can come after the cursor has left the tag.
-    this.completing = how === 'next' || how === 'last'; if (this.completing) this.fresh = true;
-    this.does('complete', JSON.stringify({at: anchorNode === element.firstChild ? anchorOffset : element.textContent.length, how, tag: element.textContent.replaceAll('\n', ' '), asking: !!owner.asking}));
+    if (how === 'next' || how === 'last') this.fresh = true;
+    this.does('complete', JSON.stringify({at: anchorNode === element.firstChild ? anchorOffset : element.textContent.length, how, tag: element.textContent.replaceAll('\n', ' ')}));
   }
   /** Runs a typed line. */
   run(line) { this.does('run', line); }
   /** Runs a command of the tag, a button of the body, or the line of a shortcut. The program answers with `does` if the command is one of `act`. */
   press(what) {
     const {owner} = this;
-    if (theirs.has(what)) this.does('press', what); else if (what === 'Back' && owner.kind === 'page') write('page/ctl', 'back'); else if (what === 'Draw' && owner.kind === 'page') sketch(); else if (what === 'Talk' && owner.kind !== 'column') speak(owner); else if (what === 'Load_speech') talk.load(owner); else if (what === 'Enter' && owner.kind === 'window') this.enter(); else if (what === 'Comment' && owner.kind === 'window') this.act(what, true); else if (what === 'Send' && owner.kind === 'window') owner.send('send'); else this.does('press', what);
+    if (theirs.has(what)) this.does('press', what); else if (what === 'Back' && owner.kind === 'page') write('page/ctl', 'back'); else if (what === 'Draw' && owner.kind === 'page') sketch(); else if (what === 'Talk' && owner.kind !== 'column') speak(owner); else if (what === 'Load_speech') talk.load(owner); else if (what === 'Enter' && owner.kind === 'window') this.enter(); else if (what === 'Comment' && owner.kind === 'window') this.enter(what); else if (what === 'Send' && talk.hears(owner)) talk.stop(() => this.press(what)); else this.does('press', what);
   }
   /**
    * Does the commands that need the page: the selection, the cursor or the search. A shortcut, a typed line and a press all come here. `here` is true if
@@ -312,20 +318,15 @@ class Tag {
     // The program shows the list when it gets the tag.
     if (what === 'Go' || what === 'Do') {
       const {tag} = page;
-      // The line in the bar comes back after the list.
-      if (!tag.lists && !tag.over) { tag.over = true; tag.does('pick', `over ${tag.line}`); }
-      tag.put(`${what} `); tag.fresh = tag.barred = true; return true;
+      tag.mode = 'list'; tag.put(`${what} `); tag.fresh = tag.barred = true; return true;
     }
     if (owner.kind !== 'window') return undefined;
     if (look) owner.seek(look[1]);
-    else if (what === 'Next' || what === 'Previous') { if (owner.seeking && document.activeElement === this.element) owner.seeks(what === 'Next' ? 'next' : 'last'); else this.does(what.toLowerCase(), ''); }
+    else if (what === 'Next' || what === 'Previous') this.does(what.toLowerCase(), '');
     else if (what === 'All') owner.all();
     else if (what === 'More' || what === 'Less') owner.grow(what === 'More');
-    else if (what === 'Run' || what === 'Now' || what === 'Comment') {
-      if (talk.hears(owner)) talk.stop(() => this.act(what, here, true));
-      else if (what === 'Run' && !here && owner.console && !owner.rendered && !owner.held?.text && !owner.asking) owner.enter();
-      else { owner.sent = owner.text; this.does('key', `${what} ${JSON.stringify({here, asking: !!owner.asking, words: !!this.line})}`); }
-    } else return undefined;
+    else if (what === 'Run' || what === 'Now' || what === 'Comment') { owner.placed = true; this.enter(what, here); }
+    else return undefined;
     return true;
   }
   /** Runs the line of a shortcut. `here` is true if the cursor is in the tag. Returns false if the browser must handle the keys itself. */
@@ -346,12 +347,6 @@ class Tag {
   }
   /** Moves the cursor from the bar back into the text of the window. */
   unbar() { this.barred = false; const {box} = this.owner.box ? this.owner : current ?? {}; box ? box.focus({preventScroll: true}) : this.element.blur(); }
-  /** Does what the program answers to Run, Now and Comment. */
-  acts(as) {
-    const {owner} = this;
-    if (as === 'run') owner.run(); else if (as === 'send' || as === 'now') owner.send(as, owner.sent); else if (as === 'comment') this.enter(true);
-    else owner.drawing.comments.open(as.slice('comment '.length));
-  }
   /** Writes a line of `ctl`, after the selection that it can apply to. */
   does(how, words) { const {owner} = this; write(`${owner.id}/ctl`, `${owner.kind === 'window' ? `held ${JSON.stringify(owner.dot)}\n` : ''}${how} ${words.replaceAll('\n', ' ')}`); }
   /**
@@ -376,8 +371,6 @@ class Tag {
     const [start, end] = left ? [0, text.slice(0, bar).trimEnd().length] : right ? [bar + 1 + text.slice(bar + 1).search(/\S|$/), text.length] : [0, text.length];
     if (from <= start && to >= end) at.setBaseAndExtent(node, 0, node, text.length); else at.setBaseAndExtent(node, start, node, end);
   }
-  /** Remembers the line, which returns after a search that replaces it. */
-  stays() { if (!/^Look\b/.test(this.line)) this.was = this.line; }
   /** Returns the text after the bar. */
   get line() { return this.element.textContent.split('|').slice(1).join('|').trim(); }
   /** Sets the text after the bar to `line`. If `cursor` is true, moves the cursor to its end. */
@@ -399,7 +392,7 @@ class Tag {
       // Keep the cursor beside the same words.
       at.collapse(element.firstChild ?? element, Math.max(0, Math.min(text.length, same === inside ? inside : inside + text.length - old.length)));
     }
-    this.stays(); Tag.mark(); this.alone();
+    Tag.mark(); this.alone();
   }
   gone() { Tag.all.delete(this); if (button.tag === this) button.leave(); Tag.mark(); }
 }
@@ -984,7 +977,6 @@ function cells(ranges) {
  * browser. A field with the cursor shows its own, because each new highlight draws the whole colored layer behind it again.
  */
 function picked() {
-  for (const one of parts.values()) if (one.asking) one.told();
   if (!CSS.highlights) return;
   const all = new Highlight(...[...parts.values()].map(one => one.kind === 'window' && one.held && document.activeElement !== one.typed && one.shows(one.held)).filter(Boolean));
   all.priority = 1; CSS.highlights.set('held', all);
@@ -1083,7 +1075,7 @@ for (const type of ['dragover', 'drop']) addEventListener(type, event => {
 const COLORS = Object.fromEntries(['comment', 'constant', 'function', 'keyword', 'number', 'operator', 'property', 'string', 'type', 'emphasis', 'heading', 'link', 'mark', 'quote', 'strong'].map(kind => { const all = new Highlight(); all.priority = -1; CSS.highlights?.set(`c-${kind}`, all); return [kind, all]; }));
 
 class Window {
-  kind = 'window'; text = ''; latest = ''; rendered = false; marks = ''; held = null; lighted = null; #asking = null;
+  kind = 'window'; text = ''; latest = ''; rendered = false; marks = ''; held = null; lighted = null;
   constructor(id) {
     this.id = id; this.tag = new Tag(this);
     this.body = made('body'); Object.assign(this.body, {ariaLabel: 'Body', tabIndex: 0});
@@ -1094,11 +1086,6 @@ class Window {
     this.status = status(this); this.says = made('says'); this.wave = new Wave();
     this.element = made('window', made('line', this.knob = handle(this, under), this.tag.element, this.wave.element, orbit(), this.says, this.status), this.body, this.plain, edge(this));
     this.drawing = new Drawing(this, line => write(`${id}/ctl`, line)); this.element.append(this.drawing.element);
-    this.tag.element.addEventListener('focusout', () => {
-      // If the person typed no words, restore the previous line.
-      if (this.seeking) this.tag.does('find', 'end');
-      if (this.asking && !this.tag.line && !talk.hears(this)) { const {line} = this.asking; this.asking = null; this.tag.put(line, false); }
-    });
     // If the person types, they continue without speech.
     for (const one of [this.tag.element, this.typed]) one.addEventListener('beforeinput', () => { if (talk.hears(this)) talk.quit(); });
     this.typed.addEventListener('scroll', () => this.level());
@@ -1112,11 +1099,11 @@ class Window {
     this.typed.addEventListener('beforeinput', event => { if (event.inputType.startsWith('history')) this.picked = undefined; else if (!event.isComposing) picks(); });
     this.typed.addEventListener('compositionstart', () => { picks(); if (this.visible.others.length) this.base = {visible: this.visible, sections: this.sections}; });
     for (const type of ['compositionend', 'blur']) this.typed.addEventListener(type, () => { if (this.base) this.edited(); });
-    this.typed.addEventListener('beforeinput', event => { if (this.console && event.inputType === 'insertLineBreak' && !event.isComposing) { event.preventDefault(); this.enter(); } });
+    this.typed.addEventListener('beforeinput', event => { if (this.console && event.inputType === 'insertLineBreak' && !event.isComposing) { event.preventDefault(); this.tag.does('enter', '{"body":true}'); const {length} = this.text; this.held = null; this.point(length, length); lit(); } });
     this.typed.addEventListener('keydown', event => {
       const {key, shiftKey, metaKey, ctrlKey, altKey, isComposing} = event, {tag} = this; this.pressing = key;
       // An answer to an earlier Tab must not move the cursor back.
-      this.placed = false;
+      if (!event.defaultPrevented) this.placed = false;
       if (!this.console || metaKey || ctrlKey || altKey || isComposing) return;
       if (key === 'Escape' && tag.completes) { event.preventDefault(); this.complete('back'); }
       // In the last line, Up and Down bring back the lines that ran, as in a tag. Above it, they move the cursor.
@@ -1374,7 +1361,7 @@ class Window {
   /** Selects a part of the text. If the person is typing in the tag, the cursor stays there. */
   take({start, end}) {
     const away = document.activeElement === this.tag.element; this.reveal(start);
-    if (start === end) { if (!away) { if (this.rendered) getSelection().removeAllRanges(); else this.point(start, end); } this.held = null; lit(); return; }
+    if (start === end) { if (!this.rendered) this.point(start, end); else if (!away) getSelection().removeAllRanges(); this.held = null; lit(); return; }
     const range = this.rendered ? this.places().find({start, end}) : this.range(start, end);
     if (!range) return;
     if (!this.rendered) { if (!away) { this.typed.focus({preventScroll: true}); this.point(start, end); } }
@@ -1391,26 +1378,6 @@ class Window {
   }
   /** Returns the visible range of a selection. */
   shows(held) { return held.range?.startContainer.isConnected && !held.range.collapsed ? held.range : this.find(held); }
-  /** Runs the selection, or the line at the cursor. */
-  run() {
-    const {text: value, held, rendered, cursor: [from]} = this;
-    const line = held?.text ? selection(this) : (rendered ? '' : value.slice(value.lastIndexOf('\n', from - 1) + 1).split('\n')[0]);
-    if (line.trim()) this.tag.does('runs', JSON.stringify({text: line.trim()}));
-  }
-  /**
-   * Sends the selection, or else the whole text, to the program that reads it. A text that belongs only to the person is emptied immediately, so
-   * that later typing is not part of the message. `before` is the text at the time of the shortcut: what the person typed since then stays.
-   */
-  send(how, before = this.text) {
-    if (talk.hears(this)) return talk.stop(() => this.send(how));
-    const {held, typed} = this;
-    if (held?.text) { write(`${this.id}/ctl`, `${how} ${JSON.stringify({text: held.text, start: held.start, end: held.end})}`); this.held = null; if (!this.rendered) typed.setSelectionRange(typed.selectionEnd, typed.selectionEnd); lit(); return; }
-    const free = this.free && !this.rendered && this.text, more = free && this.text.startsWith(before) ? this.text.slice(before.length) : '';
-    if (more) write(`${this.id}/body`, before);
-    if (free) { this.sections = []; this.gaps = []; this.text = this.latest = more; this.visible = new Shown(more, []); typed.value = more; this.mapped = null; this.on = undefined; if (this.colored) this.mirror(); this.sign(); lit(); }
-    write(`${this.id}/ctl`, how);
-    if (more) write(`${this.id}/body`, more);
-  }
   /** Makes the text editable and types `letters` at its end. */
   compose(letters) {
     if (this.letters === undefined) { this.letters = ''; write(`${this.id}/ctl`, 'edit'); }
@@ -1430,32 +1397,19 @@ class Window {
     const {text, start, end} = this.held ?? this.before ?? {}, {looked} = this; this.looked = {x, y};
     write(`${this.id}/ctl`, `held ${JSON.stringify({text, start, end})}\nlook ${at}${looked && Math.hypot(x - looked.x, y - looked.y) < 4 ? ' again' : ''}`);
   }
-  /**
-   * Writes `Look` in the tag, with the `words`, the selected words, or those that are there already. The page then shows the matches while the person
-   * types. The previous line returns on Escape.
-   */
+  /** Writes `Look` in the tag, with the `words`, the selected words, or those that are there already. The program searches while the person types. */
   seek(words) {
-    const {tag, held} = this, {element} = tag, inside = this.seeking && document.activeElement === element;
+    const {tag, held} = this, {element} = tag, inside = tag.mode === 'look' && document.activeElement === element;
     words ??= !inside && held?.text && held.text.length < 200 && !held.text.includes('\n') ? held.text.trim() : /^Look\s+(.*)$/.exec(tag.line)?.[1] ?? '';
-    this.sought(); tag.put(`Look ${words}`);
+    if (!inside) this.sought();
+    tag.put(`Look ${words}`);
     const node = element.firstChild; getSelection().setBaseAndExtent(node, node.length - words.length, node, node.length);
   }
-  /** Begins a search: at the selection, at the cursor, or at the first visible line. */
+  /** Says where a search begins: at the selection, at the cursor, or at the first visible line. */
   sought() {
-    const {tag, held, asking, box, seeking} = this, here = document.activeElement === tag.element, {left, top} = box.getBoundingClientRect();
-    // The person can have typed `Look` over the line that was there.
-    const line = seeking?.line ?? asking?.line ?? (/^Look\b/.test(tag.line) ? tag.was ?? '' : tag.line);
-    if (!here || !seeking) this.seeking = {line, from: held?.start ?? (document.activeElement === this.typed ? this.cursor[0] : this.under_mouse({clientX: left + 24, clientY: top + 24})) ?? 0};
-    this.asking = null;
+    const {held, box} = this, {left, top} = box.getBoundingClientRect(); this.tag.mode = 'look';
+    this.tag.does('find', String(held?.start ?? (document.activeElement === this.typed ? this.cursor[0] : this.under_mouse({clientX: left + 24, clientY: top + 24})) ?? 0));
   }
-  /** Searches for the words after `Look`: from the start of the search, or for the `next` or the `last` match before it. */
-  seeks(how = this.seeking.from) {
-    const {tag} = this, words = /^Look(?:\s+(.*))?$/.exec(tag.line);
-    if (!words) { this.seeking = null; tag.does('find', 'end'); return; }
-    tag.does('find', `${how} ${words[1] ?? ''}`);
-  }
-  /** Ends the search. The match stays selected. */
-  unseek() { const {line} = this.seeking; this.seeking = null; this.tag.put(line, false); this.tag.does('find', 'end'); this.box.focus(); }
   /** Highlights the matches, given as the start and the end of each. */
   matched(ranges) {
     const all = ranges.map(([start, end]) => ({start, end})), its = this.places();
@@ -1475,8 +1429,8 @@ class Window {
       this.held = null; this.point(its.start, its.start); lit(); return its;
     }
     // The words are a comment on the selection.
-    if (held?.text && !held.jumped && !this.asking) { this.asking = {line: tag.line}; tag.put('', !finger); }
-    const place = {fresh: tag.fresh || Boolean(this.asking), asking: Boolean(this.asking)}; tag.fresh = true;
+    if (held?.text && !held.jumped && !this.asking) this.begin('', !finger);
+    const place = {fresh: tag.fresh || this.asking}; tag.fresh = true;
     return place;
   }
   /** Marks the words that were spoken so far, and moves the cursor behind them. */
@@ -1572,28 +1526,10 @@ class Window {
     if (!this.rendered) this.level();
     this.stays = {...anchor, top: box.scrollTop}; this.lines();
   }
-  /** Set while the tag has the words that the person types for the body: the `line` that returns afterwards, and whether they are a `comment` in any case. */
-  get asking() { return this.#asking; }
-  set asking(its) {
-    this.#asking = its; this.told();
-  }
-  /** Says in the tag whether its words are a comment. If nothing is selected and the program takes lines, they go to the program. */
-  told() { const its = this.#asking; this.element.classList.toggle('asking', Boolean(its && (its.comment || this.held?.text || !this.input))); }
-  /** Makes the tag ready for words, which begin with `text`. The previous line returns afterwards. */
-  begin(text = '', comment = false) { this.asking = {line: this.asking?.line ?? this.tag.line, comment: this.asking?.comment || comment}; this.tag.put(text); }
-  /**
-   * Handles the answer of the program to Enter. `run`: the line runs. `comment`: a comment was added, and `line` returns to the tag. `ask`: the tag waits
-   * for the words of a comment.
-   */
-  entered(as, line) {
-    if (as === 'ask') return this.begin('', true);
-    if (this.asking || as !== 'run') this.tag.fresh = false;
-    this.asking = null;
-    if (as !== 'comment') return;
-    this.held = null; lit(); this.tag.put(line, false);
-    // After a comment, the focus returns to the text.
-    this.box.focus();
-  }
+  /** Whether the tag has the words that the person types for the body. */
+  get asking() { return this.tag.mode === 'comment' || this.tag.mode === 'words'; }
+  /** Makes the tag ready for words for the text, which begin with `text`. The program returns the previous line afterwards. */
+  begin(text = '', cursor = true) { if (!this.asking) this.tag.mode = 'words'; this.tag.does('words', '{}'); this.tag.put(text, cursor); }
   /** Returns the places of the shown words in the source. */
   places() {
     if (!this.rendered) this.mirror();
@@ -1668,17 +1604,6 @@ class Window {
     if (all !== old) write(`${this.id}/body`, all, this.ends, closed ? at : undefined);
     this.ends = undefined;
     if (this.colored) this.mirror(); this.sign(); lit();
-  }
-  /**
-   * Enter in a console. It sends the line at the end, wherever the cursor is in it. A line above goes to the program again, and does not change. Then the
-   * cursor is at the end.
-   */
-  enter() {
-    const {typed, text, cursor: [, at]} = this, past = text.indexOf('\n', at);
-    this.held = null; this.write();
-    if (past < 0) { typed.setRangeText('\n', this.visible.last, this.visible.last, 'end'); this.ends = 1; this.edited(); }
-    else write(`${this.id}/ctl`, `again ${JSON.stringify({line: text.slice(0, past).split('\n').at(-1)})}`);
-    this.follows = true; typed.scrollTop = typed.scrollHeight;
   }
   /** Completes the word at the cursor in the last line of a console, as Tab does in a tag. */
   complete(how) {
@@ -1877,7 +1802,7 @@ class Window {
   state({rendered, asks, free, fits, console, markdown, input}) {
     // A phone changes no letter of a line for the shell.
     if (this.console !== console) { this.console = console; Object.assign(this.typed, {autocapitalize: console ? 'off' : ''}); this.typed.setAttribute('autocorrect', console ? 'off' : 'on'); }
-    this.markdown = markdown; this.input = input; this.told();
+    this.markdown = markdown; this.input = input;
     this.fits = fits;
     this.free = free;
     this.ask(asks);
@@ -2369,6 +2294,15 @@ const heard = {
   sections({sections, units}, one) { one?.outline(sections, units); },
   choices({choices = [], at}, one) { if (one) { Object.assign(one.tag, {choices, chosen: at}); one.tag.shows(); } },
   finds({ranges}, one) { one?.matched(ranges); },
+  mode({how, jump}, one) {
+    if (!one) return;
+    const {tag, element} = one;
+    // The person has typed `Look`.
+    if (how === 'look' && tag.mode !== how) one.sought();
+    tag.mode = how; if (one.kind === 'window') element.classList.toggle('asking', how === 'comment'); tag.shows();
+    // After a comment, a search or a list, the cursor returns to the text.
+    if (jump) { if (how) { tag.element.focus(); getSelection().collapse(tag.element.firstChild, tag.element.firstChild.length); } else tag.unbar(); }
+  },
   times({times}) { for (const time of document.querySelectorAll('time')) time.dataset.short = times[time.dateTime] ?? time.dataset.short; },
   theme({theme}) { wear(dress(theme)); },
   shortcuts({shortcuts: keys, own}) { shortcuts = keys; theirs = new Set(own); },
@@ -2390,16 +2324,15 @@ const heard = {
   top(_, one) { if (one?.box) { one.follows = false; one.box.scrollTop = 0; write(`${one.id}/where`, JSON.stringify(one.where())); } },
   cursor({to, body}, one) {
     const {tag, element} = one ?? {};
-    if (body) { if (one?.placed && document.activeElement === one.typed) one.point(to, to); return; }
+    if (body) { if (one?.placed && document.activeElement === one.typed) { one.held = null; one.point(to, to); lit(); } return; }
     if (to !== undefined) { if (tag) { tag.fresh = true; if (document.activeElement === tag.element) getSelection().collapse(tag.element.firstChild, Math.min(to, tag.element.textContent.length)); } return; }
     if (one?.console) { if (!finger || document.activeElement === one.typed) { one.typed.focus({preventScroll: true}); one.write(); one.follows = true; } return; }
     if (tag && !finger) { tag.element.focus(); getSelection().collapse(tag.element.firstChild, tag.element.firstChild.length); }
   },
   place({data, how}, one) { if (!one || (how === 'lost' && seen < chose)) return; const at = JSON.parse(data); if (how === 'before') one.before = at; else if (how === 'lost') one.again(); else one.back(at); },
-  act({how}, one) { one?.tag.acts(how); },
+  answer({how, text}, one) { one?.drawing.comments.open(how, text); },
   // A command that needs the page. The words of a comment that the person types now belong to it.
   does({how}, one) { one?.tag.act(how, Boolean(one.asking) && document.activeElement === one.tag.element, true); },
-  entered({how, text}, one) { one?.entered?.(how, text); },
   spoken({body, from, to}, one) { if (one && talk.live && talk.one === one) one.spoken(body, from, to); },
   level({levels}, one) { one?.wave.add(...levels); },
   said({body, to}, one) { one?.said(body, to); talk.said(); },
