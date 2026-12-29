@@ -129,10 +129,10 @@ try {
   services = new Services(JSON.parse(new TextDecoder().decode(came[HOME_FILES.indexOf('services.json')])), keys);
   const listed = encoder.encode(JSON.stringify(services.relayed));
   const digest = async parts => new Uint8Array(await crypto.subtle.digest('SHA-256', await new Blob(parts).arrayBuffer())).toHex(), streams = [happened, said];
-  // `/carried` on a new disk says that there are no files to copy (static/boot.tl).
   // A new version of these files starts the machine again.
   const sum = await digest([String(PLAIN), boot, ...came, listed]);
   tailnet = new Tailnet({keys, own: services.hosts, module, cosmic: bytes, fault});
+  // `/carried` on a new disk says that there are no files to copy (static/boot.tl).
   const made = new Host({measure: hosted, args: ['cosmic', '--database', '/cosmic.db', 'machine', `${DISK}/machine.db`], workers: crossOriginIsolated,
     files: {...programs && {[COMPILED]: programs}, ...!disk && {[`${DISK}/carried`]: new Uint8Array()}, '/cosmic.db': bytes, '/boot/main.tl': boot, '/boot/lib/own.tl': came[HOME_FILES.indexOf('lib/own.tl')], ...Object.fromEntries(HOME_FILES.map((name, n) => [`/use/${name}`, came[n]])), '/use/services.json': listed},
     env: {PATH: '/bin', TERM: 'dumb', COSMIC_BUILD_HOME: `${DISK}/builds`, XDG_CACHE_HOME: `${DISK}/cache`, COSMIC_MEASURE: MEASURES, ...programs && {COSMIC_COMPILED: COMPILED}, ...services.variables, ...PLAIN && {PLAIN: '1'}}, schemes: tailnet.schemes(fetching(bridged(services.signed(fetch)))), out: (fd, bytes) => (fd === 1 ? happened : broken)(bytes)});
