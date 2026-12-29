@@ -106,6 +106,7 @@ picture("3-look")
 page.press("Newcol", in: nil); page.press("Newcol", in: nil); settle()
 expect("there are more columns than fit", page.names.count > page.numbersInView.count, page.names)
 page.keys("cmd+1"); settle(); expect("Cmd+1 goes to the first column", page.numbersInView.first == 1, page.numbersInView)
+expect("one frame is around the numbers in view, and a number says what is in its column", page.says_numbers.frames == 1 && page.says_numbers.words.contains { $0.hasSuffix(": empty") } && page.says_numbers.words.contains { $0.contains("trial.tl") }, page.says_numbers)
 page.move("home.md", x: 0.9, y: 0.5); settle(); expect("a window moves to another column", page.names[0].contains("home.md") == false, page.names)
 page.keys("cmd+."); settle(); picture("4-columns"); expect("the tag of each column is above its windows", page.topped)
 

@@ -59,13 +59,14 @@ final class Edge: NSView {
   override func resetCursorRects() { addCursorRect(bounds, cursor: across ? .resizeLeftRight : .resizeUpDown) }
 }
 
-/// The numbers of the columns. Those in view stand out. A press goes to a column, and a window that is dropped on a number moves to that column.
-final class Numbers: Plain {
-  struct One: Equatable { let state: String?, seen: Bool }
-  /// The sign for a column out of view, by the most urgent state of its programs.
-  static let signs = [("blocked", "?"), ("error", "!"), ("done", "✓"), ("working", "…")]
+/// The numbers of the columns, with one frame around those in view. A press goes to a column, and a window that is dropped on a number moves to that column.
+final class Numbers: Plain, NSViewToolTipOwner {
+  struct One: Equatable { let state: String?, seen: Bool, empty: Bool, about: String }
+  /// The states of the programs of a column that its number shows, the most urgent one first, and their words.
+  static let states = [("blocked", "waits for you"), ("error", "failed"), ("working", "works"), ("done", "is done")]
   var look: Look { didSet { needsDisplay = true } }
-  var all: [One] = [] { didSet { if all != oldValue { needsDisplay = true } } }
+  var all: [One] = [] { didSet { if all != oldValue { needsDisplay = true; removeAllToolTips(); if wide > 0 { for box in boxes { addToolTip(box, owner: self, userData: nil) } } } } }
+  func view(_: NSView, stringForToolTip: NSView.ToolTipTag, point: NSPoint, userData: UnsafeMutableRawPointer?) -> String { number(at: point).flatMap { all.indices.contains($0 - 1) ? all[$0 - 1].about : "A new column" } ?? "" }
   /// Whether a window is dragged, for which there is also the number of a new column, and the number under it.
   var dragging = false { didSet { needsDisplay = true } }
   var onto: Int? { didSet { needsDisplay = true } }
@@ -73,21 +74,39 @@ final class Numbers: Plain {
   init(look: Look) { self.look = look; super.init(frame: .zero) }
   required init?(coder: NSCoder) { fatalError() }
 
-  private var words: [String] { all.enumerated().map { n, one in "\(n + 1)\(one.seen ? "" : Self.signs.first { $0.0 == one.state }?.1 ?? "")" } + (dragging ? ["\(all.count + 1)"] : []) }
+  private var words: [String] { all.indices.map { String($0 + 1) } + (dragging ? ["\(all.count + 1)"] : []) }
   private func string(_ word: String, _ color: NSColor) -> NSAttributedString { NSAttributedString(string: word, attributes: [.font: look.mono, .foregroundColor: color]) }
   private var boxes: [NSRect] {
     var x = 0.0
-    return words.map { let width = max(22, string($0, look.ink).size().width.rounded(.up) + 12); defer { x += width }; return NSRect(x: x, y: 6, width: width, height: look.tall) }
+    return words.map { let width = max(24, string($0, look.ink).size().width.rounded(.up) + 12); defer { x += width + 3 }; return NSRect(x: x, y: 6, width: width, height: look.tall) }
   }
   var wide: CGFloat { all.count > 1 || dragging ? (boxes.last?.maxX ?? 0) + 8 : 0 }
   /// Returns the number at a point of this view, from 1.
   func number(at point: NSPoint) -> Int? { boxes.firstIndex { $0.contains(point) }.map { $0 + 1 } }
+  /// The frames around the numbers in view: one, or two while the last columns stand beside the first ones.
+  var frames: [NSRect] {
+    var out: [NSRect] = [], next = -1
+    for (n, one) in all.enumerated() where one.seen { let box = boxes[n].insetBy(dx: -1, dy: -2); if n == next { out[out.count - 1] = out.last!.union(box) } else { out.append(box) }; next = n + 1 }
+    return out
+  }
   override func draw(_ dirty: NSRect) {
     super.draw(dirty)
+    let round = { (box: NSRect) in NSBezierPath(roundedRect: box, xRadius: self.look.round, yRadius: self.look.round) }
+    for frame in frames { look.tag.setFill(); look.soft.setStroke(); let edge = round(frame.insetBy(dx: 0.5, dy: 0.5)); edge.fill(); edge.stroke() }
     for (n, (word, box)) in zip(words, boxes).enumerated() {
-      let seen = n < all.count && all[n].seen, here = onto == n + 1, words = string(word, here ? look.paper : seen ? look.ink : look.soft), edge = NSBezierPath(roundedRect: box.insetBy(dx: 0.5, dy: 0.5), xRadius: look.round, yRadius: look.round)
-      if here { look.link.setFill(); edge.fill() } else if seen { look.tag.setFill(); edge.fill(); look.line.setStroke(); edge.stroke() }
-      let size = words.size(); words.draw(at: NSPoint(x: box.midX - size.width / 2, y: box.midY - size.height / 2))
+      let one = all.indices.contains(n) ? all[n] : nil, here = onto == n + 1, waits = one?.state == "blocked"
+      // A filled number waits for the person.
+      if here { look.link.setFill(); round(box).fill() } else if waits { look.gone.setFill(); round(box.insetBy(dx: 4, dy: 3)).fill() }
+      let words = string(word, here || waits ? look.paper : one?.seen == true ? look.ink : one?.empty == true ? look.soft.withAlphaComponent(0.5) : look.soft), size = words.size()
+      words.draw(at: NSPoint(x: box.midX - size.width / 2, y: box.midY - size.height / 2))
+      // Below it, a dashed line means that a program works, a full line that it is done, and a wave that it failed.
+      let line = NSBezierPath(), left = box.midX - 6.5, low = box.maxY - 3; (here ? look.paper : one?.state == "error" ? look.gone : look.link).setStroke(); line.lineWidth = one?.state == "error" ? 1.5 : 2
+      switch one?.state {
+      case "working": line.setLineDash([3, 2], count: 2, phase: 0); line.move(to: NSPoint(x: left, y: low)); line.line(to: NSPoint(x: left + 13, y: low)); line.stroke()
+      case "done": line.move(to: NSPoint(x: box.minX + 5, y: low)); line.line(to: NSPoint(x: box.maxX - 5, y: low)); line.stroke()
+      case "error": line.move(to: NSPoint(x: left, y: low)); for step in 1...4 { line.line(to: NSPoint(x: left + 3.25 * CGFloat(step), y: low + (step % 2 == 1 ? -2 : 0))) }; line.stroke()
+      default: break
+      }
     }
   }
   override func mouseDown(with event: NSEvent) {}

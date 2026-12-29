@@ -10,6 +10,8 @@ extension Page {
   /// Whether a command in the tag of a window has something to do.
   public func offers(_ command: String, in name: String) -> Bool? { named(name).map { one in one.tag_.words.contains { one.tag_.content.substring(with: $0) == command } } }
   public var names: [String] { strip.columns.map { $0.windows.map { windows[$0.id]?.name ?? "" }.joined(separator: " ") } }
+  /// What each number of a column says, and how many frames stand around numbers.
+  public var says_numbers: (words: [String], frames: Int) { (numbers.all.map(\.about), numbers.frames.count) }
   public var numbersInView: [Int] { strip.seen.map { $0 + 1 } }
   public func selection(_ name: String) -> String? { named(name)?.held?.text }
   public var active_: String? { current?.name }
