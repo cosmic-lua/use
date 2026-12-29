@@ -1073,9 +1073,6 @@ going.column = function(word: string): Part?
   return if known ~= nil and known.windows ~= nil then known else nil end
 end
 
---- The window that the present call of a program opened or started, or the column that it made.
-local begun = ""
-
 --- The last position in each closed file, by name, and the position of each step in the person's jumps.
 local places: mut {string: string} = {}
 local trail: mut {integer: {string: Json.Value}} = {}
@@ -1664,7 +1661,7 @@ local function open(from: Part, address: string, begin?: boolean): (true) | (nil
       laid()
     end
     show(shown, lines, fragment)
-    begun = shown.id
+    going.begun = shown.id
     return true
   end
   local called = short(path)
@@ -1681,7 +1678,7 @@ local function open(from: Part, address: string, begin?: boolean): (true) | (nil
   stated(window)
   set_body(window, data or "")
   show(window, lines, fragment)
-  begun = window.id
+  going.begun = window.id
   return true
 end
 
@@ -1693,7 +1690,7 @@ local function begin(from: Part, names: string): (true) | (nil, Failure)
     local window = new_window(if from.windows ~= nil then from else column_of(from) end, (if folder == HOME then "" else short((folder:gsub("/$", "")) .. "/") end) .. " | ", if from.windows == nil then from else nil end)
     window.blank = true
     focus(window)
-    begun = window.id
+    going.begun = window.id
     return true
   end
   for name in names:gmatch("%S+") do
@@ -3159,7 +3156,7 @@ local function goes_to(word: string, from: Part): boolean
   if there ~= nil then appear(there) end
   local window = there or new_window(output_column(), short(place(word, folder .. "/")) .. " | ")
   focus(window)
-  begun = window.id
+  going.begun = window.id
   return true
 end
 
@@ -3632,7 +3629,7 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     end
     if word ~= "newcol" then return nil, Failure.new(word .. ": the page has no such command") end
     local column = new_column()
-    begun = column.id
+    going.begun = column.id
     tell({ kind = "came", id = column.id })
     return true
   end
