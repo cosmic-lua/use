@@ -24,7 +24,7 @@ var colors = Colors(["string": [4, 3, 10, 2], "keyword": [0, 3]]); colors.edited
 expect("a color grows with its word, and the next ones move", colors.from == [0, 4, 16] && colors.to == [3, 9, 18], (colors.from, colors.to))
 
 // The marks.
-let ends = try! JSONDecoder().decode([Mark].self, from: Data(#"[{"id":"m1","kind":"box","on":{"from":4,"to":7},"points":[[0,0,-4,-2],[1,1,4,2]]},{"id":"m2","kind":"arrow","on":{"from":0,"to":3},"to":{"from":4,"to":7}},{"id":"m3","kind":"pen","on":{"from":0,"to":0,"wide":50},"path":"M1 2L3 4M5 -6L7 8"}]"#.utf8))
+let ends = try! JSONDecoder().decode([Mark].self, from: Data(#"[{"id":"m1","kind":"box","on":{"from":4,"to":7},"points":[[0,0,-4,-2],[1,1,4,2]]},{"id":"m2","kind":"arrow","on":{"from":0,"to":3},"to":{"from":4,"to":7}},{"id":"m3","kind":"pen","on":{"from":0,"to":0,"picture":true,"wide":50},"path":"M1 2L3 4M5 -6L7 8"}]"#.utf8))
 expect("a box keeps its distance from each side of its words", ends[0].placed(on: CGRect(x: 10, y: 20, width: 30, height: 10)).points == [CGPoint(x: 6, y: 18), CGPoint(x: 44, y: 32)])
 expect("an arrow without points goes to the near side of its words", ends[1].placed(on: CGRect(x: 0, y: 0, width: 20, height: 10), end: CGRect(x: 50, y: 0, width: 20, height: 10)).points == [CGPoint(x: 23, y: 5), CGPoint(x: 45, y: 5)])
 expect("a mark on a picture changes its size with it", ends[2].placed(on: CGRect(x: 10, y: 10, width: 100, height: 50)).strokes == [[CGPoint(x: 12, y: 14), CGPoint(x: 16, y: 18)], [CGPoint(x: 20, y: -2), CGPoint(x: 24, y: 26)]])

@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// A mark that the person or a program drew on a window, as the program sends it: `Host.Mark` in static/home/lib/host.tl. The program decides on which words
@@ -5,27 +6,33 @@ import Foundation
 public struct Mark: Decodable, Sendable {
   public enum Kind: String, Decodable, Sendable { case pen, arrow, box, text }
   public struct Spot: Decodable, Sendable {
-    public var from: Int, to: Int, wide: Double?
-    public var range: NSRange { NSRange(location: from, length: max(to - from, 0)) }
+    public var from: Int, to: Int, picture: Bool?, wide: Double?
+    public var range: NSRange { NSRange(location: max(from, 0), length: max(to - from, 0)) }
+    /// Whether the words are gone, until the program sends the mark again.
+    public var lost: Bool { from < 0 }
   }
   public var id: String, kind: Kind, on: Spot, to: Spot?, points: [[Double]]?, path: String?, text: String?, lines: [String]?, pale: Bool?
 
   /// Moves the words behind a change of the text. If that is not enough, the program sends the marks again.
   public mutating func edited(at: Int, was: Int, now: Int) {
-    func move(_ spot: inout Spot) { if spot.to > spot.from { (spot.from, spot.to) = moved((spot.from, spot.to), at: at, was: was, now: now) } }
+    func move(_ spot: inout Spot) { 
+      if spot.to <= spot.from { return }
+      (spot.from, spot.to) = moved((spot.from, spot.to), at: at, was: was, now: now); if spot.to <= spot.from { (spot.from, spot.to) = (-1, -1) }
+    }
     move(&on); if to != nil { move(&to!) }
   }
 
   /// Returns the shape of the mark. `on` and `end` are the present rectangles of its words and of those at the end of an arrow.
   public func placed(on: CGRect, end: CGRect? = nil) -> Placed {
-    let end = end ?? on, scale = { (spot: Spot?, box: CGRect) in spot?.wide.map { $0 > 0 && box.width > 0 ? box.width / $0 : 1 } ?? 1 }
+    let end = end ?? on
+    func scale(_ spot: Spot, _ box: CGRect) -> Double { if let wide = spot.wide, wide > 0, box.width > 0 { return Double(box.width) / wide }; return 1 }
     var out = Placed(kind, id: id); out.text = text ?? ""; out.lines = lines ?? []; out.pale = pale == true
     if let path { let part = scale(self.on, on); out.strokes = Placed.strokes(path).map { $0.map { CGPoint(x: on.minX + $0.x * part, y: on.minY + $0.y * part) } }; return out }
     if let points {
-      out.points = points.enumerated().compactMap { n, one in
-        guard one.count == 4 else { return nil }
+      out.points = points.filter { $0.count == 4 }.enumerated().map { (n, one) -> CGPoint in
         let last = n > 0 && kind == .arrow, box = last ? end : on, part = scale(last ? to ?? self.on : self.on, box)
-        return CGPoint(x: box.minX + one[0] * box.width + one[2] * part, y: box.minY + one[1] * box.height + one[3] * part)
+        let x = Double(box.minX) + one[0] * Double(box.width) + one[2] * part, y = Double(box.minY) + one[1] * Double(box.height) + one[3] * part
+        return CGPoint(x: x, y: y)
       }
       if kind == .box, out.points.count == 2 { out.points[1] = CGPoint(x: max(out.points[1].x, out.points[0].x + 6), y: max(out.points[1].y, out.points[0].y + 6)) }
       return out
@@ -62,11 +69,12 @@ public struct Placed: Sendable {
   /// The two lines at the end of an arrow, as one from side to side.
   public var head: [CGPoint] {
     guard kind == .arrow, points.count == 2 else { return [] }
-    let (a, b) = (points[0], points[1]), turn = atan2(b.y - a.y, b.x - a.x), long = min(12, hypot(b.x - a.x, b.y - a.y) / 2), side = { (by: Double) in CGPoint(x: b.x - long * cos(turn + by), y: b.y - long * sin(turn + by)) }
+    let (a, b) = (points[0], points[1]), turn = atan2(b.y - a.y, b.x - a.x), long = min(12, hypot(b.x - a.x, b.y - a.y) / 2)
+    func side(_ by: CGFloat) -> CGPoint { let x = b.x - long * cos(turn + by), y = b.y - long * sin(turn + by); return CGPoint(x: x, y: y) }
     return [side(0.5), b, side(-0.5)]
   }
   /// The first and the last height of the mark.
-  public var span: (top: Double, bottom: Double) { let all = (points + strokes.joined()).map(\.y); return (all.min() ?? 0, all.max() ?? 0) }
+  public var span: (top: Double, bottom: Double) { let all = (points + strokes.joined()).map { Double($0.y) }; return (all.min() ?? 0, all.max() ?? 0) }
 
   private static func number(_ value: Double) -> Double { (value * 10).rounded() / 10 }
   /// Reads the lines of a pen, `M1 2L3 4`.

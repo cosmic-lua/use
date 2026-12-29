@@ -24,9 +24,10 @@ final class Ink: NSView, NSTextFieldDelegate {
 
   /// Takes the marks and the tool from the program.
   func set(_ marks: [Mark], _ name: String?) {
-    let tool = name.flatMap(Mark.Kind.init), other = tool != self.tool, had = window?.firstResponder === self
+    let tool = name.flatMap(Mark.Kind.init), other = tool != self.tool
     self.marks = marks; if !marks.contains(where: { $0.id == chosen }) { chosen = nil }
     if other && tool == nil { keep(); chosen = nil; draws = nil }
+    let had = window?.firstResponder === self
     self.tool = tool; again()
     if other {
       window?.invalidateCursorRects(for: self); owner.tag_.needsDisplay = true
@@ -46,8 +47,9 @@ final class Ink: NSView, NSTextFieldDelegate {
   /// The start of the text in this view.
   private var start: CGPoint { convert(NSPoint.zero, from: owner.view) }
   private func box(_ spot: Mark.Spot) -> CGRect? {
-    if spot.wide != nil, let box = spot.to > spot.from ? owner.pictures.first(where: { $0.range.location == spot.from })?.box : owner.picture { return box }
-    return spot.to > spot.from ? spot.wide == nil ? owner.box(spot.range) : nil : .zero
+    if spot.lost { return nil }
+    if spot.picture == true, let box = spot.to > spot.from ? owner.pictures.first(where: { $0.range.location == spot.from })?.box : owner.picture { return box }
+    return spot.to > spot.from ? spot.picture != true ? owner.box(spot.range) : nil : .zero
   }
   private func placed(_ mark: Mark) -> Placed? {
     guard let on = box(mark.on) else { return nil }
@@ -125,7 +127,8 @@ final class Ink: NSView, NSTextFieldDelegate {
   /// Follows the pointer: a drag draws, or moves the selected mark or one of its ends. A click selects the mark there.
   override func mouseDown(with event: NSEvent) {
     guard let tool, let page = owner.page else { return }
-    let point = { (event: NSEvent) in self.owner.view.convert(event.locationInWindow, from: nil) }
+    // The program can close the window while the button is down.
+    let owner = owner, point = { (event: NSEvent) in owner.view.convert(event.locationInWindow, from: nil) }
     keep(); owner.choose(); window?.makeFirstResponder(self)
     let first = point(event), over = under(first), mine = all.first { $0.id != nil && $0.id == chosen }
     let end = mine?.ends.firstIndex { hypot($0.x - first.x, $0.y - first.y) < 9 }, from = end != nil || (over != nil && over?.id == chosen) ? mine : nil
