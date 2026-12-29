@@ -1,4 +1,4 @@
---- A bridge that an app starts for its own machine, without a page and without a sign-in ("An app in place of the page" in cmd/bridge/README.md).
+--- A bridge and an app without a page ("An app in place of the page" in cmd/bridge/README.md): one that the app starts, and one of the person.
 --- The test is the app. The agents are the stand-ins of tests/bridge. Because the bridge is not in this tree, a test in the sandbox cannot start
 --- it: `USE_ROOT=../.. COSMIC_TEST_SANDBOX=0 ../../bin/cosmic test tests/bridge_test.tl`.
 
@@ -7,6 +7,7 @@ local Clock = require("cosmic.clock")
 local Desk = require("tests.desk")
 local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
+local type Host = require("lib.host")
 local Http = require("cosmic.http")
 local Json = require("cosmic.json")
 local Net = require("cosmic.net")
@@ -71,27 +72,31 @@ local function sent(bridge: Bridge, options: string, lines: {string}): string
   return table.concat(out, ",")
 end
 
---- Runs `does` with a desk whose agents run at a new bridge. If `bare` is true, the computer has no Claude Code and no Antigravity.
-local function with(does: function(desk: Desk, bridge: Bridge), bare?: boolean)
+--- Runs `does` with a desk whose agents run at a new bridge. The computer has no Claude Code and no Antigravity if it is `bare`. If `person` is given, the
+--- person started the bridge, and `person` gets the address that it printed.
+local function with(does: function(desk: Desk, bridge: Bridge), how?: "bare", person?: function(first: string))
   Poll.run(function()
     local home <const>, secret <const> = assert(Fs.mkdtemp("bridge-")), assert(Oauth.random(32))
     local cosmic <const> = assert(Proc.executable())
     local free = assert(Net.listen(Net.tcp("127.0.0.1", 0)))
     local port <const> = tostring(assert(free.address.port))
     assert(free:close())
+    local env: mut {string: string} = { HOME = home, XDG_CACHE_HOME = Desk.cache_of(home), COSMIC = cosmic, PATH = home .. "/programs:" .. (if how == "bare" then "/usr/bin:/bin" else ROOT .. "/tests/bridge:" .. (Env.get("PATH") or "") end) }
+    if person == nil then env["BRIDGE_SESSION"] = secret end
     local process = assert(Child.start({ cosmic, ROOT .. "/cmd/bridge/main.tl", port }, {
-      env = { HOME = home, XDG_CACHE_HOME = Desk.cache_of(home), COSMIC = cosmic, PATH = home .. "/programs:" .. (if bare == true then "/usr/bin:/bin" else ROOT .. "/tests/bridge:" .. (Env.get("PATH") or "") end), BRIDGE_SESSION = secret },
+      env = env,
       stdin = "stream", stdout = "stream", ends_with_parent = true, timeout_ns = Child.FOREVER,
     }))
-    local ready = false
-    for _ in Stream.lines(assert(process.stdout_stream)):each() do
-      ready = true
+    local first = ""
+    for line in Stream.lines(assert(process.stdout_stream)):each() do
+      first = line
       break
     end
     -- Another test can take the port before the bridge does.
-    if not ready then return with(does, bare) end
+    if first == "" then return with(does, how, person) end
+    if person ~= nil then person(first) end
     local bridge: Bridge = { home = home, url = "http://localhost:" .. port, secret = secret, process = process }
-    Desk.within(function(desk) does(desk, bridge) end, { env = { BRIDGE = bridge.url, BRIDGE_SESSION = secret } })
+    Desk.within(function(desk) does(desk, bridge) end, { env = if person == nil then { BRIDGE = bridge.url, BRIDGE_SESSION = secret } else { BRIDGE = bridge.url } end })
     local _, _ = process:stop()
   end)
 end
@@ -242,7 +247,36 @@ local function test_a_computer_that_gets_claude_code_later()
     desk:follow("+Claude", "Try again")
     desk:text("+Claude", "You said hello.")
     assert(times(desk, "+Claude", "You said hello.") == 1, desk:picture())
-  end, true)
+  end, "bare")
+end
+
+--- The app from TestFlight cannot start a bridge, so it signs in to that of the person.
+local function test_a_bridge_of_the_person()
+  local code = ""
+  with(function(desk, bridge)
+    local function told(words: string)
+      desk:heard("status", function(said: Host.Message): boolean
+        return said.id == "page" and (said.html or ""):find(words, 1, true) ~= nil
+      end)
+    end
+    desk:line("home.md", "Claude sonnet low")
+    desk:text("+Claude", "[Sign in to the bridge](" .. bridge.url .. "/sign-in?app)")
+    desk:line("+Claude", "hello")
+    desk:text("+Claude", "Your words wait for Claude Code")
+    desk:write("page/bridge", "wrong")
+    told("Not signed in to the bridge: the bridge answered 403")
+    -- The page of the bridge made the passkey in the browser, and gives the app its key.
+    assert(assert(Http.request("POST", bridge.url .. "/sign-in", { body = assert(Json.encode({ key = "key of the person", code = code })), timeout_ns = Clock.seconds(20) })).status == 204)
+    desk:write("page/bridge", "key of the person")
+    told("Signed in to the bridge")
+    desk:follow("+Claude", "Try again")
+    desk:text("+Claude", "You said hello.")
+    say(desk, "+Claude", "recall", "hello,")
+    -- The bridge ends, and the app says how to start it.
+    assert(bridge.process:stop())
+    desk:line("home.md", "Claude sonnet low")
+    desk:text("+Claude2", "No bridge answers at " .. bridge.url)
+  end, nil, function(first: string) code = assert(first:match("#(.+)$")) end)
 end
 
 --- A line that would start a program on the computer does not reach an agent, and Claude Code reads no file as a conversation.
