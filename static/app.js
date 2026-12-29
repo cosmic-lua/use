@@ -894,7 +894,9 @@ class Window {
       // A Shift-click extends the selection, even after the cursor has left it.
       const from = event.shiftKey && this.held && this.find(this.held);
       if (from) getSelection().setBaseAndExtent(from.startContainer, from.startOffset, from.endContainer, from.endOffset);
-      this.before = this.held; this.held = null; lit();
+      this.before = this.held;
+      // Another button, or a press on a box to tick, leaves the selection of the browser as it is.
+      if (event.button === 0 && !event.target.closest('input')) { this.held = null; lit(); }
       // A drag over the words can end on the sign, so the press must begin there too.
       this.pressed = event.target.dataset.fold !== undefined && signed(event.target, event);
     });
