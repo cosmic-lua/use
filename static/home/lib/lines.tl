@@ -118,4 +118,33 @@ function Lines.place(name: string): integer?
   return n
 end
 
+--- The first words of lines that belong together.
+local BLOCK <const>: {string: boolean} = { ["if"] = true, ["then"] = true, ["elif"] = true, ["else"] = true, fi = true, ["for"] = true, ["while"] = true,
+  ["until"] = true, ["do"] = true, done = true, case = true, esac = true, ["function"] = true }
+
+--- Returns one line of the shell that runs the lines of `text`: `a; b` if each line is a command of its own, or else `eval` and the text in quotes.
+function Lines.joined(text: string): string
+  local parts: mut {string} = {}
+  for one in text:gmatch("[^\r\n]+") do
+    local line = one:match("^%s*(.-)%s*$") or ""
+    if line == "" or line:sub(1, 1) == "#" then continue end
+    local _, single = line:gsub("'", "")
+    local _, double = line:gsub('"', "")
+    local _, code = line:gsub("`", "")
+    local _, opened = line:gsub("%(", "")
+    local _, closed = line:gsub("%)", "")
+    if single % 2 + double % 2 + code % 2 ~= 0 or opened ~= closed or line:find("[#\\{}]") ~= nil or line:find("<<", 1, true) ~= nil or
+        line:find("[|&;]$") ~= nil or line:find("^[|&;]") ~= nil or line:find("%(%)$") ~= nil or BLOCK[line:match("^%l+") or ""] == true then
+      parts = {}
+      break
+    end
+    parts[#parts + 1] = line
+  end
+  local whole = text:match("^%s*(.-)%s*$") or ""
+  if #parts > 0 or whole:find("\n", 1, true) == nil then
+    return if #parts > 0 then table.concat(parts, "; ") else whole end
+  end
+  return "eval $'" .. whole:gsub("\r", ""):gsub("[\\']", "\\%0"):gsub("\n", "\\n"):gsub("\t", "\\t") .. "'"
+end
+
 return Lines

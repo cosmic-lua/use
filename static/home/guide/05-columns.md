@@ -1,4 +1,4 @@
-# 4. columns
+# 5. columns
 
 The page chooses a place for each new window. A file opens in the column where you work. Output and notes open in the last column that you see. You can move everything.
 
@@ -58,4 +58,4 @@ One window fills the page.
 - To write a [note](06-notes.md), hold a word to select it. Then click the empty part of the tag and type. To run a line there, first click in the text, so that nothing is selected.
 - Click `Map`, or pinch with two fingers, to see all windows.
 
-Next: [Commands](05-commands.md)
+Next: [Notes](06-notes.md)
