@@ -52,7 +52,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     slide.addSubview(tag_)
     across.delegate = self
     let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched)); pinch.delegate = self; addGestureRecognizer(pinch); self.pinch = pinch
-    let pan = UIPanGestureRecognizer(target: self, action: #selector(panned)); pan.delegate = self; across.addGestureRecognizer(pan); self.pan = pan
+    let pan = UIPanGestureRecognizer(target: self, action: #selector(panned)); pan.maximumNumberOfTouches = 1; pan.delegate = self; across.addGestureRecognizer(pan); self.pan = pan
     status.follow = { [weak self] piece in
       guard let self, let to = piece.link else { return }
       if to.hasPrefix("!") { self.tag_.press(to.dropFirst().removingPercentEncoding ?? String(to.dropFirst())) } else { self.write("page/ctl", "plumb \(piece.open ?? WindowView.address(to))") }
@@ -66,7 +66,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
 
   /// Starts the machine. With `plain` it runs the original of each program.
   func start(plain: Bool = false) {
-    failure?.removeFromSuperview(); failure = nil; lay([]); pictures = [:]; strip.first = nil
+    failure?.removeFromSuperview(); failure = nil; folds(); lay([]); pictures = [:]; strip.first = nil
     (writing, calls, seen, step, told) = ([:], 0, 0, 0, ""); status.pieces = []; tag_.put("Loading cosmic"); tag_.words = []
     do {
       let machine = Machine(try Inside(root: root, parts: parts, plain: plain), first: "/boot/main.tl"); self.machine = machine
@@ -83,7 +83,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   func stop() { let machine = machine; self.machine = nil; machine?.stop() }
   /// Says why there is no machine, and gives the ways to start it. A change of the person in one of the programs can be the reason, which the original programs can repair.
   private func failed(_ why: String, _ faults: String) {
-    machine = nil; tag_.put(why); status.pieces = []; lay([]); failure?.removeFromSuperview()
+    machine = nil; tag_.put(why); status.pieces = []; folds(); lay([]); failure?.removeFromSuperview()
     let view = Failure(look: look, faults: faults, [Piece(text: "Start again", link: "!again"), Piece(text: " "), Piece(text: "Use the original files", link: "!plain")]); failure = view; addSubview(view)
     view.start = { [weak self] plain in self?.start(plain: plain) }; setNeedsLayout()
   }
@@ -253,7 +253,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     for (n, column) in strip.columns.enumerated() { columns[column.id]!.handle.label = String(n + 1); for (k, one) in column.windows.enumerated() { windows[one.id]!.handle.label = letter(k) } }
     across.backgroundColor = map == nil ? look.paper : look.column
     if let map {
-      across.stands { across.contentSize = room; across.contentOffset = .zero }; across.isScrollEnabled = false
+      across.stands { across.contentSize = room; across.contentOffset = .zero; across.isScrollEnabled = false }
       map.stand(in: across.frame, small: small, strip, strip.columns.map { (columns[$0.id]!, $0.windows.map { windows[$0.id]! }) })
     } else {
       for one in columns.values where !one.transform.isIdentity { one.transform = .identity }
@@ -313,7 +313,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   // MARK: The view
 
   /// A tap or a command shows its result at once. Only a swipe moves the page.
-  private func shift() { map?.removeFromSuperview(); map = nil; UIView.performWithoutAnimation { setNeedsLayout(); layoutIfNeeded() }; leaves() }
+  private func shift() { folds(); UIView.performWithoutAnimation { setNeedsLayout(); layoutIfNeeded() }; leaves() }
   /// A text that is not in view any more loses the cursor, and the keyboard goes.
   private func leaves() {
     guard !strip.columns.isEmpty, let one = holder(self), one !== self, one.isDescendant(of: across), let column = columns[strip.columns[strip.at].id] else { return }
@@ -335,7 +335,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   func sees(_ one: WindowView) { if let n = strip.column(of: one.id) { columns[strip.columns[n].id]!.last = one; strip.show(n); shift() } }
   /// If the active window left the view, makes a window in view active.
   private func meet() {
-    guard let current, let n = strip.column(of: current.id), !strip.seen.contains(n) else { return }
+    guard map == nil, let current, let n = strip.column(of: current.id), !strip.seen.contains(n) else { return }
     if let one = strip.seen.compactMap({ last(strip.columns[$0]) }).first { choose(one); one.place() }
   }
   /// Makes a window active.
@@ -363,7 +363,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   // The person moved to another column or window by a swipe. The one in view is the active one.
   func scrollViewWillBeginDragging(_ view: UIScrollView) { (view as? Pages)?.begins() }
   func scrollViewWillEndDragging(_ view: UIScrollView, withVelocity speed: CGPoint, targetContentOffset to: UnsafeMutablePointer<CGPoint>) { if let view = view as? Pages { to.pointee = view.lifts(speed) } }
-  func scrollViewDidEndDragging(_ view: UIScrollView, willDecelerate _: Bool) { (view as? Pages)?.ends { [weak self] in self?.settled(view) } }
+  func scrollViewDidEndDragging(_ view: UIScrollView, willDecelerate _: Bool) { if map == nil { (view as? Pages)?.ends { [weak self] in self?.settled(view) } } }
   private func settled(_ view: UIScrollView) {
     guard small, map == nil, !strip.columns.isEmpty else { return }
     func place(_ at: CGFloat, _ size: CGFloat, _ count: Int) -> Int { max(0, min(Int((at / max(size, 1)).rounded()), count - 1)) }
@@ -385,6 +385,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   func unmap(_ id: String? = nil) {
     if let one = id.flatMap({ windows[$0] }) { jump(one) } else if let id, let n = strip.column(of: id) { go(column: n + 1) } else if let current { sees(current) } else { shift() }
   }
+  private func folds() { map?.removeFromSuperview(); map = nil }
   /// Returns the view of a window or a column.
   func shape(of id: String) -> UIView? { windows[id] ?? columns[id] }
   /// Moves a window to a place in the column `column`, or a column to the number `column`.
@@ -395,7 +396,8 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   /// Gives a window or a column all the space that the others can spare, or makes them equal. On a phone, a window has all the space.
   func most(_ id: String) {
     if small { return }
-    for n in strip.columns.indices { for k in strip.columns[n].windows.indices { let one = windows[strip.columns[n].windows[k].id]!; strip.columns[n].windows[k].size = max(one.bounds.height, 1) } }
+    // The heights of the windows out of view are not those of their columns.
+    layoutIfNeeded(); for n in strip.seen { for k in strip.columns[n].windows.indices { let one = windows[strip.columns[n].windows[k].id]!; strip.columns[n].windows[k].size = max(one.bounds.height, 1) } }
     windows[id]?.sized = true; strip.most(id); setNeedsLayout(); keep()
   }
   /// Reports the columns, the windows and their sizes after the person changed them.
@@ -423,6 +425,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   }
   /// On an iPad, a swipe to the side moves the view by one column.
   @objc private func panned(_ pan: UIPanGestureRecognizer) {
+    if map != nil { return }
     if pan.state == .began { swiped = false }
     let way = pan.translation(in: self).x
     if !swiped && abs(way) > 60 { swiped = true; turn(by: way < 0 ? 1 : -1) }
