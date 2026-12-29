@@ -280,7 +280,7 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
     guard at > 0, at < content.length, let face = textStorage.attribute(Self.face, at: at, effectiveRange: nil) as? Paper.Face, face.code, !face.button else { return true }
     let all = whole_(at) { $0.code && !$0.button }; if all.location == at { return true }
     // The row of a table has a tab for each cell, and does not break.
-    guard let style = textStorage.attribute(.paragraphStyle, at: at, effectiveRange: nil) as? NSParagraphStyle, style.tabStops.allSatisfy({ $0.location == style.headIndent }) else { return true }
+    guard let style = textStorage.attribute(.paragraphStyle, at: at, effectiveRange: nil) as? NSParagraphStyle, !(textStorage.attribute(Self.frames, at: at, effectiveRange: nil) as? [Frame] ?? []).contains(where: { if case .cell = $0.kind { !$0.stacked } else { false } }) else { return true }
     let words = NSMutableAttributedString(attributedString: textStorage.attributedSubstring(from: all)); words.removeAttribute(.paragraphStyle, range: NSRange(location: 0, length: words.length))
     if words.size().width <= textContainer.size.width - style.headIndent + min(style.tailIndent, 0) { return false }
     return [32, 47].contains(content.character(at: at - 1))
