@@ -103,6 +103,16 @@ local function test_output_opens_in_the_column_of_the_window_that_started_it()
   end, { files = { ["a.md"] = "one\n", ["b.md"] = "two\n", ["two.sh"] = "echo two" } })
 end
 
+local function test_an_error_of_a_window_that_was_closed_shows()
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb a.md")
+    desk:window("a.md")
+    desk:ctl("a.md", "del\nSwap 9b")
+    desk:text("+Errors", "Swap")
+    assert(desk:has("a.md") == nil, desk:picture())
+  end, { files = { ["a.md"] = "one\n" } })
+end
+
 local function test_a_name_in_the_tag_of_the_page_opens_the_file()
   Desk.run(function(desk)
     desk:press("home.md", "Del")
