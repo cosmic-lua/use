@@ -218,7 +218,7 @@ final class Sheet: Reader {
     // The position is that of the nearest letter, which a click beside a line does not mean.
     let point = convert(event.locationInWindow, from: nil)
     func hit(_ right: (Paper.Face) -> Bool) -> Bool { boxes(whole(at, right)).contains { $0.contains(point) } }
-    if let link = face.link { if hit({ $0.link == link }) { owner.follow(link, open: face.open, event); return true } }
+    if let link = face.link { if hit({ $0.link == link }) { owner.follow(link, open: face.open); return true } }
     if event.modifierFlags.contains(.command) { return false }
     if let time = face.time, hit({ $0.time == time }) { owner.page?.write("\(owner.id)/ctl", "whole \(time)"); return true }
     if let fold = face.fold { open.formSymmetricDifference([fold]); make(); owner.page?.room(); return true }

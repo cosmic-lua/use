@@ -17,6 +17,7 @@ Each window has an id, such as `k3f9a`. You can use its name in place of the id.
 
 - `win write k3f9a/body WORDS` replaces the text. Without words, it reads the standard input. A write to `k3f9a/add` adds to the end.
 - `win write k3f9a/tag "plan.md Del make |"` sets the tag. The words become commands.
+- `win write k3f9a/tag "guide/02-files.md Edit Get Del |"` and then `win write k3f9a/ctl get` show another file in the same window.
 - `win write k3f9a/status "14:46"` shows a short text at the right of the tag. It is Markdown, so it can contain a button: `[Stop](!Stop)`.
 - `win plumb ~/practice/plan.md:5` shows line 5 of that file, as a click on the address does.
 - `win write k3f9a/ctl COMMAND` runs one of these commands:
@@ -25,7 +26,8 @@ Each window has an id, such as `k3f9a`. You can use its name in place of the id.
   - `open FILE`, `new FILE` and `move 3` do what the lines in a tag do.
   - `press WORD` does what a click on that word does. `run LINE` runs a line as if the person typed it.
   - `hide` takes the window of a running program off the page, and `show` returns it.
-  - `input` lets the program receive each line that the person types there, as an event `line`.
+  - `input` lets the program receive each line that the person types after the bar, as an event `line`.
+  - `console` lets the program receive the lines that the person types in the text of the window, as [Shell](~/apps/Shell/main.tl) does. Output goes in before the text that is typed.
   - `talk` starts to listen, and `hush` stops.
   - `level 0.2 0.7` adds two bars to a sound wave in the tag. A level is between 0 and 1.
 

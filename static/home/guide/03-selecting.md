@@ -21,7 +21,7 @@ These keys help too:
 
 Two clicks on a bracket or a quotation mark select the text between the pair.
 
-To remove a selection, click anywhere in the text. This is useful to know, because a line that you type in the tag while something is selected can become a comment about the selection. [Notes](06-notes.md) explains this.
+To remove a selection, click anywhere in the text.
 
 ## find
 
@@ -34,7 +34,6 @@ Press Cmd+F in a window. `Look` appears after the bar of its tag. Type the words
 ## jump and return
 
 - Click a link to go to its file. Click `Back` at the top of the page, or the Back button of the browser, to return.
-- Parts of this guide open in one window. Hold Cmd and click a link to open it in another window.
 - Hold Cmd and click any word to follow it. The name of a file opens the file. Any other word selects the next place in the text that has the word. Click again without moving the mouse to go on.
 - An address such as `~/practice/plan.md:5` is a link to line 5 of a file. You can write one in any text.
 

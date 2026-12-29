@@ -4,6 +4,10 @@
 ---     {"kind":"show","id":"k3f9a","from":120,"to":140,"jump":true}
 ---     {"n":7,"path":"k3f9a/ctl","data":"press Put"}
 ---
+--- `Tab` in a tag is the call `complete {"at":9,"how":"next"}` to the `ctl` of the window, the column or the page. The answer is a new `tag`, the place of
+--- the `cursor`, and the matches in the `status`, as links to `!Complete N`. A press on one is the call `press Complete N`. `how` can also be `last`
+--- (Shift+Tab), `back` (Escape) or `end` (the cursor leaves the tag).
+---
 --- The program sends `ready` after its first state. It answers each call except `page/measure` with `did`, which has the number of the call, or 0.
 ---
 --- A position in a text is a number of UTF-16 units, from 0. A range has `from` and `to`, the position after its end. An `id` is that of a window or of
@@ -27,9 +31,9 @@ local record Host
     "status"
     --- How to show the window `id`, in `state`.
     "state"
-    --- The text of the window `id`, in `text`.
+    --- The text of the window `id`, in `text`, and the number `n` of this update of it.
     "body"
-    --- More `text` at the end of the window `id`.
+    --- More `text` at the end of the window `id`, and the number `n` of this update of its text.
     "more"
     --- The rendered text of the window `id`, in `html`.
     "html"
@@ -72,15 +76,14 @@ local record Host
     "latest"
     --- Scroll to the start of the window `id`.
     "top"
-    --- Put the cursor at the end of the tag of `id`.
+    --- Put the cursor at the end of the tag of `id`, or of its text if its state has `console`. With `to`, put it at that position of the tag, if the tag
+    --- has the cursor already.
     "cursor"
     --- Go to the window `id`, and put the cursor at the end of its text.
     "write"
     --- Bring the window `id` to the place that the host sent (`where`), `data`, in the form of the host: `before` its first text, `back` after a jump, or `lost` for a page that has
     --- no active window (`how`).
     "place"
-    --- The window `id` gets another text: remember the position for `Back`, and go to the start.
-    "leaves"
     --- Do for the window `id` what the key Cmd+Enter does now: `run`, `quote`, `send`, `now`, `back`, `now back` or `note WORD` (`how`).
     "act"
     --- What the line in the tag of `id` was: `run`, `ask` for the words of a note, or `note` (`how`). After a note, `text` then stands after the bar.
@@ -99,6 +102,8 @@ local record Host
     "map"
     --- Move the columns by one, to the left if `by` is -1 and to the right if it is 1.
     "turn"
+    --- Return to the place before the last jump.
+    "back"
     --- Show the column number `n`.
     "column"
     --- The picture `name`, in base64 in `data`.
@@ -136,6 +141,8 @@ local record Host
     free: boolean
     --- Whether it is only as high as its text.
     fits: boolean
+    --- Whether a program takes the lines that the person types at the end of its text.
+    console: boolean
     --- Whether the person writes about a quote.
     quoting: boolean
     --- The key that a program asks for: its host, the start of the key, and a prompt. Or "".
@@ -273,6 +280,11 @@ local record Host
   --- A line of the host: the person wrote `data` to `path`. The paths are those of apps/windows/main.tl.
   record Call
     n?: integer
+    --- For a text that the person changed: the number of the last update of it (`body` or `more`) that the host has shown. The program then keeps
+    --- what others changed after that.
+    on?: integer
+    --- For the text of a console: the number of lines that Enter or a paste ended. They run.
+    lines?: integer
     path: string
     data: string
   end

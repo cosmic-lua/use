@@ -11,16 +11,18 @@ import {Github} from './github.js';
 import {OPEN, alone, lock, passkey} from './lock.js';
 import {Tailnet} from './tailnet.js';
 
-const DISK = '/disk', HOME_FILES = ['agent.md', 'apps/Agent/main.tl', 'apps/Antigravity/main.tl', 'apps/Claude/main.tl', 'apps/Clock/main.tl', 'apps/Counter/main.tl', 'apps/Demo/main.tl', 'apps/Docs/main.tl', 'apps/GPT/main.tl', 'apps/Gemini/main.tl', 'apps/GitHub/main.tl', 'apps/List/main.tl', 'apps/Measure/main.tl', 'apps/OpenRouter/main.tl', 'apps/Script/main.tl', 'apps/Tailnet/main.tl', 'apps/plumb/main.tl', 'apps/win/main.tl', 'apps/windows/main.tl', 'guide/01-windows.md', 'guide/02-files.md', 'guide/03-selecting.md', 'guide/04-columns.md', 'guide/05-commands.md', 'guide/06-notes.md', 'guide/07-agents.md', 'guide/08-several-agents.md', 'guide/09-programs.md', 'guide/10-apps.md', 'guide/11-your-page.md', 'guide/12-connections.md', 'guide/commands.md', 'guide/win.md', 'home.md', 'kinds.tl', 'lib/antigravity.tl', 'lib/app.tl', 'lib/bridge.tl', 'lib/claude_code.tl', 'lib/data.tl', 'lib/docs.tl', 'lib/edit.tl', 'lib/fragment.tl', 'lib/heard.tl', 'lib/host.tl', 'lib/kinds.tl', 'lib/lines.tl', 'lib/link.tl', 'lib/own.tl', 'lib/parts.tl', 'lib/settings.tl', 'lib/shortcuts.tl', 'lib/shown.tl', 'lib/speed.tl', 'lib/state.tl', 'lib/theme.tl', 'lib/todo.tl', 'lib/units.tl', 'lib/views.tl', 'practice/form.md', 'practice/plan.md', 'settings.tl', 'shortcuts.tl', 'start.sh', 'theme.tl', 'themes/acme.tl', 'themes/day-night.tl', 'views/chart.tl', 'views/form.tl', 'views/meter.tl', 'views/steps.tl', 'views/todo.tl', 'words.tl'];
+const DISK = '/disk', HOME_FILES = ['agent.md', 'apps/Agent/main.tl', 'apps/Antigravity/main.tl', 'apps/Claude/main.tl', 'apps/Clock/main.tl', 'apps/Counter/main.tl', 'apps/Demo/main.tl', 'apps/Docs/main.tl', 'apps/GPT/main.tl', 'apps/Gemini/main.tl', 'apps/GitHub/main.tl', 'apps/List/main.tl', 'apps/Measure/main.tl', 'apps/OpenRouter/main.tl', 'apps/Script/main.tl', 'apps/Shell/main.tl', 'apps/Tailnet/main.tl', 'apps/plumb/main.tl', 'apps/win/main.tl', 'apps/windows/main.tl', 'guide/01-windows.md', 'guide/02-files.md', 'guide/03-selecting.md', 'guide/04-columns.md', 'guide/05-commands.md', 'guide/06-notes.md', 'guide/07-agents.md', 'guide/08-several-agents.md', 'guide/09-programs.md', 'guide/10-apps.md', 'guide/11-your-page.md', 'guide/12-connections.md', 'guide/commands.md', 'guide/win.md', 'home.md', 'kinds.tl', 'lib/antigravity.tl', 'lib/app.tl', 'lib/bridge.tl', 'lib/claude_code.tl', 'lib/complete.tl', 'lib/data.tl', 'lib/docs.tl', 'lib/edit.tl', 'lib/fragment.tl', 'lib/heard.tl', 'lib/host.tl', 'lib/kinds.tl', 'lib/lines.tl', 'lib/link.tl', 'lib/own.tl', 'lib/parts.tl', 'lib/settings.tl', 'lib/shortcuts.tl', 'lib/shown.tl', 'lib/speed.tl', 'lib/state.tl', 'lib/theme.tl', 'lib/todo.tl', 'lib/units.tl', 'lib/updates.tl', 'lib/views.tl', 'practice/form.md', 'practice/plan.md', 'settings.tl', 'shortcuts.tl', 'start.sh', 'theme.tl', 'themes/acme.tl', 'themes/day-night.tl', 'views/chart.tl', 'views/form.tl', 'views/meter.tl', 'views/steps.tl', 'views/todo.tl', 'words.tl'];
 // The name of this worker is the query of the page.
 const encoder = new TextEncoder(), early = [], PLAIN = new URLSearchParams(name).has('plain');
+/** Whether this is a new machine that ends with the page (`?new`). Its disk and its keys are only in memory, and it opens nothing that the browser stores. */
+const NEW = new URLSearchParams(name).has('new');
 /** The id of the window program in the machine. */
 const WINDOWS = 'windows';
 /**
  * The person's keys. They stay outside the machine, so that no program or agent in it can read them. A program uses `key:HOST` in place of the key
  * for HOST.
  */
-const open_keys = key => Keys.open('keys.json', {key}), keep = (site, key) => keys.keep(site, key.trim());
+const open_keys = key => NEW ? Object.assign(new Keys(), {all: new Map(), async changed(edit) { edit(this.all); }}) : Keys.open('keys.json', {key}), keep = (site, key) => keys.keep(site, key.trim());
 let host, keys, github, tailnet, faults = '', locking = null;
 /** The key of a locked machine, once the passkey in the page has given it. */
 const given = Promise.withResolvers();
@@ -93,6 +95,21 @@ async function before(disk, module) {
   return PrivateFiles.open('ui', {key: OPEN, module, wait: 5000, spare: 0});
 }
 
+/** Returns the files of the build directories that `loading` (`builds`) gives: the path of each in `/disk/builds`, and its bytes. */
+async function compiled(loading) {
+  const all = await loading.all, start = all.indexOf(10) + 1, list = JSON.parse(new TextDecoder().decode(all.subarray(0, start)));
+  if (list.reduce((size, one) => size + one.size, start) !== all.length) throw new Error('they did not load completely');
+  let at = start;
+  return list.map(({path, size}) => ({path, data: all.subarray(at, at += size)}));
+}
+/** Returns the first files of the disk of a new machine: the programs that a start runs, compiled. Without them, cosmic compiles the programs. */
+async function first(loading) {
+  // boot.tl needs the folder of the disk, and there are no files to copy.
+  const files = {[`${DISK}/carried`]: new Uint8Array()};
+  try { for (const {path, data} of await compiled(loading)) files[`${DISK}/builds/${path}`] = data; } catch (error) { console.warn(`the programs are compiled here: ${error.message}`); }
+  return files;
+}
+
 /** The text of `/built` while the build directories are not complete. */
 const CUT = 'cut';
 /**
@@ -116,12 +133,8 @@ async function build(disk, loading, sum) {
   const says = async text => { remove('/built'); await create('/built', 'file', 0o644, encoder.encode(text)); disk.commit(); };
   /** Removes the files in `folder` and below. A journal of an old database must not stay beside a new one. */
   const clear = folder => { for (const [path, {kind}] of [...files]) if (kind === 'file' && path.startsWith(`${folder}/`)) remove(path); };
-  let all, list, start;
-  try {
-    all = await loading.all;
-    start = all.indexOf(10) + 1; list = JSON.parse(new TextDecoder().decode(all.subarray(0, start)));
-    if (list.reduce((size, one) => size + one.size, start) !== all.length) throw new Error('they did not load completely');
-  } catch (error) {
+  let list;
+  try { list = await compiled(loading); } catch (error) {
     console.warn(`the programs are compiled here: ${error.message}`);
     // cosmic makes all of them again.
     if (before === CUT) clear('/builds');
@@ -133,8 +146,7 @@ async function build(disk, loading, sum) {
     folders.forEach(clear);
     await create('/builds', 'dir', 0o755);
     for (const folder of folders) { await create(folder, 'dir', 0o700); await create(`${folder}/runs`, 'dir', 0o755); }
-    let at = start;
-    for (const {path, size} of list) await create(`/builds/${path}`, 'file', 0o644, all.subarray(at, at += size));
+    for (const {path, data} of list) await create(`/builds/${path}`, 'file', 0o644, data);
     disk.commit();
     await says(sum);
   } catch (error) {
@@ -164,13 +176,13 @@ function builds() {
   return {all, stop: () => end.abort()};
 }
 
-/** Opens the disk of the machine and the keys. If the machine is locked, first waits for the key. */
+/** Opens the disk of the machine and the keys. If the machine is locked, first waits for the key. A new machine has no disk to open, so this returns null. */
 async function opened(module) {
-  await alone();
-  const locked = await passkey();
+  if (!NEW) await alone();
+  const locked = NEW ? null : await passkey();
   if (locked) postMessage({kind: 'locked', id: locked.id});
   const asked = performance.now(), key = locked ? await given.promise : null; passkey_ms = performance.now() - asked;
-  const disk = await PrivateFiles.open(locked ? 'locked' : 'machine', {key: key ?? OPEN, module, wait: 5000, measure: hosted});
+  const disk = NEW ? null : await PrivateFiles.open(locked ? 'locked' : 'machine', {key: key ?? OPEN, module, wait: 5000, measure: hosted});
   keys = await open_keys(key);
   github = new Github(keys, (id, words) => ask({n: 0, path: `${id}/ctl`, data: `github ${words}`}));
   return disk;
@@ -180,29 +192,30 @@ try {
   const loading = builds();
   const [{module, bytes}, boot, ...came] = await Promise.all([loadProgram(location.origin),
     ...['boot.tl', ...HOME_FILES.map(name => `home/${name}`)].map(name => fetch(name).then(async got => { if (!got.ok) throw new Error(`${name} did not load (${got.status})`); return new Uint8Array(await got.arrayBuffer()); }))]);
-  reached('files'); const disk = await opened(module), old = await before(disk, module);
+  reached('files'); const disk = await opened(module), old = disk && await before(disk, module);
   reached('disk');
   const digest = async parts => new Uint8Array(await crypto.subtle.digest('SHA-256', await new Blob(parts).arrayBuffer())).toHex(), streams = [happened, said];
-  await build(disk, loading, await digest([bytes.sum, boot, ...came])).catch(error => console.warn(`the compiled programs are not on the disk: ${error.message}`));
+  const own = disk ? {} : await first(loading);
+  if (disk) await build(disk, loading, await digest([bytes.sum, boot, ...came])).catch(error => console.warn(`the compiled programs are not on the disk: ${error.message}`));
   // A new version of these files starts the machine again.
   const sum = await digest([String(PLAIN), boot, ...came]);
   reached('built');
   tailnet = new Tailnet({keys, module, cosmic: bytes, fault});
   const made = new Host({measure: hosted, args: ['cosmic', '--database', '/cosmic.db', 'machine', `${DISK}/machine.db`], workers: crossOriginIsolated,
-    files: {'/cosmic.db': bytes, '/boot/main.tl': boot, '/boot/lib/own.tl': came[HOME_FILES.indexOf('lib/own.tl')], ...Object.fromEntries(HOME_FILES.map((name, n) => [`/use/${name}`, came[n]]))},
+    files: {...own, '/cosmic.db': bytes, '/boot/main.tl': boot, '/boot/lib/own.tl': came[HOME_FILES.indexOf('lib/own.tl')], ...Object.fromEntries(HOME_FILES.map((name, n) => [`/use/${name}`, came[n]]))},
     env: {PATH: '/bin', TERM: 'dumb', COSMIC_BUILD_HOME: `${DISK}/builds`, XDG_CACHE_HOME: `${DISK}/cache`, COSMIC_MEASURE: MEASURES, GITHUB_TOKEN: 'key:api.github.com', ...PLAIN && {PLAIN: '1'}}, schemes: tailnet.schemes(fetching(bridged(github.signed(fetch)))), out: (fd, bytes) => (fd === 1 ? happened : broken)(bytes)});
-  made.mount(DISK, disk);
+  if (disk) made.mount(DISK, disk);
   if (old) made.mount('/before', old);
   made.stdin.opened();
   // If the page has closed already, the saved machine stays for the next page.
   if (left) await new Promise(() => {});
   const begun = Promise.withResolvers();
   // A machine that is not ready is not worth saving, and the next page starts anew.
-  leaves = async () => { await begun.promise; if (!locking && (woken || steps.ready)) await made.save(disk, () => ({sum: newer ? null : sum, hangs: waits_since !== null && performance.now() - waits_since > 5000, rests: streams.map(one => one.rest())}));
+  if (disk) leaves = async () => { await begun.promise; if (!locking && (woken || steps.ready)) await made.save(disk, () => ({sum: newer ? null : sum, hangs: waits_since !== null && performance.now() - waits_since > 5000, rests: streams.map(one => one.rest())}));
     // A token for renewal works once, so what GitHub answers must be stored.
     await github.renewing?.catch(() => {}); };
   // If the window program did not answer the last page in 5 seconds, it hangs, and the machine starts again.
-  const resumed = await made.resume(disk, module, note => note.sum === sum && !note.hangs);
+  const resumed = await (disk && made.resume(disk, module, note => note.sum === sum && !note.hangs));
   host = made;
   if (resumed) { woken = true; waits_since = performance.now(); resumed.note.rests.forEach((rest, n) => streams[n].back(rest)); ask({n: 0, path: 'page/again', data: ''}); } else request({start: {words: ['/boot/main.tl']}});
   early.splice(0).forEach(ask);

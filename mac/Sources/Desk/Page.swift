@@ -222,7 +222,7 @@ public final class Page: NSView, Owner {
     case "place":
       guard let one, !(it.how == "lost" && current != nil), let place = it.data.flatMap({ try? JSONDecoder().decode(Where.self, from: Data($0.utf8)) }) else { return }
       if it.how == "before" { one.before = place } else { one.restore(place) }
-    case "leaves": one?.leave()
+    case "back": back()
     case "act": one?.tag_.act(it.how ?? "")
     case "entered": one?.entered(it.how ?? "", it.text ?? "")
     case "turn": turn(by: it.by ?? 0)
@@ -405,8 +405,7 @@ public final class Page: NSView, Owner {
   }
   /// Jumps to a window, which `go` shows. `Back` returns from there.
   func jump(_ to: WindowView, _ go: () -> Void = {}) {
-    let from = current.flatMap { windows[$0.id] == nil ? nil : $0 === to ? $0.leaving ?? $0.position : $0.position }
-    to.leaving = nil
+    let from = current.flatMap { windows[$0.id] == nil ? nil : $0.position }
     sees(to); go(); window?.makeFirstResponder(to.view); choose(to)
     guard let from else { return }
     write("page/ctl", "jumped \(json(["n": step, "from": from, "to": to.position]))"); step += 1

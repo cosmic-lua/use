@@ -14,6 +14,19 @@ If the output is long, scroll in its window: an error can begin above the part t
 
 A button in a text can run a line too: [Count slowly](<!for i in 1 2 3 4 5; do echo $i; sleep 1; done>). In Markdown, write it as `[Count slowly](<!sleep 5; echo done>)`.
 
+## a shell
+
+[Shell](<!Shell>) opens a shell in the folder of a window. Type a line after the `$` and press Enter. The output appears below it. One shell runs all lines, so folders and variables last.
+
+- To run a line again, click in it, change it if you want, and press Enter. It runs at the end.
+- `Stop` ends the command that runs, and not the shell. Lines that you typed or pasted after it still run.
+- `exit` closes the window.
+- The name of the window follows the folder: after `cd practice`, it is `practice/+Shell`.
+- If a command asks for text, such as `read`, it receives the lines that you type while it runs.
+- An app whose name begins with a capital letter, such as `Counter`, opens its own window.
+
+Programs that fill a whole terminal, such as `vim`, do not work there. To change a file, open it in a window.
+
 ## run lines from a text
 
 You can keep commands in a file and run them from there:

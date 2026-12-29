@@ -1,0 +1,234 @@
+--- The app Shell, and the console in a window that it uses: what the person types in the text of a program, and the output of that program.
+
+local Desk = require("tests.desk")
+local String = require("cosmic.string")
+local Test = require("cosmic.test")
+
+Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
+
+--- Starts a Shell from the window of home.md, and waits for its first prompt.
+local function shell(desk: Desk)
+  desk:line("home.md", "Shell")
+  desk:text("+Shell", "$ ")
+end
+
+--- Waits until the text of a window is `text`.
+local function reads(desk: Desk, name: string, text: string)
+  desk:wait(name .. " with exactly: " .. text, function(): true?
+    local part = desk:has(name)
+    return if part ~= nil and part.body == text then true else nil end
+  end)
+end
+
+local function test_one_shell_runs_each_line_and_its_folder_and_variables_last()
+  Desk.run(function(desk)
+    shell(desk)
+    assert(desk:window("+Shell").state!.console, desk:picture())
+    desk:types("+Shell", "x=5\n")
+    reads(desk, "+Shell", "$ x=5\n$ ")
+    desk:types("+Shell", "mkdir -p proj && cd proj\n")
+    -- The name follows the folder.
+    reads(desk, "proj/+Shell", "$ x=5\n$ mkdir -p proj && cd proj\n$ ")
+    desk:types("proj/+Shell", "echo $x; printf é; nope\n")
+    reads(desk, "proj/+Shell", "$ x=5\n$ mkdir -p proj && cd proj\n$ echo $x; printf é; nope\n5\nésh: nope: command not found; run `help` to list commands\n$ ")
+    -- `clear` empties the window, and output without a line break gets one before the prompt.
+    desk:types("proj/+Shell", "clear; printf '\\033[31mred\\033[0m'\n")
+    reads(desk, "proj/+Shell", "red\n$ ")
+    -- A line after the bar of the tag runs in the same shell.
+    desk:line("proj/+Shell", "echo $x")
+    reads(desk, "proj/+Shell", "red\n$ echo $x\n5\n$ ")
+    -- `exit` closes the window.
+    desk:types("proj/+Shell", "exit\n")
+    desk:wait("the end of the window", function(): true?
+      return if desk:has("proj/+Shell") == nil then true else nil end
+    end)
+  end)
+end
+
+local function test_enter_runs_the_line_at_the_cursor()
+  Desk.run(function(desk)
+    shell(desk)
+    desk:types("+Shell", "echo one\n")
+    reads(desk, "+Shell", "$ echo one\none\n$ ")
+    -- In a line above: the changed line stays, and runs again at the end, after which the text that waits there stays.
+    desk:types("+Shell", "ech")
+    desk:type("+Shell", "$ echo two\none\n$ ech")
+    desk:write(desk:window("+Shell").id .. "/ctl", "again {\"line\": \"$ echo two\"}")
+    reads(desk, "+Shell", "$ echo two\none\n$ echo two\ntwo\n$ ech")
+    desk:types("+Shell", "o three\n")
+    reads(desk, "+Shell", "$ echo two\none\n$ echo two\ntwo\n$ echo three\nthree\n$ ")
+    -- Several lines that are pasted run one after the other, and the last one waits for Enter.
+    desk:types("+Shell", "clear\nfor i in 1 2\ndo echo $i; done\necho w")
+    reads(desk, "+Shell", "$ > 1\n2\n$ echo w")
+    -- Only a line break in the last line runs something. Selected output that goes, or a new line above, runs nothing.
+    desk:type("+Shell", "$ > 1\n\n2\n$ echo w")
+    desk:type("+Shell", "$ \n2\n$ echo w")
+    -- The text above can go.
+    desk:type("+Shell", "echo w")
+    desk:types("+Shell", "\n")
+    reads(desk, "+Shell", "echo w\nw\n$ ")
+  end)
+end
+
+local function test_stop_ends_the_command_and_not_the_shell()
+  Desk.run(function(desk)
+    shell(desk)
+    desk:types("+Shell", "x=5\n")
+    reads(desk, "+Shell", "$ x=5\n$ ")
+    desk:types("+Shell", "echo begins; sleep 60\n")
+    desk:text("+Shell", "begins\n")
+    desk:press("+Shell", "Stop")
+    reads(desk, "+Shell", "$ x=5\n$ echo begins; sleep 60\nbegins\n\n$ ")
+    -- A command reads what the person types.
+    desk:types("+Shell", "clear; read y; echo $x $y\n")
+    reads(desk, "+Shell", "")
+    desk:types("+Shell", "six\n")
+    reads(desk, "+Shell", "six\n5 six\n$ ")
+  end)
+end
+
+local function test_an_app_gets_its_own_window_and_notes_do_not_run()
+  Desk.run(function(desk)
+    shell(desk)
+    desk:types("+Shell", "Counter\n")
+    desk:drawn("+Counter", "Count: 0")
+    reads(desk, "+Shell", "$ Counter\n$ ")
+    -- Text for an agent never goes to a shell.
+    desk:line("home.md", "+Plan")
+    desk:type("+Plan", "echo no")
+    desk:press("+Plan", "Send")
+    desk:text("+Errors", "there is no agent to receive this")
+    assert(desk:window("+Shell").body == "$ Counter\n$ ", desk:picture())
+  end)
+end
+
+local function test_output_with_carriage_returns_and_undo_keep_what_is_typed()
+  Desk.run(function(desk)
+    shell(desk)
+    -- Each `\r` starts the line again. The field of the page has only `\n`, so with another text here, output would run as a line.
+    desk:types("+Shell", "clear; sleep 0.5; printf '10%%\\r'; printf '90%%\\rtouch bad\\r'; sleep 0.2; printf '\\nab\\n'\n")
+    desk:types("+Shell", "a")
+    desk:types("+Shell", "b")
+    reads(desk, "+Shell", "touch bad\nab\n$ ab")
+    -- `Undo` takes back what the person typed, also when the output begins with the same words.
+    desk:press("+Shell", "Undo")
+    reads(desk, "+Shell", "touch bad\nab\n$ ")
+    desk:press("+Shell", "Redo")
+    reads(desk, "+Shell", "touch bad\nab\n$ ab")
+    -- The page is many updates behind.
+    desk:type("+Shell", "touch bad\nab\n$ for i in $(seq 1 100); do echo $i; sleep 0.002; done")
+    desk:types("+Shell", "\n")
+    desk:types("+Shell", "o")
+    local old = desk:window("+Shell")
+    local text, on = old.body, old.on
+    local last = desk:text("+Shell", "\n100\n$ o").body
+    desk:type("+Shell", text .. "k", on)
+    reads(desk, "+Shell", last .. "k")
+    desk:type("+Shell", text:sub(1, -2), on)
+    reads(desk, "+Shell", last:sub(1, -2))
+  end)
+end
+
+local function test_an_old_text_of_the_page_runs_nothing()
+  Desk.run(function(desk)
+    shell(desk)
+    desk:types("+Shell", "echo one; echo é > made\n")
+    reads(desk, "+Shell", "$ echo one; echo é > made\none\n$ ")
+    local text = desk:window("+Shell").body
+    desk:types("+Shell", "rm made; clear; echo two\n")
+    reads(desk, "+Shell", "two\n$ ")
+    desk:type("+Shell", text .. "k", 0)
+    desk:types("+Shell", "\n")
+    desk:text("+Shell", "to list commands\n$ ")
+    assert(desk:file("made") == nil, desk:picture())
+    -- What replaces all selected text is typed text.
+    desk:type("+Shell", "e")
+    desk:types("+Shell", "cho hi\n")
+    reads(desk, "+Shell", "echo hi\nhi\n$ ")
+    -- A long text of characters of three bytes loses its first half, and no more.
+    desk:types("+Shell", "clear; yes 日本語日本語日本語日本語 | head -30000; echo END\n")
+    desk:text("+Shell", "END\n$ ")
+    assert(#desk:window("+Shell").body > 400000, tostring(#desk:window("+Shell").body))
+  end)
+end
+
+local function test_a_text_that_comes_back_runs_nothing()
+  Desk.run(function(desk)
+    shell(desk)
+    desk:types("+Shell", "echo x >> made; echo end\n")
+    reads(desk, "+Shell", "$ echo x >> made; echo end\nend\n$ ")
+    local text = desk:window("+Shell").body
+    -- `Undo` of the tag, then that of the browser, which writes the whole text.
+    desk:type("+Shell", "$ ")
+    desk:press("+Shell", "Undo")
+    reads(desk, "+Shell", text)
+    desk:type("+Shell", "$ ")
+    desk:type("+Shell", text)
+    desk:types("+Shell", "cat made")
+    desk:types("+Shell", "\n")
+    reads(desk, "+Shell", text .. "cat made\nx\n$ ")
+  end)
+end
+
+local function test_many_pasted_lines_run()
+  Desk.run(function(desk)
+    shell(desk)
+    desk:types("+Shell", "n=0\n" .. ("n=$((n+1))\n"):rep(3000) .. "echo total $n\n")
+    desk:text("+Shell", "total 3000\n$ ")
+  end)
+end
+
+--- A console that prints a line each time that another window says so.
+local LOUD <const> = [[
+local Json = require("cosmic.json")
+local Link = require("lib.link")
+local events = assert(Link.follow(Link.own))
+assert(Link.write(Link.own .. "/ctl", "console"))
+print("ready")
+for event in events do
+  if event["kind"] == "line" then print("<" .. (Json.string_of(event["text"]) or "") .. ">") end
+end
+]]
+
+local function test_output_that_comes_while_the_person_types_stays()
+  Desk.run(function(desk)
+    desk:line("home.md", "win run Loud")
+    desk:text("+Loud", "ready\n")
+    desk:types("+Loud", "ab")
+    local on = desk:window("+Loud").on
+    -- The page has the text without this output when the person goes on.
+    desk:line("home.md", "win say +Loud one")
+    reads(desk, "+Loud", "ready\n<one>\nab")
+    desk:type("+Loud", "ready\nabc", on)
+    reads(desk, "+Loud", "ready\n<one>\nabc")
+    desk:type("+Loud", "ready\nabcd\n", on, 1)
+    reads(desk, "+Loud", "ready\n<one>\nabcd\n<abcd>\n")
+    -- The same holds for a change above the output, and for a file that a program changes.
+    local now = desk:window("+Loud").on
+    desk:line("home.md", "win say +Loud two")
+    reads(desk, "+Loud", "ready\n<one>\nabcd\n<abcd>\n<two>\n")
+    desk:type("+Loud", "<one>\nabcd\n<abcd>\n", now)
+    reads(desk, "+Loud", "<one>\nabcd\n<abcd>\n<two>\n")
+    desk:line("home.md", "New a.txt")
+    desk:type("a.txt", "one\ntwo\n")
+    desk:line("home.md", "win write a.txt/body 'one two three'")
+    local file = desk:text("a.txt", "three").on
+    desk:line("home.md", "win write a.txt/body 'zero one two three'")
+    desk:text("a.txt", "zero")
+    desk:type("a.txt", "one two three four", file)
+    reads(desk, "a.txt", "zero one two three four")
+  end, { files = { ["apps/Loud/main.tl"] = LOUD } })
+end
+
+local function test_a_shell_that_ended_starts_again_for_a_line()
+  Desk.run(function(desk)
+    shell(desk)
+    desk:types("+Shell", "kill -9 $PPID\n")
+    desk:over("+Shell")
+    local text = desk:window("+Shell").body
+    if not String.ends_with(text, "\n") then text = text .. "\n" end
+    desk:types("+Shell", (if text == desk:window("+Shell").body then "" else "\n" end))
+    desk:types("+Shell", "echo again\n")
+    desk:text("+Shell", "echo again\nagain\n$ ")
+  end)
+end
