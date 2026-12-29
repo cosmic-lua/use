@@ -2154,8 +2154,9 @@ local function plumbing()
     if ok == nil and press.line ~= nil then
       -- A click on the text of a line such as `plan.md:8:- a map` goes to that place too.
       local place_there = Lines.address(press.line!, function(name: string): boolean
-        return Fs.stat(place(name, name_of(from))) ~= nil
-      end)
+        local its, _ = Fs.status(place(name, name_of(from)))
+        return its ~= nil and not its.is_dir
+      end, true)
       if place_there ~= nil then
         ok, unopened = open(from, place_there)
       end
@@ -2652,14 +2653,13 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
       return true
     end
     local at = Lines.byte(window.body, numbers(rest)[1] or 0) + 1
+    local line = if prints(window) then window.body:match("[ \t]*([^\n]*)", Lines.start(window.body, Lines.at(window.body, at))) else nil end
     if at >= dot.from and at < dot.past then
-      plumb(window, String.trim(text), dot.past - 1)
+      plumb(window, String.trim(text), dot.past - 1, nil, line)
       return true
     end
     local name = Units.name(window.body, at)
-    if name == "" then return true end
-    local line = if prints(window) then Lines.start(window.body, Lines.at(window.body, at)) else nil end
-    plumb(window, name, at, Units.dotted(window.body, at), if line ~= nil then window.body:match("[ \t]*([^\n]*)", line) else nil end)
+    if name ~= "" then plumb(window, name, at, Units.dotted(window.body, at), line) end
     return true
   end,
   -- `key WHAT STATE` handles the shortcuts Run, Now and Shell (~/shortcuts.tl). STATE is JSON: `here`, whether the cursor is in the tag; `asking`, whether

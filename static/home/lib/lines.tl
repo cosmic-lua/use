@@ -57,12 +57,14 @@ function Lines.between(text: string, from: integer, to: integer): string
   return tostring(first) .. (if last > first then "," .. tostring(last) else "" end)
 end
 
---- Returns the address at the start of a line that a program printed, such as `plan.md:8` for `plan.md:8:- a map`. A line of `grep` can also have the form
---- `plan.md-8-text`, and a compiler adds a column after the line. `exists` tells whether a name is that of a file. Returns nil if there is no address.
-function Lines.address(text: string, exists: function(name: string): boolean): string?
-  for past, line in text:gmatch("()[:%-](%d+)%f[%D]") do
-    local name = text:sub(1, past - 1)
-    if name ~= "" and exists(name) then return name .. ":" .. line end
+--- Returns the address at the start of `text` that a program printed, such as `plan.md:8` for `plan.md:8:- a map`. A compiler adds a column after the
+--- line. If `whole` is true, `text` is a whole line, and can also have the form `plan.md-8-text` of `grep`. `exists` tells whether a name is that of a
+--- file. Returns nil if there is no address.
+function Lines.address(text: string, exists: function(name: string): boolean, whole?: boolean): string?
+  for past, sign, line, after in text:gmatch("()([:%-])(%d+)%f[%D]()") do
+    local name, next_one = text:sub(1, past - 1), text:sub(after, after)
+    local ends = if sign == ":" then next_one:find("[%w_]") == nil else whole == true and next_one == "-" end
+    if ends and name ~= "" and exists(name) then return name .. ":" .. line end
   end
   return nil
 end

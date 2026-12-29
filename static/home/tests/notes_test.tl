@@ -147,6 +147,9 @@ local function test_a_click_on_a_line_of_grep_goes_to_that_line()
     desk:text("proj/+echo", "in main")
     goes("proj/+echo", "text", "proj/plan.md", "- snacks")
     goes("proj/+echo", "plan.md:3", "proj/plan.md", "- a map")
+    -- A name of a missing file is no address in another file.
+    desk:line("home.md", "win plumb proj/plan.md-3-old")
+    desk:text("+Errors", "proj/plan.md-3-old: there is no such file")
   end, { files = { ["proj/plan.md"] = "# Bring\n- tickets\n- a map\n- snacks\n", ["proj/b:4:c.txt"] = "one\nx map\n" } })
 end
 
