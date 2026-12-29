@@ -364,13 +364,13 @@ final class WindowView: Plain, Owner {
   /// The cursor has left the text.
   func left() { if state.console && (completing || completes) { complete("end") } }
 
-  /// Takes letters that the person typed in a rendered text.
+  /// Takes letters that the person typed or pasted in a rendered text. A tag is one line, so there lines become one.
   func begins(_ letters: String) {
     if state.free && held == nil {
       // In a text that belongs only to the person, typing continues at its end.
       if self.letters == nil { self.letters = ""; page?.write("\(id)/ctl", "edit") }
       self.letters! += letters
-    } else { begin(letters) }
+    } else { begin(letters.split(whereSeparator: \.isNewline).joined(separator: " ")) }
   }
   /// Makes the tag ready for words, which begin with `text`. The program returns the previous line afterwards.
   func begin(_ text: String = "") { if !asking { tag_.mode = "words" }; tag_.does("words", "{}"); tag_.enters(text) }
