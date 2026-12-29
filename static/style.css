@@ -37,7 +37,7 @@ body { user-select: none; -webkit-user-select: none; }
 .line { flex: none; display: flex; box-sizing: border-box; background: var(--tag); border-bottom: 1px solid var(--line); }
 /* A tag that gets more rows while the person types lies over the text below it, and the text does not move (app.js). `--over` is the height of that part. */
 .line { margin-bottom: calc(var(--over, 0px)*-1); } .window > .line { margin: calc(var(--over, 0px)*-1*var(--tag-side, 0)) 0 calc(var(--over, 0px)*(var(--tag-side, 0) - 1)); }
-.window.covers { overflow: visible; z-index: 3; } .window.covers > .line, .line.covers { position: relative; z-index: 3; } .page > .line.covers { z-index: 4; }
+.window.covers { overflow: visible; z-index: 3; } .window.covers > :is(.body, .plain) { clip-path: polygon(0 0, 100% 0, 100% var(--rest), 0 var(--rest)); } .window.covers > .line, .line.covers { position: relative; z-index: 3; } .page > .line.covers { z-index: 4; }
 /* The side of the tag of a window: 0 is the top, and 1 is the bottom (home/theme.tl). */
 .window > .line { order: calc(var(--tag-side, 0) * 2); border: solid var(--line); border-width: calc(var(--tag-side, 0) * 1px) 0 calc((1 - var(--tag-side, 0)) * 1px); } .window > .secret { order: 1; margin-bottom: 14px; } .window > :is(.body, .plain) { order: 1; }
 .column > .line { background: var(--column); } .page > .line { background: var(--top); }
@@ -89,7 +89,7 @@ body { user-select: none; -webkit-user-select: none; }
 /* The commands that have nothing to do now, such as `Undo` before a change. */
 ::highlight(dim) { color: color-mix(in srgb, var(--soft) 45%, var(--tag)); }
 /* The command under the mouse looks like a button (app.js). */
-.button { position: fixed; z-index: 1; border: 1px solid var(--link); border-radius: var(--round); background: color-mix(in srgb, var(--link) 14%, transparent); pointer-events: none; }
+.button { position: fixed; z-index: 5; border: 1px solid var(--link); border-radius: var(--round); background: color-mix(in srgb, var(--link) 14%, transparent); pointer-events: none; }
 .button.down { background: color-mix(in srgb, var(--link) 34%, transparent); }
 /* The selection, and the marks of a program. */
 ::highlight(held) { background: var(--pick); }
@@ -100,7 +100,7 @@ body { user-select: none; -webkit-user-select: none; }
 ::highlight(found) { background: var(--marked); }
 /* A brief highlight of a change by someone else: the new words, or the position of a deletion. */
 ::highlight(new) { background: var(--new); }
-.gone { position: fixed; z-index: 1; background: var(--gone); pointer-events: none; }
+.gone { position: fixed; z-index: 5; background: var(--gone); pointer-events: none; }
 /* The field for a hidden text (app.js). */
 .secret { flex: none; margin: 14px var(--pad) 0; padding: 7px 10px; border: 1px solid var(--link); border-radius: var(--round); background: var(--field); color: inherit; font: var(--mono-size)/1.5 var(--mono); outline: 0; }
 .body { flex: 1; min-height: 0; overflow: auto; padding: 14px var(--pad) 40px; outline: 0; overflow-wrap: anywhere; }
