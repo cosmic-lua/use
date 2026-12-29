@@ -81,12 +81,15 @@ const button = {
 };
 /** The tag of `owner`, which has an `id` and a `kind`. */
 class Tag {
-  words = [];
+  words = []; dim = [];
   static all = new Set();
   /** Colors the commands in all tags. */
   static mark() {
     button.follow(); const all = [...Tag.all], here = tag => tag.element.parentElement?.matches(':hover, :focus-within, .current > .line');
-    CSS.highlights?.set('command', new Highlight(...all.filter(here).flatMap(tag => tag.commands()))); CSS.highlights?.set('quiet', new Highlight(...all.filter(tag => !here(tag)).flatMap(tag => tag.commands())));
+    // `Put` says that a text is not saved, so it stands out in each window.
+    const lit = tag => tag.commands().filter(range => here(tag) || (tag.owner.kind === 'window' && range.toString() === 'Put'));
+    CSS.highlights?.set('command', new Highlight(...all.flatMap(lit))); CSS.highlights?.set('quiet', new Highlight(...all.filter(tag => !here(tag)).flatMap(tag => tag.commands()))); CSS.highlights?.set('dim', new Highlight(...all.flatMap(tag => tag.commands(true))));
+    if (CSS.highlights) CSS.highlights.get('command').priority = 1;
   }
   constructor(owner) {
     const element = made('tag');
@@ -115,11 +118,11 @@ class Tag {
     for (const type of ['pointerenter', 'focus', 'blur']) element.addEventListener(type, () => Tag.mark());
     for (const [type, down] of [['pointerdown', true], ['pointerup', false], ['pointerleave', false]]) element.addEventListener(type, () => button.element.classList.toggle('down', down));
     // A tap on a command does not move the cursor, so the keyboard stays closed. Quick clicks on a command each run it, and select nothing.
-    element.addEventListener('mousedown', event => { const word = (finger || event.button === 0) && this.under(event)?.toString(); if (word && (finger || word === 'Talk' || event.detail > 1)) event.preventDefault(); });
+    element.addEventListener('mousedown', event => { const word = (finger || event.button === 0) && this.under(event)?.toString(); if ((word && (finger || word === 'Talk' || event.detail > 1)) || (finger && this.under(event, true))) event.preventDefault(); });
     element.addEventListener('click', event => {
       if (finger) {
         const word = this.under(event);
-        if (word) this.press(word.toString());
+        if (word) this.press(word.toString()); else if (this.under(event, true)) return;
         // If text is selected in the window, the typed words are about that text, as after a selection by mouse.
         else if (owner.held?.text && !owner.held.jumped && !owner.asking && !owner.seeking) owner.begin();
         return;
@@ -131,17 +134,17 @@ class Tag {
       if (box && over(box, event)) this.press(range.toString());
     });
   }
-  /** Returns the ranges of the commands, according to the program. */
-  commands() {
+  /** Returns the ranges of the commands, according to the program, or if `dim` is true, of those that have nothing to do now. */
+  commands(dim = false) {
     const node = this.element.firstChild;
     if (node?.nodeType !== Node.TEXT_NODE) return [];
-    return this.words.filter(([, end]) => end <= node.length).map(([start, end]) => {
+    return this.words.filter(([start, end]) => end <= node.length && this.dim.some(([from]) => from === start) === dim).map(([start, end]) => {
       const range = new Range(); range.setStart(node, start); range.setEnd(node, end);
       return range;
     });
   }
-  /** Returns the command under a finger, with a larger margin than for a mouse. */
-  under({clientX: x, clientY: y}) { return this.commands().find(range => [...range.getClientRects()].some(({left, right, top, bottom}) => x >= left - 4 && x <= right + 4 && y >= top - 6 && y <= bottom + 6)); }
+  /** Returns the command under a finger, with a larger margin than for a mouse, or one that has nothing to do now if `dim` is true. */
+  under({clientX: x, clientY: y}, dim) { return this.commands(dim).find(range => [...range.getClientRects()].some(({left, right, top, bottom}) => x >= left - 4 && x <= right + 4 && y >= top - 6 && y <= bottom + 6)); }
   /** Returns the range of the command that contains the cursor. */
   at() {
     const {focusNode, focusOffset} = getSelection();
@@ -1054,17 +1057,32 @@ class Window {
   }
   /** Returns the position in the source under the mouse. */
   under_mouse({clientX, clientY}) {
-    const {typed, under, text} = this, {offsetNode, offset} = document.caretPositionFromPoint?.(clientX, clientY) ?? {}, places = this.places();
+    const {typed, under} = this, {offsetNode, offset} = document.caretPositionFromPoint?.(clientX, clientY) ?? {}, places = this.places();
     let node = offsetNode, at = offset;
     if (!this.rendered) { if (node && node !== typed) return undefined; node = under.firstChild; if (!offsetNode) at = typed.selectionStart; }
     if (!node || !(this.rendered ? this.body : under).contains(node)) return undefined;
+    // Beside a table the browser gives the whole text, so find the row or the block at the mouse, or else the next one.
+    if (this.rendered && (node === this.body || node.parentElement.closest('table')) && node.nodeType !== Node.TEXT_NODE) {
+      const area = it => it.getBoundingClientRect(), words = it => document.createTreeWalker(it, NodeFilter.SHOW_TEXT, one => one.data.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP);
+      const all = [...this.body.querySelectorAll(':scope > :not(table), tr')], its = all.findLast(it => clientY >= area(it).top && clientY <= area(it).bottom) ?? all.find(it => area(it).top > clientY);
+      const parts = its?.localName === 'tr' ? [...its.children].filter(it => it.textContent.trim()) : its ? [its] : [], part = parts.findLast(it => clientX >= area(it).left) ?? parts[0];
+      const past = part && clientY >= area(its).top && clientX > area(part).right, text = part && (past ? words(part).lastChild() : words(part).firstChild());
+      if (text) { node = text; at = past ? text.length : 0; }
+    }
     // The browser puts the cursor at the nearer side of a letter, but the letter itself is meant.
     if (at > 0 && node.nodeType === Node.TEXT_NODE && /\S/.test(node.data[at - 1] ?? '')) {
       const range = new Range(); range.setStart(node, at - 1); range.setEnd(node, at);
       const {left, right, top, bottom} = range.getBoundingClientRect();
       if (clientX >= left && clientX < right && clientY >= top && clientY <= bottom) at--;
     }
-    return this.rendered ? places.from(node, at, text) : this.visible.in(at);
+    if (!this.rendered) return this.visible.in(at);
+    // Above or below its block, the mouse is on an empty line between two blocks. In the source, that is the line beside the block.
+    const {top, bottom} = node.parentElement.closest('li, p, .body > *')?.getBoundingClientRect() ?? {}, source = places.of;
+    if (clientY < top) return Math.max(source.lastIndexOf('\n', places.from(node, at)), 0);
+    if (clientY > bottom) { const end = source.indexOf('\n', places.from(node, at)); return end < 0 ? source.length : /\s/.test(source[end + 1] ?? ' ') ? end + 1 : end; }
+    // At the right of the last letter, that letter is the nearest one, not the first letter of the next block.
+    const last = node.data?.slice(0, at).trimEnd().length;
+    return last && !node.data.slice(at).trim() ? places.from(node, last - 1) + 1 : places.from(node, at);
   }
   /**
    * Handles the second and later clicks at one position. While Option is held, the first click selects what three clicks select, and with Cmd or Ctrl
@@ -1083,12 +1101,12 @@ class Window {
     const at = times < 2 && !reach ? undefined : this.under_mouse(event);
     if (at === undefined) return;
     event.preventDefault();
-    const its = this.clicked = {down: true, to: at};
-    write(`${this.id}/ctl`, reach ? `reach ${at}` : `select ${at} ${times}`);
+    const its = this.clicked = {down: true, to: at}, only = altKey && event.detail === 1 ? ' only' : '';
+    write(`${this.id}/ctl`, reach ? `reach ${at}` : `select ${at} ${times}${only}`);
     const move = moved => {
       const to = this.under_mouse(moved);
       if (to === undefined || to === its.to) return;
-      its.to = to; write(`${this.id}/ctl`, reach ? `reach ${to}` : `select ${at} ${times} ${to}`);
+      its.to = to; write(`${this.id}/ctl`, reach ? `reach ${to}` : `select ${at} ${times} ${to}${only}`);
     };
     addEventListener('mousemove', move); addEventListener('mouseup', () => {
       removeEventListener('mousemove', move); its.down = false;
@@ -1472,6 +1490,10 @@ class Window {
     const fold = range.startContainer.parentElement?.closest('details'); if (fold) fold.open = true;
     const {box} = this, {top, bottom} = box.getBoundingClientRect(), its = range.getBoundingClientRect();
     if (its.top < top || its.bottom > bottom) box.scrollTop += its.top - top - 60;
+    // A table or a code block that is too wide scrolls sideways.
+    const wide = range.startContainer.parentElement?.closest('table, pre'); if (!wide || !box.contains(wide)) return;
+    const {left, right} = wide.getBoundingClientRect(), [first = its] = range.getClientRects();
+    if (first.left < left || first.right > right) wide.scrollLeft += first.left - left - 60;
   }
   /** Briefly highlights a change by someone else: the new words, or a line at the position of a deletion. */
   light(start, end) {
@@ -1963,7 +1985,7 @@ const heard = {
   layout({columns}) { document.querySelector('.page').classList.remove('loads'); lay(columns); },
   strip({count, first: id, shares}) { view.count = count; if (id) first = id; Object.assign(view.known, JSON.parse(shares ?? '{}')); view.lay(); room(); },
   tag({text}, one) { one?.tag.set(text); one?.fit?.(); },
-  words({name, ranges}, one) { if (one) { one.name = name; one.tag.words = ranges; Tag.mark(); } },
+  words({name, ranges, dim}, one) { if (one) { one.name = name; one.tag.words = ranges; one.tag.dim = dim; Tag.mark(); } },
   status({html, work, says, listens}, one) { if (one) { one.status.innerHTML = html; if (one.kind === 'window') { one.element.classList.toggle('listens', Boolean(listens)); one.works(work ?? '', says ?? ''); one.fit(); } Tag.mark(); } },
   state({state}, one) { one?.state(state); },
   body({text, n, anew}, one) { if (one) { room(); one.on = n; if (anew) { one.box.scrollTop = 0; one.follows = true; } one.set(text); } },

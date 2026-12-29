@@ -54,8 +54,9 @@ local record Part
   --- The last state of a window.
   mut state?: Host.State
   mut marks: string
-  --- The words of the tag that are commands.
+  --- The words of the tag that are commands, without those that have nothing to do now, which are in `dim`.
   mut words: {string}
+  mut dim: {string}
   --- The selection, which goes with each action.
   mut held?: Held
 end
@@ -88,7 +89,7 @@ end
 local function part_of(parts: mut {string: Part}, id: string): Part
   local part = parts[id]
   if part == nil then
-    part = { id = id, tag = "", body = "", full = false, html = "", status = "", says = "", marks = "", words = {} }
+    part = { id = id, tag = "", body = "", full = false, html = "", status = "", says = "", marks = "", words = {}, dim = {} }
     parts[id] = part
   end
   return part
@@ -162,11 +163,17 @@ local class Desk
       elseif kind == "status" then
         part.status, part.says = html, said.says or ""
       elseif kind == "words" then
-        local all: mut {string} = {}
-        for _, range in ipairs(assert(said.ranges)) do
-          all[#all + 1] = units(part.tag, range[1]!, range[2]!)
+        local all, dim: mut {string}, mut {string} = {}, {}
+        for _, range in ipairs(assert(said.dim)) do
+          dim[#dim + 1] = units(part.tag, range[1]!, range[2]!)
         end
-        part.words = all
+        for _, range in ipairs(assert(said.ranges)) do
+          local word = units(part.tag, range[1]!, range[2]!)
+          if (" " .. table.concat(dim, " ") .. " "):find(" " .. word .. " ", 1, true) == nil then
+            all[#all + 1] = word
+          end
+        end
+        part.words, part.dim = all, dim
       elseif kind == "select" or kind == "show" then
         -- A place that the program shows is not a selection of the person.
         local from, to = assert(said.from), assert(said.to)

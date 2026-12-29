@@ -35,7 +35,7 @@ Press Cmd+F in a window. `Look` appears after the bar of its tag. Type the words
 
 - Click a link to go to its file. Click `Back` at the top of the page, or the Back button of the browser, to return.
 - Hold Cmd and click any word to follow it. The name of a file opens the file. Any other word selects the next place in the text that has the word. Click again without moving the mouse to go on.
-- An address such as `~/practice/plan.md:5` is a link to line 5 of a file. You can write one in any text.
+- An address such as `~/practice/plan.md:5` is a link to line 5 of a file. You can write one in any text. In the output of a program, a line that starts with one, such as a line of `grep -n`, leads there from each of its words.
 
 ## try it
 

@@ -74,6 +74,8 @@ body { user-select: none; -webkit-user-select: none; }
 ::highlight(command) { color: var(--link); }
 /* The commands in inactive windows are paler, so that the names stand out. */
 ::highlight(quiet) { color: var(--soft); }
+/* The commands that have nothing to do now, such as `Undo` before a change. */
+::highlight(dim) { color: color-mix(in srgb, var(--soft) 45%, var(--tag)); }
 /* The command under the mouse looks like a button (app.js). */
 .button { position: fixed; z-index: 1; border: 1px solid var(--link); border-radius: var(--round); background: color-mix(in srgb, var(--link) 14%, transparent); pointer-events: none; }
 .button.down { background: color-mix(in srgb, var(--link) 34%, transparent); }
@@ -136,9 +138,14 @@ blockquote { margin: 1em 0; padding: 1px 0 1px 14px; border-left: 3px solid var(
 .body > blockquote { border-color: var(--link); color: var(--ink); } .body > blockquote:not(:first-child) { margin-top: 1.8em; }
 /* The time is at the right of the first line of the quote. */
 .body > p:has(> time:only-child):has(+ blockquote) { float: right; margin: 1.05em 0 0 16px; }
-th, td { padding: 3px 14px 3px 0; text-align: left; border-bottom: 1px solid var(--line); }
-/* A right-aligned column has numbers, and it keeps its width in a narrow window. */
-:is(th, td)[align=right] { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; } td > time { white-space: nowrap; }
+/* A table has a line above, a line below and a thinner one under its heading. If it is wider than the text, it scrolls sideways between them. */
+table { display: block; width: fit-content; overflow-x: auto; border: solid var(--line); border-width: 2px 0; border-collapse: collapse; } .body table { max-width: min(100%, var(--width)); }
+th, td { padding: 5px 28px 5px 0; text-align: right; vertical-align: top; overflow-wrap: break-word; font-variant-numeric: tabular-nums; } :is(th, td):last-child { padding-right: 0; }
+/* In the list of a folder (lib/folder.tl), a long name breaks in place of the scroll. */
+table:has(th > a[href^="!Sort "]) td > a { overflow-wrap: anywhere; }
+thead:not(:only-child) { border-bottom: 1px solid var(--line); } tr:first-child > * { padding-top: 7px; } tr:last-child > * { padding-bottom: 7px; }
+/* Markdown aligns a column by its signs: `:---` left, `:---:` in the middle. A column with `---:` keeps its width in a narrow window. */
+[align=left] { text-align: left; } [align=center] { text-align: center; } [align=right], td > time { white-space: nowrap; }
 /* The result of a view in place of a block (lib/parts.tl). */
 .block { margin: 0 0 .9em; } .block .stack { display: grid; gap: 8px; } .block .row { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
 .block label, .choice { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; } .block .stack > label > span:first-child, .block .stack > .choice > span:first-child { flex: none; min-width: 7em; color: var(--soft); }
