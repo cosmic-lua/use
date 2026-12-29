@@ -4,7 +4,7 @@ An agent is a program that gives your words to a model, and does the work that t
 
 ## start one
 
-You need a key of a company that has models: Anthropic, Google, OpenAI or OpenRouter.
+You need a key of a company that has models: Anthropic, Google, OpenAI or OpenRouter. With Claude Code on your computer you need none: see below.
 
 1. Open [practice/plan.md](~/practice/plan.md). An agent works in the folder of the window that starts it.
 2. Type `Agent` after the bar of its tag and press Enter. The window `practice/+Agent` opens and lists the models.

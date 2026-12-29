@@ -194,7 +194,7 @@ local function test_antigravity_by_the_bridge()
     desk:wait("the question again", function(): true?
       return if times(desk, "+Claude", "Which model?") == 2 then true else nil end
     end)
-    say(desk, "+Claude", "haiku", "claude/haiku answers here by Claude Code")
+    say(desk, "+Claude", "claude/haiku", "claude/haiku answers here by Claude Code")
     say(desk, "+Claude", "recall", "I know recall.")
     runs(desk, bridge, "agy", 0)
     assert(#assert(Fs.list(folder .. "/.agents/agents")) == 0, "no file of an agent stays")
@@ -215,6 +215,14 @@ local function test_both_ways_to_run_claude()
     say(desk, "+Agent2", "who are you", "haiku with medium, told agent.md.")
     desk:press("+Agent2", "Key")
     desk:text("+Agent2", "uses its own sign-in and no key")
+    -- A window goes from one way to the other, and the model learns how to start others of its kind.
+    desk:line("+Agent2", "Model opus")
+    desk:text("+Agent2", "claude-opus-5-6 answers here by the API of Anthropic")
+    desk:line("+Agent2", "Model claude/haiku")
+    desk:wait("Claude Code again", function(): true?
+      return if times(desk, "+Agent2", "claude/haiku answers here by Claude Code") == 2 then true else nil end
+    end)
+    say(desk, "+Agent2", "recall", "who are you")
     -- The next agent begins in the same way.
     desk:line("home.md", "Agent")
     desk:text("+Agent3", "claude/haiku answers here by Claude Code")
@@ -226,10 +234,14 @@ local function test_a_computer_that_gets_claude_code_later()
   with(function(desk, bridge)
     desk:line("home.md", "Claude sonnet low")
     desk:text("+Claude", "has no program `claude` in its PATH")
+    desk:line("+Claude", "hello")
+    desk:text("+Claude", "Your words wait for Claude Code")
     assert(Fs.mkdirs(bridge.home .. "/programs"))
     assert(Fs.write(bridge.home .. "/programs/claude", "#!/bin/sh\nexec '" .. ROOT .. "/tests/bridge/claude' \"$@\"\n"))
     assert(Fs.chmod(bridge.home .. "/programs/claude", 0x1ed))
-    say(desk, "+Claude", "hello", "You said hello.")
+    desk:follow("+Claude", "Try again")
+    desk:text("+Claude", "You said hello.")
+    assert(times(desk, "+Claude", "You said hello.") == 1, desk:picture())
   end, true)
 end
 
