@@ -1,5 +1,6 @@
 import AppKit
 import Host
+import LocalAuthentication
 
 /// Keeps the person's keys, by host.
 public protocol Keys: AnyObject {
@@ -276,7 +277,7 @@ public final class Page: NSView, Owner {
     let its = (bridge?.environment["BRIDGE"] ?? Bridge.person) + "/sign-in"
     if url.absoluteString == its { signs = nil; signIn(new: false) } else if url.absoluteString == its + "#new" { signIn(new: true) } else { NSWorkspace.shared.open(url) }
   }
-  /// Gives the machine the key of this app for the bridge. A bridge that does not know the key also needs the code that it printed (`new`).
+  /// Gives the machine the key of this app for the bridge. With `new` it also gives the code that the bridge printed, and makes a key if it holds none.
   private func signIn(new: Bool) {
     let file = places.disk.appendingPathComponent("bridge.json")
     Task { @MainActor [weak self, pass, code] in
@@ -284,12 +285,15 @@ public final class Page: NSView, Owner {
         let record = FileManager.default.fileExists(atPath: file.path) ? try Data(contentsOf: file) : nil
         var its = ""
         if new || record == nil {
-          guard let said = await code() else { return }
+          guard let said = await code() else { self?.signs = nil; return }
           // The person can also paste the whole address that the bridge printed.
           its = String(said.split(separator: "#").last ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         }
         var key = self?.signs
-        if key == nil, let record { key = try await pass.open(record) }
+        if key == nil, !new, let record {
+          // The record of another Mac opens nothing here, and a new key takes its place. The person cannot have caused another error than one of `LAError`.
+          do { key = try await pass.open(record) } catch where !(error is LAError) { self?.signIn(new: true); return }
+        }
         if key == nil { let made = try await pass.make(); try made.record.write(to: file, options: .atomic); key = made.key }
         self?.signs = its.isEmpty ? key : nil
         self?.write("page/bridge", key!.map { String(format: "%02x", $0) }.joined() + " " + its)

@@ -16,7 +16,7 @@ button.onclick = async () => {
   try {
     const known = localStorage.bridge, {id, key} = code ? await makePasskey(`bridge ${location.host}`) : await askPasskey({id: known && Uint8Array.fromBase64(known)});
     const got = await fetch('/sign-in', {method: 'POST', body: JSON.stringify({key: await derived(key), code})});
-    if (!got.ok) throw new Error(code ? 'the bridge printed another code later' : 'the bridge does not know this passkey');
+    if (!got.ok) throw new Error(code ? 'the bridge printed another code later' : 'the bridge does not know this passkey. For a new one, open the address that the bridge printed for it');
     localStorage.bridge = id.toBase64();
     location.replace('/');
   } catch (error) { says.textContent = `Not signed in: ${error.message}`; button.disabled = false; }

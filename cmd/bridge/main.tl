@@ -444,7 +444,7 @@ return function(_: {string}): integer
           Proc.exit(0)
         end)
       end
-      print(ORIGIN .. "/sign-in" .. (if Fs.stat(KEY) == nil then "#" .. CODE else "" end) .. "\nThe code for an app: " .. CODE)
+      print(ORIGIN .. "/sign-in" .. (if Fs.stat(KEY) == nil then "#" .. CODE else "" end) .. "\nFor a new app: " .. CODE .. "\nFor a new passkey: " .. ORIGIN .. "/sign-in#" .. CODE)
     end,
     on_stop = function(_: Net.Server)
       -- A signal ends the bridge while the app is there.
