@@ -28,7 +28,7 @@ require('./try.cjs')(async (page, url, {hit}) => {
   at = SHORT.indexOf('One') + 3; await type([at, at], () => page.keyboard.type(' more')); same('typed in its heading', [(await shows()).includes('first words'), (await body()).includes('## One more\n\nfirst words')], [false, true]);
   // What a person selects by the mouse has its position in the whole text.
   await field.evaluate(it => { const at = it.value.indexOf('last'); it.focus(); it.setSelectionRange(at, at + 4); it.dispatchEvent(new Event('select')); }); await run('home.md', 'win cat p.md/where'); 
-  await field.evaluate(it => { it.focus(); const at = it.value.indexOf('last'); it.setSelectionRange(at, at + 4); it.dispatchEvent(new Event('select')); }); await page.keyboard.press('ControlOrMeta+Enter'); await wait(700);
+  await field.evaluate(it => { it.focus(); const at = it.value.indexOf('last'); it.setSelectionRange(at, at + 4); it.dispatchEvent(new Event('select')); }); await page.keyboard.press('ControlOrMeta+Alt+m'); await wait(700);
   same('a note has the right address', (await win('+Notes').locator('.body').innerText().catch(() => '')).includes('p.md:19'), true);
   await win('+Notes').locator('.tag').evaluate(it => { it.focus(); }); await word('+Notes', 'Del');
   // A line break at the end of the heading opens the section, so that nothing disappears.

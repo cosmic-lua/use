@@ -22,6 +22,8 @@ If this window is small, click the small box at the left of its tag. The window 
 3. The bar is empty again, ready for another line. Press Up to bring back the last line, change it to `echo again`, and press Enter. Up goes further back, and Down returns to what you typed. In a window with output, the first line of this history is the one that made it.
 4. Click `Del` in the tag of `guide/+echo`. The window closes.
 
+If you prefer a window where you type one line after the other, as in a terminal, click [Shell](<!Shell>). [The next part](02-commands.md) begins with it.
+
 The part of a name before the slash is a folder. If the part after it starts with `+`, the window is not a file. It is the output of a program, or a text that you did not save.
 
 If you delete the bar by accident, type `|` again. The page then knows where your line begins.
@@ -57,4 +59,4 @@ The line at the top of the page is a tag too. Its commands are for the whole pag
 
 If you do not know a command, find it in [the list of all commands](commands.md).
 
-Next: [Files](02-files.md)
+Next: [Commands](02-commands.md)
