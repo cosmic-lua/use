@@ -57,11 +57,7 @@ export function write(path, data, lines, at) {
   // The number of the last update of the text that this change was made in.
   const [, id] = /^(.+)\/body$/.exec(path) ?? [], on = parts.get(id)?.on;
   sent.set(writes, {name: named(path, data), at: performance.now()});
-<<<<<<< HEAD
-  machine.postMessage({n: writes, path, data, on, lines, at});
-=======
-  machine.postMessage({n: writes, path, data, on, lines}); return writes;
->>>>>>> origin/main
+  machine.postMessage({n: writes, path, data, on, lines, at}); return writes;
 }
 
 /** Returns whether the mouse is on a word with the rectangle `box`. */
