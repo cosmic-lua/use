@@ -392,7 +392,8 @@ local going: Going = {
   end,
   recall = function(_: Part?, _: string): (true) | (nil, Failure) return true end,
   fresh = {}, asker = "", children = {}, over = false,
-  unkept = false, full = false, source = Own.source("windows"), port = 0, status = "", notice = function(_: string) end, noticed = 0, words = "", view = View.new(2), layout = function(): {Host.Column}
+  unkept = false, full = false, source = Own.source("windows"), port = 0, status = "", notice = function(_: string)
+  end, noticed = 0, words = "", view = View.new(2), layout = function(): {Host.Column}
     return {}
   end, shows = function() end, bring = function(_: string)
   end, turn = function(_: integer): (true) | (nil, Failure) return true end, last_in = function(_: Part): Part?
@@ -4364,7 +4365,9 @@ going.notice = function(text: string)
   local mine = going.noticed
   local function says_it()
     -- The matches of a completion are there now, and the words follow them.
-    if going.completing == nil or going.completing!.id ~= "page" then tell({ kind = "status", id = "page", html = Shown.line(going.passing or going.status) }) end
+    if going.completing == nil or going.completing!.id ~= "page" then
+      tell({ kind = "status", id = "page", html = Shown.line(going.passing or going.status) })
+    end
   end
   says_it()
   Poll.spawn(function()
@@ -4906,7 +4909,11 @@ local function write(path: string, data: string, person: boolean, asker?: string
       going.notice(data)
       return true
     end
-    if part == false then going.status, going.passing, going.noticed = data, nil, going.noticed + 1 else part.status = data end
+    if part == false then
+      going.status, going.passing, going.noticed = data, nil, going.noticed + 1
+    else
+      part.status = data
+    end
     if part == false and going.completing ~= nil and going.completing!.id == "page" then
       return true
     end
