@@ -6,8 +6,6 @@
 const RELAY = 'https://cosmic-sign-in.cosmic-as.workers.dev';
 /** How long before its end a token is renewed, and the time between two tries, in ms. */
 const EARLY = 300_000, AGAIN = 60_000;
-/** How long a code lasts if the service does not say it, in seconds. */
-const LASTS = 900;
 const DEVICE = 'code:';
 /** Returns the parts of an answer without a token that a program needs. */
 const refusal = ({error = 'the answer is not complete', error_description, interval}) => ({error, error_description, interval});
@@ -29,11 +27,11 @@ export class Services {
   get variables() { return Object.fromEntries(this.list.map(it => [it.variable, `key:${it.host}`])); }
   /** The hosts whose requests must come through `signed`. */
   get hosts() { return [new URL(RELAY).host, ...this.list.map(it => it.host)]; }
-  /** The list for programs, with the addresses of the relay. So the other addresses at the hosts of a sign-in stay reachable through a tailnet. */
+  /** The list for programs, with the addresses of the relay. So the hosts of a sign-in, such as github.com, stay reachable through a tailnet. A program that uses an address of the service itself through an exit node gets a real token. */
   get relayed() { return this.list.map(it => ({...it, code: relayed(it.code), token: relayed(it.token)})); }
   /**
    * The name in the file of the keys for what this module stores for a service, as JSON: `token`, `refresh`, the token that makes a new one, `ends`, the time
-   * in ms at which the token ends, `client`, and `asked`, the answer with the code of the sign-in that waits for the person, `until` it ends. It has a space, so it is not the name of a host with a key.
+   * in ms at which the token ends, `client`, and `asked`, the `code` and the `device` code of the newest sign-in that waits for the person. It has a space, so it is not the name of a host with a key.
    */
   static name({host}) { return `sign-in ${host}`; }
   kept(service) { return JSON.parse(this.keys.all.get(Services.name(service)) ?? '{}'); }
@@ -59,28 +57,21 @@ export class Services {
   /** Answers a request of a program to `address`, the `code` or the `token` of the service. The answer has names in place of the token and of the device code. */
   async asked(service, address, how) {
     const fields = new URLSearchParams(await new Response(how.body).text());
-    const {asked} = this.kept(service), waits = asked?.until > Date.now() ? asked : null;
     if (address === service.code) {
-      const gives = ({until, ...said}) => Response.json({...said, device_code: DEVICE + said.user_code, expires_in: Math.floor((until - Date.now()) / 1000)});
-      // The person can be at the service with this code. A phone often drops a page then, and the next one asks again.
-      if (waits) return gives(waits);
-      const {said} = await post(address, fields);
-      if (!said.device_code || !said.user_code) return Response.json(refusal(said), {status: 400});
-      const now = {...said, until: Date.now() + (said.expires_in ?? LASTS) * 1000};
-      await this.change(service, kept => { kept.asked = now; });
-      return gives(now);
+      const {status, said} = await post(address, fields), {device_code: device, user_code: code} = said;
+      if (!device || !code) return Response.json(refusal(said), {status: 400});
+      await this.change(service, kept => { kept.asked = {code, device}; });
+      return Response.json({...said, device_code: DEVICE + code}, {status});
     }
     const code = fields.get('device_code');
     if (code !== null) {
-      if (DEVICE + waits?.user_code !== code) return Response.json({error: 'expired_token'}, {status: 400});
-      fields.set('device_code', waits.device_code);
+      const {asked} = this.kept(service);
+      // Another program can have started a newer sign-in.
+      if (!asked || DEVICE + asked.code !== code) return Response.json({error: 'expired_token'}, {status: 400});
+      fields.set('device_code', asked.device);
     }
     const {status, said} = await post(address, fields);
-    if (!said.access_token) {
-      // The next sign-in needs a new code.
-      if (code !== null && !['authorization_pending', 'slow_down'].includes(said.error)) await this.change(service, kept => { if (kept.asked?.device_code !== waits.device_code) return false; delete kept.asked; });
-      return Response.json(refusal(said), {status: 400});
-    }
+    if (!said.access_token) return Response.json(refusal(said), {status: 400});
     await this.change(service, (kept, all) => { delete kept.asked; Services.take(service, said, fields.get('client_id'), kept, all); });
     return Response.json({access_token: `key:${service.host}`, token_type: 'bearer', scope: said.scope}, {status});
   }

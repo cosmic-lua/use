@@ -107,8 +107,12 @@ local function test_the_sign_in_to_github()
     it:text("+GitHub", "WDJB-MJHT")
     local before = polls
     while not (polls > before) do assert(Clock.sleep(Clock.ms(20))) end
-    same(it:sh("cosmic -e 'print(require(\"cosmic.json\").decode_object(require(\"cosmic.oauth\").post(\"https://github.com/login/device/code\", {}, { client_id = \"" .. CLIENT .. "\", timeout_ns = 9000000000 })!.body)![\"device_code\"])'"), "code:WDJB-MJHT")
-    assert(codes == 1, "a program that asks again gets the code that waits")
+    -- Its program can also end there. The next one goes on with the same code.
+    it:command("+GitHub", "Del")
+    it:is("no window", "!!its.window('+GitHub')", false)
+    it:line("home.md", "GitHub")
+    it:text("+GitHub", "WDJB-MJHT")
+    assert(codes == 1, tostring(codes) .. " codes")
     entered = true
     it:text("+GitHub", "octocat")
     assert(made == 2, "the token was renewed before its end")

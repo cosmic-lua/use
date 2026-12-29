@@ -184,16 +184,17 @@ try {
     ...['boot.tl', ...HOME_FILES.map(name => `home/${name}`)].map(name => fetch(name).then(async got => { if (!got.ok) throw new Error(`${name} did not load (${got.status})`); return new Uint8Array(await got.arrayBuffer()); }))]);
   reached('files'); const disk = await opened(module), old = disk && await before(disk, module);
   reached('disk');
+  services = new Services(JSON.parse(new TextDecoder().decode(came[HOME_FILES.indexOf('services.json')])), keys);
+  const listed = encoder.encode(JSON.stringify(services.relayed));
   const digest = async parts => new Uint8Array(await crypto.subtle.digest('SHA-256', await new Blob(parts).arrayBuffer())).toHex(), streams = [happened, said];
   const own = disk ? {} : await first(loading);
   if (disk) await build(disk, loading, await digest([bytes.sum, boot, ...came])).catch(error => console.warn(`the compiled programs are not on the disk: ${error.message}`));
   // A new version of these files starts the machine again.
-  const sum = await digest([String(PLAIN), boot, ...came]);
+  const sum = await digest([String(PLAIN), boot, ...came, listed]);
   reached('built');
-  services = new Services(JSON.parse(new TextDecoder().decode(came[HOME_FILES.indexOf('services.json')])), keys);
   tailnet = new Tailnet({keys, own: services.hosts, module, cosmic: bytes, fault});
   const made = new Host({measure: hosted, args: ['cosmic', '--database', '/cosmic.db', 'machine', `${DISK}/machine.db`], workers: crossOriginIsolated,
-    files: {...own, '/cosmic.db': bytes, '/boot/main.tl': boot, '/boot/lib/own.tl': came[HOME_FILES.indexOf('lib/own.tl')], ...Object.fromEntries(HOME_FILES.map((name, n) => [`/use/${name}`, came[n]])), '/use/services.json': encoder.encode(JSON.stringify(services.relayed))},
+    files: {...own, '/cosmic.db': bytes, '/boot/main.tl': boot, '/boot/lib/own.tl': came[HOME_FILES.indexOf('lib/own.tl')], ...Object.fromEntries(HOME_FILES.map((name, n) => [`/use/${name}`, came[n]])), '/use/services.json': listed},
     env: {PATH: '/bin', TERM: 'dumb', COSMIC_BUILD_HOME: `${DISK}/builds`, XDG_CACHE_HOME: `${DISK}/cache`, COSMIC_MEASURE: MEASURES, ...services.variables, ...PLAIN && {PLAIN: '1'}}, schemes: tailnet.schemes(fetching(bridged(services.signed(fetch)))), out: (fd, bytes) => (fd === 1 ? happened : broken)(bytes)});
   if (disk) made.mount(DISK, disk);
   if (old) made.mount('/before', old);
