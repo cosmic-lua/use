@@ -192,6 +192,14 @@ final class WindowView: Plain, Owner {
     if rendered && sheet.reveal(range) == nil { return }
     hold(range, jumped: true); view.sight(view.selectedRange())
   }
+  /// The place for the pointer: on the first letter of the selection, or if that is not in sight, at the start of the text in sight.
+  var spot: NSPoint {
+    let seen = scroll.documentVisibleRect, at = view.selectedRange().location
+    let box = view.boxes(NSRange(location: at, length: at < view.content.length ? 1 : 0)).first { seen.contains(NSPoint(x: $0.midX, y: $0.midY)) }
+    let start = NSPoint(x: seen.minX + body.look.pad + 4, y: seen.minY + min(10 + body.look.high, seen.height / 2))
+    let point = box.map { NSPoint(x: $0.minX + 4, y: $0.maxY - 4) } ?? start
+    return view.convert(point, to: nil)
+  }
   /// Selects a part of the source, or nothing if it is empty.
   func hold(_ range: NSRange, jumped: Bool = false) {
     selecting = true; defer { selecting = false }
@@ -248,9 +256,10 @@ final class WindowView: Plain, Owner {
   func pressed(_ command: String) { page?.write("\(id)/ctl", command); pressing = true }
   /// Returns the selection for the program, or the cursor of a window that can be edited.
   var dot: [String: Any] { held?.json ?? (rendered ? [:] : { let at = NSMaxRange(body.selectedRange()); return ["text": "", "start": at, "end": at] }()) }
-  /// Follows the word at a position, or the selection if it contains the position. Reports `again` if the mouse has not moved since the last time.
+  /// Follows the word at a position, or the selection if it contains the position. Reports `again` if the pointer has not moved since the last time.
   func look(_ at: Int, _ event: NSEvent) {
-    let point = event.locationInWindow, again = looked.map { hypot($0.x - point.x, $0.y - point.y) < 4 } == true; looked = point
+    page?.hand.asks()
+    let point = event.locationInWindow, again = page?.hand.came != true && looked.map { hypot($0.x - point.x, $0.y - point.y) < 4 } == true; looked = point
     page?.write("\(id)/ctl", "held \(json(held?.json ?? [:]))\nlook \(at)\(again ? " again" : "")")
   }
   /// Returns the address of a link without its escapes, as one line. A web address stays as it is.
@@ -262,7 +271,8 @@ final class WindowView: Plain, Owner {
   private static func plain(_ text: String) -> String { (text.removingPercentEncoding ?? text).replacing(/\s*\n\s*/, with: " ") }
   /// Follows a link, or runs its command.
   func follow(_ to: String, open: String?) {
-    if to.hasPrefix("!") { return tag_.press(Self.plain(String(to.dropFirst()))) }
+    if to.hasPrefix("!") { let what = Self.plain(String(to.dropFirst())); page?.hand.asks((id, what)); return tag_.press(what) }
+    page?.hand.asks()
     page?.write("\(id)/ctl", "plumb \(open ?? Self.address(to))")
   }
   /// Requests the next larger unit, or the previous one.
