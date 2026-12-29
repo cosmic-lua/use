@@ -5309,7 +5309,7 @@ local function read(path: string, asker?: string): (string) | (nil, Failure)
     end
     -- A place that this program shows, such as that of a link, is not what the person selected.
     local its = part.selected
-    return if its == nil or its["jumped"] == true or (Json.string_of(its["text"]) or "") == "" then "" else quoted_of(part, its) end
+    return if its == nil or its["jumped"] == true or String.trim(Json.string_of(its["text"]) or "") == "" then "" else quoted_of(part, its) end
   elseif part.windows == nil and file == "ctl" then
     return assert(Json.encode_any(state(part))) .. "\n"
   elseif part.windows == nil and file == "values" then

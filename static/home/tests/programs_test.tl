@@ -67,11 +67,13 @@ local function test_a_program_reads_what_the_person_selected()
   Desk.run(function(desk)
     desk:line("home.md", "win plumb s.md")
     desk:window("s.md")
+    local count = 0
     --- Returns what `win cat s.md/sel` prints.
     local function selected(): string
-      desk:line("home.md", "win cat s.md/sel > out; echo over")
-      desk:over("+win")
-      return desk:file("out") or "no file"
+      count = count + 1
+      local name = "out" .. tostring(count)
+      desk:line("home.md", "win cat s.md/sel > part; mv part " .. name)
+      return desk:wait("the file " .. name, function(): string? return desk:file(name) end)
     end
     assert(selected() == "", selected())
     -- The window of the person is another one, and the program has not heard of the selection.
