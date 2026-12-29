@@ -81,9 +81,11 @@ end
 
 --- The last words of the agents that ended with an error, by id.
 local whys: mut {string: string} = {}
---- Returns the failure of the agent `id`, whose program is called `name`, after its process has ended.
-function Bridge.ended(id: string, name: string): Failure
+--- Returns the failure of the agent `id`, whose program is called `name`, after its process has ended. `unsent` is why a line did not reach it: it
+--- says less than the last words of the agent.
+function Bridge.ended(id: string, name: string, unsent: Failure?): Failure
   local why = whys[id] or ""
+  if why == "" and unsent ~= nil then return unsent end
   return Failure.new(name .. " ended" .. (if why ~= "" then ": " .. why else ". The terminal of the bridge shows why" end))
 end
 

@@ -41,7 +41,7 @@ local function test_the_bridge_of_an_app()
     assert(free:close())
     local cosmic <const> = ROOT .. "/bin/cosmic"
     local bridge = assert(Child.start({ cosmic, ROOT .. "/cmd/bridge/main.tl", port }, {
-      env = { HOME = home, XDG_CACHE_HOME = Env.get("XDG_CACHE_HOME") or ((Env.get("HOME") or "") .. "/.cache"), COSMIC = cosmic, PATH = ROOT .. "/tests/bridge:" .. (Env.get("PATH") or ""), BRIDGE_SESSION = secret },
+      env = { HOME = home, XDG_CACHE_HOME = Env.get("XDG_CACHE_HOME") or ((Env.get("HOME") or "") .. "/.cache"), COSMIC = cosmic, PATH = home .. "/programs:" .. ROOT .. "/tests/bridge:" .. (Env.get("PATH") or ""), BRIDGE_SESSION = secret },
       stdin = "stream", stdout = "stream", ends_with_parent = true, timeout_ns = Child.FOREVER,
     }))
     for _ in Stream.lines(assert(bridge.stdout_stream)):each() do
@@ -59,6 +59,27 @@ local function test_the_bridge_of_an_app()
         desk:line(name, "run echo $((6*7))")
         desk:text(name, "It printed 42.")
       end
+      -- An agent that no longer reads its input, so that the words after its answer do not reach it, and then ends with an error.
+      local broken <const> = home .. "/programs/claude"
+      assert(Fs.mkdirs(home .. "/programs"))
+      assert(Fs.write(broken, [[
+#!/bin/sh
+exec 0<&-
+echo >"$HOME/closed"
+sleep 2
+echo '{"type":"result"}'
+sleep 1
+echo 'no model' >&2
+exit 3
+]]))
+      assert(Fs.chmod(broken, 0x1ed))
+      desk:line("+Claude", "hello")
+      desk:wait("the agent closes its input", function(): true?
+        return if Fs.stat(home .. "/closed") ~= nil then true else nil end
+      end)
+      desk:line("+Claude", "more")
+      desk:text("+Claude", "Claude Code ended: no model")
+      assert(Fs.remove(broken))
       -- The app ends in the middle of a turn.
       desk:line("+Claude", "wait")
       desk:wait("the agent works", function(): true?
