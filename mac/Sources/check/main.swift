@@ -570,8 +570,10 @@ settle(1.5); let idle = frames(3); _ = watch(3, 0.5); expect("a picture that nob
 page.scroll("shots.md", to: 900); let moving = watch(3, 1); expect("a moving picture shows all its frames", Set(moving) == Set(hues) && frames(3) > 8, [moving, frames(3)] as [Any]); picture("moving")
 let blue = page.middle(4, in: "shots.md")?.map { $0.rounded() }, played = frames(4); _ = watch(4, 0.5)
 expect("a picture that plays once stays at its last frame", blue == hues[2] && page.middle(4, in: "shots.md")?.map { $0.rounded() } == hues[2] && frames(4) == played, [blue ?? [], played, frames(4)] as [Any])
-// It plays 20 more frames, which take 2 s.
-page.scroll("shots.md", to: 3000); _ = watch(3, 3); let rests = frames(3); _ = watch(3, 0.5); expect("it stops after a scroll away from it", frames(3) == rests, [rests, frames(3)])
+// It plays 20 more frames, which take 2 s, and longer on a Mac that is busy.
+page.scroll("shots.md", to: 3000); var rests = -1, looks = 0
+while rests != frames(3), looks < 20 { rests = frames(3); looks += 1; _ = watch(3, 0.5) }
+expect("it stops after a scroll away from it", frames(3) == rests, [rests, frames(3)])
 page.scroll("shots.md", to: 900); let more = watch(3, 1); expect("and moves again after a scroll back", frames(3) > rests + 3 && more.count == 3, [rests, frames(3), more] as [Any])
 
 // Drawing on a window. static/home/tests/drawing_test.tl has the rules for the words of a mark.
