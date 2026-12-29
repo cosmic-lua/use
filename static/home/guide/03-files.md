@@ -1,4 +1,4 @@
-# 2. files
+# 3. files
 
 Your files are in the home folder, [~/](~/). They stay in this browser. A window shows one file, and its tag starts with the name of the file.
 
@@ -24,6 +24,13 @@ A window works in the folder of its file, and a name that you type begins there.
 
 To delete a file, type `rm list.md`. It prints nothing if it worked. `Del` closes only the window, and the file stays.
 
+## run lines from a text
+
+You can keep commands in a file and run them from there:
+
+- Cmd+Enter runs the line at the cursor, in a text that you edit.
+- Option+Enter runs the selected text.
+
 ## images
 
 Paste an image, or drop a file on a window. The page stores the file in the folder of that window and opens it in a new window.
@@ -32,4 +39,4 @@ To show an image in a Markdown text, write `![a plan](plan.png)`.
 
 An SVG image is text too. `Edit` shows its source, and `View` shows the image, also before you save it.
 
-Next: [Selecting and finding](03-selecting.md)
+Next: [Selecting and finding](04-selecting.md)

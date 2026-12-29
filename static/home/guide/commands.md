@@ -14,7 +14,7 @@ Click a command in a tag, or type it after the bar and press Enter.
 - `Move 3`: move the window to column 3.
 - `Look WORDS`: find the words.
 - `Sort size`, `Sort changed`, `Sort name`: sort a list of files. If the list has that order already, it turns around.
-- `|LINE`, `<LINE`, `>LINE`: use the text with a line of the shell ([Commands](05-commands.md)).
+- `|LINE`, `<LINE`, `>LINE`: use the text with a line of the shell ([Selecting and finding](04-selecting.md)).
 - `Edit COMMAND`: change the text, such as `Edit s/old/new/g` ([lib/edit.tl](~/lib/edit.tl)).
 
 ## in the tag of a column
@@ -72,7 +72,7 @@ Two actions have no line there: Escape ends a search or the speech, and Cmd and 
 ## the mouse
 
 - Drag a handle to move a window or a column. Click it to give it the most space.
-- Two, three or more clicks select a word, a sentence, and larger parts ([Selecting and finding](03-selecting.md)).
+- Two, three or more clicks select a word, a sentence, and larger parts ([Selecting and finding](04-selecting.md)).
 - Point at a time such as `2026-12-27T21:42:53Z` to see it in full. The page shows how long ago it was.
 
 [All parts of the guide](~/home.md)
