@@ -49,6 +49,11 @@ function Services.named(name: string): Service
   error("services.json has no service " .. name)
 end
 
+--- Returns the message of `why` for a person.
+local function said(why: Failure): string
+  return (why.message:gsub("^oauth: ", ""))
+end
+
 --- Signs in to `service`. Gives `show` the code and the address where the person enters it, and returns when they have done that.
 function Services.sign_in(service: Service, show: function(code: string, address: string)): (true) | (nil, Failure)
   if Env.get(service.variable) ~= "key:" .. service.host then
@@ -63,7 +68,7 @@ function Services.sign_in(service: Service, show: function(code: string, address
   if code == nil or code.expires_at < Clock.now_ns() // Clock.seconds(1) + LEFT then
     local got, why = Oauth.device_code(service.code, if service.scope ~= nil then { { name = "scope", value = service.scope! } } else {} end, how)
     if got == nil then
-      return nil, Failure.new(service.name .. " gave no code: " .. why.message)
+      return nil, Failure.new(service.name .. " gave no code: " .. said(why))
     end
     code = got
   end
@@ -75,7 +80,7 @@ function Services.sign_in(service: Service, show: function(code: string, address
   -- The code gives no token any more.
   local _, _ = Fs.remove(file)
   if got ~= nil then return true end
-  return nil, if why.kind == "timeout" then Failure.new("The code has expired, or another window has a newer one") else why end
+  return nil, if why.kind == "timeout" then Failure.new("The code has expired, or another window has a newer one") else Failure.new(service.name .. ": " .. said(why)) end
 end
 
 --- Runs the window of the app that signs in to the service `name`. `about` returns the text for a person who is signed in, or "" for one who is not.

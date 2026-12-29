@@ -185,7 +185,7 @@ async function opened(module) {
 
 /**
  * Returns `fetch` for the programs, with the person's keys and the sign-ins to `services` (home/services.json). The programs know the addresses of a sign-in at
- * the relay, so the hosts of a sign-in, such as github.com, stay reachable through a tailnet.
+ * the relay, so the hosts of a sign-in, such as github.com, stay reachable through a tailnet. A program that uses an address of the service itself through an exit node gets a real token.
  */
 function signed(services) {
   const send = signer.signed(fetch);
