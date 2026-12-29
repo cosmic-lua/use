@@ -148,6 +148,7 @@ local function test_columns_out_of_view()
     end
     drag("a.txt", 1)
     it:is("to a number", "its.order()", "home.md+a.txt//b.txt")
+    it:is("its letter", "its.window('a.txt').querySelector('.handle').textContent", "b")
     drag("b.txt", 4)
     it:is("to a new column", "its.order()", "home.md+a.txt///b.txt")
     -- What a program reports in a column out of view shows on its number.

@@ -17,6 +17,8 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   private var style: Style { didSet { if style != oldValue { UserDefaults.standard.set(try? JSONEncoder().encode(style), forKey: "theme") }; dress(); room() } }
 
   private var strip = Strip(), windows: [String: WindowView] = [:], columns: [String: ColumnView] = [:]
+  /// What the numbers of the columns and the letters of the windows show, by the ids of these.
+  private var signs: [String: Message.Sign] = [:]
   /// The active window.
   private(set) weak var current: WindowView?
   private(set) lazy var tag_ = Tag(look: look, owner: self)
