@@ -991,6 +991,14 @@ class Window {
     let node = offsetNode, at = offset;
     if (!this.rendered) { if (node && node !== typed) return undefined; node = under.firstChild; if (!offsetNode) at = typed.selectionStart; }
     if (!node || !(this.rendered ? this.body : under).contains(node)) return undefined;
+    // Beside a table the browser gives the whole text, so find the cell or the block at the mouse, or else the next one.
+    if (this.rendered && node.nodeType !== Node.TEXT_NODE) {
+      const all = [...this.body.querySelectorAll(':scope > *, tr > *')].map(it => ({it, box: it.getBoundingClientRect()}));
+      const its = all.findLast(({box}) => clientY >= box.top && clientY <= box.bottom && clientX >= box.left) ?? all.find(({box}) => box.top > clientY);
+      const walk = its && document.createTreeWalker(its.it, NodeFilter.SHOW_TEXT, one => one.data.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP), past = clientY >= its?.box.top && clientX > its?.box.right;
+      const text = walk && (past ? walk.lastChild() : walk.firstChild());
+      if (text) { node = text; at = past ? text.length : 0; }
+    }
     // The browser puts the cursor at the nearer side of a letter, but the letter itself is meant.
     if (at > 0 && node.nodeType === Node.TEXT_NODE && /\S/.test(node.data[at - 1] ?? '')) {
       const range = new Range(); range.setStart(node, at - 1); range.setEnd(node, at);
