@@ -167,9 +167,11 @@ final class Tag: Text {
   private func point(_ range: NSRange?) { if under != range { under = range; needsDisplay = true } }
   override func mouseMoved(with event: NSEvent) { super.mouseMoved(with: event); point(owner?.page?.map == nil ? command(at: event) : nil); if under != nil { NSCursor.pointingHand.set() } }
   override func mouseExited(with event: NSEvent) { super.mouseExited(with: event); point(nil); hovers = false }
+  /// Returns the command that a press runs.
+  private func pressed(by event: NSEvent) -> NSRange? { owner?.page?.hand.isFirst(event) == true && event.modifierFlags.intersection([.shift, .option]).isEmpty ? command(at: event) : nil }
   override func mouseDown(with event: NSEvent) {
     window_?.choose()
-    guard let word = command(at: event), owner?.page?.hand.isFirst(event) == true, event.modifierFlags.intersection([.shift, .option]).isEmpty else { return super.mouseDown(with: event) }
+    guard let word = pressed(by: event) else { return super.mouseDown(with: event) }
     // A press runs the command when the button goes up on it. A drag from it selects text.
     let start = event.locationInWindow, name = content.substring(with: word)
     down = true; point(word); needsDisplay = true
@@ -181,14 +183,16 @@ final class Tag: Text {
       owner?.page?.speed.hears(next); break
     }
     down = false; needsDisplay = true
+    // From another window, the cursor goes to the text of this one. `Talk` itself goes to the last cursor here.
+    if let one = window_, name != "Talk", (window?.firstResponder as? NSView)?.isDescendant(of: one) != true { window?.makeFirstResponder(one.view) }
     // The program can change the tag while the button is down.
     if words.contains(where: { content.substring(with: $0) == name }) { if let owner { owner.page?.hand.asks((owner.id, name)) }; press(name) }
   }
 
   override func becomeFirstResponder() -> Bool { let did = super.becomeFirstResponder(); if did { has = true; needsDisplay = true; window_?.inText = false; window_?.choose(); shows() }; return did }
-  /// A press on `Talk` leaves the cursor where it is, because the words go there. A window asks for this before it gives a press to a view.
+  /// A press on a command leaves the cursor where it is, so that the person goes on in the text. A window asks for this before it gives a press to a view.
   override var acceptsFirstResponder: Bool {
-    if let event = NSApp.currentEvent, event.type == .leftMouseDown, event.window === window, let word = command(at: event), content.substring(with: word) == "Talk" { return false }
+    if let event = NSApp.currentEvent, event.type == .leftMouseDown, event.window === window, pressed(by: event) != nil { return false }
     return super.acceptsFirstResponder
   }
   override func resignFirstResponder() -> Bool { let did = super.resignFirstResponder(); if did { left() }; return did }
