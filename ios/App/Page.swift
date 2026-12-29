@@ -376,7 +376,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   /// Jumps to a window, which `go` shows. `Back` returns from there.
   func jump(_ to: WindowView, _ go: () -> Void = {}) {
     let from = current.flatMap { windows[$0.id] == nil ? nil : $0.position }
-    choose(to); sees(to); go()
+    sees(to); go(); choose(to)
     guard let from else { return }
     write("page/ctl", "jumped \(json(["n": step, "from": from, "to": to.position]))"); step += 1
   }
