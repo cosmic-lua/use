@@ -66,6 +66,7 @@ end
 local SIGN_IN <const> = "[Sign in to the bridge](" .. BRIDGE .. "/sign-in)"
 --- The address at which the app also asks for the code that the bridge printed, and can make a new passkey.
 Bridge.NEW = BRIDGE .. "/sign-in#new"
+local GONE <const> = ". If the passkey of this app is gone, [make a new one](" .. Bridge.NEW .. ")."
 
 --- Signs in for all programs of this machine with `given`: the key of the app, a space, and the code that the bridge printed, or nothing for a key that the
 --- bridge knows. Returns false if the bridge does not know the key, and it came without a code.
@@ -93,7 +94,7 @@ local function sent(method: string, path: string, body?: string): (string) | (ni
     local reply, why = Http.request(method, BRIDGE .. "/agents" .. path, { timeout_ns = Http.FOREVER, low_speed_bytes = 0, headers = headers(), body = body, max_bytes = 1 << 30 })
     if reply ~= nil then
       if reply.status < 300 then return reply.body end
-      if JOINS and reply.status == 401 then return nil, Failure.new(SIGN_IN .. " again") end
+      if JOINS and reply.status == 401 then return nil, Failure.new(SIGN_IN .. " again" .. GONE) end
       return nil, Failure.new(if reply.body ~= "" then reply.body else "the bridge answered " .. tostring(reply.status) end)
     end
     trouble = why
@@ -157,7 +158,7 @@ function Bridge.missing(program: string, command: string): string
   local programs = Bridge.programs()
   if programs == nil then
     if shut then
-      return SIGN_IN .. ". The first time, this app asks for the code that the bridge printed. If its passkey is gone, [make a new one](" .. Bridge.NEW .. ")."
+      return SIGN_IN .. ". The first time, this app asks for the code that the bridge printed" .. GONE
     end
     if JOINS then
       return "No bridge answers at " .. BRIDGE .. ". It is a small server that you start in a terminal: `bin/cosmic cmd/bridge` in a copy of cosmic-lua/use, or `python3 bridge.py` from [the guide](https://use.cosmic.as/guides/bridge)."
