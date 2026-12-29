@@ -72,6 +72,8 @@ body { user-select: none; -webkit-user-select: none; }
 ::highlight(command) { color: var(--link); }
 /* The commands in inactive windows are paler, so that the names stand out. */
 ::highlight(quiet) { color: var(--soft); }
+/* The commands that have nothing to do now, such as `Undo` before a change. */
+::highlight(dim) { color: color-mix(in srgb, var(--soft) 45%, var(--tag)); }
 /* The command under the mouse looks like a button (app.js). */
 .button { position: fixed; z-index: 1; border: 1px solid var(--link); border-radius: var(--round); background: color-mix(in srgb, var(--link) 14%, transparent); pointer-events: none; }
 .button.down { background: color-mix(in srgb, var(--link) 34%, transparent); }
