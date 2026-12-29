@@ -615,8 +615,7 @@ let telling;
 function room() {
   clearTimeout(telling);
   telling = setTimeout(() => {
-    // A window with the output of a program is not taller than its text, but has at least two lines.
-    for (const part of parts.values()) if (part.kind === 'window') part.element.style.maxHeight = part.fits && !part.sized ? `${part.element.firstChild.offsetHeight + Math.max(part.height, 76) + 2}px` : '';
+    for (const part of parts.values()) if (part.kind === 'window') part.fit();
     const all = [...parts.values()].map(part => part.kind === 'column' ? {id: part.id, height: part.windows.element.clientHeight} : {id: part.id, tag: part.element.firstChild.offsetHeight, text: part.height});
     write('page/room', JSON.stringify({width: columns.element.clientWidth, zone: Intl.DateTimeFormat().resolvedOptions().timeZone, parts: all}));
   }, 60);
@@ -1221,6 +1220,11 @@ class Window {
     under.style.height = '0'; const tall = under.scrollHeight; under.style.height = '';
     return tall;
   }
+  /**
+   * A window with the output of a program is not taller than its text, but has at least two lines. New text and its height come in the same
+   * picture. Otherwise the text would not fit for a moment, and would move and show its scrollbar.
+   */
+  fit() { this.element.style.maxHeight = this.fits && !this.sized ? `${this.element.firstChild.offsetHeight + Math.max(this.height, 76) + 2}px` : ''; }
   /** Returns the position in this window: the selection and the visible part. */
   where() { const {held} = this; return {id: this.id, name: this.name, held: held && {text: held.text, start: held.start, end: held.end, jumped: held.jumped}, top: this.box.scrollTop, follows: this.follows, ...(this.folds.length ? {folds: this.folds} : {})}; }
   /** Restores such a position. */
@@ -1480,7 +1484,7 @@ class Window {
     let at = this.cursor;
     // A change above the cursor moves it with its words. Without this, the output of a console moves it into another line.
     if (text !== this.text) { const {from, past, text: now} = change(this.text, text), last = this.text.length; at = at.map(n => n < from || (n === from && n === last) ? n : n >= past ? n + now.length - past + from : Math.min(n, from + now.length)); }
-    this.text = text; this.look_at(text); this.mapped = null; this.fill(this.visible.text, at); if (this.colored) this.mirror(); this.found(); this.sign();
+    this.text = text; this.look_at(text); this.mapped = null; this.fill(this.visible.text, at); this.fit(); if (this.colored) this.mirror(); this.found(); this.sign();
   }
   /** Copies the text of the field to the layer behind it. Only the changed part is replaced, so that the colors stay with their words. */
   mirror() {
@@ -1608,7 +1612,7 @@ class Window {
     const before = old[old.length - end] ?? null;
     for (const one of next.slice(from, next.length - end)) this.body.insertBefore(one, before);
     this.mapped = null;
-    lit(); this.found(); this.follow_end();
+    this.fit(); lit(); this.found(); this.follow_end();
     // The rendered text can come after the state of the window.
     if (this.rendered && this.stays && Math.abs(this.stays.top - this.body.scrollTop) < 1) this.stay(this.stays);
   }
@@ -1924,7 +1928,7 @@ const heard = {
 
   layout({columns}) { document.querySelector('.page').classList.remove('loads'); lay(columns); },
   strip({count, first: id, shares}) { view.count = count; if (id) first = id; Object.assign(view.known, JSON.parse(shares ?? '{}')); view.lay(); room(); },
-  tag({text}, one) { one?.tag.set(text); },
+  tag({text}, one) { one?.tag.set(text); one?.fit?.(); },
   words({name, ranges}, one) { if (one) { one.name = name; one.tag.words = ranges; Tag.mark(); } },
   status({html, work, says, listens}, one) { if (one) { one.status.innerHTML = html; if (one.kind === 'window') { one.element.classList.toggle('listens', Boolean(listens)); one.works(work ?? '', says ?? ''); } Tag.mark(); } },
   state({state}, one) { one?.state(state); },
