@@ -352,7 +352,9 @@ local function test_a_dropped_window_comes_into_view()
     local column = desk.column_ids[1]!
     desk:line("home.md", "Show 2 Windows")
     desk:heard("strip", function(said: Host.Message): boolean return said.rows == 2 end)
-    desk:heard("layout", function(_: Host.Message): boolean return select(2, desk:shown():gsub("%S+", "")) == 2 end)
+    desk:heard("layout", function(_: Host.Message): boolean
+      return select(2, desk:shown():gsub("%S+", "")) == 2
+    end)
     local b = desk:id_of("b.txt")
     desk:write(b .. "/ctl", "focus")
     -- Each place shows as many windows as before, from the same one on, and the view moves only as far as the window needs.

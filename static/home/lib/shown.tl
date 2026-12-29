@@ -153,7 +153,7 @@ function Shown.settled(text: string): string
 end
 
 --- Returns the HTML of a button, a link whose address `line` starts with `!`. `html` is the link as Markdown writes it. Markdown refuses a line with a
---- colon, because it could be the scheme of an address, so the line gets its colons as `%3A`. The page decodes a line only if all of it can be decoded.
+--- colon, because it could be the scheme of an address, so the line gets its colons as `%3A`. A line is decoded only if all of it can be.
 --- The `%` of any other line, such as `date +%H:%M`, becomes `%25`, so that the line stays as it is.
 local function button(line: string, html: Html.SafeHtml): Html.SafeHtml
   local before, after = Html.raw(html):match('^(<a href=")about:invalid(".*)$')

@@ -419,7 +419,9 @@ local going: Going = {
   end, shows = function() end, lacking = {}, signs = function() end, signed = "", bring = function(_: string)
   end, turn = function(_: integer): (true) | (nil, Failure) return true end, last_in = function(_: Part): Part?
     return nil
-  end, follow = function() end, measured = function(_: Part): mut {Part} return {} end, heights = function(_: Part): {string: number} return {} end, sized = function(_: Part, _?: string)
+  end, follow = function() end, measured = function(_: Part): mut {Part} return {} end, heights = function(_: Part): {string: number}
+    return {}
+  end, sized = function(_: Part, _?: string)
   end, raised = function(_: Part)
   end, put_at = function(_: Part, _: Part, _: integer)
   end,
@@ -427,7 +429,9 @@ local going: Going = {
   end,
   rank = function(_: mut {Part}, _: Part, _: integer)
   end, placed = function(_: Part, _: Part?, _: integer): (true) | (nil, Failure) return true end,
-  dropped = function(_: Part, _: Part?, _: number): (true) | (nil, Failure) return true end, divided = function(_: Part, _: number): (true) | (nil, Failure) return true end,
+  dropped = function(_: Part, _: Part?, _: number): (true) | (nil, Failure) return true end, divided = function(_: Part, _: number): (true) | (nil, Failure)
+    return true
+  end,
   swaps = function(_: Part, _n?: integer): (true) | (nil, Failure) return true end,
   dress = function(_: string): {string} return {} end, keep = function() end, lists = function(_: string): boolean
     return false
@@ -880,7 +884,9 @@ local function told_status(window: Part)
   local sends = window.listens
   if sends ~= nil then
     status = ""
-    if talks ~= Heard.STATES["writing"] then talks = String.trim(talks .. " [■](!Talk \"Stop\") " .. sends) end
+    if talks ~= Heard.STATES["writing"] then
+      talks = String.trim(talks .. " [■](!Talk \"Stop\") " .. sends)
+    end
   end
   local first = State.first(window.records or {})
   -- While a word is completed, the matches have the whole place.
@@ -1354,7 +1360,9 @@ local function column_of(window: Part): Part
 end
 
 going.placed = function(window: Part, column: Part?, at: integer): (true) | (nil, Failure)
-  if column == nil or window.waits ~= nil then return nil, Failure.new("move: write the id of a column and a place in it") end
+  if column == nil or window.waits ~= nil then
+    return nil, Failure.new("move: write the id of a column and a place in it")
+  end
   local from = column_of(window)
   if from == column then
     going.rank(assert(from.windows), window, at)
@@ -3196,10 +3204,12 @@ end
 local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (nil, Failure)} = {
   talk = talk,
   heard = words_came,
-  -- `hears STATE` says how the speech goes (`Heard.STATES`), and `talks TEXT` why there is none.
+  -- `hears STATE` says how the speech goes ([`lib.heard.STATES`]), and `talks TEXT` why there is none.
   hears = function(window: Part, rest: string): (true) | (nil, Failure)
     local words = Heard.STATES[rest]
-    if words == nil then return nil, Failure.new("hears: `" .. rest .. "` is no state of a speech") end
+    if words == nil then
+      return nil, Failure.new("hears: `" .. rest .. "` is no state of a speech")
+    end
     window.talks = words
     told_status(window)
     return true
@@ -3611,7 +3621,9 @@ local COLUMN <const>: {string: function(column: Part, rest: string): (true) | (n
   -- `move N` moves the column to the place N, from 1, among the other columns.
   move = function(column: Part, rest: string): (true) | (nil, Failure)
     local at = math.tointeger(tonumber(rest))
-    if at == nil or at < 1 then return nil, Failure.new("move: write the new number of the column") end
+    if at == nil or at < 1 then
+      return nil, Failure.new("move: write the new number of the column")
+    end
     going.rank(columns, column, at)
     laid(column.id)
     return true
@@ -4010,7 +4022,9 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     if its == nil then return nil, Failure.new(rest .. ": there is no such word") end
     return control(going.target(part, its), its.does)
   end
-  local able, lack = Able.does(word)
+  -- In a window, `draw pen` is for this program and not for the host, and so is the end of a drawing.
+  local here = part ~= nil and (rest ~= "" or (word == "draw" and part.sheet ~= nil and part.sheet!.tool ~= nil))
+  local able, lack = Able.does(if here then "" else word end)
   if able == nil then return nil, lack end
   if word == "run" or word == "press" then
     rest = String.trim(rest)
