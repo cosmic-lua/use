@@ -881,105 +881,92 @@ function signed(heading, {clientX: x, clientY: y}) {
 }
 /** Returns the box of the letter `at` in the text `node`. */
 function spot(node, at) { const range = new Range(); range.setStart(node, at); range.setEnd(node, Math.min(at + 1, node.length)); return range.getBoundingClientRect(); }
-/** Returns the letters and digits of `text`, which Markdown shows unchanged, with the position of each. */
-function letters(text) {
-  const at = []; let bare = '';
-  for (let n = 0; n < text.length; n++) { const code = text.charCodeAt(n); if (code > 160 || (code > 47 && code < 58) || (code > 64 && code < 91) || (code > 96 && code < 123)) { bare += text[n]; at.push(n); } }
-  return {bare, at};
-}
+/** Returns the number of the last one of `all` whose `key` is not more than `value`, or -1. The values rise. */
+function last_of(all, key, value) { let low = 0, high = all.length; while (low < high) { const middle = (low + high) >> 1; if (all[middle][key] <= value) low = middle + 1; else high = middle; } return low - 1; }
+/** Returns the letters and digits of `text`. */
+const letters = text => text.replace(/[^\p{L}\p{N}]+/gu, '');
 /**
- * Maps the letters that `root` shows to their positions in `source`, so that an address has the same meaning in a rendered and a plain window. The
- * rendered text has the order of the source, so the search for each piece starts after the previous one.
+ * The places of the shown words in their source, so that an address has the same meaning in a rendered and a plain window. The program sends them
+ * (`Host.Places` in home/lib/host.tl).
  */
 class Places {
-  pieces = []; shown = '';
-  constructor(root, source) {
+  /** The text of all elements with a line break after each, its nodes, the runs of it that are from the source, and the images with their part of the source. Everything rises. */
+  shown = ''; nodes = []; runs = []; images = [];
+  constructor(elements, places, source) {
     this.of = source;
-    const {bare, at} = letters(source), walk = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, node => node.nodeType === Node.TEXT_NODE ? NodeFilter.FILTER_ACCEPT : node.localName === 'svg' || node.matches('.block summary, .groups') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP);
-    let from = 0;
-    for (let node; (node = walk.nextNode());) {
-      const its = letters(node.data), found = its.bare ? bare.indexOf(its.bare, from) : -1;
-      if (found < 0) { this.pieces.push({node, in: [], of: [], first: this.shown.length}); continue; }
-      from = found + its.bare.length;
-      this.pieces.push({node, in: its.at, of: at.slice(found, from), first: this.shown.length}); this.shown += its.bare;
+    for (const [n, element] of elements.entries()) {
+      let at = this.shown.length, of = 0;
+      const its = places[n] ?? [], walk = document.createTreeWalker(element, NodeFilter.SHOW_TEXT), images = [...element.querySelectorAll('img[data-file]')];
+      for (let node; (node = walk.nextNode());) { this.nodes.push({node, at: this.shown.length}); this.shown += node.data; }
+      for (let k = 0; k < its.length; k += 3) {
+        const long = its[k + 2]; at += its[k]; of += its[k + 1];
+        if (long < 0) this.images.push({img: images.shift(), from: of, to: of - long}); else { this.runs.push({at, of, long}); at += long; }
+        of += Math.abs(long);
+      }
+      this.shown += '\n';
     }
+  }
+  /** Returns the position in `shown` for the position `offset` in `node`. */
+  at(node, offset) {
+    const its = this.nodes.find(one => one.node === node); if (its) return its.at + offset;
+    const range = new Range(); range.setStart(node, offset);
+    return this.nodes.find(one => range.comparePoint(one.node, 0) >= 0)?.at ?? this.shown.length;
   }
   /** Returns the position in the source for the position `offset` in `node`. */
   from(node, offset) {
-    const range = new Range(); range.setStart(node, offset);
-    let before = -1, after = this.of.length;
-    for (const {node: its, in: inside, of} of this.pieces) for (const [k, n] of inside.entries()) {
-      if (range.comparePoint(its, n) < 0) { before = of[k]; continue; }
-      if (its === node && n === offset) return of[k];
-      after = of[k]; const sign = node.data?.[offset], found = sign?.trim() ? this.of.indexOf(sign, before + 1) : -1;
-      return found >= 0 && found < after ? found : after;
-    }
-    return Math.max(before, 0);
-  }
-  /**
-   * Extends `range` over the visible punctuation at both ends that the source has between `start` and `end`. The letters of `range` are those from
-   * `first` to `last`.
-   */
-  marks(range, first, last, start, end) {
-    const all = this.pieces.map(({node}) => node), space = /\s/, letter = one => letters(one).bare;
-    for (const [step, node, offset, set] of [[1, range.endContainer, range.endOffset, 'setEnd'], [-1, range.startContainer, range.startOffset, 'setStart']]) {
-      let rest = step > 0 ? this.of.slice(last + 1, end) : [...this.of.slice(start, first)].reverse().join('');
-      let at = all.indexOf(node), n = step > 0 ? offset : offset - 1;
-      while (rest && all[at]) {
-        const {data} = all[at], sign = data[n];
-        if (sign === undefined) { at += step; n = step > 0 ? 0 : (all[at]?.length ?? 0) - 1; continue; }
-        if (!space.test(sign)) {
-          const found = letter(sign) ? -1 : rest.indexOf(sign);
-          if (found < 0) break;
-          rest = rest.slice(found + 1); range[set](all[at], step > 0 ? n + 1 : n);
-        }
-        n += step;
-      }
-    }
-    return range;
+    const {runs} = this, at = this.at(node, offset), n = last_of(runs, 'at', at), run = runs[n], next = runs[n + 1], end = run && run.at + run.long;
+    if (run && at < end) return run.of + at - run.at;
+    // Behind the last word of a text, the end of that word is meant, and not the next block.
+    const text = node.nodeType === Node.TEXT_NODE ? at - offset : at;
+    if (!next || (run && end > text && next.at >= text + (node.length ?? 0))) return run ? run.of + run.long : 0;
+    return next.of;
   }
   /** Returns the part of the source that `range` shows, as `{start, end}`. */
   source(range) {
-    let start, end;
-    for (const {node, in: inside, of} of this.pieces) {
-      if (!range.intersectsNode(node)) continue;
-      const from = node === range.startContainer ? range.startOffset : 0, to = node === range.endContainer ? range.endOffset : node.length;
-      inside.forEach((n, k) => { if (n >= from && n < to) { start ??= of[k]; end = of[k] + 1; } });
-    }
-    return start === undefined ? {} : {start, end};
+    const {runs} = this, from = this.at(range.startContainer, range.startOffset), to = this.at(range.endContainer, range.endOffset);
+    let n = Math.max(last_of(runs, 'at', from), 0); if (runs[n] && runs[n].at + runs[n].long <= from) n++;
+    const first = runs[n], last = runs[last_of(runs, 'at', to - 1)];
+    if (!first || !last || first.at >= to) return {};
+    return {start: first.of + Math.max(from - first.at, 0), end: last.of + Math.min(to - last.at, last.long)};
   }
-  /** Returns the range of the letters for which `wanted(position in the source, position in the rendered text)` returns true. */
-  range(wanted) {
-    const range = new Range(); let some = false;
-    for (const {node, in: inside, of, first} of this.pieces) inside.forEach((n, k) => {
-      if (!wanted(of[k], first + k)) return;
-      if (!some) { range.setStart(node, n); some = true; }
-      range.setEnd(node, n + 1);
-    });
-    return some ? range : undefined;
+  /** Returns the range of the nodes for the part of `shown` from `from` to `to`. */
+  range(from, to) {
+    const {nodes} = this, first = nodes[last_of(nodes, 'at', from)], last = nodes[last_of(nodes, 'at', to - 1)], range = new Range();
+    range.setStart(first.node, from - first.at); range.setEnd(last.node, to - last.at); return range;
   }
-  /** Returns the visible range of each part of the source, with the part in `part`. The parts are in order and do not overlap. */
-  each(parts) {
-    const out = []; let n = 0, range;
-    for (const {node, in: inside, of} of this.pieces) inside.forEach((at, k) => {
-      while (n < parts.length && of[k] >= parts[n].end) { n++; range = undefined; }
-      if (n === parts.length || of[k] < parts[n].start) return;
-      if (!range) { range = new Range(); range.part = parts[n]; range.setStart(node, at); out.push(range); }
-      range.setEnd(node, at + 1);
-    });
-    return out;
+  /** Returns the range that shows the source from `start` to `end`, or undefined if nothing of it is shown. */
+  shows(start, end) {
+    const {runs} = this; let n = Math.max(last_of(runs, 'of', start), 0); if (runs[n] && runs[n].of + runs[n].long <= start) n++;
+    const first = runs[n], last = runs[last_of(runs, 'of', end - 1)];
+    if (!first || !last || first.of >= end) return undefined;
+    return this.range(first.at + Math.max(start - first.of, 0), last.at + Math.min(end - last.of, last.long));
   }
-  /** Returns the range that shows `text`: at `start` to `end` of the source, or else at the nearest position with that text. */
+  /** Returns the visible range of each part of the source, with the part in `part`. */
+  each(parts) { return parts.flatMap(part => { const range = this.shows(part.start, part.end); return range ? [Object.assign(range, {part})] : []; }); }
+  /** Returns the range that shows `start` to `end` of the source. If it does not have the words of `text`, returns the nearest one that has them. */
   find({text = '', start, end}) {
-    let first, last;
-    const {bare} = letters(text), range = end === undefined ? undefined : this.range(of => { const its = of >= start && of < end; if (its) { first ??= of; last = of; } return its; });
-    if (range) this.marks(range, first, last, start, end);
-    if (range && (!bare || letters(range.toString()).bare === bare)) return range;
-    if (!bare) return undefined;
-    const near = start === undefined ? 0 : this.pieces.findLast(({of}) => of[0] <= start)?.first ?? 0, {shown} = this;
-    let best = -1;
-    for (let at = shown.indexOf(bare); at >= 0; at = shown.indexOf(bare, at + 1)) if (best < 0 || Math.abs(at - near) < Math.abs(best - near)) best = at;
-    return best < 0 ? undefined : this.range((_, at) => at >= best && at < best + bare.length);
+    const range = end === undefined ? undefined : this.shows(start, end), wanted = letters(text);
+    // Signs do not count, because `text` can be from the source or from a rendered text. The source of a link also has its address.
+    if (range && (!wanted || letters(range.toString()) === wanted || letters(this.of.slice(start, end)) === wanted)) return range;
+    if (!wanted) return undefined;
+    const {at, all} = this.known ??= this.search();
+    let best = -1; const far = n => Math.abs(at[n][1] - (start ?? 0));
+    for (let n = all.indexOf(wanted); n >= 0; n = all.indexOf(wanted, n + 1)) if (best < 0 || far(n) < far(best)) best = n;
+    return best < 0 ? undefined : this.range(at[best][0], at[best + wanted.length - 1][0] + 1);
+  }
+  /** Returns the letters and digits of all runs, and the places of each in `shown` and in the source. */
+  search() {
+    const at = []; let all = '';
+    for (const run of this.runs) for (const {0: word, index} of this.shown.slice(run.at, run.at + run.long).matchAll(/[\p{L}\p{N}]+/gu)) { for (let n = 0; n < word.length; n++) at.push([run.at + index + n, run.of + index + n]); all += word; }
+    return {at, all};
+  }
+  /** Returns the box of the letter at the position `at` of the source, or of the next one that is visible. */
+  box(at) {
+    for (const {at: here, of, long} of this.runs) {
+      const from = Math.max(at - of, 0), more = from < long ? this.shown.slice(here + from, here + long).search(/\S/) : -1; if (more < 0) continue;
+      const {startContainer: node, startOffset} = this.range(here + from + more, here + from + more + 1), its = spot(node, startOffset); if (its.height) return its;
+    }
+    return undefined;
   }
 }
 
@@ -1338,9 +1325,7 @@ class Window {
     const {top, bottom} = node.parentElement.closest('li, p, .body > *')?.getBoundingClientRect() ?? {}, source = places.of;
     if (clientY < top) return Math.max(source.lastIndexOf('\n', places.from(node, at)), 0);
     if (clientY > bottom) { const end = source.indexOf('\n', places.from(node, at)); return end < 0 ? source.length : /\s/.test(source[end + 1] ?? ' ') ? end + 1 : end; }
-    // At the right of the last letter, that letter is the nearest one, not the first letter of the next block.
-    const last = node.data?.slice(0, at).trimEnd().length;
-    return last && !node.data.slice(at).trim() ? places.from(node, last - 1) + 1 : places.from(node, at);
+    return places.from(node, at);
   }
   /**
    * Handles the second and later clicks at one position. While Option is held, the first click selects what three clicks select, and with Cmd or Ctrl
@@ -1423,7 +1408,7 @@ class Window {
   grow(more) {
     const at = getSelection();
     let {start, end} = this.held ?? (this.rendered ? {} : {start: this.cursor[0], end: this.cursor[1]});
-    if (start === undefined && this.rendered && this.body.contains(at.anchorNode)) start = end = this.places().from(at.anchorNode, at.anchorOffset, this.text);
+    if (start === undefined && this.rendered && this.body.contains(at.anchorNode)) start = end = this.places().from(at.anchorNode, at.anchorOffset);
     if (start === undefined) return;
     this.growing = true; write(`${this.id}/ctl`, more ? `more ${start} ${end}` : 'less');
   }
@@ -1601,8 +1586,7 @@ class Window {
   /** Returns the box of the letter at the position `at` of the source, or of the next one that is visible. */
   place_of(at) {
     if (!this.rendered) { this.mirror(); const node = this.under.firstChild; for (let n = this.visible.out(at); n < node.length; n++) { const its = spot(node, n); if (its.height) return its; } return undefined; }
-    for (const {node, in: inside, of} of this.places().pieces) if (of.length && of.at(-1) >= at) { const its = spot(node, inside[of.findIndex(one => one >= at)]); if (its.height) return its; }
-    return undefined;
+    return this.places().box(at);
   }
   /** Scrolls so that the text of `anchor` has its height again. */
   stay(anchor) {
@@ -1633,10 +1617,11 @@ class Window {
     // After a comment, the focus returns to the text.
     this.box.focus();
   }
-  /** Returns the map from the rendered letters to the source. */
+  /** Returns the places of the shown words in the source. */
   places() {
     if (!this.rendered) this.mirror();
-    return this.mapped ??= new Places(this.rendered ? this.body : this.under, this.rendered ? this.text : this.visible.text);
+    const {rendered, visible: {text}} = this;
+    return this.mapped ??= rendered ? new Places(this.texts, this.sources, this.text) : new Places([this.under], [[0, 0, text.length]], text);
   }
   /** Returns the visible range for a part of the text. */
   find(part) {
@@ -1656,7 +1641,7 @@ class Window {
   /** Selects a part of the source. */
   point(start, end) { this.typed.setSelectionRange(this.visible.out(start), this.visible.out(end)); }
   /** The headings of the text and their sections (`sections` in home/lib/host.tl), those that came for the next text, and the source without the closed ones, which is the text of the field. */
-  sections = []; coming = null; visible = new Shown('', []);
+  sections = []; coming = null; visible = new Shown('', []); sources = [];
   /** Sets the visible text for the source `text`. Positions in a text with `\r` differ from those in the field, so nothing is hidden there. */
   look_at(text) {
     const {visible: {of}} = this;
@@ -1958,10 +1943,10 @@ class Window {
     };
     take(is, next); return true;
   }
-  /** Shows the rendered text `html`. Unchanged elements stay in place, which prevents a flash and keeps the selection. */
-  draw(html) {
+  /** Shows the rendered text `html`, whose words have the places `places` in the source. Unchanged elements stay in place, which prevents a flash and keeps the selection. */
+  draw(html, places) {
     const coming = document.createElement('template'); coming.innerHTML = html;
-    this.text = this.latest; this.body.querySelectorAll('.picked').forEach(unpick);
+    this.text = this.latest; this.sources = places; this.body.querySelectorAll('.picked').forEach(unpick);
     coming.content.querySelectorAll('img[data-file]').forEach(pictured);
     this.drawing.comments.loose();
     const old = this.texts, next = [...coming.content.children]; this.collapse(next);
@@ -2408,7 +2393,7 @@ const heard = {
   state({state}, one) { one?.state(state); },
   body({text, n, anew}, one) { if (one) { room(); one.on = n; if (anew) { one.box.scrollTop = 0; one.follows = true; } one.set(text); } },
   more({text, n}, one) { if (one) { room(); one.on = n; one.set(one.latest + text); } },
-  html({html}, one) { one?.draw(html); },
+  html({html, places = []}, one) { one?.draw(html, places); },
   drawing({marks, comments, tool}, one) { if (one === page) sketch(); else if (one) { one.drawing.set(marks, comments, tool); Tag.mark(); } },
   marks({marked}, one) { one?.mark(marked); },
   colors({colors, units}, one) { one?.color(colors, units); },

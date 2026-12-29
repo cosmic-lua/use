@@ -3,7 +3,9 @@ import Foundation
 /// An element of the HTML that the window program writes for a rendered text, or a text, which has no name. Only this file knows HTML.
 public struct Node: Equatable, Sendable {
   public var name = "", text = "", values: [String: String] = [:], kids: [Node] = []
-  public init(_ name: String = "", text: String = "", values: [String: String] = [:], kids: [Node] = []) { self.name = name; self.text = text; self.values = values; self.kids = kids }
+  /// The place of a text in all text of the element at the top that has it. For an image, its number in that element.
+  public var at = 0
+  public init(_ name: String = "", text: String = "", values: [String: String] = [:], kids: [Node] = [], at: Int = 0) { self.name = name; self.text = text; self.values = values; self.kids = kids; self.at = at }
   public subscript(_ value: String) -> String? { values[value] }
   /// Whether the element has the class `kind`.
   public func has(_ kind: String) -> Bool { values["class"]?.split(separator: " ").contains(Substring(kind)) == true }
@@ -38,7 +40,7 @@ private func plain(_ text: String) -> String {
 /// Reads HTML as the window program writes it.
 public func tree(_ html: String) -> [Node] {
   let all = Array(html.utf8), end = all.count
-  var at = 0, open = [Node()]
+  var at = 0, open = [Node()], units = 0, images = 0
   func string(_ from: Int, _ to: Int) -> String { String(decoding: all[from..<to], as: UTF8.self) }
   func space(_ one: UInt8) -> Bool { one == 32 || (9...13).contains(one) }
   func close() { let one = open.removeLast(); open[open.count - 1].kids.append(one) }
@@ -46,7 +48,7 @@ public func tree(_ html: String) -> [Node] {
     let from = at
     if all[at] != 60 || at + 1 == end || space(all[at + 1]) {
       at += 1; while at < end && all[at] != 60 { at += 1 }
-      open[open.count - 1].kids.append(Node(text: plain(string(from, at)))); continue
+      let text = plain(string(from, at)); open[open.count - 1].kids.append(Node(text: text, at: units)); units += text.utf16.count; continue
     }
     at += 1; let ends = all[at] == 47, other = all[at] == 33 || all[at] == 63
     if ends { at += 1 }
@@ -71,7 +73,8 @@ public func tree(_ html: String) -> [Node] {
       let begin = at; while at < end && (quote != 0 ? all[at] != quote : all[at] != 62 && !space(all[at])) { at += 1 }
       values[key] = plain(string(begin, at)); if quote != 0 && at < end { at += 1 }
     }
-    at += 1; open.append(Node(name, values: values)); if whole || EMPTY.contains(name) { close() }
+    if open.count == 1 { units = 0; images = 0 }
+    at += 1; open.append(Node(name, values: values, at: name == "img" ? images : 0)); if name == "img" { images += 1 }; if whole || EMPTY.contains(name) { close() }
   }
   while open.count > 1 { close() }
   return open[0].kids
