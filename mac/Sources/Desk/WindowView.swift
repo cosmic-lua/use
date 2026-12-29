@@ -196,7 +196,8 @@ final class WindowView: Plain, Owner {
   var spot: NSPoint {
     let seen = scroll.documentVisibleRect, at = view.selectedRange().location
     let box = view.boxes(NSRange(location: at, length: at < view.content.length ? 1 : 0)).first { seen.contains(NSPoint(x: $0.midX, y: $0.midY)) }
-    let point = box.map { NSPoint(x: $0.minX + 4, y: $0.maxY - 4) } ?? NSPoint(x: seen.minX + body.look.pad + 4, y: seen.minY + min(14 + body.look.high - 4, seen.height / 2))
+    let start = NSPoint(x: seen.minX + body.look.pad + 4, y: seen.minY + min(10 + body.look.high, seen.height / 2))
+    let point = box.map { NSPoint(x: $0.minX + 4, y: $0.maxY - 4) } ?? start
     return view.convert(point, to: nil)
   }
   /// Selects a part of the source, or nothing if it is empty.
@@ -257,6 +258,7 @@ final class WindowView: Plain, Owner {
   var dot: [String: Any] { held?.json ?? (rendered ? [:] : { let at = NSMaxRange(body.selectedRange()); return ["text": "", "start": at, "end": at] }()) }
   /// Follows the word at a position, or the selection if it contains the position. Reports `again` if the mouse has not moved since the last time.
   func look(_ at: Int, _ event: NSEvent) {
+    page?.hand.asks()
     let point = event.locationInWindow, again = looked.map { hypot($0.x - point.x, $0.y - point.y) < 4 } == true; looked = point
     page?.write("\(id)/ctl", "held \(json(held?.json ?? [:]))\nlook \(at)\(again ? " again" : "")")
   }
@@ -269,7 +271,8 @@ final class WindowView: Plain, Owner {
   private static func plain(_ text: String) -> String { (text.removingPercentEncoding ?? text).replacing(/\s*\n\s*/, with: " ") }
   /// Follows a link, or runs its command.
   func follow(_ to: String, open: String?) {
-    if to.hasPrefix("!") { return tag_.press(Self.plain(String(to.dropFirst()))) }
+    if to.hasPrefix("!") { let what = Self.plain(String(to.dropFirst())); page?.hand.asks((id, what)); return tag_.press(what) }
+    page?.hand.asks()
     page?.write("\(id)/ctl", "plumb \(open ?? Self.address(to))")
   }
   /// Requests the next larger unit, or the previous one.

@@ -50,7 +50,7 @@ class Reader: Text {
     window?.makeFirstResponder(self); owner.choose()
     let flags = event.modifierFlags, option = flags.contains(.option), command = flags.contains(.command), here = letter(at: convert(event.locationInWindow, from: nil)), at = source(here)
     let times = event.clickCount + (option ? command ? 3 : 2 : 0), was = owner.held
-    if command && !option { if event.clickCount == 1 {
+    if command && !option { if owner.page?.hand.isFirst(event) == true {
       // As in a browser, the click ends when the button goes up.
       while let next = window?.nextEvent(matching: [.leftMouseUp, .leftMouseDragged]), next.type != .leftMouseUp {}
       if !follows(here, event) { owner.look(at, event) }
@@ -84,6 +84,6 @@ class Reader: Text {
     let at = NSRange(location: min(range.location, max(content.length - 1, 0)), length: min(max(range.length, 1), content.length))
     guard let scroll = enclosingScrollView, let first = boxes(at).first else { return }
     let seen = scroll.documentVisibleRect
-    if first.minY < seen.minY || first.maxY > seen.maxY { owner?.top = first.minY - 60 }
+    if first.minY < seen.minY || first.maxY > seen.maxY { owner?.top = first.minY - max(min(60, (seen.height - first.height) / 2), 0) }
   }
 }

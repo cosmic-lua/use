@@ -24,27 +24,31 @@ public final class Mouse: Pointer {
 /// needs no way. It moves only if the person has not moved it since the click, and has pressed no key.
 @MainActor final class Hand {
   var pointer: Pointer = Mouse()
-  /// The place of the last click. A key, or a move of the pointer by this class, ends it.
-  private var click: NSPoint?
-  /// The command of the last click, and the id of its tag, if it was in a tag.
+  /// The place of the last click, and the same if the click asked the program for something and the pointer has not gone to the answer.
+  private var place = NSPoint.zero, click: NSPoint?
+  /// The command of that click, and the id of its tag, if it was a command.
   private(set) var command: (id: String, name: String)?
   /// The windows that have appeared since the last click, and the last one to which the pointer went, with the place from which it came.
   var new: Set<String> = []
   private var opened: (id: String, from: NSPoint)?
   /// A window that goes to another column. The pointer goes along.
   var carried: String?
+  /// Whether the pointer has moved since the last click, and whether it had before that click. macOS can count such a click as the second one.
+  private var moved = false, came = false
 
-  func clicked() { click = pointer.at; command = nil; new = []; carried = nil }
-  func pressed(_ name: String, in id: String) { command = (id, name) }
+  func clicked() { place = pointer.at; click = nil; command = nil; new = []; carried = nil; came = moved; moved = false }
+  func isFirst(_ event: NSEvent) -> Bool { event.clickCount == 1 || came }
+  /// The last click asks the program for something.
+  func asks(_ command: (id: String, name: String)? = nil) { click = place; self.command = command }
   func typed() { click = nil }
   /// Moves the pointer to `point` of the screen, if it is still at the click. `opens` is the id of the window that the click has opened.
   func follow(to point: NSPoint, opens: String? = nil) {
     guard let click, pointer.free, hypot(click.x - pointer.at.x, click.y - pointer.at.y) < 4 else { return }
     if let opens { opened = (opens, click) }
-    pointer.move(to: point); self.click = nil
+    pointer.move(to: point); self.click = nil; moved = true
   }
   /// Returns the pointer to the place from which it came into the window `id`. Returns false if that was not the last place it came to.
-  func returns(from id: String) -> Bool { guard let its = opened, its.id == id else { return false }; opened = nil; follow(to: its.from); return true }
-  /// The person moved a window or a column by its handle, so the last place can be another part of the page.
-  func dragged() { opened = nil; clicked() }
+  func returns(from id: String) -> Bool { let its = opened; opened = nil; if let its, its.id == id { follow(to: its.from); return true }; return false }
+  /// The parts of the page have moved, so the last place can be another part now.
+  func forget() { opened = nil }
 }

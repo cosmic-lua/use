@@ -62,6 +62,7 @@ public final class Page: NSView, Owner {
     for one in [bar, tag_, numbers, status, under, area] { addSubview(one) }
     status.follow = { [weak self] piece, _ in
       guard let self, let to = piece.link else { return }
+      self.hand.asks((self.id, to))
       if to.hasPrefix("!") { self.tag_.press(to.dropFirst().removingPercentEncoding ?? String(to.dropFirst())) } else { self.write("page/ctl", "plumb \(piece.open ?? WindowView.address(to))") }
     }
     numbers.go = { [weak self] in self?.go(column: $0) }
@@ -214,7 +215,7 @@ public final class Page: NSView, Owner {
     case "shortcuts": shortcuts = it.shortcuts?.all ?? [:]
 
     case "focus": if let one { jump(one); lead(to: one) }
-    case "came": if map == nil, let id = it.id, let n = strip.column(of: id) { strip.show(n); tell() }
+    case "came": if map == nil, let id = it.id, let n = strip.column(of: id) { strip.show(n); tell(); if let one, hand.new.contains(id) { needsLayout = true; lead(to: one) } }
     case "show": if let one, let from = it.from, let to = it.to { if it.jump == true { jump(one) { one.show(from, to) }; lead(to: one) } else { one.show(from, to) } }
     case "select": if let from = it.from, let to = it.to { one?.chosen(from, to, mine: it.mine == true) }
     case "light": if let from = it.from, let to = it.to { one?.light(from, to) }
@@ -242,6 +243,7 @@ public final class Page: NSView, Owner {
     // A click on `Del` closes its window.
     var closed: (id: String, column: String, n: Int)?
     if let press = hand.command, press.name == "Del", let n = strip.column(of: press.id), let k = strip.columns[n].windows.firstIndex(where: { $0.id == press.id }) { closed = (press.id, strip.columns[n].id, k) }
+    let from = hand.carried.flatMap(strip.column).map { strip.columns[$0].id }
     strip.lay(rows); layouts += 1; edges.forEach { $0.cancel() }
     var left = Set(windows.keys).union(columns.keys)
     for row in rows {
@@ -252,7 +254,7 @@ public final class Page: NSView, Owner {
     if let one = talk.one, left.contains(one.id) { talk.quit(there: false) }
     for id in left { windows.removeValue(forKey: id)?.removeFromSuperview(); columns.removeValue(forKey: id)?.removeFromSuperview() }
     room(); needsLayout = true; meet()
-    if let id = hand.carried, strip.column(of: id) != nil { hand.carried = nil; hold(id) }
+    if let id = hand.carried, let n = strip.column(of: id), strip.columns[n].id != from { hand.carried = nil; hold(id) }
     if let closed, left.contains(closed.id), !hand.returns(from: closed.id) { next(closed.column, closed.n) }
   }
   /// Puts the pointer into the window that a click has opened or found. A command of a tag leaves it where it is, for another click, unless the window is new.
@@ -282,7 +284,7 @@ public final class Page: NSView, Owner {
   }
   public override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); if style.scheme == "both" { dress() } }
   public override func viewDidMoveToWindow() { dress() }
-  public override func setFrameSize(_ size: NSSize) { super.setFrameSize(size); strip.width = size.width; strip.settle(); needsLayout = true; room() }
+  public override func setFrameSize(_ size: NSSize) { super.setFrameSize(size); hand.forget(); strip.width = size.width; strip.settle(); needsLayout = true; room() }
 
   public override func layout() {
     super.layout()
@@ -354,8 +356,8 @@ public final class Page: NSView, Owner {
       needsLayout = true; layoutSubtreeIfNeeded()
     }
     let onto = numbers.onto; numbers.dragging = false; numbers.onto = nil; needsLayout = true
-    hand.dragged()
-    if let onto { hand.carried = id; return write("\(id)/ctl", "move \(onto)") }
+    hand.clicked(); hand.asks()
+    if let onto { if strip.column(of: id) != onto - 1 { hand.carried = id }; return write("\(id)/ctl", "move \(onto)") }
     if !moved { layoutSubtreeIfNeeded(); measured(); one?.sized = true; strip.most(id) }
     keep(); hold(id)
   }
@@ -370,6 +372,7 @@ public final class Page: NSView, Owner {
   }
   /// Reports the present layout.
   func keep() {
+    hand.forget()
     room(); tell()
     let share = { (size: Double) in max(size, 0.001) }
     write("page/layout", json(strip.columns.map { ["id": $0.id, "size": share($0.size), "windows": $0.windows.map { ["id": $0.id, "size": share($0.size)] }] }))
@@ -401,7 +404,7 @@ public final class Page: NSView, Owner {
   // MARK: The view
 
   /// Moves the view by `by` columns.
-  func turn(by: Int) { if map != nil { return }; strip.turn(by: by); needsLayout = true; layoutSubtreeIfNeeded(); meet() }
+  func turn(by: Int) { if map != nil { return }; hand.forget(); strip.turn(by: by); needsLayout = true; layoutSubtreeIfNeeded(); meet() }
   /// Goes to the column with the number `n`, from 1: to the window in it where the person was last.
   func go(column n: Int) {
     guard strip.columns.indices.contains(n - 1) else { return }

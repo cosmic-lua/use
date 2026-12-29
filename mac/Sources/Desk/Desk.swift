@@ -19,5 +19,6 @@ public final class Desk: NSObject, NSWindowDelegate {
       return (event.type == .keyDown ? self.page.shortcut(event) : self.page.swiped(event)) ? nil : event
     }
   }
+  public func windowDidMove(_: Notification) { page.hand.forget() }
   deinit { if let watch { NSEvent.removeMonitor(watch) } }
 }

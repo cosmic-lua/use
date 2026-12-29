@@ -96,7 +96,7 @@ final class Tag: Text {
   override func mouseExited(with event: NSEvent) { super.mouseExited(with: event); point(nil) }
   override func mouseDown(with event: NSEvent) {
     window_?.choose()
-    guard let word = command(at: event), event.clickCount == 1, event.modifierFlags.intersection([.shift, .option]).isEmpty else { return super.mouseDown(with: event) }
+    guard let word = command(at: event), owner?.page?.hand.isFirst(event) == true, event.modifierFlags.intersection([.shift, .option]).isEmpty else { return super.mouseDown(with: event) }
     // A press runs the command when the button goes up on it. A drag from it selects text.
     let start = event.locationInWindow, name = content.substring(with: word)
     down = true; point(word); needsDisplay = true
@@ -109,7 +109,7 @@ final class Tag: Text {
     }
     down = false; needsDisplay = true
     // The program can change the tag while the button is down.
-    if words.contains(where: { content.substring(with: $0) == name }) { if let owner { owner.page?.hand.pressed(name, in: owner.id) }; press(name) }
+    if words.contains(where: { content.substring(with: $0) == name }) { if let owner { owner.page?.hand.asks((owner.id, name)) }; press(name) }
   }
 
   override func becomeFirstResponder() -> Bool { let did = super.becomeFirstResponder(); if did { window_?.choose() }; return did }
