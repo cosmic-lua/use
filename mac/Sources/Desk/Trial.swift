@@ -113,6 +113,8 @@ extension Page {
   }
   /// Runs a line in the tag of a window, in place of the words that are there.
   public func ask(_ name: String, _ words: String) { if let tag = named(name)?.tag_ { tag.enters(""); line(name, words); enter() } }
+  /// Deletes the line in the tag of a window.
+  public func empties(_ name: String) { named(name)?.tag_.enters("") }
   /// Whether the text of a window has the keyboard.
   public func types(in name: String) -> Bool { named(name).map { window?.firstResponder === $0.view } == true }
   /// The font of the first letter of `words` in the text of a window.
@@ -183,7 +185,7 @@ extension Page {
   /// Presses the keys of a shortcut, such as `cmd+f`.
   public func keys(_ name: String) {
     let parts = name.split(separator: "+").map(String.init), flags: [String: NSEvent.ModifierFlags] = ["cmd": .command, "ctrl": .control, "alt": .option, "shift": .shift]
-    let codes: [String: (String, UInt16)] = ["enter": ("\r", 36), "escape": ("\u{1b}", 53), "arrowup": ("\u{f700}", 126), "arrowdown": ("\u{f701}", 125), "a": ("a", 0), "z": ("z", 6), "f": ("f", 3), "g": ("g", 5), "k": ("k", 40), "1": ("1", 18), "2": ("2", 19), "3": ("3", 20), ",": (",", 43), ".": (".", 47)]
+    let codes: [String: (String, UInt16)] = ["enter": ("\r", 36), "escape": ("\u{1b}", 53), "arrowup": ("\u{f700}", 126), "arrowdown": ("\u{f701}", 125), "a": ("a", 0), "z": ("z", 6), "f": ("f", 3), "g": ("g", 5), "k": ("k", 40), "space": (" ", 49), "1": ("1", 18), "2": ("2", 19), "3": ("3", 20), ",": (",", 43), ".": (".", 47)]
     let (sign, code) = codes[parts.last!]!, event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: parts.dropLast().reduce(into: []) { $0.insert(flags[$1]!) }, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window!.windowNumber, context: nil, characters: sign, charactersIgnoringModifiers: sign, isARepeat: false, keyCode: code)!
     if !shortcut(event) { NSLog("no shortcut for %@", name) }
   }
@@ -197,6 +199,15 @@ extension Page {
     view.sight(at); layoutSubtreeIfNeeded()
     guard let box = view.boxes(NSRange(location: at.location, length: 1)).first else { return }
     click(view, at: view.convert(NSPoint(x: beside ? view.bounds.maxX - 4 : box.midX, y: box.midY), to: nil), times: times, flags: flags)
+  }
+  /// Clicks on the command `word` in a tag, as macOS does: the view gets the keyboard first, if it accepts that.
+  public func clicks(_ word: String, in name: String?) {
+    layoutSubtreeIfNeeded(); let tag = name.flatMap(named)?.tag_ ?? tag_; guard let box = tag.boxes(tag.content.range(of: word)).first else { return }
+    let point = tag.convert(NSPoint(x: box.midX, y: box.midY), to: nil); puts(point); hand.clicked()
+    NSApp.postEvent(mouse(.leftMouseDown, point), atStart: false)
+    guard let down = NSApp.nextEvent(matching: .leftMouseDown, until: nil, inMode: .eventTracking, dequeue: true) else { return }
+    if tag.acceptsFirstResponder { window?.makeFirstResponder(tag) }
+    NSApp.postEvent(mouse(.leftMouseUp, point), atStart: false); tag.mouseDown(with: down)
   }
   /// Clicks on the text of a window at the place of the pointer.
   public func click(at pointer: Still, in name: String, flags: NSEvent.ModifierFlags) { if let view = named(name)?.view { click(view, at: window!.convertPoint(fromScreen: pointer.at), times: 1, flags: flags) } }

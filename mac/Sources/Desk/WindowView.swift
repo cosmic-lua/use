@@ -27,6 +27,8 @@ final class WindowView: Plain, Owner {
   var name = ""
   var work = "" { didSet { sheet.working(work == "working") } }
   /// The selection, and the last one that the program made after a press.
+  /// Whether the last cursor in this window was in its text, and not in its tag.
+  var inText = false
   private(set) var held: Held? { didSet { told() } }
   var whole: NSRange?
   /// The line of the tag before it asked for words, and whether the words are a note. The line before a search, and the position at which the search starts.

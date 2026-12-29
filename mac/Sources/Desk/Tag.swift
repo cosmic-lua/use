@@ -120,7 +120,7 @@ final class Tag: Text {
     while let next = window?.nextEvent(matching: [.leftMouseUp, .leftMouseDragged]) {
       if next.type == .leftMouseDragged {
         if hypot(next.locationInWindow.x - start.x, next.locationInWindow.y - start.y) < 4 { continue }
-        down = false; point(nil); window?.postEvent(next, atStart: true); super.mouseDown(with: event); return
+        down = false; point(nil); window?.makeFirstResponder(self); window?.postEvent(next, atStart: true); super.mouseDown(with: event); return
       }
       break
     }
@@ -129,7 +129,12 @@ final class Tag: Text {
     if words.contains(where: { content.substring(with: $0) == name }) { if let owner { owner.page?.hand.asks((owner.id, name)) }; press(name) }
   }
 
-  override func becomeFirstResponder() -> Bool { let did = super.becomeFirstResponder(); if did { stays(); window_?.choose() }; return did }
+  override func becomeFirstResponder() -> Bool { let did = super.becomeFirstResponder(); if did { stays(); window_?.inText = false; window_?.choose() }; return did }
+  /// A press on `Talk` leaves the cursor where it is, because the words go there. A window asks for this before it gives a press to a view.
+  override var acceptsFirstResponder: Bool {
+    if let event = NSApp.currentEvent, event.type == .leftMouseDown, event.window === window, let word = command(at: event), content.substring(with: word) == "Talk" { return false }
+    return super.acceptsFirstResponder
+  }
   override func resignFirstResponder() -> Bool { let did = super.resignFirstResponder(); if did { barred = false; if completing || completes { complete("end") }; window_?.leftTag() }; return did }
 
   /// Copies the text that is selected in the window if none is selected here, because the cursor can be in the tag after a selection.

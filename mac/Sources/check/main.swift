@@ -447,6 +447,18 @@ page.select(page.text("said.md")!, in: "said.md"); page.insert("Hear: ", in: "sa
 settle(); expect("and the words so far stay", page.text("said.md")?.contains("The quick") == true && spoken.stopped, page.text("said.md") ?? ""); hears.fault = nil; own()
 page.select(page.text("said.md")!, in: "said.md"); page.insert("Hear: ", in: "said.md"); settle()
 spoken.words = "The quick brown fox jumps over the lazy dog."
+// The words go to the last cursor in the window, however the person starts the speech, and also from another window.
+page.adds("Talk", in: "said.md"); settle()
+for (way, starts) in [("a click on Talk in its tag", { page.clicks("Talk", in: "said.md") }), ("a click on Talk at the top", { page.clicks("Talk", in: nil) }), ("Option+Space", { page.keys("alt+space") }), ("a click on Talk from another window", { page.line("home.md", ""); page.clicks("Talk", in: "said.md") })] as [(String, () -> Void)] {
+  page.select(page.text("said.md")!, in: "said.md"); page.insert("Here: ><", in: "said.md"); settle(); page.put(cursor: 7, in: "said.md"); starts()
+  until("after \(way) the words go to the cursor", [page.text("said.md") ?? "", page.tag("said.md") ?? ""]) { page.text("said.md")?.lowercased().contains(/^here: >\s?the quick brown.*<$/) == true }
+  page.keys("escape"); until("and they end") { !page.listens }; settle()
+}
+page.line("said.md", ""); page.clicks("Talk", in: "said.md"); until("after the cursor was in the tag, the words go there", page.tag("said.md") ?? "") { page.tag("said.md")?.lowercased().contains("| the quick") == true }
+page.keys("escape"); until("and they end there") { !page.listens }; settle(); page.empties("said.md"); page.put(cursor: 6, in: "said.md")
+spoken.words = "Echo purple."; page.adds("Talk", in: "home.md"); page.put(cursor: 6, in: "said.md"); page.clicks("Talk", in: "home.md"); until("the words of a rendered text go to its tag", page.tag("home.md") ?? "") { page.tag("home.md")?.lowercased().contains("| echo") == true }
+page.enter(); until("and Enter runs them there, though the cursor was in another window", page.names) { page.text("+echo")?.lowercased().hasPrefix("purple") == true }; settle()
+spoken.words = "The quick brown fox jumps over the lazy dog."
 page.press("+Plan", in: nil); until("a window without a file opens", page.names) { page.tag("+Plan") != nil }; page.insert("My **plan**.\n\n", in: "+Plan"); settle(); page.press("View", in: "+Plan"); until("its text is rendered", page.shown("+Plan") ?? "") { page.shown("+Plan")?.contains("**") == false }
 page.press("Talk", in: "+Plan"); until("words for a rendered text of the person go to its end", page.text("+Plan") ?? "") { page.text("+Plan")?.lowercased().hasPrefix("my **plan**.\n\nthe quick brown") == true }
 page.press("Talk", in: "+Plan"); until("the speech ends") { !page.listens }; settle()
