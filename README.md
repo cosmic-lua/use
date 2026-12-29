@@ -47,7 +47,7 @@ A saved Teal file of cosmic then builds that cosmic, makes the parts again and l
 `js/core.js`, run `bin/zig build` as above.
 
 The app for the Mac needs a Mac with Apple's command line tools. `bin/cosmic cmd/mac/main.tl make` makes it, and `check` in place of `make`
-tests it, with Node for the stand-ins of its agents (`tests/data`):
+tests it:
 
 ```sh
 bin/cosmic cmd/mac/main.tl make && open o/mac/cosmic.app
