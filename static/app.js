@@ -194,12 +194,12 @@ class Tag {
     const {owner} = this, look = /^Look(?:\s+(.*))?$/.exec(what);
     if (what === 'Back') { back(); return true; }
     if (what === 'Bar') { if (here && this.barred) this.unbar(); else this.bar(); return true; }
-    if (owner.kind !== 'window') return look || /^(Next|Previous|All|More|Less|Run|Now|Execute)$/.test(what) ? false : undefined;
+    if (owner.kind !== 'window') return look || /^(Next|Previous|All|More|Less|Run|Now|Comment)$/.test(what) ? false : undefined;
     if (look) owner.seek(look[1]);
     else if (what === 'Next' || what === 'Previous') { if (owner.seeking && document.activeElement === this.element) owner.seeks(what === 'Next' ? 'next' : 'last'); else this.does(what.toLowerCase(), ''); }
     else if (what === 'All') owner.all();
     else if (what === 'More' || what === 'Less') owner.grow(what === 'More');
-    else if (what === 'Run' || what === 'Now' || what === 'Execute') {
+    else if (what === 'Run' || what === 'Now' || what === 'Comment') {
       if (talk.hears(owner)) talk.stop(() => this.act(what, here));
       else if (what === 'Run' && !here && owner.console && !owner.rendered && !owner.held?.text && !owner.asking) owner.enter();
       else { owner.sent = owner.text; this.does('key', `${what} ${JSON.stringify({here, asking: !!owner.asking, words: !!this.line})}`); }
@@ -224,10 +224,11 @@ class Tag {
   }
   /** Moves the cursor from the bar back into the text of the window. */
   unbar() { this.barred = false; const {box} = this.owner.box ? this.owner : current ?? {}; box ? box.focus({preventScroll: true}) : this.element.blur(); }
-  /** Does what the program answers to Run, Now and Execute. */
+  /** Does what the program answers to Run, Now and Comment. */
   acts(as) {
     const {owner} = this;
     if (as === 'run') owner.run(); else if (as === 'quote') owner.quote(); else if (as === 'send' || as === 'now') owner.send(as, owner.sent);
+    else if (as === 'note') this.enter(true);
     else if (as.startsWith('note ')) { this.enter(true); write(`${owner.id}/ctl`, `${as.slice(5)} notes`); }
     else { if (as === 'now back') owner.send('now', owner.sent); owner.noted(); back(); }
   }
@@ -1102,10 +1103,10 @@ class Window {
   }
   /** Returns the visible range of a selection. */
   shows(held) { return held.range?.startContainer.isConnected && !held.range.collapsed ? held.range : this.find(held); }
-  /** Runs the line at the cursor, or the selection. */
+  /** Runs the selection, or the line at the cursor. */
   run() {
-    const {text: value, cursor: [from, to]} = this;
-    const line = from === to ? value.slice(value.lastIndexOf('\n', from - 1) + 1).split('\n')[0] : value.slice(from, to);
+    const {text: value, held, rendered, cursor: [from]} = this;
+    const line = held?.text ?? (rendered ? '' : value.slice(value.lastIndexOf('\n', from - 1) + 1).split('\n')[0]);
     if (line.trim()) this.tag.run(line.trim());
   }
   /**

@@ -286,7 +286,7 @@ local record Going
   mut complete: function(part: Part?, text: string): (true) | (nil, Failure)
 end
 local going: Going = {
-  acts = { Look = true, Next = true, Previous = true, More = true, Less = true, All = true, Bar = true, Run = true, Now = true, Execute = true },
+  acts = { Look = true, Next = true, Previous = true, More = true, Less = true, All = true, Bar = true, Run = true, Now = true, Comment = true },
   fresh = {}, asker = "", children = {}, over = false,
   unkept = false, full = false, source = Own.source("windows"), port = 0, status = "", words = "", first = "", fits = 1, shares = "{}", count = 0,
   dress = function(_: string): {string} return {} end, keep = function() end, lists = function(_: string): boolean
@@ -633,7 +633,7 @@ end
 
 --- Tells the page the status at the right of a window's tag.
 local function told_status(window: Part)
-  local status, talks = window.finds or if window.quoting == true then "Cmd+Enter: back" else window.status or "" end, window.talks or ""
+  local status, talks = window.finds or if window.quoting == true then "[back](!Comment)" else window.status or "" end, window.talks or ""
   -- During speech, there is space only for its buttons.
   local sends = window.listens
   if sends ~= nil then
@@ -2739,32 +2739,33 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     going.nearest(window, true)
     return true
   end,
-  -- `key WHAT STATE` handles the commands Run, Now and Execute. STATE is JSON: `here`, whether the cursor is in the tag; `asking`, whether
+  -- `key WHAT STATE` handles the commands Run, Now and Comment. STATE is JSON: `here`, whether the cursor is in the tag; `asking`, whether
   -- the tag waits for the words of a note; and `words`, whether it has some. The page then does what `act` says.
   key = function(window: Part, rest: string): (true) | (nil, Failure)
     local what, text = rest:match("^(%a+) (.*)$")
     local keys, why = Json.decode_object(text or "{}")
     if keys == nil then return nil, why end
     local here, asking, its = keys["here"] == true, keys["asking"] == true, window.selected or {}
-    local selected = String.trim(Json.string_of(its["text"]) or "") ~= "" and its["jumped"] ~= true
-    local now = what == "Now"
-    local act = ""
-    if what == "Execute" then
-      act = if window.rendered or here then "" else "run" end
-    elseif here and asking and keys["words"] == true then
+    local selected = String.trim(Json.string_of(its["text"]) or "") ~= ""
+    -- The words of a note are in the tag, or are not there yet.
+    local noting, in_text = here and asking and keys["words"] == true, not here or asking
+    local now, sends, act = what == "Now", false, ""
+    for _, one in ipairs(commands(window.tag, true)) do
+      if one.word == "Send" then sends = true end
+    end
+    if what == "Comment" then
+      act = if noting then "note" elseif window.quoting == true or called_so(NOTES, folder_of(window)) == window then "back" elseif is_free(window) then "" else "quote" end
+    elseif noting then
       -- First add the words to the notes as a note, then send all notes.
       act = if now then "note now" else "note send" end
-    elseif window.quoting == true then
-      act = if now then "now back" else "back" end
     elseif now then
-      act = "now"
-    elseif not is_free(window) and (not here or asking) and (selected or (window.rendered and not here)) then
-      act = "quote"
-    else
-      for _, one in ipairs(commands(window.tag, true)) do
-        if one.word == "Send" then act = "send" end
-      end
-      if act == "" and not here and not window.rendered then act = "run" end
+      act = if window.quoting == true then "now back" else "now" end
+    elseif selected and in_text and not (is_free(window) and sends) then
+      act = "run"
+    elseif sends then
+      act = "send"
+    elseif not here and not window.rendered then
+      act = "run"
     end
     if act ~= "" then tell({ kind = "act", id = window.id, how = act }) end
     return true
@@ -3546,7 +3547,7 @@ going.complete = function(part: Part?, text: string): (true) | (nil, Failure)
   table.sort(names)
   local commands_here: mut {string} = {}
   local known = if part == nil then { "New", "Back", "Newcol", "Tidy", "Map", "Lock", "Talk", "Restart" }
-    elseif is_window then { "New", "Look", "Next", "Previous", "More", "Less", "All", "Run", "Execute", "Bar", "Back", "Edit", "View", "Get", "Put", "Undo", "Redo", "Note", "Send", "Now", "Stop", "Del", "Map", "Talk", "Move" }
+    elseif is_window then { "New", "Look", "Next", "Previous", "More", "Less", "All", "Run", "Comment", "Bar", "Back", "Edit", "View", "Get", "Put", "Undo", "Redo", "Note", "Send", "Now", "Stop", "Del", "Map", "Talk", "Move" }
     else { "New", "Sort", "Map", "Delcol" } end
   for _, one in ipairs(known) do
     commands_here[#commands_here + 1] = one

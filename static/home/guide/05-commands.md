@@ -32,8 +32,7 @@ Programs that fill a whole terminal, such as `vim`, do not work there. To change
 
 You can keep commands in a file and run them from there:
 
-- Cmd+Enter runs the line at the cursor, in a text that you edit.
-- Option+Enter runs the selected text.
+- Cmd+Enter runs the selected text. In a text that you edit, it also runs the line at the cursor.
 
 ## change text with commands
 

@@ -186,13 +186,13 @@ final class Tag: Text {
     guard let page = owner?.page else { return false }
     if what == "Back" { page.back(); return true }
     if what == "Bar" { focus(); setSelectedRange(NSRange(location: min(bar + 2, content.length), length: max(content.length - bar - 2, 0))); return true }
-    guard let one = window_ else { return what.wholeMatch(of: /Look.*|Next|Previous|All|More|Less|Run|Now|Execute/) == nil ? nil : false }
+    guard let one = window_ else { return what.wholeMatch(of: /Look.*|Next|Previous|All|More|Less|Run|Now|Comment/) == nil ? nil : false }
     if let look = what.wholeMatch(of: /Look(?:\s+(.*))?/) { one.seek(look.1.map { String($0) }); return true }
     switch what {
     case "Next", "Previous": if one.seeking != nil && isFocused { one.seeks(what == "Next" ? "next" : "last") } else { does(what.lowercased(), "") }
     case "All": window?.makeFirstResponder(one.view); one.view.setSelectedRange(NSRange(location: 0, length: one.view.content.length))
     case "More", "Less": one.grow(what == "More")
-    case "Run", "Now", "Execute":
+    case "Run", "Now", "Comment":
       if page.talk.hears(one) { page.talk.stop { [weak self] in _ = self?.act(what, here: here) }; return true }
       one.sent = one.text; does("key", "\(what) \(json(["here": here, "asking": one.asking != nil, "words": !line.isEmpty]))")
     default: return nil
@@ -213,13 +213,14 @@ final class Tag: Text {
     }
     return true
   }
-  /// Does what the program answers to Run, Now and Execute.
+  /// Does what the program answers to Run, Now and Comment.
   func acts(_ how: String) {
     guard let one = window_ else { return }
     switch how {
     case "run": one.run()
     case "quote": one.quote()
     case "send", "now": one.send(how, before: one.sent)
+    case "note": enter(note: true)
     case _ where how.hasPrefix("note "): enter(note: true); one.page?.write("\(one.id)/ctl", "\(how.dropFirst(5)) notes")
     default: if how == "now back" { one.send("now", before: one.sent) }; one.noted(); one.page?.back()
     }

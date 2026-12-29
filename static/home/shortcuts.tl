@@ -9,7 +9,7 @@
 local shortcuts: {string: string} = {
   ["Cmd+Enter"] = "Run",
   ["Cmd+Shift+Enter"] = "Now",
-  ["Alt+Enter"] = "Execute",
+  ["Cmd+Alt+M"] = "Comment",
   ["Cmd+Z"] = "Undo",
   ["Cmd+Shift+Z"] = "Redo",
   ["Cmd+A"] = "All",

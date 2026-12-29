@@ -101,7 +101,7 @@ local function test_look_goes_from_match_to_match()
     look(first, first, " again")
     look(first, second, " again")
     -- The page does these commands, however the person gives them. Then `find` searches, and `next` and `previous` go on from the selection.
-    for _, words in ipairs({ "Look again", "Look", "Next", "Previous", "More", "Less", "All", "Run", "Now", "Execute", "Bar" }) do
+    for _, words in ipairs({ "Look again", "Look", "Next", "Previous", "More", "Less", "All", "Run", "Now", "Comment", "Bar" }) do
       desk:line("c.md", words)
       desk:heard("does", function(said): boolean return said.how == words end)
     end

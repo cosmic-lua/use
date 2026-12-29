@@ -270,10 +270,9 @@ final class WindowView: Plain, Owner {
     let at = held?.range ?? (rendered ? NSRange(location: sheet.source(sheet.selectedRange().location), length: 0) : body.selectedRange())
     growing = true; page?.write("\(id)/ctl", more ? "more \(at.location) \(NSMaxRange(at))" : "less")
   }
-  /// Runs the line at the cursor, or the selection.
+  /// Runs the selection, or the line at the cursor.
   func run() {
-    if rendered { return }
-    let all = body.content, at = body.selectedRange(), line = all.substring(with: at.length > 0 ? at : all.lineRange(for: at)).trimmingCharacters(in: .whitespacesAndNewlines)
+    let all = body.content, line = (held?.text ?? (rendered ? "" : all.substring(with: all.lineRange(for: body.selectedRange())))).trimmingCharacters(in: .whitespacesAndNewlines)
     if !line.isEmpty { tag_.does("run", line) }
   }
   /// Sends the selection, or else the whole text, to the program that reads it. A text that belongs only to the person is emptied at once, so that later

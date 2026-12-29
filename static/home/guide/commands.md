@@ -15,8 +15,8 @@ Click a command in a tag, or type it after the bar and press Enter.
 - `Look WORDS`: find the words ([Selecting and finding](03-selecting.md)).
 - `Next`, `Previous`: go to the next or the previous match, or place that has the selected text.
 - `More`, `Less`, `All`: select a larger part, a smaller part, or the whole text.
-- `Run`: run the line at the cursor, send the text, or start and end a note.
-- `Execute`: run the selected text, or the line at the cursor.
+- `Run`: run the selected text, or the line at the cursor. In the notes and in the window of an agent, `Run` sends the text.
+- `Comment`: take the selected text to the notes, to write a comment there. The next `Comment` returns.
 - `Bar`: go to the line after the bar.
 - `Sort size`, `Sort changed`, `Sort name`: sort a list of files. If the list has that order already, it turns around.
 - `|LINE`, `<LINE`, `>LINE`: use the text with a line of the shell ([Commands](05-commands.md)).
@@ -61,7 +61,7 @@ On a computer that is not a Mac, use Ctrl for Cmd and Alt for Option. [shortcuts
 
 - Cmd+Enter: `Run`.
 - Cmd+Shift+Enter: `Now`.
-- Option+Enter: `Execute`.
+- Cmd+Option+M: `Comment`.
 - Cmd+K: `Bar`. Press it again, or press Escape, to return to the text.
 - Cmd+N: `New`. In a tab, browsers keep this key for themselves. It works in the page as an installed app of Chrome.
 - Cmd+Z, Cmd+Shift+Z: `Undo` and `Redo`.
