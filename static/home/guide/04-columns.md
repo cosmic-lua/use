@@ -20,7 +20,7 @@ You can have any number of columns. The page shows two, and the others wait at t
 The numbers at the top right are the columns. The bright ones are in view.
 
 - Click a number, or press Cmd and the number, to go to that column.
-- Cmd+. shows the next column at the right, and Cmd+, the next one at the left. You can also hold Cmd and scroll sideways, one column at a time.
+- Cmd+. shows the next column at the right, and Cmd+, the next one at the left. You can also hold Cmd and scroll sideways, one column at a time. On other computers, hold Alt to scroll in these ways.
 - `Newcol` in the tag at the top makes a column.
 - Drag the handle of a window onto a number to move the window there, or type `Move 3` in its tag. The number after the last one makes a new column.
 - Type `Columns 3` in any tag to see three columns at once, if you have three. If the page is too narrow, it shows fewer. The page keeps this choice, and `Columns 2` reverses it.

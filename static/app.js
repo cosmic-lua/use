@@ -522,7 +522,7 @@ const view = {
     if (!still.matches) { strip.style.scrollSnapType = 'none'; strip.scrollLeft = this.start + its.off * RESIST; }
     its.timer = setTimeout(() => { its.done = true; this.slide(); }, 120);
   },
-  /** A scroll up or down with Cmd or Option, as `pull` is for one to a side. */
+  /** A scroll up or down with Cmd, as `pull` is for one to a side. */
   climb: undefined,
   /**
    * Goes to the next window of `column` below or above, after a scroll by `y` pixels: one window for each scroll. The window grows with resistance, as
@@ -1831,9 +1831,9 @@ columns.element.addEventListener('touchstart', () => { if (view.goal) { view.goa
 const wheel = {at: 0, held: false, last: 0, most: 0, slows: false};
 columns.element.addEventListener('wheel', event => {
   const {deltaX, deltaY, deltaMode, target} = event, unit = deltaMode ? 16 : 1, x = deltaX * unit, column = columns.all.find(({element}) => element.contains(target));
-  // With Cmd, the scroll moves between windows and columns, and never the text below the pointer.
+  // With Cmd (Alt on other computers, where the browser zooms with Ctrl), the scroll moves between windows and columns, and never the text below the pointer.
   const now = performance.now(), far = Math.max(Math.abs(deltaX), Math.abs(deltaY)) * unit;
-  if (now - wheel.at > 120 || (wheel.slows && far >= wheel.last * 1.5 + 20)) Object.assign(wheel, {held: event.metaKey, most: 0, slows: false});
+  if (now - wheel.at > 120 || (wheel.slows && far >= wheel.last * 1.5 + 20)) Object.assign(wheel, {held: event.metaKey || (!mac && event.altKey), most: 0, slows: false});
   wheel.most = Math.max(wheel.most, far); wheel.slows ||= far < wheel.most / 2; wheel.last = far; wheel.at = now;
   if (wheel.held && !event.ctrlKey && column && !document.documentElement.classList.contains('map')) {
     event.preventDefault(); if (Math.abs(deltaX) <= Math.abs(deltaY)) view.step(column, deltaY * unit); else if (view.more) view.drag(x);
