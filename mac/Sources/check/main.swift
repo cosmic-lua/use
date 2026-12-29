@@ -198,11 +198,12 @@ page.ask(plan, "grep -n snacks *"); asks("a button in a text")
 page.click("Say hello", in: plan); ends("Commands")
 // The programs go on after the app was closed.
 /// Closes the page while a line of the Shell runs, and starts it again. Returns whether the program of that line went on.
+// The program stores its windows within 2 seconds after a change.
 func sleeps(_ what: String, _ meanwhile: () -> Void = {}) -> Bool {
   page.ask("home.md", "Shell"); until("\(what): Shell shows its prompt", page.text("+Shell") ?? "") { page.text("+Shell") == "$ " }; settle()
-  page.end("+Shell", "x=kept; sleep 2; echo $x"); page.enter(); settle(0.5); let begun = Date(); page.close(); let saved = has("saved.machine") && has("saved.json"), took = -begun.timeIntervalSinceNow
+  page.end("+Shell", "x=kept; sleep 3; echo $x"); page.enter(); settle(2.2); let begun = Date(); page.close(); let saved = has("saved.machine") && has("saved.json"), took = -begun.timeIntervalSinceNow
   print(String(format: "     to save took %.2f s", took)); expect("\(what): the machine is saved", saved && page.starts > 0, saved)
-  meanwhile(); let back = Date(); page.start(); until("\(what): the windows come back", page.names) { page.ready && page.text("+Shell")?.contains("sleep 2") == true }
+  meanwhile(); let back = Date(); page.start(); until("\(what): the windows come back", page.names) { page.ready && page.text("+Shell")?.contains("sleep 3") == true }
   print(String(format: "     to go on took %.2f s", -back.timeIntervalSinceNow)); settle(3); expect("\(what): the saved machine is used once", !has("saved.machine") && !has("saved.json"))
   let goes_on = page.text("+Shell")?.contains("\nkept\n") == true; if !goes_on { print("     \(page.text("+Shell") ?? "no Shell") \(page.says_)") }
   page.press("Del", in: "+Shell"); until("\(what): the shell closes", page.names) { page.tag("+Shell") == nil }; settle(); return goes_on
