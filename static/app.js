@@ -121,7 +121,7 @@ class Tag {
         const word = this.under(event);
         if (word) this.press(word.toString());
         // If text is selected in the window, the typed words are about that text, as after a selection by mouse.
-        else if (owner.rendered && owner.held?.text && !owner.asking) owner.begin();
+        else if (owner.held?.text && !owner.held.jumped && !owner.asking && !owner.seeking) owner.begin();
         return;
       }
       // Speech goes to the position of the cursor, so the cursor does not move.
@@ -765,7 +765,7 @@ let current;
 const step = () => history.state?.step ?? 0;
 /** Jumps to the window `to`, which `go` shows. */
 function jump(to, go) {
-  const from = parts.has(current?.id) ? (current === to && to.leaving) || current.where() : undefined, n = step(); to.leaving = undefined;
+  const from = parts.has(current?.id) ? current.where() : undefined, n = step();
   sees(to, 'smooth'); go(); to.box.focus({preventScroll: true}); to.choose();
   if (!from) return;
   history.pushState({step: n + 1}, '');
@@ -778,6 +778,7 @@ const prints = name => /(^|\/)\+[^/]*$/.test(name);
 
 /** Colors the selection of each window, which stays visible while the cursor is in a tag, and the marks of programs. */
 function lit() {
+  for (const one of parts.values()) if (one.asking) one.told();
   const all = [...parts.values()].filter(one => one.kind === 'window' && (one.held || one.marks));
   CSS.highlights?.set('held', new Highlight(...all.map(one => one.held && one.shows(one.held)).filter(Boolean)));
   CSS.highlights?.set('marked', new Highlight(...all.flatMap(one => one.marks.split(/\n{2,}/).map(mark => {
@@ -868,7 +869,7 @@ for (const type of ['dragover', 'drop']) addEventListener(type, event => {
 const COLORS = Object.fromEntries(['comment', 'constant', 'function', 'keyword', 'number', 'operator', 'property', 'string', 'type', 'emphasis', 'heading', 'link', 'mark', 'quote', 'strong'].map(kind => { const all = new Highlight(); all.priority = -1; CSS.highlights?.set(`c-${kind}`, all); return [kind, all]; }));
 
 class Window {
-  kind = 'window'; text = ''; latest = ''; rendered = false; marks = ''; held = null; asking = null; lighted = null;
+  kind = 'window'; text = ''; latest = ''; rendered = false; marks = ''; held = null; lighted = null; #asking = null;
   constructor(id) {
     this.id = id; this.tag = new Tag(this);
     this.body = made('body'); Object.assign(this.body, {ariaLabel: 'Body', tabIndex: 0});
@@ -1000,7 +1001,7 @@ class Window {
     if (!to) return;
     event.preventDefault();
     if (to.startsWith('!')) this.tag.press(decoded(to.slice(1)));
-    else write(`${this.id}/ctl`, `${event.metaKey || event.ctrlKey ? 'apart' : 'plumb'} ${link.dataset.open ?? (/^(https?|mailto):/.test(to) ? to : to.replace(/^\.\//, '').replace(/^[^#]*/, decoded))}`);
+    else write(`${this.id}/ctl`, `plumb ${link.dataset.open ?? (/^(https?|mailto):/.test(to) ? to : to.replace(/^\.\//, '').replace(/^[^#]*/, decoded))}`);
   }
   /** Shows the state that the program reported, in words. */
   works(state, words) { if (this.now === state && this.says.textContent === words) return; this.now = state; this.says.textContent = this.says.title = words; this.element.classList.toggle('works', state === 'working'); view.draw(); }
@@ -1221,9 +1222,7 @@ class Window {
     return tall;
   }
   /** Returns the position in this window: the selection and the visible part. */
-  where() { const {held} = this; return {id: this.id, name: this.name, held: held && {text: held.text, start: held.start, end: held.end}, top: this.box.scrollTop, follows: this.follows, ...(this.folds.length ? {folds: this.folds} : {})}; }
-  /** Stores the position in this text, because another text replaces it. */
-  leave() { this.leaving = this.where(); this.held = null; this.folds = []; this.follows = false; this.box.scrollTop = 0; lit(); }
+  where() { const {held} = this; return {id: this.id, name: this.name, held: held && {text: held.text, start: held.start, end: held.end, jumped: held.jumped}, top: this.box.scrollTop, follows: this.follows, ...(this.folds.length ? {folds: this.folds} : {})}; }
   /** Restores such a position. */
   back({held, top, follows, name, folds = []}, cursor = true) {
     this.folded = name;
@@ -1276,8 +1275,15 @@ class Window {
     if (!this.rendered) this.level();
     this.stays = {...anchor, top: box.scrollTop}; this.lines();
   }
+  /** Set while the tag has the words that the person types for the body: the `line` that returns afterwards, and whether they are a `note` in any case. */
+  get asking() { return this.#asking; }
+  set asking(its) {
+    this.#asking = its; this.told();
+  }
+  /** Says in the tag whether its words are a note. If nothing is selected and the program takes lines, they go to the program. */
+  told() { const its = this.#asking; this.element.classList.toggle('asking', Boolean(its && (its.note || this.held?.text || !this.input))); }
   /** Makes the tag ready for words, which begin with `text`. The previous line returns afterwards. */
-  begin(text = '', note = false) { this.asking ??= {line: this.tag.line}; this.asking.note ||= note; this.tag.put(text); }
+  begin(text = '', note = false) { this.asking = {line: this.asking?.line ?? this.tag.line, note: this.asking?.note || note}; this.tag.put(text); }
   /**
    * Handles the answer of the program to Enter. `run`: the line runs. `note`: a note was added, and `line` returns to the tag. `ask`: the tag waits
    * for the words of a note.
@@ -1537,10 +1543,10 @@ class Window {
     });
     this.secret = field; this.element.firstChild.after(field); field.focus();
   }
-  state({rendered, hidden, free, fits, console, quoting, markdown}) {
+  state({rendered, hidden, free, fits, console, quoting, markdown, input}) {
     // A phone changes no letter of a line for the shell.
     if (this.console !== console) { this.console = console; Object.assign(this.typed, {autocapitalize: console ? 'off' : ''}); this.typed.setAttribute('autocorrect', console ? 'off' : 'on'); }
-    this.markdown = markdown;
+    this.markdown = markdown; this.input = input; this.told();
     this.quoting = quoting;
     this.fits = fits;
     this.free = free;
@@ -1948,7 +1954,6 @@ const heard = {
   },
   write(_, one) { if (one) jump(one, () => one.write()); },
   place({data, how}, one) { if (!one || (how === 'lost' && current)) return; const at = JSON.parse(data); if (how === 'before') one.before = at; else if (how === 'lost') one.again(); else one.back(at); },
-  leaves(_, one) { one?.leave(); },
   act({how}, one) { one?.tag.act(how); },
   entered({how, text}, one) { one?.entered?.(how, text); },
   spoken({body, from, to}, one) { if (one && talk.live && talk.one === one) one.spoken(body, from, to); },
@@ -1959,6 +1964,7 @@ const heard = {
   hush({how}) { const {then} = talk; if (how === 'now') { talk.quit(); then?.(); } else talk.stop(); },
   map() { map.open(); },
   turn({by}) { view.turn(by); },
+  back() { back(); },
   column({n}) { view.go(n); },
   picture({name, data}) { picture(name, data); },
   browse({text}) { open(text, '_blank', 'noopener'); },

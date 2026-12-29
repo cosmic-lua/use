@@ -8,7 +8,7 @@ Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, gran
 --- Writes the note `words` about `about` in the window `name`.
 local function note(desk: Desk, name: string, about: string, words: string)
   desk:select(name, about)
-  desk:line(name, words)
+  desk:comment(name, words)
   desk:select(name, "")
 end
 
@@ -64,7 +64,7 @@ local function test_the_address_of_a_short_note_finds_its_word_again()
     end
     for i, start in ipairs(starts) do
       w.held = { start = start, ["end"] = start + 6, text = "window" }
-      desk:line("w.md", "note " .. tostring(i))
+      desk:comment("w.md", "note " .. tostring(i))
     end
     w.held = nil
     local notes = desk:text("+Notes", "note " .. tostring(#starts))

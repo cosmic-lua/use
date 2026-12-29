@@ -6,12 +6,12 @@ A note is a comment about a place in a text. You write notes for yourself or for
 
 1. Open [practice/plan.md](~/practice/plan.md). If its tag has `View`, click it: in the source of a text, the words that you type replace the selection.
 2. Click the word `snacks` twice to select it.
-3. Type `which ones?`. You do not have to click anywhere: the words go into the tag of the window.
+3. Type `which ones?`. Do not click first. The words go into the tag of the window, and `note` appears at its right.
 4. Press Enter. The window `practice/+Notes` has your note.
 
 The note has an address, the selected words and your words. Click the address to go back to the place. The page finds the place even if the lines move.
 
-While something is selected, a line that you type in the tag is a note, and does not run. If you want to run it, click in the text first to remove the selection. The lines that begin with `|`, `<`, `>` or `Edit` run on the selection.
+If you click in the tag and type there, the line runs, also while something is selected. On a phone, that line is a note. Click in the text first to remove the selection. A line that begins with `|`, `<`, `>` or `Edit` runs on the selection.
 
 ## longer notes
 

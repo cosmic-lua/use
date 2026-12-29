@@ -343,7 +343,7 @@ local function index_of(words: {string}, word: string): integer?
 end
 
 --- The commands that this program adds to a tag, in their order.
-local OFFERED <const>: {string} = { "Edit", "View", "Stop", "Get", "Undo", "Redo", "Put", "Del", "Send", "Now" }
+local OFFERED <const>: {string} = { "Edit", "View", "Get", "Del", "Send", "Now", "Stop", "Undo", "Redo", "Put" }
 
 --- A command in a tag, with its first and last byte.
 local record Command
@@ -411,18 +411,19 @@ local function offer(window: Part)
   if is_free(window) or (not prints(window) and kind_of(name_of(window)) ~= "" and not String.ends_with(name_of(window), "/") and not is_picture(window)) then
     out[1] = if window.rendered then "Edit" else "View" end
   end
-  if window.running ~= nil and window.begins ~= true then out[#out + 1] = "Stop" end
   if not prints(window) then
     out[#out + 1] = "Get"
   end
-  if #(window.steps or {}) > 0 then out[#out + 1] = "Undo" end
-  if #(window.undone or {}) > 0 then out[#out + 1] = "Redo" end
-  if window.changed and not prints(window) then out[#out + 1] = "Put" end
   out[#out + 1] = "Del"
   if is_free(window) then
     out[#out + 1] = "Send"
     out[#out + 1] = "Now"
   end
+  -- The words that come and go are last, so that the others stay in their place.
+  if window.running ~= nil and window.begins ~= true then out[#out + 1] = "Stop" end
+  if #(window.steps or {}) > 0 then out[#out + 1] = "Undo" end
+  if #(window.undone or {}) > 0 then out[#out + 1] = "Redo" end
+  if window.changed and not prints(window) then out[#out + 1] = "Put" end
   local now, before = table.concat(out, " "), String.split(window.offered, " ")
   if now == window.offered then return end
   window.offered = now
@@ -1445,22 +1446,9 @@ local function smaller(window: Part)
   selects(window, unit)
 end
 
---- Returns the window in which the next page of `book` (lib/docs.tl) opens: `from`, or another window that shows one of its pages.
-local function reader_of(from: Part, book: string): Part?
-  if from.windows == nil and Docs.book(place(name_of(from))) == book and not from.changed then
-    return from
-  end
-  for _, column in ipairs(columns) do
-    for _, one in ipairs(column.windows or {}) do
-      if Docs.book(place(name_of(one))) == book and not one.changed then return one end
-    end
-  end
-  return nil
-end
-
 --- Opens `address` in a window beside `from`, or shows the window that already has it. An address is a name, a name with lines such as `home.md:5,7`,
 --- or either with a fragment. If `begin` is true, the file can be missing.
-local function open(from: Part, address: string, begin?: boolean, apart?: boolean): (true) | (nil, Failure)
+local function open(from: Part, address: string, begin?: boolean): (true) | (nil, Failure)
   local name, lines, fragment = address_of(address)
   if Docs.holds(name) then
     local person = by_person
@@ -1505,18 +1493,7 @@ local function open(from: Part, address: string, begin?: boolean, apart?: boolea
     return nil, Failure.new(called .. ": there is no such file. To create it, run the line: New " .. called)
   end
   if data == nil and not begins then return nil, why end
-  local book = Docs.book(path)
-  local reader = if book ~= nil and apart ~= true and not begins then reader_of(from, book) else nil end
-  if reader ~= nil then
-    -- The page stores the position in the old text first, for `Back`.
-    tell({ kind = "leaves", id = reader.id })
-    local _, rest = reader.tag:match("^%s*(%S+)(.*)$")
-    reader.tag = called .. (rest or " | ")
-    reader.steps, reader.undone, reader.where = nil, nil, nil
-    reader.hidden = nil
-    tagged(reader)
-  end
-  local window = reader or new_window(if from.windows ~= nil then from else column_of(from) end, called .. " | ", if from.windows == nil then from else nil end)
+  local window = new_window(if from.windows ~= nil then from else column_of(from) end, called .. " | ", if from.windows == nil then from else nil end)
   window.rendered = not begins and kind_of(called) ~= ""
   -- The file does not exist until the first `Put`.
   window.changed = begins
@@ -1817,16 +1794,15 @@ local record Press
   text: string
   window: string
   person: boolean
-  --- The name at the mouse, and whether a page of the documentation opens in its own window.
+  --- The name at the mouse.
   word?: string
-  apart?: boolean
   --- The byte of the text that was clicked, if the page can search for the text instead.
   at?: integer
 end
 local presses: Channel.Queue<Press>? = nil
 
-local function plumb(from: Part, rest: string, at?: integer, word?: string, apart?: boolean)
-  local _, _ = assert(presses):try_send({ text = rest, window = from.waits or from.id, person = by_person, at = at, word = word, apart = apart })
+local function plumb(from: Part, rest: string, at?: integer, word?: string)
+  local _, _ = assert(presses):try_send({ text = rest, window = from.waits or from.id, person = by_person, at = at, word = word })
 end
 
 --- Returns the selection of the page in a window, or an empty range at the cursor or the end. A program does not use the selection of the person.
@@ -2193,7 +2169,7 @@ local function plumbing()
     local verb, what = (answer or ("open " .. press.text)):match("^(%a+) (.+)$")
     local ok, unopened: true?, Failure? = true, nil
     if verb == "open" and what ~= nil then
-      ok, unopened = open(from, what, nil, press.apart)
+      ok, unopened = open(from, what)
     elseif verb == "browse" and what ~= nil then
       tell({ kind = "browse", text = what })
     elseif verb == "run" and what ~= nil then
@@ -2784,11 +2760,6 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     return true
   end,
   new = begin,
-  -- `apart ADDRESS` does what `plumb` does, but opens a page of the documentation in its own window.
-  apart = function(from: Part, rest: string): (true) | (nil, Failure)
-    plumb(from, rest, nil, nil, true)
-    return true
-  end,
   -- Scrolls to the start of the text. The page does not follow the output then.
   top = function(window: Part): (true) | (nil, Failure)
     tell({ kind = "top", id = window.id })
@@ -2945,13 +2916,6 @@ local function went(n: integer): (true) | (nil, Failure)
   if at == nil then return true end
   local id, name = Json.string_of(at["id"]) or "", Json.string_of(at["name"]) or ""
   local window = parts[id]
-  -- The window of a book can show another page now.
-  if window ~= nil and Docs.book(place(name)) ~= nil and name_of(window) ~= name then
-    by_person = false
-    local ok, why = open(window, name)
-    if ok == nil then return nil, why end
-    window = window_of(name)
-  end
   if window == nil and name ~= "" then
     window = window_of(name)
     if window == nil and Fs.basename(name):sub(1, 1) ~= "+" then
@@ -3029,11 +2993,11 @@ local function enter(part: Part?, text: string, does: Does): (true) | (nil, Fail
     end
   end
   if chosen == "" and part ~= nil and is_window then
-    -- If the person selected text in the window, a typed line is a note about it. If the program takes lines, text typed in the body goes to the
-    -- program.
-    local about = text_held ~= "" and (asking ~= nil or held == nil or held["jumped"] ~= true)
-    local takes = if about then asking ~= nil or fresh_line else asking ~= nil and (asking["note"] == true or part.input ~= true) end
-    if takes then return give() end
+    -- Words that the person typed over a selection in the body are a note about it (`asking`). A line that they typed in the tag itself runs. If the
+    -- program takes lines, words typed in the body without a selection go to the program.
+    if asking ~= nil and (text_held ~= "" or asking["note"] == true or part.input ~= true) then
+      return give()
+    end
   end
   if part ~= nil and is_window then tell({ kind = "entered", id = part.id, how = "run" }) end
   return does(part, "run " .. if chosen ~= "" then chosen else line end)
@@ -3202,6 +3166,7 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
       return control(part, "move " .. n)
     end
     if part == nil then
+      if rest == "Back" then return control(nil, "back") end
       if rest == "Newcol" then return control(nil, "newcol") end
       if rest == "Tidy" then return control(nil, "tidy") end
       if rest == "Map" then return control(nil, "map") end
@@ -3320,6 +3285,10 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     if word == "new" then return begin(active_column(), rest) end
     if word == "left" or word == "right" then
       tell({ kind = "turn", by = if word == "left" then -1 else 1 end })
+      return true
+    end
+    if word == "back" then
+      tell({ kind = "back" })
       return true
     end
     if word == "column" or word == "columns" then

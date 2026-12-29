@@ -38,7 +38,7 @@ If several names match, Tab writes the part that they share, and the right side 
 
 ## commands come and go
 
-The page shows a command only when you can use it. The other words move when a command appears, so look before you click:
+The page shows a command only when you can use it. These commands appear after `Del`:
 
 - `Put` appears when you change a text. It saves the text to its file.
 - `Undo` appears after a change, and `Redo` after an undo. `Undo` also reverses the changes of programs and agents.
