@@ -125,6 +125,31 @@ local function test_a_quote_moves_to_the_notes_and_back()
   end, { files = { ["s.md"] = "One a. Two b. Three c.\n" } })
 end
 
+local function test_a_click_on_a_line_of_grep_goes_to_that_line()
+  Desk.run(function(desk)
+    --- Clicks `at` in the output `out`, and checks the file and the selection there.
+    local function goes(out: string, at: string, name: string, wanted: string)
+      if desk:has(name) ~= nil then desk:select(name, "") end
+      desk:ctl(out, "look " .. tostring(desk:place(out, at)))
+      desk:selected(name, wanted)
+    end
+    desk:line("home.md", "cd proj; grep -n map *")
+    desk:text("proj/+grep", "plan.md:3:- a map")
+    desk:ctl("proj/+grep", "look " .. tostring(desk:place("proj/+grep", "plan.md:3")))
+    desk:selected("proj/plan.md", "- a map")
+    goes("proj/+grep", "a map", "proj/plan.md", "- a map")
+    goes("proj/+grep", "b:4:c.txt", "proj/b:4:c.txt", "x map")
+    desk:line("proj/plan.md", "grep -rnC1 map .")
+    desk:text("proj/+grep", "./plan.md-2-- tickets")
+    goes("proj/+grep", "./plan.md-2", "proj/plan.md", "- tickets")
+    goes("proj/+grep", "nacks", "proj/plan.md", "- snacks")
+    desk:line("proj/plan.md", "echo 'plan.md:4:3: text'; echo 'at plan.md:3: in main'")
+    desk:text("proj/+echo", "in main")
+    goes("proj/+echo", "text", "proj/plan.md", "- snacks")
+    goes("proj/+echo", "plan.md:3", "proj/plan.md", "- a map")
+  end, { files = { ["proj/plan.md"] = "# Bring\n- tickets\n- a map\n- snacks\n", ["proj/b:4:c.txt"] = "one\nx map\n" } })
+end
+
 local function test_a_fault_that_an_app_prints_leads_to_its_line()
   Desk.run(function(desk)
     desk:line("home.md", "cd proj; Bad")

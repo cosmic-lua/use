@@ -57,6 +57,16 @@ function Lines.between(text: string, from: integer, to: integer): string
   return tostring(first) .. (if last > first then "," .. tostring(last) else "" end)
 end
 
+--- Returns the address at the start of a line that a program printed, such as `plan.md:8` for `plan.md:8:- a map`. A line of `grep` can also have the form
+--- `plan.md-8-text`, and a compiler adds a column after the line. `exists` tells whether a name is that of a file. Returns nil if there is no address.
+function Lines.address(text: string, exists: function(name: string): boolean): string?
+  for past, line in text:gmatch("()[:%-](%d+)%f[%D]") do
+    local name = text:sub(1, past - 1)
+    if name ~= "" and exists(name) then return name .. ":" .. line end
+  end
+  return nil
+end
+
 --- Returns the line of the shell that runs `line`. If the line is only an `ls`, the output marks each folder with a slash. `ls` in a longer line
 --- stays as it is, because another program can read its output.
 function Lines.listing(line: string): string
