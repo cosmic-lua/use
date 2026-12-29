@@ -292,8 +292,9 @@ local record Going
   mut status: string
   --- Shows words of the host there for a moment, such as why a command does nothing in an app. Then the status returns.
   mut notice: function(text: string)
-  --- The number of the last such words.
+  --- The number of the last such words, and the words while they show.
   mut noticed: integer
+  mut passing?: string
   --- The last shortcuts without an error, by key.
   mut shortcuts?: {string: string}
   --- The id of the window where the person last did something.
@@ -4359,13 +4360,17 @@ going.pick = function(part: Part?, text: string): (true) | (nil, Failure)
 end
 
 going.notice = function(text: string)
-  going.noticed = going.noticed + 1
+  going.noticed, going.passing = going.noticed + 1, text
   local mine = going.noticed
-  if going.completing ~= nil and going.completing!.id == "page" then return end
-  tell({ kind = "status", id = "page", html = Shown.line(text) })
+  local function says_it()
+    -- The matches of a completion are there now, and the words follow them.
+    if going.completing == nil or going.completing!.id ~= "page" then tell({ kind = "status", id = "page", html = Shown.line(going.passing or going.status) }) end
+  end
+  says_it()
   Poll.spawn(function()
     if Clock.sleep(Clock.seconds(5)) == nil or mine ~= going.noticed then return end
-    if going.completing == nil or going.completing!.id ~= "page" then tell({ kind = "status", id = "page", html = Shown.line(going.status) }) end
+    going.passing = nil
+    says_it()
   end)
 end
 
@@ -4375,7 +4380,7 @@ going.completed = function()
   going.completing = nil
   local part = parts[was.id]
   if was.id == "page" then
-    tell({ kind = "status", id = "page", html = Shown.line(going.status) })
+    tell({ kind = "status", id = "page", html = Shown.line(going.passing or going.status) })
   elseif part ~= nil and part.windows == nil then
     told_status(part)
   elseif part ~= nil then
@@ -4793,7 +4798,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
     going.saying = nil
     changed({ kind = "tag", id = "page", text = page_tag })
     worded("page", page_tag)
-    tell({ kind = "status", id = "page", html = Shown.line(going.status) })
+    tell({ kind = "status", id = "page", html = Shown.line(going.passing or going.status) })
     going.keys()
     tell({ kind = "ready" })
     return true
@@ -4901,7 +4906,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
       going.notice(data)
       return true
     end
-    if part == false then going.status = data else part.status = data end
+    if part == false then going.status, going.passing, going.noticed = data, nil, going.noticed + 1 else part.status = data end
     if part == false and going.completing ~= nil and going.completing!.id == "page" then
       return true
     end
