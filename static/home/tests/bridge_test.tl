@@ -164,9 +164,9 @@ local function stored(desk: Desk, query: string, wanted: string)
   end)
 end
 
---- The conversation of [`turns`] is in the session `id`: the words of the person, the calls and their results, and the answers.
-local function recorded(desk: Desk, id: integer)
-  local all = asked(desk, "SELECT message ->> '$.role' || ' ' || (message ->> '$.content') FROM messages WHERE session = " .. tostring(id) .. " ORDER BY seq")
+--- The conversation of [`turns`] is in the session of the window `name`: the words of the person, the calls and their results, and the answers.
+local function recorded(desk: Desk, name: string)
+  local all = asked(desk, "SELECT message ->> '$.role' || ' ' || (message ->> '$.content') FROM messages WHERE session = '" .. desk:window(name).id .. "' ORDER BY seq")
   local at = 1
   for _, one in ipairs({ "user run echo", "six; cat six", '"tool_use"', "user [", "42", "It printed 42.", "user run while", "slept", "It printed slept. Also heard: and this." }) do
     local _, last = all:find(one, at, true)
@@ -184,7 +184,7 @@ local function test_claude_code_by_the_bridge()
     desk:text("+Claude", "claude/sonnet answers here by Claude Code, with low effort")
     say(desk, "+Claude", "who are you", "sonnet with low, told agent.md.")
     turns(desk, "+Claude")
-    recorded(desk, 1)
+    recorded(desk, "+Claude")
     assert(asked(desk, "SELECT DISTINCT cost FROM requests") == "0.25" and asked(desk, "SELECT DISTINCT reply ->> '$.type' FROM requests") == "result")
     runs(desk, bridge, "claude", 0)
     -- Stop ends the turn, and the conversation goes on.
@@ -225,7 +225,7 @@ local function test_antigravity_by_the_bridge()
     desk:text(its, "antigravity/helium answers here by Antigravity, with low effort")
     say(desk, its, "who are you", "gemini-helium-low, told agent.md.")
     turns(desk, its)
-    recorded(desk, 1)
+    recorded(desk, its)
     busy(desk, its, folder)
     runs(desk, bridge, "agy", 1)
     desk:press(its, "Stop")
@@ -250,9 +250,8 @@ local function test_antigravity_by_the_bridge()
     end)
     say(desk, "+Claude", "claude/haiku", "claude/haiku answers here by Claude Code")
     say(desk, "+Claude", "recall", "I know recall.")
-    -- Each program has a session of its own.
-    stored(desk, "SELECT count(DISTINCT session) FROM messages WHERE message LIKE '%hello neon%' OR message LIKE '%I know recall.%'", "2")
-    stored(desk, "SELECT count(DISTINCT session) FROM messages WHERE message LIKE '%hello neon%'", "1")
+    -- The window has one session, whoever answers.
+    stored(desk, "SELECT count(DISTINCT session) FROM messages WHERE message LIKE '%hello neon%' OR message LIKE '%I know recall.%'", "1")
     runs(desk, bridge, "agy", 0)
     assert(#assert(Fs.list(folder .. "/.agents/agents")) == 0, "no file of an agent stays")
   end)
