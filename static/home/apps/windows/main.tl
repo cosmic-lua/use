@@ -321,7 +321,9 @@ local going: Going = {
   end, drawn = function(_: Part, _: boolean)
   end, holds = function(_: Part, _: string)
   end,
-  completed = function() end, nearest = function(_: Part, _: boolean) end, column = function(_: string): Part? return nil end,
+  completed = function() end, nearest = function(_: Part, _: boolean) end, column = function(_: string): Part?
+    return nil
+  end,
   none = function(_: Part): string return "" end,
   complete = function(_: Part?, _: string): (true) | (nil, Failure) return true end,
 }
