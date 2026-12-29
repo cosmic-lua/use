@@ -2067,7 +2067,9 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
     end
     local result = handle:wait()
     going.children[handle.pid] = nil
-    Speed.took("command", line, started, result == nil or Child.shell_status(result) ~= 0)
+    -- A program that `Stop` or `Del` ended (130), or that ends with this one, has not failed.
+    local status = if result ~= nil then Child.shell_status(result) else 1 end
+    Speed.took("command", line, started, status ~= 0 and status ~= 130 and not going.over)
     if window.running ~= handle then return end
     window.running, window.hidden, window.stops, window.begins = nil, nil, nil, nil
     if parts[window.id] == nil then return end
@@ -2086,7 +2088,6 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
       told_status(window)
     end
     happened(window, { kind = "ended" })
-    local status = if result ~= nil then Child.shell_status(result) else 1 end
     if status ~= 0 and not ((window.input == true or window.console ~= nil) and status == 130) then
       appear(window)
       add_output(window, "exit " .. tostring(status) .. "\n")
@@ -3232,16 +3233,6 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     window.hidden = nil
     stated(window)
     happened(window, { kind = "typed", text = rest })
-    return true
-  end,
-  -- `github` starts a sign-in to GitHub. The browser does it and keeps the token, and this program never receives it. The followers of this window
-  -- then get events of the kind `github`, whose text is `code CODE ADDRESS`, `done` or `failed WHY`.
-  github = function(window: Part, rest: string): (true) | (nil, Failure)
-    if rest == "" then
-      tell({ kind = "github", id = window.id })
-    else
-      happened(window, { kind = "github", text = rest })
-    end
     return true
   end,
   stops = function(window: Part): (true) | (nil, Failure)

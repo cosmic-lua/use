@@ -7,11 +7,11 @@ import {Keys} from './keys.mjs';
 import {fetching} from './worker_http.mjs';
 import {Measures} from './measure.js';
 import {bridged, leave} from './bridge.js';
-import {Github} from './github.js';
 import {OPEN, alone, lock, passkey} from './lock.js';
+import {Services} from './services.js';
 import {Tailnet} from './tailnet.js';
 
-const DISK = '/disk', HOME_FILES = ['agent.md', 'apps/Agent/main.tl', 'apps/All/main.tl', 'apps/Antigravity/main.tl', 'apps/Back/main.tl', 'apps/Bar/main.tl', 'apps/Claude/main.tl', 'apps/Clock/main.tl', 'apps/Collapse/main.tl', 'apps/Column/main.tl', 'apps/Comment/main.tl', 'apps/Counter/main.tl', 'apps/Del/main.tl', 'apps/Delcol/main.tl', 'apps/Demo/main.tl', 'apps/Do/main.tl', 'apps/Docs/main.tl', 'apps/Draw/main.tl', 'apps/Edit/main.tl', 'apps/GPT/main.tl', 'apps/Gemini/main.tl', 'apps/Get/main.tl', 'apps/GitHub/main.tl', 'apps/Go/main.tl', 'apps/Guide/main.tl', 'apps/Left/main.tl', 'apps/Less/main.tl', 'apps/List/main.tl', 'apps/Lock/main.tl', 'apps/Look/main.tl', 'apps/Map/main.tl', 'apps/Maximize/main.tl', 'apps/Measure/main.tl', 'apps/More/main.tl', 'apps/Move/main.tl', 'apps/New/main.tl', 'apps/Newcol/main.tl', 'apps/Next/main.tl', 'apps/Note/main.tl', 'apps/Now/main.tl', 'apps/OpenRouter/main.tl', 'apps/Previous/main.tl', 'apps/Put/main.tl', 'apps/Redo/main.tl', 'apps/Restart/main.tl', 'apps/Right/main.tl', 'apps/Run/main.tl', 'apps/Script/main.tl', 'apps/Send/main.tl', 'apps/Share/main.tl', 'apps/Shell/main.tl', 'apps/Show/main.tl', 'apps/Sort/main.tl', 'apps/Stop/main.tl', 'apps/Swap/main.tl', 'apps/Tailnet/main.tl', 'apps/Talk/main.tl', 'apps/Tidy/main.tl', 'apps/Undo/main.tl', 'apps/View/main.tl', 'apps/Window/main.tl', 'apps/plumb/main.tl', 'apps/win/main.tl', 'apps/windows/main.tl', 'guide/01-windows.md', 'guide/02-commands.md', 'guide/03-files.md', 'guide/04-selecting.md', 'guide/05-columns.md', 'guide/06-notes.md', 'guide/07-agents.md', 'guide/08-several-agents.md', 'guide/09-programs.md', 'guide/10-apps.md', 'guide/11-your-page.md', 'guide/12-connections.md', 'guide/commands.md', 'guide/win.md', 'home.md', 'kinds.tl', 'lib/antigravity.tl', 'lib/app.tl', 'lib/bridge.tl', 'lib/claude_code.tl', 'lib/complete.tl', 'lib/data.tl', 'lib/docs.tl', 'lib/drawing.tl', 'lib/edit.tl', 'lib/folder.tl', 'lib/fragment.tl', 'lib/heard.tl', 'lib/host.tl', 'lib/kinds.tl', 'lib/lines.tl', 'lib/link.tl', 'lib/own.tl', 'lib/palette.tl', 'lib/parts.tl', 'lib/past.tl', 'lib/settings.tl', 'lib/sheet.tl', 'lib/shortcuts.tl', 'lib/shown.tl', 'lib/speed.tl', 'lib/state.tl', 'lib/theme.tl', 'lib/todo.tl', 'lib/tour.tl', 'lib/tour_commands.tl', 'lib/tour_windows.tl', 'lib/units.tl', 'lib/updates.tl', 'lib/views.tl', 'lib/words.tl', 'practice/form.md', 'practice/plan.md', 'settings.tl', 'shortcuts.tl', 'start.sh', 'theme.tl', 'themes/acme.tl', 'themes/day-night.tl', 'views/chart.tl', 'views/form.tl', 'views/meter.tl', 'views/steps.tl', 'views/todo.tl', 'words.tl'];
+const DISK = '/disk', HOME_FILES = ['agent.md', 'apps/Agent/main.tl', 'apps/All/main.tl', 'apps/Antigravity/main.tl', 'apps/Back/main.tl', 'apps/Bar/main.tl', 'apps/Claude/main.tl', 'apps/Clock/main.tl', 'apps/Collapse/main.tl', 'apps/Column/main.tl', 'apps/Comment/main.tl', 'apps/Counter/main.tl', 'apps/Del/main.tl', 'apps/Delcol/main.tl', 'apps/Demo/main.tl', 'apps/Do/main.tl', 'apps/Docs/main.tl', 'apps/Draw/main.tl', 'apps/Edit/main.tl', 'apps/GPT/main.tl', 'apps/Gemini/main.tl', 'apps/Get/main.tl', 'apps/GitHub/main.tl', 'apps/Go/main.tl', 'apps/Guide/main.tl', 'apps/Left/main.tl', 'apps/Less/main.tl', 'apps/List/main.tl', 'apps/Lock/main.tl', 'apps/Look/main.tl', 'apps/Map/main.tl', 'apps/Maximize/main.tl', 'apps/Measure/main.tl', 'apps/More/main.tl', 'apps/Move/main.tl', 'apps/New/main.tl', 'apps/Newcol/main.tl', 'apps/Next/main.tl', 'apps/Note/main.tl', 'apps/Now/main.tl', 'apps/OpenRouter/main.tl', 'apps/Previous/main.tl', 'apps/Put/main.tl', 'apps/Redo/main.tl', 'apps/Restart/main.tl', 'apps/Right/main.tl', 'apps/Run/main.tl', 'apps/Script/main.tl', 'apps/Send/main.tl', 'apps/Share/main.tl', 'apps/Shell/main.tl', 'apps/Show/main.tl', 'apps/Sort/main.tl', 'apps/Stop/main.tl', 'apps/Swap/main.tl', 'apps/Tailnet/main.tl', 'apps/Talk/main.tl', 'apps/Tidy/main.tl', 'apps/Undo/main.tl', 'apps/View/main.tl', 'apps/Window/main.tl', 'apps/plumb/main.tl', 'apps/win/main.tl', 'apps/windows/main.tl', 'guide/01-windows.md', 'guide/02-commands.md', 'guide/03-files.md', 'guide/04-selecting.md', 'guide/05-columns.md', 'guide/06-notes.md', 'guide/07-agents.md', 'guide/08-several-agents.md', 'guide/09-programs.md', 'guide/10-apps.md', 'guide/11-your-page.md', 'guide/12-connections.md', 'guide/commands.md', 'guide/win.md', 'home.md', 'kinds.tl', 'lib/antigravity.tl', 'lib/app.tl', 'lib/bridge.tl', 'lib/claude_code.tl', 'lib/complete.tl', 'lib/data.tl', 'lib/docs.tl', 'lib/drawing.tl', 'lib/edit.tl', 'lib/folder.tl', 'lib/fragment.tl', 'lib/heard.tl', 'lib/host.tl', 'lib/kinds.tl', 'lib/lines.tl', 'lib/link.tl', 'lib/own.tl', 'lib/palette.tl', 'lib/parts.tl', 'lib/past.tl', 'lib/services.tl', 'lib/settings.tl', 'lib/sheet.tl', 'lib/shortcuts.tl', 'lib/shown.tl', 'lib/speed.tl', 'lib/state.tl', 'lib/theme.tl', 'lib/todo.tl', 'lib/tour.tl', 'lib/tour_commands.tl', 'lib/tour_windows.tl', 'lib/units.tl', 'lib/updates.tl', 'lib/views.tl', 'lib/words.tl', 'practice/form.md', 'practice/plan.md', 'services.json', 'settings.tl', 'shortcuts.tl', 'start.sh', 'theme.tl', 'themes/acme.tl', 'themes/day-night.tl', 'views/chart.tl', 'views/form.tl', 'views/meter.tl', 'views/steps.tl', 'views/todo.tl', 'words.tl'];
 // The name of this worker is the query of the page.
 const encoder = new TextEncoder(), early = [], PLAIN = new URLSearchParams(name).has('plain');
 /** Whether this is a new machine that ends with the page (`?new`). Its disk and its keys are only in memory, and it opens nothing that the browser stores. */
@@ -23,7 +23,7 @@ const WINDOWS = 'windows';
  * for HOST.
  */
 const open_keys = key => NEW ? Object.assign(new Keys(), {all: new Map(), async changed(edit) { edit(this.all); }}) : Keys.open('keys.json', {key}), keep = (site, key) => keys.keep(site, key.trim());
-let host, keys, github, tailnet, faults = '', locking = null;
+let host, keys, services, tailnet, faults = '', locking = null;
 /** The key of a locked machine, once the passkey in the page has given it. */
 const given = Promise.withResolvers();
 /** Calls `take` with each complete line of the incoming bytes. `rest()` returns the incomplete line, and `back` restores it. */
@@ -47,16 +47,16 @@ function called(args, env) {
   return (word.startsWith('/') ? word : `${folder}/${word}`).replace(/^\/(machine|home)\//, '');
 }
 /** Records what the host of the programs reports: the start and the end of each program, and each write to the storage of the browser. */
-function hosted({kind, at, ms, args, env, code, idle, calls, bytes}) {
+function hosted({kind, at, ms, args, env, code, signal, idle, calls, bytes}) {
   if (kind === 'commit') measures.add(kind, 'disk', ms, {at, ...ms >= 50 && {bytes}});
   else if (kind === 'load') measures.add(kind, called(args, env), ms, {at});
-  // A program without a code became another one.
-  else measures.add(kind, called(args, env), ms, {at, idle, calls, failed: code !== undefined && code !== 0});
+  // A program without a code became another one. One that was asked to end did not fail. One that hung (9) or crashed (6) did.
+  else measures.add(kind, called(args, env), ms, {at, idle, calls, failed: code !== undefined && code !== 0 && code !== 130 && ![2, 15].includes(signal)});
 }
 const fault = text => { faults = (faults + text + '\n').slice(-8000); console.error(text); };
 /** When this page resumed the machine, until the window program answers, and whether it resumed one. */
 let waits_since = null, woken = false;
-const said = lines(line => { const what = JSON.parse(line); if (waits_since !== null && what.kind === 'did' && what.n === 0) { waits_since = null; if (what.error) postMessage({kind: 'restart'}); else tailnet.wake(); } if (what.kind === 'ready') { tailnet.wake(); reached('ready'); measures.add('machine', woken ? 'resume' : 'start', steps.ready - passkey_ms, {at: performance.timeOrigin, passkey: passkey_ms, ...steps}); } if (what.kind === 'keep') keep(what.host, what.key).catch(error => fault(error.message)); else if (what.kind === 'github') github.start(what.id); else postMessage(what); }), troubled = lines(fault);
+const said = lines(line => { const what = JSON.parse(line); if (waits_since !== null && what.kind === 'did' && what.n === 0) { waits_since = null; if (what.error) postMessage({kind: 'restart'}); else tailnet.wake(); } if (what.kind === 'ready') { tailnet.wake(); reached('ready'); measures.add('machine', woken ? 'resume' : 'start', steps.ready - passkey_ms, {at: performance.timeOrigin, passkey: passkey_ms, ...steps}); } if (what.kind === 'keep') keep(what.host, what.key).catch(error => fault(error.message)); else postMessage(what); }), troubled = lines(fault);
 const happened = lines(line => {
   const {output, fd, exit, error} = JSON.parse(line);
   if (output !== undefined) (fd === 1 ? said : troubled)(Uint8Array.fromBase64(output));
@@ -175,7 +175,6 @@ async function opened(module) {
   const asked = performance.now(), key = locked ? await given.promise : null; passkey_ms = performance.now() - asked;
   const disk = NEW ? null : await PrivateFiles.open(locked ? 'locked' : 'machine', {key: key ?? OPEN, module, wait: 5000, measure: hosted});
   keys = await open_keys(key);
-  github = new Github(keys, (id, words) => ask({n: 0, path: `${id}/ctl`, data: `github ${words}`}));
   return disk;
 }
 
@@ -185,16 +184,18 @@ try {
     ...['boot.tl', ...HOME_FILES.map(name => `home/${name}`)].map(name => fetch(name).then(async got => { if (!got.ok) throw new Error(`${name} did not load (${got.status})`); return new Uint8Array(await got.arrayBuffer()); }))]);
   reached('files'); const disk = await opened(module), old = disk && await before(disk, module);
   reached('disk');
+  services = new Services(JSON.parse(new TextDecoder().decode(came[HOME_FILES.indexOf('services.json')])), keys);
+  const listed = encoder.encode(JSON.stringify(services.relayed));
   const digest = async parts => new Uint8Array(await crypto.subtle.digest('SHA-256', await new Blob(parts).arrayBuffer())).toHex(), streams = [happened, said];
   const own = disk ? {} : await first(loading);
   if (disk) await build(disk, loading, await digest([bytes.sum, boot, ...came])).catch(error => console.warn(`the compiled programs are not on the disk: ${error.message}`));
   // A new version of these files starts the machine again.
-  const sum = await digest([String(PLAIN), boot, ...came]);
+  const sum = await digest([String(PLAIN), boot, ...came, listed]);
   reached('built');
-  tailnet = new Tailnet({keys, module, cosmic: bytes, fault});
+  tailnet = new Tailnet({keys, own: services.hosts, module, cosmic: bytes, fault});
   const made = new Host({measure: hosted, args: ['cosmic', '--database', '/cosmic.db', 'machine', `${DISK}/machine.db`], workers: crossOriginIsolated,
-    files: {...own, '/cosmic.db': bytes, '/boot/main.tl': boot, '/boot/lib/own.tl': came[HOME_FILES.indexOf('lib/own.tl')], ...Object.fromEntries(HOME_FILES.map((name, n) => [`/use/${name}`, came[n]]))},
-    env: {PATH: '/bin', TERM: 'dumb', COSMIC_BUILD_HOME: `${DISK}/builds`, XDG_CACHE_HOME: `${DISK}/cache`, COSMIC_MEASURE: MEASURES, GITHUB_TOKEN: 'key:api.github.com', ...PLAIN && {PLAIN: '1'}}, schemes: tailnet.schemes(fetching(bridged(github.signed(fetch)))), out: (fd, bytes) => (fd === 1 ? happened : broken)(bytes)});
+    files: {...own, '/cosmic.db': bytes, '/boot/main.tl': boot, '/boot/lib/own.tl': came[HOME_FILES.indexOf('lib/own.tl')], ...Object.fromEntries(HOME_FILES.map((name, n) => [`/use/${name}`, came[n]])), '/use/services.json': listed},
+    env: {PATH: '/bin', TERM: 'dumb', COSMIC_BUILD_HOME: `${DISK}/builds`, XDG_CACHE_HOME: `${DISK}/cache`, COSMIC_MEASURE: MEASURES, ...services.variables, ...PLAIN && {PLAIN: '1'}}, schemes: tailnet.schemes(fetching(bridged(services.signed(fetch)))), out: (fd, bytes) => (fd === 1 ? happened : broken)(bytes)});
   if (disk) made.mount(DISK, disk);
   if (old) made.mount('/before', old);
   made.stdin.opened();
@@ -203,21 +204,20 @@ try {
   const begun = Promise.withResolvers();
   // A machine that is not ready is not worth saving, and the next page starts anew.
   if (disk) leaves = async () => { await begun.promise; if (!locking && (woken || steps.ready)) await made.save(disk, () => ({sum: newer ? null : sum, hangs: waits_since !== null && performance.now() - waits_since > 5000, rests: streams.map(one => one.rest())}));
-    // A token for renewal works once, so what GitHub answers must be stored.
-    await github.renewing?.catch(() => {}); };
+    await services.rests(); };
   // If the window program did not answer the last page in 5 seconds, it hangs, and the machine starts again.
   const resumed = await (disk && made.resume(disk, module, note => note.sum === sum && !note.hangs));
   host = made;
   if (resumed) { woken = true; waits_since = performance.now(); resumed.note.rests.forEach((rest, n) => streams[n].back(rest)); ask({n: 0, path: 'page/again', data: ''}); } else request({start: {words: ['/boot/main.tl']}});
   early.splice(0).forEach(ask);
   const ends = made.run(module);
-  github.resume();
   begun.resolve();
   const code = await ends;
   if (left) await new Promise(() => {});
   if (!locking) postMessage({kind: 'failed', text: `the machine ended with status ${code}`, faults});
   else {
     old?.close();
+    await services.rests();
     try { await lock(disk, locking, module, () => open_keys(locking.key)); postMessage({kind: 'again'}); } catch (error) { postMessage({kind: 'failed', text: `the machine is not locked, and its files are unchanged: ${error.message}`, whole: true}); }
   }
 } catch (error) { postMessage({kind: 'failed', text: `the machine ${locking ? 'is not locked' : 'did not start'}: ${error.message}`, whole: error.whole || locking !== null}); }
