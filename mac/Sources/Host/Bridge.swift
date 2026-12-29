@@ -14,7 +14,7 @@ public final class Bridge {
     guard let port = Self.free() else { return nil }
     asks = variables == nil; self.port = port; self.places = places; secret = (0..<32).map { _ in String(format: "%02x", UInt8.random(in: 0...255)) }.joined()
     process.executableURL = URL(fileURLWithPath: "/bin/sh")
-    var its = ProcessInfo.processInfo.environment.merging(variables ?? [:]) { $1 }; its["COSMIC_BUILD_HOME"] = "\(places.disk.path)/builds"; 
+    var its = ProcessInfo.processInfo.environment.merging(variables ?? [:]) { $1 }; its["COSMIC_BUILD_HOME"] = "\(places.disk.path)/builds"
     // The bridge and its agents end when this input ends, so also when the app ends without a word.
     (process.environment, process.currentDirectoryURL, process.standardInput, process.standardOutput) = (its, places.disk, input, FileHandle.nullDevice)
   }

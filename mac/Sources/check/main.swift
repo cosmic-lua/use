@@ -214,7 +214,7 @@ let once = seal.asked; expect("a program goes on after a locked machine was clos
 // The program changes the windows while the button of the mouse is down.
 func column(_ name: String) -> Int? { page.names.firstIndex { $0.split(separator: " ").contains(Substring(name)) } }
 /// Brings the column of a window into view.
-func view(_ name: String) { page.keys("cmd+\(column(name)! + 1)"); settle() }
+func view(_ name: String) { page.go(column(name)! + 1); settle() }
 func open(_ name: String) { page.press("New \(name)", in: nil); until("\(name) opens", page.names) { page.tag(name) != nil }; settle() }
 open("link.md"); page.type("[words](words)", in: "link.md"); settle(); page.press("View", in: "link.md"); until("the text is rendered") { page.tag("link.md")?.contains("Edit") == true }
 settle(); page.click("words", in: "link.md", beside: true); settle(0.5); expect("a click beside a link does not follow it", page.tag("words") == nil, page.names)
