@@ -625,8 +625,7 @@ let telling;
 function room() {
   clearTimeout(telling);
   telling = setTimeout(() => {
-    // A window with the output of a program is not taller than its text, but has at least two lines.
-    for (const part of parts.values()) if (part.kind === 'window') part.element.style.maxHeight = part.fits && !part.sized ? `${part.element.firstChild.offsetHeight + Math.max(part.height, 76) + 2}px` : '';
+    for (const part of parts.values()) if (part.kind === 'window') part.fit();
     const all = [...parts.values()].map(part => part.kind === 'column' ? {id: part.id, height: part.windows.element.clientHeight} : {id: part.id, tag: part.element.firstChild.offsetHeight, text: part.height});
     write('page/room', JSON.stringify({width: columns.element.clientWidth, zone: Intl.DateTimeFormat().resolvedOptions().timeZone, parts: all}));
   }, 60);
@@ -905,6 +904,19 @@ class Window {
     const began = () => { const {selectionStart: from, selectionEnd: to, value} = this.typed; this.began = to > from && to === value.length ? from : undefined; };
     this.typed.addEventListener('beforeinput', event => { if (!event.isComposing) began(); }); this.typed.addEventListener('compositionstart', began);
     this.typed.addEventListener('beforeinput', event => { if (this.console && event.inputType === 'insertLineBreak' && !event.isComposing) { event.preventDefault(); this.enter(); } });
+    this.typed.addEventListener('keydown', event => {
+      const {key, shiftKey, metaKey, ctrlKey, altKey, isComposing} = event, {tag} = this;
+      // An answer to an earlier Tab must not move the cursor back.
+      this.placed = false;
+      if (!this.console || metaKey || ctrlKey || altKey || isComposing) return;
+      if (key === 'Escape' && tag.completes) { event.preventDefault(); this.complete('back'); }
+      // As in a tag, Shift+Tab leaves the text if there is no completion.
+      if (key !== 'Tab' || (shiftKey && !tag.completes)) return;
+      // Above the last line there is nothing to complete, and Tab leaves the text too.
+      if (this.text.includes('\n', this.cursor[0])) return;
+      event.preventDefault(); this.complete(shiftKey ? 'last' : 'next');
+    });
+    this.typed.addEventListener('blur', () => { if (this.console && (this.completing || this.tag.completes)) this.complete('end'); });
     // The lines that end in pasted text run, if it goes to the last line.
     this.typed.addEventListener('paste', event => { this.ends = this.console && !this.text.includes('\n', this.cursor[1]) ? event.clipboardData.getData('text/plain').split(/\r\n?|\n/).length - 1 || undefined : undefined; });
     // Another text in the field would end the word that an input method composes. The program sends the text again after the next change.
@@ -1231,6 +1243,11 @@ class Window {
     under.style.height = '0'; const tall = under.scrollHeight; under.style.height = '';
     return tall;
   }
+  /**
+   * A window with the output of a program is not taller than its text, but has at least two lines. New text and its height come in the same
+   * picture. Otherwise the text would not fit for a moment, and would move and show its scrollbar.
+   */
+  fit() { this.element.style.maxHeight = this.fits && !this.sized ? `${this.element.firstChild.offsetHeight + Math.max(this.height, 76) + 2}px` : ''; }
   /** Returns the position in this window: the selection and the visible part. */
   where() { const {held} = this; return {id: this.id, name: this.name, held: held && {text: held.text, start: held.start, end: held.end, jumped: held.jumped}, top: this.box.scrollTop, follows: this.follows, ...(this.folds.length ? {folds: this.folds} : {})}; }
   /** Restores such a position. */
@@ -1367,6 +1384,14 @@ class Window {
     else write(`${this.id}/ctl`, `again ${JSON.stringify({line: text.slice(0, past).split('\n').at(-1)})}`);
     this.follows = true; typed.scrollTop = typed.scrollHeight;
   }
+  /** Completes the word at the cursor in the last line of a console, as Tab does in a tag. */
+  complete(how) {
+    const {typed} = this; this.completing = how === 'next' || how === 'last'; this.placed = true;
+    // As with typing, the completion replaces selected text.
+    if (this.completing && typed.selectionStart !== typed.selectionEnd) { typed.setRangeText('', typed.selectionStart, typed.selectionEnd, 'end'); this.edited(); }
+    const {text, cursor: [from]} = this, start = text.lastIndexOf('\n') + 1;
+    write(`${this.id}/ctl`, `complete ${JSON.stringify({at: Math.max(from - start, 0), how, tag: text.slice(start), body: true})}`);
+  }
   /** Returns the headings of the text, and their elements in the rendered text. */
   heads() { return headings(this.latest); }
   elements() { return [...this.body.children].filter(one => /^H[1-6]$/.test(one.nodeName)); }
@@ -1490,7 +1515,7 @@ class Window {
     let at = this.cursor;
     // A change above the cursor moves it with its words. Without this, the output of a console moves it into another line.
     if (text !== this.text) { const {from, past, text: now} = change(this.text, text), last = this.text.length; at = at.map(n => n < from || (n === from && n === last) ? n : n >= past ? n + now.length - past + from : Math.min(n, from + now.length)); }
-    this.text = text; this.look_at(text); this.mapped = null; this.fill(this.visible.text, at); if (this.colored) this.mirror(); this.found(); this.sign();
+    this.text = text; this.look_at(text); this.mapped = null; this.fill(this.visible.text, at); this.fit(); if (this.colored) this.mirror(); this.found(); this.sign();
   }
   /** Copies the text of the field to the layer behind it. Only the changed part is replaced, so that the colors stay with their words. */
   mirror() {
@@ -1618,7 +1643,7 @@ class Window {
     const before = old[old.length - end] ?? null;
     for (const one of next.slice(from, next.length - end)) this.body.insertBefore(one, before);
     this.mapped = null;
-    lit(); this.found(); this.follow_end();
+    this.fit(); lit(); this.found(); this.follow_end();
     // The rendered text can come after the state of the window.
     if (this.rendered && this.stays && Math.abs(this.stays.top - this.body.scrollTop) < 1) this.stay(this.stays);
   }
@@ -1908,10 +1933,10 @@ machine.onmessage = event => {
     const {name, at} = sent.get(data.n); sent.delete(data.n);
     measures.add('round', name, start - at); measures.add('act', name, data.took);
   }
-  const one = parts.get(data.id), waits = TEXTS[kind] === 'body' && one?.composing;
+  const one = parts.get(data.id), text = kind === 'cursor' && data.body ? 'body' : TEXTS[kind], waits = text === 'body' && one?.composing;
   if (waits) one.missed = true;
   // A text that the person has changed since is outdated.
-  if (!waits && !(kind in TEXTS && writing.has(`${data.id ?? 'page'}/${TEXTS[kind]}`))) heard[kind]?.(data, data.id === 'page' ? page : parts.get(data.id));
+  if (!waits && !(text && writing.has(`${data.id ?? 'page'}/${text}`))) heard[kind]?.(data, data.id === 'page' ? page : parts.get(data.id));
   // The person has changed that program, so an update did not replace it.
   if (!kind) heard.failed({text: '~/apps/windows/main.tl is of an older version, whose messages this page does not know'});
   const ms = performance.now() - start;
@@ -1934,7 +1959,7 @@ const heard = {
 
   layout({columns}) { document.querySelector('.page').classList.remove('loads'); lay(columns); },
   strip({count, first: id, shares}) { view.count = count; if (id) first = id; Object.assign(view.known, JSON.parse(shares ?? '{}')); view.lay(); room(); },
-  tag({text}, one) { one?.tag.set(text); },
+  tag({text}, one) { one?.tag.set(text); one?.fit?.(); },
   words({name, ranges}, one) { if (one) { one.name = name; one.tag.words = ranges; Tag.mark(); } },
   status({html, work, says, listens}, one) { if (one) { one.status.innerHTML = html; if (one.kind === 'window') { one.element.classList.toggle('listens', Boolean(listens)); one.works(work ?? '', says ?? ''); } Tag.mark(); } },
   state({state}, one) { one?.state(state); },
@@ -1956,8 +1981,9 @@ const heard = {
   light({from, to}, one) { one?.light(from, to); },
   latest(_, one) { if (one) { one.follows = true; one.follow_end(); } },
   top(_, one) { if (one?.box) { one.follows = false; one.box.scrollTop = 0; write(`${one.id}/where`, JSON.stringify(one.where())); } },
-  cursor({to}, one) {
+  cursor({to, body}, one) {
     const {tag, element} = one ?? {};
+    if (body) { if (one?.placed && document.activeElement === one.typed) one.point(to, to); return; }
     if (to !== undefined) { if (tag && document.activeElement === tag.element) getSelection().collapse(tag.element.firstChild, to); return; }
     if (one?.console) { if (!finger || document.activeElement === one.typed) { one.typed.focus({preventScroll: true}); one.write(); one.follows = true; } return; }
     if (element && !finger) { tag.element.focus(); getSelection().collapse(tag.element.firstChild, tag.element.firstChild.length); }
