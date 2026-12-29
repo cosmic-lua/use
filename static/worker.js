@@ -116,7 +116,7 @@ async function compiled() {
 async function computer() {
   if (location.hostname !== 'localhost') return {sockets: []};
   try {
-    const got = await fetch('/sockets', {cache: 'no-store'});
+    const got = await fetch('/sockets', {cache: 'no-store', signal: AbortSignal.timeout(2000)});
     if (got.status === 401) return {sockets: [], address: location.origin};
     return got.ok ? {sockets: (await got.json()).sockets, address: location.origin} : {sockets: []};
   } catch { return {sockets: []}; }
