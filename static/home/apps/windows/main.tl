@@ -4910,6 +4910,11 @@ local function write(path: string, data: string, person: boolean, asker?: string
         for _, column in ipairs(columns) do
           local _ = view:reveal(column.id, going.recently)
         end
+        -- The column of the person stays in view when the page gets narrow.
+        local last = parts[going.recently]
+        if last ~= nil and last.windows == nil and last.waits == nil then
+          local _ = view:show(index_of_part(columns, column_of(last)))
+        end
         if Json.encode_any(going.layout()) ~= was then going.shows() end
       end
     end

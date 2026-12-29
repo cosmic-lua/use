@@ -139,7 +139,12 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     case "talk": say("This app cannot listen or speak yet")
     case "hush", "spoken", "level", "said": break
 
-    case "layout": if settled { lay(it.columns ?? [], next: it.id) } else { later = it.columns }
+    case "layout":
+      if settled { lay(it.columns ?? [], next: it.id) } else {
+        later = it.columns
+        // A new window gets its text next, so it must be there. The column in view stays that of the swipe.
+        if writing["page/layout"] == nil { let first = strip.first; lay(it.columns ?? [], next: it.id, first: first) }
+      }
     case "strip": rows = it.rows ?? rows
     case "tag":
       // A line that the program puts there was not typed now.
@@ -191,7 +196,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     case "write": if let one { jump(one) { one.write() } }
     case "place":
       guard let one, !(it.how == "lost" && current != nil), let place = it.data.flatMap({ try? JSONDecoder().decode(Where.self, from: Data($0.utf8)) }) else { return }
-      if it.how == "before" { one.before = place } else { one.restore(place) }
+      if it.how == "before" { one.before = place } else if it.how == "lost", !visible(one) { write("\(one.id)/ctl", "focus") } else { one.restore(place) }
     case "back": back()
     case "act": one?.tag_.acts(it.how ?? "")
     // A command that needs the page. The words of a note that the person types now belong to it.
@@ -207,8 +212,8 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   /// Whether the program has answered all changes of the layout by the person.
   private var settled: Bool { seen >= sure && writing["page/layout"] == nil }
   /// Shows exactly the columns and windows that `rows` lists. The program says which of them are in view. With `next`, the next message goes to that part.
-  private func lay(_ rows: [Message.Column], next: String? = nil) {
-    let shown = rows.filter { $0.seen == true }; strip.columns = rows; strip.first = shown.first?.id ?? rows.first?.id
+  private func lay(_ rows: [Message.Column], next: String? = nil, first: String? = nil) {
+    let shown = rows.filter { $0.seen == true }; strip.columns = rows; strip.first = rows.first { $0.id == first }?.id ?? shown.first?.id ?? rows.first?.id
     // The program knows the width, so its shares hold as they are.
     strip.narrowest = 1; if !shown.isEmpty { strip.count = shown.count; strip.shares = shown.map { max($0.size, 0.0001) } }
     var left = Set(windows.keys).union(columns.keys)
@@ -285,7 +290,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
         (from..<max(from, to)).map { n in let id = column.windows[n].id, work = self.windows[id]!.work; return Others.One(id: id, letter: letter(n), state: Numbers.states.contains(work) ? work : nil) }
       }
       view.above.all = letters(0, first); view.below.all = letters(last + 1, column.windows.count)
-      for one in column.windows { windows[one.id]!.isHidden = !its.contains { $0.id == one.id } }
+      for one in column.windows { let shows = its.contains { $0.id == one.id }; windows[one.id]!.isHidden = !shows; if !shows { windows[one.id]!.widen(wide) } }
       view.isHidden = false; view.small = false; view.frame = CGRect(x: x, y: 0, width: width, height: room.height)
       all.forEach { $0.widen(wide); $0.rest($0 === all.last && view.below.all.isEmpty ? floor : 0, bounces: true) }
       view.stand(all, divided(view.free(room.height, in: wide), shares: its.map(\.size), least: Strip.lowest, most: all.map { $0.most }).map { CGFloat($0) }, line: line)
@@ -364,6 +369,8 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
       // The keyboard belongs to the window that the person left.
       if let was, was.body.isFirstResponder || was.tag_.isFirstResponder { was.endEditing(true) }
       was?.tag_.color(); one.tag_.color()
+      // The program goes to this window when the person comes back to its column.
+      write("\(one.id)/ctl", "held \(json(one.dot))")
       if let n = strip.column(of: one.id) { columns[strip.columns[n].id]?.last = one }
     }
     one.saw()
