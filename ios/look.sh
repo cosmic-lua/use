@@ -1,6 +1,6 @@
 part=$1; set -x
 crashes() { set +x; sleep 8; for f in ~/Library/Logs/DiagnosticReports/cosmic*.ips; do [ -f "$f" ] || continue; echo "CRASH $f"; tail -n +2 "$f" | jq -r '(.exception|tostring), (.termination|tostring), (.asi|tostring), (.usedImages as $i | (.lastExceptionBacktrace // [])[:40][] | "X \($i[.imageIndex].name) \(.symbol) +\(.symbolLocation)"), (.usedImages as $i | .threads[] | select(.triggered) | .frames[:60][] | "T \($i[.imageIndex].name) \(.symbol) +\(.symbolLocation) \(.sourceFile):\(.sourceLine)")' | cut -c1-400; done; set -x; }
-if [ "$part" = sim ]; then bin/cosmic cmd/ios/main.tl test; e=$?; crashes; exit $e; fi
+if true; then bin/cosmic cmd/ios/main.tl test "$([ "$part" = sim ] && echo "iPhone 17" || xcrun simctl list devices available | grep iPad | head -1 | sed -E 's/^ *//; s/ \([0-9A-F-]{36}\).*//')"; e=$?; crashes; exit $e; fi
 bin/cosmic cmd/ios/main.tl build || exit 1
 find o/ios -name "cosmic.app" -maxdepth 7
 D=$(xcrun simctl list devices available | grep "iPhone 17 (" | head -1 | grep -oE "[0-9A-F-]{36}")

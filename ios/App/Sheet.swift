@@ -85,7 +85,8 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
   // MARK: The look
 
   /// A box around paragraphs: a code block, a quote, a fold, a line across the text or a row of a table. `top` and `foot` are the space between it and its words.
-  final class Frame { let kind: Paper.Kind, left: CGFloat, top: CGFloat, foot: CGFloat; init(_ kind: Paper.Kind, left: CGFloat, top: CGFloat, foot: CGFloat) { self.kind = kind; self.left = left; self.top = top; self.foot = foot } }
+  /// It is an `NSObject`, because VoiceOver sends messages to each value of a text.
+  final class Frame: NSObject { let kind: Paper.Kind, left: CGFloat, top: CGFloat, foot: CGFloat; init(_ kind: Paper.Kind, left: CGFloat, top: CGFloat, foot: CGFloat) { self.kind = kind; self.left = left; self.top = top; self.foot = foot; super.init() } }
   /// The width of the words.
   private var room: CGFloat { max(min(bounds.width - 2 * look.pad, look.style.number("width", 640)), 40) }
 
