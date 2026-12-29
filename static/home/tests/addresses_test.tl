@@ -148,11 +148,29 @@ local function test_back_goes_to_where_the_person_was()
     desk:line("home.md", "win plumb s.md")
     desk:window("s.md")
     local from, to = desk:window("home.md").id, desk:window("s.md").id
-    desk:write("page/ctl", 'jumped {"n":0,"from":{"id":"' .. from .. '","top":120},"to":{"id":"' .. to .. '","top":0}}')
+    desk:write("page/ctl", 'jumped {"from":{"id":"' .. from .. '","top":120},"to":{"id":"' .. to .. '","top":0}}')
     local before = #desk.said
-    desk:write("page/ctl", "go 0")
+    desk:write("page/ctl", "back")
     desk:heard("place", function(said): boolean
       return said.id == from
     end, before)
+    -- The history of the browser goes back too, and the person can go forward there.
+    desk:heard("back", function(_): boolean return true end, before)
+    before = #desk.said
+    desk:write("page/ctl", "go 1")
+    desk:heard("place", function(said): boolean
+      return said.id == to
+    end, before)
+    -- After the last step and before the first one there is nothing.
+    before = #desk.said
+    desk:write("page/ctl", "go 1")
+    desk:write("page/ctl", "back")
+    desk:write("page/ctl", "back")
+    local places, backs = 0, 0
+    for i = before + 1, #desk.said do
+      if desk.said[i]!.kind == "place" then places = places + 1 end
+      if desk.said[i]!.kind == "back" then backs = backs + 1 end
+    end
+    assert(places == 1 and backs == 1, tostring(places) .. " " .. tostring(backs))
   end, { files = { ["s.md"] = "one\ntwo\n" } })
 end

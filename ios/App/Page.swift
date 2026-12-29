@@ -19,8 +19,9 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   private var strip = Strip(), windows: [String: WindowView] = [:], columns: [String: ColumnView] = [:]
   /// What the numbers of the columns and the letters of the windows show, by the ids of these.
   private var signs: [String: Message.Sign] = [:]
-  /// The active window.
+  /// The active window, and the number of the last call that named it.
   private(set) weak var current: WindowView?
+  private var chose = 0
   private(set) lazy var tag_ = Tag(look: look, owner: self)
   private let bar = UIView(), under = UIView(), numbers: Numbers, status: Status, across = Pages()
   /// On a phone, the tag of the page is one row that moves to the side.
@@ -43,8 +44,6 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   /// The number of the last call, the last call of each path that the program has not processed, and the last one that it has.
   private(set) var calls = 0
   private var writing: [String: Int] = [:], seen = 0
-  /// The number of jumps before this position.
-  private var step = 0
   /// The id of the column to which the person swiped, until the program answers that. The layouts that come before have an older view.
   private var mine: String?
   /// How many windows a column shows.
@@ -75,7 +74,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   /// Starts the machine. With `plain` it runs the original of each program.
   func start(plain: Bool = false) {
     failure?.removeFromSuperview(); failure = nil; folds(); lay([]); pictures = [:]; strip.first = nil
-    (writing, calls, seen, step, mine) = ([:], 0, 0, 0, nil); status.pieces = []; tag_.put("Loading cosmic"); tag_.words = []
+    (writing, calls, seen, chose, mine) = ([:], 0, 0, 0, nil); status.pieces = []; tag_.put("Loading cosmic"); tag_.words = []
     do {
       let machine = Machine(try Inside(root: root, parts: parts, plain: plain), first: "/boot/main.tl", able: []); self.machine = machine
       machine.heard = { [weak self, weak machine] all in guard let self else { return }
@@ -183,7 +182,8 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
 
     case .focus: if let one { jump(one) }
     // The program has brought it into view.
-    case .came: if map == nil { if let one, small { jump(one) } else { meet(one) } }
+    case .came: if let one, small, map == nil { jump(one) }
+    case .active: if let one, one !== current, seen >= chose { choose(one, named: true); setNeedsLayout() }
     case .show: if let one, let from = it.from, let to = it.to { if it.jump == true { jump(one) { one.show(from, to) } } else { one.show(from, to) } }
     case .select: if let from = it.from, let to = it.to { one?.chosen(from, to, mine: it.mine == true) }
     case .light: if let from = it.from, let to = it.to { one?.light(from, to) }
@@ -195,9 +195,10 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
       else if let one, one.state.console { one.write(); one.follows = true }
       else { its?.focus() }
     case .place:
-      guard let one, !(it.how == "lost" && current != nil), let place = it.data.flatMap({ try? JSONDecoder().decode(Where.self, from: Data($0.utf8)) }) else { return }
-      if it.how == "before" { one.before = place } else if it.how == "lost", !visible(one) { write("\(one.id)/ctl", "focus") } else { one.restore(place) }
-    case .back: back()
+      guard let one, let place = it.data.flatMap({ try? JSONDecoder().decode(Where.self, from: Data($0.utf8)) }) else { return }
+      if it.how == "before" { one.before = place } else { one.restore(place) }
+    // The app has no history of its own.
+    case .back: break
     case .act: one?.tag_.acts(it.how ?? "")
     // A command that needs the page. The words of a comment that the person types now belong to it.
     case .does: _ = its?.act(it.how ?? "", here: one?.asking != nil && its?.isFirstResponder == true, asked: true)
@@ -222,7 +223,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     }
     for id in left { windows.removeValue(forKey: id)?.removeFromSuperview(); columns.removeValue(forKey: id)?.removeFromSuperview() }
     if let one = current, windows[one.id] !== one { current = nil }
-    room(); setNeedsLayout(); layoutIfNeeded(); leaves(); if next == nil { meet() }
+    room(); setNeedsLayout(); layoutIfNeeded(); leaves()
   }
   func dress() {
     look = Look(style, dark: style.scheme == "dark" || (style.scheme != "light" && traitCollection.userInterfaceStyle == .dark))
@@ -339,23 +340,15 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     guard strip.columns.indices.contains(n - 1) else { return }
     folds(); setNeedsLayout(); write("page/ctl", "column \(n)")
   }
+  /// The window of a column that a phone shows: the one where the person was last.
   private func last(_ column: Message.Column) -> WindowView? {
     if let one = columns[column.id]?.last, column.windows.contains(where: { $0.id == one.id }) { return one }
     return column.windows.first.flatMap { windows[$0.id] }
   }
   /// Shows a window that the program has brought into view.
   func sees(_ one: WindowView) { if let n = strip.column(of: one.id) { columns[strip.columns[n].id]!.last = one; shift() } }
-  /// If the active window left the view, makes a window in view active: `one`, or the last one of the person.
-  private func meet(_ one: WindowView? = nil) {
-    guard map == nil, let current, !visible(current) else { return }
-    let all = strip.seen.compactMap { n -> WindowView? in
-      let column = strip.columns[n]; if let one = last(column), visible(one) { return one }
-      return column.windows.first { $0.seen }.flatMap { windows[$0.id] }
-    }
-    if let one = one.flatMap({ visible($0) ? $0 : nil }) ?? all.first { choose(one); one.place() }
-  }
-  /// Makes a window active.
-  func choose(_ one: WindowView) {
+  /// Makes a window active. With `named`, the program has named it.
+  func choose(_ one: WindowView, named: Bool = false) {
     full?.removeFromSuperview()
     if current !== one {
       current?.saw(); let was = current; current = one
@@ -363,7 +356,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
       if let was, was.body.isFirstResponder || was.tag_.isFirstResponder { was.endEditing(true) }
       was?.tag_.color(); one.tag_.color()
       // The program goes to this window when the person comes back to its column.
-      write("\(one.id)/ctl", "held \(json(one.dot))")
+      write("\(one.id)/ctl", "\(named ? "dot" : "held") \(json(one.dot))"); if !named { chose = calls }
       if let n = strip.column(of: one.id) { columns[strip.columns[n].id]?.last = one }
     }
     one.saw()
@@ -373,9 +366,9 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     let from = current.flatMap { windows[$0.id] == nil ? nil : $0.position }
     sees(to); go(); choose(to)
     guard let from else { return }
-    write("page/ctl", "jumped \(json(["n": step, "from": from, "to": to.position]))"); step += 1
+    write("page/ctl", "jumped \(json(["from": from, "to": to.position]))")
   }
-  func back() { if step > 0 { step -= 1; write("page/ctl", "go \(step)") } }
+  func back() { write("page/ctl", "back") }
 
   // The person moved to another column or window by a swipe. The one in view is the active one.
   func scrollViewWillBeginDragging(_ view: UIScrollView) { (view as? Pages)?.begins() }
@@ -468,17 +461,8 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     guard let its = scroll else { return }
     if let rows = its.rows {
       if ends { rows.leave(-y, 60) { [weak self] in self?.stopped(rows) } } else { rows.follow(-y) }
-    } else if !its.done && abs(y) > 60, let n = strip.column(of: its.column) { scroll?.done = true; step(by: y < 0 ? 1 : -1, in: strip.columns[n]) }
+    } else if !its.done && abs(y) > 60, strip.column(of: its.column) != nil { scroll?.done = true; write("\(its.column)/ctl", y < 0 ? "next" : "previous") }
     if ends { scroll = nil }
-  }
-  /// Goes to the next window below or above in `column`, and the program makes it larger. In a column that is not active, this is the window where the
-  /// person was last.
-  private func step(by: Int, in column: Message.Column) {
-    guard let last = last(column) else { return }
-    let all = column.windows, next = last === current ? all.firstIndex { $0.id == last.id }! + by : nil
-    if let next, !all.indices.contains(next) { return }
-    let one = next.map { windows[all[$0].id]! } ?? last
-    choose(one); one.place(); write("\(one.id)/ctl", "raise")
   }
 
   // MARK: Keys

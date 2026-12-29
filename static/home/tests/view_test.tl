@@ -371,6 +371,85 @@ local function test_a_dropped_window_comes_into_view()
   end)
 end
 
+local function test_the_program_names_the_active_window()
+  Desk.run(function(desk)
+    for _, name in ipairs({ "a.txt", "b.txt" }) do
+      desk:line("page", "New " .. name)
+      desk:window(name)
+    end
+    local order = desk:names()
+    local one, two, three = desk:id_of(order[1]!), desk:id_of(order[2]!), desk:id_of(order[3]!)
+    local first = desk.column_ids[1]!
+    --- Does `act` as the host does, and checks which window the program made active, or that it named none.
+    local function acts(path: string, act: string, wanted: string)
+      desk.active = ""
+      desk:write(path .. "/ctl", act)
+      assert(desk.active == wanted, act .. ": " .. desk.active .. ", not " .. wanted .. desk:picture())
+    end
+    -- A scroll goes through the windows of its column, and not beyond the last one.
+    acts(one, "held {}", "")
+    acts(first, "next", two)
+    acts(first, "next", three)
+    acts(first, "next", "")
+    acts(first, "previous", two)
+    acts(two, "dot {}", "")
+    -- A column that is not active begins with the window where the person was last.
+    acts("page", "newcol", "")
+    acts(one, "held {}", "")
+    local second = desk.column_ids[2]!
+    acts(three, "drop " .. second .. " 0", "")
+    acts(second, "next", three)
+    acts(first, "next", one)
+    -- An act on the layout changes the active window only if that leaves the view: then it is the one where the person was last.
+    acts("page", "newcol", three)
+    acts("page", "column 1", one)
+    acts(second, "first", three)
+    acts(first, "first", "")
+    acts(two, "held {}", "")
+    acts(second, "move 1", "")
+    acts(first, "move 1", "")
+    acts("page", "turn 1", three)
+    acts("page", "turn -1", "")
+    acts(two, "held {}", "")
+    -- In the map, the person can drag the active window out of view.
+    acts(two, "move " .. desk.column_ids[3]! .. " 1", "")
+    acts(second, "divide 500", one)
+  end)
+end
+
+local function test_a_closed_window_gives_the_place_back()
+  Desk.run(function(desk)
+    desk:line("page", "New a.txt")
+    desk:line("page", "New b.txt")
+    local home, a, b = desk:id_of("home.md"), desk:window("a.txt").id, desk:window("b.txt").id
+    --- Returns whether the program answers `act` with the last place in the window `id`.
+    local function lost(id: string, act: string): string
+      local before = #desk.said
+      desk:write(id .. "/ctl", act)
+      for i = before + 1, #desk.said do
+        if desk.said[i]!.kind == "place" and desk.said[i]!.how == "lost" then
+          return desk.said[i]!.id!
+        end
+      end
+      return ""
+    end
+    desk:write(home .. "/ctl", "held {}")
+    desk:write(a .. "/ctl", "held {}")
+    desk:write("page/ctl", 'jumped {"from":{"id":"' .. home .. '","top":0},"to":{"id":"' .. a .. '","top":0}}')
+    desk:write(home .. "/ctl", "held {}")
+    desk:write(a .. "/ctl", "held {}")
+    assert(lost(a, "del") == home, desk:picture())
+    -- A program closes a window where the person is not.
+    desk:line("home.md", "win write b.txt/ctl del")
+    desk:wait("the end of b.txt", function(): true?
+      return if desk:has("b.txt") == nil then true else nil end
+    end)
+    for _, one in ipairs(desk.said) do
+      assert(not (one.kind == "place" and one.how == "lost" and one.id == b), desk:picture())
+    end
+  end)
+end
+
 local function test_the_program_holds_the_windows_in_view()
   Desk.run(function(desk)
     for _, name in ipairs({ "a.txt", "b.txt", "c.txt" }) do
@@ -388,8 +467,12 @@ local function test_the_program_holds_the_windows_in_view()
     desk:ctl(order[4]!, "focus")
     shows("the last windows", down)
     -- A scroll goes to a window out of view, which gets two thirds of the space.
-    desk:ctl(order[1]!, "raise")
+    desk:write(desk.column_ids[1]! .. "/ctl", "previous")
+    shows("the next one above is in view already", down)
+    desk:write(desk.column_ids[1]! .. "/ctl", "previous")
+    desk:write(desk.column_ids[1]! .. "/ctl", "previous")
     shows("the first windows", up)
+    assert(desk.active == desk:id_of(order[1]!), desk:picture())
     local all = 0.0
     for i = 1, 3 do
       all = all + desk:row(order[i]!).size

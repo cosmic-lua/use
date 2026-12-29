@@ -13,8 +13,6 @@ final class ColumnView: Plain, Owner {
   let status: Status
   /// The place of the column on the page.
   var place = NSRect.zero
-  /// The window where the person was last.
-  weak var last: WindowView?
 
   init(id: String, page: Page) {
     self.id = id; self.page = page; handle = Handle(look: page.look); status = Status(look: page.look); above = Others(look: page.look); below = Others(look: page.look); below.top = false
