@@ -9,7 +9,7 @@ public final class Inside: Carrier {
   private var ended = false, saves = false
   /// What the program had not read of its input when it was saved.
   private var left = Data()
-  private let gone = DispatchSemaphore(value: 0)
+  private let over = DispatchSemaphore(value: 0)
 
   /// Prepares a machine with its files in the folder `root`. `parts` is the folder that `cmd/mac/main.tl` lays out, with cosmic itself, the first program and the
   /// files that a person finds in their home folder at first. With `disk`, the disk of the machine is in that folder, and each start copies the files to it.
@@ -58,7 +58,7 @@ public final class Inside: Carrier {
       let end = cosmic_host_run(host)
       let saves = lock.withLock { ended = true; return self.saves }
       if saves { drain() }
-      gone.signal()
+      over.signal()
       // The readers above see the end only when nobody can write any more.
       try? output.fileHandleForWriting.close(); try? errors.fileHandleForWriting.close(); try? input.fileHandleForReading.close()
       rest.wait(); gone(end.signal >= 0 ? 128 + Int(end.signal) : Int(end.code))
@@ -76,7 +76,7 @@ public final class Inside: Carrier {
     lock.withLock { saves = true }
     let done = key.withUnsafeBytes { cosmic_host_save(host, file.path, $0.bindMemory(to: UInt8.self).baseAddress) }
     if !done { return nil }
-    gone.wait(); return lock.withLock { left }
+    over.wait(); return lock.withLock { left }
   }
   public func resume(from file: URL, key: Data) -> Bool {
     var why: UnsafePointer<CChar>?
