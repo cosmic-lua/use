@@ -328,6 +328,8 @@ public final class Page: NSView, Owner {
       var y = above
       for (k, one) in all.enumerated() {
         one.isHidden = false; one.frame = NSRect(x: x + left, y: y.rounded(), width: width - left, height: (y + sizes[k]).rounded() - y.rounded())
+        // A tag that needs another number of rows changes the parts of a window whose frame is the same.
+        one.fit()
         if k > 0 { lines.append((NSRect(x: x, y: high + y.rounded() - 3, width: width, height: 6), { [weak self] in self?.dividing(all[k - 1], one) ?? { _ in } }, false)) }
         y += sizes[k]
       }
