@@ -8,4 +8,7 @@ local names: mut {string} = {}
 for i, name in ipairs(arg) do
   names[i] = name
 end
-Link.does(Link.from, "new " .. assert(Json.encode({ folder = Env.get("FROM") or "", names = Json.array(names) })))
+-- The folder of a new file can be missing, and then `FROM` is empty.
+local folder = Env.get("FROM") or ""
+if folder == "" then folder = Env.get("OLDPWD") or "" end
+Link.does(Link.from, "new " .. assert(Json.encode({ folder = folder, names = Json.array(names) })))

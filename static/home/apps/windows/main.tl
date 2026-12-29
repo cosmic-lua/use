@@ -311,9 +311,9 @@ local record Going
   mut sheet: function(window: Part): Sheet.Sheet
   --- Tells the page these marks and the tool. If the person is `done` with the drawing, tells the followers of the window too.
   mut drawn: function(window: Part, done: boolean)
-  --- Takes new versions of files that came with the page: a JSON object with the text of each, by its name.
   --- Runs a word (lib/own.tl) for the person or a program. The words of the person run one after the other, so that quick presses keep their order.
   mut word: function(part: Part, line: string, values?: {string: Json.Value})
+  --- Takes new versions of files that came with the page: a JSON object with the text of each, by its name.
   mut came: function(text: string): (true) | (nil, Failure)
   --- Prepares a window for the text of another file, `name`.
   mut holds: function(window: Part, name: string)
@@ -1689,7 +1689,8 @@ local function begin(from: Part, names: string): (true) | (nil, Failure)
     local what, why = Json.decode_object(names)
     if what == nil then return nil, why end
     local there = Json.string_of(what["folder"]) or ""
-    local moved = there ~= "" and there ~= folder
+    -- A tag cannot name a folder with a space, so an empty window belongs to the folder of the window then.
+    local moved = there ~= "" and there ~= folder and (there:find("%s") == nil or #(Json.array_of(what["names"]) or {}) > 0)
     if moved then folder = there end
     for _, value in ipairs(Json.array_of(what["names"]) or {}) do
       local name = Json.string_of(value) or ""
@@ -1817,8 +1818,9 @@ end
 --- Runs `line` in the shell. The output gets its own window. Up in the tag of that window brings back the line, so that the person can run it again.
 ---
 --- `cd DIR && ls` runs `ls` in the folder DIR, so that its window belongs to that folder. With `again`, the line starts again in its own window `from`.
-local function shell(from: Part, typed: string, apart?: boolean, values?: {string: Json.Value}, input?: string, again?: boolean)
-  local line, cwd, cwd_before = typed, folder_of(from), folder_of(from)
+local function shell(from: Part, typed: string, apart?: boolean, values?: {string: Json.Value}, input?: string, again?: boolean, folder?: string)
+  local home = folder or folder_of(from)
+  local line, cwd, cwd_before = typed, home, home
   while again ~= true do
     local to, rest = Lines.moved(line)
     if to == nil then break end
@@ -2026,7 +2028,7 @@ do
       shell(one.part, one.line, nil, one.values)
     else
       -- The window is gone since. The line still runs in its folder.
-      shell(one.column, "cd " .. folder_of(one.part) .. " && " .. one.line, nil, one.values)
+      shell(parts[one.column.id] or active_column(), one.line, nil, one.values, nil, nil, folder_of(one.part))
     end
     local window = parts[going.begun]
     local handle = if window ~= nil then window.running else nil end
@@ -3988,7 +3990,9 @@ local function find(path: string, asker?: string): (Part | false, string) | (nil
   local from = if asker ~= nil then parts[asker] else nil end
   local part = if id ~= nil then parts[id] or window_of(id, if from ~= nil then folder_of(from) .. "/" else nil end) else nil end
   -- The window of the line can be gone before its program asks.
-  if part == nil and from ~= nil and id == from.asker then part = parts[from.column or ""] end
+  if part == nil and from ~= nil and (id == from.asker or id == from.column) then
+    part = parts[from.column or ""] or active_column()
+  end
   if part == nil or file == nil then return nil, Failure.new(path .. ": there is no such file") end
   return part, file
 end
@@ -4114,7 +4118,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
   end
   local by = parts[asker or ""]
   -- What a word does is what the person did who ran it, in a tag or just now in a console.
-  by_person, going.asker = person or (by ~= nil and (by.word == true or Clock.monotonic_ns() - (by.typed_at or 0) < Clock.seconds(5))), asker or ""
+  by_person, going.asker = person or (by ~= nil and (by.word == true or (by.typed_at ~= nil and Clock.monotonic_ns() - by.typed_at! < Clock.seconds(5)))), asker or ""
   if path == "page/drop" then return dropped(data) end
   if person and path == "page/came" then return going.came(data) end
   --- The first byte and the length of new text in a body that someone other than the person changed.

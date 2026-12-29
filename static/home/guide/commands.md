@@ -12,6 +12,8 @@ Click a command in a tag, or type it after the bar and press Enter.
 - `Send`, `Now`: send the text to an agent. `Now` interrupts the agent. You can add these words to any tag.
 - `New NAME`: open a file, or a new one. Without a name, open an empty window.
 - `Move 3`: move the window to column 3.
+- `Maximize`, `Share`, `Collapse`: give the window all the space, its share from before, or only its tag. A click on the handle does these in turn.
+- `Window b`: go to the window with that letter in the column.
 - `Look WORDS`: find the words.
 - `Sort size`, `Sort changed`, `Sort name`: sort a list of files. If the list has that order already, it turns around.
 - `|LINE`, `<LINE`, `>LINE`: use the text with a line of the shell ([Commands](05-commands.md)).
