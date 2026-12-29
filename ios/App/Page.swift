@@ -41,7 +41,8 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   private var small: Bool { bounds.width <= 600 }
 
   /// The number of the last call, the last call of each path that the program has not processed, and the last one that it has.
-  private var calls = 0, writing: [String: Int] = [:], seen = 0
+  private(set) var calls = 0
+  private var writing: [String: Int] = [:], seen = 0
   /// The number of jumps before this position.
   private var step = 0
   /// The number of the last swipe that the app has shown already. The layouts that come before its answer have an older view, so the last of them waits.
@@ -133,7 +134,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     case .did:
       seen = it.n ?? 0; writing = writing.filter { $0.value > seen }
       if let error = it.error { NSLog("%@", error) }
-      if let rows = later, settled { later = nil; lay(rows) }
+      if let rows = later, seen >= sure { later = nil; lay(rows) }; map?.drops(seen)
     case .ready: accessibilityIdentifier = "ready"
     case .keep: if let host = it.host, let key = it.key { keep(key, for: host) }
     case .restart: stop(); start()
@@ -142,10 +143,10 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     case .lock, .talk, .hush, .spoken, .level, .said, .drawing: break
 
     case .layout:
-      if settled { lay(it.columns ?? [], next: it.id) } else {
+      if seen >= sure { lay(it.columns ?? [], next: it.id) } else {
         later = it.columns
         // A new window gets its text next, so it must be there. The column in view stays that of the swipe.
-        if writing["page/layout"] == nil { let first = strip.first; lay(it.columns ?? [], next: it.id, first: first) }
+        lay(it.columns ?? [], next: it.id, first: strip.first)
       }
     case .strip: rows = it.rows ?? rows
     case .signs: signs = it.signs?.all ?? [:]; setNeedsLayout()
@@ -210,11 +211,9 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
 
   // MARK: Columns and windows
 
-  /// Whether the program has answered all changes of the layout by the person.
-  private var settled: Bool { seen >= sure && writing["page/layout"] == nil }
   /// Shows exactly the columns and windows that `rows` lists. The program says which of them are in view. With `next`, the next message goes to that part.
   private func lay(_ rows: [Message.Column], next: String? = nil, first: String? = nil) {
-    strip.lay(rows, first: first)
+    strip.lay(rows, first: first); map?.drops()
     var left = Set(windows.keys).union(columns.keys)
     for row in rows {
       if columns[row.id] == nil { let one = ColumnView(id: row.id, page: self); columns[row.id] = one; across.addSubview(one) }
@@ -413,28 +412,6 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   private func folds() { map?.removeFromSuperview(); map = nil }
   /// Returns the view of a window or a column.
   func shape(of id: String) -> UIView? { windows[id] ?? columns[id] }
-  /// Moves a window to a place in the column `column`, or a column to the number `column`.
-  func move(_ id: String, _ column: Int, _ at: Int) {
-    if windows[id] != nil {
-      strip.move(window: id, into: column, at: at)
-      if let n = strip.column(of: id), let k = strip.columns[n].windows.firstIndex(where: { $0.id == id }) { strip.columns[n].windows[k].seen = false }
-    } else { strip.move(column: id, to: column); strip.first = strip.columns[min(strip.at, max(strip.more, 0))].id }
-    // The same places stay in view.
-    for n in strip.columns.indices {
-      let all = strip.columns[n].windows, many = small ? all.count : min(all.count, rows), from = min(all.firstIndex { $0.seen } ?? 0, all.count - many)
-      strip.columns[n].seen = strip.seen.contains(n); for k in all.indices { strip.columns[n].windows[k].seen = k >= from && k < from + many }
-    }
-    setNeedsLayout(); keep()
-  }
-  /// Reports the columns, the windows and their sizes after the person changed them.
-  private func keep() {
-    room()
-    let share = { (size: Double) in max(size, 0.001) }, seen = strip.seen, widths = strip.widths, all = max(widths.reduce(0, +), 1)
-    write("page/layout", json(strip.columns.enumerated().map { n, one in
-      let windows = one.windows.map { one in ["id": one.id, "size": share(one.size), "seen": one.seen].merging(one.how.map { ["how": $0] } ?? [:]) { $1 } as [String: Any] }
-      return ["id": one.id, "size": share(seen.firstIndex(of: n).map { widths[$0] / all } ?? 0), "seen": seen.contains(n), "windows": windows] as [String: Any]
-    }))
-  }
   private var pinch: UIPinchGestureRecognizer?, fingers: [CGPoint] = []
   /// Two fingers that go together show the map, and two that go apart open the window under them. On the page both must move, because one finger that rests is
   /// another gesture (`Beside`).

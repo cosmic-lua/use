@@ -201,6 +201,38 @@ local function test_a_window_moves_to_a_place_and_changes_places()
   end)
 end
 
+local function test_a_drag_in_the_map_moves_a_window_or_a_column()
+  Desk.run(function(desk)
+    desk:line("home.md", "New a.md")
+    desk:window("a.md")
+    desk:line("a.md", "New b.md")
+    local b = desk:window("b.md").id
+    desk:press("page", "Newcol")
+    local first, last = desk.column_ids[1]!, desk.column_ids[2]!
+    desk:write(b .. "/ctl", "held {}")
+    -- The place is among the other windows of the column.
+    desk:write(b .. "/ctl", "move " .. first .. " 1")
+    columns(desk, "b.md home.md a.md |")
+    desk:write(b .. "/ctl", "move " .. first .. " 3")
+    columns(desk, "home.md a.md b.md |")
+    desk:write(desk:window("home.md").id .. "/ctl", "move " .. last .. " 1")
+    columns(desk, "a.md b.md | home.md")
+    desk:write(last .. "/ctl", "move 1")
+    columns(desk, "home.md | a.md b.md")
+    desk:write(last .. "/ctl", "move 2")
+    columns(desk, "a.md b.md | home.md")
+    -- The person can move a window while they are in another one, and a command in the tag of the page is for that one.
+    desk:line("page", "Collapse")
+    desk:wait("the active window is small", function(): true?
+      return if desk:row("b.md").how == "tag" then true else nil end
+    end)
+    desk:write(b .. "/ctl", "move nothing 1")
+    desk:text("+Errors", "write the id of a column and a place in it")
+    desk:write(last .. "/ctl", "move up")
+    desk:text("+Errors", "write the new number of the column")
+  end)
+end
+
 local function test_the_words_for_windows_in_view()
   Desk.run(function(desk)
     desk:line("home.md", "New a.txt")
