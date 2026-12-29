@@ -1006,7 +1006,7 @@ class Window {
     if (!node || !(this.rendered ? this.body : under).contains(node)) return undefined;
     // Beside a table the browser gives the whole text, so find the cell or the block at the mouse, or else the next one.
     if (this.rendered && node.nodeType !== Node.TEXT_NODE) {
-      const all = [...this.body.querySelectorAll(':scope > *, tr > *')].map(it => ({it, box: it.getBoundingClientRect()}));
+      const all = [...this.body.querySelectorAll(':scope > :not(table), tr > *')].map(it => ({it, box: it.getBoundingClientRect()}));
       const its = all.findLast(({box}) => clientY >= box.top && clientY <= box.bottom && clientX >= box.left) ?? all.find(({box}) => box.top > clientY);
       const walk = its && document.createTreeWalker(its.it, NodeFilter.SHOW_TEXT, one => one.data.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP), past = clientY >= its?.box.top && clientX > its?.box.right;
       const text = walk && (past ? walk.lastChild() : walk.firstChild());
