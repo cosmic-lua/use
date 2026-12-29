@@ -13,9 +13,6 @@ const made = (name, ...inside) => { const it = document.createElement('div'); it
 /** Returns the sign of work, the icon in motion (style.css). It is visible only where the style shows it. */
 const orbit = () => { const it = made('orbit', document.createElement('b')); it.ariaHidden = 'true'; return it; };
 
-/** Returns the address of a link without its escapes, as one line. An address that is not escaped correctly stays as it is. */
-const decoded = to => { try { to = decodeURIComponent(to); } catch { /* For example `100%.md`. */ } return to.replace(/\s*\n\s*/g, ' '); };
-
 import {askPasskey, makePasskey} from './passkey.mjs';
 
 /** The time at which this script started. */
@@ -418,8 +415,6 @@ const lines_of = new WeakMap(), lines = new ResizeObserver(all => { for (const {
 }
 document.addEventListener('selectionchange', () => { const {activeElement: element} = document; if (element?.classList.contains('tag')) for (const tag of Tag.all) if (tag.element === element) tag.stay(); });
 
-/** Returns the letter of the window at the place `n` of its column: a to z, then aa, ab and so on. */
-const letter = n => (n < 26 ? '' : letter(Math.floor(n / 26) - 1)) + String.fromCharCode(97 + n % 26);
 /**
  * Parts that share the space of one element: windows below each other, or columns side by side. A column shows some of its windows, as the program
  * says: `view.rows` of them, one after the other from `first` on. The others wait `above` and `below`, where a thin bar has the letter of each.
@@ -451,7 +446,7 @@ class Parts {
       part.within = this;
       if (!this.across) {
         // If the shares add up to less than 1, the browser leaves space blank. A window out of view keeps its place in its text.
-        part.element.style.flex = shown.includes(part) ? `${Math.max(part.size, .001) * 1000} 1 0` : '0 0 0px'; part.knob.textContent = letter(at);
+        part.element.style.flex = shown.includes(part) ? `${Math.max(part.size, .001) * 1000} 1 0` : '0 0 0px'; part.knob.textContent = part.letter ?? '';
         part.element.classList.toggle('off', !shown.includes(part)); part.element.classList.toggle('moves', moves !== undefined && !moves.stay.includes(part)); part.element.classList.toggle('leads', part === shown[0]);
       }
       if (this.element.children[at] !== part.element) {
@@ -473,8 +468,7 @@ class Parts {
         one.addEventListener('mousedown', event => event.preventDefault()); one.addEventListener('click', () => write(`${this.all[(bar === this.above ? 0 : this.at + this.fits) + n].id}/ctl`, 'focus'));
       }
       all.slice(from, to).forEach((part, n) => {
-        const one = bar.children[n], {name = '', now = ''} = part; one.textContent = letter(from + n); one.dataset.state = URGENT.includes(now) ? now : '';
-        one.title = name; one.ariaLabel = `Window ${letter(from + n)}: ${name}${one.dataset.state ? `, ${now}` : ''}`;
+        const one = bar.children[n]; one.textContent = part.letter ?? ''; view.signed(one, part);
       });
     }
   }
@@ -603,8 +597,6 @@ CSS.registerProperty?.({name: '--column-width', syntax: '<length>', inherits: tr
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 /** A scroll moves the view after this many pixels. Before that, the page follows by this share of the way. The rest of the move takes QUICK milliseconds. */
 const ENOUGH = 80, RESIST = .35, QUICK = 140;
-/** The states of a program that the number of a column shows, the most urgent first. */
-const URGENT = ['blocked', 'error', 'working', 'done'];
 /**
  * Returns whether the step `x` of a scroll at the time `now` belongs to one that has moved the view: what the fingers still do, and what a trackpad
  * sends after they have left. A scroll that became much slower and then faster is a new one. One
@@ -809,13 +801,12 @@ const view = {
     while (numbers.children.length > all.length + 1) numbers.lastChild.remove();
     while (numbers.children.length < all.length + 1) {
       const one = document.createElement('button'), n = numbers.children.length + 1; one.textContent = one.dataset.n = n; one.tabIndex = -1;
-      one.addEventListener('mousedown', event => event.preventDefault()); one.addEventListener('click', () => this.go(n)); one.addEventListener('mouseenter', () => { one.title = this.says(n); }); one.addEventListener('pointerdown', down => this.swap(n, down)); numbers.append(one);
+      one.addEventListener('mousedown', event => event.preventDefault()); one.addEventListener('click', () => this.go(n)); one.addEventListener('pointerdown', down => this.swap(n, down)); numbers.append(one);
     }
     [...numbers.children].forEach((one, n) => {
       const shows = seen.includes(all[n]);
-      // The number shows the most urgent state of the windows in the column, in view or not, until that state changes.
-      const state = URGENT.find(state => all[n]?.windows.all.some(one => one.now === state)) ?? ''; one.dataset.state = state;
-      one.classList.toggle('seen', shows); one.classList.toggle('empty', all[n]?.windows.all.length === 0); one.ariaCurrent = shows ? 'true' : null; one.classList.toggle('next', n === all.length); one.ariaLabel = n === all.length ? 'A new column' : `Column ${n + 1}${state ? `, ${state}` : ''}`;
+      this.signed(one, all[n], 'A new column');
+      one.classList.toggle('seen', shows); one.classList.toggle('empty', all[n]?.windows.all.length === 0); one.ariaCurrent = shows ? 'true' : null; one.classList.toggle('next', n === all.length);
     });
     for (const {windows} of all) windows.draw();
     numbers.classList.toggle('some', all.length > 1);
@@ -827,11 +818,10 @@ const view = {
     const {numbers, at, seen} = this, one = numbers.children[at], last = numbers.children[at + seen.length - 1];
     if (one && last) { numbers.style.setProperty('--from', `${one.offsetLeft}px`); numbers.style.setProperty('--wide', `${last.offsetLeft + last.offsetWidth - one.offsetLeft}px`); }
   },
-  /** Returns what is in the column `n`, in words, such as `3: +Demo waits for you`. */
-  says(n) {
-    const words = {blocked: ' waits for you', error: ' failed', working: ' works', done: ' is done'}, column = columns.all[n - 1];
-    return column ? `${n}: ${column.windows.all.map(({name, now}) => (name || 'a window without a name') + (words[now] ?? '')).join(', ') || 'empty'}` : 'A new column';
-  },
+  /** What the number of each column and the letter of each window show, by their ids. */
+  signs: {},
+  /** Gives the button `one` the sign of `part`. */
+  signed(one, part, about = '') { const sign = this.signs[part?.id]; one.dataset.state = sign?.state ?? ''; one.title = one.ariaLabel = sign?.about ?? about; },
 };
 /** Returns the total of the widths `wide` of the places from `from` to before `to`. The columns out of view have the same widths, again and again. */
 function sum(wide, from, to) { let all = 0; for (let n = from; n < to; n++) all += wide[mod(n, wide.length)]; return all; }
@@ -858,7 +848,7 @@ let wrote;
 function keep() {
   room();
   const {seen} = view, wide = view.widths(), all = sum(wide, 0, wide.length);
-  const rows = columns.all.map(column => ({id: column.id, size: Math.max((wide[seen.indexOf(column)] ?? 0) / all, .001), seen: seen.includes(column), windows: column.windows.all.map(one => ({id: one.id, size: Math.max(one.size, .001), seen: column.windows.chosen.includes(one), how: one.how}))}));
+  const rows = columns.all.map(column => ({id: column.id, size: Math.max((wide[seen.indexOf(column)] ?? 0) / all, .001), seen: seen.includes(column), windows: column.windows.all.map(one => ({id: one.id, size: Math.max(one.size, .001), seen: column.windows.chosen.includes(one), letter: one.letter, how: one.how}))}));
   wrote = outline(rows); write('page/layout', JSON.stringify(rows));
 }
 
@@ -1007,8 +997,6 @@ function jump(to, go) {
 }
 function back() { if (step() > 0) history.back(); }
 addEventListener('popstate', () => write('page/ctl', `go ${step()}`));
-/** Returns whether a window with that name shows the output of a program. */
-const prints = name => /(^|\/)\+[^/]*$/.test(name);
 
 /** Takes the mark of `cells` off, without a trace, because `draw` compares elements. */
 function unpick(one) { one.classList.remove('picked'); if (!one.className) one.removeAttribute('class'); }
@@ -1041,12 +1029,8 @@ function picked() {
 /** Colors the selections, the marks of programs and the changes. */
 function lit() {
   picked();
-  const all = [...parts.values()].filter(one => one.kind === 'window' && one.marks);
-  CSS.highlights?.set('marked', new Highlight(...all.flatMap(one => one.marks.split(/\n{2,}/).map(mark => {
-    // A mark is a text, after its position in the source if it is known: `#120,#140 the text`.
-    const [, start, end, text] = mark.match(/^#(\d+),#(\d+) (.*)$/s) ?? [];
-    return one.find(start ? {start: +start, end: +end, text} : {text: mark});
-  })).filter(Boolean)));
+  const all = [...parts.values()].filter(one => one.kind === 'window' && one.marked);
+  CSS.highlights?.set('marked', new Highlight(...all.flatMap(one => one.marked.map(({from: start, to: end, text}) => one.find({start, end, text}))).filter(Boolean)));
   CSS.highlights?.set('new', new Highlight(...[...parts.values()].map(one => one.lighted && one.find(one.lighted)).filter(Boolean)));
 }
 
@@ -1298,14 +1282,13 @@ class Window {
   }
   /** Follows a link in the body or the status, or runs its command. */
   follow(event) {
-    const link = event.target.closest('a'), to = link?.getAttribute('href');
-    if (!to) return;
+    const link = event.target.closest('a'), {press, open} = link?.dataset ?? {};
+    if (!link) return;
     event.preventDefault();
-    if (to.startsWith('!')) this.tag.press(decoded(to.slice(1)));
-    else write(`${this.id}/ctl`, `plumb ${link.dataset.open ?? (/^(https?|mailto):/.test(to) ? to : to.replace(/^\.\//, '').replace(/^[^#]*/, decoded))}`);
+    if (press !== undefined) this.tag.press(press); else if (open !== undefined) write(`${this.id}/ctl`, `plumb ${open}`);
   }
   /** Shows the state that the program reported, in words. */
-  works(state, words) { if (this.now === state && this.says.textContent === words) return; this.now = state; this.says.textContent = this.says.title = words; this.element.classList.toggle('works', state === 'working'); view.draw(); }
+  works(state, words) { if (this.now === state && this.says.textContent === words) return; this.now = state; this.says.textContent = this.says.title = words; this.element.classList.toggle('works', state === 'working'); }
   /** Reports that the person has seen the result of the program. */
   saw() { if (this.now === 'done' || this.now === 'error') this.tag.does('seen', ''); }
   /** Makes this window active. Only the active window has a selection. */
@@ -1803,7 +1786,7 @@ class Window {
       signs.replaceChildren(...out); this.level();
     });
   }
-  mark(marks) { this.marks = marks; lit(); }
+  mark(marked) { this.marked = marked; lit(); }
   /** Selects a part of the text and scrolls to it. */
   show(start, end) {
     this.reveal(start);
@@ -1910,33 +1893,32 @@ class Window {
     if (typed.value === text) return;
     typed.value = text;
     if (!whole) this.point(...at);
-    if (this.marks || this.held || this.lighted) lit();
+    if (this.marked || this.held || this.lighted) lit();
     typed.scrollTop = scrollTop; this.follow_end();
   }
-  /** Asks below the tag for the key that `hidden` describes. The worker keeps the key, and no program receives it. */
-  ask(hidden) {
-    if (hidden === (this.hidden ?? '')) return;
-    this.hidden = hidden; this.secret?.remove(); this.secret = null;
-    if (!hidden) return;
-    const [, host, begins, words] = hidden.match(/^(\S+) (\S+) (.*)$/) ?? [];
-    if (!host) return;
-    const field = document.createElement('input'), says = before => { field.placeholder = `${before}${words}. The key goes only to ${host}`; }; field.className = 'secret';
-    Object.assign(field, {type: 'password', autocomplete: 'off', ariaLabel: `${words}, for ${host}`}); says('');
+  /** Asks below the tag for the key that a program needs. The worker keeps the key, and no program receives it. */
+  ask(asks) {
+    const now = JSON.stringify(asks);
+    if (now === this.asks) return;
+    this.asks = now; this.secret?.remove(); this.secret = null;
+    if (!asks) return;
+    const {host, begins, prompt, wrong} = asks, field = document.createElement('input');
+    Object.assign(field, {className: 'secret', type: 'password', autocomplete: 'off', ariaLabel: prompt, placeholder: prompt});
     field.addEventListener('keydown', event => {
       const key = field.value.trim();
       if (event.key !== 'Enter' || !key) return;
       field.value = '';
-      if (new RegExp(`^(?:${begins})\\S{8,}$`).test(key)) machine.postMessage({keep: {id: this.id, host, key}}); else says('This is not a valid key. ');
+      if (new RegExp(`^(?:${begins})\\S{8,}$`).test(key)) machine.postMessage({keep: {id: this.id, host, key}}); else field.placeholder = wrong;
     });
     this.secret = field; this.element.firstChild.after(field); field.focus();
   }
-  state({rendered, hidden, free, fits, console, markdown, input}) {
+  state({rendered, asks, free, fits, console, markdown, input}) {
     // A phone changes no letter of a line for the shell.
     if (this.console !== console) { this.console = console; Object.assign(this.typed, {autocapitalize: console ? 'off' : ''}); this.typed.setAttribute('autocorrect', console ? 'off' : 'on'); }
     this.markdown = markdown; this.input = input; this.told();
     this.fits = fits;
     this.free = free;
-    this.ask(hidden);
+    this.ask(asks);
     const turns = this.shown && !this.body.hidden !== rendered && this.latest, anchor = turns ? this.anchor() : undefined;
     this.rendered = rendered; this.body.hidden = !rendered; this.plain.hidden = rendered; this.mapped = null;
     this.set(this.latest); this.follow_end();
@@ -1957,7 +1939,7 @@ class Window {
   /** Scrolls to the end if the window follows its text. If text is selected there, the window does not scroll. */
   follow_end() {
     const {box} = this;
-    if (this.follows && !(this.fits && this.rendered) && prints(this.name) && !this.held?.text && (document.activeElement !== this.typed || (this.console && this.cursor[0] === this.text.length))) box.scrollTop = box.scrollHeight;
+    if (this.follows && !(this.fits && this.rendered) && this.prints && !this.held?.text && (document.activeElement !== this.typed || (this.console && this.cursor[0] === this.text.length))) box.scrollTop = box.scrollHeight;
   }
   /** Updates the element `is` to `next` if both have the same structure. The inputs keep their content while the program has not received the person's last change. */
   grown(is, next) {
@@ -2011,7 +1993,7 @@ function lay(rows, next) {
   const rises = view.rises?.its.one.id === next ? view.rises : undefined, high = new Map(rises?.windows.all.filter(one => !one.element.classList.contains('off')).map(one => [one, one.element.getBoundingClientRect().height])), low = rises?.windows.seen;
   if (rises) view.rises = undefined; view.climb?.end?.(); dragged?.back();
   const seen = new Set(), known = columns.all.length > 0, here = current?.element.contains(document.activeElement);
-  const part = ({id, size}, Kind) => { if (!parts.has(id)) parts.set(id, new Kind(id)); const it = parts.get(id); it.size = size; seen.add(id); return it; }, fitted = [];
+  const part = ({id, size, letter}, Kind) => { if (!parts.has(id)) parts.set(id, new Kind(id)); const it = parts.get(id); it.size = size; it.letter = letter; seen.add(id); return it; }, fitted = [];
   // If only the view changed, the columns move there.
   const strip = columns.element, from = strip.scrollLeft, before = columns.all, same = before.length === rows.length && before.every(({id}, n) => id === rows[n].id), was = view.first, away = finger && !view.goal && Math.abs(from - view.start) > 2;
   columns.all = rows.map(row => {
@@ -2366,7 +2348,7 @@ const OLD = '~/apps/windows/main.tl is of an older version, whose messages this 
 /** A layout that came before the program had the one that the page wrote. */
 let later;
 /** Returns what shows of the layout `rows`, to compare it with another one. */
-const outline = rows => JSON.stringify(rows.map(({id, size, seen, windows}) => [id, seen ? size.toFixed(3) : 0, windows.map(({id, size, seen, how}) => [id, seen, size.toFixed(2), how])]));
+const outline = rows => JSON.stringify(rows.map(({id, size, seen, windows}) => [id, seen ? size.toFixed(3) : 0, windows.map(({id, size, seen, letter, how}) => [id, seen, size.toFixed(2), letter, how])]));
 /** Returns what the page knows about itself and the system (`Host.Facts` in home/lib/host.tl). `cmd/site make` writes the commit into index.html. */
 async function facts() {
   const commit = document.querySelector('meta[name=commit]')?.content, {browser: its, cores, width, height} = browser();
@@ -2418,16 +2400,17 @@ const heard = {
 
   layout({columns, id}) { document.querySelector('.page').classList.remove('loads'); lay(columns, id); },
   strip({rows}) { if (rows) view.rows = rows; },
+  signs({signs}) { view.signs = signs; view.draw(); },
   // A line that a program wrote is not one that the person typed.
   tag({text}, one) { if (!one) return; const {line} = one.tag; one.tag.set(text); if (one.tag.line !== line) one.tag.fresh = false; one.fit?.(); },
-  words({name, ranges, dim}, one) { if (one) { one.name = name; one.tag.words = ranges; one.tag.dim = dim; Tag.mark(); } },
+  words({name, prints, ranges, dim}, one) { if (one) { one.name = name; one.prints = prints; one.tag.words = ranges; one.tag.dim = dim; Tag.mark(); } },
   status({html, work, says, listens}, one) { if (one) { one.status.innerHTML = html; if (one.kind === 'window') { one.element.classList.toggle('listens', Boolean(listens)); one.works(work ?? '', says ?? ''); one.fit(); } Tag.mark(); } },
   state({state}, one) { one?.state(state); },
   body({text, n, anew}, one) { if (one) { room(); one.on = n; if (anew) { one.box.scrollTop = 0; one.follows = true; } one.set(text); } },
   more({text, n}, one) { if (one) { room(); one.on = n; one.set(one.latest + text); } },
   html({html}, one) { one?.draw(html); },
   drawing({marks, comments, tool}, one) { if (one === page) sketch(); else if (one) { one.drawing.set(marks, comments, tool); Tag.mark(); } },
-  marks({text}, one) { one?.mark(text); },
+  marks({marked}, one) { one?.mark(marked); },
   colors({colors, units}, one) { one?.color(colors, units); },
   sections({sections, units}, one) { one?.outline(sections, units); },
   choices({choices = [], at}, one) { if (one) { Object.assign(one.tag, {choices, chosen: at}); one.tag.shows(); } },

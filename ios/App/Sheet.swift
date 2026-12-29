@@ -331,7 +331,7 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
       }
     }
     guard let face = textStorage.attribute(Self.face, at: at, effectiveRange: nil) as? Paper.Face else { return nil }
-    if let link = face.link { return { owner.follow(link, open: face.open) } }
+    if face.link != nil { return { owner.follow(press: face.press, open: face.open) } }
     if let full = face.title, let page = owner.page {
       let from = whole_(at) { $0.time == face.time && $0.title == full }, was = page.full?.superview === owner ? page.full?.time : nil
       return { [weak self] in

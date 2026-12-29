@@ -7,7 +7,7 @@ public struct Paper {
   public struct Face: Hashable {
     public var size = 1.0, bold = false, italic = false, struck = false, mono = false, code = false, color: String?
     /// The address of a link, the address that the program found in the words, and whether the link is a button.
-    public var link: String?, open: String?, button = false
+    public var link: String?, open: String?, press: String?, button = false
     /// The full time behind a short one, and the number of the fold that a click opens.
     public var time: String?, title: String?, fold: Int?
   }
@@ -97,7 +97,7 @@ public struct Paper {
     switch node.name {
     case "": return words(node.text, face, from: start)
     case "a":
-      face.link = node["href"]; face.open = node["data-open"]; face.button = face.link?.hasPrefix("!") == true
+      face.link = node["href"]; face.open = node["data-open"]; face.press = node["data-press"]; face.button = face.press != nil
       if face.button { make("\u{a0}\u{a0}", face); face.color = "ink" } else if face.color != "soft" { face.color = "link" }
       for kid in node.kids { inline(kid, face, from: start) }
       if face.button { make("\u{a0}\u{a0}", face) }

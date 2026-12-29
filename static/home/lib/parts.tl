@@ -101,7 +101,7 @@ function Parts.html(node: Parts.Node): string
   elseif node.kind == "meter" then
     return labeled(node, '<progress value="' .. Svg.num(math.max(0, math.min(1, node.part or 0))) .. '"></progress><span class="amount">' .. safe(node.value) .. "</span>")
   elseif node.kind == "button" then
-    return '<a href="!' .. safe(node.value) .. '">' .. safe(node.text) .. "</a>"
+    return Shown.pressed(node.value or "") .. safe(node.text) .. "</a>"
   elseif node.kind == "picture" and node.picture ~= nil then
     return Html.raw(Svg.html(node.picture))
   end

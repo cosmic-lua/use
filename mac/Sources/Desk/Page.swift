@@ -82,6 +82,8 @@ public final class Page: NSView, Owner {
   var rests: Bool { slide == 0 && grows == nil }
   /// How many windows a column shows.
   private(set) var rows = 3
+  /// What the numbers of the columns and the letters of the windows show, by the ids of these.
+  private var signs_: [String: Message.Sign] = [:]
   /// What the layout that the page wrote last shows, and a layout that came before the program had that one.
   private var wrote: [Message.Column] = [], later: [Message.Column]?
   /// Counts the layouts of the program. A drag goes on from a new one, because it can name other windows.
@@ -94,9 +96,9 @@ public final class Page: NSView, Owner {
     super.init(frame: .zero)
     for one in [bar, tag_, numbers, status, under, area] { addSubview(one) }
     status.follow = { [weak self] piece, _ in
-      guard let self, let to = piece.link else { return }
+      guard let self, let to = piece.press ?? piece.open else { return }
       self.hand.asks((self.id, to))
-      if to.hasPrefix("!") { self.tag_.press(to.dropFirst().removingPercentEncoding ?? String(to.dropFirst())) } else { self.write("page/ctl", "plumb \(piece.open ?? WindowView.address(to))") }
+      if piece.press != nil { self.tag_.press(to) } else { self.write("page/ctl", "plumb \(to)") }
     }
     numbers.go = { [weak self] in self?.go(column: $0) }
     numbers.swaps = { [weak self] from, to in if let self, self.strip.columns.indices.contains(from - 1) { self.write("\(self.strip.columns[from - 1].id)/ctl", "swap \(to)") } }
@@ -269,13 +271,14 @@ public final class Page: NSView, Owner {
     // A layout that came before the program had the one of the page waits, because it would undo what the person did.
     case .layout: if writing["page/layout"] != nil { later = it.columns } else { later = nil; lay(it.columns ?? [], next: it.id) }
     case .strip: rows = it.rows ?? rows
+    case .signs: signs_ = it.signs?.all ?? [:]; needsLayout = true
     // The new words can take another number of rows.
     case .choices: its?.choose(it.choices ?? [], it.at ?? 0)
     case .tag: if let its { let was = its.line; its.put(it.text ?? ""); if its.line != was { its.fresh = false } }; needsLayout = true
     case .words:
       let ranges = { (all: [[Int]]?) in (all ?? []).compactMap { $0.count == 2 && $0[0] <= $0[1] && $0[1] <= its!.content.length ? NSRange(location: $0[0], length: $0[1] - $0[0]) : nil } }
       if let its { its.dim = ranges(it.dim); its.words = ranges(it.ranges).filter { !its.dim.contains($0) } }
-      one?.name = it.name ?? ""
+      one?.name = it.name ?? ""; one?.prints = it.prints == true
     case .status:
       if it.id == "page" { status.pieces = pieces(it.html ?? "") }
       if let column { column.status.pieces = pieces(it.html ?? ""); needsLayout = true }
@@ -286,7 +289,7 @@ public final class Page: NSView, Owner {
     case .html: one?.draw(it.html ?? ""); room()
     case .times: windows.values.forEach { $0.sheet.tell(it.times?.all ?? [:]) }
     case .picture: if let file = it.name { took(file, it.data.flatMap { Data(base64Encoded: $0) }) }
-    case .marks: one?.mark(it.text ?? "")
+    case .marks: one?.mark(it.marked ?? [])
     case .drawing where it.id == "page": if let one = current ?? first { one.choose(); one.tag_.does("draw", "") }
     case .drawing: one?.ink.set(it.marks ?? [], it.tool); one?.groups.set(it.comments ?? [])
     case .sections: one?.outline(it.sections ?? [], units: it.units)
@@ -450,7 +453,7 @@ public final class Page: NSView, Owner {
       let left = 1.0, grows = grows.flatMap { $0.column == column.id ? $0 : nil }
       let its = column.windows.filter { $0.seen }, all = its.map { windows[$0.id]! }
       // The windows out of view get the same width, so that their heights are right.
-      for (k, row) in column.windows.enumerated() { let one = windows[row.id]!; one.handle.label = letter(k); one.isHidden = !row.seen; one.widen(width - left) }
+      for (k, row) in column.windows.enumerated() { let one = windows[row.id]!; one.handle.label = row.letter; one.isHidden = !row.seen; one.widen(width - left) }
       let start = column.windows.firstIndex { $0.seen } ?? column.windows.count, end = start + its.count
       view.above.all = letters(column.windows, 0..<start); view.below.all = letters(column.windows, end..<column.windows.count)
       if view.superview !== self { addSubview(view, positioned: .above, relativeTo: area) }
@@ -485,14 +488,12 @@ public final class Page: NSView, Owner {
     while edges.count < lines.count { let one = Edge(); one.end = { [weak self] in self?.keep() }; edges.append(one); addSubview(one, positioned: .above, relativeTo: area) }
     for (edge, line) in zip(edges, lines) { edge.look = look; edge.isHidden = false; edge.frame = line.0; edge.begin = line.1; edge.across = line.2; edge.needsDisplay = true }
     numbers.all = strip.columns.enumerated().map { n, column in
-      let its = column.windows.compactMap { windows[$0.id] }, state = Numbers.states.first { state in its.contains { $0.work == state.0 } }
-      let about = its.map { one in ([one.name.isEmpty ? "a window without a name" : one.name] + Numbers.states.filter { $0.0 == one.work }.map(\.1)).joined(separator: " ") }.joined(separator: ", ")
-      return Numbers.One(state: state?.0, seen: shown.contains(n), empty: its.isEmpty, about: "\(n + 1): \(about.isEmpty ? "empty" : about)")
+      Numbers.One(state: signs_[column.id]?.state, seen: shown.contains(n), empty: column.windows.isEmpty, about: signs_[column.id]?.about ?? "")
     }
   }
   /// Returns the letters of some windows of a column, with their states.
   private func letters(_ all: [Message.Row], _ part: Range<Int>) -> [Others.One] {
-    part.map { n in let one = windows[all[n].id]!; return Others.One(id: one.id, letter: letter(n), state: Numbers.states.first { $0.0 == one.work }?.0, about: one.name) }
+    all[part].map { Others.One(id: $0.id, letter: $0.letter, state: signs_[$0.id]?.state, about: signs_[$0.id]?.about ?? "") }
   }
   /// Writes the present heights of the windows in view into the layout, in points. The sizes of the others keep their relation to these.
   func measured() {

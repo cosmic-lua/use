@@ -7,7 +7,10 @@ local Shape = require("cosmic.shape")
 local record Heard
   --- Maps what is heard, reduced to lower-case letters and digits, to what is written.
   type Names = {string: string}
+  --- The words for each state of a speech, which a host reports as `hears STATE`. With `loud`, the wave of the sound says enough.
+  STATES: {string: string}
 end
+Heard.STATES = { starting = "starting", listening = "listening", silent = "no sound", loud = "", writing = "writing" }
 
 --- Spoken words that stand for a character between the parts of a name.
 local MARKS <const>: {string: boolean} = { dot = true, underscore = true, slash = true, dash = true, hyphen = true, point = true }

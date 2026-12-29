@@ -210,7 +210,8 @@ local function test_the_commands_know_whether_words_are_a_comment()
     desk:comment("s.md", "Edit this")
     assert(desk:commented("s.md", "Edit this") == "two cups")
     desk:wait("the color of the words", function(): true?
-      return if desk:window("s.md").marks:find("#12,#20 two cups", 1, true) ~= nil then true else nil end
+      local its = desk:window("s.md").marked[1]
+      return if its ~= nil and its.from == 12 and its.to == 20 and its.text == "two cups" then true else nil end
     end)
     -- Without a selection, it shows the next one, or says what to do.
     desk:select("s.md", "")

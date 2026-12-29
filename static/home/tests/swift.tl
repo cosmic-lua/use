@@ -15,6 +15,9 @@ end
 local ALL <const>: {Named} = {
   { name = "Row", node = Shape.record_of("lib.host.Row").node },
   { name = "Column", node = Shape.record_of("lib.host.Column").node },
+  { name = "Sign", node = Shape.record_of("lib.host.Sign").node },
+  { name = "Marked", node = Shape.record_of("lib.host.Marked").node },
+  { name = "Ask", node = Shape.record_of("lib.host.Ask").node },
   { name = "State", node = Shape.record_of("lib.host.State").node },
   { name = "Section", node = Shape.record_of("lib.host.Section").node },
   { name = "Choice", node = Shape.record_of("lib.host.Choice").node },
@@ -99,8 +102,13 @@ function Swift.text(): string
     local field = MESSAGE.fields![name]!
     fields[i] = "  public var " .. name .. ": " .. type_of(field, "Message." .. name) .. (if field.optional then "?" else "" end) .. "\n"
   end
-  for name, members in pairs(enums) do
-    parts[#parts + 1] = "  public enum " .. name .. ": String, Codable, Sendable { case " .. members .. " }\n"
+  local named: mut {string} = {}
+  for name, _ in pairs(enums) do
+    named[#named + 1] = name
+  end
+  table.sort(named)
+  for _, name in ipairs(named) do
+    parts[#parts + 1] = "  public enum " .. name .. ": String, Codable, Sendable { case " .. enums[name]! .. " }\n"
   end
   return "// static/home/tests/swift.tl makes this file from static/home/lib/host.tl, which says what each part means.\n\npublic struct Message: Decodable, Sendable {\n" .. table.concat(fields) .. "\n" .. table.concat(parts) .. "}"
 end
