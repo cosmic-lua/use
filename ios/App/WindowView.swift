@@ -35,8 +35,6 @@ final class WindowView: UIView, Owner {
   var sent = ""
   /// Whether the person set the height of the window, whether it follows the end of its text, and the position for a text that has not come yet.
   var sized = false, follows = true, before: Where?
-  /// The position in the text that another text has replaced, for a jump from here.
-  var leaving: [String: Any]?
   private var shown = false, last = 0.0, telling: Timer?, dark: Timer?, selecting = false
   /// The marks and the matches, as the program sent them.
   private var marking = "", matches: [[Int]] = []
@@ -79,12 +77,12 @@ final class WindowView: UIView, Owner {
   func widen(_ width: CGFloat) { if bounds.width != width { frame.size = CGSize(width: width, height: max(bounds.height, Strip.lowest)); layoutSubviews() } }
   override func layoutSubviews() {
     super.layoutSubviews()
-    let high = barHeight, wide = bounds.width, right = min(status.wide, wide * 0.5), middle = min(says.wide, wide * 0.45)
-    bar.frame = CGRect(x: 0, y: 0, width: wide, height: high); under.frame = CGRect(x: 0, y: high - 1, width: wide, height: 1)
-    tag_.frame = CGRect(x: 0, y: 0, width: max(wide - right - middle, 60), height: high - 1)
-    says.frame = CGRect(x: wide - right - middle, y: 0, width: max(middle - 8, 0), height: high - 1); status.frame = CGRect(x: wide - right, y: 0, width: max(right - 8, 0), height: high - 1)
-    let gap = secret == nil ? 0 : 54.0; secret?.frame = CGRect(x: 16, y: high + 10, width: max(wide - 32, 0), height: 38)
-    let place = CGRect(x: 0, y: high + gap, width: wide, height: max(bounds.height - high - gap, 0))
+    let high = barHeight, wide = bounds.width, right = min(status.wide, wide * 0.5), middle = min(says.wide, wide * 0.45), below = page?.look.style.tags == "bottom", top = below ? max(bounds.height - high, 0) : 0, line = below ? 1.0 : 0
+    bar.frame = CGRect(x: 0, y: top, width: wide, height: high); under.frame = CGRect(x: 0, y: below ? top : high - 1, width: wide, height: 1)
+    tag_.frame = CGRect(x: 0, y: top + line, width: max(wide - right - middle, 60), height: high - 1)
+    says.frame = CGRect(x: wide - right - middle, y: top + line, width: max(middle - 8, 0), height: high - 1); status.frame = CGRect(x: wide - right, y: top + line, width: max(right - 8, 0), height: high - 1)
+    let gap = secret == nil ? 0 : 54.0, start = below ? 0 : high; secret?.frame = CGRect(x: 16, y: start + 10, width: max(wide - 32, 0), height: 38)
+    let place = CGRect(x: 0, y: start + gap, width: wide, height: max(bounds.height - high - gap, 0))
     for one in [body, sheet] where one.frame != place { let was = one.contentOffset; one.frame = place; one.contentOffset = was; one.widened() }
     followEnd()
   }
@@ -298,8 +296,6 @@ final class WindowView: UIView, Owner {
     if let held { out["held"] = ["text": held.text, "start": held.start, "end": held.end] }
     return out
   }
-  /// Remembers the position in this text, because another text replaces it.
-  func leave() { leaving = position; hold(NSRange(location: 0, length: 0)); view.lighted = nil; follows = false; top = 0 }
   /// Goes to such a position.
   func restore(_ place: Where, cursor: Bool = true) {
     if place.follows == false { follows = false }

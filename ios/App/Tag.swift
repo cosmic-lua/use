@@ -14,6 +14,8 @@ final class Tag: Text, UITextViewDelegate {
   weak var owner: Owner?
   /// The parts of the text that are commands, according to the program.
   var words: [NSRange] = [] { didSet { if words != oldValue { color(); setNeedsLayout() } } }
+  /// The commands that have nothing to do now, which are not in `words`.
+  var dim: [NSRange] = [] { didSet { if dim != oldValue { color() } } }
   /// Whether the person typed in the tag since the last line of it ran.
   var fresh = false
   private var presses: [Press] = []
@@ -34,10 +36,11 @@ final class Tag: Text, UITextViewDelegate {
     if bounds.width != width { bounds.size.width = width; layoutManager.ensureLayout(for: textContainer) }
     return textHeight + 14
   }
-  /// Gives the commands their color.
+  /// Gives the commands their color. `Put` says that a text is not saved, so it stands out in each window.
   func color() {
     textStorage.addAttribute(.foregroundColor, value: look.ink, range: NSRange(location: 0, length: content.length))
-    for word in words where NSMaxRange(word) <= content.length { textStorage.addAttribute(.foregroundColor, value: owner?.active == true ? look.link : look.soft, range: word) }
+    for word in words where NSMaxRange(word) <= content.length { textStorage.addAttribute(.foregroundColor, value: owner?.active == true || (window_ != nil && content.substring(with: word) == "Put") ? look.link : look.soft, range: word) }
+    for word in dim where NSMaxRange(word) <= content.length { textStorage.addAttribute(.foregroundColor, value: look.soft.withAlphaComponent(0.45), range: word) }
     typingAttributes = attributes
   }
 
@@ -55,10 +58,11 @@ final class Tag: Text, UITextViewDelegate {
 
   override func changes(_ range: NSRange, _ length: Int) {
     // The program sends the new places of the commands after its answer. Until then they move with their words.
-    words = words.compactMap { one in
+    let moves = { (one: NSRange) -> NSRange? in
       let (from, to) = moved((one.location, NSMaxRange(one)), at: range.location, was: range.length, now: length)
       return to - from == one.length ? NSRange(location: from, length: one.length) : nil
     }
+    words = words.compactMap(moves); dim = dim.compactMap(moves)
     setNeedsLayout()
   }
   /// Reports the text.
@@ -114,7 +118,7 @@ final class Tag: Text, UITextViewDelegate {
     default: does("press", what)
     }
   }
-  /// Runs a shortcut of the person's file `shortcuts.txt`.
+  /// Runs a shortcut of the person's file `shortcuts.tl`.
   func key(_ what: String) {
     guard let page = owner?.page else { return }
     if let number = what.wholeMatch(of: /Column ([1-9]\d*)/) { return page.go(column: Int(number.1)!) }
@@ -176,7 +180,7 @@ final class Status: UIStackView {
       let button = piece.link!.hasPrefix("!"); var its = UIButton.Configuration.plain()
       its.attributedTitle = AttributedString(piece.text, attributes: AttributeContainer([.font: look.mono, .foregroundColor: button ? look.ink : look.link])); its.titleLineBreakMode = .byTruncatingTail
       its.contentInsets = NSDirectionalEdgeInsets(top: 5, leading: button ? 9 : 2, bottom: 5, trailing: button ? 9 : 2)
-      if button { its.background.strokeColor = look.line; its.background.backgroundColor = look.tag; its.background.cornerRadius = 3 }
+      if button { its.background.strokeColor = look.line; its.background.backgroundColor = look.tag; its.background.cornerRadius = look.round }
       addArrangedSubview(UIButton(configuration: its, primaryAction: UIAction { [weak self] _ in self?.follow(piece) }))
     }
   }

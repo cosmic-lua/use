@@ -70,7 +70,7 @@ final class Numbers: UIStackView {
     for (n, one) in all.enumerated() {
       var its = UIButton.Configuration.plain(); let sign = one.seen ? "" : Self.signs.first { $0.0 == one.state }?.1 ?? ""
       its.attributedTitle = AttributedString("\(n + 1)\(sign)", attributes: AttributeContainer([.font: look.mono, .foregroundColor: one.seen ? look.ink : look.soft]))
-      its.contentInsets = NSDirectionalEdgeInsets(top: 5, leading: 10, bottom: 5, trailing: 10); its.background.cornerRadius = 3
+      its.contentInsets = NSDirectionalEdgeInsets(top: 5, leading: 10, bottom: 5, trailing: 10); its.background.cornerRadius = look.round
       if one.seen { its.background.backgroundColor = look.tag; its.background.strokeColor = look.line }
       let button = UIButton(configuration: its, primaryAction: UIAction { [weak self] _ in self?.go(n + 1) }); button.accessibilityIdentifier = "column \(n + 1)"; addArrangedSubview(button)
     }

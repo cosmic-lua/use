@@ -86,7 +86,7 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
 
   /// A box around paragraphs: a code block, a quote, a fold, a line across the text or a row of a table. `top` and `foot` are the space between it and its words.
   /// It is an `NSObject`, because VoiceOver sends messages to each value of a text.
-  final class Frame: NSObject { let kind: Paper.Kind, left: CGFloat, top: CGFloat, foot: CGFloat; init(_ kind: Paper.Kind, left: CGFloat, top: CGFloat, foot: CGFloat) { self.kind = kind; self.left = left; self.top = top; self.foot = foot; super.init() } }
+  final class Frame: NSObject { let kind: Paper.Kind, left: CGFloat, top: CGFloat, foot: CGFloat; var stacked = false; init(_ kind: Paper.Kind, left: CGFloat, top: CGFloat, foot: CGFloat) { self.kind = kind; self.left = left; self.top = top; self.foot = foot; super.init() } }
   /// The width of the words.
   private var room: CGFloat { max(min(bounds.width - 2 * look.pad, look.style.number("width", 640)), 40) }
 
@@ -113,7 +113,7 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
       switch box.kind {
       case .code: one = Frame(box.kind, left: at, top: 10, foot: 10)
       case .words, .quote: one = Frame(box.kind, left: at, top: 0.3 * size, foot: 0.3 * size)
-      case .cell: one = Frame(box.kind, left: at, top: 3, foot: 4)
+      case .cell(let row, _, let table): one = Frame(box.kind, left: at, top: row < 2 ? 7 : 5, foot: row == 0 || row == table.rows - 1 ? 8 : 5)
       default: one = Frame(box.kind, left: at, top: 0, foot: 0)
       }
       known[ObjectIdentifier(box)] = one; return one
@@ -122,17 +122,16 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
     func pad(_ kind: Paper.Kind) -> CGFloat { switch kind { case .code: 14; case .words, .quote: 17; case .fold: 12; default: 0 } }
     while n < lines.count {
       // A row of a table is one line if all its cells fit beside each other. If not, they stand below each other.
-      var count = 1, tabs: [CGFloat] = []
+      var count = 1, tabs: [NSTextTab] = [], first = 0.0
       if case let .cell(row, 0, table)? = lines[n].boxes.last?.kind {
         while n + count < lines.count, case let .cell(other, _, its)? = lines[n + count].boxes.last?.kind, its == table, other == row { count += 1 }
         let left = lines[n].boxes.dropLast().reduce(0) { $0 + $1.left * size + pad($1.kind) } + lines[n].boxes.last!.left * size
-        tabs = columns(of: table, lines, out, room - left)
-        if count != table.columns { tabs = [] }
+        if count == table.columns { (first, tabs) = columns(of: table, lines, n, out, left, room - left) }
       }
       let group = lines[n..<(n + count)], range = NSRange(location: group.first!.range.location, length: NSMaxRange(group.last!.range) - group.first!.range.location)
-      if !tabs.isEmpty { for line in group.dropLast() { out.replaceCharacters(in: NSRange(location: NSMaxRange(line.range) - 1, length: 1), with: "\t") } }
+      if count > 1 && !tabs.isEmpty { for line in group.dropLast() { out.replaceCharacters(in: NSRange(location: NSMaxRange(line.range) - 1, length: 1), with: "\t") } }
       for (k, line) in group.enumerated() where tabs.isEmpty || k == 0 {
-        let style = NSMutableParagraphStyle(), its = tabs.isEmpty ? line.range : range, face = out.attribute(Self.face, at: line.range.location, effectiveRange: nil) as? Paper.Face, high = (line.high * (face?.size ?? 1) * size).rounded()
+        let style = NSMutableParagraphStyle(), its = tabs.isEmpty ? line.range : range, face = out.attribute(Self.face, at: line.range.location, effectiveRange: nil) as? Paper.Face, high = ((line.high ?? look.style.number("spacing", 1.4)) * (face?.size ?? 1) * size).rounded()
         // The cells of a row that stand below each other have the frame of the row's last cell only, for its line.
         var boxes = line.boxes; if !tabs.isEmpty { boxes = group.last!.boxes }
         var left = 0.0, frames: [Frame] = [], above = line.above * size, foot = 0.0
@@ -141,16 +140,16 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
           let one = frame(box, left); left = one.left + pad(box.kind)
           let cell = { if case .cell = box.kind { true } else { false } }()
           if cell && tabs.isEmpty && k < count - 1 { continue }
-          frames.append(one)
+          one.stacked = tabs.isEmpty; frames.append(one)
           if !before.contains(where: { $0 === box }) || cell { above += box.above * size + one.top }
           if !after.contains(where: { $0 === box }) { foot += one.foot }
         }
         style.minimumLineHeight = high; if !line.items { style.maximumLineHeight = high }
         let own = left + line.left * size
-        style.paragraphSpacingBefore = above; style.paragraphSpacing = foot; style.headIndent = own; style.firstLineHeadIndent = line.hangs ? max(own - 1.1 * size, left) : own
+        style.paragraphSpacingBefore = above; style.paragraphSpacing = foot; style.headIndent = own; style.firstLineHeadIndent = !tabs.isEmpty ? own + first : line.hangs ? max(own - 1.1 * size, left) : own
         if boxes.contains(where: { $0.kind == .code }) { style.tailIndent = -14 }
-        if !tabs.isEmpty { style.tabStops = tabs.map { NSTextTab(textAlignment: .left, location: own + $0) } } else if line.hangs { style.tabStops = [NSTextTab(textAlignment: .left, location: own)] } else if let tab = line.tab { style.tabStops = [NSTextTab(textAlignment: .left, location: own + tab * size)] }
-        style.alignment = tabs.isEmpty && line.side == .right ? .right : tabs.isEmpty && line.side == .middle ? .center : .left; style.lineBreakMode = line.cut ? .byTruncatingTail : .byWordWrapping
+        if !tabs.isEmpty { style.tabStops = tabs } else if line.hangs { style.tabStops = [NSTextTab(textAlignment: .left, location: own)] } else if let tab = line.tab { style.tabStops = [NSTextTab(textAlignment: .left, location: own + tab * size)] }
+        style.alignment = count > 1 ? .left : line.side == .right ? .right : line.side == .middle ? .center : .left; style.lineBreakMode = line.cut ? .byTruncatingTail : .byWordWrapping
         out.addAttributes([.paragraphStyle: style, Self.frames: frames], range: its)
         // A line that is higher than its letters has them at its foot. This moves them to the middle.
         if !line.items, let font = out.attribute(.font, at: line.range.location, effectiveRange: nil) as? UIFont { out.addAttribute(.baselineOffset, value: max((high - font.ascender + font.descender) / 2, 0), range: its) }
@@ -159,12 +158,20 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
     }
     return out
   }
-  /// Returns the places of the columns of a table after the first one, or nothing if a row does not fit in `room`.
-  private func columns(of table: Paper.Table, _ lines: [Paper.Line], _ words: NSAttributedString, _ room: CGFloat) -> [CGFloat] {
+  /// Returns how the row of a table at the line `n` stands `left` points from the side: the space before its first cell, and a tab for each other cell. If a
+  /// row does not fit in `room`, there are no tabs.
+  private func columns(of table: Paper.Table, _ lines: [Paper.Line], _ n: Int, _ words: NSAttributedString, _ left: CGFloat, _ room: CGFloat) -> (CGFloat, [NSTextTab]) {
+    func size(_ line: Paper.Line) -> CGFloat { words.attributedSubstring(from: NSRange(location: line.range.location, length: line.range.length - 1)).size().width.rounded(.up) }
     var wide = [CGFloat](repeating: 0, count: table.columns)
-    for line in lines { if case let .cell(_, column, its)? = line.boxes.last?.kind, its == table { wide[column] = max(wide[column], words.attributedSubstring(from: NSRange(location: line.range.location, length: line.range.length - 1)).size().width.rounded(.up) + 16) } }
-    if wide.reduce(0, +) - 16 > room { return [] }
-    var at = 0.0; return wide.dropLast().map { at += $0; return at }
+    for line in lines { if case let .cell(_, column, its)? = line.boxes.last?.kind, its == table { wide[column] = max(wide[column], size(line)) } }
+    let breaks = CGFloat(table.columns - 1), all = wide.reduce(0, +); if table.columns < 2 || all + 14 * breaks > room { return (0, []) }
+    let gap = all + 28 * breaks > room ? 14.0 : 28.0; var at = left, first = 0.0, tabs: [NSTextTab] = []
+    for (k, its) in wide.enumerated() {
+      let part = lines[n + k].side == .right ? 1.0 : lines[n + k].side == .middle ? 0.5 : 0
+      if k == 0 { first = (its - size(lines[n])) * part } else { tabs.append(NSTextTab(textAlignment: part == 1 ? .right : part == 0 ? .left : .center, location: at + its * part)) }
+      at += its + gap
+    }
+    return (first, tabs)
   }
   /// Returns how a picture, a field or an amount looks, and its place on the line.
   private func drawn(_ what: Paper.Thing, _ place: String) -> (UIImage?, CGRect) {
@@ -184,8 +191,8 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
     case .amount(let part):
       let size = CGSize(width: long - 3 * em, height: 10)
       return (UIGraphicsImageRenderer(size: size).image { _ in
-        look.field.setFill(); UIBezierPath(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 3).fill()
-        look.link.setFill(); UIBezierPath(roundedRect: CGRect(x: 0, y: 0, width: size.width * max(0, min(part, 1)), height: 10), cornerRadius: 3).fill()
+        look.field.setFill(); UIBezierPath(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: look.round).fill()
+        look.link.setFill(); UIBezierPath(roundedRect: CGRect(x: 0, y: 0, width: size.width * max(0, min(part, 1)), height: 10), cornerRadius: look.round).fill()
       }, CGRect(origin: .zero, size: size))
     }
   }
@@ -219,12 +226,17 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
         let head = content.paragraphRange(for: NSRange(location: from, length: 0)), tail = content.paragraphRange(for: NSRange(location: to - 1, length: 0))
         let top = tall(head, origin).top - frame.top, foot = tall(tail, origin).foot + frame.foot, left = origin.x + frame.left
         switch frame.kind {
-        case .code: look.field.setFill(); UIBezierPath(roundedRect: CGRect(x: left, y: top, width: right - left, height: foot - top), cornerRadius: look.style.number("round", 3)).fill()
+        case .code: look.field.setFill(); UIBezierPath(roundedRect: CGRect(x: left, y: top, width: right - left, height: foot - top), cornerRadius: look.round).fill()
         case .words: look.link.setFill(); UIRectFill(CGRect(x: left, y: top, width: 3, height: foot - top))
         case .quote: look.line.setFill(); UIRectFill(CGRect(x: left, y: top, width: 3, height: foot - top))
         case .fold: look.line.setFill(); UIRectFill(CGRect(x: left, y: top, width: 1, height: foot - top))
         case .rule: look.line.setFill(); UIRectFill(CGRect(x: left, y: top, width: right - left, height: 1))
-        case .cell: look.line.setFill(); UIRectFill(CGRect(x: left, y: foot - 1, width: right - left, height: 1))
+        // A line above the table, one below, and a thinner one under its heading, as in static/style.css. If the cells of a row stand below each other, each
+        // row has a line.
+        case .cell(let row, _, let table):
+          look.line.setFill(); let last = row == table.rows - 1
+          if row == 0 { UIRectFill(CGRect(x: left, y: top, width: right - left, height: 2)) }
+          if row == 0 || last || frame.stacked { UIRectFill(CGRect(x: left, y: foot - (last ? 2 : 1), width: right - left, height: last ? 2 : 1)) }
         }
       }
     }
@@ -234,7 +246,7 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
       let high = (face.size * look.size * 1.3).rounded() + (face.button ? 6 : 0)
       for box in boxes(face.button ? whole_(range.location) { $0.button && $0.link == face.link } : range) {
         let place = CGRect(x: box.minX - (face.button ? 0 : 2), y: box.maxY - high + (face.button ? 3 : 0), width: box.width + (face.button ? 0 : 4), height: high)
-        if !face.button { look.text.withAlphaComponent(0.13).setFill(); UIBezierPath(roundedRect: place, cornerRadius: 3).fill(); continue }
+        if !face.button { look.text.withAlphaComponent(0.13).setFill(); UIBezierPath(roundedRect: place, cornerRadius: look.round).fill(); continue }
         look.tag.setFill(); look.line.setStroke(); let edge = UIBezierPath(rect: place.insetBy(dx: 0.5, dy: 0.5)); edge.fill(); edge.stroke()
       }
     }

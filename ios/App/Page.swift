@@ -13,7 +13,8 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   let parts: URL
   private var machine: Machine?
   private(set) var look: Look
-  private var style: Style
+  /// The theme. The app keeps it, so that the next start has its colors at once.
+  private var style: Style { didSet { if style != oldValue { UserDefaults.standard.set(try? JSONEncoder().encode(style), forKey: "theme") }; dress(); room() } }
 
   private var strip = Strip(), windows: [String: WindowView] = [:], columns: [String: ColumnView] = [:]
   /// The active window.
@@ -38,7 +39,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
 
   init(root: URL, parts: URL, keys: Keychain) {
     self.root = root; self.parts = parts; self.keys = keys
-    style = Style(Self.css(parts)); look = Look(style, dark: true); numbers = Numbers(look: look); status = Status(look: look)
+    style = UserDefaults.standard.data(forKey: "theme").flatMap { try? JSONDecoder().decode(Style.self, from: $0) } ?? Style(); look = Look(style, dark: true); numbers = Numbers(look: look); status = Status(look: look)
     super.init(frame: UIScreen.main.bounds)
     for one in [bar, tag_, numbers, status, under, across] { addSubview(one) }
     across.delegate = self
@@ -51,7 +52,6 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     drawings.stand(in: self); insertSubview(cover, at: 1); drawings.came = { [weak self] in self?.windows.values.forEach { $0.sheet.pictured() } }
   }
   required init?(coder: NSCoder) { fatalError() }
-  private static func css(_ parts: URL) -> String { (try? String(contentsOf: parts.appendingPathComponent("home/style.css"), encoding: .utf8)) ?? "" }
 
   // MARK: The machine
 
@@ -128,7 +128,8 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
       room()
     case "tag": its?.put(it.text ?? "")
     case "words":
-      its?.words = (it.ranges ?? []).compactMap { $0.count == 2 && $0[0] <= $0[1] && $0[1] <= its!.content.length ? NSRange(location: $0[0], length: $0[1] - $0[0]) : nil }
+      let ranges = { (all: [[Int]]?) in (all ?? []).compactMap { $0.count == 2 && $0[0] <= $0[1] && $0[1] <= its!.content.length ? NSRange(location: $0[0], length: $0[1] - $0[0]) : nil } }
+      if let its { its.dim = ranges(it.dim); its.words = ranges(it.ranges).filter { !its.dim.contains($0) } }
       one?.name = it.name ?? ""
     case "status":
       if it.id == "page" { status.pieces = pieces(it.html ?? "") }
@@ -147,7 +148,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     case "marks": one?.mark(it.text ?? "")
     case "colors": one?.color(it.colors?.all, units: it.units)
     case "finds": one?.found((it.ranges ?? []).filter { $0.count == 2 })
-    case "style": style = Style(Self.css(parts), it.text ?? ""); dress()
+    case "theme": if let theme = it.theme { style = theme }
     case "shortcuts": shortcuts = it.shortcuts?.all ?? [:]
 
     case "focus": if let one { jump(one) }
@@ -158,12 +159,13 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     case "light": if let from = it.from, let to = it.to { one?.light(from, to) }
     case "latest": one?.latest()
     case "top": if let one { one.follows = false; one.top = 0; one.place() }
-    case "cursor": its?.focus()
+    // With a place, the cursor is in the tag already.
+    case "cursor": if let to = it.to { if let its, it.body != true, its.isFirstResponder, to <= its.content.length { its.selectedRange = NSRange(location: to, length: 0) } } else { its?.focus() }
     case "write": if let one { jump(one) { one.write() } }
     case "place":
       guard let one, !(it.how == "lost" && current != nil), let place = it.data.flatMap({ try? JSONDecoder().decode(Where.self, from: Data($0.utf8)) }) else { return }
       if it.how == "before" { one.before = place } else { one.restore(place) }
-    case "leaves": one?.leave()
+    case "back": back()
     case "act": one?.tag_.act(it.how ?? "")
     case "entered": one?.entered(it.how ?? "", it.text ?? "")
     case "turn": turn(by: it.by ?? 0)
@@ -194,7 +196,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   func dress() {
     look = Look(style, dark: style.scheme == "dark" || (style.scheme != "light" && traitCollection.userInterfaceStyle == .dark))
     backgroundColor = look.top; cover.backgroundColor = look.top; bar.backgroundColor = look.top; under.backgroundColor = look.line; across.backgroundColor = look.paper; tag_.look = look; numbers.look = look; status.look = look
-    strip.narrowest = look.style.number("column-width", 320)
+    strip.narrowest = look.style.number("column_width", 320)
     windows.values.forEach { $0.dress() }; columns.values.forEach { $0.dress() }; setNeedsLayout()
     window?.rootViewController?.setNeedsStatusBarAppearanceUpdate()
   }
@@ -301,8 +303,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   }
   /// Jumps to a window, which `go` shows. `Back` returns from there.
   func jump(_ to: WindowView, _ go: () -> Void = {}) {
-    let from = current.flatMap { windows[$0.id] == nil ? nil : $0 === to ? $0.leaving ?? $0.position : $0.position }
-    to.leaving = nil
+    let from = current.flatMap { windows[$0.id] == nil ? nil : $0.position }
     choose(to); sees(to); go()
     guard let from else { return }
     write("page/ctl", "jumped \(json(["n": step, "from": from, "to": to.position]))"); step += 1
