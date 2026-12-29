@@ -22,6 +22,12 @@ local HERE <const> = "\n\nOther messages can name the folder, the shell and the 
 local record ClaudeCode
 end
 
+--- Returns whether the failure `why` of a turn says that Claude Code has no valid sign-in.
+function ClaudeCode.signed_out(why: string): boolean
+  local words = why:lower()
+  return words:find("authenticat", 1, true) ~= nil or words:find("/login", 1, true) ~= nil or words:find("not logged in", 1, true) ~= nil
+end
+
 --- Runs one turn of `talk` with `words`, and with the words that `steering` returns meanwhile.
 function ClaudeCode.prompt(talk: Bridge.Talk, words: string): (true) | (nil, Failure)
   local made, unmade = Bridge.ask("POST", "", assert(Json.encode({ model = talk.model, effort = talk.effort, resume = talk.session, system = talk.system .. HERE })))
@@ -50,6 +56,8 @@ function ClaudeCode.prompt(talk: Bridge.Talk, words: string): (true) | (nil, Fai
   end
 
   local stopped, over, lost = false, false, false
+  --- Words of Claude Code itself, which stand in the place of an answer. If they say why the turn failed, they are only in its failure.
+  local own: mut {string} = {}
   --- Returns the words that arrived. When the turn stops, they wait for the next one.
   local function heard(): {string}
     return if over or stopped or talk.stopping() then {} else talk.steering() end
@@ -92,15 +100,25 @@ function ClaudeCode.prompt(talk: Bridge.Talk, words: string): (true) | (nil, Fai
         talk.on("delta", Json.string_of(delta["text"]) or "")
       end
     elseif kind == "assistant" then
-      for _, part in ipairs(Json.array_of((Json.object_of(line["message"]) or {})["content"]) or {}) do
+      local message = Json.object_of(line["message"]) or {}
+      local its = line["error"] ~= nil or message["model"] == "<synthetic>"
+      for _, part in ipairs(Json.array_of(message["content"]) or {}) do
         local text = Json.string_of((Json.object_of(part) or {})["text"])
-        if text ~= nil then talk.on("text", text) end
+        if text ~= nil and its then
+          own[#own + 1] = text
+        elseif text ~= nil then
+          talk.on("text", text)
+        end
       end
     elseif kind == "result" then
       local errors = Json.array_of(line["errors"]) or {}
       local why = Json.string_of(line["result"]) or Json.string_of(errors[1]) or "Claude Code reported an error"
       lost = why:find("No conversation found", 1, true) ~= nil
       if not stopped and line["is_error"] == true then return Failure.new(why) end
+      for _, text in ipairs(own) do
+        talk.on("text", text)
+      end
+      own = {}
       -- Words that arrived during the last answer start another turn.
       local more = heard()
       over, stopped = #more == 0, false
