@@ -267,6 +267,9 @@ local record Going
   mut unkept: boolean
   --- Whether the last try to store the state failed.
   mut full: boolean
+  --- Wakes the tasks that store the state and that look at the windows. Each change is told to the host, so `tell` calls this. Without a change,
+  --- these tasks sleep: an idle machine must not use the processor.
+  mut stir: function()
   --- Selects another occurrence of the selection.
   mut nearest: function(window: Part, back: boolean)
   --- Stores the state.
@@ -387,7 +390,7 @@ local going: Going = {
   end,
   recall = function(_: Part?, _: string): (true) | (nil, Failure) return true end,
   fresh = {}, asker = "", children = {}, over = false,
-  unkept = false, full = false, source = Own.source("windows"), port = 0, status = "", words = "", view = View.new(2), layout = function(): {Host.Column}
+  unkept = false, full = false, stir = function() end, source = Own.source("windows"), port = 0, status = "", words = "", view = View.new(2), layout = function(): {Host.Column}
     return {}
   end, shows = function() end, bring = function(_: string)
   end, turn = function(_: integer): (true) | (nil, Failure) return true end, last_in = function(_: Part): Part?
@@ -430,6 +433,7 @@ local function tell(what: Host.Message)
     going.bring(what.id!)
   end
   assert(Fs.stdout:write(assert(Json.encode_any(what)) .. "\n"))
+  going.stir()
 end
 
 local function changed(what: Host.Message)
@@ -2592,6 +2596,7 @@ local function viewing()
     if all == stamp then return end
     local first = stamp == ""
     stamp, views, drawings, made_count, broken = all, there, {}, 0, {}
+    going.stir()
     ended()
     if first then return end
     for _, one in pairs(parts) do
@@ -5292,6 +5297,12 @@ Sheet.on(function(id: string, done: boolean)
 end)
 
 Poll.run(function()
+  -- Whether something has happened since the last look at the windows.
+  local stirs, stirred = Poll.notifier(), true
+  going.stir = function()
+    stirred = true
+    stirs:notify_all()
+  end
   presses = Channel.new({ capacity = 64, overflow = "close" })
   local kinds_text = Own.text("kinds.tl")
   local first_kinds = Kinds.read(kinds_text)
@@ -5337,6 +5348,7 @@ Poll.run(function()
       Poll.spawn(function()
         serve(conn)
         local _, _ = conn:close()
+        going.stir()
       end)
     end
   end)
@@ -5359,8 +5371,9 @@ Poll.run(function()
   local drawing = Poll.spawn(viewing)
   local keeping = Poll.spawn(function()
     local rest = Clock.ms(100)
-    while Clock.sleep(rest) ~= nil do
+    while going.unkept or stirs:wait() ~= nil do
       if going.unkept then
+        if Clock.sleep(rest) == nil then break end
         going.unkept = false
         local began = Clock.monotonic_ns()
         keep()
@@ -5383,6 +5396,7 @@ Poll.run(function()
     end
     Own.follow(files, function()
       unread = true
+      going.stir()
     end)
   end)
   -- The files with the marks of the windows, what follows them, and whether one of them can have changed since it was read.
@@ -5410,6 +5424,10 @@ Poll.run(function()
     told_faults(theme_faults)
     local checked, owned = false, ""
     repeat
+      while not stirred do
+        if stirs:wait() == nil then return end
+      end
+      stirred = false
       reads, unread = unread, false
       addressed()
       local paths: mut {string} = {}
@@ -5429,6 +5447,7 @@ Poll.run(function()
         sheeting = if #paths == 0 then nil else Poll.spawn(function()
           Own.follow(paths, function()
             unsheeted = true
+            going.stir()
           end)
         end) end
       end
@@ -5443,6 +5462,8 @@ Poll.run(function()
         end
         local fault = sheet!:tend()
         if fault ~= nil then trouble(one, tostring(fault)) end
+        -- Marks that moved are stored after a rest, so look again.
+        if sheet!.moved ~= nil and sheet!.unread == nil then stirred = true end
       end
       local mine = if reads then table.concat(Own.own(), " ") else owned end
       if mine ~= owned then
