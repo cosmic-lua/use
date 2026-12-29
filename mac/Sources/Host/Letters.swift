@@ -106,3 +106,17 @@ public struct Letters {
     return (at < end ? out + shown.substring(with: NSRange(location: at, length: end - at)) : out).replacingOccurrences(of: "\u{2028}", with: "\n")
   }
 }
+
+/// Returns the only part of `old` that differs from `text`, and the words that `text` has in its place.
+public func difference(_ old: NSString, _ text: String) -> (range: NSRange, words: String) {
+  let new = text as NSString
+  var a = [unichar](repeating: 0, count: old.length), b = [unichar](repeating: 0, count: new.length)
+  old.getCharacters(&a, range: NSRange(location: 0, length: a.count)); new.getCharacters(&b, range: NSRange(location: 0, length: b.count))
+  var from = 0, end = 0; let most = min(a.count, b.count)
+  while from < most && a[from] == b[from] { from += 1 }
+  while end < most - from && a[a.count - 1 - end] == b[b.count - 1 - end] { end += 1 }
+  // Half of a surrogate pair is no text.
+  if from > 0 && UTF16.isLeadSurrogate(a[from - 1]) { from -= 1 }
+  if end > 0 && UTF16.isTrailSurrogate(a[a.count - end]) { end -= 1 }
+  return (NSRange(location: from, length: a.count - from - end), new.substring(with: NSRange(location: from, length: b.count - from - end)))
+}
