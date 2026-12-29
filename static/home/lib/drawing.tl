@@ -533,9 +533,9 @@ function Drawing.sent(marks: {Drawing.Mark}, body: string): {Host.Mark}
   return Json.array(out)
 end
 
---- Returns the open comments of `marks` for the host. `html` renders a text of one. `drafts` has the words of the person that are not in a comment yet. A
+--- Returns the open comments of `marks` for the host. `html` renders a text of one, with its writer and its time. `drafts` has the words of the person that are not in a comment yet. A
 --- closed comment stays there while it has some.
-function Drawing.talks(marks: {Drawing.Mark}, body: string, html: function(text: string): string, folded: {string: boolean}, drafts: {string: string}): {Host.Remark}
+function Drawing.talks(marks: {Drawing.Mark}, body: string, html: function(said: Drawing.Said): string, folded: {string: boolean}, drafts: {string: string}): {Host.Remark}
   local spot = spots(body)
   local out: mut {Host.Remark} = {}
   for _, one in ipairs(marks) do
@@ -543,7 +543,7 @@ function Drawing.talks(marks: {Drawing.Mark}, body: string, html: function(text:
     if one.kind ~= "comment" or (one.closed == true and draft == nil) then continue end
     local says: mut {Host.Said} = {}
     for i, its in ipairs(one.says or {}) do
-      says[i] = { at = its.at, by = its.by, text = its.text, html = html(its.text) }
+      says[i] = { text = its.text, html = html(its) }
     end
     out[#out + 1] = { id = one.id, on = spot(one.on, false), says = Json.array(says), pale = if gone(one.on) then true else nil end, folded = if folded[one.id] == true and one.closed ~= true then true else nil end, closed = one.closed, draft = draft }
   end
