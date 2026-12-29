@@ -2136,7 +2136,9 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
     end
     local result = handle:wait()
     going.children[handle.pid] = nil
-    Speed.took("command", line, started, result == nil or Child.shell_status(result) ~= 0)
+    -- A program that `Stop` or `Del` ended (130), or that ends with this one, has not failed.
+    local status = if result ~= nil then Child.shell_status(result) else 1 end
+    Speed.took("command", line, started, status ~= 0 and status ~= 130 and not going.over)
     if window.running ~= handle then return end
     window.running, window.hidden, window.stops, window.begins = nil, nil, nil, nil
     if parts[window.id] == nil then return end
@@ -2155,7 +2157,6 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
       told_status(window)
     end
     happened(window, { kind = "ended" })
-    local status = if result ~= nil then Child.shell_status(result) else 1 end
     if status ~= 0 and not ((window.input == true or window.console ~= nil) and status == 130) then
       appear(window)
       add_output(window, "exit " .. tostring(status) .. "\n")
@@ -5126,10 +5127,15 @@ Poll.run(function()
   end)
   local drawing = Poll.spawn(viewing)
   local keeping = Poll.spawn(function()
-    while Clock.sleep(Clock.ms(100)) ~= nil do
+    local rest = Clock.ms(100)
+    while Clock.sleep(rest) ~= nil do
       if going.unkept then
         going.unkept = false
+        local began = Clock.monotonic_ns()
         keep()
+        -- Everything else waits for this write, and a program that prints causes one each time. So the writes take a fiftieth of the time,
+        -- but a change does not wait for longer than 2 seconds.
+        rest = math.min(math.max(Clock.ms(100), 49 * (Clock.monotonic_ns() - began)), Clock.seconds(2))
         -- After a failure, wait before the next try.
         if going.full then assert(Clock.sleep(Clock.seconds(5))) end
       end

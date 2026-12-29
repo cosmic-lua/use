@@ -17,12 +17,14 @@ public struct Strip {
   public var known: [Int: [Double]] = [:]
   /// The width of the page, and the minimum width of a column and height of a window.
   public var width = 0.0, narrowest = 320.0
+  /// Whether the page shows one column, however wide it is.
+  public var single = false
   public static let lowest = 34.0
   public init() {}
 
   public var at: Int { columns.firstIndex { $0.id == first } ?? 0 }
   /// How many columns the page shows.
-  public var fits: Int { min(columns.count, max(1, min(count, Int((width + 1) / least)))) }
+  public var fits: Int { min(columns.count, single ? 1 : max(1, min(count, Int((width + 1) / least)))) }
   /// How many columns are out of view.
   public var more: Int { columns.count - fits }
   private var least: Double { max(1, min(narrowest, width)) }

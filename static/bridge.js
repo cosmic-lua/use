@@ -12,18 +12,17 @@ const end = id => { if (!leaves) fetch(`/agents/${id}`, {...own, method: 'DELETE
 /** The timers of the agents that no program waits for. A program that is still there asks again at once. */
 const alone = new Map(), expect = id => { alone.set(id, setTimeout(end, 60_000, id)); };
 
-const answer = (value, status = 200) => new Response(typeof value === 'string' ? value : JSON.stringify(value), {status});
-
 /** Asks for the lines of all agents in one request, because a browser opens only six connections to a server. */
 async function ask() {
   while (waits.size) {
     const asked = [...waits], stop = asking = new AbortController();
     try {
       const got = await fetch(`/agents?${asked.map(([id, {seen}]) => `${id}=${seen}`).join('&')}`, {...own, signal: stop.signal});
-      if (!got.ok) { const text = await got.text(); for (const [, wait] of asked) wait.done(answer(text, got.status)); continue; }
+      // This is no JSON, so the programs stop.
+      if (!got.ok) { const text = await got.text(); for (const [, wait] of asked) wait.done(text); continue; }
       const came = await got.json(), news = asked.filter(([id]) => came[id].lines.length || came[id].ended);
       // After a time without lines, each program receives an empty answer, so that it knows that the bridge is there.
-      for (const [id, wait] of news.length ? news : asked) { wait.done(answer({[id]: came[id]})); if (!came[id].ended) expect(id); }
+      for (const [id, wait] of news.length ? news : asked) { wait.done(JSON.stringify({[id]: came[id]})); if (!came[id].ended) expect(id); }
     } catch (error) { if (!stop.signal.aborted) for (const [, wait] of asked) wait.fail(error); }
     // The programs that received lines ask again within this time, so the next request has them too.
     await new Promise(done => setTimeout(done, 30));
@@ -31,17 +30,23 @@ async function ask() {
   asking = null;
 }
 
-/** Returns the next lines of the agent `id`. If the program ends while it waits, its agent ends too. */
+/**
+ * Returns the next lines of the agent `id`. If the program ends while it waits, its agent ends too. The answer begins at once, as that of the bridge
+ * itself does, so that `Measure` does not count the wait.
+ */
 function next(id, seen, signal) {
-  return new Promise((done, fail) => {
-    const over = does => value => { if (waits.get(id) === wait) waits.delete(id); signal.removeEventListener('abort', left); does(value); };
+  return new Response(new ReadableStream({start(stream) {
+    const done = text => { stream.enqueue(new TextEncoder().encode(text)); stream.close(); }, fail = why => stream.error(why);
+    // A program that has ended can still be in the answer that comes next, and its stream takes nothing more.
+    let ended = false;
+    const over = does => value => { if (ended) return; ended = true; if (waits.get(id) === wait) waits.delete(id); signal.removeEventListener('abort', left); does(value); };
     const wait = {seen, done: over(done), fail: over(fail)};
     const left = () => { wait.fail(signal.reason); end(id); };
     clearTimeout(alone.get(id)); alone.delete(id);
     signal.addEventListener('abort', left);
     waits.set(id, wait);
     if (asking) asking.abort(); else ask();
-  });
+  }}));
 }
 
 /** Returns `reach`, which makes a request as `fetch` does, with the way to the bridge added. */

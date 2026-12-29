@@ -1,4 +1,5 @@
 import AppKit
+import Host
 
 /// A text view with one font, whose lines all have the same height. It uses TextKit 1, because it draws colors by position faster than TextKit 2 (a text of
 /// 1 MiB, measured on an M4: 11 ms against 17 ms for each letter), and because the height of a text is exact.
@@ -41,17 +42,8 @@ class Text: NSTextView, NSLayoutManagerDelegate {
 
   /// Sets the text, and replaces only the part that differs. So the selection and the colors stay with their words, and only that part is laid out again.
   func put(_ text: String) {
-    let new = text as NSString, old = content
-    if old.isEqual(to: text) { return }
-    var a = [unichar](repeating: 0, count: old.length), b = [unichar](repeating: 0, count: new.length)
-    old.getCharacters(&a, range: NSRange(location: 0, length: a.count)); new.getCharacters(&b, range: NSRange(location: 0, length: b.count))
-    var from = 0, end = 0; let most = min(a.count, b.count)
-    while from < most && a[from] == b[from] { from += 1 }
-    while end < most - from && a[a.count - 1 - end] == b[b.count - 1 - end] { end += 1 }
-    // Half of a surrogate pair is no text.
-    if from > 0 && UTF16.isLeadSurrogate(a[from - 1]) { from -= 1 }
-    if end > 0 && UTF16.isTrailSurrogate(a[a.count - end]) { end -= 1 }
-    replace(NSRange(location: from, length: a.count - from - end), with: new.substring(with: NSRange(location: from, length: b.count - from - end)))
+    if content.isEqual(to: text) { return }
+    let (range, words) = difference(content, text); replace(range, with: words)
   }
   /// Replaces a part of the text for the program. The cursor stays before the same words, and at the end of the text if it was there.
   func replace(_ range: NSRange, with text: String) { replace(range, with: NSAttributedString(string: text, attributes: attributes)) }
