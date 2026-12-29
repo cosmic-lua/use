@@ -137,7 +137,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   /// The person is back. The windows still show what they did, and the program sends all of it again.
   func wakes() {
     ends_work()
-    if asleep { asleep = false; (writing, seen) = ([:], calls); run(false) }
+    if asleep { asleep = false; (writing, seen) = ([:], calls); run(plain) }
   }
   private func ends_work() { if works != .invalid { UIApplication.shared.endBackgroundTask(works); works = .invalid } }
   /// Ends the machine, after its programs have stored their state.
@@ -152,7 +152,11 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   private func opens(_ name: String) {
     if name == self.name { return say("This environment is open already") }
     do { try FileManager.default.createDirectory(at: folders.folder(name), withIntermediateDirectories: true) } catch { return say("This environment cannot open: \(error.localizedDescription)") }
+<<<<<<< HEAD
     close(); (self.name, keys) = (name, Keychain(name)); start()
+=======
+    stop(); (self.name, keys) = (name, Keychain(name)); drawings.last = [:]; start()
+>>>>>>> claude/project-thread-nturqd-mac
   }
 
   /// Writes `data` to `path`, as a program does.

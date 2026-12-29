@@ -14,11 +14,11 @@ public enum Facts {
     // An SQLite database has more files while it is open.
     its["used"] = Double(files.filter { $0.lastPathComponent.contains(".db") }.reduce(0) { $0 + ((try? $1.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0) })
     #if os(macOS)
-    its["system"] = "macOS \(process.operatingSystemVersionString)"; its["device"] = name("hw.model")
+    its["system"] = "macOS \(process.operatingSystemVersionString)"; its["device"] = Self.name("hw.model")
     // An app for the iPhone must tell Apple why it asks for this.
     its["free"] = (try? disk.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?.volumeAvailableCapacityForImportantUsage.map { Double($0) }
     #else
-    its["system"] = "iOS \(process.operatingSystemVersionString)"; its["device"] = name("hw.machine")
+    its["system"] = "iOS \(process.operatingSystemVersionString)"; its["device"] = Self.name("hw.machine")
     #endif
     return json(its)
   }
