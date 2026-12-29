@@ -5,6 +5,7 @@
 --- matches the display. A part with a `name` gives its value to a press on a button in the window.
 
 local Html = require("cosmic.html")
+local Places = require("lib.places")
 local Shown = require("lib.shown")
 local String = require("cosmic.string")
 local Svg = require("cosmic.svg")
@@ -36,6 +37,10 @@ local record Parts
     options?: {string}
     kids?: {Node}
     picture?: Svg.Node
+    --- The first byte of `text` in the text of the block, if it has these words. A selection of them is then one of the source. `ats` has the same for
+    --- the `value` of a meter, or for each of `options`.
+    at?: integer
+    ats?: {integer}
     --- The first byte of the range in the text of the block, and its present contents.
     from?: integer
     was?: string
@@ -58,6 +63,12 @@ end
 --- Escapes `text` for an element or an attribute.
 local function safe(text?: string): string return Html.raw(Html.escape(text or "")) end
 
+--- Escapes `text`, which the text of the block has at the byte `at`. The sign before it gives its place (lib/places.tl).
+local function sourced(text?: string, at?: integer): string
+  local its = text or ""
+  return if at == nil or its == "" then safe(its) else Places.sign(at, #its, #its) .. safe(its) end
+end
+
 --- Returns the attributes that give the range of the text for a part.
 local function place(node: Parts.Node): string
   if node.from == nil then return " disabled" end
@@ -66,9 +77,10 @@ end
 
 --- Returns `what` with the label of the part.
 local function labeled(node: Parts.Node, what: string): string
-  return "<label><span>" .. safe(node.text) .. "</span>" .. what .. "</label>"
+  return "<label><span>" .. sourced(node.text, node.at) .. "</span>" .. what .. "</label>"
 end
 
+--- Returns the HTML of a part, with signs for the words that have a place (lib/places.tl).
 function Parts.html(node: Parts.Node): string
   local kids: mut {string} = {}
   for i, kid in ipairs(node.kids or {}) do
@@ -78,11 +90,11 @@ function Parts.html(node: Parts.Node): string
   if node.kind == "row" or node.kind == "column" then
     return '<div class="' .. (if node.kind == "row" then "row" else "stack" end) .. '">' .. table.concat(kids) .. "</div>"
   elseif node.kind == "text" then
-    return "<span>" .. safe(node.text) .. "</span>"
+    return "<span>" .. sourced(node.text, node.at) .. "</span>"
   elseif node.kind == "words" then
-    return "<span>" .. Shown.linked_line(node.text or "") .. "</span>"
+    return "<span>" .. Shown.linked_line(node.text or "", node.at) .. "</span>"
   elseif node.kind == "fold" then
-    local all = "<span>" .. Shown.linked_line(node.text or "") .. "</span>"
+    local all = "<span>" .. Shown.linked_line(node.text or "", node.at) .. "</span>"
     if #kids == 0 then return '<div class="fold">' .. all .. "</div>" end
     return '<details class="fold"><summary><span class="now">' .. Shown.linked_line(node.value or node.text or "") .. '</span><span class="all">' .. Shown.linked_line(node.text or "") .. '</span></summary><div class="stack">' .. table.concat(kids) .. "</div></details>"
   elseif node.kind == "field" then
@@ -91,15 +103,15 @@ function Parts.html(node: Parts.Node): string
     return labeled(node, '<input type="checkbox"' .. (if node.on == true then " checked" else "" end) .. ' data-off="' .. safe(becomes[1]) .. '" data-on="' .. safe(becomes[2]) .. '"' .. place(node) .. ">")
   elseif node.kind == "step" then
     local state = node.value or "waiting"
-    return '<div class="step" data-state="' .. safe(state) .. '"><input type="checkbox" aria-label="' .. safe(state .. ": " .. (node.text or "")) .. '" title="' .. safe(state) .. '"' .. (if node.on == true then " checked" else "" end) .. ' data-off="' .. safe(becomes[1]) .. '" data-on="' .. safe(becomes[2]) .. '"' .. place(node) .. "><span>" .. Shown.linked_line(node.text or "") .. "</span></div>"
+    return '<div class="step" data-state="' .. safe(state) .. '"><input type="checkbox" aria-label="' .. safe(state .. ": " .. (node.text or "")) .. '" title="' .. safe(state) .. '"' .. (if node.on == true then " checked" else "" end) .. ' data-off="' .. safe(becomes[1]) .. '" data-on="' .. safe(becomes[2]) .. '"' .. place(node) .. "><span>" .. Shown.linked_line(node.text or "", node.at) .. "</span></div>"
   elseif node.kind == "choice" then
     local all: mut {string} = {}
     for i, one in ipairs(node.options or {}) do
-      all[i] = '<label class="pick"><input type="radio" name="' .. tostring(node.from or 0) .. '"' .. (if one == node.value then " checked" else "" end) .. ' data-now="' .. safe(becomes[i]) .. '"' .. place(node) .. "><span>" .. safe(one) .. "</span></label>"
+      all[i] = '<label class="pick"><input type="radio" name="' .. tostring(node.from or 0) .. '"' .. (if one == node.value then " checked" else "" end) .. ' data-now="' .. safe(becomes[i]) .. '"' .. place(node) .. "><span>" .. sourced(one, (node.ats or {})[i]) .. "</span></label>"
     end
-    return '<div class="choice" role="radiogroup" aria-label="' .. safe(node.text) .. '"><span>' .. safe(node.text) .. "</span>" .. table.concat(all) .. "</div>"
+    return '<div class="choice" role="radiogroup" aria-label="' .. safe(node.text) .. '"><span>' .. sourced(node.text, node.at) .. "</span>" .. table.concat(all) .. "</div>"
   elseif node.kind == "meter" then
-    return labeled(node, '<progress value="' .. Svg.num(math.max(0, math.min(1, node.part or 0))) .. '"></progress><span class="amount">' .. safe(node.value) .. "</span>")
+    return labeled(node, '<progress value="' .. Svg.num(math.max(0, math.min(1, node.part or 0))) .. '"></progress><span class="amount">' .. sourced(node.value, (node.ats or {})[1]) .. "</span>")
   elseif node.kind == "button" then
     return '<a href="!' .. safe(node.value) .. '">' .. safe(node.text) .. "</a>"
   elseif node.kind == "picture" and node.picture ~= nil then

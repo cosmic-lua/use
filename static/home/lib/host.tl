@@ -55,7 +55,7 @@ local record Host
     "body"
     --- More `text` at the end of the window `id`, and the number `n` of this update of its text.
     "more"
-    --- The rendered text of the window `id`, in `html`.
+    --- The rendered text of the window `id`, in `html`, and the `places` of its words in the text that the host has now ([`Host.Places`]).
     "html"
     --- The marked texts in the window `id`, in `text`, with an empty line between them.
     "marks"
@@ -239,6 +239,14 @@ local record Host
     --- Whether the words were deleted. The mark is then at a letter beside their place.
     pale?: boolean
   end
+  --- Where the words of one element of a rendered text come from. There is one list for each element at the top of the HTML, in its order. A list has
+  --- three numbers for each run of words that is the same in the source: the distance in the text of the element from the end of the last run, the same
+  --- distance in the source, and the length of the run in both. A new list counts from 0 again. The text of an element is all text between its tags, with
+  --- each line break, also that of a chart. A negative length is an image: it has no text, and that many units in the source. The runs rise in both
+  --- texts. Words without a run are not from the source.
+  ---
+  --- `# One *two*` is `<h1>One <em>two</em></h1>` with the places `[0,2,4,0,1,3]`: `One ` is at 2, and `two` at 7.
+  type Places = {integer}
   --- A text of a comment, also as HTML. `at` is its time, as in RFC 3339, or "". `by` is the name of the agent that wrote it. The person has none.
   record Said
     at: string
@@ -432,6 +440,7 @@ local record Host
     id?: string
     text?: string
     html?: string
+    places?: {Places}
     name?: string
     ranges?: {{integer}}
     dim?: {{integer}}

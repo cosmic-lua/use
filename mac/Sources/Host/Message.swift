@@ -20,7 +20,7 @@ public struct Message: Decodable, Sendable {
   public struct Choice: Decodable, Sendable, Equatable { public let text: String, note: String?, here: Bool? }
 
   public var kind = ""
-  public var id: String?, text: String?, html: String?, name: String?, ranges: [[Int]]?, dim: [[Int]]?, from: Int?, to: Int?, jump: Bool?, mine: Bool?
+  public var id: String?, text: String?, html: String?, places: [[Int]]?, name: String?, ranges: [[Int]]?, dim: [[Int]]?, from: Int?, to: Int?, jump: Bool?, mine: Bool?
   public var columns: [Column]?, count: Int?, rows: Int?, first: String?, shares: String?, state: State?, work: String?, says: String?
   public var colors: Named<[Int]>?, units: Int?, times: Named<String>?, shortcuts: Named<String>?, own: [String]?, theme: Style?
   public var marks: [Mark]?, comments: [Remark]?, tool: String?

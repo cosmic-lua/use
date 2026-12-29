@@ -208,17 +208,8 @@ extension WindowView {
   func box(_ part: NSRange) -> CGRect? { rendered ? sheet.letters.shows(part).flatMap(sheet.tight) : body.tight(part) }
   /// The picture that is the whole text of the window, if there is one.
   var picture: CGRect? { let all = rendered ? sheet.images : []; return all.count == 1 && all[0].file.hasSuffix("/body.svg") ? all[0].box : nil }
-  private static let image = try! NSRegularExpression(pattern: "!\\[[^\\]\\n]*\\]\\((?:<([^>\\n]*)>|([^)\\s]*))[^)\\n]*\\)")
-  /// The pictures of the rendered text, each with its place in the source. A picture without a file, or in code, is only in the source.
-  var pictures: [(range: NSRange, box: CGRect)] {
-    let shown = rendered ? sheet.images : []; if shown.isEmpty { return [] }
-    let source = text as NSString, last = { (path: String) in let name = String(path.split(separator: "/", omittingEmptySubsequences: false).last ?? ""); return name.removingPercentEncoding ?? name }
-    var all = Self.image.matches(in: text, range: NSRange(location: 0, length: source.length))[...]
-    return shown.compactMap { one in
-      guard let n = all.firstIndex(where: { its in let part = its.range(at: 1).location == NSNotFound ? its.range(at: 2) : its.range(at: 1); return last(source.substring(with: part)) == last(one.file) }) else { return nil }
-      defer { all = all[(n + 1)...] }; return (all[n].range, one.box)
-    }
-  }
+  /// The pictures of the rendered text, each with its part of the source.
+  var pictures: [(range: NSRange, box: CGRect)] { rendered ? sheet.images.compactMap { one in one.part.map { ($0, one.box) } } : [] }
   /// Returns the words near the part of the text from `top` to `bottom`.
   func near(_ top: Double, _ bottom: Double) -> Near {
     let source = text as NSString; if let picture { var one = Near(); one.words = [(NSRange(), picture)]; return one }
