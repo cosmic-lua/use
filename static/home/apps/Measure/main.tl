@@ -117,7 +117,7 @@ local function report(db: Sqlite.Handle, since: integer): string
   for _, kind in ipairs(KINDS) do
     local rows = assert(each:rows({ kind.kind, since }))
     if #rows > 0 then
-      say("**" .. kind.kind .. "**: " .. kind.means .. ".\n\n| name | n | half | 95% | max | sum |\n| --- | ---: | ---: | ---: | ---: | ---: |")
+      say("**" .. kind.kind .. "**: " .. kind.means .. ".\n\n| name | n | half | 95% | max | sum |\n| :--- | ---: | ---: | ---: | ---: | ---: |")
       for _, row in ipairs(rows) do
         local failed = row:integer(3)
         say("| " .. cell(row:text(1)) .. (if failed > 0 then " " .. tostring(failed) .. " failed" else "" end) .. " | " .. tostring(row:integer(2)) .. " | " .. ms(row:number(4)) .. " | " .. ms(row:number(5)) .. " | " .. ms(row:number(6)) .. " | " .. ms(row:number(7)) .. " |")
@@ -125,7 +125,7 @@ local function report(db: Sqlite.Handle, since: integer): string
       say("")
     end
   end
-  say("## The slowest\n\n| when | kind | name | ms | more |\n| --- | --- | --- | ---: | --- |")
+  say("## The slowest\n\n| when | kind | name | ms | more |\n| :--- | :--- | :--- | ---: | :--- |")
   -- A program that waits for the person can run for hours, which says nothing about speed.
   for _, row in ipairs(assert(db:rows([[SELECT strftime('%Y-%m-%dT%H:%M:%SZ', at / 1000, 'unixepoch'), kind, name, ms, more FROM event
     WHERE ms IS NOT NULL AND at >= ?1 AND kind NOT IN ('command', 'program', 'child') ORDER BY ms DESC LIMIT 20]], { since }))) do
