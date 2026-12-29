@@ -91,6 +91,8 @@ end
 
 --- Queues the lines of the agent `id` in `lines` until its process ends. One request always waits, so that the page notices if this program ends.
 function Bridge.follow(id: string, lines: Channel.Queue<Object>)
+  -- A bridge that started again counts from 1 again.
+  whys[id] = nil
   local seen = 0
   while not lines:closed() do
     local text, _ = Bridge.ask("GET", "?" .. id .. "=" .. tostring(seen))
