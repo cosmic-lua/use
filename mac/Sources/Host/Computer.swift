@@ -42,7 +42,7 @@ public final class Computer: @unchecked Sendable {
     try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     // The names from here are empty files. A link there is one that the person made.
     let files = Set(names.map { "\($0).sock" }), all = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey])) ?? []
-    let old = Set(all.filter { let its = try? $0.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]); return its?.isRegularFile == true && its?.fileSize == 0 }.map(\.lastPathComponent))
+    let old = Set(all.filter { let its = try? $0.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]); return its?.isRegularFile == true && its?.fileSize == 0 && $0.pathExtension == "sock" }.map(\.lastPathComponent))
     for name in old.subtracting(files) { try? FileManager.default.removeItem(at: folder.appendingPathComponent(name)) }
     for name in files.subtracting(all.map(\.lastPathComponent)) { FileManager.default.createFile(atPath: folder.appendingPathComponent(name).path, contents: nil) }
   }

@@ -1001,20 +1001,25 @@ local function serve()
     local ok, unjoined = join()
     if ok == nil then alone(unjoined) end
   end
+  --- Takes over the backend `now`. The next program or API gets what was said so far.
+  local function moves(now: Choice.Backend)
+    if now.model ~= agent.model or level(now.model) ~= agent.effort or now.provider.name ~= agent.provider.name or now.base_url ~= agent.base_url then
+      agent:close()
+      agent.provider, agent.base_url, agent.model, agent.effort = now.provider, now.base_url, now.model, level(now.model)
+    end
+    agent.sign = now.sign
+  end
   while true do
     local event = take()
     if event == nil then break end
     if settings(event) then
       local now = ready()
       if now == nil then break end
-      if now.model ~= agent.model or level(now.model) ~= agent.effort or now.provider.name ~= agent.provider.name or now.base_url ~= agent.base_url then
-        -- The next program or API gets what was said so far.
-        agent:close()
-        agent.provider, agent.base_url, agent.model, agent.effort = now.provider, now.base_url, now.model, level(now.model)
+      if now.model ~= agent.model or level(now.model) ~= agent.effort or now.provider.name ~= agent.provider.name then
         answers(now.model)
         turned = "The person changed your model or effort. Now " .. another() .. " "
       end
-      agent.sign = now.sign
+      moves(now)
       keep()
     elseif event["kind"] ~= "typed" then
       choosing = false
@@ -1022,9 +1027,9 @@ local function serve()
       if words ~= "" then
         if #news > 0 then words = table.concat(news, "\n") .. "\n\n" .. words end
         while #news > 0 do table.remove(news) end
-        -- An agent in another window can have changed the key.
+        -- An agent in another window can have changed the key, and a socket can have come or gone.
         local now = backend()
-        if now ~= nil then agent.sign = now.sign end
+        if now ~= nil then moves(now) end
         said = ""
         local result, says = "", ""
         for_person = asked_by_person(event)

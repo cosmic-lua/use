@@ -256,7 +256,7 @@ end
 
 return function(argv: {string}): integer
   if argv[1] == "check" and #argv == 1 then
-    check()
+    Poll.run(check)
   elseif argv[1] == "sandbox" and #argv == 1 then
     sandbox()
   elseif argv[1] == "upload" and #argv == 1 then
