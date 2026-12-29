@@ -588,13 +588,13 @@ const view = {
     const {all} = columns, {seen, numbers} = this;
     while (numbers.children.length > all.length + 1) numbers.lastChild.remove();
     while (numbers.children.length < all.length + 1) {
-      const one = document.createElement('button'), n = numbers.children.length + 1; one.textContent = one.dataset.n = n; one.append(orbit()); one.tabIndex = -1;
+      const one = document.createElement('button'), n = numbers.children.length + 1; one.textContent = one.dataset.n = n; one.tabIndex = -1;
       one.addEventListener('mousedown', event => event.preventDefault()); one.addEventListener('click', () => this.go(n)); numbers.append(one);
     }
     [...numbers.children].forEach((one, n) => {
       const shows = seen.includes(all[n]);
-      // A column out of view shows the most urgent state of its windows.
-      const state = shows ? '' : URGENT.find(state => all[n]?.windows.all.some(({now}) => now === state)) ?? ''; one.dataset.state = state;
+      // The number shows the most urgent state of the windows in the column, in view or not.
+      const state = URGENT.find(state => all[n]?.windows.all.some(({now}) => now === state)) ?? ''; one.dataset.state = state;
       one.classList.toggle('seen', shows); one.ariaCurrent = shows ? 'true' : null; one.classList.toggle('next', n === all.length); one.ariaLabel = n === all.length ? 'A new column' : `Column ${n + 1}${state ? `, ${state}` : ''}`;
     });
     numbers.classList.toggle('some', all.length > 1);
