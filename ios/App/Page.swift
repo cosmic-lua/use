@@ -88,16 +88,18 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   }
 
   /// Writes `data` to `path`, as a program does.
-  /// `lines` is the number of lines that the person has ended in a text for a program.
-  func write(_ path: String, _ data: String, lines: Int = 0) {
+  /// `lines` is the number of lines that the person has ended in a text for a program, and `at` the cursor in a text with closed sections.
+  func write(_ path: String, _ data: String, lines: Int = 0, at: Int? = nil) {
     calls += 1
     // A line of `ctl` does not change a text here, so it needs no confirmation.
     if !path.hasSuffix("/ctl") { writing[path] = calls }
-    var more = lines > 0 ? ["lines": lines] : [:]
+    var more = lines > 0 ? ["lines": lines] : [:]; if let at { more["at"] = at }
     // The last update of the text in which the person made this change. The program keeps what others have added since.
     if path.hasSuffix("/body"), let on = windows[String(path.dropLast(5))]?.on { more["on"] = on }
     machine?.call(path, data, n: calls, more)
   }
+  /// The box with the full time of a short one.
+  weak var full: Full?
   /// Says something to the person in the tag of the page.
   private func say(_ text: String) { write("page/status", text) }
   /// The pictures in the texts, by path, with the version of each file. An SVG has its text.
@@ -164,6 +166,8 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
       }
     case "marks": one?.mark(it.text ?? "")
     case "colors": one?.color(it.colors?.all, units: it.units)
+    case "info": write("page/info", Facts.text("app for the iPhone and iPad", size: bounds.size, scale: Double(traitCollection.displayScale), disk: root.appendingPathComponent("disk"), locked: false, keys: keys.all().keys.filter { !$0.contains(" ") }.sorted()))
+    case "sections": one?.outline(it.sections ?? [], units: it.units)
     case "finds": one?.found((it.ranges ?? []).filter { $0.count == 2 })
     case "theme": if let theme = it.theme { style = theme }
     case "shortcuts": shortcuts = it.shortcuts?.all ?? [:]; theirs = Set(it.own ?? [])
@@ -298,9 +302,10 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
 
   /// A tap or a command shows its result at once. Only a swipe moves the page.
   private func shift() { UIView.performWithoutAnimation { setNeedsLayout(); layoutIfNeeded() }; leaves() }
-  /// On a phone, a text that is not in view any more loses the cursor, and the keyboard goes.
+  /// A text that is not in view any more loses the cursor, and the keyboard goes.
   private func leaves() {
-    guard small, !strip.columns.isEmpty, let one = holder(self), one !== self, one.isDescendant(of: across), let column = columns[strip.columns[strip.at].id] else { return }
+    guard !strip.columns.isEmpty, let one = holder(self), one !== self, one.isDescendant(of: across), let column = columns[strip.columns[strip.at].id] else { return }
+    if !small { if !strip.seen.contains(where: { columns[strip.columns[$0].id].map { one.isDescendant(of: $0) } ?? false }) { endEditing(true) }; return }
     if !one.isDescendant(of: last(strip.columns[strip.at]) ?? column) { endEditing(true) }
   }
   /// Moves the view by `by` columns.
@@ -323,6 +328,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   }
   /// Makes a window active.
   func choose(_ one: WindowView) {
+    full?.removeFromSuperview()
     if current !== one {
       if current?.state.quoting == true { current?.noted() }
       current?.saw(); let was = current; current = one
@@ -412,4 +418,22 @@ private final class Failure: UIView {
   }
   required init?(coder: NSCoder) { fatalError() }
   override func layoutSubviews() { super.layoutSubviews(); line.frame = CGRect(x: 16, y: 8, width: min(line.wide, bounds.width - 32), height: 40); text.frame = CGRect(x: 16, y: 56, width: max(bounds.width - 32, 0), height: max(bounds.height - 56, 0)) }
+}
+
+/// A small box over a window with the time in full that the words at `box` show as a short one. It moves nothing.
+final class Full: UIView {
+  var time: Int
+  let text: String, place: CGRect
+  /// `time` is the place of the words in their text.
+  init(_ text: String, time: Int, at box: CGRect, in window: UIView, _ look: Look) {
+    self.time = time; self.text = text; place = box; super.init(frame: .zero)
+    let words = UILabel(), space = 4.0; words.text = text; words.font = look.face(look.size * 0.82, bold: false, mono: false); words.textColor = look.text; words.numberOfLines = 0; words.accessibilityIdentifier = "full time"
+    let size = words.sizeThatFits(CGSize(width: window.bounds.width - 2 * space - 18, height: .greatestFiniteMagnitude)), wide = size.width.rounded(.up) + 18, high = size.height.rounded(.up) + 10
+    backgroundColor = look.paper; layer.borderColor = look.line.cgColor; layer.borderWidth = 1; layer.cornerRadius = look.round; layer.shadowOpacity = 0.25; layer.shadowRadius = 8; layer.shadowOffset = CGSize(width: 0, height: 4)
+    words.frame = CGRect(x: 9, y: 5, width: wide - 18, height: high - 10); addSubview(words)
+    let above = box.minY - space - high
+    frame = CGRect(x: max(space, min(box.minX, window.bounds.width - wide - space)), y: above < space ? box.maxY + space : above, width: wide, height: high)
+    window.addSubview(self)
+  }
+  required init?(coder: NSCoder) { fatalError() }
 }
