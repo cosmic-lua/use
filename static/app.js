@@ -422,8 +422,8 @@ CSS.registerProperty?.({name: '--column-width', syntax: '<length>', inherits: tr
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 /** A scroll moves the view after this many pixels. Before that, the page follows by this share of the way. The rest of the move takes QUICK milliseconds. */
 const ENOUGH = 80, RESIST = .35, QUICK = 140;
-/** The states of a program that a column shows while it is out of view, the most urgent first. */
-const URGENT = ['blocked', 'error', 'done', 'working'];
+/** The states of a program that the number of a column shows, the most urgent first. */
+const URGENT = ['blocked', 'error', 'working', 'done'];
 /**
  * Returns whether the step `x` of a scroll at the time `now` belongs to one that has moved the view: what the fingers still do, and what a trackpad
  * sends after they have left. A scroll that became much slower and then faster is a new one. One
@@ -608,13 +608,13 @@ const view = {
     const {all} = columns, {seen, numbers} = this;
     while (numbers.children.length > all.length + 1) numbers.lastChild.remove();
     while (numbers.children.length < all.length + 1) {
-      const one = document.createElement('button'), n = numbers.children.length + 1; one.textContent = one.dataset.n = n; one.append(orbit()); one.tabIndex = -1;
+      const one = document.createElement('button'), n = numbers.children.length + 1; one.textContent = one.dataset.n = n; one.tabIndex = -1;
       one.addEventListener('mousedown', event => event.preventDefault()); one.addEventListener('click', () => this.go(n)); numbers.append(one);
     }
     [...numbers.children].forEach((one, n) => {
       const shows = seen.includes(all[n]);
-      // A column out of view shows the most urgent state of its windows.
-      const state = shows ? '' : URGENT.find(state => all[n]?.windows.all.some(({now}) => now === state)) ?? ''; one.dataset.state = state;
+      // The number shows the most urgent state of the windows in the column, in view or not. The person sees the end of a work in the current window itself.
+      const state = URGENT.find(state => all[n]?.windows.all.some(one => one.now === state && !(one === current && (state === 'done' || state === 'error')))) ?? ''; one.dataset.state = state;
       one.classList.toggle('seen', shows); one.ariaCurrent = shows ? 'true' : null; one.classList.toggle('next', n === all.length); one.ariaLabel = n === all.length ? 'A new column' : `Column ${n + 1}${state ? `, ${state}` : ''}`;
     });
     numbers.classList.toggle('some', all.length > 1);
@@ -1059,7 +1059,7 @@ class Window {
   /** Makes this window active. Only the active window has a selection. */
   choose() {
     if (current !== this) current?.element?.classList.remove('current');
-    const other = current !== this; if (other && current?.quoting) current.noted(); if (other) current?.saw(); current = this; const column = columns.all.find(({windows}) => windows === this.within); if (column) column.was = this; this.element.classList.add('current'); if (other) Tag.mark();
+    const other = current !== this; if (other && current?.quoting) current.noted(); if (other) current?.saw(); current = this; const column = columns.all.find(({windows}) => windows === this.within); if (column) column.was = this; this.element.classList.add('current'); if (other) { Tag.mark(); view.draw(); }
     this.saw();
   }
   /** Returns whether text is selected in the rendered body. A selection that starts in this window also ends in it, wherever the mouse is. */
