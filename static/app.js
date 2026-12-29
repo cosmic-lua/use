@@ -848,7 +848,7 @@ let wrote;
 function keep() {
   room();
   const {seen} = view, wide = view.widths(), all = sum(wide, 0, wide.length);
-  const rows = columns.all.map(column => ({id: column.id, size: Math.max((wide[seen.indexOf(column)] ?? 0) / all, .001), seen: seen.includes(column), windows: column.windows.all.map(one => ({id: one.id, size: Math.max(one.size, .001), seen: column.windows.chosen.includes(one), how: one.how}))}));
+  const rows = columns.all.map(column => ({id: column.id, size: Math.max((wide[seen.indexOf(column)] ?? 0) / all, .001), seen: seen.includes(column), windows: column.windows.all.map(one => ({id: one.id, size: Math.max(one.size, .001), seen: column.windows.chosen.includes(one), letter: one.letter, how: one.how}))}));
   wrote = outline(rows); write('page/layout', JSON.stringify(rows));
 }
 
@@ -2342,7 +2342,7 @@ const OLD = '~/apps/windows/main.tl is of an older version, whose messages this 
 /** A layout that came before the program had the one that the page wrote. */
 let later;
 /** Returns what shows of the layout `rows`, to compare it with another one. */
-const outline = rows => JSON.stringify(rows.map(({id, size, seen, windows}) => [id, seen ? size.toFixed(3) : 0, windows.map(({id, size, seen, how}) => [id, seen, size.toFixed(2), how])]));
+const outline = rows => JSON.stringify(rows.map(({id, size, seen, windows}) => [id, seen ? size.toFixed(3) : 0, windows.map(({id, size, seen, letter, how}) => [id, seen, size.toFixed(2), letter, how])]));
 /** Returns what the page knows about itself and the system (`Host.Facts` in home/lib/host.tl). `cmd/site make` writes the commit into index.html. */
 async function facts() {
   const commit = document.querySelector('meta[name=commit]')?.content, {browser: its, cores, width, height} = browser();
