@@ -2,6 +2,7 @@
 
 local Fs = require("cosmic.fs")
 local String = require("cosmic.string")
+local Able = require("lib.able")
 local Words = require("lib.words")
 
 local record Palette
@@ -133,6 +134,7 @@ function Palette.commands(near: {Palette.Near}, apps: {string}, folder: function
   local out: mut {Palette.Item} = {}
   local known: mut {string: boolean} = { Go = true, Do = true }
   local function add(line: string, name: string, on?: string)
+    if Able.lacks(line) then return end
     known[line] = true
     local item: Palette.Item = { text = line, note = key_of[line] or (if name == "" then "" else about(folder(name)) end), does = line, on = on }
     out[#out + 1] = item

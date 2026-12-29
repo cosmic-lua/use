@@ -22,7 +22,7 @@ local function start(root: string, line: string, heard?: mut {string}): string
   local function ask(request: Json.Value)
     assert(machine.stdin_stream!:write(assert(Json.encode(request)) .. "\n"))
   end
-  ask({ id = "windows", start = { words = { root .. "/boot/main.tl" } } })
+  ask({ id = "windows", start = { words = { root .. "/boot/main.tl", "Lock", "Talk" } } })
   local said, out, asked = "", "", false
   for text in Stream.lines(assert(machine.stdout_stream), 64 << 20):each() do
     local event = assert(Json.decode_object(text))
@@ -74,6 +74,8 @@ local function test_an_update_of_the_home_folder()
     local heard: mut {string} = {}
     out = start(root, "cd; cat keys.json; echo; ls . apps/win; tail -n 1 apps/Counter/main.tl; cat themes/day-night.tl kept.md; cat apps/win/main.tl agent.md", heard)
     assert(out:find("key:api.anthropic.com", 1, true) ~= nil and heard[1]!:find('"key":"x"', 1, true) ~= nil, out)
+    -- The words after the program say what the host can do, which is not to draw.
+    assert(heard[1]!:find("List Map Talk |", 1, true) ~= nil, heard[1])
     assert(out:find("main.tl\n", 1, true) ~= nil and out:find("x.tl", 1, true) == nil and out:find("gone.md", 1, true) == nil, out)
     assert(out:find("# MINE\nmine\nmine\n" .. app .. agent, 1, true) ~= nil, out)
   end)

@@ -77,6 +77,35 @@ local function plain(html: string): string
   return (html:gsub("&quot;", '"'):gsub("&#39;", "'"):gsub("&lt;", "<"):gsub("&gt;", ">"):gsub("&amp;", "&"))
 end
 
+--- Returns `address` without its escapes, as one line. If a part of it is no escape, as in `100%.md`, it stays as it is.
+local function decoded(address: string): string
+  local whole, codes = address:gsub("%%(%x%x)", function(digits: string): string
+    return string.char(math.tointeger(tonumber(digits, 16)) or 0)
+  end)
+  local _, signs = address:gsub("%%", "")
+  return (((if signs == codes and utf8.len(whole) ~= nil then whole else address end):gsub("%s*\n%s*", " ")))
+end
+
+--- Returns the start of a link that presses the command `line`.
+function Shown.pressed(line: string): string
+  return '<a href="!' .. Html.raw(Html.escape(line)) .. '" data-press="' .. Html.raw(Html.escape(decoded(line))) .. '">'
+end
+
+--- Adds to each link of `html` what a click on it does: the command that it presses, or the address that it opens.
+local function ready(html: string): string
+  return (html:gsub('<a href="([^"]*)"', function(safe: string): string
+    local to = plain(safe)
+    if String.starts_with(to, "!") then
+      return '<a href="' .. safe .. '" data-press="' .. Html.raw(Html.escape(decoded(to:sub(2)))) .. '"'
+    end
+    if to:find("^https?:") == nil and to:find("^mailto:") == nil then
+      local path = to:match("^[^#]*") or ""
+      to = decoded((path:gsub("^%./", ""))) .. to:sub(#path + 1)
+    end
+    return '<a href="' .. safe .. '" data-open="' .. Html.raw(Html.escape(to)) .. '"'
+  end))
+end
+
 --- Adds a `span` with a color class to each token of `html`, the escaped code of a block in `language`.
 local function colored(html: string, language: string): string
   local known = Highlight.language(language)
@@ -126,7 +155,7 @@ function Shown.settled(text: string): string
 end
 
 --- Returns the HTML of a button, a link whose address `line` starts with `!`. `html` is the link as Markdown writes it. Markdown refuses a line with a
---- colon, because it could be the scheme of an address, so the line gets its colons as `%3A`. The page decodes a line only if all of it can be decoded.
+--- colon, because it could be the scheme of an address, so the line gets its colons as `%3A`. A line is decoded only if all of it can be.
 --- The `%` of any other line, such as `date +%H:%M`, becomes `%25`, so that the line stays as it is.
 local function button(line: string, html: Html.SafeHtml): Html.SafeHtml
   local before, after = Html.raw(html):match('^(<a href=")about:invalid(".*)$')
@@ -173,7 +202,9 @@ local function inner(html: string): string
 end
 
 --- Renders a line of Markdown without a paragraph around it.
-function Shown.line(text: string): string return inner(Places.bare(written(String.trim(text)))) end
+function Shown.line(text: string): string
+  return inner(ready(Places.bare(written(String.trim(text)))))
+end
 
 --- Returns `drawn`, whose signs count from the start of the text of a code block, with the places of that text. `code` is its HTML with signs.
 local function moved(drawn: string, code: string): string
@@ -264,6 +295,7 @@ local function paged(text: string, reader?: Places.Reader, view?: function(name:
     local ends, name = tag:match("^<(/?)(%w+)")
     if reader ~= nil then reader:tag(tag, ends or "", name or "") end
     language = if inside > 0 then tag:match('^<code class="language%-([%w_+.-]+)"') or "" else "" end
+    if name == "a" then tag = ready(tag) end
     if name == "a" or name == "pre" or name == "time" then
       inside = inside + (if ends == "/" then -1 else 1 end)
     end

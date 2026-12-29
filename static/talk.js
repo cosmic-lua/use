@@ -4,7 +4,7 @@ import {Recognition, load, missing} from './voice.js';
 
 const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const Apple = self.SpeechRecognition ?? self.webkitSpeechRecognition, LAST_MS = 1500;
-/** If the sound never gets louder than `SILENT` in the first `SILENT_MS`, the page says that the microphone gives no sound. */
+/** If the sound never gets louder than `SILENT` in the first `SILENT_MS`, the window says that the microphone gives no sound. */
 const SILENT = 0.002, SILENT_MS = 3000;
 /** The message for each error of a recognition. */
 const FAULTS = {
@@ -39,6 +39,8 @@ export class Talk {
   live = null; one = null; loads = false;
   constructor(tell) { this.tell = tell; }
   says(one, text) { this.tell(one, `talks ${text}`); }
+  /** Says how the speech goes: `listening`, `loud`, `silent` or `writing`. The program has the words for it. */
+  hearing(one, state) { this.tell(one, `hears ${state}`); }
   /** Starts to listen for the window `one`, or stops. `place()` returns the destination of typed text. */
   press(one, place) {
     if (this.live) return this.stop();
@@ -62,7 +64,7 @@ export class Talk {
   listen(one, place, Hears) {
     const live = this.live = new Hears(); this.one = one; this.Hears = Hears; this.then = null; let words = '', fault = '', said, began = 0, loudest = 0;
     // After a stop, late results of this recognition are ignored.
-    const mine = () => this.live === live, says = text => { if (mine() && this.stopping !== live && text !== said) this.says(one, said = text); };
+    const mine = () => this.live === live, hears = state => { if (mine() && this.stopping !== live && state !== said) this.hearing(one, said = state); };
     this.ends = why => {
       if (!mine()) return;
       // Words that are not complete are not sent.
@@ -72,11 +74,11 @@ export class Talk {
     };
     Object.assign(live, {lang: navigator.language, interimResults: true, continuous: true,
       // Apple's recognition reports no levels, so the word stands in place of the wave.
-      onaudiostart: () => { if (!Hears.levels) says('listening'); },
+      onaudiostart: () => { if (!Hears.levels) hears('listening'); },
       onlevel: loud => {
         if (!mine() || this.stopping === live) return;
         one.wave.add(height(loud)); began ||= performance.now(); loudest = Math.max(loudest, loud);
-        says(loudest < SILENT && performance.now() - began > SILENT_MS ? 'no sound' : '');
+        hears(loudest < SILENT && performance.now() - began > SILENT_MS ? 'silent' : 'loud');
       },
       onresult: ({results}) => { if (!mine()) return; words = [...results].map(one => one[0].transcript.trim()).filter(Boolean).join(' '); this.tell(one, `heard ${JSON.stringify({text: words})}`); },
       onerror: ({error}) => { if (!/^(no-speech|aborted)$/.test(error)) fault = `speech recognition failed: ${FAULTS[error] ?? error}`; if (fault) this.ends(fault); },
@@ -89,7 +91,7 @@ export class Talk {
     const {live, one, Hears} = this;
     if (then && this.hears(one)) this.then = then;
     if (!live || this.stopping === live) return;
-    this.stopping = live; one.wave.clear(); this.says(one, 'writing'); live.stop();
+    this.stopping = live; one.wave.clear(); this.hearing(one, 'writing'); live.stop();
     // Safari does not always report the end.
     this.late = setTimeout(() => { if (this.live !== live) return; Hears.resets?.(); this.ends(Hears.last ? 'the last words did not arrive in time' : ''); }, Hears.last ?? LAST_MS);
   }
