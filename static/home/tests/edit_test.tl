@@ -143,12 +143,14 @@ local function test_look_goes_from_match_to_match()
     look(first, first, " again")
     look(first, second, " again")
     -- The page does these commands, however the person gives them. Then `find` searches, and `next` and `previous` go on from the selection.
-    for _, words in ipairs({ "Look again", "Look", "Next", "Previous", "More", "Less", "All", "Run", "Now", "Comment", "Bar" }) do
+    for _, words in ipairs({ "Look", "Next", "Previous", "More", "Less", "All", "Run", "Now", "Comment", "Bar" }) do
       desk:line("c.md", words)
       desk:heard("does", function(said): boolean return said.how == words end)
     end
-    desk:ctl("c.md", "find 0 again")
+    desk:ctl("c.md", "find 0")
+    desk:bar("c.md", "Look again")
     desk:selected("c.md", "again")
+    desk:ctl("c.md", "escape")
     desk:select("c.md", "cat")
     for i, goal in ipairs({ second, third, second, first, third, first }) do
       local how = if i >= 3 and i <= 5 then "previous" else "next" end
@@ -159,6 +161,44 @@ local function test_look_goes_from_match_to_match()
       end)
     end
   end, { files = { ["c.md"] = CATS } })
+end
+
+local function test_a_search_in_a_window()
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb c.txt")
+    desk:commands("c.txt", "Get Del")
+    --- Checks the status, the selection, the line in the tag and what it is for.
+    local function now(status: string, held: string, tag: string, mode: string)
+      local its = desk:window("c.txt")
+      local seen = its.status .. "/" .. desk:held("c.txt") .. "/" .. its.tag:match("| (.*)$")! .. "/" .. (its.mode or "")
+      assert(seen == status .. "/" .. held .. "/" .. tag .. "/" .. mode, seen)
+    end
+    desk:bar("c.txt", "ls")
+    -- The host answers the typed `Look` with its place.
+    desk:bar("c.txt", "Look ")
+    now("", "", "Look ", "look")
+    desk:ctl("c.txt", "find 3")
+    desk:bar("c.txt", "Look cat")
+    now("2 of 3", "cat", "Look cat", "look")
+    desk:ctl("c.txt", "next")
+    now("3 of 3", "cat", "Look cat", "look")
+    desk:enter("c.txt", '"back":true')
+    now("2 of 3", "cat", "Look cat", "look")
+    -- The colors go when the cursor leaves the tag, and the line stays.
+    desk:ctl("c.txt", "leaves")
+    now("", "cat", "Look cat", "look")
+    desk:enter("c.txt")
+    now("3 of 3", "cat", "Look cat", "look")
+    desk:ctl("c.txt", "escape")
+    now("", "cat", "ls", "")
+    -- Words over the selection are a comment on it, also `Look`. Without words, the line returns.
+    desk:ctl("c.txt", "words {}")
+    desk:bar("c.txt", "Look ")
+    now("", "cat", "Look ", "comment")
+    desk:bar("c.txt", "")
+    desk:ctl("c.txt", "leaves")
+    now("", "cat", "ls", "")
+  end, { files = { ["c.txt"] = "cat cat cat\n" } })
 end
 
 local function test_undo_takes_back_changes_of_anybody()

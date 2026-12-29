@@ -176,6 +176,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     case .colors: one?.color(it.colors?.all, units: it.units)
     case .info: write("page/info", Facts.text("app for the iPhone and iPad", size: bounds.size, scale: Double(traitCollection.displayScale), disk: root.appendingPathComponent("disk"), locked: false, keys: keys.all().keys.filter { !$0.contains(" ") }.sorted()))
     case .sections: one?.outline(it.sections ?? [], units: it.units)
+    case .mode: one?.means(it.how, it.jump == true)
     case .finds: one?.found((it.ranges ?? []).filter { $0.count == 2 })
     case .theme: if let theme = it.theme { style = theme }
     case .shortcuts: shortcuts = it.shortcuts?.all ?? [:]; theirs = Set(it.own ?? [])
@@ -201,8 +202,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     case .back: break
     case .answer: one?.answers(it.how ?? "")
     // A command that needs the page. The words of a comment that the person types now belong to it.
-    case .does: _ = its?.act(it.how ?? "", here: one?.asking != nil && its?.isFirstResponder == true, asked: true)
-    case .entered: one?.entered(it.how ?? "", it.text ?? "")
+    case .does: _ = its?.act(it.how ?? "", here: one?.asking == true && its?.isFirstResponder == true, asked: true)
     case .browse: if let url = it.text.flatMap(URL.init(string:)) { UIApplication.shared.open(url) }
     }
   }
