@@ -20,6 +20,9 @@ final class Tag: Text {
   var dim: [NSRange] = [] { didSet { needsDisplay = true } }
   /// Whether the person typed in the tag since the last line of it ran.
   var fresh = false
+  /// The line that returns after a search that replaces it.
+  private(set) var was = ""
+  private func stays() { if line.firstMatch(of: /^Look\b/) == nil { was = line } }
   private var under: NSRange?, down = false
   // Each tag takes back its own changes. After a change by the program, the places of the earlier ones are not right any more.
   private let undoes = UndoManager()
@@ -63,7 +66,13 @@ final class Tag: Text {
     words = words.compactMap(moves); dim = dim.compactMap(moves)
     under = nil
   }
-  override func didChangeText() { super.didChangeText(); fresh = true; wrote(); if window_?.seeking != nil { window_?.seeks() } }
+  override func didChangeText() {
+    super.didChangeText(); fresh = true; wrote()
+    guard let one = window_ else { return }
+    // A typed `Look` searches as the shortcut does. In the tag of an agent, the words are a message, and over a selection they are a note.
+    if one.seeking == nil, one.asking == nil, !one.state.input, text.contains(/\|\s*Look\s/) { one.sought() }
+    if one.seeking != nil { one.seeks() }
+  }
   /// Reports the text.
   private func wrote() {
     guard let owner else { return }
@@ -120,7 +129,7 @@ final class Tag: Text {
     if words.contains(where: { content.substring(with: $0) == name }) { if let owner { owner.page?.hand.asks((owner.id, name)) }; press(name) }
   }
 
-  override func becomeFirstResponder() -> Bool { let did = super.becomeFirstResponder(); if did { window_?.choose() }; return did }
+  override func becomeFirstResponder() -> Bool { let did = super.becomeFirstResponder(); if did { stays(); window_?.choose() }; return did }
   override func resignFirstResponder() -> Bool { let did = super.resignFirstResponder(); if did { barred = false; if completing || completes { complete("end") }; window_?.leftTag() }; return did }
 
   /// Copies the text that is selected in the window if none is selected here, because the cursor can be in the tag after a selection.
@@ -134,7 +143,7 @@ final class Tag: Text {
   override func doCommand(by selector: Selector) {
     switch selector {
     case #selector(insertNewline(_:)), #selector(insertNewlineIgnoringFieldEditor(_:)), #selector(insertLineBreak(_:)):
-      if let one = window_, one.seeking != nil { one.seeks(NSApp.currentEvent?.modifierFlags.contains(.shift) == true ? "last" : "next") } else { enter() }
+      if let one = window_, one.seeking != nil, selectedRange().location > bar { one.seeks(NSApp.currentEvent?.modifierFlags.contains(.shift) == true ? "last" : "next") } else { enter() }
     case #selector(cancelOperation(_:)) where completes: complete("back")
     case #selector(cancelOperation(_:)) where barred: unbar()
     case #selector(cancelOperation(_:)): if let one = window_, one.seeking != nil { one.unseek() }
@@ -187,9 +196,9 @@ final class Tag: Text {
     var what: [String: Any] = ["from": at.location, "to": NSMaxRange(at), "note": note, "fresh": fresh]
     if let asking = window_?.asking { what["asking"] = ["line": asking.line, "note": asking.note] }
     if let held = window_?.held { what["held"] = held.json }
-    does("enter", json(what))
+    stays(); does("enter", json(what))
   }
-  /// Runs a command of the tag or of the text.
+  /// Runs a command of the tag or of the text, or the line of a shortcut. The program answers with `does` if the command is one of `act`.
   func press(_ what: String) {
     guard let page = owner?.page else { return }
     switch (what, window_) {
@@ -198,46 +207,52 @@ final class Tag: Text {
     case ("Load_speech", let one?): page.talk.load(one)
     case ("Enter", .some): enter()
     case ("Note", .some): enter(note: true)
-    case ("Send", let one?), ("Now", let one?): one.send(what.lowercased())
+    case ("Send", let one?): one.send("send")
     default: does("press", what)
     }
   }
-  /// Runs a shortcut. `here` is true if the cursor is in the tag. Returns false if the keys have their usual meaning.
-  func key(_ what: String, here: Bool) -> Bool {
+  /// Does the commands that need the page: the selection, the cursor or the search. A shortcut, a typed line and a press all come here. `here` is true
+  /// if the command is for the text of the tag. Returns nil if the page does not know the command, and false if only a window has it.
+  func act(_ what: String, here: Bool = false) -> Bool? {
     guard let page = owner?.page else { return false }
-    let one = window_
-    if let number = what.wholeMatch(of: /Column ([1-9]\d*)/) { page.go(column: Int(number.1)!); return true }
+    if what == "Back" { page.back(); return true }
+    if what == "Bar" { if here && barred { unbar() } else { toBar() }; return true }
+    guard let one = window_ else { return what.wholeMatch(of: /Look.*|Next|Previous|All|More|Less|Run|Now|Comment/) == nil ? nil : false }
+    if let look = what.wholeMatch(of: /Look(?:\s+(.*))?/) { one.seek(look.1.map { String($0) }); return true }
     switch what {
-    case "Back": page.back()
-    case "Left", "Right": page.turn(by: what == "Left" ? -1 : 1)
-    // If the cursor is in the tag, these shortcuts apply to the text of the tag, unless the tag waits for the words of a note.
-    case "All" where here && !(one?.asking != nil && line.isEmpty): selectSide()
-    case "Undo" where here: undoManager?.undo()
-    case "Redo" where here: undoManager?.redo()
-    case "Look" where here && one?.seeking != nil: one?.seeks("next")
-    case "Bar": if here && barred { unbar() } else { toBar() }
-    case "All", "Find", "More", "Less", "Run", "Now", "Shell":
-      guard let one else { return false }
-      switch what {
-      case "All": window?.makeFirstResponder(one.view); one.view.setSelectedRange(NSRange(location: 0, length: one.view.content.length))
-      case "Find": one.seek()
-      case "More", "Less": one.grow(what == "More")
-      default:
-        if page.talk.hears(one) { page.talk.stop { [weak self] in _ = self?.key(what, here: here) }; return true }
-        if what == "Run" && !here && one.state.console && !one.rendered && one.held == nil && one.asking == nil { one.enters(); return true }
-        one.sent = one.text; does("key", "\(what) \(json(["here": here, "asking": one.asking != nil, "words": !line.isEmpty]))")
-      }
-    default: press(what)
+    case "Next", "Previous": if one.seeking != nil && isFocused { one.seeks(what == "Next" ? "next" : "last") } else { does(what.lowercased(), "") }
+    case "All": window?.makeFirstResponder(one.view); one.view.setSelectedRange(NSRange(location: 0, length: one.view.content.length))
+    case "More", "Less": one.grow(what == "More")
+    case "Run", "Now", "Comment":
+      if page.talk.hears(one) { page.talk.stop { [weak self] in _ = self?.act(what, here: here) }; return true }
+      if what == "Run" && !here && one.state.console && !one.rendered && one.held == nil && one.asking == nil { one.enters(); return true }
+      one.sent = one.text; does("key", "\(what) \(json(["here": here, "asking": one.asking != nil, "words": !line.isEmpty]))")
+    default: return nil
     }
     return true
   }
-  /// Does what the program answers to the shortcuts Run, Now and Shell.
-  func act(_ how: String) {
+  /// Runs the line of a shortcut. `here` is true if the cursor is in the tag. Returns false if the keys have their usual meaning.
+  func key(_ what: String, here: Bool) -> Bool {
+    guard owner?.page != nil else { return false }
+    switch what {
+    // If the cursor is in the tag, these shortcuts apply to the text of the tag, unless the tag waits for the words of a note.
+    case "All" where here && !(window_?.asking != nil && line.isEmpty): selectSide()
+    case "Undo" where here: undoManager?.undo()
+    case "Redo" where here: undoManager?.redo()
+    default:
+      if let did = act(what, here: here) { return did }
+      press(what)
+    }
+    return true
+  }
+  /// Does what the program answers to Run, Now and Comment.
+  func acts(_ how: String) {
     guard let one = window_ else { return }
     switch how {
     case "run": one.run()
     case "quote": one.quote()
     case "send", "now": one.send(how, before: one.sent)
+    case "note": enter(note: true)
     case _ where how.hasPrefix("note "): enter(note: true); one.page?.write("\(one.id)/ctl", "\(how.dropFirst(5)) notes")
     default: if how == "now back" { one.send("now", before: one.sent) }; one.noted(); one.page?.back()
     }
