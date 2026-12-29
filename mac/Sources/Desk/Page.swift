@@ -264,7 +264,6 @@ public final class Page: NSView, Owner {
     case .level: one?.wave.add(it.levels ?? [])
     case .said: one?.said(it.body == true, it.to ?? 0); talk.done()
 
-    // A layout that came before the program had the one of the page waits, because it would undo what the person did.
     case .layout: lay(it.columns ?? [], next: it.id)
     case .strip: rows = it.rows ?? rows
     case .signs: signs_ = it.signs?.all ?? [:]; needsLayout = true
@@ -297,7 +296,10 @@ public final class Page: NSView, Owner {
     case .focus: if let one { if let map { map.came(one.id) } else { jump(one); lead(to: one) } }
     // The program has brought it into view.
     case .came: if let map { if let id = it.id, map.goes == id { map.came(id) } } else if let one, hand.new.contains(one.id) { needsLayout = true; lead(to: one) }
-    case .active: if let one, one !== current, seen >= chose { choose(one, named: true); if map == nil { window?.makeFirstResponder(one.view) } }
+    case .active: if let one, one !== current, seen >= chose {
+      let at = window?.firstResponder as? NSView, held = current.map { at?.isDescendant(of: $0) == true } == true || window?.firstResponder === window
+      if held { window?.makeFirstResponder(nil) }; choose(one, named: true); if held && map == nil { window?.makeFirstResponder(one.view) }
+    }
     case .show: if let one, let from = it.from, let to = it.to { if it.jump == true { jump(one) { one.show(from, to) }; lead(to: one) } else { one.show(from, to) } }
     case .select: if let from = it.from, let to = it.to { one?.chosen(from, to, mine: it.mine == true) }
     case .light: if let from = it.from, let to = it.to { one?.light(from, to) }
@@ -309,7 +311,7 @@ public final class Page: NSView, Owner {
       else if let one, one.state.console { window?.makeFirstResponder(one.view); one.write(); one.follows = true; if hand.new.contains(one.id) { lead(to: one) } }
       else { its?.focus() }
     case .place:
-      guard let one, let place = it.data.flatMap({ try? JSONDecoder().decode(Where.self, from: Data($0.utf8)) }) else { return }
+      guard let one, !(it.how == "lost" && seen < chose), let place = it.data.flatMap({ try? JSONDecoder().decode(Where.self, from: Data($0.utf8)) }) else { return }
       if it.how == "before" { one.before = place } else { one.restore(place) }
     // The app has no history of its own.
     case .back: break

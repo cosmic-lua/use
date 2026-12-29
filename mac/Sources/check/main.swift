@@ -422,7 +422,8 @@ expect("and no others", page.opened("folds.md") == [1, 2], page.opened("folds.md
 for name in ["code.md", "folds.md", "pressed.md", "link.md"] where page.tag(name) != nil {
   page.press("Edit", in: name); settle(); page.press("Put", in: name); settle(); page.press("Del", in: name); until("\(name) closes", page.names) { page.tag(name) == nil }
 }
-for name in ["a.txt", "b.txt", "c.txt", "d.txt"] { open(name) }
+// They open in the column of the active window, and `trial.tl` is in another one.
+view("shortcuts.tl"); for name in ["a.txt", "b.txt", "c.txt", "d.txt"] { open(name) }
 view("trial.tl")
 page.drag("a.txt", onto: "trial.tl"); settle(); expect("a drag of the box moves a window", column("a.txt") == column("trial.tl"), page.names)
 let before = page.names

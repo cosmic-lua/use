@@ -158,16 +158,17 @@ local function test_the_page_changes_and_keeps_the_layout()
     columns(desk, "+echo | home.md")
     desk:write(echo .. "/ctl", "drop " .. last .. " 0")
     columns(desk, "| +echo home.md")
-    -- The only window of a column stays, and a column that is gone gives an error and the layout again.
+    -- The only window of a column stays, and after a drop into a column that is gone the layout comes again, without an error for the
+    -- person.
     desk:write(echo .. "/ctl", "drop " .. first .. " 0")
     desk:write(echo .. "/ctl", "drop " .. first .. " 300")
     columns(desk, "+echo | home.md")
     desk:write(echo .. "/ctl", "drop " .. last .. " 0")
-    local said = #desk.said + 1
+    local said = #desk.said
     desk:write(echo .. "/ctl", "drop gone 0")
     assert(desk.refused ~= nil)
     desk:heard("layout", function(_: Host.Message): boolean return true end, said)
-    desk:press("+Errors", "Del")
+    assert(desk:has("+Errors") == nil, desk:picture())
     columns(desk, "| +echo home.md")
     local again = Desk.again(desk)
     columns(again, "| +echo home.md")
@@ -242,9 +243,9 @@ local function test_a_drag_in_the_map_moves_a_window_or_a_column()
       return if desk:row("b.md").how == "tag" then true else nil end
     end)
     desk:write(b .. "/ctl", "move nothing 1")
-    desk:text("+Errors", "write the id of a column and a place in it")
+    assert((desk.refused or ""):find("write the id of a column and a place in it", 1, true) ~= nil, desk.refused)
     desk:write(last .. "/ctl", "move up")
-    desk:text("+Errors", "write the new number of the column")
+    assert((desk.refused or ""):find("write the new number of the column", 1, true) ~= nil, desk.refused)
   end)
 end
 

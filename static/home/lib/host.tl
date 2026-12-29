@@ -45,10 +45,11 @@ local record Host
     --- The program gets this in `page/room`: the `width` of the host, `least`, the minimum width of a column, and `single`, whether it shows one column,
     --- however wide it is. `page/ctl` moves the view: `left`, `right`, `turn BY` and `column N`. `ID/ctl` has `first` for a column to which
     --- the host has moved itself, `size` for a click on the handle of a column or a window, `focus` for a window that
-    --- is out of view, and `next` or `previous` after a scroll over a column to the window below or above. After a drag in the map, `ID/ctl` has `move COLUMN N` for a window and `move N` for a column: the new place, from 1, among the
-    --- others there. After a drag of a window by its handle, it has `drop COLUMN Y`: into that column, Y points below the first window in view there. After
-    --- one of a line, it has `divide SIZE`, the new size of the window above `ID` or of the column at its left, in points. A host shows a drag itself
-    --- until the layout with the `id` comes, which is always the answer to such an act. For each window, `page/room` has the height of its tag,
+    --- is out of view, and `next` or `previous` after a scroll over a column to the window below or above. After a drag in the map, `ID/ctl` has
+    --- `move COLUMN N` for a window and `move N` for a column: the new place, from 1, among the others there. After a drag of a window by its handle, it
+    --- has `drop COLUMN Y`: into that column, Y points below the first window in view there. After one of a line, it has `divide SIZE`, the new size of the
+    --- window above `ID` or of the column at its left, in points. A layout is always the answer to such an act. A host shows what the person dragged at
+    --- its new place until the next layout comes. For each window, `page/room` has the height of its tag,
     --- `tag`, and of all its text, `text`, its height now, `high`, and its maximum height if it has one, `most`.
     "layout"
     --- How many windows a column shows, in `rows`.
@@ -110,9 +111,10 @@ local record Host
     "did"
     --- Give the cursor to `id`.
     "focus"
-    --- The window `id` is the active one now, because the last one has left the view or the person has scrolled to this one. If the cursor was in a window,
-    --- it goes there. The host names each other window that becomes active: `ID/ctl` has `held` with its selection. Here it answers with `dot`. If the
-    --- program has not done the last `held` yet, the person has chosen another window since, and the host takes no notice of this.
+    --- The window `id` is the active one now, because the last one has left the view or the person has scrolled to this one. If the cursor was in a
+    --- window, it goes there. On a touch screen, the keyboard goes away instead. The host names each other window that becomes active: `ID/ctl` has `held`
+    --- with its selection. Here it answers with `dot`. If the program has not done the last `held` yet, the person has chosen another window since, and
+    --- the host takes no notice of this, nor of `place` with `lost`.
     "active"
     --- Scroll to `id`, which has appeared because of the person.
     "came"

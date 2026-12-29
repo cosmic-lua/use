@@ -303,12 +303,13 @@ local class View
     self.shares[tostring(#widths)] = shares_of(now)
   end
 
-  --- Gives the place at the left of the column `n` the width `size`, in points, and the column `n` what is left of both. Returns false if no such place is
-  --- in view.
+  --- Gives the place at the left of the column `n` the width `size`, in points, and the column `n` what is left of both. A click on the line changes
+  --- nothing: a narrow page can have changed the widths that show. Returns false if no such place is in view.
   function divide(self, n: integer, size: number): boolean
     if not self:has(n) or not self:has(n - 1) or self.width <= 0 then return false end
     local was, at = self:widths(), n - self:at()
     local both = was[at]! + was[at + 1]!
+    if math.abs(was[at]! * self.width - size) < 1 then return true end
     local left = View.divided(both * self.width, size, self.least) / self.width
     local now: mut {number} = {}
     for i, one in ipairs(was) do

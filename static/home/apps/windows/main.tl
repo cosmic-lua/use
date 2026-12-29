@@ -324,7 +324,7 @@ local record Going
   mut follow: function()
   mut measured: function(column: Part): mut {Part}
   mut heights: function(column: Part): {string: number}
-  --- Runs `size` and `raise` of `ctl`.
+  --- `size` of `ctl`, and what `next` and `previous` do with the window.
   mut sized: function(window: Part, how?: string)
   mut raised: function(window: Part)
   mut put_at: function(column: Part, window: Part, at: integer)
@@ -341,8 +341,9 @@ local record Going
   --- Sends the page the columns, their windows and the view. `id` is the part that an act was on, or that the next message goes to. With `stays`, the
   --- active window can be out of view.
   mut shows: function(id?: string, stays?: boolean)
-  --- Makes `window` the active one here.
+  --- Makes `window` the active one here. `named` is the last window that this program made active and told the host.
   mut chooses: function(window: Part)
+  mut named: string
   --- If the active window has left the view, makes another one active: `id` if that is a window, or in the first column in view the one where the person
   --- was last.
   mut meets: function(id?: string)
@@ -461,7 +462,9 @@ local going: Going = {
   completed = function() end, nearest = function(_: Part, _: boolean) end, column = function(_: string): Part?
     return nil
   end,
-  turns = 0, step = 0, steps = function(_: integer): (true) | (nil, Failure) return true end, chooses = function(_: Part)
+  turns = 0, named = "", step = 0, steps = function(_: integer): (true) | (nil, Failure)
+    return true
+  end, chooses = function(_: Part)
   end, meets = function(_?: string) end, scrolls = function(_: Part, _: integer) end,
   picked = function(_: string) end, choices = function(_: string, _?: Part): {Palette.Item}
     return {}
@@ -1607,6 +1610,7 @@ going.meets = function(id?: string)
   end
   if next_one == nil then return end
   going.chooses(next_one)
+  going.named = next_one.id
   tell({ kind = "active", id = next_one.id })
 end
 
@@ -1624,6 +1628,7 @@ going.scrolls = function(column: Part, by: integer)
   end
   going.chooses(to)
   going.raised(to)
+  going.named = to.id
   tell({ kind = "active", id = to.id })
 end
 
@@ -3352,11 +3357,13 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     smaller(window)
     return true
   end,
-  -- `dot WHAT` is the same as `held WHAT`, from a host whose active window this program has chosen.
+  -- `dot WHAT` is the same as `held WHAT`, from a host whose active window this program has named. What the host wrote for the last window meanwhile
+  -- made that one active again here. If the program has named another window since, the `dot` of that one comes too.
   dot = function(window: Part, rest: string): (true) | (nil, Failure)
     local what, why = Json.decode_object(rest)
     if what == nil then return nil, why end
     window.selected = what
+    if going.named == window.id then going.chooses(window) end
     return true
   end,
   -- `held WHAT` reports the selection of the page.
@@ -3814,8 +3821,13 @@ local function went(n: integer): (true) | (nil, Failure)
   return true
 end
 
-going.steps = function(by: integer): (true) | (nil, Failure)
-  if trail[going.step + by + 1] == nil then return true end
+going.steps = function(steps: integer): (true) | (nil, Failure)
+  -- Only the last places are kept.
+  local by = steps
+  while by ~= 0 and trail[going.step + by + 1] == nil do
+    by = by - (if by > 0 then 1 else -1 end)
+  end
+  if by == 0 then return true end
   going.step = going.step + by
   going.unkept = true
   return went(going.step + 1)
@@ -4235,7 +4247,6 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     if word == "left" or word == "right" then
       return going.turn(if word == "left" then -1 else 1 end)
     end
-    -- A finger has moved the columns already.
     if word == "turn" then return going.turn(math.tointeger(tonumber(rest)) or 0) end
     if word == "back" then
       if trail[going.step] ~= nil then tell({ kind = "back" }) end
@@ -5102,7 +5113,8 @@ local function read(path: string, asker?: string): (string) | (nil, Failure)
   return nil, Failure.new(path .. ": cannot be read")
 end
 
---- The commands after which the active window stays the same. For the last two, this program has named another one, or names one now.
+--- The commands of a host after which the active window stays the same, or this program names it. If one fails because something else has changed the
+--- layout since, the person gets no error: the host has the new layout.
 local QUIET <const>: {string: boolean} = { move = true, drop = true, divide = true, first = true, dot = true, next = true, previous = true }
 
 --- Writes `data` to a path. `person` is true if the page made the change and already shows it. `on` is then the number of the last update of the body
@@ -5223,7 +5235,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
     for line in String.lines(data) do
       local ok, why = control(if part == false then nil else part end, line)
       if ok == nil then
-        if person then
+        if person and QUIET[line:match("^%l*") or ""] == nil then
           trouble(if part == false then active_column() else part end, tostring(why))
         end
         return nil, why

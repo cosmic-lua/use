@@ -393,6 +393,12 @@ local function test_the_program_names_the_active_window()
     acts(first, "next", "")
     acts(first, "previous", two)
     acts(two, "dot {}", "")
+    -- What the host wrote for the last window before it took the new one does not count.
+    acts(first, "next", three)
+    desk:write(two .. "/ctl", "held {}\nseen ")
+    acts(three, "dot {}", "")
+    acts(first, "previous", two)
+    acts(two, "dot {}", "")
     -- A column that is not active begins with the window where the person was last.
     acts("page", "newcol", "")
     acts(one, "held {}", "")
@@ -421,7 +427,7 @@ local function test_a_closed_window_gives_the_place_back()
   Desk.run(function(desk)
     desk:line("page", "New a.txt")
     desk:line("page", "New b.txt")
-    local home, a, b = desk:id_of("home.md"), desk:window("a.txt").id, desk:window("b.txt").id
+    local home, a = desk:id_of("home.md"), desk:window("a.txt").id
     --- Returns whether the program answers `act` with the last place in the window `id`.
     local function lost(id: string, act: string): string
       local before = #desk.said
@@ -440,12 +446,13 @@ local function test_a_closed_window_gives_the_place_back()
     desk:write(a .. "/ctl", "held {}")
     assert(lost(a, "del") == home, desk:picture())
     -- A program closes a window where the person is not.
+    local before = #desk.said
     desk:line("home.md", "win write b.txt/ctl del")
     desk:wait("the end of b.txt", function(): true?
       return if desk:has("b.txt") == nil then true else nil end
     end)
-    for _, one in ipairs(desk.said) do
-      assert(not (one.kind == "place" and one.how == "lost" and one.id == b), desk:picture())
+    for i = before + 1, #desk.said do
+      assert(desk.said[i]!.kind ~= "place", desk:picture())
     end
   end)
 end

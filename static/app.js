@@ -501,7 +501,7 @@ class Parts {
   }
   /**
    * Returns a way of the windows from their present sizes to those with which `part` has two thirds of the space. The page goes only a part of it, while
-   * a scroll meets resistance, and then the program says the new sizes (`raise`).
+   * a scroll meets resistance, and then the program says the new sizes (`next`).
    */
   toward(part) {
     this.measure();
@@ -2352,7 +2352,7 @@ machine.onmessage = event => {
   if (ms >= 1) measures.add('draw', kind, ms);
 };
 /** The messages that a write of the page can make outdated, with the file of that write. */
-const TEXTS = {layout: 'layout', tag: 'tag', cursor: 'tag', body: 'body', more: 'body'};
+const TEXTS = {tag: 'tag', cursor: 'tag', body: 'body', more: 'body'};
 /** What the page does for each message of the program (home/lib/host.tl) and of the worker. `one` is the part with the id of the message, if there is one. */
 const heard = {
   info({keys, tailnet}) { facts().then(its => write('page/info', JSON.stringify({...its, keys, tailnet}))); },
@@ -2393,10 +2393,9 @@ const heard = {
   active(_, one) {
     if (!one || one === current || seen < chose) return;
     // After a scroll with a finger, the keyboard of the device does not come.
-    const at = document.activeElement, inside = columns.element.contains(at);
-    one.choose(true); if (map.on) return;
-    if (inside && !one.element.contains(at)) at.blur();
-    if (!finger && (inside || at === document.body)) one.box.focus({preventScroll: true});
+    const at = document.activeElement, inside = at?.closest('.window');
+    if (inside) at.blur(); one.choose(true);
+    if (!finger && !map.on && (inside || at === document.body)) one.box.focus({preventScroll: true});
   },
   show({from, to, jump: jumps}, one) { const go = () => one.show(from, to); if (one) (jumps ? jump(one, go) : go()); },
   select({from, to, mine}, one) { one?.chosen({start: from, end: to}, mine); },
@@ -2410,7 +2409,7 @@ const heard = {
     if (one?.console) { if (!finger || document.activeElement === one.typed) { one.typed.focus({preventScroll: true}); one.write(); one.follows = true; } return; }
     if (tag && !finger) { tag.element.focus(); getSelection().collapse(tag.element.firstChild, tag.element.firstChild.length); }
   },
-  place({data, how}, one) { if (!one) return; const at = JSON.parse(data); if (how === 'before') one.before = at; else if (how === 'lost') one.again(); else one.back(at); },
+  place({data, how}, one) { if (!one || (how === 'lost' && seen < chose)) return; const at = JSON.parse(data); if (how === 'before') one.before = at; else if (how === 'lost') one.again(); else one.back(at); },
   act({how}, one) { one?.tag.acts(how); },
   // A command that needs the page. The words of a comment that the person types now belong to it.
   does({how}, one) { one?.tag.act(how, Boolean(one.asking) && document.activeElement === one.tag.element, true); },
@@ -2422,7 +2421,7 @@ const heard = {
   // `now`: a program or the person has changed the text, so no more words come. An action that waits for them runs with this text.
   hush({how}) { const {then} = talk; if (how === 'now') { talk.quit(); then?.(); } else talk.stop(); },
   map() { map.open(); },
-  back() { if (step() > 0) { follows++; history.back(); } },
+  back() { if (entry > follows) { follows++; history.back(); } },
   picture({name, data}) { picture(name, data); },
   browse({text}) { open(text, '_blank', 'noopener'); },
 };
