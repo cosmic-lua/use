@@ -974,6 +974,11 @@ class Window {
       this.placed = false;
       if (!this.console || metaKey || ctrlKey || altKey || isComposing) return;
       if (key === 'Escape' && tag.completes) { event.preventDefault(); this.complete('back'); }
+      // In the last line, Up and Down bring back the lines that ran, as in a tag. Above it, they move the cursor.
+      if ((key === 'ArrowUp' || key === 'ArrowDown') && !shiftKey && !this.text.includes('\n', this.cursor[0])) {
+        event.preventDefault(); this.write(); this.placed = true; write(`${this.id}/ctl`, `past ${key === 'ArrowUp' ? 'up' : 'down'} body`);
+        return;
+      }
       // As in a tag, Shift+Tab leaves the text if there is no completion.
       if (key !== 'Tab' || (shiftKey && !tag.completes)) return;
       // Above the last line there is nothing to complete, and Tab leaves the text too.
