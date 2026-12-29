@@ -76,11 +76,6 @@ function Testflight.send(archive: string, work: string, given: {string: string})
     "-authenticationKeyIssuerID", given["ASC_ISSUER_ID"]! })
 end
 
-local function sign(given: {string: string}): string
-  local now = Clock.now_ns() // 1000000000
-  return Jose.sign(assert(Key.decode(given["ASC_KEY_P8"]! .. "\n")), { iss = given["ASC_ISSUER_ID"]!, iat = now, exp = now + 600, aud = "appstoreconnect-v1" }, { kid = given["ASC_KEY_ID"]!, typ = "JWT" })
-end
-
 --- Returns the answer of App Store Connect to `path`: its lists `data` and `included`.
 local function ask(path: string, given: {string: string}): {Json.Value}, {Json.Value}
   local now = Clock.now_ns() // 1000000000
@@ -109,7 +104,6 @@ end
 --- Returns the newest builds for `platform`, which is `IOS` or `MAC_OS`.
 local function builds(platform: string, given: {string: string}): {Build}
   local all: mut {Build} = {}
-  local token = sign(given)
   for _, app in ipairs((ask("apps?fields[apps]=bundleId&filter[bundleId]=" .. BUNDLE, given))) do
     local found, details = ask("builds?filter[app]=" .. read(app) .. "&filter[preReleaseVersion.platform]=" .. platform .. "&sort=-uploadedDate&limit=10&include=buildBetaDetail&fields[builds]=version,uploadedDate,processingState,usesNonExemptEncryption,buildBetaDetail&fields[buildBetaDetails]=internalBuildState", given)
     local states: mut {string: string} = {}
@@ -119,11 +113,6 @@ local function builds(platform: string, given: {string: string}): {Build}
     end
     for _, build in ipairs(found) do
       local of, its = read(build)
-      if its["usesNonExemptEncryption"] == nil or its["usesNonExemptEncryption"] == Json.null then
-        local reply = assert(Http.request("PATCH", "https://api.appstoreconnect.apple.com/v1/builds/" .. of, { headers = { Authorization = "Bearer " .. token, ["Content-Type"] = "application/json" }, timeout_ns = Clock.seconds(60), classical = true,
-          body = '{"data":{"type":"builds","id":"' .. of .. '","attributes":{"usesNonExemptEncryption":false}}}' }))
-        print("answered for build " .. tostring(its["version"]) .. ": " .. tostring(reply.status))
-      end
       all[#all + 1] = { number = tostring(its["version"]), uploaded = tostring(its["uploadedDate"]), processing = tostring(its["processingState"]), encryption = tostring(its["usesNonExemptEncryption"]), state = states[of] or "?" }
     end
   end
