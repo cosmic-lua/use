@@ -82,7 +82,7 @@ const button = {
 };
 /** The tag of `owner`, which has an `id` and a `kind`. */
 class Tag {
-  words = []; dim = []; choices = [];
+  words = []; dim = []; choices = []; covers = 0;
   static all = new Set();
   /** Colors the commands in all tags. */
   static mark() {
@@ -104,7 +104,7 @@ class Tag {
       // A typed `Look` searches as the shortcut does. In the tag of an agent, the words are a message, and over a selection they are a note.
       if (event.isTrusted && owner.kind === 'window' && !owner.seeking && !owner.asking && !owner.input && /\|\s*Look\s/.test(element.textContent)) owner.sought();
       if (owner.seeking) owner.seeks();
-      this.alone();
+      this.alone(); this.grows();
     });
     // No key deletes the text that a list hides.
     element.addEventListener('beforeinput', event => {
@@ -208,7 +208,9 @@ class Tag {
    * edge, as its words are the name and the commands of the window.
    */
   alone() {
-    const {element} = this, {style} = element, alone = this.lists && document.activeElement === element;
+    const {element} = this, {style, parentElement: line} = element, alone = this.lists && document.activeElement === element;
+    // A tag of two rows keeps its height, so that nothing below it moves.
+    if (line) line.style.minHeight = alone && this.room ? `${this.room}px` : '';
     element.classList.toggle('alone', alone); style.textIndent = '';
     if (!alone) return;
     const range = new Range(), node = element.firstChild; range.setStart(node, 0); range.setEnd(node, this.start);
@@ -243,6 +245,39 @@ class Tag {
     this.list.style.left = `${Math.max(4, Math.min(left - 9, innerWidth - width - 4))}px`;
     this.list.style.top = `${bottom + height > innerHeight ? Math.max(4, top - height) : bottom}px`;
   }
+  /** Whether the person is in the line of this tag. */
+  get inside() { return this.element.parentElement.contains(document.activeElement); }
+  /**
+   * Gives a tag that has another height its place. While the person is in the tag, more rows lie over the text below it, and nothing else moves. Later,
+   * or with another width, the tag takes the space of all its rows. A tag at the bottom (`--tag-side`) always does: it moves no text above it.
+   */
+  grows() {
+    const {element, room, inside} = this, line = element.parentElement, {offsetHeight: tall, offsetWidth: wide} = line, turned = wide !== this.wide;
+    if (!tall || (!turned && tall === room + this.covers)) { this.rests(); return; }
+    this.wide = wide;
+    const covers = room && !turned && tall > room && inside && !+getComputedStyle(line).getPropertyValue('--tag-side') && line.getBoundingClientRect().top + tall <= columns.element.getBoundingClientRect().bottom;
+    this.takes(covers ? room : tall, tall, !turned && inside);
+  }
+  /** Takes `room` of the height `tall` of the tag, and lets the rest lie over the text. If `keeps` is true, the text of the window stays where it is, as far as it can. */
+  takes(room, tall, keeps) {
+    const {owner, element, room: was = room} = this, line = element.parentElement, box = owner instanceof Window ? owner.box : undefined;
+    this.room = room; this.covers = tall - room; line.style.setProperty('--over', `${this.covers}px`);
+    const place = box ? owner.element : line; place.classList.toggle('covers', this.covers > 0);
+    if (!box) return;
+    this.rests();
+    if (room === was) return;
+    // The browser can have limited the scroll to the new height already.
+    const limited = box.scrollTop + box.clientHeight >= box.scrollHeight - 1, top = limited ? Math.max(box.last ?? 0, box.scrollTop) : box.scrollTop;
+    owner.fit();
+    if (keeps && top && !+getComputedStyle(line).getPropertyValue('--tag-side')) { box.scrollTop = top + room - was; box.last = box.scrollTop; }
+  }
+  /** Limits the text to its window, which does not clip its tag during a cover. */
+  rests() {
+    const {owner, covers, room} = this;
+    if (covers && owner instanceof Window) owner.element.style.setProperty('--rest', `${Math.max(owner.element.clientHeight - room, 0)}px`);
+  }
+  /** Ends the cover, when the person has left the tag or wants to see the text below it. */
+  settles() { if (this.covers) this.takes(this.room + this.covers, this.room + this.covers, true); }
   /** Whether the right end of the tag lists the matches of a completion. */
   get completes() { return Boolean(this.owner.status?.querySelector('a[href^="!Complete"]')); }
   /** Asks the program to complete the word at the cursor: the `next` or the `last` match, `back` to the typed word, or `end`. */
@@ -368,6 +403,16 @@ class Tag {
     this.stays(); Tag.mark(); this.alone();
   }
   gone() { Tag.all.delete(this); if (button.tag === this) button.leave(); Tag.mark(); }
+}
+/** Follows the height of each line with a tag, and the tag of each. */
+const lines_of = new WeakMap(), lines = new ResizeObserver(all => { for (const {target} of all) lines_of.get(target).grows(); });
+// The person leaves a tag that covers text. A switch to another app does not count. During a press, the text does not move under the mouse.
+{
+  let held = false; const settle = () => { if (!held && document.hasFocus()) for (const tag of Tag.all) if (tag.covers && !tag.inside) tag.settles(); };
+  document.addEventListener('pointerdown', () => { held = true; }, true);
+  for (const type of ['pointerup', 'pointercancel', 'dragend']) document.addEventListener(type, () => { held = false; setTimeout(settle); }, true);
+  addEventListener('blur', () => { held = false; });
+  for (const type of ['focusin', 'focusout']) document.addEventListener(type, () => setTimeout(settle));
 }
 document.addEventListener('selectionchange', () => { const {activeElement: element} = document; if (element?.classList.contains('tag')) for (const tag of Tag.all) if (tag.element === element) tag.stay(); });
 
@@ -812,7 +857,7 @@ function room() {
   clearTimeout(telling);
   telling = setTimeout(() => {
     for (const part of parts.values()) if (part.kind === 'window') part.fit();
-    const all = [...parts.values()].map(part => part.kind === 'column' ? {id: part.id, height: part.windows.element.clientHeight} : {id: part.id, tag: part.element.firstChild.offsetHeight, text: part.height});
+    const all = [...parts.values()].map(part => part.kind === 'column' ? {id: part.id, height: part.windows.element.clientHeight} : {id: part.id, tag: part.tag.room ?? part.element.firstChild.offsetHeight, text: part.height});
     write('page/room', JSON.stringify({...space(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone, parts: all}));
   }, 60);
 }
@@ -826,7 +871,6 @@ function keep() {
   const rows = columns.all.map(column => ({id: column.id, size: Math.max((wide[seen.indexOf(column)] ?? 0) / all, .001), seen: seen.includes(column), windows: column.windows.all.map(({id, size}) => ({id, size: Math.max(size, .001)}))}));
   wrote = outline(rows); write('page/layout', JSON.stringify(rows));
 }
-
 
 /** Returns the right end of the tag of `owner`. */
 function status(owner) {
@@ -842,6 +886,7 @@ class Column {
     this.id = id; this.tag = new Tag(this); this.windows = new Parts(false); this.status = status(this);
     this.box = handle(this, () => columns);
     this.element = made('column', made('line', this.box, this.tag.element, this.status), this.windows.above, this.windows.element, this.windows.below, edge(this));
+    lines_of.set(this.element.firstChild, this.tag); lines.observe(this.element.firstChild);
   }
 }
 
@@ -1160,7 +1205,7 @@ class Window {
     // size.
     this.follows = true;
     for (const box of [this.body, this.typed]) {
-      let top = 0; box.addEventListener('scroll', () => { if (box === this.box) { if (this.near) this.follows = true; else if (box.scrollTop < top) this.follows = false; } top = box.scrollTop; });
+      let top = 0; box.addEventListener('scroll', () => { if (box === this.box) { if (this.near) this.follows = true; else if (box.scrollTop < top) this.follows = false; } top = box.last = box.scrollTop; });
       // With another width, the lines break at other places, and the first line in view stays the first one.
       let wide = 0;
       new ResizeObserver(() => {
@@ -1172,6 +1217,9 @@ class Window {
         this.follow_end();
       }).observe(box);
     }
+    for (const element of [this.element.firstChild, this.element]) { lines_of.set(element, this.tag); lines.observe(element); }
+    // A person who scrolls up at the top of the text wants to see the lines that the tag covers.
+    this.element.addEventListener('wheel', event => { if (event.deltaY < 0 && this.box.scrollTop <= 0) this.tag.settles(); }, {passive: true});
     // Store the position in the text, so that it can be restored when the window opens again.
     let telling;
     for (const box of [this.body, this.typed]) box.addEventListener('scroll', () => { clearTimeout(telling); telling = setTimeout(() => { if (!parts.has(id)) return; write(`${id}/where`, JSON.stringify(this.where())); if (box === this.box) this.lines(); }, 150); });
@@ -1486,7 +1534,7 @@ class Window {
    * A window with the output of a program is not taller than its text, but has at least two lines. New text and its height come in the same
    * picture. Otherwise the text would not fit for a moment, and would move and show its scrollbar.
    */
-  fit() { const {how} = this, tag = this.element.firstChild.offsetHeight; this.element.style.maxHeight = how === 'tag' ? `${tag}px` : this.fits && !this.sized && how !== 'all' ? `${tag + Math.max(this.height, 76) + 2}px` : ''; }
+  fit() { const {how} = this, tag = this.tag.room ?? this.element.firstChild.offsetHeight; this.element.style.maxHeight = how === 'tag' ? `${tag}px` : this.fits && !this.sized && how !== 'all' ? `${tag + Math.max(this.height, 76) + 2}px` : ''; }
   /** Returns the position in this window: the selection and the visible part. */
   where() { const {held} = this; return {id: this.id, name: this.name, held: held && {text: held.text, start: held.start, end: held.end, jumped: held.jumped}, top: this.box.scrollTop, follows: this.follows}; }
   /** Restores such a position. */
@@ -1696,6 +1744,7 @@ class Window {
     // A place in a collapsed section opens it.
     if (range.startContainer.parentElement?.closest('[hidden]')) this.reveal(this.places().from(range.startContainer, range.startOffset));
     const fold = range.startContainer.parentElement?.closest('details'); if (fold) fold.open = true;
+    if (range.getBoundingClientRect().top < this.element.firstChild.getBoundingClientRect().bottom) this.tag.settles();
     const {box} = this, {top, bottom} = box.getBoundingClientRect(), its = range.getBoundingClientRect();
     if (its.top < top || its.bottom > bottom) box.scrollTop += its.top - top - 60;
     // A table or a code block that is too wide scrolls sideways.
@@ -2120,6 +2169,7 @@ const tell = (text, works = false) => { page.tag.set(text); document.querySelect
 tell('Loading cosmic', true);
 page.status = status(page);
 document.querySelector('.page').append(made('line', page.tag.element, view.numbers, page.status, ...NEW ? [Object.assign(made('status'), {textContent: 'New: not saved', title: 'Each load starts a new machine, and the browser saves nothing of it'})] : []), columns.element, orbit());
+lines_of.set(page.tag.element.parentElement, page.tag); lines.observe(page.tag.element.parentElement);
 
 /** Whether the machine is locked with a passkey. */
 let locked = false, locking = false;
