@@ -392,7 +392,7 @@ local function test_the_words_that_need_the_page_are_apps_too()
     local id = desk:window("+Shell").id
     desk:heard("does", function(said): boolean return said.how == "Look echo" and said.id == id end)
     desk:heard("does", function(said): boolean return said.how == "More" end)
-    desk:heard("column", function(said): boolean return said.n == 1 end)
+    desk:heard("focus", function(said): boolean return said.id == desk:window("home.md").id end)
     desk:heard("talk", function(said): boolean return said.id == id end)
     desk:types("+Shell", "Column 9 || echo no\n")
     desk:text("+Shell", "write a number from 1 to 2\nno\n")

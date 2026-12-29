@@ -63,7 +63,7 @@ In Teal, call `State.working("Pushing image", 40)`, `State.blocked`, `State.done
 ## the page
 
 - `page/tag` is the tag at the top, and `page/status` is the text at its right.
-- `page/layout` lists the columns and their windows, as JSON. `seen` marks the columns that are in view. A write restores a layout:
+- `page/layout` lists the columns and their windows, as JSON. `seen` marks the columns and windows that are in view, and `size` is the share of the width of a column, or of the height of a window. A write restores a layout:
 
   ```sh
   before=$(win cat page/layout)
@@ -71,7 +71,7 @@ In Teal, call `State.working("Pushing image", 40)`, `State.blocked`, `State.done
   ```
 
   Windows that opened since then stay on the page.
-- `win write page/ctl newcol` makes a column. `win write ID/ctl show` brings it into view. `column 3`, `left` and `right` bring columns into view. `tidy`, `map`, `lock` and `restart` do what the words in the tag do.
+- `win write page/ctl newcol` makes a column. `win write ID/ctl show` brings it into view. `column 3`, `left` and `right` bring columns into view, and `win write ID/ctl focus` goes to a window. `tidy`, `map`, `lock` and `restart` do what the words in the tag do.
 
 The start of [apps/windows/main.tl](~/apps/windows/main.tl) lists all paths.
 
