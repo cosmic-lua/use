@@ -7,6 +7,7 @@ local Env = require("cosmic.env")
 local Failure = require("cosmic.failure")
 local Http = require("cosmic.http")
 local Json = require("cosmic.json")
+local Speed = require("lib.speed")
 local Tools = require("cosmic.agent.tools")
 
 local type Object = {string: Json.Value}
@@ -44,10 +45,11 @@ local HEADERS <const>: {string: string} = { authorization = "Bearer " .. (Env.ge
 
 --- Sends a request to the bridge and returns the body of its answer. While the page loads again, no request succeeds, so this tries for 10 seconds.
 --- If only the answer was lost, the bridge gets the request twice.
-function Bridge.ask(method: string, path: string, body?: string): (string) | (nil, Failure)
+local function sent(method: string, path: string, body?: string): (string) | (nil, Failure)
   local trouble: Failure? = nil
   for _ = 1, 20 do
-    local reply, why = Http.request(method, BRIDGE .. path, { timeout_ns = Http.FOREVER, headers = HEADERS, body = body, max_bytes = 1 << 30 })
+    -- An agent can be quiet for longer than a request can by default.
+    local reply, why = Http.request(method, BRIDGE .. path, { timeout_ns = Http.FOREVER, low_speed_bytes = 0, headers = HEADERS, body = body, max_bytes = 1 << 30 })
     if reply ~= nil then
       if reply.status < 300 then return reply.body end
       return nil, Failure.new(if reply.body ~= "" then reply.body else "the bridge answered " .. tostring(reply.status) end)
@@ -56,6 +58,22 @@ function Bridge.ask(method: string, path: string, body?: string): (string) | (ni
     assert(Clock.sleep(Clock.ms(500)))
   end
   return nil, Failure.new("the bridge does not answer: " .. tostring(trouble))
+end
+
+--- Returns what a request does, for `Measure`.
+local function named(method: string, path: string): string
+  if method == "DELETE" then return "bridge stop" end
+  return if path == "" then "bridge start" elseif path:find("^/[^/]+/") ~= nil then "bridge answer" else "bridge send" end
+end
+
+--- Sends a request as [`sent`] does, and records how long it takes. Only a `GET` waits for the agent, which says nothing about speed.
+function Bridge.ask(method: string, path: string, body?: string): (string) | (nil, Failure)
+  if method == "GET" then return sent(method, path, body) end
+  local span <close> = Speed.span(named(method, path))
+  local answer, why = sent(method, path, body)
+  span.failed = answer == nil
+  if answer == nil then return nil, why end
+  return answer
 end
 
 --- How often to ask a bridge that does not answer. Only the first question waits for a bridge that starts.

@@ -47,11 +47,11 @@ function called(args, env) {
   return (word.startsWith('/') ? word : `${folder}/${word}`).replace(/^\/(machine|home)\//, '');
 }
 /** Records what the host of the programs reports: the start and the end of each program, and each write to the storage of the browser. */
-function hosted({kind, at, ms, args, env, code, idle, calls, bytes}) {
+function hosted({kind, at, ms, args, env, code, signal, idle, calls, bytes}) {
   if (kind === 'commit') measures.add(kind, 'disk', ms, {at, ...ms >= 50 && {bytes}});
   else if (kind === 'load') measures.add(kind, called(args, env), ms, {at});
-  // A program without a code became another one.
-  else measures.add(kind, called(args, env), ms, {at, idle, calls, failed: code !== undefined && code !== 0});
+  // A program without a code became another one. One that was asked to end did not fail. One that hung (9) or crashed (6) did.
+  else measures.add(kind, called(args, env), ms, {at, idle, calls, failed: code !== undefined && code !== 0 && code !== 130 && ![2, 15].includes(signal)});
 }
 const fault = text => { faults = (faults + text + '\n').slice(-8000); console.error(text); };
 /** When this page resumed the machine, until the window program answers, and whether it resumed one. */
