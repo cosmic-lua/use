@@ -14,6 +14,7 @@ local Link = require("lib.link")
 local Proc = require("cosmic.proc")
 local State = require("lib.state")
 local Sqlite = require("cosmic.sqlite")
+local Table = require("lib.table")
 
 local own = Link.own
 local PATH <const> = Env.get("COSMIC_MEASURE") or ""
@@ -208,10 +209,12 @@ local function report(db: Sqlite.Handle, since: integer): string
   local errors = assert(db:rows([[SELECT strftime('%Y-%m-%dT%H:%M:%SZ', at / 1000, 'unixepoch'), kind, name, more FROM event WHERE kind IN ('error', 'lost') AND at >= ?1 ORDER BY id DESC LIMIT 10]], { since }))
   if #errors > 0 then
     say("\n## Errors of the page\n")
-    for _, row in ipairs(errors) do
-      local more = flat(steps(row:text(4)), 300)
-      say("- " .. row:text(1) .. " " .. row:text(2) .. " " .. cell(row:text(3)) .. (if more == "" then "" else " `" .. more .. "`" end))
+    local rows: mut {{string}} = {}
+    for i, row in ipairs(errors) do
+      local name, more = flat(row:text(3), 40), flat(steps(row:text(4)), 300)
+      rows[i] = { row:text(1), row:text(2), if name == "" then "" else "`" .. name .. "`" end, if more == "" then "" else "`" .. more .. "`" end }
     end
+    say(Table.text({ "when", "kind", "name", "more" }, rows))
   end
   return table.concat(out, "\n") .. "\n"
 end

@@ -13,6 +13,7 @@ local Proc = require("cosmic.proc")
 local Shape = require("cosmic.shape")
 local Sqlite = require("cosmic.sqlite")
 local String = require("cosmic.string")
+local Table = require("lib.table")
 
 local FACTS <const> = Shape.record_of("lib.host.Facts")
 
@@ -58,8 +59,8 @@ local function agents(): string
 end
 
 --- Returns the times of the last start, and the last errors of the page, from the records of `Measure`. There can be none yet.
-local function records(): (string, {string})
-  local errors: mut {string} = {}
+local function records(): (string, {{string}})
+  local errors: mut {{string}} = {}
   local opened, _ = Sqlite.open(Env.get("COSMIC_MEASURE") or "", { reads_only = true })
   if opened == nil then return "", errors end
   local db <close> = opened
@@ -74,7 +75,7 @@ local function records(): (string, {string})
   for _, row in ipairs(rows or {}) do
     local more, _ = Json.decode_object(row:text(3))
     local message = Json.string_of((more or {})["message"]) or ""
-    errors[#errors + 1] = "- " .. row:text(1) .. " `" .. (row:text(2) .. " " .. message):gsub("%s+", " "):gsub("`", "'") .. "`"
+    errors[#errors + 1] = { row:text(1), "`" .. (row:text(2) .. " " .. message):gsub("%s+", " "):gsub("`", "'") .. "`" }
   end
   return table.concat(starts, ", "), errors
 end
@@ -115,7 +116,7 @@ local starts, errors = records()
 say("Last start", starts)
 
 local report = "# Info\n\n" .. table.concat(out, "\n") .. "\n" ..
-  (if #errors > 0 then "\n## Last errors of the page\n\n" .. table.concat(errors, "\n") .. "\n" else "" end) ..
+  (if #errors > 0 then "\n## Last errors of the page\n\n" .. Table.text({ "when", "error" }, errors) else "" end) ..
   "\nNothing of this was sent. You can copy it into a report. [Measure](<!Measure>) shows what is slow, and [Help](<!Help>) opens the guide.\n"
 
 -- In a window of its own, the text is rendered. A Shell, a script or an agent only prints it.

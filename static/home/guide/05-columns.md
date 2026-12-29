@@ -41,7 +41,7 @@ Some browsers use Cmd and a number for their tabs. In that case, [install the pa
 ## find a window
 
 - `Map` shows all windows at once, small. Click one to go to it. Drag windows and columns there to move them.
-- `List` shows the names of all windows, also of programs that have no place on the page.
+- `List` shows a table of all windows, also of programs that have no window on the page.
 - `Tidy` closes empty columns and the output of programs that ended. Your texts and agents stay.
 
 ## try it
