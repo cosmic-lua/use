@@ -309,6 +309,11 @@ local function show(address: string): (true) | (nil, Failure)
   return true
 end
 
+--- Returns the arguments of `Agent` that start another agent of this kind: the company, the model, and the effort if the person chose one.
+local function own_kind(): string
+  return (company_of(model) or "any") .. " " .. model .. (if effort ~= "" then " " .. effort else "" end)
+end
+
 local function good(text: string): Tools.Result return { text = text, is_error = false } end
 local function bad(why: Failure | string): Tools.Result
   local text = tostring(why)
@@ -502,7 +507,9 @@ local TOOLS <const>: {Tools.Tool} = {
     step("ran `` " .. (String.split(line, "\n")[1] or "") .. " ``")
     -- `win state` in this line prints the report of the line, so that it does not replace the state of the agent.
     local script = "unset FROM; export REPORTS=print FROMID=$WINDOWID; " .. (Env.get("COMMANDS") or "") .. line
-    local handle, why = Child.start({ assert(Proc.executable()), "sh", "-c", script }, { stdin = "null", stdout = "stream", stderr = "stdout", timeout_ns = Clock.seconds(120) })
+    local env = Env.all()
+    env["AGENT"] = own_kind()
+    local handle, why = Child.start({ assert(Proc.executable()), "sh", "-c", script }, { env = env, stdin = "null", stdout = "stream", stderr = "stdout", timeout_ns = Clock.seconds(120) })
     if handle == nil then return bad(why) end
     local pieces: mut {string} = {}
     local result: Child.Result? = nil
@@ -933,11 +940,9 @@ local function serve()
   if not held then answers(first.model) end
   --- What the model learns with the next words after a change of the model or the effort.
   local turned = ""
-  --- Returns how the agent starts others of its kind.
-  local function another(): string
-    return "`win run -i Agent " .. (company_of(model) or "any") .. " " .. model .. (if effort ~= "" then " " .. effort else "" end) .. "` starts another agent of your kind."
-  end
-  local where = "Your id is " .. own .. ", which is also the id of your window and of your session. Your folder is " .. cwd .. ". A name without a / at the start is relative to it. " .. another()
+  -- This text stays the same for the whole session, also after a new start. Otherwise the cache of the model misses, and Claude refuses its earlier
+  -- thinking. So it does not name the model or the effort: `run` gives them in the variable AGENT.
+  local where = "Your id is " .. own .. ", which is also the id of your window and of your session. Your folder is " .. cwd .. ". A name without a / at the start is relative to it."
   --- Says that the conversation is not stored from now on.
   local function unstored(why: Failure)
     if stores then tell("*This conversation is not stored: " .. tostring(why) .. "*") end
@@ -1072,7 +1077,7 @@ local function serve()
       if now.model ~= agent.model or level(now.model) ~= agent.effort or other then
         agent.model, agent.effort, by = now.model, level(now.model), its
         answers(now.model)
-        turned = "The person changed your model or effort. Now " .. another() .. " "
+        turned = "The person changed your model or effort. Now they are: " .. own_kind() .. ". "
         if if stores then its ~= (wrote or its) else other end then
           tell("*" .. (if its == "" then "This model does not know what was said here before." else its .. " does not know what the last model said." end) ..
               (if stores then " It can read it in the session of this window." else "" end) .. "*")

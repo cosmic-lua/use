@@ -68,6 +68,31 @@ local function test_an_agent_keeps_its_session()
   end)
 end
 
+--- The system prompt stays the same after a change of the effort and a new start, or the cache of the model misses. `run` knows the kind of the agent.
+local function test_the_system_prompt_stays_the_same()
+  Model.run(function(said, role)
+    if role == "tool" then return "It is " .. said end
+    return if said:find("kind", 1, true) ~= nil then { name = "run", input = { line = "echo [$AGENT]" } } else "I heard " .. said end
+  end, function(desk, model)
+    desk:line("+OpenRouter", "hello")
+    desk:text("+OpenRouter", "I heard hello")
+    desk:status("+OpenRouter", "done")
+    local system = model.system
+    assert(system:find("Your folder is", 1, true) ~= nil, system)
+    desk:line("+OpenRouter", "Effort high")
+    desk:text("+OpenRouter", "with high effort")
+    desk:line("+OpenRouter", "your kind?")
+    desk:text("+OpenRouter", "It is [openrouter maker/played high]")
+    desk:status("+OpenRouter", "done")
+    assert(model.system == system, model.system)
+    local again = Desk.again(desk)
+    again:line("+OpenRouter", "back")
+    again:text("+OpenRouter", "I heard back")
+    assert(model.system == system, model.system)
+    again:close()
+  end)
+end
+
 --- After a turn of Claude Code, the API continues the same session, and does not receive the calls of Claude Code.
 local function test_the_api_after_claude_code()
   Model.run(function(said) return "I heard " .. said end, function(desk, model)
