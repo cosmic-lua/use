@@ -21,7 +21,7 @@ class Reader: Text {
   func source(_ at: Int) -> Int { at }
   /// The scrollbar shows this height, so it is exactly that of the text with the space around it. AppKit also asks in the middle of a layout, when nobody
   /// knows it: a wrong height there can show or hide the scrollbar, which changes the width of the text and starts the layout again, without an end.
-  override var full: CGFloat? { aside || layoutManager!.firstUnlaidCharacterIndex() < storage.length ? nil : (laid + 2 * textContainerInset.height).rounded(.up) }
+  override var full: CGFloat? { aside || layoutManager!.firstUnlaidCharacterIndex() < content.length ? nil : (laid + 2 * textContainerInset.height).rounded(.up) }
   /// Whether this is a text in a comment. The program does not know it.
   var aside: Bool { false }
 
