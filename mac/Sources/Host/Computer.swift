@@ -6,13 +6,14 @@ import Foundation
 public final class Computer: @unchecked Sendable {
   /// Its address, such as `http://localhost:8100`.
   public let address: String
-  /// The file with the cookie of the sign-in, which is valid until `cosmic machine --page` ends, and the folder where the machine finds the names of the sockets.
+  /// The file with the cookie of the sign-in, which all environments of the app share and which is valid until `cosmic machine --page` ends, and the folder where the machine finds the names of the sockets.
   private let file: URL, folder: URL
   private let lock = NSLock(), session: URLSession
   private var cookie = ""
 
-  public init(_ places: Places) {
-    address = places.computer; file = places.disk.appendingPathComponent("computer.cookie"); folder = places.disk.appendingPathComponent("root/run")
+  /// `cookie` is the folder of that file. Without it, that is the folder of the disk.
+  public init(_ places: Places, cookie its: URL? = nil) {
+    address = places.computer; file = (its ?? places.disk).appendingPathComponent("computer.cookie"); folder = places.disk.appendingPathComponent("root/run")
     let how = URLSessionConfiguration.ephemeral; how.httpShouldSetCookies = false; how.httpCookieAcceptPolicy = .never; how.connectionProxyDictionary = [:]; how.httpMaximumConnectionsPerHost = 256
     // A connection can be silent for hours, such as while Claude Code waits for the person.
     how.timeoutIntervalForRequest = 604800

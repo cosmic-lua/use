@@ -66,7 +66,8 @@
         {
           name: "print why it failed, and the pictures as base64",
           if: "always() && inputs.what == 'test'",
-          run: "xcrun xcresulttool get test-results tests --path o/ios/test.xcresult | grep '\"name\"' | cut -c1-600; xcrun xcresulttool export attachments --path o/ios/test.xcresult --output-path o/ios/pictures; cd o/ios/pictures && jq -r '.[].attachments[] | [.exportedFileName, .suggestedHumanReadableName] | @tsv' manifest.json | while IFS=$'\\t' read -r file name; do case \"$file\" in *.txt) grep -A60 '^Process: *cosmic ' \"$file\" | cut -c1-200 || true; continue;; *.mp4) continue;; esac; sips -Z 1000 -s format jpeg -s formatOptions 50 \"$file\" --out one.jpg >/dev/null && echo \"PICTURE $name $(base64 -i one.jpg)\"; done",
+          env: {DEVICE: "${{ inputs.device }}"},
+          run: "xcrun simctl spawn \"$DEVICE\" log show --last 40m --style compact --predicate 'process == \"cosmic\" AND (subsystem == \"as.cosmic.app\" OR eventMessage CONTAINS \"machine\")' | cut -c1-300 || true; xcrun xcresulttool get test-results tests --path o/ios/test.xcresult | grep '\"name\"' | cut -c1-600; xcrun xcresulttool export attachments --path o/ios/test.xcresult --output-path o/ios/pictures; cd o/ios/pictures && jq -r '.[].attachments[] | [.exportedFileName, .suggestedHumanReadableName] | @tsv' manifest.json | while IFS=$'\\t' read -r file name; do case \"$file\" in *.txt) grep -A60 '^Process: *cosmic ' \"$file\" | cut -c1-200 || true; continue;; *.mp4) continue;; esac; sips -Z 1000 -s format jpeg -s formatOptions 50 \"$file\" --out one.jpg >/dev/null && echo \"PICTURE $name $(base64 -i one.jpg)\"; done",
         },
         {
           name: "sign it and send it to TestFlight",

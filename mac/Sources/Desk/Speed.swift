@@ -10,7 +10,7 @@ import Host
 
   let records: Measures
   private weak var page: Page?
-  private let disk: URL
+  private let disk: () -> URL?
   /// The calls of the program that it has not done: what each one is, and when it began.
   private var sent: [Int: (name: String, at: TimeInterval)] = [:]
   /// The keys and presses since the last picture: when each one happened, and when the app got it.
@@ -24,7 +24,7 @@ import Host
   /// The clock of the events.
   static var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
 
-  init(_ page: Page, disk: URL, send: @escaping (String) -> Bool) {
+  init(_ page: Page, disk: @escaping () -> URL?, send: @escaping (String) -> Bool) {
     self.page = page; self.disk = disk; records = Measures(quiet: ["draw", "size"], send: send)
     let when: CFRunLoopActivity = [.afterWaiting, .beforeWaiting]
     // The last place is after the drawing.
@@ -105,7 +105,7 @@ import Host
     if sizing == nil { sizing = .scheduledTimer(withTimeInterval: 300, repeats: true) { [weak self] _ in MainActor.assumeIsolated { if self?.page?.window?.isVisible == true { self?.sizes() } } } }
   }
   private func sizes() {
-    let disk = disk
+    guard let disk = disk() else { return }
     // The disk can have many files, so this does not keep the person waiting.
     Task { @MainActor [weak self] in
       let stored = await Task.detached(priority: .utility) { Self.size(of: disk) }.value
