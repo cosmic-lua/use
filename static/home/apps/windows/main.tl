@@ -12,6 +12,7 @@
 ---   to a write has the id of the window that it opened or started, or of the column that it made, as `began`.
 --- - `ID/body` is the text of a window. A write to `ID/add` appends to it. A read with `take` also empties the body, in one step.
 --- - `ID/sel` is the text that the person has selected in a window, below its address, or nothing. The host answers with the selection of this moment.
+--- - `ID/to` is the id of the window that gets the text at `Send`, or nothing.
 --- - `ID/ran` is the line that made the text of a window, or nothing.
 --- - `ID/event` has the events of a window, for the program that follows it.
 --- - `ID/status` is Markdown that shows at the right of the tag, such as a clock or a button. It is not part of the text of the tag.
@@ -40,6 +41,11 @@
 --- before the text that the person types at the end. Enter there sends that line as an event `line` with `typed`, and it is then a part of the output.
 --- Pasted lines are one such event. Enter in a line above sends that line too, without `typed`: it did not become a part of the output, so the program
 --- shows it again. Such a program is restarted for a line, as one with `input` is, but `Send` gives it no texts.
+---
+--- A program that writes `compose` leaves the text of its window to the person, who writes there and sends it (apps/Say/main.tl). `Send` and `Now` are then
+--- in the tag, and the text counts as Markdown. The line after the bar does not run. It is a link: the name or the id of the window that receives the
+--- text. Such a program receives a press on another word of its tag, and is restarted for it if it has ended. `fixed LINES` gives a window the height
+--- of that many lines, and the others in its column share the rest.
 
 local Channel = require("cosmic.channel")
 local Child = require("cosmic.child")
@@ -152,6 +158,12 @@ local record Part
   mut waiting?: mut {string}
   --- The number of bytes of the body before the text that the person types for the program, if the program wrote `console`.
   mut console?: integer
+  --- Whether the text belongs to the person, though a program made the window: it wrote `compose`. `link` is the last line after the bar that named a
+  --- window which takes text.
+  mut compose?: boolean
+  mut link?: string
+  --- The number of lines that the window shows, if a program wrote `fixed`. It is not whole if the person has dragged the window to another size.
+  mut fixed?: number
   --- Whether the output of a console ended with `\r`: what follows replaces its last line, as in a terminal.
   mut returned?: boolean
   --- The folder of the program, if the name of the window cannot show it: a name in a tag is one word.
@@ -438,6 +450,17 @@ local record Going
   --- Returns the commands that have nothing to do in a window now, with a space between them.
   mut none: function(window: Part): string
   mut complete: function(part: Part?, text: string): (true) | (nil, Failure)
+  --- Gives the windows of a column with `fixed` their heights, and the others in view the rest. Returns whether a size changed.
+  mut fixes: function(column: Part): boolean
+  --- The height of a window that shows `lines` lines, and the number of lines in a height.
+  mut lined: function(window: Part, lines: number): number
+  mut lines_in: function(window: Part, height: number): number
+  --- Returns the words after the bar of a window that name the receiver of its text, and that window if it takes text.
+  mut linked: function(window: Part): (string, Part?)
+  --- Shows the output of the program of a window. The text of a window with `compose` belongs to the person, so there it goes to `+Errors`.
+  mut printed: function(window: Part, text: string)
+  --- Remembers the receiver of a window with `compose`, before the words after the bar change.
+  mut links: function(window: Part)
 end
 local going: Going = {
   recently = "", recent = function(): Part? return nil end, keys = function() end, target = function(part: Part?, _: Words.Word): Part?
@@ -507,7 +530,14 @@ local going: Going = {
   end, picks = function(_: Part?)
   end, pick = function(_: Part?, _: string): (true) | (nil, Failure) return true end,
   none = function(_: Part): string return "" end,
-  complete = function(_: Part?, _: string): (true) | (nil, Failure) return true end,
+  complete = function(_: Part?, _: string): (true) | (nil, Failure) return true end, fixes = function(_: Part): boolean
+    return false
+  end,
+  lined = function(_: Part, lines: number): number return lines end, lines_in = function(_: Part, height: number): number
+    return height
+  end,
+  linked = function(_: Part): (string, Part?) return "", nil end, links = function(_: Part) end, printed = function(_: Part, _: string)
+  end,
 }
 
 local function tell(what: Host.Message)
@@ -632,9 +662,10 @@ local function tagged(part: Part)
   worded(part.id, part.tag, if part.windows == nil then part else nil end)
 end
 
---- Returns true if the text belongs to no file and no program, as in +Plan. The person can then write and send it.
+--- Returns true if the text belongs to no file and no program, as in +Plan, or if the program leaves it to the person. The person can then write and
+--- send it.
 local function is_free(window: Part): boolean
-  return window.windows == nil and prints(window) and window.ran == nil
+  return window.windows == nil and prints(window) and (window.ran == nil or window.compose == true)
 end
 
 --- The names of the available views.
@@ -693,7 +724,10 @@ local function offer(window: Part)
   if draws or not window.rendered or #(window.steps or {}) > 0 then out[#out + 1] = "Undo" end
   if draws or not window.rendered or #(window.undone or {}) > 0 then out[#out + 1] = "Redo" end
   if (not window.rendered or window.changed) and not prints(window) then out[#out + 1] = "Put" end
-  if window.running ~= nil and window.begins ~= true then out[#out + 1] = "Stop" end
+  -- In a window for a text to an agent, `Stop` would look like one for the agent.
+  if window.running ~= nil and window.begins ~= true and window.compose ~= true then
+    out[#out + 1] = "Stop"
+  end
   if draws then
     for _, word in ipairs(Sheet.COMMANDS) do
       out[#out + 1] = word
@@ -740,7 +774,7 @@ local function offer(window: Part)
 end
 
 local function state(window: Part): Host.State
-  return { rendered = window.rendered, running = window.running ~= nil, changed = window.changed, input = window.input == true, free = is_free(window), fits = window.ran ~= nil and window.input ~= true and window.console == nil, console = window.console ~= nil, asks = window.asks, markdown = is_free(window) or kind_of(name_of(window)) == "markdown" }
+  return { rendered = window.rendered, running = window.running ~= nil, changed = window.changed, input = window.input == true, free = is_free(window), fits = window.ran ~= nil and window.input ~= true and window.console == nil and window.compose ~= true and window.fixed == nil, console = window.console ~= nil, asks = window.asks, markdown = is_free(window) or kind_of(name_of(window)) == "markdown" }
 end
 
 --- The collapsed sections of the windows (lib/sections.tl).
@@ -787,7 +821,7 @@ local function colored(window: Part)
   Poll.spawn(function()
     local _, _ = Clock.sleep(Clock.ms(8))
     window.coloring = nil
-    local language = Highlight.language(name_of(window))
+    local language: Highlight.Language? = if window.compose == true then "markdown" else Highlight.language(name_of(window)) end
     local text = window.body
     if window.rendered or parts[window.id] ~= window then return end
     Outline.sent(window)
@@ -1108,6 +1142,10 @@ local function add_output(window: Part, text: string)
     Console.adds(window, said)
     return
   end
+  -- The person can undo what a program adds to their own text.
+  if window.compose == true and #window.body + #said <= MOST.body then
+    remember(window, window.body .. said, false)
+  end
   if #window.body + #said > MOST.body then
     set_body(window, String.as_utf8((window.body .. said):sub(-MOST.body // 2)))
   else
@@ -1115,7 +1153,11 @@ local function add_output(window: Part, text: string)
     going.unkept = true
     sent_body(window, said)
     -- Fast output is drawn only a few times each second.
-    if first then
+    if window.compose == true then
+      drawn(window)
+      colored(window)
+      offer(window)
+    elseif first then
       drawn(window)
     elseif window.rendered then
       caught_up(window, true)
@@ -1184,6 +1226,9 @@ end
 going.shows = function(id?: string, stays?: boolean)
   for _, one in pairs(sizes.windows) do
     one.high = nil
+  end
+  for _, column in ipairs(columns) do
+    local _ = going.fixes(column)
   end
   changed({ kind = "layout", id = id, columns = going.layout() })
   if stays ~= true then going.meets() end
@@ -1284,6 +1329,44 @@ local function in_pixels(column: Part)
   for _, one in ipairs(column.windows or {}) do
     one.size = if sum > 0 then (one.size / sum) * height else height / #windows end
   end
+end
+
+going.lined = function(window: Part, lines: number): number
+  local its = (going.theme or {}).sizes or {}
+  -- A host has 14 points above a text and below it, and a line between two windows.
+  return tag_height(window) + lines * (its.mono_size or 14) * (its.spacing or 1.4) + 29
+end
+going.lines_in = function(window: Part, height: number): number
+  return math.max((height - going.lined(window, 0)) / (going.lined(window, 1) - going.lined(window, 0)), 1)
+end
+
+going.fixes = function(column: Part): boolean
+  -- On a phone, each window fills the page. After a click on a handle, the person has chosen the heights.
+  local given = going.view.given[column.id]
+  if going.view.single or (given ~= nil and given!.how ~= "share") then return false end
+  local fixed, others, rest, count = 0.0, 0, 0.0, 0
+  local windows = seen_in(column)
+  for _, one in ipairs(windows) do
+    if one.fixed ~= nil then
+      fixed, count = fixed + going.lined(one, one.fixed!), count + 1
+    else
+      others = others + 1
+    end
+  end
+  if count == 0 or others == 0 then return false end
+  in_pixels(column)
+  for _, one in ipairs(windows) do
+    if one.fixed == nil then rest = rest + one.size end
+  end
+  local room = sizes.columns[column.id] or 800
+  -- The others keep at least their tags.
+  local part, moved = math.max(math.min(1, (room - others * MOST.tag) / fixed), 0.1), false
+  for _, one in ipairs(windows) do
+    local size = if one.fixed ~= nil then going.lined(one, one.fixed!) * part elseif rest > 0 then (one.size / rest) * (room - fixed * part) else (room - fixed * part) / others end
+    moved = moved or math.abs(size - one.size) > 1
+    one.size = size
+  end
+  return moved
 end
 
 --- Enlarges `window` as Acme does: it takes lines from the windows below and above, the nearest first, and at most half of each.
@@ -1523,6 +1606,9 @@ going.divided = function(part: Part, size: number): (true) | (nil, Failure)
         local both = above.size + one.size
         above.size = View.divided(both, size)
         one.size = both - above.size
+        for _, its in ipairs({ above, one }) do
+          if its.fixed ~= nil then its.fixed = going.lines_in(its, its.size) end
+        end
         going.view.given[column.id], done = nil, true
       end
     end
@@ -1768,7 +1854,9 @@ local function called_so(name: string, folder: string): Part?
   local found: Part? = nil
   for _, one in pairs(parts) do
     if one.windows == nil and prints(one) and place(name_of(one)):lower() == path then
-      if one.input == true or one.console ~= nil or one.running ~= nil then return one end
+      if one.input == true or one.console ~= nil or one.compose == true or one.running ~= nil then
+        return one
+      end
       found = one
     end
   end
@@ -1782,6 +1870,14 @@ local function trouble(from: Part, text: string)
     new_window(output_column(from), short(folder .. "/+Errors") .. " | ", from)
   appear(window)
   add_output(window, text .. "\n")
+end
+
+going.printed = function(window: Part, text: string)
+  if window.compose == true then
+    trouble(window, (text:gsub("\n$", "")))
+  else
+    add_output(window, text)
+  end
 end
 
 --- Returns the content of a file, or the entries of a folder, sorted by `order` (lib/folder.tl).
@@ -1987,7 +2083,7 @@ end
 
 --- Returns true if the window shows the output of a program that has ended, and nobody changed that output.
 local function is_over(window: Part): boolean
-  return window.windows == nil and prints(window) and window.running == nil and window.input ~= true and window.console == nil and #(window.steps or {}) == 0 and (window.ran ~= nil or Fs.basename(name_of(window)) == "+Errors")
+  return window.windows == nil and prints(window) and window.running == nil and window.input ~= true and window.console == nil and window.compose ~= true and #(window.steps or {}) == 0 and (window.ran ~= nil or Fs.basename(name_of(window)) == "+Errors")
 end
 
 --- Finds a window by its id, its name or the file that it shows.
@@ -2336,7 +2432,7 @@ local function free_name(name: string): string
   local free, count = name, 1
   while true do
     local there = called_so(free, HOME)
-    if there == nil or (there.input ~= true and there.console == nil and there.running == nil) then
+    if there == nil or (there.input ~= true and there.console == nil and there.compose ~= true and there.running == nil) then
       return free
     end
     count = count + 1
@@ -2402,7 +2498,7 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
       known = one
     end
   end
-  local window = if from.windows == nil and prints(from) and apart ~= true and not moves and not quiet then from
+  local window = if from.windows == nil and prints(from) and apart ~= true and not moves and not quiet and (again == true or from.compose ~= true) then from
     elseif known ~= nil then known
     else made_window(free_name(called) .. " | ") end
   if window ~= from and window ~= known then window.waits = from.waits or from.id end
@@ -2463,18 +2559,20 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
   local handle, why = Child.start(argv,
     { cwd = there, env = env, stdin = if input == nil then "null" else nil end, input = input, stdout = "stream", stderr = "stdout", timeout_ns = Child.FOREVER })
   -- A program that takes lines keeps its text when it restarts, as an agent keeps its transcript.
-  if window.ran ~= line then window.input, window.console, window.folder = nil, nil, nil end
+  if window.ran ~= line then
+    window.input, window.console, window.folder, window.compose, window.link, window.fixed = nil, nil, nil, nil, nil, nil
+  end
   if window.console == nil then
     window.folder = if cwd:find("[%s|]") ~= nil then cwd else nil end
   end
   window.ran = line
-  if window.input ~= true and window.console == nil then
+  if window.input ~= true and window.console == nil and window.compose ~= true then
     window.steps, window.undone = nil, nil
     if window.rendered or window.body == "" then set_body(window, "") else window.old = true end
   end
   if handle == nil then
     appear(window)
-    add_output(window, tostring(why) .. "\n")
+    going.printed(window, tostring(why) .. "\n")
     return
   end
   going.children[handle.pid] = true
@@ -2520,7 +2618,7 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
           if first then rename() end
           first = false
           if window.away ~= true or window.quiet == true then appear(window) end
-          add_output(window, parsed.text)
+          going.printed(window, parsed.text)
         end
         going.reported(window, parsed.reports)
       end
@@ -2537,7 +2635,7 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
     -- The start of a report that did not come is output.
     if #(window.rest or "") > 0 and #window.rest! < 7 then
       appear(window)
-      add_output(window, window.rest!)
+      going.printed(window, window.rest!)
     end
     if window.records ~= nil then State.ended(window.records!) end
     -- A result stays until the person has seen it, so its window stays too.
@@ -2548,9 +2646,9 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
       told_status(window)
     end
     happened(window, { kind = "ended" })
-    if status ~= 0 and not ((window.input == true or window.console ~= nil) and status == 130) then
+    if status ~= 0 and not ((window.input == true or window.console ~= nil or window.compose == true) and status == 130) then
       appear(window)
-      add_output(window, "exit " .. tostring(status) .. "\n")
+      going.printed(window, "exit " .. tostring(status) .. "\n")
     end
     if window.waits ~= nil then
       -- The command had no output, so remove its hidden window.
@@ -2560,7 +2658,7 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
       going.stir()
       return
     end
-    if window ~= from and window.body == "" and status == 0 and window.input ~= true and window.console == nil and #window.followers == 0 and not left then
+    if window ~= from and window.body == "" and status == 0 and window.input ~= true and window.console == nil and window.compose ~= true and #window.followers == 0 and not left then
       -- The old output is removed, and there is no new output.
       close(window)
       return
@@ -3120,8 +3218,15 @@ end
 
 --- Sets the line after the bar of a tag.
 local function set_line(window: Part, line: string)
+  -- The words of a comment on the text stay in the tag, and the line comes back after them.
+  if window.compose == true and going.typing(window).how ~= nil then
+    going.typing(window).kept = line
+    going.stir()
+    return
+  end
   local left = halves(window.tag)
   window.tag = left .. "| " .. line
+  going.typing(window):put(line)
   tagged(window)
 end
 
@@ -3347,14 +3452,25 @@ end
 --- The window whose program the person last talked to.
 local spoken = ""
 
+going.linked = function(window: Part): (string, Part?)
+  -- During a search or a comment, the words in the tag are others. The line from before comes back.
+  local named = if window.compose == true and going.typing(window).how ~= nil then going.typing(window).kept else after_bar(window) end
+  local there = if named ~= "" then window_of(named, name_of(window)) else nil end
+  return named, if there ~= nil and there.input == true then there else nil end
+end
+
+going.links = function(window: Part)
+  if window.compose ~= true then return end
+  local named, there = going.linked(window)
+  if there ~= nil then window.link = named end
+end
+
 --- Returns the window whose program receives a text of `window`: the one named in the line of its tag, else the one that the person last talked
---- to, else the last one that takes lines.
+--- to, else the last one that takes lines. A window with `compose` sends only to the one that its tag names.
 local function reader(window: Part): Part?
-  local named = after_bar(window)
-  if named ~= "" then
-    local there = window_of(named, name_of(window))
-    if there ~= nil and there.input == true then return there end
-  end
+  local _, there = going.linked(window)
+  if there ~= nil then return there end
+  if window.compose == true then return nil end
   local last = parts[spoken]
   if last ~= nil and last.input == true then return last end
   local found: Part? = nil
@@ -3369,11 +3485,12 @@ end
 --- Shows the receiver at the right of each tag that contains `Send`.
 local function addressed()
   for _, one in pairs(parts) do
-    if one.windows ~= nil or one.ran ~= nil or (not is_free(one) and (" " .. halves(one.tag) .. " "):find(" Send ", 1, true) == nil) then
+    if one.windows ~= nil or (one.ran ~= nil and one.compose ~= true) or (not is_free(one) and (" " .. halves(one.tag) .. " "):find(" Send ", 1, true) == nil) then
       continue
     end
     local to = reader(one)
-    local status = if to ~= nil then "to [" .. called_by(to, one.id) .. "](<" .. called_by(to, one.id) .. ">)" else "" end
+    local named = going.linked(one)
+    local status = if to ~= nil then "to [" .. called_by(to, one.id) .. "](<" .. called_by(to, one.id) .. ">)" elseif one.compose == true and named ~= "" then "`" .. named:gsub("`", "") .. "` takes no text" else "" end
     if status ~= (one.status or "") then
       one.status = status
       told_status(one)
@@ -3405,6 +3522,10 @@ local function send(from: Part, now: boolean): (true) | (nil, Failure)
   text = String.trim(text)
   if text == "" then return true end
   local to = if takes then from else reader(from) end
+  if to == nil and from.compose == true then
+    local named = going.linked(from)
+    return nil, Failure.new("Send: " .. (if named ~= "" then named .. " takes no text. Write" else "write" end) .. " the name of an agent after the bar, or press Tab there")
+  end
   if to == nil then
     return nil, Failure.new("Send: there is no agent to receive this. Type Claude, Gemini or Agent in a tag, and press Enter")
   end
@@ -3695,7 +3816,7 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
   -- Puts the cursor at the end of the tag, or of the text of a console, if the person started the program of this window just now.
   cursor = function(window: Part): (true) | (nil, Failure)
     if Clock.monotonic_ns() - (going.spoke or -Clock.seconds(5)) < Clock.seconds(5) then
-      tell({ kind = "cursor", id = window.id })
+      tell({ kind = if window.compose == true then "focus" else "cursor" end, id = window.id })
     end
     return true
   end,
@@ -3749,6 +3870,26 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
   console = function(window: Part): (true) | (nil, Failure)
     window.console = window.console or #window.body
     stated(window)
+    return true
+  end,
+  -- The program of this window leaves the text to the person, who sends it to the window that the line after the bar names.
+  compose = function(window: Part): (true) | (nil, Failure)
+    window.compose = true
+    -- The output of the program before is no text of the person.
+    if window.old == true then set_body(window, "") end
+    stated(window)
+    colored(window)
+    return true
+  end,
+  -- `fixed LINES` keeps the window that many lines high.
+  fixed = function(window: Part, rest: string): (true) | (nil, Failure)
+    local lines = tonumber(rest)
+    if lines == nil or not (lines >= 1 and lines <= 100) then
+      return nil, Failure.new("fixed: write a number of lines from 1 to 100, such as fixed 3")
+    end
+    window.fixed = lines
+    stated(window)
+    if window.waits == nil then going.shows(window.id, true) end
     return true
   end,
   -- `folder PATH` names the folder of the program, for one with a space in its name. Without a path, the name of the window shows the folder again.
@@ -3951,7 +4092,10 @@ local function enter(part: Part?, what: {string: Json.Value}, does: Does, commen
   --- Remembers the line, and empties the bar if the person has just typed the line there. Other words stay, as they can be there for clicks.
   local function used()
     going.ran(part, line)
-    if fresh_line then going.retag(part, String.trim((halves(tag))) .. " | ") end
+    -- After a command, the name of the receiver comes back.
+    if fresh_line then
+      going.retag(part, String.trim((halves(tag))) .. " | " .. (if part ~= nil and part.compose == true then part.link or "" else "" end))
+    end
   end
   --- The words were not for the text, or have gone to the program.
   local function done()
@@ -3981,7 +4125,9 @@ local function enter(part: Part?, what: {string: Json.Value}, does: Does, commen
     local last = dot_of(window).past - 1
     window.selected = nil
     tell({ kind = "select", id = window.id, from = Lines.units(window.body, last), to = Lines.units(window.body, last) })
-    if not asking then going.typing(window).kept = "" end
+    if not asking then
+      going.typing(window).kept = if window.compose == true then window.link or "" else "" end
+    end
     going.unmode(window, true)
     return true
   end
@@ -4009,6 +4155,14 @@ local function enter(part: Part?, what: {string: Json.Value}, does: Does, commen
     if asking and (text_held ~= "" or assert(mode).comment or part.input ~= true) then
       return give()
     end
+  end
+  -- The name of the receiver stays, and the person goes on in the text. A word such as `Move 3` is a command here too.
+  -- A host empties the line at once at Enter, so the program sends the tag again.
+  if chosen == "" and part ~= nil and is_window and not asking and is_free(part) and (part.compose == true or select(2, going.linked(part)) ~= nil) and Words.of(line) == nil then
+    going.completed()
+    tagged(part)
+    focus(part)
+    return true
   end
   done()
   if chosen == "" then used() end
@@ -4291,6 +4445,10 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
         end
         if input and not heard then wake(part, event) end
         if input or (heard and pressed) then return true end
+        if pressed and part.compose == true and its == nil and not mine then
+          wake(part, event)
+          return true
+        end
       end
     end
     if its ~= nil then return control(going.target(part, its), its.does) end
@@ -4688,6 +4846,7 @@ end
 
 going.retag = function(part: Part?, tag: string)
   if part ~= nil then
+    going.links(part)
     part.tag = tag
     tagged(part)
     if part.windows == nil then
@@ -5032,6 +5191,17 @@ going.complete = function(part: Part?, text: string): (true) | (nil, Failure)
     end
   end
   table.sort(names)
+  -- The windows that can receive the text of this one: their names, then their ids.
+  local links: mut {string}? = if part ~= nil and part.compose == true then {} else nil end
+  local link_ids: mut {string} = {}
+  if part ~= nil and links ~= nil then
+    for _, one in ipairs(ordered()) do
+      if one ~= part and one.input == true then
+        local name = called_by(one, part.id)
+        links[#links + 1], link_ids[#link_ids + 1] = name, one.id
+      end
+    end
+  end
   local commands_here: mut {string} = {}
   local known = if part == nil then { "New", "Back", "Newcol", "Tidy", "Map", "Lock", "Talk", "Draw", "Restart" }
     elseif is_window then { "New", "Look", "Next", "Previous", "More", "Less", "All", "Run", "Comment", "Bar", "Back", "Edit", "View", "Get", "Put", "Undo", "Redo", "Send", "Now", "Stop", "Del", "Map", "Talk" }
@@ -5056,7 +5226,7 @@ going.complete = function(part: Part?, text: string): (true) | (nil, Failure)
   if in_body then before, commands_here = "|" .. before, {} end
   local found = Complete.find({
     before = before,
-    comment = about or asking,
+    comment = about or asking, links = links, link_ids = link_ids,
     prose = is_window and (about or asking or (part ~= nil and part.input == true)),
     named = is_window, commands = commands_here, windows = names, columns = #columns,
     place = function(name: string, first: boolean): string
@@ -5312,6 +5482,10 @@ local function read(path: string, asker?: string): (string) | (nil, Failure)
     -- A place that this program shows, such as that of a link, is not what the person selected.
     local its = part.selected
     return if its == nil or its["jumped"] == true or String.trim(Json.string_of(its["text"]) or "") == "" then "" else quoted_of(part, its) end
+  elseif part.windows == nil and file == "to" then
+    -- A program that takes lines gets the words of its own window.
+    local to = if part.input == true then part else reader(part) end
+    return if to ~= nil then to.id else "" end
   elseif part.windows == nil and file == "ctl" then
     return assert(Json.encode_any(state(part))) .. "\n"
   elseif part.windows == nil and file == "values" then
@@ -5407,6 +5581,11 @@ local function write(path: string, data: string, person: boolean, asker?: string
         sizes.windows[id] = { tag = Json.number_of(one["tag"]) or MOST.tag, text = Json.number_of(one["text"]) or 0, high = Json.number_of(one["high"]), most = Json.number_of(one["most"]) }
       end
     end
+    local moved = false
+    for _, column in ipairs(columns) do
+      moved = going.fixes(column) or moved
+    end
+    if moved then going.shows(nil, true) end
     return true
   end
   if person and path == "page/info" then
@@ -5515,6 +5694,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
         part.holds = name_of(part)
       end
       local before = name_of(part)
+      going.links(part)
       part.tag = tag
       -- The new name of a window names its folder. The program of a console says which one it has.
       if part.windows == nil and part.console == nil and name_of(part) ~= before then
@@ -5725,10 +5905,10 @@ local function keep()
   local all: mut {Json.Value} = {}
   for id, part in pairs(parts) do
     -- A program ends with the machine, so store its window only if it contains text.
-    if (part.waits ~= nil and part.away ~= true) or (part.away == true and part.ran ~= nil and part.input ~= true and part.console == nil) then
+    if (part.waits ~= nil and part.away ~= true) or (part.away == true and part.ran ~= nil and part.input ~= true and part.console == nil and part.compose ~= true) then
       continue
     end
-    all[#all + 1] = { away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, input = part.input == true, console = part.console or Json.null, folder = part.folder or Json.null, entered = Json.array(if part.entered ~= nil then part.entered!.lines else {} end), offered = part.offered, steps = Updates.stored(part.steps), undone = Updates.stored(part.undone), ran = part.ran or "", past = Json.array(if part.past ~= nil then part.past!.lines else {} end), asker = part.asker or Json.null, holds = part.holds or "", order = part.order or "", rendered = part.rendered, changed = part.changed, blank = part.blank == true, where = if part.sections ~= nil then Outline.place(part) else part.where or "" end,
+    all[#all + 1] = { away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, input = part.input == true, console = part.console or Json.null, compose = part.compose == true, link = part.link or Json.null, fixed = part.fixed or Json.null, folder = part.folder or Json.null, entered = Json.array(if part.entered ~= nil then part.entered!.lines else {} end), offered = part.offered, steps = Updates.stored(part.steps), undone = Updates.stored(part.undone), ran = part.ran or "", past = Json.array(if part.past ~= nil then part.past!.lines else {} end), asker = part.asker or Json.null, holds = part.holds or "", order = part.order or "", rendered = part.rendered, changed = part.changed, blank = part.blank == true, where = if part.sections ~= nil then Outline.place(part) else part.where or "" end,
       column = part.windows ~= nil, body = if part.changed or part.blank == true or prints(part) or name_of(part) == "" then part.body else false end }
   end
   local ok, why = Fs.write(KEPT, assert(Json.encode({ began = "with Draw", lacking = Json.array(going.lacking), tag = if going.bar.how ~= nil then String.trim((halves(page_tag))) .. " | " .. going.bar.kept else page_tag end, past = Json.array(going.past.lines), first = going.view.first, shares = going.view:stored(), width = going.view.width, least = going.view.least, single = going.view.single, layout = assert(Json.encode_any(going.layout())), parts = Json.array(all), places = places_out(), trail = trail_out(), step = going.step, tops = going.view.tops })))
@@ -5818,6 +5998,7 @@ local function back(): boolean
     local part: Part = { id = Json.string_of(one["id"]) or "", tag = Json.string_of(one["tag"]) or "", size = Json.number_of(one["size"]) or 1, offered = Json.string_of(one["offered"]) or "",
       windows = if column then {} else nil end, body = Json.string_of(one["body"]) or "", rendered = one["rendered"] == true, changed = one["changed"] == true, blank = one["blank"] == true, input = one["input"] == true or one["asks"] == true, where = some(one["where"]), order = some(one["order"]), ran = if one["ran"] == "agent" then "Agent" else some(one["ran"]) end, past = lines_in(one["past"]), steps = Updates.restored(one["steps"]), undone = Updates.restored(one["undone"]), followers = {} }
     part.console, part.asker, part.holds = Json.integer_of(one["console"]), Json.string_of(one["asker"]), some(one["holds"])
+    part.compose, part.link, part.fixed = if one["compose"] == true then true else nil end, Json.string_of(one["link"]), Json.number_of(one["fixed"])
     part.folder, part.entered = Json.string_of(one["folder"]), lines_in(one["entered"])
     if not column and one["body"] == false then
       local data, why = got(name_of(part), part.order)
@@ -5826,7 +6007,7 @@ local function back(): boolean
       part.body = data or if Docs.holds(name_of(part)) then "" else tostring(why) end
     end
     -- The program that drew this text has ended, so nothing would handle its buttons.
-    if one["running"] == true and part.rendered and part.input ~= true then
+    if one["running"] == true and part.rendered and part.input ~= true and part.compose ~= true then
       part.body, part.console = "", if part.console ~= nil then 0 else nil end
     end
     if one["away"] == true then part.away, part.waits = true, "" end

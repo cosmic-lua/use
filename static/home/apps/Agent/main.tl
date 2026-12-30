@@ -13,7 +13,7 @@
 --- Antigravity, Gemini, GPT and OpenRouter pass theirs.
 ---
 --- The agent asks for a model if none is chosen and the company does not imply one. It asks for a key if none is stored. `Model`, `Effort` and `Key`
---- in its tag ask again. `Comments` gives the open comments on the windows to the model, and `Comments practice/` those on all files of that folder.
+--- in its tag ask again. `Say` opens a window for a longer text to this agent (apps/Say). `Comments` gives the open comments on the windows to the model, and `Comments practice/` those on all files of that folder.
 --- Any other line that the person types goes to the model.
 
 local Agent = require("cosmic.agent")
@@ -899,6 +899,11 @@ local function serve()
         -- Clear the tag only for a line that the person typed there.
         if event["kind"] == "line" and event["from"] == nil and event["of"] == nil then
           assert(Link.write(own .. "/ctl", "line"))
+        end
+        -- `Say` is for the person and not for the model: it opens a window for a longer text to this agent.
+        if event["kind"] ~= "typed" and event["from"] == nil and event["of"] == nil and String.trim(word(event, "text")) == "Say" then
+          assert(Link.run("Say"))
+          continue
         end
         local kind = kind_of(event)
         if kind ~= "setting" then
