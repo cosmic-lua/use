@@ -9,7 +9,8 @@ local settings: Settings.File = {
   -- `tag` has the words after the name.
   column = { tag = "New Sort Delcol" },
   -- `Model` and `Effort` in the tag of an agent write `model`, such as "opus" for the API of Anthropic or "claude/opus" for Claude Code, and `effort`, such as "high".
-  agent = { tag = "Comments Model Effort Key", model = "", effort = "" },
+  -- `claude_socket` is the path of the Unix socket where Claude Code answers. With "" it is /run/claude.sock, if the host of the page offers that.
+  agent = { tag = "Comments Model Effort Key", model = "", effort = "", claude_socket = "" },
 }
 
 return settings
