@@ -123,28 +123,27 @@ private final class Joint: NSObject, URLSessionWebSocketDelegate, @unchecked Sen
     let bytes: Data
     switch message { case .data(let its): bytes = its; case .string(let its): bytes = Data(its.utf8); @unknown default: return false }
     if there == nil {
-      if !bytes.isEmpty { return write(bytes) }
-      shutdown(file, SHUT_WR); return true
+      if bytes.isEmpty { shutdown(file, SHUT_WR) } else { write(bytes) }
+      return true
     }
     for line in events.take(bytes) {
       guard let event = try? JSONDecoder().decode(Event.self, from: line) else { return false }
-      if let output = event.output.flatMap({ Data(base64Encoded: $0) }) { _ = write(output) }
+      if let output = event.output.flatMap({ Data(base64Encoded: $0) }) { write(output) }
       if let error = event.error { NSLog("the socket %@ of the computer: %@", there ?? "", error); return false }
       if event.eof == true { shutdown(file, SHUT_WR) }
       if event.exit != nil { return false }
     }
     return true
   }
-  /// Returns false if the program is gone.
-  private func write(_ bytes: Data) -> Bool {
+  /// Does nothing if the program is gone: `sends` sees that, after it has sent what the program wrote last.
+  private func write(_ bytes: Data) {
     bytes.withUnsafeBytes { all in
       var at = 0
       while at < all.count {
         let done = Darwin.write(file, all.baseAddress! + at, all.count - at)
-        if done < 0, errno != EINTR { return false }
+        if done < 0, errno != EINTR { return }
         at += max(done, 0)
       }
-      return true
     }
   }
 }
