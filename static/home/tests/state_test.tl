@@ -117,6 +117,17 @@ local function test_a_tag_shows_how_long_its_program_works()
   end, { files = { ["job.sh"] = JOB } })
 end
 
+--- Two works of one program report in turn, and later one of them alone goes on.
+local function test_the_time_of_two_works()
+  local A <const>, B <const> = "\\033]7501;state=working:id=a:msg=b25l\\033\\134", "\\033]7501;state=working:id=b:msg=dHdv\\033\\134"
+  Desk.run(function(desk)
+    desk:line("home.md", "win run --column 3 sh two.sh")
+    desk:status("+sh", "\u{a0}2s")
+    desk:status("+sh", "\u{a0}3s")
+    assert(desk:window("+sh").says == "working: a, one", desk:picture())
+  end, { files = { ["two.sh"] = "echo x\nfor n in 1 2 3 4 5; do printf '" .. A .. B .. "'; sleep 0.02; done\nprintf '\\033]7501;state=done:id=b\\033\\134" .. A .. "'\nsleep 100\n" } })
+end
+
 local function test_a_report_from_inside_a_pipe()
   Desk.run(function(desk)
     desk:line("page", "List")

@@ -241,8 +241,8 @@ local record Part
   mut status?: string
   --- What the program reported about its work (lib/state.tl), and the start of a report that is not complete yet.
   mut records?: State.Records
-  --- The start of the work whose time a task keeps right in the tag.
-  mut clocked?: integer
+  --- The starts of the works whose time a task keeps right in the tag.
+  mut clocked?: mut {integer: boolean}
   mut rest?: string
   --- The microphone status, shown beside `status`.
   mut talks?: string
@@ -2458,18 +2458,22 @@ end
 local function clocked(window: Part)
   local now = State.first(window.records or {})
   local since = if now ~= nil then now.since else nil end
-  -- A task can sleep for an hour, so each work gets its own.
-  if since == window.clocked then return end
-  window.clocked = since
   if since == nil then return end
+  -- A task can sleep for an hour, so each work gets its own.
+  local all = window.clocked or {}
+  if all[since] == true then return end
+  window.clocked, all[since] = all, true
   Poll.spawn(function()
-    while parts[window.id] == window and window.clocked == since do
+    local woke = false
+    while parts[window.id] == window do
       local first = State.first(window.records or {})
-      if first == nil then break end
+      if first == nil or first.since ~= since then break end
+      if woke then told_status(window) end
+      woke = true
       local text, left = State.worked(first, Clock.now_ns())
       if text == nil or Clock.sleep(left) == nil then break end
-      if window.clocked == since then told_status(window) end
     end
+    all[since] = nil
   end)
 end
 

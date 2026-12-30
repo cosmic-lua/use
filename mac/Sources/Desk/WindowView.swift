@@ -512,14 +512,14 @@ final class Handle: NSView {
   var label = "" { didSet { if label != oldValue { needsDisplay = true; superview?.needsLayout = true } } }
   /// The state of the program, and the words for it.
   var state: String? { didSet { if state != oldValue { needsDisplay = true } } }
-  var about = "" { didSet { if about != oldValue { toolTip = about.isEmpty ? nil : about; setAccessibilityLabel(about) } } }
+  var about = "" { didSet { if about != oldValue { toolTip = about.isEmpty ? nil : about; setAccessibilityLabel(about); setAccessibilityElement(!about.isEmpty) } } }
   var pressed: (NSEvent) -> Void = { _ in }
   /// The height of the box, and one point below it for the line of the state.
   static let high = 15.0
   private var over = false { didSet { needsDisplay = true } }
   var wide: CGFloat { max(16, (words(look.ink).size().width + 8).rounded(.up)) }
   init(look: Look) {
-    self.look = look; super.init(frame: .zero); setAccessibilityElement(true); setAccessibilityRole(.image)
+    self.look = look; super.init(frame: .zero); setAccessibilityRole(.image)
     addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
   }
   required init?(coder: NSCoder) { fatalError() }
