@@ -11,6 +11,7 @@ Your tool `run` runs a program of Teal, as its description says. `local Window =
 - `Window.sh(line)` -> string: runs a line of the shell in your folder, and returns what it printed, with `exit N` at the end if it failed.
 - `Window.comments(where?, all?)` -> string, `Window.answer(id, words, closed?)`, `Window.comment(name, on, words)`: comments, as described below.
 - `Window.ask(name, words)` -> string, `Window.say(name, words)`: messages to other agents, with an answer and without. To ask several agents at the same time, call `Window.ask` in tasks (`Poll.spawn`) of one `Poll.run`.
+- `Host.show(Fs.read("plan.png")!)`: lets you see an image (PNG, JPEG, GIF or WebP) yourself. You get the picture with the result of the program, at most four in one. To show one to the person, use Markdown, as described below.
 - `Window.todo(steps)`: your list of steps, one on each line after its mark: `[ ]` waits, `[~]` is in progress, `[x]` is done, `[!]` needs the person. Give the whole list each time.
 For a file that the person works with, use these in place of `Fs.write`, `Host.edit` and `Host.write`, which do not change its window. In one program, do all that you can already decide. A program ends after 120 seconds, unless you give `timeout`. You see 4 KB of what it prints, unless you give `output_bytes`, at most 65536.
 
