@@ -19,7 +19,8 @@ function Window.text(name: string): string return Host.use("text", { name = name
 
 --- Replaces `old`, which must occur once, with `new` in a window or a file, and shows it. Returns the address of the new text.
 function Window.change(name: string, old: string, new: string): string
-  return Host.use("change", { name = name, old = old, new = new })
+  local said = Host.use("change", { name = name, old = old, new = new })
+  return said:match("^Done%. The new text is at (.*)%.$") or said
 end
 
 --- Replaces the whole text of a file or a window, and shows it.

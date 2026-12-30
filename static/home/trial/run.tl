@@ -61,7 +61,7 @@ for n = 1, 40 do
   users[n] = { name = "User" .. string.format("%02d", (n * 17) % 41), age = 20 + (n * 7) % 45, active = n % 3 ~= 0, team = regions[n % 4 + 1]! }
 end
 
-local PLAN <const> = "# Launch\n\nThe launch is on May 3. We print 200 posters.\n\n## Steps\n\n- order posters\n- book the hall\n- send teh invitations\n\n## Cost\n\nThe hall costs 400 for one day.\n"
+local PLAN <const> = "# Launch\n\nThe launch is on May 3. We print 200 posters.\n\n## Steps\n\n- order posters\n- book the hall\n- send teh invitations\n\n## Cost\n\nThe hall costs 400 for each day.\n"
 
 local TASKS <const>: {string: Task} = {
   edit = { files = { ["plan.md"] = PLAN }, opens = { "plan.md" }, asks = "In plan.md, the launch moves to May 10, and we print 350 posters.", good = function(desk, _)
