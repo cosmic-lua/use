@@ -245,6 +245,10 @@ local function test_the_comments_come_into_the_text()
     end)
     names(again, "+Say", "+Echo")
     assert(again:has("+Say2") == nil and select(2, again:window("+Say").tag:gsub("Comments", "")) == 1, again:picture())
+    -- The text still goes to the agent, which starts again for it.
+    again:press("+Say", "Send")
+    again:text("+Echo", "+Say: Look:")
+    assert(again:window("+Say").body == "", again:picture())
     again:close()
   end, { files = FILES })
 end
