@@ -28,10 +28,10 @@ Programs and agents then reach your other machines by name, for example with `co
 
 ## lock your files
 
-Type `Lock` in the tag at the top and press Enter. The page asks for a passkey, and then asks for it each time it loads.
+Type `Lock` in the tag at the top and press Enter. The first time, this only creates a passkey. Once your password manager has saved it, type `Lock` again: the page asks for the passkey, locks the files, and then asks for it each time it loads.
 
 - **Without the passkey, nobody can open your files. There is no recovery.**
-- The first lock asks for the passkey twice: to make it, and to check it. If this browser already uses a passkey for the page, `Lock` uses the same one.
+- If this browser already uses a passkey for the page, `Lock` uses the same one. If that passkey is gone and the files are not locked, `Lock new` creates another one.
 - The first lock copies all files, so it needs as much free space as they take.
 - Later, `Lock` ends all programs and locks the page again.
 - In the app for the Mac, Touch ID or the password of the Mac takes the place of the passkey. Only that Mac can open the files: a backup on another Mac does not help. Compiled copies of your programs, and the names of the commands and programs that ran, stay readable outside of the lock. Claude Code and Antigravity also keep their own copies of your conversations with them in the home folder of the Mac. Your keys stay in the keychain of the Mac.

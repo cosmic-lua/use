@@ -90,11 +90,16 @@ local function test_lock()
     it:sh("echo mine > kept; cosmic -e 'assert(require(\"cosmic.fs\").write(\"big\", string.rep(\"\\0\\1\\255x\", 5000000)))'")
     local sum = it:sh("sha256sum big kept")
     assert(sum:find("kept", 1, true) ~= nil, sum)
-    -- The person ends the ask.
+    -- The first time only creates the passkey, which a password manager may still have to store.
+    it:line("page", "Lock")
+    it:is("it says what comes next", "/The passkey is created/.test(document.body.innerText)", true)
+    it:is("it did not ask yet, and nothing changed", "[localStorage.asks, ..." .. NAMES .. "]", { "create ", "keys.json", "machine" })
+    -- The ask fails: the passkey is not stored yet, or the person ends it.
     it:js("() => { localStorage.refuses = 'yes'; }")
     it:line("page", "Lock")
     it:is("not locked", "/Not locked/.test(document.body.innerText)", true)
     it:is("nothing changed", NAMES, { "keys.json", "machine" })
+    it:is("it made no other passkey", "localStorage.asks", "create get ")
     -- The page is left while it copies.
     it:js("() => { delete localStorage.refuses; }")
     it:line("page", "Lock")
@@ -137,6 +142,13 @@ end
 local function test_a_lock_without_room()
   Page.run({}, function(it: Page)
     it:passkeys()
+    it:line("page", "Lock")
+    it:is("a passkey", "!!localStorage.passkey", true)
+    it:is("it can lock", "/The passkey is created/.test(document.body.innerText)", true)
+    -- `Lock new` makes another one.
+    it:js("() => { globalThis.first = localStorage.passkey; }")
+    it:line("page", "Lock new")
+    it:is("another passkey", "localStorage.passkey !== first", true)
     local origin = it.url:sub(1, -2)
     local used = assert(Json.number_of(it:get("async () => (await navigator.storage.estimate()).usage")))
     assert(it.page:send("Storage.overrideQuotaForOrigin", { origin = origin, quotaSize = used + 2000000 }))
