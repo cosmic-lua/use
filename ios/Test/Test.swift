@@ -100,6 +100,14 @@ final class Test: XCTestCase {
   private func runs(_ lines: String...) { for line in lines { end(); page.typeText(line + "\n"); sleep(2) } }
   // The tests run in the order of their names, and the first one needs a new disk.
   func testWords() {
+    app.launch(); waits(app.otherElements["window home.md"], 60); sleep(2)
+    runs("cd guide && Shell"); let shell = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window ' AND identifier CONTAINS 'guide/+Shell'")).firstMatch, typed = shell.textViews.element(boundBy: 1)
+    waits(shell); typed.tap(); typed.typeText("x=kept\n"); sleep(1)
+    app.buttons["Hide"].firstMatch.tap(); sleep(2); typed.tap(); sleep(2); picture("20 hidden"); typed.typeText("echo a\n"); sleep(1); picture("21 warm")
+    XCUIDevice.shared.press(.home); sleep(40); app.terminate(); app.launch()
+    waits(shell, 60); sleep(2); picture("22 cold"); typed.tap(); sleep(2); picture("23 tapped"); typed.typeText("echo b\n"); sleep(2); picture("24 typed")
+  }
+  func oldWords() {
     app.launch(); waits(page, 60); sleep(3)
     // A closed section takes no space in the rendered text, and in its source.
     runs("printf '# One\\n\\nfirst\\n\\n## Two\\n\\nhidden\\n\\n## Three\\n\\nlast\\n' > ~/heads.md", "~/heads.md")

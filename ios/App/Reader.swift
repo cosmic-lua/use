@@ -1,5 +1,7 @@
 import Host
 import UIKit
+import os
+let tracing = Logger(subsystem: "as.cosmic.app", category: "machine")
 import UIKit.UIGestureRecognizerSubclass
 
 /// What Body, the source, and Sheet, the rendered text, have in common: the marks, the selection and the menu for it.
@@ -94,9 +96,15 @@ class Reader: Text, UITextViewDelegate {
     return did
   }
 
-  func textViewDidBeginEditing(_: UITextView) { owner?.choose() }
+  override func closestPosition(to point: CGPoint) -> UITextPosition? {
+    let its = super.closestPosition(to: point)
+    if owner?.state.console == true { tracing.notice("machine closest \(point.x) \(point.y) gives \(its.map { self.offset(from: self.beginningOfDocument, to: $0) } ?? -1) of \(self.content.length), high \(self.contentSize.height), bounds \(self.bounds.height)") }
+    return its
+  }
+  func textViewDidBeginEditing(_: UITextView) { if owner?.state.console == true { tracing.notice("machine begins at \(self.selectedRange.location) of \(self.content.length)") }; owner?.choose() }
   func textViewDidEndEditing(_: UITextView) { owner?.left(); owner?.page?.rests() }
   func textViewDidChangeSelection(_: UITextView) {
+    if owner?.state.console == true { tracing.notice("machine selection \(self.selectedRange.location) of \(self.content.length): \(Thread.callStackSymbols[1..<9].map { String($0.dropFirst(4).prefix(110)) }.joined(separator: " < "), privacy: .public)") }
     // In a text to edit, iOS handles the first of two quick taps late, and then puts the cursor there after the second one has selected a word.
     if let grew, selectedRange.length == 0, ProcessInfo.processInfo.systemUptime - grew < 1, owner?.keeps() == true { return }
     owner?.selected(self)
