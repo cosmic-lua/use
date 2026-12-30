@@ -82,10 +82,10 @@ local function chosen(all: {Window}): Window?
   if from ~= nil then return from end
   local first: Window? = nil
   for _, one in ipairs(all) do
-    if state_of(one.id)["input"] ~= true then continue end
+    if state_of(one.id)["input"] ~= true or ran_in(one.id) == "Docs" then continue end
     -- Other programs take lines too. An agent reports what it does. `Docs` reports that too, but it is no agent.
     local its, _ = Link.state(one.id)
-    if its ~= nil and its.state ~= "" and ran_in(one.id) ~= "Docs" then return one end
+    if its ~= nil and its.state ~= "" then return one end
     first = first or one
   end
   return first

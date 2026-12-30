@@ -12,6 +12,7 @@
 ---   to a write has the id of the window that it opened or started, or of the column that it made, as `began`.
 --- - `ID/body` is the text of a window. A write to `ID/add` appends to it. A read with `take` also empties the body, in one step.
 --- - `ID/sel` is the text that the person has selected in a window, below its address, or nothing. The host answers with the selection of this moment.
+--- - `ID/to` is the id of the window that gets the text at `Send`, or nothing.
 --- - `ID/ran` is the line that made the text of a window, or nothing.
 --- - `ID/event` has the events of a window, for the program that follows it.
 --- - `ID/status` is Markdown that shows at the right of the tag, such as a clock or a button. It is not part of the text of the tag.
@@ -1142,7 +1143,9 @@ local function add_output(window: Part, text: string)
     return
   end
   -- The person can undo what a program adds to their own text.
-  if window.compose == true then remember(window, window.body .. said, false) end
+  if window.compose == true and #window.body + #said <= MOST.body then
+    remember(window, window.body .. said, false)
+  end
   if #window.body + #said > MOST.body then
     set_body(window, String.as_utf8((window.body .. said):sub(-MOST.body // 2)))
   else
@@ -3215,6 +3218,12 @@ end
 
 --- Sets the line after the bar of a tag.
 local function set_line(window: Part, line: string)
+  -- The words of a comment on the text stay in the tag, and the line comes back after them.
+  if window.compose == true and going.typing(window).how ~= nil then
+    going.typing(window).kept = line
+    going.stir()
+    return
+  end
   local left = halves(window.tag)
   window.tag = left .. "| " .. line
   going.typing(window):put(line)
@@ -4116,7 +4125,9 @@ local function enter(part: Part?, what: {string: Json.Value}, does: Does, commen
     local last = dot_of(window).past - 1
     window.selected = nil
     tell({ kind = "select", id = window.id, from = Lines.units(window.body, last), to = Lines.units(window.body, last) })
-    if not asking then going.typing(window).kept = "" end
+    if not asking then
+      going.typing(window).kept = if window.compose == true then window.link or "" else "" end
+    end
     going.unmode(window, true)
     return true
   end
@@ -5472,7 +5483,8 @@ local function read(path: string, asker?: string): (string) | (nil, Failure)
     local its = part.selected
     return if its == nil or its["jumped"] == true or String.trim(Json.string_of(its["text"]) or "") == "" then "" else quoted_of(part, its) end
   elseif part.windows == nil and file == "to" then
-    local to = reader(part)
+    -- A program that takes lines gets the words of its own window.
+    local to = if part.input == true then part else reader(part) end
     return if to ~= nil then to.id else "" end
   elseif part.windows == nil and file == "ctl" then
     return assert(Json.encode_any(state(part))) .. "\n"
