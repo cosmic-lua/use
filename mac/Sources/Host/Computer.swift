@@ -124,7 +124,7 @@ private final class Joint: NSObject, URLSessionWebSocketDelegate, @unchecked Sen
     for line in events.take(bytes) {
       guard let event = try? JSONDecoder().decode(Event.self, from: line) else { return false }
       if let output = event.output.flatMap({ Data(base64Encoded: $0) }) { write(output) }
-      if let error = event.error { NSLog("the socket %@ of the computer: %@", there ?? "", error) }
+      if let error = event.error { NSLog("the socket %@ of the computer: %@", there ?? "", error); return false }
       if event.eof == true { shutdown(file, SHUT_WR) }
       if event.exit != nil { return false }
     }
