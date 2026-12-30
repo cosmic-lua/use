@@ -2331,6 +2331,8 @@ const heard = {
   came(_, one) { if (map.on) { if (one && map.goes?.to === one) map.came(one); } else if (one) { if (small.matches && one.kind === 'window') jump(one, () => {}); else sees(one, 'smooth'); } },
   active(_, one) {
     if (!one || one === current || seen < chose) return;
+    // A phone that loads the page again shows the first window.
+    if (small.matches) sees(one);
     // After a scroll with a finger, the keyboard of the device does not come.
     const at = document.activeElement, inside = at?.closest('.window');
     if (inside) at.blur(); one.choose(true);
