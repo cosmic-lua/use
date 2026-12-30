@@ -8,7 +8,11 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   let id = "page"
   var page: Page? { self }
   var active: Bool { true }
-  private let root: URL, keys: Keychain
+  /// The name of the open environment. Each one has a folder and keys of its own.
+  private var name: String
+  private let folders: Folders
+  private var root: URL { folders.folder(name) }
+  private var keys: Keychain
   /// The folder with cosmic and the files of the machine.
   let parts: URL
   private var machine: Machine?
@@ -50,8 +54,8 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   private var rows = 3
   private var rooming: Timer?, swiped = false
 
-  init(root: URL, parts: URL, keys: Keychain) {
-    self.root = root; self.parts = parts; self.keys = keys
+  init(_ name: String, of folders: Folders, parts: URL) {
+    self.name = name; self.folders = folders; self.parts = parts; keys = Keychain(name)
     style = UserDefaults.standard.data(forKey: "theme").flatMap { try? JSONDecoder().decode(Style.self, from: $0) } ?? Style(); look = Look(style, dark: true); numbers = Numbers(look: look); status = Status(look: look); choices = Choices(look: look)
     super.init(frame: UIScreen.main.bounds)
     for one in [bar, slide, numbers, status, under, across, choices] { addSubview(one) }
@@ -92,8 +96,14 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   /// Says why there is no machine, and gives the ways to start it. A change of the person in one of the programs can be the reason, which the original programs can repair.
   private func failed(_ why: String, _ faults: String) {
     machine = nil; tag_.put(why); status.pieces = []; folds(); lay([]); failure?.removeFromSuperview()
-    let view = Failure(look: look, faults: faults, [Piece(text: "Start again", link: "!again"), Piece(text: " "), Piece(text: "Use the original files", link: "!plain")]); failure = view; addSubview(view)
-    view.start = { [weak self] plain in self?.start(plain: plain) }; setNeedsLayout()
+    let view = Failure(look: look, faults: faults, [Piece(text: "Start again", link: "!again"), Piece(text: " "), Piece(text: "Use the original files", link: "!plain")] + folders.others(than: name)); failure = view; addSubview(view)
+    view.go = { [weak self] link in if let name = Folders.name(in: link) { self?.opens(name) } else { self?.start(plain: link == "!plain") } }; setNeedsLayout()
+  }
+  /// Ends the machine, and opens the environment `name`. If the name cannot be that of a folder, this one stays.
+  private func opens(_ name: String) {
+    if name == self.name { return say("This environment is open already") }
+    do { try FileManager.default.createDirectory(at: folders.folder(name), withIntermediateDirectories: true) } catch { return say("This environment cannot open: \(error.localizedDescription)") }
+    stop(); (self.name, keys) = (name, Keychain(name)); drawings.forget(); start()
   }
 
   /// Writes `data` to `path`, as a program does.
@@ -134,10 +144,10 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
       seen = it.n ?? 0; writing = writing.filter { $0.value > seen }
       if let error = it.error { NSLog("%@", error) }
       map?.drops(seen)
-    case .ready: accessibilityIdentifier = "ready"
+    case .ready: accessibilityIdentifier = name.isEmpty ? "ready" : "ready \(name)"; folders.ran(name)
     case .keep: if let host = it.host, let key = it.key { keep(key, for: host) }
     case .restart: stop(); start()
-    case .switch: write("page/status", "This app cannot switch yet")
+    case .switch: opens(it.name ?? "")
     case .map: show_map()
     // The app does not say that it can do these (`able`).
     case .lock, .talk, .hush, .spoken, .level, .said, .drawing: break
@@ -176,7 +186,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     case .marks: one?.mark(it.marked ?? [])
     case .colors: one?.color(it.colors?.all, units: it.units)
     case .sel: if let one { write("\(one.id)/sel", json(one.dot)) }
-    case .info: write("page/info", Facts.text("app for the iPhone and iPad", size: bounds.size, scale: Double(traitCollection.displayScale), disk: root.appendingPathComponent("disk"), locked: false, keys: keys.all().keys.filter { !$0.contains(" ") }.sorted()))
+    case .info: write("page/info", Facts.text("app for the iPhone and iPad", size: bounds.size, scale: Double(traitCollection.displayScale), disk: root.appendingPathComponent("disk"), locked: false, keys: keys.all().keys.filter { !$0.contains(" ") }.sorted(), name: name, folders: folders))
     case .sections: one?.outline(it.sections ?? [], units: it.units)
     case .mode: its?.means(it.how, it.jump == true)
     case .finds: one?.found((it.ranges ?? []).filter { $0.count == 2 })
@@ -502,13 +512,13 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
 
 /// What the page shows when there is no machine: the ways to start it, and what its programs wrote.
 private final class Failure: UIView {
-  var start: (_ plain: Bool) -> Void = { _ in }
+  var go: (_ link: String?) -> Void = { _ in }
   private let line: Status, text: Text
   init(look: Look, faults: String, _ ways: [Piece]) {
     line = Status(look: look); text = Text(look: look)
     super.init(frame: .zero)
     accessibilityIdentifier = "failure"; backgroundColor = look.paper; text.isEditable = false; text.put(faults); line.pieces = ways
-    line.follow = { [weak self] piece in self?.start(piece.link == "!plain") }
+    line.follow = { [weak self] piece in self?.go(piece.link) }
     addSubview(line); addSubview(text)
   }
   required init?(coder: NSCoder) { fatalError() }

@@ -115,6 +115,11 @@ final class Test: XCTestCase {
     let words = clock.textViews.element(boundBy: 1); words.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 30, dy: 26)).tap(); sleep(1); picture("19 time")
     XCTAssert(clock.staticTexts["full time"].exists, "no box with the full time")
     runs("Info"); sleep(2); picture("20 info")
+    // An environment has other files, and the app opens it again at its next start.
+    let work = app.descendants(matching: .any)["ready work"]
+    runs("Switch work"); waits(work, 60); waits(app.otherElements["window home.md"]); XCTAssert(guide.waitForNonExistence(timeout: 5), "the window of the first environment is still there"); picture("20a switched")
+    app.terminate(); app.launch(); waits(work, 60)
+    runs("Switch"); waits(app.otherElements["window +Switch"]); sleep(1); picture("20b list"); runs("Switch /"); waits(app.descendants(matching: .any)["ready"], 60); waits(guide); picture("20c back")
     // The map shows all windows, and a tap opens one.
     let home = app.otherElements["window home.md"]
     app.buttons["Map"].firstMatch.tap(); let small = app.buttons["map home.md"]; waits(small); picture("21 map")

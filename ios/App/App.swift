@@ -4,13 +4,13 @@ import UIKit
 /// The app for the iPhone and the iPad: `cosmic machine` in this process, and its windows (static/home/apps/windows/main.tl) as native views.
 @main
 final class App: UIResponder, UIApplicationDelegate {
-  /// The page with the machine. There is one for each disk, so it outlives a scene that iOS ends.
+  /// The page with the machine. There is one for all environments, and it outlives a scene that iOS ends.
   static let page = {
     let parts = Bundle.main.resourceURL!.appendingPathComponent("parts")
     Look.fonts(in: parts.appendingPathComponent("fonts"))
     // Files, and not caches, which iOS can delete. It also copies them to a new iPhone.
-    let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("machine")
-    let page = Page(root: root, parts: parts, keys: Keychain()); page.dress(); page.start(); return page
+    let folders = Folders(first: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("machine"))
+    let page = Page(folders.last, of: folders, parts: parts); page.dress(); page.start(); return page
   }()
   func application(_: UIApplication, configurationForConnecting session: UISceneSession, options _: UIScene.ConnectionOptions) -> UISceneConfiguration {
     let one = UISceneConfiguration(name: nil, sessionRole: session.role); one.delegateClass = Scene.self; return one
