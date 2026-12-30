@@ -549,8 +549,8 @@ local function test_a_program_reads_and_writes_the_windows()
   Model.run(function(said, role)
     if role == "tool" then return "Seen: " .. said end
     if said:find("write", 1, true) ~= nil then
-      return Model.runs([[Window.write("new/day.md", "one\ntwo\nthree\n")
-Window.show("new/day.md:2")
+      return Model.runs([[Window.write("~/new/day.md", "one\ntwo\nthree\n")
+Window.show("~/new/day.md:2")
 print(Window.read("new/day.md", 2))
 print(#Window.text("new/day.md"))
 Window.read("none.md")]])
@@ -563,7 +563,7 @@ Window.read("none.md")]])
     local told = model.told[#model.told]!
     assert(told:find("2\ttwo\n3\tthree\n14\n", 1, true) ~= nil and told:find("none.md", 1, true) ~= nil, told)
     local body = desk:window("+OpenRouter").body
-    assert(body:find("started a test\nwrote [new/day.md](<new/day.md>), 3 lines\nshowed new/day.md:2\nread new/day.md:2,3\nread [new/day.md](<new/day.md>)\n", 1, true) ~= nil, body)
+    assert(body:find("started a test\nwrote [~/new/day.md](<~/new/day.md>), 3 lines\nshowed ~/new/day.md:2\nread new/day.md:2,3\nread [new/day.md](<new/day.md>)\n", 1, true) ~= nil, body)
     local file = assert(Fs.read(desk.home .. "/new/day.md"))
     assert(file == "one\ntwo\nthree\n", file)
   end)

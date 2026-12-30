@@ -5,16 +5,16 @@
 ---     print(Window.change("plan.md", "teh", "the")) -- plan.md:16
 ---
 --- Each function raises if it fails. A window has priority over a file: its text has the unsaved changes of the person. The transcript of the agent
---- shows each action. `step`, `ask`, `todo` and `shell` are calls of the agent ([`Host.use`]), so this module works only in a program that an agent runs.
+--- shows each action. The module uses calls of the agent ([`Host.use`]), so it works only in a program that an agent runs. The worker compiles it for each
+--- program, so it requires few modules: what needs more is a call.
 
-local Comments = require("lib.comments")
+local Env = require("cosmic.env")
 local Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
 local Host = require("cosmic.agent.host")
 local Json = require("cosmic.json")
 local Link = require("lib.link")
 local String = require("cosmic.string")
-local sys = require("cosmic.sys")
 
 local record Window
 end
@@ -22,11 +22,15 @@ end
 --- The maximum number of lines that one `read` returns, unless the call gives `last`.
 local LINES_MOST <const> = 400
 
-local cwd <const> = assert(sys.getcwd())
 
 --- Adds an action to the transcript. `changed` is the text that it changed: the agent then hears of each `Undo` of the person there.
 local function step(text: string, changed?: string)
   local _ = Host.use("step", { text = text, changed = changed or "" })
+end
+
+--- Returns the path of `name`, which can start with ~/.
+local function path(name: string): string
+  return if String.starts_with(name, "~/") then (Env.get("HOME") or "/home") .. name:sub(2) else name end
 end
 
 --- Returns `name` as a link of the transcript.
@@ -35,13 +39,13 @@ local function linked(name: string): string return "[" .. name .. "](<" .. name 
 --- Returns the text of `name`, and whether it comes from a window. If `opens` is true, a file is first opened in a window, because a change can be
 --- undone there.
 local function text_of(name: string, opens?: boolean): (string, boolean) | (nil, Failure)
-  if opens == true and Link.read(name .. "/ctl") == nil and Fs.read(name) ~= nil then
+  if opens == true and Link.read(name .. "/ctl") == nil and Fs.read(path(name)) ~= nil then
     local ok, why = Link.write(Link.own .. "/ctl", "open " .. name)
     if ok == nil then return nil, why end
   end
   local body, _ = Link.read(name .. "/body")
   if body ~= nil then return body, true end
-  local data, why = Fs.read(name)
+  local data, why = Fs.read(path(name))
   if data == nil then return nil, why end
   return data, false
 end
@@ -49,9 +53,9 @@ end
 --- Writes `text` to the window `name` and saves it, unless the window has unsaved changes of the person. If no window shows `name`, writes the file.
 local function set_text(name: string, text: string, shown: boolean): (true) | (nil, Failure)
   if not shown then
-    local made, why = Fs.mkdirs(Fs.dirname(name))
+    local made, why = Fs.mkdirs(Fs.dirname(path(name)))
     if made == nil then return nil, why end
-    return Fs.write(name, text)
+    return Fs.write(path(name), text)
   end
   local state, unread = Link.read(name .. "/ctl")
   if state == nil then return nil, unread end
@@ -145,29 +149,17 @@ end
 --- Lists the open comments, the newest first, each with its id, its address, the words that it is on, and what was said. `where` is a folder, for all
 --- files below it, or one text. Without it, these are the comments on the open windows. If `all` is true, lists the closed ones too.
 function Window.comments(where?: string, all?: boolean): string
-  local place = where or ""
-  local found, unread = Comments.find(place, cwd, Link.own)
-  if found == nil then error(tostring(unread), 2) end
-  local text = Comments.listed(found, unread, all)
-  step("read the comments" .. (if place ~= "" then " in " .. linked(place) else "" end))
-  return if text == "" then "There are none." else text end
+  return Host.use("comments", { where = where or "", all = all == true })
 end
 
 --- Answers the comment `id`, such as plan.md#c3. If `closed` is true, closes it, and if it is false, opens it again. `words` can be "" then.
 function Window.answer(id: string, words: string, closed?: boolean)
-  if closed == nil and String.trim(words) == "" then
-    error("the words are empty. Write an answer, or close the comment", 2)
-  end
-  local ok, why = Comments.change(id, cwd, words, closed)
-  if ok == nil then error(tostring(why), 2) end
-  step((if closed == true then "closed" elseif closed == false then "opened" else "answered" end) .. " the comment on " .. linked(id:match("^(.*)#") or id) .. (if words ~= "" then ": " .. words else "" end))
+  local _ = Host.use("answer", if closed ~= nil then { id = id, words = words, closed = closed } else { id = id, words = words } end)
 end
 
 --- Makes a comment with `words` on the exact words `on` of the text `name`.
 function Window.comment(name: string, on: string, words: string)
-  local ok, why = Comments.add(name, cwd, on, words)
-  if ok == nil then error(tostring(why), 2) end
-  step("commented on " .. linked(name) .. ": " .. words)
+  local _ = Host.use("comment", { name = name, on = on, words = words })
 end
 
 --- Sends a message to another agent, or to any program that takes lines, and does not wait. The agent gets no answer, unless the other one sends a
