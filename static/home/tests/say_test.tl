@@ -283,7 +283,7 @@ local function test_a_comment_on_the_text_does_not_change_its_receiver()
     desk:text("+win", desk:window("+Echo").id .. "ok")
     -- If the agent goes now, another one gets the text, and the words of the comment stay.
     desk:press("+Echo", "Del")
-    desk:press("+Echo2", "Say")
+    says(desk, "+Echo2")
     desk:status("+Say", "to +Echo2")
     names(desk, "+Say", "why")
     says(desk, "+Echo2")
