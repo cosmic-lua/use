@@ -42,6 +42,15 @@ local function echo(desk: Desk, name: string)
   desk:status(name, "idle")
 end
 
+--- Presses `Say` in the window of an agent while `+Say` is open, and waits until that `Say` has done all its work: the cursor comes last.
+local function says(desk: Desk, from: string)
+  desk.focused = ""
+  desk:press(from, "Say")
+  desk:wait("the cursor", function(): true?
+    return if desk.focused == desk:window("+Say").id then true else nil end
+  end)
+end
+
 --- Waits until the tag of a window has `line` after its bar.
 local function names(desk: Desk, name: string, line: string)
   desk:wait(name .. " with | " .. line, function(): true?
@@ -149,13 +158,11 @@ local function test_a_second_say_goes_to_the_open_window()
     echo(desk, "+Echo2")
     desk:line("page", "Say +Echo2")
     names(desk, "+Say", "+Echo2")
-    desk:types("+Say", "a draft")
-    local id = desk:window("+Say").id
-    desk.focused = ""
-    desk:press("+Echo", "Say")
     desk:wait("the cursor", function(): true?
-      return if desk.focused == id then true else nil end
+      return if desk.focused == desk:window("+Say").id then true else nil end
     end)
+    desk:types("+Say", "a draft")
+    says(desk, "+Echo")
     names(desk, "+Say", "+Echo2")
     -- The text does not go to another agent if its agent is gone.
     desk:press("+Echo2", "Del")
@@ -163,7 +170,7 @@ local function test_a_second_say_goes_to_the_open_window()
     desk:press("+Say", "Send")
     desk:text("+Errors", "Send: +Echo2 takes no text")
     assert(desk:window("+Say").body == "a draft" and desk:window("+Echo").body == "", desk:picture())
-    desk:press("+Echo", "Say")
+    says(desk, "+Echo")
     names(desk, "+Say", "+Echo")
     assert(desk:window("+Say").body == "a draft" and desk:has("+Say2") == nil, desk:picture())
     -- Capitals do not matter. Words of a comment are no name, and they stay.
@@ -171,16 +178,13 @@ local function test_a_second_say_goes_to_the_open_window()
     desk:status("+Say", "to +Echo")
     desk:line("page", "Echo")
     desk:status("+Echo2", "idle")
-    desk:press("+Echo2", "Say")
-    desk:wait("the cursor", function(): true?
-      return if desk.focused == id then true else nil end
-    end)
+    says(desk, "+Echo2")
     names(desk, "+Say", "+echo")
     -- A window that has all the space gives some to the text.
     desk:press("+Errors", "Del")
     desk:ctl("+Echo", "size all")
     high(desk, "+Say", 34)
-    desk:press("+Echo", "Say")
+    says(desk, "+Echo")
     high(desk, "+Say", of_lines(3))
     -- Without a name, the text goes nowhere.
     desk:bar("+Say", "")
@@ -202,8 +206,11 @@ local function test_say_without_an_agent_says_so()
   Desk.run(function(desk)
     desk:line("home.md", "Say")
     desk:text("+Say", "Say: there is no agent.")
+    -- A line uses the window again only after its program has ended.
+    desk:over("+Say")
     desk:line("home.md", "Say +Nobody")
     desk:text("+Say", "Say: +Nobody is no agent on this page")
+    desk:over("+Say")
     -- The same window is then free for an agent that is there. It is in another folder.
     desk:line("home.md", "cd practice; Echo")
     desk:status("practice/+Echo", "idle")
@@ -260,6 +267,7 @@ local function test_a_comment_on_the_text_does_not_change_its_receiver()
     desk:status("+Docs", "idle")
     desk:line("page", "Say")
     desk:text("+Say", "Say: there is no agent.")
+    desk:over("+Say")
     echo(desk, "+Echo")
     echo(desk, "+Echo2")
     desk:line("+Echo2", "hi")
@@ -275,10 +283,10 @@ local function test_a_comment_on_the_text_does_not_change_its_receiver()
     desk:text("+win", desk:window("+Echo").id .. "ok")
     -- If the agent goes now, another one gets the text, and the words of the comment stay.
     desk:press("+Echo", "Del")
-    desk:press("+Echo2", "Say")
+    says(desk, "+Echo2")
     desk:status("+Say", "to +Echo2")
     names(desk, "+Say", "why")
-    desk:press("+Echo2", "Say")
+    says(desk, "+Echo2")
     desk:press("+Say", "Send")
     desk:text("+Echo2", "+Say")
   end, { files = FILES })

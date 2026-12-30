@@ -35,7 +35,7 @@ app by its name runs it again. Any other file loads the page again, such as a mo
 With `?new` at the end of the address (http://localhost:8190/?new, https://use.cosmic.as/?new), each load starts a new machine. It has only the files that come
 with the page, and the browser does not store its disk or its keys.
 
-With `/~NAME` as the address (http://localhost:8190/~work), the page opens the environment `NAME`, which has its own disk, keys and lock.
+With `/~NAME` as the address (http://localhost:8190/~work), the page opens the environment `NAME`, which has its own disk, keys and lock. In the apps, each environment has a folder of its own ([`mac/Sources/Host/Folders.swift`]). `Switch NAME` opens it in all of them.
 
 To change cosmic too, name the cosmic of a checkout. Build it once for all systems, because the page needs its WebAssembly core:
 
@@ -114,6 +114,7 @@ A commit message that says "cosmic PR N" means pull request N of cosmic.
 [`bin/cosmic`]: bin/cosmic
 [`cmd/ios/testflight.tl`]: cmd/ios/testflight.tl
 [`cmd/testflight/main.tl`]: cmd/testflight/main.tl
+[`mac/Sources/Host/Folders.swift`]: mac/Sources/Host/Folders.swift
 [`site/builds.tl`]: site/builds.tl
 [`static/cosmic-192.png`]: static/cosmic-192.png
 [`static/cosmic-512.png`]: static/cosmic-512.png

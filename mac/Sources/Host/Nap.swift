@@ -35,7 +35,7 @@ public struct Nap {
       guard let rest = machine.save(to: file, key: key) else { forget(); return false }
       let sealed = try ChaChaPoly.seal(JSONEncoder().encode(rest), using: SymmetricKey(data: key)).combined
       try JSONEncoder().encode(Note(build: build, rest: sealed)).write(to: note, options: .atomic); return true
-    } catch { NSLog("the machine was not saved: %@", error.localizedDescription); machine.stop(); forget(); return false }
+    } catch { NSLog("the machine was not saved: %{public}@", error.localizedDescription); machine.stop(); forget(); return false }
   }
   /// Returns what `Machine.start` needs to go on with a saved machine, if there is one of this version. It works once.
   public func take(disk: Data?) -> (file: URL, key: Data, rest: Rest)? {

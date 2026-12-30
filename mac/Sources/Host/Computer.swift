@@ -6,22 +6,24 @@ import Foundation
 public final class Computer: @unchecked Sendable {
   /// Its address, such as `http://localhost:8100`.
   public let address: String
-  /// The file with the cookie of the sign-in, which is valid until `cosmic machine --page` ends, and the folder where the machine finds the names of the sockets.
+  /// The file with the cookie of the sign-in, which all environments of the app share and which is valid until `cosmic machine --page` ends, and the folder where the machine finds the names of the sockets.
   private let file: URL, folder: URL
-  private let lock = NSLock(), session: URLSession
-  private var cookie = ""
+  private let session: URLSession
+  /// It comes from the file each time, because another environment can have signed in since.
+  private var cookie: String { (try? String(contentsOf: file, encoding: .utf8)) ?? "" }
 
-  public init(_ places: Places) {
-    address = places.computer; file = places.disk.appendingPathComponent("computer.cookie"); folder = places.disk.appendingPathComponent("root/run")
+  /// `cookie` is the folder of that file. Without it, that is the folder of the disk.
+  public init(_ places: Places, cookie its: URL? = nil) {
+    address = places.computer; file = (its ?? places.disk).appendingPathComponent("computer.cookie"); folder = places.disk.appendingPathComponent("root/run")
     let how = URLSessionConfiguration.ephemeral; how.httpShouldSetCookies = false; how.httpCookieAcceptPolicy = .never; how.connectionProxyDictionary = [:]; how.httpMaximumConnectionsPerHost = 256
     // A connection can be silent for hours, such as while Claude Code waits for the person.
     how.timeoutIntervalForRequest = 604800
-    session = URLSession(configuration: how); cookie = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+    session = URLSession(configuration: how)
   }
 
   private func request(_ path: String, scheme: String = "http", waits: Double = 20) -> URLRequest {
     var its = URLRequest(url: URL(string: address.replacingOccurrences(of: "http", with: scheme, options: .anchored) + path)!)
-    its.timeoutInterval = waits; its.setValue(lock.withLock { cookie }, forHTTPHeaderField: "Cookie"); return its
+    its.timeoutInterval = waits; its.setValue(cookie, forHTTPHeaderField: "Cookie"); return its
   }
   /// Signs in with the key of this app. The first time, the computer needs the `code` that it printed. Returns false if it does not know the key and there is no code.
   public func signIn(_ key: Data, code: String) async throws -> Bool {
@@ -30,7 +32,6 @@ public final class Computer: @unchecked Sendable {
     let (_, answer) = try await session.data(for: asks), its = answer as? HTTPURLResponse, status = its?.statusCode ?? 0
     if status == 403 { if code.isEmpty { return false }; throw Fault("this is not the code that it printed last") }
     guard status == 204, let came = its?.value(forHTTPHeaderField: "Set-Cookie")?.split(separator: ";").first else { throw Fault("it answered \(status)") }
-    lock.withLock { cookie = String(came) }
     try Data(came.utf8).write(to: file, options: .atomic); chmod(file.path, 0o600)
     await look(); return true
   }
@@ -38,7 +39,10 @@ public final class Computer: @unchecked Sendable {
   public func look() async {
     struct Names: Decodable { var sockets: [String] }
     var asks = request("/sockets", waits: 5); asks.cachePolicy = .reloadIgnoringLocalCacheData
-    let came = try? await session.data(for: asks), names = came.flatMap { try? JSONDecoder().decode(Names.self, from: $0.0).sockets } ?? []
+    let came: (Data, URLResponse)?
+    // A computer that only answers late keeps its names.
+    do { came = try await session.data(for: asks) } catch URLError.timedOut { return } catch { came = nil }
+    let names = came.flatMap { try? JSONDecoder().decode(Names.self, from: $0.0).sockets } ?? []
     try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     // The names from here are empty files. A link there is one that the person made.
     let files = Set(names.map { "\($0).sock" }), all = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey])) ?? []
@@ -68,7 +72,7 @@ private final class Joint: NSObject, URLSessionWebSocketDelegate, @unchecked Sen
   private struct Event: Decodable { var output: String?, eof: Bool?, error: String?, exit: Int? }
   private let task: URLSessionWebSocketTask, file: Int32, there: String?
   private let opened = DispatchSemaphore(value: 0), writing = DispatchQueue(label: "socket.write"), lock = NSLock()
-  private var opens = false, events = Lines(), parts = 2
+  private var opens = false, over = false, events = Lines(), parts = 2
 
   init(_ task: URLSessionWebSocketTask, _ file: Int32, _ there: String?) { self.task = task; self.file = file; self.there = there }
   /// Opens the WebSocket, and returns whether that worked.
@@ -84,6 +88,8 @@ private final class Joint: NSObject, URLSessionWebSocketDelegate, @unchecked Sen
 
   /// The descriptor closes when nobody uses it any more.
   private func left() { if lock.withLock({ parts -= 1; return parts == 0 }) { close(file) } }
+  /// Ends both directions for the program. macOS does nothing for `SHUT_RDWR` if one of them has ended.
+  private func end() { lock.withLock { over = true }; shutdown(file, SHUT_WR); shutdown(file, SHUT_RD) }
   private func send(_ bytes: Data) -> Bool {
     let done = DispatchSemaphore(value: 0)
     task.send(.data(bytes)) { [self] fault in if fault != nil { lock.withLock { opens = false } }; done.signal() }
@@ -102,13 +108,13 @@ private final class Joint: NSObject, URLSessionWebSocketDelegate, @unchecked Sen
     if right { right = there == nil ? send(Data()) : ask(["eof": true]) }
     // A program that only ended its bytes still reads. One that closed its end has no peer any more, and what runs for it at the other end must end too.
     var name = sockaddr_un(), size = socklen_t(MemoryLayout<sockaddr_un>.size)
-    while right, withUnsafeMutablePointer(to: &name, { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getpeername(file, $0, &size) } }) == 0 { usleep(100_000); size = socklen_t(MemoryLayout<sockaddr_un>.size) }
+    while right, !lock.withLock({ over }), withUnsafeMutablePointer(to: &name, { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getpeername(file, $0, &size) } }) == 0 { usleep(100_000); size = socklen_t(MemoryLayout<sockaddr_un>.size) }
     // The Unix socket of the computer takes what the program wrote last.
     if there != nil, right { DispatchQueue.global().asyncAfter(deadline: .now() + 60) { [task] in task.cancel(with: .normalClosure, reason: nil) } } else { task.cancel(with: .normalClosure, reason: nil) }
   }
   private func receive() {
     task.receive { [self] came in writing.async { [self] in
-      guard case .success(let message) = came, takes(message) else { shutdown(file, SHUT_RDWR); task.cancel(with: .normalClosure, reason: nil); return left() }
+      guard case .success(let message) = came, takes(message) else { end(); task.cancel(with: .normalClosure, reason: nil); return left() }
       receive()
     } }
   }
@@ -123,12 +129,13 @@ private final class Joint: NSObject, URLSessionWebSocketDelegate, @unchecked Sen
     for line in events.take(bytes) {
       guard let event = try? JSONDecoder().decode(Event.self, from: line) else { return false }
       if let output = event.output.flatMap({ Data(base64Encoded: $0) }) { write(output) }
-      if let error = event.error { NSLog("the socket %@ of the computer: %@", there ?? "", error) }
+      if let error = event.error { NSLog("the socket %@ of the computer: %@", there ?? "", error); return false }
       if event.eof == true { shutdown(file, SHUT_WR) }
       if event.exit != nil { return false }
     }
     return true
   }
+  /// Does nothing if the program is gone: `sends` sees that, after it has sent what the program wrote last.
   private func write(_ bytes: Data) {
     bytes.withUnsafeBytes { all in
       var at = 0

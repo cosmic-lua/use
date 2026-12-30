@@ -55,10 +55,11 @@ local function with(does: function(desk: Desk, computer: Computer))
   computer:stop()
 end
 
---- Types `words` for the agent `name`, and waits for `answer` in its window.
+--- Types `words` for the agent `name`, and waits for `answer` in its window and for the end of the turn.
 local function say(desk: Desk, name: string, words: string, answer: string)
   desk:line(name, words)
   desk:text(name, answer)
+  desk:status(name, "done")
 end
 
 --- Returns how often `text` is in the window `name`.
@@ -86,6 +87,7 @@ local function test_claude_code_of_the_computer()
       desk:line("+Claude", "and this")
       desk:line("home.md", "echo > go")
       desk:text("+Claude", "Also heard: and this.")
+      desk:status("+Claude", "done")
       -- Stop ends the turn, and the conversation goes on.
       desk:line("+Claude", "wait")
       desk:status("+Claude", "working")
@@ -101,11 +103,9 @@ local function test_claude_code_of_the_computer()
       computer:stop()
       computer:start()
       say(desk, "+Claude", "recall", "who are you, ")
-      desk:status("+Claude", "done")
       -- The page starts again.
       local again = Desk.again(desk)
       say(again, "+Claude", "later", "You said later.")
-      again:status("+Claude", "done")
       -- One session has all of it.
       assert(asked(again, "SELECT count(DISTINCT session) || ' ' || count(*) FROM messages WHERE message LIKE '%who are you%' OR message LIKE '%\"tool_use\"%' OR message LIKE '%You said later.%'") == "1 5", asked(again, "SELECT group_concat(message, char(10)) FROM messages"))
       again:close()
@@ -135,11 +135,9 @@ local function test_an_api_at_a_socket_and_claude_code_in_one_window()
       desk:line("home.md", "Agent openrouter maker/played")
       desk:text("+Agent", "maker/played answers here by the API of OpenRouter")
       say(desk, "+Agent", "one", "I heard one")
-      desk:status("+Agent", "done")
       desk:line("+Agent", "Model claude/haiku")
       desk:text("+Agent", "claude/haiku answers here by Claude Code")
       say(desk, "+Agent", "two", "I was told: all of it.")
-      desk:status("+Agent", "done")
       desk:line("+Agent", "Model maker/played")
       desk:wait("the second answer to Model", function(): true?
         return if times(desk, "+Agent", "maker/played answers here") == 2 then true else nil end
