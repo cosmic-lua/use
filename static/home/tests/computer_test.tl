@@ -141,6 +141,9 @@ local function test_an_api_at_a_socket_and_claude_code_in_one_window()
       say(desk, "+Agent", "two", "I was told: all of it.")
       desk:status("+Agent", "done")
       desk:line("+Agent", "Model maker/played")
+      desk:wait("the second answer to Model", function(): true?
+        return if times(desk, "+Agent", "maker/played answers here") == 2 then true else nil end
+      end)
       say(desk, "+Agent", "three", "I heard three")
       -- The system prompt, two turns, and the new words.
       assert(model.messages == 6, tostring(model.messages))
