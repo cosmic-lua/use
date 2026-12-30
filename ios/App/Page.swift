@@ -94,8 +94,8 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     failure?.removeFromSuperview(); failure = nil; folds(); lay([]); pictures = [:]; strip.first = nil
     (writing, calls, seen, chose, mine) = ([:], 0, 0, 0, nil); status.pieces = []; tag_.put("Loading cosmic"); tag_.words = []
   }
-  /// The seconds that a saved machine has to answer. A new process on a busy device can need more than five.
-  private static let patience = 15.0
+  /// The seconds that a saved machine has to answer. In a new process on GitHub's slow simulator it needs two.
+  private static let patience = 5.0
   private func run(_ plain: Bool) {
     self.plain = plain; ready = false; waits = nil
     let kept = nap.take(disk: nil), saved = plain ? nil : kept

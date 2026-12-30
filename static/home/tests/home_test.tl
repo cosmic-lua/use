@@ -193,3 +193,17 @@ local function test_find_goes_from_match_to_match_in_a_window()
     assert(desk:heard("finds", function(said): boolean return said.id == id end).ranges ~= nil)
   end, { files = { ["c.md"] = "One **cat** here.\n\nTwo Cats there.\n\nA cat\nagain, a [dog](cat.md).\n" } })
 end
+
+--- A page that loads again does not know which window was the active one, and a phone shows only that one.
+local function test_a_page_that_loads_again_gets_its_active_window()
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb a.txt")
+    desk:window("a.txt")
+    for _, name in ipairs({ "a.txt", "home.md" }) do
+      desk:ctl(name, "held {}")
+      local before, id = #desk.said, desk:id_of(name)
+      desk:write("page/again", "")
+      desk:heard("active", function(said): boolean return said.id == id end, before)
+    end
+  end, { files = { ["a.txt"] = "one\n" } })
+end
