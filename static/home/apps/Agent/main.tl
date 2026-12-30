@@ -308,7 +308,7 @@ end
 --- meaning starts with `optional`.
 local function tool(name: string, description: string, fields: {string: string}, run: function(input: Tools.Object): Tools.Result): Tools.Tool
   local properties: mut {string: Json.Value} = {}
-  local required: mut {Json.Value} = {}
+  local required: mut {string} = {}
   for field, says in pairs(fields) do
     local kind, meaning = says:match("^(%a+): (.*)$")
     properties[field] = { type = kind or "string", description = meaning or says }
@@ -316,6 +316,8 @@ local function tool(name: string, description: string, fields: {string: string},
       required[#required + 1] = field
     end
   end
+  -- `pairs` gives another order in each process. The cache of the model needs the same text in each request.
+  table.sort(required)
   return { name = name, snippet = description, guidelines = {}, description = description,
     schema = { type = "object", properties = properties, required = Json.array(required) },
     run = function(input: Tools.Object, _: Tools.Context): Tools.Result return run(input) end }
@@ -482,7 +484,7 @@ local TOOLS <const>: {Tools.Tool} = {
     local line = word(input, "line")
     step("ran `` " .. (String.split(line, "\n")[1] or "") .. " ``")
     -- `win state` in this line prints the report of the line, so that it does not replace the state of the agent.
-    local script = "export REPORTS=print FROMID=$WINDOWID; " .. (Env.get("COMMANDS") or "") .. line
+    local script = "unset FROM; export REPORTS=print FROMID=$WINDOWID; " .. (Env.get("COMMANDS") or "") .. line
     local handle, why = Child.start({ assert(Proc.executable()), "sh", "-c", script }, { stdin = "null", stdout = "stream", stderr = "stdout", timeout_ns = Clock.seconds(120) })
     if handle == nil then return bad(why) end
     local pieces: mut {string} = {}

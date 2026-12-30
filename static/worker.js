@@ -67,8 +67,9 @@ const happened = lines(line => {
   if (output !== undefined) (fd === 1 ? said : troubled)(Uint8Array.fromBase64(output));
   else if (error !== undefined) fault(error);
   else if (locking) host.stdin.end();
-  // A saved machine whose window program does not answer is of no use, so the page starts a new one.
-  else if (waits_since !== null) postMessage({kind: 'restart'});
+  // A saved machine whose window program does not answer is of no use, so the page starts a new one. So is one whose window program was busy when the last
+  // page closed: the save ended it with SIGKILL, which is status 137. An answer to the last page, still in the pipe, can end the wait before that.
+  else if (waits_since !== null || (woken && exit === 137 && !left)) postMessage({kind: 'restart'});
   else { troubled(encoder.encode('\n')); postMessage({kind: 'failed', text: `the window program ended with status ${exit}`, faults}); }
 }), broken = lines(fault);
 /** Saves the machine when the page closes. It is undefined until the worker starts or resumes the machine. */

@@ -13,7 +13,7 @@ local function test_an_agent_calls_a_tool_and_answers()
   Model.run(function(said, role)
     if role == "tool" then return "Seen: home.md:3 and done." end
     if said:find("try it", 1, true) ~= nil then
-      return { name = "run", input = { line = "echo out; echo err >&2; exit 3" } }
+      return { name = "run", input = { line = "echo out [$FROM]; echo err >&2; exit 3" } }
     end
     return "ok"
   end, function(desk, model)
@@ -21,7 +21,8 @@ local function test_an_agent_calls_a_tool_and_answers()
     local window = desk:text("+OpenRouter", "and done.")
     assert(window.body:find("> try it", 1, true) ~= nil and window.body:find("```steps\n", 1, true) ~= nil, window.body)
     local result = model.told[2]!
-    assert(result:find("out", 1, true) ~= nil and result:find("err", 1, true) ~= nil and result:find("3", 1, true) ~= nil, result)
+    -- The folder where the person ran the agent is not for the programs that it runs.
+    assert(result:find("out []", 1, true) ~= nil and result:find("err", 1, true) ~= nil and result:find("3", 1, true) ~= nil, result)
     desk:status("+OpenRouter", "done")
   end)
 end
@@ -39,13 +40,27 @@ local function test_an_agent_keeps_its_session()
     desk:line("home.md", "cosmic agent show --session " .. desk:window("+OpenRouter").id .. " --full")
     local shown = desk:text("+cosmic", "It printed it.").body
     assert(shown:find("print it", 1, true) ~= nil and shown:find("echo a heron", 1, true) ~= nil, shown)
-    local before = model.messages
+    local before, tools = model.messages, model.tools
     local again = Desk.again(desk)
     again:line("+OpenRouter", "hello")
     again:text("+OpenRouter", "I heard hello")
     again:status("+OpenRouter", "done")
     -- The last answer and the new words.
     assert(model.messages == before + 2, tostring(model.messages) .. " messages after " .. tostring(before))
+    -- The same text of the tools, or the cache of the model misses.
+    assert(model.tools == tools, tools .. "\nand then\n" .. model.tools)
+    -- Two processes can have the same order by chance, so each list must also be sorted.
+    local lists = 0
+    for list in tools:gmatch('"required":(%["[^%]]*%])') do
+      local names: mut {string} = {}
+      for name in list:gmatch("%w+") do
+        names[#names + 1] = name
+      end
+      table.sort(names)
+      assert(list == '["' .. table.concat(names, '","') .. '"]', list)
+      lists = lists + 1
+    end
+    assert(lists > 5, tools)
     again:line("home.md", "cosmic agent sessions")
     local listed = again:text("+cosmic", "first prompt").body
     assert(select(2, listed:gsub("\n%l%w%w%w%w  %d", "")) == 1, listed)
