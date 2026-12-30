@@ -289,7 +289,9 @@ local CALLS <const>: {string: function(input: Tools.Object, context: Tools.Conte
       if Clock.sleep(Clock.ms(50)) == nil or inbox:stopping() then
         left = true
         -- It can also have come during this sleep.
-        if answer ~= nil then put({ kind = "answer", name = name, text = answer or "", person = person }, "steer") end
+        if answer ~= nil then
+          put({ kind = "answer", name = name, text = answer or "", person = person }, "steer")
+        end
         return bad("stopped before the answer. You receive the answer automatically")
       end
       count = count + 1

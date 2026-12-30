@@ -22,7 +22,6 @@ end
 --- The maximum number of lines that one `read` returns, unless the call gives `last`.
 local LINES_MOST <const> = 400
 
-
 --- Adds an action to the transcript. `changed` is the text that it changed: the agent then hears of each `Undo` of the person there.
 local function step(text: string, changed?: string)
   local _ = Host.use("step", { text = text, changed = changed or "" })
