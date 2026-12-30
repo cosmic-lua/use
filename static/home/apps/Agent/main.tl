@@ -261,6 +261,9 @@ end
 --- Returns whether the time `ends` of [`end_of`] is over.
 local function late(ends?: integer): boolean return ends ~= nil and Clock.monotonic_ns() > ends end
 
+--- The maximum number of bytes that `shell` returns. cosmic.agent refuses a longer answer of a call.
+local OUTPUT_MOST <const> = 500000
+
 --- What the programs of the model call by lib/window.tl, because only this program can do it.
 local CALLS <const>: {string: function(input: Tools.Object, context: Tools.Context): Tools.Result} = {
   step = function(input: Tools.Object, _: Tools.Context): Tools.Result
@@ -282,7 +285,11 @@ local CALLS <const>: {string: function(input: Tools.Object, context: Tools.Conte
     end)
     local count = 0
     while answer == nil do
-      assert(Clock.sleep(Clock.ms(50)))
+      -- The program can end before the answer comes, and then this task is cancelled.
+      if Clock.sleep(Clock.ms(50)) == nil or inbox:stopping() then
+        left = true
+        return bad("stopped before the answer. You receive the answer automatically")
+      end
       count = count + 1
       local needs: string? = nil
       if count % 20 == 0 then
@@ -291,7 +298,7 @@ local CALLS <const>: {string: function(input: Tools.Object, context: Tools.Conte
           needs = if its.msg ~= "" then its.msg else "waits for the person" end
         end
       end
-      if answer == nil and (arrived ~= before or inbox:stopping() or needs ~= nil or late(ends)) then
+      if answer == nil and (arrived ~= before or needs ~= nil or late(ends)) then
         left = true
         return good("No answer yet: " .. (if needs ~= nil then "the agent " .. needs .. ", and only the person can help, in its window" elseif arrived ~= before then "a message for you arrived first" else "the time of your program ends" end) .. ". You receive the answer automatically.")
       end
@@ -319,7 +326,7 @@ local CALLS <const>: {string: function(input: Tools.Object, context: Tools.Conte
     local script = "export REPORTS=print FROMID=$WINDOWID; " .. (Env.get("COMMANDS") or "") .. line
     local env = Env.all()
     env["AGENT"] = own_kind()
-    local handle, why = Child.start({ assert(Proc.executable()), "sh", "-c", script }, { env = env, stdin = "null", stdout = "stream", stderr = "stdout", timeout_ns = Child.FOREVER })
+    local handle, why = Child.start({ assert(Proc.executable()), "sh", "-c", script }, { env = env, stdin = "null", stdout = "stream", stderr = "stdout", timeout_ns = if ends ~= nil then math.max(ends - Clock.monotonic_ns(), 1) else Child.FOREVER end })
     if handle == nil then return bad(why) end
     local pieces: mut {string} = {}
     local result: Child.Result? = nil
@@ -335,15 +342,20 @@ local CALLS <const>: {string: function(input: Tools.Object, context: Tools.Conte
       over = true
     end)
     while not over do
-      assert(Clock.sleep(Clock.ms(5)))
-      if inbox:stopping() or late(ends) then
+      -- The program can end before its line, and then this task is cancelled.
+      if Clock.sleep(Clock.ms(5)) == nil or inbox:stopping() or late(ends) then
         local _, _ = sys.kill(-handle.pid, sys.SIGINT)
         break
       end
     end
     local out = String.as_utf8(table.concat(pieces))
-    if not over then
-      return good(out .. (if inbox:stopping() then "\nThe person stopped the line here." else "\nThe line was stopped here, because the time of the program ends." end))
+    if #out > OUTPUT_MOST then
+      out = String.as_utf8(out:sub(1, OUTPUT_MOST // 2)) .. "\n… " .. tostring(#out - OUTPUT_MOST) .. " bytes cut …\n" .. String.as_utf8(out:sub(-(OUTPUT_MOST // 2)))
+    end
+    -- An error ends the program, so that it does nothing more after a stop.
+    if inbox:stopping() then return bad(out .. "\nThe person stopped the line here.") end
+    if not over or (ends ~= nil and late(ends)) then
+      return good(out .. "\nThe line was stopped here, because the time of the program ends.")
     end
     local ended = result
     local status = if ended ~= nil then Child.shell_status(ended) else 1 end
@@ -762,7 +774,7 @@ local function serve()
   end
   if not held then answers(first.model) end
   -- `where` stays the same for the whole session, also after a new start. Otherwise the cache of the model misses, and Claude refuses its earlier
-  -- thinking. So it does not name the model or the effort: `run` gives them in the variable AGENT.
+  -- thinking. So it does not name the model or the effort: `Window.sh` gives them in the variable AGENT.
   local where = "Your id is " .. own .. ", which is also the id of your window and of your session. Your folder is " .. cwd .. ". A name without a / at the start is relative to it."
   --- Says that the conversation is not stored from now on.
   local function unstored(why: Failure)
@@ -773,7 +785,7 @@ local function serve()
   local worker = Worker.new()
   --- Returns an agent with the backend `on`, which continues `stored`.
   local function made(on: Choice.Backend, stored?: Sessions.Loaded): Agent.Session
-    return Agent.new({ provider = on.provider, sign = on.sign, base_url = on.base_url, model = on.model, effort = level(on.model), cwd = cwd, tools = TOOLS, system = SYSTEM, worker = worker, modules = { "cosmic", Own.HOME },
+    return Agent.new({ provider = on.provider, sign = on.sign, base_url = on.base_url, model = on.model, effort = level(on.model), cwd = cwd, tools = TOOLS, system = SYSTEM, worker = worker, modules = { "cosmic", Own.base(Own.app("Agent")) },
       where = where, messages = if stored ~= nil then stored.messages else nil end, restarts = if stored ~= nil then stored.restarts else nil end,
       ended = if stored ~= nil then stored.ended else nil end })
   end
@@ -805,11 +817,11 @@ local function serve()
     for _, one in ipairs(result.changes or {}) do
       if one.path ~= "" then
         step((if one.edits ~= nil then "changed" else "wrote" end) .. " [" .. one.path .. "](<" .. one.path .. ">)")
-        changes(one.path)
       end
     end
-    if result.is_error then
-      local why = result.text:match("\nError: ([^\n]*)") or result.text:match("^[^\n]*") or ""
+    if result.is_error and not inbox:stopping() then
+      -- The last error is that of the program. Its output comes before.
+      local why = ("\n" .. result.text):match(".*\nError: ([^\n]*)") or result.text:match("^[^\n]*") or ""
       step("failed: " .. why)
     end
   end
@@ -818,7 +830,7 @@ local function serve()
       comes(event.kind, event.text)
     elseif event.kind == "tool" then
       local title = word(event.input, "title")
-      step("ran " .. (if title ~= "" then title else "a program" end))
+      step("started " .. (if title ~= "" then title else "a program" end))
     elseif event.kind == "result" then
       ran(event.result)
     end

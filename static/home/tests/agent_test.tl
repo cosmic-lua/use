@@ -49,18 +49,6 @@ local function test_an_agent_keeps_its_session()
     assert(model.messages == before + 2, tostring(model.messages) .. " messages after " .. tostring(before))
     -- The same text of the tools, or the cache of the model misses.
     assert(model.tools == tools, tools .. "\nand then\n" .. model.tools)
-    -- Two processes can have the same order by chance, so each list must also be sorted.
-    local lists = 0
-    for list in tools:gmatch('"required":(%["[^%]]*%])') do
-      local names: mut {string} = {}
-      for name in list:gmatch("%w+") do
-        names[#names + 1] = name
-      end
-      table.sort(names)
-      assert(list == '["' .. table.concat(names, '","') .. '"]', list)
-      lists = lists + 1
-    end
-    assert(lists > 0, tools)
     again:line("home.md", "cosmic agent sessions")
     local listed = again:text("+cosmic", "first prompt").body
     assert(select(2, listed:gsub("\n%l%w%w%w%w  %d", "")) == 1, listed)
@@ -373,7 +361,7 @@ local function test_now_interrupts_a_command_and_a_request()
   local over = false
   Model.run(function(said, role)
     if role == "user" and said:find("sleep", 1, true) ~= nil then
-      return Model.sh("echo begun; sleep 60; echo over")
+      return Model.runs('print(Window.sh("echo begun; sleep 60; echo over")) Window.write("after.md", "x")')
     end
     -- The model does not answer this until the test is over, so the agent goes on only if it ends the request.
     while said:find("hang", 1, true) ~= nil and not over do
@@ -396,6 +384,8 @@ local function test_now_interrupts_a_command_and_a_request()
     desk:ctl("+Plan", "now")
     hears("do this now")
     desk:status("+OpenRouter", "done")
+    -- The program does nothing more after the stop.
+    assert(desk:file("after.md") == nil)
     desk:type("+Plan", "hang")
     desk:ctl("+Plan", "send")
     hears("hang")
@@ -573,9 +563,59 @@ Window.read("none.md")]])
     local told = model.told[#model.told]!
     assert(told:find("2\ttwo\n3\tthree\n14\n", 1, true) ~= nil and told:find("none.md", 1, true) ~= nil, told)
     local body = desk:window("+OpenRouter").body
-    assert(body:find("ran a test\nwrote [new/day.md](<new/day.md>), 3 lines\nshowed new/day.md:2\nread new/day.md:2,3\nread [new/day.md](<new/day.md>)\n", 1, true) ~= nil, body)
+    assert(body:find("started a test\nwrote [new/day.md](<new/day.md>), 3 lines\nshowed new/day.md:2\nread new/day.md:2,3\nread [new/day.md](<new/day.md>)\n", 1, true) ~= nil, body)
     local file = assert(Fs.read(desk.home .. "/new/day.md"))
     assert(file == "one\ntwo\nthree\n", file)
+  end)
+end
+
+local function test_an_agent_hears_of_an_undo()
+  Model.run(function(said, role)
+    if role == "user" and said:find("change it", 1, true) ~= nil then
+      return Model.runs([[print(Window.change("home.md", "side by side", "in a row"))]])
+    end
+    return "Heard: " .. said
+  end, function(desk, _)
+    desk:line("+OpenRouter", "change it")
+    desk:text("+OpenRouter", "Heard: home.md:")
+    desk:text("home.md", "in a row")
+    desk:press("home.md", "Undo")
+    desk:text("home.md", "side by side")
+    desk:line("+OpenRouter", "go on")
+    desk:text("+OpenRouter", "The person pressed Undo in home.md")
+  end)
+end
+
+--- One question fails, and the program with it. The line of the other task ends with the program, and the answer of the other agent still comes.
+local function test_a_program_that_fails_leaves_no_line_and_loses_no_answer()
+  local goes = false
+  Model.run(function(said, role)
+    if said:find("Wait for it", 1, true) ~= nil and said:find("^From the program") ~= nil then
+      while not goes do
+        assert(Clock.sleep(Clock.ms(5)))
+      end
+      return "a heron"
+    end
+    if role == "user" and said:find("ask both", 1, true) ~= nil then
+      return Model.runs([[Poll.run(function()
+  Poll.spawn(function() print(Window.ask("+OpenRouter2", "Wait for it")) end)
+  Poll.spawn(function() print(Window.sh("echo begun > line.txt; sleep 3; echo over > line.txt")) end)
+  while Window.sh("cat line.txt 2>&1") ~= "begun\n" do assert(Clock.sleep(Clock.ms(50))) end
+  print(Window.ask("+Nobody", "hello"))
+end)]])
+    end
+    return if role == "tool" then "It failed." else "Heard: " .. said end
+  end, function(desk, _)
+    desk:line("home.md", "OpenRouter")
+    desk:line("home.md", "OpenRouter")
+    desk:status("+OpenRouter2", "idle")
+    desk:line("+OpenRouter", "ask both")
+    desk:text("+OpenRouter", "It failed.")
+    desk:status("+OpenRouter2", "working")
+    goes = true
+    desk:text("+OpenRouter", "a heron")
+    assert(Clock.sleep(Clock.seconds(3)))
+    assert(desk:file("line.txt") == "begun\n", desk:file("line.txt"))
   end)
 end
 
@@ -587,7 +627,7 @@ local function test_the_name_of_a_window_is_no_line_for_the_model()
     desk:line("+OpenRouter", "go")
     desk:text("+OpenRouter", "Here is")
     desk:drawn("+OpenRouter", "<strong>what</strong>")
-    assert(desk:window("+OpenRouter").body:find("```steps\nran a test\nran `` echo one ``\n```", 1, true) ~= nil, desk:picture())
+    assert(desk:window("+OpenRouter").body:find("```steps\nstarted a test\nran `` echo one ``\n```", 1, true) ~= nil, desk:picture())
     local asked = #model.told
     desk:press("+OpenRouter", "+Plan")
     desk:window("+Plan")

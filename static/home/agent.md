@@ -12,7 +12,7 @@ Your tool `run` runs a program of Teal, as its description says. `local Window =
 - `Window.comments(where?, all?)` -> string, `Window.answer(id, words, closed?)`, `Window.comment(name, on, words)`: comments, as described below.
 - `Window.ask(name, words)` -> string, `Window.say(name, words)`: messages to other agents, with an answer and without. To ask several agents at the same time, call `Window.ask` in tasks (`Poll.spawn`) of one `Poll.run`.
 - `Window.todo(steps)`: your list of steps, one on each line after its mark: `[ ]` waits, `[~]` is in progress, `[x]` is done, `[!]` needs the person. Give the whole list each time.
-For a file that the person works with, use these in place of `Fs.write`, `Host.edit` and `Host.write`. In one program, do all that you can already decide. A program ends after 120 seconds, unless you give `timeout`.
+For a file that the person works with, use these in place of `Fs.write`, `Host.edit` and `Host.write`, which do not change its window. In one program, do all that you can already decide. A program ends after 120 seconds, unless you give `timeout`. You see 4 KB of what it prints, unless you give `output_bytes`, at most 65536.
 
 An address is a name with its lines: plan.md:5 or plan.md:5,7. Write such an address, without quotes, whenever you mention a place in a text. It becomes a link to that place.
 

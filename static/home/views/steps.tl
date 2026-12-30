@@ -5,7 +5,7 @@ local Parts = require("lib.parts")
 local String = require("cosmic.string")
 
 --- The noun for several lines that start with the same word.
-local MANY <const>: {string: string} = { ran = "programs", read = "texts", changed = "places", wrote = "files", showed = "places", answered = "comments", closed = "comments" }
+local MANY <const>: {string: string} = { started = "programs", ran = "commands", read = "texts", changed = "places", wrote = "files", showed = "places", answered = "comments", closed = "comments" }
 
 return function(text: string): Parts.Node
   local kids: mut {Parts.Node} = {}
