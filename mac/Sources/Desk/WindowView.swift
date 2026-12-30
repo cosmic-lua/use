@@ -411,7 +411,7 @@ final class WindowView: Plain, Owner {
       // During a change, the layout manager knows the height of the last lines only after it has laid out all of them.
       _ = view.textHeight
       scroll.quietly {
-        view.sizeToFit(); let most = max(view.frame.height - scroll.contentSize.height, 0) + over.bottom
+        view.settles(); let most = max(view.frame.height - scroll.contentSize.height, 0) + over.bottom
         scroll.contentView.scroll(to: NSPoint(x: 0, y: max(-over.top, min(CGFloat(newValue), most))))
       }
     }

@@ -97,6 +97,11 @@ class Text: NSTextView, NSLayoutManagerDelegate {
   override func setConstrainedFrameSize(_ size: NSSize) { super.setConstrainedFrameSize(NSSize(width: size.width, height: (full ?? size.height) + foot)) }
   /// The height of this view without `foot`, or nil for that of AppKit, which counts the empty line behind the last line break with a height that changes.
   var full: CGFloat? { nil }
+  /// Gives this view the height of the lines that have their place already. `sizeToFit` can change its width too, and so its text.
+  func settles() {
+    guard let full else { return }
+    let high = max(full + foot, minSize.height); if frame.height != high { setFrameSize(NSSize(width: frame.width, height: high)) }
+  }
   /// The free space below the line of a letter.
   func room(at: Int) -> CGFloat { rooms.isEmpty ? 0 : rooms.first { NSLocationInRange($0.key, line(at)) }?.value ?? 0 }
   /// The part of the text that stands in one line with the letter `at`.
