@@ -499,7 +499,7 @@ local TOOLS <const>: {Tools.Tool} = {
     local line = word(input, "line")
     step("ran `` " .. (String.split(line, "\n")[1] or "") .. " ``")
     -- `win state` in this line prints the report of the line, so that it does not replace the state of the agent.
-    local script = "export REPORTS=print FROMID=$WINDOWID; " .. (Env.get("COMMANDS") or "") .. line
+    local script = "unset FROM; export REPORTS=print FROMID=$WINDOWID; " .. (Env.get("COMMANDS") or "") .. line
     local handle, why = Child.start({ assert(Proc.executable()), "sh", "-c", script }, { stdin = "null", stdout = "stream", stderr = "stdout", timeout_ns = Clock.seconds(120) })
     if handle == nil then return bad(why) end
     local pieces: mut {string} = {}

@@ -13,7 +13,7 @@ local function test_an_agent_calls_a_tool_and_answers()
   Model.run(function(said, role)
     if role == "tool" then return "Seen: home.md:3 and done." end
     if said:find("try it", 1, true) ~= nil then
-      return { name = "run", input = { line = "echo out; echo err >&2; exit 3" } }
+      return { name = "run", input = { line = "echo out [$FROM]; echo err >&2; exit 3" } }
     end
     return "ok"
   end, function(desk, model)
@@ -21,7 +21,8 @@ local function test_an_agent_calls_a_tool_and_answers()
     local window = desk:text("+OpenRouter", "and done.")
     assert(window.body:find("> try it", 1, true) ~= nil and window.body:find("```steps\n", 1, true) ~= nil, window.body)
     local result = model.told[2]!
-    assert(result:find("out", 1, true) ~= nil and result:find("err", 1, true) ~= nil and result:find("3", 1, true) ~= nil, result)
+    -- The folder where the person ran the agent is not for the programs that it runs.
+    assert(result:find("out []", 1, true) ~= nil and result:find("err", 1, true) ~= nil and result:find("3", 1, true) ~= nil, result)
     desk:status("+OpenRouter", "done")
   end)
 end
