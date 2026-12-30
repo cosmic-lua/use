@@ -1,13 +1,13 @@
 --- Shows what a report of a fault needs: the versions, the system, the disk, the connections and the last errors. Run `Info` in any tag. In a `Shell`,
 --- a script or an agent it prints the same text. It has the names of the hosts with a key, and never a key. It sends nothing.
 
-local Bridge = require("lib.bridge")
 local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
 local Env = require("cosmic.env")
 local Host = require("lib.host")
 local Json = require("cosmic.json")
 local Link = require("lib.link")
+local Machine = require("cosmic.machine")
 local Own = require("lib.own")
 local Proc = require("cosmic.proc")
 local Shape = require("cosmic.shape")
@@ -46,13 +46,11 @@ local function cosmic(): string
   return if name ~= nil and name ~= "" then name:gsub("^(%d+%-%x%x%x%x%x%x%x%x%x%x%x%x)%x*", "%1") elseif digest ~= nil then digest:sub(1, 12) else "unknown" end
 end
 
---- Returns the names of the agents that the bridge can start.
-local function agents(): string
-  local programs = Bridge.programs(true)
-  if programs == nil then return "no bridge answers" end
+--- Returns the names of the Unix sockets that this machine gives its programs.
+local function sockets(): string
   local names: mut {string} = {}
-  for name, there in pairs(programs) do
-    if there then names[#names + 1] = name end
+  for name in pairs(Machine.sockets()) do
+    names[#names + 1] = name
   end
   table.sort(names)
   return if #names > 0 then table.concat(names, ", ") else "none" end
@@ -110,7 +108,7 @@ if facts.keys ~= nil then
   say("Keys", if #names > 0 then table.concat(names, ", ") else "none" end)
 end
 if facts.tailnet ~= nil then say("Tailnet", if facts.tailnet == true then "on" else "off" end) end
-say("Agents of this computer", agents())
+say("Sockets", sockets())
 local own = #Own.own()
 say("Your own versions of apps", if own > 0 then tostring(own) else "none" end)
 local starts, errors = records()

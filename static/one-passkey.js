@@ -1,4 +1,4 @@
-// The passkey of this browser for the site: it signs in to a bridge (sign-in.js) and locks each environment (`lock_up` in app.js).
+// The passkey of this browser for the site: it signs in to `cosmic machine --page` (sign-in.js) and locks each environment (`lock_up` in app.js).
 import {askPasskey, makePasskey} from './passkey.mjs';
 
 let failed = false;

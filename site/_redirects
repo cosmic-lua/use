@@ -6,7 +6,7 @@
 /your/:name /index.html 200
 # An environment with its own files (lock.js).
 /~:name /index.html 200
-# The sign-in of a bridge (cmd/bridge/README.md).
+# The sign-in to `cosmic machine --page`.
 /sign-in /sign-in.html 200
 # An example of the documentation opens in the page and runs (`tried` in app.js).
 /try/:a.txt /text/try/:a.txt 200

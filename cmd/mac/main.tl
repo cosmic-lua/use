@@ -1,9 +1,9 @@
 --- Makes and tests the Mac app (mac/), from the root of this repository, on a Mac with Xcode:
 ---
---- - `bin/cosmic cmd/mac/main.tl check` tests the windows of the app. The pictures of the tests are in o/mac/check. The programs in tests/bridge stand in
----   for Claude Code and Antigravity;
+--- - `bin/cosmic cmd/mac/main.tl check` tests the windows of the app. The pictures of the tests are in o/mac/check. The program in tests/computer
+---   stands in for Claude Code;
 --- - `bin/cosmic cmd/mac/main.tl sandbox` makes the app, o/mac/sandbox/cosmic.app, opens it, and tests that its machine works. It needs a Mac where this app
----   was never opened. The app runs in the App Sandbox of macOS, so it cannot start Claude Code: it uses the bridge of the person (cmd/bridge/README.md);
+---   was never opened. The app runs in the App Sandbox of macOS, so it cannot start Claude Code: it uses the `cosmic machine --page` of the person;
 --- - `bin/cosmic cmd/mac/main.tl upload` signs the app and sends it to TestFlight. The workflow `mac` runs this. It needs the variables of
 ---   cmd/ios/testflight.tl.
 ---
@@ -17,6 +17,7 @@ local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
 local Message = require("cmd.mac.message")
 local Net = require("cosmic.net")
+local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local Stream = require("cosmic.stream")
 local String = require("cosmic.string")
@@ -36,6 +37,7 @@ local INFO <const> = [[
 <key>CFBundleShortVersionString</key><string>0.1</string>
 <key>CFBundleVersion</key><string>BUILD</string>
 <key>LSMinimumSystemVersion</key><string>15.0</string>
+<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSMicrophoneUsageDescription</key><string>Talk writes down what you say. The sound does not leave this Mac.</string>
 <key>NSSpeechRecognitionUsageDescription</key><string>Talk writes down what you say. The sound does not leave this Mac.</string>MORE
@@ -155,24 +157,24 @@ local function bundle(app: string, number: string, rights: string)
   run({ "/usr/bin/codesign", "--force", "--options", "runtime", "--entitlements", allows, "--sign", "-", app }, 1)
 end
 
---- Starts a bridge as a person does, with the programs in tests/bridge as its agents. Returns its process and the address that it prints, with its code.
---- Its files are in the folder `person` of the tests, and a test can put other agents in `programs`.
-local function bridge(): (Child.Handle, string)
+--- Starts `cosmic machine --page` as a person does, with the program in tests/computer as Claude Code. Returns its process and the address that it prints, with its code.
+--- Its files are in the folder `person` of the tests, and a test can put another one in `programs`.
+local function computer(): (Child.Handle, string)
   local free = assert(Net.listen(Net.tcp("127.0.0.1", 0)))
   local port = tostring(assert(free.address.port))
   assert(free:close())
   local here, cosmic = assert(Fs.absolute(".")), assert(Proc.executable())
   local out = here .. "/" .. OUT .. "/check"
   assert(Fs.mkdirs(out .. "/person"))
-  local process = assert(Child.start({ cosmic, here .. "/cmd/bridge/main.tl", port }, {
+  local process = assert(Child.start({ cosmic, "machine", "--page", port, "--socket", out .. "/person" }, {
     env = { HOME = out .. "/person", XDG_CACHE_HOME = Env.get("XDG_CACHE_HOME") or (assert(Env.get("HOME")) .. "/.cache"), TMPDIR = Env.get("TMPDIR") or "/tmp", COSMIC = cosmic,
-      PATH = out .. "/programs:" .. here .. "/tests/bridge:" .. (Env.get("PATH") or "") },
+      PATH = out .. "/programs:" .. here .. "/tests/computer:" .. (Env.get("PATH") or "") },
     stdout = "stream", ends_with_parent = true, timeout_ns = Child.FOREVER,
   }))
   for line in Stream.lines(assert(process.stdout_stream)):each() do
     return process, line
   end
-  error("the bridge ended")
+  error("cosmic machine --page ended")
 end
 
 local function check()
@@ -180,8 +182,22 @@ local function check()
   lay(OUT .. "/parts")
   assert(Fs.remove_tree(OUT .. "/check"))
   assert(Fs.mkdirs(OUT .. "/check"))
-  local process, address = bridge()
+  local process, address = computer()
+  -- A server that answers what it gets.
+  local echo = assert(Net.listen(Net.unix(assert(Fs.absolute(OUT .. "/check/person")) .. "/echo.sock")))
+  local serving = Poll.spawn(function()
+    while true do
+      local conn, _ = echo:accept()
+      if conn == nil then return end
+      Poll.spawn(function()
+        local _, _ = Stream.copy(conn, conn)
+        local _, _ = conn:close()
+      end)
+    end
+  end)
   run({ program, OUT .. "/parts", OUT .. "/check", address }, 12)
+  serving:cancel()
+  assert(echo:close())
   assert(process:stop())
 end
 
@@ -268,7 +284,7 @@ end
 
 return function(argv: {string}): integer
   if argv[1] == "check" and #argv == 1 then
-    check()
+    Poll.run(check)
   elseif argv[1] == "sandbox" and #argv == 1 then
     sandbox()
   elseif argv[1] == "upload" and #argv == 1 then
