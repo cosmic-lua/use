@@ -93,7 +93,11 @@ local function test_the_system_prompt_stays_the_same()
     -- The model hears of a change also if the program starts again before the next words.
     again:line("+OpenRouter", "Effort low")
     again:text("+OpenRouter", "with low effort")
-    again:status("+OpenRouter", "idle")
+    -- The program stores the change after it tells the person.
+    local file <const> = again.home .. "/.agent-" .. again:window("+OpenRouter").id .. ".talk.json"
+    while not assert(Fs.read(file)):find('"effort":"low"', 1, true) do
+      assert(Clock.sleep(Clock.ms(5)))
+    end
     local last = Desk.again(again)
     last:line("+OpenRouter", "once more")
     last:text("+OpenRouter", "I heard once more")
