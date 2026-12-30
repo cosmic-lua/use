@@ -43,6 +43,7 @@ local String = require("cosmic.string")
 local Todo = require("lib.todo")
 local Time = require("cosmic.time")
 local Tools = require("cosmic.agent.tools")
+local Worker = require("cosmic.agent.worker")
 local sys = require("cosmic.sys")
 
 local own = Link.own
@@ -53,7 +54,9 @@ local KEPT <const> = (Env.get("HOME") or "/home") .. "/.agent-" .. own .. ".talk
 local LINES_MOST <const> = 400
 
 --- The system prompt: the person's agent.md.
-local SYSTEM <const> = Own.text("agent.md")
+--- For a trial of the tools: "" for those of this program, "run" for the run tool of cosmic alone, and "both".
+local TRIAL <const> = Env.get("TRIAL") or ""
+local SYSTEM <const> = Own.text(if TRIAL == "run" then "agent-run.md" elseif TRIAL == "both" then "agent-both.md" else "agent.md" end)
 
 --- The company of this agent, or "any".
 local COMPANY <const> = arg[1] or "any"
@@ -519,6 +522,32 @@ local TOOLS <const>: {Tools.Tool} = {
   end),
 }
 
+--- The tools that the model gets.
+local function offered_tools(): {Tools.Tool}
+  if TRIAL == "" then return TOOLS end
+  local out: mut {Tools.Tool} = {}
+  local cosmics = Tools.all()[1]!
+  if TRIAL == "both" then
+    for _, one in ipairs(TOOLS) do
+      out[#out + 1] = one
+    end
+    out[#out + 1] = { ...cosmics, name = "program", description = Tools.described(cosmics, false) }
+    return out
+  end
+  out[1] = { ...cosmics, description = Tools.described(cosmics, false) }
+  for _, one in ipairs(TOOLS) do
+    out[#out + 1] = { ...one, name = if one.name == "run" then "shell" else one.name end, callers = "code" }
+  end
+  out[#out + 1] = { ...TOOLS[1]!, name = "text", callers = "code", run = function(input: Tools.Object, _: Tools.Context): Tools.Result
+    local whole, why = text_of(word(input, "name"))
+    if whole == nil then return bad(why) end
+    step("read [" .. word(input, "name") .. "](<" .. word(input, "name") .. ">)")
+    return good(whole)
+  end }
+  return out
+end
+local OFFERED <const> = offered_tools()
+
 --- The words that this program adds to its tag.
 local WORDS <const>: {string} = String.split(Settings.now().agent!.tag!, " ")
 --- The words that it added before.
@@ -931,7 +960,8 @@ local function serve()
   end
   --- Returns an agent with the backend `on`, which continues `stored`.
   local function made(on: Choice.Backend, stored?: Sessions.Loaded): Agent.Session
-    return Agent.new({ provider = on.provider, sign = on.sign, base_url = on.base_url, model = on.model, effort = level(on.model), cwd = cwd, tools = TOOLS, system = SYSTEM,
+    return Agent.new({ provider = on.provider, sign = on.sign, base_url = on.base_url, model = on.model, effort = level(on.model), cwd = cwd, tools = OFFERED, system = SYSTEM,
+      worker = if TRIAL ~= "" then Worker.new() else nil end, modules = { "cosmic", Own.HOME },
       where = where, messages = if stored ~= nil then stored.messages else nil end, restarts = if stored ~= nil then stored.restarts else nil end,
       ended = if stored ~= nil then stored.ended else nil end })
   end
@@ -959,6 +989,9 @@ local function serve()
     end
   end
   local function hears(event: Agent.Event)
+    if event.kind == "tool" and (event.name == "program" or TRIAL == "run") then
+      step("ran " .. (word(event.input, "title")))
+    end
     if event.kind == "delta" or event.kind == "text" then comes(event.kind, event.text) end
   end
   local function stopping(): boolean return inbox:stopping() end
