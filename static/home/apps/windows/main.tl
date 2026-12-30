@@ -5643,15 +5643,6 @@ local function write(path: string, data: string, person: boolean, asker?: string
   by_person, going.asker = person or (by ~= nil and (by.word == true or (by.typed_at ~= nil and Clock.monotonic_ns() - by.typed_at! < Clock.seconds(5)))), asker or ""
   if path == "page/drop" then return dropped(data) end
   if person and path == "page/came" then return going.came(data) end
-  if person and path == "page/bridge" then
-    -- An app gives its key. If the bridge does not know it, the app gives it again with the code that the bridge printed.
-    Poll.spawn(function()
-      local ok, why = require("lib.bridge").sign_in(data)
-      if ok == false then return tell({ kind = "browse", text = require("lib.bridge").NEW }) end
-      going.notice(if ok == nil then "Not signed in to the bridge: " .. tostring(why) else "Signed in to the bridge" end)
-    end)
-    return true
-  end
   --- The first byte and the length of new text in a body that someone other than the person changed.
   local new_at, new_bytes = 0, 0
   local part, file = find(path, asker)

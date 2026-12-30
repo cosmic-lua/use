@@ -16,7 +16,6 @@ way of the editor Acme. The machine behind it is [cosmic](https://github.com/cos
 - `cmd/` has the programs of this repository. `cmd/dev` serves the page while you edit it. `cmd/site` makes what is published, with the pages of
   the documentation: `/docs`, `/errors`, `/guides` and `/help`. `cmd/deploy` publishes it. `cmd/sign_in` is the Worker that passes the sign-in to
   GitHub on, because a page cannot read the answers of github.com. It stores nothing. `site/` has the modules of these programs.
-- `cmd/bridge/` lets the Claude Code or the Antigravity of a computer be the agent in a window (cmd/bridge/README.md).
 - `ios/` is the app for the iPhone and the iPad. `cmd/ios` compiles it and sends it to TestFlight.
 - `icon/` has the drawings of the app's icon. `app.svg` has round corners, for [`static/cosmic-192.png`] and [`static/cosmic-512.png`]. `square.svg` is
   for [`static/cosmic-square-512.png`]: iPhone and Android cut the corners themselves.
@@ -108,7 +107,7 @@ gh workflow run ios.yml -f what=builds  # say what Apple did with the last build
 
 The Mac app goes to TestFlight as the macOS platform of the same app, after its tests: `gh workflow run mac.yml -f upload=true`. App Store Connect
 must have that platform first. This app runs in the App
-Sandbox, so it cannot start Claude Code. It uses the bridge that the person starts (cmd/bridge/README.md).
+Sandbox, so it cannot start Claude Code. It uses the `cosmic machine --page 8100` that the person starts.
 
 A commit message that says "cosmic PR N" means pull request N of cosmic.
 

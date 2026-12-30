@@ -11,8 +11,8 @@ public protocol Keys: AnyObject {
 /// What belongs to one environment: its name, its folder, its keys, what runs its machine, and its programs while it is closed. Without `nap`, each start
 /// starts them anew.
 public struct Environment {
-  let name: String, places: Places, keys: Keys, carry: Carry, nap: Nap?
-  public init(name: String, places: Places, keys: Keys, carry: Carry, nap: Nap? = nil) { self.name = name; self.places = places; self.keys = keys; self.carry = carry; self.nap = nap }
+  let name: String, places: Places, computer: Computer, keys: Keys, carry: Carry, nap: Nap?
+  public init(name: String, places: Places, computer: Computer, keys: Keys, carry: Carry, nap: Nap? = nil) { self.name = name; self.places = places; self.computer = computer; self.keys = keys; self.carry = carry; self.nap = nap }
 }
 
 /// Draws the windows that static/home/apps/windows/main.tl holds, and reports the actions of the person to it. The page has a tag and columns, a column has
@@ -28,11 +28,9 @@ public final class Page: NSView, Owner {
   private var keys: Keys { opened.keys }
   private var vault: Vault { Vault(places) }
   private let seal: Seal
-  /// Gives the key of this app for the bridge of the person.
+  /// Gives the key of this app for the computer of the person.
   private let pass: Seal
-  /// That key, while the person looks for the code of the bridge.
-  private var signs: Data?
-  /// Asks the person for the code that the bridge printed. Returns nil if they cancel.
+  /// Asks the person for the code that `cosmic machine --page` printed. Returns nil if they cancel.
   public lazy var code: @MainActor () async -> String? = { [weak self] in await self?.asksCode() }
   /// When a saved machine went on, until its window program answers.
   private var waits: Date?
@@ -148,13 +146,13 @@ public final class Page: NSView, Owner {
   /// Takes away all windows and the map, and ends the speech.
   private func empty() { talk.quit(there: false); map?.removeFromSuperview(); map = nil; lay([]) }
   private func run(_ plain: Bool) {
-    loads()
+    loads(); Task { [computer = opened.computer] in await computer.look() }
     self.plain = plain; speed.running()
     let carrier: Carrier; let kept = opened.nap?.take(disk: key), saved = plain ? nil : kept
     if plain { opened.nap?.forget() }
     do {
       try FileManager.default.createDirectory(at: places.disk, withIntermediateDirectories: true)
-      try vault.clean(); carrier = try opened.carry.machine(plain, key != nil, ["BRIDGE": places.bridge])
+      try vault.clean(); carrier = try opened.carry.machine(plain, key != nil, ["COMPUTER": places.computer])
     } catch { return failed("the machine did not start: \(error.localizedDescription)", "") }
     let machine = Machine(carrier, first: "/boot/main.tl", able: ["Draw", "Lock", "Talk"], key: key); self.machine = machine
     machine.heard = { [weak self, weak machine] all in guard let self else { return }
@@ -193,7 +191,7 @@ public final class Page: NSView, Owner {
     if name == opened.name { return write("page/status", "This environment is open already") }
     let next = environment(name)
     do { try FileManager.default.createDirectory(at: next.places.disk, withIntermediateDirectories: true) } catch { return write("page/status", "This environment cannot open: \(error.localizedDescription)") }
-    close(); (opened, key, signs, pictures) = (next, nil, nil, [:]); start()
+    close(); (opened, key, pictures) = (next, nil, [:]); start()
   }
   /// The name of the open environment.
   public var named: String { opened.name }
@@ -345,38 +343,31 @@ public final class Page: NSView, Owner {
     }
   }
 
-  /// Opens an address in the browser of the person. The address of the sign-in to their bridge is for this app, which has its own key.
-  public func browse(_ url: URL) {
-    let its = places.bridge + "/sign-in"
-    if url.absoluteString == its { signs = nil; signIn(new: false) } else if url.absoluteString == its + "#new" { signIn(new: true) } else { NSWorkspace.shared.open(url) }
-  }
-  /// Gives the machine the key of this app for the bridge. With `new` it also gives the code that the bridge printed, and makes a key if it holds none.
-  private func signIn(new: Bool) {
-    // One passkey signs in all environments of this app.
-    let file = folders.folder("").appendingPathComponent("bridge.passkey"), name = opened.name
+  /// Opens an address in the browser of the person. The address of the sign-in to their computer is for this app, which has its own key.
+  public func browse(_ url: URL) { if url.absoluteString == places.computer + "/sign-in" { signIn() } else { NSWorkspace.shared.open(url) } }
+  /// Signs in to the computer with the passkey of this app. If the computer does not know it, or it is gone, this asks for the code that the computer printed. That also
+  /// makes a new passkey if this one is gone.
+  private func signIn() {
+    // One passkey signs in all environments of this app. The person can open another one meanwhile.
+    let file = folders.folder("").appendingPathComponent("computer.passkey")
     Task { @MainActor [weak self, pass, code] in
       do {
         let record = FileManager.default.fileExists(atPath: file.path) ? try Data(contentsOf: file) : nil
-        var its = ""
-        if new || record == nil {
-          guard let said = await code() else { self?.signs = nil; return }
-          // The person can also paste the whole address that the bridge printed.
-          its = String(said.split(separator: "#").last ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-        var key = self?.signs
-        if key == nil, !new, let record { key = try await pass.open(record) }
+        var key: Data?
+        if let record { key = try? await pass.open(record) }
+        if let key, let computer = self?.opened.computer, try await computer.signIn(key, code: "") { self?.write("page/status", "Signed in to your computer"); return }
+        guard let said = await code() else { return }
         if key == nil { let made = try await pass.make(); try made.record.write(to: file, options: .atomic); key = made.key }
-        // The person can have opened another environment since.
-        guard self?.opened.name == name else { return }
-        self?.signs = its.isEmpty ? key : nil
-        self?.write("page/bridge", key!.map { String(format: "%02x", $0) }.joined() + " " + its)
-      } catch { self?.write("page/status", "Not signed in to the bridge: \(error.localizedDescription)") }
+        // The person can also paste the whole address that the computer printed.
+        _ = try await self?.opened.computer.signIn(key!, code: String(said.split(separator: "#").last ?? "").trimmingCharacters(in: .whitespacesAndNewlines))
+        self?.write("page/status", "Signed in to your computer")
+      } catch { self?.write("page/status", "Not signed in to your computer: \(error.localizedDescription)") }
     }
   }
   private func asksCode() async -> String? {
     guard let window else { return nil }
     let ask = NSAlert(), field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
-    ask.messageText = "Sign in to the bridge"; ask.informativeText = "Paste the code that the bridge printed in your terminal. The bridge then knows this app."
+    ask.messageText = "Sign in to your computer"; ask.informativeText = "Paste the code that `cosmic machine --page` printed in your terminal. It then knows this app."
     ask.accessoryView = field; ask.addButton(withTitle: "Sign in"); ask.addButton(withTitle: "Cancel"); ask.window.initialFirstResponder = field
     return await ask.beginSheetModal(for: window) == .alertFirstButtonReturn ? field.stringValue : nil
   }

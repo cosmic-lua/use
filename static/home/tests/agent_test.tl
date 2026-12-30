@@ -107,33 +107,6 @@ local function test_the_system_prompt_stays_the_same()
   end)
 end
 
---- After a turn of Claude Code, the API continues the same session, and does not receive the calls of Claude Code.
-local function test_the_api_after_claude_code()
-  Model.run(function(said) return "I heard " .. said end, function(desk, model)
-    desk:line("+OpenRouter", "one")
-    desk:text("+OpenRouter", "I heard one")
-    desk:status("+OpenRouter", "done")
-    local id <const> = desk:window("+OpenRouter").id
-    local db <close> = assert(Sessions.open(desk.home .. "/.local/share/cosmic/agent/sessions.db"))
-    assert(Sessions.add(db, id, { role = "assistant", content = Json.array({ { type = "tool_use", id = "t", name = "mcp__machine__run", input = { line = "ls" } } }) }, "claude/opus"))
-    local file <const> = desk.home .. "/.agent-" .. id .. ".talk.json"
-    local state = assert(Fs.read(file)):gsub('"wrote":""', '"wrote":"Claude Code"')
-    assert(state:find('"wrote":"Claude Code"', 1, true) ~= nil, state)
-    assert(Fs.write(file, state))
-    local again = Desk.again(desk)
-    again:line("+OpenRouter", "two")
-    again:text("+OpenRouter", "I heard two")
-    again:status("+OpenRouter", "done")
-    -- The system prompt and the words.
-    assert(model.messages == 2, tostring(model.messages))
-    again:line("+OpenRouter", "three")
-    again:text("+OpenRouter", "I heard three")
-    assert(model.messages == 4, tostring(model.messages))
-    assert(#assert(Sessions.list(db, desk.home, 5)) == 1 and assert(Sessions.count(db, id)) >= 8)
-    again:close()
-  end)
-end
-
 --- Without its database, an agent says so and works. If the person deletes the database, the agent begins its session anew.
 local function test_an_agent_without_its_session()
   Model.run(function(said) return "I heard " .. said end, function(desk, model)
@@ -625,9 +598,9 @@ local function test_an_agent_asks_for_a_model_and_a_key()
     desk:text("+Gemini", "gemini-4-neon answers here by the API of Google, with low effort")
     desk:line("home.md", "Agent")
     desk:text("+Agent2", "gemini-4-neon answers here")
-    -- Without a bridge there is no Claude Code. Its window says so, and offers the models that need only a key.
+    -- Without a way to the computer there is no Claude Code. Its window says so, and offers the models that need only a key.
     desk:line("home.md", "Claude")
-    desk:text("+Claude", "claude/opus** needs Claude Code. A page that comes from a bridge")
+    desk:text("+Claude", "claude/opus** needs Claude Code. This page has no way to your computer.")
     desk:line("+Claude", "hello there")
     desk:text("+Claude", "Your words wait for Claude Code")
     desk:line("+Claude", "opus")

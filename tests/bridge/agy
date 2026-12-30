@@ -1,2 +1,0 @@
-#!/bin/sh
-exec "$COSMIC" "$(dirname "$0")/agy.tl" "$@"
