@@ -11,6 +11,7 @@
 --- - `ID/tag` and `ID/ctl` belong to a column or a window. A write to `ctl` runs one command for each line, and a read returns the state. The answer
 ---   to a write has the id of the window that it opened or started, or of the column that it made, as `began`.
 --- - `ID/body` is the text of a window. A write to `ID/add` appends to it. A read with `take` also empties the body, in one step.
+--- - `ID/sel` is the text that the person has selected in a window, below its address, or nothing. The host answers with the selection of this moment.
 --- - `ID/ran` is the line that made the text of a window, or nothing.
 --- - `ID/event` has the events of a window, for the program that follows it.
 --- - `ID/status` is Markdown that shows at the right of the tag, such as a clock or a button. It is not part of the text of the tag.
@@ -203,6 +204,8 @@ local record Part
   mut grown?: {Units.Unit}
   --- The selection on the page, or the cursor, as the page sent it with the last action: JSON with `start`, `end` and `text`.
   mut selected?: {string: Json.Value}
+  --- Whether a program waits for the host to say what is selected.
+  mut choosing?: boolean
   --- The times of the comments on the window.
   mut said?: {string}
   --- What the words after the bar of the tag are for (lib/line.tl).
@@ -1675,11 +1678,13 @@ local function active_column(): Part
   return in_view(1)
 end
 
---- Returns the last column in view, for program output. If there is only one column, adds a second one, unless the page is too narrow.
-local function output_column(): Part
+--- Returns the column for the output of a program that the window or the column `from` started: that of `from`. Without it, or if it was closed, returns the last
+--- column in view. If there is only one column, adds a second one, unless the page is too narrow.
+local function output_column(from?: Part): Part
   -- On a phone, one window fills the page, so another column takes no space there.
   if #columns == 1 and (sizes.page <= 600 or sizes.page >= 700) then return new_column() end
-  return in_view(#columns)
+  if from == nil or parts[from.id] ~= from then return in_view(#columns) end
+  return if from.windows ~= nil then from else column_of(from) end
 end
 
 local function made_window(tag: string): Part
@@ -1724,7 +1729,7 @@ local function appear(window: Part)
     window.size = sum / #windows
     windows[#windows + 1] = window
   else
-    put_in(named or output_column(), window, from)
+    put_in(named or output_column(from), window, from)
   end
   laid()
   told(window)
@@ -1774,7 +1779,7 @@ end
 local function trouble(from: Part, text: string)
   local folder = folder_of(from)
   local window = called_so("+Errors", folder) or
-    new_window(output_column(), short(folder .. "/+Errors") .. " | ", from)
+    new_window(output_column(from), short(folder .. "/+Errors") .. " | ", from)
   appear(window)
   add_output(window, text .. "\n")
 end
@@ -2197,15 +2202,9 @@ local function open(from: Part, address: string, begin?: boolean): (true) | (nil
     by_person = person
     if ready == nil then return nil, why end
   end
-  -- A compiler error in an app names its file relative to the folder of the app.
-  if not String.starts_with(name, "/") and Fs.stat(place(name, name_of(from))) == nil then
-    for word in (from.ran or ""):gmatch("[%w_-]+") do
-      local there = Own.app(word) .. "/" .. name
-      if Fs.stat(there) ~= nil then
-        name = there
-        break
-      end
-    end
+  -- A fault in a module of an app names its file relative to the folder where the app started ([`Own.base`]).
+  if begin ~= true and from.ran ~= nil and (String.starts_with(name, "apps/") or String.starts_with(name, "lib/")) and not exists(name) and Fs.stat(Own.path(name)) ~= nil then
+    name = Own.path(name)
   end
   -- The name of a folder ends with a slash, so that its window shows links and works in the folder.
   local there, _ = Fs.status(place(name, name_of(from)))
@@ -2446,14 +2445,16 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
     if word:find("^[%a_]") ~= nil then env[word] = tostring(value) end
   end
   -- A shell takes longer to start than most apps, so a line that is only an app and its words starts without one.
-  local argv, there: mut {string}, string = { assert(Proc.executable()), "main.tl" }, cwd
+  local argv, there: mut {string}, string = { assert(Proc.executable()) }, cwd
   local plain = Own.plain(line, Words.has(line:match("^%S+") or ""))
   -- The folder of a new file can be missing. A word does not need it, and the shell reports it for the others.
   if plain ~= nil and (quiet or Fs.stat(cwd) ~= nil) then
+    local program = Own.app(plain[1]!)
+    there = Own.base(program)
+    argv[#argv + 1] = program
     for i = 2, #plain do
       argv[#argv + 1] = plain[i]!
     end
-    there = Own.app(plain[1]!)
     env["PWD"], env["OLDPWD"], env["FROM"] = there, cwd, if Fs.stat(cwd) ~= nil then cwd else "" end
   else
     argv = { argv[1]!, "sh", "-c", assert(env["COMMANDS"]) .. Lines.listing(line) }
@@ -3047,8 +3048,7 @@ local function plumbing()
   local function said(path: string, now: string, line: string): (string) | (nil, string)
     if running == nil or source ~= now then
       if running ~= nil then local _, _ = sys.kill(running!.pid, sys.SIGKILL) end
-      Own.link(Fs.dirname(path))
-      local handle, why = Child.start({ assert(Proc.executable()), "main.tl" }, { cwd = Fs.dirname(path), stdin = "stream", stdout = "stream", stderr = "stdout", timeout_ns = Child.FOREVER })
+      local handle, why = Child.start({ assert(Proc.executable()), path }, { cwd = Own.base(path), stdin = "stream", stdout = "stream", stderr = "stdout", timeout_ns = Child.FOREVER })
       if handle == nil then return nil, tostring(why) end
       running, source, lines = handle, now, Stream.lines(assert(handle.stdout_stream)):each()
     end
@@ -3089,7 +3089,7 @@ local function plumbing()
     local mine = own()
     local answer, why = said(if mine ~= nil then OWN else FIRST end, mine or first, line)
     if answer == nil and mine ~= nil then
-      trouble(from, why:gsub("%f[%w/]main%.tl:", "apps/plumb/main.tl:") .. "\nThe original plumber handled this press instead of yours.")
+      trouble(from, why .. "\nThe original plumber handled this press instead of yours.")
       answer, why = said(FIRST, first, line)
     end
     by_person = press.person
@@ -3869,7 +3869,7 @@ local function goes_to(word: string, from: Part): boolean
   local folder = folder_of(from)
   local there = window_of(word, folder .. "/")
   if there ~= nil then appear(there) end
-  local window = there or new_window(output_column(), short(place(word, folder .. "/")) .. " | ")
+  local window = there or new_window(output_column(from), short(place(word, folder .. "/")) .. " | ", if from.windows == nil then from else nil end)
   focus(window)
   going.begun = window.id
   return true
@@ -4239,11 +4239,11 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
     end
     if part == nil then
       if its ~= nil then return control(going.target(nil, its), its.does) end
-      if goes_to(rest, active_column()) then return true end
+      -- No window started a command of the page, so its output appears in the last column in view, or in a new one.
+      local last = in_view(#columns)
+      if goes_to(rest, last) then return true end
       if is_file(rest, HOME .. "/") then return open(active_column(), rest) end
-      -- Output for a command of the page appears in its last column, or in a new one.
-      local column = active_column()
-      shell(column, rest)
+      shell(last, rest)
       return true
     end
     -- While the person draws, some words are about the marks.
@@ -4598,7 +4598,7 @@ going.selects = function(window: Part, rest: string): (true) | (nil, Failure)
     its["start"] = window.updates!:place(window.body, going.shown!, start, false)
     its["end"] = window.updates!:place(window.body, going.shown!, last, last > start)
   end
-  window.selected = its
+  window.selected, window.choosing = its, nil
   return true
 end
 
@@ -5298,6 +5298,20 @@ local function read(path: string, asker?: string): (string) | (nil, Failure)
     return going.sheet(part):text()
   elseif part.windows == nil and file == "body" then
     return part.body
+  elseif part.windows == nil and file == "sel" then
+    -- The host does not know a hidden window.
+    if part.waits ~= nil then return "" end
+    part.choosing = true
+    tell({ kind = "sel", id = part.id })
+    for _ = 1, 300 do
+      if part.choosing ~= true or Clock.sleep(Clock.ms(10)) == nil then break end
+    end
+    if part.choosing == true then
+      return nil, Failure.new(path .. ": the host does not say what is selected")
+    end
+    -- A place that this program shows, such as that of a link, is not what the person selected.
+    local its = part.selected
+    return if its == nil or its["jumped"] == true or String.trim(Json.string_of(its["text"]) or "") == "" then "" else quoted_of(part, its) end
   elseif part.windows == nil and file == "ctl" then
     return assert(Json.encode_any(state(part))) .. "\n"
   elseif part.windows == nil and file == "values" then
@@ -5399,6 +5413,12 @@ local function write(path: string, data: string, person: boolean, asker?: string
     going.info = data
     return true
   end
+  -- The answer to `sel`. It is no act of the person, so the active window stays the same.
+  local chosen = if person then parts[path:match("^(%w+)/sel$") or ""] else nil end
+  if chosen ~= nil then
+    going.shown = on
+    return going.selects(chosen, data)
+  end
   local by = parts[asker or ""]
   -- What a word does is what the person did who ran it, in a tag or just now in a console.
   by_person, going.asker = person or (by ~= nil and (by.word == true or (by.typed_at ~= nil and Clock.monotonic_ns() - by.typed_at! < Clock.seconds(5)))), asker or ""
@@ -5427,7 +5447,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
       local ok, why = control(if part == false then nil else part end, line)
       if ok == nil then
         if person and QUIET[line:match("^%l*") or ""] == nil then
-          trouble(if part == false then active_column() else part end, tostring(why))
+          trouble(if part == false then in_view(#columns) else part end, tostring(why))
         end
         return nil, why
       end
@@ -5710,7 +5730,7 @@ local function keep()
   going.unkept = true
   if not going.full then
     going.full = true
-    trouble(active_column(), "The page is not stored, and its next start will show an older state: " .. tostring(why))
+    trouble(in_view(#columns), "The page is not stored, and its next start will show an older state: " .. tostring(why))
   end
 end
 going.keep = keep
@@ -5916,7 +5936,7 @@ Poll.run(function()
   worded("page", page_tag)
   tell({ kind = "ready" })
   local lines = Own.text("start.sh"):gsub("#[^\n]*", "")
-  if String.trim(lines) ~= "" then shell(active_column(), ". " .. Own.path("start.sh")) end
+  if String.trim(lines) ~= "" then shell(in_view(#columns), ". " .. Own.path("start.sh")) end
   local serving = Poll.spawn(function()
     while true do
       local conn = listener:accept()
@@ -5939,7 +5959,7 @@ Poll.run(function()
     end
     if #readers == 0 and Clock.sleep(Clock.seconds(6)) == nil then return end
     local ready, why = Docs.ready()
-    if ready == nil then trouble(active_column(), tostring(why)) end
+    if ready == nil then trouble(in_view(#columns), tostring(why)) end
     for _, one in ipairs(readers) do
       if parts[one.id] == one then local _, _ = get(one) end
     end
@@ -5995,7 +6015,7 @@ Poll.run(function()
       return text
     end
     local function told_faults(faults: {string})
-      if #faults > 0 then trouble(active_column(), table.concat(faults, "\n")) end
+      if #faults > 0 then trouble(in_view(#columns), table.concat(faults, "\n")) end
     end
     told_faults(theme_faults)
     local checked, owned = false, ""
@@ -6107,7 +6127,7 @@ Poll.run(function()
         checked = true
         for _, one in ipairs(kinds) do
           if one.how ~= "markdown" and one.how ~= "image" and views[one.how] ~= true then
-            trouble(active_column(), "kinds.tl:" .. tostring(one.line) .. ": there is no view " .. one.how .. ". Write markdown, image or the name of a file in views/")
+            trouble(in_view(#columns), "kinds.tl:" .. tostring(one.line) .. ": there is no view " .. one.how .. ". Write markdown, image or the name of a file in views/")
             break
           end
         end

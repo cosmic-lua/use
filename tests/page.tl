@@ -170,11 +170,12 @@ local class Page
     self:is("the end of " .. name, "its.tag(" .. assert(Json.encode(name)) .. ")?.textContent.includes(' Stop ')", false)
   end
 
-  --- Runs `line` in the shell, and returns all that it printed.
+  --- Runs `line` in the shell, and returns all that it printed. The tag of the page is always in view, and its output leaves the windows of the first
+  --- column as they are.
   function sh(self, line: string): string
     self.puts = self.puts + 1
     local last = "over " .. tostring(self.puts) .. "."
-    self:line("home.md", "(" .. line .. ") 2>&1; echo " .. last)
+    self:line("page", "(" .. line .. ") 2>&1; echo " .. last)
     self:is("the end of " .. line, "its.all('textarea').some(it => it.value.includes(" .. assert(Json.encode(last)) .. "))", true)
     local text = assert(Json.string_of(self:get("last => its.all('textarea').map(it => it.value).find(it => it.includes(last)).split(last)[0]", last)))
     -- The windows change their sizes at its end.
@@ -187,7 +188,7 @@ local class Page
   function put(self, name: string, text: string)
     self.puts = self.puts + 1
     local said = "wrote " .. name .. " " .. tostring(self.puts) .. "."
-    self:line("home.md", "echo " .. Codec.base64(text) .. " | base64 -d > .put && mv .put " .. name .. " && echo " .. said)
+    self:line("page", "echo " .. Codec.base64(text) .. " | base64 -d > .put && mv .put " .. name .. " && echo " .. said)
     self:text("+echo", said)
     self:over("+echo")
   end

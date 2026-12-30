@@ -78,9 +78,16 @@ function Own.source(name: string): string
   return table.concat(all, "\0")
 end
 
---- Returns the folder of the app `name`, which contains its `main.tl`.
+--- Returns the path of the program of the app `name`.
 function Own.app(name: string): string
-  return Fs.dirname(Own.path("apps/" .. name .. "/main.tl"))
+  return Own.path("apps/" .. name .. "/main.tl")
+end
+
+--- Returns the folder where the program `app` ([`Own.app`]) starts: the home folder, or CAME for an original. cosmic finds the modules of a program, such
+--- as [`lib.link`], from the folder where the program starts. It reads only those that the program requires, so an error in one app does not affect
+--- another.
+function Own.base(app: string): string
+  return Fs.dirname(Fs.dirname(Fs.dirname(app)))
 end
 
 --- Returns true if there is an app with that name.
@@ -134,13 +141,6 @@ function Own.plain(line: string, word: boolean): {string}?
   return all
 end
 
---- Links the shared modules into the app in `folder` as `lib`. Each app is a separate project, so an error in one app does not affect another.
-function Own.link(folder: string)
-  if Fs.lstat(folder .. "/lib") == nil then
-    local _, _ = Fs.symlink("../../lib", folder .. "/lib")
-  end
-end
-
 --- Returns the names of all apps.
 function Own.apps(): {string}
   local out: mut {string} = {}
@@ -157,14 +157,13 @@ function Own.apps(): {string}
   return out
 end
 
---- Returns the shell functions that precede each line: one for each app. An app runs in its own folder and gets the original folder in FROM
---- (lib/link.tl). Scripts get the same functions.
+--- Returns the shell functions that precede each line: one for each app. An app starts in the home folder ([`Own.app`]) and gets the original folder in
+--- FROM (lib/link.tl). Scripts get the same functions.
 function Own.commands(): string
   local out: mut {string} = {}
   for _, name in ipairs(Own.apps()) do
-    local folder = Own.app(name)
-    Own.link(folder)
-    out[#out + 1] = name .. '() { (cd ' .. folder .. ' && FROM="$OLDPWD" cosmic main.tl "$@"); }\n'
+    local program = Own.app(name)
+    out[#out + 1] = name .. '() { (cd ' .. Own.base(program) .. ' && FROM="$OLDPWD" cosmic ' .. program .. ' "$@"); }\n'
   end
   out[#out + 1] = 'sh() { case "$1" in -*|"") cosmic sh "$@" ;; */*) cosmic sh -c "$COMMANDS . \\"\\$0\\"" "$@" ;; *) cosmic sh -c "$COMMANDS . \\"./\\$0\\"" "$@" ;; esac; }\n'
   return table.concat(out)

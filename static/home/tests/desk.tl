@@ -157,6 +157,12 @@ local class Desk
       assert(self.writer:write(assert(Json.encode({ n = self.sent, path = "page/info", data = facts })) .. "\n"))
       return
     end
+    if kind == "sel" then
+      self.sent = self.sent + 1
+      local part = part_of(self.parts, id)
+      assert(self.writer:write(assert(Json.encode({ n = self.sent, path = id .. "/sel", data = if part.held ~= nil then assert(Json.encode(part.held!)) else "{}" end, on = part.on or Json.null })) .. "\n"))
+      return
+    end
     if id == "page" then
       if kind == "tag" then self.page_tag = text end
       if kind == "status" then self.page_status = html end
@@ -623,7 +629,7 @@ local function start(home: string, options: Desk.Options): Desk
   for name, value in pairs(options.env or {}) do
     env[name] = value
   end
-  local started = Test.cosmic({ "main.tl" }, { cwd = home .. "/apps/windows", env = env, stdin = pipe.reader, stdout = "stream", stderr = "inherit", timeout_ns = Child.FOREVER })
+  local started = Test.cosmic({ home .. "/apps/windows/main.tl" }, { cwd = home, env = env, stdin = pipe.reader, stdout = "stream", stderr = "inherit", timeout_ns = Child.FOREVER })
   local child = assert(Child.start(started.argv, started.options))
   assert(sys.close(pipe.reader))
   local desk: Desk = { home = home, env = options.env, parts = {}, columns = {}, seen = "", column_ids = {}, page_tag = "", page_status = "", said = {}, restart = false, child = child, input = pipe.writer, writer = Stream.to_fd(pipe.writer), ready = false, ended = false, sent = 0, did = 0, asked = 0, width = options.width or 1000, height = options.height or 700, refused = nil, focused = "", active = "" }
@@ -669,7 +675,6 @@ function Desk.within(does: function(desk: Desk), options?: Desk.Options)
     end
   end
   if its.docs ~= true then assert(Fs.write(root .. "/docs/names.tsv", "")) end
-  assert(Fs.symlink("../../lib", root .. "/home/apps/windows/lib"))
   local desk = start(root .. "/home", its)
   does(desk)
   local _, _ = desk.child:close()
