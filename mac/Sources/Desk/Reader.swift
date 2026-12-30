@@ -19,6 +19,8 @@ class Reader: Text {
 
   /// Returns the position in the source for a position in this text.
   func source(_ at: Int) -> Int { at }
+  /// The scrollbar shows this height, so it is exactly that of the text with the space around it.
+  override var full: CGFloat? { aside ? nil : (laid + 2 * textContainerInset.height).rounded(.up) }
   /// Whether this is a text in a comment. The program does not know it.
   var aside: Bool { false }
 

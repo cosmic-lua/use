@@ -274,7 +274,12 @@ public final class Page: NSView, Owner {
     case .status:
       if it.id == "page" { status.pieces = pieces(it.html ?? "") }
       if let column { column.status.pieces = pieces(it.html ?? ""); needsLayout = true }
-      if let one { one.status.pieces = pieces(it.html ?? ""); one.work = it.work ?? ""; one.listens = it.listens == true; one.says.pieces = (it.says ?? "").isEmpty ? [] : [Piece(text: it.says!)]; one.needsLayout = true }
+      if let one {
+        let was = (one.status.wide, one.says.wide, one.listens)
+        one.status.pieces = pieces(it.html ?? ""); one.work = it.work ?? ""; one.listens = it.listens == true; one.says.pieces = (it.says ?? "").isEmpty ? [] : [Piece(text: it.says!)]
+        // The time of a work changes each second, with the same width.
+        if was != (one.status.wide, one.says.wide, one.listens) { one.needsLayout = true }
+      }
     case .state: if let state = it.state { one?.take(state) }
     case .body: if it.anew == true, let one { one.top = -.greatestFiniteMagnitude; one.follows = true }; one?.set(it.text ?? "", n: it.n); room()
     case .more: one?.add(it.text ?? "", n: it.n); room()
@@ -448,7 +453,7 @@ public final class Page: NSView, Owner {
       let left = 1.0, grows = grows.flatMap { $0.column == column.id ? $0 : nil }
       let its = column.windows.filter { $0.seen }, all = its.map { windows[$0.id]! }
       // The windows out of view get the same width, so that their heights are right.
-      for (k, row) in column.windows.enumerated() { let one = windows[row.id]!; one.handle.label = row.letter; one.isHidden = !row.seen; one.widen(width - left) }
+      for (k, row) in column.windows.enumerated() { let one = windows[row.id]!; one.handle.label = row.letter; one.handle.state = signs_[row.id]?.state; one.handle.about = signs_[row.id]?.about ?? ""; one.isHidden = !row.seen; one.widen(width - left) }
       let start = column.windows.firstIndex { $0.seen } ?? column.windows.count, end = start + its.count
       view.above.all = letters(column.windows, 0..<start); view.below.all = letters(column.windows, end..<column.windows.count)
       if view.superview !== self { addSubview(view, positioned: .above, relativeTo: area) }

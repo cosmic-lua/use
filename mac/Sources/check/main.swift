@@ -389,7 +389,40 @@ open("steps.md"); page.insert("Steps:\n\n```todo\n[x] Read the file\n[~] Find wh
 until("a list of steps has the signs of the page", page.steps("steps.md")) { page.steps("steps.md").signs == "\u{2713}\u{25b8}?\u{25cb}" }; settle(); expect("and little space between them", (0.5...4).contains(page.steps("steps.md").space), page.steps("steps.md"))
 page.ask("steps.md", "printf now; sleep 0.1; win state working 40% Find where the requests and the startup are recorded, and more words than a tag has room for; sleep 60")
 until("a long state gives way to the words of the tag, and is shortened", page.state("+printf") ?? "no window") { page.state("+printf").map { $0.rows == 1 && $0.short && $0.inside } == true }; picture("steps")
+expect("its handle shows that it works, and the tag for how long", page.sign("+printf").map { $0.state == "working" && $0.words.contains("s") } == true, page.sign("+printf") as Any)
 page.press("Del", in: "+printf")
+// The scrollbar of a window whose program writes, as an agent does. It moves once for each change, and never back.
+open("apps/Flow/main.tl"); page.insert("""
+local Clock = require("cosmic.clock")
+local Link = require("lib.link")
+local State = require("lib.state")
+local function add(text: string) assert(Link.write(Link.own .. "/add", text)) end
+assert(Link.write(Link.own .. "/ctl", "input\\nstops\\nview\\nline"))
+for n = 1, 40 do add("Paragraph " .. tostring(n) .. ".\\n\\n") end
+State.working()
+for _ = 1, 3 do
+  for _ = 1, 30 do add("more words "); assert(Clock.sleep(Clock.ms(40))) end
+  add("\\n\\n- a `thing`\\n\\n")
+end
+assert(Clock.sleep(Clock.seconds(3)))
+State.idle()
+assert(Clock.sleep(Clock.seconds(2)))
+add("The end.\\n")
+assert(Clock.sleep(Clock.seconds(100)))
+
+""", in: "apps/Flow/main.tl"); settle(); page.press("Put", in: "apps/Flow/main.tl"); settle()
+for style in [NSScroller.Style.overlay, .legacy] {
+  page.press("win run Flow", in: nil); until("a program writes", page.names) { page.text("+Flow")?.contains("Paragraph 40.") == true }; settle(0.2)
+  if let watch = page.watch("+Flow", style: style) {
+    watch.look(); until("up to its end", page.text("+Flow") ?? "") { watch.look(); return page.text("+Flow")?.contains("The end.") == true }; settle(0.2); watch.look()
+    let all = watch.all, steps = Array(zip(all, all.dropFirst()))
+    expect("the scrollbar stays at the end", all.count > 3 && all.allSatisfy { $0.place > 0.999 }, all.map(\.description))
+    expect("and the text never gets lower", steps.allSatisfy { $0.high <= $1.high && $0.part >= $1.part }, all.map(\.description))
+    expect(style == .overlay ? "a scrollbar that shows during a scroll alone stays hidden" : "a scrollbar that always shows stays in sight", all.dropFirst().allSatisfy { $0.seen == (style == .legacy) }, all.map(\.description))
+  }
+  page.press("Stop", in: "+Flow"); settle(); page.press("Del", in: "+Flow"); until("its window closes", page.names) { page.tag("+Flow") == nil }
+}
+page.press("Del", in: "apps/Flow/main.tl"); until("the window of its source closes", page.names) { page.tag("apps/Flow/main.tl") == nil }
 page.ticks(3, in: "steps.md"); until("a click on a sign sets the step to done", page.text("steps.md") ?? "") { page.text("steps.md")?.contains("[x] Report") == true }; until("and shows that") { page.steps("steps.md").signs.hasSuffix("\u{2713}") }
 page.ticks(0, in: "steps.md"); until("and another one sets it back", page.text("steps.md") ?? "") { page.text("steps.md")?.contains("[ ] Read the file") == true }
 page.press("Edit", in: "steps.md"); settle(); page.press("Put", in: "steps.md"); settle(); page.press("Del", in: "steps.md"); until("the window closes") { page.tag("steps.md") == nil }

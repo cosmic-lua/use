@@ -63,7 +63,7 @@ A program gets such a window when it writes `compose` to its `ctl`. It writes th
 
 ## report a state
 
-A program can report `working`, `blocked`, `done`, `error` or `idle`. The tag shows the state, and other programs can wait for it. For `blocked`, the tag shows `waiting`, because the program waits for you.
+A program can report `working`, `blocked`, `done`, `error` or `idle`. The box at the left of the tag shows the state, the tag shows your words and how long the program works, and other programs can wait for the state.
 
 ```sh
 win state working 40% Pushing image

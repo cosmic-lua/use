@@ -35,7 +35,7 @@ final class ColumnView: Plain, Owner {
   func stand() {
     let high = barHeight
     frame = NSRect(x: place.minX, y: place.minY, width: place.width, height: high)
-    handle.frame = NSRect(x: 12, y: 6 + ((handle.look.tall - 14) / 2).rounded(), width: handle.wide, height: 14)
+    handle.frame = NSRect(x: 12, y: 6 + ((handle.look.tall - 14) / 2).rounded(), width: handle.wide, height: Handle.high)
     tag_.setFrameOrigin(NSPoint(x: 12 + handle.wide, y: 0)); status.frame = NSRect(x: place.width - right, y: 0, width: right, height: high - 1); under.frame = NSRect(x: 0, y: high - 1, width: place.width, height: 1)
     above.frame = NSRect(x: place.minX, y: place.minY + high, width: place.width, height: above.high); below.frame = NSRect(x: place.minX, y: place.maxY - below.high, width: place.width, height: below.high)
   }

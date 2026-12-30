@@ -45,7 +45,7 @@ The body of its window is the transcript. The actions of the agent are one line 
 
 You can select words in the transcript and comment on them too. The next `Comments` gives them to this agent.
 
-The right side of the tag shows the state: `working`, `done` when an answer is ready, `waiting` when the agent needs you, or `idle`.
+The box with the letter, at the left of the tag, shows the state. Its lower edge is a dashed line while the agent works, and a full line when an answer is ready. The box is filled when the agent needs you. The right side of the tag shows the step of the agent's list and how long it works.
 
 - `Stop` ends the current step. If the agent is idle, `Stop` ends the agent.
 - `Comments` gives the open comments to the agent.

@@ -17,7 +17,7 @@ struct Where: Decodable {
 final class WindowView: Plain, Owner {
   let id: String
   weak var page: Page?
-  let body: Body, sheet: Sheet, scroll = NSScrollView(), says: Status, status: Status, handle: Handle, wave = Wave(), orbit = Orbit()
+  let body: Body, sheet: Sheet, scroll = Scroll(), says: Status, status: Status, handle: Handle, wave = Wave()
   private(set) lazy var tag_ = Tag(look: body.look, owner: self)
   /// The marks that are drawn on the text.
   private(set) lazy var ink = Ink(self)
@@ -31,7 +31,7 @@ final class WindowView: Plain, Owner {
   var name = ""
   /// Whether it shows the output of a line, and not a file.
   var prints = false
-  var work = "" { didSet { sheet.working(work == "working"); if orbit.isHidden != (work != "working") { orbit.isHidden = work != "working"; needsLayout = true } } }
+  var work = "" { didSet { scroll.quietly { sheet.working(work == "working") } } }
   /// The selection, and the last one that the program made after a press.
   /// Whether the last cursor in this window was in its text, and not in its tag.
   var inText = false
@@ -65,8 +65,8 @@ final class WindowView: Plain, Owner {
     scroll.documentView = body; scroll.hasVerticalScroller = true; scroll.drawsBackground = false; scroll.automaticallyAdjustsContentInsets = false; scroll.autohidesScrollers = true; body.autoresizingMask = .width; sheet.autoresizingMask = .width
     scroll.contentView.postsBoundsChangedNotifications = true
     NotificationCenter.default.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification, object: scroll.contentView)
-    for one in [scroll, ink, bar, wave, handle, tag_, orbit, says, status, under] { addSubview(one) }
-    wave.isHidden = true; orbit.isHidden = true
+    for one in [scroll, ink, bar, wave, handle, tag_, says, status, under] { addSubview(one) }
+    wave.isHidden = true
     // A tag with several rows can be higher than a small window.
     clipsToBounds = true
     status.follow = { [weak self] piece, _ in self?.follow(press: piece.press, open: piece.open) }
@@ -86,19 +86,19 @@ final class WindowView: Plain, Owner {
   func dress() {
     guard let look = page?.look else { return }
     color = look.paper; bar.color = look.tag; under.color = look.line
-    body.look = look; sheet.look = look; tag_.look = look; says.look = look; status.look = look; handle.look = look; orbit.dress(look, behind: look.tag, side: (look.mono.pointSize * 1.15).rounded()); wave.ink = look.tag.blended(withFraction: 0.45, of: look.link) ?? look.link; ink.again()
+    body.look = look; sheet.look = look; tag_.look = look; says.look = look; status.look = look; handle.look = look; wave.ink = look.tag.blended(withFraction: 0.45, of: look.link) ?? look.link; ink.again()
     needsLayout = true
   }
 
   // MARK: Layout
 
-  /// The widths of the status and of the state of the program. If the words of the tag need the room, the state gets less, down to five letters.
-  private var widths: (status: CGFloat, says: CGFloat, orbit: CGFloat) {
+  /// The widths of the status and of what the program says. If the words of the tag need the room, the latter gets less, down to five letters.
+  private var widths: (status: CGFloat, says: CGFloat) {
     // During speech, the status gets more space, so that the buttons after it stay in view.
-    let right = min(status.wide, listens ? max(bounds.width - 86, 0) : bounds.width * 0.5), want = min(says.wide, bounds.width * 0.45), sign = orbit.isHidden ? 0 : orbit.side + 7; if want == 0 { return (right, 0, sign) }
-    return (right, max(min(want, bounds.width - 12 - handle.wide - right - sign - tag_.wide), min(want, 5 * (page?.look.mono.pointSize ?? 14) + 12)), sign)
+    let right = min(status.wide, listens ? max(bounds.width - 86, 0) : bounds.width * 0.5), want = min(says.wide, bounds.width * 0.45); if want == 0 { return (right, 0) }
+    return (right, max(min(want, bounds.width - 12 - handle.wide - right - tag_.wide), min(want, 5 * (page?.look.mono.pointSize ?? 14) + 12)))
   }
-  private var free: CGFloat { let its = widths; return its.status + its.says + its.orbit }
+  private var free: CGFloat { let its = widths; return its.status + its.says }
   /// The height of the tag for the present width, with the line under it.
   var barHeight: CGFloat { tag_.height(in: max(bounds.width - 12 - handle.wide - free, 60)) + 1 }
   /// The height of a tag with one row. The rows below the first one lie over the text, which does not move when they come and go.
@@ -122,13 +122,13 @@ final class WindowView: Plain, Owner {
   override func layout() {
     super.layout()
     guard let look = page?.look else { return }
-    let high = barHeight, wide = bounds.width, (right, middle, sign) = widths, below = look.style.tags == "bottom"
+    let high = barHeight, wide = bounds.width, (right, middle) = widths, below = look.style.tags == "bottom"
     let top = below ? bounds.height - high : 0
     // The program needs the new height of a tag for a window of a fixed height.
     if bar.frame.height != high { page?.room() }
     bar.frame = NSRect(x: 0, y: top, width: wide, height: high); under.frame = NSRect(x: 0, y: below ? top : top + high - 1, width: wide, height: 1)
-    handle.frame = NSRect(x: 12, y: top + 6 + ((look.tall - 14) / 2).rounded(), width: handle.wide, height: 14)
-    tag_.setFrameOrigin(NSPoint(x: 12 + handle.wide, y: top)); status.frame = NSRect(x: wide - right, y: top, width: right, height: high - 1); if sign > 0 { orbit.frame = NSRect(x: wide - right - middle - sign, y: top + 6 + (look.mono.pointSize * 0.175).rounded(), width: orbit.side, height: orbit.side) }; says.frame = NSRect(x: wide - right - middle, y: top, width: middle, height: high - 1)
+    handle.frame = NSRect(x: 12, y: top + 6 + ((look.tall - 14) / 2).rounded(), width: handle.wide, height: Handle.high)
+    tag_.setFrameOrigin(NSPoint(x: 12 + handle.wide, y: top)); status.frame = NSRect(x: wide - right, y: top, width: right, height: high - 1); says.frame = NSRect(x: wide - right - middle, y: top, width: middle, height: high - 1)
     // The dots of the wave are in the free space above the words of the tag.
     wave.frame = NSRect(x: 0, y: top, width: wide, height: Wave.high)
     // The field for a secret stands below the whole tag, and the text below that.
@@ -139,8 +139,10 @@ final class WindowView: Plain, Owner {
     if another || over != self.over || start && self.top != -Double(over.top) {
       // AppKit scrolls to the cursor when the width of a text changes. The text stays where it was.
       let was = self.top; placing = true
-      self.over = over; scroll.contentInsets = NSEdgeInsets(top: over.top, left: 0, bottom: over.bottom, right: 0)
-      scroll.frame = place; body.minSize = NSSize(width: 0, height: scroll.contentSize.height); sheet.minSize = body.minSize; self.top = start ? -Double(over.top) : was
+      scroll.quietly {
+        self.over = over; scroll.contentInsets = NSEdgeInsets(top: over.top, left: 0, bottom: over.bottom, right: 0)
+        scroll.frame = place; body.minSize = NSSize(width: 0, height: scroll.contentSize.height); sheet.minSize = body.minSize; self.top = start ? -Double(over.top) : was
+      }
       placing = false; last = self.top; if another { followEnd() }
     }
     groups.place()
@@ -151,13 +153,11 @@ final class WindowView: Plain, Owner {
 
   func set(_ text: String, n: Int?) {
     if waits { return }
-    on = n; selecting = true; body.put(text); selecting = false
-    came()
+    on = n; scroll.quietly { selecting = true; body.put(text); selecting = false; came() }
   }
   func add(_ text: String, n: Int?) {
     if waits { return }
-    on = n; selecting = true; body.replace(NSRange(location: body.content.length, length: 0), with: text); selecting = false
-    came()
+    on = n; scroll.quietly { selecting = true; body.replace(NSRange(location: body.content.length, length: 0), with: text); selecting = false; came() }
   }
   /// Another text would end the word that an input method composes. The program sends the text again after the next change.
   private var waits: Bool { if body.hasMarkedText() { missed = true; return true }; return false }
@@ -173,7 +173,7 @@ final class WindowView: Plain, Owner {
   /// Scrolls a stored window to its previous position when it receives its first text.
   private func first() { if view.content.length > 0 && !shown { shown = true; if let before { restore(before, cursor: false) } } }
   /// Shows the rendered text.
-  func draw(_ html: String, _ places: [[Int]]) { sheet.draw(html, source: text, places: places, body.sections); if rendered { first(); followEnd() } }
+  func draw(_ html: String, _ places: [[Int]]) { scroll.quietly { sheet.draw(html, source: text, places: places, body.sections); if rendered { first(); followEnd() } } }
   /// Changes a text without a change of what the person selected.
   func quietly(_ change: () -> Void) { let was = selecting; selecting = true; change(); selecting = was }
   /// Takes the sections of the text that has `units` letters. An input method must keep its text while it composes a word, so they wait for its end.
@@ -407,7 +407,7 @@ final class WindowView: Plain, Owner {
     get { Double(scroll.contentView.bounds.minY) }
     set {
       let most = max(textHeight - scroll.contentSize.height, 0) + over.bottom
-      scroll.contentView.scroll(to: NSPoint(x: 0, y: max(-over.top, min(CGFloat(newValue), most)))); scroll.reflectScrolledClipView(scroll.contentView)
+      scroll.quietly { scroll.contentView.scroll(to: NSPoint(x: 0, y: max(-over.top, min(CGFloat(newValue), most)))) }
     }
   }
   /// Whether the end of the text is almost in sight, so that the window follows new text.
@@ -415,6 +415,7 @@ final class WindowView: Plain, Owner {
   @objc private func scrolled() {
     if !view.signs.isEmpty { view.needsLayout = true }
     ink.again(); page?.full.stand()
+    if !scroll.quiet { scroll.shows() }
     if placing { return }
     if near { follows = true } else if top < last { follows = false }
     last = top; telling?.invalidate()
@@ -470,11 +471,46 @@ final class WindowView: Plain, Owner {
   override func performDragOperation(_ sender: NSDraggingInfo) -> Bool { page?.bring(sender.draggingPasteboard, beside: self) ?? false }
 }
 
-/// The box at the left of a tag, with the number of its column or the letter of its window. It drags them, and a click on it gives them another size.
+/// The scroll of a text. Its scrollbar follows the scrolls of the person. When the program changes the text, it moves only once, after the whole change,
+/// and if macOS shows it only during a scroll, it does not come into sight.
+final class Scroll: NSScrollView {
+  /// The number of changes of the program that go on now, one in the other.
+  private var changes = 0
+  /// Whether the person scrolls now, and when they last did.
+  private var live = false, last = -Double.infinity
+  var quiet: Bool { changes > 0 }
+  init() {
+    super.init(frame: .zero)
+    NotificationCenter.default.addObserver(self, selector: #selector(starts), name: NSScrollView.willStartLiveScrollNotification, object: self)
+    NotificationCenter.default.addObserver(self, selector: #selector(ends), name: NSScrollView.didEndLiveScrollNotification, object: self)
+  }
+  @objc private func starts() { live = true; shows() }
+  @objc private func ends() { live = false; shows() }
+  required init?(coder: NSCoder) { fatalError() }
+  /// Does a change of the program.
+  func quietly(_ change: () -> Void) {
+    if changes == 0, scrollerStyle == .overlay, !live, ProcessInfo.processInfo.systemUptime - last > 1 { verticalScroller?.alphaValue = 0 }
+    changes += 1; change(); changes -= 1
+    if changes == 0 { reflectScrolledClipView(contentView) }
+  }
+  /// The person has scrolled.
+  func shows() { last = ProcessInfo.processInfo.systemUptime; verticalScroller?.alphaValue = 1 }
+  override func reflectScrolledClipView(_ view: NSClipView) { if changes == 0 { super.reflectScrolledClipView(view) } }
+  // The person can choose in the settings of macOS that scrollbars always show.
+  override var scrollerStyle: NSScroller.Style { didSet { if scrollerStyle != .overlay { verticalScroller?.alphaValue = 1 } } }
+}
+
+/// The box at the left of a tag, with the number of its column or the letter of its window. It drags them, and a click on it gives them another size. That of a
+/// window shows the state of its program, with the forms of static/style.css.
 final class Handle: NSView {
   var look: Look { didSet { needsDisplay = true } }
   var label = "" { didSet { if label != oldValue { needsDisplay = true; superview?.needsLayout = true } } }
+  /// The state of the program, and the words for it.
+  var state: String? { didSet { if state != oldValue { needsDisplay = true } } }
+  var about = "" { didSet { if about != oldValue { toolTip = about.isEmpty ? nil : about } } }
   var pressed: (NSEvent) -> Void = { _ in }
+  /// The height of the box, and one point below it for the line of the state.
+  static let high = 15.0
   private var over = false { didSet { needsDisplay = true } }
   var wide: CGFloat { max(16, (words(look.ink).size().width + 8).rounded(.up)) }
   init(look: Look) {
@@ -484,10 +520,22 @@ final class Handle: NSView {
   required init?(coder: NSCoder) { fatalError() }
   private func words(_ color: NSColor) -> NSAttributedString { NSAttributedString(string: label, attributes: [.font: look.bold, .foregroundColor: color]) }
   override func draw(_ dirty: NSRect) {
-    look.paper.setFill(); bounds.fill(); (over ? look.link : look.frame).setStroke()
-    let edge = NSBezierPath(rect: bounds.insetBy(dx: 0.5, dy: 0.5)); edge.stroke()
-    let words = words(look.ink), size = words.size()
-    words.draw(at: NSPoint(x: (bounds.width - size.width) / 2, y: (bounds.height - size.height) / 2))
+    let box = NSRect(x: 0, y: bounds.height - 14, width: bounds.width, height: 14), waits = state == "blocked"
+    (waits ? look.gone : look.paper).setFill(); box.fill(); (over ? look.link : waits || state == "error" ? look.gone : look.frame).setStroke()
+    let edge = NSBezierPath(rect: box.insetBy(dx: 0.5, dy: 0.5)); edge.stroke()
+    let words = words(waits ? look.paper : look.ink), size = words.size()
+    words.draw(at: NSPoint(x: (box.width - size.width) / 2, y: box.midY - size.height / 2))
+    // The line lies on the lower edge, because there is no room below the letter: with gaps while the program works, full after its end, and as teeth after an error.
+    let line = NSRect(x: 0, y: 0, width: box.width, height: 3)
+    switch state {
+    case "working": look.tag.setFill(); line.fill(); look.link.setFill(); for x in stride(from: 0, to: box.width, by: 6) { NSRect(x: x, y: 0, width: min(4, box.width - x), height: 3).fill() }
+    case "done": look.link.setFill(); line.fill()
+    case "error":
+      look.tag.setFill(); line.fill(); look.gone.setFill(); let teeth = NSBezierPath()
+      for x in stride(from: 0, to: box.width, by: 6) { teeth.move(to: NSPoint(x: x, y: 0)); teeth.line(to: NSPoint(x: x + 3, y: 3)); teeth.line(to: NSPoint(x: x + 6, y: 0)); teeth.close() }
+      NSGraphicsContext.saveGraphicsState(); line.clip(); teeth.fill(); NSGraphicsContext.restoreGraphicsState()
+    default: break
+    }
   }
   override func mouseEntered(with event: NSEvent) { over = true }
   override func mouseExited(with event: NSEvent) { over = false }

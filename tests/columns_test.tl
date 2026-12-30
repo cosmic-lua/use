@@ -165,6 +165,11 @@ local function test_columns_out_of_view()
     it:line("home.md", "win run --column 3 sh asks.sh")
     it:is("a sign on the number", "(it => [it.dataset.state, it.offsetWidth, it.ariaLabel.startsWith('3: ') && it.ariaLabel.endsWith('+sh waits for you')])(document.querySelector('.numbers > [data-n=\"3\"]'))", { "blocked", 24, true })
     seen(it, "the view stays", "1,2")
+    -- The handle of the window shows it too, and the tag has only the words and the time.
+    it:is("a sign on the handle", "(it => [it.dataset.state, it.title.includes(': +sh waits for you.')])(its.window('+sh').querySelector('.handle'))", { "blocked", true })
+    it:put("works.sh", "win state working 40% Push; echo x; sleep 100")
+    it:line("home.md", "win run works.sh")
+    it:is("a program that works", "its.window('+works')?.querySelector('.handle').dataset.state", "working")
   end)
 end
 

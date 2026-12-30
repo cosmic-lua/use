@@ -66,7 +66,7 @@ local record Host
     "layout"
     --- How many windows a column shows, in `rows`.
     "strip"
-    --- What the number of each column and the letter of each window show, in `signs`, by their ids.
+    --- What the number of each column and the letter of each window show, in `signs`, by their ids. The handle of a window shows its sign too.
     "signs"
     --- The tag of `id`, in `text`.
     "tag"
@@ -74,7 +74,7 @@ local record Host
     --- `prints` is true if the window shows the output of a line, and not a file. The host then follows the end of its text.
     --- `dim` has those of them that have nothing to do now, such as `Undo` without a change. A press on one does nothing.
     "words"
-    --- The right end of the tag of `id`, in `html`. For a window also what its program does now, `work`, and the words for it, `says`, and
+    --- The right end of the tag of `id`, in `html`. For a window also what its program does now, `work`, what it says about that, `says`, and
     --- whether the window hears speech, `listens`.
     "status"
     --- How to show the window `id`, in `state`.
