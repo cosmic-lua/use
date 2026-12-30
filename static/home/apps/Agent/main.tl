@@ -13,7 +13,7 @@
 --- Antigravity, Gemini, GPT and OpenRouter pass theirs.
 ---
 --- The agent asks for a model if none is chosen and the company does not imply one. It asks for a key if none is stored. `Model`, `Effort` and `Key`
---- in its tag ask again. `Comments` gives the open comments on the windows to the model, and `Comments practice/` those on all files of that folder.
+--- in its tag ask again. `Say` opens a window for a longer text to this agent (apps/Say). `Comments` gives the open comments on the windows to the model, and `Comments practice/` those on all files of that folder.
 --- Any other line that the person types goes to the model.
 
 local Agent = require("cosmic.agent")
@@ -325,7 +325,7 @@ end
 --- meaning starts with `optional`.
 local function tool(name: string, description: string, fields: {string: string}, run: function(input: Tools.Object): Tools.Result): Tools.Tool
   local properties: mut {string: Json.Value} = {}
-  local required: mut {Json.Value} = {}
+  local required: mut {string} = {}
   for field, says in pairs(fields) do
     local kind, meaning = says:match("^(%a+): (.*)$")
     properties[field] = { type = kind or "string", description = meaning or says }
@@ -333,6 +333,8 @@ local function tool(name: string, description: string, fields: {string: string},
       required[#required + 1] = field
     end
   end
+  -- `pairs` gives another order in each process. The cache of the model needs the same text in each request.
+  table.sort(required)
   return { name = name, snippet = description, guidelines = {}, description = description,
     schema = { type = "object", properties = properties, required = Json.array(required) },
     run = function(input: Tools.Object, _: Tools.Context): Tools.Result return run(input) end }
@@ -499,7 +501,7 @@ local TOOLS <const>: {Tools.Tool} = {
     local line = word(input, "line")
     step("ran `` " .. (String.split(line, "\n")[1] or "") .. " ``")
     -- `win state` in this line prints the report of the line, so that it does not replace the state of the agent.
-    local script = "export REPORTS=print FROMID=$WINDOWID; " .. (Env.get("COMMANDS") or "") .. line
+    local script = "unset FROM; export REPORTS=print FROMID=$WINDOWID; " .. (Env.get("COMMANDS") or "") .. line
     local handle, why = Child.start({ assert(Proc.executable()), "sh", "-c", script }, { stdin = "null", stdout = "stream", stderr = "stdout", timeout_ns = Clock.seconds(120) })
     if handle == nil then return bad(why) end
     local pieces: mut {string} = {}
@@ -897,6 +899,11 @@ local function serve()
         -- Clear the tag only for a line that the person typed there.
         if event["kind"] == "line" and event["from"] == nil and event["of"] == nil then
           assert(Link.write(own .. "/ctl", "line"))
+        end
+        -- `Say` is for the person and not for the model: it opens a window for a longer text to this agent.
+        if event["kind"] ~= "typed" and event["from"] == nil and event["of"] == nil and String.trim(word(event, "text")) == "Say" then
+          assert(Link.run("Say"))
+          continue
         end
         local kind = kind_of(event)
         if kind ~= "setting" then

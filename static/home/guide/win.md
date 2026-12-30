@@ -9,8 +9,10 @@ Each window has an id, such as `k3f9a`. You can use its name in place of the id.
 - `win ls` lists the windows, each with its id, name and state.
 - `win cat k3f9a/body` prints the text, and `win cat k3f9a/tag` prints the tag. `win cat k3f9a/ran` prints the line that made the window.
 - `win take +Plan/body` prints the text and empties the window.
+- `win cat k3f9a/to` prints the id of the window that gets the text of this one at `Send`, or nothing.
 - `win cat k3f9a/state` prints what its program reported, as JSON.
 - `win cat k3f9a/values` prints the values of its forms, as JSON.
+- `win cat k3f9a/sel` prints the text that you selected in the window, below its address. It prints nothing if you selected nothing. Words that a link or a search highlights do not count.
 - `win cat k3f9a/drawing` prints the marks and the comments on the window, as SVG. `win cat page/comments` prints the comments on all windows, as JSON.
 - `win follow k3f9a` prints each event of the window. `win follow page` prints the events of all windows, with each new comment.
 
@@ -33,6 +35,8 @@ Each window has an id, such as `k3f9a`. You can use its name in place of the id.
   - `input` lets the program receive each line that the person types after the bar, as an event `line`.
   - `folder PATH` names the folder of the window, if its name cannot show it, because the folder has a space or a `|`.
   - `console` lets the program receive the lines that the person types in the text of the window, as [Shell](~/apps/Shell/main.tl) does. Output goes in before the text that is typed.
+  - `compose` leaves the text of the window to the person, who writes there and sends it, as in [Say](~/apps/Say/main.tl).
+  - `fixed 3` keeps the window three lines high, and the text scrolls.
   - `talk` starts to listen, and `hush` stops.
   - `draw` starts to draw. `draw pen`, `draw arrow`, `draw box` and `draw text` choose the tool, and `draw done` ends it. `erase m1` removes the mark `m1`.
   - `level 0.2 0.7` moves the sound wave in the tag. A level is between 0 and 1, and four levels make a dot.
@@ -46,6 +50,16 @@ Each window has an id, such as `k3f9a`. You can use its name in place of the id.
 - `win wait +Claude` waits until the program does not work any more, and prints its state.
 
 In the window of an agent, `ctl run` sends the line to the model. To start a program, use `win run`. A program that you start with `&` ends when its line ends.
+
+## link a window to another one
+
+A window for a text that goes to another window names that window after the bar of its tag: `+Say Del Send Now Comments | +Claude`. This is so for each window with `Send` in its tag, and a program needs no code for it:
+
+- The name can also be an id. Tab completes both in a window with `compose`.
+- `Send` and `Now` send the text there. The right side of the tag shows the receiver, or that the name takes no text.
+- Enter behind the name goes back to the text.
+
+A program gets such a window when it writes `compose` to its `ctl`. It writes the first name with `line +Claude`. Then it only handles the other words of its tag, such as `Comments`, which come as events `press`. [Say](~/apps/Say/main.tl) is an example.
 
 ## report a state
 

@@ -62,7 +62,7 @@ export function write(path, data, lines, at) {
   // A line of `ctl` does not change a text here, so it needs no confirmation.
   if (!path.endsWith('/ctl')) writing.set(path, ++writes); else ++writes;
   // The number of the last update of the text that this change was made in, or that has the selection.
-  const [, id] = /^(.+)\/(?:body|ctl)$/.exec(path) ?? [], on = parts.get(id)?.on;
+  const [, id] = /^(.+)\/(?:body|ctl|sel)$/.exec(path) ?? [], on = parts.get(id)?.on;
   sent.set(writes, {name: named(path, data), at: performance.now()});
   machine.postMessage({n: writes, path, data, on, lines, at}); return writes;
 }
@@ -295,7 +295,7 @@ class Tag {
     if (covers && owner instanceof Window) owner.element.style.setProperty('--rest', `${Math.max(owner.element.clientHeight - room, 0)}px`);
   }
   /** Ends the cover, when the person has left the tag or wants to see the text below it. */
-  settles() { if (this.covers) this.takes(this.room + this.covers, this.room + this.covers, true); }
+  settles() { if (this.covers) { this.takes(this.room + this.covers, this.room + this.covers, true); room(); } }
   /** Whether the right end of the tag lists the matches of a completion. */
   get completes() { return Boolean(this.owner.status?.querySelector('a[href^="!Complete"]')); }
   /** Asks the program to complete the word at the cursor: the `next` or the `last` match, `back` to the typed word, or `end`. */
@@ -406,7 +406,10 @@ class Tag {
   gone() { Tag.all.delete(this); if (button.tag === this) button.leave(); Tag.mark(); }
 }
 /** Follows the height of each line with a tag, and the tag of each. */
-const lines_of = new WeakMap(), lines = new ResizeObserver(all => { for (const {target} of all) lines_of.get(target).grows(); });
+const lines_of = new WeakMap(), lines = new ResizeObserver(all => {
+  // The program needs the new height of a tag for a window of a fixed height.
+  for (const {target} of all) { const tag = lines_of.get(target), was = tag.room; tag.grows(); if (tag.room !== was) room(); }
+});
 // The person leaves a tag that covers text. A switch to another app does not count. During a press, the text does not move under the mouse.
 {
   let held = false; const settle = () => { if (!held && document.hasFocus()) for (const tag of Tag.all) if (tag.covers && !tag.inside) tag.settles(); };
@@ -2283,6 +2286,7 @@ machine.onmessage = event => {
 const TEXTS = {tag: 'tag', cursor: 'tag', body: 'body', more: 'body'};
 /** What the page does for each message of the program (home/lib/host.tl) and of the worker. `one` is the part with the id of the message, if there is one. */
 const heard = {
+  sel(_, one) { if (one) write(`${one.id}/sel`, JSON.stringify(one.dot)); },
   info({keys, tailnet}) { facts().then(its => write('page/info', JSON.stringify({...its, keys, tailnet}))); },
   restart() { goes_on = false; location.reload(); },
   // The page saves this machine as it closes.

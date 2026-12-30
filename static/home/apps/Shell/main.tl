@@ -55,7 +55,7 @@ end
 local env = Env.all()
 -- On a Mac, cosmic starts by way of `/bin/sh`, which drops PS1.
 env["MARK"], env["PS1"], env["PS2"], env["TERM"] = MARK, nil, MORE, "dumb"
-env["PWD"], env["FROMID"] = assert(sys.getcwd()), own
+env["PWD"], env["FROMID"], env["FROM"] = assert(sys.getcwd()), own, nil
 local events = assert(Link.follow(own))
 --- Whether the last text on the page ends its line. A window that shows an earlier shell already has the line that starts this one.
 local before = assert(Link.read(own .. "/body"))
