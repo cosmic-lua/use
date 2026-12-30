@@ -328,7 +328,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     choices.stand(holder(self) as? Tag, in: across.frame, of: self)
     if laid != room { laid = room; if machine != nil { write("page/room", json(space)) }; self.room() }
     strip.width = wide; strip.single = small
-    for (n, column) in strip.columns.enumerated() { columns[column.id]!.handle.label = String(n + 1); for one in column.windows { let handle = windows[one.id]!.handle; handle.label = one.letter; handle.state = signs[one.id]?.state; handle.about = signs[one.id]?.about ?? "" } }
+    for (n, column) in strip.columns.enumerated() { columns[column.id]!.handle.label = String(n + 1); for one in column.windows { let handle = windows[one.id]!.handle; handle.label = one.letter; handle.sign = signs[one.id]?.state; handle.about = signs[one.id]?.about ?? "" } }
     across.backgroundColor = map == nil ? look.paper : look.column
     if let map {
       across.stands { across.contentSize = room; across.contentOffset = .zero; across.isScrollEnabled = false }
