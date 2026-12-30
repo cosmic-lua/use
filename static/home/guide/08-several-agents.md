@@ -14,9 +14,9 @@ If you select words, `Send` sends only those.
 
 A busy agent reads your message at its next step. `Now`, or Cmd+Shift+Enter, interrupts the agent, and it continues with your text.
 
-The name after the bar of `+Say` is the agent that gets the text. To write to another one, change the name there. Tab completes it, and an id works too. The right side of the tag shows who gets the text.
+The name after the bar of `+Say` is the agent that gets the text. To write to another one, change the name there. Tab completes it, and an id works too. The right side of the tag shows who gets the text. Without a name there, `Send` sends nothing.
 
-There is one window `+Say`. If you run `Say` again, you go to it, and its text and its agent stay. If you closed that agent, `+Say` gets another one. If no `+Say` is open, `Say +Agent2` opens it for that agent.
+There is one window `+Say`. If you run `Say` again, you go to it, and its text and its agent stay. If you closed that agent, `+Say` gets another one. If no `+Say` is open, `Say +Agent2` in the tag of a file or the page opens it for that agent.
 
 Any text without a file can go to an agent in the same way. Type a name that starts with a plus, such as `+Plan`, after the bar of a tag and press Enter. If you name no agent after the bar of `+Plan`, `Send` goes to the agent that you wrote to last.
 

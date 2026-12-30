@@ -30,6 +30,7 @@ local Link = require("lib.link")
 local events = assert(Link.follow(Link.own))
 assert(Link.write(Link.own .. "/ctl", "compose\nfixed 5"))
 for event in events do
+  if event["kind"] == "press" and event["text"] == "Fail" then error("no") end
   if event["kind"] == "press" then assert(Link.write(Link.own .. "/add", "pressed " .. (Json.string_of(event["text"]) or "") .. "\n")) end
 end
 ]]
@@ -165,6 +166,26 @@ local function test_a_second_say_goes_to_the_open_window()
     desk:press("+Echo", "Say")
     names(desk, "+Say", "+Echo")
     assert(desk:window("+Say").body == "a draft" and desk:has("+Say2") == nil, desk:picture())
+    -- Capitals do not matter. Words of a comment are no name, and they stay.
+    desk:bar("+Say", "+echo")
+    desk:status("+Say", "to +Echo")
+    desk:line("page", "Echo")
+    desk:status("+Echo2", "idle")
+    desk:press("+Echo2", "Say")
+    desk:wait("the cursor", function(): true?
+      return if desk.focused == id then true else nil end
+    end)
+    names(desk, "+Say", "+echo")
+    -- A window that has all the space gives some to the text.
+    desk:press("+Errors", "Del")
+    desk:ctl("+Echo", "size all")
+    high(desk, "+Say", 34)
+    desk:press("+Echo", "Say")
+    high(desk, "+Say", of_lines(3))
+    -- Without a name, the text goes nowhere.
+    desk:bar("+Say", "")
+    desk:press("+Say", "Send")
+    desk:text("+Errors", "Send: write the name of an agent")
     -- An id is a name too.
     desk:bar("+Say", desk:window("+Echo").id)
     desk:status("+Say", "to +Echo")
@@ -206,6 +227,13 @@ local function test_the_comments_come_into_the_text()
     local text = desk:text("+Say", "enough?").body
     assert(text:find("^Look:\n\nThe open comments:\n\ns.md#c1 at s.md:1 on \"cups\"\n") ~= nil, text)
     assert(desk:window("+Echo").body == "", desk:picture())
+    -- `Undo` takes only the comments back.
+    desk:press("+Say", "Undo")
+    desk:wait("the text before", function(): true?
+      return if desk:window("+Say").body == "Look:" then true else nil end
+    end)
+    desk:press("+Say", "Redo")
+    desk:text("+Say", "enough?")
     -- The page starts again: the text is there, and the program starts again for a press.
     local again = Desk.again(desk)
     assert(again:window("+Say").body == text, again:picture())
@@ -218,6 +246,43 @@ local function test_the_comments_come_into_the_text()
     names(again, "+Say", "+Echo")
     assert(again:has("+Say2") == nil and select(2, again:window("+Say").tag:gsub("Comments", "")) == 1, again:picture())
     again:close()
+  end, { files = FILES })
+end
+
+local function test_a_comment_on_the_text_does_not_change_its_receiver()
+  Desk.run(function(desk)
+    -- `Docs` takes lines and is no agent.
+    desk:line("home.md", "Docs string")
+    desk:status("+Docs", "idle")
+    echo(desk, "+Echo")
+    echo(desk, "+Echo2")
+    desk:line("+Echo2", "hi")
+    desk:text("+Echo2", "tag: hi")
+    desk:line("home.md", "Say")
+    names(desk, "+Say", "+Echo")
+    desk:types("+Say", "two cups")
+    desk:select("+Say", "cups")
+    desk:ctl("+Say", 'words {"id":null}')
+    desk:bar("+Say", "why")
+    desk:status("+Say", "to +Echo")
+    desk:line("home.md", "win cat +Say/to; echo ok")
+    desk:text("+win", desk:window("+Echo").id .. "ok")
+    desk:press("+Echo2", "Say")
+    desk:press("+Say", "Send")
+    desk:text("+Echo", "+Say")
+    assert(desk:window("+Echo2").body == "tag: hi\n", desk:picture())
+  end, { files = FILES })
+end
+
+local function test_errors_of_the_program_stay_out_of_the_text()
+  Desk.run(function(desk)
+    desk:line("page", "Pad")
+    desk:commands("+Pad", "View Del Send Now")
+    desk:types("+Pad", "a draft")
+    desk:write(desk:window("+Pad").id .. "/tag", "+Pad Del Fail | ")
+    desk:press("+Pad", "Fail")
+    desk:text("+Errors", "exit 1")
+    assert(desk:window("+Pad").body == "a draft", desk:picture())
   end, { files = FILES })
 end
 
@@ -250,7 +315,6 @@ local function test_any_app_can_leave_its_text_to_the_person()
     desk:over("+Pad")
     desk:press("+Pad", "Sum")
     desk:text("+Pad", "pressed Sum\npressed Sum\n")
-    -- Without `fixed`, it gets its share again.
     desk:ctl("+Pad", "fixed 2")
     high(desk, "+Pad", of_lines(2))
     desk:ctl("+Pad", "fixed 0")

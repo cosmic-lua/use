@@ -456,6 +456,8 @@ local record Going
   mut lines_in: function(window: Part, height: number): number
   --- Returns the words after the bar of a window that name the receiver of its text, and that window if it takes text.
   mut linked: function(window: Part): (string, Part?)
+  --- Shows the output of the program of a window. The text of a window with `compose` belongs to the person, so there it goes to `+Errors`.
+  mut printed: function(window: Part, text: string)
   --- Remembers the receiver of a window with `compose`, before the words after the bar change.
   mut links: function(window: Part)
 end
@@ -533,7 +535,8 @@ local going: Going = {
   lined = function(_: Part, lines: number): number return lines end, lines_in = function(_: Part, height: number): number
     return height
   end,
-  linked = function(_: Part): (string, Part?) return "", nil end, links = function(_: Part) end,
+  linked = function(_: Part): (string, Part?) return "", nil end, links = function(_: Part) end, printed = function(_: Part, _: string)
+  end,
 }
 
 local function tell(what: Host.Message)
@@ -1138,6 +1141,8 @@ local function add_output(window: Part, text: string)
     Console.adds(window, said)
     return
   end
+  -- The person can undo what a program adds to their own text.
+  if window.compose == true then remember(window, window.body .. said, false) end
   if #window.body + #said > MOST.body then
     set_body(window, String.as_utf8((window.body .. said):sub(-MOST.body // 2)))
   else
@@ -1864,6 +1869,14 @@ local function trouble(from: Part, text: string)
   add_output(window, text .. "\n")
 end
 
+going.printed = function(window: Part, text: string)
+  if window.compose == true then
+    trouble(window, (text:gsub("\n$", "")))
+  else
+    add_output(window, text)
+  end
+end
+
 --- Returns the content of a file, or the entries of a folder, sorted by `order` (lib/folder.tl).
 local function got(name: string, order?: string): (string) | (nil, Failure)
   local path = place(name)
@@ -2556,7 +2569,7 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
   end
   if handle == nil then
     appear(window)
-    add_output(window, tostring(why) .. "\n")
+    going.printed(window, tostring(why) .. "\n")
     return
   end
   going.children[handle.pid] = true
@@ -2602,7 +2615,7 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
           if first then rename() end
           first = false
           if window.away ~= true or window.quiet == true then appear(window) end
-          add_output(window, parsed.text)
+          going.printed(window, parsed.text)
         end
         going.reported(window, parsed.reports)
       end
@@ -2619,7 +2632,7 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
     -- The start of a report that did not come is output.
     if #(window.rest or "") > 0 and #window.rest! < 7 then
       appear(window)
-      add_output(window, window.rest!)
+      going.printed(window, window.rest!)
     end
     if window.records ~= nil then State.ended(window.records!) end
     -- A result stays until the person has seen it, so its window stays too.
@@ -2632,7 +2645,7 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
     happened(window, { kind = "ended" })
     if status ~= 0 and not ((window.input == true or window.console ~= nil or window.compose == true) and status == 130) then
       appear(window)
-      add_output(window, "exit " .. tostring(status) .. "\n")
+      going.printed(window, "exit " .. tostring(status) .. "\n")
     end
     if window.waits ~= nil then
       -- The command had no output, so remove its hidden window.
@@ -3431,8 +3444,8 @@ end
 local spoken = ""
 
 going.linked = function(window: Part): (string, Part?)
-  -- During a search or a comment, the words in the tag are others.
-  local named = if window.compose == true and going.typing(window).how ~= nil then window.link or "" else after_bar(window) end
+  -- During a search or a comment, the words in the tag are others. The line from before comes back.
+  local named = if window.compose == true and going.typing(window).how ~= nil then going.typing(window).kept else after_bar(window) end
   local there = if named ~= "" then window_of(named, name_of(window)) else nil end
   return named, if there ~= nil and there.input == true then there else nil end
 end
@@ -3444,11 +3457,11 @@ going.links = function(window: Part)
 end
 
 --- Returns the window whose program receives a text of `window`: the one named in the line of its tag, else the one that the person last talked
---- to, else the last one that takes lines. A window with `compose` does not send to another one than its tag names.
+--- to, else the last one that takes lines. A window with `compose` sends only to the one that its tag names.
 local function reader(window: Part): Part?
-  local named, there = going.linked(window)
+  local _, there = going.linked(window)
   if there ~= nil then return there end
-  if named ~= "" and window.compose == true then return nil end
+  if window.compose == true then return nil end
   local last = parts[spoken]
   if last ~= nil and last.input == true then return last end
   local found: Part? = nil
@@ -3500,8 +3513,9 @@ local function send(from: Part, now: boolean): (true) | (nil, Failure)
   text = String.trim(text)
   if text == "" then return true end
   local to = if takes then from else reader(from) end
-  if to == nil and from.compose == true and (going.linked(from)) ~= "" then
-    return nil, Failure.new("Send: " .. (going.linked(from)) .. " takes no text. Write the name of an agent after the bar, or press Tab there")
+  if to == nil and from.compose == true then
+    local named = going.linked(from)
+    return nil, Failure.new("Send: " .. (if named ~= "" then named .. " takes no text. Write" else "write" end) .. " the name of an agent after the bar, or press Tab there")
   end
   if to == nil then
     return nil, Failure.new("Send: there is no agent to receive this. Type Claude, Gemini or Agent in a tag, and press Enter")
@@ -3858,10 +3872,10 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
     colored(window)
     return true
   end,
-  -- `fixed LINES` keeps the window that many lines high. Without a number, it has its share again.
+  -- `fixed LINES` keeps the window that many lines high.
   fixed = function(window: Part, rest: string): (true) | (nil, Failure)
     local lines = tonumber(rest)
-    if rest ~= "" and (lines == nil or not (lines >= 1 and lines <= 100)) then
+    if lines == nil or not (lines >= 1 and lines <= 100) then
       return nil, Failure.new("fixed: write a number of lines from 1 to 100, such as fixed 3")
     end
     window.fixed = lines
@@ -5167,15 +5181,16 @@ going.complete = function(part: Part?, text: string): (true) | (nil, Failure)
   end
   table.sort(names)
   -- The windows that can receive the text of this one: their names, then their ids.
-  local all_links, link_ids: mut {string}, mut {string} = {}, {}
-  if part ~= nil and part.compose == true then
+  local links: mut {string}? = if part ~= nil and part.compose == true then {} else nil end
+  local link_ids: mut {string} = {}
+  if part ~= nil and links ~= nil then
     for _, one in ipairs(ordered()) do
       if one ~= part and one.input == true then
-        all_links[#all_links + 1], link_ids[#link_ids + 1] = called_by(one, part.id), one.id
+        local name = called_by(one, part.id)
+        links[#links + 1], link_ids[#link_ids + 1] = name, one.id
       end
     end
   end
-  local links: {string}? = if part ~= nil and part.compose == true then all_links else nil end
   local commands_here: mut {string} = {}
   local known = if part == nil then { "New", "Back", "Newcol", "Tidy", "Map", "Lock", "Talk", "Draw", "Restart" }
     elseif is_window then { "New", "Look", "Next", "Previous", "More", "Less", "All", "Run", "Comment", "Bar", "Back", "Edit", "View", "Get", "Put", "Undo", "Redo", "Send", "Now", "Stop", "Del", "Map", "Talk" }
@@ -5456,6 +5471,9 @@ local function read(path: string, asker?: string): (string) | (nil, Failure)
     -- A place that this program shows, such as that of a link, is not what the person selected.
     local its = part.selected
     return if its == nil or its["jumped"] == true or String.trim(Json.string_of(its["text"]) or "") == "" then "" else quoted_of(part, its) end
+  elseif part.windows == nil and file == "to" then
+    local to = reader(part)
+    return if to ~= nil then to.id else "" end
   elseif part.windows == nil and file == "ctl" then
     return assert(Json.encode_any(state(part))) .. "\n"
   elseif part.windows == nil and file == "values" then

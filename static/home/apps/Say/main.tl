@@ -70,6 +70,12 @@ local function agent_of(all: {Window}, name: string, beside: string): Window?
   return nil
 end
 
+--- Returns the program that a window runs or ran, or "".
+local function ran_in(id: string): string
+  local line, _ = Link.read(id .. "/ran")
+  return (line or ""):match("^%S+") or ""
+end
+
 --- Returns the agent for a new window.
 local function chosen(all: {Window}): Window?
   local from = agent_of(all, Link.from, folder)
@@ -77,9 +83,9 @@ local function chosen(all: {Window}): Window?
   local first: Window? = nil
   for _, one in ipairs(all) do
     if state_of(one.id)["input"] ~= true then continue end
-    -- Other programs take lines too, such as `Docs`. An agent reports what it does.
+    -- Other programs take lines too. An agent reports what it does. `Docs` reports that too, but it is no agent.
     local its, _ = Link.state(one.id)
-    if its ~= nil and its.state ~= "" then return one end
+    if its ~= nil and its.state ~= "" and ran_in(one.id) ~= "Docs" then return one end
     first = first or one
   end
   return first
@@ -112,25 +118,33 @@ local function below(id: string): string
   return ""
 end
 
---- Returns the words after the bar of the tag of `id`.
-local function named_in(id: string): string
-  return String.trim(assert(Link.read(id .. "/tag")):match("|(.*)$") or "")
+--- Shows the text of the window `id`, if only its tag is in view because another window has all the space, or because the person collapsed it.
+local function shares(id: string)
+  for _, row in ipairs(assert(Json.decode_array(assert(Link.read("page/layout"))))) do
+    local here, small = false, false
+    for _, one in ipairs(Json.array_of((Json.object_of(row) or {})["windows"]) or {}) do
+      local its = Json.object_of(one) or {}
+      local mine = its["id"] == id
+      here = here or mine
+      small = small or its["how"] == (if mine then "tag" else "all" end)
+    end
+    if here and small then Link.does(id, "size share") end
+  end
 end
 
 --- Opens this window, or goes to the one that is open and ends.
 local function open()
   local all = windows()
   for _, one in ipairs(all) do
-    local ran, _ = Link.read(one.id .. "/ran")
-    if (ran or ""):match("^%S+") ~= "Say" or state_of(one.id)["free"] ~= true then continue end
-    local beside = if one.path ~= "" then Fs.dirname(one.path) else HOME end
-    if agent_of(all, named_in(one.id), beside) == nil then
+    if ran_in(one.id) ~= "Say" or state_of(one.id)["free"] ~= true then continue end
+    if Link.read(one.id .. "/to") == "" then
       local other = if arg[1] ~= nil then agent_of(all, arg[1]!, folder) else nil end
       other = other or chosen(all)
       if other ~= nil then
-        Link.does(one.id, "line " .. called(all, other, beside))
+        Link.does(one.id, "line " .. called(all, other, if one.path ~= "" then Fs.dirname(one.path) else HOME end))
       end
     end
+    shares(one.id)
     Link.does(one.id, "cursor")
     Proc.exit(0)
   end
@@ -147,7 +161,7 @@ end
 --- Adds the open comments to the text, with names as the agent reads them.
 local function comments()
   local all = windows()
-  local agent = agent_of(all, named_in(own), folder)
+  local agent = agent_of(all, assert(Link.read(own .. "/to")), folder)
   local found, unread = Comments.find("", if agent ~= nil and agent.path ~= "" then Fs.dirname(agent.path) else folder end, if agent ~= nil then agent.id else nil end)
   if found == nil then
     State.failed(tostring(unread))
