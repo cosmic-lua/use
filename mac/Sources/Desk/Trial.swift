@@ -484,7 +484,8 @@ public final class Watch: NSObject {
   }
   public func again() { all = []; look() }
   @objc public func look() {
-    guard let bar = one.scroll.verticalScroller else { return }
+    // Nothing is drawn in the middle of a change.
+    guard !one.scroll.quiet, let bar = one.scroll.verticalScroller else { return }
     let now = One(place: bar.doubleValue, part: Double(bar.knobProportion), high: Double(one.view.frame.height), seen: bar.alphaValue > 0)
     if all.last != now { all.append(now) }
   }

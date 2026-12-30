@@ -31,7 +31,7 @@ final class WindowView: Plain, Owner {
   var name = ""
   /// Whether it shows the output of a line, and not a file.
   var prints = false
-  var work = "" { didSet { scroll.quietly { sheet.working(work == "working") } } }
+  var work = "" { didSet { writes { sheet.working(work == "working") } } }
   /// The selection, and the last one that the program made after a press.
   /// Whether the last cursor in this window was in its text, and not in its tag.
   var inText = false
@@ -49,7 +49,7 @@ final class WindowView: Plain, Owner {
   private var letters: String?
   /// Whether the person set the height of the window, whether it follows the end of its text, and the position for a text that has not come yet.
   var sized = false, how: String?, follows = true, before: Where?
-  private var shown = false, last = 0.0, growing = false, pressing = false, looked: NSPoint?, telling: Timer?, dark: Timer?, selecting = false, placing = false
+  private var shown = false, last = 0.0, growing = false, pressing = false, looked: NSPoint?, telling: Timer?, dark: Timer?, selecting = false, placing = false, writing = false
   /// Whether the window listens. The end of the last words that were spoken.
   var listens = false, ended: Int?
   /// The marks and the matches, as the program sent them.
@@ -153,11 +153,11 @@ final class WindowView: Plain, Owner {
 
   func set(_ text: String, n: Int?) {
     if waits { return }
-    on = n; scroll.quietly { selecting = true; body.put(text); selecting = false; came() }
+    on = n; writes { selecting = true; body.put(text); selecting = false; came() }
   }
   func add(_ text: String, n: Int?) {
     if waits { return }
-    on = n; scroll.quietly { selecting = true; body.replace(NSRange(location: body.content.length, length: 0), with: text); selecting = false; came() }
+    on = n; writes { selecting = true; body.replace(NSRange(location: body.content.length, length: 0), with: text); selecting = false; came() }
   }
   /// Another text would end the word that an input method composes. The program sends the text again after the next change.
   private var waits: Bool { if body.hasMarkedText() { missed = true; return true }; return false }
@@ -173,7 +173,9 @@ final class WindowView: Plain, Owner {
   /// Scrolls a stored window to its previous position when it receives its first text.
   private func first() { if view.content.length > 0 && !shown { shown = true; if let before { restore(before, cursor: false) } } }
   /// Shows the rendered text.
-  func draw(_ html: String, _ places: [[Int]]) { scroll.quietly { sheet.draw(html, source: text, places: places, body.sections); if rendered { first(); followEnd() } } }
+  func draw(_ html: String, _ places: [[Int]]) { writes { sheet.draw(html, source: text, places: places, body.sections); if rendered { first(); followEnd() } } }
+  /// Does a change that the program makes to the text.
+  private func writes(_ change: () -> Void) { let was = writing; writing = true; scroll.quietly(change); writing = was }
   /// Changes a text without a change of what the person selected.
   func quietly(_ change: () -> Void) { let was = selecting; selecting = true; change(); selecting = was }
   /// Takes the sections of the text that has `units` letters. An input method must keep its text while it composes a word, so they wait for its end.
@@ -406,8 +408,12 @@ final class WindowView: Plain, Owner {
   var top: Double {
     get { Double(scroll.contentView.bounds.minY) }
     set {
-      let most = max(textHeight - scroll.contentSize.height, 0) + over.bottom
-      scroll.quietly { scroll.contentView.scroll(to: NSPoint(x: 0, y: max(-over.top, min(CGFloat(newValue), most)))) }
+      // During a change, the layout manager knows the height of the last lines only after it has laid out all of them.
+      _ = view.textHeight
+      scroll.quietly {
+        view.sizeToFit(); let most = max(view.frame.height - scroll.contentSize.height, 0) + over.bottom
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: max(-over.top, min(CGFloat(newValue), most))))
+      }
     }
   }
   /// Whether the end of the text is almost in sight, so that the window follows new text.
@@ -417,7 +423,8 @@ final class WindowView: Plain, Owner {
     ink.again(); page?.full.stand()
     if !scroll.quiet { scroll.shows() }
     if placing { return }
-    if near { follows = true } else if top < last { follows = false }
+    // When the program changes the text, AppKit can move it by a part of a point. The person has not scrolled then.
+    if near { follows = true } else if top < last && !writing { follows = false }
     last = top; telling?.invalidate()
     telling = .scheduledTimer(withTimeInterval: 0.15, repeats: false) { [weak self] _ in self?.place() }
   }
