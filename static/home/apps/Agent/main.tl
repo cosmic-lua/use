@@ -3,7 +3,7 @@
 ---
 ---     Agent [COMPANY] [MODEL] [EFFORT]
 ---
---- cosmic's own agent (cosmic.agent) works in this program, with the tools below. The name of the model says who answers (cosmic.agent.choice):
+--- cosmic's own agent (cosmic.agent) works in this program, with one tool, `run`: programs in Teal, which use the windows by lib/window.tl. The name of the model says who answers (cosmic.agent.choice):
 ---
 --- - `opus`: the API of the company, with the person's key, or what listens at a Unix socket with the name of the company, such as `anthropic`.
 --- - `claude/opus` and `antigravity/helium`: Claude Code or Antigravity on the person's computer, with its own sign-in. The machine starts it at its socket
@@ -178,6 +178,8 @@ end
 local listed, list_name, lists = "", "", false
 --- What the person changed in the list at the end of a turn, for the next one.
 local owed = ""
+--- What the model learns with the next words after a change of the model or the effort.
+local turned = ""
 
 --- Reports that the agent works, with the number of events that wait and the present step of its list.
 local function busy()
@@ -231,6 +233,11 @@ end
 --- Remembers that the agent changed the text `name`, so that it hears of each undo there.
 local function changes(name: string)
   if name ~= "" then touched[name:gsub("^%./", "")] = true end
+end
+
+--- Returns the arguments of `Agent` that start another agent of this kind: the company, the model, and the effort if the person chose one.
+local function own_kind(): string
+  return (company_of(model) or "any") .. " " .. model .. (if effort ~= "" then " " .. effort else "" end)
 end
 
 local function good(text: string): Tools.Result return { text = text, is_error = false } end
@@ -310,7 +317,9 @@ local CALLS <const>: {string: function(input: Tools.Object, context: Tools.Conte
     step("ran `` " .. (String.split(line, "\n")[1] or "") .. " ``")
     -- `win state` in this line prints the report of the line, so that it does not replace the state of the agent.
     local script = "export REPORTS=print FROMID=$WINDOWID; " .. (Env.get("COMMANDS") or "") .. line
-    local handle, why = Child.start({ assert(Proc.executable()), "sh", "-c", script }, { stdin = "null", stdout = "stream", stderr = "stdout", timeout_ns = Child.FOREVER })
+    local env = Env.all()
+    env["AGENT"] = own_kind()
+    local handle, why = Child.start({ assert(Proc.executable()), "sh", "-c", script }, { env = env, stdin = "null", stdout = "stream", stderr = "stdout", timeout_ns = Child.FOREVER })
     if handle == nil then return bad(why) end
     local pieces: mut {string} = {}
     local result: Child.Result? = nil
@@ -359,7 +368,7 @@ local stores = true
 
 --- Stores the state of this program for its next start.
 local function keep()
-  assert(Fs.write(KEPT, assert(Json.encode({ model = model, effort = effort, words = Json.array(WORDS), listed = listed, list_name = list_name, owed = owed }))))
+  assert(Fs.write(KEPT, assert(Json.encode({ model = model, effort = effort, words = Json.array(WORDS), listed = listed, list_name = list_name, owed = owed, turned = turned }))))
 end
 
 --- Restores the stored state and returns true, or returns false if nothing is stored.
@@ -368,7 +377,7 @@ local function back(): boolean
   local kept = if text ~= nil then Json.decode_object(text) else nil end
   if kept == nil then return false end
   model, effort = word(kept, "model"), word(kept, "effort")
-  listed, list_name, owed = word(kept, "listed"), word(kept, "list_name"), word(kept, "owed")
+  listed, list_name, owed, turned = word(kept, "listed"), word(kept, "list_name"), word(kept, "owed"), word(kept, "turned")
   for _, one in ipairs(Json.array_of(kept["words"]) or {}) do
     offered[Json.string_of(one) or ""] = true
   end
@@ -752,13 +761,9 @@ local function serve()
     tell("*" .. name .. " answers here by " .. (if outside(company_of(model) or "") then "" else "the API of " end) .. CALLED[company_of(model) or ""]! .. ", with " .. level(name) .. " effort.*")
   end
   if not held then answers(first.model) end
-  --- What the model learns with the next words after a change of the model or the effort.
-  local turned = ""
-  --- Returns how the agent starts others of its kind.
-  local function another(): string
-    return "`win run -i Agent " .. (company_of(model) or "any") .. " " .. model .. (if effort ~= "" then " " .. effort else "" end) .. "` starts another agent of your kind."
-  end
-  local where = "Your id is " .. own .. ", which is also the id of your window and of your session. Your folder is " .. cwd .. ". A name without a / at the start is relative to it. " .. another()
+  -- `where` stays the same for the whole session, also after a new start. Otherwise the cache of the model misses, and Claude refuses its earlier
+  -- thinking. So it does not name the model or the effort: `run` gives them in the variable AGENT.
+  local where = "Your id is " .. own .. ", which is also the id of your window and of your session. Your folder is " .. cwd .. ". A name without a / at the start is relative to it."
   --- Says that the conversation is not stored from now on.
   local function unstored(why: Failure)
     if stores then tell("*This conversation is not stored: " .. tostring(why) .. "*") end
@@ -876,7 +881,7 @@ local function serve()
       if now == nil then break end
       if now.model ~= agent.model or level(now.model) ~= agent.effort or now.provider.name ~= agent.provider.name then
         answers(now.model)
-        turned = "The person changed your model or effort. Now " .. another() .. " "
+        turned = "The person changed your model or effort. Your company, model and effort are now: " .. own_kind() .. ". "
       end
       moves(now)
       keep()
