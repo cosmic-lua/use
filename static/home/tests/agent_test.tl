@@ -212,9 +212,12 @@ end
 
 --- Changes the first `was` in the list that `name` shows to `now`, as a click on its mark does.
 local function marks(desk: Desk, name: string, was: string, now: string)
-  local block = desk:text(name, was).body:match(".*```todo[^\n]*\n(.-)\n```") or ""
+  local body = desk:text(name, was).body
+  local before, block = body:match("^(.*)```todo[^\n]*\n(.-)\n```")
+  assert(before ~= nil and block ~= nil, body)
+  local _, fences = before:gsub("%f[^\n\0]```", "")
   local from = assert(block:find(was, 1, true))
-  desk:ctl(name, "change " .. assert(Json.encode({ block = 2, from = from, was = was, now = now, name = was:sub(5) })))
+  desk:ctl(name, "change " .. assert(Json.encode({ block = fences // 2 + 1, from = from, was = was, now = now, name = was:sub(5) })))
 end
 
 local function test_an_agent_shows_the_steps_of_its_task()
@@ -510,6 +513,30 @@ local function test_an_agent_gets_the_comments_on_its_own_window_and_not_on_that
     desk:wait("the comment", function(): true?
       return if #model.told > asked and model.told[asked + 1]!:find("which beans?", 1, true) ~= nil then true else nil end
     end)
+  end)
+end
+
+local function test_a_program_reads_and_writes_the_windows()
+  Model.run(function(said, role)
+    if role == "tool" then return "Seen: " .. said end
+    if said:find("write", 1, true) ~= nil then
+      return Model.runs([[Window.write("new/day.md", "one\ntwo\nthree\n")
+Window.show("new/day.md:2")
+print(Window.read("new/day.md", 2))
+print(#Window.text("new/day.md"))
+Window.read("none.md")]])
+    end
+    return "ok"
+  end, function(desk, model)
+    desk:line("+OpenRouter", "write it")
+    desk:text("+OpenRouter", "Seen: ")
+    desk:text("day.md", "two")
+    local told = model.told[#model.told]!
+    assert(told:find("2\ttwo\n3\tthree\n14\n", 1, true) ~= nil and told:find("none.md", 1, true) ~= nil, told)
+    local body = desk:window("+OpenRouter").body
+    assert(body:find("ran a test\nwrote [new/day.md](<new/day.md>), 3 lines\nshowed new/day.md:2\nread new/day.md:2,3\nread [new/day.md](<new/day.md>)\n", 1, true) ~= nil, body)
+    local file = assert(Fs.read(desk.home .. "/new/day.md"))
+    assert(file == "one\ntwo\nthree\n", file)
   end)
 end
 
