@@ -14,7 +14,7 @@ const made = (name, ...inside) => { const it = document.createElement('div'); it
 const orbit = () => { const it = made('orbit', document.createElement('b')); it.ariaHidden = 'true'; return it; };
 
 import {askPasskey} from './passkey.mjs';
-import {known, passkey, remember} from './one-passkey.js';
+import {ask as ask_known, create, known, remember} from './one-passkey.js';
 
 /** The time at which this script started. */
 const scripted = performance.now();
@@ -2208,17 +2208,19 @@ async function unlock(id) {
   };
   again.textContent = 'Unlock'; again.addEventListener('click', ask); await ask();
 }
-/** Locks the machine until the passkey is given again. Creates the passkey if the browser knows none of this site. */
-async function lock_up() {
+/** Locks the machine until the passkey is given again. If the browser knows none of this site, or with `anew`, it only creates the passkey: a password
+ * manager may need a while to store it, and the next `Lock` asks for it, so that the files are never locked with a key that does not come back. */
+async function lock_up(anew) {
   if (NEW) return write('page/status', 'Nothing to lock');
   // A page that starts asks for the passkey, and no program continues.
   if (locked) return write('page/ctl', 'restart');
   if (locking) return;
   locking = true;
   try {
-    const lock = await passkey(true); remember(lock.id);
+    if (anew || !known()) { await create(); locking = false; return write('page/status', 'The passkey is created. Once it is saved, type `Lock` again to lock with it'); }
+    const lock = await ask_known();
     columns.element.replaceChildren(); tell('Locking', true); fresh = lock.key; measures.flush(); machine.postMessage({lock});
-  } catch (error) { locking = false; write('page/status', `Not locked: ${error.message}`); }
+  } catch (error) { locking = false; write('page/status', `Not locked: ${error.message}${known() ? ' Try again, or make another passkey with `Lock new`' : ''}`); }
 }
 
 /** Starts the machine again in the same page, which still has the key. A reload would lose it. */
@@ -2230,7 +2232,7 @@ function restart() {
   view.mine = view.rises = undefined;
   lay([]); writing.clear(); sent.clear(); seen = 0; page.status.textContent = ''; tell('Loading cosmic', true);
 }
-function locks({data: {kind, id}}) { if (kind === 'again') restart(); else if (kind === 'locked') unlock(id); else if (kind === 'lock') lock_up(); }
+function locks({data: {kind, id, name}}) { if (kind === 'again') restart(); else if (kind === 'locked') unlock(id); else if (kind === 'lock') lock_up(name === 'new'); }
 machine.addEventListener('message', locks);
 
 /** Records the start, once the first windows are drawn, and the size of the page then and every 5 minutes. */

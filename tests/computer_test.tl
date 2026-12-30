@@ -98,3 +98,57 @@ local function test_the_page_of_a_computer()
     assert(echo:close())
   end, true)
 end
+
+--- A password manager that takes a while to store a new passkey, and gives no key with it. The page makes one passkey, and each later press asks for that one.
+--- Only the other button makes another one.
+local function test_a_passkey_that_is_stored_late()
+  Page.run({}, function(it: Page)
+    it:passkeys()
+    -- `asks` has what the page did, and an ask fails as long as `late` is there.
+    assert(it.page:send("Page.addScriptToEvaluateOnNewDocument", { source = [[
+      const {create, get} = navigator.credentials, note = what => { localStorage.asks = (localStorage.asks ?? '') + what + ' '; };
+      navigator.credentials.create = async how => { note('create'); const made = await create.call(navigator.credentials, how); made.getClientExtensionResults = () => ({prf: {enabled: true}}); return made; };
+      navigator.credentials.get = async how => {
+        note(how.publicKey.allowCredentials.length === 1 ? 'get' : 'choose');
+        if (localStorage.late) throw new DOMException('The operation either timed out or was not allowed.', 'NotAllowedError');
+        return get.call(navigator.credentials, how);
+      };
+    ]] }))
+    local home <const> = assert(Fs.mkdtemp("computer-"))
+    local free = assert(Net.listen(Net.tcp("127.0.0.1", 0)))
+    local port = assert(free.address.port)
+    assert(free:close())
+    local computer: Computer = { home = home, port = port, site = it.url:sub(1, -2), process = nil }
+    local first = computer:start()
+    it.url = "http://localhost:" .. tostring(port) .. "/"
+    assert(it.page:go(first))
+    local BUTTONS <const> = "[...document.querySelectorAll('button')].filter(one => one.checkVisibility()).map(one => one.textContent)"
+    it:is("a new browser", BUTTONS, { "Create a passkey" })
+    it:js("() => { localStorage.late = 'yes'; }")
+    it:click("#sign-in")
+    it:is("it waits for the person", "/passkey is created/.test(document.body.innerText)", true)
+    it:is("it did not ask yet", "localStorage.asks", "create ")
+    it:is("the next press signs in", BUTTONS, { "Sign in with a passkey", "Create another passkey" })
+    local made = it:get("localStorage.passkey")
+    it:click("#sign-in")
+    it:is("too early", "/may not be saved yet: try again/.test(document.body.innerText)", true)
+    -- The page loads again, and still knows the passkey.
+    assert(it.page:reload())
+    it:is("still the same one", BUTTONS, { "Sign in with a passkey", "Create another passkey" })
+    it:js("() => { delete localStorage.late; }")
+    it:click("#sign-in")
+    it:is("signed in", "location.pathname", "/")
+    it:is("with the one passkey", "[localStorage.asks, localStorage.passkey]", { "create get get ", made })
+    assert(computer.process!:stop())
+    assert(computer.process!:wait())
+    -- With a new code, the person makes another one.
+    local again = computer:start()
+    assert(it.page:go(again))
+    it:is("without a code, no new one", BUTTONS, { "Sign in with a passkey", "Choose another passkey" })
+    it:js("() => { delete localStorage.asks; }")
+    it:click("#other")
+    it:is("one that the person chose", "location.pathname", "/")
+    it:is("it named none", "localStorage.asks", "choose ")
+    assert(computer.process!:stop())
+  end, true)
+end
