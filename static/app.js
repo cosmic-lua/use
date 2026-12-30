@@ -295,7 +295,7 @@ class Tag {
     if (covers && owner instanceof Window) owner.element.style.setProperty('--rest', `${Math.max(owner.element.clientHeight - room, 0)}px`);
   }
   /** Ends the cover, when the person has left the tag or wants to see the text below it. */
-  settles() { if (this.covers) this.takes(this.room + this.covers, this.room + this.covers, true); }
+  settles() { if (this.covers) { this.takes(this.room + this.covers, this.room + this.covers, true); room(); } }
   /** Whether the right end of the tag lists the matches of a completion. */
   get completes() { return Boolean(this.owner.status?.querySelector('a[href^="!Complete"]')); }
   /** Asks the program to complete the word at the cursor: the `next` or the `last` match, `back` to the typed word, or `end`. */
@@ -406,7 +406,10 @@ class Tag {
   gone() { Tag.all.delete(this); if (button.tag === this) button.leave(); Tag.mark(); }
 }
 /** Follows the height of each line with a tag, and the tag of each. */
-const lines_of = new WeakMap(), lines = new ResizeObserver(all => { for (const {target} of all) lines_of.get(target).grows(); });
+const lines_of = new WeakMap(), lines = new ResizeObserver(all => {
+  // The program needs the new height of a tag for a window of a fixed height.
+  for (const {target} of all) { const tag = lines_of.get(target), was = tag.room; tag.grows(); if (tag.room !== was) room(); }
+});
 // The person leaves a tag that covers text. A switch to another app does not count. During a press, the text does not move under the mouse.
 {
   let held = false; const settle = () => { if (!held && document.hasFocus()) for (const tag of Tag.all) if (tag.covers && !tag.inside) tag.settles(); };
