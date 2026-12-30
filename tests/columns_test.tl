@@ -167,9 +167,8 @@ local function test_columns_out_of_view()
     seen(it, "the view stays", "1,2")
     -- The handle of the window shows it too, and the tag has only the words and the time.
     it:is("a sign on the handle", "(it => [it.dataset.state, it.title.includes(': +sh waits for you.')])(its.window('+sh').querySelector('.handle'))", { "blocked", true })
-    it:put("works.sh", "win state working 40% Push; echo x; sleep 100")
-    it:line("home.md", "win run works.sh")
-    it:is("a program that works", "its.window('+works')?.querySelector('.handle').dataset.state", "working")
+    it:line("home.md", "printf x; win state working 40% Push; sleep 100")
+    it:is("a program that works", "its.window('+printf')?.querySelector('.handle').dataset.state", "working")
   end)
 end
 
