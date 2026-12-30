@@ -71,6 +71,7 @@ local Units = require("lib.units")
 local Updates = require("lib.updates")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
+local Kept = require("lib.kept")
 local Kinds = require("lib.kinds")
 local Line = require("lib.line")
 local Lines = require("lib.lines")
@@ -94,7 +95,6 @@ local Time = require("cosmic.time")
 local sys = require("cosmic.sys")
 
 local HOME <const> = Env.get("HOME") or "/home"
-local KEPT <const> = HOME .. "/.windows.json"
 --- The limits of this program, in one record because a Lua function can have only 200 locals.
 local record Most
   --- The size in bytes of the program output that a window keeps, of a text that gets colors, and of the part of a text that is searched for names that
@@ -5934,16 +5934,38 @@ local function keep()
   end
   local _ <close> = Speed.span("keep")
   local all: mut {Json.Value} = {}
+  local files: mut {string: boolean} = { ["page.json"] = true }
+  local ok, why: true?, Failure? = true, nil
   for id, part in pairs(parts) do
+    if ok == nil then break end
     -- A program ends with the machine, so store its window only if it contains text.
     if (part.waits ~= nil and part.away ~= true) or (part.away == true and part.ran ~= nil and part.input ~= true and part.console == nil and part.compose ~= true) then
       continue
     end
-    all[#all + 1] = { away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, input = part.input == true, console = part.console or Json.null, compose = part.compose == true, link = part.link or Json.null, fixed = part.fixed or Json.null, folder = part.folder or Json.null, entered = Json.array(if part.entered ~= nil then part.entered!.lines else {} end), offered = part.offered, steps = Updates.stored(part.steps), undone = Updates.stored(part.undone), ran = part.ran or "", past = Json.array(if part.past ~= nil then part.past!.lines else {} end), asker = part.asker or Json.null, holds = part.holds or "", order = part.order or "", rendered = part.rendered, changed = part.changed, blank = part.blank == true, where = if part.sections ~= nil then Outline.place(part) else part.where or "" end,
-      column = part.windows ~= nil, body = if part.changed or part.blank == true or prints(part) or name_of(part) == "" then part.body else false end }
+    local body = if part.windows == nil and (part.changed or part.blank == true or prints(part) or name_of(part) == "") then part.body else nil end
+    local file: string? = nil
+    if body ~= nil then
+      file, why = Kept.follow(id, body)
+      if file == nil then
+        ok = nil
+        break
+      end
+    end
+    local record: {string: Json.Value} = { away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, input = part.input == true, console = part.console or Json.null, compose = part.compose == true, link = part.link or Json.null, fixed = part.fixed or Json.null, folder = part.folder or Json.null, entered = Json.array(if part.entered ~= nil then part.entered!.lines else {} end), offered = part.offered, steps = Updates.stored(part.steps), undone = Updates.stored(part.undone), ran = part.ran or "", past = Json.array(if part.past ~= nil then part.past!.lines else {} end), asker = part.asker or Json.null, holds = part.holds or "", order = part.order or "", rendered = part.rendered, changed = part.changed, blank = part.blank == true, where = if part.sections ~= nil then Outline.place(part) else part.where or "" end,
+      column = part.windows ~= nil, text = file or Json.null,
+      -- Only a record that counts in the text changes with each change of it.
+      counts_in = if body ~= nil and (part.console ~= nil or #(part.steps or {}) + #(part.undone or {}) > 0) then #body else Json.null end }
+    all[#all + 1] = id
+    files[id .. ".json"] = true
+    if file ~= nil then files[file] = true end
+    ok, why = Kept.record(id, assert(Json.encode(record)))
   end
-  local ok, why = Fs.write(KEPT, assert(Json.encode({ began = "with Draw", lacking = Json.array(going.lacking), tag = if going.bar.how ~= nil then String.trim((halves(page_tag))) .. " | " .. going.bar.kept else page_tag end, past = Json.array(going.past.lines), first = going.view.first, shares = going.view:stored(), width = going.view.width, least = going.view.least, single = going.view.single, layout = assert(Json.encode_any(going.layout())), parts = Json.array(all), places = places_out(), trail = trail_out(), step = going.step, tops = going.view.tops })))
+  -- The page names its windows, so it comes after them, and the files of the windows that are gone go last.
   if ok ~= nil then
+    ok, why = Kept.write("page.json", assert(Json.encode({ began = "with Draw", lacking = Json.array(going.lacking), tag = if going.bar.how ~= nil then String.trim((halves(page_tag))) .. " | " .. going.bar.kept else page_tag end, past = Json.array(going.past.lines), first = going.view.first, shares = going.view:stored(), width = going.view.width, least = going.view.least, single = going.view.single, layout = assert(Json.encode_any(going.layout())), parts = Json.array(all), places = places_out(), trail = trail_out(), step = going.step, tops = going.view.tops })))
+  end
+  if ok ~= nil then
+    Kept.only(files)
     going.full = false
     return
   end
@@ -5976,7 +5998,7 @@ end
 
 --- Restores the stored state. Returns false if there is none.
 local function back(): boolean
-  local text = Fs.read(KEPT)
+  local text = Kept.page()
   local kept = if text ~= nil then Json.decode_object(text) else nil end
   if kept ~= nil then
     local view = going.view
@@ -6024,14 +6046,24 @@ local function back(): boolean
   local offers = Able.tag(page_tag, gone)
   page_tag, going.lacking = offers.text, offers.lacking
   for _, row in ipairs(Json.array_of(kept["parts"]) or {}) do
-    local one = Json.object_of(row) or {}
+    -- An older version stored the windows themselves in this list.
+    local id = Json.string_of(row)
+    local one = Json.object_of(if id ~= nil then Json.decode_object(Kept.read(id .. ".json") or "") else row end) or {}
     local column = one["column"] == true
+    if one["id"] == nil then continue end
+    local body = if Json.string_of(one["text"]) ~= nil then Kept.text(id or "", Json.string_of(one["text"])!) else Json.string_of(one["body"]) end
     local part: Part = { id = Json.string_of(one["id"]) or "", tag = Json.string_of(one["tag"]) or "", size = Json.number_of(one["size"]) or 1, offered = Json.string_of(one["offered"]) or "",
-      windows = if column then {} else nil end, body = Json.string_of(one["body"]) or "", rendered = one["rendered"] == true, changed = one["changed"] == true, blank = one["blank"] == true, input = one["input"] == true or one["asks"] == true, where = some(one["where"]), order = some(one["order"]), ran = if one["ran"] == "agent" then "Agent" else some(one["ran"]) end, past = lines_in(one["past"]), steps = Updates.restored(one["steps"]), undone = Updates.restored(one["undone"]), followers = {} }
+      windows = if column then {} else nil end, body = body or "", rendered = one["rendered"] == true, changed = one["changed"] == true, blank = one["blank"] == true, input = one["input"] == true or one["asks"] == true, where = some(one["where"]), order = some(one["order"]), ran = if one["ran"] == "agent" then "Agent" else some(one["ran"]) end, past = lines_in(one["past"]), steps = Updates.restored(one["steps"]), undone = Updates.restored(one["undone"]), followers = {} }
     part.console, part.asker, part.holds = Json.integer_of(one["console"]), Json.string_of(one["asker"]), some(one["holds"])
     part.compose, part.link, part.fixed = if one["compose"] == true then true else nil end, Json.string_of(one["link"]), Json.number_of(one["fixed"])
     part.folder, part.entered = Json.string_of(one["folder"]), lines_in(one["entered"])
-    if not column and one["body"] == false then
+    -- The program can have been stopped between the text and its record. What counts in the text then does not fit.
+    local size = Json.integer_of(one["counts_in"])
+    if size ~= nil and size ~= #part.body then
+      part.steps, part.undone = nil, nil
+      if part.console ~= nil then part.console = #(part.body:match("^.*\n") or "") end
+    end
+    if not column and body == nil then
       local data, why = got(name_of(part), part.order)
       -- The pages of the documentation are not written yet.
       part.holds = if data ~= nil or Docs.holds(name_of(part)) then name_of(part) else nil end
@@ -6142,12 +6174,10 @@ Poll.run(function()
       if part.windows == nil then offer(part) end
     end
   else
-    -- If the stored state was refused, its texts stay in a file.
+    -- If the stored state was refused, its texts stay in files.
     local unread = ""
-    if Fs.stat(KEPT) ~= nil then
-      local moved, why = Fs.rename(KEPT, KEPT .. ".old")
-      if moved == nil then unread = tostring(why) end
-    end
+    local moved, unmoved = Kept.leave()
+    if moved == nil then unread = tostring(unmoved) end
     local column = new_column()
     local ok, why = open(column, "home.md")
     if ok == nil then trouble(column, tostring(why)) end
@@ -6196,7 +6226,7 @@ Poll.run(function()
         keep()
         -- Everything else waits for this write, and a program that prints causes one each time. So the writes take a fiftieth of the time,
         -- but a change does not wait for longer than 2 seconds.
-        rest = math.min(math.max(Clock.ms(100), 49 * (Clock.monotonic_ns() - began)), Clock.seconds(2))
+        rest = math.min(math.max(Clock.ms(500), 49 * (Clock.monotonic_ns() - began)), Clock.seconds(2))
         -- After a failure, wait before the next try.
         if going.full then assert(Clock.sleep(Clock.seconds(5))) end
       end
