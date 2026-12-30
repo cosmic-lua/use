@@ -5920,15 +5920,23 @@ local function keep()
     if (part.waits ~= nil and part.away ~= true) or (part.away == true and part.ran ~= nil and part.input ~= true and part.console == nil and part.compose ~= true) then
       continue
     end
-    local body = if part.changed or part.blank == true or prints(part) or name_of(part) == "" then part.body else nil end
+    local body = if part.windows == nil and (part.changed or part.blank == true or prints(part) or name_of(part) == "") then part.body else nil end
+    local file: string? = nil
+    if body ~= nil then
+      file, why = Kept.follow(id, body)
+      if file == nil then
+        ok = nil
+        break
+      end
+    end
     local record: {string: Json.Value} = { away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, input = part.input == true, console = part.console or Json.null, compose = part.compose == true, link = part.link or Json.null, fixed = part.fixed or Json.null, folder = part.folder or Json.null, entered = Json.array(if part.entered ~= nil then part.entered!.lines else {} end), offered = part.offered, steps = Updates.stored(part.steps), undone = Updates.stored(part.undone), ran = part.ran or "", past = Json.array(if part.past ~= nil then part.past!.lines else {} end), asker = part.asker or Json.null, holds = part.holds or "", order = part.order or "", rendered = part.rendered, changed = part.changed, blank = part.blank == true, where = if part.sections ~= nil then Outline.place(part) else part.where or "" end,
-      column = part.windows ~= nil, has_text = body ~= nil,
+      column = part.windows ~= nil, text = file or Json.null,
       -- Only a record that counts in the text changes with each change of it.
       counts_in = if body ~= nil and (part.console ~= nil or #(part.steps or {}) + #(part.undone or {}) > 0) then #body else Json.null end }
     all[#all + 1] = id
-    files[id .. ".json"], files[id .. ".text"] = true, body ~= nil
-    if body ~= nil then ok, why = Kept.follow(id .. ".text", body) end
-    if ok ~= nil then ok, why = Kept.write(id .. ".json", assert(Json.encode(record))) end
+    files[id .. ".json"] = true
+    if file ~= nil then files[file] = true end
+    ok, why = Kept.write(id .. ".json", assert(Json.encode(record)))
   end
   -- The page names its windows, so it comes after them, and the files of the windows that are gone go last.
   if ok ~= nil then
@@ -6021,7 +6029,7 @@ local function back(): boolean
     local one = Json.object_of(if id ~= nil then Json.decode_object(Kept.read(id .. ".json") or "") else row end) or {}
     local column = one["column"] == true
     if one["id"] == nil then continue end
-    local body = if one["has_text"] == true then Kept.read(id! .. ".text") else Json.string_of(one["body"]) end
+    local body = if Json.string_of(one["text"]) ~= nil then Kept.read(Json.string_of(one["text"])!) else Json.string_of(one["body"]) end
     local part: Part = { id = Json.string_of(one["id"]) or "", tag = Json.string_of(one["tag"]) or "", size = Json.number_of(one["size"]) or 1, offered = Json.string_of(one["offered"]) or "",
       windows = if column then {} else nil end, body = body or "", rendered = one["rendered"] == true, changed = one["changed"] == true, blank = one["blank"] == true, input = one["input"] == true or one["asks"] == true, where = some(one["where"]), order = some(one["order"]), ran = if one["ran"] == "agent" then "Agent" else some(one["ran"]) end, past = lines_in(one["past"]), steps = Updates.restored(one["steps"]), undone = Updates.restored(one["undone"]), followers = {} }
     part.console, part.asker, part.holds = Json.integer_of(one["console"]), Json.string_of(one["asker"]), some(one["holds"])
@@ -6031,7 +6039,7 @@ local function back(): boolean
     local size = Json.integer_of(one["counts_in"])
     if size ~= nil and size ~= #part.body then
       part.steps, part.undone = nil, nil
-      if part.console ~= nil then part.console = math.min(part.console!, #part.body) end
+      if part.console ~= nil then part.console = #(part.body:match("^.*\n") or "") end
     end
     if not column and body == nil then
       local data, why = got(name_of(part), part.order)
@@ -6144,7 +6152,7 @@ Poll.run(function()
       if part.windows == nil then offer(part) end
     end
   else
-    -- If the stored state was refused, its texts stay in a file.
+    -- If the stored state was refused, its texts stay in files.
     local unread = ""
     local moved, unmoved = Kept.leave()
     if moved == nil then unread = tostring(unmoved) end

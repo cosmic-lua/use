@@ -2,16 +2,23 @@
 
 local Desk = require("tests.desk")
 local Fs = require("cosmic.fs")
+local Json = require("cosmic.json")
 local Test = require("cosmic.test")
 
 Test.policy{ timeout = 60, env = { "DESK_CACHE" }, profiles = { "cosmic" }, grants = { { path = "o/bin", letters = "rx" }, { path = "/bin/sh", letters = "r" }, { path = "/usr/bin/uname", letters = "r" }, { path = "/usr/bin/id", letters = "r" }, { path = "/usr/bin/stat", letters = "r" }, { path = "/usr/bin/mkdir", letters = "r" }, { path = "/usr/bin/rm", letters = "r" }, { path = "/usr/bin/sha256sum", letters = "r" }, { path = "/usr/bin/chmod", letters = "r" }, { path = "/usr/bin/ln", letters = "r" }, { path = "/usr/bin/mv", letters = "r" }, { path = "/usr/bin/dd", letters = "r" }, { path = "/usr/bin/tail", letters = "r" }, { path = "/usr/bin/head", letters = "r" }, { path = "/usr/bin/cat", letters = "r" }, { path = "/usr/bin/mktemp", letters = "r" }, { path = "/usr/bin/wc", letters = "r" }, { path = "/usr/bin/sort", letters = "r" }, { path = "/usr/bin/tr", letters = "r" }, { path = "/usr/bin/sleep", letters = "r" }, { path = "/usr/bin/grep", letters = "r" }, { path = "/usr/bin/sed", letters = "r" }, { path = "/usr/bin/cut", letters = "r" }, { path = "/usr/bin/ls", letters = "r" }, { path = "/usr/bin/env", letters = "r" }, { path = "/usr/bin/tee", letters = "r" }, { path = "/usr/bin/seq", letters = "r" }, { path = "/usr/bin/tac", letters = "r" }, { path = "/usr/bin/base64", letters = "r" }, { path = "/usr/bin/basename", letters = "r" }, { path = "/usr/bin/dirname", letters = "r" }, { path = "agent.md", letters = "r" }, { path = "apps", letters = "r" }, { path = "guide", letters = "r" }, { path = "home.md", letters = "r" }, { path = "kinds.tl", letters = "r" }, { path = "lib", letters = "r" }, { path = "practice", letters = "r" }, { path = "settings.tl", letters = "r" }, { path = "shortcuts.tl", letters = "r" }, { path = "start.sh", letters = "r" }, { path = "theme.tl", letters = "r" }, { path = "themes", letters = "r" }, { path = "views", letters = "r" }, { path = "words.tl", letters = "r" } }, loopback = { "127.0.0.1" } }
 
---- Waits until the text of the window `id` is stored, and returns the number of its file.
-local function stored(desk: Desk, id: string, text: string): integer
-  local path = desk.home .. "/.windows/" .. id .. ".text"
-  return desk:wait("the stored text", function(): integer?
-    local now, _ = Fs.read(path)
-    return if now == text then assert(Fs.stat(path)).ino else nil end
+--- Returns the name of the file with the stored text of the window `id`, if there is one.
+local function file_of(desk: Desk, id: string): string?
+  local record, _ = Fs.read(desk.home .. "/.windows/" .. id .. ".json")
+  return if record ~= nil then Json.string_of(assert(Json.decode_object(record))["text"]) else nil end
+end
+
+--- Waits until the text of the window `id` is stored, and returns the name of its file.
+local function stored(desk: Desk, id: string, text: string): string
+  return desk:wait("the stored text", function(): string?
+    local name = file_of(desk, id)
+    local now, _ = Fs.read(desk.home .. "/.windows/" .. (name or ""))
+    return if now == text then name else nil end
   end)
 end
 
@@ -26,10 +33,16 @@ local function test_output_adds_to_the_stored_text()
     assert(stored(desk, window.id, body .. "more\n") == first, "the text is written again as a whole")
     local again = Desk.again(desk)
     assert(again:text("+seq", "more\n").body == body .. "more\n")
-    -- The files of a window go with it.
+    -- A shorter text gets another file, and the older one goes.
+    local whole = assert(file_of(again, window.id))
+    again:write(window.id .. "/body", "short\n")
+    assert(stored(again, window.id, "short\n") ~= whole)
     again:press("+seq", "Del")
     again:wait("the end of the files", function(): true?
-      return if Fs.stat(desk.home .. "/.windows/" .. window.id .. ".json") == nil then true else nil end
+      for _, name in ipairs(assert(Fs.list(desk.home .. "/.windows"))) do
+        if name:find(window.id, 1, true) ~= nil then return nil end
+      end
+      return true
     end)
     again:close()
     again:close()
@@ -49,4 +62,23 @@ local function test_a_state_in_one_file_comes_back()
       return if Fs.stat(desk.home .. "/.windows.json") == nil then true else nil end
     end)
   end, { files = { [".windows.json"] = BEFORE } })
+end
+
+local function test_what_counts_in_a_text_must_fit_it()
+  -- The program was stopped after it had stored a longer text and before the record.
+  local page = [[{"began":"with Draw","tag":"Back Newcol Tidy | ","layout":"[{\"id\":\"aaaaa\",\"size\":1,\"windows\":[{\"id\":\"bbbbb\",\"size\":1}]}]","parts":["aaaaa","bbbbb"]}]]
+  Desk.run(function(desk)
+    local window = desk:text("a.txt", "one two three\n")
+    desk:press("a.txt", "Undo")
+    assert(desk:text("a.txt", "one two three\n").id == window.id, desk:picture())
+  end, { files = { [".windows/page.json"] = page, [".windows/aaaaa.json"] = [[{"id":"aaaaa","column":true,"tag":"New | ","size":1}]], [".windows/b.text"] = "one two three\n",
+    [".windows/bbbbb.json"] = [[{"id":"bbbbb","tag":"a.txt Del Put Undo | ","size":1,"changed":true,"text":"b.text","counts_in":8,"steps":[{"at":4,"was":"","now":" two"}]}]] } })
+end
+
+local function test_a_refused_state_stays_in_its_folder()
+  Desk.run(function(desk)
+    desk:drawn("home.md", "<h1>use</h1>")
+    assert(assert(Fs.read(desk.home .. "/.windows.old/page.json")) == "{}")
+    assert(assert(Fs.read(desk.home .. "/.windows.old/a.text")) == "mine")
+  end, { files = { [".windows/page.json"] = "{}", [".windows/a.text"] = "mine" } })
 end
