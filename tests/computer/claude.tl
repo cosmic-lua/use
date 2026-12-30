@@ -105,7 +105,7 @@ local function speak(text: string) message({ type = "text", text = "" }, text, "
 
 --- Runs `line` in the machine, and returns what it printed.
 local function run(line: string): string
-  local id, input = "toolu_" .. tostring(count) .. "_" .. session:sub(1, 6), { line = line }
+  local id, input = "toolu_" .. tostring(count) .. "_" .. session:sub(1, 6), { code = 'print(require("lib.window").sh(' .. Json.quote(line) .. "))" }
   message({ type = "tool_use", id = id, name = "mcp__machine__run", input = NONE }, assert(Json.encode(input)), "tool_use")
   local got = mcp("tools/call", { name = "run", arguments = input, _meta = { ["claudecode/toolUseId"] = id } })
   return Json.string_of(object(assert(Json.array_of(got["content"]))[1])["text"]) or ""
