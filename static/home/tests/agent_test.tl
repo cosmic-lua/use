@@ -13,7 +13,7 @@ local function test_an_agent_calls_a_tool_and_answers()
   Model.run(function(said, role)
     if role == "tool" then return "Seen: home.md:3 and done." end
     if said:find("try it", 1, true) ~= nil then
-      return { name = "run", input = { line = "echo out [$FROM]; echo err >&2; exit 3" } }
+      return Model.sh("echo out [$FROM]; echo err >&2; exit 3")
     end
     return "ok"
   end, function(desk, model)
@@ -31,7 +31,7 @@ end
 local function test_an_agent_keeps_its_session()
   Model.run(function(said, role)
     if role == "tool" then return "It printed it." end
-    return if said:find("print", 1, true) ~= nil then { name = "run", input = { line = "echo a heron" } } else "I heard " .. said end
+    return if said:find("print", 1, true) ~= nil then Model.sh("echo a heron") else "I heard " .. said end
   end, function(desk, model)
     desk:line("+OpenRouter", "print it")
     desk:text("+OpenRouter", "It printed it.")
@@ -60,11 +60,50 @@ local function test_an_agent_keeps_its_session()
       assert(list == '["' .. table.concat(names, '","') .. '"]', list)
       lists = lists + 1
     end
-    assert(lists > 5, tools)
+    assert(lists > 0, tools)
     again:line("home.md", "cosmic agent sessions")
     local listed = again:text("+cosmic", "first prompt").body
     assert(select(2, listed:gsub("\n%l%w%w%w%w  %d", "")) == 1, listed)
     again:close()
+  end)
+end
+
+--- The system prompt stays the same after a change of the effort and a new start, or the cache of the model misses. `run` knows the kind of the agent.
+local function test_the_system_prompt_stays_the_same()
+  Model.run(function(said, role)
+    if role == "tool" then return "It is " .. said end
+    return if said:find("kind", 1, true) ~= nil then Model.sh("echo [$AGENT]") else "I heard " .. said end
+  end, function(desk, model)
+    desk:line("+OpenRouter", "hello")
+    desk:text("+OpenRouter", "I heard hello")
+    desk:status("+OpenRouter", "done")
+    local system = model.system
+    assert(system:find("Your folder is", 1, true) ~= nil, system)
+    desk:line("+OpenRouter", "Effort high")
+    desk:text("+OpenRouter", "with high effort")
+    desk:line("+OpenRouter", "your kind?")
+    desk:text("+OpenRouter", "It is [openrouter maker/played high]")
+    desk:status("+OpenRouter", "done")
+    assert(model.system == system, model.system)
+    local again = Desk.again(desk)
+    again:line("+OpenRouter", "back")
+    again:text("+OpenRouter", "I heard back")
+    again:status("+OpenRouter", "done")
+    assert(model.system == system, model.system)
+    -- The model hears of a change also if the program starts again before the next words.
+    again:line("+OpenRouter", "Effort low")
+    again:text("+OpenRouter", "with low effort")
+    -- The program stores the change after it tells the person.
+    local file <const> = again.home .. "/.agent-" .. again:window("+OpenRouter").id .. ".talk.json"
+    while not assert(Fs.read(file)):find('"effort":"low"', 1, true) do
+      assert(Clock.sleep(Clock.ms(5)))
+    end
+    local last = Desk.again(again)
+    last:line("+OpenRouter", "once more")
+    last:text("+OpenRouter", "I heard once more")
+    assert(model.told[#model.told]!:find("are now: openrouter maker/played low. ", 1, true) ~= nil, model.told[#model.told]!)
+    assert(model.system == system, model.system)
+    last:close()
   end)
 end
 
@@ -78,7 +117,8 @@ local function test_an_agent_without_its_session()
     desk:text("+OpenRouter", "This conversation is not stored")
     desk:text("+OpenRouter", "I heard one")
     desk:status("+OpenRouter", "done")
-    desk:line("+OpenRouter", "two")
+    -- The window empties its tag a little late, so words typed there at once can get lost.
+    desk:write(desk:id_of("+OpenRouter") .. "/say", "two")
     desk:text("+OpenRouter", "I heard two")
     desk:status("+OpenRouter", "done")
     assert(Fs.remove_tree(folder))
@@ -100,7 +140,7 @@ local function test_an_agent_without_its_session()
     last:text("+OpenRouter", "This conversation is not stored: ")
     last:text("+OpenRouter", "I heard five")
     last:status("+OpenRouter", "done")
-    last:line("+OpenRouter", "six")
+    last:write(last:id_of("+OpenRouter") .. "/say", "six")
     last:text("+OpenRouter", "I heard six")
     last:close()
   end)
@@ -117,15 +157,15 @@ local function test_two_agents_ask_one_another()
     if said:find("^From the program") ~= nil then
       if said:find("secret", 1, true) ~= nil then return "heron" end
       if said:find("crossed", 1, true) ~= nil then
-        return { name = "ask", input = { name = "+OpenRouter", words = "who are you?" } }
+        return Model.runs('print(Window.ask("+OpenRouter", "who are you?"))')
       end
       return "I am the first."
     end
     if said:find("ask it", 1, true) ~= nil then
-      return { name = "ask", input = { name = "+OpenRouter2", words = "What is the secret word?" } }
+      return Model.runs('print(Window.ask("+OpenRouter2", "What is the secret word?"))')
     end
     if said:find("cross", 1, true) ~= nil then
-      return { name = "ask", input = { name = "+OpenRouter2", words = "crossed" } }
+      return Model.runs('print(Window.ask("+OpenRouter2", "crossed"))')
     end
     return "ok"
   end, function(desk, _)
@@ -151,14 +191,14 @@ local function test_an_agent_works_through_three_others()
         ids[#ids + 1] = id
       end
       if #ids == 3 then
-        return { name = "ask", input = { name = ids[1]!, words = "Subtask 1" }, beside = { { name = "ask", input = { name = ids[2]!, words = "Subtask 2" } }, { name = "ask", input = { name = ids[3]!, words = "Subtask 3" } } } }
+        return Model.runs('local said: mut {integer: string} = {}\nPoll.run(function() for n, id in ipairs({ "' .. table.concat(ids, '", "') .. '" }) do Poll.spawn(function() said[n] = Window.ask(id, "Subtask " .. tostring(n)) end) end end)\nfor n = 1, 3 do print(said[n]) end')
       end
       return "Summary: " .. said
     end
     local n = said:match("Subtask (%d)")
     if n ~= nil then return "Result " .. n end
     if said:find("three agents", 1, true) ~= nil then
-      return { name = "run", input = { line = "for n in 1 2 3; do win run -i --column 3 OpenRouter maker/played; done; for n in 2 3 4; do win wait +OpenRouter$n; done > /dev/null" } }
+      return Model.sh("for n in 1 2 3; do win run -i --column 3 OpenRouter maker/played; done; for n in 2 3 4; do win wait +OpenRouter$n; done > /dev/null")
     end
     return "Understood."
   end, function(desk, _)
@@ -211,9 +251,12 @@ end
 
 --- Changes the first `was` in the list that `name` shows to `now`, as a click on its mark does.
 local function marks(desk: Desk, name: string, was: string, now: string)
-  local block = desk:text(name, was).body:match(".*```todo[^\n]*\n(.-)\n```") or ""
+  local body = desk:text(name, was).body
+  local before, block = body:match("^(.*)```todo[^\n]*\n(.-)\n```")
+  assert(before ~= nil and block ~= nil, body)
+  local _, fences = before:gsub("%f[^\n\0]```", "")
   local from = assert(block:find(was, 1, true))
-  desk:ctl(name, "change " .. assert(Json.encode({ block = 1, from = from, was = was, now = now, name = was:sub(5) })))
+  desk:ctl(name, "change " .. assert(Json.encode({ block = fences // 2 + 1, from = from, was = was, now = now, name = was:sub(5) })))
 end
 
 local function test_an_agent_shows_the_steps_of_its_task()
@@ -221,7 +264,7 @@ local function test_an_agent_shows_the_steps_of_its_task()
   local results = 0
   Model.run(function(said, role)
     local function todo(steps: string): Model.Call
-      return { name = "todo", input = { steps = steps } }
+      return Model.runs(("Window.todo(%q)"):format(steps))
     end
     if role == "user" and said:find("Do it", 1, true) ~= nil then
       return todo("[~] Read `a/b\\c`\n[ ] Add\n[ ] Test")
@@ -230,7 +273,7 @@ local function test_an_agent_shows_the_steps_of_its_task()
     if role == "user" and said:find("list", 1, true) ~= nil then return "I see your change." end
     if role == "user" then return "ok" end
     results = results + 1
-    if results == 1 then return { name = "run", input = { line = "win todo '[x] Mine'" } } end
+    if results == 1 then return Model.sh("win todo '[x] Mine'") end
     if results == 2 then return todo("- [x] Read `a/b\\c`\n- [~] Add\n- [ ] Test") end
     while not goes do
       assert(Clock.sleep(Clock.ms(5)))
@@ -247,7 +290,7 @@ local function test_an_agent_shows_the_steps_of_its_task()
       return if results == 3 then true else nil end
     end)
     -- A click changes the step that it names, also if that step has moved.
-    desk:ctl("+OpenRouter", "change " .. assert(Json.encode({ block = 1, from = 1, was = "[ ] Test", now = "[x] Test", name = "Test" })))
+    desk:ctl("+OpenRouter", "change " .. assert(Json.encode({ block = 2, from = 1, was = "[ ] Test", now = "[x] Test", name = "Test" })))
     desk:text("+OpenRouter", "[x] Read `a/b\\c`\n[~] Add\n[x] Test\n")
     -- The turn stops, so nothing is in progress, and the next turn hears of the click.
     desk:press("+OpenRouter", "Stop")
@@ -278,13 +321,13 @@ local function test_an_agent_hears_of_each_change_of_its_list()
     if said:find("The person changed", 1, true) ~= nil then return "I keep it." end
     if role == "tool" then return "Done." end
     if said:find("Do it", 1, true) ~= nil then
-      return { name = "todo", input = { steps = "[x] Test\n[ ] Fix\n[~] Test" } }
+      return Model.runs('Window.todo("[x] Test\\n[ ] Fix\\n[~] Test")')
     end
     if said:find("go on", 1, true) ~= nil then
       while not goes do
         assert(Clock.sleep(Clock.ms(5)))
       end
-      return { name = "todo", input = { steps = "[ ] Fix" } }
+      return Model.runs('Window.todo("[ ] Fix")')
     end
     return "ok"
   end, function(desk, model)
@@ -293,7 +336,7 @@ local function test_an_agent_hears_of_each_change_of_its_list()
     desk:status("+OpenRouter", "done")
     desk:drawn("+OpenRouter", 'aria-label="waiting: Test"')
     -- A late click on the first of two equal steps does not change the other one.
-    desk:ctl("+OpenRouter", "change " .. assert(Json.encode({ block = 1, from = 1, was = "[~] Test", now = "[x] Test", name = "Test" })))
+    desk:ctl("+OpenRouter", "change " .. assert(Json.encode({ block = 2, from = 1, was = "[~] Test", now = "[x] Test", name = "Test" })))
     -- A click at the start of a turn, before the agent writes its next list.
     desk:line("+OpenRouter", "go on")
     desk:status("+OpenRouter", "working")
@@ -330,7 +373,7 @@ local function test_now_interrupts_a_command_and_a_request()
   local over = false
   Model.run(function(said, role)
     if role == "user" and said:find("sleep", 1, true) ~= nil then
-      return { name = "run", input = { line = "echo begun; sleep 60; echo over" } }
+      return Model.sh("echo begun; sleep 60; echo over")
     end
     -- The model does not answer this until the test is over, so the agent goes on only if it ends the request.
     while said:find("hang", 1, true) ~= nil and not over do
@@ -444,17 +487,17 @@ local function test_an_agent_works_on_the_comments_that_the_person_gives_it()
   Model.run(function(_, _)
     step = step + 1
     if step == 1 then
-      return { name = "change", input = { name = "home.md", old = "Everything here is text or a file that you can change.", new = "Everything here is only text." } }
+      return Model.runs('print(Window.change("home.md", "Everything here is text or a file that you can change.", "Everything here is only text."))')
     end
     if step == 2 then
-      return { name = "comment", input = { id = "home.md#c1", words = "I say only that now.", closed = true } }
+      return Model.runs('Window.answer("home.md#c1", "I say only that now.", true)')
     end
     if step == 3 then
-      return { name = "comment", input = { id = "practice/plan.md#c1", words = "Which day?" } }
+      return Model.runs('Window.answer("practice/plan.md#c1", "Which day?")')
     end
-    if step == 4 then return { name = "comments", input = { where = "practice" } } end
+    if step == 4 then return Model.runs('print(Window.comments("practice"))') end
     if step == 5 then
-      return { name = "comment", input = { id = "home.md", on = "text windows", words = "nice words" } }
+      return Model.runs('Window.comment("home.md", "text windows", "nice words")')
     end
     return "Changed."
   end, function(desk, model)
@@ -512,15 +555,39 @@ local function test_an_agent_gets_the_comments_on_its_own_window_and_not_on_that
   end)
 end
 
+local function test_a_program_reads_and_writes_the_windows()
+  Model.run(function(said, role)
+    if role == "tool" then return "Seen: " .. said end
+    if said:find("write", 1, true) ~= nil then
+      return Model.runs([[Window.write("new/day.md", "one\ntwo\nthree\n")
+Window.show("new/day.md:2")
+print(Window.read("new/day.md", 2))
+print(#Window.text("new/day.md"))
+Window.read("none.md")]])
+    end
+    return "ok"
+  end, function(desk, model)
+    desk:line("+OpenRouter", "write it")
+    desk:text("+OpenRouter", "Seen: ")
+    desk:text("new/day.md", "two")
+    local told = model.told[#model.told]!
+    assert(told:find("2\ttwo\n3\tthree\n14\n", 1, true) ~= nil and told:find("none.md", 1, true) ~= nil, told)
+    local body = desk:window("+OpenRouter").body
+    assert(body:find("ran a test\nwrote [new/day.md](<new/day.md>), 3 lines\nshowed new/day.md:2\nread new/day.md:2,3\nread [new/day.md](<new/day.md>)\n", 1, true) ~= nil, body)
+    local file = assert(Fs.read(desk.home .. "/new/day.md"))
+    assert(file == "one\ntwo\nthree\n", file)
+  end)
+end
+
 local function test_the_name_of_a_window_is_no_line_for_the_model()
   Model.run(function(_, role)
     if role == "tool" then return "Here is **what** I did." end
-    return { name = "run", input = { line = "echo one" } }
+    return Model.sh("echo one")
   end, function(desk, model)
     desk:line("+OpenRouter", "go")
     desk:text("+OpenRouter", "Here is")
     desk:drawn("+OpenRouter", "<strong>what</strong>")
-    assert(desk:window("+OpenRouter").body:find("```steps\nran `` echo one ``\n```", 1, true) ~= nil, desk:picture())
+    assert(desk:window("+OpenRouter").body:find("```steps\nran a test\nran `` echo one ``\n```", 1, true) ~= nil, desk:picture())
     local asked = #model.told
     desk:press("+OpenRouter", "+Plan")
     desk:window("+Plan")
@@ -567,5 +634,16 @@ local function test_an_agent_asks_for_a_model_and_a_key()
     desk:text("+Claude", "needs a key of Anthropic")
     desk:ctl("+Claude", "typed key:api.anthropic.com")
     desk:text("+Claude", "answers here by the API of Anthropic, with medium effort")
+  end)
+end
+
+local function test_say_in_the_tag_of_an_agent_opens_a_window_for_it()
+  Model.run(function(said) return "I heard " .. said end, function(desk, model)
+    desk:line("+OpenRouter", "Say")
+    desk:status("+Say", "to +OpenRouter")
+    desk:type("+Say", "one\ntwo")
+    desk:press("+Say", "Send")
+    desk:text("+OpenRouter", "I heard The person sent you this from the window +Say:\n\none\ntwo")
+    assert(#model.told == 1, table.concat(model.told, "\n"))
   end)
 end

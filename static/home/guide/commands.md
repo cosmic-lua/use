@@ -50,6 +50,7 @@ Click a command in a tag, or type it after the bar and press Enter. It does the 
 
 ## in the tag of an agent
 
+- `Say`: open a window for a longer text to this agent ([Several agents](08-several-agents.md)).
 - `Comments`: give the open comments on all windows to the agent. `Comments practice/` gives it those on the files of that folder.
 - `Model`, `Effort`, `Key`: change the model, its effort or the key.
 
@@ -58,6 +59,7 @@ Click a command in a tag, or type it after the bar and press Enter. It does the 
 - `Shell`: open a shell in the folder of the window. There, `Stop` ends only the command that runs, and `exit` closes the window.
 - `Agent`, `Gemini`, `GPT`, `OpenRouter`: start an agent that uses the API of a company with your key. `Agent anthropic` uses that of Anthropic.
 - `Claude`, `Antigravity`: start an agent that is the program of that name on your computer. This needs `cosmic machine --page 8100`, which you start in a terminal of your computer, and its page or the app for the Mac.
+- `Say`, `Say +Agent2`: open the window `+Say`, whose text goes to an agent. Its tag has `Comments`, which adds the open comments to the text.
 - `Docs WORDS`: search the documentation.
 - `GitHub`, `Tailnet`: connect the page.
 - `Measure`: show what is slow. `Measure SQL` runs a query on the records.

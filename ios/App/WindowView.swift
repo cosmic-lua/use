@@ -88,6 +88,8 @@ final class WindowView: UIView, Owner {
   override func layoutSubviews() {
     super.layoutSubviews()
     let high = barHeight, row = high - 1 - foot, wide = bounds.width, right = min(status.wide, wide * 0.5), middle = min(says.wide, wide * 0.45), below = page?.look.style.tags == "bottom", top = below ? max(bounds.height - high, 0) : 0, line = below ? 1.0 : 0
+    // The program needs the new height of a tag for a window of a fixed height.
+    if bar.frame.height != high { page?.room() }
     bar.frame = CGRect(x: 0, y: top, width: wide, height: high); under.frame = CGRect(x: 0, y: below ? top : high - 1, width: wide, height: 1)
     handle.frame = CGRect(x: 0, y: top + line, width: Handle.wide, height: row); tag_.frame = CGRect(x: Handle.wide, y: top + line, width: max(wide - right - middle - Handle.wide, 60), height: row)
     says.frame = CGRect(x: wide - right - middle, y: top + line, width: max(middle - 8, 0), height: row); status.frame = CGRect(x: wide - right, y: top + line, width: max(right - 8, 0), height: row)

@@ -129,7 +129,7 @@ local TASKS <const>: {string: Task} = {
     return count == 27, tostring(count) .. " rows"
   end },
   windows = { files = { ["plan.md"] = PLAN, ["b.md"] = "b\n", ["c.md"] = "c\n" }, opens = { "plan.md", "b.md", "c.md" }, asks = "Close the windows b.md and c.md, and show me the section Cost of plan.md.", good = function(desk, _)
-    return desk:has("w/b.md") == nil and desk:has("w/c.md") == nil and desk:has("w/plan.md") ~= nil, table.concat(desk:names(), " ")
+    return file(desk, "b.md") == "b\n" and file(desk, "c.md") == "c\n" and file(desk, "plan.md") == PLAN and desk:has("w/b.md") == nil and desk:has("w/c.md") == nil and desk:has("w/plan.md") ~= nil, table.concat(desk:names(), " ")
   end },
   steps = { files = notes, opens = {}, asks = "Do these steps one after another, and show me a list of them: 1. write count.txt with the number of files in notes, 2. write long.txt with the name of the largest file in notes, 3. write kim.txt with the number of TODOs for kim, 4. write done.md that links to the three files.", good = function(desk, answer)
     local kims, most, name = 0, 0, ""

@@ -15,7 +15,9 @@ Window.answer("plan.md#c1", "yes", true)
 Window.todo("[x] one\n[~] two")
 local ok, why = pcall(function() local _ = Window.change("plan.md", "nothing here", "x") end)
 print(ok, why)
-print(#Shell.find(".")!)
+Host.write("raw.md", "x\n")
+print(#Window.sh("seq 20000"))
+Host.reply("END by reply {{.n}}", { n = 3 })
 ]=]
 
 Model.serves(function(said, role)
