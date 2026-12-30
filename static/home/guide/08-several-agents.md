@@ -2,17 +2,23 @@
 
 ## write longer messages
 
-The tag is good for one line. For more, open a text that has no file:
+The tag is good for one line. For more, use `Say`:
 
-1. Replace the line after the bar of the tag of `practice/plan.md` with `+Plan` and press Enter. Any name that starts with a plus works.
-2. Write your message in the window.
-3. Click `Send`, or press Cmd+Enter. The agent gets the text, and the window is empty for the next one. `Undo` brings the text back.
+1. Type `Say` after the bar of the tag of the agent and press Enter. The window `+Say` opens below the agent.
+2. Write your message there. Enter begins a new line, and the text scrolls.
+3. Press Cmd+Enter, or click `Send`. The agent gets the text, and the window is empty for the next one. `Undo` brings the text back.
 
 If you select words, `Send` sends only those.
 
+`Comments` in the tag of `+Say` puts the open comments into the text. Change them as you like, then send them. Nothing goes to the agent before that.
+
 A busy agent reads your message at its next step. `Now`, or Cmd+Shift+Enter, interrupts the agent, and it continues with your text.
 
-The right side of the tag shows which agent gets the text. It is the agent that you wrote to last. To choose another one, write its name after the bar.
+The name after the bar of `+Say` is the agent that gets the text. To write to another one, change the name there. Tab completes it, and an id works too. The right side of the tag shows who gets the text. Without a name there, `Send` sends nothing.
+
+There is one window `+Say`. If you run `Say` again, you go to it, and its text and its agent stay. If you closed that agent, `+Say` gets another one. If no `+Say` is open, `Say +Agent2` in the tag of a file or the page opens it for that agent.
+
+Any text without a file can go to an agent in the same way. Type a name that starts with a plus, such as `+Plan`, after the bar of a tag and press Enter. If you name no agent after the bar of `+Plan`, `Send` goes to the agent that you wrote to last.
 
 [Comments](06-comments.md) do not belong to one agent. Each agent can work on them: click `Comments` in its tag, or give each agent another folder, such as `Comments practice/`. Each answer has the name of the agent that wrote it.
 
