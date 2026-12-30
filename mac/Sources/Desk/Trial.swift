@@ -147,7 +147,7 @@ extension Page {
   }
 
   /// The state on the handle of a window, and the words at the right of its tag.
-  public func sign(_ name: String) -> (state: String?, words: String)? { named(name).map { ($0.handle.state, $0.status.content.string) } }
+  public func sign(_ name: String) -> (state: String?, words: String)? { named(name).map { ($0.handle.state, $0.status.pieces.map(\.text).joined()) } }
   /// Records the scrollbar of a window from now on.
   public func watch(_ name: String, style: NSScroller.Style) -> Watch? { named(name).map { $0.scroll.scrollerStyle = style; return Watch($0) } }
 
@@ -482,6 +482,7 @@ public final class Watch: NSObject {
     NotificationCenter.default.addObserver(self, selector: #selector(look), name: NSView.frameDidChangeNotification, object: one.view)
     NotificationCenter.default.addObserver(self, selector: #selector(look), name: NSView.boundsDidChangeNotification, object: one.scroll.contentView)
   }
+  public func again() { all = []; look() }
   @objc public func look() {
     guard let bar = one.scroll.verticalScroller else { return }
     let now = One(place: bar.doubleValue, part: Double(bar.knobProportion), high: Double(one.view.frame.height), seen: bar.alphaValue > 0)

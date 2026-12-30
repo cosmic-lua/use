@@ -49,7 +49,6 @@ body { user-select: none; -webkit-user-select: none; }
 .handle { width: auto; min-width: 16px; padding: 0 3px; font: 600 10px/12px var(--mono); color: var(--ink); text-align: center; }
 /* If the words of a tag need the room, the state of the program gets less. */
 .window > .line > .tag { flex: 1 1 auto; } .window > .line > .says { flex-shrink: 100000; }
-.handle:hover, .held { border-color: var(--link); }
 .dragging, .dragging * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
 .page > .line > .tag { padding-left: var(--pad); min-width: min(300px, 75%); } .page > .line > .status { flex: 0 1 auto; min-width: 0; } .page > .line:has(> .status:not(:empty)) > .tag { min-width: 0; }
 /* The line between two columns or two windows. A drag of it changes their sizes. */
@@ -77,6 +76,7 @@ body { user-select: none; -webkit-user-select: none; }
 .handle[data-state=working]::before { background: repeating-linear-gradient(90deg, var(--link) 0 4px, var(--tag) 4px 6px); } .handle[data-state=done]::before { background: var(--link); }
 .handle[data-state=error] { border-color: var(--gone); } .handle[data-state=error]::before { background: conic-gradient(from 135deg at 50% 0, var(--gone) 90deg, var(--tag) 0) 0 0 / 6px 3px; }
 .handle[data-state=blocked] { border-color: var(--gone); background: var(--gone); color: var(--paper); }
+.handle:is(:hover, .held) { border-color: var(--link); }
 /* The sign of work: the icon in one color. The planet (`::after`) travels around the c (`::before`), and the sun (`b`) stands still. A gap in the color
    behind the sign keeps the planet apart from the c. Only `transform` changes, so the browser moves the planet without drawing the page again. */
 .orbit { --one: color-mix(in srgb, var(--link) 50%, var(--paper)); --behind: var(--tag); --side: calc(var(--mono-size)*1.15); display: none; flex: none; position: relative; isolation: isolate; width: var(--side); height: var(--side); }
@@ -225,7 +225,8 @@ details > summary, div.fold { position: relative; padding-left: 16px; } details 
   :is(.numbers, .others) > button { min-width: 30px; line-height: 1.7; }
   .column { padding: 0 !important; border: 0 !important; } .column > .line, .handle:not(:is([data-state=working], [data-state=done], [data-state=error], [data-state=blocked])), .edge { display: none; }
   .tag { padding: 9px 12px 9px var(--pad); line-height: 1.7; } :is(.status, .says) { padding: 9px 12px 9px 0; line-height: 1.7; }
-  .handle { margin: calc(9px + (var(--mono-size)*1.7 - 14px)/2) 0 0 var(--pad); }
+  /* One window fills the page, so there is nowhere to drag it. */
+  .handle { margin: calc(9px + (var(--mono-size)*1.7 - 14px)/2) 0 0 var(--pad); pointer-events: none; }
   .page > .line > .tag, .page > .line > .status { padding-block: 6px; }
   .map .page > .parts, .map .column > .parts { gap: 28px; }
 }

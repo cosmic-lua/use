@@ -389,7 +389,7 @@ open("steps.md"); page.insert("Steps:\n\n```todo\n[x] Read the file\n[~] Find wh
 until("a list of steps has the signs of the page", page.steps("steps.md")) { page.steps("steps.md").signs == "\u{2713}\u{25b8}?\u{25cb}" }; settle(); expect("and little space between them", (0.5...4).contains(page.steps("steps.md").space), page.steps("steps.md"))
 page.ask("steps.md", "printf now; sleep 0.1; win state working 40% Find where the requests and the startup are recorded, and more words than a tag has room for; sleep 60")
 until("a long state gives way to the words of the tag, and is shortened", page.state("+printf") ?? "no window") { page.state("+printf").map { $0.rows == 1 && $0.short && $0.inside } == true }; picture("steps")
-expect("its handle shows that it works, and the tag for how long", page.sign("+printf").map { $0.state == "working" && $0.words.contains("s") } == true, page.sign("+printf") as Any)
+expect("its handle shows that it works, and the tag for how long", page.sign("+printf").map { $0.state == "working" && $0.words.contains(/[0-9]s/) } == true, page.sign("+printf") as Any)
 page.press("Del", in: "+printf")
 // The scrollbar of a window whose program writes, as an agent does. It moves once for each change, and never back.
 open("apps/Flow/main.tl"); page.insert("""
@@ -412,9 +412,10 @@ assert(Clock.sleep(Clock.seconds(100)))
 
 """, in: "apps/Flow/main.tl"); settle(); page.press("Put", in: "apps/Flow/main.tl"); settle()
 for style in [NSScroller.Style.overlay, .legacy] {
-  page.press("win run Flow", in: nil); until("a program writes", page.names) { page.text("+Flow")?.contains("Paragraph 40.") == true }; settle(0.2)
+  page.press("win run Flow", in: nil); until("a program writes", page.names) { page.text("+Flow")?.contains("Paragraph 40.") == true }
   if let watch = page.watch("+Flow", style: style) {
-    watch.look(); until("up to its end", page.text("+Flow") ?? "") { watch.look(); return page.text("+Flow")?.contains("The end.") == true }; settle(0.2); watch.look()
+    // A change of the style is a scroll, after which the scrollbar can stay in sight for a second.
+    settle(1.2); watch.again(); until("up to its end", page.text("+Flow") ?? "") { watch.look(); return page.text("+Flow")?.contains("The end.") == true }; settle(0.2); watch.look()
     let all = watch.all, steps = Array(zip(all, all.dropFirst()))
     expect("the scrollbar stays at the end", all.count > 3 && all.allSatisfy { $0.place > 0.999 }, all.map(\.description))
     expect("and the text never gets lower", steps.allSatisfy { $0.high <= $1.high && $0.part >= $1.part }, all.map(\.description))

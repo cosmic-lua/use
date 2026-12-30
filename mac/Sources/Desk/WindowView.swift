@@ -489,9 +489,14 @@ final class Scroll: NSScrollView {
   required init?(coder: NSCoder) { fatalError() }
   /// Does a change of the program.
   func quietly(_ change: () -> Void) {
-    if changes == 0, scrollerStyle == .overlay, !live, ProcessInfo.processInfo.systemUptime - last > 1 { verticalScroller?.alphaValue = 0 }
+    if changes == 0, scrollerStyle == .overlay, !live, ProcessInfo.processInfo.systemUptime - last > 1, let bar = verticalScroller, !holds(bar) { bar.alphaValue = 0 }
     changes += 1; change(); changes -= 1
     if changes == 0 { reflectScrolledClipView(contentView) }
+  }
+  /// Whether the pointer is on a scrollbar that is in sight, so that the person can take it.
+  private func holds(_ bar: NSScroller) -> Bool {
+    guard bar.alphaValue > 0, let window else { return false }
+    return bar.bounds.contains(bar.convert(window.mouseLocationOutsideOfEventStream, from: nil))
   }
   /// The person has scrolled.
   func shows() { last = ProcessInfo.processInfo.systemUptime; verticalScroller?.alphaValue = 1 }
@@ -507,14 +512,14 @@ final class Handle: NSView {
   var label = "" { didSet { if label != oldValue { needsDisplay = true; superview?.needsLayout = true } } }
   /// The state of the program, and the words for it.
   var state: String? { didSet { if state != oldValue { needsDisplay = true } } }
-  var about = "" { didSet { if about != oldValue { toolTip = about.isEmpty ? nil : about } } }
+  var about = "" { didSet { if about != oldValue { toolTip = about.isEmpty ? nil : about; setAccessibilityLabel(about) } } }
   var pressed: (NSEvent) -> Void = { _ in }
   /// The height of the box, and one point below it for the line of the state.
   static let high = 15.0
   private var over = false { didSet { needsDisplay = true } }
   var wide: CGFloat { max(16, (words(look.ink).size().width + 8).rounded(.up)) }
   init(look: Look) {
-    self.look = look; super.init(frame: .zero)
+    self.look = look; super.init(frame: .zero); setAccessibilityElement(true); setAccessibilityRole(.image)
     addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
   }
   required init?(coder: NSCoder) { fatalError() }
