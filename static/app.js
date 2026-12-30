@@ -2311,7 +2311,7 @@ const heard = {
   status({html, work, says, listens}, one) {
     if (!one) return;
     // The time of a work changes each second, with the same width.
-    const kind = JSON.stringify([html.replace(/[\d\u00a0]/g, '0'), work, says, listens]), same = kind === one.told; one.told = kind; one.status.innerHTML = html; if (same) return;
+    const kind = JSON.stringify([html.replace(/[\d\u00a0]/g, '0'), work, says, listens]), ticks = kind === one.told && html !== one.wrote; one.told = kind; one.wrote = html; one.status.innerHTML = html; if (ticks) return;
     if (one.kind === 'window') { one.element.classList.toggle('listens', Boolean(listens)); one.works(work ?? '', says ?? ''); one.fit(); }
     Tag.mark();
   },
