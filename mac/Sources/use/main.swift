@@ -4,9 +4,11 @@ import Host
 import Inside
 import Security
 
-/// Keeps the keys in the person's keychain, by the id of the app, where the programs of the machine cannot read them.
+/// Keeps the keys of an environment in the person's keychain, by the id of the app and the name of the environment, where the programs of the machine cannot
+/// read them.
 final class Keychain: Keys {
-  private let its: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: Bundle.main.bundleIdentifier ?? "as.cosmic.app"]
+  private let its: [CFString: Any]
+  init(_ name: String) { its = [kSecClass: kSecClassGenericPassword, kSecAttrService: (Bundle.main.bundleIdentifier ?? "as.cosmic.app") + (name.isEmpty ? "" : "~\(name)")] }
   func all() -> [String: String] {
     var found: CFTypeRef?
     guard SecItemCopyMatching(its.merging([kSecMatchLimit: kSecMatchLimitAll, kSecReturnAttributes: true]) { $1 } as CFDictionary, &found) == errSecSuccess, let items = found as? [[CFString: Any]] else { return [:] }
@@ -31,9 +33,10 @@ final class Keychain: Keys {
   }
 }
 
-/// Keeps the key of the machine that the app saved when it closed.
+/// Keeps the key of the machine of an environment that the app saved when it closed.
 final class Closed: Safe {
-  private let its: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: "as.cosmic.use saved machine", kSecAttrAccount: Closed.build]
+  private let its: [CFString: Any]
+  init(_ name: String) { its = [kSecClass: kSecClassGenericPassword, kSecAttrService: "as.cosmic.use saved machine" + (name.isEmpty ? "" : "~\(name)"), kSecAttrAccount: Closed.build] }
   /// The signature of this app, which is another one for each version.
   static let build: String = {
     var code: SecCode?, still: SecStaticCode?, about: CFDictionary?
@@ -57,9 +60,11 @@ final class App: NSObject, NSApplicationDelegate {
   /// The programs of the machine work in this app, so macOS must not slow it down while other windows cover it.
   private let works = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "programs and agents work in the machine")
   func applicationDidFinishLaunching(_: Notification) {
-    let bundle = Bundle.main.resourceURL!, disk = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("use")
-    let places = Places(disk: disk)
-    let desk = Desk(places, keys: Keychain(), seal: Enclave(), pass: Passkey(), carry: Inside.carry(disk: disk, parts: bundle), nap: Nap(places, build: Closed.build, safe: Closed()), fonts: bundle.appendingPathComponent("fonts"))
+    let bundle = Bundle.main.resourceURL!, folders = Folders(first: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("use"))
+    let desk = Desk(folders.last, of: folders, seal: Enclave(), pass: Passkey(), fonts: bundle.appendingPathComponent("fonts")) { name in
+      let places = Places(disk: folders.folder(name))
+      return Environment(name: name, places: places, keys: Keychain(name), carry: Inside.carry(disk: places.disk, parts: bundle), nap: Nap(places, build: Closed.build, safe: Closed(name)))
+    }
     self.desk = desk
     if let style = UserDefaults.standard.data(forKey: "theme").flatMap({ try? JSONDecoder().decode(Style.self, from: $0) }) { desk.page.style = style }
     desk.window.setFrameAutosaveName("page"); desk.window.makeKeyAndOrderFront(nil); NSApp.activate(); desk.page.start()

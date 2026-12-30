@@ -1,16 +1,16 @@
 import AppKit
 import Host
 
-/// The window of the app with its page, and its keys.
+/// The window of the app with its page. It begins with the environment `name`.
 public final class Desk: NSObject, NSWindowDelegate {
   public let window: NSWindow, page: Page
   private var watch: Any?
 
-  public init(_ places: Places, keys: Keys, seal: Seal, pass: Seal, carry: Carry, nap: Nap? = nil, fonts: URL?, size: NSSize = NSSize(width: 1280, height: 860)) {
+  public init(_ name: String = "", of folders: Folders, seal: Seal, pass: Seal, fonts: URL?, size: NSSize = NSSize(width: 1280, height: 860), environment: @escaping (_ name: String) -> Environment) {
     // The letters are as thin as those of the page, which asks for `antialiased`. macOS reads this before it draws the first letter.
     CFPreferencesSetAppValue("AppleFontSmoothing" as CFString, 0 as CFNumber, kCFPreferencesCurrentApplication)
     if let fonts { Look.fonts(in: fonts) }
-    page = Page(places, keys: keys, seal: seal, pass: pass, carry: carry, nap: nap)
+    page = Page(name, of: folders, seal: seal, pass: pass, environment: environment)
     window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
     super.init()
     window.title = "cosmic"; window.titlebarAppearsTransparent = true; window.isReleasedWhenClosed = false; window.tabbingMode = .disallowed
