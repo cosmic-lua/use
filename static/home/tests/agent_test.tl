@@ -68,6 +68,45 @@ local function test_an_agent_keeps_its_session()
   end)
 end
 
+--- The system prompt stays the same after a change of the effort and a new start, or the cache of the model misses. `run` knows the kind of the agent.
+local function test_the_system_prompt_stays_the_same()
+  Model.run(function(said, role)
+    if role == "tool" then return "It is " .. said end
+    return if said:find("kind", 1, true) ~= nil then { name = "run", input = { line = "echo [$AGENT]" } } else "I heard " .. said end
+  end, function(desk, model)
+    desk:line("+OpenRouter", "hello")
+    desk:text("+OpenRouter", "I heard hello")
+    desk:status("+OpenRouter", "done")
+    local system = model.system
+    assert(system:find("Your folder is", 1, true) ~= nil, system)
+    desk:line("+OpenRouter", "Effort high")
+    desk:text("+OpenRouter", "with high effort")
+    desk:line("+OpenRouter", "your kind?")
+    desk:text("+OpenRouter", "It is [openrouter maker/played high]")
+    desk:status("+OpenRouter", "done")
+    assert(model.system == system, model.system)
+    local again = Desk.again(desk)
+    again:line("+OpenRouter", "back")
+    again:text("+OpenRouter", "I heard back")
+    again:status("+OpenRouter", "done")
+    assert(model.system == system, model.system)
+    -- The model hears of a change also if the program starts again before the next words.
+    again:line("+OpenRouter", "Effort low")
+    again:text("+OpenRouter", "with low effort")
+    -- The program stores the change after it tells the person.
+    local file <const> = again.home .. "/.agent-" .. again:window("+OpenRouter").id .. ".talk.json"
+    while not assert(Fs.read(file)):find('"effort":"low"', 1, true) do
+      assert(Clock.sleep(Clock.ms(5)))
+    end
+    local last = Desk.again(again)
+    last:line("+OpenRouter", "once more")
+    last:text("+OpenRouter", "I heard once more")
+    assert(model.told[#model.told]!:find("are now: openrouter maker/played low. ", 1, true) ~= nil, model.told[#model.told]!)
+    assert(model.system == system, model.system)
+    last:close()
+  end)
+end
+
 --- Without its database, an agent says so and works. If the person deletes the database, the agent begins its session anew.
 local function test_an_agent_without_its_session()
   Model.run(function(said) return "I heard " .. said end, function(desk, model)
