@@ -6,8 +6,8 @@
 --- cosmic's own agent (cosmic.agent) works in this program, with one tool, `run`: programs in Teal, which use the windows by lib/window.tl. The name of the model says who answers (cosmic.agent.choice):
 ---
 --- - `opus`: the API of the company, with the person's key, or what listens at a Unix socket with the name of the company, such as `anthropic`.
---- - `claude/opus` and `antigravity/helium`: Claude Code or Antigravity on the person's computer, with its own sign-in. The machine starts it at its socket
----   `computer`. COMPUTER is the address of the `cosmic machine --page` that gives it.
+--- - `claude/opus` and `antigravity/helium`: Claude Code or Antigravity on the person's computer, with its own sign-in. It answers at a socket of its
+---   own, `claude` or `agy`, or at the path in the setting `claude_socket`. Without one, the machine starts it at its socket `computer`. COMPUTER is the address of the `cosmic machine --page` that gives it.
 ---
 --- COMPANY is `any`, `anthropic`, `gemini`, `openai`, `openrouter`, `claude` or `antigravity`. The apps Claude, Antigravity, Gemini, GPT and OpenRouter
 --- pass theirs.
@@ -36,6 +36,7 @@ local Own = require("lib.own")
 local Session = require("lib.session")
 local Settings = require("lib.settings")
 local Poll = require("cosmic.poll")
+local Program = require("cosmic.agent.program")
 local Proc = require("cosmic.proc")
 local Sessions = require("cosmic.agent.sessions")
 local State = require("lib.state")
@@ -73,13 +74,24 @@ end
 --- Returns whether the models of `company` run in a program on the person's computer, and not by an API with a key.
 local function outside(company: string): boolean return Models.PROGRAMS[company] ~= nil end
 
+--- Returns the value of the environment variable `name` for cosmic.agent. The person's settings come first.
+local function variable(name: string): string?
+  local path = if name == "COSMIC_CLAUDE_SOCKET" then Settings.now().agent!.claude_socket or "" else "" end
+  return if path ~= "" then path else Env.get(name) end
+end
+
+--- Returns whether this machine has a way to the program of `company`.
+local function reachable(company: string): boolean
+  return Program.socket(if company == "antigravity" then "agy" else company end, variable) ~= nil or Machine.sockets()["computer"] ~= nil
+end
+
 --- Returns the company of the model `name`, or nil if no company has it.
 local function company_of(name: string): string? return Choice.provider(name) end
 
 --- Returns the backend for `model`. Returns nil and why if it cannot answer, and whether only its key is missing.
 local function backend(): (Choice.Backend) | (nil, Failure, boolean)
   local company = company_of(model) or ""
-  if outside(company) and Machine.sockets()["computer"] == nil then
+  if outside(company) and not reachable(company) then
     local page = Env.get("COMPUTER")
     return nil, Failure.new(if page ~= nil then "[Sign in](" .. page .. "/sign-in) to your computer. `cosmic machine --page 8100` must run in a terminal there."
       else "This page has no way to your computer. Run `cosmic machine --page 8100` in a terminal there, and open the address that it prints." end), false
@@ -88,7 +100,7 @@ local function backend(): (Choice.Backend) | (nil, Failure, boolean)
   if Fs.stat(Own.KEYS) ~= nil then assert(Fs.chmod(Own.KEYS, 0x180)) end
   local keys = assert(Keys.read(Own.KEYS))
   local function env(name: string): string?
-    return if name == Keys.VARIABLES[company] then keys[company] else Env.get(name) end
+    return if name == Keys.VARIABLES[company] then keys[company] else variable(name) end
   end
   return Choice.backend(env, { provider = company, model = model })
 end
@@ -536,10 +548,9 @@ local choosing = false
 local function menu()
   choosing = true
   local out: mut {string} = {}
-  local there = Machine.sockets()["computer"] ~= nil
   for _, company in ipairs({ "claude", "antigravity", "anthropic", "gemini", "openai", "openrouter" }) do
     -- `Agent` offers the programs only if it can reach the computer. A window of a program also offers the models that need only a key.
-    if COMPANY == company or (COMPANY == "any" and (not outside(company) or there)) or (outside(COMPANY) and company == "anthropic") then
+    if COMPANY == company or (COMPANY == "any" and (not outside(company) or reachable(company))) or (outside(COMPANY) and company == "anthropic") then
       out[#out + 1] = "- " .. (MENU[company] or "")
     end
   end
