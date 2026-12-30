@@ -582,3 +582,14 @@ local function test_an_agent_asks_for_a_model_and_a_key()
     desk:text("+Claude", "answers here by the API of Anthropic, with medium effort")
   end)
 end
+
+local function test_say_in_the_tag_of_an_agent_opens_a_window_for_it()
+  Model.run(function(said) return "I heard " .. said end, function(desk, model)
+    desk:line("+OpenRouter", "Say")
+    desk:status("+Say", "to +OpenRouter")
+    desk:type("+Say", "one\ntwo")
+    desk:press("+Say", "Send")
+    desk:text("+OpenRouter", "I heard The person sent you this from the window +Say:\n\none\ntwo")
+    assert(#model.told == 1, table.concat(model.told, "\n"))
+  end)
+end

@@ -34,6 +34,8 @@ Each window has an id, such as `k3f9a`. You can use its name in place of the id.
   - `input` lets the program receive each line that the person types after the bar, as an event `line`.
   - `folder PATH` names the folder of the window, if its name cannot show it, because the folder has a space or a `|`.
   - `console` lets the program receive the lines that the person types in the text of the window, as [Shell](~/apps/Shell/main.tl) does. Output goes in before the text that is typed.
+  - `compose` leaves the text of the window to the person, who writes there and sends it, as in [Say](~/apps/Say/main.tl).
+  - `fixed 3` keeps the window three lines high, and the text scrolls. `fixed` gives the window its share of the column again.
   - `talk` starts to listen, and `hush` stops.
   - `draw` starts to draw. `draw pen`, `draw arrow`, `draw box` and `draw text` choose the tool, and `draw done` ends it. `erase m1` removes the mark `m1`.
   - `level 0.2 0.7` moves the sound wave in the tag. A level is between 0 and 1, and four levels make a dot.
@@ -47,6 +49,16 @@ Each window has an id, such as `k3f9a`. You can use its name in place of the id.
 - `win wait +Claude` waits until the program does not work any more, and prints its state.
 
 In the window of an agent, `ctl run` sends the line to the model. To start a program, use `win run`. A program that you start with `&` ends when its line ends.
+
+## link a window to another one
+
+A window for a text that goes to another window names that window after the bar of its tag: `+Say Del Send Now Comments | +Claude`. This is so for each window with `Send` in its tag, and a program needs no code for it:
+
+- The name can also be an id. Tab completes both in a window with `compose`.
+- `Send` and `Now` send the text there. The right side of the tag shows the receiver, or that the name takes no text.
+- Enter behind the name goes back to the text.
+
+A program gets such a window when it writes `compose` to its `ctl`. It writes the first name with `line +Claude`. Then it only handles the other words of its tag, such as `Comments`, which come as events `press`. [Say](~/apps/Say/main.tl) is an example.
 
 ## report a state
 
