@@ -61,8 +61,10 @@ final class App: NSObject, NSApplicationDelegate {
   private let works = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "programs and agents work in the machine")
   func applicationDidFinishLaunching(_: Notification) {
     let bundle = Bundle.main.resourceURL!, folders = Folders(first: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("use"))
+    // In the sandbox, this folder is in the container of the app: ~/Library/Containers/as.cosmic.app/Data/tmp.
+    let bridge = Bridge(FileManager.default.temporaryDirectory.appendingPathComponent("bridge.sock").path)
     let desk = Desk(folders.last, of: folders, seal: Enclave(), pass: Passkey(), fonts: bundle.appendingPathComponent("fonts")) { name in
-      let places = Places(disk: folders.folder(name)), computer = Computer(places, cookie: folders.folder(""))
+      let places = Places(disk: folders.folder(name)), computer = Computer(places, cookie: folders.folder(""), bridge: bridge)
       return Environment(name: name, places: places, computer: computer, keys: Keychain(name), carry: Inside.carry(disk: places.disk, parts: bundle, computer: computer), nap: Nap(places, build: Closed.build, safe: Closed(name)))
     }
     self.desk = desk

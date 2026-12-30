@@ -9,16 +9,19 @@ public final class Computer: @unchecked Sendable {
   /// The file with the cookie of the sign-in, which all environments of the app share and which is valid until `cosmic machine --page` ends, and the folder where the machine finds the names of the sockets.
   private let file: URL, folder: URL
   private let session: URLSession
+  /// The program of the person that connected to this app ([`Bridge`]). Its names come first.
+  private let bridge: Bridge?
   /// It comes from the file each time, because another environment can have signed in since.
   private var cookie: String { (try? String(contentsOf: file, encoding: .utf8)) ?? "" }
 
-  /// `cookie` is the folder of that file. Without it, that is the folder of the disk.
-  public init(_ places: Places, cookie its: URL? = nil) {
-    address = places.computer; file = (its ?? places.disk).appendingPathComponent("computer.cookie"); folder = places.disk.appendingPathComponent("root/run")
+  /// `cookie` is the folder of that file. Without it, that is the folder of the disk. With `bridge`, the names that it offers are there too.
+  public init(_ places: Places, cookie its: URL? = nil, bridge: Bridge? = nil) {
+    address = places.computer; file = (its ?? places.disk).appendingPathComponent("computer.cookie"); folder = places.disk.appendingPathComponent("root/run"); self.bridge = bridge
     let how = URLSessionConfiguration.ephemeral; how.httpShouldSetCookies = false; how.httpCookieAcceptPolicy = .never; how.connectionProxyDictionary = [:]; how.httpMaximumConnectionsPerHost = 256
     // A connection can be silent for hours, such as while Claude Code waits for the person.
     how.timeoutIntervalForRequest = 604800
     session = URLSession(configuration: how)
+    bridge?.watch { [weak self] in Task { await self?.look() } }
   }
 
   private func request(_ path: String, scheme: String = "http", waits: Double = 20) -> URLRequest {
@@ -42,7 +45,7 @@ public final class Computer: @unchecked Sendable {
     let came: (Data, URLResponse)?
     // A computer that only answers late keeps its names.
     do { came = try await session.data(for: asks) } catch URLError.timedOut { return } catch { came = nil }
-    let names = came.flatMap { try? JSONDecoder().decode(Names.self, from: $0.0).sockets } ?? []
+    let names = (came.flatMap { try? JSONDecoder().decode(Names.self, from: $0.0).sockets } ?? []) + (bridge?.offers ?? [])
     try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     // The names from here are empty files. A link there is one that the person made.
     let files = Set(names.map { "\($0).sock" }), all = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey])) ?? []
@@ -55,6 +58,7 @@ public final class Computer: @unchecked Sendable {
     let name: String, there: String?
     if path.hasPrefix("/run/computer/") { (name, there) = ("computer", String(path.dropFirst("/run/computer".count))) }
     else if path.hasPrefix("/run/"), path.hasSuffix(".sock") { (name, there) = (String(path.dropFirst(5).dropLast(5)), nil) } else { return -ENOENT }
+    if there == nil, let bridge, bridge.offers.contains(name) { return bridge.connect(name) }
     var ends: [Int32] = [0, 0]
     if socketpair(AF_UNIX, SOCK_STREAM, 0, &ends) != 0 { return -errno }
     let safe = name.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "", asks = request("/sockets/\(safe)", scheme: "ws", waits: 604800), task = session.webSocketTask(with: asks)
