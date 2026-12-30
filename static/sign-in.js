@@ -3,7 +3,7 @@
 import {known, other, passkey, remember} from './one-passkey.js';
 
 const button = document.querySelector('#sign-in'), says = document.querySelector('#says'), code = location.hash.slice(1), encoder = new TextEncoder();
-if (location.hostname !== 'localhost') { says.textContent = 'This page is for `cosmic machine --page` on your own computer. See /guides/page.'; button.hidden = true; }
+if (!/(^|\.)localhost$/.test(location.hostname)) { says.textContent = 'This page is for `cosmic machine --page` on your own computer. See /guides/page.'; button.hidden = true; }
 if (code && !known()) button.textContent = 'Create a passkey';
 
 /** Returns a key for this use alone. The same passkey can lock the machine of the page, and that key must not leave the page. */

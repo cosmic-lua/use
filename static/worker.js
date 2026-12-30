@@ -115,7 +115,7 @@ async function compiled() {
  * sign-in it names none. Any other page has no such computer.
  */
 async function computer() {
-  if (location.hostname !== 'localhost') return {sockets: []};
+  if (!/(^|\.)localhost$/.test(location.hostname)) return {sockets: []};
   try {
     const got = await fetch('/sockets', {cache: 'no-store', signal: AbortSignal.timeout(2000)});
     if (got.status === 401) return {sockets: [], address: location.origin};
