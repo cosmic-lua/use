@@ -194,6 +194,8 @@ end
 local listed, list_name, lists = "", "", false
 --- What the person changed in the list at the end of a turn, for the next one.
 local owed = ""
+--- What the model learns with the next words after a change of the model or the effort.
+local turned = ""
 
 --- Reports that the agent works, with the number of events that wait and the present step of its list.
 local function busy()
@@ -557,7 +559,7 @@ local stores = true
 
 --- Stores the state of this program for its next start.
 local function keep()
-  assert(Fs.write(KEPT, assert(Json.encode({ model = model, effort = effort, session = session, session_by = session_by, wrote = wrote or false, words = Json.array(WORDS), listed = listed, list_name = list_name, owed = owed }))))
+  assert(Fs.write(KEPT, assert(Json.encode({ model = model, effort = effort, session = session, session_by = session_by, wrote = wrote or false, words = Json.array(WORDS), listed = listed, list_name = list_name, owed = owed, turned = turned }))))
 end
 
 --- Restores the stored state and returns true, or returns false if nothing is stored.
@@ -567,7 +569,7 @@ local function back(): boolean
   if kept == nil then return false end
   model, effort, session, session_by = word(kept, "model"), word(kept, "effort"), word(kept, "session"), word(kept, "session_by")
   wrote = Json.string_of(kept["wrote"])
-  listed, list_name, owed = word(kept, "listed"), word(kept, "list_name"), word(kept, "owed")
+  listed, list_name, owed, turned = word(kept, "listed"), word(kept, "list_name"), word(kept, "owed"), word(kept, "turned")
   for _, one in ipairs(Json.array_of(kept["words"]) or {}) do
     offered[Json.string_of(one) or ""] = true
   end
@@ -938,9 +940,7 @@ local function serve()
     tell("*" .. name .. " answers here by " .. (if by ~= "" then by else "the API of " .. CALLED[company_of(model) or ""]! end) .. ", with " .. level(name) .. " effort.*")
   end
   if not held then answers(first.model) end
-  --- What the model learns with the next words after a change of the model or the effort.
-  local turned = ""
-  -- This text stays the same for the whole session, also after a new start. Otherwise the cache of the model misses, and Claude refuses its earlier
+  -- `where` stays the same for the whole session, also after a new start. Otherwise the cache of the model misses, and Claude refuses its earlier
   -- thinking. So it does not name the model or the effort: `run` gives them in the variable AGENT.
   local where = "Your id is " .. own .. ", which is also the id of your window and of your session. Your folder is " .. cwd .. ". A name without a / at the start is relative to it."
   --- Says that the conversation is not stored from now on.
@@ -1077,7 +1077,7 @@ local function serve()
       if now.model ~= agent.model or level(now.model) ~= agent.effort or other then
         agent.model, agent.effort, by = now.model, level(now.model), its
         answers(now.model)
-        turned = "The person changed your model or effort. Now they are: " .. own_kind() .. ". "
+        turned = "The person changed your model or effort. Your company, model and effort are now: " .. own_kind() .. ". "
         if if stores then its ~= (wrote or its) else other end then
           tell("*" .. (if its == "" then "This model does not know what was said here before." else its .. " does not know what the last model said." end) ..
               (if stores then " It can read it in the session of this window." else "" end) .. "*")
