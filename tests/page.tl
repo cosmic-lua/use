@@ -221,7 +221,8 @@ local class Page
     if came == nil then
       self:is(name .. " with " .. selector .. " " .. (text or ""), "its.window(" .. assert(Json.encode(name)) .. ")?.innerHTML", "")
     end
-    self:js("(...given) => { (" .. FIND .. ")(...given).scrollIntoView({block: 'nearest'}); }", name, selector, text or "")
+    -- A program that has just written its text can still scroll to the top, which moves the part out of view. So the part must stay at its place for 0.1 s.
+    self:js("async (...given) => { let last = '', still = 0; for (let n = 0; n < 80 && still < 4; n++) { const it = (" .. FIND .. ")(...given); it?.scrollIntoView({block: 'nearest'}); const now = JSON.stringify(it && its.middle(it)); still = now === last ? still + 1 : 0; last = now; await new Promise(done => setTimeout(done, 25)); } }", name, selector, text or "")
     return self:at("(...given) => its.middle((" .. FIND .. ")(...given))", name, selector, text or "")
   end
 

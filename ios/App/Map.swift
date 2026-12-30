@@ -114,19 +114,32 @@ final class Map: UIView {
   func drops(_ n: Int = .max) { if let dropped, n >= dropped { ends() } }
 }
 
-/// The box at the start of a tag, with the number of the column or the letter of the window.
+/// The box at the start of a tag, with the number of the column or the letter of the window. That of a window shows the state of its program, with the forms of
+/// static/style.css.
 final class Handle: UIControl {
   var look: Look { didSet { setNeedsDisplay() } }
   var label = "" { didSet { if label != oldValue { accessibilityValue = label; setNeedsDisplay() } } }
+  /// The state of the program, and the words for it.
+  var sign: String? { didSet { if sign != oldValue { setNeedsDisplay() } } }
+  var about = "" { didSet { if about != oldValue { accessibilityHint = about.isEmpty ? nil : about } } }
   /// The width of the box with the space around it.
   static let wide = 36.0
   init(look: Look) { self.look = look; super.init(frame: .zero); isOpaque = false; backgroundColor = .clear; contentMode = .redraw; isAccessibilityElement = true; accessibilityTraits = .button; accessibilityLabel = "Handle"; accessibilityIdentifier = "handle" }
   required init?(coder: NSCoder) { fatalError() }
   override var isHighlighted: Bool { didSet { setNeedsDisplay() } }
   override func draw(_: CGRect) {
-    let words = NSAttributedString(string: label, attributes: [.font: look.face(11, bold: true, mono: true), .foregroundColor: look.ink]), size = words.size(), wide = max(18, size.width + 8)
+    let words = NSAttributedString(string: label, attributes: [.font: look.face(11, bold: true, mono: true), .foregroundColor: sign == "blocked" ? look.paper : look.ink]), size = words.size(), wide = max(18, size.width + 8)
     let box = CGRect(x: 12, y: ((look.tall + 14 - 18) / 2).rounded(), width: min(wide, bounds.width - 14), height: 18).insetBy(dx: 0.5, dy: 0.5)
-    look.paper.setFill(); UIRectFill(box); (isHighlighted ? look.link : look.soft).setStroke(); UIBezierPath(rect: box).stroke()
+    (sign == "blocked" ? look.gone : look.paper).setFill(); UIRectFill(box); (isHighlighted ? look.link : sign == "blocked" || sign == "error" ? look.gone : look.soft).setStroke(); UIBezierPath(rect: box).stroke()
     words.draw(at: CGPoint(x: box.midX - size.width / 2, y: box.midY - size.height / 2))
+    // A line on the lower edge: with gaps while the program works, full after its end, and as teeth after an error.
+    guard let sign, ["working", "done", "error"].contains(sign), let context = UIGraphicsGetCurrentContext() else { return }
+    let line = CGRect(x: box.minX - 0.5, y: box.maxY - 1.5, width: box.width + 1, height: 3); context.saveGState(); defer { context.restoreGState() }
+    context.clip(to: line); look.tag.setFill(); UIRectFill(line); (sign == "error" ? look.gone : look.link).setFill()
+    if sign == "done" { UIRectFill(line); return }
+    for x in stride(from: line.minX, to: line.maxX, by: 6) {
+      if sign == "working" { UIRectFill(CGRect(x: x, y: line.minY, width: 4, height: 3)); continue }
+      let tooth = UIBezierPath(); tooth.move(to: CGPoint(x: x, y: line.maxY)); tooth.addLine(to: CGPoint(x: x + 3, y: line.minY)); tooth.addLine(to: CGPoint(x: x + 6, y: line.maxY)); tooth.close(); tooth.fill()
+    }
   }
 }

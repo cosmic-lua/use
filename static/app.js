@@ -530,9 +530,11 @@ function loose(parts) { if (!parts.across) for (const one of parts.all) if (one.
 const column_of = parts => columns.all.find(({windows}) => windows === parts);
 /** The drag of a window or a column that goes on now, so that a layout of the program can come during it (`lay`). */
 let dragged;
+/** What the handle of a window or a column does. */
+const HANDLE = 'Drag to move, click to change the size';
 /** Returns the box that drags `part`. `into(event)` returns the Parts under the pointer. */
 function handle(part, into) {
-  const box = document.createElement('button'), press = () => write(`${part.id}/ctl`, 'size'); box.className = 'handle'; box.ariaLabel = 'Drag to move, click to change the size';
+  const box = document.createElement('button'), press = () => write(`${part.id}/ctl`, 'size'); box.className = 'handle'; box.ariaLabel = HANDLE;
   box.addEventListener('pointerdown', down => {
     if (down.button !== 0) return;
     down.preventDefault();
@@ -812,7 +814,7 @@ const view = {
   /** What the number of each column and the letter of each window show, by their ids. */
   signs: {},
   /** Gives the button `one` the sign of `part`. */
-  signed(one, part, about = '') { const sign = this.signs[part?.id]; one.dataset.state = sign?.state ?? ''; one.title = one.ariaLabel = sign?.about ?? about; },
+  signed(one, part, about = '', does = '') { const sign = this.signs[part?.id]; one.dataset.state = sign?.state ?? ''; one.title = one.ariaLabel = [sign?.about ?? about, does].filter(Boolean).join('. '); },
 };
 /** Returns the total of the widths `wide` of the places from `from` to before `to`. The columns out of view have the same widths, again and again. */
 function sum(wide, from, to) { let all = 0; for (let n = from; n < to; n++) all += wide[mod(n, wide.length)]; return all; }
@@ -1096,7 +1098,7 @@ class Window {
     this.under = made('under'); this.under.ariaHidden = 'true'; this.under.inert = true; this.signs = made('signs'); this.plain = made('plain', this.under, this.typed, this.signs);
     const under = event => columns.all.find(({element}) => { const {left, right} = element.getBoundingClientRect(); return event.clientX >= left && event.clientX < right; })?.windows;
     this.status = status(this); this.says = made('says'); this.wave = new Wave();
-    this.element = made('window', made('line', this.knob = handle(this, under), this.tag.element, this.wave.element, orbit(), this.says, this.status), this.body, this.plain, edge(this));
+    this.element = made('window', made('line', this.knob = handle(this, under), this.tag.element, this.wave.element, this.says, this.status), this.body, this.plain, edge(this));
     this.drawing = new Drawing(this, line => write(`${id}/ctl`, line)); this.element.append(this.drawing.element);
     // If the person types, they continue without speech.
     for (const one of [this.tag.element, this.typed]) one.addEventListener('beforeinput', () => { if (talk.hears(this)) talk.quit(); });
@@ -1250,7 +1252,7 @@ class Window {
     event.preventDefault();
     if (press !== undefined) this.tag.press(press); else if (open !== undefined) write(`${this.id}/ctl`, `plumb ${open}`);
   }
-  /** Shows the state that the program reported, in words. */
+  /** Takes the state that the program reported, and shows the words for it. The handle has the sign of the state (`view.signs`). */
   works(state, words) { if (this.now === state && this.says.textContent === words) return; this.now = state; this.says.textContent = this.says.title = words; this.element.classList.toggle('works', state === 'working'); }
   /** Reports that the person has seen the result of the program. */
   saw() { if (this.now === 'done' || this.now === 'error') this.tag.does('seen', ''); }
@@ -2302,11 +2304,17 @@ const heard = {
 
   layout({columns, id}) { document.querySelector('.page').classList.remove('loads'); lay(columns, id); },
   strip({rows}) { if (rows) view.rows = rows; },
-  signs({signs}) { view.signs = signs; view.draw(); },
+  signs({signs}) { view.signs = signs; view.draw(); for (const one of parts.values()) if (one.kind === 'window') view.signed(one.knob, one, '', HANDLE); },
   // A line that a program wrote is not one that the person typed.
   tag({text}, one) { if (!one) return; const {line} = one.tag; one.tag.set(text); if (one.tag.line !== line) one.tag.fresh = false; one.fit?.(); },
   words({name, prints, ranges, dim}, one) { if (one) { one.name = name; one.prints = prints; one.tag.words = ranges; one.tag.dim = dim; Tag.mark(); } },
-  status({html, work, says, listens}, one) { if (one) { one.status.innerHTML = html; if (one.kind === 'window') { one.element.classList.toggle('listens', Boolean(listens)); one.works(work ?? '', says ?? ''); one.fit(); } Tag.mark(); } },
+  status({html, work, says, listens}, one) {
+    if (!one) return;
+    // The time of a work changes each second, with the same width.
+    const kind = JSON.stringify([html.replace(/[\d\u00a0]/g, '0'), work, says, listens]), ticks = kind === one.told && html !== one.wrote; one.told = kind; one.wrote = html; one.status.innerHTML = html; if (ticks) return;
+    if (one.kind === 'window') { one.element.classList.toggle('listens', Boolean(listens)); one.works(work ?? '', says ?? ''); one.fit(); }
+    Tag.mark();
+  },
   state({state}, one) { one?.state(state); },
   body({text, n, anew}, one) { if (one) { room(); one.on = n; if (anew) { one.box.scrollTop = 0; one.follows = true; } one.set(text); } },
   more({text, n}, one) { if (one) { room(); one.on = n; one.set(one.latest + text); } },

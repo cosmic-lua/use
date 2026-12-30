@@ -94,7 +94,14 @@ class Text: NSTextView, NSLayoutManagerDelegate {
     rooms = new; self.foot = foot; other.forEach { layoutManager!.invalidateLayout(forCharacterRange: content.paragraphRange(for: NSRange(location: $0, length: 0)), actualCharacterRange: nil) }
     sizeToFit(); needsDisplay = true
   }
-  override func setConstrainedFrameSize(_ size: NSSize) { super.setConstrainedFrameSize(NSSize(width: size.width, height: size.height + foot)) }
+  override func setConstrainedFrameSize(_ size: NSSize) { super.setConstrainedFrameSize(NSSize(width: size.width, height: (full ?? size.height) + foot)) }
+  /// The height of this view without `foot`, or nil for that of AppKit, which counts the empty line behind the last line break with a height that changes.
+  var full: CGFloat? { nil }
+  /// Gives this view the height of the lines that have their place already. `sizeToFit` can change its width too, and so its text.
+  func settles() {
+    guard let full else { return }
+    let high = max(full + foot, minSize.height); if frame.height != high { setFrameSize(NSSize(width: frame.width, height: high)) }
+  }
   /// The free space below the line of a letter.
   func room(at: Int) -> CGFloat { rooms.isEmpty ? 0 : rooms.first { NSLocationInRange($0.key, line(at)) }?.value ?? 0 }
   /// The part of the text that stands in one line with the letter `at`.
@@ -106,10 +113,13 @@ class Text: NSTextView, NSLayoutManagerDelegate {
   func layoutManager(_ manager: NSLayoutManager, shouldUseTemporaryAttributes attributes: [NSAttributedString.Key: Any], forDrawingToScreen: Bool, atCharacterIndex at: Int, effectiveRange: NSRangePointer?) -> [NSAttributedString.Key: Any]? { attributes }
   /// The height of the whole text for the present width, without the space around it.
   var textHeight: CGFloat {
-    let manager = layoutManager!; manager.ensureLayout(for: textContainer!)
+    layoutManager!.ensureLayout(for: textContainer!); return laid + foot
+  }
+  /// The height of the lines that have their place already.
+  var laid: CGFloat {
     // An empty last line has its own height, which the rule above does not reach.
-    let extra = manager.extraLineFragmentRect
-    return max(extra.height > 0 ? extra.minY + lineHeight : manager.usedRect(for: textContainer!).maxY, lineHeight) + foot
+    let manager = layoutManager!, extra = manager.extraLineFragmentRect
+    return max(extra.height > 0 ? extra.minY + lineHeight : manager.usedRect(for: textContainer!).maxY, lineHeight)
   }
 
   /// Returns the position of the letter at `point` of this view. The letter itself is meant, and not the nearer side of it.

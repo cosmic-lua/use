@@ -231,7 +231,12 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     case .status:
       if it.id == "page" { status.pieces = pieces(it.html ?? "") }
       if let id = it.id, let one = columns[id] { one.status.pieces = pieces(it.html ?? ""); setNeedsLayout() }
-      if let one { one.status.pieces = pieces(it.html ?? ""); one.work = it.work ?? ""; one.says.pieces = (it.says ?? "").isEmpty ? [] : [Piece(text: it.says!)]; one.setNeedsLayout() }
+      if let one {
+        let was = (one.status.wide, one.says.wide)
+        one.status.pieces = pieces(it.html ?? ""); one.work = it.work ?? ""; one.says.pieces = (it.says ?? "").isEmpty ? [] : [Piece(text: it.says!)]
+        // The time of a work changes each second, with the same width.
+        if was != (one.status.wide, one.says.wide) { one.setNeedsLayout() }
+      }
     case .state: if let state = it.state { one?.take(state) }
     case .body:
       // The output of another run shows from its start, and the window follows it.
@@ -323,7 +328,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     choices.stand(holder(self) as? Tag, in: across.frame, of: self)
     if laid != room { laid = room; if machine != nil { write("page/room", json(space)) }; self.room() }
     strip.width = wide; strip.single = small
-    for (n, column) in strip.columns.enumerated() { columns[column.id]!.handle.label = String(n + 1); for one in column.windows { windows[one.id]!.handle.label = one.letter } }
+    for (n, column) in strip.columns.enumerated() { columns[column.id]!.handle.label = String(n + 1); for one in column.windows { let handle = windows[one.id]!.handle; handle.label = one.letter; handle.sign = signs[one.id]?.state; handle.about = signs[one.id]?.about ?? "" } }
     across.backgroundColor = map == nil ? look.paper : look.column
     if let map {
       across.stands { across.contentSize = room; across.contentOffset = .zero; across.isScrollEnabled = false }

@@ -241,6 +241,8 @@ local record Part
   mut status?: string
   --- What the program reported about its work (lib/state.tl), and the start of a report that is not complete yet.
   mut records?: State.Records
+  --- The starts of the works whose time a task keeps right in the tag.
+  mut clocked?: mut {integer: boolean}
   mut rest?: string
   --- The microphone status, shown beside `status`.
   mut talks?: string
@@ -986,7 +988,12 @@ local function told_status(window: Part)
     tell({ kind = "status", id = window.id, html = Complete.list(going.completing!), work = if first ~= nil then first.state else "" end, says = "", listens = false })
     return
   end
-  tell({ kind = "status", id = window.id, html = Shown.line(status .. (if status ~= "" and talks ~= "" then " · " else "" end) .. talks), work = if first ~= nil then first.state else "" end, says = if first ~= nil and sends == nil then State.told(first) else "" end, listens = sends ~= nil })
+  local worked = if first ~= nil and sends == nil then State.worked(first, Clock.now_ns()) else nil end
+  local right: mut {string} = {}
+  for _, one in ipairs({ status, talks, worked or "" }) do
+    if one ~= "" then right[#right + 1] = one end
+  end
+  tell({ kind = "status", id = window.id, html = Shown.line(table.concat(right, " · ")), work = if first ~= nil then first.state else "" end, says = if first ~= nil and sends == nil then State.told(first) else "" end, listens = sends ~= nil })
 end
 
 --- Tells the page the state of a window if that state changed.
@@ -2447,9 +2454,33 @@ local function shell_env(cwd: string, id: string, from: string): mut {string: st
   return env
 end
 
+--- Keeps the time in the tag of a window right while its program works.
+local function clocked(window: Part)
+  local now = State.first(window.records or {})
+  local since = if now ~= nil then now.since else nil end
+  if since == nil then return end
+  -- A task can sleep for an hour, so each work gets its own.
+  local all = window.clocked or {}
+  if all[since] == true then return end
+  window.clocked, all[since] = all, true
+  Poll.spawn(function()
+    local woke = false
+    while parts[window.id] == window do
+      local first = State.first(window.records or {})
+      if first == nil or first.since ~= since then break end
+      if woke then told_status(window) end
+      woke = true
+      local text, left = State.worked(first, Clock.now_ns())
+      if text == nil or Clock.sleep(left) == nil then break end
+    end
+    all[since] = nil
+  end)
+end
+
 going.stated = function(window: Part)
   local first = State.first(window.records or {})
   told_status(window)
+  clocked(window)
   happened(window, { kind = "state", state = if first ~= nil then first.state else "" end, text = if first ~= nil then State.words(first) else "" end })
 end
 

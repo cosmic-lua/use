@@ -185,7 +185,10 @@ local class Desk
       elseif kind == "sections" then
         part.sections = assert(said.sections)
       elseif kind == "status" then
-        part.status, part.says = html, said.says or ""
+        part.status = html
+        -- The words do not say the state, because the sign of the handle does.
+        local work, says = said.work or "", said.says or ""
+        part.says = work .. (if work ~= "" and says ~= "" then ": " else "" end) .. says
       elseif kind == "mode" then
         part.mode = said.how or ""
       elseif kind == "words" then
@@ -382,7 +385,7 @@ local class Desk
     end)
   end
 
-  --- Waits until the status of a window, or the state that its program reports, reads `text`.
+  --- Waits until the status of a window, or the state that its program reports with what it says, such as `working: Add`, reads `text`.
   function status(self, name: string, text: string)
     self:wait("the status " .. text .. " of " .. name, function(): true?
       local part = self:has(name)
