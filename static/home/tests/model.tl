@@ -30,6 +30,8 @@ local record Model
   mut messages: integer
   --- The tools of the last request, as JSON.
   mut tools: string
+  --- The system prompt of the last request, as JSON.
+  mut system: string
   --- The requests that the model has not answered yet.
   mut open: integer
 end
@@ -76,7 +78,7 @@ end
 --- Runs `does` with the variables that make an agent of OpenRouter use the model of the test. `answers` returns what the model says or calls after `said`,
 --- the words of the person or the result of a tool, and `role` says which. It can wait, as a slow model does.
 function Model.serves(answers: function(said: string, role: string): string | Model.Call, does: function(env: {string: string}, model: Model))
-  local model: Model = { told = {}, messages = 0, tools = "", open = 0 }
+  local model: Model = { told = {}, messages = 0, tools = "", system = "", open = 0 }
   local troubles = assert(Server.serving({ handle = function(request: Server.Request): Server.Reply
     if request.method == "GET" then
       return { status = 200, headers = { ["content-type"] = "application/json" }, body = '{"data":{"endpoints":[{"context_length":200000}]}}' }
@@ -93,6 +95,7 @@ function Model.serves(answers: function(said: string, role: string): string | Mo
     end
     model.told[#model.told + 1], model.messages = said, #messages
     model.tools = assert(Json.encode(asked["tools"]!))
+    model.system = assert(Json.encode(messages[1]!))
     model.open = model.open + 1
     local answer = answers(said, role)
     model.open = model.open - 1
