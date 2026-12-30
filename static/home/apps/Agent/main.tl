@@ -6,8 +6,9 @@
 --- cosmic's own agent (cosmic.agent) works in this program, with one tool, `run`: programs in Teal, which use the windows by lib/window.tl. The name of the model says who answers (cosmic.agent.choice):
 ---
 --- - `opus`: the API of the company, with the person's key, or what listens at a Unix socket with the name of the company, such as `anthropic`.
---- - `claude/opus` and `antigravity/helium`: Claude Code or Antigravity on the person's computer, with its own sign-in. The machine starts it at its socket
----   `computer`. COMPUTER is the address of the `cosmic machine --page` that gives it.
+--- - `claude/opus` and `antigravity/helium`: Claude Code or Antigravity on the person's computer, with its own sign-in. Claude Code
+---   can answer at a socket of its own, `claude` or the path in the setting `claude_socket`. Otherwise the machine starts the program at its socket
+---   `computer`. COMPUTER is the address of the host that gives the page and its sockets, such as `cosmic machine --page`.
 ---
 --- COMPANY is `any`, `anthropic`, `gemini`, `openai`, `openrouter`, `claude` or `antigravity`. The apps Claude, Antigravity, Gemini, GPT and OpenRouter
 --- pass theirs.
@@ -22,6 +23,7 @@ local Child = require("cosmic.child")
 local Comments = require("lib.comments")
 local Choice = require("cosmic.agent.choice")
 local Complete = require("lib.complete")
+local ClaudeCode = require("cosmic.agent.claude_code")
 local Clock = require("cosmic.clock")
 local Env = require("cosmic.env")
 local Failure = require("cosmic.failure")
@@ -73,22 +75,34 @@ end
 --- Returns whether the models of `company` run in a program on the person's computer, and not by an API with a key.
 local function outside(company: string): boolean return Models.PROGRAMS[company] ~= nil end
 
+--- Returns the value of the environment variable `name` for cosmic.agent. The person's settings come first.
+local function variable(name: string): string?
+  local path = if name == "COSMIC_CLAUDE_SOCKET" then Settings.now().agent!.claude_socket or "" else "" end
+  return if path ~= "" then path else Env.get(name) end
+end
+
+--- Returns whether this machine has a way to the program of `company`.
+local function reachable(company: string): boolean
+  return Machine.sockets()["computer"] ~= nil or (company == "claude" and ClaudeCode.socket(variable) ~= nil)
+end
+
 --- Returns the company of the model `name`, or nil if no company has it.
 local function company_of(name: string): string? return Choice.provider(name) end
 
 --- Returns the backend for `model`. Returns nil and why if it cannot answer, and whether only its key is missing.
 local function backend(): (Choice.Backend) | (nil, Failure, boolean)
   local company = company_of(model) or ""
-  if outside(company) and Machine.sockets()["computer"] == nil then
+  if outside(company) and not reachable(company) then
     local page = Env.get("COMPUTER")
-    return nil, Failure.new(if page ~= nil then "[Sign in](" .. page .. "/sign-in) to your computer. `cosmic machine --page 8100` must run in a terminal there."
-      else "This page has no way to your computer. Run `cosmic machine --page 8100` in a terminal there, and open the address that it prints." end), false
+    return nil, Failure.new(if page == nil then "This page has no way to your computer. Run `cosmic machine --page 8100` in a terminal there, and open the address that it prints."
+      elseif next(Machine.sockets()) ~= nil then "The host of this page does not offer " .. CALLED[company]! .. ". `cosmic machine --page 8100` in a terminal of your computer does."
+      else "[Sign in](" .. page .. "/sign-in) to your computer. The host of this page, such as `cosmic machine --page 8100`, must run in a terminal there." end), false
   end
   -- The file contains only names, so it is not secret, but [`Keys.read`] requires this mode.
   if Fs.stat(Own.KEYS) ~= nil then assert(Fs.chmod(Own.KEYS, 0x180)) end
   local keys = assert(Keys.read(Own.KEYS))
   local function env(name: string): string?
-    return if name == Keys.VARIABLES[company] then keys[company] else Env.get(name) end
+    return if name == Keys.VARIABLES[company] then keys[company] else variable(name) end
   end
   return Choice.backend(env, { provider = company, model = model })
 end
@@ -536,10 +550,9 @@ local choosing = false
 local function menu()
   choosing = true
   local out: mut {string} = {}
-  local there = Machine.sockets()["computer"] ~= nil
   for _, company in ipairs({ "claude", "antigravity", "anthropic", "gemini", "openai", "openrouter" }) do
     -- `Agent` offers the programs only if it can reach the computer. A window of a program also offers the models that need only a key.
-    if COMPANY == company or (COMPANY == "any" and (not outside(company) or there)) or (outside(COMPANY) and company == "anthropic") then
+    if COMPANY == company or (COMPANY == "any" and (not outside(company) or reachable(company))) or (outside(COMPANY) and company == "anthropic") then
       out[#out + 1] = "- " .. (MENU[company] or "")
     end
   end
@@ -969,7 +982,7 @@ local function serve()
           local help = if company == "claude" and signed_out(tostring(why)) then
             "Claude Code on your computer needs a new sign-in. Run `claude` in a terminal there, type `/login`, and then send your message again."
             elseif outside(company) and page ~= nil then
-            "If `cosmic machine --page 8100` on your computer ended, start it again there, [sign in](" .. page .. "/sign-in), and then send your message again. To use another model, press `Model` in the tag."
+            "If the host of this page, such as `cosmic machine --page 8100`, ended on your computer, start it again there, [sign in](" .. page .. "/sign-in), and then send your message again. To use another model, press `Model` in the tag."
             else
             "To use " .. (if outside(company) then "another model, press `Model`" else "another key or another model, press `Key` or `Model`" end) .. " in the tag."
             end

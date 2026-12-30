@@ -1,4 +1,4 @@
---- Agents that answer from the person's computer, over its Unix sockets: Claude Code at the socket `computer`, and an API at a socket with its name. The
+--- Agents that answer from the person's computer, over its Unix sockets: Claude Code at the socket `computer` or at one of its own, and an API at a socket with its name. The
 --- computer is a `cosmic machine --listen`, and its Claude Code is the stand-in of tests/computer. Because that is not in this tree, a test in the
 --- sandbox cannot start it: `COSMIC_TREE=. USE_ROOT=../.. COSMIC_TEST_SANDBOX=0 ../../bin/cosmic test tests/computer_test.tl`.
 
@@ -7,6 +7,7 @@ local Clock = require("cosmic.clock")
 local Desk = require("tests.desk")
 local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
+local Json = require("cosmic.json")
 local Model = require("tests.model")
 local Net = require("cosmic.net")
 local Poll = require("cosmic.poll")
@@ -172,5 +173,79 @@ local function test_a_computer_that_comes_later()
       desk:text("+Agent2", "Claude Code of this computer")
       computer:stop()
     end, { env = { COSMIC_SOCKETS = sockets, COMPUTER = "http://localhost:8100" } })
+  end)
+end
+
+--- Serves the stand-in for Claude Code at the socket `path`, as doc/guides/host.md of cosmic describes it: one run for each connection. It adds the
+--- arguments that came to `told`.
+local function claude_at(path: string, home: string, told: mut {string}): (Net.Listener, Poll.Task)
+  local listener = assert(Net.listen(Net.unix(path)))
+  local env = { HOME = home, XDG_CACHE_HOME = Desk.cache_of(home), COSMIC = assert(Proc.executable()), PATH = Env.get("PATH") or "" }
+  return listener, Poll.spawn(function()
+    while true do
+      local conn, _ = listener:accept()
+      if conn == nil then return end
+      Poll.spawn(function()
+        local lines = Stream.lines(conn, 1 << 30)
+        local first, _ = lines:next()
+        if not (first is string) then return end
+        told[#told + 1] = first
+        local words: mut {string} = { ROOT .. "/tests/computer/claude" }
+        for _, word in ipairs(assert(Json.decode_array(first))) do
+          words[#words + 1] = assert(Json.string_of(word))
+        end
+        local child <close> = assert(Child.start(words, { cwd = home, env = env, stdin = "stream", stdout = "stream", ends_with_parent = true, timeout_ns = Child.FOREVER }))
+        local hearing = Poll.spawn(function()
+          local _, _ = Stream.copy(assert(child.stdout_stream), conn)
+        end)
+        while true do
+          local line, _ = lines:next()
+          if not (line is string) then break end
+          local sent, _ = assert(child.stdin_stream):write(line .. "\n")
+          if sent == nil then break end
+        end
+        hearing:cancel()
+        local _, _ = conn:close()
+      end)
+    end
+  end)
+end
+
+--- Claude Code answers at a socket of its own, and this machine has no socket `computer`. So Agent offers it, and not Antigravity.
+local function test_claude_code_at_its_own_socket()
+  Poll.run(function()
+    local home <const>, sockets <const> = assert(Fs.mkdtemp("computer-")), assert(Fs.mkdtemp("sockets-"))
+    local told: mut {string} = {}
+    local listener, serving = claude_at(sockets .. "/claude.sock", home, told)
+    Desk.within(function(desk)
+      desk:line("home.md", "Agent")
+      desk:text("+Agent", "Claude Code of this computer")
+      assert(times(desk, "+Agent", "Antigravity of this computer") == 0, desk:picture())
+      desk:line("home.md", "Claude opus high")
+      desk:text("+Claude", "claude/opus answers here by Claude Code")
+      say(desk, "+Claude", "who are you", "opus with high, told agent.md.")
+      say(desk, "+Claude", "run echo $((6 * 7))", "It printed 42.")
+      assert(#told == 1 and told[1]!:find('"--model=opus"', 1, true) ~= nil, table.concat(told, "\n"))
+      desk:line("home.md", "Antigravity")
+      desk:text("+Antigravity", "The host of this page does not offer Antigravity")
+    end, { env = { COSMIC_SOCKETS = sockets, COMPUTER = "http://localhost:8100" } })
+    serving:cancel()
+    assert(listener:close())
+  end)
+end
+
+--- The setting names the socket.
+local function test_the_setting_with_the_path_of_the_socket()
+  Poll.run(function()
+    local home <const> = assert(Fs.mkdtemp("computer-"))
+    local path <const> = assert(Fs.mkdtemp("elsewhere-")) .. "/mine"
+    local listener, serving = claude_at(path, home, {})
+    Desk.within(function(desk)
+      desk:line("home.md", "Claude opus high")
+      desk:text("+Claude", "claude/opus answers here by Claude Code")
+      say(desk, "+Claude", "hello", "You said hello.")
+    end, { files = { ["settings.tl"] = ('local Settings = require("lib.settings")\n\nlocal settings: Settings.File = { agent = { claude_socket = %q } }\nreturn settings\n'):format(path) } })
+    serving:cancel()
+    assert(listener:close())
   end)
 end
