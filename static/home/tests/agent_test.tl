@@ -52,7 +52,9 @@ local function test_an_agent_keeps_its_session()
     local lists = 0
     for list in tools:gmatch('"required":(%["[^%]]*%])') do
       local names: mut {string} = {}
-      for name in list:gmatch("%w+") do names[#names + 1] = name end
+      for name in list:gmatch("%w+") do
+        names[#names + 1] = name
+      end
       table.sort(names)
       assert(list == '["' .. table.concat(names, '","') .. '"]', list)
       lists = lists + 1
