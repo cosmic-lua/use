@@ -754,6 +754,26 @@ FileManager.default.createFile(atPath: others.appendingPathComponent("computer.s
 expect("no sign-in, no connection", other.connect("/run/computer.sock") == -ECONNREFUSED)
 until("and the names go") { (try? FileManager.default.contentsOfDirectory(atPath: others.path)) == ["a.sock"] }
 
+// A disk of the computer (`notes.disk`, a `cosmic disk` of cmd/mac/main.tl) is at /n/notes. Two programs write one database on it at the same time, and
+// cmd/mac/main.tl reads it from the volume after this check.
+until("the machine has the name of the disk") { FileManager.default.fileExists(atPath: disk.appendingPathComponent("root/srv/notes.sock").path) }
+let wrote = disk.appendingPathComponent("root/tmp/disk.txt")
+try! Data("""
+local Sqlite = require("cosmic.sqlite")
+local db <close> = assert(Sqlite.open("/n/notes/t.db", { writable = true }))
+assert(db:exec("PRAGMA busy_timeout = 20000"))
+assert(db:exec("CREATE TABLE IF NOT EXISTS t (n INTEGER)"))
+assert(db:exec("BEGIN IMMEDIATE"))
+assert(db:exec("INSERT INTO t VALUES (42)"))
+assert(db:exec("COMMIT"))
+
+""".utf8).write(to: disk.appendingPathComponent("root/tmp/disk.tl"))
+let why = disk.appendingPathComponent("root/tmp/disk.err")
+page.ask("home.md", "sleep 2; (cosmic /tmp/disk.tl & cosmic /tmp/disk.tl; wait) 2> /tmp/disk.err; ls /n > /tmp/disk.txt 2>> /tmp/disk.err")
+until("two programs write a database on the disk", ((try? String(contentsOf: wrote, encoding: .utf8)) ?? "") + ((try? String(contentsOf: why, encoding: .utf8)) ?? "") + page.faults, within: 60) {
+  (try? String(contentsOf: wrote, encoding: .utf8)) == "notes\n"
+}
+
 // The Claude Code of this computer.
 page.ask("+Claude", "claude/sonnet"); until("Claude Code answers in a window", page.text("+Claude") ?? "") { page.text("+Claude")?.contains("answers here by Claude Code") == true }; settle(0.5)
 page.ask("+Claude", "run echo $((6*7))"); until("and runs a line in the machine", page.text("+Claude") ?? "") { page.text("+Claude")?.contains("It printed 42.") == true }

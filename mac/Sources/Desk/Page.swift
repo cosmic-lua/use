@@ -40,7 +40,7 @@ public final class Page: NSView, Owner {
   private var plain = false
   /// The key of a locked disk, from its first use until the person locks the machine again.
   var key: Data?
-  private var machine: Machine?
+  private(set) var machine: Machine?
   private(set) var look: Look
   /// The theme. The app keeps it, so that the next start has its colors at once.
   public var style: Style { didSet { dress(); room() } }

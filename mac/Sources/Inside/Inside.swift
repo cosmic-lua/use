@@ -20,7 +20,10 @@ public final class Inside: Carrier {
     let services = try Service.all(in: parts.appendingPathComponent("home"))
     // A program sends the name of a token, and the machine puts the token in its place.
     let more = more.merging(services.map { ($0.variable, "key:\($0.host)") }) { $1 }
-    try self.init(["machine"] + (locked ? ["--encrypted", "/disk/locked.db"] : ["/disk/machine.db"]) + (computer == nil ? [] : ["--socket", "/run"]), root: root, parts: parts,
+    // The disks of the machine at `/n/NAME`: those that a program of this computer offers (in `/srv`), and the volumes `n/NAME.db` of the environment.
+    if let disk { try FileManager.default.createDirectory(at: disk.appendingPathComponent("n"), withIntermediateDirectories: true) }
+    let disks = (computer == nil ? [] : ["--disk", "/srv"]) + (disk == nil ? [] : ["--disk", "/disk/n"])
+    try self.init(["machine"] + (locked ? ["--encrypted", "/disk/locked.db"] : ["/disk/machine.db"]) + (computer == nil ? [] : ["--socket", "/run"]) + disks, root: root, parts: parts,
       variables: ["PWD=/"] + (plain ? ["PLAIN=1"] : []) + (disk == nil ? [] : ["DISK=/disk", "USE_FILES=/came"]) + more.map { "\($0)=\($1)" },
       places: [(disk == nil ? "/use" : "/came", parts.appendingPathComponent("home"))] + (disk.map { [("/disk", $0)] } ?? []), services: services, computer: computer)
   }
@@ -37,7 +40,7 @@ public final class Inside: Carrier {
     // Each program takes about ten descriptors, and an app gets 256.
     var files = rlimit(); getrlimit(RLIMIT_NOFILE, &files)
     if files.rlim_cur < 8192 { files.rlim_cur = min(8192, files.rlim_max); setrlimit(RLIMIT_NOFILE, &files) }
-    for name in ["disk", "tmp", "run"] { try FileManager.default.createDirectory(at: root.appendingPathComponent(name), withIntermediateDirectories: true) }
+    for name in ["disk", "tmp", "run", "srv"] { try FileManager.default.createDirectory(at: root.appendingPathComponent(name), withIntermediateDirectories: true) }
     let words = ["cosmic", "--database", "/bin/cosmic"] + words, variables = ["PATH=/bin", "TMPDIR=/tmp", "TZ=\(TimeZone.current.identifier)", "XDG_CACHE_HOME=/disk/cache", "COSMIC_COMPILED=/boot/compiled"] + more
     // The folder `boot` has the first program, and all programs of a start compiled (site/builds.tl).
     let places = [("/", root), ("/boot", parts.appendingPathComponent("boot")), ("/bin/cosmic", parts.appendingPathComponent("cosmic.db"))] + places

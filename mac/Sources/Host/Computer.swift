@@ -2,12 +2,15 @@ import Foundation
 
 /// The `cosmic machine --page` that the person starts in a terminal of this computer. It gives the programs of the machine the Unix sockets of the computer over
 /// WebSockets, as /guides/page of the documentation describes: `/run/NAME.sock` is the socket NAME, and `/run/computer/PATH` is the one at /PATH. This is the native
-/// form of sockets.mjs in cosmic. Any thread can call its functions.
+/// form of sockets.mjs in cosmic. A name `NAME.disk` is a disk (doc/guides/disk.md in cosmic), at `/srv/NAME.sock`, which the machine mounts at `/n/NAME`. Any
+/// thread can call its functions.
 public final class Computer: @unchecked Sendable {
   /// Its address, such as `http://localhost:8100`.
   public let address: String
   /// The file with the cookie of the sign-in, which all environments of the app share and which is valid until `cosmic machine --page` ends, and the folder where the machine finds the names of the sockets.
   private let file: URL, folder: URL
+  /// The folder where the machine finds its disks.
+  private let disks: URL
   private let session: URLSession
   /// The program of the person that connected to this app ([`Bridge`]). Its names come first.
   private let bridge: Bridge?
@@ -16,7 +19,8 @@ public final class Computer: @unchecked Sendable {
 
   /// `cookie` is the folder of that file. Without it, that is the folder of the disk. With `bridge`, the names that it offers are there too.
   public init(_ places: Places, cookie its: URL? = nil, bridge: Bridge? = nil) {
-    address = places.computer; file = (its ?? places.disk).appendingPathComponent("computer.cookie"); folder = places.disk.appendingPathComponent("root/run"); self.bridge = bridge
+    address = places.computer; file = (its ?? places.disk).appendingPathComponent("computer.cookie"); folder = places.disk.appendingPathComponent("root/run")
+    disks = places.disk.appendingPathComponent("root/srv"); self.bridge = bridge
     let how = URLSessionConfiguration.ephemeral; how.httpShouldSetCookies = false; how.httpCookieAcceptPolicy = .never; how.connectionProxyDictionary = [:]; how.httpMaximumConnectionsPerHost = 256
     // A connection can be silent for hours, such as while Claude Code waits for the person.
     how.timeoutIntervalForRequest = 604800
@@ -46,6 +50,11 @@ public final class Computer: @unchecked Sendable {
     // A computer that only answers late keeps its names.
     do { came = try await session.data(for: asks) } catch URLError.timedOut { return } catch { came = nil }
     let names = (came.flatMap { try? JSONDecoder().decode(Names.self, from: $0.0).sockets } ?? []) + (bridge?.offers ?? [])
+    mark(names.filter { !$0.hasSuffix(".disk") }, in: folder)
+    mark(names.filter { $0.hasSuffix(".disk") }.map { String($0.dropLast(5)) }, in: disks)
+  }
+  /// Puts an empty file `NAME.sock` into `folder` for each of `names`, and takes the empty files of names that went.
+  private func mark(_ names: [String], in folder: URL) {
     try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     // The names from here are empty files. A link there is one that the person made.
     let files = Set(names.map { "\($0).sock" }), all = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey])) ?? []
@@ -57,7 +66,8 @@ public final class Computer: @unchecked Sendable {
   public func connect(_ path: String) -> Int32 {
     let name: String, there: String?
     if path.hasPrefix("/run/computer/") { (name, there) = ("computer", String(path.dropFirst("/run/computer".count))) }
-    else if path.hasPrefix("/run/"), path.hasSuffix(".sock") { (name, there) = (String(path.dropFirst(5).dropLast(5)), nil) } else { return -ENOENT }
+    else if path.hasPrefix("/run/"), path.hasSuffix(".sock") { (name, there) = (String(path.dropFirst(5).dropLast(5)), nil) }
+    else if path.hasPrefix("/srv/"), path.hasSuffix(".sock") { (name, there) = (String(path.dropFirst(5).dropLast(5)) + ".disk", nil) } else { return -ENOENT }
     if there == nil, let bridge, bridge.offers.contains(name) { return bridge.connect(name) }
     var ends: [Int32] = [0, 0]
     if socketpair(AF_UNIX, SOCK_STREAM, 0, &ends) != 0 { return -errno }

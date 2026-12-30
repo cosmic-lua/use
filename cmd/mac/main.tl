@@ -19,9 +19,11 @@ local Message = require("cmd.mac.message")
 local Net = require("cosmic.net")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
+local Sqlite = require("cosmic.sqlite")
 local Stream = require("cosmic.stream")
 local String = require("cosmic.string")
 local Testflight = require("cmd.ios.testflight")
+local Volume = require("cosmic.volume")
 
 local OUT <const> = "o/mac"
 local MACHINE <const> = "o/machine"
@@ -158,21 +160,29 @@ local function bundle(app: string, number: string, rights: string)
 end
 
 --- Starts `cosmic machine --page` as a person does, with the program in tests/computer as Claude Code. Returns its process and the address that it prints, with its code.
---- Its files are in the folder `person` of the tests, and a test can put another one in `programs`.
-local function computer(): (Child.Handle, string)
+--- Its files are in the folder `person` of the tests, and a test can put another one in `programs`. Also returns the machine that is its socket `computer`,
+--- whose handle must be kept: a handle that is collected ends its child.
+local function computer(): (Child.Handle, string, Child.Handle)
   local free = assert(Net.listen(Net.tcp("127.0.0.1", 0)))
   local port = tostring(assert(free.address.port))
   assert(free:close())
   local here, cosmic = assert(Fs.absolute(".")), assert(Proc.executable())
   local out = here .. "/" .. OUT .. "/check"
   assert(Fs.mkdirs(out .. "/person"))
+  local env = { HOME = out .. "/person", XDG_CACHE_HOME = Env.get("XDG_CACHE_HOME") or (assert(Env.get("HOME")) .. "/.cache"), TMPDIR = Env.get("TMPDIR") or "/tmp", COSMIC = cosmic,
+    PATH = out .. "/programs:" .. here .. "/tests/computer:" .. (Env.get("PATH") or "") }
+  -- The page carries only sockets: a machine of this computer is the socket `computer` of the folder of the person.
+  local at = out .. "/person/computer.sock"
+  local machine = assert(Child.start({ cosmic, "machine", "--listen", at }, { env = env, ends_with_parent = true, timeout_ns = Child.FOREVER }))
+  for _ = 1, 600 do
+    if Fs.stat(at) ~= nil then break end
+    assert(Clock.sleep(Clock.ms(50)))
+  end
   local process = assert(Child.start({ cosmic, "machine", "--page", port, "--socket", out .. "/person" }, {
-    env = { HOME = out .. "/person", XDG_CACHE_HOME = Env.get("XDG_CACHE_HOME") or (assert(Env.get("HOME")) .. "/.cache"), TMPDIR = Env.get("TMPDIR") or "/tmp", COSMIC = cosmic,
-      PATH = out .. "/programs:" .. here .. "/tests/computer:" .. (Env.get("PATH") or "") },
-    stdout = "stream", ends_with_parent = true, timeout_ns = Child.FOREVER,
+    env = env, stdout = "stream", ends_with_parent = true, timeout_ns = Child.FOREVER,
   }))
   for line in Stream.lines(assert(process.stdout_stream)):each() do
-    return process, line
+    return process, line, machine
   end
   error("cosmic machine --page ended")
 end
@@ -182,7 +192,14 @@ local function check()
   lay(OUT .. "/parts")
   assert(Fs.remove_tree(OUT .. "/check"))
   assert(Fs.mkdirs(OUT .. "/check"))
-  local process, address = computer()
+  -- A disk of the person (cosmic disk), which the page offers as `notes.disk`. So the app has it at /n/notes.
+  local person = assert(Fs.absolute(OUT .. "/check")) .. "/person"
+  assert(Fs.mkdirs(person))
+  local disk = assert(Child.start({ assert(Proc.executable()), "disk", OUT .. "/check/notes.db", person .. "/notes.disk.sock" }, {
+    stdin = "stream", stdout = "stream", ends_with_parent = true, timeout_ns = Child.FOREVER }))
+  local listening, unheard = Stream.lines(assert(disk.stdout_stream)):next()
+  assert(listening ~= nil and listening ~= false, tostring(unheard))
+  local process, address, machine = computer()
   -- A server that answers what it gets.
   local echo = assert(Net.listen(Net.unix(assert(Fs.absolute(OUT .. "/check/person")) .. "/echo.sock")))
   local serving = Poll.spawn(function()
@@ -196,9 +213,18 @@ local function check()
     end
   end)
   run({ program, OUT .. "/parts", OUT .. "/check", address }, 12)
+  -- What a program of the app wrote at /n/notes is in the volume of the disk.
+  assert(assert(disk.stdin_stream):close())
+  assert(assert(disk:wait()).code == 0)
+  local notes <close> = assert(Volume.open(OUT .. "/check/notes.db"))
+  assert(notes:mount(OUT .. "/check/notes"))
+  local db <close> = assert(Sqlite.open(OUT .. "/check/notes/t.db"))
+  local row = assert(db:one("SELECT count(*), sum(n) FROM t"))
+  assert(row:integer(1) == 2 and row:integer(2) == 84, "the disk of the app has " .. tostring(row:integer(1)) .. " rows")
   serving:cancel()
   assert(echo:close())
   assert(process:stop())
+  assert(machine:stop())
 end
 
 --- Quits the app and waits until it has ended. It needs no permission of the person, which AppleScript would.
