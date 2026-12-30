@@ -73,6 +73,16 @@ local function streamed(answer: string | Model.Call): string
   return "data: " .. first .. "\n\ndata: " .. last .. "\n\ndata: [DONE]\n\n"
 end
 
+--- Returns a call of the tool `run` with a program that has lib/window.tl as `Window`.
+function Model.runs(code: string): Model.Call
+  return { name = "run", input = { code = 'local Window = require("lib.window")\n' .. code, title = "a test" } }
+end
+
+--- Returns a call of the tool `run` that runs a line of the shell and prints what it printed.
+function Model.sh(line: string): Model.Call
+  return Model.runs("print(Window.sh(" .. ("%q"):format(line) .. "))")
+end
+
 --- Runs `does` with the variables that make an agent of OpenRouter use the model of the test. `answers` returns what the model says or calls after `said`,
 --- the words of the person or the result of a tool, and `role` says which. It can wait, as a slow model does.
 function Model.serves(answers: function(said: string, role: string): string | Model.Call, does: function(env: {string: string}, model: Model))

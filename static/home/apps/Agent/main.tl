@@ -43,14 +43,15 @@ local String = require("cosmic.string")
 local Todo = require("lib.todo")
 local Time = require("cosmic.time")
 local Tools = require("cosmic.agent.tools")
+local Worker = require("cosmic.agent.worker")
 local sys = require("cosmic.sys")
 
 local own = Link.own
 local cwd <const> = assert(sys.getcwd())
+-- lib.link has changed to the folder of the agent. A program that the agent starts is there already.
+assert(Env.set("FROM"))
 --- What a restarted agent needs to continue. The conversation itself is in the database of the sessions (lib/session.tl).
 local KEPT <const> = (Env.get("HOME") or "/home") .. "/.agent-" .. own .. ".talk.json"
---- The maximum number of lines that one read returns, unless the call gives `last`.
-local LINES_MOST <const> = 400
 
 --- The system prompt: the person's agent.md.
 local SYSTEM <const> = Own.text("agent.md")
@@ -227,76 +228,14 @@ local function rest()
   if text ~= listed then list(text) end
 end
 
---- Returns the text of `name`, and whether it comes from a window. A window has priority over a file. If `opens` is true, a file is first opened in a
---- window.
-local function text_of(name: string, opens?: boolean): (string, boolean) | (nil, Failure)
-  -- A change in a window can be undone there.
-  if opens == true and Link.read(name .. "/ctl") == nil and Fs.read(name) ~= nil then
-    local ok, why = Link.write(own .. "/ctl", "open " .. name)
-    if ok == nil then return nil, why end
-  end
-  local body, _ = Link.read(name .. "/body")
-  if body ~= nil then return body, true end
-  local data, why = Fs.read(name)
-  if data == nil then return nil, why end
-  return data, false
-end
-
---- Writes `text` to the window `name` and saves it, unless the window has unsaved changes of the person. If no window shows `name`, writes the file.
-local function set_text(name: string, text: string, shown: boolean): (true) | (nil, Failure)
-  if not shown then
-    local made, why = Fs.mkdirs(Fs.dirname(name))
-    if made == nil then return nil, why end
-    return Fs.write(name, text)
-  end
-  local state, unread = Link.read(name .. "/ctl")
-  if state == nil then return nil, unread end
-  local ok, why = Link.write(name .. "/body", text)
-  if ok == nil then return nil, why end
-  if assert(Json.decode_object(state))["changed"] == true or Fs.basename(name):sub(1, 1) == "+" then
-    return true
-  end
-  local stored, unstored = Link.write(name .. "/ctl", "put")
-  if stored == nil then return nil, unstored end
-  return true
-end
-
---- Returns the line numbers of the bytes `from` to `to` of `text`, in the form of an address.
-local function lines_at(text: string, from: integer, to: integer): string
-  local _, before = text:sub(1, from - 1):gsub("\n", "")
-  local _, inside = String.trim(text:sub(from, to)):gsub("\n", "")
-  return tostring(before + 1) .. (if inside > 0 then "," .. tostring(before + 1 + inside) else "" end)
-end
-
---- Replaces the only occurrence of `from` in the text `name` with `to`. Returns the line numbers of the new text.
-local function replace(name: string, from: string, to: string): (string) | (nil, Failure)
-  local text, shown = text_of(name, true)
-  if text == nil then return nil, shown end
-  local at, last_byte = text:find(from, 1, true)
-  if from == "" or at == nil or last_byte == nil then
-    return nil, Failure.new("`old` is not in " .. name .. ". Read the text again")
-  end
-  if text:find(from, at + 1, true) ~= nil then
-    return nil, Failure.new("`old` is in " .. name .. " more than once. Include more of the text around it")
-  end
-  local now = text:sub(1, at - 1) .. to .. text:sub(last_byte + 1)
-  local ok, why = set_text(name, now, shown)
-  if ok == nil then return nil, why end
-  return lines_at(now, at, at + #to - 1)
-end
-
---- Shows an address in the window that has it, or in a new window beside this one.
-local function show(address: string): (true) | (nil, Failure)
-  local ok, why = Link.write(own .. "/ctl", "open " .. address)
-  if ok == nil then return nil, why end
-  return true
+--- Remembers that the agent changed the text `name`, so that it hears of each undo there.
+local function changes(name: string)
+  if name ~= "" then touched[name:gsub("^%./", "")] = true end
 end
 
 local function good(text: string): Tools.Result return { text = text, is_error = false } end
 local function bad(why: Failure | string): Tools.Result
-  local text = tostring(why)
-  step("failed: " .. (String.split(text, "\n")[1] or ""))
-  return { text = text, is_error = true }
+  return { text = tostring(why), is_error = true }
 end
 
 --- Returns the string `name` of a call, or "".
@@ -304,126 +243,26 @@ local function word(input: Tools.Object, name: string): string
   return Json.string_of(input[name]) or ""
 end
 
---- Builds a tool for the model. Each field is its type (`string`, `integer` or `boolean`), a colon and its meaning. A field is not required if its
---- meaning starts with `optional`.
-local function tool(name: string, description: string, fields: {string: string}, run: function(input: Tools.Object): Tools.Result): Tools.Tool
-  local properties: mut {string: Json.Value} = {}
-  local required: mut {string} = {}
-  for field, says in pairs(fields) do
-    local kind, meaning = says:match("^(%a+): (.*)$")
-    properties[field] = { type = kind or "string", description = meaning or says }
-    if meaning ~= nil and not String.starts_with(meaning, "optional") then
-      required[#required + 1] = field
-    end
-  end
-  -- `pairs` gives another order in each process. The cache of the model needs the same text in each request.
-  table.sort(required)
-  return { name = name, snippet = description, guidelines = {}, description = description,
-    schema = { type = "object", properties = properties, required = Json.array(required) },
-    run = function(input: Tools.Object, _: Tools.Context): Tools.Result return run(input) end }
+--- Returns when a call by the program of `context` must end, or nil for no limit. This is a little before the time of the program ends, because that ends
+--- the program without an output.
+local function end_of(context: Tools.Context): integer?
+  local ends = context.deadline_ns
+  if ends == nil then return nil end
+  return ends - math.min((ends - Clock.monotonic_ns()) // 10, Clock.seconds(2))
 end
 
-local TOOLS <const>: {Tools.Tool} = {
-  tool("read", "Reads a window or a file. If a window has unsaved changes, returns the changed text. Each line starts with its number and a tab.", {
-    name = "string: the name of the window or file, such as plan.md, sub/a.tl, /use/home.md or +ls",
-    first = "integer: optional: the first line, or -40 for the last 40 lines",
-    last = "integer: optional: the last line",
-  }, function(input: Tools.Object): Tools.Result
-    local name = word(input, "name")
-    local whole, why = text_of(name)
-    if whole == nil then return bad(why) end
-    local lines = String.split(whole, "\n")
-    local count = if lines[#lines] == "" then #lines - 1 else #lines end
-    local wanted = Json.integer_of(input["first"]) or 1
-    local first = math.max(if wanted < 0 then count + 1 + wanted else wanted end, 1)
-    local final = math.min(Json.integer_of(input["last"]) or (first + LINES_MOST - 1), count)
-    local out: mut {string} = {}
-    for n = first, final do
-      out[#out + 1] = tostring(n) .. "\t" .. (lines[n] or "")
-    end
-    step("read " .. (if count == 0 or first > final then "[" .. name .. "](<" .. name .. ">)" else name .. ":" .. tostring(first) .. "," .. tostring(final) end))
-    if #out == 0 then
-      return good("There are no such lines. The text has " .. tostring(count) .. ".")
-    end
-    return good(table.concat(out, "\n") .. (if final < count then "\n(" .. tostring(count) .. " lines in total)" else "" end))
-  end),
-  tool("comments", "Lists the open comments on the texts, the newest first, each with its id, its address, the words that it is on, and what was said.", {
-    where = "string: optional: a folder, for all files below it, or one text. Without it, these are the comments on the open windows",
-    all = "boolean: optional: true lists the closed ones too",
-  }, function(input: Tools.Object): Tools.Result
-    local where = word(input, "where")
-    local found, unread = Comments.find(where, cwd, own)
-    if found == nil then return bad(unread) end
-    local text = Comments.listed(found, unread, input["all"] == true)
-    step("read the comments" .. (if where ~= "" then " in [" .. where .. "](<" .. where .. ">)" else "" end))
-    return good(if text == "" then "There are none." else text end)
-  end),
-  tool("comment", "Answers a comment, closes it, or makes a new one. Your name and the time go with it.", {
-    id = "string: the id of the comment, such as plan.md#c3. For a new comment, the name of the text",
-    words = "string: optional: what you say. To close a comment without an answer, leave it out",
-    on = "string: optional: for a new comment, the exact words of the text that it is on",
-    closed = "boolean: optional: true closes the comment, and false opens it again",
-  }, function(input: Tools.Object): Tools.Result
-    local id, words, on = word(input, "id"), word(input, "words"), word(input, "on")
-    if on ~= "" then
-      local ok, why = Comments.add(id, cwd, on, words)
-      if ok == nil then return bad(why) end
-      step("commented on [" .. id .. "](<" .. id .. ">): " .. words:gsub("\n", " "))
-      return good("Done.")
-    end
-    local closed = if input["closed"] == nil then nil else input["closed"] == true end
-    if closed == nil and String.trim(words) == "" then
-      return bad("`words` is empty. Write an answer, or close the comment")
-    end
-    local ok, why = Comments.change(id, cwd, words, closed)
-    if ok == nil then return bad(why) end
-    local name = id:match("^(.*)#") or id
-    step((if closed == true then "closed" elseif closed == false then "opened" else "answered" end) .. " the comment on [" .. name .. "](<" .. name .. ">)" .. (if words ~= "" then ": " .. words:gsub("\n", " ") else "" end))
-    return good("Done.")
-  end),
-  tool("change", "Replaces one text in a window or a file, and shows the new text to the person. Saves the file, unless the window contains unsaved changes of the person.", {
-    name = "string: the name of the window or the file",
-    old = "string: the exact current text, without line numbers. It must occur only once",
-    new = "string: the text that replaces it",
-  }, function(input: Tools.Object): Tools.Result
-    local name, was, now = word(input, "name"), word(input, "old"), word(input, "new")
-    local lines, why = replace(name, was, now)
-    if lines == nil then return bad(why) end
-    touched[name:gsub("^%./", "")] = true
-    step("changed " .. name .. ":" .. lines)
-    return good("Done. The new text is at " .. name .. ":" .. lines .. ".")
-  end),
-  tool("write", "Replaces the whole text of a file or a window, and shows it. For a small change, use `change`.", {
-    name = "string: the name of the file",
-    text = "string: the whole text",
-  }, function(input: Tools.Object): Tools.Result
-    local name, text = word(input, "name"), word(input, "text")
-    if name == "" then return bad("`name` is empty. Give the name of the file") end
-    local was, shown = text_of(name, true)
-    local ok, why = set_text(name, text, was ~= nil and shown == true)
-    if ok == nil then return bad(why) end
-    if was == nil then
-      local opened, unopened = show(name)
-      if opened == nil then return bad(unopened) end
-    end
-    touched[name:gsub("^%./", "")] = true
-    step("wrote [" .. name .. "](<" .. name .. ">), " .. String.counted(#String.split(String.trim(text), "\n"), "line"))
-    return good("Done.")
-  end),
-  tool("show", "Shows an address to the person. Opens a window for it if there is none.", {
-    address = "string: the address, such as plan.md, plan.md:5 or plan.md:5,7",
-  }, function(input: Tools.Object): Tools.Result
-    local address = word(input, "address")
-    local ok, why = show(address)
-    if ok == nil then return bad(why) end
-    step("showed " .. (if address:match(":%d+[%d,]*$") ~= nil then address else "[" .. address .. "](<" .. address .. ">)" end))
-    return good("Done.")
-  end),
-  tool("ask", "Sends a message to another agent, or to any program that takes lines, and waits for its answer, which is the last text of its turn. If a message for you arrives first, you receive that message, and the answer follows later automatically.", {
-    name = "string: the name or the id of its window, such as +Claude or k3f9a",
-    words = "string: the message. The other agent cannot see your conversation with the person, so include everything that it needs",
-  }, function(input: Tools.Object): Tools.Result
-    local name, words, before = word(input, "name"), word(input, "words"), given
+--- Returns whether the time `ends` of [`end_of`] is over.
+local function late(ends?: integer): boolean return ends ~= nil and Clock.monotonic_ns() > ends end
+
+--- What the programs of the model call by lib/window.tl, because only this program can do it.
+local CALLS <const>: {string: function(input: Tools.Object, context: Tools.Context): Tools.Result} = {
+  step = function(input: Tools.Object, _: Tools.Context): Tools.Result
+    step(word(input, "text"))
+    changes(word(input, "changed"))
+    return good("")
+  end,
+  ask = function(input: Tools.Object, context: Tools.Context): Tools.Result
+    local name, words, before, ends = word(input, "name"), word(input, "words"), given, end_of(context)
     step("asked [" .. name .. "](<" .. name .. ">): " .. words:gsub("\n", " "))
     local answer: string? = nil
     local failed, left, person = false, false, for_person
@@ -445,47 +284,33 @@ local TOOLS <const>: {Tools.Tool} = {
           needs = if its.msg ~= "" then its.msg else "waits for the person" end
         end
       end
-      if answer == nil and (arrived ~= before or inbox:stopping() or needs ~= nil) then
+      if answer == nil and (arrived ~= before or inbox:stopping() or needs ~= nil or late(ends)) then
         left = true
-        return good("No answer yet: " .. (if needs ~= nil then "the agent " .. needs .. ", and only the person can help, in its window" else "a message for you arrived first" end) .. ". You receive the answer automatically.")
+        return good("No answer yet: " .. (if needs ~= nil then "the agent " .. needs .. ", and only the person can help, in its window" elseif arrived ~= before then "a message for you arrived first" else "the time of your program ends" end) .. ". You receive the answer automatically.")
       end
     end
     if failed then return bad(answer or "") end
     return good(answer or "")
-  end),
-  tool("say", "Sends a message to another agent, or to any program that takes lines, and does not wait. You do not receive an answer, unless the other agent sends you a message.", {
-    name = "string: the name or the id of its window",
-    words = "string: the message",
-  }, function(input: Tools.Object): Tools.Result
-    local name, words = word(input, "name"), word(input, "words")
-    local ok, why = Link.say(name, words)
-    if ok == nil then return bad(why) end
-    step("said to [" .. name .. "](<" .. name .. ">): " .. words:gsub("\n", " "))
-    return good("Done.")
-  end),
-  tool("todo", "Shows the person the steps of your task as a list in your transcript, with the state of each. Give the whole list each time: it replaces the one before. Use it for a task of three or more steps. Call it at the start, and again as soon as the state of a step changes.", {
-    steps = "string: one step on each line, after its mark: `[ ]` waits, `[~]` is in progress, `[x]` is done, `[!]` needs the person",
-  }, function(input: Tools.Object): Tools.Result
+  end,
+  todo = function(input: Tools.Object, _: Tools.Context): Tools.Result
     local block = Todo.block(word(input, "steps"))
     if block == "" then
-      return bad("`steps` is empty. Write one step on each line, such as [ ] Read the file")
+      return bad("the list is empty. Write one step on each line, such as [ ] Read the file")
     end
     local changed = relisted()
     if changed ~= nil then
-      return bad(changed .. "\n\nCall `todo` again if the task still needs a list, and keep their changes")
+      return bad(changed .. "\n\nCall `Window.todo` again if the task still needs a list, and keep their changes")
     end
     list(block)
     busy()
     return good("Done.")
-  end),
-  tool("run", "Runs a line of the shell in your folder and returns its output. The line is stopped after 120 seconds.", {
-    line = "string: the line",
-  }, function(input: Tools.Object): Tools.Result
-    local line = word(input, "line")
+  end,
+  shell = function(input: Tools.Object, context: Tools.Context): Tools.Result
+    local line, ends = word(input, "line"), end_of(context)
     step("ran `` " .. (String.split(line, "\n")[1] or "") .. " ``")
     -- `win state` in this line prints the report of the line, so that it does not replace the state of the agent.
-    local script = "unset FROM; export REPORTS=print FROMID=$WINDOWID; " .. (Env.get("COMMANDS") or "") .. line
-    local handle, why = Child.start({ assert(Proc.executable()), "sh", "-c", script }, { stdin = "null", stdout = "stream", stderr = "stdout", timeout_ns = Clock.seconds(120) })
+    local script = "export REPORTS=print FROMID=$WINDOWID; " .. (Env.get("COMMANDS") or "") .. line
+    local handle, why = Child.start({ assert(Proc.executable()), "sh", "-c", script }, { stdin = "null", stdout = "stream", stderr = "stdout", timeout_ns = Child.FOREVER })
     if handle == nil then return bad(why) end
     local pieces: mut {string} = {}
     local result: Child.Result? = nil
@@ -502,22 +327,27 @@ local TOOLS <const>: {Tools.Tool} = {
     end)
     while not over do
       assert(Clock.sleep(Clock.ms(5)))
-      if inbox:stopping() then
+      if inbox:stopping() or late(ends) then
         local _, _ = sys.kill(-handle.pid, sys.SIGINT)
         break
       end
     end
     local out = String.as_utf8(table.concat(pieces))
-    if not over then return good(out .. "\nThe person stopped the line here.") end
+    if not over then
+      return good(out .. (if inbox:stopping() then "\nThe person stopped the line here." else "\nThe line was stopped here, because the time of the program ends." end))
+    end
     local ended = result
     local status = if ended ~= nil then Child.shell_status(ended) else 1 end
-    if #out > 32000 then
-      out = String.as_utf8(out:sub(1, 16000)) .. "\n… cut …\n" .. String.as_utf8(out:sub(-16000))
-    end
     if status ~= 0 then out = out .. "\nexit " .. tostring(status) end
-    return good(if String.trim(out) == "" then "The line printed nothing." else out end)
-  end),
+    return good(out)
+  end,
 }
+
+--- The model has one tool, `run` of cosmic.agent.
+local TOOLS <const> = Tools.all()
+for name, run in pairs(CALLS) do
+  TOOLS[#TOOLS + 1] = { name = name, snippet = "", guidelines = {}, description = "", schema = { type = "object" }, callers = "code", run = run }
+end
 
 --- The words that this program adds to its tag.
 local WORDS <const>: {string} = String.split(Settings.now().agent!.tag!, " ")
@@ -929,9 +759,11 @@ local function serve()
     if stores then tell("*This conversation is not stored: " .. tostring(why) .. "*") end
     stores = false
   end
+  --- Runs the programs of the model. They can load the modules of cosmic, and those of the home folder, such as lib.window.
+  local worker = Worker.new()
   --- Returns an agent with the backend `on`, which continues `stored`.
   local function made(on: Choice.Backend, stored?: Sessions.Loaded): Agent.Session
-    return Agent.new({ provider = on.provider, sign = on.sign, base_url = on.base_url, model = on.model, effort = level(on.model), cwd = cwd, tools = TOOLS, system = SYSTEM,
+    return Agent.new({ provider = on.provider, sign = on.sign, base_url = on.base_url, model = on.model, effort = level(on.model), cwd = cwd, tools = TOOLS, system = SYSTEM, worker = worker, modules = { "cosmic", Own.HOME },
       where = where, messages = if stored ~= nil then stored.messages else nil end, restarts = if stored ~= nil then stored.restarts else nil end,
       ended = if stored ~= nil then stored.ended else nil end })
   end
@@ -958,8 +790,28 @@ local function serve()
       flush()
     end
   end
+  --- Shows what a program did without lib/window.tl, and why it failed.
+  local function ran(result: Tools.Result)
+    for _, one in ipairs(result.changes or {}) do
+      if one.path ~= "" then
+        step((if one.edits ~= nil then "changed" else "wrote" end) .. " [" .. one.path .. "](<" .. one.path .. ">)")
+        changes(one.path)
+      end
+    end
+    if result.is_error then
+      local why = result.text:match("\nError: ([^\n]*)") or result.text:match("^[^\n]*") or ""
+      step("failed: " .. why)
+    end
+  end
   local function hears(event: Agent.Event)
-    if event.kind == "delta" or event.kind == "text" then comes(event.kind, event.text) end
+    if event.kind == "delta" or event.kind == "text" then
+      comes(event.kind, event.text)
+    elseif event.kind == "tool" then
+      local title = word(event.input, "title")
+      step("ran " .. (if title ~= "" then title else "a program" end))
+    elseif event.kind == "result" then
+      ran(event.result)
+    end
   end
   local function stopping(): boolean return inbox:stopping() end
   local function steering(): {string}
