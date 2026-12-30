@@ -5537,6 +5537,15 @@ local function write(path: string, data: string, person: boolean, asker?: string
     worded("page", page_tag)
     tell({ kind = "status", id = "page", html = Shown.line(going.passing or going.status) })
     going.keys()
+    -- The new page does not know which window was the active one. On a phone, only that one is in view.
+    local last = parts[going.recently]
+    if last ~= nil and last.windows == nil and last.waits == nil then
+      local column = column_of(last)
+      if going.view:has(index_of_part(columns, column)) and going.view:shows(column.id, index_of_part(column.windows or {}, last)) then
+        going.named = last.id
+        tell({ kind = "active", id = last.id })
+      end
+    end
     tell({ kind = "ready" })
     return true
   end

@@ -58,8 +58,9 @@ local function test(device: string): boolean
   -- The first start of a simulator takes minutes, and Xcode does not wait that long for the app.
   local booted = assert(Child.run({ assert(Proc.find("xcrun")), "simctl", "bootstatus", device, "-b" }, { timeout_ns = Clock.seconds(60 * 8) }))
   if Child.shell_status(booted) ~= 0 then return false end
+  -- An app without a signature has no keychain, and the machine is not saved. This one names nobody.
   return Testflight.xcodebuild({ "-project", "ios/cosmic.xcodeproj", "-scheme", "cosmic", "-quiet", "-destination", "platform=iOS Simulator,name=" .. device,
-    "-derivedDataPath", "o/ios/build", "-resultBundlePath", "o/ios/test.xcresult", "ARCHS=arm64", "CODE_SIGNING_ALLOWED=NO", "COSMIC_COMMIT=" .. (Commit.now() or ""), "test" })
+    "-derivedDataPath", "o/ios/build", "-resultBundlePath", "o/ios/test.xcresult", "ARCHS=arm64", "CODE_SIGN_IDENTITY=-", "COSMIC_COMMIT=" .. (Commit.now() or ""), "test" })
 end
 
 local function upload(given: {string: string}): boolean

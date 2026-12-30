@@ -1,6 +1,10 @@
 import Host
 import Inside
 import UIKit
+import os
+
+/// What happens to a saved machine, for the log of the device. It holds nothing of the person.
+private let journal = Logger(subsystem: "as.cosmic.app", category: "machine")
 
 /// Draws the windows that static/home/apps/windows/main.tl holds, and reports the actions of the person to it. The page has a tag and columns, a column has
 /// a tag and windows, and a window has a tag and a body. The page makes no decisions about them. This is the form of static/app.js for the iPhone and the iPad.
@@ -16,6 +20,14 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   /// The folder with cosmic and the files of the machine.
   let parts: URL
   private var machine: Machine?
+  /// The programs of the open environment, while the app is closed.
+  private var nap: Nap { Nap(Places(disk: root.appendingPathComponent("disk")), build: Closed.build, safe: Closed(name)) }
+  /// When a saved machine went on, until its window program answers.
+  private var waits: Date?
+  /// Whether the program has sent its first state, and whether the machine runs the original programs, which the next start does not.
+  private var ready = false, plain = false
+  /// Whether the machine was saved while the app was in the background, and what lets the app work there.
+  private var asleep = false, works = UIBackgroundTaskIdentifier.invalid
   private(set) var look: Look
   /// The theme. The app keeps it, so that the next start has its colors at once.
   private var style: Style { didSet { if style != oldValue { UserDefaults.standard.set(try? JSONEncoder().encode(style), forKey: "theme") }; dress(); room() } }
@@ -75,10 +87,19 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
 
   // MARK: The machine
 
-  /// Starts the machine. With `plain` it runs the original of each program.
-  func start(plain: Bool = false) {
+  /// Starts the machine, or goes on with a saved one. With `plain` it runs the original of each program.
+  func start(plain: Bool = false) { blank(); run(plain) }
+  /// Takes away all that the last machine has shown.
+  private func blank() {
     failure?.removeFromSuperview(); failure = nil; folds(); lay([]); pictures = [:]; strip.first = nil
     (writing, calls, seen, chose, mine) = ([:], 0, 0, 0, nil); status.pieces = []; tag_.put("Loading cosmic"); tag_.words = []
+  }
+  /// The seconds that a saved machine has to answer. In a new process on GitHub's slow simulator it needs two.
+  private static let patience = 5.0
+  private func run(_ plain: Bool) {
+    self.plain = plain; ready = false; waits = nil
+    let kept = nap.take(disk: nil), saved = plain ? nil : kept
+    if plain { nap.forget() }
     do {
       let machine = Machine(try Inside(root: root, parts: parts, plain: plain), first: "/boot/main.tl", able: []); self.machine = machine
       machine.heard = { [weak self, weak machine] all in guard let self else { return }
@@ -87,10 +108,48 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
         self.setNeedsLayout()
       }
       machine.keeps = { [keys] in try keys.keep($0, for: $1) }
-      machine.failed = { [weak self, weak machine] why, faults in if let self, machine === self.machine { self.failed(why, faults) } }
-      try machine.start(keys: keys.all()); room()
+      machine.failed = { [weak self, weak machine] why, faults in
+        guard let self, machine === self.machine else { return }
+        // A saved machine that ends before it answers starts anew.
+        if self.waits != nil { journal.error("the saved machine ended: \(why, privacy: .public)"); self.start() } else { self.failed(why, faults) }
+      }
+      if try machine.start(keys: keys.all(), saved: saved) {
+        waits = Date()
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.patience) { [weak self, weak machine] in
+          if let self, let machine, machine === self.machine, self.waits != nil { journal.error("the saved machine did not answer"); self.stop(); self.start() }
+        }
+      } else { blank() }
+      room()
     } catch { failed("The machine did not start: \(error.localizedDescription)", "") }
   }
+  /// Saves the machine and ends it. The next start goes on with its programs.
+  func close() {
+    // A machine that hangs, or that did not start, is not worth saving.
+    guard let machine, !plain, waits.map({ $0.timeIntervalSinceNow > -Self.patience }) ?? ready else { return stop() }
+    calls += 1; machine.stores(n: calls)
+    self.machine = nil; let saved = nap.save(machine, disk: nil); if saved { journal.notice("the machine was saved") } else { journal.error("the machine was not saved") }
+  }
+
+  /// The app is in the background. iOS lets it work there for about half a minute, in which the programs go on. The machine is saved after 25 seconds of it, or
+  /// when iOS says that the time ends. A test in a simulator has no such end.
+  func goes_away() {
+    guard machine != nil, works == .invalid else { return }
+    write("page/ctl", "store")
+    works = UIApplication.shared.beginBackgroundTask { [weak self] in self?.sleeps() }
+    if works == .invalid { return sleeps() }
+    let one = works; DispatchQueue.main.asyncAfter(deadline: .now() + 25) { [weak self] in if let self, self.works == one { self.sleeps() } }
+  }
+  /// Saves the machine until the person comes back.
+  func sleeps() {
+    if machine != nil { close(); asleep = true }
+    ends_work()
+  }
+  /// The person is back. The windows still show what they did, and the program sends all of it again.
+  func wakes() {
+    ends_work()
+    if asleep { asleep = false; (writing, seen) = ([:], calls); run(plain) }
+  }
+  private func ends_work() { if works != .invalid { UIApplication.shared.endBackgroundTask(works); works = .invalid } }
   /// Ends the machine, after its programs have stored their state.
   func stop() { let machine = machine; self.machine = nil; machine?.stop() }
   /// Says why there is no machine, and gives the ways to start it. A change of the person in one of the programs can be the reason, which the original programs can repair.
@@ -99,11 +158,11 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     let view = Failure(look: look, faults: faults, [Piece(text: "Start again", link: "!again"), Piece(text: " "), Piece(text: "Use the original files", link: "!plain")] + folders.others(than: name)); failure = view; addSubview(view)
     view.go = { [weak self] link in if let name = Folders.name(in: link) { self?.opens(name) } else { self?.start(plain: link == "!plain") } }; setNeedsLayout()
   }
-  /// Ends the machine, and opens the environment `name`. If the name cannot be that of a folder, this one stays.
+  /// Closes this environment as the app does, and opens the environment `name`. If the name cannot be that of a folder, this one stays.
   private func opens(_ name: String) {
     if name == self.name { return say("This environment is open already") }
     do { try FileManager.default.createDirectory(at: folders.folder(name), withIntermediateDirectories: true) } catch { return say("This environment cannot open: \(error.localizedDescription)") }
-    stop(); (self.name, keys) = (name, Keychain(name)); drawings.forget(); start()
+    close(); (self.name, keys) = (name, Keychain(name)); drawings.forget(); start()
   }
 
   /// Writes `data` to `path`, as a program does.
@@ -144,7 +203,11 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
       seen = it.n ?? 0; writing = writing.filter { $0.value > seen }
       if let error = it.error { NSLog("%@", error) }
       map?.drops(seen)
-    case .ready: accessibilityIdentifier = name.isEmpty ? "ready" : "ready \(name)"; folders.ran(name)
+      if it.n == 0, let since = waits {
+        waits = nil; journal.notice("the saved machine answered after \(-since.timeIntervalSinceNow) s\(it.error.map { ": " + $0 } ?? "", privacy: .public)")
+        if it.error != nil { stop(); start() }
+      }
+    case .ready: ready = true; accessibilityIdentifier = name.isEmpty ? "ready" : "ready \(name)"; folders.ran(name)
     case .keep: if let host = it.host, let key = it.key { keep(key, for: host) }
     case .restart: stop(); start()
     case .switch: opens(it.name ?? "")

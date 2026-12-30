@@ -115,11 +115,21 @@ final class Test: XCTestCase {
     let words = clock.textViews.element(boundBy: 1); words.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 30, dy: 26)).tap(); sleep(1); picture("19 time")
     XCTAssert(clock.staticTexts["full time"].exists, "no box with the full time")
     runs("Info"); sleep(2); picture("20 info")
+    // A program goes on after the app was long in the background, and also after iOS has ended the app there. The first one shows its windows at once.
+    runs("cd guide && Shell"); let shell = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window ' AND identifier CONTAINS 'guide/+Shell'")).firstMatch, typed = shell.textViews.element(boundBy: 1)
+    waits(shell); typed.tap(); typed.typeText("x=kept\n"); sleep(1)
+    func back(_ how: String, _ more: String) {
+      XCUIDevice.shared.press(.home); sleep(45); if how == "ended" { app.terminate(); app.launch() } else { app.activate() }
+      waits(shell, 60); sleep(2); picture("20 back \(how)"); typed.tap(); typed.typeText("echo $x-\(more)\n"); sleep(2); picture("20 goes on \(how)")
+      XCTAssert((typed.value as? String)?.contains("\nkept-\(more)") == true, "\(how): \(typed.value ?? "")")
+    }
+    back("saved", "1"); back("ended", "2")
+    shell.buttons["Del"].tap(); XCTAssert(shell.waitForNonExistence(timeout: 5), "the Shell did not close")
     // An environment has other files, and the app opens it again at its next start.
     let work = app.descendants(matching: .any)["ready work"]
-    runs("Switch work"); waits(work, 60); waits(app.otherElements["window home.md"]); XCTAssert(guide.waitForNonExistence(timeout: 5), "the window of the first environment is still there"); picture("20a switched")
+    runs("Switch work"); waits(work, 60); waits(app.otherElements["window home.md"]); XCTAssert(app.otherElements["window +Info"].waitForNonExistence(timeout: 5), "the window of the first environment is still there"); picture("20a switched")
     app.terminate(); app.launch(); waits(work, 60)
-    runs("Switch"); waits(app.otherElements["window +Switch"]); sleep(1); picture("20b list"); runs("Switch /"); waits(app.descendants(matching: .any)["ready"], 60); waits(guide); picture("20c back")
+    runs("Switch"); waits(app.otherElements["window +Switch"]); sleep(1); picture("20b list"); runs("Switch /"); waits(app.descendants(matching: .any)["ready"], 60); waits(app.otherElements["window +Info"]); picture("20c back")
     // The map shows all windows, and a tap opens one.
     let home = app.otherElements["window home.md"]
     app.buttons["Map"].firstMatch.tap(); let small = app.buttons["map home.md"]; waits(small); picture("21 map")
