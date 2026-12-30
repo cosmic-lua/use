@@ -191,7 +191,9 @@ local function claude_at(path: string, home: string, told: mut {string}): (Net.L
         if not (first is string) then return end
         told[#told + 1] = first
         local words: mut {string} = { ROOT .. "/tests/computer/claude" }
-        for _, word in ipairs(assert(Json.decode_array(first))) do words[#words + 1] = assert(Json.string_of(word)) end
+        for _, word in ipairs(assert(Json.decode_array(first))) do
+          words[#words + 1] = assert(Json.string_of(word))
+        end
         local child <close> = assert(Child.start(words, { cwd = home, env = env, stdin = "stream", stdout = "stream", ends_with_parent = true, timeout_ns = Child.FOREVER }))
         local hearing = Poll.spawn(function()
           local _, _ = Stream.copy(assert(child.stdout_stream), conn)
