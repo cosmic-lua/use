@@ -261,7 +261,7 @@ end
 --- Returns whether the time `ends` of [`end_of`] is over.
 local function late(ends?: integer): boolean return ends ~= nil and Clock.monotonic_ns() > ends end
 
---- The maximum number of bytes that `shell` returns. cosmic.agent refuses a longer answer of a call.
+--- The number of bytes of the output that `shell` returns of a longer one. cosmic.agent refuses a longer answer of a call.
 local OUTPUT_MOST <const> = 500000
 
 --- What the programs of the model call by lib/window.tl, because only this program can do it.
@@ -288,6 +288,8 @@ local CALLS <const>: {string: function(input: Tools.Object, context: Tools.Conte
       -- The program can end before the answer comes, and then this task is cancelled.
       if Clock.sleep(Clock.ms(50)) == nil or inbox:stopping() then
         left = true
+        -- It can also have come during this sleep.
+        if answer ~= nil then put({ kind = "answer", name = name, text = answer or "", person = person }, "steer") end
         return bad("stopped before the answer. You receive the answer automatically")
       end
       count = count + 1
@@ -318,6 +320,32 @@ local CALLS <const>: {string: function(input: Tools.Object, context: Tools.Conte
     list(block)
     busy()
     return good("Done.")
+  end,
+  comments = function(input: Tools.Object, _: Tools.Context): Tools.Result
+    local where = word(input, "where")
+    local found, unread = Comments.find(where, cwd, own)
+    if found == nil then return bad(unread) end
+    local text = Comments.listed(found, unread, input["all"] == true)
+    step("read the comments" .. (if where ~= "" then " in [" .. where .. "](<" .. where .. ">)" else "" end))
+    return good(if text == "" then "There are none." else text end)
+  end,
+  answer = function(input: Tools.Object, _: Tools.Context): Tools.Result
+    local id, words, closed = word(input, "id"), word(input, "words"), Json.boolean_of(input["closed"])
+    if closed == nil and String.trim(words) == "" then
+      return bad("the words are empty. Write an answer, or close the comment")
+    end
+    local ok, why = Comments.change(id, cwd, words, closed)
+    if ok == nil then return bad(why) end
+    local name = id:match("^(.*)#") or id
+    step((if closed == true then "closed" elseif closed == false then "opened" else "answered" end) .. " the comment on [" .. name .. "](<" .. name .. ">)" .. (if words ~= "" then ": " .. words else "" end))
+    return good("")
+  end,
+  comment = function(input: Tools.Object, _: Tools.Context): Tools.Result
+    local name, words = word(input, "name"), word(input, "words")
+    local ok, why = Comments.add(name, cwd, word(input, "on"), words)
+    if ok == nil then return bad(why) end
+    step("commented on [" .. name .. "](<" .. name .. ">): " .. words)
+    return good("")
   end,
   shell = function(input: Tools.Object, context: Tools.Context): Tools.Result
     local line, ends = word(input, "line"), end_of(context)
@@ -781,7 +809,7 @@ local function serve()
     if stores then tell("*This conversation is not stored: " .. tostring(why) .. "*") end
     stores = false
   end
-  --- Runs the programs of the model. They can load the modules of cosmic, and those of the home folder, such as lib.window.
+  --- Runs the programs of the model. They can load the modules of cosmic, and those that this program can load, such as lib.window.
   local worker = Worker.new()
   --- Returns an agent with the backend `on`, which continues `stored`.
   local function made(on: Choice.Backend, stored?: Sessions.Loaded): Agent.Session

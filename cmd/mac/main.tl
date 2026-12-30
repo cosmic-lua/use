@@ -184,7 +184,7 @@ local function check()
   assert(Fs.mkdirs(OUT .. "/check"))
   local process, address = computer()
   -- A server that answers what it gets.
-  local echo = assert(Net.listen(Net.unix(assert(Fs.absolute(OUT .. "/check/person/echo.sock")))))
+  local echo = assert(Net.listen(Net.unix(assert(Fs.absolute(OUT .. "/check/person")) .. "/echo.sock")))
   local serving = Poll.spawn(function()
     while true do
       local conn, _ = echo:accept()
