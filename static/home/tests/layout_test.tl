@@ -25,6 +25,22 @@ local function columns(desk: Desk, wanted: string)
   assert(is == wanted, is .. " and not " .. wanted .. "\n" .. desk:picture())
 end
 
+--- Returns the names of the windows of each column, sorted.
+local function columns_of(desk: Desk): {string}
+  local names, n = desk:names(), 0
+  local out: mut {string} = {}
+  for i, ids in ipairs(desk.columns) do
+    local all: mut {string} = {}
+    for _ in ipairs(ids) do
+      n = n + 1
+      all[#all + 1] = names[n]!
+    end
+    table.sort(all)
+    out[i] = table.concat(all, " ")
+  end
+  return out
+end
+
 --- Returns the demo, its agent and what types for them without most of the time that a person needs to read.
 local function quick_demo(): {string: string | false}
   local out: mut {string: string | false} = {}
@@ -38,10 +54,10 @@ end
 
 local function test_new_windows_go_where_there_is_space()
   Desk.run(function(desk)
-    -- Output goes to a new column, and more of it below a short text there.
+    -- The first output goes to a new column, and more of it below a short text there.
     desk:line("home.md", "echo done")
     desk:text("+echo", "done")
-    desk:line("home.md", "nosuch")
+    desk:line("home.md", "win run --column 2 nosuch")
     desk:text("+nosuch", "not found")
     columns(desk, "home.md | +echo +nosuch")
     -- A file goes below the window that opened it, or into blank space.
@@ -57,6 +73,46 @@ local function test_new_windows_go_where_there_is_space()
     desk:press("home.md", "Del")
     columns(desk, "long.txt a.md | +echo +nosuch")
   end, { files = { ["a.md"] = "one\n", ["b.md"] = "two\n", ["long.txt"] = ("line\n"):rep(200) } })
+end
+
+local function test_output_opens_in_the_column_of_the_window_that_started_it()
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb a.md")
+    desk:window("a.md")
+    desk:line("home.md", "win plumb b.md")
+    desk:window("b.md")
+    desk:line("a.md", "Move 2")
+    desk:line("b.md", "Move 3")
+    columns(desk, "home.md | a.md | b.md")
+    -- A line, a program that a program starts, an error and a window without a file.
+    desk:line("home.md", "echo one")
+    desk:text("+echo", "one")
+    desk:line("a.md", "win run sh two.sh")
+    desk:text("+sh", "two")
+    desk:line("a.md", "+Plan")
+    desk:window("+Plan")
+    desk:line("a.md", "Swap 9b")
+    desk:text("+Errors", "Swap")
+    local rows = columns_of(desk)
+    assert(rows[1] == "+echo home.md" and rows[2] == "+Errors +Plan +sh a.md" and rows[3] == "b.md", desk:picture())
+    -- No window started a line in the tag of the page.
+    desk:line("page", "date")
+    desk:window("+date")
+    rows = columns_of(desk)
+    assert(rows[1] == "+echo home.md" and table.concat(rows, " ", 2):find("+date", 1, true) ~= nil, desk:picture())
+  end, { files = { ["a.md"] = "one\n", ["b.md"] = "two\n", ["two.sh"] = "echo two" } })
+end
+
+local function test_an_error_of_a_window_that_was_closed_shows()
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb a.md")
+    desk:window("a.md")
+    desk:line("a.md", "Move 2")
+    columns(desk, "home.md | a.md")
+    desk:ctl("a.md", "del\nSwap 9b")
+    desk:text("+Errors", "Swap")
+    assert(desk:has("a.md") == nil, desk:picture())
+  end, { files = { ["a.md"] = "one\n" } })
 end
 
 local function test_a_name_in_the_tag_of_the_page_opens_the_file()
@@ -139,9 +195,9 @@ local function test_tidy_closes_the_output_of_programs_that_ended()
     desk:line("home.md", "+Plan")
     desk:type("+Plan", "keep this")
     desk:press("page", "Tidy")
-    columns(desk, "home.md | +Plan")
+    columns(desk, "home.md +Plan")
     desk:ctl("+Plan", "hide")
-    columns(desk, "home.md |")
+    columns(desk, "home.md")
     -- A hidden text stays, and comes back by its name.
     local again = Desk.again(desk)
     again:line("home.md", "+Plan")

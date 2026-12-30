@@ -50,6 +50,11 @@ function Shown.short(text: string): string
   return assert(MONTHS[its.month]):sub(1, 3) .. " " .. tostring(its.day) .. (if its.year == now.year then "" else ", " .. tostring(its.year) end)
 end
 
+--- Returns the element for the time `text`: the short form, with the full one behind it.
+local function timed(text: string): string
+  return '<time datetime="' .. text .. '" data-short="' .. Shown.short(text) .. '" data-long="' .. Shown.long(text) .. '" tabindex="0">'
+end
+
 --- Returns `text`, which is HTML without tags, with a link for each address.
 local function linked(text: string): string
   if text:find(":%d") == nil then return text end
@@ -302,7 +307,7 @@ local function paged(text: string, reader?: Places.Reader, view?: function(name:
     local time = if name == "time" then tag:match('datetime="([^"]*)"') else nil end
     if time ~= nil then
       times[#times + 1] = time
-      tag = String.cut(tag, #tag - 1) .. ' data-short="' .. Shown.short(time) .. '" data-long="' .. Shown.long(time) .. '" tabindex="0">'
+      tag = timed(time)
     end
     out[#out + 1] = tag
   end
@@ -316,6 +321,14 @@ function Shown.page(text: string, view?: function(name: string, text: string): s
   local reader = Places.reader(text)
   local html, times = paged(text, reader, view, image)
   return { html = html, places = reader:places(), times = times }
+end
+
+--- Renders a text of a comment: who wrote it and how long ago, then the text, in the same line if it begins with a paragraph.
+function Shown.said(by: string, at: string, text: string): string
+  local html = Shown.page(text).html
+  local safe = Html.raw(Html.escape(at))
+  local who = "<b>" .. Html.raw(Html.escape(by)) .. "</b> " .. (if at == "" then "" else timed(safe) .. safe .. "</time> " end)
+  return if String.starts_with(html, "<p>") then "<p>" .. who .. html:sub(4) else "<p>" .. String.trim(who) .. "</p>" .. html end
 end
 
 --- Renders a line of Markdown with a link for each address in it. With `from`, the byte of the line in its text, the HTML has signs.

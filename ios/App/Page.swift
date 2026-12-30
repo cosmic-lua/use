@@ -173,7 +173,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     if !path.hasSuffix("/ctl") { writing[path] = calls }
     var more = lines > 0 ? ["lines": lines] : [:]; if let at { more["at"] = at }
     // The last update of the text in which the person made this change or this selection. The program keeps what others have added since.
-    if path.hasSuffix("/body") || path.hasSuffix("/ctl"), let on = windows[String(path.prefix { $0 != "/" })]?.on { more["on"] = on }
+    if path.hasSuffix("/body") || path.hasSuffix("/ctl") || path.hasSuffix("/sel"), let on = windows[String(path.prefix { $0 != "/" })]?.on { more["on"] = on }
     machine?.call(path, data, n: calls, more)
   }
   /// The box with the full time of a short one.
@@ -248,6 +248,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
       }
     case .marks: one?.mark(it.marked ?? [])
     case .colors: one?.color(it.colors?.all, units: it.units)
+    case .sel: if let one { write("\(one.id)/sel", json(one.dot)) }
     case .info: write("page/info", Facts.text("app for the iPhone and iPad", size: bounds.size, scale: Double(traitCollection.displayScale), disk: root.appendingPathComponent("disk"), locked: false, keys: keys.all().keys.filter { !$0.contains(" ") }.sorted(), name: name, folders: folders))
     case .sections: one?.outline(it.sections ?? [], units: it.units)
     case .mode: its?.means(it.how, it.jump == true)

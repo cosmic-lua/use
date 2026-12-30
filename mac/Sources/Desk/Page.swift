@@ -235,7 +235,7 @@ public final class Page: NSView, Owner {
     if !path.hasSuffix("/ctl") { writing[path] = calls }
     var more = lines > 0 ? ["lines": lines] : [:]; if let at { more["at"] = at }
     // The last update of the text in which the person made this change or this selection. The program keeps what others have added since.
-    if path.hasSuffix("/body") || path.hasSuffix("/ctl"), let on = windows[String(path.prefix { $0 != "/" })]?.on { more["on"] = on }
+    if path.hasSuffix("/body") || path.hasSuffix("/ctl") || path.hasSuffix("/sel"), let on = windows[String(path.prefix { $0 != "/" })]?.on { more["on"] = on }
     machine?.call(path, data, n: calls, more)
   }
   /// The pictures in the texts, by path, with the version of each file.
@@ -272,6 +272,7 @@ public final class Page: NSView, Owner {
     case .restart: stop(); start()
     case .switch: opens(it.name ?? "")
     case .lock: lock()
+    case .sel: if let one { write("\(one.id)/sel", json(one.dot)) }
     case .info: write("page/info", Facts.text("app for the Mac", size: bounds.size, scale: window.map { Double($0.backingScaleFactor) }, disk: places.disk, locked: key != nil, keys: keys.all().keys.filter { !$0.contains(" ") }.sorted(), name: opened.name, folders: folders))
     case .map: show_map()
     case .talk: speak(one)
@@ -298,7 +299,7 @@ public final class Page: NSView, Owner {
     case .body: if it.anew == true, let one { one.top = -.greatestFiniteMagnitude; one.follows = true }; one?.set(it.text ?? "", n: it.n); room()
     case .more: one?.add(it.text ?? "", n: it.n); room()
     case .html: one?.draw(it.html ?? "", it.places ?? []); room()
-    case .times: windows.values.forEach { $0.sheet.tell(it.times?.all ?? [:]) }
+    case .times: windows.values.forEach { $0.sheet.tell(it.times?.all ?? [:]); $0.groups.tell(it.times?.all ?? [:]) }
     case .picture: if let file = it.name { took(file, it.data.flatMap { Data(base64Encoded: $0) }) }
     case .marks: one?.mark(it.marked ?? [])
     case .drawing where it.id == "page": if let one = current ?? first { one.choose(); one.tag_.does("draw", "") }

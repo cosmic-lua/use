@@ -2,6 +2,7 @@
 
 local Clock = require("cosmic.clock")
 local Desk = require("tests.desk")
+local Fs = require("cosmic.fs")
 local String = require("cosmic.string")
 local Test = require("cosmic.test")
 
@@ -37,6 +38,24 @@ local function said(desk: Desk, words: string): string
   return desk:over("+win").body
 end
 
+--- An app starts in the home folder, so it finds the modules in lib/ and its own ones. With lib/link.tl it works in the folder where it was run. A
+--- line in Shell that starts such a program without its name does not get the folder where Shell was run.
+local function test_an_app_finds_its_modules_from_the_home_folder()
+  Desk.run(function(desk)
+    desk:line("home.md", "cd proj; Parts; Plain")
+    desk:text("proj/+Parts", "part " .. desk.home .. "/proj\nplain " .. desk.home .. "\n")
+    desk:line("home.md", "cd proj; Shell")
+    desk:text("proj/+Shell", "$ ")
+    desk:types("proj/+Shell", "cd; cosmic $HOME/apps/Parts/main.tl\n")
+    desk:text("+Shell", "part " .. desk.home .. "\n")
+    assert(Fs.lstat(desk.home .. "/apps/Parts/lib") == nil and Fs.lstat(desk.home .. "/apps/windows/lib") == nil)
+  end, { files = {
+    ["proj/a.txt"] = "", ["apps/Parts/part.tl"] = 'local record Part\n  word: string\nend\nPart.word = "part"\nreturn Part\n',
+    ["apps/Parts/main.tl"] = 'local type _ = require("lib.link")\nlocal Part = require("apps.Parts.part")\nprint(Part.word .. " " .. assert(require("cosmic.sys").getcwd()))\n',
+    ["apps/Plain/main.tl"] = 'print("plain " .. assert(require("cosmic.sys").getcwd()))\n',
+  } })
+end
+
 local function test_programs_ask_and_answer_one_another()
   Desk.run(function(desk)
     -- The first one compiles the program. A second one that starts at the same time can wait for that, and says so in its window.
@@ -61,6 +80,32 @@ local function test_programs_ask_and_answer_one_another()
     assert(said(desk, "win ask +Echo back") == "you said back\n", desk:picture())
     assert(said(desk, "win say home.md x") == "win: home.md/say: the program of that window does not take lines\nexit 1\n", desk:picture())
   end, { files = { ["apps/Echo/main.tl"] = ECHO } })
+end
+
+local function test_a_program_reads_what_the_person_selected()
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb s.md")
+    desk:window("s.md")
+    local count = 0
+    --- Returns what `win cat s.md/sel` prints.
+    local function selected(): string
+      count = count + 1
+      local name = "out" .. tostring(count)
+      desk:line("home.md", "win cat s.md/sel > part; mv part " .. name)
+      return desk:wait("the file " .. name, function(): string? return desk:file(name) end)
+    end
+    assert(selected() == "", selected())
+    -- The window of the person is another one, and the program has not heard of the selection.
+    desk:select("s.md", "two cups")
+    local its = selected()
+    assert(its:find("[s.md:3](<./s.md:3", 1, true) == 1 and its:find("\n\n> two cups\n", 1, true) ~= nil, its)
+    desk:line("home.md", "printf 'New\\n\\n# Soup\\n\\nBuy two cups.\\n' | win write s.md/body")
+    desk:text("s.md", "New")
+    desk:select("s.md", "two cups")
+    assert(selected():find("[s.md:5](", 1, true) == 1, selected())
+    desk:select("s.md", "")
+    assert(selected() == "", selected())
+  end, { files = { ["s.md"] = "# Soup\n\nBuy two cups.\n" } })
 end
 
 local function test_a_program_gets_the_id_of_what_it_opens()

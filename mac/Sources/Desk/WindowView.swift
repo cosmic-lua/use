@@ -124,6 +124,8 @@ final class WindowView: Plain, Owner {
     guard let look = page?.look else { return }
     let high = barHeight, wide = bounds.width, (right, middle, sign) = widths, below = look.style.tags == "bottom"
     let top = below ? bounds.height - high : 0
+    // The program needs the new height of a tag for a window of a fixed height.
+    if bar.frame.height != high { page?.room() }
     bar.frame = NSRect(x: 0, y: top, width: wide, height: high); under.frame = NSRect(x: 0, y: below ? top : top + high - 1, width: wide, height: 1)
     handle.frame = NSRect(x: 12, y: top + 6 + ((look.tall - 14) / 2).rounded(), width: handle.wide, height: 14)
     tag_.setFrameOrigin(NSPoint(x: 12 + handle.wide, y: top)); status.frame = NSRect(x: wide - right, y: top, width: right, height: high - 1); if sign > 0 { orbit.frame = NSRect(x: wide - right - middle - sign, y: top + 6 + (look.mono.pointSize * 0.175).rounded(), width: orbit.side, height: orbit.side) }; says.frame = NSRect(x: wide - right - middle, y: top, width: middle, height: high - 1)

@@ -64,7 +64,8 @@ local function test_an_update_of_the_home_folder()
     put(files .. "gone.md", "old file\n")
     put(files .. "apps/win/x.tl", "old part\n")
     local out = start(root, [[cd; cat agent.md gone.md apps/win/x.tl; echo '# MINE' >> apps/Counter/main.tl; echo mine > themes/day-night.tl
-      mkdir -p .config/cosmic; echo '{"anthropic":"x"}' > .config/cosmic/agent-keys.json; echo mine > kept.md; rm agent.md]])
+      mkdir -p .config/cosmic; echo '{"anthropic":"x"}' > .config/cosmic/agent-keys.json; echo mine > kept.md; rm agent.md
+      ln -s ../../lib apps/Counter/lib; ln -s ../../views apps/Clock/lib]])
     assert(out == "old agent\nold file\nold part\n", out)
     -- The new one.
     put(files .. "agent.md", agent)
@@ -72,11 +73,13 @@ local function test_an_update_of_the_home_folder()
     assert(Fs.remove(files .. "apps/win/x.tl"))
     put(files .. "apps/Counter/main.tl", assert(Fs.read(files .. "apps/Counter/main.tl")) .. "-- new\n")
     local heard: mut {string} = {}
-    out = start(root, "cd; cat keys.json; echo; ls . apps/win; tail -n 1 apps/Counter/main.tl; cat themes/day-night.tl kept.md; cat apps/win/main.tl agent.md", heard)
+    out = start(root, "cd; cat keys.json; echo; ls . apps/win; ls -d apps/*/lib; tail -n 1 apps/Counter/main.tl; cat themes/day-night.tl kept.md; cat apps/win/main.tl agent.md", heard)
     assert(out:find("key:api.anthropic.com", 1, true) ~= nil and heard[1]!:find('"key":"x"', 1, true) ~= nil, out)
     -- The words after the program say what the host can do, which is not to draw.
     assert(heard[1]!:find("List Map Talk |", 1, true) ~= nil, heard[1])
     assert(out:find("main.tl\n", 1, true) ~= nil and out:find("x.tl", 1, true) == nil and out:find("gone.md", 1, true) == nil, out)
+    -- The links of an older version are gone. A link of the person stays.
+    assert(out:find("apps/Clock/lib\n", 1, true) ~= nil and out:find("Counter/lib", 1, true) == nil, out)
     assert(out:find("# MINE\nmine\nmine\n" .. app .. agent, 1, true) ~= nil, out)
   end)
 end

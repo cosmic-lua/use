@@ -241,9 +241,8 @@ function Docs.ready(): (true) | (nil, Failure)
   end
   if state == "done" or Fs.stat(NAMES) ~= nil then return true end
   state = "started"
-  local folder = Own.app("Docs")
-  Own.link(folder)
-  local result, why = run({ assert(Proc.executable()), "main.tl", "--lay" }, folder)
+  local program = Own.app("Docs")
+  local result, why = run({ assert(Proc.executable()), program, "--lay" }, Own.base(program))
   state = if result ~= nil and Child.shell_status(result) == 0 then "done" else "" end
   if result == nil then return nil, why end
   if state == "" then

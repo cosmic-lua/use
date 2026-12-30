@@ -32,18 +32,16 @@ function Builds.make(ui: string, to: string, more?: {string})
     all[#all + 1] = "local type _ = require(\"lib." .. name:gsub("%.tl$", "") .. "\")\n"
   end
   assert(Fs.write(work .. "/home/main.tl", table.concat(all)))
-  local words: mut {string} = { assert(Proc.executable()), "compile", "--pack", to, work .. "/boot/main.tl", work .. "/home/main.tl" }
+  local words: mut {string} = { assert(Proc.executable()), "compile", "--pack", assert(Fs.absolute(Fs.dirname(to))) .. "/" .. Fs.basename(to), work .. "/boot/main.tl", work .. "/home/main.tl" }
   for _, app in ipairs(APPS) do
     local home = work .. "/home/apps/" .. app
     copied(ui .. "/home/apps/" .. app .. "/main.tl", home .. "/main.tl")
-    -- As in the machine (`Own.link`).
-    assert(Fs.symlink("../../lib", home .. "/lib"))
     words[#words + 1] = home .. "/main.tl"
   end
   for _, path in ipairs(more or {}) do
-    words[#words + 1] = path
+    words[#words + 1] = assert(Fs.absolute(path))
   end
-  local ran = assert(Child.run(words, { timeout_ns = Clock.seconds(120) }))
+  local ran = assert(Child.run(words, { cwd = work .. "/home", timeout_ns = Clock.seconds(120) }))
   assert(Child.shell_status(ran) == 0, "the programs of a start did not compile")
 end
 

@@ -183,6 +183,8 @@ local record Host
     "switch"
     --- Say how the host is now: it writes [`Facts`] in JSON to `page/info`.
     "info"
+    --- Say what the person has selected in the window `id`: write the JSON of `held` to `ID/sel`.
+    "sel"
   end
 
   --- A window in the layout, with its share of the space.
@@ -306,10 +308,8 @@ local record Host
   ---
   --- `# One *two*` is `<h1>One <em>two</em></h1>` with the places `[0,2,4,0,1,3]`: `One ` is at 2, and `two` at 7.
   type Places = {integer}
-  --- A text of a comment, also as HTML. `at` is its time, as in RFC 3339, or "". `by` is the name of the agent that wrote it. The person has none.
+  --- A text of a comment. Its HTML begins with who wrote it and with the time, which is a `time` as in a rendered text.
   record Said
-    at: string
-    by?: string
     text: string
     html: string
   end

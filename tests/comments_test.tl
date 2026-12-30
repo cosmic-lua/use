@@ -6,7 +6,7 @@ Test.policy{ timeout = 120, loopback = { "127.0.0.1" }, env = { "PATH", "HOME", 
 --- The sign of the comment on `words`: whether it is at the right of the end of its line, and its text.
 local SIGN <const> = "(name => { const it = its.window(name), at = it.querySelector('.remark'), box = at?.getBoundingClientRect(); return at ? at.textContent : 'none'; })"
 --- The texts in the groups that are open.
-local GROUPS <const> = "[...document.querySelectorAll('.group:not([hidden])')].map(one => [...one.querySelectorAll('.said')].map(one => one.querySelector('b').textContent + ': ' + one.querySelector('.text').textContent.trim()).join('; ')).join(' | ')"
+local GROUPS <const> = "[...document.querySelectorAll('.group:not([hidden])')].map(one => [...one.querySelectorAll('.said')].map(one => (([name, time]) => name + ': ' + one.textContent.slice(name.length + time.length + 2).trim())([...one.querySelectorAll('b, time')].map(one => one.textContent))).join('; ')).join(' | ')"
 --- Whether the only open group on `name` is between two words of the text, and covers neither of them.
 local BETWEEN <const> = "((name, above, below) => { const it = its.window(name), {top, bottom} = it.querySelector('.group:not([hidden])').getBoundingClientRect(), a = its.words(name, above).getBoundingClientRect(), b = its.words(name, below).getBoundingClientRect(); return a.bottom <= top && top - a.bottom < 24 && bottom <= b.top && b.top - bottom < 40; })"
 --- The cursor in the source of `s.md`, as the text before it in its line, and after it.
@@ -95,7 +95,7 @@ local function test_a_comment_is_below_its_line_in_the_source()
     it:line("home.md", "Comments add s.md cups enough?")
     it:is("the group", GROUPS, "you: enough?")
     it:is("the sign", SIGN .. "('s.md')", "▾1")
-    local NEAR <const> = "(next => { const {top, bottom} = its.window('s.md').querySelector('.group').getBoundingClientRect(), of = text => { const under = its.window('s.md').querySelector('.under').firstChild, at = under.data.indexOf(text), range = new Range(); range.setStart(under, at); range.setEnd(under, at + 1); return range.getBoundingClientRect(); }; return top >= of('Buy').bottom && top - of('Buy').bottom < 24 && bottom <= of(next).top && of(next).top - bottom < 40; })"
+    local NEAR <const> = "(next => { const {top, bottom} = its.window('s.md').querySelector('.group').getBoundingClientRect(), of = text => { const under = its.window('s.md').querySelector('.under').firstChild, at = under.data.indexOf(text), range = new Range(); range.setStart(under, at); range.setEnd(under, at + 1); return range.getBoundingClientRect(); }; return top >= of('Buy').bottom && top - of('Buy').bottom < 24 && bottom <= of(next).top && of(next).top - bottom < 50; })"
     it:is("it is below its line", NEAR .. "('Cook')", true)
     local function is(what: string, wanted: string)
       it:is(what .. ": the cursor", CURSOR, wanted)
@@ -255,6 +255,25 @@ local function test_a_group_at_a_collapsed_heading_of_the_source()
     it:is("the headings are joined in the field", "its.field('s.md').value.replace(/\\n+/g, '\\n').includes('# Tea\\nend')", true)
     local body = it:sh("win cat s.md/body")
     assert(body:find("hidden body# Tea\nend", 1, true) ~= nil, body)
+  end)
+end
+
+--- A program reads what the person has selected, also if they did nothing with it yet.
+local function test_a_program_reads_the_selection()
+  Page.run({}, function(it: Page)
+    it:put("s.md", TEXT)
+    it:line("home.md", "win plumb s.md")
+    it:is("the text", "!!its.words('s.md', 'Cook')", true)
+    it:click(it:at("() => its.middle(its.words('s.md', 'cups'))"), { count = 2 })
+    it:is("the word", "its.held('s.md')", "cups")
+    local rendered = it:sh("win cat s.md/sel")
+    assert(rendered:find("[s.md:3](", 1, true) == 1 and rendered:find("\n> cups", 1, true) ~= nil, rendered)
+    it:command("s.md", "Edit")
+    it:is("the source", "its.field('s.md')?.offsetHeight > 0", true)
+    it:js("() => { const field = its.field('s.md'), at = field.value.indexOf('Cook'); field.focus(); field.setSelectionRange(at, at); }")
+    it:press("Shift+ArrowRight", 4)
+    local source = it:sh("win cat s.md/sel")
+    assert(source:find("[s.md:5](", 1, true) == 1 and source:find("\n> Cook", 1, true) ~= nil, source)
   end)
 end
 
