@@ -5936,7 +5936,7 @@ local function keep()
     all[#all + 1] = id
     files[id .. ".json"] = true
     if file ~= nil then files[file] = true end
-    ok, why = Kept.write(id .. ".json", assert(Json.encode(record)))
+    ok, why = Kept.record(id, assert(Json.encode(record)))
   end
   -- The page names its windows, so it comes after them, and the files of the windows that are gone go last.
   if ok ~= nil then
@@ -6029,7 +6029,7 @@ local function back(): boolean
     local one = Json.object_of(if id ~= nil then Json.decode_object(Kept.read(id .. ".json") or "") else row end) or {}
     local column = one["column"] == true
     if one["id"] == nil then continue end
-    local body = if Json.string_of(one["text"]) ~= nil then Kept.read(Json.string_of(one["text"])!) else Json.string_of(one["body"]) end
+    local body = if Json.string_of(one["text"]) ~= nil then Kept.text(id or "", Json.string_of(one["text"])!) else Json.string_of(one["body"]) end
     local part: Part = { id = Json.string_of(one["id"]) or "", tag = Json.string_of(one["tag"]) or "", size = Json.number_of(one["size"]) or 1, offered = Json.string_of(one["offered"]) or "",
       windows = if column then {} else nil end, body = body or "", rendered = one["rendered"] == true, changed = one["changed"] == true, blank = one["blank"] == true, input = one["input"] == true or one["asks"] == true, where = some(one["where"]), order = some(one["order"]), ran = if one["ran"] == "agent" then "Agent" else some(one["ran"]) end, past = lines_in(one["past"]), steps = Updates.restored(one["steps"]), undone = Updates.restored(one["undone"]), followers = {} }
     part.console, part.asker, part.holds = Json.integer_of(one["console"]), Json.string_of(one["asker"]), some(one["holds"])

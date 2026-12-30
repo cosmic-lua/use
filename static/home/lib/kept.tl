@@ -1,6 +1,6 @@
 --- Stores the state of the windows in the folder `.windows`: `page.json`, and for each window its record, `ID.json`, and the file of its text.
 ---
---- A program that prints causes a store each time, and one letter more must not write all windows again. So `write` knows what it wrote last, and writes
+--- A program that prints causes a store each time, and one letter more must not write all windows again. So this module knows what it wrote last, and writes
 --- only what changed.
 
 local Clock = require("cosmic.clock")
@@ -23,6 +23,14 @@ local BEFORE <const> = Own.HOME .. "/.windows.json"
 local written: mut {string: string} = {}
 --- The file with the text of each window.
 local texts: mut {string: string} = {}
+--- The older files with texts of each window, which its stored record can still name.
+local older: mut {string: mut {string}} = {}
+
+--- Returns the text of the file `name`, or nil if there is none.
+function Kept.read(name: string): string?
+  local text, _ = Fs.read(FOLDER .. "/" .. name)
+  return text
+end
 
 --- Stores `text` in the file `name`, whole or not at all.
 function Kept.write(name: string, text: string): (true) | (nil, Failure)
@@ -50,6 +58,14 @@ local function put(fd: integer, text: string, at: integer): (true) | (nil, strin
   return true
 end
 
+--- Notes that the file `name` is no longer the text of the window `id`.
+local function replaced(id: string, name: string)
+  written[name], texts[id] = nil, nil
+  local all = older[id] or {}
+  older[id] = all
+  all[#all + 1] = name
+end
+
 --- Stores the text of the window `id`, and returns the name of its file. If the text got longer after its first part, only what changed is written, at the
 --- same time. Any other text gets a new file, so that the record of the window, which names the file, fits its text until the next one is stored.
 function Kept.follow(id: string, text: string): (string) | (nil, Failure)
@@ -64,24 +80,38 @@ function Kept.follow(id: string, text: string): (string) | (nil, Failure)
     local name = id .. "." .. tostring(Clock.now_ns()) .. ".text"
     local ok, why = Kept.write(name, text)
     if ok == nil then return nil, why end
+    if before ~= nil then replaced(id, before) end
     texts[id] = name
     return name
   end
   -- After a failure, nobody knows what the file has.
-  written[before], texts[id] = nil, nil
+  written[before] = nil
   local path = FOLDER .. "/" .. before
   local fd, unopened, opening = sys.open(path, sys.O_WRONLY)
   if fd == nil then return nil, Failure.of_errno(opening, unopened, path) end
   local ok, why, errno = put(fd, text, math.min(at, #was))
   local _, _ = sys.close(fd)
   if ok == nil then return nil, Failure.of_errno(errno, why, path) end
-  written[before], texts[id] = text, before
+  written[before] = text
   return before
 end
 
---- Returns the text of the file `name`, or nil if there is none.
-function Kept.read(name: string): string?
-  local text, _ = Fs.read(FOLDER .. "/" .. name)
+--- Stores the record of the window `id`, which names the file of its text, and removes the files that older records named. Without that, a disk that is
+--- nearly full would get fuller while the store of another window fails.
+function Kept.record(id: string, text: string): (true) | (nil, Failure)
+  local ok, why = Kept.write(id .. ".json", text)
+  if ok == nil then return nil, why end
+  for _, name in ipairs(older[id] or {}) do
+    local _, _ = Fs.remove(FOLDER .. "/" .. name)
+  end
+  older[id] = nil
+  return true
+end
+
+--- Returns the text of the window `id` in the file `name`, to which later stores then add.
+function Kept.text(id: string, name: string): string?
+  local text = Kept.read(name)
+  if text ~= nil then written[name], texts[id] = text, name end
   return text
 end
 
@@ -107,6 +137,7 @@ end
 
 --- Moves the state to `.windows.old`, or `.windows.json.old`, so that the next one begins from nothing.
 function Kept.leave(): (true) | (nil, Failure)
+  written, texts = {}, {}
   if Fs.stat(BEFORE) ~= nil then
     local moved, why = Fs.rename(BEFORE, BEFORE .. ".old")
     if moved == nil then return nil, why end

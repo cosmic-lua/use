@@ -31,12 +31,16 @@ local function test_output_adds_to_the_stored_text()
     desk:put("go", "")
     desk:text("+seq", "more\n")
     assert(stored(desk, window.id, body .. "more\n") == first, "the text is written again as a whole")
+    -- A text that is as long as before, or shorter, gets another file.
+    local shorter = body:sub(1, -6)
+    desk:write(window.id .. "/body", shorter)
+    assert(stored(desk, window.id, shorter) ~= first)
+    desk:write(window.id .. "/body", body .. "more\n")
+    local last = stored(desk, window.id, body .. "more\n")
     local again = Desk.again(desk)
     assert(again:text("+seq", "more\n").body == body .. "more\n")
-    -- A shorter text gets another file, and the older one goes.
-    local whole = assert(file_of(again, window.id))
-    again:write(window.id .. "/body", "short\n")
-    assert(stored(again, window.id, "short\n") ~= whole)
+    again:write(window.id .. "/body", body .. "more\nand more\n")
+    assert(stored(again, window.id, body .. "more\nand more\n") == last, "a new start writes the text again")
     again:press("+seq", "Del")
     again:wait("the end of the files", function(): true?
       for _, name in ipairs(assert(Fs.list(desk.home .. "/.windows"))) do
