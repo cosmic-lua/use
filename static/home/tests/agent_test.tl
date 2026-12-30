@@ -569,7 +569,7 @@ Window.read("none.md")]])
   end, function(desk, model)
     desk:line("+OpenRouter", "write it")
     desk:text("+OpenRouter", "Seen: ")
-    desk:text("day.md", "two")
+    desk:text("new/day.md", "two")
     local told = model.told[#model.told]!
     assert(told:find("2\ttwo\n3\tthree\n14\n", 1, true) ~= nil and told:find("none.md", 1, true) ~= nil, told)
     local body = desk:window("+OpenRouter").body
