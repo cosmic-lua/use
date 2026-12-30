@@ -148,6 +148,11 @@ extension Page {
     layoutSubtreeIfNeeded(); return named(name).map { (Int((($0.barHeight - 13) / look.tall).rounded()), $0.says.frame.width < $0.says.wide, $0.says.frame.maxX <= $0.bounds.width + 0.5) }
   }
 
+  /// The state on the handle of a window, and the words at the right of its tag.
+  public func sign(_ name: String) -> (state: String?, words: String)? { named(name).map { ($0.handle.state, $0.status.pieces.map(\.text).joined()) } }
+  /// Records the scrollbar of a window from now on.
+  public func watch(_ name: String, style: NSScroller.Style) -> Watch? { named(name).map { $0.scroll.scrollerStyle = style; return Watch($0) } }
+
   /// Puts the cursor in the tag of a window, after its bar, or in the tag of the page.
   public func line(_ name: String?, _ words: String) {
     let tag = name.flatMap(named)?.tag_ ?? tag_
@@ -463,4 +468,27 @@ public final class Still: Pointer {
   public nonisolated(unsafe) var at = NSPoint.zero, free = true, moves = 0
   public nonisolated init() {}
   public func move(to point: NSPoint) { at = point; moves += 1 }
+}
+
+/// What the scrollbar of a window shows after each change of its text and each scroll.
+public final class Watch: NSObject {
+  public struct One: Equatable, CustomStringConvertible {
+    /// The place of the knob from 0 to 1, its part of the bar, the height of the text, and whether the bar is in sight.
+    public let place: Double, part: Double, high: Double, seen: Bool
+    public var description: String { String(format: "%.4f %.4f %.1f %@", place, part, high, seen ? "seen" : "hidden") }
+  }
+  public private(set) var all: [One] = []
+  private let one: WindowView
+  init(_ one: WindowView) {
+    self.one = one; super.init(); one.view.postsFrameChangedNotifications = true
+    NotificationCenter.default.addObserver(self, selector: #selector(look), name: NSView.frameDidChangeNotification, object: one.view)
+    NotificationCenter.default.addObserver(self, selector: #selector(look), name: NSView.boundsDidChangeNotification, object: one.scroll.contentView)
+  }
+  public func again() { all = []; look() }
+  @objc public func look() {
+    // Nothing is drawn in the middle of a change.
+    guard !one.scroll.quiet, let bar = one.scroll.verticalScroller else { return }
+    let now = One(place: bar.doubleValue, part: Double(bar.knobProportion), high: Double(one.view.frame.height), seen: bar.alphaValue > 0)
+    if all.last != now { all.append(now) }
+  }
 }

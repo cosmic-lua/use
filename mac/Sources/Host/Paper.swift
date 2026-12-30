@@ -191,7 +191,6 @@ public struct Paper {
     var face = face
     switch node.name {
     case "": if top { flow([node], face) }
-    case "works": space(0); let from = end; face.color = "soft"; make("…", face); ends(from, Line(), face)
     case "h1", "h2", "h3", "h4", "h5", "h6":
       let size = node.name < "h4" ? style.rendered(node.name) : 1; face.size *= size; face.bold = true; face.color = "ink"
       if !(top && place.first) { space(style.rendered("heading_above") * size) }

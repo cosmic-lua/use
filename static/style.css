@@ -49,7 +49,6 @@ body { user-select: none; -webkit-user-select: none; }
 .handle { width: auto; min-width: 16px; padding: 0 3px; font: 600 10px/12px var(--mono); color: var(--ink); text-align: center; }
 /* If the words of a tag need the room, the state of the program gets less. */
 .window > .line > .tag { flex: 1 1 auto; } .window > .line > .says { flex-shrink: 100000; }
-.handle:hover, .held { border-color: var(--link); }
 .dragging, .dragging * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
 .page > .line > .tag { padding-left: var(--pad); min-width: min(300px, 75%); } .page > .line > .status { flex: 0 1 auto; min-width: 0; } .page > .line:has(> .status:not(:empty)) > .tag { min-width: 0; }
 /* The line between two columns or two windows. A drag of it changes their sizes. */
@@ -65,13 +64,19 @@ body { user-select: none; -webkit-user-select: none; }
 .window > .line { position: relative; isolation: isolate; } .wave { position: absolute; z-index: -1; top: 0; left: 0; width: 100%; height: 8px; color: color-mix(in srgb, var(--link) 45%, var(--tag)); pointer-events: none; }
 /* During speech, the status is one short word and its buttons, which stay in view. */
 .listens > .line > .status { max-width: none; }
-/* The state that a program reports. */
+/* What a program says about its work. The handle shows the state itself. */
 .says { flex: 0 1 auto; min-width: 5em; max-width: 45%; padding: 6px 12px 6px 0; color: var(--ink); font: var(--mono-size)/1.5 var(--mono); white-space: pre; overflow: hidden; text-overflow: ellipsis; } .says:empty { display: none; }
-/* The number of a column and the letter of a window out of view show the state of the programs and keep their place and size: filled if a program waits for the person, a dashed line below if
-   one works, a full line after the end of a work, and a wave after an error. The forms differ too, and not only the colors. */
+/* The number of a column, the letter of a window out of view and the handle of a window show the state of the programs and keep their place and size: filled if a program waits for the
+   person, a dashed line below if one works, a full line after the end of a work, and a wave after an error. The forms differ too, and not only the colors. */
 :is(.numbers, .others) > button { position: relative; } :is(.numbers, .others) > button::before { content: ''; position: absolute; inset: 2px 5px; pointer-events: none; }
 :is(.numbers, .others) > [data-state=working]::before { background: repeating-linear-gradient(90deg, var(--dash, var(--link)) 0 3px, #0000 3px 5px) bottom / 13px 2px no-repeat; } :is(.numbers, .others) > [data-state=done]::before { border-bottom: 2px solid var(--link); } :is(.numbers, .others) > [data-state=error] { text-decoration: underline wavy 1.5px var(--gone); text-underline-offset: 1px; }
 :is(.numbers, .others) > [data-state=blocked]::before { z-index: -1; inset: 3px 4px; border-radius: inherit; background: var(--gone); } :is(.numbers, .others) > [data-state=blocked] { isolation: isolate; color: var(--paper); font-weight: 600; } :is(.numbers, .others) > :is(:hover, .onto)[data-state]::before { border-color: var(--paper); --dash: var(--paper); }
+/* On a handle, the line lies on the lower edge of the box, because there is no room below the letter. */
+.handle { position: relative; } .handle::before { content: ''; position: absolute; inset: auto -1px -2px; height: 3px; pointer-events: none; }
+.handle[data-state=working]::before { background: repeating-linear-gradient(90deg, var(--link) 0 4px, var(--tag) 4px 6px); } .handle[data-state=done]::before { background: var(--link); }
+.handle[data-state=error] { border-color: var(--gone); } .handle[data-state=error]::before { background: conic-gradient(from 135deg at 50% 0, var(--gone) 90deg, var(--tag) 0) 0 0 / 6px 3px; }
+.handle[data-state=blocked] { border-color: var(--gone); background: var(--gone); color: var(--paper); }
+.handle:is(:hover, .held) { border-color: var(--link); }
 /* The sign of work: the icon in one color. The planet (`::after`) travels around the c (`::before`), and the sun (`b`) stands still. A gap in the color
    behind the sign keeps the planet apart from the c. Only `transform` changes, so the browser moves the planet without drawing the page again. */
 .orbit { --one: color-mix(in srgb, var(--link) 50%, var(--paper)); --behind: var(--tag); --side: calc(var(--mono-size)*1.15); display: none; flex: none; position: relative; isolation: isolate; width: var(--side); height: var(--side); }
@@ -81,7 +86,6 @@ body { user-select: none; -webkit-user-select: none; }
 .orbit > b { z-index: 1; inset: 27%; background: var(--one); clip-path: polygon(50% 0%, 57% 32%, 78% 22%, 68% 43%, 100% 50%, 68% 57%, 78% 78%, 57% 68%, 50% 100%, 43% 68%, 22% 78%, 32% 57%, 0% 50%, 32% 43%, 22% 22%, 43% 32%); }
 @keyframes orbit { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: reduce) { .orbit::after { animation: none; } .numbers::after { transition: none; } }
-.works > .line > .orbit { display: block; margin: calc(6px + var(--mono-size)*.175) 7px 0 0; }
 /* The page before its first window, and only if that takes longer than a moment. */
 .page > .orbit { --behind: var(--paper); --side: 96px; position: absolute; left: calc(50% - 48px); top: calc(50% - 48px); opacity: 0; animation: shows .3s .4s forwards; } .page.loads > .orbit { display: block; }
 @keyframes shows { to { opacity: 1; } }
@@ -204,8 +208,6 @@ details > summary, div.fold { position: relative; padding-left: 16px; } details 
 .fold > summary, div.fold { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .fold > summary:hover { color: var(--ink); } .fold > .stack { gap: 2px; margin: 4px 0 0 5px; padding-left: 11px; border-left: 1px solid var(--line); }
 /* While the program works, the last such line shows its current action. */
 .fold .now, .works > .body > .block:last-child .fold .all { display: none; } .works > .body > .block:last-child .fold .now { display: inline; }
-/* The position where the next words of a working program appear. */
-.works > .body::after { content: '…'; display: block; color: var(--soft); }
 .fault { color: var(--gone); white-space: pre-wrap; }
 /* The map: all windows, small, each with its name (app.js). */
 .map .page > .parts, .map .column > .parts { overflow: visible; scroll-snap-type: none; } .map .page > .parts { transform-origin: 0 0; background: none; }
@@ -221,8 +223,10 @@ details > summary, div.fold { position: relative; padding-left: 16px; } details 
   .column > .parts { overflow: hidden auto; overscroll-behavior: auto none; scroll-snap-type: y mandatory; }
   .column, .window { flex: 0 0 100% !important; min-width: 0; max-height: none !important; scroll-snap-align: start; scroll-snap-stop: always; }
   :is(.numbers, .others) > button { min-width: 30px; line-height: 1.7; }
-  .column { padding: 0 !important; border: 0 !important; } .column > .line, .handle, .edge { display: none; }
-  .tag { padding: 9px 12px 9px var(--pad); line-height: 1.7; } :is(.status, .says) { padding: 9px 12px 9px 0; line-height: 1.7; } .works > .line > .orbit { margin-top: calc(9px + var(--mono-size)*.275); }
+  .column { padding: 0 !important; border: 0 !important; } .column > .line, .handle:not(:is([data-state=working], [data-state=done], [data-state=error], [data-state=blocked])), .edge { display: none; }
+  .tag { padding: 9px 12px 9px var(--pad); line-height: 1.7; } :is(.status, .says) { padding: 9px 12px 9px 0; line-height: 1.7; }
+  /* One window fills the page, so there is nowhere to drag it. */
+  .handle { margin: calc(9px + (var(--mono-size)*1.7 - 14px)/2) 0 0 var(--pad); pointer-events: none; }
   .page > .line > .tag, .page > .line > .status { padding-block: 6px; }
   .map .page > .parts, .map .column > .parts { gap: 28px; }
 }

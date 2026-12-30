@@ -37,7 +37,7 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
     let mine = times.filter { time, _ in parts.contains { $0.paper.times.contains(time) } }
     if !mine.isEmpty { short.merge(mine) { $1 }; make(again: { !$0.paper.times.isDisjoint(with: mine.keys) }) }
   }
-  /// Says whether the program of the window works. Its text then ends with `…`.
+  /// Says whether the program of the window works. The last steps then show the present one.
   func working(_ now: Bool) { if works != now { works = now; make() } }
   /// Draws the parts with pictures again, because one came.
   func pictured() { make(again: { $0.paper.items.contains { switch $0.what { case .image, .drawing: true; default: false } } }) }
@@ -49,7 +49,7 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
   override func widened() { inset(); if room != wide { wide = room; make(again: { !$0.paper.items.isEmpty || $0.paper.lines.contains { $0.boxes.contains { if case .cell = $0.kind { true } else { false } } } }) }; place() }
 
   private func make(again: (Part) -> Bool = { _ in false }) {
-    let all = works && !nodes.isEmpty ? nodes + [Node("works")] : nodes, last = nodes.count - 1
+    let all = nodes, last = nodes.count - 1
     // Without one element for each heading, it is not clear which section belongs to an element.
     let known = nodes.filter(Self.isHeading).count == sections.count; var section = 0, past = 0, hidden = Set<Int>(), heads: [(n: Int, its: Section)] = []
     if known {

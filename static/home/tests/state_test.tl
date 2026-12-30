@@ -73,9 +73,9 @@ echo ends
 local function test_a_window_shows_what_its_program_reports()
   Desk.run(function(desk)
     desk:line("home.md", "win run --column 3 sh job.sh")
-    desk:status("+sh", "working 40%: Pushing <b>image</b>")
+    desk:status("+sh", "working: 40% Pushing <b>image</b>")
     assert(desk:window("+sh").body == "begins\n", desk:picture())
-    for i, says in ipairs({ "waiting: Which one?", "error: No room", "idle", "done: Pushed" }) do
+    for i, says in ipairs({ "blocked: Which one?", "error: No room", "idle", "done: Pushed" }) do
       desk:put("go" .. tostring(i), "")
       desk:status("+sh", says)
     end
@@ -86,6 +86,46 @@ local function test_a_window_shows_what_its_program_reports()
     desk:ctl("+sh", "seen")
     desk:status("+sh", "")
   end, { files = { ["job.sh"] = JOB } })
+end
+
+local function test_the_time_of_work_has_three_letters()
+  local records: State.Records = {}
+  State.apply(records, "state=working")
+  local one = assert(records[1])
+  local began = assert(one.since)
+  -- The time counts on through the reports of one work, and ends with it.
+  State.apply(records, "state=working:progress=5")
+  assert(records[1]!.since == began)
+  for seconds, wanted in pairs({ [0] = "\u{a0}0s", [9] = "\u{a0}9s", [59] = "59s", [60] = "\u{a0}1m", [3599] = "59m", [7300] = "\u{a0}2h", [-5] = "\u{a0}0s" }) do
+    local text, _ = State.worked(one, began + seconds * 1000000000)
+    assert(text == wanted, tostring(text))
+  end
+  local _, left = State.worked(one, began + 61500000000)
+  assert(left == 58500000000, tostring(left))
+  State.apply(records, "state=done")
+  local over, _ = State.worked(assert(records[1]), began)
+  assert(over == nil)
+end
+
+local function test_a_tag_shows_how_long_its_program_works()
+  Desk.run(function(desk)
+    desk:line("home.md", "win run --column 3 sh job.sh")
+    desk:status("+sh", "\u{a0}1s")
+    desk:put("go1", "")
+    desk:status("+sh", "blocked: Which one?")
+    assert(desk:window("+sh").status == "", desk:picture())
+  end, { files = { ["job.sh"] = JOB } })
+end
+
+--- Two works of one program report in turn, and later one of them alone goes on.
+local function test_the_time_of_two_works()
+  local A <const>, B <const> = "\\033]7501;state=working:id=a:msg=b25l\\033\\134", "\\033]7501;state=working:id=b:msg=dHdv\\033\\134"
+  Desk.run(function(desk)
+    desk:line("home.md", "win run --column 3 sh two.sh")
+    desk:status("+sh", "\u{a0}2s")
+    desk:status("+sh", "\u{a0}3s")
+    assert(desk:window("+sh").says == "working: a, one", desk:picture())
+  end, { files = { ["two.sh"] = "echo x\nfor n in 1 2 3 4 5; do printf '" .. A .. B .. "'; sleep 0.02; done\nprintf '\\033]7501;state=done:id=b\\033\\134" .. A .. "'\nsleep 100\n" } })
 end
 
 local function test_a_report_from_inside_a_pipe()

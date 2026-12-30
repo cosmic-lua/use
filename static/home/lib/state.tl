@@ -10,6 +10,7 @@
 ---     State.working("Pushing image", 40)
 ---     State.done("Image pushed")
 
+local Clock = require("cosmic.clock")
 local Codec = require("cosmic.codec")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
@@ -27,6 +28,8 @@ local record State
     app?: string
     title?: string
     msg?: string
+    --- When it began to work, in nanoseconds since 1970.
+    since?: integer
   end
   type Records = mut {Record}
   --- What a report can say besides the state.
@@ -145,8 +148,10 @@ function State.apply(records: State.Records, body: string): boolean
   local says, called = if msg ~= nil then line_of(msg) else "" end, if title ~= nil then line_of(title) else "" end
   if says == nil or called == nil then return false end
   local its = id or ""
+  local since: integer? = nil
   for i = #records, 1, -1 do
     local one = assert(records[i]).id
+    if one == its then since = records[i]!.since end
     if one == its or (state == "clear" and (its == "" or String.starts_with(one, its .. "/"))) then
       table.remove(records, i)
     end
@@ -154,11 +159,13 @@ function State.apply(records: State.Records, body: string): boolean
   if state == "clear" then return true end
   local progress = if keys["progress"] ~= nil and keys["progress"]!:find("^%d+$") ~= nil then math.tointeger(tonumber(keys["progress"]!)) else nil end
   local app, kind = keys["app"] or "", keys["kind"] or ""
-  records[#records + 1] = {
+  local now: State.Record = {
     id = its, state = state, kind = if state == "blocked" and KINDS[kind] == true then kind else nil end,
     progress = if (state == "working" or state == "blocked") and progress ~= nil and progress <= 100 then progress else nil end,
     app = if app:find("^[%w_.+-]+$") ~= nil then app else nil end, title = if called ~= "" then called else nil end, msg = if says ~= "" then says else nil end,
+    since = if state == "working" then since or Clock.now_ns() else nil end,
   }
+  records[#records + 1] = now
   if #records > RECORDS_MOST then table.remove(records, 1) end
   return true
 end
@@ -175,16 +182,33 @@ function State.first(records: State.Records): State.Record?
   return best
 end
 
+--- Returns what a record says besides its state.
+local function says_of(one: State.Record): string
+  local name = one.title or one.id
+  return name .. (if name ~= "" and one.msg ~= nil then ", " else "" end) .. (one.msg or "")
+end
+
 --- Returns the state in words, such as `working 40%: Pushing image`.
 function State.words(one: State.Record): string
-  local name = one.title or one.id
-  local says = (if name ~= "" then name else "" end) .. (if name ~= "" and one.msg ~= nil then ", " else "" end) .. (one.msg or "")
+  local says = says_of(one)
   return one.state .. (if one.progress ~= nil then " " .. tostring(one.progress) .. "%" else "" end) .. (if says ~= "" then ": " .. says else "" end)
 end
 
---- Returns the state in words for the person. A program that is `blocked` waits for them.
+--- Returns the words for the tag, such as `40% Pushing image`. The handle of the window shows the state itself.
 function State.told(one: State.Record): string
-  return (State.words(one):gsub("^blocked", "waiting"))
+  return String.trim((if one.progress ~= nil then tostring(one.progress) .. "% " else "" end) .. says_of(one))
+end
+
+--- Returns how long a record has worked at `now`, such as `5s`, `12m` or `2h`, and the time until this changes, in nanoseconds. It always has three
+--- letters, so that the tag does not move. Returns nil if it does not work.
+function State.worked(one: State.Record, now: integer): (string, integer) | (nil)
+  if one.since == nil then return nil end
+  -- The clock of the computer can go back.
+  local past = math.max(now - one.since, 0)
+  local seconds = past // 1000000000
+  local size, unit = if seconds < 60 then 1 elseif seconds < 3600 then 60 else 3600 end, if seconds < 60 then "s" elseif seconds < 3600 then "m" else "h" end
+  local text = tostring(seconds // size) .. unit
+  return ("\u{a0}"):rep(3 - #text) .. text, size * 1000000000 - past % (size * 1000000000)
 end
 
 --- Returns a record as an object of JSON.
