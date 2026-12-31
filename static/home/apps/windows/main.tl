@@ -157,6 +157,8 @@ local record Part
   --- Whether the program of the window reads `cons` in raw mode, such as an agent, and the events that wait until it runs. The lines that the person types
   --- in the tag then go to it. The text shows what the program makes of them, as a page.
   mut input?: boolean
+  --- What the person has typed for that program in the field of the window.
+  mut draft?: string
   mut waiting?: mut {string}
   --- The number of bytes of the body before the text that the person types for the program, if the program wrote `console`.
   mut console?: integer
@@ -476,6 +478,8 @@ local record Going
   mut complete: function(part: Part?, text: string): (true) | (nil, Failure)
   --- Returns the words after the bar of a window that name the receiver of its text, and that window if it takes text.
   mut linked: function(window: Part): (string, Part?)
+  --- Sends the program of a window what the person typed in its field.
+  mut says: function(window: Part, now: boolean): (true) | (nil, Failure)
 end
 local going: Going = {
   remarked = function(_: Part, _?: boolean)
@@ -556,6 +560,7 @@ local going: Going = {
   leads = function(_: Part) end,
   complete = function(_: Part?, _: string): (true) | (nil, Failure) return true end,
   linked = function(_: Part): (string, Part?) return "", nil end,
+  says = function(_: Part, _: boolean): (true) | (nil, Failure) return true end,
 }
 
 local function tell(what: Host.Message)
@@ -1777,6 +1782,7 @@ local function told(part: Part)
     end
     if #closed > 0 and part.sections == nil then part.sections = Sections.new(part.body, closed) end
     Outline.sent(part)
+    if part.draft ~= nil then tell({ kind = "draft", id = part.id, text = part.draft! }) end
     sent_body(part)
     part.told, part.placed = false, nil
     drawn(part)
@@ -3681,9 +3687,23 @@ local function addressed()
   end
 end
 
+--- Sends the program of a window what the person typed in its field. If `now` is true, the program must stop its current work and handle it first.
+going.says = function(window: Part, now: boolean): (true) | (nil, Failure)
+  local text = String.trim(window.draft or "")
+  if window.input ~= true or text == "" then return true end
+  window.draft = nil
+  if now and window.running ~= nil then happened(window, { kind = "now" }) end
+  spoken = window.id
+  going.spoke = Clock.monotonic_ns()
+  Console.gives(window, text)
+  changed({ kind = "draft", id = window.id, text = "" })
+  tell({ kind = "latest", id = window.id })
+  return true
+end
+
 --- Sends a text to the program that reads the person's input, such as an agent:
 --- - what the person has selected
---- - otherwise the line after the bar, if the program of this window takes lines, or the whole text
+--- - otherwise the line after the bar or what is in the field, if the program of this window takes lines, or the whole text
 ---
 --- A text that belongs only to the person loses these words in the same step. What the person types before the page knows that belongs to the next message
 --- (lib/updates.tl). If `now` is true, the program must stop its current work and handle this text first.
@@ -3691,6 +3711,7 @@ local function send(from: Part, now: boolean): (true) | (nil, Failure)
   local held = if by_person then from.selected else nil end
   local what = if held ~= nil and String.trim(Json.string_of(held["text"]) or "") ~= "" then held else nil end
   local takes = from.input == true and what == nil
+  if takes and after_bar(from) == "" then return going.says(from, now) end
   local text = if what ~= nil then quoted_of(from, what) elseif takes then after_bar(from) else fresh(from.body, name_of(from)) end
   --- The remaining text of a window that belongs only to the person, and the position of the cursor after a selection.
   local left, at = "", 0
@@ -4066,6 +4087,10 @@ local WINDOW <const>: {string: function(window: Part, rest: string): (true) | (n
   stops = function(window: Part): (true) | (nil, Failure)
     window.stops = true
     return true
+  end,
+  -- `say` sends the program what is in the field of the window, and `say now` interrupts it for that.
+  say = function(window: Part, rest: string): (true) | (nil, Failure)
+    return going.says(window, rest == "now")
   end,
   -- The program of this window takes the lines that are typed here.
   input = function(window: Part): (true) | (nil, Failure)
@@ -5936,6 +5961,10 @@ local function write(path: string, data: string, person: boolean, asker?: string
     part.where = data
     going.unkept = true
     return true
+  elseif part.windows == nil and file == "draft" and person then
+    part.draft = data
+    going.unkept = true
+    return true
   elseif part.windows == nil and file == "marks" then
     part.marks = data
     going.remarked(part)
@@ -6455,7 +6484,7 @@ local function keep()
         break
       end
     end
-    local record: {string: Json.Value} = { name = part.name or Json.null, away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, input = part.input == true, console = if part.cons ~= nil then Json.null else part.console or Json.null end, folder = part.folder or Json.null, entered = Json.array(if part.entered ~= nil then part.entered!.lines else {} end), offered = part.offered, steps = Updates.stored(part.steps), undone = Updates.stored(part.undone), ran = part.ran or "", past = Json.array(if part.past ~= nil then part.past!.lines else {} end), asker = part.asker or Json.null, holds = part.holds or "", order = part.order or "", rendered = part.rendered, changed = part.changed, blank = part.blank == true, where = if part.sections ~= nil then Outline.place(part) else part.where or "" end,
+    local record: {string: Json.Value} = { name = part.name or Json.null, away = part.away == true, running = part.running ~= nil, id = id, tag = part.tag, size = part.size, input = part.input == true, draft = part.draft or Json.null, console = if part.cons ~= nil then Json.null else part.console or Json.null end, folder = part.folder or Json.null, entered = Json.array(if part.entered ~= nil then part.entered!.lines else {} end), offered = part.offered, steps = Updates.stored(part.steps), undone = Updates.stored(part.undone), ran = part.ran or "", past = Json.array(if part.past ~= nil then part.past!.lines else {} end), asker = part.asker or Json.null, holds = part.holds or "", order = part.order or "", rendered = part.rendered, changed = part.changed, blank = part.blank == true, where = if part.sections ~= nil then Outline.place(part) else part.where or "" end,
       column = part.windows ~= nil, text = file or Json.null,
       -- Only a record that counts in the text changes with each change of it.
       counts_in = if body ~= nil and (part.console ~= nil or #(part.steps or {}) + #(part.undone or {}) > 0) then #body else Json.null end }
@@ -6559,7 +6588,7 @@ local function back(): boolean
     local part: Part = { id = Json.string_of(one["id"]) or "", tag = Json.string_of(one["tag"]) or "", size = Json.number_of(one["size"]) or 1, offered = Json.string_of(one["offered"]) or "",
       windows = if column then {} else nil end, body = body or "", rendered = one["rendered"] == true, changed = one["changed"] == true, blank = one["blank"] == true, input = one["input"] == true or one["asks"] == true, where = some(one["where"]), order = some(one["order"]), ran = if one["ran"] == "agent" then "Agent" else some(one["ran"]) end, past = lines_in(one["past"]), steps = Updates.restored(one["steps"]), undone = Updates.restored(one["undone"]), followers = {} }
     part.console, part.asker, part.holds = Json.integer_of(one["console"]), Json.string_of(one["asker"]), some(one["holds"])
-    part.name = Json.string_of(one["name"])
+    part.name, part.draft = Json.string_of(one["name"]), Json.string_of(one["draft"])
     part.folder, part.entered = Json.string_of(one["folder"]), lines_in(one["entered"])
     -- The program can have been stopped between the text and its record. What counts in the text then does not fit.
     local size = Json.integer_of(one["counts_in"])

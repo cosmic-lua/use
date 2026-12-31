@@ -258,7 +258,7 @@ public final class Page: NSView, Owner {
 
   private func heard(_ it: Message) {
     // A text that the person has changed since is outdated.
-    if let file = ([.tag: "tag", .body: "body", .more: "body", .cursor: it.body == true ? "body" : "tag"] as [Message.Kind: String])[it.kind], writing["\(it.id ?? "page")/\(file)"] != nil { return }
+    if let file = ([.tag: "tag", .body: "body", .more: "body", .draft: "draft", .cursor: it.body == true ? "body" : "tag"] as [Message.Kind: String])[it.kind], writing["\(it.id ?? "page")/\(file)"] != nil { return }
     let one = it.id.flatMap { windows[$0] }, column = it.id.flatMap { columns[$0] }, its = it.id == "page" ? tag_ : one?.tag_ ?? column?.tag_
     switch it.kind {
     case .did:
@@ -325,12 +325,14 @@ public final class Page: NSView, Owner {
     case .show: if let one, let from = it.from, let to = it.to { if it.jump == true { jump(one) { one.show(from, to) }; lead(to: one) } else { one.show(from, to) } }
     case .select: if let from = it.from, let to = it.to { one?.chosen(from, to, mine: it.mine == true) }
     case .light: if let from = it.from, let to = it.to { one?.light(from, to) }
+    case .draft: one?.writer.put(it.text ?? "")
     case .latest: one?.latest()
     case .top: if let one { one.follows = false; one.top = -.greatestFiniteMagnitude; one.place() }
     case .cursor:
       if it.body == true { if let to = it.to { one?.places(to) } }
       else if let to = it.to { if let its, its.isFocused { its.setSelectedRange(NSRange(location: min(to, its.content.length), length: 0)) } }
       else if let one, one.state.console { window?.makeFirstResponder(one.view); one.write(); one.follows = true; if hand.new.contains(one.id) { lead(to: one) } }
+      else if let one, one.state.input { if map == nil { window?.makeFirstResponder(one.writer.field); if hand.new.contains(one.id) { lead(to: one) } } }
       // The map keeps the keys.
       else if let column { if map == nil { lead(to: column) } }
       else { its?.focus() }
@@ -676,7 +678,12 @@ public final class Page: NSView, Owner {
     if event.keyCode == 53, talk.live, map == nil, (at as? Tag)?.mode != "look", (at as? NSTextView)?.hasMarkedText() != true { talk.stop(); return true }
     guard let does = Self.name(event).flatMap({ shortcuts[$0] }) else { return false }
     if let text = at as? NSTextView, text.hasMarkedText() || text.isFieldEditor { return false }
-    if let answer = at as? Answer { return answer.undo(does) }
+    if let answer = at as? Answer {
+      if answer.undo(does) { return true }
+      // The keys of a window work from its field for messages too.
+      guard let writer = current?.writer, writer.field === answer, does != "All" else { return false }
+      if does == "Run" || does == "Now" { writer.sends(now: does == "Now"); return true }
+    }
     let tag = at as? Tag
     return (tag ?? current?.tag_ ?? tag_).key(does, here: tag != nil)
   }

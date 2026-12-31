@@ -1,16 +1,10 @@
 # 8. several agents
 
-## write longer messages
+## write to each of them
 
-The tag is good for one line. For more, use a window for a text:
+Each agent has a field for messages at the bottom of its window. If you leave a text there, it stays until you send it.
 
-1. Type a name that starts with a plus, such as `+Plan`, after the bar of a tag and press Enter. An empty window opens.
-2. Write your message there. Enter begins a new line.
-3. Write the name of the agent after the bar of `+Plan`, and click `Send`. The agent gets the text, and the window is empty for the next one. `Undo` brings the text back.
-
-If you select words, `Send` sends only those. If you name no agent after the bar, `Send` goes to the agent that you wrote to last.
-
-A busy agent reads your message at its next step. `Now`, or Cmd+Shift+Enter, interrupts the agent, and it continues with your text.
+A text without a file can go to an agent too, so that you can prepare it beside your other windows. Type a name that starts with a plus, such as `+Plan`, after the bar of a tag and press Enter. Write your text in that window, write the name of the agent after the bar of `+Plan`, and click `Send`. The window is then empty for the next text, and `Undo` brings the last one back. If you select words, `Send` sends only those. If you name no agent, the text goes to the agent that you wrote to last.
 
 [Comments](06-comments.md) do not belong to one agent. Each agent can work on them: click `Comments` in its tag, or give each agent another folder, such as `Comments practice/`. Each answer has the name of the agent that wrote it.
 

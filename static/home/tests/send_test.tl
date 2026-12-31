@@ -15,6 +15,33 @@ State.idle()
 for text in Win.texts() do print("heard " .. text:sub(1, -2)) end
 ]]
 
+local function test_a_message_with_several_lines_goes_from_the_field_of_the_window()
+  Desk.run(function(desk)
+    desk:line("page", "Echo")
+    desk:status("+Echo", "idle")
+    desk:say("+Echo", "one\n\ntwo\n")
+    desk:text("+Echo", "heard one\n\ntwo\n")
+    assert(desk:window("+Echo").draft == "", desk:picture())
+    -- An empty field sends nothing. The words of the tag send the field if there is no line after the bar.
+    desk:say("+Echo", " \n")
+    desk:draft("+Echo", "three")
+    desk:press("+Echo", "Send")
+    desk:text("+Echo", "two\nheard three\n")
+    -- The page can load again before the person sends the text.
+    desk:draft("+Echo", "fo")
+    desk:write("page/again", "")
+    assert(desk:window("+Echo").draft == "fo", desk:picture())
+    local again = Desk.again(desk)
+    again:wait("the text of the field", function(): true?
+      local part = again:has("+Echo")
+      return if part ~= nil and part.draft == "fo" then true else nil end
+    end)
+    again:say("+Echo", "four")
+    again:text("+Echo", "heard four\n")
+    again:close()
+  end, { files = { ["apps/Echo/main.tl"] = ECHO } })
+end
+
 local function test_the_name_after_the_bar_links_a_text_without_a_program()
   Desk.run(function(desk)
     desk:line("page", "Echo")

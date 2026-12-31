@@ -1018,7 +1018,8 @@ function shortcut({key, code, metaKey, ctrlKey, altKey, shiftKey}) {
 addEventListener('keydown', event => {
   if (event.isComposing) return;
   const does = shortcut(event), at = document.activeElement, tag = [...Tag.all].find(one => one.element === at);
-  if (!does || at.matches('.secret, .label, .answer')) return;
+  if (!does || at.matches('.secret, .label, .answer') || (at.matches('.draft') && ['All', 'Undo', 'Redo'].includes(does))) return;
+  if (at.matches('.draft') && (does === 'Run' || does === 'Now')) { event.preventDefault(); current.send(does === 'Now'); return; }
   const owner = tag?.owner ?? (parts.has(current?.id) ? current : page);
   if (owner.tag.key(does, Boolean(tag)) !== false) event.preventDefault();
 }, true);
@@ -1087,7 +1088,7 @@ class Window {
     this.under = made('under'); this.under.ariaHidden = 'true'; this.under.inert = true; this.signs = made('signs'); this.plain = made('plain', this.under, this.typed, this.signs);
     const under = event => columns.all.find(({element}) => { const {left, right} = element.getBoundingClientRect(); return event.clientX >= left && event.clientX < right; })?.windows;
     this.status = status(this); this.says = made('says'); this.wave = new Wave();
-    this.element = made('window', made('line', this.knob = handle(this, under), this.tag.element, this.wave.element, this.says, this.status), this.body, this.plain, edge(this));
+    this.element = made('window', made('line', this.knob = handle(this, under), this.tag.element, this.wave.element, this.says, this.status), this.body, this.plain, this.writes(), edge(this));
     this.drawing = new Drawing(this, line => write(`${id}/ctl`, line)); this.element.append(this.drawing.element);
     // If the person types, they continue without speech.
     for (const one of [this.tag.element, this.typed]) one.addEventListener('beforeinput', () => { if (talk.hears(this)) talk.quit(); });
@@ -1203,7 +1204,8 @@ class Window {
       if (event.defaultPrevented || event.key.length !== 1 || event.key === ' ' || event.metaKey || event.ctrlKey || event.altKey) return;
       event.preventDefault();
       // In a text that belongs only to the person, typing continues at the end, unless text is selected.
-      if (this.free && !this.held) this.compose(event.key); else this.begin(event.key);
+      if (this.input && !this.held) { this.draft.focus(); document.execCommand('insertText', false, event.key); }
+      else if (this.free && !this.held) this.compose(event.key); else this.begin(event.key);
     });
     this.body.addEventListener('click', event => {
       const {target} = event;
@@ -1223,6 +1225,22 @@ class Window {
       const at = this.under_mouse(event);
       if (at !== undefined) { event.preventDefault(); this.look(at, event); }
     });
+  }
+  /** Makes the field below the text, for messages to the program of the window. Enter breaks the line there, because a message can have several. */
+  writes() {
+    const field = this.draft = document.createElement('textarea'), send = document.createElement('button'); this.message = made('message', field, send);
+    Object.assign(field, {className: 'draft', rows: 1, ariaLabel: 'Message', placeholder: 'Message'}); Object.assign(send, {type: 'button', textContent: 'Send', title: `Send (${mac ? '⌘' : 'Ctrl+'}Enter)`});
+    this.message.hidden = true;
+    field.addEventListener('input', () => write(`${this.id}/draft`, field.value));
+    field.addEventListener('keydown', event => { if (event.key === 'Escape' && !event.isComposing) { event.preventDefault(); this.box.focus({preventScroll: true}); } });
+    // A press on the button leaves the cursor where it is, and the keyboard of a phone open.
+    send.addEventListener('mousedown', event => event.preventDefault()); send.addEventListener('click', () => this.send());
+    return this.message;
+  }
+  /** Sends the message. If `now` is true, the program stops its work for it. The page empties the field at once, so that the next letters belong to the next message. */
+  send(now) {
+    if (!this.draft.value.trim()) { this.draft.focus(); return; }
+    write(`${this.id}/ctl`, now ? 'say now' : 'say'); this.draft.value = '';
   }
   /** Reports a change in a block: the piece of the text, and its new content. */
   changed(part) {
@@ -1810,6 +1828,8 @@ class Window {
   state({rendered, asks, free, fits, console, markdown, input}) {
     // A phone changes no letter of a line for the shell.
     if (this.console !== console) { this.console = console; Object.assign(this.typed, {autocapitalize: console ? 'off' : ''}); this.typed.setAttribute('autocorrect', console ? 'off' : 'on'); }
+    // The cursor goes to the field of a program that has just started, unless the person types in the tag.
+    if (input !== !this.message.hidden) { this.message.hidden = !input; if (input && !finger && !map.on && document.activeElement === this.tag.element && !this.tag.line) this.draft.focus({preventScroll: true}); }
     this.markdown = markdown; this.input = input;
     this.fits = fits;
     this.free = free;
@@ -2291,7 +2311,7 @@ machine.onmessage = event => {
   if (ms >= 1) measures.add('draw', kind, ms);
 };
 /** The messages that a write of the page can make outdated, with the file of that write. */
-const TEXTS = {tag: 'tag', cursor: 'tag', body: 'body', more: 'body'};
+const TEXTS = {tag: 'tag', cursor: 'tag', body: 'body', more: 'body', draft: 'draft'};
 /** What the page does for each message of the program (home/lib/host.tl) and of the worker. `one` is the part with the id of the message, if there is one. */
 const heard = {
   sel(_, one) { if (one) write(`${one.id}/sel`, JSON.stringify(one.dot)); },
@@ -2360,6 +2380,7 @@ const heard = {
   show({from, to, jump: jumps}, one) { const go = () => one.show(from, to); if (one) (jumps ? jump(one, go) : go()); },
   select({from, to, mine}, one) { one?.chosen({start: from, end: to}, mine); },
   light({from, to}, one) { one?.light(from, to); },
+  draft({text}, one) { if (one && one.draft.value !== text) one.draft.value = text; },
   latest(_, one) { if (one) { one.follows = true; one.follow_end(); } },
   top(_, one) { if (one?.box) { one.follows = false; one.box.scrollTop = 0; write(`${one.id}/where`, JSON.stringify(one.where())); } },
   cursor({to, body}, one) {
@@ -2368,6 +2389,7 @@ const heard = {
     if (to !== undefined) { if (tag) { tag.fresh = true; if (document.activeElement === tag.element) getSelection().collapse(tag.element.firstChild, Math.min(to, tag.element.textContent.length)); } return; }
     if (one?.console) { if (!finger || document.activeElement === one.typed) { one.typed.focus({preventScroll: true}); one.write(); one.follows = true; } return; }
     // The map shows no cursor.
+    if (one?.input && !finger && !map.on) { one.draft.focus({preventScroll: true}); return; }
     if (tag && !finger && !map.on) { tag.element.focus({preventScroll: true}); getSelection().collapse(tag.element.firstChild, tag.element.firstChild.length); }
   },
   place({data, how}, one) { if (!one || (how === 'lost' && seen < chose)) return; const at = JSON.parse(data); if (how === 'before') one.before = at; else if (how === 'lost') one.again(); else one.back(at); },
