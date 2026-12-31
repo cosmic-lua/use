@@ -34,13 +34,13 @@ local function word(event: {string: Json.Value}, name: string): string
   return Json.string_of(event[name]) or ""
 end
 
---- Begins a conversation, and returns its id. The agent gets the tool `run` of this machine, and none of its own computer: `echo tools own machine >
+--- Begins a conversation, and returns its id. Claude Code gets the tool `run` of this machine, and none of its own computer: `echo tools own machine >
 --- /mnt/agent/ID/ctl` gives it both.
 local function begun(): string
   local ctl = assert(sys.open(AGENTS .. "/new/ctl", sys.O_RDWR))
   local id = assert(assert(sys.read(ctl, 4096)):match("^id (%w+)"))
   local model = arg[1]! .. (if (arg[2] or "") ~= "" then "/" .. arg[2]! else "" end)
-  assert(sys.write(ctl, "model " .. model .. "\ntools machine\n" .. (if (arg[3] or "") ~= "" then "effort " .. arg[3]! .. "\n" else "" end)))
+  assert(sys.write(ctl, "model " .. model .. "\n" .. (if arg[1] == "claude" then "tools machine\n" else "" end) .. (if (arg[3] or "") ~= "" then "effort " .. arg[3]! .. "\n" else "" end)))
   assert(sys.close(ctl))
   return id
 end
