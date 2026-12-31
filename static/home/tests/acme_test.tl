@@ -100,6 +100,7 @@ local function test_a_shell_reads_what_the_person_types_and_what_programs_append
     desk:types("+win", "echo two")
     sh(desk, ("echo ',s/two/2/g' > %s/edit"):format(id))
     reads(desk, "+win", "$ echo one\none\n$ echo 2\n2\n$ echo draft\ndraft\n$ echo 2")
+    is(sh(desk, ("cat %s/outpoint"):format(id)), "#47\n")
     desk:types("+win", "\n")
     reads(desk, "+win", "$ echo one\none\n$ echo 2\n2\n$ echo draft\ndraft\n$ echo 2\n2\n$ ")
     -- Several lines at once run one after the other.
@@ -115,6 +116,35 @@ local function test_a_shell_reads_what_the_person_types_and_what_programs_append
     desk:types("+win", "typed\n")
     desk:over("+win")
     assert(desk:window("+win").body:find("\ntyped\n", 1, true) ~= nil and not desk:window("+win").state!.console, desk:picture())
+  end)
+end
+
+--- One write of `edit` is one change, however many places it changes, so the program of the window goes on.
+local function test_a_large_edit_is_one_change()
+  Desk.run(function(desk)
+    desk:line("home.md", "win")
+    reads(desk, "+win", "$ ")
+    local id = desk:window("+win").id
+    desk:types("+win", "seq 3000 | sed 's/.*/x/' | tr -d '\\n'; echo\n")
+    desk:text("+win", "x\n$ ")
+    desk:types("+win", "echo x")
+    is(sh(desk, ("(timeout 2 cat %s/event 2> /dev/null | wc -l > ~/events.txt) & sleep 0.5; echo ',s/x/yy/g' > %s/edit; wait; cat ~/events.txt"):format(id, id)), "1\n")
+    local body = desk:window("+win").body
+    assert(body:sub(-#"y\n$ echo yy") == "y\n$ echo yy", body:sub(-40))
+    desk:types("+win", "\n")
+    desk:text("+win", "yy\n$ echo yy\nyy\n$ ")
+    -- What replaces the end of the output is output, also the prompt.
+    desk:types("+win", "echo hi")
+    sh(desk, ("echo ',s/\\$ /# /g' > %s/edit"):format(id))
+    desk:types("+win", "\n")
+    desk:text("+win", "# echo hi\nhi\n$ ")
+    desk:types("+win", "echo ho")
+    sh(desk, ("echo ',s/\\$ /%%/g' > %s/edit"):format(id))
+    desk:types("+win", "\n")
+    desk:text("+win", "%echo ho\nho\n$ ")
+    -- The address that the programs share is not for `edit`, and a command without one is for the whole text.
+    local made = sh(desk, "exec 3<> new/body; printf 'one\\ntwo\\n' >&3; read id <&3; echo $id"):match("%S+") or ""
+    is(sh(desk, ("cd %s; echo 2 > addr; echo s/o/0/g > edit; cat body"):format(made)), "0ne\ntw0\n")
   end)
 end
 
