@@ -56,10 +56,18 @@ local KEPT <const> = (Env.get("HOME") or "/home") .. "/.agent-" .. own .. ".talk
 
 --- The system prompt: the person's agent.md.
 local SYSTEM <const> = Own.text("agent.md")
+--- The system prompt of an agent that runs its tools on its own server, which has no tools here.
+local REMOTE <const> = Own.text("apps/Agent/remote.md")
 
 --- The company of this agent, or "any".
 local COMPANY <const> = arg[1] or "any"
 local CALLED <const>: {string: string} = { anthropic = "Anthropic", antigravity = "Antigravity", claude = "Claude Code", gemini = "Google", openai = "OpenAI", openrouter = "OpenRouter" }
+--- Returns the name of `company` for the person. Another company is that of a socket agent-NAME.
+local function called(company: string): string return CALLED[company] or company end
+--- Returns whether `company` is that of a socket /run/agent-NAME.sock, an agent that runs its tools on its own server.
+local function remote(company: string): boolean
+  return company ~= "" and company ~= "any" and CALLED[company] == nil
+end
 --- The short name of this window's model, or "" if no model is chosen yet.
 local model = ""
 --- The effort of the model, or "" for the default of the model.
@@ -542,6 +550,17 @@ local MENU <const>: {string: string} = {
   openrouter = "OpenRouter: type the name of a model, such as `" .. Models.FIRST["openrouter"]! .. "`",
 }
 
+--- Returns the companies of the sockets /run/agent-NAME.sock, in order.
+local function agents(): {string}
+  local out: mut {string} = {}
+  for name in pairs(Machine.sockets()) do
+    local company = name:match("^agent%-(.+)$")
+    if company ~= nil and remote(company) then out[#out + 1] = company end
+  end
+  table.sort(out)
+  return out
+end
+
 --- Whether the agent has asked for a model, so that a typed name chooses one.
 local choosing = false
 
@@ -552,6 +571,11 @@ local function menu()
     -- `Agent` offers the programs only if it can reach the computer. A window of a program also offers the models that need only a key.
     if COMPANY == company or (COMPANY == "any" and (not outside(company) or reachable(company))) or (outside(COMPANY) and company == "anthropic") then
       out[#out + 1] = "- " .. (MENU[company] or "")
+    end
+  end
+  for _, company in ipairs(agents()) do
+    if COMPANY == company or COMPANY == "any" then
+      out[#out + 1] = "- " .. company .. ", which runs its own tools: " .. buttons({ company .. "/default" }, "model")
     end
   end
   tell("**Which model?**\n\n" .. table.concat(out, "\n"))
@@ -622,8 +646,8 @@ end
 local function settings(event: {string: Json.Value}): boolean
   local what, value = setting(event)
   if what == nil then return false end
-  if what == "key" and outside(company_of(model) or "") then
-    tell(CALLED[company_of(model)!]! .. " uses its own sign-in and no key. For an agent with a key, press `Model`.")
+  if what == "key" and (outside(company_of(model) or "") or remote(company_of(model) or "")) then
+    tell(called(company_of(model) or "") .. " uses its own sign-in and no key. For an agent with a key, press `Model`.")
   elseif what == "key" then
     assert(Keys.keep(Own.KEYS, company_of(model) or ""))
   elseif what == "model" then
@@ -639,7 +663,7 @@ end
 --- Says why the program of `model` cannot start, and offers the models that need only a key.
 local function unreached(why: Failure)
   choosing = true
-  tell("**" .. model .. "** needs " .. CALLED[company_of(model) or ""]! .. ". " .. tostring(why) .. " [Try again](<!model " .. model .. ">)\n\n" .. (MENU["anthropic"] or ""))
+  tell("**" .. model .. "** needs " .. called(company_of(model) or "") .. ". " .. tostring(why) .. " [Try again](<!model " .. model .. ">)\n\n" .. (MENU["anthropic"] or ""))
 end
 
 --- Asks for the model and its key until both are present, and returns the backend. Returns nil if the window closes.
@@ -671,7 +695,7 @@ local function ready(): Choice.Backend?
     if company ~= asked and outside(company) then
       if asked ~= "" and not outside(asked) then assert(Link.write(own .. "/ctl", "hidden")) end
       asked = company
-      doing("blocked", "needs " .. CALLED[company]!, "question")
+      doing("blocked", "needs " .. called(company), "question")
       unreached(why!)
     elseif company ~= asked and not (unsigned == true) then
       asked = company
@@ -680,8 +704,8 @@ local function ready(): Choice.Backend?
     elseif company ~= asked then
       asked = company
       doing("blocked", "needs a key", "auth")
-      tell("**" .. model .. "** needs a key of " .. (CALLED[company] or company) .. ". The key is stored outside of the machine and goes only to " .. (Own.HOSTS[company] or "") .. ". No program or agent can read it.")
-      assert(Link.write(own .. "/ctl", "hidden " .. (Own.HOSTS[company] or "") .. " " .. (Own.BEGINS[company] or "") .. " Type a key of " .. (CALLED[company] or company) .. " and press Enter"))
+      tell("**" .. model .. "** needs a key of " .. called(company) .. ". The key is stored outside of the machine and goes only to " .. (Own.HOSTS[company] or "") .. ". No program or agent can read it.")
+      assert(Link.write(own .. "/ctl", "hidden " .. (Own.HOSTS[company] or "") .. " " .. (Own.BEGINS[company] or "") .. " Type a key of " .. called(company) .. " and press Enter"))
     end
     local event = take()
     if event == nil then return nil end
@@ -697,7 +721,7 @@ local function ready(): Choice.Backend?
     else
       held[#held + 1] = event
       if outside(company) then
-        tell("*Your words wait for " .. CALLED[company]! .. ".*")
+        tell("*Your words wait for " .. called(company) .. ".*")
       end
     end
   end
@@ -749,7 +773,7 @@ local function serve()
     local named = arg[2] or ""
     if named ~= "" then
       -- `Claude opus` is short for `claude/opus`.
-      pick(if outside(COMPANY) and named:find("/", 1, true) == nil then COMPANY .. "/" .. named else named end)
+      pick(if (outside(COMPANY) or remote(COMPANY)) and named:find("/", 1, true) == nil then COMPANY .. "/" .. named else named end)
     elseif company_of(last_one) ~= nil and (COMPANY == "any" or company_of(last_one) == COMPANY) then
       model = last_one
     end
@@ -811,7 +835,12 @@ local function serve()
     return if effort ~= "" then effort else Agent.effort(name) end
   end
   local function answers(name: string)
-    tell("*" .. name .. " answers here by " .. (if outside(company_of(model) or "") then "" else "the API of " end) .. CALLED[company_of(model) or ""]! .. ", with " .. level(name) .. " effort.*")
+    local company = company_of(model) or ""
+    if remote(company) then
+      tell("*" .. name .. " answers here by the socket agent-" .. company .. ", with " .. level(name) .. " effort. Its tools run on its own server.*")
+      return
+    end
+    tell("*" .. name .. " answers here by " .. (if outside(company) then "" else "the API of " end) .. called(company) .. ", with " .. level(name) .. " effort.*")
   end
   if not held then answers(first.model) end
   -- `where` stays the same for the whole session, also after a new start. Otherwise the cache of the model misses, and Claude refuses its earlier
@@ -826,7 +855,8 @@ local function serve()
   local worker = Worker.new()
   --- Returns an agent with the backend `on`, which continues `stored`.
   local function made(on: Choice.Backend, stored?: Sessions.Loaded): Agent.Session
-    return Agent.new({ provider = on.provider, sign = on.sign, base_url = on.base_url, model = on.model, effort = level(on.model), cwd = cwd, tools = TOOLS, system = SYSTEM, worker = worker, modules = { "cosmic", Own.base(Own.app("Agent")) },
+    return Agent.new({ provider = on.provider, sign = on.sign, base_url = on.base_url, model = on.model, effort = level(on.model), cwd = cwd, tools = if remote(on.provider.name) then {} else TOOLS end,
+      system = if remote(on.provider.name) then REMOTE else SYSTEM end, worker = worker, modules = { "cosmic", Own.base(Own.app("Agent")) },
       where = where, messages = if stored ~= nil then stored.messages else nil end, restarts = if stored ~= nil then stored.restarts else nil end,
       ended = if stored ~= nil then stored.ended else nil end })
   end
@@ -869,9 +899,17 @@ local function serve()
   local function hears(event: Agent.Event)
     if event.kind == "delta" or event.kind == "text" then
       comes(event.kind, event.text)
+    elseif event.kind == "tool" and event.remote ~= nil then
+      -- The server of the agent runs it, and gives its result.
+      local title = word(event.input, "title")
+      step(event.remote .. ": " .. event.name .. (if title ~= "" then " " .. title else "" end))
     elseif event.kind == "tool" then
       local title = word(event.input, "title")
       step("started " .. (if title ~= "" then title else "a program" end))
+    elseif event.kind == "result" and event.remote ~= nil then
+      if event.result.is_error then
+        step(event.remote .. ": failed: " .. (event.result.text:match("^[^\n]*") or ""))
+      end
     elseif event.kind == "result" then
       ran(event.result)
     end
@@ -923,6 +961,8 @@ local function serve()
     if now.model ~= agent.model or level(now.model) ~= agent.effort or now.provider.name ~= agent.provider.name or now.base_url ~= agent.base_url then
       agent:close()
       agent.provider, agent.base_url, agent.model, agent.effort = now.provider, now.base_url, now.model, level(now.model)
+      -- An agent of a socket agent-NAME has no tools here, and its own system prompt.
+      agent.tools, agent.system = if remote(now.provider.name) then {} else TOOLS end, if remote(now.provider.name) then REMOTE else SYSTEM end
     end
     agent.sign = now.sign
   end
@@ -982,7 +1022,7 @@ local function serve()
             elseif outside(company) and page ~= nil then
             "If `cosmic machine --page 8100` on your computer ended, start it again there, [sign in](" .. page .. "/sign-in), and then send your message again. To use another model, press `Model` in the tag."
             else
-            "To use " .. (if outside(company) then "another model, press `Model`" else "another key or another model, press `Key` or `Model`" end) .. " in the tag."
+            "To use " .. (if outside(company) or remote(company) then "another model, press `Model`" else "another key or another model, press `Key` or `Model`" end) .. " in the tag."
             end
           speak((if last == "words" then "\n\n" else "" end) .. "**The turn failed:** " .. tostring(why) .. "\n\n" .. help)
         end

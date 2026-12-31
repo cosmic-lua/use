@@ -7,10 +7,12 @@ local Clock = require("cosmic.clock")
 local Desk = require("tests.desk")
 local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
+local Json = require("cosmic.json")
 local Model = require("tests.model")
 local Net = require("cosmic.net")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
+local Server = require("cosmic.http.server")
 local Sqlite = require("cosmic.sqlite")
 local Stream = require("cosmic.stream")
 local Test = require("cosmic.test")
@@ -149,6 +151,48 @@ local function test_an_api_at_a_socket_and_claude_code_in_one_window()
       assert(listener:close())
     end)
   end)
+end
+
+--- An agent at a socket agent-NAME runs its tools on its own server. The menu offers it. It gets no tools and its own system prompt, and the window shows
+--- its calls as steps.
+local function test_an_agent_of_a_socket_runs_its_own_tools()
+  local sockets <const> = assert(Fs.mkdtemp("sockets-"))
+  local requests: mut {{string: Json.Value}} = {}
+  local events: {{string: Json.Value}} = { { type = "message_start", message = { role = "assistant" } },
+    { type = "content_block_start", index = 0, content_block = { type = "mcp_tool_use", id = "m1", name = "search", server_name = "far", input = { query = "herons" } } },
+    { type = "content_block_stop", index = 0 },
+    { type = "content_block_start", index = 1, content_block = { type = "mcp_tool_result", tool_use_id = "m1", is_error = true, content = Json.array({ { type = "text", text = "no index" } }) } },
+    { type = "content_block_stop", index = 1 },
+    { type = "content_block_start", index = 2, content_block = { type = "text", text = "" } },
+    { type = "content_block_delta", index = 2, delta = { type = "text_delta", text = "No herons." } },
+    { type = "content_block_stop", index = 2 }, { type = "message_delta", delta = { stop_reason = "end_turn" } }, { type = "message_stop" } }
+  local reply: mut {string} = {}
+  for _, event in ipairs(events) do
+    local line = "data: " .. assert(Json.encode(event)) .. "\n\n"
+    reply[#reply + 1] = line
+  end
+  assert(Server.serve{ listeners = { Net.unix(sockets .. "/agent-far.sock") }, handle = function(request: Server.Request): Server.Reply
+    local one = assert(Json.decode_object(assert(Stream.read_all(request.body))))
+    requests[#requests + 1] = one
+    return { status = 200, headers = { ["Content-Type"] = "text/event-stream" }, body = table.concat(reply) }
+  end, on_ready = function(_: {Net.Address}, server: Net.Server)
+    Poll.spawn(function()
+      Desk.within(function(desk)
+        desk:line("home.md", "Agent")
+        desk:text("+Agent", "far, which runs its own tools")
+        desk:follow("+Agent", "far/default")
+        desk:text("+Agent", "default answers here by the socket agent-far")
+        say(desk, "+Agent", "find herons", "No herons.")
+        local body = desk:window("+Agent").body
+        assert(body:find("far: search", 1, true) ~= nil and body:find("far: failed: no index", 1, true) ~= nil, body)
+        local first = assert(requests[1])
+        assert(#(Json.array_of(first["tools"]) or {}) == 0, assert(Json.encode(first["tools"]!)))
+        local system = assert(Json.encode(first["system"]!))
+        assert(system:find("You have no tool in this page", 1, true) ~= nil, system)
+      end, { env = { COSMIC_SOCKETS = sockets } })
+      server:stop()
+    end)
+  end })
 end
 
 --- Without a way to the computer, the window says how to get one, and the words wait.
