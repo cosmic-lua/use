@@ -31,14 +31,14 @@ The folder [/mnt/acme](acme.md) has the same windows as files for every command.
   - `del`, `get`, `put`, `undo`, `redo`, `stop`, `view` and `edit` do what the words in a tag do.
   - `edit ,s/old/new/g` changes the text. It ignores what the person selected.
   - `open FILE`, `new FILE` and `move 3` do what the lines in a tag do. `move` also takes the id of a column.
-  - `comment {"text": "snacks", "words": "which ones?"}` makes a comment on the first place with that text. `comment {"id": "c1", "words": "apples", "closed": true}` answers the comment `c1` and closes it. The program [Comments](06-comments.md) does this for files too.
+  - `comment {"text": "snacks", "words": "which ones?"}` makes a comment on the first place with that text. `comment {"id": "k3x9a7bq", "words": "apples", "closed": true}` answers the comment `k3x9a7bq` and closes it. The program [Comments](06-comments.md) does this for files too.
   - `press WORD` does what a click on that word does. `run LINE` runs a line as if the person typed it.
   - `hide` takes the window of a running program off the page, and `show` returns it.
   - `input` lets the program receive each line that the person types after the bar, as an event `line`.
   - `folder PATH` names the folder of the window, if its name cannot show it, because the folder has a space or a `|`.
   - `console` lets the program receive the lines that the person types in the text of the window, as [Shell](~/apps/Shell/main.tl) does. Output goes in before the text that is typed.
   - `talk` starts to listen, and `hush` stops.
-  - `draw` starts to draw. `draw pen`, `draw arrow`, `draw box` and `draw text` choose the tool, and `draw done` ends it. `erase m1` removes the mark `m1`.
+  - `draw` starts to draw. `draw pen`, `draw arrow`, `draw box` and `draw text` choose the tool, and `draw done` ends it. `erase k3x9a7bq` removes the mark `k3x9a7bq`.
   - `level 0.2 0.7` moves the sound wave in the tag. A level is between 0 and 1, and four levels make a dot.
 
 ## run programs and talk to them
