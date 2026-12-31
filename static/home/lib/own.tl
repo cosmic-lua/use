@@ -61,16 +61,16 @@ function Own.original(name: string): string
   return assert(Fs.read(Own.CAME .. "/" .. name))
 end
 
---- Returns the source of the app `name`, with that of each module in lib/ that it requires.
+--- Returns the source of the app `name`, with that of each module in lib/ and in an app that it requires.
 function Own.source(name: string): string
   local all: mut {string} = { Own.text("apps/" .. name .. "/main.tl") }
   local seen: mut {string: boolean} = {}
   local at = 1
   while all[at] ~= nil do
-    for module in assert(all[at]):gmatch('require%("lib%.([%w_]+)"%)') do
-      if seen[module] ~= true then
+    for module in assert(all[at]):gmatch('require%("([%w_.-]+)"%)') do
+      if seen[module] ~= true and (String.starts_with(module, "lib.") or String.starts_with(module, "apps.")) then
         seen[module] = true
-        all[#all + 1] = Own.text("lib/" .. module .. ".tl")
+        all[#all + 1] = Own.text(module:gsub("%.", "/") .. ".tl")
       end
     end
     at = at + 1
@@ -99,8 +99,14 @@ end
 function Own.mine(name: string): boolean
   local path = Own.path("apps/" .. name .. "/main.tl")
   if not Own.has(name) or String.starts_with(path, Own.CAME .. "/") then return false end
-  local came, _ = Fs.read(Own.CAME .. "/apps/" .. name .. "/main.tl")
-  return came ~= Own.text("apps/" .. name .. "/main.tl")
+  local folder = "/apps/" .. name
+  local names, _ = Fs.list(Own.HOME .. folder)
+  for _, file in ipairs(names or {}) do
+    local came, _ = Fs.read(Own.CAME .. folder .. "/" .. file)
+    local its, _ = Fs.read(Own.HOME .. folder .. "/" .. file)
+    if its ~= nil and its ~= came then return true end
+  end
+  return false
 end
 
 --- Returns the names of the apps of which the person has an own version.

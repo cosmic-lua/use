@@ -1,5 +1,5 @@
 --- The ids of windows, columns, marks and comments, such as `k3x9a7bq`. A program or a person can name a thing by its id, and no other thing gets
---- that id later. This is `Rand.id` of cosmic, for as long as the cosmic of `bin/cosmic.pin` does not have it.
+--- that id later. This is [`Rand.id`] of cosmic, for as long as the cosmic of `bin/cosmic.pin` does not have it.
 
 local Rand = require("cosmic.rand")
 
