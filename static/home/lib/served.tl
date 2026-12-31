@@ -42,7 +42,7 @@ end
 --- Runs the program of `one` until it ends. Returns the end of what it wrote about its errors.
 local function run(one: Served.One): string
   local program = Own.path("services/" .. one.name .. ".tl")
-  local handle, why = Child.start({ assert(Proc.executable()), program }, { cwd = Fs.dirname(Fs.dirname(program)), env = Env.all(), stdin = "null", stdout = "null", stderr = "stream", timeout_ns = Child.FOREVER })
+  local handle, why = Child.start({ assert(Proc.executable()), program }, { cwd = Fs.dirname(Fs.dirname(program)), env = Env.all(), stdin = "null", stdout = "null", stderr = "stream", ends_with_parent = true, timeout_ns = Child.FOREVER })
   if handle == nil then return tostring(why) end
   local held <close> = handle
   local errors, said = assert(held.stderr_stream), ""
@@ -56,14 +56,16 @@ local function run(one: Served.One): string
   return String.trim(String.as_utf8(said) .. "\nexit " .. tostring(status))
 end
 
---- Keeps the service `one` running, in a task of its own. `ended` gets the reason each time that it ended, and the time until its next start.
+--- Keeps the service `one` running, in a task of its own. `ended` gets the reason when it ended, and the time until its next start. If the service ends
+--- again and again for one reason, `ended` gets that once.
 function Served.keep(one: Served.One, ended: function(why: string, rest: integer))
-  local rest = SOON
+  local rest, last = SOON, ""
   repeat
     local began = Clock.monotonic_ns()
     local why = run(one)
-    if Clock.monotonic_ns() - began > LONG then rest = SOON end
-    ended(why, rest)
+    if Clock.monotonic_ns() - began > LONG then rest, last = SOON, "" end
+    if why ~= last then ended(why, rest) end
+    last = why
     local now = rest
     rest = math.min(rest * 2, LATE)
   until Clock.sleep(now) == nil
