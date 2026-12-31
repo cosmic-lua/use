@@ -36,6 +36,21 @@ local function test_select_all_in_a_tag()
   end)
 end
 
+--- The cursor goes to the output of a line that the person typed in a tag, unless they have typed something since.
+local function test_the_cursor_goes_to_the_output()
+  Page.run({}, function(it: Page)
+    it:line("home.md", "echo hi")
+    it:text("+echo", "hi")
+    it:is("the cursor", "document.activeElement === its.field('+echo')", true)
+    it:line("home.md", "while [ ! -e go ]; do sleep 0.05; done; echo late")
+    it:type("touch go")
+    it:press("Enter")
+    it:text("+while", "late")
+    it:pause()
+    it:is("the person went on in the tag", "document.activeElement === its.tag('home.md')", true)
+  end)
+end
+
 --- A click on a command leaves the cursor in the text. A drag from the command selects text of the tag.
 local function test_a_click_on_a_command_keeps_the_cursor()
   Page.run({}, function(it: Page)
