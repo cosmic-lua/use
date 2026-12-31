@@ -161,6 +161,52 @@ local function test_a_program_that_prints_nothing_stays_hidden()
   end, { files = { ["quiet.sh"] = "sleep 100\n" } })
 end
 
+local function test_the_cursor_goes_to_the_window_that_a_line_opens()
+  Desk.run(function(desk)
+    local function at(name: string)
+      local id = desk:window(name).id
+      desk:wait("the cursor in " .. name, function(): true?
+        return if desk.focused == id then true else nil end
+      end)
+    end
+    desk:line("home.md", "echo one")
+    at("+echo")
+    desk:over("+echo")
+    -- The same window again, and a line in the tag of the page.
+    desk:line("home.md", "New a.txt")
+    at("a.txt")
+    desk:line("a.txt", "echo two")
+    at("+echo")
+    desk:line("page", "cat plan")
+    at("+cat")
+    -- The person types on before the output comes.
+    desk:line("a.txt", "sh wait.sh")
+    desk:bar("a.txt", "next")
+    desk:put("go", "")
+    desk:text("+sh", "done")
+    desk:settle()
+    assert(desk.focused ~= desk:window("+sh").id, desk:picture())
+    -- A line without output leaves the cursor in the tag, also if its window was there before.
+    desk:over("+sh")
+    desk:put("wait.sh", "exit 0\n")
+    desk.focused = ""
+    desk:line("a.txt", "sh wait.sh")
+    desk:wait("the window closes", function(): true?
+      return if desk:has("+sh") == nil then true else nil end
+    end)
+    assert(desk.focused == "", desk:picture())
+    -- The words of a text, a click and a program leave the cursor where it is.
+    desk.focused = ""
+    desk:select("a.txt", "")
+    desk:line("home.md", "echo run seq 3 > /mnt/acme/new/ctl")
+    desk:text("+seq", "3")
+    desk:press("page", "List")
+    desk:drawn("+List", "<table")
+    desk:settle()
+    assert(desk.focused == "", desk:picture())
+  end, { files = { plan = "a map\n", ["wait.sh"] = "while [ ! -e go ]; do sleep 0.05; done; echo done\n" } })
+end
+
 local function test_list_draws_a_table_of_the_windows()
   Desk.run(function(desk)
     desk:line("home.md", "echo one | cat")

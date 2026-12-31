@@ -21,7 +21,7 @@ Programs that fill a whole terminal, such as `vim`, do not work there. To change
 
 ## a line in a tag
 
-For one command you need no shell window. A line after the bar of a tag runs too, and its output gets a window of its own. If you type `grep -n map *` in the tag of [practice/plan.md](~/practice/plan.md), the window `practice/+grep` shows the output. The line runs in the folder of the window, so `*` means the files in `practice`. To look for another word, press Up, change the line and press Enter. The same window shows the new output.
+For one command you need no shell window. A line after the bar of a tag runs too, and its output gets a window of its own. The cursor goes there, unless you did something else before the output came. If you type `grep -n map *` in the tag of [practice/plan.md](~/practice/plan.md), the window `practice/+grep` shows the output. The line runs in the folder of the window, so `*` means the files in `practice`. To look for another word, press Cmd+K and then Up, change the line and press Enter. The same window shows the new output.
 
 In the tag of a shell, the line goes to that shell. In any other tag, each line runs alone, so `cd` lasts only for its line. `cd practice && ls` runs `ls` in `practice`, and its window is `practice/+ls`.
 

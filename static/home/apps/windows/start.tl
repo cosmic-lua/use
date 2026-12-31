@@ -159,7 +159,7 @@ function Start.get(window: Part): (true) | (nil, Failure)
     Model.stated(window)
   end
   if data ~= window.body then
-    Model.set_body(window, data)
+    Model.set_body(window, data, nil, if other or window.body == "" then Layout.begins_with(window) else nil end)
   elseif Model.is_picture(window) then
     Model.drawn(window)
   end
@@ -561,7 +561,7 @@ function Start.open(from: Part, address: string, begin?: boolean): (true) | (nil
   -- The file does not exist until the first `Put`.
   window.changed, window.holds = begins, called
   Model.stated(window)
-  Model.set_body(window, data or "")
+  Model.set_body(window, data or "", nil, Layout.begins_with(window))
   show(window, lines, fragment)
   going.begun = window.id
   return true
@@ -780,6 +780,7 @@ function Start.shell(from: Part, typed: string, apart?: boolean, values?: {strin
   if Model.by_person then going.spoke = Clock.monotonic_ns() end
   if Model.by_person and window ~= from then
     window.goes = Clock.monotonic_ns()
+    window.led = if going.asked == going.acts then going.acts else nil end
     if window.waits == nil then Model.tell({ kind = "came", id = window.id }) end
   end
   -- A line that starts again keeps the window where the person ran it.
@@ -877,6 +878,7 @@ function Start.shell(from: Part, typed: string, apart?: boolean, values?: {strin
           first = false
           if window.away ~= true or window.quiet == true then Layout.appear(window) end
           Model.add_output(window, parsed.text)
+          going.leads(window)
         end
         going.reported(window, parsed.reports)
       end

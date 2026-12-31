@@ -430,9 +430,9 @@ final class WindowView: Plain, Owner {
   }
   /// Reports the position, which the program stores.
   func place() { if page != nil { page?.write("\(id)/where", json(position)) } }
-  /// Scrolls to the end if the window follows its text. If text is selected there, the window does not scroll.
+  /// Scrolls to the end if the window follows its text. If text is selected there, or the cursor is between its start and its end, the window does not scroll.
   func followEnd() {
-    if follows && prints && held == nil && (window?.firstResponder !== body || state.console && body.selectedRange().location == body.content.length) && !(state.fits && rendered) && textHeight + over.bottom > scroll.contentSize.height { top = .greatestFiniteMagnitude }
+    if follows && prints && held == nil && (window?.firstResponder !== body || [0, body.content.length].contains(body.selectedRange().location)) && !(state.fits && rendered) && textHeight + over.bottom > scroll.contentSize.height { top = .greatestFiniteMagnitude }
   }
   var position: [String: Any] {
     var out: [String: Any] = ["id": id, "name": name, "top": max(top, 0), "follows": follows]

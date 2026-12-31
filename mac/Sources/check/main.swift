@@ -146,7 +146,7 @@ if page.tag("+echo2") != nil { settle(); page.press("Del", in: "+echo2"); until(
 page.line("home.md", "echo hello from the mac"); page.enter(); until("the first line runs again") { page.text("+echo")?.contains("hello from the mac") == true }; settle()
 
 let source = "local word = \"é 😀\" -- a comment\n\nlocal function two(): integer\n  return 2\nend\n"
-page.line(nil, "New trial.tl"); page.enter()
+page.line("home.md", "New trial.tl"); page.enter()
 until("a new file opens", page.names) { page.tag("trial.tl") != nil }
 page.type(source, in: "trial.tl")
 until("its text gets colors", page.text("trial.tl") ?? "") { page.kind("local", in: "trial.tl") == "keyword" && page.kind("-- a", in: "trial.tl") == "comment" }
@@ -491,6 +491,7 @@ expect("and no others", page.opened("folds.md") == [1, 2], page.opened("folds.md
 for name in ["code.md", "folds.md", "pressed.md", "link.md"] where page.tag(name) != nil {
   page.press("Edit", in: name); settle(); page.press("Put", in: name); settle(); page.press("Del", in: name); until("\(name) closes", page.names) { page.tag(name) == nil }
 }
+page.press("Del", in: "+seq"); until("+seq closes", page.names) { page.tag("+seq") == nil }; settle()
 // They open in the column of the active window, and `trial.tl` is in another one.
 view("shortcuts.tl"); for name in ["a.txt", "b.txt", "c.txt", "d.txt"] { open(name) }
 view("trial.tl")
@@ -502,11 +503,11 @@ page.drag("a.txt", onto: "b.txt") { page.press("Del", in: "a.txt") }; settle(); 
 open("e.txt"); view("b.txt"); let low = page.height("b.txt")!
 page.box("b.txt") { page.press("Del", in: "e.txt"); until("a layout comes while the button is on a box") { page.tag("e.txt") == nil } }; settle()
 expect("a click on a box makes its window high, also then", page.height("b.txt")! > low + 100 && page.height("b.txt")! > 2 * page.height("d.txt")!, [low, page.height("b.txt")!, page.height("d.txt")!, page.names, page.numbersInView])
-view("b.txt"); page.box("b.txt"); settle(); expect("a second click gives it its share", page.height("d.txt")! > 60 && page.height("b.txt")! > 60, [page.height("b.txt")!, page.height("d.txt")!])
+view("b.txt"); page.box("b.txt"); settle(); expect("a second click gives it its share", page.height("d.txt")! > 60 && page.height("b.txt")! > 60, [page.height("b.txt")!, page.height("d.txt")!, page.names] as [Any])
 page.box("b.txt"); settle(); expect("and a third one leaves only its tag", page.height("b.txt")! < 36, page.height("b.txt")!)
 page.box("b.txt"); settle(); page.press("Share", in: "b.txt"); settle()
 view("b.txt"); let high = page.height("d.txt")!
-page.divide(above: "d.txt", by: -30); settle(); expect("a drag of a line divides two windows", abs(page.height("d.txt")! - high - 30) < 2, [high, page.height("d.txt")!])
+page.divide(above: "d.txt", by: -30); settle(); expect("a drag of a line divides two windows", abs(page.height("d.txt")! - high - 30) < 2, [high, page.height("d.txt")!, page.names] as [Any])
 let there = page.names
 page.divide(above: "d.txt", by: -30) { page.press("Del", in: "d.txt"); until("the window below the line goes") { page.tag("d.txt") == nil } }; settle()
 expect("and the layout is that of the program", page.names == there.map { $0.split(separator: " ").filter { $0 != "d.txt" }.joined(separator: " ") }, [there, page.names])
@@ -700,7 +701,7 @@ page.adds("Less", in: "said.md"); settle(); page.put(cursor: 2, in: "said.md"); 
 page.line("home.md", ""); page.clicks("Less", in: "said.md"); settle(); expect("and brings it there from another window", page.types(in: "said.md") && page.rest("said.md") == rest_, page.rest("said.md") ?? "")
 page.line("said.md", ""); page.clicks("Talk", in: "said.md"); until("after the cursor was in the tag, the words go there", page.tag("said.md") ?? "") { page.tag("said.md")?.lowercased().contains("| the quick") == true }
 page.keys("escape"); until("and they end there") { !page.listens }; settle(); page.empties("said.md"); page.put(cursor: 6, in: "said.md")
-spoken.words = "Echo purple."; page.adds("Talk", in: "home.md"); page.put(cursor: 6, in: "said.md"); page.clicks("Talk", in: "home.md"); until("the words of a rendered text go to its tag", page.tag("home.md") ?? "") { page.tag("home.md")?.lowercased().contains("| echo") == true }
+spoken.words = "Echo purple."; page.adds("Talk", in: "home.md"); until("the tag of a rendered text offers Talk", page.tag("home.md") ?? "") { page.offers("Talk", in: "home.md") == true }; page.put(cursor: 6, in: "said.md"); page.clicks("Talk", in: "home.md"); until("the words of a rendered text go to its tag", page.tag("home.md") ?? "") { page.tag("home.md")?.lowercased().contains("| echo") == true }
 page.enter(); until("and Enter runs them there, though the cursor was in another window", page.names) { page.text("+echo")?.lowercased().hasPrefix("purple") == true }; settle()
 spoken.words = "The quick brown fox jumps over the lazy dog."
 page.press("+Plan", in: nil); until("a window without a file opens", page.names) { page.tag("+Plan") != nil }; page.insert("My **plan**.\n\n", in: "+Plan"); settle(); page.press("View", in: "+Plan"); until("its text is rendered", page.shown("+Plan") ?? "") { page.shown("+Plan")?.contains("**") == false }

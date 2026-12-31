@@ -46,6 +46,8 @@ local record Most
   steps_bytes: integer
   --- The matches of a search that the page highlights.
   matches: integer
+  --- The part of a long text that is rendered first.
+  first: integer
   --- The height in pixels of a line of text, and of a tag of one line.
   line: number
   tag: number
@@ -138,6 +140,8 @@ local record Part
   mut into?: string
   --- The time when the person ran the line, if the page must then show this window.
   mut goes?: integer
+  --- The number of the person's acts (`going.acts`) at the line in a tag that opened this window.
+  mut led?: integer
   --- When the person last did something here, as a number that grows.
   mut turn?: integer
   --- Whether the window has no place on the page, because its program works without a window or has not printed anything yet. The app List shows such
@@ -165,6 +169,8 @@ local record Part
   mut anchor?: Anchor
   --- Whether the page needs the rendered text again, and the times in the text that the page has.
   mut stale?: boolean
+  --- How many bytes of a long text that has just opened are rendered. The rest comes a moment later.
+  mut reach?: integer
   mut times?: {string}
   --- The last result for each block, and whether some results are not ready yet.
   mut blocks?: {Drawn}
@@ -192,6 +198,8 @@ local record Part
   --- Whether the page has colors for the text, and whether new colors are being computed.
   mut colored?: boolean
   mut coloring?: boolean
+  --- The language and the text of the colors that the page has. A change of the page's text removes it, because the page then moves the colors.
+  mut tinted?: {string}
   --- The person's last position in the text: the selection and the visible part.
   mut where?: string
   --- The headings of the text, and which of their sections are collapsed. `outlined` is whether the page has any.
@@ -249,6 +257,11 @@ local record Going
   mut spoke?: integer
   --- The window that the last line of the shell started.
   mut begun: string
+  --- Moves the cursor to a window that has its first output.
+  mut leads: function(window: Part)
+  --- The number of things that the person has done, and that number when they last ran a line in a tag.
+  mut acts: integer
+  mut asked: integer
   --- The lines that ran from the bar of the page's tag.
   mut past: Past.Lines
   --- Changes the tag of a part, or of the page.
@@ -309,7 +322,7 @@ local record Going
   --- Sends the page the columns, their windows and the view. `id` is the part that an act was on, or that the next message goes to. With `stays`, the
   --- active window can be out of view.
   mut shows: function(id?: string, stays?: boolean)
-  mut paged: function(window: Part, its: Shown.Page)
+  mut paged: function(window: Part, its: Shown.Page, more?: boolean)
   mut remarked: function(window: Part, again?: boolean)
   --- Makes `window` the active one here. `named` is the last window that this program made active and told the host.
   mut chooses: function(window: Part)
@@ -420,7 +433,7 @@ end
 
 local HOME <const> = Env.get("HOME") or "/home"
 Model.HOME = HOME
-local MOST <const>: Most = { line = 24.0, tag = 34.0, body = 1 << 20, colors = 400 << 10, said = 100 << 10, steps = 200, steps_bytes = 256 << 10, matches = 2000 }
+local MOST <const>: Most = { line = 24.0, tag = 34.0, body = 1 << 20, colors = 400 << 10, said = 100 << 10, steps = 200, steps_bytes = 256 << 10, matches = 2000, first = 16 << 10 }
 Model.MOST = MOST
 
 local parts: mut {string: Part} = {}
@@ -431,12 +444,14 @@ Model.page_tag = "Back Newcol Tidy List Map Talk Draw | "
 local going: Going = {
   starts = function(_: Part, _: string) end,
   remarked = function(_: Part, _?: boolean)
-  end, paged = function(_: Part, _: Shown.Page)
+  end, paged = function(_: Part, _: Shown.Page, _?: boolean)
   end,
   recently = "", recent = function(): Part? return nil end, keys = function() end, target = function(part: Part?, _: Words.Word): Part?
     return part
   end,
-  begun = "", past = Past.new(), typing = function(_: Part?): Line.Line return Line.new("") end, mode = function(_: Part?, _: boolean)
+  begun = "", acts = 0, asked = -1, past = Past.new(), typing = function(_: Part?): Line.Line
+    return Line.new("")
+  end, mode = function(_: Part?, _: boolean)
   end, asks = function(_: Part, _: boolean, _?: string) end,
   unmode = function(_: Part?, _: boolean) end, typed = function(_: Part?) end, leaves = function(_: Part?)
   end, seeks = function(_: Part, _: string)
@@ -503,6 +518,7 @@ local going: Going = {
   end, picks = function(_: Part?)
   end, pick = function(_: Part?, _: string): (true) | (nil, Failure) return true end,
   none = function(_: Part): string return "" end,
+  leads = function(_: Part) end,
   complete = function(_: Part?, _: string): (true) | (nil, Failure) return true end,
   linked = function(_: Part): (string, Part?) return "", nil end,
   says = function(_: Part, _: boolean): (true) | (nil, Failure) return true end,
@@ -796,9 +812,12 @@ function Model.colored(window: Part)
     -- A larger text gets no colors.
     if language == nil or #text > MOST.colors then
       if window.colored == true then Model.tell({ kind = "colors", id = window.id }) end
-      window.colored = nil
+      window.colored, window.tinted = nil, nil
       return
     end
+    -- The host keeps the colors while it shows the rendered text.
+    local tinted = window.tinted
+    if tinted ~= nil and tinted[1] == language and tinted[2] == text then return end
     local _ <close> = Speed.span("color")
     local at: mut {string: mut {integer}} = {}
     local last: mut {string: integer} = {}
@@ -822,7 +841,7 @@ function Model.colored(window: Part)
     for kind, all in pairs(at) do
       out[kind] = Json.array(all)
     end
-    window.colored = true
+    window.colored, window.tinted = true, { language, text }
     Model.tell({ kind = "colors", id = window.id, colors = out, units = Lines.units(text, #text) })
   end)
 end
@@ -852,20 +871,22 @@ local function block_of(window: Part, at: integer, name: string, text: string): 
   return if before ~= nil and #before.fields == 0 then before else nil end
 end
 
---- Sends the host what changed in the rendered text of the window since the last time.
-going.paged = function(window: Part, its: Shown.Page)
+--- Sends the host what changed in the rendered text of the window since the last time. With `more`, the rest of the text comes later.
+going.paged = function(window: Part, its: Shown.Page, more?: boolean)
   local change = Shown.change(its, if window.told == true then window.page else nil end)
-  window.page, window.page_of, window.told = its, window.body, true
+  window.page, window.page_of, window.told = its, if more ~= true then window.body else nil end, true
   if change ~= nil then
     Model.tell({ kind = "html", id = window.id, from = change.from, gone = change.gone, ahead = change.ahead, blocks = change.blocks })
   end
   going.remarked(window)
 end
 
---- Sends the page the rendered text, or the syntax colors of a source text.
-function Model.drawn(window: Part)
-  window.stale = nil
+--- Sends the page the rendered text, or the syntax colors of a source text. With `reach`, sends only about that many bytes of the text now, and the
+--- rest in larger steps, so that the start of a long text shows at once.
+function Model.drawn(window: Part, reach?: integer)
+  window.stale, window.reach = nil, nil
   if not window.rendered then
+    window.awaits = false
     going.remarked(window)
     Model.colored(window)
     return
@@ -891,6 +912,13 @@ function Model.drawn(window: Part)
   local at, missing = 0, false
   local first = State.first(window.records or {})
   local whole = if first ~= nil and first.state == "working" then Shown.settled(window.body) else window.body end
+  local start = if reach ~= nil and #whole > reach then whole:sub(1, reach):match("^.*\n\n") else nil end
+  -- A view gets no part of its block.
+  if start ~= nil then
+    local _, fences = ("\n" .. start):gsub("\n```", "")
+    if fences % 2 == 1 then start = start:match("^(.*\n)```") end
+  end
+  if start ~= nil then whole = start end
   local its = Shown.page(whole, { views = Model.views, view = function(name: string, text: string): string
     at = at + 1
     local one = block_of(window, at, name, text)
@@ -915,10 +943,20 @@ function Model.drawn(window: Part)
   window.blocks = blocks
   window.times = its.times
   Model.outline_sent(window)
-  going.paged(window, its)
+  if start == nil or reach == nil then return going.paged(window, its) end
+  going.paged(window, its, true)
+  -- What reads the values of the forms waits for the whole text.
+  window.stale, window.reach, window.awaits = true, reach, true
+  Poll.spawn(function()
+    -- The page shows this part first.
+    if Clock.sleep(Clock.ms(1)) ~= nil and window.reach == reach then
+      Model.drawn(window, reach * 4)
+    end
+  end)
 end
 --- Sends the page the rendered text, unless the page already has it. With `later`, marks the text as changed and sends it a moment later.
 function Model.caught_up(window: Part, later?: boolean)
+  if later == true then window.tinted = nil end
   if later ~= true then
     if window.stale == true then Model.drawn(window) end
   elseif window.stale ~= true then
@@ -972,7 +1010,7 @@ end
 --- Tells the page the state of a window if that state changed.
 function Model.stated(window: Part)
   Model.changed({ kind = "state", id = window.id, state = Model.state(window) })
-  Model.drawn(window)
+  Model.drawn(window, window.reach)
   Model.offer(window)
 end
 
@@ -1011,7 +1049,7 @@ end
 --- Sends the page the body of a window, or only `more`, the text that is new at its end. `anew` says that it is the output of another run.
 function Model.sent_body(window: Part, more?: string, anew?: boolean)
   local updates = window.updates or Updates.new()
-  window.updates = updates
+  window.updates, window.tinted = updates, nil
   if more ~= nil then
     updates:took(window.body, { at = #window.body - #more + 1, was = "", now = more })
   end
@@ -1036,13 +1074,13 @@ function Model.console_moved(window: Part, body: string)
   assert(window.cons):moved(its.at, #its.was, #its.now)
 end
 
-function Model.set_body(window: Part, body: string, anew?: boolean)
+function Model.set_body(window: Part, body: string, anew?: boolean, reach?: integer)
   -- The field of the page has no other line breaks, and its text must be that of the console.
   if window.console ~= nil then body = body:gsub("\r\n?", "\n") end
   Model.console_moved(window, body)
   window.body, window.old, going.unkept = body, nil, true
   Model.sent_body(window, nil, anew)
-  Model.drawn(window)
+  Model.drawn(window, reach)
   -- As in a tag, a completion ends when something else changes the line.
   local its = going.completing
   if its ~= nil and its.id == window.id and its.body and body:sub((window.console or #body) + 1) ~= its.tag then

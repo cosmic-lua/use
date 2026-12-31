@@ -176,3 +176,21 @@ local function test_line_breaks_of_windows()
     has(it, "typed below", "a.md", "# A\nx\n## B\nXlast")
   end)
 end
+
+--- A section that opens in the rendered text has its colors in the source too.
+local function test_a_section_that_opened_has_its_colors()
+  Page.run({}, function(it: Page)
+    open(it, "c.md", TEXT)
+    local COLORED <const> = "[...CSS.highlights.values()].flatMap(one => [...one]).map(String).filter(one => one.includes('code') && one.length < 9).length"
+    it:is("the colors", COLORED, 1)
+    sign(it, "c.md", 4)
+    it:is("the closed section", "its.field('c.md').value.includes('second')", false)
+    it:command("c.md", "View")
+    it:is("the rendered text", "its.window('c.md').querySelector('.body').hidden", false)
+    it:click(it:at(BESIDE, "c.md", "Two"))
+    it:is("the open section", "its.window('c.md').querySelector('.body').innerText.includes('second')", true)
+    it:command("c.md", "Edit")
+    it:is("the source", "its.field('c.md')?.value.includes('second')", true)
+    it:is("the colors of the section", COLORED, 1)
+  end)
+end

@@ -561,6 +561,8 @@ function Edits.plumbing()
       Start.trouble(from, why .. "\nThe original plumber handled this press instead of yours.")
       answer, why = said(FIRST, first, line)
     end
+    -- The window can close while the plumber works.
+    if parts[from.id] == nil then from = Layout.active_column() end
     Model.by_person = press.person
     local verb, what = (answer or ("open " .. press.text)):match("^(%a+) (.+)$")
     local ok, unopened: true?, Failure? = true, nil
@@ -793,9 +795,10 @@ function Edits.words_came(window: Part, rest: string): (true) | (nil, Failure)
     going.saying = nil
     window.talks = if text ~= "" and not one.in_body then window.listens else nil end
     window.listens = nil
-    Model.told_status(window)
     if one.in_body then Model.outline_open(window, past) end
+    -- `said` moves the cursor. The status, which says that the speech is over, comes after it, so that a later selection of the person stays.
     Model.tell({ kind = "said", id = window.id, body = one.in_body, to = Lines.units(whole, past) })
+    Model.told_status(window)
   end
   return true
 end

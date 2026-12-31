@@ -628,6 +628,20 @@ local function test_the_name_of_a_window_is_no_line_for_the_model()
   end)
 end
 
+--- The program adds `Stop` while the person writes a line and presses Enter. The place of the cursor is then that of `Key`, which would remove the key.
+local function test_enter_is_for_the_tag_that_the_person_saw()
+  Model.run(function(said) return "Heard: " .. said end, function(desk, _)
+    desk:commands("+OpenRouter", "Del Stop Comments Model Effort Key")
+    desk:bar("+OpenRouter", "go")
+    local tag = desk:window("+OpenRouter").tag
+    local seen, at = tag:gsub(" Stop", ""), tostring(#tag - #" Stop")
+    assert(tag:sub(1, #seen):find("Key$") ~= nil, tag)
+    desk:ctl("+OpenRouter", ('enter {"tag":%s,"from":%s,"to":%s,"here":true,"fresh":true}'):format(assert(Json.encode(seen)), at, at))
+    desk:text("+OpenRouter", "Heard: go")
+    assert(desk:file("keys.json") == '{"openrouter":"key:openrouter.ai"}', desk:file("keys.json"))
+  end)
+end
+
 local function test_an_agent_asks_for_a_model_and_a_key()
   Desk.run(function(desk)
     desk:line("home.md", "Agent")

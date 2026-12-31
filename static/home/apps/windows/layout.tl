@@ -473,6 +473,16 @@ end
 local places: mut {string: string} = {}
 Layout.places = places
 local trail: mut {integer: {string: Json.Value}} = {}
+
+--- Returns how much of a text that opens is rendered first: all of it, if the page then goes to an earlier position in it.
+function Layout.begins_with(window: Part): integer?
+  local where = window.where or places[Model.name_of(window)]
+  local at = if where ~= nil then Json.decode_object(where) else nil end
+  if at == nil then return MOST.first end
+  local top = Json.number_of(at["top"]) or 0
+  return if top == 0 and Json.object_of(at["held"]) == nil and #(Json.array_of(at["closed"]) or {}) == 0 then MOST.first else nil end
+end
+
 Layout.trail = trail
 
 --- Sends the page the full state of a new part.
@@ -603,6 +613,14 @@ function Layout.new_window(column: Part, tag: string, from?: Part): Part
   return window
 end
 
+--- Moves the cursor to a window that has its first output, if the person typed its line in a tag and has done nothing since.
+going.leads = function(window: Part)
+  if window.waits ~= nil then return end
+  local led = window.led
+  window.led = nil
+  if led ~= nil and led == going.acts then Model.tell({ kind = "focus", id = window.id }) end
+end
+
 --- Puts a hidden window on the page.
 function Layout.appear(window: Part)
   if window.waits == nil or parts[window.id] ~= window then return end
@@ -637,7 +655,9 @@ function Layout.appear(window: Part)
   -- The program can have reported something before.
   Model.told_status(window)
   Model.offer(window)
-  if Clock.monotonic_ns() - (window.goes or -Clock.seconds(5)) < Clock.seconds(5) then
+  if window.led == going.acts then
+    going.leads(window)
+  elseif Clock.monotonic_ns() - (window.goes or -Clock.seconds(5)) < Clock.seconds(5) then
     Model.tell({ kind = "came", id = window.id })
   end
   window.goes = nil

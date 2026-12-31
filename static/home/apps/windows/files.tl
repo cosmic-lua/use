@@ -321,10 +321,16 @@ function Files.write(path: string, data: string, person: boolean, own?: boolean,
   if part == nil then return nil, file end
   if part ~= false and file ~= "status" and file ~= "marks" and file ~= "drawing" and file ~= "state" and (file ~= "ctl" or going.opens(data)) and (part.away ~= true or part.quiet == true) then
     Layout.appear(part)
+    if own == true then going.leads(part) end
   end
   -- `where` also comes when a text scrolls by itself, and the person can move a window while they are in another one.
   if person and part ~= false and file ~= "where" and (file ~= "ctl" or QUIET[data:match("^%l*") or ""] == nil) then
     if part.windows ~= nil then Layout.active = part.id else going.chooses(part) end
+  end
+  -- A host asks for a picture by itself. The cursor that leaves a tag is an act of the person.
+  local act = data:match("^%l*") or ""
+  if person and file ~= "where" and (file ~= "ctl" or act == "leaves" or (act ~= "picture" and QUIET[act] == nil)) then
+    going.acts = going.acts + 1
   end
   if file == "ctl" then
     going.shown = on
@@ -428,6 +434,7 @@ function Files.write(path: string, data: string, person: boolean, own?: boolean,
     end
     part.old = nil
     if part.body == body then return true end
+    part.tinted = nil
     -- A program that draws its own window does not need this.
     local its = Updates.difference(part.body, body)
     local at, now = its.at, its.now
@@ -616,6 +623,7 @@ function Files.acme_page(): Acme.Page
       return with(id, function(window: Part): (true) | (nil, Failure)
         comes(window)
         Model.add_output(window, text)
+        going.leads(window)
         return true
       end)
     end,
