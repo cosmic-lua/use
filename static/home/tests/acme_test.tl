@@ -32,7 +32,13 @@ end
 local function test_a_program_makes_a_window_and_changes_its_text()
   Desk.run(function(desk)
     local home = desk:window("home.md").id
-    is(sh(desk, "ls -d new index log columns screens"), "columns\nindex\nlog\nnew\nscreens\n")
+    is(sh(desk, "ls -d new index event columns screens"), "columns\nevent\nindex\nnew\nscreens\n")
+    -- To look around makes no window, and nothing is left of what is refused.
+    local before = #desk:ids()
+    sh(desk, "ls new; cat new/*; : > new/body")
+    assert(sh(desk, "echo nonsense > new/ctl || echo refused"):find("refused\n$") ~= nil)
+    assert(#desk:ids() == before, desk:picture())
+    is(sh(desk, "exec 3<> new/body; echo mine >&3; read id <&3; cat $id/body; echo del > $id/ctl"), "mine\n")
     sh(desk, "echo hello > new/body")
     local id = desk:wait("the new window", function(): string?
       for _, one in ipairs(desk:ids()) do
@@ -41,8 +47,7 @@ local function test_a_program_makes_a_window_and_changes_its_text()
       return nil
     end)
     assert(id:find("^%l%w%w%w%w%w%w%w$") ~= nil and id:find("%d") ~= nil, id)
-    -- `>` adds too, as in Acme.
-    is(sh(desk, ("echo two > %s/body; echo name notes.md > %s/ctl; cat %s/body"):format(id, id, id)), "hello\ntwo\n")
+    is(sh(desk, ("echo two >> %s/body; echo name notes.md > %s/ctl; cat %s/body"):format(id, id, id)), "hello\ntwo\n")
     desk:window("notes.md")
     local index = sh(desk, "cat index")
     assert(index:find("\n" .. id .. " %d%l 10 changed %- notes.md ") ~= nil or index:find("^" .. id .. " %d%l 10 changed %- notes.md ") ~= nil, index)
@@ -51,6 +56,12 @@ local function test_a_program_makes_a_window_and_changes_its_text()
     -- One write of `edit` holds the place and the text.
     is(sh(desk, ("cd %s; printf '/l+/\\nLL' > edit; printf '$\\n!\\n' > edit; cat body; printf '/nope/\\nx' > edit"):format(id)):match("^heLLo\nzwei!\n") or "", "heLLo\nzwei!\n")
     sh(desk, ("echo clean > %s/ctl"):format(id))
+    -- A file that is not there is named, and its window does not stay. A name in the home folder is short.
+    assert(sh(desk, "printf 'name no.md\nget\n' > new/ctl"):find("no.md: ", 1, true) ~= nil and desk:has("no.md") == nil)
+    sh(desk, "printf \"name $HOME/home.md\nget\n\" > columns/2/new/ctl")
+    assert(sh(desk, "cat index"):find("/home.md", 1, true) == nil)
+    sh(desk, "echo list.md > new/tag")
+    desk:window("list.md")
     is(sh(desk, ("cut -d ' ' -f 1,4 %s/ctl"):format(id)), id .. " clean\n")
     -- The person can undo what a program changed.
     desk:press(id, "Undo")
@@ -58,6 +69,12 @@ local function test_a_program_makes_a_window_and_changes_its_text()
     is(sh(desk, ("echo works 40%% Pushing > %s/status; cat %s/status"):format(id, id)), "works Pushing\n")
     -- No text for `data` deletes what is there.
     is(sh(desk, ("cd %s; echo '#5' > addr; echo -n , > data; echo '#5,#6' > addr; : > data; cat body"):format(id)), "heLLo\nzwei")
+    -- `edit` takes commands too, all in one step, or says what it needs.
+    is(sh(desk, ("cd %s; printf ',s/L/m/g\n/zwei/d\n' > edit; cat body"):format(id)), "hemmo\n")
+    assert(sh(desk, ("echo , > %s/edit"):format(id)):find("this address needs the new text", 1, true) ~= nil)
+    assert(sh(desk, ("echo some words > %s/edit"):format(id)):find("write an address", 1, true) ~= nil)
+    -- `>` replaces the text and `>>` adds to it.
+    is(sh(desk, ("cd %s; echo a > body; echo b >> body; tr a-z A-Z < body > ~/up; cat ~/up > body; sed -i s/B/c/ body; cat body; : > body; cat body"):format(id)), "A\nc\n")
     sh(desk, ("echo del > %s/ctl"):format(id))
     assert(desk:has(id) == nil, desk:picture())
     assert(sh(desk, ("cat %s/body"):format(id)):find("No such file", 1, true) ~= nil)
@@ -194,6 +211,8 @@ local function test_a_text_reaches_each_kind_of_window_whole()
     -- The port sends to the same program.
     sh(desk, ("win write %s/say hello"):format(id))
     desk:text("+sh", "hello\nYou said: ")
+    -- A message that the program cannot get any more fails at the end of the writer.
+    assert(sh(desk, ("exec 3>> %s/body; echo x >&3; echo del > %s/ctl; exec 3>&-; echo $?"):format(id, id)):find("is closed\n1\n", 1, true) ~= nil)
     -- A character is not cut where a long text is.
     is(sh(desk, [[
 head -c 50000 /dev/zero | tr '\0' x | sed 's/x/€/g' > ~/long.txt
@@ -212,7 +231,7 @@ local function test_a_file_window_is_a_file_again_after_the_last_read()
     is(sh(desk, ("cd %s; echo holdon > consctl; echo a >> body; echo b >> body; cat cons; cat cons; cat consctl; echo holdoff > consctl"):format(id)), "a\nb\nholdon\n")
     assert(not desk:window(id).state!.console, desk:picture())
     -- A window cannot show a file that waits, and the page goes on.
-    desk:line("home.md", "/mnt/acme/log")
+    desk:line("home.md", "/mnt/acme/event")
     is(sh(desk, "echo on"), "on\n")
     is(sh(desk, "echo name x.md > new/ctl; cut -d ' ' -f 6- index | grep x.md"), "x.md Get Del Undo Redo Put | \n")
     assert(sh(desk, ("echo focus > %s/ctl"):format(id)):find("screens/main/ctl", 1, true) ~= nil)
@@ -241,15 +260,15 @@ local function test_a_program_reads_texts_and_acts()
   end, { files = { ["both.sh"] = "cd /mnt/acme/$winid\nexec 3< event\nread -r line < cons\necho read $line\ngrep -m 1 press <&3\n" } })
 end
 
-local function test_the_log_tells_what_opens_and_closes()
+local function test_the_event_file_tells_what_opens_and_closes()
   Desk.run(function(desk)
     desk:line("home.md", "sh logs.sh")
     desk:text("+sh", "ready")
     -- The first line is about this window itself.
     desk:text("+sh", " new +sh\n")
-    local id = sh(desk, "cut -d ' ' -f 1 new/ctl"):gsub("\n", "")
+    local id = sh(desk, "exec 3<> new/ctl; echo name x.md >&3; cat <&3"):gsub("\n", "")
     desk:text("+sh", id .. " new ")
     sh(desk, ("echo del > %s/ctl"):format(id))
     desk:text("+sh", id .. " del ")
-  end, { files = { ["logs.sh"] = "exec 3< /mnt/acme/log\necho ready\ncat <&3\n" } })
+  end, { files = { ["logs.sh"] = "exec 3< /mnt/acme/event\necho ready\ncat <&3\n" } })
 end
