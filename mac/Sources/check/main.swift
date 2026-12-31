@@ -618,11 +618,7 @@ final class Spoken: Sound {
     if let fault { throw Fault(fault) }
     if waits { await withCheckedContinuation { waiting = $0 }; return }
     let say = Process(); say.executableURL = URL(fileURLWithPath: "/usr/bin/say"); say.arguments = ["-v", "Samantha", "-o", file.path, words]
-    // `waitUntilExit` can miss the end of a short process on a thread without a run loop, and then it waits forever.
-    try await withCheckedThrowingContinuation { (went: CheckedContinuation<Void, Error>) in
-      say.terminationHandler = { _ in went.resume() }
-      do { try say.run() } catch { say.terminationHandler = nil; went.resume(throwing: error) }
-    }
+    try say.run(); say.waitUntilExit()
   }
   func start(_ take: @escaping @Sendable (AVAudioPCMBuffer) -> Void, lost: @escaping @MainActor () -> Void) throws {
     started += 1; stopped = false; self.lost = lost
@@ -700,7 +696,7 @@ page.adds("Less", in: "said.md"); settle(); page.put(cursor: 2, in: "said.md"); 
 page.line("home.md", ""); page.clicks("Less", in: "said.md"); settle(); expect("and brings it there from another window", page.types(in: "said.md") && page.rest("said.md") == rest_, page.rest("said.md") ?? "")
 page.line("said.md", ""); page.clicks("Talk", in: "said.md"); until("after the cursor was in the tag, the words go there", page.tag("said.md") ?? "") { page.tag("said.md")?.lowercased().contains("| the quick") == true }
 page.keys("escape"); until("and they end there") { !page.listens }; settle(); page.empties("said.md"); page.put(cursor: 6, in: "said.md")
-spoken.words = "Echo purple."; page.adds("Talk", in: "home.md"); page.put(cursor: 6, in: "said.md"); page.clicks("Talk", in: "home.md"); until("the words of a rendered text go to its tag", page.tag("home.md") ?? "") { page.tag("home.md")?.lowercased().contains("| echo") == true }
+spoken.words = "Echo purple."; page.adds("Talk", in: "home.md"); until("the tag of a rendered text offers Talk", page.tag("home.md") ?? "") { page.offers("Talk", in: "home.md") == true }; page.put(cursor: 6, in: "said.md"); page.clicks("Talk", in: "home.md"); until("the words of a rendered text go to its tag", page.tag("home.md") ?? "") { page.tag("home.md")?.lowercased().contains("| echo") == true }
 page.enter(); until("and Enter runs them there, though the cursor was in another window", page.names) { page.text("+echo")?.lowercased().hasPrefix("purple") == true }; settle()
 spoken.words = "The quick brown fox jumps over the lazy dog."
 page.press("+Plan", in: nil); until("a window without a file opens", page.names) { page.tag("+Plan") != nil }; page.insert("My **plan**.\n\n", in: "+Plan"); settle(); page.press("View", in: "+Plan"); until("its text is rendered", page.shown("+Plan") ?? "") { page.shown("+Plan")?.contains("**") == false }
