@@ -248,7 +248,7 @@ local function test_the_rest_of_a_long_text()
     all[n] = "Paragraph " .. tostring(n) .. " of a long text."
   end
   local text = table.concat(all, "\n\n")
-  local start = text:sub(1, 16300):match("^.*\n\n") or ""
+  local start = text:sub(1, 16280):match("^.*\n\n") or ""
   Desk.run(function(desk)
     desk:line("home.md", "win plumb long.md; win cat long.md/values")
     desk:text("+win", "hello")
@@ -273,7 +273,7 @@ local function test_the_rest_of_a_long_text()
   end, { files = {
     ["views/big.tl"] = 'local Parts = require("lib.parts")\nreturn function(text: string): Parts.Node\n  return { kind = "text", text = text:upper() }\nend\n',
     ["long.md"] = text .. "\n\n```form\ntask: hello\n```\n",
-    ["view.md"] = start .. "```big\none\n\n" .. ("x"):rep(200) .. "\n\ntwo\n```\n\n" .. text .. "\n",
+    ["view.md"] = "```sh\nls\n```\n\n" .. start .. "```big\none\n\n" .. ("x"):rep(200) .. "\n\ntwo\n```\n\n" .. text .. "\n",
   } })
 end
 
