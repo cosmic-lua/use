@@ -146,7 +146,7 @@ for k in 1...2 {
   page.press("Del", in: "long.md"); until("Del") { page.tag("long.md") == nil }; settle()
 }
 try! sampler.run(); settle(2)
-for k in 3...8 {
+var k = 2; while sampler.isRunning { k += 1
   timed("open \(k)", { page.line("home.md", "win plumb long.md"); page.enter() }, [{ page.text("long.md")?.isEmpty == false }, { has_("very last words") }])
   page.press("Del", in: "long.md"); until("Del") { page.tag("long.md") == nil }; settle()
 }
