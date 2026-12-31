@@ -195,6 +195,39 @@ local function test_a_text_gets_the_colors_of_its_language()
   end, { files = { ["a.tl"] = 'local x = "a€😀b" -- é😀 note\n', ["b.txt"] = "local\n", ["m.md"] = "# T\n\n```tl\nlocal a = 1\n```\n" } })
 end
 
+--- The start of a long text shows first. A window that opens at a place gets the whole text before it.
+local function test_the_start_of_a_long_text_comes_first()
+  local all: mut {string} = {}
+  for n = 1, 3000 do
+    all[n] = "Paragraph " .. tostring(n) .. " of a long text."
+  end
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb long.md")
+    local id = desk:drawn("long.md", "Paragraph 3000 of").id
+    local sizes: mut {integer} = {}
+    for _, said in ipairs(desk.said) do
+      if said.kind == "html" and said.id == id and #(said.blocks or {}) > 0 then
+        sizes[#sizes + 1] = #said.blocks!
+      end
+    end
+    assert(#sizes >= 3 and sizes[1]! < 700, "the first part is not small: " .. tostring(sizes[1]) .. " of " .. tostring(#sizes))
+    local sum = 0
+    for _, size in ipairs(sizes) do
+      sum = sum + size
+    end
+    assert(sum == 3000, "the blocks came more than once: " .. tostring(sum))
+    desk:line("home.md", "win plumb other.md:2990")
+    local other = desk:window("other.md").id
+    desk:heard("show", function(said): boolean return said.id == other end)
+    local had = 0
+    for _, said in ipairs(desk.said) do
+      if said.kind == "show" and said.id == other then break end
+      if said.kind == "html" and said.id == other then had = had + #(said.blocks or {}) end
+    end
+    assert(had == 1500, "the page does not have the whole text before it shows the place: " .. tostring(had))
+  end, { files = { ["long.md"] = table.concat(all, "\n\n") .. "\n", ["other.md"] = table.concat(all, "\n\n", 1, 1500) .. "\n" } })
+end
+
 --- The host keeps the rendered text while the window shows the source. Then it gets only what changed, also if a view is gone.
 local function test_the_source_keeps_the_rendered_text()
   Desk.run(function(desk)
