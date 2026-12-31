@@ -909,7 +909,6 @@ end
 local function drawn(window: Part)
   window.stale = nil
   if not window.rendered then
-    window.page, window.page_of, window.told = nil, nil, nil
     going.remarked(window)
     colored(window)
     return
@@ -3136,9 +3135,9 @@ local function viewing()
     ended()
     if first then return end
     for _, one in pairs(parts) do
-      if one.windows == nil and one.rendered then
+      if one.windows == nil then
         one.recent, one.page = nil, nil
-        drawn(one)
+        if one.rendered then drawn(one) end
       end
     end
   end
