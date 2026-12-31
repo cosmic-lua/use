@@ -3,6 +3,7 @@
 local Chart = require("views.chart")
 local Desk = require("tests.desk")
 local Fs = require("cosmic.fs")
+local Host = require("lib.host")
 local Parts = require("lib.parts")
 local Test = require("cosmic.test")
 
@@ -228,6 +229,54 @@ local function test_the_start_of_a_long_text_comes_first()
   end, { files = { ["long.md"] = table.concat(all, "\n\n") .. "\n", ["other.md"] = table.concat(all, "\n\n", 1, 1500) .. "\n" } })
 end
 
+--- Returns the blocks of each message `html` of the window `id` after the first `after` messages.
+local function parts_of(desk: Desk, id: string, after?: integer): {{Host.Block}}
+  local out: mut {{Host.Block}} = {}
+  for i = (after or 0) + 1, #desk.said do
+    local said = desk.said[i]!
+    if said.kind == "html" and said.id == id and #(said.blocks or {}) > 0 then
+      out[#out + 1] = said.blocks!
+    end
+  end
+  return out
+end
+
+--- A file that opens at an earlier position, a form after the first part, and a view on the border of the first part.
+local function test_the_rest_of_a_long_text()
+  local all: mut {string} = {}
+  for n = 1, 3000 do
+    all[n] = "Paragraph " .. tostring(n) .. " of a long text."
+  end
+  local text = table.concat(all, "\n\n")
+  local start = text:sub(1, 16300):match("^.*\n\n") or ""
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb long.md; win cat long.md/values")
+    desk:text("+win", "hello")
+    local id = desk:window("long.md").id
+    desk:write(id .. "/where", '{"top":9000}')
+    desk:line("long.md", "Del")
+    desk:line("home.md", "win plumb long.md")
+    id = desk:drawn("long.md", 'value="hello"').id
+    assert(#parts_of(desk, id) == 1, "the place is not in the first part")
+    desk:line("home.md", "win plumb view.md")
+    id = desk:drawn("view.md", "Paragraph 3000 of").id
+    local seen = 0
+    for _, blocks in ipairs(parts_of(desk, id)) do
+      for _, one in ipairs(blocks) do
+        if one.html:find("ONE", 1, true) ~= nil then
+          seen = seen + 1
+          assert(one.html:find("TWO", 1, true) ~= nil, "the view got a part of its block")
+        end
+      end
+    end
+    assert(seen == 1, tostring(seen))
+  end, { files = {
+    ["views/big.tl"] = 'local Parts = require("lib.parts")\nreturn function(text: string): Parts.Node\n  return { kind = "text", text = text:upper() }\nend\n',
+    ["long.md"] = text .. "\n\n```form\ntask: hello\n```\n",
+    ["view.md"] = start .. "```big\none\n\n" .. ("x"):rep(200) .. "\n\ntwo\n```\n\n" .. text .. "\n",
+  } })
+end
+
 --- The host keeps the colors of the source while the window shows the rendered text, so they come again only after a change.
 local function test_the_rendered_text_keeps_the_colors()
   Desk.run(function(desk)
@@ -253,6 +302,11 @@ local function test_the_rendered_text_keeps_the_colors()
     -- The page moves its colors with a change, so the first text needs them again.
     before = #desk.said
     desk:line("home.md", "printf '# one\\n' | win write g.md/body")
+    colored(id, before)
+    -- The person cuts the text and puts it back, faster than the program colors it.
+    before = #desk.said
+    desk:write(id .. "/body", "")
+    desk:write(id .. "/body", "# one\n")
     colored(id, before)
   end, { files = { ["g.md"] = "# one\n", ["a.tl"] = "local a = 1\n" } })
 end
