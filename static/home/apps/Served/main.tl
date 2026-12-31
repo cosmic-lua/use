@@ -5,7 +5,7 @@
 ---     Served ID
 ---
 --- The first line begins a conversation, and the second one shows one of /mnt/agent/index. The conversation belongs to /mnt/agent, and this window only
---- shows it: the text of the window is always made from `follow` (lib/told.tl), which waits for what is new. So two windows can show one conversation, and
+--- shows it: the text of the window is always made from `log` (lib/told.tl), and `event` says when there is more of it. So two windows can show one conversation, and
 --- they show what another program sends too. Nothing is lost with a window. What another program prints here is no part of the conversation: it goes
 --- with the next line of it.
 
@@ -103,20 +103,25 @@ Poll.run(function()
       return text:sub(#lines + 1)
     end
     while true do
-      -- First all that is there already: the window does not show an old question or an old failure as if it came now.
-      local all, _ = Fs.read(talk .. "/log")
-      if all ~= nil then local _ = takes(all:sub(at + 1)) end
-      local fd, _ = sys.open(talk .. "/follow", sys.O_RDONLY)
-      if fd ~= nil then
+      -- `event` first: it then tells of all that comes after the log was read.
+      local event, _ = sys.open(talk .. "/event", sys.O_RDONLY)
+      local log, _ = sys.open(talk .. "/log", sys.O_RDONLY)
+      if event ~= nil and log ~= nil then
         local rest = ""
         while true do
-          local more, _ = sys.pread(fd, 65536, at + #rest)
-          if more == nil or more == "" then break end
+          local more, _ = sys.pread(log, 65536, at + #rest)
+          if more == nil then break end
           rest = rest .. more
-          if more:find("\n", 1, true) ~= nil then rest = takes(rest) end
+          -- A first read shows all that is there at once: no old question or old failure comes as if it were new.
+          if more == "" then
+            rest = takes(rest)
+            local grown, _ = sys.read(event, 4096)
+            if grown == nil or grown == "" then break end
+          end
         end
-        local _, _ = sys.close(fd)
       end
+      if event ~= nil then local _, _ = sys.close(event) end
+      if log ~= nil then local _, _ = sys.close(log) end
       if Fs.stat(AGENTS .. "/index") ~= nil and Fs.stat(talk .. "/ctl") == nil then
         told.works, told.questions, ready = false, {}, true
         note = "**/mnt/agent has this conversation no more.**"
