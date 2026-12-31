@@ -3368,6 +3368,8 @@ local function plumbing()
       trouble(from, why .. "\nThe original plumber handled this press instead of yours.")
       answer, why = said(FIRST, first, line)
     end
+    -- The window can close while the plumber works.
+    if parts[from.id] == nil then from = active_column() end
     by_person = press.person
     local verb, what = (answer or ("open " .. press.text)):match("^(%a+) (.+)$")
     local ok, unopened: true?, Failure? = true, nil
