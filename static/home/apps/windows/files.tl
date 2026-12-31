@@ -684,7 +684,9 @@ function Files.acme_page(): Acme.Page
           local _ = Model.console_raw(window)
           window.input = true
         else
-          window.input, window.cons = nil, nil
+          -- A read that waits for a text ends.
+          if window.cons ~= nil then window.cons!:close() end
+          window.input, window.cons, window.console = nil, nil, nil
         end
         Model.stated(window)
         Model.offer(window)
@@ -701,6 +703,9 @@ function Files.acme_page(): Acme.Page
       return with(id, function(window: Part): (true) | (nil, Failure)
         if window.cons == nil and window.running == nil then
           return nil, Failure.new("this window has no output point: no program reads its cons")
+        end
+        if window.input == true then
+          return nil, Failure.new("a window has no output point after rawon: its program shows the texts itself")
         end
         local cons = Model.console_of(window)
         window.console = bytes

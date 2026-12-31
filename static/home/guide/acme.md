@@ -75,7 +75,7 @@ In Teal, call `State.working("Pushing image", 40)`, `State.blocked`, `State.done
 
 ## send a text to another window
 
-A text without a file, such as `+Plan`, can go to an agent or another program. Its tag has `Send`. Write the name or the id of the other window after the bar: `+Plan Del Send | +Claude`. `Send` sends the text there, and `Undo` brings it back. The right side of the tag shows the receiver, or that the name takes no text.
+A text without a file, such as `+Plan`, can go to an agent or another program. Its tag has `Send`. Write the name or the id of the other window after the bar: `+Plan Del Send | +Claude`. `Send` sends the text there, and `Undo` brings it back. The right side of the tag shows the receiver. Look there before you send: if no window has the name after the bar, it is the last one that takes texts.
 
 ## columns and what you see
 

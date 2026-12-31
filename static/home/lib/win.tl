@@ -208,7 +208,8 @@ function Win.from(): string
 end
 
 function Win.act(id: string, line: string): (true) | (nil, Failure)
-  return Win.write(Win.SCREEN .. "/ctl", "do " .. id .. " " .. line .. "\n")
+  -- Each line of `ctl` is a command.
+  return Win.write(Win.SCREEN .. "/ctl", "do " .. id .. " " .. line:gsub("[\r\n]+", " ") .. "\n")
 end
 
 function Win.acts(id: string, line: string)
@@ -277,7 +278,7 @@ end
 function Win.say(id: string, words: string): (true) | (nil, Failure)
   local own, _ = Win.read(Win.own .. "/ctl")
   local name = text(object(own or ""), "name")
-  local from = if Win.own == "" then "" else "From " .. (if name ~= "" then name else "a window" end) .. " (window " .. Win.own .. "):\n" end
+  local from = if Win.own == "" then "" else "From " .. (if name:find("^%S+$") ~= nil then name else Win.own end) .. " (window " .. Win.own .. "):\n" end
   return Win.add(id .. "/body", from .. words .. (if String.ends_with(words, "\n") then "" else "\n" end))
 end
 

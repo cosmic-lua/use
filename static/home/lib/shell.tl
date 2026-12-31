@@ -8,6 +8,7 @@ local Child = require("cosmic.child")
 local Clock = require("cosmic.clock")
 local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
+local Json = require("cosmic.json")
 local Own = require("lib.own")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
@@ -149,7 +150,12 @@ function Shell.run(line: string): integer
     end)
     Poll.spawn(function()
       for event in events do
-        if event["kind"] == "stop" then stops() end
+        if event["kind"] == "stop" then
+          stops()
+        elseif event["kind"] == "press" then
+          -- The window does what a press does without a program: it can be a line for this shell.
+          local _, _ = Win.write(own .. "/event", assert(Json.encode(event)) .. "\n")
+        end
       end
       ends()
     end)
@@ -200,6 +206,8 @@ function Shell.run(line: string): integer
       says(plain(rest:sub(1, cut - 1)))
       rest = rest:sub(cut)
     end
+    -- The output can end inside a letter.
+    if not asks then says(plain(rest)) end
     local ended = shell:wait()
     status = if ended ~= nil then Child.shell_status(ended) else 1 end
     reads:cancel()

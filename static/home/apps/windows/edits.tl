@@ -21,6 +21,7 @@ local Proc = require("cosmic.proc")
 local Shown = require("lib.shown")
 local Start = require("apps.windows.start")
 local Stream = require("cosmic.stream")
+local State = require("lib.state")
 local String = require("cosmic.string")
 local Units = require("lib.units")
 local Updates = require("lib.updates")
@@ -606,6 +607,15 @@ function Edits.wake(window: Part, event: {string: Json.Value})
   if window.running == nil then Start.shell(window, window.ran or "", nil, nil, nil, true) end
 end
 
+--- Tells the program of a window to stop its work for the text that comes next. One that does not work gets only the text: it could take that first, and
+--- would then stop the work on it.
+local function interrupts(window: Part)
+  local first = State.first(window.records or {})
+  if window.running ~= nil and first ~= nil and first.state == "working" then
+    local _ = Start.happened(window, { kind = "now" })
+  end
+end
+
 --- Gives a text to a program that reads `cons` in raw mode, and starts it again if it has ended. The first line of a text from the window `from` says so.
 function Edits.console_gives(window: Part, text: string, from?: Part)
   local head = if from ~= nil and from ~= window then ("From %s (window %s):\n"):format(Start.called_by(from, window.id), from.id) else "" end
@@ -614,13 +624,17 @@ function Edits.console_gives(window: Part, text: string, from?: Part)
   Model.console_wakes(window)
 end
 
---- Sends the program of a console a line. `typed` says whether it is a part of the text already. If not, it is one from above, which can have a prompt.
+--- Sends the program of a console a line. `typed` says whether it is a part of the text already. If not, it is one from above, which
+--- loses its prompt if the text would come after a prompt.
 function Edits.console_enters(window: Part, line: string, typed: boolean)
   if Model.by_person then
     going.spoke = Clock.monotonic_ns()
   end
   window.entered = window.entered or Past.new()
-  local said = if typed then line else ("\n" .. line):gsub("\n[$>] ", "\n"):sub(2) end
+  local said = line
+  if not typed and window.body:sub(1, window.console or 0):find("%f[^\n\0][$>] $") ~= nil then
+    said = line:gsub("^[$>] ", "")
+  end
   for one in said:gmatch("[^\n]+") do
     Past.add(window.entered!, String.trim(one))
   end
@@ -872,7 +886,7 @@ going.says = function(window: Part, now: boolean): (true) | (nil, Failure)
   local text = String.trim(window.draft or "")
   if window.input ~= true or text == "" then return true end
   window.draft = nil
-  if now and window.running ~= nil then Start.happened(window, { kind = "now" }) end
+  if now then interrupts(window) end
   Edits.spoken = window.id
   going.spoke = Clock.monotonic_ns()
   Edits.console_gives(window, text)
@@ -922,7 +936,7 @@ function Edits.send(from: Part, now: boolean): (true) | (nil, Failure)
     Model.tell({ kind = "select", id = from.id, from = Lines.units(from.body, at - 1), to = Lines.units(from.body, at - 1) })
   end
   -- The program first stops what it does.
-  if now and to.running ~= nil then Start.happened(to, { kind = "now" }) end
+  if now then interrupts(to) end
   if takes then Edits.set_line(from, "") end
   Edits.console_gives(to, text)
   Model.tell({ kind = "latest", id = to.id })
