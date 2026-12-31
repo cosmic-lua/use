@@ -6,7 +6,7 @@ The page has a shell: `ls`, `grep`, `sed` and many other tools are here, and the
 
 ## a shell
 
-[Shell](<!Shell>) opens a window with a `$` where you type. It starts in the folder of the window where you clicked. `exit` closes it.
+[win](<!win>) opens a window with a `$` where you type. It starts in the folder of the window where you clicked. `exit` closes it.
 
 One shell runs all lines of its window, so folders and variables last. More about it:
 

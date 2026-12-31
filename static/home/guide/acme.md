@@ -47,9 +47,9 @@ While a program reads `cons`, a text that another program adds to `body` is a me
 printf 'From +Claude (window k3f9a2xq):\nWhich tests fail?\n' >> /mnt/acme/t7m2wq5d/body
 ```
 
-The window stays one for a program until its own program ends, or until it closes if it came from `new/`. A window that shows a file is that again when nobody reads `cons` and after `holdoff`. `Shell` still takes its lines from [win](win.md), so it has no `cons`. What you add to its `body` reaches it.
+The window stays one for a program until its own program ends, or until it closes if it came from `new/`. A window that shows a file is that again when nobody reads `cons` and after `holdoff`. After `keepon` in `consctl`, it stays one after that too, and the next line starts the program again.
 
-`Cons` in a tag runs a shell on these files, and `Cons LINE` runs one line of it.
+`win` in a tag runs a shell on these files ([lib/shell.tl](~/lib/shell.tl)). `win LINE` runs one line of it, such as `win cosmic ask.tl`: the program reads what you type from its standard input.
 
 ## columns and what you see
 

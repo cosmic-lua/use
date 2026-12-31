@@ -83,32 +83,38 @@ end
 
 local function test_a_shell_reads_what_the_person_types_and_what_programs_append()
   Desk.run(function(desk)
-    desk:line("home.md", "Cons")
-    reads(desk, "+Cons", "$ ")
-    local id = desk:window("+Cons").id
-    assert(desk:window("+Cons").state!.console, desk:picture())
-    desk:types("+Cons", "echo one\n")
-    reads(desk, "+Cons", "$ echo one\none\n$ ")
+    desk:line("home.md", "win")
+    reads(desk, "+win", "$ ")
+    local id = desk:window("+win").id
+    assert(desk:window("+win").state!.console, desk:picture())
+    desk:types("+win", "echo one\n")
+    reads(desk, "+win", "$ echo one\none\n$ ")
     -- A text of another program runs before the draft, which stays.
-    desk:types("+Cons", "echo dra")
+    desk:types("+win", "echo dra")
     sh(desk, ("echo 'echo two' >> %s/body"):format(id))
-    reads(desk, "+Cons", "$ echo one\none\n$ echo two\ntwo\n$ echo dra")
+    reads(desk, "+win", "$ echo one\none\n$ echo two\ntwo\n$ echo dra")
     is(sh(desk, ("cat %s/outpoint"):format(id)), "#32\n")
-    desk:types("+Cons", "ft\n")
-    reads(desk, "+Cons", "$ echo one\none\n$ echo two\ntwo\n$ echo draft\ndraft\n$ ")
+    desk:types("+win", "ft\n")
+    reads(desk, "+win", "$ echo one\none\n$ echo two\ntwo\n$ echo draft\ndraft\n$ ")
     -- A change of the text on both sides of the output point keeps its place.
-    desk:types("+Cons", "echo two")
+    desk:types("+win", "echo two")
     sh(desk, ("echo ',s/two/2/g' > %s/edit"):format(id))
-    reads(desk, "+Cons", "$ echo one\none\n$ echo 2\n2\n$ echo draft\ndraft\n$ echo 2")
-    desk:types("+Cons", "\n")
-    reads(desk, "+Cons", "$ echo one\none\n$ echo 2\n2\n$ echo draft\ndraft\n$ echo 2\n2\n$ ")
+    reads(desk, "+win", "$ echo one\none\n$ echo 2\n2\n$ echo draft\ndraft\n$ echo 2")
+    desk:types("+win", "\n")
+    reads(desk, "+win", "$ echo one\none\n$ echo 2\n2\n$ echo draft\ndraft\n$ echo 2\n2\n$ ")
     -- Several lines at once run one after the other.
     sh(desk, ("printf 'echo a\\necho b\\n' >> %s/body"):format(id))
     -- The second line can come in before or after the answer to the first, as in a terminal.
-    desk:text("+Cons", "b\n$ ")
-    desk:types("+Cons", "exit\n")
-    desk:over("+Cons")
-    assert(not desk:window("+Cons").state!.console, desk:picture())
+    desk:text("+win", "b\n$ ")
+    desk:types("+win", "exit\n")
+    desk:wait("the end of the window", function(): true?
+      return if desk:has("+win") == nil then true else nil end
+    end)
+    -- A single line gets what the person types too, and its window is a plain one after that.
+    desk:line("home.md", "win head -n 1 'my file' -")
+    desk:types("+win", "typed\n")
+    desk:over("+win")
+    assert(desk:window("+win").body:find("\ntyped\n", 1, true) ~= nil and not desk:window("+win").state!.console, desk:picture())
   end)
 end
 
@@ -225,17 +231,15 @@ end
 
 local function test_a_text_reaches_each_kind_of_window_whole()
   Desk.run(function(desk)
-    -- Programs that read lines from the port: the draft stays.
-    desk:line("home.md", "Shell")
-    reads(desk, "+Shell", "$ ")
-    local shell = desk:window("+Shell").id
-    desk:types("+Shell", "echo dra")
+    -- A shell reads lines, and the draft stays.
+    desk:line("home.md", "win")
+    reads(desk, "+win", "$ ")
+    local shell = desk:window("+win").id
+    desk:types("+win", "echo dra")
     sh(desk, ("echo 'echo two' >> %s/body"):format(shell))
-    reads(desk, "+Shell", "$ echo two\ntwo\n$ echo dra")
-    -- Another program cannot take its lines.
-    assert(sh(desk, ("cat %s/cons; echo holdoff > %s/consctl"):format(shell, shell)):find("Append a line to body", 1, true) ~= nil)
-    desk:types("+Shell", "ft\n")
-    reads(desk, "+Shell", "$ echo two\ntwo\n$ echo draft\ndraft\n$ ")
+    reads(desk, "+win", "$ echo two\ntwo\n$ echo dra")
+    desk:types("+win", "ft\n")
+    reads(desk, "+win", "$ echo two\ntwo\n$ echo draft\ndraft\n$ ")
     desk:line("home.md", "sh answers.sh")
     reads(desk, "+sh", "ready\n")
     local id = desk:window("+sh").id
@@ -265,7 +269,7 @@ local function test_a_file_window_is_a_file_again_after_the_last_read()
     sh(desk, ("timeout 0.3 cat %s/cons; echo holdoff > %s/consctl; echo -n '$' > %s/outpoint"):format(id, id, id))
     assert(not desk:window(id).state!.console and desk:window(id).state!.rendered, desk:picture())
     -- In hold mode, a program can read text after text.
-    is(sh(desk, ("cd %s; echo holdon > consctl; echo a >> body; echo b >> body; cat cons; cat cons; cat consctl; echo holdoff > consctl"):format(id)), "a\nb\nholdon\nrawoff\n")
+    is(sh(desk, ("cd %s; echo holdon > consctl; echo a >> body; echo b >> body; cat cons; cat cons; cat consctl; echo holdoff > consctl"):format(id)), "a\nb\nholdon\nrawoff\nkeepoff\n")
     assert(not desk:window(id).state!.console, desk:picture())
     -- A window cannot show a file that waits, and the page goes on.
     desk:line("home.md", "/mnt/acme/event")

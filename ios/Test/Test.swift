@@ -72,8 +72,8 @@ final class Test: XCTestCase {
     app.swipeLeft(); sleep(1); picture("5 swiped")
     app.swipeRight(); sleep(1); picture("6 back")
     // A shell takes the lines at the end of its text.
-    end(); page.typeText("Shell\n")
-    let shell = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window ' AND identifier CONTAINS 'Shell'")).firstMatch
+    end(); page.typeText("win\n")
+    let shell = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window ' AND identifier CONTAINS '+win'")).firstMatch
     waits(shell); sleep(2); picture("7 shell")
     let text = shell.textViews.element(boundBy: 1); text.tap(); text.typeText("echo $((6 * 7))\n"); sleep(2); picture("8 answer")
     XCTAssert((text.value as? String)?.contains("42") == true, "\(text.value ?? "")")
@@ -116,7 +116,7 @@ final class Test: XCTestCase {
     XCTAssert(clock.staticTexts["full time"].exists, "no box with the full time")
     runs("Info"); sleep(2); picture("20 info")
     // A program goes on after the app was long in the background, and also after iOS has ended the app there. The first one shows its windows at once.
-    runs("cd guide && Shell"); let shell = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window ' AND identifier CONTAINS 'guide/+Shell'")).firstMatch, typed = shell.textViews.element(boundBy: 1)
+    runs("cd guide && win"); let shell = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'window ' AND identifier CONTAINS 'guide/+win'")).firstMatch, typed = shell.textViews.element(boundBy: 1)
     waits(shell); typed.tap(); typed.typeText("x=kept\n"); sleep(1)
     func back(_ how: String, _ more: String) {
       XCUIDevice.shared.press(.home); sleep(45); if how == "ended" { app.terminate(); app.launch() } else { app.activate() }
@@ -124,7 +124,7 @@ final class Test: XCTestCase {
       XCTAssert((typed.value as? String)?.contains("\nkept-\(more)") == true, "\(how): \(typed.value ?? "")")
     }
     back("saved", "1"); back("ended", "2")
-    shell.buttons["Del"].tap(); XCTAssert(shell.waitForNonExistence(timeout: 5), "the Shell did not close")
+    shell.buttons["Del"].tap(); XCTAssert(shell.waitForNonExistence(timeout: 5), "the shell did not close")
     // An environment has other files, and the app opens it again at its next start.
     let work = app.descendants(matching: .any)["ready work"]
     runs("Switch work"); waits(work, 60); waits(app.otherElements["window home.md"]); XCTAssert(app.otherElements["window +Info"].waitForNonExistence(timeout: 5), "the window of the first environment is still there"); picture("20a switched")

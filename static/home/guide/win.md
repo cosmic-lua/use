@@ -1,6 +1,6 @@
 # windows as files
 
-A program or an agent can do what you do with a click. The command `win` reads and changes the windows as if they were files. A Teal program uses [lib/link.tl](~/lib/link.tl), with the same paths.
+A program or an agent can do what you do with a click. The command `win` reads and changes the windows as if they were files. (`win` alone runs [a shell](02-commands.md), and `win LINE` runs a line that reads what you type.) A Teal program uses [lib/link.tl](~/lib/link.tl), with the same paths.
 
 Each window has an id, such as `k3f9a2xq`. You can use its name in place of the id. A name can change, and an id does not. The variable `WINDOWID` has the id of the program's own window, and `FROMID` has the id of the window where you ran the line. A program can also leave out this id: `win write body WORDS`.
 
@@ -36,7 +36,6 @@ The folder [/mnt/acme](acme.md) has the same windows as files for every command.
   - `hide` takes the window of a running program off the page, and `show` returns it.
   - `input` lets the program receive each line that the person types after the bar, as an event `line`.
   - `folder PATH` names the folder of the window, if its name cannot show it, because the folder has a space or a `|`.
-  - `console` lets the program receive the lines that the person types in the text of the window, as [Shell](~/apps/Shell/main.tl) does. Output goes in before the text that is typed.
   - `talk` starts to listen, and `hush` stops.
   - `draw` starts to draw. `draw pen`, `draw arrow`, `draw box` and `draw text` choose the tool, and `draw done` ends it. `erase m1` removes the mark `m1`.
   - `level 0.2 0.7` moves the sound wave in the tag. A level is between 0 and 1, and four levels make a dot.

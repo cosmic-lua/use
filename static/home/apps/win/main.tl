@@ -1,4 +1,7 @@
---- `win` reads and changes the windows. apps/windows/main.tl lists the paths.
+--- `win` runs a shell in a window, in the folder of the window where the line runs, and `win LINE` runs a line of the shell there (lib/shell.tl). The
+--- command reads what the person types below its output.
+---
+--- `win` with one of these words reads and changes the windows. apps/windows/main.tl lists the paths.
 ---
 ---     win ls                    lists the windows: id, name and state, such as `working`
 ---     win cat PATH              prints a file, such as k3f9a2xq/body, +ls/tag or page/tag
@@ -24,6 +27,7 @@ local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Link = require("lib.link")
 local Proc = require("cosmic.proc")
+local Shell = require("lib.shell")
 local State = require("lib.state")
 local Stream = require("cosmic.stream")
 local String = require("cosmic.string")
@@ -35,6 +39,8 @@ local function fail(why: string)
 end
 
 local STATES <const>: {string: boolean} = { working = true, blocked = true, done = true, error = true, idle = true, clear = true }
+
+local VERBS <const>: {string: boolean} = { ls = true, cat = true, take = true, write = true, type = true, plumb = true, run = true, say = true, wait = true, state = true, todo = true, follow = true }
 
 local verb, path = arg[1] or "", arg[2] or ""
 --- Returns the path of a file. A path without an id is a file of the window of this program.
@@ -121,6 +127,13 @@ elseif verb == "follow" then
       assert(Fs.stdout:write(assert(Json.encode(event)) .. "\n"))
     end
   end
+elseif verb == "" or not (VERBS[verb] == true) then
+  -- One word is a line, such as `win 'ls | wc'`, and several are the words of one command.
+  local words: mut {string} = {}
+  for i, word in ipairs(arg) do
+    words[i] = "'" .. word:gsub("'", "'\\''") .. "'"
+  end
+  Proc.exit(Shell.run(if #arg > 1 then table.concat(words, " ") else verb end))
 else
   fail("usage: win ls, win cat PATH, win take PATH, win write [-i] PATH [WORDS], win type [--slowly] NAME WORDS, win plumb ADDRESS, win run [-i] [--column N] LINE, win say NAME WORDS, win wait NAME, win state working|blocked|done|error|idle|clear [N%] [WORDS], win todo STEP..., win follow [ID]")
 end
