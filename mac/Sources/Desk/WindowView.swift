@@ -109,8 +109,9 @@ final class WindowView: Plain, Owner {
   private var left_ = false
   /// The height of the whole text, with the space around it.
   var textHeight: CGFloat { view.textHeight + 28 }
-  /// The height that the text would take in a window. More than that of the page makes no difference.
-  var takes: CGFloat { view.textHeight(to: max(page?.area.frame.height ?? 0, 1000)) + 28 }
+  /// The height that the text would take in a window. More than that of the page makes no difference. A window that
+  /// follows output lays all of it out, because it must know where the end is.
+  var takes: CGFloat { prints ? textHeight : view.textHeight(to: max(page?.area.frame.height ?? 0, 1000)) + 28 }
   /// The height that the window has at most: one with the output of a program is not higher than its text, and one of which only the tag shows is not higher
   /// than that.
   var most: CGFloat {
@@ -408,8 +409,8 @@ final class WindowView: Plain, Owner {
       }
     }
   }
-  /// Whether the end of the text is almost in sight, so that the window follows new text. Without a place for each line, nobody knows the end.
-  private var near: Bool { let seen = seen; return view.layoutManager!.firstUnlaidCharacterIndex() >= view.content.length && view.frame.height - seen.maxY <= max(60, seen.height / 3) }
+  /// Whether the end of the text is almost in sight, so that the window follows new text.
+  private var near: Bool { let seen = seen; return view.frame.height - seen.maxY <= max(60, seen.height / 3) }
   @objc private func scrolled() {
     if !view.signs.isEmpty { view.needsLayout = true }
     ink.again(); page?.full.stand()
