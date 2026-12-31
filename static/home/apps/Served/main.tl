@@ -4,6 +4,8 @@
 ---     Served NAME [MODEL] [EFFORT]
 ---     Served ID
 ---
+--- `Agent NAME`, `Agent ID` and `Claude ID` become this app (apps/Agent).
+---
 --- The first line begins a conversation, and the second one shows one of /mnt/agent/index. The conversation belongs to /mnt/agent, and this window only
 --- shows it: the text of the window is always made from `log` (lib/told.tl), and `event` says when there is more of it. So two windows can show one conversation, and
 --- they show what another program sends too. Nothing is lost with a window. What another program prints here is no part of the conversation: it goes
@@ -19,12 +21,13 @@ local Proc = require("cosmic.proc")
 local State = require("lib.state")
 local String = require("cosmic.string")
 local sys = require("cosmic.sys")
+local Talks = require("lib.talks")
 local Told = require("lib.told")
 local Win = require("lib.win")
 
 local own <const> = Win.own
 local AGENTS <const> = "/mnt/agent"
---- The conversation of this window, for a program that starts again.
+--- The conversation of this window and the words that gave it, for a program that starts again.
 local KEPT <const> = (Env.get("HOME") or "/home") .. "/.served-" .. own
 
 local function word(event: {string: Json.Value}, name: string): string
@@ -44,12 +47,20 @@ end
 Poll.run(function()
   local bell: Channel.Queue<boolean> = Channel.new({ capacity = 1, overflow = "drop_newest" })
   local events = Win.events()
+  local first = arg[1] or ""
   local before_restart, _ = Fs.read(KEPT)
-  local id = before_restart or ""
+  -- A window that ended is used again, and then it can have shown another conversation, for other words.
+  local words <const> = table.concat(arg, " ")
+  local kept, kept_words = (before_restart or ""):match("^(%w+) (.*)$")
+  local id = if Talks.of(first) ~= nil then first elseif kept_words == words then kept or "" else "" end
   if id == "" then
-    id = if Fs.stat(AGENTS .. "/" .. arg[1]! .. "/ctl") ~= nil then arg[1]! else begun() end
-    assert(Fs.write(KEPT, id))
+    if not Talks.offers(first) then
+      local _, _ = Fs.stderr:write("Served: no such conversation or agent service: " .. first .. "\n")
+      Proc.exit(1)
+    end
+    id = begun()
   end
+  assert(Fs.write(KEPT, id .. " " .. words))
   local talk <const> = AGENTS .. "/" .. id
   assert(Win.write(own .. "/consctl", "rawon"))
   assert(Win.write(own .. "/ctl", "stops\nview\nline"))
