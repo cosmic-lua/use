@@ -18,15 +18,15 @@ echo 'move 3' > k3f9a2xq/ctl
 
 - `index` has a line for each window: its id, its place such as `3b`, the number of characters in its text, `clean` or `changed`, the state of its program, and its tag.
 - `new/` makes a window. Each open of a file there makes another one, so write the text first and read `index` or `log` for its id. `cat new/ctl` makes an empty window and prints its line.
-- `log` prints a line when a window opens, closes, is saved or becomes the active one. A read waits for the next line.
+- `log` prints a line when a window opens, closes, is saved or becomes the active one. A read waits for the next line, so read it with a command: a window cannot show `log`, `event` or `cons`.
 
 ## one window
 
-- `body` is the text, with the changes that are not saved. What you write is added at the end, also with `>`.
-- `edit` changes one place in one step. Write an address, a line break, and the new text. An address is `5` or `5,7` for lines, `/words/`, `#120` for the place after 120 characters, `$` for the end, or `,` for the whole text.
+- `body` is the text, with the changes that are not saved. What you write is added at the end, also with `>`. In a long text, use `edit` for a change in the middle.
+- `edit` changes one place in one step. Write an address, a line break, and the new text. An address is `5` or `5,7` for lines, `/words/`, `#120` for the place after 120 characters, `$` for the end, or `,` for the whole text. The address of a line includes its line break, so end the new text with one too: `printf '5\nnew line\n' > k3f9a2xq/edit`.
 - `addr` holds an address between two writes. `xdata` then reads the text there, and a write to `data` replaces it. A read of `data` goes on to the end of the text. All programs share this address, so `edit` is safer.
 - `tag` is the line at the top. What you write is added at its end.
-- `ctl` takes commands: `name plan.md`, `get`, `put`, `clean`, `dirty`, `show` (go to `addr`), `del`, `cleartag`, `move 3`, and all others of [win](win.md). A read gives the line of `index`.
+- `ctl` takes commands: `name plan.md`, `get`, `put`, `clean`, `dirty`, `show` (go to `addr`), `del`, `cleartag`, `move 3`, and all others of [win](win.md) that do not move the view. A read gives the line of `index`.
 - `event` gives a program what the person does, as a line of JSON. The program gets a click on a word first. It writes the line back if the click must do what it usually does.
 - `errors` adds a text to the window `+Errors` of the same folder.
 - `status` shows a short text in the tag. `waits`, `works`, `done` or `failed` as the first word is the state of the program: `works 40% Pushing`.
@@ -40,11 +40,13 @@ The window keeps an output point: the place between what the program has written
 - `consctl`: after `holdon`, Enter only breaks the line, and `Send` sends the whole text. A read then gets that text and an end, so `text=$(cat cons)` reads one message. `holdoff` ends this.
 - `outpoint` is the place itself, as an address.
 
-While a program reads `cons`, a text that another program adds to `body` is a message to it. It goes in before what you are typing. Two agents write to each other in this way. The first line says who writes:
+While a program reads `cons`, a text that another program adds to `body` is a message to it. It goes in before what you are typing. All that one `>>` writes is one message. Two agents write to each other in this way. The first line says who writes:
 
 ```sh
 printf 'From +Claude (window k3f9a2xq):\nWhich tests fail?\n' >> /mnt/acme/t7m2wq5d/body
 ```
+
+The window stays a window for a program until its own program ends. A window that shows a file is a plain text again when nobody reads `cons`.
 
 `Cons` in a tag runs a shell on these files, and `Cons LINE` runs one line of it.
 

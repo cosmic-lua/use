@@ -21,6 +21,8 @@ local record Acme
   record Window
     id: string
     tag: string
+    --- The name at the start of the tag, or "".
+    name: string
     body: string
     --- The selection, or the cursor.
     dot: Edit.Range
@@ -81,8 +83,10 @@ local record Acme
     --- Waits for a text that was sent to the program of the window, and takes at most `count` bytes of it. The boolean tells whether a whole text ends there.
     --- Fails if the window is closed.
     take: function(id: string, count: integer): (string, boolean) | (nil, Failure)
-    --- Makes the window one whose program reads `cons`.
-    reads: function(id: string)
+    --- Makes the window one whose program reads `cons`. The program calls what this returns when it reads no more.
+    reads: function(id: string): function()
+    --- Whether a text that is added to the window is a message to its program.
+    hears: function(id: string): boolean
     hold: function(id: string, holds: boolean)
     --- Moves the output point to `bytes` bytes after the start.
     point: function(id: string, bytes: integer)
@@ -113,6 +117,8 @@ local STATES <const>: {string: string} = { waits = "blocked", works = "working",
 local URGENT <const>: {string} = { "waits", "failed", "works", "done" }
 --- What `WINDOW/` has.
 local FILES <const>: {string} = { "addr", "body", "cons", "consctl", "ctl", "data", "edit", "errors", "event", "outpoint", "status", "tag", "values", "xdata" }
+--- The commands of the page that move the view. Only `ctl` of a screen does that.
+local MOVES <const>: {string: boolean} = { back = true, column = true, columns = true, first = true, focus = true, go = true, left = true, map = true, next = true, previous = true, right = true, turn = true, window = true, windows = true }
 --- The one screen that the program has today. Step 3 of the plan gives each page and app its own.
 local SCREEN <const> = "main"
 
@@ -132,6 +138,24 @@ end
 local function address_of(text: string, at: Edit.Range): string
   local from, past = characters(text, at.from - 1), characters(text, at.past - 1)
   return "#" .. tostring(from) .. (if past ~= from then ",#" .. tostring(past) else "" end) .. "\n"
+end
+
+--- Returns a function that gives each write to `puts` without the start of a character that the next write completes, and one that gives it what is left.
+local function whole(puts: function(data: string): (true) | (nil, Failure)): function(data: string): (true) | (nil, Failure), function()
+  local rest = ""
+  return function(data: string): (true) | (nil, Failure)
+    data, rest = rest .. data, ""
+    local at = data:find("[\xC0-\xFF][\x80-\xBF]*$")
+    if at ~= nil then
+      local first = data:byte(at) or 0
+      local size = if first >= 0xF0 then 4 elseif first >= 0xE0 then 3 else 2 end
+      if #data - at + 1 < size then data, rest = data:sub(1, at - 1), data:sub(at) end
+    end
+    if data == "" then return true end
+    return puts(data)
+  end, function()
+    if rest ~= "" then local _, _ = puts(rest) end
+  end
 end
 
 local function no_window(id: string): Failure
@@ -303,7 +327,7 @@ local class Files
     if word == nil or rest == nil then return true end
     if window == nil then return nil, no_window(id) end
     if word == "name" then
-      return self.page.tag(id, rest .. (window.tag:match("^%s*[^%s|]+(.*)$") or (" " .. window.tag)))
+      return self.page.tag(id, rest .. (if window.name ~= "" then window.tag:match("^%s*%S+(.*)$") or "" else " " .. (window.tag:gsub("^%s+", "")) end))
     elseif word == "cleartag" then
       return self.page.tag(id, (window.tag:match("^[^|]*|") or (window.tag .. " |")) .. " ")
     elseif word == "delete" then
@@ -313,6 +337,14 @@ local class Files
     elseif word == "addr=dot" then
       self.places[id] = { at = window.dot, of = window.body }
       return true
+    end
+    return self:rest(id, word, line)
+  end
+
+  --- Runs a command that is not of these files.
+  function rest(self, id: string?, word: string, line: string): (true) | (nil, Failure)
+    if MOVES[word] == true then
+      return nil, Failure.new(word .. ": this would move the view. Write column NAME, window ID or show 2 columns 3 windows to screens/" .. SCREEN .. "/ctl")
     end
     return self.page.control(id, line)
   end
@@ -326,8 +358,48 @@ local class Files
     return true
   end
 
+  --- Returns `file` of the window `id` as one program has it open. All its writes to a program that reads the window are one message.
+  function opened(self, id: string, name: string, file: Directory.File, how: Directory.How): (Directory.Open) | (nil, Failure)
+    if file.open ~= nil then return file.open!(how) end
+    local text: string? = nil
+    local reads = if file.read == nil or not how.reads then nil else function(at: integer, count: integer): (string) | (nil, Failure)
+      if text == nil then
+        local now, why = file.read!()
+        if now == nil then return nil, why end
+        text = now
+      end
+      return text!:sub(at + 1, at + count)
+    end end
+    local puts = file.append or file.write
+    if puts == nil or not how.writes then return { read = reads } end
+    local message: mut {string} = {}
+    local write, ends = whole(function(data: string): (true) | (nil, Failure)
+      if name == "body" and (#message > 0 or self.page.hears(id)) then
+        message[#message + 1] = data
+        return true
+      end
+      return puts(data)
+    end)
+    return { read = reads, write = write, close = function()
+      ends()
+      if #message > 0 then local _, _ = puts(table.concat(message)) end
+    end }
+  end
+
   --- Returns the file `name` of a window.
   function file(self, id: string, name: string): Directory.File?
+    local its = self:made(id, name)
+    if its == nil or its.open ~= nil or its.append == nil or not (name == "body" or name == "data" or name == "xdata" or name == "errors") then
+      return its
+    end
+    -- A long text comes in several writes.
+    return { open = function(how: Directory.How): (Directory.Open) | (nil, Failure)
+      if self.page.window(id) == nil then return nil, no_window(id) end
+      return self:opened(id, name, its, how)
+    end }
+  end
+
+  function made(self, id: string, name: string): Directory.File?
     local page = self.page
     --- Reads or writes with the window as it is at that moment.
     local function reads(what: function(window: Acme.Window): (string) | (nil, Failure)): function(): (string) | (nil, Failure)
@@ -467,21 +539,28 @@ local class Files
     elseif name == "cons" then
       return { open = function(how: Directory.How): (Directory.Open) | (nil, Failure)
         if page.window(id) == nil then return nil, no_window(id) end
-        if how.reads then page.reads(id) end
+        local leaves = if how.reads then page.reads(id) else nil end
+        local write, ends = whole(function(data: string): (true) | (nil, Failure)
+          return page.print(id, data)
+        end)
         --- Whether the reader has had a whole text, and now gets an end.
-        local ended = false
+        local over = false
         return {
           read = if not how.reads then nil else function(_: integer, count: integer): (string) | (nil, Failure)
-            if ended then
-              ended = false
+            if over then
+              over = false
               return ""
             end
-            local text, ends = page.take(id, count)
-            if text == nil then return nil, ends end
-            ended = ends
+            local text, last = page.take(id, count)
+            if text == nil then return nil, last end
+            over = last
             return text
           end end,
-          write = if not how.writes then nil else function(data: string): (true) | (nil, Failure) return page.print(id, data) end end,
+          write = if not how.writes then nil else write end,
+          close = function()
+            ends()
+            if leaves ~= nil then leaves() end
+          end,
         }
       end }
     elseif name == "event" then
@@ -515,21 +594,7 @@ local class Files
     if self:file("", name) == nil then return nil end
     return { open = function(how: Directory.How): (Directory.Open) | (nil, Failure)
       local id = self.page.make(column)
-      local file = assert(self:file(id, name))
-      if file.open ~= nil then return file.open!(how) end
-      local puts = file.append or file.write
-      local text: string? = nil
-      return {
-        read = if file.read == nil or not how.reads then nil else function(at: integer, count: integer): (string) | (nil, Failure)
-          if text == nil then
-            local now, why = file.read!()
-            if now == nil then return nil, why end
-            text = now
-          end
-          return text!:sub(at + 1, at + count)
-        end end,
-        write = if not how.writes then nil else puts end,
-      }
+      return self:opened(id, name, assert(self:made(id, name)), how)
     end }
   end
 
@@ -585,7 +650,11 @@ local class Files
       return { append = function(data: string): (true) | (nil, Failure)
         return self:lines(data, function(line: string): (true) | (nil, Failure)
           local name, place = line:match("^%s*move%s+(%S+)%s+(%d+)%s*$")
-          if name == nil or place == nil then return page.control(nil, line) end
+          if name == nil or place == nil then
+            local word = line:match("^%s*(%S+)")
+            if word == nil then return true end
+            return self:rest(nil, word, line)
+          end
           local column = self:column(name)
           if column == nil then return nil, Failure.new("move: there is no column " .. name) end
           return page.control(column.id, "move " .. place)
@@ -623,6 +692,13 @@ local class Files
     if page.window(id) == nil then return nil end
     return if file == "" then folder(FILES) else self:file(id, file) end
   end
+end
+
+--- Returns whether a read of the file at `path` waits for what happens next, or makes a window. The program that serves the files cannot show such a file.
+function Acme.waits(path: string): boolean
+  if not String.starts_with(path, Acme.AT .. "/") then return false end
+  local last = path:match("[^/]*$")
+  return last == "log" or last == "cons" or last == "event" or path:find("/new/[^/]+$") ~= nil
 end
 
 --- Serves the windows at [`Acme.AT`]. The programs that start after this see them.

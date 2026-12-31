@@ -21,9 +21,11 @@ Poll.run(function()
   local reads = Poll.spawn(function()
     while true do
       local text = typed:read(65536)
-      if text == nil or text == false then return end
-      -- The command can end while a line goes there. After a whole text comes an end, which a pipe cannot pass on.
-      if text ~= "" and assert(child.stdin_stream):write(text) == nil then return end
+      if text == nil then return end
+      -- The end after a whole text is not the end of the file, and a pipe cannot pass it on.
+      if text == false then continue end
+      -- The command can end while a line goes there.
+      if assert(child.stdin_stream):write(text) == nil then return end
     end
   end)
   while true do

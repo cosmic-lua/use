@@ -25,6 +25,10 @@ local class Cons
   sent: mut {Sent}
   --- Whether Enter only breaks the line, and `Send` sends the whole draft (hold mode).
   mut hold: boolean
+  --- The number of programs that read, and whether the window was something else before the first one: a file, or a window whose program reads lines
+  --- from the port. It is that again after the last one.
+  mut readers: integer
+  guest: boolean
   --- Whether the window or its program is gone.
   mut closed: boolean
   news: Poll.Notifier
@@ -67,8 +71,8 @@ local class Cons
   end
 end
 
-function Cons.new(): Cons
-  return { sent = {}, hold = false, closed = false, news = Poll.notifier() }
+function Cons.new(guest: boolean): Cons
+  return { sent = {}, hold = false, readers = 0, guest = guest, closed = false, news = Poll.notifier() }
 end
 
 --- Returns the place `place`, a number of bytes before it, after a change of the text. A text that comes in at the place itself goes behind it.

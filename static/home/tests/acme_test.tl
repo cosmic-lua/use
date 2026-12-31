@@ -169,6 +169,63 @@ done
 ]] } })
 end
 
+local function test_a_text_reaches_each_kind_of_window_whole()
+  Desk.run(function(desk)
+    -- Programs that read lines from the port: the draft stays.
+    desk:line("home.md", "Shell")
+    reads(desk, "+Shell", "$ ")
+    local shell = desk:window("+Shell").id
+    desk:types("+Shell", "echo dra")
+    sh(desk, ("echo 'echo two' >> %s/body"):format(shell))
+    reads(desk, "+Shell", "$ echo two\ntwo\n$ echo dra")
+    -- Another program that reads `cons` for a moment takes nothing from it later.
+    sh(desk, ("timeout 0.3 cat %s/cons"):format(shell))
+    desk:types("+Shell", "ft\n")
+    reads(desk, "+Shell", "$ echo two\ntwo\n$ echo draft\ndraft\n$ ")
+    desk:line("home.md", "sh answers.sh")
+    reads(desk, "+sh", "ready\n")
+    local id = desk:window("+sh").id
+    -- One redirection is one message, and no text is none.
+    sh(desk, ("true >> %s/body; { echo a; echo b; } >> %s/body"):format(id, id))
+    reads(desk, "+sh", "ready\na\nb\nYou said: a\nb\n")
+    -- The port sends to the same program.
+    sh(desk, ("win write %s/say hello"):format(id))
+    desk:text("+sh", "hello\nYou said: ")
+    -- A character is not cut where a long text is.
+    is(sh(desk, [[
+head -c 50000 /dev/zero | tr '\0' x | sed 's/x/€/g' > ~/long.txt
+wc -c < ~/long.txt
+cat ~/long.txt > new/body
+for id in $(cut -d ' ' -f 1 index); do cat $id/body | cmp -s - ~/long.txt && echo same; done]]), "150000\nsame\n")
+  end, { files = { ["answers.sh"] = ANSWERS } })
+end
+
+local function test_a_file_window_is_a_file_again_after_the_last_read()
+  Desk.run(function(desk)
+    local id = desk:window("home.md").id
+    sh(desk, ("timeout 0.3 cat %s/cons"):format(id))
+    assert(not desk:window(id).state!.console, desk:picture())
+    -- A window cannot show a file that waits, and the page goes on.
+    desk:line("home.md", "/mnt/acme/log")
+    is(sh(desk, "echo on"), "on\n")
+    is(sh(desk, "echo name x.md > new/ctl; cut -d ' ' -f 6- index | grep x.md"), "x.md Get Del Undo Redo Put | \n")
+    assert(sh(desk, ("echo focus > %s/ctl"):format(id)):find("screens/main/ctl", 1, true) ~= nil)
+    is(sh(desk, "cat screens/main/view > ~/v; echo newcol > columns/ctl; echo newcol > columns/ctl; cmp ~/v screens/main/view && echo same"), "same\n")
+  end)
+end
+
+local function test_a_program_reads_texts_and_acts()
+  Desk.run(function(desk)
+    -- The window comes into view before the program prints.
+    desk:line("home.md", "sh both.sh")
+    local id = desk:window("+sh").id
+    desk:types("+sh", "hi\n")
+    desk:text("+sh", "read hi\n")
+    desk:press(id, "Fetch")
+    desk:text("+sh", '"text":"Fetch"')
+  end, { files = { ["both.sh"] = "cd /mnt/acme/$winid\nexec 3< event\nread -r line < cons\necho read $line\ngrep -m 1 press <&3\n" } })
+end
+
 local function test_the_log_tells_what_opens_and_closes()
   Desk.run(function(desk)
     desk:line("home.md", "sh logs.sh")
