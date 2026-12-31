@@ -20,7 +20,7 @@ echo 'move 3' > k3f9a2xq/ctl
 - `index` has a line of JSON for each window: `id`, `name`, `place` such as `3b`, `characters` (the length of its text), `changed` if it has changes that are not saved, `state` and `says` of its program, `ran` (the line that made it) and `tag`. A field with nothing to say is not there. The id comes first, so `grep '"name":"plan.md"' index | cut -d '"' -f 4` prints the id of `plan.md`.
 - `new/` makes a window at your first write to a file there. To list, open or read a file makes nothing. This opens a file: `printf 'name /home/plan.md\nget\n' > new/ctl`. If you keep the file open, a read then gives the id: `exec 3<> new/body; echo hello >&3; read id <&3`.
 - `new/ctl` can also run a line in a window of its own, and does not wait: `echo 'run make' > new/ctl`. The lines `from ID` (the window whose folder and column it uses) and `column work` can come before `run`. The window stays hidden until the program prints something. A program that you start with `&` ends when its line ends, but this one goes on.
-- `event` prints a line of JSON when a window opens (`new`), closes (`del`), is saved (`put`) or becomes the active one (`focus`), such as `{"id":"k3f9a2xq","op":"put","name":"plan.md"}`. A read waits for the next line, so read it with a command: a window cannot show `event` or `cons`.
+- `event` prints a line of JSON when a window opens (`new`), closes (`del`), is saved (`put`) or becomes the active one (`focus`), and when its comments change (`comment`, with the id of a new one), such as `{"id":"k3f9a2xq","op":"put","name":"plan.md"}`. A read waits for the next line, so read it with a command: a window cannot show `event` or `cons`.
 
 ## one window
 
@@ -98,7 +98,7 @@ A text without a file, such as `+Plan`, can go to an agent or another program. I
 - `get`, `put`, `undo`, `redo`, `stop`, `view` and `edit` do what the words in a tag do. `edit ,s/old/new/g` changes the text, and ignores what you selected.
 - `tag plan.md Get Del make |` sets the whole tag. The words become commands.
 - `open FILE` and `new FILE` do what the lines in a tag do.
-- `comment {"text": "snacks", "words": "which ones?"}` makes a comment on the first place with that text. `comment {"id": "c1", "words": "apples", "closed": true}` answers the comment `c1` and closes it. The program [Comments](06-comments.md) does this for files too.
+- `comment {"text": "snacks", "words": "which ones?"}` makes a comment on the first place with that text. `comment {"id": "k3x9a7bq", "words": "apples", "closed": true}` answers the comment `k3x9a7bq` and closes it. The program [Comments](06-comments.md) does this for files too.
 - `press WORD` does what a click on that word does, and `run LINE` runs a line as if you typed it after the bar. In the window of an agent, that line goes to the model.
 - `line WORDS` shows words after the bar. They do not run.
 - `hide` takes the window of a running program off the page, and `show` returns it.
@@ -106,7 +106,7 @@ A text without a file, such as `+Plan`, can go to an agent or another program. I
 - `stops` tells the page that the program handles `Stop` itself, as an event.
 - `hidden HOST BEGINS WORDS` shows [a field for a key](12-connections.md).
 - `talk` starts to listen, and `hush` stops. `level 0.2 0.7` moves the sound wave in the tag: a level is between 0 and 1, and four levels make a dot.
-- `draw` starts to draw. `draw pen`, `draw arrow`, `draw box` and `draw text` choose the tool, and `draw done` ends it. `erase m1` removes the mark `m1`.
+- `draw` starts to draw. `draw pen`, `draw arrow`, `draw box` and `draw text` choose the tool, and `draw done` ends it. `erase k3x9a7bq` removes the mark `k3x9a7bq`.
 
 For `page`: `newcol`, `tidy`, `map`, `lock` and `restart` do what the words in the tag at the top do.
 

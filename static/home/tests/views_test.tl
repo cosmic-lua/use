@@ -194,3 +194,37 @@ local function test_a_text_gets_the_colors_of_its_language()
     end
   end, { files = { ["a.tl"] = 'local x = "a€😀b" -- é😀 note\n', ["b.txt"] = "local\n", ["m.md"] = "# T\n\n```tl\nlocal a = 1\n```\n" } })
 end
+
+--- The host keeps the rendered text while the window shows the source. Then it gets only what changed, also if a view is gone.
+local function test_the_source_keeps_the_rendered_text()
+  Desk.run(function(desk)
+    desk:line("home.md", "plumb g.md")
+    local id = desk:drawn("g.md", "HELLO").id
+    local function sent(from: integer): string
+      local out: mut {string} = {}
+      for i = from, #desk.said do
+        local said = desk.said[i]!
+        if said.kind == "html" and said.id == id then
+          for _, one in ipairs(said.blocks or {}) do
+            out[#out + 1] = one.html
+          end
+        end
+      end
+      return table.concat(out, "|")
+    end
+    desk:press("g.md", "Edit")
+    desk:text("g.md", "```big")
+    local before = #desk.said + 1
+    desk:line("home.md", "printf '```big\\nhello\\n```\\n\\none\\n\\nthree\\n' > " .. desk:at("g.md") .. "/body")
+    desk:press("g.md", "View")
+    desk:drawn("g.md", "three")
+    assert(sent(before) == "<p>three</p>\n", sent(before))
+    desk:press("g.md", "Edit")
+    desk:line("home.md", "plumb h.md")
+    desk:drawn("h.md", "HI")
+    desk:line("home.md", "rm ~/views/big.tl")
+    desk:drawn("h.md", 'class="language-big"')
+    desk:press("g.md", "View")
+    desk:drawn("g.md", 'class="language-big"')
+  end, { files = { ["views/big.tl"] = 'local Parts = require("lib.parts")\nreturn function(text: string): Parts.Node\n  return { kind = "text", text = text:upper() }\nend\n', ["g.md"] = "```big\nhello\n```\n\none\n\ntwo\n", ["h.md"] = "```big\nhi\n```\n" } })
+end

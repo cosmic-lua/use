@@ -157,7 +157,7 @@ end
 
 local function test_a_program_waits_for_a_comment_and_answers_it()
   Desk.run(function(desk)
-    desk:line("home.md", "cat /mnt/acme/event | while read -r one; do echo got; case $one in *'\"op\":\"comment\"'*home.md*) Comments answer home.md#c1 hi; break;; esac; done")
+    desk:line("home.md", "cat /mnt/acme/event | while read -r one; do echo got; case $one in *'\"op\":\"comment\"'*home.md*) Comments answer home.md#$(echo \"$one\" | sed 's/.*\"comment\":\"\\([^\"]*\\)\".*/\\1/') hi; break;; esac; done")
     desk:wait("the first event for the program", function(): true?
       desk:press("home.md", "Edit")
       desk:press("home.md", "View")
