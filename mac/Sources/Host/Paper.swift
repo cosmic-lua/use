@@ -117,7 +117,8 @@ public struct Paper {
       face.time = node["datetime"]; face.title = node["data-long"]; face.size = style.rendered("time"); face.color = "soft"
       if let time = face.time { times.insert(time) }
       make(now, face, copy: full); known.append(Known(range: NSRange(location: from, length: end - from), at: node.kids.first?.at ?? 0, long: full.utf16.count)); return
-    case "img": return item(.image(file: node["data-file"] ?? "", stamp: node["data-stamp"] ?? "", alt: node["alt"] ?? "", n: node.at), face)
+    case "img":
+      known.append(Known(range: NSRange(location: end, length: 1), at: node.at, long: 1)); return item(.image(file: node["data-file"] ?? "", stamp: node["data-stamp"] ?? "", alt: node["alt"] ?? "", n: node.at), face)
     case "progress": return item(.amount(Double(node["value"] ?? "") ?? 0), face)
     case "input":
       return item(.input(input(node)), face)

@@ -83,9 +83,11 @@ local record Host
     "body"
     --- More `text` at the end of the window `id`, and the number `n` of this update of its text.
     "more"
-    --- The rendered text of the window `id`, in `html`, and the `places` of its words in the text that the host has now ([`Host.Places`]).
+    --- The rendered text of the window `id`, or what changed in it: `blocks` take the place of `gone` blocks from the number `from` on. Without `gone`,
+    --- they take the place of all. The other blocks stay as they are, with their elements. `ahead` is the length of the source before the first block. The
+    --- places fit the text that the host has now ([`Host.Block`]).
     "html"
-    --- The marked texts in the window `id`, in `marked`.
+    --- The marked texts in the window `id`, in `marked`, for its text of `units` length. A host leaves out those for another text, as the next ones come.
     "marks"
     --- The marks that are drawn on the window `id`, in `marks`, and the `tool` with which the person draws there now: `pen`, `arrow`, `box` or `text`. Without
     --- `tool` the person does not draw. `comments` has the open comments on the window. With `page` as the id, the person wants to draw on the active window.
@@ -176,7 +178,7 @@ local record Host
     "browse"
     --- Start the program again.
     "restart"
-    --- Lock the machine.
+    --- Lock the machine. With the `name` "new", only make a passkey for that, where the host has passkeys.
     "lock"
     --- Open the environment `name`, or the first one with an empty name, and make it if it is new. It has a disk, keys and a lock of its own. The machine of
     --- this one is saved before, if the host can do that. The name has only small letters, digits, `_`, `-` and `.`.
@@ -216,11 +218,11 @@ local record Host
     about: string
   end
 
-  --- A text that is marked in a window, and its place in the source, if that is known. If the text is not there, the nearest one counts.
+  --- A marked text in a window: its range in the source. After each change of the text, the program sends them again. Until then a host moves
+  --- them with the words.
   record Marked
-    from?: integer
-    to?: integer
-    text: string
+    from: integer
+    to: integer
   end
 
   --- A key that a program asks for. The host shows a field for it with the words `prompt`. A key is the text `begins`, which is a regular expression, and
@@ -300,14 +302,21 @@ local record Host
     --- Whether the words were deleted. The mark is then at a letter beside their place.
     pale?: boolean
   end
-  --- Where the words of one element of a rendered text come from. There is one list for each element at the top of the HTML, in its order. A list has
-  --- three numbers for each run of words that is the same in the source: the distance in the text of the element from the end of the last run, the same
-  --- distance in the source, and the length of the run in both. A new list counts from 0 again. The text of an element is all text between its tags, with
-  --- each line break, also that of a chart. A negative length is an image: it has no text, and that many units in the source. The runs rise in both
+  --- Where the words of one block of a rendered text come from: four numbers for each run of words that has a place in the source. These are the distance
+  --- in the text of the block from the end of the last run, the same distance in the source, the length of the run, and 0. If the last number is not 0, the
+  --- run stands as a whole for that many units of the source, such as `<` for `&lt;` in a summary. The first distances count from the start of the block.
+  --- The text of a block is all text between its tags, with each line break, also that of a chart, and one U+FFFC for each image. The runs rise in both
   --- texts. Words without a run are not from the source.
   ---
-  --- `# One *two*` is `<h1>One <em>two</em></h1>` with the places `[0,2,4,0,1,3]`: `One ` is at 2, and `two` at 7.
+  --- `# One *two*` is `<h1>One <em>two</em></h1>` with the places `[0,2,4,0,0,1,3,0]`: `One ` is at 2, and `two` at 7.
   type Places = {integer}
+  --- A block of a rendered text. Its HTML is one element. `size` is the length of its source to the start of the next block, so the sizes of the blocks before
+  --- it, and `ahead`, give its place.
+  record Block
+    html: string
+    places: Places
+    size: integer
+  end
   --- A text of a comment. Its HTML begins with who wrote it and with the time, which is a `time` as in a rendered text.
   record Said
     text: string
@@ -532,7 +541,9 @@ local record Host
     id?: string
     text?: string
     html?: string
-    places?: {Places}
+    blocks?: {Block}
+    gone?: integer
+    ahead?: integer
     name?: string
     ranges?: {{integer}}
     dim?: {{integer}}
