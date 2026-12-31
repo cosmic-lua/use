@@ -1843,6 +1843,7 @@ end
 
 --- Moves the cursor to a window that has its first output, if the person typed its line in a tag and has done nothing since.
 going.leads = function(window: Part)
+  if window.waits ~= nil then return end
   local led = window.led
   window.led = nil
   if led ~= nil and led == going.acts then tell({ kind = "focus", id = window.id }) end
@@ -1882,7 +1883,9 @@ local function appear(window: Part)
   -- The program can have reported something before.
   told_status(window)
   offer(window)
-  if Clock.monotonic_ns() - (window.goes or -Clock.seconds(5)) < Clock.seconds(5) then
+  if window.led == going.acts then
+    going.leads(window)
+  elseif Clock.monotonic_ns() - (window.goes or -Clock.seconds(5)) < Clock.seconds(5) then
     tell({ kind = "came", id = window.id })
   end
   window.goes = nil

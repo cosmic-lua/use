@@ -2340,7 +2340,8 @@ const heard = {
   theme({theme}) { wear(dress(theme)); },
   shortcuts({shortcuts: keys, own}) { shortcuts = keys; theirs = new Set(own); },
 
-  focus(_, one) { if (one && map.on) map.came(one); else if (one) jump(one, () => {}); },
+  // A window that is active already is no step in the history.
+  focus(_, one) { if (one && map.on) map.came(one); else if (one === current) one?.again(); else if (one) jump(one, () => {}); },
   // Scroll to the output of what the person started. On a phone, that window then becomes the active one.
   came(_, one) { if (map.on) { if (one && map.goes?.to === one) map.came(one); } else if (one) { if (small.matches && one.kind === 'window') jump(one, () => {}); else sees(one, 'smooth'); } },
   active(_, one) {
