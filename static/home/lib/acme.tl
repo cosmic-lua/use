@@ -7,9 +7,11 @@
 local Channel = require("cosmic.channel")
 local Directory = require("cosmic.directory")
 local Edit = require("lib.edit")
+local Env = require("cosmic.env")
 local Failure = require("cosmic.failure")
 local Json = require("cosmic.json")
 local Lines = require("lib.lines")
+local Net = require("cosmic.net")
 local String = require("cosmic.string")
 local Updates = require("lib.updates")
 
@@ -1003,6 +1005,14 @@ function Acme.serve(page: Acme.Page): (Acme.Served) | (nil, Failure)
     return files:at(path)
   end)
   if served == nil then return nil, why end
+  -- For the services that boot.tl started before this program. In the trial branch alone.
+  local socket = Env.get("ACME_SOCKET")
+  if socket ~= nil then
+    local listened, unheard = Directory.listen(Net.unix(socket), function(path: string): Directory.File?
+      return files:at(path)
+    end, { stale = "replace" })
+    if listened == nil then return nil, unheard end
+  end
   return { log = function(id: string, op: string, name: string, more?: {{Json.Value}})
     files:log(id, op, name, more)
   end, close = function() served:close() end }

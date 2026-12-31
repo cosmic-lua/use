@@ -132,7 +132,7 @@ function Window.write(name: string, text: string)
   local ok, why = set_text(name, text, was ~= nil and shown == true)
   if ok == nil then error(tostring(why), 2) end
   if was == nil then
-    local opened, unopened = Win.write(Win.own .. "/ctl", "open " .. name .. "\n")
+    local opened, unopened = Win.write(Win.opener() .. "/ctl", "open " .. name .. "\n")
     if opened == nil then error(tostring(unopened), 2) end
   end
   step("wrote " .. linked(name) .. ", " .. String.counted(#String.split(String.trim(text), "\n"), "line"), name)

@@ -179,11 +179,11 @@ if given == nil then
   -- cmd/try serves a few files of the computer there, over a WebSocket. Nothing connects before a program uses one.
   assert(Directory.mount("/n/laptop", "ws://localhost:8193/files"))
   assert(Directory.mount("/mnt/agent", Net.tcp("127.0.0.1", 564)))
-  -- It goes on after this program became the one of the windows.
-  assert(Child.start({ assert(Proc.executable()), Own.app("agents") }, { timeout_ns = Child.FOREVER }))
+  -- It goes on after this program became the one of the windows. The page reads the output of this one, so a service has none.
+  assert(Child.start({ assert(Proc.executable()), Own.app("agents") }, { stdout = "null", timeout_ns = Child.FOREVER }))
   -- The same for the marks on texts (services/marks.tl).
   assert(Directory.mount("/mnt/marks", Net.unix(assert(Service.socket("marks")))))
-  assert(Child.start({ assert(Proc.executable()), HOME .. "/services/marks.tl" }, { timeout_ns = Child.FOREVER }))
+  assert(Child.start({ assert(Proc.executable()), HOME .. "/services/marks.tl" }, { stdout = "null", timeout_ns = Child.FOREVER }))
   -- cmd/try serves the commands of the computer at its socket `cmd`.
   local commands = Machine.sockets()["cmd"]
   if commands ~= nil then assert(Directory.mount("/n/cmd", Net.unix(commands))) end
@@ -198,4 +198,5 @@ local env = Env.all()
 env["ABLE"], env["TERM"] = table.concat(arg, " "), "dumb"
 -- What programs keep on the disk, but not in the home folder. The file with the measurements is not in a volume, where each write costs more.
 env["COSMIC_BUILD_HOME"], env["COSMIC_MEASURE"] = DISK .. "/builds", DISK .. "/measures.db"
+if given == nil then env["ACME_SOCKET"] = assert(Service.socket("acme")) end
 error(tostring(Proc.exec({ assert(Proc.executable()), program }, { env = env })))
