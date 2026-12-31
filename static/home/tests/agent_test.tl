@@ -683,10 +683,12 @@ local function test_an_agent_asks_for_a_model_and_a_key()
   end)
 end
 
-local function test_a_company_that_is_not_there_gives_the_question()
+local function test_a_word_that_names_nothing_is_refused()
   Desk.run(function(desk)
     desk:line("home.md", "Agent acme")
-    desk:text("+Agent", "Which model?")
+    desk:text("+Agent", "no such conversation, company or agent service: acme")
+    desk:line("home.md", "Claude k3f9a2xq")
+    desk:text("+Claude", "no such conversation or model: k3f9a2xq")
   end)
 end
 

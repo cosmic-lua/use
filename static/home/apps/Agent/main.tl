@@ -2,6 +2,9 @@
 --- and it runs lines of the shell.
 ---
 ---     Agent [COMPANY] [MODEL] [EFFORT]
+---     Agent ID
+---
+--- The second line shows the conversation ID of /mnt/agent (the app Served). `Claude ID` does so for a conversation with `claude`.
 ---
 --- cosmic's own agent (cosmic.agent) works in this program, with one tool, `run`: programs in Teal, which use the windows by lib/window.tl. The name of the model says who answers (cosmic.agent.choice):
 ---
@@ -40,6 +43,7 @@ local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
 local Sessions = require("cosmic.agent.sessions")
 local State = require("lib.state")
+local Talks = require("lib.talks")
 local String = require("cosmic.string")
 local Todo = require("lib.todo")
 local Time = require("cosmic.time")
@@ -48,10 +52,36 @@ local Win = require("lib.win")
 local Worker = require("cosmic.agent.worker")
 local sys = require("cosmic.sys")
 
--- In the trial branch, an agent service at a socket of the computer answers by /mnt/agent, such as `Agent echo`, or `Claude` with its service.
-if (arg[1] or "") ~= "" and arg[1] ~= "computer" and Fs.stat("/mnt/agent/index") ~= nil and Machine.sockets()[arg[1]!] ~= nil then
-  App.become("Served", { table.unpack(arg) })
+local CALLED <const>: {string: string} = { anthropic = "Anthropic", claude = "Claude Code", gemini = "Google", openai = "OpenAI", openrouter = "OpenRouter" }
+
+--- Ends this program, because its words name nothing that is there.
+local function refuses(why: string)
+  local _, _ = Fs.stderr:write(why .. "\n")
+  Proc.exit(1)
 end
+
+--- Becomes the app Served if its words name a conversation of /mnt/agent or an agent service of the computer, such as `Agent echo`, or `Claude` with its
+--- service. This is for the trial branch.
+local function hands_over()
+  local first, second = arg[1] or "", arg[2] or ""
+  if Talks.of(first) ~= nil then App.become("Served", { first }) end
+  if first == "claude" and second ~= "" then
+    local service = Talks.of(second)
+    if service == "claude" then App.become("Served", { second }) end
+    if service ~= nil then
+      refuses("Claude: " .. second .. " is a conversation with " .. (if service == "" then "no agent yet" else service end) .. ". Use: Agent " .. second)
+    end
+    -- Each id has a digit. A model with one, such as claude-opus-5-6, has other characters too, and Claude Code itself refuses a model that it does not know.
+    if second:find("^%w*%d%w*$") ~= nil then
+      refuses("Claude: no such conversation or model: " .. second)
+    end
+  end
+  if Talks.offers(first) then App.become("Served", { table.unpack(arg) }) end
+  if first ~= "" and first ~= "any" and CALLED[first] == nil then
+    refuses("Agent: no such conversation, company or agent service: " .. first)
+  end
+end
+hands_over()
 
 local own = Win.own
 local cwd <const> = assert(sys.getcwd())
@@ -63,8 +93,7 @@ local KEPT <const> = (Env.get("HOME") or "/home") .. "/.agent-" .. own .. ".talk
 --- The system prompt: the person's agent.md.
 local SYSTEM <const> = Own.text("agent.md")
 
-local CALLED <const>: {string: string} = { anthropic = "Anthropic", claude = "Claude Code", gemini = "Google", openai = "OpenAI", openrouter = "OpenRouter" }
---- The company of this agent, or "any", also if there is no such company.
+--- The company of this agent, or "any".
 local COMPANY <const> = if CALLED[arg[1] or ""] ~= nil then arg[1]! else "any" end
 --- The short name of this window's model, or "" if no model is chosen yet.
 local model = ""
