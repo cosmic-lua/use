@@ -172,8 +172,9 @@ local function is_path(pen: string): boolean
   if pen:find("^M[^ML]") == nil then return false end
   for its in pen:gmatch("[ML]([^ML]*)") do
     local count = 0
-    for number in its:gmatch("[^%s,]+") do
-      if number:find("^-?%d*%.?%d+$") == nil then return false end
+    -- `10-5` is two numbers.
+    for number in its:gsub("%-", " -"):gmatch("[^%s,]+") do
+      if number:find("^-?%d*%.?%d*$") == nil or number:find("%d") == nil then return false end
       count = count + 1
     end
     if count == 0 or count % 2 == 1 then return false end

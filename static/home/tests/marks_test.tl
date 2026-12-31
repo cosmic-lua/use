@@ -127,11 +127,11 @@ local function test_a_drawing_of_several_shapes_is_one_mark(tmp: string)
     assert(Fs.write(file, '{"on":{"quote":"Plan"}}'))
     assert(names(at .. "/" .. id) == "as ctl mark said")
     -- A comment can get a drawing. A shape without a point is at that of its mark.
-    assert(Fs.write(file, '{"on":{"quote":"cups"},"shapes":[{"kind":"pen","pen":"M0 0L9 9"}]}'))
+    assert(Fs.write(file, '{"on":{"quote":"cups"},"shapes":[{"kind":"pen","pen":"M0-1L9. 9"}]}'))
     assert(Fs.remove(plan))
     -- The text is gone, and its marks are not.
     local alone = assert(Fs.read(at .. "/" .. id .. "/svg"))
-    assert(alone:find("“cups” (deleted)", 1, true) ~= nil and alone:find("M0 0L9 9", 1, true) ~= nil, alone)
+    assert(alone:find("“cups” (deleted)", 1, true) ~= nil and alone:find("M0-1L9. 9", 1, true) ~= nil, alone)
     assert(assert(Fs.read(file)):find("Why these?", 1, true) ~= nil)
   end)
 end
