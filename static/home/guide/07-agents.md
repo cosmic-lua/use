@@ -28,7 +28,7 @@ For this, run `cosmic machine --page 8100` in a terminal on your own computer. I
 
 ## use an agent with its own tools
 
-A program on your computer can give the machine an agent of its own: a socket `agent-NAME` in /run. That agent runs its tools on its own server, not in this machine. It cannot read or change your windows. `Agent` lists it with a button `NAME/default`, and `Agent NAME` starts one. Its window shows each call of its server as a step: `NAME: search`.
+A program on your computer can give the machine an agent of its own: a socket `agent-NAME` in /run. That agent runs its tools on its own server, not in this machine. It cannot read or change your windows. `Agent` lists a button for each model that it has, such as `NAME/default`, and `Agent NAME` starts one. Its window shows each call of its server as a step: `NAME: search`.
 
 ## give it work
 

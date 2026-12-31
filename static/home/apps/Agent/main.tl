@@ -575,7 +575,9 @@ local function menu()
   end
   for _, company in ipairs(agents()) do
     if COMPANY == company or COMPANY == "any" then
-      out[#out + 1] = "- " .. company .. ", which runs its own tools: " .. buttons({ company .. "/default" }, "model")
+      -- What listens there lists its models; one that lists none has its default.
+      local names = Choice.models(company) or { company .. "/default" }
+      out[#out + 1] = "- " .. company .. ", which runs its own tools: " .. buttons(names, "model")
     end
   end
   tell("**Which model?**\n\n" .. table.concat(out, "\n"))

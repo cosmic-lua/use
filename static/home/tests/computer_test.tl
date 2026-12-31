@@ -172,6 +172,10 @@ local function test_an_agent_of_a_socket_runs_its_own_tools()
     reply[#reply + 1] = line
   end
   assert(Server.serve{ listeners = { Net.unix(sockets .. "/agent-far.sock") }, handle = function(request: Server.Request): Server.Reply
+    if request.method == "GET" and request.path == "/v1/models" then
+      local list: {string: Json.Value} = { data = { { type = "model", id = "default" }, { type = "model", id = "fast" } } }
+      return { status = 200, headers = { ["Content-Type"] = "application/json" }, body = assert(Json.encode(list)) }
+    end
     local one = assert(Json.decode_object(assert(Stream.read_all(request.body))))
     requests[#requests + 1] = one
     return { status = 200, headers = { ["Content-Type"] = "text/event-stream" }, body = table.concat(reply) }
@@ -180,6 +184,7 @@ local function test_an_agent_of_a_socket_runs_its_own_tools()
       Desk.within(function(desk)
         desk:line("home.md", "Agent")
         desk:text("+Agent", "far, which runs its own tools")
+        desk:text("+Agent", "far/fast")
         desk:follow("+Agent", "far/default")
         desk:text("+Agent", "default answers here by the socket agent-far")
         say(desk, "+Agent", "find herons", "No herons.")
