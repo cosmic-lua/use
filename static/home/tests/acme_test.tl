@@ -81,7 +81,8 @@ local function test_a_shell_reads_what_the_person_types_and_what_programs_append
     reads(desk, "+Cons", "$ echo one\none\n$ echo two\ntwo\n$ echo draft\ndraft\n$ ")
     -- Several lines at once run one after the other.
     sh(desk, ("printf 'echo a\\necho b\\n' >> %s/body"):format(id))
-    desk:text("+Cons", "a\n$ b\n$ ")
+    -- The second line can come in before or after the answer to the first, as in a terminal.
+    desk:text("+Cons", "b\n$ ")
     desk:types("+Cons", "exit\n")
     desk:over("+Cons")
     assert(not desk:window("+Cons").state!.console, desk:picture())
@@ -217,6 +218,15 @@ local function test_a_file_window_is_a_file_again_after_the_last_read()
     assert(sh(desk, ("echo focus > %s/ctl"):format(id)):find("screens/main/ctl", 1, true) ~= nil)
     is(sh(desk, "cat screens/main/view > ~/v; echo newcol > columns/ctl; echo newcol > columns/ctl; cmp ~/v screens/main/view && echo same"), "same\n")
   end)
+end
+
+local function test_a_program_takes_the_place_that_the_person_selected()
+  Desk.run(function(desk)
+    desk:line("home.md", "list.md")
+    desk:select("list.md", "the hall")
+    local id = desk:window("list.md").id
+    is(sh(desk, ("cd %s; echo addr=dot > ctl; cat addr; cat xdata; echo -n it > data; cat body"):format(id)), "#5,#13\nthe hallBook it now\n")
+  end, { files = { ["list.md"] = "Book the hall now\n" } })
 end
 
 local function test_a_program_reads_texts_and_acts()

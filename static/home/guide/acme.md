@@ -17,7 +17,7 @@ echo 'move 3' > k3f9a2xq/ctl
 ## all windows
 
 - `index` has a line for each window: its id, its place such as `3b`, the number of characters in its text, `clean` or `changed`, the state of its program, and its tag.
-- `new/` makes a window. Each open of a file there makes another one, so write the text first and read `index` or `log` for its id. `cat new/ctl` makes an empty window and prints its line.
+- `new/` makes a window. Each open of a file there makes another one, so write the text first and read `index` or `log` for its id. `cat new/ctl` makes an empty window and prints its line. So this opens a file: `id=$(cut -d ' ' -f 1 new/ctl); printf 'name /home/plan.md\nget\n' > $id/ctl`.
 - `log` prints a line when a window opens, closes, is saved or becomes the active one. A read waits for the next line, so read it with a command: a window cannot show `log`, `event` or `cons`.
 
 ## one window
@@ -26,7 +26,7 @@ echo 'move 3' > k3f9a2xq/ctl
 - `edit` changes one place in one step. Write an address, a line break, and the new text. An address is `5` or `5,7` for lines, `/words/`, `#120` for the place after 120 characters, `$` for the end, or `,` for the whole text. The address of a line includes its line break, so end the new text with one too: `printf '5\nnew line\n' > k3f9a2xq/edit`.
 - `addr` holds an address between two writes. `xdata` then reads the text there, and a write to `data` replaces it. A read of `data` goes on to the end of the text. All programs share this address, so `edit` is safer.
 - `tag` is the line at the top. What you write is added at its end.
-- `ctl` takes commands: `name plan.md`, `get`, `put`, `clean`, `dirty`, `show` (go to `addr`), `del`, `cleartag`, `move 3`, and all others of [win](win.md) that do not move the view. A read gives the line of `index`.
+- `ctl` takes commands: `name plan.md`, `get`, `put`, `clean`, `dirty`, `addr=dot` (take the place that the person selected into `addr`), `show` (select `addr` and go there), `del`, `cleartag`, `move 3`, and all others of [win](win.md) that do not move the view. A read gives the line of `index`.
 - `event` gives a program what the person does, as a line of JSON. The program gets a click on a word first. It writes the line back if the click must do what it usually does.
 - `errors` adds a text to the window `+Errors` of the same folder.
 - `status` shows a short text in the tag. `waits`, `works`, `done` or `failed` as the first word is the state of the program: `works 40% Pushing`.

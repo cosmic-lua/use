@@ -24,8 +24,6 @@ local record Acme
     --- The name at the start of the tag, or "".
     name: string
     body: string
-    --- The selection, or the cursor.
-    dot: Edit.Range
     --- Whether the body has unsaved changes.
     changed: boolean
     --- What its program reports (lib/state.tl), or "", and the words about it.
@@ -69,6 +67,8 @@ local record Acme
     --- The windows that are in no column, because their programs have not printed anything yet.
     hidden: function(): {string}
     window: function(id: string): Window?
+    --- Returns what the person selects in a window now, or the place of the cursor.
+    dot: function(id: string): (Edit.Range) | (nil, Failure)
     --- Makes an empty window in a column, or without one where the person is. Returns its id.
     make: function(column?: string): string
     --- Runs a line of `ctl` for a window or a column, or for the page without an id.
@@ -335,7 +335,10 @@ local class Files
     elseif word == "dot=addr" or word == "show" then
       return self.page.control(id, "edit " .. String.trim(address_of(window.body, self:place(window))))
     elseif word == "addr=dot" then
-      self.places[id] = { at = window.dot, of = window.body }
+      local dot, why = self.page.dot(id)
+      if dot == nil then return nil, why end
+      local now = self.page.window(id)
+      if now ~= nil then self.places[id] = { at = dot, of = now.body } end
       return true
     end
     return self:rest(id, word, line)

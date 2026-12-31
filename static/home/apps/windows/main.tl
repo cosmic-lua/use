@@ -6137,7 +6137,18 @@ function Console.page(): Acme.Page
       local one = parts[id]
       if one == nil or one.windows ~= nil then return nil end
       local first = State.first(one.records or {})
-      return { id = id, tag = one.tag, name = name_of(one), body = one.body, dot = dot_of(one), changed = one.changed, state = if first ~= nil then first.state else "" end, says = if first ~= nil then first.msg or "" else one.status or "" end, point = one.console, holds = one.cons ~= nil and one.cons!.hold }
+      return { id = id, tag = one.tag, name = name_of(one), body = one.body, changed = one.changed, state = if first ~= nil then first.state else "" end, says = if first ~= nil then first.msg or "" else one.status or "" end, point = one.console, holds = one.cons ~= nil and one.cons!.hold }
+    end,
+    dot = function(id: string): (Edit.Range) | (nil, Failure)
+      -- This asks the host, which knows the selection of this moment.
+      local text, why = read(id .. "/sel")
+      local window = parts[id]
+      if text == nil then return nil, why end
+      if window == nil then return nil, Failure.new("the window " .. id .. " is closed") end
+      by_person = true
+      local at = dot_of(window)
+      by_person = false
+      return at
     end,
     make = function(column?: string): string
       local window = new_window(parts[column or ""] or active_column(), " | ")
