@@ -23,10 +23,10 @@ echo state closed > k3x9a7bq/ctl
 
 A mark has an id, such as `k3x9a7bq`, and a folder of that name.
 
-- `mark` is the mark as a line of JSON. A write gives it another point and another drawing, with the same fields as in `new`. The path and the conversation stay.
+- `mark` is the mark as a line of JSON. A write gives it another point and another drawing, with the same fields as in `new`. The path, `by` and the conversation stay.
 - `said` has the conversation, a line of JSON for each text. What you write is one more text, and it opens a closed mark again.
 - `as/NAME` is `said` for the one called NAME. The name is a label, and nothing checks it.
-- `svg` is the drawing as a picture, for example to copy it. It has the shapes that have numbers. A mark without a drawing does not have this file.
+- `svg` is the drawing as a picture, for example to copy it. It has only the shapes that have numbers, and a mark without such shapes does not have this file.
 - `ctl` takes `state closed`, `state open` and `delete`. A deleted mark is gone with its conversation.
 
 ## the fields
@@ -44,6 +44,8 @@ A shape has these fields:
 - `on` is a point of its own, so each shape stays with its words. Without it, the shape is at the point of the mark. If the mark has no `on`, it is at the point of its first shape.
 - `to` is the point at the end of an arrow.
 - `text` has the words that a `text` draws.
+- `points` has the two corners of a box, the two ends of an arrow, or the place of a text.
+- `pen` has the lines of a pen, such as `M10 200L14 204`.
 - `points`, `pen` and the `box` of a point are the numbers of a drawing on the screen. Without them, a box or an arrow goes to its words.
 
 ```sh

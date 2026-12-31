@@ -101,14 +101,16 @@ end
 
 local function test_a_drawing_of_several_shapes_is_one_mark(tmp: string)
   served(tmp, function(at: string, plan: string)
-    local box: {string: Json.Value} = { kind = "box", on = { quote = "two cups", box = { 10, 20, 60, 15 } }, points = { 5, 15, 75, 40 } }
+    local box: {string: Json.Value} = { kind = "box", on = { quote = "two cups", box = { 10, 20, 60, 15 } }, points = { 75, 15, 5, 40 } }
     local arrow: {string: Json.Value} = { kind = "arrow", on = { quote = "Plan" }, to = { quote = "cups" }, points = { 0, 0, 9, 9 } }
-    local id = made(at, { path = plan, shapes = { box, arrow } })
+    local id = made(at, { path = plan, shapes = { box, arrow, { kind = "text", text = "no numbers" } } })
     local file = at .. "/" .. id .. "/mark"
     assert(names(at .. "/" .. id) == "as ctl mark said svg")
     -- The mark is at the point of its first shape.
     assert(assert(Json.object_of(first(file)["on"]))["quote"] == "two cups" and Fs.read(at .. "/" .. id .. "/said") == "")
     -- A mark that was read can be written again.
+    local third = assert(Json.object_of(assert(Json.array_of(first(file)["shapes"]))[3]))
+    assert(assert(Json.object_of(third["on"]))["quote"] == "two cups")
     local mark = assert(Fs.read(file)):gsub("%[5,15,75,40%]", "[1,2,3,4]")
     assert(mark:find("[1,2,3,4]", 1, true) ~= nil, mark)
     assert(Fs.write(file, mark))
@@ -117,6 +119,7 @@ local function test_a_drawing_of_several_shapes_is_one_mark(tmp: string)
     local svg = assert(Fs.read(at .. "/" .. id .. "/svg"))
     assert(svg:find('<rect[^>]*id="' .. id .. '"') ~= nil and svg:find('<line[^>]*id="' .. id .. '%-2"') ~= nil, svg)
     assert(svg:find('data-on="two cups"', 1, true) ~= nil and svg:find('data-to="cups"', 1, true) ~= nil, svg)
+    assert(svg:find("no numbers", 1, true) == nil and svg:find('width="2"', 1, true) ~= nil, svg)
     refused(file, '{"on":{"offset":1}}', "draw something")
     -- An answer to a drawing makes a conversation, and then the drawing can go.
     assert(Fs.append(at .. "/" .. id .. "/as/+Claude", "Why these?\n"))
@@ -147,6 +150,9 @@ local function test_a_wrong_mark_is_refused(tmp: string)
     wrong({ path = plan, on = { offset = 1 }, words = "x" }, "words")
     wrong({ path = plan, on = { offset = 1 }, shapes = { { kind = "pen", pen = "M0 0<x" } } }, "only M, L")
     wrong({ path = plan, on = { offset = 1 }, shapes = { { kind = "arrow" } } }, "arrow ends")
+    for _, pen in ipairs({ "M10", "M1 2L3", "M1 2L", "M1 2L3 4-", "L1 2" }) do
+      wrong({ path = plan, on = { offset = 1 }, shapes = { { kind = "pen", pen = pen } } }, "only M, L")
+    end
     wrong({ path = plan, shapes = { { kind = "box" } } }, "say where")
     wrong({ path = plan, on = { offset = 1 }, shapes = { { kind = "box", size = 3 } } }, "size")
     refused(at .. "/new", "hello", "")
@@ -166,7 +172,9 @@ local function test_event_has_each_change(tmp: string)
     assert(got == "", "a read waits for the next change")
     local id = made(at, { path = plan, on = { offset = 9 }, text = "why?", by = "+Claude" })
     assert(Fs.append(at .. "/" .. id .. "/said", "because\n"))
-    assert(Fs.append(at .. "/" .. id .. "/ctl", "state closed\nstate closed\nstate open\ndelete\n"))
+    assert(Fs.append(at .. "/" .. id .. "/ctl", "state closed\nstate closed\nstate open\n"))
+    assert(Fs.write(at .. "/" .. id .. "/mark", '{"on":{"quote":"cups"}}'))
+    assert(Fs.append(at .. "/" .. id .. "/ctl", "delete\n"))
     assert(reader:join())
     assert(sys.close(fd))
     local ops: mut {string} = {}
@@ -175,7 +183,7 @@ local function test_event_has_each_change(tmp: string)
       assert(event["id"] == id and event["path"] == plan and event["id"] ~= before)
       ops[i] = assert(Json.string_of(event["op"])) .. (if event["text"] ~= nil then "=" .. assert(Json.string_of(event["text"])) else "" end)
     end
-    assert(table.concat(ops, " ") == "new=why? said=because closed open del", table.concat(ops, " "))
+    assert(table.concat(ops, " ") == "new=why? said=because closed open mark del", table.concat(ops, " "))
   end)
 end
 

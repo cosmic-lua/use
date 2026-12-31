@@ -58,7 +58,7 @@ local record Marks
     --- The conversation. A text without `by` is of the person.
     said: {Drawing.Said}
   end
-  --- What a program writes for a shape. Without `on`, it is at the point of its mark.
+  --- What a program writes for a shape. Without `on`, it is at the point of its mark, or at that of the first shape if the mark has none.
   record Sketch
     kind: Kind
     on?: Quote.Spot
@@ -67,8 +67,8 @@ local record Marks
     pen?: string
     text?: string
   end
-  --- What a program writes for a mark. Without `on`, it is at the point of its first shape. `text` is the first text of the conversation. `state`, `at` and
-  --- `said` of a mark that was read are allowed here, so that a program can write it back, and they change nothing.
+  --- What a program writes for a mark. Without `on`, it is at the point of its first shape. `text` is the first text of the conversation. `state`, `at`
+  --- and `said` of a mark that was read are allowed here, so that a program can write it back, and they change nothing. `by` is only for a new mark.
   record Draft
     id?: string
     path?: string
@@ -167,13 +167,31 @@ local function point(path: string, spot: Quote.Spot): (Quote.Point) | (nil, Fail
   }
 end
 
+--- Returns whether `pen` has only moves and lines, each with whole pairs of numbers.
+local function is_path(pen: string): boolean
+  if pen:find("^M[^ML]") == nil then return false end
+  for its in pen:gmatch("[ML]([^ML]*)") do
+    local count = 0
+    for number in its:gmatch("[^%s,]+") do
+      if number:find("^-?%d*%.?%d+$") == nil then return false end
+      count = count + 1
+    end
+    if count == 0 or count % 2 == 1 then return false end
+  end
+  return true
+end
+
 --- Returns the shape that `sketch` means. Without a point of its own, it is at `beside`.
 local function shape(sketch: Marks.Sketch, path: string, beside: Quote.Spot?): (Marks.Shape) | (nil, Failure)
   local kind, points, pen, its_on = sketch.kind, sketch.points, sketch.pen, sketch.on or beside
   if points ~= nil and #points ~= (if kind == "text" then 2 else 4 end) then
     return nil, Failure.new("points: a text has 2 numbers, and a box or an arrow has 4")
   end
-  if kind == "pen" and (pen or ""):find("^M[ML%d%s.,-]*$") == nil then
+  if points ~= nil and kind == "box" then
+    -- A box can be drawn from any of its corners.
+    points = { math.min(points[1]!, points[3]!), math.min(points[2]!, points[4]!), math.max(points[1]!, points[3]!), math.max(points[2]!, points[4]!) }
+  end
+  if kind == "pen" and not is_path(pen or "") then
     return nil, Failure.new("pen: write lines such as M10 200L14 204, with only M, L and numbers")
   end
   if kind == "text" and String.trim(sketch.text or "") == "" then
@@ -196,23 +214,31 @@ end
 
 --- Returns the point and the drawing that `draft` means for a mark on `path`.
 local function drawn(draft: Marks.Draft, path: string): (Drawn) | (nil, Failure)
+  local first = (draft.shapes or {})[1]
+  local beside = draft.on or (if first ~= nil then first.on else nil end)
+  local on, unplaced = point(path, beside or {})
+  if on == nil then return nil, unplaced end
   local shapes: mut {Marks.Shape} = {}
   for i, sketch in ipairs(draft.shapes or {}) do
-    local one, why = shape(sketch, path, draft.on)
+    local one, why = shape(sketch, path, beside)
     if one == nil then return nil, why end
     shapes[i] = one
   end
-  if draft.on == nil and shapes[1] ~= nil then
-    return { on = shapes[1]!.on, shapes = Json.array(shapes) }
-  end
-  local on, unplaced = point(path, draft.on or {})
-  if on == nil then return nil, unplaced end
   return { on = on, shapes = Json.array(shapes) }
 end
 
 --- Returns `value` for a column that can be empty.
 local function given(value?: string): Sqlite.Param
   return if value ~= nil then value else Sqlite.NULL end
+end
+
+--- Returns the shapes that have numbers. Only a window knows where the others are.
+local function pictured(shapes: {Marks.Shape}): {Marks.Shape}
+  local out: mut {Marks.Shape} = {}
+  for _, one in ipairs(shapes) do
+    if one.points ~= nil or one.pen ~= nil then out[#out + 1] = one end
+  end
+  return out
 end
 
 --- Returns the drawing of `mark` as an SVG.
@@ -228,7 +254,7 @@ local function svg(mark: Marks.Mark): (string) | (nil, Failure)
     return { from = from, past = past, text = its.quote, box = its.box }
   end
   local out: mut {Drawing.Mark} = {}
-  for i, one in ipairs(mark.shapes) do
+  for i, one in ipairs(pictured(mark.shapes)) do
     -- Two elements of an SVG cannot have the same id.
     out[i] = {
       id = mark.id .. (if i > 1 then "-" .. tostring(i) else "" end), kind = one.kind, on = place(one.on), to = if one.to ~= nil then place(one.to!) else nil end,
@@ -394,9 +420,9 @@ function Marks.open(path: string): (Marks.Open) | (nil, Failure)
     end
     local its, why = drawn(draft, mark.path)
     if its == nil then return nil, why end
-    local set, unset = db:run("UPDATE marks SET drawn = ?2, made = ?3 WHERE id = ?1", { id, assert(Json.encode_any(its)), Clock.now_ns() })
+    local set, unset = db:run("UPDATE marks SET drawn = ?2, made = ?3 WHERE id = ?1 AND path = ?4", { id, assert(Json.encode_any(its)), Clock.now_ns(), mark.path })
     if set == nil then return nil, unset end
-    -- Another program can delete the mark while this one reads the text.
+    -- Another program can delete the mark while this one reads the text, and make it again on another text.
     if db:changes() == 0 then return nil, Failure.new("the mark " .. id .. " was deleted") end
     tell({ id = id, op = "mark", path = mark.path })
     return true
@@ -428,7 +454,7 @@ function Marks.open(path: string): (Marks.Open) | (nil, Failure)
     end })
   end
 
-  --- Returns the files of the mark `id`. With `is_drawn`, it has a drawing.
+  --- Returns the files of the mark `id`. With `is_drawn`, its drawing can be shown as a picture.
   local function files_of(id: string, is_drawn: boolean): Service.At
     local function read_said(): (string) | (nil, Failure)
       local mark, why = mark_of(id)
@@ -518,9 +544,9 @@ function Marks.open(path: string): (Marks.Open) | (nil, Failure)
         end)
       end,
       find = function(id: string): Service.At?
-        local row, unread = db:one("SELECT json_array_length(drawn, '$.shapes') FROM marks WHERE id = ?1", { id })
+        local row, unread = db:one("SELECT drawn FROM marks WHERE id = ?1", { id })
         if row == nil and unread ~= nil then error(tostring(unread), 0) end
-        return if row ~= nil then files_of(id, row:integer(1) > 0) else nil end
+        return if row ~= nil then files_of(id, #pictured(assert(DRAWN:decode_into(row:text(1))).shapes) > 0) else nil end
       end,
     }),
     close = function(): (true) | (nil, Failure) return db:close() end,
