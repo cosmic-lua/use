@@ -44,6 +44,8 @@ extension Page {
   public func folds(_ n: Int, in name: String) { _ = signs(name); if let all = named(name)?.view.buttons, n < all.count { all[n].does(nil) } }
   /// The comments on a window: the sign of each, and its texts if it is open.
   public func remarks(_ name: String) -> [String] { layoutSubtreeIfNeeded(); return named(name)?.groups.visible.map { ([$0.sign.said] + ($0.superview == nil ? [] : $0.said)).joined(separator: "; ") } ?? [] }
+  /// The id of the first comment.
+  public func comment(_ name: String) -> String? { layoutSubtreeIfNeeded(); return named(name)?.groups.visible.first?.id }
   /// The space between the line of `above` and the first group, and between the group and the line of `below`.
   public func room(_ above: String, _ below: String, in name: String) -> [Double] {
     layoutSubtreeIfNeeded(); guard let one = named(name), let group = one.groups.visible.first(where: { $0.superview != nil }), let top = place(above, in: name), let foot = place(below, in: name) else { return [] }
@@ -62,6 +64,13 @@ extension Page {
   public var numbersInView: [Int] { strip.seen.map { $0 + 1 } }
   public func selection(_ name: String) -> String? { named(name)?.held?.text }
   public var active_: String? { current?.name }
+  /// The number of the column whose tag has the cursor at its end, and whether the pointer is there too.
+  public func ends(_ pointer: Still) -> (column: Int, pointed: Bool)? {
+    guard let n = strip.columns.firstIndex(where: { columns[$0.id]?.tag_.isFocused == true }), let tag = columns[strip.columns[n].id]?.tag_, tag.selectedRange().location == tag.content.length else { return nil }
+    return (n + 1, tag.convert(tag.bounds, to: nil).contains(window!.convertPoint(fromScreen: pointer.at)))
+  }
+  /// Types `words` at the cursor.
+  public func types(_ words: String) { (window?.firstResponder as? NSTextView)?.insertText(words, replacementRange: NSRange(location: NSNotFound, length: 0)) }
   /// Moves the cursor from the tag of a window to its text.
   public func leaves(_ name: String) { if let one = named(name) { window?.makeFirstResponder(one.view) } }
   /// Returns the place of the first letter of a text in its window, and the lowest point of the tag.
@@ -426,6 +435,8 @@ extension Page {
     }
   }
   public func tool(_ name: String) -> String? { named(name)?.ink.tool?.rawValue }
+  /// The id of the first mark.
+  public func first(_ name: String) -> String? { named(name)?.ink.marks.first?.id }
   /// The selected mark, and whether the marks have the keyboard.
   public func chosen(_ name: String) -> String? { named(name)?.ink.chosen }
   public func inks(_ name: String) -> Bool { named(name).map { window?.firstResponder === $0.ink } == true }

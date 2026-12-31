@@ -552,7 +552,7 @@ page.select("second", in: "plan.md"); page.press("Comment", in: "plan.md"); unti
 until("a comment is a group", page.remarks("plan.md")) { page.remarks("plan.md") == ["▾1; you now enough?"] }; let gap__ = { page.room("second", "Three", in: "plan.md") }; expect("below its paragraph", gap__().count == 2 && gap__()[0] > 2 && gap__()[0] < 14 && gap__()[1] >= 8 && gap__()[1] < 50, gap__()); picture("comment")
 page.answer("for four\npeople", in: "plan.md"); expect("its field takes words", page.answering == "for four\npeople", page.answering ?? "none"); expect("and grows with them", gap__().count == 2 && gap__()[1] >= 8, gap__()); page.enter()
 until("Enter adds the answer", page.remarks("plan.md")) { page.remarks("plan.md") == ["▾2; you now enough?; you now for four people"] || page.remarks("plan.md") == ["▾2; you now enough?; you now for four\npeople"] }; until("and empties the field", page.answering ?? "none") { page.answering == "" }; picture("answer")
-page.answer("half", in: "plan.md"); page.ask("home.md", "Comments answer plan.md#c1 yes"); until("another answer comes", page.remarks("plan.md")) { page.remarks("plan.md").first?.hasPrefix("▾3") == true }; page.answer(" done", in: "plan.md"); expect("and the typed words stay", page.answering == "half done", page.answering ?? "none"); page.escape(); expect("Escape goes back to the text", page.types(in: "plan.md"))
+page.answer("half", in: "plan.md"); page.ask("home.md", "Comments answer plan.md#\(page.comment("plan.md") ?? "") yes"); until("another answer comes", page.remarks("plan.md")) { page.remarks("plan.md").first?.hasPrefix("▾3") == true }; page.answer(" done", in: "plan.md"); expect("and the typed words stay", page.answering == "half done", page.answering ?? "none"); page.escape(); expect("Escape goes back to the text", page.types(in: "plan.md"))
 page.press("Edit", in: "plan.md"); until("the group is in the source too", gap__()) { page.lines("plan.md").contains("second it") && gap__().count == 2 && gap__()[0] >= 5 && gap__()[0] < 8 && gap__()[1] >= 10 }; picture("comment-source")
 page.remark("sign", in: "plan.md"); until("a press on the sign leaves only the sign", page.remarks("plan.md")) { page.remarks("plan.md") == ["▸3"] }; page.remark("sign", in: "plan.md"); until("and opens it again", page.remarks("plan.md")) { page.remarks("plan.md").first?.hasPrefix("▾3") == true }
 page.answer(" more", in: "plan.md"); settle(); page.keys("cmd+z"); expect("Cmd+Z takes back what was typed in the field", page.answering?.contains("more") == false, page.answering ?? "no field")
@@ -601,6 +601,11 @@ let under_ = page.tops[row_[1]] ?? -1; page.line(row_[0], words); settle(); expe
 page.clear(row_[0]); settle(); expect("and then it is one row again", page.height(row_[0])! < 36, page.height(row_[0]) as Any);
 until("all windows are in view again", page.lettered(place_)) { page.lettered(place_).seen.count == many_ }; settle()
 for name in ["one.txt", "two.txt", "three.txt"] { page.press("Del", in: name); until("\(name) closes", page.names) { page.tag(name) == nil } }
+// With one column in view, the new one moves there.
+page.press("Show 1 Column", in: nil); settle(); page.motion = true
+let count_ = page.names.count; page.clicks("Newcol", in: nil); until("Newcol takes the cursor and the pointer to the tag of the new column", page.ends(mouse_) as Any) { page.settled && page.ends(mouse_).map { $0.column == count_ + 1 && $0.pointed } == true }
+page.motion = false; page.types("Delcol"); page.enter(); until("where a line can close it", page.names) { page.names.count == count_ }
+page.press("Show 2 Columns", in: nil)
 settle(); page.points(nil)
 
 // Speech. The sound comes from a file, which `say` writes.
@@ -748,7 +753,7 @@ page.press("Box", in: "soup.md"); until("a press in the tag changes the tool") {
 page.stroke("soup.md", from: "two", to: "cups") { picture("draws") }; until("a box is on the words that it covers", page.marks("soup.md")) { page.marks("soup.md") == ["box two** cups [6, 4, 6, 4]"] }
 page.press("Arrow", in: "soup.md"); until("the arrow is the tool") { page.tool("soup.md") == "arrow" }; page.stroke("soup.md", from: "Cook", to: "Soup", off: .zero); until("an arrow is drawn", page.marks("soup.md")) { page.marks("soup.md").last?.hasPrefix("arrow Cook") == true }
 page.press("Text", in: "soup.md"); until("the text is the tool") { page.tool("soup.md") == "text" }; page.label("soup.md", at: "beans", "which ones, and how many of them do we need?"); until("a text has lines", page.marks("soup.md")) { page.marks("soup.md").last?.hasPrefix("text beans [\"which ones") == true }
-picture("marks"); page.grab("soup.md"); expect("a click selects a mark", page.chosen("soup.md") == "m1", page.chosen("soup.md") ?? "")
+picture("marks"); page.grab("soup.md"); expect("a click selects a mark", page.chosen("soup.md") != nil && page.chosen("soup.md") == page.first("soup.md"), page.chosen("soup.md") ?? "")
 page.grab("soup.md", from: "two", to: "Cook"); until("a drag moves it to other words", page.marks("soup.md")) { page.marks("soup.md").first?.hasPrefix("box Cook the") == true }; picture("chosen")
 page.press("Undo", in: "soup.md"); until("Undo takes the move back", page.marks("soup.md")) { page.marks("soup.md").first == "box two** cups [6, 4, 6, 4]" }
 page.key(53); page.key(53); until("two times Escape end the drawing", page.tool("soup.md") ?? "") { page.tool("soup.md") == nil && page.types(in: "soup.md") }

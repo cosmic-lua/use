@@ -474,16 +474,18 @@ end
 
 local function test_an_agent_works_on_the_comments_that_the_person_gives_it()
   local step = 0
-  Model.run(function(_, _)
+  local home, plan = "", ""
+  Model.run(function(said, _)
     step = step + 1
     if step == 1 then
+      home, plan = said:match("home%.md#%w+") or "", said:match("practice/plan%.md#%w+") or ""
       return Model.runs('print(Window.change("home.md", "Everything here is text or a file that you can change.", "Everything here is only text."))')
     end
     if step == 2 then
-      return Model.runs('Window.answer("home.md#c1", "I say only that now.", true)')
+      return Model.runs('Window.answer("' .. home .. '", "I say only that now.", true)')
     end
     if step == 3 then
-      return Model.runs('Window.answer("practice/plan.md#c1", "Which day?")')
+      return Model.runs('Window.answer("' .. plan .. '", "Which day?")')
     end
     if step == 4 then return Model.runs('print(Window.comments("practice"))') end
     if step == 5 then
@@ -504,8 +506,8 @@ local function test_an_agent_works_on_the_comments_that_the_person_gives_it()
     desk:line("+OpenRouter", "Comments ./")
     desk:text("+OpenRouter", "Changed.")
     local told = model.told[1]!
-    assert(told:find('home.md#c1 at home.md:3 on "text or a file"', 1, true) ~= nil and told:find("the person, 20", 1, true) ~= nil and told:find("say only", 1, true) ~= nil, told)
-    assert(told:find("practice/plan.md#c1", 1, true) ~= nil and told:find("which ones?", 1, true) ~= nil, told)
+    assert(told:find('home%.md#%w+ at home%.md:3 on "text or a file"') ~= nil and told:find("the person, 20", 1, true) ~= nil and told:find("say only", 1, true) ~= nil, told)
+    assert(plan ~= "" and told:find("which ones?", 1, true) ~= nil, told)
     desk:text("home.md", "Everything here is only text.")
     assert(desk:commented("home.md", "nice words") == "text windows")
     assert(desk:file("home.md.marks.svg")!:find('data%-by="%+OpenRouter"[^>]*>I say only that now%.') ~= nil, desk:file("home.md.marks.svg"))
@@ -674,6 +676,13 @@ local function test_an_agent_asks_for_a_model_and_a_key()
     desk:text("+Claude", "needs a key of Anthropic")
     desk:ctl("+Claude", "typed key:api.anthropic.com")
     desk:text("+Claude", "answers here by the API of Anthropic, with medium effort")
+  end)
+end
+
+local function test_a_company_that_is_not_there_gives_the_question()
+  Desk.run(function(desk)
+    desk:line("home.md", "Agent acme")
+    desk:text("+Agent", "Which model?")
   end)
 end
 

@@ -1,7 +1,7 @@
 --- The comments on all texts, for a list of them and for an agent. A comment is a mark in the file beside its text (lib/drawing.tl). The window program
 --- (apps/windows) makes each change, so that a person and several agents can write at once. This module finds comments and names them.
 ---
---- The name of a comment is that of its text and its id: `plan.md#c3`.
+--- The name of a comment is that of its text and its id: `plan.md#k3x9a7bq`.
 
 local Drawing = require("lib.drawing")
 local Env = require("cosmic.env")
@@ -154,21 +154,26 @@ function Comments.find(where: string, folder: string, agent?: string): ({Comment
       add({ path = path, window = "", talks = false, comments = Comments.of(marks, body) })
     end
   end
+  -- Of those from the same second, the first one in its file is first.
+  local place_of: mut {Comments.Found: integer} = {}
+  for i, one in ipairs(out) do
+    place_of[one] = i
+  end
   table.sort(out, function(a: Comments.Found, b: Comments.Found): boolean
     local x, y = last_said(a.item), last_said(b.item)
     if x ~= y then return x > y end
     if a.of.path ~= b.of.path then return a.of.path < b.of.path end
-    return a.item.id < b.item.id
+    return place_of[a]! < place_of[b]!
   end)
   return out, unread_files
 end
 
---- Changes the comment `name`, such as `plan.md#c3`: adds `words` if they are not empty, and closes it or opens it again. Without words and without
+--- Changes the comment `name`, such as `plan.md#k3x9a7bq`: adds `words` if they are not empty, and closes it or opens it again. Without words and without
 --- `closed`, the page shows the comment. A name is one in the folder `folder`.
 function Comments.change(name: string, folder: string, words: string, closed?: boolean): (true) | (nil, Failure)
-  local text, id = name:match("^(.+)#(c%d+)$")
+  local text, id = name:match("^(.+)#([%w_-]+)$")
   if text == nil or id == nil then
-    return nil, Failure.new((if name == "" then "" else name .. ": " end) .. "write the name of a comment, such as plan.md#c3")
+    return nil, Failure.new((if name == "" then "" else name .. ": " end) .. "write the name of a comment, such as plan.md#k3x9a7bq")
   end
   local what: mut {string: Json.Value} = { path = place(text, folder), id = id, words = words }
   if closed ~= nil then what["closed"] = closed end
