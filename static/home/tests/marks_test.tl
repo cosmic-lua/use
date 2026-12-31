@@ -54,13 +54,13 @@ local function test_a_comment_and_its_answers(tmp: string)
   served(tmp, function(at: string, plan: string)
     id = made(at, { path = plan, on = { quote = "two cups" }, text = "which ones?" })
     local all = " " .. names(at) .. " "
-    for _, name in ipairs({ "drawings", "event", "files", "index", "new", id }) do
+    for _, name in ipairs({ "event", "index", "new", id }) do
       assert(all:find(" " .. name .. " ", 1, true) ~= nil, all)
     end
     assert(names(at .. "/" .. id) == "as ctl mark said")
     local mark = first(at .. "/index")
     local on = assert(Json.object_of(mark["on"]))
-    assert(mark["id"] == id and mark["path"] == plan and mark["kind"] == "comment" and mark["state"] == "open")
+    assert(mark["id"] == id and mark["path"] == plan and mark["state"] == "open")
     assert(on["quote"] == "two cups" and on["offset"] == 14 and on["line"] == 3 and on["before"] == "Plan\n\nBring ", tostring(on["before"]))
     assert(Fs.append(at .. "/" .. id .. "/as/+Claude", "The blue ones.\n"))
     assert(Fs.write(at .. "/" .. id .. "/said", "Good.\nThanks.\n"))
@@ -73,67 +73,66 @@ local function test_a_comment_and_its_answers(tmp: string)
     local second, third = assert(Json.object_of(lines[2])), assert(Json.object_of(lines[3]))
     assert(second["by"] == "+Claude" and second["text"] == "The blue ones.")
     assert(third["by"] == nil and third["text"] == "Good.\nThanks.")
-    assert(assert(Fs.read(at .. "/files" .. plan)) == assert(Fs.read(at .. "/" .. id .. "/mark")))
+    assert(assert(Fs.read(at .. "/index")) == assert(Fs.read(at .. "/" .. id .. "/mark")) and first(at .. "/index")["path"] == plan)
     assert(names(at .. "/" .. id .. "/as") == "+Claude")
   end)
 end
 
-local function test_a_closed_comment_is_only_with_its_text(tmp: string)
+local function test_a_closed_mark_stays_in_the_index(tmp: string)
   served(tmp, function(at: string, plan: string)
     local id = made(at, { path = plan, on = { offset = 20 }, text = "why?", by = "+Claude" })
     assert(Fs.append(at .. "/" .. id .. "/ctl", "state closed\n"))
-    assert(Fs.read(at .. "/index") == "" and names(at):find(id, 1, true) == nil)
-    assert(first(at .. "/files" .. plan)["state"] == "closed")
+    assert(first(at .. "/index")["state"] == "closed" and names(at):find(id, 1, true) ~= nil)
     assert(Fs.read(at .. "/" .. id .. "/ctl") == "state closed\n")
     -- An answer opens it again, and `event` says both.
     local fd = assert(sys.open(at .. "/event", sys.O_RDONLY))
     assert(Fs.append(at .. "/" .. id .. "/said", "one more thing\n"))
     assert(assert(sys.read(fd, 1000)):find('"op":"open"', 1, true) ~= nil and assert(sys.read(fd, 1000)):find('"op":"said"', 1, true) ~= nil)
     assert(sys.close(fd))
-    assert(first(at .. "/index")["id"] == id)
+    assert(first(at .. "/index")["state"] == "open")
     refused(at .. "/" .. id .. "/ctl", "closed\n", "state closed")
     assert(Fs.append(at .. "/" .. id .. "/ctl", "delete\n"))
-    assert(Fs.stat(at .. "/" .. id) == nil and Fs.stat(at .. "/files" .. plan) == nil and Fs.read(at .. "/index") == "")
+    assert(Fs.stat(at .. "/" .. id) == nil and Fs.read(at .. "/index") == "")
     -- Its id can come back, as after an `Undo`.
     assert(made(at, { id = id, path = plan, on = { offset = 20 }, text = "why?" }) == id)
     refused(at .. "/new", assert(Json.encode({ id = id, path = plan, on = { offset = 1 }, text = "x" })), "already")
   end)
 end
 
-local function test_the_folders_follow_the_paths(tmp: string)
+local function test_a_drawing_of_several_shapes_is_one_mark(tmp: string)
   served(tmp, function(at: string, plan: string)
-    local function on(path: string): string
-      return made(at, { path = path, on = { offset = 0, quote = "a", before = "", after = "" }, text = "x" })
-    end
-    assert(names(at .. "/files") == "")
-    on("/w/a/new")
-    on("/w/a//./index")
-    on("/w/b c/../b c/x.md")
-    on("/w/b-c")
-    assert(names(at .. "/files") == "w" and names(at .. "/files/w") == "a b c b-c", names(at .. "/files/w"))
-    assert(names(at .. "/files/w/a") == "index new" and names(at .. "/drawings/w/b c") == "x.md")
-    assert(Fs.stat(at .. "/files" .. plan) == nil)
-  end)
-end
-
-local function test_a_mark_that_is_drawn(tmp: string)
-  served(tmp, function(at: string, plan: string)
-    local box = made(at, { path = plan, kind = "box", on = { quote = "two cups", box = { 10, 20, 60, 15 } }, points = { 5, 15, 75, 40 } })
-    made(at, { path = plan, kind = "arrow", on = { quote = "Plan" }, to = { quote = "cups" } })
-    assert(names(at .. "/" .. box) == "ctl mark")
+    local box: {string: Json.Value} = { kind = "box", on = { quote = "two cups", box = { 10, 20, 60, 15 } }, points = { 75, 15, 5, 40 } }
+    local arrow: {string: Json.Value} = { kind = "arrow", on = { quote = "Plan" }, to = { quote = "cups" }, points = { 0, 0, 9, 9 } }
+    local id = made(at, { path = plan, shapes = { box, arrow, { kind = "text", text = "no numbers" } } })
+    local file = at .. "/" .. id .. "/mark"
+    assert(names(at .. "/" .. id) == "as ctl mark said svg")
+    -- The mark is at the point of its first shape.
+    assert(assert(Json.object_of(first(file)["on"]))["quote"] == "two cups" and Fs.read(at .. "/" .. id .. "/said") == "")
     -- A mark that was read can be written again.
-    local file = at .. "/" .. box .. "/mark"
+    local third = assert(Json.object_of(assert(Json.array_of(first(file)["shapes"]))[3]))
+    assert(assert(Json.object_of(third["on"]))["quote"] == "two cups")
     local mark = assert(Fs.read(file)):gsub("%[5,15,75,40%]", "[1,2,3,4]")
     assert(mark:find("[1,2,3,4]", 1, true) ~= nil, mark)
     assert(Fs.write(file, mark))
     local again = assert(Fs.read(file))
     assert(again:gsub('"at":"[^"]*"', "") == mark:gsub('"at":"[^"]*"', ""), again)
-    local svg = assert(Fs.read(at .. "/drawings" .. plan))
-    assert(svg:find('<rect[^>]*id="' .. box) ~= nil and svg:find('data-on="two cups"', 1, true) ~= nil and svg:find('data-to="cups"', 1, true) ~= nil, svg)
-    -- The text is gone, and its marks are not.
+    local svg = assert(Fs.read(at .. "/" .. id .. "/svg"))
+    assert(svg:find('<rect[^>]*id="' .. id .. '"') ~= nil and svg:find('<line[^>]*id="' .. id .. '%-2"') ~= nil, svg)
+    assert(svg:find('data-on="two cups"', 1, true) ~= nil and svg:find('data-to="cups"', 1, true) ~= nil, svg)
+    assert(svg:find("no numbers", 1, true) == nil and svg:find('width="2"', 1, true) ~= nil, svg)
+    refused(file, '{"on":{"offset":1}}', "draw something")
+    -- An answer to a drawing makes a conversation, and then the drawing can go.
+    assert(Fs.append(at .. "/" .. id .. "/as/+Claude", "Why these?\n"))
+    refused(file, '{"on":{"offset":1},"path":"/other"}', "stay as they are")
+    assert(Fs.write(file, '{"on":{"quote":"Plan"}}'))
+    assert(names(at .. "/" .. id) == "as ctl mark said")
+    -- A comment can get a drawing. A shape without a point is at that of its mark.
+    assert(Fs.write(file, '{"on":{"quote":"cups"},"shapes":[{"kind":"pen","pen":"M0-1L9. 9"}]}'))
     assert(Fs.remove(plan))
-    assert(assert(Fs.read(at .. "/drawings" .. plan)):find("(deleted)", 1, true) ~= nil)
-    refused(at .. "/" .. box .. "/mark", '{"kind":"pen","on":{"offset":1}}', "stay as they are")
+    -- The text is gone, and its marks are not.
+    local alone = assert(Fs.read(at .. "/" .. id .. "/svg"))
+    assert(alone:find("“cups” (deleted)", 1, true) ~= nil and alone:find("M0-1L9. 9", 1, true) ~= nil, alone)
+    assert(assert(Fs.read(file)):find("Why these?", 1, true) ~= nil)
   end)
 end
 
@@ -147,10 +146,15 @@ local function test_a_wrong_mark_is_refused(tmp: string)
     wrong({ path = plan, on = { quote = "three" }, text = "x" }, "does not have the words")
     wrong({ path = plan .. "x", on = { quote = "three" }, text = "x" }, "plan.mdx")
     wrong({ path = plan, on = nowhere, text = "x" }, "say where")
-    wrong({ path = plan, on = { offset = 1 } }, "what the comment says")
+    wrong({ path = plan, on = { offset = 1 } }, "write what you say")
     wrong({ path = plan, on = { offset = 1 }, words = "x" }, "words")
-    wrong({ path = plan, on = { offset = 1 }, kind = "pen", pen = "M0 0<x" }, "only M, L")
-    wrong({ path = plan, on = { offset = 1 }, kind = "arrow" }, "arrow ends")
+    wrong({ path = plan, on = { offset = 1 }, shapes = { { kind = "pen", pen = "M0 0<x" } } }, "only M, L")
+    wrong({ path = plan, on = { offset = 1 }, shapes = { { kind = "arrow" } } }, "arrow ends")
+    for _, pen in ipairs({ "M10", "M1 2L3", "M1 2L", "M1 2L3 4-", "L1 2" }) do
+      wrong({ path = plan, on = { offset = 1 }, shapes = { { kind = "pen", pen = pen } } }, "only M, L")
+    end
+    wrong({ path = plan, shapes = { { kind = "box" } } }, "say where")
+    wrong({ path = plan, on = { offset = 1 }, shapes = { { kind = "box", size = 3 } } }, "size")
     refused(at .. "/new", "hello", "")
     assert(Fs.read(at .. "/index") == "")
   end)
@@ -168,7 +172,9 @@ local function test_event_has_each_change(tmp: string)
     assert(got == "", "a read waits for the next change")
     local id = made(at, { path = plan, on = { offset = 9 }, text = "why?", by = "+Claude" })
     assert(Fs.append(at .. "/" .. id .. "/said", "because\n"))
-    assert(Fs.append(at .. "/" .. id .. "/ctl", "state closed\nstate closed\nstate open\ndelete\n"))
+    assert(Fs.append(at .. "/" .. id .. "/ctl", "state closed\nstate closed\nstate open\n"))
+    assert(Fs.write(at .. "/" .. id .. "/mark", '{"on":{"quote":"cups"}}'))
+    assert(Fs.append(at .. "/" .. id .. "/ctl", "delete\n"))
     assert(reader:join())
     assert(sys.close(fd))
     local ops: mut {string} = {}
@@ -177,7 +183,7 @@ local function test_event_has_each_change(tmp: string)
       assert(event["id"] == id and event["path"] == plan and event["id"] ~= before)
       ops[i] = assert(Json.string_of(event["op"])) .. (if event["text"] ~= nil then "=" .. assert(Json.string_of(event["text"])) else "" end)
     end
-    assert(table.concat(ops, " ") == "new=why? said=because closed open del", table.concat(ops, " "))
+    assert(table.concat(ops, " ") == "new=why? said=because closed open mark del", table.concat(ops, " "))
   end)
 end
 
