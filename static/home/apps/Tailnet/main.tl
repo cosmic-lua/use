@@ -1,5 +1,5 @@
 --- Makes this page a machine of your tailnet, so that all programs here reach the machines there: run `Tailnet` in any tag. Its window has buttons
---- for all of this. The state is in files, for you, an agent or a script. `status`, `peers/NAME` and each line of `events` are JSON:
+--- for all of this. The state is in files, for you, an agent or a script. `status`, `peers/NAME` and each line of `event` are JSON:
 ---
 ---     cat /net/tailnet/status                  the state, and why the page has not joined
 ---     ls /net/tailnet/peers                    the other machines
@@ -8,7 +8,7 @@
 ---     echo 'exit NAME' > /net/tailnet/ctl      reaches the public internet through that machine. `exit` alone no longer does.
 ---     echo down > /net/tailnet/ctl             leaves the tailnet. The next `up` is the same machine again.
 ---     echo logout > /net/tailnet/ctl           leaves, and deletes the keys of this machine
----     cat /net/tailnet/events                  what changes from now on
+---     cat /net/tailnet/event                   what changes from now on
 ---
 --- `Tailnet WORDS` writes WORDS to `ctl` and then prints the login address or the state, such as `Tailnet up name=desk`. `Tailnet status` only prints.
 --- `up server=URL serverkey=KEY` joins at another control server, such as Headscale. KEY is its public key, `mkey:` and 64 digits. The node itself, with
@@ -158,7 +158,7 @@ local function window()
     end
     Poll.spawn(function()
       while true do
-        local events, _ = Fs.open_read(NET .. "/events")
+        local events, _ = Fs.open_read(NET .. "/event")
         -- They have what changes from here on.
         draw()
         if events ~= nil then

@@ -219,7 +219,7 @@ local function test_the_node_of_a_tailnet()
     it:sh("win run Tailnet")
     it:text("+Tailnet", "not on a tailnet")
     -- The events tell of the join, and why it fails.
-    said = it:sh("(grep -m1 'the last try' /net/tailnet/events > log.txt) & sleep 1; Tailnet up server=http://127.0.0.1:9 serverkey=mkey:" .. ("9"):rep(64) .. " 2>&1; wait; cat log.txt")
+    said = it:sh("(grep -m1 'the last try' /net/tailnet/event > log.txt) & sleep 1; Tailnet up server=http://127.0.0.1:9 serverkey=mkey:" .. ("9"):rep(64) .. " 2>&1; wait; cat log.txt")
     assert(said:find("the page tries again", 1, true) ~= nil and said:find('{"file":"status",', 1, true) ~= nil, said)
     assert(it:sh("cosmic json -r '$.health[0]' /net/tailnet/status"):find("^the last try to join failed, and the page tries again: .") ~= nil)
     it:text("+Tailnet", "the last try to join failed")
