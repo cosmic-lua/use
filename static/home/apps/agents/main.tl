@@ -17,8 +17,9 @@ local Sessions = require("cosmic.agent.sessions")
 
 Poll.run(function()
   local mounts: mut {string: Directory.Served} = {}
+  -- A new name, because the program refuses a database of an older version.
   local agents <close> = assert(Files.open({
-    db = assert(Sessions.open((Env.get("DISK") or "/disk") .. "/agents.db")),
+    db = assert(Sessions.open((Env.get("DISK") or "/disk") .. "/agents-14.db")),
     cwd = Own.HOME,
     service = function(name: string): (string) | (nil, Failure)
       if mounts[name] == nil then
