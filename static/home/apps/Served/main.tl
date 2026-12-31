@@ -95,9 +95,10 @@ Poll.run(function()
     local status, _ = Fs.read(talk .. "/status")
     if body == nil or status == nil then
       note = "**" .. tostring(unread) .. "**"
-      body, status = "", ""
+      body, status = "", "{}"
     end
-    local state, why = status:match("state (%S+)") or "", status:match("why ([^\n]+)")
+    local its, _ = Json.decode_object(status)
+    local state, why = word(its or {}, "state"), Json.string_of((its or {})["why"])
     local now = shown(body)
     if now == "" then now = "*" .. (assert(Fs.read(talk .. "/ctl")):match("model ([^\n]+)") or "") .. " answers here, by " .. talk .. ".*" end
     if state == "asking" then
@@ -168,6 +169,9 @@ Poll.run(function()
       elseif event["kind"] == "press" or event["kind"] == "line" then
         if event["kind"] == "line" and event["from"] == nil and event["of"] == nil then assert(Link.write(own .. "/ctl", "line")) end
         takes(event)
+      else
+        -- Such as the state that this program reports itself.
+        continue
       end
       local _, _ = bell:try_send(true)
     end
