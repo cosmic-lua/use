@@ -266,21 +266,24 @@ local function test_a_tap_in_the_source_meets_no_hidden_words()
   end)
 end
 
---- The window of a program has the same height each time that it shows its rendered text.
+--- The window of a program has the height of its rendered text each time that it shows it.
 local function test_the_height_of_an_output()
   Page.run({}, function(it: Page)
-    it:line("home.md", "printf '# T\\n\\none\\n\\ntwo\\n\\n- a\\n- b\\n'")
-    it:text("+printf", "two")
-    local HIGH <const>, SHOWN <const> = "its.window('+printf').style.maxHeight", "!its.window('+printf').querySelector('.body').hidden"
-    it:line("home.md", "win write +printf/ctl view")
-    it:is("rendered", SHOWN, true)
-    it:pause()
-    local high = it:get(HIGH)
-    it:line("home.md", "win write +printf/ctl edit")
-    it:is("the source", SHOWN, false)
-    it:line("home.md", "win write +printf/ctl view")
-    it:is("rendered again", SHOWN, true)
-    it:pause()
-    it:is("as high as before", HIGH, high)
+    local HIGH <const>, SHOWN <const> = "its.window('+printf').style.maxHeight", "(it => !it.hidden && it.scrollHeight <= it.clientHeight + 1)(its.window('+printf').querySelector('.body'))"
+    for _, text in ipairs({ "One.\\n\\n\\n\\n\\n\\n\\n\\n\\ntwo\\n", "# T\\n\\none\\n\\ntwo\\n\\n- a\\n- b\\n" }) do
+      it:line("home.md", "printf '" .. text .. "'")
+      it:text("+printf", "two")
+      it:line("home.md", "win write +printf/ctl view")
+      it:pause()
+      it:is("all of it shows", SHOWN, true)
+      local high = it:get(HIGH)
+      it:line("home.md", "win write +printf/ctl edit")
+      it:is("the source", "its.window('+printf').querySelector('.body').hidden", true)
+      it:line("home.md", "win write +printf/ctl view")
+      it:pause()
+      it:is("all of it shows again", SHOWN, true)
+      it:is("as high as before", HIGH, high)
+      it:line("home.md", "win write +printf/ctl edit")
+    end
   end)
 end
