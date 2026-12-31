@@ -42,3 +42,11 @@ local function test_type_for_a_program_that_reads_cons()
     reads(it, "+sh", "ready\none\ntwo\n(one\ntwo)\n")
   end)
 end
+
+--- A program that starts within the files reads them there.
+local function test_start_within_the_files()
+  Page.run({}, function(it: Page)
+    it:line("home.md", "cd /mnt/acme; ls screens")
+    reads(it, "/mnt/acme/+ls", "main/\n")
+  end)
+end
