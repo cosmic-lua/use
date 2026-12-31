@@ -4124,7 +4124,8 @@ end
 local type Does = function(Part?, string): (true) | (nil, Failure)
 
 --- `enter WHAT` handles Enter in a tag. WHAT is JSON:
---- - `from` and `to`: the selection in the tag
+--- - `tag`: the text of the tag as the host shows it
+--- - `from` and `to`: the selection in that text
 --- - `here`: for `key`, whether the cursor is in the tag
 --- - `fresh`: whether the line after the bar was typed since the last Enter
 --- - `lines`: the selected words of a rendered text as the person sees them, if a line break in them is not one of the text
