@@ -208,6 +208,8 @@ local record Part
   mut into?: string
   --- The time when the person ran the line, if the page must then show this window.
   mut goes?: integer
+  --- The number of the person's acts (`going.acts`) at the line in a tag that opened this window.
+  mut led?: integer
   --- When the person last did something here, as a number that grows.
   mut turn?: integer
   --- Whether the window has no place on the page, because its program works without a window or has not printed anything yet. The app List shows such
@@ -321,6 +323,11 @@ local record Going
   mut spoke?: integer
   --- The window that the last line of the shell started.
   mut begun: string
+  --- Moves the cursor to a window that has its first output.
+  mut leads: function(window: Part)
+  --- The number of things that the person has done, and that number when they last ran a line in a tag.
+  mut acts: integer
+  mut asked: integer
   --- The lines that ran from the bar of the page's tag.
   mut past: Past.Lines
   --- Changes the tag of a part, or of the page.
@@ -484,7 +491,9 @@ local going: Going = {
   recently = "", recent = function(): Part? return nil end, keys = function() end, target = function(part: Part?, _: Words.Word): Part?
     return part
   end,
-  begun = "", past = Past.new(), typing = function(_: Part?): Line.Line return Line.new("") end, mode = function(_: Part?, _: boolean)
+  begun = "", acts = 0, asked = -1, past = Past.new(), typing = function(_: Part?): Line.Line
+    return Line.new("")
+  end, mode = function(_: Part?, _: boolean)
   end, asks = function(_: Part, _: boolean, _?: string) end,
   unmode = function(_: Part?, _: boolean) end, typed = function(_: Part?) end, leaves = function(_: Part?)
   end, seeks = function(_: Part, _: string)
@@ -548,6 +557,7 @@ local going: Going = {
   end, picks = function(_: Part?)
   end, pick = function(_: Part?, _: string): (true) | (nil, Failure) return true end,
   none = function(_: Part): string return "" end,
+  leads = function(_: Part) end,
   complete = function(_: Part?, _: string): (true) | (nil, Failure) return true end, fixes = function(_: Part): boolean
     return false
   end,
@@ -1852,6 +1862,14 @@ local function new_window(column: Part, tag: string, from?: Part): Part
   return window
 end
 
+--- Moves the cursor to a window that has its first output, if the person typed its line in a tag and has done nothing since.
+going.leads = function(window: Part)
+  if window.waits ~= nil then return end
+  local led = window.led
+  window.led = nil
+  if led ~= nil and led == going.acts then tell({ kind = "focus", id = window.id }) end
+end
+
 --- Puts a hidden window on the page.
 local function appear(window: Part)
   if window.waits == nil or parts[window.id] ~= window then return end
@@ -1886,7 +1904,9 @@ local function appear(window: Part)
   -- The program can have reported something before.
   told_status(window)
   offer(window)
-  if Clock.monotonic_ns() - (window.goes or -Clock.seconds(5)) < Clock.seconds(5) then
+  if window.led == going.acts then
+    going.leads(window)
+  elseif Clock.monotonic_ns() - (window.goes or -Clock.seconds(5)) < Clock.seconds(5) then
     tell({ kind = "came", id = window.id })
   end
   window.goes = nil
@@ -1942,6 +1962,7 @@ going.printed = function(window: Part, text: string)
   else
     add_output(window, text)
   end
+  going.leads(window)
 end
 
 --- Returns the content of a file, or the entries of a folder, sorted by `order` (lib/folder.tl).
@@ -2616,6 +2637,7 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
   if by_person then going.spoke = Clock.monotonic_ns() end
   if by_person and window ~= from then
     window.goes = Clock.monotonic_ns()
+    window.led = if going.asker == "" and going.asked == going.acts then going.acts else nil end
     if window.waits == nil then tell({ kind = "came", id = window.id }) end
   end
   -- A line that starts again keeps the window where the person ran it.
@@ -3497,9 +3519,10 @@ local function words_came(window: Part, rest: string): (true) | (nil, Failure)
     going.saying = nil
     window.talks = if text ~= "" and not one.in_body then window.listens else nil end
     window.listens = nil
-    told_status(window)
     if one.in_body then Outline.open(window, past) end
+    -- `said` moves the cursor. The status, which says that the speech is over, comes after it, so that a later selection of the person stays.
     tell({ kind = "said", id = window.id, body = one.in_body, to = Lines.units(whole, past) })
+    told_status(window)
   end
   return true
 end
@@ -4145,7 +4168,8 @@ end
 local type Does = function(Part?, string): (true) | (nil, Failure)
 
 --- `enter WHAT` handles Enter in a tag. WHAT is JSON:
---- - `from` and `to`: the selection in the tag
+--- - `tag`: the text of the tag as the host shows it
+--- - `from` and `to`: the selection in that text
 --- - `here`: for `key`, whether the cursor is in the tag
 --- - `fresh`: whether the line after the bar was typed since the last Enter
 --- - `lines`: the selected words of a rendered text as the person sees them, if a line break in them is not one of the text
@@ -4157,10 +4181,17 @@ local function enter(part: Part?, what: {string: Json.Value}, does: Does, commen
     if part ~= nil then going.enters(part) end
     return true
   end
-  local tag = if part ~= nil then part.tag else page_tag end
+  -- The positions are those in `tag`, which the host shows. The program can have added a word such as `Stop` since then, and at the place of the cursor there
+  -- can be another command now. So a place before the bar is one in that tag, and a place after it moves with the bar.
+  local now = if part ~= nil then part.tag else page_tag end
   local is_window = part ~= nil and part.windows == nil
+  local tag = Json.string_of(what["tag"]) or now
   local from, to = Lines.byte(tag, Json.integer_of(what["from"]) or 0), Lines.byte(tag, Json.integer_of(what["to"]) or 0)
   local bar = tag:find("|", 1, true) or (#tag + 1)
+  if from >= bar then
+    local moved = (now:find("|", 1, true) or (#now + 1)) - bar
+    tag, from, to, bar = now, from + moved, to + moved, bar + moved
+  end
   local line = String.trim(tag:sub(bar + 1))
   if part ~= nil and part.talks ~= nil then
     unheard(part)
@@ -4182,7 +4213,7 @@ local function enter(part: Part?, what: {string: Json.Value}, does: Does, commen
     going.ran(part, line)
     -- After a command, the name of the receiver comes back.
     if fresh_line then
-      going.retag(part, String.trim((halves(tag))) .. " | " .. (if part ~= nil and part.compose == true then part.link or "" else "" end))
+      going.retag(part, String.trim((halves(now))) .. " | " .. (if part ~= nil and part.compose == true then part.link or "" else "" end))
     end
   end
   --- The words were not for the text, or have gone to the program.
@@ -4196,7 +4227,7 @@ local function enter(part: Part?, what: {string: Json.Value}, does: Does, commen
     local window = assert(part)
     if line == "" or (not asking and not fresh_line) then
       going.asks(window, true)
-      going.retag(window, String.trim((halves(tag))) .. " | ")
+      going.retag(window, String.trim((halves(now))) .. " | ")
       going.mode(window, true)
       return true
     end
@@ -4254,6 +4285,7 @@ local function enter(part: Part?, what: {string: Json.Value}, does: Does, commen
   end
   done()
   if chosen == "" then used() end
+  going.asked = going.acts
   return does(part, "run " .. if chosen ~= "" then chosen else line end)
 end
 
@@ -5711,6 +5743,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
   if part == nil then return nil, file end
   if part ~= false and file ~= "say" and file ~= "status" and file ~= "state" and file ~= "answer" and (file ~= "ctl" or (not String.starts_with(data, "plumb ") and data:find("^start%S* ") == nil and data:find("^hide%s*$") == nil and data ~= "leaves" and data:find("^del%s*$") == nil)) and (part.away ~= true or part.quiet == true or asker ~= part.id) then
     appear(part)
+    if asker == part.id then going.leads(part) end
   end
   -- The same applies to the window that a program shows after a press.
   local shower = if asker ~= nil then parts[asker] else nil end
@@ -5721,6 +5754,11 @@ local function write(path: string, data: string, person: boolean, asker?: string
   -- `where` also comes when a text scrolls by itself, and the person can move a window while they are in another one.
   if person and part ~= false and file ~= "where" and (file ~= "ctl" or QUIET[data:match("^%l*") or ""] == nil) then
     if part.windows ~= nil then active = part.id else going.chooses(part) end
+  end
+  -- A host asks for a picture by itself. The cursor that leaves a tag is an act of the person.
+  local act = data:match("^%l*") or ""
+  if person and file ~= "where" and (file ~= "ctl" or act == "leaves" or (act ~= "picture" and QUIET[act] == nil)) then
+    going.acts = going.acts + 1
   end
   if file == "ctl" then
     going.shown = on
