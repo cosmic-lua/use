@@ -4611,8 +4611,11 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
       return true
     end
     if word == "lock" then
+      if rest ~= "" and rest ~= "new" then
+        return nil, Failure.new("Lock takes no other word than new, for a new passkey")
+      end
       -- Only the page can ask for a passkey.
-      tell({ kind = "lock" })
+      tell({ kind = "lock", name = if rest ~= "" then rest else nil end })
       return true
     end
     if word == "switch" then

@@ -42,8 +42,8 @@ local function reads(page: boolean, like: string, does: function(rest: string): 
 end
 
 add(true, true, "", { "Left", "Right" })
-add(true, false, "", { "Back", "Newcol", "Tidy", "Map", "Restart", "Lock" })
-add(true, false, "some", { "Go pick Go", "Do pick Do" })
+add(true, false, "", { "Back", "Newcol", "Tidy", "Map", "Restart" })
+add(true, false, "some", { "Lock", "Go pick Go", "Do pick Do" })
 reads(true, "Column 1", function(rest: string): string?
   return if rest:find("^%d+$") ~= nil then "column " .. rest else nil end
 end)
