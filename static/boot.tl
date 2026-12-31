@@ -174,11 +174,11 @@ if given == nil and (" " .. table.concat(arg, " ") .. " "):find(" Tailnet ", 1, 
   assert(Directory.mount("/net/tailnet", Net.unix("/srv/tailnet")))
 end
 files()
--- The app agents serves these files to all programs, at the port that 9P has. Only the page: at another host this would be a port of the computer.
+-- The app agents serves these files to all programs. This is only in the page, until the other hosts have the windows as files too.
 if given == nil then
   -- cmd/try serves a few files of the computer there, over a WebSocket. Nothing connects before a program uses one.
   assert(Directory.mount("/n/laptop", "ws://localhost:8193/files"))
-  assert(Directory.mount("/mnt/agent", Net.tcp("127.0.0.1", 564)))
+  assert(Directory.mount("/mnt/agent", Net.unix(assert(Service.socket("agent")))))
   -- The same for the marks on texts (services/marks.tl).
   assert(Directory.mount("/mnt/marks", Net.unix(assert(Service.socket("marks")))))
   -- cmd/try serves the commands of the computer at its socket `cmd`.

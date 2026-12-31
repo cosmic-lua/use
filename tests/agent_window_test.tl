@@ -1,5 +1,5 @@
---- The windows of a conversation of /mnt/agent (static/home/apps/Served), in the page of `cosmic machine --page`. The agent is a service at a socket of the
---- computer. This is for the trial branch alone.
+--- The windows of a conversation of /mnt/agent (static/home/apps/Agent), in the page of `cosmic machine --page`. The agent is a service at a socket of the
+--- computer.
 
 local AgentService = require("cosmic.agent.service")
 local Child = require("cosmic.child")
@@ -50,36 +50,26 @@ local function test_an_idle_window_shows_what_another_program_sends()
     it:text("+Agent", "heard FOO")
     it:is("the times", "its.window('+Agent').querySelectorAll('.body time').length", 2)
     -- A second window of the same conversation.
-    it:line("home.md", "Served " .. id)
-    it:text("+Served", "heard FOO")
+    it:line("home.md", "Claude " .. id)
+    it:text("+Claude", "heard FOO")
     -- What a program prints in a window is no part of the conversation, and goes with the next line of it.
     local function window(name: string): string
       return assert(it:sh("grep '+" .. name .. "\"' /mnt/acme/index"):match('"id":"(%w+)"'))
     end
-    local first, second = window("Agent"), window("Served")
+    local first, second = window("Agent"), window("Claude")
     it:line("home.md", "echo junk > /mnt/acme/" .. first .. "/cons")
     it:text("+Agent", "junk")
     it:line("home.md", "echo may I > /mnt/agent/" .. id .. "/cons")
     it:text("+Agent", "May the agent do this?")
-    it:text("+Served", "May the agent do this?")
+    it:text("+Claude", "May the agent do this?")
     it:is("the window without what another program printed", "its.text('+Agent').includes('junk')", false)
     -- A yes in one window takes the question from both.
-    it:click(it:part("+Served", "[data-press]", "Allow"))
+    it:click(it:part("+Claude", "[data-press]", "Allow"))
     it:text("+Agent", "heard MAY I")
-    it:text("+Served", "heard MAY I")
-    it:is("the questions", "its.text('+Agent').includes('May the agent') || its.text('+Served').includes('May the agent')", false)
+    it:text("+Claude", "heard MAY I")
+    it:is("the questions", "its.text('+Agent').includes('May the agent') || its.text('+Claude').includes('May the agent')", false)
     local all = it:sh("cat /mnt/acme/" .. first .. "/body")
     assert(all:find("heard MAY I", 1, true) ~= nil and it:sh("cat /mnt/acme/" .. second .. "/body") == all, all)
-    -- `Agent ID` shows it too, and `Claude ID` only one with claude. A word that names nothing begins no conversation.
-    it:line("home.md", "Agent " .. id)
-    it:text("+Agent2", "heard MAY I")
-    assert(it:sh("cat /mnt/acme/" .. window("Agent2") .. "/body") == all)
-    it:line("home.md", "Claude " .. id)
-    it:text("+Claude", id .. " is a conversation with echo. Use: Agent " .. id)
-    it:line("home.md", "Claude zz9zz9zz")
-    it:text("+Claude", "no such conversation or model: zz9zz9zz")
-    it:line("home.md", "Served zz9zz9zz")
-    it:text("+Served2", "no such conversation or agent service: zz9zz9zz")
     -- Many windows leave one no place in its column, and it keeps up all the same.
     it:line("home.md", "echo last > /mnt/agent/" .. id .. "/cons")
     it:text("+Agent", "heard LAST")

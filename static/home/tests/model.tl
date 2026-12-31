@@ -132,7 +132,7 @@ function Model.run(answers: function(said: string, role: string): string | Model
       desk:text("+OpenRouter", "answers here")
       desk:select("home.md", "")
       does(desk, model)
-    end, { files = files, width = its.width, height = its.height, env = env })
+    end, { files = files, width = its.width, height = its.height, env = env, agents = true })
   end)
 end
 
