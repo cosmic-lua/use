@@ -159,7 +159,7 @@ final class Group: Plain {
     if other || dress {
       texts.forEach { $0.removeFromSuperview() }
       texts = one.says.map { said in
-        let text = Said(look: look); text.owner = groups?.home; text.draw(said.html, source: said.text); addSubview(text); return text
+        let text = Said(look: look); text.owner = groups?.home; text.draw(Rendered(said.html), source: said.text); addSubview(text); return text
       }
     }
     if other || dress || noted || wide != self.wide { self.wide = wide; lay() }

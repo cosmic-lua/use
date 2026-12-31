@@ -236,6 +236,9 @@ local record Part
   --- The last result for each block, and whether some results are not ready yet.
   mut blocks?: {Drawn}
   mut recent?: mut {integer: Drawn}
+  --- The last page of the rendered text, and whether the host has it.
+  mut page?: Shown.Page
+  mut told?: boolean
   mut awaits?: boolean
   --- The Markdown at the right of the tag, as a program wrote it. It is not stored, because the program also ends when the page reloads.
   mut status?: string
@@ -372,6 +375,7 @@ local record Going
   --- Sends the page the columns, their windows and the view. `id` is the part that an act was on, or that the next message goes to. With `stays`, the
   --- active window can be out of view.
   mut shows: function(id?: string, stays?: boolean)
+  mut paged: function(window: Part, its: Shown.Page)
   --- Makes `window` the active one here. `named` is the last window that this program made active and told the host.
   mut chooses: function(window: Part)
   mut named: string
@@ -465,6 +469,8 @@ local record Going
   mut links: function(window: Part)
 end
 local going: Going = {
+  paged = function(_: Part, _: Shown.Page)
+  end,
   recently = "", recent = function(): Part? return nil end, keys = function() end, target = function(part: Part?, _: Words.Word): Part?
     return part
   end,
@@ -885,10 +891,20 @@ local function block_of(window: Part, at: integer, name: string, text: string): 
   return if before ~= nil and #before.fields == 0 then before else nil end
 end
 
+--- Sends the host what changed in the rendered text of the window since the last time.
+going.paged = function(window: Part, its: Shown.Page)
+  local change = Shown.change(its, if window.told == true then window.page else nil end)
+  window.page, window.told = its, true
+  if change ~= nil then
+    tell({ kind = "html", id = window.id, from = change.from, gone = change.gone, ahead = change.ahead, blocks = change.blocks })
+  end
+end
+
 --- Sends the page the rendered text, or the syntax colors of a source text.
 local function drawn(window: Part)
   window.stale = nil
   if not window.rendered then
+    window.page, window.told = nil, nil
     colored(window)
     return
   end
@@ -900,25 +916,20 @@ local function drawn(window: Part)
       window.imaged, window.images = window.body, (window.images or 0) + 1
     end
     window.awaits, window.blocks, window.times = false, nil, nil
-    tell({ kind = "html", id = window.id, html = '<p><img data-file="' .. window.id .. '/body.svg" data-stamp="' .. tostring(window.images) .. '" alt="' .. Html.raw(Html.escape(name_of(window))) .. '"></p>' })
-    return
+    return going.paged(window, Shown.entire('<p><img data-file="' .. window.id .. '/body.svg" data-stamp="' .. tostring(window.images) .. '" alt="' .. Html.raw(Html.escape(name_of(window))) .. '"></p>', window.body))
   end
   if views[kind] == true then
     local one = block_of(window, 1, kind, window.body)
     window.awaits = one == nil
     if one == nil then return end
     window.blocks, window.times = { one }, nil
-    local reader = require("lib.places").reader(window.body)
-    local html = reader:html('<form class="block" data-block="1" data-view="' .. kind .. '">' .. one.html .. "</form>")
-    tell({ kind = "html", id = window.id, html = html, places = reader:places() })
-    return
+    return going.paged(window, Shown.entire('<form class="block" data-block="1" data-view="' .. kind .. '">' .. one.html .. "</form>", window.body))
   end
   local blocks: mut {Drawn} = {}
   local at, missing = 0, false
   local first = State.first(window.records or {})
   local whole = if first ~= nil and first.state == "working" then Shown.settled(window.body) else window.body end
-  local its = Shown.page(whole, function(name: string, text: string): string?
-    if views[name] ~= true then return nil end
+  local its = Shown.page(whole, { views = views, view = function(name: string, text: string): string
     at = at + 1
     local one = block_of(window, at, name, text)
     if one == nil then
@@ -927,22 +938,22 @@ local function drawn(window: Part)
     end
     blocks[#blocks + 1] = one
     return '<form class="block" data-block="' .. tostring(at) .. '" data-view="' .. name .. '">' .. one.html .. "</form>"
-  end, function(address: string): string, string
+  end, image = function(address: string): Shown.Image?
     local path = place(address:gsub("%%(%x%x)", function(hex: string): string
       return string.char(tonumber(hex, 16) or 0)
     end), name_of(window))
-    if kind_of(path) ~= "image" then return "", "" end
+    if kind_of(path) ~= "image" then return nil end
     local there = Fs.stat(path)
-    if there == nil then return "", "" end
-    return path, tostring(there.mtime_ns)
-  end)
+    if there == nil then return nil end
+    return { path = path, stamp = tostring(there.mtime_ns) }
+  end }, window.page)
   -- The page keeps the old text until all blocks are ready, which prevents a flash.
   window.awaits = missing
   if missing then return end
   window.blocks = blocks
   window.times = its.times
   Outline.sent(window)
-  tell({ kind = "html", id = window.id, html = its.html, places = its.places })
+  going.paged(window, its)
 end
 --- Sends the page the rendered text, unless the page already has it. With `later`, marks the text as changed and sends it a moment later.
 local function caught_up(window: Part, later?: boolean)
@@ -1691,6 +1702,7 @@ local function told(part: Part)
     if #closed > 0 and part.sections == nil then part.sections = Sections.new(part.body, closed) end
     Outline.sent(part)
     sent_body(part)
+    part.told = false
     drawn(part)
     marked(part)
     local sheet = going.sheet(part)
@@ -3114,7 +3126,7 @@ local function viewing()
     if first then return end
     for _, one in pairs(parts) do
       if one.windows == nil and one.rendered then
-        one.recent = nil
+        one.recent, one.page = nil, nil
         drawn(one)
       end
     end

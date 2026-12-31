@@ -6,7 +6,7 @@ import UIKit
 final class Sheet: Reader, UIGestureRecognizerDelegate {
   /// An element, the place that its look depends on, how it looks, and its words.
   private struct Part { var node: Node, place: Paper.Place, paper: Paper, words: NSAttributedString }
-  private var parts: [Part] = [], nodes: [Node] = [], source = "", places: [[Int]] = [], works = false, sections: [Section] = []
+  private var parts: [Part] = [], rendered = Rendered(), source = "", works = false, sections: [Section] = []
   /// The folds that are open, by their number, and the present short forms of times.
   private var open: Set<Int> = [], short: [String: String] = [:]
   private let tap = UITapGestureRecognizer()
@@ -22,15 +22,17 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
 
   var letters: Letters {
     if let mapped { return mapped }
-    let new = Letters(content.copy() as! NSString, parts.map(\.paper), places: places, source: source); mapped = new; return new
+    let new = Letters(content.copy() as! NSString, parts.map(\.paper), rendered, source: source); mapped = new; return new
   }
 
   // MARK: The program
 
-  /// Shows `html`, which the program made from `source`, with the places of its words there and its sections.
-  func draw(_ html: String, source: String, places: [[Int]], _ sections: [Section]) { self.source = source; self.places = places; self.sections = sections; short = [:]; mapped = nil; nodes = tree(html).filter { !$0.name.isEmpty || !$0.text.allSatisfy(\.isWhitespace) }; make() }
+  /// Shows `new`, which the program made from `source`, with its sections.
+  func draw(_ new: Rendered, source: String, _ sections: [Section] = []) { self.source = source; rendered = new; self.sections = sections; short = [:]; mapped = nil; make() }
+  /// Shows what the message `it` changes in the rendered text.
+  func draw(_ it: Message, source: String, _ sections: [Section]) { var new = rendered; new.take(it.blocks ?? [], from: it.from ?? 1, gone: it.gone, ahead: it.ahead ?? 0); draw(new, source: source, sections) }
   /// Shows the open sections. The rendered text can be older than them, and then the next one comes.
-  func outline(_ new: [Section]) { if nodes.filter(Self.isHeading).count == new.count { sections = new; make() } }
+  func outline(_ new: [Section]) { if rendered.nodes.filter(Self.isHeading).count == new.count { sections = new; make() } }
   private static func isHeading(_ node: Node) -> Bool { ["h1", "h2", "h3", "h4", "h5", "h6"].contains(node.name) }
   /// Shows other short forms of times.
   func tell(_ times: [String: String]) {
@@ -49,15 +51,15 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
   override func widened() { inset(); if room != wide { wide = room; make(again: { !$0.paper.items.isEmpty || $0.paper.lines.contains { $0.boxes.contains { if case .cell = $0.kind { true } else { false } } } }) }; place() }
 
   private func make(again: (Part) -> Bool = { _ in false }) {
-    let all = nodes, last = nodes.count - 1
+    let all = rendered.nodes, last = rendered.nodes.count - 1
     // Without one element for each heading, it is not clear which section belongs to an element.
-    let known = nodes.filter(Self.isHeading).count == sections.count; var section = 0, past = 0, hidden = Set<Int>(), heads: [(n: Int, its: Section)] = []
+    let known = rendered.nodes.filter(Self.isHeading).count == sections.count; var section = 0, past = 0, hidden = Set<Int>(), heads: [(n: Int, its: Section)] = []
     if known {
-      for (n, node) in nodes.enumerated() {
+      for (n, node) in rendered.nodes.enumerated() {
         if Self.isHeading(node) {
           let its = sections[section]; section += 1
           // A sign needs something between this heading and the next.
-          if its.at >= past { past = 0; if n + 1 < nodes.count, !(Self.isHeading(nodes[n + 1]) && sections[section].at >= its.to) { heads.append((n, its)); if its.closed { past = its.to } }; continue }
+          if its.at >= past { past = 0; if n + 1 < rendered.nodes.count, !(Self.isHeading(rendered.nodes[n + 1]) && sections[section].at >= its.to) { heads.append((n, its)); if its.closed { past = its.to } }; continue }
         }
         if past > 0 { hidden.insert(n) }
       }
@@ -349,12 +351,12 @@ final class Sheet: Reader, UIGestureRecognizerDelegate {
     if let found = letters.find(part) { return found }
     // This looks at the text with all folds open, without drawing it.
     var papers: [Paper] = [], count = 0, folds: [(fold: Int, range: NSRange)] = [], at = 0; let shown = NSMutableString()
-    for node in nodes {
+    for node in rendered.nodes {
       var its = Paper.Place(); its.fold = count; its.open = Array(repeating: true, count: node.count("details")); count += its.open.count
       let paper = Paper(node, its, look.style); papers.append(paper); shown.append(paper.text as String)
       folds += paper.folds.map { ($0.fold, NSRange(location: $0.range.location + at, length: $0.range.length)) }; at += paper.text.length
     }
-    guard !Set(0..<count).isSubset(of: open), let found = Letters(shown, papers, places: places, source: source).find(part) else { return nil }
+    guard !Set(0..<count).isSubset(of: open), let found = Letters(shown, papers, rendered, source: source).find(part) else { return nil }
     open.formUnion(folds.filter { NSIntersectionRange($0.range, found).length > 0 }.map(\.fold)); make()
     return letters.find(part)
   }

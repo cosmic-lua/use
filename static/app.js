@@ -873,22 +873,28 @@ const letters = text => text.replace(/[^\p{L}\p{N}]+/gu, '');
  * (`Host.Places` in home/lib/host.tl).
  */
 class Places {
-  /** The text of all elements with a line break after each, its nodes, the runs of it that are from the source, and the images with their part of the source. Everything rises. */
-  shown = ''; nodes = []; runs = []; images = [];
-  constructor(elements, places, source) {
+  /** The text of all blocks with a line break after each, its nodes, and the runs of it that are from the source. `whole` is the length in the source of a run that stands for it as a whole, such as an image, or 0. Everything rises. */
+  shown = ''; nodes = []; runs = [];
+  /** `blocks` are those of the program with their elements, `ahead` is the length of the source before them. */
+  constructor(blocks, ahead, source) {
     this.of = source;
-    for (const [n, element] of elements.entries()) {
-      let at = this.shown.length, of = 0;
-      const its = places[n] ?? [], walk = document.createTreeWalker(element, NodeFilter.SHOW_TEXT), images = [...element.querySelectorAll('img[data-file]')];
-      for (let node; (node = walk.nextNode());) { this.nodes.push({node, at: this.shown.length}); this.shown += node.data; }
-      for (let k = 0; k < its.length; k += 3) {
-        const long = its[k + 2]; at += its[k]; of += its[k + 1];
-        if (long < 0) this.images.push({img: images.shift(), from: of, to: of - long}); else { this.runs.push({at, of, long}); at += long; }
-        of += Math.abs(long);
-      }
-      this.shown += '\n';
+    for (const block of blocks) {
+      const {text, nodes, runs} = block.read ??= Places.read(block), at = this.shown.length;
+      for (const one of nodes) this.nodes.push({node: one.node, at: at + one.at});
+      for (const one of runs) this.runs.push({at: at + one.at, of: ahead + one.of, long: one.long, whole: one.whole});
+      this.shown += `${text}\n`; ahead += block.size;
     }
   }
+  /** Reads a block: its text, which has one letter for each image, its nodes and its runs. */
+  static read({element, places}) {
+    const nodes = [], runs = [], walk = document.createTreeWalker(element, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, one => one.nodeType === Node.TEXT_NODE || one.localName === 'img' ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP);
+    let text = '', at = 0, of = 0;
+    for (let node; (node = walk.nextNode());) { nodes.push({node, at: text.length}); text += node.data ?? '\ufffc'; }
+    for (let n = 0; n < places.length; n += 4) { at += places[n]; of += places[n + 1]; const long = places[n + 2], whole = places[n + 3]; runs.push({at, of, long, whole}); at += long; of += whole || long; }
+    return {text, nodes, runs};
+  }
+  /** The images of files, with their part of the source. */
+  get images() { return this.runs.filter(one => one.whole).flatMap(({at, of, whole}) => { const {node} = this.nodes[last_of(this.nodes, 'at', at)]; return node.localName === 'img' ? [{img: node, from: of, to: of + whole}] : []; }); }
   /** Returns the position in `shown` for the position `offset` in `node`. */
   at(node, offset) {
     const its = this.nodes.find(one => one.node === node); if (its) return its.at + offset;
@@ -898,10 +904,10 @@ class Places {
   /** Returns the position in the source for the position `offset` in `node`. */
   from(node, offset) {
     const {runs} = this, at = this.at(node, offset), n = last_of(runs, 'at', at), run = runs[n], next = runs[n + 1], end = run && run.at + run.long;
-    if (run && at < end) return run.of + at - run.at;
+    if (run && at < end) return run.of + (run.whole ? 0 : at - run.at);
     // Behind the last word of a text, the end of that word is meant, and not the next block.
     const text = node.nodeType === Node.TEXT_NODE ? at - offset : at;
-    if (!next || (run && end > text && next.at >= text + (node.length ?? 0))) return run ? run.of + run.long : 0;
+    if (!next || (run && end > text && next.at >= text + (node.length ?? 0))) return run ? run.of + (run.whole || run.long) : 0;
     return next.of;
   }
   /** Returns the part of the source that `range` shows, as `{start, end}`. */
@@ -910,19 +916,21 @@ class Places {
     let n = Math.max(last_of(runs, 'at', from), 0); if (runs[n] && runs[n].at + runs[n].long <= from) n++;
     const first = runs[n], last = runs[last_of(runs, 'at', to - 1)];
     if (!first || !last || first.at >= to) return {};
-    return {start: first.of + Math.max(from - first.at, 0), end: last.of + Math.min(to - last.at, last.long)};
+    return {start: first.of + (first.whole ? 0 : Math.max(from - first.at, 0)), end: last.of + (last.whole || Math.min(to - last.at, last.long))};
   }
   /** Returns the range of the nodes for the part of `shown` from `from` to `to`. */
   range(from, to) {
     const {nodes} = this, first = nodes[last_of(nodes, 'at', from)], last = nodes[last_of(nodes, 'at', to - 1)], range = new Range();
-    range.setStart(first.node, from - first.at); range.setEnd(last.node, to - last.at); return range;
+    if (first.node.data === undefined) range.setStartBefore(first.node); else range.setStart(first.node, from - first.at);
+    if (last.node.data === undefined) range.setEndAfter(last.node); else range.setEnd(last.node, to - last.at);
+    return range;
   }
   /** Returns the range that shows the source from `start` to `end`, or undefined if nothing of it is shown. */
   shows(start, end) {
-    const {runs} = this; let n = Math.max(last_of(runs, 'of', start), 0); if (runs[n] && runs[n].of + runs[n].long <= start) n++;
+    const {runs} = this; let n = Math.max(last_of(runs, 'of', start), 0); if (runs[n] && runs[n].of + (runs[n].whole || runs[n].long) <= start) n++;
     const first = runs[n], last = runs[last_of(runs, 'of', end - 1)];
     if (!first || !last || first.of >= end) return undefined;
-    return this.range(first.at + Math.max(start - first.of, 0), last.at + Math.min(end - last.of, last.long));
+    return this.range(first.at + (first.whole ? 0 : Math.max(start - first.of, 0)), last.at + (last.whole ? last.long : Math.min(end - last.of, last.long)));
   }
   /** Returns the visible range of each part of the source, with the part in `part`. */
   each(parts) { return parts.flatMap(part => { const range = this.shows(part.start, part.end); return range ? [Object.assign(range, {part})] : []; }); }
@@ -940,13 +948,13 @@ class Places {
   /** Returns the letters and digits of all runs, and the places of each in `shown` and in the source. */
   search() {
     const at = []; let all = '';
-    for (const run of this.runs) for (const {0: word, index} of this.shown.slice(run.at, run.at + run.long).matchAll(/[\p{L}\p{N}]+/gu)) { for (let n = 0; n < word.length; n++) at.push([run.at + index + n, run.of + index + n]); all += word; }
+    for (const run of this.runs) if (!run.whole) for (const {0: word, index} of this.shown.slice(run.at, run.at + run.long).matchAll(/[\p{L}\p{N}]+/gu)) { for (let n = 0; n < word.length; n++) at.push([run.at + index + n, run.of + index + n]); all += word; }
     return {at, all};
   }
   /** Returns the box of the letter at the position `at` of the source, or of the next one that is visible. */
   box(at) {
-    for (const {at: here, of, long} of this.runs) {
-      const from = Math.max(at - of, 0), more = from < long ? this.shown.slice(here + from, here + long).search(/\S/) : -1; if (more < 0) continue;
+    for (const {at: here, of, long, whole} of this.runs) {
+      const from = whole && at < of + whole ? 0 : Math.max(at - of, 0), more = from < long ? this.shown.slice(here + from, here + long).search(/\S/) : -1; if (more < 0) continue;
       const {startContainer: node, startOffset} = this.range(here + from + more, here + from + more + 1), its = spot(node, startOffset); if (its.height) return its;
     }
     return undefined;
@@ -1548,7 +1556,7 @@ class Window {
   places() {
     if (!this.rendered) this.mirror();
     const {rendered, visible: {text}} = this;
-    return this.mapped ??= rendered ? new Places(this.texts, this.sources, this.text) : new Places([this.under], [[0, 0, text.length]], text);
+    return this.mapped ??= rendered ? new Places(this.blocks, this.ahead, this.text) : new Places([{element: this.under, places: [0, 0, text.length, 0], size: text.length}], 0, text);
   }
   /** Returns the visible range for a part of the text. */
   find(part) {
@@ -1568,7 +1576,7 @@ class Window {
   /** Selects a part of the source. */
   point(start, end) { this.typed.setSelectionRange(this.visible.out(start), this.visible.out(end)); }
   /** The headings of the text and their sections (`sections` in home/lib/host.tl), those that came for the next text, and the source without the closed ones, which is the text of the field. */
-  sections = []; coming = null; visible = new Shown('', []); sources = [];
+  sections = []; coming = null; visible = new Shown('', []);
   /** Sets the visible text for the source `text`. Positions in a text with `\r` differ from those in the field, so nothing is hidden there. */
   look_at(text) {
     const {visible: {of}} = this;
@@ -1859,25 +1867,30 @@ class Window {
     };
     take(is, next); return true;
   }
-  /** Shows the rendered text `html`, whose words have the places `places` in the source. Unchanged elements stay in place, which prevents a flash and keeps the selection. */
-  draw(html, places) {
-    const coming = document.createElement('template'); coming.innerHTML = html;
-    this.text = this.latest; this.sources = places; this.body.querySelectorAll('.picked').forEach(unpick);
-    coming.content.querySelectorAll('img[data-file]').forEach(pictured);
+  /** The blocks of the rendered text with their elements, and the length of the source before them. */
+  blocks = []; ahead = 0;
+  /** Puts `coming` in the place of `gone` blocks of the rendered text from the number `from` on (`Host.Block`). Equal elements stay in place, which prevents a flash and keeps the selection. */
+  draw({from: first = 1, gone = this.blocks.length, ahead = 0, blocks: coming = []}) {
+    this.text = this.latest; this.ahead = ahead; this.body.querySelectorAll('.picked').forEach(unpick);
     this.drawing.comments.loose();
-    const old = this.texts, next = [...coming.content.children]; this.collapse(next);
+    const left = this.blocks.slice(first - 1, first - 1 + gone), old = left.map(({element}) => element), before = this.blocks[first - 1 + gone]?.element ?? null;
+    const next = coming.map(({html}) => { const its = document.createElement('template'); its.innerHTML = html; its.content.querySelectorAll('img[data-file]').forEach(pictured); return its.content.firstElementChild; });
     let from = 0, end = 0;
     // Keep the open state of each `details`.
-    const folds = this.body.querySelectorAll('details'); coming.content.querySelectorAll('details').forEach((one, n) => { if (folds[n]) one.open = folds[n].open; });
+    const all = (elements, what) => elements.flatMap(one => [...one.matches(what) ? [one] : [], ...one.querySelectorAll(what)]), folds = all(old, 'details'); all(next, 'details').forEach((one, n) => { if (folds[n]) one.open = folds[n].open; });
+    this.blocks.splice(first - 1, gone, ...coming.map(({places, size}, n) => ({element: next[n], places, size})));
+    const texts = this.blocks.map(({element}) => element); this.collapse(texts);
+    /** Keeps the element `one` for the new block number `n`. */
+    const keep = (n, one) => { this.blocks[first - 1 + n].element = one; };
     // Update a block in place, so that a field keeps its cursor and a bar moves smoothly.
-    if (old.length === next.length) for (const [n, one] of old.entries()) if (one.matches('.block') && next[n].matches('.block') && this.grown(one, next[n])) next[n].replaceWith(next[n] = one.cloneNode(true));
-    while (from < Math.min(old.length, next.length) && old[from].isEqualNode(next[from])) from++;
-    while (end < Math.min(old.length, next.length) - from && old.at(-1 - end).isEqualNode(next.at(-1 - end))) end++;
+    if (old.length === next.length) for (const [n, one] of old.entries()) if (one.matches('.block') && next[n].matches('.block') && this.grown(one, next[n])) keep(n, next[n] = one.cloneNode(true));
+    while (from < Math.min(old.length, next.length) && old[from].isEqualNode(next[from])) { keep(from, old[from]); from++; }
+    while (end < Math.min(old.length, next.length) - from && old.at(-1 - end).isEqualNode(next.at(-1 - end))) { end++; keep(next.length - end, old.at(-end)); }
     // Append new words to the last paragraph instead of replacing it.
-    if (old.length - end > from && next.length - end > from && next[from].textContent.startsWith(old[from].textContent) && this.grown(old[from], next[from])) from++;
+    if (old.length - end > from && next.length - end > from && next[from].textContent.startsWith(old[from].textContent) && this.grown(old[from], next[from])) { keep(from, old[from]); from++; }
     for (const one of old.slice(from, old.length - end)) one.remove();
-    const before = old[old.length - end] ?? null;
-    for (const one of next.slice(from, next.length - end)) this.body.insertBefore(one, before);
+    const behind = old[old.length - end] ?? before;
+    for (const one of next.slice(from, next.length - end)) this.body.insertBefore(one, behind);
     this.mapped = null;
     // The comments make their room before anything is measured.
     if (this.drawing.sent.comments.length) this.drawing.draw();
@@ -2318,7 +2331,7 @@ const heard = {
   state({state}, one) { one?.state(state); },
   body({text, n, anew}, one) { if (one) { room(); one.on = n; if (anew) { one.box.scrollTop = 0; one.follows = true; } one.set(text); } },
   more({text, n}, one) { if (one) { room(); one.on = n; one.set(one.latest + text); } },
-  html({html, places = []}, one) { one?.draw(html, places); },
+  html(change, one) { one?.draw(change); },
   drawing({marks, comments, tool}, one) { if (one === page) sketch(); else if (one) { one.drawing.set(marks, comments, tool); Tag.mark(); } },
   marks({marked}, one) { one?.mark(marked); },
   colors({colors, units}, one) { one?.color(colors, units); },

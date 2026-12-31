@@ -2,18 +2,43 @@
 
 local Clock = require("cosmic.clock")
 local Highlight = require("cosmic.highlight")
+local Host = require("lib.host")
 local Html = require("cosmic.html")
+local Json = require("cosmic.json")
+local Lines = require("lib.lines")
 local Markdown = require("cosmic.markdown")
+local Pages = require("cosmic.markdown.page")
 local Places = require("lib.places")
 local String = require("cosmic.string")
 local Time = require("cosmic.time")
 
 local record Shown
-  --- The HTML of a text, the places of its words in the text ([`Host.Places`]), and the times that it contains.
+  --- A rendered text, and the times that it contains.
   record Page
-    html: string
-    places: {{integer}}
+    read: Pages.Page
     times: {string}
+  end
+  --- The path of an image, and the version of its contents.
+  record Image
+    path: string
+    stamp: string
+  end
+  --- How a page shows a block of code and an image in its own way.
+  record Ways
+    --- The languages for which there is a view.
+    views?: {string: boolean}
+    --- Returns the HTML to show in place of the code `text`, with the signs of lib/places.tl, which count from the start of `text`.
+    view?: function(name: string, text: string): string
+    --- Returns the file for the address of an image, or nil if the page shows a link.
+    image?: function(address: string): Image?
+  end
+  --- What changed on a page, as in the message `html` of lib/host.tl.
+  record Change
+    from: integer
+    gone?: integer
+    --- The units of the text before the first block.
+    ahead: integer
+    blocks: {Host.Block}
   end
   --- The person's time zone, which is UTC until the page sends it, and the times that the person clicked to see in full.
   mut zone: Time.Zone
@@ -55,10 +80,9 @@ local function timed(text: string): string
   return '<time datetime="' .. text .. '" data-short="' .. Shown.short(text) .. '" data-long="' .. Shown.long(text) .. '" tabindex="0">'
 end
 
---- Returns `text`, which is HTML without tags, with a link for each address.
-local function linked(text: string): string
-  if text:find(":%d") == nil then return text end
-  local out: mut {string} = {}
+--- Adds the start and the end of a link to `tags` for each address in `text`.
+local function linked(tags: mut {Places.Tag}, text: string)
+  if text:find(":%d") == nil then return end
   local from = 1
   while true do
     local start, last, name = text:find("([%w_.+/~%-]+):%d+", from)
@@ -68,18 +92,11 @@ local function linked(text: string): string
     local before = if start > 1 then text:sub(start - 1, start - 1) else "" end
     if before:find("[:;&#]") == nil and name:find("%a") ~= nil and text:find("^[%w_:]", stop + 1) == nil and text:find("^,%d", stop + 1) == nil then
       local address = text:sub(start, stop)
-      out[#out + 1] = text:sub(from, start - 1) .. '<a href="./' .. address .. '" data-open="' .. address .. '">' .. address .. "</a>"
-    else
-      out[#out + 1] = text:sub(from, stop)
+      tags[#tags + 1] = { at = start, html = '<a href="./' .. address .. '" data-open="' .. address .. '">' }
+      tags[#tags + 1] = { at = stop + 1, html = "</a>" }
     end
     from = stop + 1
   end
-  return table.concat(out) .. text:sub(from)
-end
-
---- Unescapes `html`, which contains no tags.
-local function plain(html: string): string
-  return (html:gsub("&quot;", '"'):gsub("&#39;", "'"):gsub("&lt;", "<"):gsub("&gt;", ">"):gsub("&amp;", "&"))
 end
 
 --- Returns `address` without its escapes, as one line. If a part of it is no escape, as in `100%.md`, it stays as it is.
@@ -99,7 +116,7 @@ end
 --- Adds to each link of `html` what a click on it does: the command that it presses, or the address that it opens.
 local function ready(html: string): string
   return (html:gsub('<a href="([^"]*)"', function(safe: string): string
-    local to = plain(safe)
+    local to = Places.plain(safe)
     if String.starts_with(to, "!") then
       return '<a href="' .. safe .. '" data-press="' .. Html.raw(Html.escape(decoded(to:sub(2)))) .. '"'
     end
@@ -111,20 +128,14 @@ local function ready(html: string): string
   end))
 end
 
---- Adds a `span` with a color class to each token of `html`, the escaped code of a block in `language`.
-local function colored(html: string, language: string): string
+--- Adds the start and the end of a `span` with a color class to `tags` for each token of `text`, code in `language`.
+local function colored(tags: mut {Places.Tag}, text: string, language: string)
   local known = Highlight.language(language)
-  if known == nil then return html end
-  local text = plain(html)
-  local out: mut {string} = {}
-  local at = 1
+  if known == nil then return end
   for _, span in ipairs(Highlight.spans(text, known)) do
-    out[#out + 1] = Html.raw(Html.escape(text:sub(at, span.offset - 1)))
-    at = span.offset + span.length
-    out[#out + 1] = '<span class="c-' .. span.kind .. '">' .. Html.raw(Html.escape(text:sub(span.offset, at - 1))) .. "</span>"
+    tags[#tags + 1] = { at = span.offset, html = '<span class="c-' .. span.kind .. '">' }
+    tags[#tags + 1] = { at = span.offset + span.length, html = "</span>" }
   end
-  out[#out + 1] = Html.raw(Html.escape(text:sub(at)))
-  return table.concat(out)
 end
 
 --- Closes the Markdown syntax that is still open in the last lines of `text`, which is still growing. Without this, the page shows characters for a
@@ -159,44 +170,217 @@ function Shown.settled(text: string): string
   return text:sub(1, from - 1) .. last .. (if stars % 2 == 1 then "**" else "" end)
 end
 
---- Returns the HTML of a button, a link whose address `line` starts with `!`. `html` is the link as Markdown writes it. Markdown refuses a line with a
---- colon, because it could be the scheme of an address, so the line gets its colons as `%3A`. A line is decoded only if all of it can be.
---- The `%` of any other line, such as `date +%H:%M`, becomes `%25`, so that the line stays as it is.
-local function button(line: string, html: Html.SafeHtml): Html.SafeHtml
-  local before, after = Html.raw(html):match('^(<a href=")about:invalid(".*)$')
-  if before == nil or after == nil then return html end
+--- Returns the start of a button, a link whose address `line` starts with `!`. `rest` is the tag as Markdown writes it, from the end of the address on.
+--- Markdown refuses a line with a colon, because it could be the scheme of an address, so the line gets its colons as `%3A`. A line is decoded only if all
+--- of it can be. The `%` of any other line, such as `date +%H:%M`, becomes `%25`, so that the line stays as it is.
+local function button(line: string, rest: string): string
   local whole = line:gsub("%%(%x%x)", function(digits: string): string
     return string.char(math.tointeger(tonumber(digits, 16)) or 0)
   end)
   local _, signs = line:gsub("%%", "")
   local _, codes = line:gsub("%%%x%x", "")
   local address = (if signs == codes and utf8.len(whole) ~= nil then line else line:gsub("%%", "%%25") end):gsub(":", "%%3A")
-  return Html.trust(before .. Html.raw(Html.escape(address)) .. after)
+  return '<a href="' .. Html.raw(Html.escape(address)) .. rest
 end
 
---- Returns the HTML of `text`, with the signs of lib/places.tl. Markdown makes a link of each image. If `image` returns the path and the version of a
---- file for its address, the page shows the file there.
-local function written(text: string, image?: function(address: string): string, string): string
-  local out: mut {string} = {}
-  for _, block in ipairs(Markdown.read(text).blocks) do
-    local before = block.offset - 1
-    local function draw(node: Markdown.Node, usual: function(node: Markdown.Node): Html.SafeHtml): Html.SafeHtml
-      if node.kind == "text" then
-        local words = node.text or ""
-        return Html.trust(Places.sign(before + node.offset, node.length, #words) .. Html.raw(Html.escape(words)))
-      end
-      if node.kind ~= "link" then return usual(node) end
-      local at = before + node.offset
-      if String.starts_with(node.dest or "", "!") then
-        return button(node.dest or "", usual(node))
-      end
-      if image == nil or text:sub(at, at) ~= "!" then return usual(node) end
-      local path, version = image(node.dest or "")
-      if path == "" then return usual(node) end
-      local words = text:sub(at, at + node.length - 1):match("^!%[(.-)%]") or ""
-      return Html.trust(Places.sign(at, node.length, 0) .. '<img data-file="' .. Html.raw(Html.escape(path)) .. '" data-stamp="' .. version .. '" alt="' .. Html.raw(Html.escape(words)) .. '">')
+--- Returns the start of the link `node`.
+local function anchor(node: Markdown.Node): string
+  local line = node.dest or ""
+  local html = Html.raw(Markdown.write({ kind = "link", offset = 1, length = 0, kids = {}, dest = line, title = node.title })):gsub("</a>$", "")
+  local rest = if String.starts_with(line, "!") then html:match('^<a href="about:invalid(".*)$') else nil end
+  return ready(if rest ~= nil then button(line, rest) else html end)
+end
+
+--- Returns how the page draws the nodes of one block. With `short`, an address in the text is no link, and a time stays as Markdown writes it.
+local function drawing(ways?: Shown.Ways, short?: boolean): Markdown.Draw
+  -- The pieces of the texts with an address in them, and the nodes whose texts were looked at.
+  local cut: mut {Markdown.Node: {Markdown.Piece}} = {}
+  local seen: mut {Markdown.Node: boolean} = {}
+  local function look(node: Markdown.Node)
+    seen[node] = true
+    if node.kind == "link" or node.kind == "code" or node.kind == "code_block" or node.kind == "time" then
+      return
     end
-    out[#out + 1] = Html.raw(Markdown.write(block.node, draw))
+    -- Texts that stand beside each other are one: `a\_b.md:5` has two.
+    local beside: mut {Markdown.Node} = {}
+    local function joined()
+      if #beside == 0 then return end
+      local words: mut {string} = {}
+      for i, one in ipairs(beside) do
+        words[i] = one.text or ""
+      end
+      local tags: mut {Places.Tag} = {}
+      linked(tags, table.concat(words))
+      if #tags > 0 then
+        for _, one in ipairs(beside) do
+          cut[one] = {}
+        end
+        cut[beside[1]!] = Places.cut(beside, tags)
+      end
+      beside = {}
+    end
+    for _, kid in ipairs(node.kids) do
+      if kid.kind == "text" then
+        beside[#beside + 1] = kid
+      else
+        joined()
+        look(kid)
+      end
+    end
+    joined()
+  end
+  --- Returns the pieces for `kids` between the tags `first` and `last`.
+  local function around(first: string, kids: {Markdown.Piece}, last: string): {Markdown.Piece}
+    local out: mut {Markdown.Piece} = { { html = Html.trust(first) } }
+    for _, piece in ipairs(kids) do
+      out[#out + 1] = piece
+    end
+    out[#out + 1] = { html = Html.trust(last) }
+    return out
+  end
+  local function all(kids: {Markdown.Node}): {Markdown.Piece}
+    local out: mut {Markdown.Piece} = {}
+    for i, kid in ipairs(kids) do
+      out[i] = { node = kid }
+    end
+    return out
+  end
+  return function(node: Markdown.Node): {Markdown.Piece}?
+    local kind = node.kind
+    if kind == "text" then return cut[node] end
+    if short ~= true and not (seen[node] == true) then look(node) end
+    if kind == "link" then
+      if ways ~= nil and ways.image ~= nil and node.alt ~= nil and not String.starts_with(node.dest or "", "!") then
+        local file = ways.image!(node.dest or "")
+        if file ~= nil then
+          return { { node = node, html = Html.trust('<img data-file="' .. Html.raw(Html.escape(file.path)) .. '" data-stamp="' .. file.stamp .. '" alt="' .. Html.raw(Html.escape(node.alt)) .. '">') } }
+        end
+      end
+      return around(anchor(node), all(node.kids), "</a>")
+    elseif kind == "time" and short ~= true then
+      return around(timed(Html.raw(Html.escape(node.text or ""))), all(node.kids), "</time>")
+    elseif kind == "code_block" and node.language ~= nil then
+      local name, text = node.language!, node.text or ""
+      if ways ~= nil and ways.view ~= nil and (ways.views or {})[name] == true then
+        return Places.pieces(ways.view!(name, text), node.kids)
+      end
+      local tags: mut {Places.Tag} = {}
+      colored(tags, text, name)
+      if #tags > 0 then
+        return around('<pre><code class="language-' .. Html.raw(Html.escape(name)) .. '">', Places.cut(node.kids, tags), "</code></pre>\n")
+      end
+    end
+    return nil
+  end
+end
+
+--- What a block contains that can look different without a change of its text.
+local record Holds
+  times: {string}
+  names: {string}
+  images: boolean
+end
+
+local holdings: mut {Markdown.Node: Holds} = setmetatable({}, { __mode = "k" })
+
+--- Returns what the block `node` contains.
+local function holds(node: Markdown.Node): Holds
+  local known = holdings[node]
+  if known ~= nil then return known end
+  local times: mut {string} = {}
+  local names: mut {string} = {}
+  local images = false
+  local function walk(one: Markdown.Node)
+    if one.kind == "time" then
+      times[#times + 1] = one.text or ""
+    elseif one.kind == "code_block" then
+      if one.language ~= nil then names[#names + 1] = one.language! end
+    elseif one.kind ~= "text" then
+      images = images or one.alt ~= nil
+      for _, kid in ipairs(one.kids) do
+        walk(kid)
+      end
+    end
+  end
+  walk(node)
+  local its: Holds = { times = times, names = names, images = images }
+  holdings[node] = its
+  return its
+end
+
+--- Renders `text` as a page. If `before` is the page of an earlier text, only the blocks that changed are read and drawn, and those with a time, an image or
+--- a view.
+function Shown.page(text: string, ways?: Shown.Ways, before?: Shown.Page): Shown.Page
+  local views: {string: boolean} = if ways ~= nil then ways.views or {} else {} end
+  local read = Pages.read(text, if before ~= nil then before.read else nil end, drawing(ways), function(block: Pages.Block): boolean
+    local its = holds(block.node)
+    if #its.times > 0 or its.images then return true end
+    for _, name in ipairs(its.names) do
+      if views[name] == true then return true end
+    end
+    return false
+  end)
+  local times: mut {string} = {}
+  for _, block in ipairs(read.blocks) do
+    for _, time in ipairs(holds(block.node).times) do
+      times[#times + 1] = time
+    end
+  end
+  return { read = read, times = times }
+end
+
+--- Returns `html`, with signs for its words, as the page of a window whose whole text is `text`.
+function Shown.entire(html: string, text: string): Shown.Page
+  local words: Markdown.Node = { kind = "text", offset = 1, length = #text, kids = {}, text = text }
+  local node: Markdown.Node = { kind = "code_block", offset = 1, length = #text, kids = { words }, text = text }
+  return { read = Pages.whole(text, node, function(_: Markdown.Node): {Markdown.Piece}?
+    return Places.pieces(html, { words })
+  end), times = {} }
+end
+
+--- Returns the number of bytes of the text from the start of the block number `n` to the start of the next one.
+local function size(page: Pages.Page, n: integer): integer
+  local all = page.document.blocks
+  local later = all[n + 1]
+  return (if later ~= nil then later.offset else #page.document.text + 1 end) - all[n]!.offset
+end
+
+--- Returns what a host with the page `before` must change to show `page`, or nil if it has the page of the same text. Without `before`, these are all blocks.
+function Shown.change(page: Shown.Page, before?: Shown.Page): Shown.Change?
+  local its = page.read
+  local text, blocks, offsets = its.document.text, its.blocks, its.document.blocks
+  local old = if before ~= nil then before.read else nil end
+  local count = if old ~= nil then #old.blocks else 0 end
+  local ahead = if #offsets > 0 then offsets[1]!.offset - 1 else 0 end
+  --- Returns whether the block `n` is the old block `m`, with as many bytes to the next one.
+  local function same(n: integer, m: integer): boolean
+    if old == nil then return false end
+    local one, other = blocks[n]!, old.blocks[m]!
+    if size(its, n) ~= size(old, m) then return false end
+    if one == other then return true end
+    if one.shown ~= other.shown or Html.raw(one.html) ~= Html.raw(other.html) then return false end
+    local source, was = text:sub(offsets[n]!.offset, offsets[n]!.offset + size(its, n) - 1), old.document.text:sub(old.document.blocks[m]!.offset, old.document.blocks[m]!.offset + size(old, m) - 1)
+    return table.concat(Places.numbers(one, source), ",") == table.concat(Places.numbers(other, was), ",") and Lines.units(source, #source) == Lines.units(was, #was)
+  end
+  local from, last, gone = 1, #blocks, count
+  while from <= last and from <= gone and same(from, from) do from = from + 1 end
+  while last >= from and gone >= from and same(last, gone) do last, gone = last - 1, gone - 1 end
+  if old ~= nil and last < from and gone < from and old.document.text == text then
+    return nil
+  end
+  local out: mut {Host.Block} = {}
+  for n = from, last do
+    local source = text:sub(offsets[n]!.offset, offsets[n]!.offset + size(its, n) - 1)
+    out[#out + 1] = { html = Html.raw(blocks[n]!.html), places = Places.numbers(blocks[n]!, source), size = Lines.units(source, #source) }
+  end
+  return { from = from, gone = if old ~= nil then gone - from + 1 else nil end, ahead = Lines.units(text, ahead), blocks = Json.array(out) }
+end
+
+--- Renders `text` as the HTML of a page. The words of the HTML have no places.
+function Shown.html(text: string, ways?: Shown.Ways): string
+  local out: mut {string} = {}
+  for i, block in ipairs(Markdown.read(text).blocks) do
+    out[i] = Html.raw(Markdown.write(block.node, drawing(ways)))
   end
   return table.concat(out)
 end
@@ -208,137 +392,31 @@ end
 
 --- Renders a line of Markdown without a paragraph around it.
 function Shown.line(text: string): string
-  return inner(ready(Places.bare(written(String.trim(text)))))
-end
-
---- Returns `drawn`, whose signs count from the start of the text of a code block, with the places of that text. `code` is its HTML with signs.
-local function moved(drawn: string, code: string): string
-  if drawn:find("<@", 1, true) == nil then return drawn end
-  local runs: mut {Places.Mark} = {}
-  local at = 1
-  for tag, text in code:gmatch("(%b<>)([^<]*)") do
-    local run = Places.read(tag)
-    if run ~= nil then
-      run.at = at
-      runs[#runs + 1] = run
-    end
-    at = at + #plain(text)
-  end
-  local n = 1
-  return (drawn:gsub("<@[%d,]+>", function(tag: string): string
-    local its = Places.read(tag)
-    if its == nil then return "" end
-    if n > 1 and its.from < runs[n]!.at then n = 1 end
-    while runs[n + 1] ~= nil and runs[n + 1]!.at <= its.from do
-      n = n + 1
-    end
-    local run = runs[n]
-    -- Spaces in place of a tab have no places of their own.
-    if run == nil or run.taken ~= run.long or its.from < run.at or its.from + its.taken > run.at + run.long then
-      return ""
-    end
-    return Places.sign(run.from + its.from - run.at, its.taken, its.long)
-  end))
-end
-
---- Does the work of [`Shown.page`]. The signs go to `reader`. Without it, they stay in the HTML.
-local function paged(text: string, reader?: Places.Reader, view?: function(name: string, text: string): string?, image?: function(address: string): string, string): (string, {string})
-  local html = written(text, image)
   local out: mut {string} = {}
-  local times: mut {string} = {}
-  -- Do not link an address inside a link, a code block or a time.
-  local inside = 0
-  local language = ""
-  local from = 1
-  -- The text since the last tag, and the signs in it for a caller without a reader.
-  local between = ""
-  local marks: mut {Places.Mark} = {}
-  while true do
-    local open, close = html:find("%b<>", from)
-    if open == nil or close == nil then break end
-    if open > from then
-      local piece = html:sub(from, open - 1)
-      between = if between == "" then piece else between .. piece end
-      if reader ~= nil then reader:text(piece) end
-    end
-    from = close + 1
-    local tag = html:sub(open, close)
-    local mark = if html:byte(open + 1) == 64 then Places.read(tag) else nil end
-    if mark ~= nil then
-      if reader ~= nil then
-        reader:sign(mark.from, mark.taken, mark.long)
-      else
-        mark.at = #between + 1
-        marks[#marks + 1] = mark
-      end
-      continue
-    end
-    if between ~= "" or #marks > 0 then
-      local its = if language ~= "" then colored(between, language) elseif inside > 0 then between else linked(between) end
-      if #marks > 0 then
-        its = Places.put(its, marks)
-        marks = {}
-      end
-      out[#out + 1] = its
-      between = ""
-    end
-    if tag == "<pre>" and view ~= nil and inside == 0 then
-      local _, start, called = html:find('^<code class="language%-([%w_+.-]+)">', close + 1)
-      local stop, past = html:find("</code></pre>", (start or close) + 1, true)
-      if start ~= nil and called ~= nil and stop ~= nil and past ~= nil then
-        local code = html:sub(start + 1, stop - 1)
-        local drawn = view(called, plain(Places.bare(code)))
-        if drawn ~= nil then
-          local its = moved(drawn, code)
-          if reader ~= nil then its = reader:html(its) end
-          out[#out + 1] = its
-          from = past + 1
-          continue
-        end
-      end
-    end
-    local ends, name = tag:match("^<(/?)(%w+)")
-    if reader ~= nil then reader:tag(tag, ends or "", name or "") end
-    language = if inside > 0 then tag:match('^<code class="language%-([%w_+.-]+)"') or "" else "" end
-    if name == "a" then tag = ready(tag) end
-    if name == "a" or name == "pre" or name == "time" then
-      inside = inside + (if ends == "/" then -1 else 1 end)
-    end
-    local time = if name == "time" then tag:match('datetime="([^"]*)"') else nil end
-    if time ~= nil then
-      times[#times + 1] = time
-      tag = timed(time)
-    end
-    out[#out + 1] = tag
+  for i, block in ipairs(Markdown.read(String.trim(text)).blocks) do
+    out[i] = Html.raw(Markdown.write(block.node, drawing(nil, true)))
   end
-  out[#out + 1] = html:sub(from)
-  return table.concat(out), times
-end
-
---- Renders `text` as a page. For a code block, `view` can return the HTML to show in place of the code, with signs that count from the start of the
---- code. For the address of an image, `image` returns the path and the version of its file, or two empty strings.
-function Shown.page(text: string, view?: function(name: string, text: string): string?, image?: function(address: string): string, string): Shown.Page
-  local reader = Places.reader(text)
-  local html, times = paged(text, reader, view, image)
-  return { html = html, places = reader:places(), times = times }
+  return inner(table.concat(out))
 end
 
 --- Renders a text of a comment: who wrote it and how long ago, then the text, in the same line if it begins with a paragraph.
 function Shown.said(by: string, at: string, text: string): string
-  local html = Shown.page(text).html
+  local html = Shown.html(text)
   local safe = Html.raw(Html.escape(at))
   local who = "<b>" .. Html.raw(Html.escape(by)) .. "</b> " .. (if at == "" then "" else timed(safe) .. safe .. "</time> " end)
   return if String.starts_with(html, "<p>") then "<p>" .. who .. html:sub(4) else "<p>" .. String.trim(who) .. "</p>" .. html end
 end
 
---- Renders a line of Markdown with a link for each address in it. With `from`, the byte of the line in its text, the HTML has signs.
+--- Renders a line of Markdown with a link for each address in it. With `from`, the byte of the line in its text, the HTML has the signs of lib/places.tl.
 function Shown.linked_line(text: string, from?: integer): string
+  local line = String.trim(text)
+  if from == nil or from < 1 then return inner(Shown.html(line)) end
   local lead = #(text:match("^%s*") or "")
-  local html = inner((paged(String.trim(text))))
-  if from == nil or from < 1 then return Places.bare(html) end
-  return (html:gsub("<@(%d+)", function(at: string): string
-    return "<@" .. tostring((math.tointeger(tonumber(at)) or 1) + from + lead - 1)
-  end))
+  local out: mut {string} = {}
+  for i, block in ipairs(Markdown.read(line).blocks) do
+    out[i] = Places.signed(block.node, drawing(), from + lead + block.offset - 2)
+  end
+  return inner(table.concat(out))
 end
 
 return Shown
