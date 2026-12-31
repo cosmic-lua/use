@@ -5298,7 +5298,7 @@ going.complete = function(part: Part?, text: string): (true) | (nil, Failure)
   -- A second quick Tab can come before the page shows the answer to the first one.
   local late = seen ~= tag
   if late and was == nil then return true end
-  if was ~= nil and not late and cursor ~= was.cursor then
+  if was ~= nil and (was.failed ~= nil or (not late and cursor ~= was.cursor)) then
     going.completed()
   elseif was ~= nil then
     local count = #was.matches
@@ -5374,16 +5374,20 @@ going.complete = function(part: Part?, text: string): (true) | (nil, Failure)
   })
   local word, all_matches = found.word, found.matches
   -- The tag can change while the shell lists its commands.
-  if tag_now() ~= tag or (part ~= nil and parts[id] ~= part) or #all_matches == 0 then
+  if tag_now() ~= tag or (part ~= nil and parts[id] ~= part) or (#all_matches == 0 and found.failed == nil) then
     return true
   end
-  local now: Complete.Going = { id = id, before = tag:sub(1, at - #word), typed = word, after = tag:sub(at + 1), matches = all_matches, cursor = Lines.units(tag, at), at = 0, tag = tag, body = in_body }
+  local now: Complete.Going = { id = id, before = tag:sub(1, at - #word), typed = word, after = tag:sub(at + 1), matches = all_matches, cursor = Lines.units(tag, at), at = 0, tag = tag, body = in_body, failed = found.failed }
   if #all_matches == 1 then
     choose(now, all_matches[1]!)
     return true
   end
   going.completed()
   going.completing = now
+  if now.failed ~= nil then
+    list(now)
+    return true
+  end
   local shared = Complete.shared(all_matches)
   if #shared > #word or (#shared == #word and shared ~= word) then fill(now, shared) end
   list(now)

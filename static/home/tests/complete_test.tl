@@ -1,6 +1,7 @@
 --- Tab in a tag, which completes the word at the cursor (lib/complete.tl).
 
 local Desk = require("tests.desk")
+local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local String = require("cosmic.string")
 local Test = require("cosmic.test")
@@ -89,6 +90,25 @@ local function test_a_word_becomes_a_command_a_file_or_a_window()
     -- The page and a column.
     tab(desk, "page", "Back | New sub/zet^", "Back | New sub/zeta.txt ^ []")
     tab(desk, desk.column_ids[1]!, "New | Delc^", "New | Delcol ^ []")
+  end, { files = FILES })
+end
+
+--- A folder that cannot be listed says why until the tag changes, and each Tab asks again.
+local function test_tab_says_why_a_folder_cannot_be_listed()
+  Desk.run(function(desk)
+    local link = desk.home .. "/sub/round"
+    assert(Fs.symlink("round", link))
+    desk:line("home.md", "New sub/zeta.txt")
+    local id = desk:window("sub/zeta.txt").id
+    tab(desk, id, "sub/zeta.txt Del | cat round/^", "sub/zeta.txt Del | cat round/^ []")
+    assert(desk:window(id).status == "Symbolic link loop", desk:window(id).status)
+    assert(Fs.remove(link))
+    assert(Fs.symlink("deep", link))
+    local got = key(desk, id, "next", 29)
+    assert(got == "sub/zeta.txt Del | cat round/x.txt ^ []", got)
+    -- One that is missing is no error.
+    tab(desk, id, "sub/zeta.txt Del | cat none/^", "sub/zeta.txt Del | cat none/^ []")
+    assert(desk:window(id).status == "", desk:window(id).status)
   end, { files = FILES })
 end
 
