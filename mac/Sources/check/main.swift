@@ -123,7 +123,7 @@ while made_.utf8.count < 150_000 {
 }
 made_ += "The very last words.\n"
 /// Runs the main loop until each of `rights` is true, and prints when, and the longest times that the loop stood still.
-func timed(_ what: String, _ act: () -> Void, _ rights: (() -> Bool)...) {
+func timed(_ what: String, _ act: () -> Void, _ rights: [() -> Bool] = []) {
   let from = Date(); act(); var out = [-from.timeIntervalSinceNow], long: [(Double, Double)] = []
   func step() { let at = Date(); RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.002)); let took = -at.timeIntervalSinceNow; if took > 0.015 { long.append((at.timeIntervalSince(from), took)) } }
   for right in rights { while !right() && -from.timeIntervalSinceNow < 30 { step() }; out.append(-from.timeIntervalSinceNow) }
@@ -133,15 +133,15 @@ func timed(_ what: String, _ act: () -> Void, _ rights: (() -> Bool)...) {
 page.line("home.md", "New long.md"); page.enter(); until("long opens") { page.tag("long.md") != nil }
 timed("type 150 KB", { page.type(made_, in: "long.md") }); settle(); page.press("Put", in: "long.md"); until("Put") { page.offers("Put", in: "long.md") == false }; settle()
 page.press("Del", in: "long.md"); until("Del") { page.tag("long.md") == nil }; settle()
-func has(_ words: String) -> Bool { page.place(words, in: "long.md") != nil }
+func has_(_ words: String) -> Bool { page.text("long.md")?.contains(words) == true }
 let sampler = Process(); sampler.executableURL = URL(fileURLWithPath: "/usr/bin/sample"); sampler.arguments = ["\(getpid())", "14", "1", "-mayDie", "-file", out.appendingPathComponent("sample.txt").path]; 
 for k in 1...2 {
-  timed("open \(k)", { page.line("home.md", "win plumb long.md"); page.enter() }, { page.text("long.md")?.isEmpty == false }, { has("Heading 1 of") }, { has("very last words") })
-  if k == 1 { timed("Edit", { page.press("Edit", in: "long.md") }, { page.offers("View", in: "long.md") == true }); try! sampler.run() }
-  else { timed("Edit", { page.press("Edit", in: "long.md") }, { page.offers("View", in: "long.md") == true }) }
+  timed("open \(k)", { page.line("home.md", "win plumb long.md"); page.enter() }, [{ page.text("long.md")?.isEmpty == false }, { has_("Heading 1 of") }, { has_("very last words") }])
+  if k == 1 { timed("Edit", { page.press("Edit", in: "long.md") }, [{ page.offers("View", in: "long.md") == true }]); try! sampler.run() }
+  else { timed("Edit", { page.press("Edit", in: "long.md") }, [{ page.offers("View", in: "long.md") == true }]) }
   for _ in 1...3 {
-    timed("View", { page.press("View", in: "long.md") }, { page.offers("Edit", in: "long.md") == true })
-    timed("Edit", { page.press("Edit", in: "long.md") }, { page.offers("View", in: "long.md") == true })
+    timed("View", { page.press("View", in: "long.md") }, [{ page.offers("Edit", in: "long.md") == true }])
+    timed("Edit", { page.press("Edit", in: "long.md") }, [{ page.offers("View", in: "long.md") == true }])
   }
   page.press("Del", in: "long.md"); until("Del") { page.tag("long.md") == nil }; settle()
 }
