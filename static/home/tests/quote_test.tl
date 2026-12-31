@@ -83,11 +83,45 @@ local function test_a_point_without_its_words_is_stale()
   assert(assert(Quote.find(PLAN, point)).from == at + 1)
 end
 
-local function test_the_place_nearest_to_the_offset_is_chosen()
-  local body = "cup cup cup cup"
-  assert(assert(Quote.of(body, "cup", 9)).offset == 8)
-  assert(assert(Quote.of(body, "cup")).offset == 0)
-  assert(Quote.of(body, "tea") == nil)
-  local point = assert(Quote.of(body, "cup", 8))
-  assert(assert(Quote.find(body, point)).from == 9)
+--- Returns the offset at which `spot` is in `body`.
+local function spotted(body: string, spot: Quote.Spot): integer
+  return assert(Quote.from(body, spot)).offset
+end
+
+local function test_a_spot_chooses_among_equal_words()
+  local body = "another cupboard\nthe cup and the cup\nthe end\n"
+  assert(spotted(body, { quote = "cup" }) == 21, "a whole word is better than a part of one")
+  assert(spotted(body, { quote = "the" }) == 17)
+  assert(spotted(body, { quote = "the", line = 3 }) == 37)
+  assert(spotted(body, { quote = "the", before = "and " }) == 29)
+  assert(spotted(body, { quote = "cup", offset = 40 }) == 33)
+  -- A part of a word, and a line that is not right, are better than nothing.
+  assert(spotted(body, { quote = "board" }) == 11 and spotted(body, { quote = "board", line = 3 }) == 11)
+  assert(assert(Quote.from(body, { line = 2 })).quote == "the cup and the cup")
+  assert(Quote.from(body, { quote = "tea" }) == nil)
+end
+
+local function test_a_text_that_did_not_change_has_each_point_where_it_was()
+  for _, body in ipairs({ ("hello\n"):rep(30), ("a b a b "):rep(20), "one — two “yes” ä\u{a0}ö\n\n\u{a0}\nend", PLAN }) do
+    for at = 0, #body do
+      local point = assert(Quote.at(body, at))
+      local found = assert(Quote.find(body, point))
+      assert(body:sub(found.from, found.past - 1) == point.quote)
+      -- A click in or right after a word has that word.
+      if at > 0 and body:find("^%w", at) ~= nil then
+        assert(found.from <= at + 1 and at < found.past, ("%d: %d to %d"):format(at, found.from, found.past))
+      end
+    end
+  end
+end
+
+local function test_a_dash_is_not_a_word()
+  assert(assert(Quote.at("one — two", 4)).quote == "one")
+  assert(assert(Quote.at("words\n\n\u{a0}\n\nmore", 7)).quote == "words")
+  assert(assert(Quote.at("aé b", 0, 3)).quote == "aé")
+end
+
+local function test_a_few_equal_letters_are_not_the_same_place()
+  assert(Quote.find("Buyers beware of this", assert(Quote.at("Buy milk", 4))) == nil)
+  assert(assert(Quote.find("Buy ", assert(Quote.at("Buy milk", 4)))).from == 4)
 end

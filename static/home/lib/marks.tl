@@ -53,15 +53,6 @@ local record Marks
     --- The texts of a comment. One without `by` is of the person.
     said?: {Drawing.Said}
   end
-  --- What a program writes for a point. The service adds what is missing from the text.
-  record Spot
-    offset?: integer
-    line?: integer
-    quote?: string
-    before?: string
-    after?: string
-    box?: {number}
-  end
   --- What a program writes for a mark. `text` is what a comment says, or the words that are drawn. `state` and `said` of a mark that was read are
   --- allowed here, so that a program can write it back, and they change nothing.
   record Draft
@@ -71,8 +62,8 @@ local record Marks
     state?: State
     at?: string
     by?: string
-    on: Spot
-    to?: Spot
+    on: Quote.Spot
+    to?: Quote.Spot
     points?: {number}
     pen?: string
     text?: string
@@ -141,7 +132,7 @@ local function plain(path: string): string
 end
 
 --- Returns the point that `spot` means in the text at `path`.
-local function point(path: string, spot: Marks.Spot): (Quote.Point) | (nil, Failure)
+local function point(path: string, spot: Quote.Spot): (Quote.Point) | (nil, Failure)
   local offset, quote = spot.offset, spot.quote
   if quote ~= nil and String.trim(quote) == "" then quote = nil end
   if offset ~= nil and offset < 0 then return nil, Failure.new("the offset is below 0") end
@@ -152,15 +143,15 @@ local function point(path: string, spot: Marks.Spot): (Quote.Point) | (nil, Fail
     -- A window knows its unsaved text, and this program does not.
     return { offset = offset, line = spot.line, quote = quote, before = spot.before!, after = spot.after!, box = spot.box }
   end
-  if offset == nil and quote == nil then
-    return nil, Failure.new('say where the mark is, such as "on": {"quote": "two cups"} or "on": {"offset": 120}')
+  if offset == nil and quote == nil and spot.line == nil then
+    return nil, Failure.new('say where the mark is, such as "on": {"quote": "two cups"}, "on": {"line": 12} or "on": {"offset": 120}')
   end
   local body, unread = Fs.read(path)
   if body == nil then
     -- Without its errno, the failure reaches the writer in words. The errno alone would seem to be about the file `new`.
     return nil, Failure.new("cannot read the text: " .. tostring(unread) .. ". For a text that is not on the disk, write offset, quote, before and after")
   end
-  local found = if quote ~= nil then Quote.of(body, quote, offset) else Quote.at(body, offset or 0) end
+  local found = Quote.from(body, { offset = offset, line = spot.line, quote = quote, before = spot.before, after = spot.after })
   if found == nil then
     return nil, Failure.new(path .. (if quote ~= nil then " does not have the words “" .. quote .. "”" else " has no words" end))
   end
@@ -215,6 +206,9 @@ local function svg(marks: {Marks.Mark}, path: string): (string) | (nil, Failure)
   end
   local out: mut {Drawing.Mark} = {}
   for i, one in ipairs(marks) do
+    -- A search in a long text takes a while, and the other tasks can go on between two of them.
+    local slept, why = Clock.sleep(0)
+    if slept == nil then return nil, why end
     out[i] = {
       id = one.id, kind = one.kind, on = place(one.on), to = if one.to ~= nil then place(one.to!) else nil end, points = one.points, path = one.pen, text = one.text,
       says = one.said, closed = if one.state == "closed" then true else nil end,
@@ -278,18 +272,19 @@ function Marks.open(path: string): (Marks.Open) | (nil, Failure)
   local function answer(id: string, by: string?, text: string): (true) | (nil, Failure)
     local words = String.trim(String.as_utf8(text))
     if words == "" then return true end
-    local now, its_path = Clock.now_ns(), ""
+    local now, its_path, was = Clock.now_ns(), "", ""
     local done, why = db:transact(function(): (true) | (nil, Failure)
-      local row, unread = db:one("SELECT path FROM marks WHERE id = ?1", { id })
+      local row, unread = db:one("SELECT path, state FROM marks WHERE id = ?1", { id })
       if row == nil then
         return nil, unread or Failure.new("the comment " .. id .. " was deleted")
       end
-      its_path = row:text(1)
+      its_path, was = row:text(1), row:text(2)
       local opened, unchanged = db:run("UPDATE marks SET state = 'open' WHERE id = ?1", { id })
       if opened == nil then return nil, unchanged end
       return db:run("INSERT INTO said (mark, made, author, text) VALUES (?1, ?2, ?3, ?4)", { id, now, given(by), words })
     end)
     if done == nil then return nil, why end
+    if was == "closed" then tell({ id = id, op = "open", path = its_path }) end
     tell({ id = id, op = "said", path = its_path, by = by, text = words })
     return true
   end
@@ -380,6 +375,8 @@ function Marks.open(path: string): (Marks.Open) | (nil, Failure)
     if its == nil then return nil, why end
     local set, unset = db:run("UPDATE marks SET shape = ?2, made = ?3 WHERE id = ?1", { id, assert(Json.encode_any(its)), Clock.now_ns() })
     if set == nil then return nil, unset end
+    -- Another program can delete the mark while this one reads the text.
+    if db:changes() == 0 then return nil, Failure.new("the mark " .. id .. " was deleted") end
     tell({ id = id, op = "mark", path = its_path })
     return true
   end

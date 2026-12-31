@@ -53,7 +53,10 @@ local function test_a_comment_and_its_answers(tmp: string)
   local id = ""
   served(tmp, function(at: string, plan: string)
     id = made(at, { path = plan, on = { quote = "two cups" }, text = "which ones?" })
-    assert(names(at) == table.concat({ "drawings", "event", "files", "index", "new", id }, " ") or #id == 8, names(at))
+    local all = " " .. names(at) .. " "
+    for _, name in ipairs({ "drawings", "event", "files", "index", "new", id }) do
+      assert(all:find(" " .. name .. " ", 1, true) ~= nil, all)
+    end
     assert(names(at .. "/" .. id) == "as ctl mark said")
     local mark = first(at .. "/index")
     local on = assert(Json.object_of(mark["on"]))
@@ -82,8 +85,11 @@ local function test_a_closed_comment_is_only_with_its_text(tmp: string)
     assert(Fs.read(at .. "/index") == "" and names(at):find(id, 1, true) == nil)
     assert(first(at .. "/files" .. plan)["state"] == "closed")
     assert(Fs.read(at .. "/" .. id .. "/ctl") == "state closed\n")
-    -- An answer opens it again.
+    -- An answer opens it again, and `event` says both.
+    local fd = assert(sys.open(at .. "/event", sys.O_RDONLY))
     assert(Fs.append(at .. "/" .. id .. "/said", "one more thing\n"))
+    assert(assert(sys.read(fd, 1000)):find('"op":"open"', 1, true) ~= nil and assert(sys.read(fd, 1000)):find('"op":"said"', 1, true) ~= nil)
+    assert(sys.close(fd))
     assert(first(at .. "/index")["id"] == id)
     refused(at .. "/" .. id .. "/ctl", "closed\n", "state closed")
     assert(Fs.append(at .. "/" .. id .. "/ctl", "delete\n"))
@@ -172,5 +178,33 @@ local function test_event_has_each_change(tmp: string)
       ops[i] = assert(Json.string_of(event["op"])) .. (if event["text"] ~= nil then "=" .. assert(Json.string_of(event["text"])) else "" end)
     end
     assert(table.concat(ops, " ") == "new=why? said=because closed open del", table.concat(ops, " "))
+  end)
+end
+
+local function test_a_mark_that_is_deleted_while_its_text_is_read_is_not_drawn(tmp: string)
+  served(tmp, function(at: string, _: string)
+    local go = Poll.notifier()
+    local asked = false
+    local slow <close> = assert(Directory.serve(tmp .. "/slow", function(path: string): Directory.File?
+      if path == "" then return { names = function(): {string} return { "body" } end } end
+      return { read = function(): string
+        asked = true
+        assert(go:wait())
+        return "some words"
+      end }
+    end))
+    local text = tmp .. "/slow/body"
+    local id = made(at, { path = text, on = { offset = 0, quote = "some", before = "", after = "" }, text = "x" })
+    local why = ""
+    local writer = Poll.spawn(function()
+      local _, refusal = Fs.write(at .. "/" .. id .. "/mark", '{"on":{"quote":"words"}}')
+      why = tostring(refusal)
+    end)
+    while not asked do assert(Clock.sleep(Clock.ms(1))) end
+    assert(Fs.append(at .. "/" .. id .. "/ctl", "delete\n"))
+    go:notify_all()
+    assert(writer:join())
+    assert(why:find("was deleted", 1, true) ~= nil, why)
+    slow:close()
   end)
 end

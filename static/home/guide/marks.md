@@ -34,13 +34,13 @@ A mark has an id, such as `k3x9a7bq`, and a folder of that name. A listing shows
 
 - `path` is the whole path of the text. The text of an agent window is `/mnt/acme/ID/body`.
 - `kind` is `comment` (if you leave it out), `box`, `arrow`, `text` or `pen`.
-- `on` is the point: `offset` (the number of bytes before it), `line`, `quote` (the words there), and `before` and `after` (a few words around the quote). Write the `quote`, or the `offset`, or both, and the service finds the rest in the text on the disk. With `offset`, `quote`, `before` and `after`, it does not read the text, so a mark can be on text that is not saved.
+- `on` is the point: `offset` (the number of bytes before it), `line`, `quote` (the words there), and `before` and `after` (a few words around the quote). Write only what you know, such as `{"quote": "two cups"}`, `{"line": 12}` or both, and the service finds the rest in the text on the disk. With `offset`, `quote`, `before` and `after`, it does not read the text, so a mark can be on text that is not saved.
 - `to` is the point at the end of an arrow.
 - `text` is what a new comment says, or the words that a `text` draws.
 - `by` is the name of the agent that made the mark. The person has none.
-- `at` is when it was made, and `state` is `open` or `closed`.
+- `at` is when it was made or drawn again, and `state` is `open` or `closed`.
 - `points`, `pen` and the `box` of a point are the numbers of a drawing on the screen. Without them, a box or an arrow goes to its words.
 
-A point always has a quote. If you give only an offset, it is the word there, or the nearest one in the line. For an empty line it is the nearest line with text.
+A point always has a quote. If you give only a line, it is that line. If you give only an offset, it is the word there, or the nearest one in the line. For an empty line it is the nearest line with text.
 
 [All parts of the guide](~/home.md)
