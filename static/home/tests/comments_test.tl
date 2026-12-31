@@ -68,7 +68,7 @@ end
 
 local function test_the_page_learns_the_times_of_comments()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb s.txt")
+    desk:line("home.md", "plumb s.txt")
     desk:window("s.txt")
     assert(comment(desk, "s.txt", { text = "beans", words = "which?" }) == nil, desk.refused)
     local html = talks(desk, "s.txt", "c1 you: which?").comments![1]!.says[1]!.html
@@ -85,7 +85,7 @@ end
 
 local function test_a_comment_gets_answers_and_is_closed_and_opened()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb s.md")
+    desk:line("home.md", "plumb s.md")
     desk:window("s.md")
     -- Without a position, it is on the first such words. With one, on those.
     assert(comment(desk, "s.md", { text = "beans", words = "which?" }) == nil, desk.refused)
@@ -140,7 +140,7 @@ end
 
 local function test_a_comment_follows_its_words_and_stays_after_a_reload()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb s.md")
+    desk:line("home.md", "plumb s.md")
     desk:press("s.md", "Edit")
     assert(comment(desk, "s.md", { text = "two cups", words = "enough?" }) == nil, desk.refused)
     desk:type("s.md", "Now:\n" .. TEXT:gsub("two cups ", ""))
@@ -157,7 +157,7 @@ end
 
 local function test_unsent_words_keep_a_closed_comment()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb s.md")
+    desk:line("home.md", "plumb s.md")
     desk:window("s.md")
     assert(comment(desk, "s.md", { text = "beans", words = "which?" }) == nil, desk.refused)
     --- Closes the comment as a script does, and returns it as the host gets it then.
@@ -221,7 +221,7 @@ end
 
 local function test_a_script_finds_answers_and_closes_comments()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb s.md")
+    desk:line("home.md", "plumb s.md")
     desk:window("s.md")
     assert(comment(desk, "s.md", { text = "two cups", words = "enough?" }) == nil, desk.refused)
     --- Runs a line and returns what it printed.
@@ -255,7 +255,7 @@ end
 
 local function test_the_window_shows_the_open_comments_and_follows_them()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb s.md")
+    desk:line("home.md", "plumb s.md")
     desk:window("s.md")
     desk:line("home.md", "Comments")
     desk:text("+Comments", "0 open comments on the open windows")
@@ -284,7 +284,7 @@ end
 local function test_the_commands_know_whether_words_are_a_comment()
   Desk.run(function(desk)
     local away <const> = ' {"here":false}'
-    desk:line("home.md", "win plumb s.md")
+    desk:line("home.md", "plumb s.md")
     -- `Comment` asks for the words, and the words go to the comment, whichever key ends them.
     for i, word in ipairs({ "Comment", "Run", "Now" }) do
       -- After a comment, nothing is selected.
@@ -334,7 +334,7 @@ end
 
 local function test_a_text_under_a_new_name_takes_its_comments_along()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb s.md")
+    desk:line("home.md", "plumb s.md")
     desk:select("s.md", "two cups")
     desk:comment("s.md", "enough?")
     desk:commented("s.md", "enough?")
@@ -348,7 +348,7 @@ end
 
 local function test_a_damaged_file_of_marks_does_not_hide_the_others()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb food/t.md")
+    desk:line("home.md", "plumb food/t.md")
     desk:line("home.md", [[Comments add food/t.md "two cups" "$(printf 'enough?\n```\nhalf a block')"; echo end]])
     desk:text("+Comments", "end")
     desk:over("+Comments")

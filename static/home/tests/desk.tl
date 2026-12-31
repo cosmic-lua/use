@@ -435,6 +435,23 @@ local class Desk
     return self:window(name).id
   end
 
+  --- Returns the folder of the files of a window or a column, or of the page (guide/acme.md).
+  function at(self, name: string): string
+    local id = self:id_of(name)
+    return "/mnt/acme/" .. (if id == "page" then "screens/main" else id end)
+  end
+
+  --- Runs `line` in a window of its own from the window `from`, or home.md, as a program does. It appears in the column `column`, if given.
+  function starts(self, line: string, column?: integer | string, from?: string)
+    local name = from or "home.md"
+    local lines = "from " .. self:id_of(name) .. "\n" .. (if column ~= nil then "column " .. tostring(column) .. "\n" else "" end) .. "run " .. line .. "\n"
+    self:put("starts", lines)
+    self:line(name, "cat ~/starts > /mnt/acme/new/ctl; rm ~/starts")
+    self:wait("the start of " .. line, function(): true?
+      return if self:file("starts") == nil then true else nil end
+    end)
+  end
+
   --- Waits until the program selects `text` in the window `name`.
   function selected(self, name: string, text: string)
     self:wait("the selection in " .. name .. " of: " .. text, function(): true?

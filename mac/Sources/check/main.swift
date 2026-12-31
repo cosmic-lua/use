@@ -325,7 +325,7 @@ until("Lock encrypts the disk, and the windows come back", page.names) { page.st
 expect("the open disk is gone", has("locked.db") && has("locked.json") && !has("machine.db"))
 expect("nobody can read the locked disk", (try? Data(contentsOf: disk.appendingPathComponent("locked.db")))?.range(of: Data("local function two".utf8)) == nil)
 let asked = seal.asked; page.press("Restart", in: nil); until("Restart does not ask again") { page.starts == begun + 3 && page.ready && seal.asked == asked }
-page.press("win write page/status hello", in: nil); until("the page has a status", page.says) { page.says == "hello" }
+page.press("echo hello > /mnt/acme/screens/main/status", in: nil); until("the page has a status", page.says) { page.says == "hello" }
 page.press("Lock", in: nil); until("Lock ends the machine", page.names) { page.names.isEmpty }; picture("locked"); expect("and its status is empty", page.says == "", page.says)
 let mark = disk.appendingPathComponent("locked.json").path
 try! FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: mark); page.start(); settle(0.5)
@@ -424,17 +424,17 @@ page.press("Edit", in: "rich.md"); until("Edit shows the source") { page.shown("
 // The steps of an agent, and the state of a program that is longer than its room.
 open("steps.md"); page.insert("Steps:\n\n```todo\n[x] Read the file\n[~] Find where requests and startup are recorded, which takes more words than a line of this narrow window has room for\n[!] Ask\n[ ] Report\n```\n\n```form\nName: Ada\nOn: [x]\n```\n\nThe end.\n", in: "steps.md"); settle(); page.press("View", in: "steps.md")
 until("a list of steps has the signs of the page", page.steps("steps.md")) { page.steps("steps.md").signs == "\u{2713}\u{25b8}?\u{25cb}" }; settle(); expect("and little space between them", (0.5...4).contains(page.steps("steps.md").space), page.steps("steps.md"))
-page.ask("steps.md", "printf now; sleep 0.1; win state working 40% Find where the requests and the startup are recorded, and more words than a tag has room for; sleep 60")
+page.ask("steps.md", "printf now; sleep 0.1; echo works 40% Find where the requests and the startup are recorded, and more words than a tag has room for > /mnt/acme/$winid/status; sleep 60")
 until("a long state gives way to the words of the tag, and is shortened", page.state("+printf") ?? "no window") { page.state("+printf").map { $0.rows == 1 && $0.short && $0.inside } == true }; picture("steps")
 expect("its handle shows that it works, and the tag for how long", page.sign("+printf").map { $0.state == "working" && $0.words.contains(/[0-9]s/) } == true, page.sign("+printf") as Any)
 page.press("Del", in: "+printf")
 // The scrollbar of a window whose program writes, as an agent does. It moves once for each change, and never back.
 open("apps/Flow/main.tl"); page.insert("""
 local Clock = require("cosmic.clock")
-local Link = require("lib.link")
+local Win = require("lib.win")
 local State = require("lib.state")
-local function add(text: string) assert(Link.write(Link.own .. "/add", text)) end
-assert(Link.write(Link.own .. "/ctl", "input\\nstops\\nview\\nline"))
+local function add(text: string) assert(Win.add(Win.own .. "/body", text)) end
+Win.does(Win.own, "stops\\nview\\nline")
 for n = 1, 40 do add("Paragraph " .. tostring(n) .. ".\\n\\n") end
 State.working()
 for _ = 1, 3 do
@@ -449,7 +449,7 @@ assert(Clock.sleep(Clock.seconds(100)))
 
 """, in: "apps/Flow/main.tl"); settle(); page.press("Put", in: "apps/Flow/main.tl"); settle()
 for style in [NSScroller.Style.overlay, .legacy] {
-  page.press("win run Flow", in: nil); until("a program writes", page.names) { page.text("+Flow")?.contains("Paragraph 40.") == true }
+  page.press("Flow", in: nil); until("a program writes", page.names) { page.text("+Flow")?.contains("Paragraph 40.") == true }
   if let watch = page.watch("+Flow", style: style) {
     // A change of the style is a scroll, after which the scrollbar can stay in sight for a second.
     settle(1.2); watch.again(); until("up to its end", page.text("+Flow") ?? "") { watch.look(); return page.text("+Flow")?.contains("The end.") == true }; settle(0.2); watch.look()
@@ -789,7 +789,7 @@ page.ask("home.md", "Claude sonnet low"); until("the window of an agent says whe
 let signs = URL(string: places.computer + "/sign-in")!; var codes = 0, code = " http://localhost:8100/sign-in#wrong\n"; page.code = { codes += 1; return code }
 page.browse(signs); until("the first sign-in asks for the code, and a wrong one is refused", page.says) { page.says == "Not signed in to your computer: this is not the code that it printed last" && codes == 1 && pass.asked == 1 }
 code = door; page.browse(signs); until("the right code opens it, and the app asks for the passkey only once", [page.says, codes, pass.asked] as [Any]) { page.says == "Signed in to your computer" && codes == 2 && pass.asked == 2 }
-page.press("win write page/status hello", in: nil); until("the status is another one", page.says) { page.says == "hello" }
+page.press("echo hello > /mnt/acme/screens/main/status", in: nil); until("the status is another one", page.says) { page.says == "hello" }
 page.browse(signs); until("a key that it knows opens it", page.says) { page.says == "Signed in to your computer" }; expect("without the code", codes == 2 && pass.asked == 3, [codes, pass.asked])
 
 // The sockets of the computer. The echo server of cmd/mac/main.tl ends its answer when it has all bytes.

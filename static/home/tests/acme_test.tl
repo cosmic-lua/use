@@ -246,8 +246,7 @@ local function test_a_text_reaches_each_kind_of_window_whole()
     -- One redirection is one message, and no text is none.
     sh(desk, ("true >> %s/body; { echo a; echo b; } >> %s/body"):format(id, id))
     reads(desk, "+sh", "ready\na\nb\nYou said: a\nb\n")
-    -- The port sends to the same program.
-    sh(desk, ("win write %s/say hello"):format(id))
+    sh(desk, ("echo hello >> %s/body"):format(id))
     desk:text("+sh", "hello\nYou said: ")
     -- What was refused leaves no empty window.
     local before = #desk:ids()

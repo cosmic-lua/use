@@ -432,7 +432,7 @@ local class Files
     return nil, Failure.new(word .. ": a screen has no such command. It has column NAME, window ID, show 2 columns 3 windows, do ID LINE, back, left, right, map, talk, draw, lock, switch NAME and restart")
   end
 
-  --- `ctl` of a window: the commands of acme(4), and those of `win write ID/ctl` (guide/win.md).
+  --- `ctl` of a window: the commands of acme(4), and those of the page (guide/acme.md).
   function control(self, id: string, line: string): (true) | (nil, Failure)
     local word, rest = line:match("^%s*(%S+)%s*(.-)%s*$")
     local window = self.page.window(id)

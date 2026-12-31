@@ -31,7 +31,7 @@ local function commands(): string
   local out: mut {string} = { (Env.get("COMMANDS") or ""):gsub("\n", "; ") .. ":" }
   for _, name in ipairs(Own.apps()) do
     if name:find("^%u") ~= nil and not Own.word(name) then
-      out[#out + 1] = name .. "() { win run \"$(printf '%q ' " .. name .. " \"$@\")\"; }"
+      out[#out + 1] = name .. "() { printf 'from %s\\nrun %s\\n' $winid \"$(printf '%q ' " .. name .. " \"$@\")\" > /mnt/acme/new/ctl; }"
     end
   end
   return table.concat(out, "; ")

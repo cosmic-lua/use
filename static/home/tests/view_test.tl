@@ -279,7 +279,7 @@ local function test_a_new_column_takes_the_cursor_to_its_tag()
     end
     -- A program that makes a column does not take the cursor of the person.
     local from, before = #desk.said, #desk.columns
-    desk:line("home.md", "win write page/ctl newcol")
+    desk:line("home.md", "mkdir /mnt/acme/columns/another")
     desk:wait("another column", function(): true?
       return if #desk.columns > before then true else nil end
     end)
@@ -477,7 +477,7 @@ local function test_a_closed_window_gives_the_place_back()
     assert(lost(a, "del") == home, desk:picture())
     -- A program closes a window where the person is not.
     local before = #desk.said
-    desk:line("home.md", "win write b.txt/ctl del")
+    desk:line("home.md", "echo del > " .. desk:at("b.txt") .. "/ctl")
     desk:wait("the end of b.txt", function(): true?
       return if desk:has("b.txt") == nil then true else nil end
     end)

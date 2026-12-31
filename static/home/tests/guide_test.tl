@@ -26,7 +26,7 @@ end
 local function test_each_link_of_the_guide_leads_to_a_file()
   local dead: mut {string} = {}
   for _, page in ipairs(pages()) do
-    for to in assert(Fs.read(page)):gmatch("%]%(([^)<]+)%)") do
+    for to in assert(Fs.read(page)):gsub("%]%(#[%w-]+%)", ""):gmatch("%]%(([^)<]+)%)") do
       -- Buttons, other sites and the documentation, which is not in the home folder.
       if String.starts_with(to, "!") or String.starts_with(to, "/") or to:find("://", 1, true) ~= nil or to == "plan.png" then
         continue

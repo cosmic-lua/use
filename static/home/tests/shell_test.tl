@@ -189,7 +189,7 @@ local function test_a_word_of_the_tag_is_an_app()
       return if desk:has("+win") == nil then true else nil end
     end)
     -- The person's own version comes first.
-    desk:line("home.md", [[mkdir -p apps/Newcol; printf 'local Link = require("lib.link")\nLink.does(Link.from, "new mine.txt")\n' > apps/Newcol/main.tl]])
+    desk:line("home.md", [[mkdir -p apps/Newcol; printf 'local Win = require("lib.win")\nWin.acts(Win.from(), "new mine.txt")\n' > apps/Newcol/main.tl]])
     desk:wait("the program", function(): true?
       return if #desk.columns == 2 and (desk:file("apps/Newcol/main.tl") or ""):find("mine.txt\")\n", 1, true) ~= nil then true else nil end
     end)
@@ -363,12 +363,12 @@ end
 
 local function test_output_that_comes_while_the_person_types_stays()
   Desk.run(function(desk)
-    desk:line("home.md", "win run Loud")
+    desk:starts("Loud")
     desk:text("+Loud", "ready\n")
     desk:types("+Loud", "ab")
     local on = desk:window("+Loud").on
     -- The page has the text without this output when the person goes on.
-    desk:line("home.md", "win say +Loud one")
+    desk:line("home.md", "echo one >> " .. desk:at("+Loud") .. "/body")
     reads(desk, "+Loud", "ready\none\n<one>\nab")
     desk:type("+Loud", "ready\nabc", on)
     reads(desk, "+Loud", "ready\none\n<one>\nabc")
@@ -376,15 +376,15 @@ local function test_output_that_comes_while_the_person_types_stays()
     reads(desk, "+Loud", "ready\none\n<one>\nabcd\n<abcd>\n")
     -- The same holds for a change above the output, and for a file that a program changes.
     local now = desk:window("+Loud").on
-    desk:line("home.md", "win say +Loud two")
+    desk:line("home.md", "echo two >> " .. desk:at("+Loud") .. "/body")
     reads(desk, "+Loud", "ready\none\n<one>\nabcd\n<abcd>\ntwo\n<two>\n")
     desk:type("+Loud", "one\n<one>\nabcd\n<abcd>\n", now)
     reads(desk, "+Loud", "one\n<one>\nabcd\n<abcd>\ntwo\n<two>\n")
     desk:line("home.md", "New a.txt")
     desk:type("a.txt", "one\ntwo\n")
-    desk:line("home.md", "win write a.txt/body 'one two three'")
+    desk:line("home.md", "printf '%s\\n' 'one two three' > " .. desk:at("a.txt") .. "/body")
     local file = desk:text("a.txt", "three").on
-    desk:line("home.md", "win write a.txt/body 'zero one two three'")
+    desk:line("home.md", "printf '%s\\n' 'zero one two three' > " .. desk:at("a.txt") .. "/body")
     desk:text("a.txt", "zero")
     desk:type("a.txt", "one two three four", file)
     reads(desk, "a.txt", "zero one two three four")
@@ -486,13 +486,13 @@ local function test_an_app_that_reads_the_window_gets_its_words_from_the_shell()
     desk:text("+Here", "practice " .. desk.home)
     -- A file that a line of the shell changed is read again.
     shell(desk)
-    desk:types("+win", "echo one > f.md; win plumb f.md; sleep 0.5; echo two > f.md; New f.md\n")
+    desk:types("+win", "echo one > f.md; plumb f.md; sleep 0.5; echo two > f.md; New f.md\n")
     desk:text("f.md", "two")
     -- A line of `ctl` from a program is only for the part that it names.
-    desk:line("home.md", "win write " .. desk.column_ids[1]! .. "/ctl del")
-    desk:text("+win2", "no such command")
+    desk:line("home.md", "echo 'do " .. desk.column_ids[1]! .. " del' > /mnt/acme/screens/main/ctl")
+    desk:text("+echo", "no such command")
     assert(desk:has("home.md") ~= nil, desk:picture())
-  end, { files = { ["apps/Here/main.tl"] = 'local Link = require("lib.link")\nassert(Link.from ~= "")\nprint(table.concat(arg, " "))\n' } })
+  end, { files = { ["apps/Here/main.tl"] = 'local Win = require("lib.win")\nassert(Win.from() ~= "")\nprint(table.concat(arg, " "))\n' } })
 end
 
 --- A name in a tag is one word, so it cannot show the folder `a b`. The windows there work in it all the same.

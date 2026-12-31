@@ -75,13 +75,13 @@ end
 
 local function test_sections_collapse()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb p.md")
+    desk:line("home.md", "plumb p.md")
     desk:drawn("p.md", "<h2>Three")
     click(desk, "p.md", "## One")
     local SHORT <const> = "# Plan\n\nBegin.\n\n## One\n## Two\n\nsecond\n\n## Three\n\nlast words\n"
     shows(desk, "p.md", SHORT)
     -- It stays so after a change of the text, in the source, and after a start.
-    desk:line("home.md", "win write p.md/ctl 'edit ,s/Begin/Starting/'")
+    desk:line("home.md", "printf '%s\\n' 'edit ,s/Begin/Starting/' > " .. desk:at("p.md") .. "/ctl")
     shows(desk, "p.md", (SHORT:gsub("Begin", "Starting")))
     desk:press("p.md", "Put")
     desk:press("p.md", "Edit")
@@ -90,7 +90,7 @@ local function test_sections_collapse()
     shows(again, "p.md", (SHORT:gsub("Begin", "Starting")))
     -- Also if the window closes and opens again.
     again:press("p.md", "Del")
-    again:line("home.md", "win plumb p.md")
+    again:line("home.md", "plumb p.md")
     shows(again, "p.md", (SHORT:gsub("Begin", "Starting")))
     -- With Option, all sections of the level.
     click(again, "p.md", "## Two", true)
@@ -100,7 +100,7 @@ local function test_sections_collapse()
     -- What a search or an address shows opens its section.
     click(again, "p.md", "# Plan")
     shows(again, "p.md", "# Plan\n")
-    again:line("home.md", "win plumb p.md:11")
+    again:line("home.md", "plumb p.md:11")
     again:selected("p.md", "deep words")
     shows(again, "p.md", (TEXT:gsub("Begin", "Starting")))
     -- So does `Back` to a selection there.
@@ -120,7 +120,7 @@ end
 --- The cursor is never in a closed section: Enter at the end of its heading opens it, and other words in the heading do not.
 local function test_typing_at_a_closed_section()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb p.md")
+    desk:line("home.md", "plumb p.md")
     desk:press("p.md", "Edit")
     click(desk, "p.md", "## Two")
     local function typed(text: string, cursor: integer)
@@ -142,15 +142,15 @@ local function test_typing_at_a_closed_section()
     local fewer = joined:gsub("deep words\n\n", "deep words\n")
     typed(fewer, at(fewer, "## Two") - 1)
     shows(desk, "p.md", fewer)
-    -- What a program adds at the end belongs to the last section.
+    -- What a program adds at the end belongs to the last section, which opens to show it.
     click(desk, "p.md", "## Two more")
-    desk:line("home.md", "printf 'more\\n\\n## Four\\n\\nz\\n' | win write p.md/add")
-    shows(desk, "p.md", fewer:sub(1, at(fewer, "## Two more") + 11) .. "## Four\n\nz\n")
+    desk:line("home.md", "printf 'more\\n\\n## Four\\n\\nz\\n' >> " .. desk:at("p.md") .. "/body")
+    shows(desk, "p.md", fewer .. "more\n\n## Four\n\nz\n")
     -- Another file in the same window has its own sections.
     click(desk, "p.md", "# Plan")
     desk:line("p.md", "")
     desk:put("q.md", TEXT)
-    desk:line("home.md", "win write p.md/tag 'q.md | '; win write q.md/ctl 'press Get'")
+    desk:line("home.md", "cd " .. desk:at("p.md") .. "; echo name q.md > ctl; echo press Get > ctl")
     desk:drawn("q.md", "<h2>Three")
     shows(desk, "q.md", TEXT)
   end, { files = { ["p.md"] = TEXT } })

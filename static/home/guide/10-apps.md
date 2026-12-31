@@ -10,14 +10,14 @@ An app is a folder in [~/apps/](~/apps/) with a program `main.tl`. This one roll
 2. Copy this program into the window, and click `Put`.
 
 ```tl
-local Link = require("lib.link")
+local Win = require("lib.win")
 
-local own = Link.own
-local events = assert(Link.follow(own))
-assert(Link.write(own .. "/ctl", "view"))
+local own = Win.own
+local events = Win.events()
+Win.does(own, "view")
 
 local function draw(text: string)
-  assert(Link.write(own .. "/body", "# " .. text .. "\n\n[Roll](!roll)\n"))
+  assert(Win.write(own .. "/body", "# " .. text .. "\n\n[Roll](!roll)\n"))
 end
 
 draw("Roll the die")
@@ -30,7 +30,7 @@ end
 
 3. Type `Dice` in any tag and press Enter. Click `Roll`.
 
-The program writes Markdown to the body of its own window, and gets an event for each click on a button. A link such as `[Roll](!roll)` is a button. [lib/link.tl](~/lib/link.tl) lists what a program can do with windows, and [windows as files](win.md) describes them.
+The program writes Markdown to the body of its own window, and gets an event for each click on a button. A link such as `[Roll](!roll)` is a button. [lib/win.tl](~/lib/win.tl) lists what a program can do with windows, and [windows as files](acme.md) describes them.
 
 An app can have more files. The program finds them by their path from the home folder: `require("apps.Dice.faces")` is `~/apps/Dice/faces.tl`. To check a program without running it, type `cd ~; cosmic check apps/Dice/main.tl` in this tag.
 
@@ -38,13 +38,12 @@ After you change the program, click `Stop` in the window of the app, and run it 
 
 ## a command for the window
 
-A program knows the window where you ran its line: `Link.from`, or `$FROMID` in the shell. This command shows another file in that window. Store it as `~/apps/Here/main.tl`, and run `Here guide/11-your-page.md` in this tag. A name in a tag starts at the home folder:
+A program knows the window where you ran its line: `Win.from()`, or `$FROMID` in the shell. This command shows another file in that window. Store it as `~/apps/Here/main.tl`, and run `Here guide/11-your-page.md` in this tag. A name in a tag starts at the home folder:
 
 ```tl
-local Link = require("lib.link")
+local Win = require("lib.win")
 
-assert(Link.write(Link.from .. "/tag", (arg[1] or "") .. " Edit Get Del |"))
-assert(Link.write(Link.from .. "/ctl", "get"))
+Win.does(Win.from(), "name " .. (arg[1] or "") .. "\nget")
 ```
 
 `Undo` brings the old file back.
@@ -64,19 +63,19 @@ Such an app is a word: it shows no window, unless it prints something. `Map`, `N
 The demo uses these calls. Each works in any program:
 
 ```tl
-local Link = require("lib.link")
+local Win = require("lib.win")
 
+-- Store the layout, to restore it later.
+local before = assert(Win.read("columns/layout"))
 -- Open a file, and get the id of its window at once.
-local plan = assert(Link.write(Link.own .. "/ctl", "open ~/practice/plan.md"))
+local plan = assert(Win.open("~/practice/plan.md"))
 -- Run a program in a new column.
-local column = assert(Link.write("page/ctl", "newcol"))
-local counter = assert(Link.run("Counter", column))
-assert(Link.write(counter .. "/ctl", "show"))
+local column = Win.column("trial")
+local counter = assert(Win.run("Counter", column))
 -- Type in the tag of a window, letter by letter.
-assert(Link.type(plan, "hello", true))
--- Store the layout, and restore it later.
-local before = assert(Link.read("page/layout"))
-assert(Link.write("page/layout", before))
+assert(Win.type(plan, "hello", true))
+Win.does(counter, "del")
+assert(Win.write("columns/layout", before))
 ```
 
 ## forms, meters and charts
@@ -121,8 +120,8 @@ bicycle 19 23 26
 ## apps that keep running
 
 - An app runs until you click `Stop`, also if you reload the page.
-- To start an app each time the machine starts, add a line to [start.sh](~/start.sh), such as `win run Dice`. `win run` gives each program its own window.
-- `win run Clock` starts an app that needs no window. It shows the time at the top right.
-- A program can show its state in its tag, as an agent does. Use [lib/state.tl](~/lib/state.tl) in Teal, or `win state working 40% Copying` in a script.
+- To start an app each time the machine starts, add a line to [start.sh](~/start.sh), such as `echo run Dice > /mnt/acme/new/ctl`. This gives each program its own window.
+- `Clock` is an app that needs no window. It shows the time at the top right.
+- A program can show its state in its tag, as an agent does. Use [lib/state.tl](~/lib/state.tl) in Teal, or `echo works 40% Copying > /mnt/acme/$winid/status` in a script.
 
 Next: [Your page](11-your-page.md)

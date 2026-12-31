@@ -41,7 +41,7 @@ end
 
 local function test_spoken_words_go_to_the_cursor_as_one_change()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb b.txt")
+    desk:line("home.md", "plumb b.txt")
     desk:window("b.txt")
     desk:ctl("b.txt", 'talk {"body":true,"start":3,"end":3}')
     heard(desk, "b.txt", "and", false)
@@ -70,7 +70,7 @@ local function test_a_spoken_comment_keeps_the_names_of_the_page()
     desk:commented("home.md", "This is nice, see home.md.")
     -- A program can start it.
     desk:select("home.md", "")
-    desk:line("home.md", "win write home.md/ctl talk")
+    desk:line("home.md", "echo talk > " .. desk:at("home.md") .. "/ctl")
     local id = desk:window("home.md").id
     desk:heard("talk", function(said): boolean return said.id == id end)
   end)

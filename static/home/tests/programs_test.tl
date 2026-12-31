@@ -29,13 +29,23 @@ for said in Win.texts() do
 end
 ]]
 
---- Runs a line in the window of home.md, and returns what `+win` shows when the program has ended.
+--- Runs a line in the window of home.md, and returns what it printed.
 local function said(desk: Desk, words: string): string
-  desk:line("home.md", words)
-  return desk:over("+win").body
+  desk:line("home.md", "(" .. words .. ") > said.part 2>&1; mv said.part said")
+  local text = desk:wait("the end of " .. words, function(): string? return desk:file("said") end)
+  assert(Fs.remove(desk.home .. "/said"))
+  return text
 end
 
---- An app starts in the home folder, so it finds the modules in lib/ and its own ones. With lib/link.tl it works in the folder where it was run. A
+--- An app that sends its words to a window, and shows what it hears.
+local SAY <const> = [[
+local Win = require("lib.win")
+assert(Win.write(Win.own .. "/consctl", "rawon"))
+assert(Win.say(arg[1]!, arg[2]!))
+for text in Win.texts() do print(text) end
+]]
+
+--- An app starts in the home folder, so it finds the modules in lib/ and its own ones. With lib/win.tl it works in the folder where it was run. A
 --- line in a shell that starts such a program without its name does not get the folder where the shell was run.
 local function test_an_app_finds_its_modules_from_the_home_folder()
   Desk.run(function(desk)
@@ -48,7 +58,7 @@ local function test_an_app_finds_its_modules_from_the_home_folder()
     assert(Fs.lstat(desk.home .. "/apps/Parts/lib") == nil and Fs.lstat(desk.home .. "/apps/windows/lib") == nil)
   end, { files = {
     ["proj/a.txt"] = "", ["apps/Parts/part.tl"] = 'local record Part\n  word: string\nend\nPart.word = "part"\nreturn Part\n',
-    ["apps/Parts/main.tl"] = 'local type _ = require("lib.link")\nlocal Part = require("apps.Parts.part")\nprint(Part.word .. " " .. assert(require("cosmic.sys").getcwd()))\n',
+    ["apps/Parts/main.tl"] = 'local type _ = require("lib.win")\nlocal Part = require("apps.Parts.part")\nprint(Part.word .. " " .. assert(require("cosmic.sys").getcwd()))\n',
     ["apps/Plain/main.tl"] = 'print("plain " .. assert(require("cosmic.sys").getcwd()))\n',
   } })
 end
@@ -56,100 +66,98 @@ end
 local function test_programs_write_to_one_another()
   Desk.run(function(desk)
     -- The first one compiles the program. A second one that starts at the same time can wait for that, and says so in its window.
-    desk:line("home.md", "win run -i Echo")
+    desk:line("home.md", "Echo")
     -- Two that compile the app at the same time wait for one another, and say so in the window.
     desk:status("+Echo", "idle")
-    desk:line("home.md", "win run -i Echo")
+    desk:line("home.md", "Echo")
     desk:wait("both programs", function(): true?
       local one, two = desk:has("+Echo"), desk:has("+Echo2")
       return if one ~= nil and two ~= nil and one.says == "idle" and two.says == "idle" then true else nil end
     end)
-    local list = said(desk, "win ls | cut -c7-")
-    assert(list:find("+Echo idle\n", 1, true) ~= nil and list:find("+Echo2 idle\n", 1, true) ~= nil, list)
-    assert(said(desk, "win say +Echo2 hi; sleep 0.05; win wait +Echo2; win cat +Echo2/body") == "idle\n+win: hi\n", desk:picture())
+    local list = said(desk, "grep idle /mnt/acme/index")
+    assert(list:find('"name":"+Echo"', 1, true) ~= nil and list:find('"name":"+Echo2"', 1, true) ~= nil, list)
+    said(desk, "echo hi >> " .. desk:at("+Echo2") .. "/body")
+    desk:text("+Echo2", "you: hi\n")
     desk:line("+Echo2", "mine")
-    desk:text("+Echo2", "+win: hi\nyou: mine\n")
+    desk:text("+Echo2", "you: hi\nyou: mine\n")
     -- An answer goes to the text of the window that sent the message.
-    desk:line("home.md", "win say +Echo2 ask; sleep 100")
-    desk:text("+win", "From +Echo2 (window " .. desk:id_of("+Echo2") .. "):\nwhat?\n")
-    -- That window keeps the answer, so the next lines get another one.
-    desk:press("+win", "Stop")
-    desk:text("+win", "exit 130")
-    desk:press("+win", "Del")
-    desk:wait("the end of the window", function(): true?
-      return if desk:has("+win") == nil then true else nil end
-    end)
+    desk:line("home.md", "Tell " .. desk:id_of("+Echo2") .. " ask")
+    desk:text("+Echo2", "+Tell: ask")
+    desk:text("+Tell", "From +Echo2 (window " .. desk:id_of("+Echo2") .. "):\nwhat?\n")
     -- A program that has failed starts again for the next text.
-    desk:line("home.md", "win say +Echo die")
+    desk:line("home.md", "echo die >> " .. desk:at("+Echo") .. "/body")
     desk:text("+Echo", "exit 3")
-    desk:line("home.md", "win say +Echo back")
-    desk:text("+Echo", "+win: back")
-    desk:line("home.md", "win say home.md x")
-    desk:text("+win", "win: home.md/say: the program of that window does not take lines\nexit 1\n")
-  end, { files = { ["apps/Echo/main.tl"] = ECHO } })
+    desk:line("home.md", "echo back >> " .. desk:at("+Echo") .. "/body")
+    desk:text("+Echo", "you: back")
+  end, { files = { ["apps/Echo/main.tl"] = ECHO, ["apps/Tell/main.tl"] = SAY } })
 end
 
 local function test_a_program_reads_what_the_person_selected()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb s.md")
+    desk:line("home.md", "plumb s.md")
     desk:window("s.md")
     local count = 0
-    --- Returns what `win cat s.md/sel` prints.
+    --- Returns the place and the text of what is selected.
     local function selected(): string
       count = count + 1
       local name = "out" .. tostring(count)
-      desk:line("home.md", "win cat s.md/sel > part; mv part " .. name)
+      desk:line("home.md", "cd " .. desk:at("s.md") .. "; echo addr=dot > ctl; cat addr xdata > ~/part; mv ~/part ~/" .. name)
       return desk:wait("the file " .. name, function(): string? return desk:file(name) end)
     end
-    assert(selected() == "", selected())
+    assert(selected():find("^#%d+\n$") ~= nil, selected())
     -- The window of the person is another one, and the program has not heard of the selection.
     desk:select("s.md", "two cups")
     local its = selected()
-    assert(its:find("[s.md:3](<./s.md:3", 1, true) == 1 and its:find("\n\n> two cups\n", 1, true) ~= nil, its)
-    desk:line("home.md", "printf 'New\\n\\n# Soup\\n\\nBuy two cups.\\n' | win write s.md/body")
+    assert(its == "#12,#20\ntwo cups", its)
+    desk:line("home.md", "printf 'New\\n\\n# Soup\\n\\nBuy two cups.\\n' > " .. desk:at("s.md") .. "/body")
     desk:text("s.md", "New")
     desk:select("s.md", "two cups")
-    assert(selected():find("[s.md:5](", 1, true) == 1, selected())
+    assert(selected() == "#17,#25\ntwo cups", selected())
     desk:select("s.md", "")
-    assert(selected() == "", selected())
+    assert(selected():find("^#%d+\n$") ~= nil, selected())
   end, { files = { ["s.md"] = "# Soup\n\nBuy two cups.\n" } })
 end
 
+--- An app that opens each of its words, and prints the ids of the windows.
+local OPENS <const> = [[
+local Win = require("lib.win")
+for _, name in ipairs(arg) do
+  local id, why = Win.open(name)
+  print(id or tostring(why))
+end
+]]
+
+--- An app that types its last word in the tag of the window of its first one.
+local TYPES <const> = [[
+local Win = require("lib.win")
+assert(Win.type(assert(Win.find(arg[1]!)).id, arg[#arg]!, arg[2] == "--slowly"))
+]]
+
 local function test_a_program_gets_the_id_of_what_it_opens()
   Desk.run(function(desk)
-    local id = String.trim(said(desk, "win write -i ctl 'open ~/practice/plan.md'"))
+    local id = String.trim(said(desk, "Opens ~/practice/plan.md"))
     assert(id == desk:window("practice/plan.md").id, desk:picture())
-    -- A file that is on the page already, a file with no window yet, and a write that opens nothing.
-    assert(String.trim(said(desk, "win write -i ctl 'open ~/practice/plan.md'")) == id, desk:picture())
-    assert(String.trim(said(desk, "win write -i ctl 'new ~/fresh.md'")) == desk:window("fresh.md").id, desk:picture())
-    -- A window whose file is gone.
-    assert(String.trim(said(desk, "win write fresh.md/ctl put; rm ~/fresh.md; win write -i ctl 'new ~/fresh.md'")) == desk:window("fresh.md").id, desk:picture())
-    assert(said(desk, "win write -i fresh.md/tag 'fresh.md |'") == "\n", desk:picture())
-    -- A new column, and a program in it by its id.
-    local column = String.trim(said(desk, "win write -i page/ctl newcol"))
-    assert(column == desk.column_ids[#desk.column_ids], desk:picture())
-    local program = String.trim(said(desk, "win run -i --column " .. column .. " echo there"))
-    assert(program == desk:text("+echo", "there").id and desk.columns[#desk.columns]![1] == program, desk:picture())
-    assert(said(desk, "win run --column x echo no"):find("--column needs the number", 1, true) ~= nil, desk:picture())
+    -- A file that is on the page already, and one that is not there.
+    assert(String.trim(said(desk, "Opens ~/practice/plan.md")) == id, desk:picture())
+    assert(said(desk, "Opens ~/none.md"):find("none.md", 1, true) ~= nil and desk:has("none.md") == nil, desk:picture())
+    -- A new window for a file, and a program in a column by its id.
+    said(desk, "printf 'name ~/fresh.md\\n' > /mnt/acme/new/ctl")
+    desk:window("fresh.md")
+    local column: string = desk.column_ids[#desk.column_ids]!
+    local program = String.trim(said(desk, "exec 3<> /mnt/acme/new/ctl; printf 'column " .. column .. "\\nrun echo there\\n' >&3; read -r id <&3; echo $id"))
+    assert(program == desk:text("+echo", "there").id, desk:picture())
     -- Words in a tag do not run.
-    assert(said(desk, "win type fresh.md echo typed; win type --slowly practice/plan.md 'a é b'; win cat fresh.md/tag; echo; win cat practice/plan.md/tag"):find("| echo typed\n.*| a é b") ~= nil, desk:picture())
-    assert(said(desk, "win type fresh.md \"$(printf 'one\\ndel')\"; win cat fresh.md/tag"):find("| one del", 1, true) ~= nil, desk:picture())
-    -- A window without a file, and a program that runs again in a new column.
-    assert(String.trim(said(desk, "win write -i ctl 'run +Plan'")) == desk:window("+Plan").id, desk:picture())
-    desk:over("+echo")
-    assert(String.trim(said(desk, "win run -i --column 9 echo there")) == program, desk:picture())
+    said(desk, "Types fresh.md 'echo typed'; Types practice/plan.md --slowly 'a é b'")
+    assert(said(desk, "cat " .. desk:at("fresh.md") .. "/tag"):find("| echo typed", 1, true) ~= nil, desk:picture())
+    assert(said(desk, "cat " .. desk:at("practice/plan.md") .. "/tag"):find("| a é b", 1, true) ~= nil, desk:picture())
+    said(desk, "Types fresh.md \"$(printf 'one\\ndel')\"")
+    assert(said(desk, "cat " .. desk:at("fresh.md") .. "/tag"):find("| one del", 1, true) ~= nil, desk:picture())
     -- A comment on the first place of a text.
-    said(desk, [[win write practice/plan.md/ctl 'comment {"text":"snacks","words":"which ones?"}'; echo ok]])
+    local plan = desk:at("practice/plan.md")
+    said(desk, [[echo 'comment {"text":"snacks","words":"which ones?"}' > ]] .. plan .. "/ctl")
     assert(desk:commented("practice/plan.md", "which ones?") == "snacks")
-    assert(said(desk, [[win write practice/plan.md/ctl 'comment {"text":"no such words","words":"x"}']]):find("does not contain", 1, true) ~= nil, desk:picture())
-  end)
-end
-
-local function test_two_programs_of_one_pipe_use_win()
-  Desk.run(function(desk)
-    desk:line("home.md", "win cat page/tag | win cat page/tag")
-    desk:text("+win", "Back Newcol")
-  end)
+    assert(said(desk, [[echo 'comment {"text":"no such words","words":"x"}' > ]] .. plan .. "/ctl"):find("does not contain", 1, true) ~= nil, desk:picture())
+  end, { files = { ["apps/Opens/main.tl"] = OPENS, ["apps/Types/main.tl"] = TYPES } })
 end
 
 --- An app with words of its own in its tag, which shows its events.
@@ -186,7 +194,7 @@ end
 
 local function test_a_button_in_a_text_runs_its_line_also_with_a_colon()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb b.md")
+    desk:line("home.md", "plumb b.md")
     desk:follow("b.md", "Say")
     desk:text("+echo", "a: b, 100% c:d\n")
     -- `%ad` is no letter, so the line stays as it is.
@@ -198,7 +206,7 @@ local function test_a_button_in_a_text_runs_its_line_also_with_a_colon()
     -- The address of a link that is no button is still checked.
     assert(desk:window("b.md").html:find("about:invalid", 1, true) ~= nil, desk:window("b.md").html)
     -- A button in the tag of a window, too.
-    desk:line("home.md", "win write b.md/status '[Third](<!date; echo g:h>)'")
+    desk:line("home.md", "echo '[Third](<!date; echo g:h>)' > " .. desk:at("b.md") .. "/status")
     desk:follow("b.md", "Third")
     desk:text("+date", "g:h")
   end, { files = { ["b.md"] = "[Say](<!echo a: b, 100% c:d>)\n\n[Log](<!echo --format=%ad:%s>)\n\n- **[Other](!printf%20e:f)**\n\n[Bad](javascript:x)\n" } })
@@ -251,13 +259,13 @@ end
 
 local function test_a_program_that_only_looks_takes_no_line()
   Desk.run(function(desk)
-    desk:line("home.md", "win follow home.md")
+    desk:line("home.md", "cat /mnt/acme/event")
     desk:wait("the program that looks", function(): true?
       desk:line("home.md", "echo seen")
-      return if desk:has("+win") ~= nil then true else nil end
+      return if desk:has("+cat") ~= nil then true else nil end
     end)
     desk:text("+echo", "seen")
-    desk:text("+win", '"echo seen"')
+    desk:text("+cat", "+echo")
   end)
 end
 
@@ -287,8 +295,8 @@ end
 local EAR <const> = [[
 local Clock = require("cosmic.clock")
 local Fs = require("cosmic.fs")
-local Link = require("lib.link")
-assert(Link.write(Link.own .. "/ctl", "input"))
+local Win = require("lib.win")
+assert(Win.write(Win.own .. "/consctl", "rawon"))
 print("ready")
 while Fs.stat(arg[1]!) == nil do assert(Clock.sleep(Clock.ms(50))) end
 ]]
