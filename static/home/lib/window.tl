@@ -151,7 +151,7 @@ function Window.comments(where?: string, all?: boolean): string
   return Host.use("comments", { where = where or "", all = all == true })
 end
 
---- Answers the comment `id`, such as plan.md#c3. If `closed` is true, closes it, and if it is false, opens it again. `words` can be "" then.
+--- Answers the comment `id`, such as plan.md#k3x9a7bq. If `closed` is true, closes it, and if it is false, opens it again. `words` can be "" then.
 function Window.answer(id: string, words: string, closed?: boolean)
   local _ = Host.use("answer", if closed ~= nil then { id = id, words = words, closed = closed } else { id = id, words = words } end)
 end

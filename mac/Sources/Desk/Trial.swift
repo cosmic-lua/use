@@ -44,6 +44,8 @@ extension Page {
   public func folds(_ n: Int, in name: String) { _ = signs(name); if let all = named(name)?.view.buttons, n < all.count { all[n].does(nil) } }
   /// The comments on a window: the sign of each, and its texts if it is open.
   public func remarks(_ name: String) -> [String] { layoutSubtreeIfNeeded(); return named(name)?.groups.visible.map { ([$0.sign.said] + ($0.superview == nil ? [] : $0.said)).joined(separator: "; ") } ?? [] }
+  /// The id of the first comment.
+  public func comment(_ name: String) -> String? { layoutSubtreeIfNeeded(); return named(name)?.groups.visible.first?.id }
   /// The space between the line of `above` and the first group, and between the group and the line of `below`.
   public func room(_ above: String, _ below: String, in name: String) -> [Double] {
     layoutSubtreeIfNeeded(); guard let one = named(name), let group = one.groups.visible.first(where: { $0.superview != nil }), let top = place(above, in: name), let foot = place(below, in: name) else { return [] }
@@ -426,6 +428,8 @@ extension Page {
     }
   }
   public func tool(_ name: String) -> String? { named(name)?.ink.tool?.rawValue }
+  /// The id of the first mark.
+  public func first(_ name: String) -> String? { named(name)?.ink.marks.first?.id }
   /// The selected mark, and whether the marks have the keyboard.
   public func chosen(_ name: String) -> String? { named(name)?.ink.chosen }
   public func inks(_ name: String) -> Bool { named(name).map { window?.firstResponder === $0.ink } == true }

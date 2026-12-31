@@ -2,11 +2,11 @@
 --- The marks of `plan.md` are the file `plan.md.marks.svg`:
 ---
 ---     <svg xmlns="http://www.w3.org/2000/svg">
----       <rect id="m1" data-on="two cups" x="16" y="40" width="70" height="24"><title>Box around “two cups”</title></rect>
----       <line id="m2" data-on="beans" data-to="shopping" x1="60" y1="90" x2="200" y2="140"/>
----       <text id="m3" data-on="beans" x="80" y="90">which ones?</text>
----       <path id="m4" data-on="oven" d="M10 200L14 204"/>
----       <g id="c1" data-on="two cups" data-state="open">
+---       <rect id="k3x9a7bq" data-on="two cups" x="16" y="40" width="70" height="24"><title>Box around “two cups”</title></rect>
+---       <line id="r7dm20xw" data-on="beans" data-to="shopping" x1="60" y1="90" x2="200" y2="140"/>
+---       <text id="b81kqz5t" data-on="beans" x="80" y="90">which ones?</text>
+---       <path id="y4tn6hce" data-on="oven" d="M10 200L14 204"/>
+---       <g id="p2vf93ja" data-on="two cups" data-state="open">
 ---         <title>Comment on “two cups”</title>
 ---         <text data-at="2026-12-29T05:01:15Z">is this enough?</text>
 ---         <text data-at="2026-12-29T05:03:40Z" data-by="+Claude">For four people, yes.</text>
@@ -28,6 +28,7 @@
 local Failure = require("cosmic.failure")
 local Fragment = require("lib.fragment")
 local Host = require("lib.host")
+local Ids = require("lib.ids")
 local Json = require("cosmic.json")
 local Lines = require("lib.lines")
 local Shape = require("cosmic.shape")
@@ -206,15 +207,6 @@ function Drawing.moved(marks: {Drawing.Mark}, its: Updates.Change, now: string, 
     out[i] = with(one, follows(one.on), if one.to ~= nil then follows(one.to!) else nil end)
   end
   return { marks = out, touched = touched }
-end
-
---- Returns an id that no mark of `marks` has: `letter` and a number.
-local function new_id(marks: {Drawing.Mark}, letter: string): string
-  local most = 0
-  for _, one in ipairs(marks) do
-    most = math.max(most, math.tointeger(tonumber(one.id:match("^" .. letter .. "(%d+)$") or "")) or 0)
-  end
-  return letter .. tostring(most + 1)
 end
 
 --- Returns `marks` with `mark`, in the place of the one with the same id.
@@ -404,7 +396,7 @@ function Drawing.taken(marks: {Drawing.Mark}, its: Host.Stroke, body: string): (
   local text = its.text or (if was ~= nil then was!.text else nil end)
   local fault = wrong(its.kind, at, path, text)
   if fault ~= nil then return nil, Failure.new("stroke: " .. fault) end
-  local id = its.id or new_id(marks, "m")
+  local id = its.id or Ids.new()
   if near == nil then
     return { id = id, kind = its.kind, on = was!.on, to = was!.to, points = at, path = path, text = text }
   end
@@ -551,10 +543,10 @@ function Drawing.talks(marks: {Drawing.Mark}, body: string, html: function(said:
 end
 
 --- Returns a new comment about the words of `body` from the byte `from` to before `past`.
-function Drawing.comment(marks: {Drawing.Mark}, body: string, from: integer, past: integer, said: Drawing.Said): Drawing.Mark
+function Drawing.comment(body: string, from: integer, past: integer, said: Drawing.Said): Drawing.Mark
   while from < past and body:find("^%s", from) ~= nil do from = from + 1 end
   while from < past and body:find("^%s", past - 1) ~= nil do past = past - 1 end
-  return { id = new_id(marks, "c"), kind = "comment", on = { from = from, past = past, text = body:sub(from, past - 1) }, says = { said } }
+  return { id = Ids.new(), kind = "comment", on = { from = from, past = past, text = body:sub(from, past - 1) }, says = { said } }
 end
 
 --- Returns the words of a place for a title.
@@ -717,7 +709,6 @@ function Drawing.read(text: string, body: string): ({Drawing.Mark}) | (nil, Fail
   if root == nil then return nil, why end
   if root.name ~= "svg" then return nil, Failure.new("the marks are not an <svg>") end
   local marks: {Drawing.Mark} = {}
-  local later: mut {Xml.Element} = {}
   local function take(one: Xml.Element): (true) | (nil, Failure)
     local kind, its = ELEMENTS[one.name], one.attributes
     if kind == nil then
@@ -772,13 +763,15 @@ function Drawing.read(text: string, body: string): ({Drawing.Mark}) | (nil, Fail
       end
     end
     local said: string? = if kind == "text" then String.trim(words) else nil end
-    local fault = if kind == "comment" and #says == 0 then "it has no <text>" else wrong(kind, points, its["d"], said) end
+    local fault = if kind == "comment" and #says == 0 then "it has no <text>" elseif kind == "comment" and (its["id"] or "") == "" then
+      'it has no id, such as id="k3x9a7bq"'
+      else wrong(kind, points, its["d"], said) end
     local id = its["id"] or ""
     if fault ~= nil then
       return nil, Failure.new("<" .. one.name .. (if id ~= "" then ' id="' .. id .. '"' else "" end) .. ">: " .. fault)
     end
     if id:find("^[%w_-]+$") == nil then
-      id = new_id(marks, if kind == "comment" then "c" else "m" end)
+      id = Ids.new()
     end
     marks = Drawing.put(marks, { id = id, kind = kind, on = place("data-on"), to = if its["data-to"] ~= nil then place("data-to") else nil end, points = points, path = if kind == "pen" then its["d"] else nil end, text = said,
       says = if kind == "comment" then says else nil end, closed = if kind == "comment" and its["data-state"] == "closed" then true else nil end })
@@ -787,15 +780,7 @@ function Drawing.read(text: string, body: string): ({Drawing.Mark}) | (nil, Fail
   for _, one in ipairs(Xml.children(root)) do
     if one.name == "title" or one.name == "desc" or one.name == "defs" or one.name == "style" then
       continue
-    elseif (one.attributes["id"] or "") == "" then
-      -- A new mark must not take the id of one that comes later in the file.
-      later[#later + 1] = one
-    else
-      local ok, fault = take(one)
-      if ok == nil then return nil, fault end
     end
-  end
-  for _, one in ipairs(later) do
     local ok, fault = take(one)
     if ok == nil then return nil, fault end
   end

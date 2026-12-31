@@ -280,7 +280,7 @@ local function test_a_file_keeps_each_kind_of_mark()
   local marks = assert(Drawing.read('<svg xmlns="http://www.w3.org/2000/svg"><defs/><rect id="m3" data-on="&quot;b&quot; &lt;c>&#10;d" data-on-box="1 2 3 4" x="1.5" y="2" width="30" height="20"/><line data-on="d" data-on-box="1 1 1 1" data-to="e" data-to-box="2 2 2 2" x1="1" y1="2" x2="3" y2="-4"/><text data-on="😀" x="5" y="6">is it &amp; so?</text><path d="M1 2L3 4M5 6" data-on=""/></svg>', body))
   local again = assert(Drawing.read(assert(Drawing.write(marks, body, "x")), body))
   assert(assert(Json.encode_any(Drawing.sent(marks, body))) == assert(Json.encode_any(Drawing.sent(again, body))))
-  assert(marks[1]!.points![3] == 31.5 and marks[2]!.id == "m4" and marks[3]!.text == "is it & so?")
+  assert(marks[1]!.points![3] == 31.5 and marks[1]!.id == "m3" and marks[2]!.id:find("^%l%w%w%w%w%w%w%w$") ~= nil and marks[3]!.text == "is it & so?")
   -- The page counts in UTF-16 units.
   local sent = Drawing.sent(marks, body)
   assert(sent[2]!.to!.from == 15, tostring(sent[2]!.to!.from))
@@ -296,6 +296,8 @@ local function test_a_file_with_something_else_says_so()
   assert(why('<path id="p" d="M1 1C2 2"/>'):find("can contain only M, L and numbers", 1, true) ~= nil)
   assert(why('<rect x="1" y="a" width="2" height="3"/>'):find("numbers", 1, true) ~= nil)
   assert(why("<text/>"):find("it has no words", 1, true) ~= nil)
+  -- A comment is named by its id, so each reader must get the same one.
+  assert(why("<g><text>why?</text></g>"):find("it has no id", 1, true) ~= nil)
 end
 
 --- Returns the words of a spot in the text of a window.
@@ -347,17 +349,17 @@ local function test_the_tag_has_the_tools_while_the_person_draws()
     desk:press("s.md", "Undo")
     drawn(desk, "s.md", "two cups")
     desk:press("s.md", "Redo")
-    drawn(desk, "s.md", "two cups Cook")
+    local both = drawn(desk, "s.md", "two cups Cook").marks!
     desk:press("s.md", "Erase")
     desk:text("+Errors", "Erase: click a mark first")
-    desk:window("s.md").held = { mark = "m1" }
+    desk:window("s.md").held = { mark = both[1]!.id }
     desk:press("s.md", "Erase")
     drawn(desk, "s.md", "Cook")
     desk:press("s.md", "Done")
     desk:commands("s.md", "Edit Get Del")
     assert(drawn(desk, "s.md", "Cook").tool == nil)
     -- The last mark takes the file with it.
-    desk:ctl("s.md", "erase m2")
+    desk:ctl("s.md", "erase " .. both[2]!.id)
     assert(desk:file("s.md.marks.svg") == nil)
   end, { files = { ["s.md"] = TEXT } })
 end
@@ -421,8 +423,7 @@ local function test_a_program_draws()
     drawn(desk, "s.md", "Cook")
     desk:put("s.md.marks.svg", "<svg><circle/></svg>")
     desk:text("+Errors", "<circle> is not a mark")
-    drawn(desk, "s.md", "Cook")
-    desk:ctl("s.md", "erase m1")
+    desk:ctl("s.md", "erase " .. drawn(desk, "s.md", "Cook").marks![1]!.id)
     assert(desk.refused ~= nil and desk:file("s.md.marks.svg") == "<svg><circle/></svg>")
     desk:ctl("s.md", "draw")
     desk:press("s.md", "Undo")
