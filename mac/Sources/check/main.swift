@@ -618,7 +618,11 @@ final class Spoken: Sound {
     if let fault { throw Fault(fault) }
     if waits { await withCheckedContinuation { waiting = $0 }; return }
     let say = Process(); say.executableURL = URL(fileURLWithPath: "/usr/bin/say"); say.arguments = ["-v", "Samantha", "-o", file.path, words]
-    try say.run(); say.waitUntilExit()
+    // `waitUntilExit` can miss the end of a short process on a thread without a run loop, and then it waits forever.
+    try await withCheckedThrowingContinuation { (went: CheckedContinuation<Void, Error>) in
+      say.terminationHandler = { _ in went.resume() }
+      do { try say.run() } catch { say.terminationHandler = nil; went.resume(throwing: error) }
+    }
   }
   func start(_ take: @escaping @Sendable (AVAudioPCMBuffer) -> Void, lost: @escaping @MainActor () -> Void) throws {
     started += 1; stopped = false; self.lost = lost
