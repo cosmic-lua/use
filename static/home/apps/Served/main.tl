@@ -91,7 +91,8 @@ Poll.run(function()
   Poll.spawn(function()
     -- How much of the log `told` has, in bytes. An offset has the same bytes also after /mnt/agent was away.
     local at = 0
-    local function takes(text: string)
+    --- Takes the whole lines of `text`, and returns what is after them.
+    local function takes(text: string): string
       local lines = text:match("^.*\n") or ""
       for line in lines:gmatch("([^\n]*)\n") do
         told:take(line)
@@ -99,11 +100,12 @@ Poll.run(function()
       at = at + #lines
       ready = true
       local _, _ = bell:try_send(true)
+      return text:sub(#lines + 1)
     end
     while true do
       -- First all that is there already: the window does not show an old question or an old failure as if it came now.
       local all, _ = Fs.read(talk .. "/log")
-      if all ~= nil then takes(all:sub(at + 1)) end
+      if all ~= nil then local _ = takes(all:sub(at + 1)) end
       local fd, _ = sys.open(talk .. "/follow", sys.O_RDONLY)
       if fd ~= nil then
         local rest = ""
@@ -111,10 +113,7 @@ Poll.run(function()
           local more, _ = sys.pread(fd, 65536, at + #rest)
           if more == nil or more == "" then break end
           rest = rest .. more
-          if more:find("\n", 1, true) ~= nil then
-            takes(rest)
-            rest = rest:match("[^\n]*$") or ""
-          end
+          if more:find("\n", 1, true) ~= nil then rest = takes(rest) end
         end
         local _, _ = sys.close(fd)
       end
