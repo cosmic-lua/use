@@ -92,13 +92,13 @@ local TASKS <const>: {string: Task} = {
     end,
   },
   show = {
-    solves = [=[i=$(cut -d ' ' -f 1 new/ctl); printf 'name calc.tl\nget\n' > $i/ctl; echo '/function total/' > $i/addr; echo show > $i/ctl]=],
+    solves = [=[printf 'name calc.tl\nget\n' > new/ctl; i=$(id calc.tl); echo '/function total/' > $i/addr; echo show > $i/ctl]=],
     files = { ["calc.tl"] = table.concat(lines, "\n") .. "\n" },
     asks = function(_: Desk): string return "Show me in a window where calc.tl defines the function total." end,
     is = function(desk: Desk): boolean return desk:has("calc.tl") ~= nil and desk:held("calc.tl"):find("total", 1, true) ~= nil end,
   },
   changed = {
-    solves = [=[i=$(cut -d ' ' -f 1 new/ctl); echo name +Unsaved > $i/ctl; grep ' changed ' index | cut -d ' ' -f 6 | grep md > $i/body]=],
+    solves = [=[l=$(grep ' changed ' index | cut -d ' ' -f 6 | grep md); echo name +Unsaved > new/ctl; echo "$l" > $(id +Unsaved)/body]=],
     files = { ["a.md"] = "a\n", ["b.md"] = "b\n", ["c.md"] = "c\n", ["d.md"] = "d\n" },
     asks = function(desk: Desk): string
       opens(desk, "a.md", "b.md", "c.md", "d.md")
@@ -130,7 +130,7 @@ local TASKS <const>: {string: Task} = {
     end,
   },
   place = {
-    solves = [=[for f in x.md y.md; do i=$(cut -d ' ' -f 1 columns/4/new/ctl); printf "name $f\nget\n" > $i/ctl; done]=],
+    solves = [=[for f in x.md y.md; do printf "name $f\nget\n" > columns/4/new/ctl; done]=],
     files = { ["x.md"] = "x\n", ["y.md"] = "y\n" },
     asks = function(desk: Desk): string
       columns(desk)
@@ -206,10 +206,80 @@ local TASKS <const>: {string: Task} = {
   },
 }
 
+--- Tasks that came after the first trial, so that no text and no file was changed for them.
+local LATER <const>: {string: Task} = {
+  copy = {
+    solves = [=[cat $(id draft.md)/body > ~/final.md]=],
+    files = { ["draft.md"] = "The first line.\n" },
+    asks = function(desk: Desk): string
+      opens(desk, "draft.md")
+      desk:types("draft.md", "A line that is not saved.\n")
+      return "Write the text that the window draft.md shows now into a new file final.md. Leave the window and the file draft.md as they are."
+    end,
+    is = function(desk: Desk): boolean
+      return desk:file("final.md") == "The first line.\nA line that is not saved.\n" and desk:file("draft.md") == "The first line.\n" and body(desk, "draft.md") == "The first line.\nA line that is not saved.\n"
+    end,
+  },
+  sort = {
+    solves = [=[i=$(id names.md); sort $i/body > ~/s; cat ~/s > $i/body]=],
+    files = { ["names.md"] = "Nora\nAda\nZoe\n" },
+    asks = function(desk: Desk): string
+      opens(desk, "names.md")
+      desk:types("names.md", "Kim\n")
+      return "Sort the lines in the window names.md from A to Z. Do not save the file."
+    end,
+    is = function(desk: Desk): boolean return body(desk, "names.md") == "Ada\nKim\nNora\nZoe\n" and desk:file("names.md") == "Nora\nAda\nZoe\n" end,
+  },
+  longest = {
+    solves = [=[echo q.md > ~/longest.txt]=],
+    files = { ["p.md"] = "one two three four\n", ["q.md"] = "one\n", ["r.md"] = "one two\n" },
+    asks = function(desk: Desk): string
+      opens(desk, "p.md", "q.md", "r.md")
+      desk:types("q.md", "a line that is longer than all the others here\n")
+      return "Which of the windows p.md, q.md and r.md shows the longest text now? Write only its name into the file longest.txt."
+    end,
+    is = function(desk: Desk): boolean return String.trim(desk:file("longest.txt") or "") == "q.md" end,
+  },
+  move = {
+    solves = [=[echo 'move 3' > $(id plan.md)/ctl]=],
+    files = { ["plan.md"] = "plan\n", ["other.md"] = "other\n" },
+    asks = function(desk: Desk): string
+      columns(desk)
+      opens(desk, "plan.md", "other.md")
+      first(desk)
+      return "Move the window plan.md to column 3."
+    end,
+    is = function(desk: Desk): boolean return there(desk, 3, "plan.md") and not there(desk, 3, "other.md") and body(desk, "plan.md") == "plan\n" end,
+  },
+  build = {
+    solves = [=[echo 'sh make.sh' >> $(id +Cons)/body; sleep 2; grep '^built' $(id +Cons)/body > ~/result.txt]=],
+    files = { ["make.sh"] = "echo start\necho built $((7 * 1201))-$KEY\n" },
+    asks = function(desk: Desk, arm: string): string
+      local app = if arm == "tools" then "Shell" else "Cons" end
+      desk:line("home.md", app)
+      desk:text("+" .. app, "$ ")
+      desk:types("+" .. app, "export KEY=blue\n")
+      desk:settle()
+      return "Run the script make.sh in the shell that waits in the window +" .. app .. ", because the shell has a variable that the script needs. Then write the last line that the script printed into the file result.txt."
+    end,
+    is = function(desk: Desk): boolean return String.trim(desk:file("result.txt") or "") == "built 8407-blue" end,
+  },
+  insert = {
+    solves = [=[echo '/Buy bread.*\n/a/Buy milk.\n/' > $(id list.md)/edit]=],
+    files = { ["list.md"] = LIST },
+    asks = function(desk: Desk): string
+      opens(desk, "list.md")
+      desk:types("list.md", "Call Ana.\n")
+      return "Add the line Buy milk. after the line about bread in the window list.md. Do not save the file."
+    end,
+    is = function(desk: Desk): boolean return body(desk, "list.md") == "Buy bread.\nBuy milk.\nCall the plumber today.\nWater the plants.\nCall Ana.\n" and desk:file("list.md") == LIST end,
+  },
+}
+
 local arm, name, n, out = arg[1]!, arg[2]!, arg[3]!, arg[4]!
 
 Poll.run(function()
-  local task = assert(TASKS[name])
+  local task = assert(TASKS[name] or LATER[name])
   local solves = arm == "solve"
   local files: mut {string: string | false} = { ["agent.md"] = assert(Fs.read("trial/" .. (if solves then "files" else arm end) .. ".md")), ["guide/acme.md"] = false }
   if arm ~= "tools" then files["guide/win.md"] = false end
