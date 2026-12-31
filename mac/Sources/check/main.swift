@@ -601,6 +601,11 @@ let under_ = page.tops[row_[1]] ?? -1; page.line(row_[0], words); settle(); expe
 page.clear(row_[0]); settle(); expect("and then it is one row again", page.height(row_[0])! < 36, page.height(row_[0]) as Any);
 until("all windows are in view again", page.lettered(place_)) { page.lettered(place_).seen.count == many_ }; settle()
 for name in ["one.txt", "two.txt", "three.txt"] { page.press("Del", in: name); until("\(name) closes", page.names) { page.tag(name) == nil } }
+// With one column in view, the new one moves there.
+page.press("Show 1 Column", in: nil); settle(); page.motion = true
+let count_ = page.names.count; page.clicks("Newcol", in: nil); until("Newcol takes the cursor and the pointer to the tag of the new column", page.ends(mouse_) as Any) { page.settled && page.ends(mouse_).map { $0.column == count_ + 1 && $0.pointed } == true }
+page.motion = false; page.types("Delcol"); page.enter(); until("where a line can close it", page.names) { page.names.count == count_ }
+page.press("Show 2 Columns", in: nil)
 settle(); page.points(nil)
 
 // Speech. The sound comes from a file, which `say` writes.
