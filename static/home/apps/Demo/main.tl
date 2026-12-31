@@ -95,6 +95,10 @@ local steps <const>: {Step} = {
       assert(Win.act(agent, "show"))
       assert(Win.type(agent, "Comments demo/", true))
       pause()
+      -- A text that comes before the agent reads it would only be a text of the window.
+      while Win.find(agent) ~= nil and Win.find(agent)!.state == "" do
+        assert(Clock.sleep(Clock.ms(20)))
+      end
       assert(Win.add(agent .. "/body", "Comments demo/"))
       -- The agent begins a moment later.
       pause()

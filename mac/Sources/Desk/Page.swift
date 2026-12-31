@@ -103,7 +103,7 @@ public final class Page: NSView, Owner {
       if piece.press != nil { self.tag_.press(to) } else { self.write("page/ctl", "plumb \(to)") }
     }
     numbers.go = { [weak self] in self?.go(column: $0) }
-    numbers.swaps = { [weak self] from, to in if let self, self.strip.columns.indices.contains(from - 1) { self.write("\(self.strip.columns[from - 1].id)/ctl", "swap \(to)") } }
+    numbers.swaps = { [weak self] from, to in if let self, case let all = self.strip.columns, all.indices.contains(from - 1), all.indices.contains(to - 1) { self.write("\(all[from - 1].id)/ctl", "swap \(all[to - 1].id)") } }
     dress()
   }
   required init?(coder: NSCoder) { fatalError() }
@@ -578,7 +578,7 @@ public final class Page: NSView, Owner {
     }
     let onto = numbers.onto; ends()
     hand.clicked(); hand.asks()
-    if let onto { if strip.column(of: id) != onto - 1 { hand.carried = id }; return write("\(id)/ctl", "move \(onto)") }
+    if let onto { if strip.column(of: id) != onto - 1 { hand.carried = id }; return write("\(id)/ctl", "move \(strip.columns.indices.contains(onto - 1) ? strip.columns[onto - 1].id : String(onto))") }
     if !moved { hand.sized = id; return write("\(id)/ctl", "size") }
     asks(id, act); hold(id)
   }
@@ -631,12 +631,12 @@ public final class Page: NSView, Owner {
   // MARK: The view
 
   /// Moves the view by `by` columns.
-  func turn(by: Int) { if map == nil { write("page/ctl", "turn \(by)") } }
+  func turn(by: Int) { if map == nil { write("page/ctl", "turn \(by) \(strip.columns.isEmpty ? "" : strip.columns[strip.at].id)") } }
   /// Goes to the column with the number `n`, from 1: to the window in it where the person was last.
   func go(column n: Int) {
     guard strip.columns.indices.contains(n - 1) else { return }
     if let map { return map.close(strip.columns[n - 1].id) }
-    write("page/ctl", "column \(n)")
+    write("page/ctl", "column \(strip.columns[n - 1].id)")
   }
   /// Makes a window active. With `named`, the program has named it.
   func choose(_ one: WindowView, named: Bool = false) {

@@ -66,6 +66,8 @@ local function serve()
   if assert(Win.read(own .. "/body")) == "" then
     say("*A scripted agent, for the demo.*\n\n")
   end
+  -- The demo waits for this before it writes to the agent.
+  State.idle()
   for text in Win.texts() do
     State.working()
     local _, _, message = Win.sender(text)

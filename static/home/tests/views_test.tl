@@ -22,7 +22,7 @@ end
 
 local function test_a_form_keeps_its_values_in_the_text()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb f.md")
+    desk:line("home.md", "plumb f.md")
     local f = desk:drawn("f.md", "<input")
     desk:drawn("f.md", "<progress")
     desk:drawn("f.md", 'class="bar"')
@@ -78,7 +78,7 @@ end
 
 local function test_a_chart_shows_the_time_of_the_person()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb c.md")
+    desk:line("home.md", "plumb c.md")
     desk:drawn("c.md", "2026-12-28 20:00")
     desk:write("page/room", '{"width":1000,"zone":"America/Los_Angeles","parts":[]}')
     desk:drawn("c.md", "2026-12-28 12:00")
@@ -87,7 +87,7 @@ end
 
 local function test_quick_changes_in_a_form_all_find_their_places()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb f.md")
+    desk:line("home.md", "plumb f.md")
     desk:drawn("f.md", "<input")
     -- The view needs more time than the person, so the page still has the places of the first text.
     fill(desk, "f.md", 1, 7, "fix flakes", "fix flakes and more words", "task")
@@ -101,7 +101,7 @@ end
 
 local function test_a_quick_change_of_an_empty_field_finds_its_place()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb f.md")
+    desk:line("home.md", "plumb f.md")
     desk:drawn("f.md", "<input")
     fill(desk, "f.md", 1, 7, "a", "abcdef", "task")
     fill(desk, "f.md", 1, #"task: a\nnote: " + 1, "", "x", "note")
@@ -111,7 +111,7 @@ end
 
 local function test_quick_changes_find_the_nearest_of_two_steps_with_one_name()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb f.md")
+    desk:line("home.md", "plumb f.md")
     desk:drawn("f.md", "<input")
     fill(desk, "f.md", 1, 4, "x", "longer", "t")
     fill(desk, "f.md", 1, #"t: x\ns: [ ]\ns: " + 1, "[ ]", "[x]", "s")
@@ -123,11 +123,11 @@ end
 
 local function test_a_change_of_an_empty_field_after_that_of_a_program_changes_no_other_line()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb f.md")
+    desk:line("home.md", "plumb f.md")
     desk:put("open", "")
     desk:drawn("f.md", "<input")
     assert(Fs.remove(desk.home .. "/open"))
-    desk:line("home.md", "printf '```slow\\nnew: yes\\na: x\\nb: \\n```\\n' | win write " .. desk:window("f.md").id .. "/body")
+    desk:line("home.md", "printf '```slow\\nnew: yes\\na: x\\nb: \\n```\\n' > " .. desk:at("f.md") .. "/body")
     desk:text("f.md", "new: yes")
     fill(desk, "f.md", 1, #"a: x\nb: " + 1, "", "Q", "b")
     desk:put("open", "")
@@ -138,7 +138,7 @@ end
 
 local function test_a_fault_in_a_view_shows_in_its_block()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb g.md")
+    desk:line("home.md", "plumb g.md")
     local g = desk:drawn("g.md", 'class="fault"')
     desk:drawn("g.md", "<progress")
     assert(g.html:find("views/big.tl", 1, true) ~= nil, g.html)
@@ -149,17 +149,17 @@ end
 
 local function test_the_last_text_of_a_fast_program_shows()
   Desk.run(function(desk)
-    desk:line("home.md", "win run sh fast.sh")
+    desk:starts("sh fast.sh")
     desk:text("+sh", "n 9/9")
     desk:wait("the full meter", function(): true?
       return if desk:window("+sh").html:find('value="1"', 1, true) ~= nil then true else nil end
     end)
-  end, { files = { ["fast.sh"] = "win write ctl view\nfor i in 1 2 3 4 5 6 7 8 9; do printf '```meter\\nn %s/9\\n```\\n' $i | win write body; done\n" } })
+  end, { files = { ["fast.sh"] = "echo view > /mnt/acme/$winid/ctl\nfor i in 1 2 3 4 5 6 7 8 9; do printf '```meter\\nn %s/9\\n```\\n' $i > /mnt/acme/$winid/body; done\n" } })
 end
 
 local function test_the_clock_shows_the_time_as_its_form_says()
   Desk.run(function(desk)
-    desk:line("home.md", "win run Clock")
+    desk:starts("Clock")
     desk:wait("the time", function(): true?
       return if desk.page_status:find("%d:%d%d") ~= nil then true else nil end
     end)
@@ -179,16 +179,16 @@ end
 
 local function test_a_text_gets_the_colors_of_its_language()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb a.tl")
+    desk:line("home.md", "plumb a.tl")
     local id = desk:window("a.tl").id
     local said = desk:heard("colors", function(said): boolean return said.id == id end)
     -- The positions count UTF-16 units, each from the one before.
     local strings, comments = table.concat(said.colors!["string"]!, ","), table.concat(said.colors!["comment"]!, ",")
     assert(strings == "10,7" and comments == "18,11", strings .. " " .. comments)
     local before = #desk.said
-    desk:line("home.md", "win plumb b.txt")
+    desk:line("home.md", "plumb b.txt")
     desk:window("b.txt")
-    desk:line("home.md", "win plumb m.md")
+    desk:line("home.md", "plumb m.md")
     desk:drawn("m.md", '<span class="c-keyword">local</span>')
     for i = before + 1, #desk.said do
       assert(desk.said[i]!.kind ~= "colors", "a text without a language has colors")
@@ -314,7 +314,7 @@ end
 --- The host keeps the rendered text while the window shows the source. Then it gets only what changed, also if a view is gone.
 local function test_the_source_keeps_the_rendered_text()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb g.md")
+    desk:line("home.md", "plumb g.md")
     local id = desk:drawn("g.md", "HELLO").id
     local function sent(from: integer): string
       local out: mut {string} = {}
@@ -331,12 +331,12 @@ local function test_the_source_keeps_the_rendered_text()
     desk:press("g.md", "Edit")
     desk:text("g.md", "```big")
     local before = #desk.said + 1
-    desk:line("home.md", "printf '```big\\nhello\\n```\\n\\none\\n\\nthree\\n' | win write g.md/body")
+    desk:line("home.md", "printf '```big\\nhello\\n```\\n\\none\\n\\nthree\\n' > " .. desk:at("g.md") .. "/body")
     desk:press("g.md", "View")
     desk:drawn("g.md", "three")
     assert(sent(before) == "<p>three</p>\n", sent(before))
     desk:press("g.md", "Edit")
-    desk:line("home.md", "win plumb h.md")
+    desk:line("home.md", "plumb h.md")
     desk:drawn("h.md", "HI")
     desk:line("home.md", "rm ~/views/big.tl")
     desk:drawn("h.md", 'class="language-big"')

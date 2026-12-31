@@ -332,7 +332,7 @@ end
 
 local function test_the_tag_has_the_tools_while_the_person_draws()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb s.md")
+    desk:line("home.md", "plumb s.md")
     desk:commands("s.md", "Edit Get Del")
     desk:press("s.md", "Draw")
     desk:commands("s.md", "Edit Get Del Pen Arrow Box Text Erase Done")
@@ -365,7 +365,7 @@ end
 
 local function test_the_marks_follow_an_edit_and_stay_after_a_reload()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb s.md")
+    desk:line("home.md", "plumb s.md")
     desk:press("s.md", "Edit")
     box(desk, "s.md", "two cups")
     desk:type("s.md", "Now:\n" .. TEXT)
@@ -385,7 +385,7 @@ end
 
 local function test_lines_soon_after_each_other_are_one_mark()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb s.md")
+    desk:line("home.md", "plumb s.md")
     desk:press("s.md", "Draw")
     local from, text = desk:place("s.md", "two"), "two"
     local words: {Host.Word} = { { from = 0, to = 3, x = 0, y = 0, w = 30, h = 20 } }
@@ -412,9 +412,9 @@ end
 
 local function test_a_program_draws()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb s.md")
+    desk:line("home.md", "plumb s.md")
     desk:window("s.md")
-    desk:line("home.md", "echo '<svg><rect data-on=\"two cups\"/></svg>' | win write s.md/drawing; win cat s.md/drawing")
+    desk:line("home.md", "echo '<svg><rect data-on=\"two cups\"/></svg>' > " .. desk:at("s.md") .. "/drawing; cat " .. desk:at("s.md") .. "/drawing")
     drawn(desk, "s.md", "two cups")
     desk:text("+echo", "Box around “two cups”")
     -- The file works too, and a fault in it does not remove the marks.
@@ -432,7 +432,7 @@ end
 
 local function test_undo_leaves_the_other_marks_on_their_words()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb s.md")
+    desk:line("home.md", "plumb s.md")
     desk:press("s.md", "Edit")
     box(desk, "s.md", "beans, and")
     box(desk, "s.md", "Cook")
@@ -446,7 +446,7 @@ end
 
 local function test_an_empty_text_keeps_the_marks_of_its_file()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb s.md")
+    desk:line("home.md", "plumb s.md")
     drawn(desk, "s.md", "-")
     box(desk, "s.md", "")
     assert(desk:file("s.md.marks.svg")!:find('data-on-was="Cook"', 1, true) ~= nil)
@@ -485,7 +485,7 @@ local function rest() assert(Clock.sleep(Clock.ms(700))) end
 
 local function test_marks_follow_a_change_in_a_form()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb s.md")
+    desk:line("home.md", "plumb s.md")
     desk:press("s.md", "Draw")
     box(desk, "s.md", "Soup")
     rest()

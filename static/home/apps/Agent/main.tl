@@ -334,8 +334,8 @@ local CALLS <const>: {string: function(input: Tools.Object, context: Tools.Conte
   shell = function(input: Tools.Object, context: Tools.Context): Tools.Result
     local line, ends = word(input, "line"), end_of(context)
     step("ran `` " .. (String.split(line, "\n")[1] or "") .. " ``")
-    -- `win state` in this line prints the report of the line, so that it does not replace the state of the agent.
-    local script = "export REPORTS=print FROMID=$WINDOWID; " .. (Env.get("COMMANDS") or "") .. line
+    -- `todo` in this line prints its list, which the agent then shows.
+    local script = "export REPORTS=print FROMID=$winid; " .. (Env.get("COMMANDS") or "") .. line
     local env = Env.all()
     env["AGENT"] = own_kind()
     local handle, why = Child.start({ assert(Proc.executable()), "sh", "-c", script }, { env = env, stdin = "null", stdout = "stream", stderr = "stdout", timeout_ns = if ends ~= nil then math.max(ends - Clock.monotonic_ns(), 1) else Child.FOREVER end })

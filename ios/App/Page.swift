@@ -415,13 +415,13 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     if !one.isDescendant(of: last(strip.columns[strip.at]) ?? column) { endEditing(true) }
   }
   /// Moves the view by `by` columns.
-  private func turn(by: Int) { write("page/ctl", "turn \(by)") }
+  private func turn(by: Int) { write("page/ctl", "turn \(by) \(strip.columns.isEmpty ? "" : strip.columns[strip.at].id)") }
   /// Whether a window is in view. On a phone, each one of the column is.
   func visible(_ one: WindowView) -> Bool { strip.seen.contains { strip.columns[$0].windows.contains { $0.id == one.id && (small || $0.seen) } } }
   /// Goes to the column with the number `n`, from 1: to the window in it where the person was last.
   func go(column n: Int) {
     guard strip.columns.indices.contains(n - 1) else { return }
-    folds(); setNeedsLayout(); write("page/ctl", "column \(n)")
+    folds(); setNeedsLayout(); write("page/ctl", "column \(strip.columns[n - 1].id)")
   }
   /// The window of a column that a phone shows: the one where the person was last.
   private func last(_ column: Message.Column) -> WindowView? {

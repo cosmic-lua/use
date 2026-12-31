@@ -18,7 +18,7 @@ local AT <const> = "n => { const {left, width, bottom} = its.window('t.md').quer
 
 local function opens(it: Page)
   it:put("t.md", TEXT)
-  it:line("home.md", "win plumb t.md")
+  it:line("home.md", "plumb t.md")
   it:is("the times", "its.window('t.md')?.querySelectorAll('time').length", 3)
   it:still()
 end

@@ -23,12 +23,14 @@ end
 
 --- In raw mode the text is no part of the body: the program gets it as it is, and shows it itself if it wants to.
 local class Cons
-  sent: mut {Sent}
+  mut sent: mut {Sent}
   --- Whether Enter only breaks the line, and `Send` sends the whole draft (hold mode).
   mut hold: boolean
   --- Whether the console is in raw mode, and the texts that the program has not read there.
   raw: boolean
   texts: mut {string}
+  --- Whether the console stays after the program has ended. The next text then starts the program again.
+  mut keeps: boolean
   --- The number of programs that read.
   mut readers: integer
   --- Whether the window shows a file, and whether as a page. It does that again when nobody reads and Enter does not only break the line.
@@ -87,6 +89,14 @@ local class Cons
     return first:sub(1, count), false
   end
 
+  --- Returns a console for the next start of the program, with the texts that this one has not read. It ends the reads of this one.
+  function again(self): Cons
+    self:close()
+    local cons = Cons.new(false, self.rendered, if self.raw then self.texts else nil end)
+    cons.keeps, cons.sent = self.keeps, self.sent
+    return cons
+  end
+
   --- Ends each read that waits, and each later one.
   function close(self)
     self.closed = true
@@ -97,7 +107,7 @@ end
 --- Returns the console of a window. `guest` and `rendered` are the fields of that name. `texts` are those of a console in raw mode, which this one is then
 --- too.
 function Cons.new(guest: boolean, rendered: boolean, texts?: mut {string}): Cons
-  return { sent = {}, hold = false, raw = texts ~= nil, texts = texts or {}, readers = 0, guest = guest, rendered = rendered, closed = false, news = Poll.notifier() }
+  return { sent = {}, hold = false, keeps = false, raw = texts ~= nil, texts = texts or {}, readers = 0, guest = guest, rendered = rendered, closed = false, news = Poll.notifier() }
 end
 
 --- Returns the place `place`, a number of bytes before it, after a change of the text. A text that comes in at the place itself goes behind it.

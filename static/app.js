@@ -570,7 +570,7 @@ function handle(part, into) {
       for (const parts of before.keys()) parts.lay();
     };
     addEventListener('pointermove', move, {signal});
-    addEventListener('pointerup', () => { end(); if (onto) write(`${part.id}/ctl`, `move ${onto.dataset.n}`); else if (!moved) press(); else if (to.across) write(`${part.id}/ctl`, `move ${columns.all.indexOf(part) + 1}`); else write(`${part.id}/ctl`, `drop ${column_of(to).id} ${Math.round(last.clientY - to.box.start)}`); }, {signal});
+    addEventListener('pointerup', () => { end(); if (onto) write(`${part.id}/ctl`, `move ${columns.all[onto.dataset.n - 1]?.id ?? onto.dataset.n}`); else if (!moved) press(); else if (to.across) write(`${part.id}/ctl`, `move ${columns.all.indexOf(part) + 1}`); else write(`${part.id}/ctl`, `drop ${column_of(to).id} ${Math.round(last.clientY - to.box.start)}`); }, {signal});
     addEventListener('pointercancel', () => { end(); back(); for (const parts of before.keys()) parts.lay(); }, {signal});
   });
   box.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); press(); } });
@@ -666,7 +666,7 @@ const view = {
   /** Ends a move: the view stands still at its place. */
   rest() { this.goal = undefined; columns.element.style.scrollSnapType = ''; this.place(); },
   /** Goes to the column with the number `n`: to the window in it where the person was last. */
-  go(n) { if (map.on) map.close(); if (columns.all[n - 1]) write('page/ctl', `column ${n}`); },
+  go(n) { if (map.on) map.close(); if (columns.all[n - 1]) write('page/ctl', `column ${columns.all[n - 1].id}`); },
   /** Returns the window of `column` where the person was last. A scroll shows it before the program does. */
   last({windows: {all}, was}) { return all.includes(was) ? was : all[0]; },
   /** After a scroll by the person, the column at the left side of the page is the first one. */
@@ -785,7 +785,7 @@ const view = {
       onto?.classList.remove('onto'); const one = document.elementFromPoint(event.clientX, event.clientY)?.closest('.numbers > button');
       onto = one && one !== numbers.children[n - 1] ? one : undefined; onto?.classList.add('onto');
     }, {signal});
-    addEventListener('pointerup', () => { const to = onto; end(); if (to) write(`${columns.all[n - 1].id}/ctl`, `swap ${to.dataset.n}`); }, {signal});
+    addEventListener('pointerup', () => { const to = onto; end(); if (to) write(`${columns.all[n - 1].id}/ctl`, `swap ${columns.all[to.dataset.n - 1].id}`); }, {signal});
     addEventListener('pointercancel', end, {signal});
   },
   /** Draws the numbers of the columns at the top of the page. */

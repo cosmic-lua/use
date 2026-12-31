@@ -12,8 +12,8 @@ local function test_a_line_runs_in_its_own_window()
     desk:drawn("home.md", "<h1>use</h1>")
     desk:line("home.md", "echo hi")
     assert(desk:text("+echo", "hi").body == "hi\n", desk:picture())
-    desk:line("home.md", "win ls")
-    desk:text("+win", "home.md")
+    desk:line("home.md", "cat /mnt/acme/index")
+    desk:text("+cat", "home.md")
   end)
 end
 

@@ -56,7 +56,7 @@ end
 
 local function test_the_program_says_what_the_signs_show()
   Desk.run(function(desk)
-    desk:line("home.md", "win run --column 3 sh job.sh")
+    desk:starts("sh job.sh", 3)
     desk:text("+sh", "begins\n")
     local id = desk:window("+sh").id
     local function shows(state: string?, about: string)
@@ -84,7 +84,7 @@ local function test_the_program_says_what_the_signs_show()
     assert(desk:row("+sh").letter == "a")
     local words = desk:heard("words", function(one: Host.Message): boolean return one.id == id end)
     assert(words.prints == true)
-  end, { files = { ["job.sh"] = "echo begins\nwin state blocked 'Which one?'\nwhile [ ! -e go1 ]; do sleep 0.02; done\nwin state done\n" } })
+  end, { files = { ["job.sh"] = "echo begins\necho waits Which one? > /mnt/acme/$winid/status\nwhile [ ! -e go1 ]; do sleep 0.02; done\necho done > /mnt/acme/$winid/status\n" } })
 end
 
 local function test_a_program_asks_for_a_key()

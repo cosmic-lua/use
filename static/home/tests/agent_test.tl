@@ -106,7 +106,7 @@ local function test_an_agent_without_its_session()
     desk:text("+OpenRouter", "I heard one")
     desk:status("+OpenRouter", "done")
     -- The window empties its tag a little late, so words typed there at once can get lost.
-    desk:write(desk:id_of("+OpenRouter") .. "/say", "two")
+    desk:say("+OpenRouter", "two")
     desk:text("+OpenRouter", "I heard two")
     desk:status("+OpenRouter", "done")
     assert(Fs.remove_tree(folder))
@@ -128,7 +128,7 @@ local function test_an_agent_without_its_session()
     last:text("+OpenRouter", "This conversation is not stored: ")
     last:text("+OpenRouter", "I heard five")
     last:status("+OpenRouter", "done")
-    last:write(last:id_of("+OpenRouter") .. "/say", "six")
+    last:say("+OpenRouter", "six")
     last:text("+OpenRouter", "I heard six")
     last:close()
   end)
@@ -152,7 +152,7 @@ local function test_two_agents_write_to_one_another()
     end
     return "ok"
   end, function(desk, _)
-    desk:line("home.md", "win run OpenRouter maker/played")
+    desk:starts("OpenRouter maker/played")
     desk:status("+OpenRouter2", "idle")
     desk:line("+OpenRouter", "ask it")
     desk:text("+OpenRouter", "It says: It is heron.")
@@ -190,7 +190,7 @@ local function test_an_agent_works_through_three_others()
       return "So far: " .. table.concat(results, ", ")
     end
     if said:find("three agents", 1, true) ~= nil then
-      return Model.sh("for n in 1 2 3; do win run -i --column 3 OpenRouter maker/played; done; for n in 2 3 4; do win wait +OpenRouter$n; done > /dev/null")
+      return Model.sh("for n in 1 2 3; do exec 3<> /mnt/acme/new/ctl; printf 'from %s\\ncolumn 3\\nrun OpenRouter maker/played\\n' $winid >&3; read id <&3; echo $id; exec 3>&-; done; while [ $(grep -c 'OpenRouter[234].*idle' /mnt/acme/index) != 3 ]; do sleep 0.1; done")
     end
     return "Understood."
   end, function(desk, _)
@@ -264,7 +264,7 @@ local function test_an_agent_shows_the_steps_of_its_task()
     if role == "user" and said:find("list", 1, true) ~= nil then return "I see your change." end
     if role == "user" then return "ok" end
     results = results + 1
-    if results == 1 then return Model.sh("win todo '[x] Mine'") end
+    if results == 1 then return Model.sh("todo '[x] Mine'") end
     if results == 2 then return todo("- [x] Read `a/b\\c`\n- [~] Add\n- [ ] Test") end
     while not goes do
       assert(Clock.sleep(Clock.ms(5)))
@@ -350,7 +350,7 @@ end
 
 local function test_a_script_shows_a_list()
   Model.run(function() return "ok" end, function(desk)
-    desk:line("home.md", "printf begins; for n in 1 2; do win todo '[x] Build' \"[~] Push $n\" Test; done")
+    desk:line("home.md", "printf begins; for n in 1 2; do todo '[x] Build' \"[~] Push $n\" Test; done")
     desk:over("+printf")
     local body = desk:text("+printf", "Push 2").body
     assert(body == "begins\n```todo\n[x] Build\n[~] Push 2\n[ ] Test\n```\n", body)
@@ -462,11 +462,10 @@ local function test_lines_wait_for_the_key_in_their_order()
       desk:line("home.md", "OpenRouter maker/played")
       desk:text("+OpenRouter", "needs a key of OpenRouter")
       -- Not by the tag: a line that is typed there before the window clears the last one gets lost.
-      local say <const> = desk:id_of("+OpenRouter") .. "/say"
-      desk:write(say, "the first line")
-      desk:write(say, "the second line")
+      desk:say("+OpenRouter", "the first line")
+      desk:say("+OpenRouter", "the second line")
       desk:ctl("+OpenRouter", "typed key:openrouter.ai")
-      desk:write(say, "the third line")
+      desk:say("+OpenRouter", "the third line")
       desk:text("+OpenRouter", "the third line")
       local body = desk:window("+OpenRouter").body
       local first, second, third = body:find("the first line", 1, true), body:find("the second line", 1, true), body:find("the third line", 1, true)

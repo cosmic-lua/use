@@ -40,6 +40,8 @@ local record Acme
     --- Whether Enter only breaks the line.
     holds: boolean
     raw: boolean
+    --- Whether the next text starts the program again after it has ended.
+    keeps: boolean
   end
 
   record Column
@@ -109,6 +111,8 @@ local record Acme
     hold: function(id: string, holds: boolean): (true) | (nil, Failure)
     --- Sets whether the program shows what it gets itself (raw mode).
     raw: function(id: string, raw: boolean): (true) | (nil, Failure)
+    --- Sets whether the window stays one for its program after that has ended: the next text starts the program again.
+    keep: function(id: string, keeps: boolean): (true) | (nil, Failure)
     --- Moves the output point to `bytes` bytes after the start.
     point: function(id: string, bytes: integer): (true) | (nil, Failure)
     --- Prints a text in the window `+Errors` of the folder of the window.
@@ -428,7 +432,7 @@ local class Files
     return nil, Failure.new(word .. ": a screen has no such command. It has column NAME, window ID, show 2 columns 3 windows, do ID LINE, back, left, right, map, talk, draw, lock, switch NAME and restart")
   end
 
-  --- `ctl` of a window: the commands of acme(4), and those of `win write ID/ctl` (guide/win.md).
+  --- `ctl` of a window: the commands of acme(4), and those of the page (guide/acme.md).
   function control(self, id: string, line: string): (true) | (nil, Failure)
     local word, rest = line:match("^%s*(%S+)%s*(.-)%s*$")
     local window = self.page.window(id)
@@ -711,15 +715,16 @@ local class Files
     elseif name == "consctl" then
       return {
         read = reads(function(window: Acme.Window): string
-          return (if window.holds then "holdon\n" else "holdoff\n" end) .. (if window.raw then "rawon\n" else "rawoff\n" end)
+          return (if window.holds then "holdon\n" else "holdoff\n" end) .. (if window.raw then "rawon\n" else "rawoff\n" end) .. (if window.keeps then "keepon\n" else "keepoff\n" end)
         end),
         append = writes(function(_: Acme.Window, data: string): (true) | (nil, Failure)
           return self:lines(data, function(line: string): (true) | (nil, Failure)
             local word = String.trim(line)
             if word == "" then return true end
             if word == "rawon" or word == "rawoff" then return page.raw(id, word == "rawon") end
+            if word == "keepon" or word == "keepoff" then return page.keep(id, word == "keepon") end
             if word ~= "holdon" and word ~= "holdoff" then
-              return nil, Failure.new(word .. ": write holdon, holdoff, rawon or rawoff")
+              return nil, Failure.new(word .. ": write holdon, holdoff, rawon, rawoff, keepon or keepoff")
             end
             return page.hold(id, word == "holdon")
           end)

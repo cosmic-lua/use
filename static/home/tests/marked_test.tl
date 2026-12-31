@@ -51,7 +51,7 @@ end
 
 local function test_a_raw_window_shows_more()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb s.md")
+    desk:line("home.md", "plumb s.md")
     desk:drawn("s.md", "word")
     desk:write(desk:window("s.md").id .. "/marks", "x.md\n\nword")
     local function count(n: integer)
@@ -71,7 +71,7 @@ end
 
 local function test_a_mark_follows_its_words()
   Desk.run(function(desk)
-    desk:line("home.md", "win plumb s.txt")
+    desk:line("home.md", "plumb s.txt")
     local id = desk:window("s.txt").id
     desk:write(id .. "/marks", "cups")
     local function at(from: integer)
