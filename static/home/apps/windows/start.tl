@@ -17,6 +17,7 @@ local Model = require("apps.windows.model")
 local Own = require("lib.own")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
+local Snarf = require("lib.snarf")
 local Speed = require("lib.speed")
 local State = require("lib.state")
 local String = require("cosmic.string")
@@ -88,7 +89,7 @@ function Start.got(name: string, order?: string): (string) | (nil, Failure)
   local there, why = Fs.status(path)
   if there == nil then return nil, why end
   if there.is_dir then return Folder.text(path .. "/", order) end
-  if Acme.waits(path) then
+  if Acme.waits(path) or Snarf.waits(path) then
     return nil, Failure.new(name .. ": a window cannot show this file. Read it with a command, such as cat")
   end
   local data, unread = Fs.read(path)

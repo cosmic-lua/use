@@ -306,6 +306,10 @@ function Files.write(path: string, data: string, person: boolean, own?: boolean,
     going.info = data
     return true
   end
+  if person and path == "page/snarf" then
+    if going.snarf ~= nil then going.snarf!.answers(data) end
+    return true
+  end
   -- The answer to `sel`. It is no act of the person, so the active window stays the same.
   local chosen = if person then parts[path:match("^(%w+)/sel$") or ""] else nil end
   if chosen ~= nil then

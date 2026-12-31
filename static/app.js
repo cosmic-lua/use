@@ -6,6 +6,7 @@ import {Measures, browser, named, watch} from './measure.js';
 import {Drawing} from './drawing.js';
 import {Shown, change, hidden, moved, shifted} from './folds.js';
 import {Talk, Wave} from './talk.js';
+import {clipboard} from './snarf.js';
 import './times.js';
 
 /** Returns an element with a class and its children. */
@@ -2317,6 +2318,7 @@ const TEXTS = {tag: 'tag', cursor: 'tag', body: 'body', more: 'body', draft: 'dr
 const heard = {
   sel(_, one) { if (one) write(`${one.id}/sel`, JSON.stringify(one.dot)); },
   info({keys, tailnet}) { facts().then(its => write('page/info', JSON.stringify({...its, keys, tailnet}))); },
+  snarf(its) { clipboard(its, button => page.status.before(button)).then(answer => write('page/snarf', JSON.stringify({n: its.n, ...answer}))); },
   restart() { goes_on = false; location.reload(); },
   // The page saves this machine as it closes.
   switch({name}) { if (!NEW && name === (NAMED ?? '')) write('page/status', 'This environment is open already'); else location.assign(name ? `/~${name}` : '/'); },

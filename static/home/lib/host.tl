@@ -193,6 +193,12 @@ local record Host
     "info"
     --- Say what the person has selected in the window `id`: write the JSON of `held` to `ID/sel`.
     "sel"
+    --- Use the clipboard of the computer, for the files of lib/snarf.tl. The host writes the answer to `page/snarf`, as JSON with the same `n`. With `how`
+    --- `types`, it has the `types` of all forms in the clipboard, such as `text/plain`. With `read`, it also has `forms`: the bytes of the form
+    --- `name`, or of all forms without a name, in base64 and by type. With `copy`, the host makes `forms` the content of the clipboard. If that fails,
+    --- the answer has an `error`. A host uses the usual types of the web for the forms of its system: an image is `image/png`, and a text with a
+    --- format is `text/html`.
+    "snarf"
   end
 
   --- A window in the layout, with its share of the space.
@@ -589,6 +595,7 @@ local record Host
     took?: number
     error?: string
     data?: string
+    forms?: {string: string}
     host?: string
     key?: string
   end

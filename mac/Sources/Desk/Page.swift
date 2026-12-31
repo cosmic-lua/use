@@ -272,6 +272,7 @@ public final class Page: NSView, Owner {
     // The key of this app is in the Secure Enclave, so there is no passkey to make.
     case .lock: if it.name == "new" { write("page/status", "This app locks with this Mac and uses no passkey. Type Lock") } else { lock() }
     case .sel: if let one { write("\(one.id)/sel", json(one.dot)) }
+    case .snarf: write("page/snarf", Snarf.answer(it))
     case .info: write("page/info", Facts.text("app for the Mac", size: bounds.size, scale: window.map { Double($0.backingScaleFactor) }, disk: places.disk, locked: key != nil, keys: keys.all().keys.filter { !$0.contains(" ") }.sorted(), name: opened.name, folders: folders))
     case .map: show_map()
     case .talk: speak(one)
