@@ -50,6 +50,9 @@ local function test_type_in_a_new_column()
     more(it, 1)
     seen(it, "the new column", "2,3")
     it:is("the cursor again", "document.activeElement === its.all('.column > .line .tag').at(-1)", true)
+    it:press("Control+,")
+    seen(it, "the new column goes out of view", "1,2")
+    it:is("and the cursor goes to a window", "document.activeElement.closest('.window') !== null", true)
   end)
 end
 

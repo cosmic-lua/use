@@ -429,7 +429,8 @@ public final class Page: NSView, Owner {
     layoutSubtreeIfNeeded()
     if let del = tag.words.first(where: { tag.content.substring(with: $0) == "Del" }), let box = tag.boxes(del).first { hand.follow(to: screen(tag.convert(NSPoint(x: box.minX + 4, y: box.maxY - 4), to: nil))) }
   }
-  private func screen(_ point: NSPoint) -> NSPoint { window?.convertPoint(toScreen: point) ?? point }
+  /// Returns the place on the screen that `point` of the window has once the columns do not move any more.
+  private func screen(_ point: NSPoint) -> NSPoint { let rest = NSPoint(x: point.x + slide, y: point.y); return window?.convertPoint(toScreen: rest) ?? rest }
   private func dress() {
     let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
     look = Look(style, dark: style.scheme == "dark" || (style.scheme != "light" && dark))

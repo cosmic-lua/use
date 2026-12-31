@@ -1914,6 +1914,9 @@ function lay(rows, next) {
   if (map.on) map.fit();
   // An element that moves to another column loses the cursor.
   if (here && document.activeElement === document.body) current?.box.focus({preventScroll: true});
+  // So does the tag of a column that is out of view now.
+  const left = columns.all.find(one => one.tag.element === document.activeElement);
+  if (left && !visible(left) && !map.on) { left.tag.element.blur(); if (current && visible(current)) current.box.focus({preventScroll: true}); }
   dragged?.again();
   if (rises && !map.on) view.rise(rises, high, low);
 }
