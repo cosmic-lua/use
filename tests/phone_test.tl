@@ -241,3 +241,46 @@ local function test_a_tablet()
     it:is("the map", MAP, 1)
   end)
 end
+
+--- The rendered text keeps its place behind the source. A tap in the source does not meet the words that were selected there.
+local function test_a_tap_in_the_source_meets_no_hidden_words()
+  Page.run({ width = 393, height = 659, scale = 3, phone = true }, function(it: Page)
+    it:put("t.md", "# Soup\n\n# Bread\n\n# Tea\n\nSee [a](some/long/x.md) cups here and more words follow on.\n\n" .. ("Lots of filler words here to tap on. "):rep(20) .. "\n")
+    it:line("home.md", "t.md")
+    it:text("t.md", "follow")
+    local at = it:at("() => its.middle(its.words('t.md', 'cups'))")
+    assert(it.page:tap(at))
+    assert(it.page:tap(at))
+    it:is("the word", "its.held('t.md')", "cups")
+    it:js("document.activeElement.blur()")
+    it:command("t.md", "Edit")
+    it:is("the word in the source", "[...CSS.highlights.get('held')].map(String).join()", "cups")
+    it:is("where it shows", "[...CSS.highlights.get('held')].every(one => its.window('t.md').querySelector('.plain').contains(one.startContainer))", true)
+    it:is("not where they were", "(y => { const {top, bottom} = [...CSS.highlights.get('held')][0].getBoundingClientRect(); return y < top - 10 || y > bottom + 10; })(" .. tostring(at.y) .. ")", true)
+    it:js("document.activeElement.blur()")
+    -- It is not the second one of two fast taps.
+    assert(Clock.sleep(Clock.ms(450)))
+    assert(it.page:tap(at))
+    it:pause()
+    it:is("a tap elsewhere", "(it => it.selectionStart === it.selectionEnd)(its.field('t.md'))", true)
+  end)
+end
+
+--- The window of a program has the same height each time that it shows its rendered text.
+local function test_the_height_of_an_output()
+  Page.run({}, function(it: Page)
+    it:line("home.md", "printf '# T\\n\\none\\n\\ntwo\\n\\n- a\\n- b\\n'")
+    it:text("+printf", "two")
+    local HIGH <const>, SHOWN <const> = "its.window('+printf').style.maxHeight", "!its.window('+printf').querySelector('.body').hidden"
+    it:line("home.md", "win write +printf/ctl view")
+    it:is("rendered", SHOWN, true)
+    it:pause()
+    local high = it:get(HIGH)
+    it:line("home.md", "win write +printf/ctl edit")
+    it:is("the source", SHOWN, false)
+    it:line("home.md", "win write +printf/ctl view")
+    it:is("rendered again", SHOWN, true)
+    it:pause()
+    it:is("as high as before", HIGH, high)
+  end)
+end
