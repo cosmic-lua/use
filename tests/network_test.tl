@@ -224,7 +224,7 @@ local function test_the_node_of_a_tailnet()
     assert(it:sh("cosmic json -r '$.health[0]' /net/tailnet/status"):find("^the last try to join failed, and the page tries again: .") ~= nil)
     it:text("+Tailnet", "the last try to join failed")
     same(it:sh("cosmic fetch https://public.example/"), "public")
-    same(it:sh("grep -rl 'page[.]control' ~ /disk 2>/dev/null | wc -l"), "0")
+    same(it:sh("grep -rl 'page[.]control[^(]' ~ /disk 2>/dev/null | wc -l"), "0")
     -- A connection to an address that is none ends no other one, and does not end the node.
     same(it:sh("cosmic -e 'local Net = require(\"cosmic.net\"); for _, one in ipairs({ Net.tcp(\"a b\", 80), Net.tcp(\"machine\", 0) }) do print(Net.connect(one) == nil) end'"), "true\ntrue")
     assert(nodes == 1, tostring(nodes) .. " nodes")

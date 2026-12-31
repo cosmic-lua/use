@@ -11,6 +11,7 @@
 ---
 --- The words after the path of this program name what the host can do, such as `Lock Talk`. They are in the variable `ABLE` of all programs (lib/able.tl).
 
+local Child = require("cosmic.child")
 local Directory = require("cosmic.directory")
 local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
@@ -171,6 +172,12 @@ if given == nil and (" " .. table.concat(arg, " ") .. " "):find(" Tailnet ", 1, 
   assert(Directory.mount("/net/tailnet", Net.unix("/srv/tailnet")))
 end
 files()
+-- The app agents serves these files to all programs, at the port that 9P has. Only the page: at another host this would be a port of the computer.
+if given == nil then
+  assert(Directory.mount("/mnt/agent", Net.tcp("127.0.0.1", 564)))
+  -- It goes on after this program became the one of the windows.
+  assert(Child.start({ assert(Proc.executable()), Own.app("agents") }, { timeout_ns = Child.FOREVER }))
+end
 -- The person can edit keys.json, so an error in it must not stop the start.
 local fine, why = pcall(keys)
 if not fine then assert(Fs.stderr:write("keys.json: " .. tostring(why) .. "\n")) end
