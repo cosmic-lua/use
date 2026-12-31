@@ -270,9 +270,10 @@ end
 local function test_the_height_of_an_output()
   Page.run({}, function(it: Page)
     local HIGH <const>, SHOWN <const> = "its.window('+printf').style.maxHeight", "(it => !it.hidden && it.scrollHeight <= it.clientHeight + 1)(its.window('+printf').querySelector('.body'))"
-    for _, text in ipairs({ "One.\\n\\n\\n\\n\\n\\n\\n\\n\\ntwo\\n", "# T\\n\\none\\n\\ntwo\\n\\n- a\\n- b\\n" }) do
+    for _, text in ipairs({ "One.\\n\\n\\n\\n\\n\\n\\n\\n\\ntwo\\n", "# T\\n\\none\\n\\ntwo\\n\\n- a\\n- last\\n" }) do
       it:line("home.md", "printf '" .. text .. "'")
-      it:text("+printf", "two")
+      -- The window has the text of the first line until the second one runs.
+      it:text("+printf", text:match("%a+\\n$"):sub(1, -3))
       it:line("home.md", "echo view > " .. it:files("+printf") .. "/ctl")
       it:pause()
       it:is("all of it shows", SHOWN, true)
