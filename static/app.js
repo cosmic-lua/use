@@ -14,7 +14,7 @@ const made = (name, ...inside) => { const it = document.createElement('div'); it
 const orbit = () => { const it = made('orbit', document.createElement('b')); it.ariaHidden = 'true'; return it; };
 
 import {askPasskey} from './passkey.mjs';
-import {known, passkey, remember} from './one-passkey.js';
+import {ask as ask_known, create, known, remember} from './one-passkey.js';
 
 /** The time at which this script started. */
 const scripted = performance.now();
@@ -866,29 +866,33 @@ function signed(heading, {clientX: x, clientY: y}) {
 function spot(node, at) { const range = new Range(); range.setStart(node, at); range.setEnd(node, Math.min(at + 1, node.length)); return range.getBoundingClientRect(); }
 /** Returns the number of the last one of `all` whose `key` is not more than `value`, or -1. The values rise. */
 function last_of(all, key, value) { let low = 0, high = all.length; while (low < high) { const middle = (low + high) >> 1; if (all[middle][key] <= value) low = middle + 1; else high = middle; } return low - 1; }
-/** Returns the letters and digits of `text`. */
-const letters = text => text.replace(/[^\p{L}\p{N}]+/gu, '');
 /**
  * The places of the shown words in their source, so that an address has the same meaning in a rendered and a plain window. The program sends them
  * (`Host.Places` in home/lib/host.tl).
  */
 class Places {
-  /** The text of all elements with a line break after each, its nodes, the runs of it that are from the source, and the images with their part of the source. Everything rises. */
-  shown = ''; nodes = []; runs = []; images = [];
-  constructor(elements, places, source) {
+  /** The text of all blocks with a line break after each, its nodes, and the runs of it that are from the source. `whole` is the length in the source of a run that stands for it as a whole, such as an image, or 0. Everything rises. */
+  shown = ''; nodes = []; runs = [];
+  /** `blocks` are those of the program with their elements, `ahead` is the length of the source before them. */
+  constructor(blocks, ahead, source) {
     this.of = source;
-    for (const [n, element] of elements.entries()) {
-      let at = this.shown.length, of = 0;
-      const its = places[n] ?? [], walk = document.createTreeWalker(element, NodeFilter.SHOW_TEXT), images = [...element.querySelectorAll('img[data-file]')];
-      for (let node; (node = walk.nextNode());) { this.nodes.push({node, at: this.shown.length}); this.shown += node.data; }
-      for (let k = 0; k < its.length; k += 3) {
-        const long = its[k + 2]; at += its[k]; of += its[k + 1];
-        if (long < 0) this.images.push({img: images.shift(), from: of, to: of - long}); else { this.runs.push({at, of, long}); at += long; }
-        of += Math.abs(long);
-      }
-      this.shown += '\n';
+    for (const block of blocks) {
+      const {text, nodes, runs} = block.read ??= Places.read(block), at = this.shown.length;
+      for (const one of nodes) this.nodes.push({node: one.node, at: at + one.at});
+      for (const one of runs) this.runs.push({at: at + one.at, of: ahead + one.of, long: one.long, whole: one.whole});
+      this.shown += `${text}\n`; ahead += block.size;
     }
   }
+  /** Reads a block: its text, which has one letter for each image, its nodes and its runs. */
+  static read({element, places}) {
+    const nodes = [], runs = [], walk = document.createTreeWalker(element, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, one => one.nodeType === Node.TEXT_NODE || one.localName === 'img' ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP);
+    let text = '', at = 0, of = 0;
+    for (let node; (node = walk.nextNode());) { nodes.push({node, at: text.length}); text += node.data ?? '\ufffc'; }
+    for (let n = 0; n < places.length; n += 4) { at += places[n]; of += places[n + 1]; const long = places[n + 2], whole = places[n + 3]; runs.push({at, of, long, whole}); at += long; of += whole || long; }
+    return {text, nodes, runs};
+  }
+  /** The images of files, with their part of the source. */
+  get images() { return this.runs.filter(one => one.whole).flatMap(({at, of, whole}) => { const {node} = this.nodes[last_of(this.nodes, 'at', at)]; return node.localName === 'img' ? [{img: node, from: of, to: of + whole}] : []; }); }
   /** Returns the position in `shown` for the position `offset` in `node`. */
   at(node, offset) {
     const its = this.nodes.find(one => one.node === node); if (its) return its.at + offset;
@@ -898,10 +902,10 @@ class Places {
   /** Returns the position in the source for the position `offset` in `node`. */
   from(node, offset) {
     const {runs} = this, at = this.at(node, offset), n = last_of(runs, 'at', at), run = runs[n], next = runs[n + 1], end = run && run.at + run.long;
-    if (run && at < end) return run.of + at - run.at;
+    if (run && at < end) return run.of + (run.whole ? 0 : at - run.at);
     // Behind the last word of a text, the end of that word is meant, and not the next block.
     const text = node.nodeType === Node.TEXT_NODE ? at - offset : at;
-    if (!next || (run && end > text && next.at >= text + (node.length ?? 0))) return run ? run.of + run.long : 0;
+    if (!next || (run && end > text && next.at >= text + (node.length ?? 0))) return run ? run.of + (run.whole || run.long) : 0;
     return next.of;
   }
   /** Returns the part of the source that `range` shows, as `{start, end}`. */
@@ -910,43 +914,28 @@ class Places {
     let n = Math.max(last_of(runs, 'at', from), 0); if (runs[n] && runs[n].at + runs[n].long <= from) n++;
     const first = runs[n], last = runs[last_of(runs, 'at', to - 1)];
     if (!first || !last || first.at >= to) return {};
-    return {start: first.of + Math.max(from - first.at, 0), end: last.of + Math.min(to - last.at, last.long)};
+    return {start: first.of + (first.whole ? 0 : Math.max(from - first.at, 0)), end: last.of + (last.whole || Math.min(to - last.at, last.long))};
   }
   /** Returns the range of the nodes for the part of `shown` from `from` to `to`. */
   range(from, to) {
     const {nodes} = this, first = nodes[last_of(nodes, 'at', from)], last = nodes[last_of(nodes, 'at', to - 1)], range = new Range();
-    range.setStart(first.node, from - first.at); range.setEnd(last.node, to - last.at); return range;
+    if (first.node.data === undefined) range.setStartBefore(first.node); else range.setStart(first.node, from - first.at);
+    if (last.node.data === undefined) range.setEndAfter(last.node); else range.setEnd(last.node, to - last.at);
+    return range;
   }
   /** Returns the range that shows the source from `start` to `end`, or undefined if nothing of it is shown. */
   shows(start, end) {
-    const {runs} = this; let n = Math.max(last_of(runs, 'of', start), 0); if (runs[n] && runs[n].of + runs[n].long <= start) n++;
+    const {runs} = this; let n = Math.max(last_of(runs, 'of', start), 0); if (runs[n] && runs[n].of + (runs[n].whole || runs[n].long) <= start) n++;
     const first = runs[n], last = runs[last_of(runs, 'of', end - 1)];
     if (!first || !last || first.of >= end) return undefined;
-    return this.range(first.at + Math.max(start - first.of, 0), last.at + Math.min(end - last.of, last.long));
+    return this.range(first.at + (first.whole ? 0 : Math.max(start - first.of, 0)), last.at + (last.whole ? last.long : Math.min(end - last.of, last.long)));
   }
   /** Returns the visible range of each part of the source, with the part in `part`. */
   each(parts) { return parts.flatMap(part => { const range = this.shows(part.start, part.end); return range ? [Object.assign(range, {part})] : []; }); }
-  /** Returns the range that shows `start` to `end` of the source. If it does not have the words of `text`, returns the nearest one that has them. */
-  find({text = '', start, end}) {
-    const range = end === undefined ? undefined : this.shows(start, end), wanted = letters(text);
-    // Signs do not count, because `text` can be from the source or from a rendered text. The source of a link also has its address.
-    if (range && (!wanted || letters(range.toString()) === wanted || letters(this.of.slice(start, end)) === wanted)) return range;
-    if (!wanted) return undefined;
-    const {at, all} = this.known ??= this.search();
-    let best = -1; const far = n => Math.abs(at[n][1] - (start ?? 0));
-    for (let n = all.indexOf(wanted); n >= 0; n = all.indexOf(wanted, n + 1)) if (best < 0 || far(n) < far(best)) best = n;
-    return best < 0 ? undefined : this.range(at[best][0], at[best + wanted.length - 1][0] + 1);
-  }
-  /** Returns the letters and digits of all runs, and the places of each in `shown` and in the source. */
-  search() {
-    const at = []; let all = '';
-    for (const run of this.runs) for (const {0: word, index} of this.shown.slice(run.at, run.at + run.long).matchAll(/[\p{L}\p{N}]+/gu)) { for (let n = 0; n < word.length; n++) at.push([run.at + index + n, run.of + index + n]); all += word; }
-    return {at, all};
-  }
   /** Returns the box of the letter at the position `at` of the source, or of the next one that is visible. */
   box(at) {
-    for (const {at: here, of, long} of this.runs) {
-      const from = Math.max(at - of, 0), more = from < long ? this.shown.slice(here + from, here + long).search(/\S/) : -1; if (more < 0) continue;
+    for (const {at: here, of, long, whole} of this.runs) {
+      const from = whole && at < of + whole ? 0 : Math.max(at - of, 0), more = from < long ? this.shown.slice(here + from, here + long).search(/\S/) : -1; if (more < 0) continue;
       const {startContainer: node, startOffset} = this.range(here + from + more, here + from + more + 1), its = spot(node, startOffset); if (its.height) return its;
     }
     return undefined;
@@ -1000,7 +989,7 @@ function picked() {
 function lit() {
   picked();
   const all = [...parts.values()].filter(one => one.kind === 'window' && one.marked);
-  CSS.highlights?.set('marked', new Highlight(...all.flatMap(one => one.marked.map(({from: start, to: end, text}) => one.find({start, end, text}))).filter(Boolean)));
+  CSS.highlights?.set('marked', new Highlight(...all.flatMap(one => one.marked.map(({from: start, to: end}) => one.find({start, end}))).filter(Boolean)));
   CSS.highlights?.set('new', new Highlight(...[...parts.values()].map(one => one.lighted && one.find(one.lighted)).filter(Boolean)));
 }
 
@@ -1376,7 +1365,7 @@ class Window {
   take({start, end}) {
     const away = document.activeElement === this.tag.element; this.reveal(start);
     if (start === end) { if (!this.rendered) this.point(start, end); else if (!away) getSelection().removeAllRanges(); this.held = null; lit(); return; }
-    const range = this.rendered ? this.places().find({start, end}) : this.range(start, end);
+    const range = this.find({start, end});
     if (!range) return;
     if (!this.rendered) { if (!away) { this.typed.focus({preventScroll: true}); this.point(start, end); } }
     else if (!away) getSelection().setBaseAndExtent(range.startContainer, range.startOffset, range.endContainer, range.endOffset);
@@ -1450,7 +1439,7 @@ class Window {
   /** Marks the words that were spoken so far, and moves the cursor behind them. */
   spoken(body, start, end) {
     const node = this.tag.element.firstChild; let range;
-    if (body) range = this.find({start, end, ...(this.rendered ? {} : {text: this.text.slice(start, end)})});
+    if (body) range = this.find({start, end});
     else if (node && end <= node.length) { range = new Range(); range.setStart(node, start); range.setEnd(node, end); }
     CSS.highlights?.set('spoken', new Highlight(...range ? [range] : []));
     if (!range || end === this.ended) return;
@@ -1496,7 +1485,9 @@ class Window {
     if (follows === false) this.follows = false;
     if (cursor) { sees(this, 'smooth'); this.box.focus({preventScroll: true}); this.choose(); }
     if (held && !this.rendered && this.text.slice(held.start, held.end) === held.text) this.point(held.start, held.end);
-    this.held = held; this.box.scrollTop = top; lit();
+    // If the text has changed since, the selection is gone.
+    const now = held && this.find(held); this.held = now && (this.rendered ? now.toString() : this.text.slice(held.start, held.end)) === held.text ? held : null;
+    this.box.scrollTop = top; lit();
   }
   /** Makes the window active again where it stands, because the active one was closed. The person can have scrolled it since the last jump. */
   again() { sees(this, 'smooth'); this.box.focus({preventScroll: true}); this.choose(); }
@@ -1548,19 +1539,14 @@ class Window {
   places() {
     if (!this.rendered) this.mirror();
     const {rendered, visible: {text}} = this;
-    return this.mapped ??= rendered ? new Places(this.texts, this.sources, this.text) : new Places([this.under], [[0, 0, text.length]], text);
+    return this.mapped ??= rendered ? new Places(this.blocks, this.ahead, this.text) : new Places([{element: this.under, places: [0, 0, text.length, 0], size: text.length}], 0, text);
   }
-  /** Returns the visible range for a part of the text. */
-  find(part) {
-    const {start, end, text} = part;
-    if (this.rendered || start === undefined) return this.places().find(part);
-    if (!text || this.text.slice(start, end) !== text) return this.places().find({...part, start: this.visible.out(start), end: this.visible.out(end)});
-    return this.range(start, end);
-  }
+  /** Returns the visible range for a part of the source, or undefined if nothing of it is shown. */
+  find({start, end}) { return start === undefined ? undefined : this.rendered ? this.places().shows(start, end) : this.range(start, end); }
   /** Returns the visible range of the source from `start` to `end`. */
   range(start, end) {
     this.mirror();
-    const {under: {firstChild: node}, visible: shown} = this, range = new Range(); range.setStart(node, shown.out(start)); range.setEnd(node, shown.out(end));
+    const {under: {firstChild: node}, visible: shown} = this, range = new Range(); range.setStart(node, Math.min(shown.out(start), node.length)); range.setEnd(node, Math.min(shown.out(end), node.length));
     return range;
   }
   /** The start and the end of the selection in the source. */
@@ -1568,7 +1554,7 @@ class Window {
   /** Selects a part of the source. */
   point(start, end) { this.typed.setSelectionRange(this.visible.out(start), this.visible.out(end)); }
   /** The headings of the text and their sections (`sections` in home/lib/host.tl), those that came for the next text, and the source without the closed ones, which is the text of the field. */
-  sections = []; coming = null; visible = new Shown('', []); sources = [];
+  sections = []; coming = null; visible = new Shown('', []);
   /** Sets the visible text for the source `text`. Positions in a text with `\r` differ from those in the field, so nothing is hidden there. */
   look_at(text) {
     const {visible: {of}} = this;
@@ -1610,7 +1596,7 @@ class Window {
     const others = visible.others.length, edit = others ? visible.typed(typed.value, typed.selectionEnd, picked) : {...(sections.length ? change(old, typed.value) : {from: 0, past: 0, text: ''}), all: typed.value}, {all, from, text} = edit;
     const at = others ? from + text.length : typed.selectionEnd, closed = sections.some(one => one.closed);
     if (!composing) this.base = this.picked = undefined;
-    this.text = this.latest = all; this.held = this.lighted = null; this.mapped = null;
+    this.held = this.lighted = null; this.slide(old, all); this.text = this.latest = all; this.mapped = null;
     this.sections = old.includes('\r') ? [] : moved(sections, edit); this.look_at(all);
     if (this.visible.text !== typed.value && !composing) { typed.value = this.visible.text; this.point(at, at); }
     else if (!composing && this.visible.gap(typed.selectionEnd)) this.point(at, at);
@@ -1691,7 +1677,7 @@ class Window {
   /** Selects a part of the text and scrolls to it. */
   show(start, end) {
     this.reveal(start);
-    const text = this.text.slice(start, end), at = this.find({start, end, ...(this.rendered ? {} : {text})});
+    const text = this.text.slice(start, end), at = this.find({start, end});
     if (!at) return;
     this.held = {start, end, text: this.rendered ? at.toString() : text, jumped: true};
     if (!this.rendered) this.point(start, end);
@@ -1720,14 +1706,14 @@ class Window {
       while (start > 0 && /\S/.test(text[start - 1]) && /\S/.test(text[start])) start--;
       while (end < text.length && /\S/.test(text[end]) && /\S/.test(text[end - 1])) end++;
     }
-    const its = this.lighted = {start, end, ...(this.rendered ? {} : {text: text.slice(start, end)})}, range = start < end && this.find(its);
+    const its = this.lighted = {start, end}, range = start < end && this.find(its);
     lit();
     if (range) this.sight(range);
     else {
       this.lighted = null;
       // Use the nearest visible letter before that position, or else the first one after it.
       const before = text.slice(0, start).search(/\w\W*$/), after = start + Math.max(text.slice(start).search(/\w/), 0), at = before < 0 ? after : before;
-      const near = this.find({start: at, end: at + 1, ...(this.rendered ? {} : {text: text.slice(at, at + 1)})});
+      const near = this.find({start: at, end: at + 1});
       if (near) {
         this.sight(near);
         const letter = near.getBoundingClientRect(), {left, width} = box.getBoundingClientRect(), whole = start === 0 || text[start - 1] === '\n', line = made('gone');
@@ -1744,14 +1730,20 @@ class Window {
   set(text) {
     const {coming, latest, sections} = this;
     if (text !== latest && (sections.length || coming)) { this.sections = coming?.units === text.length ? coming.sections : moved(sections, change(latest, text)); this.coming = null; }
-    // The selection stays on its words while the person types a comment on them.
-    if (this.asking && this.held?.start !== undefined && text !== latest) { const its = change(latest, text), {start: at} = this.held, start = at >= its.past ? at + its.text.length - (its.past - its.from) : shifted(at, its), end = Math.max(start, shifted(this.held.end, its)); this.held = text.slice(start, end).trim() ? {...this.held, start, end, text: this.rendered ? this.held.text : text.slice(start, end), range: undefined} : null; }
+    this.slide(latest, text);
     this.latest = text;
     if (this.rendered) return;
     let at = this.cursor;
     // A change above the cursor moves it with its words. Without this, the output of a console moves it into another line.
     if (text !== this.text) { const {from, past, text: now} = change(this.text, text), last = this.text.length; at = at.map(n => n < from || (n === from && n === last) ? n : n >= past ? n + now.length - past + from : Math.min(n, from + now.length)); }
     this.text = text; this.look_at(text); this.mapped = null; this.fill(this.visible.text, at); this.fit(); if (this.colored) this.mirror(); this.found(); this.sign(); this.drawing.later();
+  }
+  /** Moves the selection and the marks with their words after a change of the text from `old` to `text`. The program sends the marks again if they are other ones. */
+  slide(old, text) {
+    const {held, marked} = this; if (old === text || held?.start === undefined && !marked?.length) return;
+    const its = change(old, text), to = (from, end) => { const start = from >= its.past ? from + its.text.length - (its.past - its.from) : shifted(from, its); return [start, Math.max(start, shifted(end, its))]; };
+    if (held?.start !== undefined) { const [start, end] = to(held.start, held.end); this.held = text.slice(start, end).trim() ? {...held, start, end, text: this.rendered ? held.text : text.slice(start, end), range: undefined} : null; }
+    if (marked) this.marked = marked.flatMap(one => { const [from, end] = to(one.from, one.to); return from < end ? [{from, to: end}] : []; });
   }
   /** Copies the text of the field to the layer behind it. Only the changed part is replaced, so that the colors stay with their words. */
   mirror() {
@@ -1859,25 +1851,30 @@ class Window {
     };
     take(is, next); return true;
   }
-  /** Shows the rendered text `html`, whose words have the places `places` in the source. Unchanged elements stay in place, which prevents a flash and keeps the selection. */
-  draw(html, places) {
-    const coming = document.createElement('template'); coming.innerHTML = html;
-    this.text = this.latest; this.sources = places; this.body.querySelectorAll('.picked').forEach(unpick);
-    coming.content.querySelectorAll('img[data-file]').forEach(pictured);
+  /** The blocks of the rendered text with their elements, and the length of the source before them. */
+  blocks = []; ahead = 0;
+  /** Puts `coming` in the place of `gone` blocks of the rendered text from the number `from` on (`Host.Block`). Equal elements stay in place, which prevents a flash and keeps the selection. */
+  draw({from: first = 1, gone = this.blocks.length, ahead = 0, blocks: coming = []}) {
+    this.text = this.latest; this.ahead = ahead; this.body.querySelectorAll('.picked').forEach(unpick);
     this.drawing.comments.loose();
-    const old = this.texts, next = [...coming.content.children]; this.collapse(next);
+    const left = this.blocks.slice(first - 1, first - 1 + gone), old = left.map(({element}) => element), before = this.blocks[first - 1 + gone]?.element ?? null;
+    const next = coming.map(({html}) => { const its = document.createElement('template'); its.innerHTML = html; its.content.querySelectorAll('img[data-file]').forEach(pictured); return its.content.firstElementChild; });
     let from = 0, end = 0;
     // Keep the open state of each `details`.
-    const folds = this.body.querySelectorAll('details'); coming.content.querySelectorAll('details').forEach((one, n) => { if (folds[n]) one.open = folds[n].open; });
+    const all = (elements, what) => elements.flatMap(one => [...one.matches(what) ? [one] : [], ...one.querySelectorAll(what)]), folds = all(old, 'details'); all(next, 'details').forEach((one, n) => { if (folds[n]) one.open = folds[n].open; });
+    this.blocks.splice(first - 1, gone, ...coming.map(({places, size}, n) => ({element: next[n], places, size})));
+    const texts = this.blocks.map(({element}) => element); this.collapse(texts);
+    /** Keeps the element `one` for the new block number `n`. */
+    const keep = (n, one) => { this.blocks[first - 1 + n].element = one; };
     // Update a block in place, so that a field keeps its cursor and a bar moves smoothly.
-    if (old.length === next.length) for (const [n, one] of old.entries()) if (one.matches('.block') && next[n].matches('.block') && this.grown(one, next[n])) next[n].replaceWith(next[n] = one.cloneNode(true));
-    while (from < Math.min(old.length, next.length) && old[from].isEqualNode(next[from])) from++;
-    while (end < Math.min(old.length, next.length) - from && old.at(-1 - end).isEqualNode(next.at(-1 - end))) end++;
+    if (old.length === next.length) for (const [n, one] of old.entries()) if (one.matches('.block') && next[n].matches('.block') && this.grown(one, next[n])) keep(n, next[n] = one.cloneNode(true));
+    while (from < Math.min(old.length, next.length) && old[from].isEqualNode(next[from])) { keep(from, old[from]); from++; }
+    while (end < Math.min(old.length, next.length) - from && old.at(-1 - end).isEqualNode(next.at(-1 - end))) { end++; keep(next.length - end, old.at(-end)); }
     // Append new words to the last paragraph instead of replacing it.
-    if (old.length - end > from && next.length - end > from && next[from].textContent.startsWith(old[from].textContent) && this.grown(old[from], next[from])) from++;
+    if (old.length - end > from && next.length - end > from && next[from].textContent.startsWith(old[from].textContent) && this.grown(old[from], next[from])) { keep(from, old[from]); from++; }
     for (const one of old.slice(from, old.length - end)) one.remove();
-    const before = old[old.length - end] ?? null;
-    for (const one of next.slice(from, next.length - end)) this.body.insertBefore(one, before);
+    const behind = old[old.length - end] ?? before;
+    for (const one of next.slice(from, next.length - end)) this.body.insertBefore(one, behind);
     this.mapped = null;
     // The comments make their room before anything is measured.
     if (this.drawing.sent.comments.length) this.drawing.draw();
@@ -2210,17 +2207,19 @@ async function unlock(id) {
   };
   again.textContent = 'Unlock'; again.addEventListener('click', ask); await ask();
 }
-/** Locks the machine until the passkey is given again. Creates the passkey if the browser knows none of this site. */
-async function lock_up() {
+/** Locks the machine until the passkey is given again. If the browser knows none of this site, or with `anew`, it only creates the passkey: a password
+ * manager may need a while to store it, and the next `Lock` asks for it, so that the files are never locked with a key that does not come back. */
+async function lock_up(anew) {
   if (NEW) return write('page/status', 'Nothing to lock');
   // A page that starts asks for the passkey, and no program continues.
-  if (locked) return write('page/ctl', 'restart');
+  if (locked) return anew ? write('page/status', 'The files are locked already, and only their passkey opens them') : write('page/ctl', 'restart');
   if (locking) return;
   locking = true;
   try {
-    const lock = await passkey(true); remember(lock.id);
+    if (anew || !known()) { await create(); locking = false; return write('page/status', 'The passkey is created. Once it is saved, type `Lock` again to lock with it'); }
+    const lock = await ask_known();
     columns.element.replaceChildren(); tell('Locking', true); fresh = lock.key; measures.flush(); machine.postMessage({lock});
-  } catch (error) { locking = false; write('page/status', `Not locked: ${error.message}`); }
+  } catch (error) { locking = false; write('page/status', `Not locked: ${error.message}${/[.!?]$/.test(error.message) ? '' : '.'}${known() ? ' Try again, or make another passkey with `Lock new`' : ''}`); }
 }
 
 /** Starts the machine again in the same page, which still has the key. A reload would lose it. */
@@ -2232,7 +2231,7 @@ function restart() {
   view.mine = view.rises = undefined;
   lay([]); writing.clear(); sent.clear(); seen = 0; page.status.textContent = ''; tell('Loading cosmic', true);
 }
-function locks({data: {kind, id}}) { if (kind === 'again') restart(); else if (kind === 'locked') unlock(id); else if (kind === 'lock') lock_up(); }
+function locks({data: {kind, id, name}}) { if (kind === 'again') restart(); else if (kind === 'locked') unlock(id); else if (kind === 'lock') lock_up(name === 'new'); }
 machine.addEventListener('message', locks);
 
 /** Records the start, once the first windows are drawn, and the size of the page then and every 5 minutes. */
@@ -2318,9 +2317,9 @@ const heard = {
   state({state}, one) { one?.state(state); },
   body({text, n, anew}, one) { if (one) { room(); one.on = n; if (anew) { one.box.scrollTop = 0; one.follows = true; } one.set(text); } },
   more({text, n}, one) { if (one) { room(); one.on = n; one.set(one.latest + text); } },
-  html({html, places = []}, one) { one?.draw(html, places); },
+  html(change, one) { one?.draw(change); },
   drawing({marks, comments, tool}, one) { if (one === page) sketch(); else if (one) { one.drawing.set(marks, comments, tool); Tag.mark(); } },
-  marks({marked}, one) { one?.mark(marked); },
+  marks({marked, units}, one) { if (one?.latest.length === units) one.mark(marked); },
   colors({colors, units}, one) { one?.color(colors, units); },
   sections({sections, units}, one) { one?.outline(sections, units); },
   choices({choices = [], at}, one) { if (one) { Object.assign(one.tag, {choices, chosen: at}); one.tag.shows(); } },

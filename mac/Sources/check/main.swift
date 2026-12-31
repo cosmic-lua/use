@@ -46,13 +46,27 @@ expect("words keep their look", its[1].runs.first { $0.face.link != nil }?.face.
 expect("the program gives the sizes", its[0].runs[0].face.size == 2, its[0].runs[0].face.size)
 expect("a list in a list stands further to the right", its[2].lines.map(\.left) == [1.5, 1.5, 3], its[2].lines.map(\.left))
 let all_ = its.map { String($0.text) }.joined() as NSString, source_ = "# One *two*\n\nSome **bold** & a.md:3\nwords\n\n- first\n- second\n  - inner\n"
-let letters = Letters(all_, its, places: [[0, 2, 4, 0, 1, 3], [0, 13, 5, 0, 2, 4, 0, 2, 15], [1, 45, 5, 1, 3, 6, 2, 5, 5]], source: source_)
+/// Returns the blocks for the elements of `html`, with their places and the length of their source.
+func blocks(_ html: String, _ places: [[Int]], _ sizes: [Int]) -> [Message.Block] {
+  tree(html).filter { !$0.name.isEmpty }.enumerated().map { n, one in Message.Block(html: one.xml { _ in [:] }, places: places[n], size: sizes[n]) }
+}
+var rendered_ = Rendered(); rendered_.take(blocks(html, [[0, 2, 4, 0, 0, 1, 3, 0], [0, 0, 5, 0, 0, 2, 4, 0, 0, 2, 15, 0], [1, 2, 5, 0, 1, 3, 6, 0, 2, 5, 5, 0]], [13, 30, 27]))
+let letters = Letters(all_, its, rendered_)
 expect("a rendered place has its place in the source", letters.from(13) == 20 && letters.source(NSRange(location: 13, length: 4)) == NSRange(location: 20, length: 4), letters.from(13))
 expect("the end of a paragraph is not the next one", letters.from(7) == 10 && letters.from(33) == 45 && letters.source(NSRange(location: 52, length: 5)) == NSRange(location: 64, length: 5), (letters.from(7), letters.from(33), letters.source(NSRange(location: 52, length: 5)) as Any))
-expect("a part of the source is found with its signs", letters.find(NSRange(location: 27, length: 8)).map(all_.substring) == "& a.md:3", letters.find(NSRange(location: 27, length: 8)) ?? "none")
-let link_ = Letters("a b c\n" as NSString, tree("<p>a <a href=\"./x.md\">b</a> c</p>").map { Paper($0, Paper.Place(), style) }, places: [[0, 0, 2, 0, 1, 1, 0, 7, 2]], source: "a [b](x.md) c")
-expect("a part of the source with a link is found by its words there", link_.find(NSRange(location: 0, length: 13), "a [b](x.md) c") == NSRange(location: 0, length: 5), link_.find(NSRange(location: 0, length: 13), "a [b](x.md) c") ?? "none")
-expect("a text is found without its place", letters.find(nil, "**bold** &") == NSRange(location: 13, length: 4), letters.find(nil, "**bold** &") ?? "none")
+expect("a part of the source is found with its signs", letters.shows(NSRange(location: 27, length: 8)).map(all_.substring) == "& a.md:3", letters.shows(NSRange(location: 27, length: 8)) ?? "none")
+var link__ = Rendered(); link__.take(blocks("<p>a <a href=\"./x.md\">b</a> c</p>", [[0, 0, 2, 0, 0, 1, 1, 0, 0, 7, 2, 0]], [13]))
+let link_ = Letters("a b c\n" as NSString, tree("<p>a <a href=\"./x.md\">b</a> c</p>").map { Paper($0, Paper.Place(), style) }, link__)
+expect("a part of the source with a link is found by its words there", link_.shows(NSRange(location: 0, length: 13)) == NSRange(location: 0, length: 5), link_.shows(NSRange(location: 0, length: 13)) ?? "none")
+// Letters that stand as a whole for their source, and an image.
+let whole_ = "<p>a &lt; b <img data-file=\"/c.png\" alt=\"\"> d</p>", wholes = tree(whole_).map { Paper($0, Paper.Place(), style) }
+var one_ = Rendered(); one_.take(blocks(whole_, [[0, 0, 2, 0, 0, 0, 1, 4, 0, 0, 3, 0, 0, 0, 1, 10, 0, 0, 2, 0]], [22]), ahead: 1)
+let whole = Letters(wholes[0].text, wholes, one_)
+expect("letters that stand for others are taken as a whole", whole.source(NSRange(location: 2, length: 1)) == NSRange(location: 3, length: 4) && whole.shows(NSRange(location: 4, length: 1)) == NSRange(location: 2, length: 1), whole.source(NSRange(location: 2, length: 1)) as Any)
+expect("a selection with a picture has its source", whole.source(NSRange(location: 4, length: 3)) == NSRange(location: 8, length: 12) && whole.shows(NSRange(location: 12, length: 1)) == NSRange(location: 6, length: 1), whole.source(NSRange(location: 4, length: 3)) as Any)
+expect("a picture has its part of the source", whole.picture(0, 6) == NSRange(location: 10, length: 10), whole.picture(0, 6) as Any)
+one_.take([], from: 1, gone: 0, ahead: 0)
+expect("a change ahead of a block moves its places", Letters(wholes[0].text, wholes, one_).picture(0, 6) == NSRange(location: 9, length: 10), one_.ahead)
 expect("a call has the name of its file or its command", [("a1/body", "x"), ("a1/ctl", "press Get x"), ("a1/ctl", "a\nplumb secret"), ("page/layout", "[]"), ("a1/ctl", "")].map { Measures.named($0, $1) } == ["body", "press Get", "plumb", "layout", ""], Measures.named("a1/ctl", ""))
 var kept: [String] = [], takes = false; let measures = Measures(quiet: ["draw"]) { if takes { kept.append($0) }; return takes }
 measures.add("round", "body", 1.234, at: Date(timeIntervalSince1970: 1)); measures.flush(); for n in 0..<1200 { measures.add("draw", "body", Double(n)) }
@@ -305,7 +319,8 @@ try! Data("rest".utf8).write(to: disk.appendingPathComponent("locking-x")); page
 
 func has(_ file: String) -> Bool { FileManager.default.fileExists(atPath: disk.appendingPathComponent(file).path) }
 let begun = page.starts; seal.refuses = true; page.press("Lock", in: nil); settle(0.5); expect("without the person nothing is locked", page.ready && !has("locked.json") && page.starts == begun, page.starts)
-let open_ = page.names; seal.refuses = false; page.press("Lock", in: nil)
+seal.refuses = false; page.press("Lock new", in: nil); until("Lock new makes no passkey and locks nothing", page.says) { page.says.contains("uses no passkey") && !has("locked.json") }
+let open_ = page.names; page.press("Lock", in: nil)
 until("Lock encrypts the disk, and the windows come back", page.names) { page.starts == begun + 2 && page.ready && page.names == open_ }
 expect("the open disk is gone", has("locked.db") && has("locked.json") && !has("machine.db"))
 expect("nobody can read the locked disk", (try? Data(contentsOf: disk.appendingPathComponent("locked.db")))?.range(of: Data("local function two".utf8)) == nil)

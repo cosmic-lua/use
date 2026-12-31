@@ -6,7 +6,7 @@ import Host
 class Sheet: Reader {
   /// An element, the place that its look depends on, and how it looks.
   private struct Part { var node: Node, place: Paper.Place, paper: Paper }
-  private var parts: [Part] = [], nodes: [Node] = [], text = "", places: [[Int]] = [], works = false, sections: [Section] = []
+  private var parts: [Part] = [], rendered = Rendered(), works = false, sections: [Section] = []
   /// The free space for comments: below the paragraphs of an element, by their numbers.
   private var spaces: [Int: [Int: Double]] = [:]
   /// The folds that are open, by their number, and the present short forms of times.
@@ -26,16 +26,18 @@ class Sheet: Reader {
 
   var letters: Letters {
     if let mapped { return mapped }
-    let new = Letters(content.copy() as! NSString, parts.map(\.paper), places: places, source: text); mapped = new; return new
+    let new = Letters(content.copy() as! NSString, parts.map(\.paper), rendered); mapped = new; return new
   }
   override func source(_ at: Int) -> Int { letters.from(at) }
 
   // MARK: The program
 
-  /// Shows `html`, which the program made from `source`, with the places of its words there and its sections.
-  func draw(_ html: String, source: String, places: [[Int]] = [], _ sections: [Section] = []) { text = source; self.places = places; self.sections = sections; short = [:]; mapped = nil; nodes = tree(html).filter { !$0.name.isEmpty || !$0.text.allSatisfy(\.isWhitespace) }; make() }
+  /// Shows `new`, with its sections.
+  func draw(_ new: Rendered, _ sections: [Section] = []) { rendered = new; self.sections = sections; short = [:]; mapped = nil; make() }
+  /// Shows what the message `it` changes in the rendered text.
+  func draw(_ it: Message, _ sections: [Section]) { var new = rendered; new.take(it.blocks ?? [], from: it.from ?? 1, gone: it.gone, ahead: it.ahead ?? 0); draw(new, sections) }
   /// Shows the open sections. The rendered text can be older than them, and then the next one comes.
-  func outline(_ new: [Section]) { if nodes.filter(Self.isHeading).count == new.count { sections = new; make() } }
+  func outline(_ new: [Section]) { if rendered.nodes.filter(Self.isHeading).count == new.count { sections = new; make() } }
   private static func isHeading(_ node: Node) -> Bool { ["h1", "h2", "h3", "h4", "h5", "h6"].contains(node.name) }
   /// Returns the element that has the letter `at`, and the number of the paragraph below which a comment on it stands, or -1 for below the whole element.
   func paragraph(_ at: Int) -> (part: Int, line: Int)? {
@@ -78,15 +80,15 @@ class Sheet: Reader {
   }
 
   private func make(again: (Part) -> Bool = { _ in false }) {
-    let all = nodes, last = nodes.count - 1
+    let all = rendered.nodes, last = rendered.nodes.count - 1
     // Without one element for each heading, it is not clear which section belongs to an element.
-    let known = nodes.filter(Self.isHeading).count == sections.count; var section = 0, past = 0, hidden = Set<Int>(), heads: [(n: Int, its: Section)] = []
+    let known = rendered.nodes.filter(Self.isHeading).count == sections.count; var section = 0, past = 0, hidden = Set<Int>(), heads: [(n: Int, its: Section)] = []
     if known {
-      for (n, node) in nodes.enumerated() {
+      for (n, node) in rendered.nodes.enumerated() {
         if Self.isHeading(node) {
           let its = sections[section]; section += 1
           // A sign needs something between this heading and the next.
-          if its.at >= past { past = 0; if n + 1 < nodes.count, !(Self.isHeading(nodes[n + 1]) && sections[section].at >= its.to) { heads.append((n, its)); if its.closed { past = its.to } }; continue }
+          if its.at >= past { past = 0; if n + 1 < rendered.nodes.count, !(Self.isHeading(rendered.nodes[n + 1]) && sections[section].at >= its.to) { heads.append((n, its)); if its.closed { past = its.to } }; continue }
         }
         if past > 0 { hidden.insert(n) }
       }
@@ -219,7 +221,7 @@ class Sheet: Reader {
 
   /// The width of a line: that of the window, but at most the width in the style, unless the text is only a picture.
   private func fit() {
-    let wide = max(frame.width - 2 * textContainerInset.width, 40), only = nodes.count == 1 && nodes[0].name == "p" && nodes[0].kids.count == 1 && nodes[0].kids[0].name == "img"
+    let wide = max(frame.width - 2 * textContainerInset.width, 40), only = rendered.nodes.count == 1 && rendered.nodes[0].name == "p" && rendered.nodes[0].kids.count == 1 && rendered.nodes[0].kids[0].name == "img"
     let now = only ? wide : min(wide, look.style.number("width", 640))
     if textContainer!.size.width != now { textContainer!.size = NSSize(width: now, height: CGFloat.greatestFiniteMagnitude) }
   }
@@ -421,17 +423,17 @@ class Sheet: Reader {
 
   /// Opens the folds that hide a part of the source, and returns where the text shows that part.
   func reveal(_ part: NSRange) -> NSRange? {
-    if let found = letters.find(part) { return found }
+    if let found = letters.shows(part) { return found }
     // This looks at the text with all folds open, without drawing it.
     var papers: [Paper] = [], count = 0, folds: [(fold: Int, range: NSRange)] = [], at = 0; let shown = NSMutableString()
-    for node in nodes {
+    for node in rendered.nodes {
       var its = Paper.Place(); its.fold = count; its.open = Array(repeating: true, count: node.count("details")); count += its.open.count
       let paper = Paper(node, its, look.style); papers.append(paper); shown.append(paper.text as String)
       folds += paper.folds.map { ($0.fold, NSRange(location: $0.range.location + at, length: $0.range.length)) }; at += paper.text.length
     }
-    guard !Set(0..<count).isSubset(of: open), let found = Letters(shown, papers, places: places, source: text).find(part) else { return nil }
+    guard !Set(0..<count).isSubset(of: open), let found = Letters(shown, papers, rendered).shows(part) else { return nil }
     open.formUnion(folds.filter { NSIntersectionRange($0.range, found).length > 0 }.map(\.fold)); make()
-    return letters.find(part)
+    return letters.shows(part)
   }
 
   // MARK: Pictures and fields

@@ -2,7 +2,7 @@
 --- same calls. The page sends the actions of the person as lines of JSON on the standard streams. A program calls `win`, which connects to a port of
 --- the loopback.
 ---
---- Paths are below `/dev/windows`. `ID` is the id of a window, such as `k3f9a`, or its name, such as `+Claude`, relative to the folder of the program
+--- Paths are below `/dev/windows`. `ID` is the id of a window, such as `k3f9a2xq`, or its name, such as `+Claude`, relative to the folder of the program
 --- that asks:
 --- - `page/tag`, `page/ctl`, `page/status` and `page/event` are the tag, the commands, the status and the events of the whole page. `page/layout`
 ---   lists the columns, their windows and the share of each. The number of a column is its place in that list. A program that writes back what it read
@@ -75,6 +75,7 @@ local Kept = require("lib.kept")
 local Kinds = require("lib.kinds")
 local Line = require("lib.line")
 local Lines = require("lib.lines")
+local Marked = require("lib.marked")
 local Net = require("cosmic.net")
 local Own = require("lib.own")
 local Palette = require("lib.palette")
@@ -151,8 +152,8 @@ local record Part
   mut rendered: boolean
   --- The texts that a program marked in the body.
   mut marks?: string
-  --- The words with comments, as the host last got them with `marks`.
-  mut commented?: string
+  --- The ranges of the marked texts that the host has, and the text that they are in.
+  mut placed?: Marked.Placed
   --- Whether the program of the window receives typed lines, and the events that wait until it runs.
   mut input?: boolean
   mut waiting?: mut {string}
@@ -236,6 +237,10 @@ local record Part
   --- The last result for each block, and whether some results are not ready yet.
   mut blocks?: {Drawn}
   mut recent?: mut {integer: Drawn}
+  --- The last page of the rendered text, the text that it is of, and whether the host has it.
+  mut page?: Shown.Page
+  mut page_of?: string
+  mut told?: boolean
   mut awaits?: boolean
   --- The Markdown at the right of the tag, as a program wrote it. It is not stored, because the program also ends when the page reloads.
   mut status?: string
@@ -372,6 +377,8 @@ local record Going
   --- Sends the page the columns, their windows and the view. `id` is the part that an act was on, or that the next message goes to. With `stays`, the
   --- active window can be out of view.
   mut shows: function(id?: string, stays?: boolean)
+  mut paged: function(window: Part, its: Shown.Page)
+  mut remarked: function(window: Part, again?: boolean)
   --- Makes `window` the active one here. `named` is the last window that this program made active and told the host.
   mut chooses: function(window: Part)
   mut named: string
@@ -465,6 +472,9 @@ local record Going
   mut links: function(window: Part)
 end
 local going: Going = {
+  remarked = function(_: Part, _?: boolean)
+  end, paged = function(_: Part, _: Shown.Page)
+  end,
   recently = "", recent = function(): Part? return nil end, keys = function() end, target = function(part: Part?, _: Words.Word): Part?
     return part
   end,
@@ -885,10 +895,22 @@ local function block_of(window: Part, at: integer, name: string, text: string): 
   return if before ~= nil and #before.fields == 0 then before else nil end
 end
 
+--- Sends the host what changed in the rendered text of the window since the last time.
+going.paged = function(window: Part, its: Shown.Page)
+  local change = Shown.change(its, if window.told == true then window.page else nil end)
+  window.page, window.page_of, window.told = its, window.body, true
+  if change ~= nil then
+    tell({ kind = "html", id = window.id, from = change.from, gone = change.gone, ahead = change.ahead, blocks = change.blocks })
+  end
+  going.remarked(window)
+end
+
 --- Sends the page the rendered text, or the syntax colors of a source text.
 local function drawn(window: Part)
   window.stale = nil
   if not window.rendered then
+    window.page, window.page_of, window.told = nil, nil, nil
+    going.remarked(window)
     colored(window)
     return
   end
@@ -900,25 +922,20 @@ local function drawn(window: Part)
       window.imaged, window.images = window.body, (window.images or 0) + 1
     end
     window.awaits, window.blocks, window.times = false, nil, nil
-    tell({ kind = "html", id = window.id, html = '<p><img data-file="' .. window.id .. '/body.svg" data-stamp="' .. tostring(window.images) .. '" alt="' .. Html.raw(Html.escape(name_of(window))) .. '"></p>' })
-    return
+    return going.paged(window, Shown.entire('<p><img data-file="' .. window.id .. '/body.svg" data-stamp="' .. tostring(window.images) .. '" alt="' .. Html.raw(Html.escape(name_of(window))) .. '"></p>', window.body))
   end
   if views[kind] == true then
     local one = block_of(window, 1, kind, window.body)
     window.awaits = one == nil
     if one == nil then return end
     window.blocks, window.times = { one }, nil
-    local reader = require("lib.places").reader(window.body)
-    local html = reader:html('<form class="block" data-block="1" data-view="' .. kind .. '">' .. one.html .. "</form>")
-    tell({ kind = "html", id = window.id, html = html, places = reader:places() })
-    return
+    return going.paged(window, Shown.entire('<form class="block" data-block="1" data-view="' .. kind .. '">' .. one.html .. "</form>", window.body))
   end
   local blocks: mut {Drawn} = {}
   local at, missing = 0, false
   local first = State.first(window.records or {})
   local whole = if first ~= nil and first.state == "working" then Shown.settled(window.body) else window.body end
-  local its = Shown.page(whole, function(name: string, text: string): string?
-    if views[name] ~= true then return nil end
+  local its = Shown.page(whole, { views = views, view = function(name: string, text: string): string
     at = at + 1
     local one = block_of(window, at, name, text)
     if one == nil then
@@ -927,22 +944,22 @@ local function drawn(window: Part)
     end
     blocks[#blocks + 1] = one
     return '<form class="block" data-block="' .. tostring(at) .. '" data-view="' .. name .. '">' .. one.html .. "</form>"
-  end, function(address: string): string, string
+  end, image = function(address: string): Shown.Image?
     local path = place(address:gsub("%%(%x%x)", function(hex: string): string
       return string.char(tonumber(hex, 16) or 0)
     end), name_of(window))
-    if kind_of(path) ~= "image" then return "", "" end
+    if kind_of(path) ~= "image" then return nil end
     local there = Fs.stat(path)
-    if there == nil then return "", "" end
-    return path, tostring(there.mtime_ns)
-  end)
+    if there == nil then return nil end
+    return { path = path, stamp = tostring(there.mtime_ns) }
+  end }, window.page)
   -- The page keeps the old text until all blocks are ready, which prevents a flash.
   window.awaits = missing
   if missing then return end
   window.blocks = blocks
   window.times = its.times
   Outline.sent(window)
-  tell({ kind = "html", id = window.id, html = its.html, places = its.places })
+  going.paged(window, its)
 end
 --- Sends the page the rendered text, unless the page already has it. With `later`, marks the text as changed and sends it a moment later.
 local function caught_up(window: Part, later?: boolean)
@@ -1045,6 +1062,8 @@ local function sent_body(window: Part, more?: string, anew?: boolean)
   tell({ kind = if more ~= nil then "more" else "body" end, id = window.id, text = more or window.body, n = updates:sent(window.body), anew = anew })
   if window.sheet ~= nil then window.sheet!:follow(window.body) end
   if window.sections ~= nil then window.sections!:follow(window.body) end
+  -- The page of a rendered text comes later, and then its marks.
+  if not window.rendered then going.remarked(window) end
 end
 
 --- A window whose program takes the lines that the person types in the text.
@@ -1126,16 +1145,32 @@ function Console.adds(window: Part, said: string)
   end
 end
 
---- Tells the page which texts are marked in a window: those that its program marked, and the words with open comments.
-local function marked(window: Part)
-  local out: mut {string} = {}
+--- Sends the host the ranges of the texts that a program marked, and of the words with open comments, after a change of the text or of them.
+going.remarked = function(window: Part, again?: boolean)
+  -- While the page of the new text is not ready, its marks are not either.
+  if window.rendered and (window.page == nil or window.page_of ~= window.body) then return end
+  local comments: mut {Marked.Range} = {}
   local none: {Drawing.Mark} = {}
   for _, one in ipairs(if window.sheet ~= nil then window.sheet!.marks else none end) do
-    if one.kind ~= "comment" or one.closed == true or one.on.past == one.on.from then continue end
-    out[#out + 1] = "#" .. tostring(Lines.units(window.sheet!.of, one.on.from - 1)) .. ",#" .. tostring(Lines.units(window.sheet!.of, one.on.past - 1)) .. " " .. one.on.text:gsub("\n+", "\n")
+    if one.kind == "comment" and one.closed ~= true and one.on.past > one.on.from then
+      comments[#comments + 1] = { from = one.on.from, past = one.on.past }
+    end
   end
-  window.commented = table.concat(out, "\n\n")
-  changed({ kind = "marks", id = window.id, marked = Json.array(Signs.marked((window.marks or "") .. "\n\n" .. window.commented!)) })
+  local marks, old = window.marks or "", window.placed
+  if marks == "" and #comments == 0 and again ~= true and (old == nil or #old.its == 0) then
+    return
+  end
+  local its = Marked.places(marks, comments, window.body, if window.rendered then window.page!.read else nil end)
+  local same = old ~= nil and old.body == window.body and #old.its == #its
+  if old ~= nil and same then
+    for n, one in ipairs(its) do
+      same = same and old.its[n]!.from == one.from and old.its[n]!.to == one.to
+    end
+  end
+  if same and again ~= true then return end
+  -- A host loses a mark whose words it saw change, so it gets them again after each change.
+  window.placed = { body = window.body, its = its }
+  changed({ kind = "marks", id = window.id, marked = Json.array(its), units = Lines.units(window.body, #window.body) })
 end
 
 local function add_output(window: Part, text: string)
@@ -1289,11 +1324,11 @@ going.bring = function(id: string)
   end
 end
 
---- Returns a new id: a letter, then four letters or digits. It contains at least one digit, so that it cannot be a word.
+--- Returns a new id: a letter, then seven letters or digits. It contains at least one digit, so that it cannot be a word.
 local function new_id(): string
   while true do
     local out: mut {string} = {}
-    for i = 1, 5 do
+    for i = 1, 8 do
       local n = assert(assert(Rand.entropy(1)):byte()) % (if i == 1 then 26 else 36 end)
       out[i] = ("abcdefghijklmnopqrstuvwxyz0123456789"):sub(n + 1, n + 1)
     end
@@ -1691,8 +1726,9 @@ local function told(part: Part)
     if #closed > 0 and part.sections == nil then part.sections = Sections.new(part.body, closed) end
     Outline.sent(part)
     sent_body(part)
+    part.told, part.placed = false, nil
     drawn(part)
-    marked(part)
+    going.remarked(part, true)
     local sheet = going.sheet(part)
     if #sheet.marks > 0 or sheet.tool ~= nil then going.drawn(part, false) end
   end
@@ -3114,7 +3150,7 @@ local function viewing()
     if first then return end
     for _, one in pairs(parts) do
       if one.windows == nil and one.rendered then
-        one.recent = nil
+        one.recent, one.page = nil, nil
         drawn(one)
       end
     end
@@ -4575,8 +4611,11 @@ local function control(part: Part?, line: string): (true) | (nil, Failure)
       return true
     end
     if word == "lock" then
+      if rest ~= "" and rest ~= "new" then
+        return nil, Failure.new("Lock takes no other word than new, for a new passkey")
+      end
       -- Only the page can ask for a passkey.
-      tell({ kind = "lock" })
+      tell({ kind = "lock", name = if rest ~= "" then rest else nil end })
       return true
     end
     if word == "switch" then
@@ -5758,7 +5797,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
     return true
   elseif part.windows == nil and file == "marks" then
     part.marks = data
-    marked(part)
+    going.remarked(part)
     return true
   elseif part.windows == nil and file == "drawing" then
     local ok, why = going.sheet(part):write(data, part.body)
@@ -5794,6 +5833,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
       part.body = body
     end
     if person and part.sheet ~= nil then part.sheet!:follow(body) end
+    if person then going.remarked(part) end
     if person and part.sections ~= nil then
       Outline.of(part)
       if cursor ~= nil then
@@ -6134,8 +6174,7 @@ going.drawn = function(window: Part, done: boolean)
     return Shown.said(its.by or "you", its.at, its.text)
   end)
   window.said = times
-  local was = window.commented or ""
-  if was ~= "" or #comments > 0 then marked(window) end
+  going.remarked(window)
   tell({ kind = "drawing", id = window.id, marks = sheet:for_page(), comments = comments, tool = sheet.tool })
   offer(window)
   if done then happened(window, { kind = "drawing" }) end

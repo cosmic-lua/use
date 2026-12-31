@@ -269,7 +269,8 @@ public final class Page: NSView, Owner {
     case .keep: if let host = it.host, let key = it.key { keep(key, for: host) }
     case .restart: stop(); start()
     case .switch: opens(it.name ?? "")
-    case .lock: lock()
+    // The key of this app is in the Secure Enclave, so there is no passkey to make.
+    case .lock: if it.name == "new" { write("page/status", "This app locks with this Mac and uses no passkey. Type Lock") } else { lock() }
     case .sel: if let one { write("\(one.id)/sel", json(one.dot)) }
     case .info: write("page/info", Facts.text("app for the Mac", size: bounds.size, scale: window.map { Double($0.backingScaleFactor) }, disk: places.disk, locked: key != nil, keys: keys.all().keys.filter { !$0.contains(" ") }.sorted(), name: opened.name, folders: folders))
     case .map: show_map()
@@ -301,10 +302,10 @@ public final class Page: NSView, Owner {
     case .state: if let state = it.state { one?.take(state) }
     case .body: if it.anew == true, let one { one.top = -.greatestFiniteMagnitude; one.follows = true }; one?.set(it.text ?? "", n: it.n); room()
     case .more: one?.add(it.text ?? "", n: it.n); room()
-    case .html: one?.draw(it.html ?? "", it.places ?? []); room()
+    case .html: one?.draw(it); room()
     case .times: windows.values.forEach { $0.sheet.tell(it.times?.all ?? [:]); $0.groups.tell(it.times?.all ?? [:]) }
     case .picture: if let file = it.name { took(file, it.data.flatMap { Data(base64Encoded: $0) }) }
-    case .marks: one?.mark(it.marked ?? [])
+    case .marks: if one?.text.utf16.count == it.units { one?.mark(it.marked ?? []) }
     case .drawing where it.id == "page": if let one = current ?? first { one.choose(); one.tag_.does("draw", "") }
     case .drawing: one?.ink.set(it.marks ?? [], it.tool); one?.groups.set(it.comments ?? [])
     case .sections: one?.outline(it.sections ?? [], units: it.units)

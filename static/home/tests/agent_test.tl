@@ -51,7 +51,7 @@ local function test_an_agent_keeps_its_session()
     assert(model.tools == tools, tools .. "\nand then\n" .. model.tools)
     again:line("home.md", "cosmic agent sessions")
     local listed = again:text("+cosmic", "first prompt").body
-    assert(select(2, listed:gsub("\n%l%w%w%w%w  %d", "")) == 1, listed)
+    assert(select(2, listed:gsub("\n%l%w%w%w%w%w%w%w  %d", "")) == 1, listed)
     again:close()
   end)
 end
@@ -175,7 +175,7 @@ local function test_an_agent_works_through_three_others()
   Model.run(function(said, role)
     if role == "tool" then
       local ids: mut {string} = {}
-      for id in ("\n" .. said):gmatch("\n(%w%w%w%w%w)%f[\n\0]") do
+      for id in ("\n" .. said):gmatch("\n(%w%w%w%w%w%w%w%w)%f[\n\0]") do
         ids[#ids + 1] = id
       end
       if #ids == 3 then
@@ -674,6 +674,13 @@ local function test_an_agent_asks_for_a_model_and_a_key()
     desk:text("+Claude", "needs a key of Anthropic")
     desk:ctl("+Claude", "typed key:api.anthropic.com")
     desk:text("+Claude", "answers here by the API of Anthropic, with medium effort")
+  end)
+end
+
+local function test_a_company_that_is_not_there_gives_the_question()
+  Desk.run(function(desk)
+    desk:line("home.md", "Agent acme")
+    desk:text("+Agent", "Which model?")
   end)
 end
 

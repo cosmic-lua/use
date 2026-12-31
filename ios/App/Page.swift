@@ -243,7 +243,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
       if it.anew == true { one?.follows = true; one?.top = 0 }
       one?.set(it.text ?? "", n: it.n); room()
     case .more: one?.add(it.text ?? "", n: it.n); room()
-    case .html: one?.draw(it.html ?? "", it.places ?? []); room()
+    case .html: one?.draw(it); room()
     case .times: windows.values.forEach { $0.sheet.tell(it.times?.all ?? [:]) }
     case .picture:
       if let file = it.name {
@@ -251,7 +251,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
         pictures[file]?.image = image; pictures[file]?.xml = image == nil ? data.flatMap { String(data: $0, encoding: .utf8) }.flatMap { $0.contains("<svg") ? $0 : nil } : nil
         windows.values.forEach { $0.sheet.pictured() }
       }
-    case .marks: one?.mark(it.marked ?? [])
+    case .marks: if one?.text.utf16.count == it.units { one?.mark(it.marked ?? []) }
     case .colors: one?.color(it.colors?.all, units: it.units)
     case .sel: if let one { write("\(one.id)/sel", json(one.dot)) }
     case .info: write("page/info", Facts.text("app for the iPhone and iPad", size: bounds.size, scale: Double(traitCollection.displayScale), disk: root.appendingPathComponent("disk"), locked: false, keys: keys.all().keys.filter { !$0.contains(" ") }.sorted(), name: name, folders: folders))

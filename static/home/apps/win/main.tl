@@ -1,7 +1,7 @@
 --- `win` reads and changes the windows. apps/windows/main.tl lists the paths.
 ---
 ---     win ls                    lists the windows: id, name and state, such as `working`
----     win cat PATH              prints a file, such as k3f9a/body, +ls/tag or page/tag
+---     win cat PATH              prints a file, such as k3f9a2xq/body, +ls/tag or page/tag
 ---     win take PATH             prints a file and empties it
 ---     win write PATH [WORDS]    writes the words, or the standard input if there are none
 ---     win write -i PATH WORDS   does the same and prints the id of the window that it opened, such as `win write -i ctl 'open plan.md'`, or of the new column

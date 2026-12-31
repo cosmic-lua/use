@@ -48,6 +48,8 @@ local record Part
   mut full: boolean
   --- The rendered text, and the status at the right of the tag, as HTML.
   mut html: string
+  --- The blocks of it.
+  mut blocks?: {Host.Block}
   mut status: string
   --- The state that its program reports, such as `working`.
   mut says: string
@@ -181,7 +183,26 @@ local class Desk
       elseif kind == "marks" then
         part.marked = assert(said.marked)
       elseif kind == "html" then
-        part.html = html
+        local old, blocks = part.blocks or {}, said.blocks or {}
+        local from = said.from or 1
+        assert(from >= 1 and from + (said.gone or 0) - 1 <= #old, "the host does not have the blocks that go")
+        local now: mut {Host.Block} = {}
+        for n = 1, from - 1 do
+          now[n] = old[n]!
+        end
+        for _, block in ipairs(blocks) do
+          now[#now + 1] = block
+        end
+        if said.gone ~= nil then
+          for n = from + said.gone!, #old do
+            now[#now + 1] = old[n]!
+          end
+        end
+        local all: mut {string} = {}
+        for n, block in ipairs(now) do
+          all[n] = block.html
+        end
+        part.blocks, part.html = now, table.concat(all)
       elseif kind == "sections" then
         part.sections = assert(said.sections)
       elseif kind == "status" then

@@ -45,7 +45,7 @@ Click a command in a tag, or type it after the bar and press Enter. It does the 
 - `Draw`: draw on the active window. Its tag gets `Pen`, `Arrow`, `Box`, `Text`, `Erase` and `Done`.
 - `Show 3 Columns`: show three columns. `Show 3 Windows`: show three windows in each column. `Column 3` goes to column 3, and `Left` and `Right` go to the next column.
 - `Restart`: end all programs, and start the page again.
-- `Lock`: lock your files with a passkey.
+- `Lock`: lock your files with a passkey. `Lock new` makes another passkey, if the first one is gone and the files are not locked.
 - `Switch work`: open the environment `work`, with its own files, keys and windows. `Switch` lists all of them.
 
 ## in the tag of an agent
@@ -58,7 +58,7 @@ Click a command in a tag, or type it after the bar and press Enter. It does the 
 
 - `Shell`: open a shell in the folder of the window. There, `Stop` ends only the command that runs, and `exit` closes the window.
 - `Agent`, `Gemini`, `GPT`, `OpenRouter`: start an agent that uses the API of a company with your key. `Agent anthropic` uses that of Anthropic.
-- `Claude`, `Antigravity`: start an agent that is the program of that name on your computer. This needs `cosmic machine --page 8100`, which you start in a terminal of your computer, and its page or the app for the Mac. `Claude` also works with a socket `/run/claude.sock`.
+- `Claude`: start the Claude Code of your computer as an agent. This needs `cosmic machine --page 8100`, which you start in a terminal of your computer, and its page or the app for the Mac. It also works with a socket `/run/claude.sock`.
 - `Say`, `Say +Agent2`: open the window `+Say`, whose text goes to an agent. Its tag has `Comments`, which adds the open comments to the text.
 - `Docs WORDS`: search the documentation.
 - `GitHub`, `Tailnet`: connect the page.

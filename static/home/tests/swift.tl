@@ -25,6 +25,7 @@ local ALL <const>: {Named} = {
   { name = "Mark", node = Shape.record_of("lib.host.Mark").node },
   { name = "Said", node = Shape.record_of("lib.host.Said").node },
   { name = "Remark", node = Shape.record_of("lib.host.Remark").node },
+  { name = "Block", node = Shape.record_of("lib.host.Block").node },
   { name = "Theme", node = Shape.record_of("lib.host.Theme").node },
 }
 local MESSAGE <const> = Shape.record_of("lib.host.Message").node

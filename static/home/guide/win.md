@@ -2,30 +2,30 @@
 
 A program or an agent can do what you do with a click. The command `win` reads and changes the windows as if they were files. A Teal program uses [lib/link.tl](~/lib/link.tl), with the same paths.
 
-Each window has an id, such as `k3f9a`. You can use its name in place of the id. A name can change, and an id does not. The variable `WINDOWID` has the id of the program's own window, and `FROMID` has the id of the window where you ran the line. A program can also leave out this id: `win write body WORDS`.
+Each window has an id, such as `k3f9a2xq`. You can use its name in place of the id. A name can change, and an id does not. The variable `WINDOWID` has the id of the program's own window, and `FROMID` has the id of the window where you ran the line. A program can also leave out this id: `win write body WORDS`.
 
 ## read
 
 - `win ls` lists the windows, each with its id, name and state.
-- `win cat k3f9a/body` prints the text, and `win cat k3f9a/tag` prints the tag. `win cat k3f9a/ran` prints the line that made the window.
+- `win cat k3f9a2xq/body` prints the text, and `win cat k3f9a2xq/tag` prints the tag. `win cat k3f9a2xq/ran` prints the line that made the window.
 - `win take +Plan/body` prints the text and empties the window.
-- `win cat k3f9a/to` prints the id of the window that gets the text of this one at `Send`, or nothing.
-- `win cat k3f9a/state` prints what its program reported, as JSON.
-- `win cat k3f9a/values` prints the values of its forms, as JSON.
-- `win cat k3f9a/sel` prints the text that you selected in the window, below its address. It prints nothing if you selected nothing. Words that a link or a search highlights do not count.
-- `win cat k3f9a/drawing` prints the marks and the comments on the window, as SVG. `win cat page/comments` prints the comments on all windows, as JSON.
-- `win follow k3f9a` prints each event of the window. `win follow page` prints the events of all windows, with each new comment.
+- `win cat k3f9a2xq/to` prints the id of the window that gets the text of this one at `Send`, or nothing.
+- `win cat k3f9a2xq/state` prints what its program reported, as JSON.
+- `win cat k3f9a2xq/values` prints the values of its forms, as JSON.
+- `win cat k3f9a2xq/sel` prints the text that you selected in the window, below its address. It prints nothing if you selected nothing. Words that a link or a search highlights do not count.
+- `win cat k3f9a2xq/drawing` prints the marks and the comments on the window, as SVG. `win cat page/comments` prints the comments on all windows, as JSON.
+- `win follow k3f9a2xq` prints each event of the window. `win follow page` prints the events of all windows, with each new comment.
 
 ## change
 
-- `win write k3f9a/body WORDS` replaces the text. Without words, it reads the standard input. A write to `k3f9a/add` adds to the end.
-- `win write k3f9a/drawing '<svg><rect data-on="two cups"/></svg>'` replaces the marks, and not the comments. A `rect` is a box, a `line` an arrow, a `text` a text, and a `path` a line of the pen. `data-on` has the words that the mark is on, and `data-to` those at the end of an arrow. The page finds the place. `data-on-at="5:1"` gives the line and the letter, if the words are there more than once.
-- `win write k3f9a/tag "plan.md Del make |"` sets the tag. The words become commands.
-- `win write k3f9a/tag "guide/03-files.md Edit Get Del |"` and then `win write k3f9a/ctl get` show another file in the same window. [Apps](10-apps.md) makes a command of it.
-- `win write k3f9a/status "14:46"` shows a short text at the right of the tag. It is Markdown, so it can contain a button: `[Stop](!Stop)`.
+- `win write k3f9a2xq/body WORDS` replaces the text. Without words, it reads the standard input. A write to `k3f9a2xq/add` adds to the end.
+- `win write k3f9a2xq/drawing '<svg><rect data-on="two cups"/></svg>'` replaces the marks, and not the comments. A `rect` is a box, a `line` an arrow, a `text` a text, and a `path` a line of the pen. `data-on` has the words that the mark is on, and `data-to` those at the end of an arrow. The page finds the place. `data-on-at="5:1"` gives the line and the letter, if the words are there more than once.
+- `win write k3f9a2xq/tag "plan.md Del make |"` sets the tag. The words become commands.
+- `win write k3f9a2xq/tag "guide/03-files.md Edit Get Del |"` and then `win write k3f9a2xq/ctl get` show another file in the same window. [Apps](10-apps.md) makes a command of it.
+- `win write k3f9a2xq/status "14:46"` shows a short text at the right of the tag. It is Markdown, so it can contain a button: `[Stop](!Stop)`.
 - `win plumb ~/practice/plan.md:5` shows line 5 of that file, as a click on the address does.
-- `win type k3f9a WORDS` shows words after the bar of the tag, as if you typed them. With `--slowly`, they appear letter by letter. They do not run.
-- `win write k3f9a/ctl COMMAND` runs one of these commands. `win write -i` also prints the id of the window that `open`, `new` or `run` opened, or of the column that `newcol` made:
+- `win type k3f9a2xq WORDS` shows words after the bar of the tag, as if you typed them. With `--slowly`, they appear letter by letter. They do not run.
+- `win write k3f9a2xq/ctl COMMAND` runs one of these commands. `win write -i` also prints the id of the window that `open`, `new` or `run` opened, or of the column that `newcol` made:
   - `del`, `get`, `put`, `undo`, `redo`, `stop`, `view` and `edit` do what the words in a tag do.
   - `edit ,s/old/new/g` changes the text. It ignores what the person selected.
   - `open FILE`, `new FILE` and `move 3` do what the lines in a tag do. `move` also takes the id of a column.
