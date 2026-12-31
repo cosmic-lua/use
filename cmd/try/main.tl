@@ -11,7 +11,8 @@ local Poll = require("cosmic.poll")
 local Service = require("cosmic.service")
 
 local TOOL <const> = "bin/cosmic"
-local PAGE <const>, HOST <const> = "8190", "8100"
+--- Not the usual ports: the browser keeps a disk for each, so this one touches no files that the person has at another.
+local PAGE <const>, HOST <const> = "8191", "8101"
 
 --- An agent service without a model, to try the files: it says the text again, one word each fifth of a second.
 local ECHO <const> = [=[
@@ -43,7 +44,7 @@ return function(_argv: {string}): integer
       assert(Clock.sleep(Clock.ms(200)))
     end
     local host <close> = start({ "machine", "--page", HOST, "--site", "http://localhost:" .. PAGE, "--socket", Fs.dirname(socket) })
-    local _, _ = Fs.stdout:write("\nOpen the first address below, and sign in with a passkey.\n")
+    local _, _ = Fs.stdout:write("\nOpen the first address below, and sign in with a passkey. If this browser has none for it yet, open the last address.\n")
     local _, _ = host:wait()
     local _, _ = echo:stop()
     local _, _ = claude:stop()
