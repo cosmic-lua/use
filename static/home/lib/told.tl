@@ -8,6 +8,7 @@
 
 local Json = require("cosmic.json")
 local String = require("cosmic.string")
+local Win = require("lib.win")
 
 --- A call that waits for a yes.
 local record Question
@@ -28,6 +29,8 @@ local class Told
   --- Whether the agent answers now, and why the last answer has no normal end: `stopped`, or a failure.
   mut works: boolean
   mut why?: string
+  --- The last text for the agent.
+  mut asked: string
 
   --- Puts the words of the answer so far with the parts.
   function said(self)
@@ -72,9 +75,12 @@ local class Told
       self:did()
       self.begins = true
       time()
-      local quoted = "> " .. String.trim(text):gsub("\n", "\n> ")
+      -- Another agent or program says in the first line who it is.
+      local name, _, message = Win.sender(text)
+      local from = if name ~= nil then "[" .. name .. "](<" .. (if name:sub(1, 1) == "+" then "~/" .. name else name end) .. ">): " else "" end
+      local quoted = "> " .. from .. String.trim(message or text):gsub("\n", "\n> ")
       self.parts[#self.parts + 1] = quoted
-      self.works, self.why = true, nil
+      self.works, self.why, self.asked = true, nil, text
     elseif kind == "reply" then
       -- An answer that is only space does not part two steps.
       if String.trim(text) ~= "" then self:did() end
@@ -84,7 +90,9 @@ local class Told
       local call = field("name") .. " " .. (if input ~= nil then assert(Json.encode(input)) else "" end)
       if kind == "call" then
         self:said()
-        local ran = "ran " .. String.as_utf8(call:sub(1, 200))
+        -- The agent says in the title what a program of `run` is for.
+        local title = Json.string_of((Json.object_of(input) or {})["title"]) or ""
+        local ran = if title ~= "" then "ran " .. (title:gsub("%s+", " ")) else "ran " .. String.as_utf8(call:sub(1, 200)) end
         self.steps[#self.steps + 1] = ran
       else
         self:answered(field("id"))
@@ -97,7 +105,9 @@ local class Told
       self:answered(field("id"))
       if one["is_error"] == true then
         self:said()
-        local fault = "failed: " .. String.as_utf8((text:match("^[^\n]*") or ""):sub(1, 200))
+        -- What the program printed comes before its error.
+        local why = ("\n" .. text):match(".*\nError: ([^\n]*)") or text:match("^[^\n]*") or ""
+        local fault = "failed: " .. String.as_utf8(why:sub(1, 200))
         self.steps[#self.steps + 1] = fault
       end
     elseif kind == "end" then
@@ -136,7 +146,7 @@ local record Module
 end
 
 function Module.new(): Told
-  return { parts = {}, words = {}, steps = {}, questions = {}, begins = false, works = false, why = nil }
+  return { parts = {}, words = {}, steps = {}, questions = {}, begins = false, works = false, why = nil, asked = "" }
 end
 
 return Module
