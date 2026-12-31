@@ -1,5 +1,5 @@
 --- Makes this page a machine of your tailnet, so that all programs here reach the machines there: run `Tailnet` in any tag. Its window has buttons
---- for all of this. The state is in files, for you, an agent or a script:
+--- for all of this. The state is in files, for you, an agent or a script. `status`, `peers/NAME` and each line of `log` are JSON:
 ---
 ---     cat /net/tailnet/status                  the state, and why the page has not joined
 ---     ls /net/tailnet/peers                    the other machines
@@ -8,7 +8,7 @@
 ---     echo 'exit NAME' > /net/tailnet/ctl      reaches the public internet through that machine. `exit` alone no longer does.
 ---     echo down > /net/tailnet/ctl             leaves the tailnet. The next `up` is the same machine again.
 ---     echo logout > /net/tailnet/ctl           leaves, and deletes the keys of this machine
----     cat /net/tailnet/log                     each change, as it happens
+---     cat /net/tailnet/log                     what changes from now on
 ---
 --- `Tailnet WORDS` writes WORDS to `ctl` and then prints the login address or the state, such as `Tailnet up name=desk`. `Tailnet status` only prints.
 --- `up server=URL serverkey=KEY` joins at another control server, such as Headscale. KEY is its public key, `mkey:` and 64 digits. The node itself, with
@@ -28,32 +28,34 @@ local Table = require("lib.table")
 local NET <const> = "/net/tailnet"
 local own = Link.own
 
---- The lines of a file: each name with its values.
-local type Fields = {string: {string}}
+local type Object = {string: Json.Value}
 
-local function fields_of(text: string): Fields
-  local out: mut {string: mut {string}} = {}
-  for name, value in text:gmatch("(%S+) ([^\n]*)") do
-    local values = out[name] or {}
-    values[#values + 1] = value
-    out[name] = values
-  end
-  return out
+--- Returns the object in the file `path`.
+local function read(path: string): (Object) | (nil, Failure)
+  local text, why = Fs.read(NET .. "/" .. path)
+  if text == nil then return nil, why end
+  return Json.decode_object(text)
 end
 
---- Returns the first value of `name`, or "".
-local function first(fields: Fields, name: string): string
-  return (fields[name] or {})[1] or ""
+--- Returns the text `name` of `object`, or "".
+local function text_in(object: Object, name: string): string
+  return Json.string_of(object[name]) or ""
 end
 
---- Returns the fields of each file in the directory `name`, by the names of the files. A machine that leaves meanwhile is left out.
-local function all_in(name: string): ({string}, {string: Fields}) | (nil, Failure)
-  local names, why = Fs.list(NET .. "/" .. name)
-  if names == nil then return nil, why end
-  local out: mut {string: Fields} = {}
-  for _, one in ipairs(names) do
-    local text, _ = Fs.read(NET .. "/" .. name .. "/" .. one)
-    out[one] = fields_of(text or "")
+--- Returns the first address of a machine.
+local function address_of(object: Object): string
+  return Json.string_of((Json.array_of(object["addresses"]) or {})[1]) or ""
+end
+
+--- Returns the names of the files in the directory `name`, and the object of each. A machine that leaves meanwhile is left out.
+local function all_in(name: string): ({string}, {string: Object}) | (nil, Failure)
+  local listed, why = Fs.list(NET .. "/" .. name)
+  if listed == nil then return nil, why end
+  local names: mut {string} = {}
+  local out: mut {string: Object} = {}
+  for _, one in ipairs(listed) do
+    local object, _ = read(name .. "/" .. one)
+    if object ~= nil then names[#names + 1], out[one] = one, object end
   end
   return names, out
 end
@@ -64,39 +66,39 @@ local function code(name: string): string
 end
 
 --- Returns the table of the machines.
-local function machines(names: {string}, all: {string: Fields}): string
+local function machines(names: {string}, all: {string: Object}): string
   local rows: mut {{string}} = {}
   for i, name in ipairs(names) do
     local one = all[name] or {}
-    local system, exit = first(one, "system"), first(one, "exit")
+    local system, exit = text_in(one, "system"), text_in(one, "exit")
     rows[i] = {
       code(name),
-      code(first(one, "address")),
+      code(address_of(one)),
       if system ~= "" then code(system) else "" end,
-      if first(one, "online") == "no" then "offline" else "" end,
-      if exit == "used" then "the exit node" elseif exit == "offered" then "[Use as exit node](<!exit " .. first(one, "address") .. ">)" else "" end,
+      if Json.boolean_of(one["online"]) == false then "offline" else "" end,
+      if exit == "used" then "the exit node" elseif exit == "offered" then "[Use as exit node](<!exit " .. address_of(one) .. ">)" else "" end,
     }
   end
   return Table.text({ "name", "address", "system", "status", "" }, rows)
 end
 
 --- Returns the table of the Services, which have only a name and an address.
-local function services(names: {string}, all: {string: Fields}): string
+local function services(names: {string}, all: {string: Object}): string
   local rows: mut {{string}} = {}
   for i, name in ipairs(names) do
-    rows[i] = { code(name), code(first(all[name] or {}, "address")) }
+    rows[i] = { code(name), code(text_in(all[name] or {}, "address")) }
   end
   return Table.text({ "name", "address" }, rows)
 end
 
 --- Returns the text of the window. `said` is the last error of a button.
 local function drawn(said: string): (string) | (nil, Failure)
-  local text, why = Fs.read(NET .. "/status")
-  if text == nil then return nil, why end
+  local status, why = read("status")
+  if status == nil then return nil, why end
   local address, unread = Fs.read(NET .. "/login")
   if address == nil then return nil, unread end
-  local status, login = fields_of(text), String.trim(address)
-  local state, name = first(status, "state"), first(status, "name")
+  local login = String.trim(address)
+  local state, name = text_in(status, "state"), text_in(status, "name")
   local out: mut {string} = { "# Tailnet\n\n" }
   local function add(more: string) out[#out + 1] = more .. "\n\n" end
   if said ~= "" then add("**" .. code(said) .. "**") end
@@ -112,19 +114,19 @@ local function drawn(said: string): (string) | (nil, Failure)
   end
   if state ~= "Running" then
     -- The button is above the text that changes, so it stays at its place under the mouse.
-    add((if login == "" then "Joining… " else "" end) .. "[Leave](<!down>)")
+    add((if login == "" then "Joining… " else "" end) .. "[Leave](<!down>) [Forget this machine](<!logout>)")
   else
-    add("This page is " .. code(name) .. ", " .. code(first(status, "address")) .. ". [Leave](<!down>) [Forget this machine](<!logout>)")
+    add("This page is " .. code(name) .. ", " .. code(address_of(status)) .. ". [Leave](<!down>) [Forget this machine](<!logout>)")
   end
-  for _, one in ipairs(status["health"] or {}) do
-    add("- " .. code(one))
+  for _, one in ipairs(Json.array_of(status["health"]) or {}) do
+    add("- " .. code(Json.string_of(one) or ""))
   end
-  if state ~= "Running" then return table.concat(out) end
-  if first(status, "exit") ~= "" then
-    add("Programs reach the internet through " .. code(first(status, "exit")) .. ", except the sites for which you gave a key. [Stop that](<!exit>)")
+  if text_in(status, "exit") ~= "" then
+    add("Programs reach the internet through " .. code(text_in(status, "exit")) .. ", except the sites for which you gave a key. [Stop that](<!exit>)")
   end
   local names, peers = all_in("peers")
   if names == nil then return nil, peers end
+  if state ~= "Running" and #names == 0 then return table.concat(out) end
   add("## machines")
   add(if #names > 0 then machines(names, peers) else "There are no others." end)
   local offered, its = all_in("services")
@@ -185,7 +187,13 @@ local function window()
         Poll.spawn(function()
           local ok, why = Fs.write(NET .. "/ctl", line)
           -- A later press ends a join, which then fails.
-          if mine == pressed then said = if ok == nil then why.message else "" end end
+          if mine == pressed then
+            said = if ok == nil then why.message else "" end
+            -- The window shows this trouble from the state, for as long as it lasts.
+            for _, one in ipairs(Json.array_of((read("status") or {})["health"]) or {}) do
+              if said:find(Json.string_of(one) or "", 1, true) ~= nil then said = "" end
+            end
+          end
           draw()
         end)
       end

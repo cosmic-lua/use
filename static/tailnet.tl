@@ -303,7 +303,7 @@ local function present(): TsNode.Status
     active = false, exit_node = false, exit_node_option = false, relay = "", direct = "" } else nil end
   return { version = if now ~= nil then now.version else "" end, backend_state = if login ~= "" then "NeedsLogin" elseif on then "Starting" else "Stopped" end,
     auth_url = if login ~= "" then login else nil end, self = me, addresses = {}, tailnet = "", magic_dns_suffix = "", magic_dns = false, cert_domains = {}, peers = {}, users = {},
-    health = if not on then { "this page is not on a tailnet: run Tailnet" } elseif trouble ~= "" then { "the last try to join failed: " .. trouble } else {} end }
+    health = if not on then { "this page is not on a tailnet: run Tailnet" } elseif trouble ~= "" then { "the last try to join failed, and the page tries again: " .. trouble } else {} end }
 end
 
 --- Returns the state as tailscaled gives it.
@@ -337,7 +337,9 @@ local function services(from: Tailnet.Node): {Files.Service}
     local name = (Json.string_of((Json.object_of(one) or {})["Name"]) or ""):lower():gsub("%.$", "")
     if name ~= "" and seen[name] ~= true then
       seen[name] = true
-      out[#out + 1] = { name = name:match("^[^.]+") or name, address = from:lookup(name) or "" }
+      -- As for the machines, a name outside of the suffix is shown whole.
+      local first, rest = name:match("^([^.]+)%.(.*)$")
+      out[#out + 1] = { name = if first ~= nil and rest == from:suffix() then first else name end, address = from:lookup(name) or "" }
     end
   end
   return out
@@ -396,7 +398,7 @@ local class Page is Files.Control
     end
     if mine.over then return nil, Failure.new("another command ended this join") end
     if trouble ~= "" then
-      return nil, Failure.new("the first try to join failed, and the page tries again: " .. trouble)
+      return nil, Failure.new("the last try to join failed, and the page tries again: " .. trouble)
     end
     return true
   end
@@ -418,6 +420,10 @@ local class Page is Files.Control
 
   function exit(self, name: string): (true) | (nil, Failure)
     return use_exit(name)
+  end
+
+  function chosen(self, _: TsNode.Status): string
+    return kept:chosen("exit")
   end
 
   function services(self): {Files.Service}
