@@ -102,7 +102,7 @@ local function test_the_page_of_a_computer()
     -- The person signs in again with the same passkey, and the conversation is there.
     computer:stop()
     it:line("+Claude", "are you there")
-    it:text("+Claude", "The agent does not have your words")
+    it:text("+Claude", "Your words wait.")
     local again = computer:start()
     assert(again == it.url .. "sign-in", again)
     sign_in(it, again)

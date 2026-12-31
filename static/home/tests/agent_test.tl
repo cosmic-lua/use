@@ -702,10 +702,13 @@ local function test_a_press_sends_an_agent_the_values_of_its_form()
     assert(model.told[2] == "Answer\n\n- db: Postgres\n- fast: [ ]", model.told[2])
     -- The person changes the same form and presses again.
     desk:ctl("+OpenRouter", 'change {"block":1,"from":5,"was":"(x) Postgres ( ) SQLite","now":"( ) Postgres (x) SQLite","name":"db"}')
-    -- The choice stays while the text below it changes.
+    -- The choice stays while the text below it changes, also with what another program printed.
+    desk:line("home.md", "echo junk > /mnt/acme/" .. desk:window("+OpenRouter").id .. "/cons")
+    desk:text("+OpenRouter", "junk")
     desk:press("+OpenRouter", "Effort")
     desk:text("+OpenRouter", "Which effort?")
     assert(desk:window("+OpenRouter").body:find("(x) SQLite", 1, true) ~= nil, desk:window("+OpenRouter").body)
+    assert(desk:window("+OpenRouter").body:find("junk", 1, true) == nil, desk:window("+OpenRouter").body)
     desk:follow("+OpenRouter", "Answer")
     desk:text("+OpenRouter", "It is SQLite.")
     assert(model.told[3] == "Answer\n\n- db: SQLite\n- fast: [ ]", model.told[3])

@@ -136,7 +136,7 @@ local function database(): Sqlite.Handle
   -- Any other failure, such as a full disk, is not one of the file.
   local said = tostring(why)
   local unread = false
-  for _, words in ipairs({ "an older cosmic made", "a newer one, made it", "not a database" }) do
+  for _, words in ipairs({ "an older cosmic made", "a newer one, made it", "not a database", "malformed" }) do
     unread = unread or said:find(words, 1, true) ~= nil
   end
   assert(unread, said)

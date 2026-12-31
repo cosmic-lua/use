@@ -166,6 +166,30 @@ local function line_end(text: string, at: integer): integer
   return out
 end
 
+--- Returns where the text `there` of this window has what `before` has after its first `stays` bytes: how many bytes stay, and how many `there` has for them.
+--- The person can have changed something in some lines, and another program can have printed at the end. Returns 0 and 0 if the whole text must be written.
+local function place(before: string, there: string, stays: integer): integer, integer
+  -- The window keeps only the end of a long text. The first character can be a part of one.
+  if #there > 262144 and String.ends_with(before, there:sub(9)) then
+    local at = #there - (#before - stays)
+    if at > 8 then return stays, at end
+    return 0, 0
+  end
+  local whole = line_end(before, stays)
+  local kept = before:sub(1, whole)
+  local _, lines = kept:gsub("\n", "")
+  local at = 0
+  for _ = 1, lines do
+    local ends = there:find("\n", at + 1, true)
+    if ends == nil then return 0, 0 end
+    at = ends
+  end
+  -- With other lines above, the last one that stays is not there.
+  local last = kept:match("[^\n]*\n$") or ""
+  if not String.ends_with(there:sub(1, at), last) then return 0, 0 end
+  return whole, at
+end
+
 --- Shows `now` in the place of `before`, the text that this window had. Writes only from the first line that differs, because an answer comes in many small
 --- pieces, and because the person can have made choices in a form above.
 local function put(before: string, now: string)
@@ -173,19 +197,9 @@ local function put(before: string, now: string)
   local there = assert(Win.read(own .. "/body"))
   local stays = common(before, now)
   if stays < #before then stays = line_end(now, stays) end
-  -- Where that is in `there`. It differs from `before` if the person changed something, or if the window kept only the end of a long text.
   local at = stays
   if there ~= before then
-    local alike = common(before, there)
-    if alike < stays then
-      local after = #before - stays
-      if after <= #there and there:sub(#there - after + 1) == before:sub(stays + 1) then
-        at = #there - after
-      else
-        stays = line_end(now, alike)
-        at = stays
-      end
-    end
+    stays, at = place(before, there, stays)
   end
   if at > 0 and at == #there then
     assert(Win.write(own .. "/cons", now:sub(stays + 1)))
@@ -448,6 +462,8 @@ Poll.run(function()
 
   --- Changes the setting `name` of the conversation, and of the next `Agent`.
   local function change(name: string, value: string)
+    -- Another window can have changed it.
+    look()
     if id ~= "" and value ~= (if name == "model" then model else effort end) then
       local changed, why = Fs.write(talk() .. "/ctl", name .. " " .. value .. "\n")
       if changed == nil then
@@ -571,9 +587,11 @@ Poll.run(function()
   -- The log has no line when a program of the agent writes the list of steps, or when the person changes it in another window.
   Poll.spawn(function()
     while Clock.sleep(Clock.seconds(1)) ~= nil do
-      local was = steps
-      if told.works then look() end
-      if steps ~= was then ring() end
+      local list, _ = Fs.read(talk() .. "/files/todo")
+      if id ~= "" and (list or "") ~= steps then
+        steps = list or ""
+        ring()
+      end
     end
   end)
   local _ = settle()
