@@ -30,7 +30,7 @@ The numbers at the top right are the columns. The frame is around those in view,
 
 - Click a number, or press Cmd and the number, to go to that column.
 - Cmd+. shows the next column at the right, and Cmd+, the next one at the left. You can also hold Cmd and scroll sideways, one column at a time. On other computers, hold Alt to scroll in these ways.
-- `Newcol` in the tag at the top makes a column.
+- `Newcol` in the tag at the top makes a column. The cursor goes to the tag of that column, so you can type a line there, such as `New plan.md`.
 - Drag the handle of a window onto a number to move the window there, or type `Move 3` in its tag. The number after the last one makes a new column.
 - A letter names the place in a column: `Move b` puts the window before the window b, and `Move 3b` does it in column 3. You can also write `Move 3 before b`.
 - `Swap 1` in the tag of a column exchanges it with column 1. A drag of a number onto another one does the same. `Swap b` or `Swap 3b` in the tag of a window exchanges two windows.
