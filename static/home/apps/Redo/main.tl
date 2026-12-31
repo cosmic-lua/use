@@ -1,5 +1,5 @@
 --- Makes the change again that `Undo` took back: `Redo`.
 
-local Link = require("lib.link")
+local Win = require("lib.win")
 
-Link.word("Redo")
+Win.word("Redo")

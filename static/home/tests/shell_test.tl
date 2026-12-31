@@ -428,7 +428,7 @@ local function test_each_word_works_in_each_tag()
   for _, one in ipairs(Words.ALL) do
     local line = if one.takes == "must" then one.like else one.name end
     assert((assert(Words.of(line)).name == one.name and Words.of(one.name .. " and more words") == nil) or one.takes ~= "", one.name)
-    assert(assert(Fs.read("apps/" .. one.name .. "/main.tl")):find('Link.' .. (if one.name == "New" then "does(" else 'word("' .. one.name .. '")' end), 1, true) ~= nil, one.name)
+    assert(assert(Fs.read("apps/" .. one.name .. "/main.tl")):find('Win.' .. (if one.name == "New" then "acts(" else 'word("' .. one.name .. '")' end), 1, true) ~= nil, one.name)
   end
   Desk.run(function(desk)
     for _, one in ipairs(Words.ALL) do

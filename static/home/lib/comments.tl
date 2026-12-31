@@ -10,9 +10,9 @@ local Fragment = require("lib.fragment")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Lines = require("lib.lines")
-local Link = require("lib.link")
 local Shape = require("cosmic.shape")
 local String = require("cosmic.string")
+local Win = require("lib.win")
 
 local record Comments
   --- A comment, without the text that it is on.
@@ -35,7 +35,7 @@ local record Comments
     talks: boolean
     comments: {Item}
   end
-  --- What the window program returns for `page/comments`.
+  --- What the file `comments` has.
   record Open
     texts: {Text}
   end
@@ -101,7 +101,7 @@ end
 --- windows. A name is one in the folder `folder`. `agent` is the id of the window of an agent that asks: the comments on the transcript of another
 --- agent are for that one, so they are left out unless `where` names it. The second result says which files of marks cannot be read.
 function Comments.find(where: string, folder: string, agent?: string): ({Comments.Found}, {string}) | (nil, Failure)
-  local data, why = Link.read("page/comments")
+  local data, why = Win.read("comments")
   if data == nil then return nil, why end
   local open, wrong = OPEN:decode_into(data)
   if open == nil then return nil, wrong end
@@ -163,6 +163,12 @@ function Comments.find(where: string, folder: string, agent?: string): ({Comment
   return out, unread_files
 end
 
+--- Returns the name of the agent that this program works for, for its comments, or null for the person. An agent sets the variable AGENT.
+local function author(): Json.Value
+  local its = if Env.get("AGENT") ~= nil then Win.find(Win.own) else nil end
+  return if its ~= nil then Fs.basename(its.name) else Json.null end
+end
+
 --- Changes the comment `name`, such as `plan.md#c3`: adds `words` if they are not empty, and closes it or opens it again. Without words and without
 --- `closed`, the page shows the comment. A name is one in the folder `folder`.
 function Comments.change(name: string, folder: string, words: string, closed?: boolean): (true) | (nil, Failure)
@@ -172,16 +178,17 @@ function Comments.change(name: string, folder: string, words: string, closed?: b
   end
   local what: mut {string: Json.Value} = { path = place(text, folder), id = id, words = words }
   if closed ~= nil then what["closed"] = closed end
-  local ok, why = Link.write("page/ctl", "comment " .. assert(Json.encode(what)))
-  if ok == nil then return nil, why end
-  return true
+  -- To show a comment moves the view, so it is an act.
+  if words == "" and closed == nil then
+    return Win.act("page", "comment " .. assert(Json.encode(what)))
+  end
+  what["by"] = author()
+  return Win.add("comments", assert(Json.encode(what)) .. "\n")
 end
 
 --- Adds a comment with `words` on the first place of the text `name` that has `text`.
 function Comments.add(name: string, folder: string, text: string, words: string): (true) | (nil, Failure)
-  local ok, why = Link.write("page/ctl", "comment " .. assert(Json.encode({ path = place(name, folder), text = text, words = words })))
-  if ok == nil then return nil, why end
-  return true
+  return Win.add("comments", assert(Json.encode({ path = place(name, folder), text = text, words = words, by = author() })) .. "\n")
 end
 
 --- Returns the text of comments for an agent or a script. Only those that are open, unless `all` is true. `unread` are the files that cannot be read.

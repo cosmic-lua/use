@@ -1,5 +1,5 @@
 --- Runs the selected text, or the line at the cursor: `Run`.
 
-local Link = require("lib.link")
+local Win = require("lib.win")
 
-Link.word("Run")
+Win.word("Run")

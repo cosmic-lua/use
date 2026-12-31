@@ -84,7 +84,7 @@ function Own.app(name: string): string
 end
 
 --- Returns the folder where the program `app` ([`Own.app`]) starts: the home folder, or CAME for an original. cosmic finds the modules of a program, such
---- as [`lib.link`], from the folder where the program starts. It reads only those that the program requires, so an error in one app does not affect
+--- as [`lib.win`], from the folder where the program starts. It reads only those that the program requires, so an error in one app does not affect
 --- another.
 function Own.base(app: string): string
   return Fs.dirname(Fs.dirname(Fs.dirname(app)))
@@ -114,11 +114,11 @@ function Own.own(): {string}
   return out
 end
 
---- Returns true if the app `name` is a word: a command for the page or for the window where it runs ([`Link.word`], [`Link.does`], [`Link.from`]). It shows no window of its own.
+--- Returns true if the app `name` is a word: a command for the page or for the window where it runs ([`Win.word`], [`Win.acts`]). It shows no window of its own.
 function Own.word(name: string): boolean
   if not Own.has(name) then return false end
   local source = Own.text("apps/" .. name .. "/main.tl")
-  return (source:find("Link.word(", 1, true) ~= nil or source:find("Link.does(", 1, true) ~= nil or source:find("Link.from", 1, true) ~= nil) and source:find("Link.own", 1, true) == nil and source:find("WINDOWID", 1, true) == nil
+  return (source:find("Win.word(", 1, true) ~= nil or source:find("Win.acts(", 1, true) ~= nil) and source:find("Win.own", 1, true) == nil
 end
 
 --- Returns the words of a line that only runs an app, without anything that a shell must read. Returns nil for another line. In the line of a `word`
@@ -158,7 +158,7 @@ function Own.apps(): {string}
 end
 
 --- Returns the shell functions that precede each line: one for each app. An app starts in the home folder ([`Own.app`]) and gets the original folder in
---- FROM (lib/link.tl). Scripts get the same functions.
+--- FROM (lib/win.tl). Scripts get the same functions.
 function Own.commands(): string
   local out: mut {string} = {}
   for _, name in ipairs(Own.apps()) do

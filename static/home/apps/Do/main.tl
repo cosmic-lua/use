@@ -1,5 +1,5 @@
 --- Finds a command by a few letters, and does it: `Do undo`. Without letters, the tag of the page lists them.
 
-local Link = require("lib.link")
+local Win = require("lib.win")
 
-Link.word("Do")
+Win.word("Do")

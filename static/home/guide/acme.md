@@ -30,7 +30,7 @@ echo 'move 3' > k3f9a2xq/ctl
 - `ctl` takes commands: `name plan.md`, `get`, `put`, `clean`, `dirty`, `addr=dot` (take the place that the person selected into `addr`), `show` (select `addr` and go there), `del`, `cleartag`, `move 3`, and all others of [win](win.md) that do not move the view. A read gives the line of `index`.
 - `event` gives a program what the person does, as a line of JSON. The program gets a click on a word first. It writes the line back if the click must do what it usually does.
 - `errors` adds a text to the window `+Errors` of the same folder.
-- `status` shows a short text in the tag. `waits`, `works`, `done` or `failed` as the first word is the state of the program: `works 40% Pushing`.
+- `status` shows a short text in the tag. `waits`, `works`, `done`, `failed` or `idle` as the first word is the state of the program: `works 40% Pushing`.
 - `values` has the values of its forms, as JSON.
 
 ## a program that reads what you type

@@ -1,5 +1,5 @@
 --- Returns to the place before a jump: `Back`.
 
-local Link = require("lib.link")
+local Win = require("lib.win")
 
-Link.word("Back")
+Win.word("Back")

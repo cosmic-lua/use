@@ -1,5 +1,5 @@
 --- Goes to the next match, or to the next place that has the selected text: `Next`.
 
-local Link = require("lib.link")
+local Win = require("lib.win")
 
-Link.word("Next")
+Win.word("Next")

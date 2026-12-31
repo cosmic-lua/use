@@ -1,5 +1,5 @@
 --- Ends all programs, and starts the page again: `Restart`.
 
-local Link = require("lib.link")
+local Win = require("lib.win")
 
-Link.word("Restart")
+Win.word("Restart")
