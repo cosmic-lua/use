@@ -51,3 +51,12 @@ local function test_the_conversations_are_files()
     desk:text("+until", "there is no agent service claude at this machine")
   end)
 end
+
+--- The marks on texts are files too: a new one gives its id, and is in the list.
+local function test_the_marks_are_files()
+  Desk.run(function(desk)
+    desk:line("home.md", "until ls /mnt/marks 2> /dev/null; do sleep 0.1; done; echo 'two cups' > plan.md; exec 3<> /mnt/marks/new; echo '{\"path\": \"'$PWD'/plan.md\", \"on\": {\"quote\": \"cups\"}, \"text\": \"which?\"}' >&3; read -r id <&3; cat /mnt/marks/$id/said; grep -c \"$id\" /mnt/marks/index")
+    desk:text("+until", '"text":"which?"')
+    desk:text("+until", "}\n1\n")
+  end)
+end

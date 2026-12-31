@@ -27,6 +27,6 @@ Then, your own programs and settings:
 11. [Your page](guide/11-your-page.md): change the colors, the keys and the apps.
 12. [Connections](guide/12-connections.md): use GitHub, your own network and a passkey.
 
-Two pages are for reference: [all commands and keys](guide/commands.md), and [windows as files](guide/acme.md) for programs.
+Three pages are for reference: [all commands and keys](guide/commands.md), and for programs [windows as files](guide/acme.md) and [marks as files](guide/marks.md).
 
 [Docs](!Docs) has the documentation of cosmic, the language and the tools behind this page. [Info](!Info) has the versions and the state of your system.
