@@ -52,6 +52,9 @@ extension Page {
   /// Types an answer to the comment `n`, or presses `Answer`, `Close` or its sign.
   public func answer(_ words: String, to n: Int = 0, in name: String) { layoutSubtreeIfNeeded(); if let all = named(name)?.groups.visible, n < all.count { window?.makeFirstResponder(all[n].answer); all[n].answer.insertText(words, replacementRange: NSRange(location: NSNotFound, length: 0)) } }
   public func remark(_ what: String, _ n: Int = 0, in name: String) { layoutSubtreeIfNeeded(); if let all = named(name)?.groups.visible, n < all.count { all[n].press(what) } }
+  /// Types a message to the program of a window, as a person who has clicked on its rendered text. `message` is what the field has.
+  public func say(_ words: String, in name: String) { layoutSubtreeIfNeeded(); if let one = named(name) { one.begins(words) } }
+  public func message(_ name: String) -> String? { named(name).flatMap { $0.writer.isHidden ? nil : $0.writer.field.string } }
   /// The words in the field that has the cursor.
   public var answering: String? { (window?.firstResponder as? Answer)?.string }
   /// Whether a command in the tag of a window has something to do.

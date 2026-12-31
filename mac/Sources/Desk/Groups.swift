@@ -195,13 +195,16 @@ final class Group: Plain {
 /// The rendered text of a comment.
 final class Said: Sheet { override var aside: Bool { true } }
 
-/// The field for an answer. It is as high as its words.
+/// The field for an answer, or for a message (Writer). It is as high as its words.
 final class Answer: Text {
-  var enters: () -> Void = {}, leaves: () -> Void = {}, comes: () -> Void = {}, grows: () -> Void = {}
+  var enters: () -> Void = {}, leaves: () -> Void = {}, comes: () -> Void = {}, goes: () -> Void = {}, grows: () -> Void = {}
+  /// What it is for, whether Enter breaks the line in it, and whether it draws its own edge.
+  var name = "Answer" { didSet { setAccessibilityLabel(name) } }
+  var breaks = false, edged = true
   let undoes = UndoManager()
   /// Does `Undo` or `Redo`. The other shortcuts are not for this field.
   func undo(_ does: String) -> Bool { if does == "Undo" { undoes.undo() } else if does == "Redo" { undoes.redo() } else { return false }; return true }
-  override init(look: Look) { super.init(look: look); allowsUndo = true; setAccessibilityLabel("Answer"); dressed() }
+  override init(look: Look) { super.init(look: look); allowsUndo = true; setAccessibilityLabel(name); dressed() }
   required init?(coder: NSCoder) { fatalError("use init(look:)") }
   override var undoManager: UndoManager? { undoes }
   override var lineHeight: CGFloat { look.size * 1.45 }
@@ -209,17 +212,19 @@ final class Answer: Text {
   override var attributes: [NSAttributedString.Key: Any] { [.font: look.sans, .foregroundColor: look.text] }
   override func dressed() { super.dressed(); font = look.sans; typingAttributes = attributes; textContainerInset = NSSize(width: 7, height: 3) }
   override func drawBackground(in rect: NSRect) {
-    let edge = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: look.round, yRadius: look.round)
-    look.field.setFill(); edge.fill(); (window?.firstResponder === self ? look.link : look.line).setStroke(); edge.stroke()
-    if content.length == 0 { NSAttributedString(string: "Answer", attributes: [.font: look.sans, .foregroundColor: look.soft]).draw(with: NSRect(x: 7, y: 3 + base, width: 0, height: 0), options: []) }
+    if edged {
+      let edge = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: look.round, yRadius: look.round)
+      look.field.setFill(); edge.fill(); (window?.firstResponder === self ? look.link : look.line).setStroke(); edge.stroke()
+    }
+    if content.length == 0 { NSAttributedString(string: name, attributes: [.font: look.sans, .foregroundColor: look.soft]).draw(with: NSRect(x: 7, y: 3 + base, width: 0, height: 0), options: []) }
     super.drawBackground(in: rect)
   }
   override func didChangeText() { super.didChangeText(); needsDisplay = true; grows() }
   override func becomeFirstResponder() -> Bool { let did = super.becomeFirstResponder(); if did { comes(); needsDisplay = true }; return did }
-  override func resignFirstResponder() -> Bool { let did = super.resignFirstResponder(); if did { needsDisplay = true }; return did }
+  override func resignFirstResponder() -> Bool { let did = super.resignFirstResponder(); if did { goes(); needsDisplay = true }; return did }
   override func doCommand(by selector: Selector) {
     switch selector {
-    case #selector(insertNewline(_:)): if NSApp.currentEvent?.type == .keyDown, NSApp.currentEvent?.modifierFlags.contains(.shift) == true { insertText("\n", replacementRange: selectedRange()) } else { enters() }
+    case #selector(insertNewline(_:)) where !breaks: if NSApp.currentEvent?.type == .keyDown, NSApp.currentEvent?.modifierFlags.contains(.shift) == true { insertText("\n", replacementRange: selectedRange()) } else { enters() }
     case #selector(cancelOperation(_:)): leaves()
     default: super.doCommand(by: selector)
     }

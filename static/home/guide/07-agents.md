@@ -28,10 +28,12 @@ For this, run `cosmic machine --page 8100` in a terminal on your own computer. I
 
 ## give it work
 
-Type after the bar of the agent's tag and press Enter. Try these lines, one after the other:
+Type in the field at the bottom of the agent's window. Enter begins a new line there. Click `Send`, or press Cmd+Enter (Ctrl+Enter if you have no Mac). Try these messages, one after the other:
 
 - `Which of the things to bring does a cat like?`
 - `Add a section about the weather to the plan.`
+
+A busy agent reads your message at its next step. Cmd+Shift+Enter interrupts the agent, and it continues with your text. For one line, you can also type after the bar of the tag and press Enter.
 
 The page highlights what the agent changes. `Undo` in the tag of the plan reverses the last change, and each further click the change before it. The agent sees that you did this.
 

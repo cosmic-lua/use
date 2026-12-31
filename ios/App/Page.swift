@@ -196,7 +196,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
 
   private func heard(_ it: Message) {
     // A text that the person has changed since is outdated.
-    if let file = ([.tag: "tag", .body: "body", .more: "body", .cursor: it.body == true ? "body" : "tag"] as [Message.Kind: String])[it.kind], writing["\(it.id ?? "page")/\(file)"] != nil { return }
+    if let file = ([.tag: "tag", .body: "body", .more: "body", .draft: "draft", .cursor: it.body == true ? "body" : "tag"] as [Message.Kind: String])[it.kind], writing["\(it.id ?? "page")/\(file)"] != nil { return }
     let one = it.id.flatMap { windows[$0] }, column = it.id.flatMap { columns[$0] }, its = it.id == "page" ? tag_ : one?.tag_ ?? column?.tag_
     switch it.kind {
     case .did:
@@ -268,12 +268,14 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     case .show: if let one, let from = it.from, let to = it.to { if it.jump == true { jump(one) { one.show(from, to) } } else { one.show(from, to) } }
     case .select: if let from = it.from, let to = it.to { one?.chosen(from, to, mine: it.mine == true) }
     case .light: if let from = it.from, let to = it.to { one?.light(from, to) }
+    case .draft: one?.writer.put(it.text ?? "")
     case .latest: one?.latest()
     case .top: if let one { one.follows = false; one.top = 0; one.place() }
     case .cursor:
       // With a place, the cursor is in the text already.
       if let to = it.to { if it.body != true { its?.fresh = true }; if let text = it.body == true ? one?.body : its, text.isFirstResponder { text.selectedRange = NSRange(location: min(to, text.content.length), length: 0) } }
       else if let one, one.state.console { one.write(); one.follows = true }
+      else if let one, one.state.input { one.writer.field.becomeFirstResponder() }
       // The keyboard would cover a new column.
       else if column == nil { its?.focus() }
     case .place:
@@ -574,6 +576,7 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
   }
   @objc private func shortcut(_ one: UIKeyCommand) {
     guard let name = one.propertyList as? String, let does = shortcuts[name] else { return }
+    if let one = current, one.writer.field.isFirstResponder, one.writer.key(does) { return }
     let tags = [tag_] + columns.values.map(\.tag_) + windows.values.map(\.tag_)
     (tags.first { $0.isFirstResponder } ?? current?.tag_ ?? tag_).key(does)
   }
