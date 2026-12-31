@@ -232,7 +232,7 @@ local function test_the_source_of_a_selection()
       it:command("a.md", "Edit")
       it:is("their place " .. tostring(n), "(it => it && it.offsetHeight > 0 && [it.selectionStart, it.selectionEnd])(its.field('a.md'))", { from - 2, from + 1 })
       it:command("a.md", "View")
-      it:is("the rendered text again", "its.window('a.md').querySelector('.body').offsetHeight > 0", true)
+      it:is("the rendered text again", "its.window('a.md').querySelector('.body').hidden", false)
     end
   end)
 end

@@ -537,7 +537,7 @@ local class Desk
     end
     self:write(id .. "/tag", tag)
     local at = length(tag)
-    local what: mut {string: Json.Value} = { from = at, to = at, fresh = true }
+    local what: mut {string: Json.Value} = { tag = tag, from = at, to = at, fresh = true }
     self:ctl(id, "enter " .. assert(Json.encode(what)))
   end
 
@@ -551,8 +551,9 @@ local class Desk
 
   --- Presses Enter behind the last word of a tag. `more` is the rest of the state, such as `"back":true` for Shift.
   function enter(self, name: string, more?: string)
-    local at = tostring(length(part_of(self.parts, self:id_of(name)).tag))
-    self:ctl(name, ('enter {"from":%s,"to":%s,"here":true,"fresh":true%s}'):format(at, at, if more ~= nil then "," .. more else "" end))
+    local tag = part_of(self.parts, self:id_of(name)).tag
+    local at = tostring(length(tag))
+    self:ctl(name, ('enter {"tag":%s,"from":%s,"to":%s,"here":true,"fresh":true%s}'):format(assert(Json.encode(tag)), at, at, if more ~= nil then "," .. more else "" end))
   end
 
   --- Writes the whole text of a window, as a person who types there. `on` is the number of an earlier update of the text, if the page did not have

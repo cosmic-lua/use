@@ -13,7 +13,8 @@
 --- `past up body` and `past down body` are the same in the last line of a console, with a new `body`.
 ---
 --- Enter in a tag is the call `enter STATE`, and the commands `Run`, `Now` and `Comment` are `key Run STATE` and so on, wherever the cursor is. STATE is
---- JSON: the selection in the tag, `from` and `to`, whether the cursor is there, `here`, and whether the person has typed there, `fresh`. The line
+--- JSON: the text of the tag as the host shows it, `tag`, the selection there, `from` and `to`, whether the cursor is there, `here`, and whether the person
+--- has typed there, `fresh`. The program can have changed the tag since then. The line
 --- `held`, which comes before each act on a window, has the selection of its text, or the cursor. The program does the rest. Enter in the text of a
 --- console is `enter {"body":true}`.
 ---
@@ -326,9 +327,9 @@ local record Host
   --- An open comment on words of a window. The host shows its texts and a field for an answer as a group under the line of the words, and at the end of
   --- that line a sign with the number of the texts. If the comment is `folded`, it shows only the sign. A press on it writes `folded` for this comment, and
   --- with Option for `all` on the window. The host moves the words behind a change as those of a mark. A host without groups marks the words, and takes an answer in the tag
-  --- (`words {"id":"c1"}`). Lines of `ctl`: `comment {"text":"two cups","start":4,"end":12,"words":"enough?"}` makes a
-  --- comment on the selection, `comment {"id":"c1","words":"yes"}` adds an answer, and `comment {"id":"c1","closed":true}` closes it.
-  --- `comment {"id":"c1","folded":true,"all":true}` folds all. After each change of the field, `comment {"id":"c1","draft":"ye"}` has its words, so that a
+  --- (`words {"id":"k3x9a7bq"}`). Lines of `ctl`: `comment {"text":"two cups","start":4,"end":12,"words":"enough?"}` makes a
+  --- comment on the selection, `comment {"id":"k3x9a7bq","words":"yes"}` adds an answer, and `comment {"id":"k3x9a7bq","closed":true}` closes it.
+  --- `comment {"id":"k3x9a7bq","folded":true,"all":true}` folds all. After each change of the field, `comment {"id":"k3x9a7bq","draft":"ye"}` has its words, so that a
   --- comment with unsent words stays when another closes it. The host empties the field when it sends them.
   record Remark
     id: string

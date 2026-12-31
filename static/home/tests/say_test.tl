@@ -232,7 +232,7 @@ local function test_the_comments_come_into_the_text()
     desk:types("+Say", "Look:")
     desk:press("+Say", "Comments")
     local text = desk:text("+Say", "enough?").body
-    assert(text:find("^Look:\n\nThe open comments:\n\ns.md#c1 at s.md:1 on \"cups\"\n") ~= nil, text)
+    assert(text:find("^Look:\n\nThe open comments:\n\ns.md#%w+ at s.md:1 on \"cups\"\n") ~= nil, text)
     assert(desk:window("+Echo").body == "", desk:picture())
     -- `Undo` takes only the comments back.
     desk:press("+Say", "Undo")

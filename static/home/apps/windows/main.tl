@@ -71,6 +71,7 @@ local Units = require("lib.units")
 local Updates = require("lib.updates")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
+local Ids = require("lib.ids")
 local Kept = require("lib.kept")
 local Kinds = require("lib.kinds")
 local Line = require("lib.line")
@@ -88,7 +89,6 @@ local View = require("lib.view")
 local Words = require("lib.words")
 local Poll = require("cosmic.poll")
 local Proc = require("cosmic.proc")
-local Rand = require("cosmic.rand")
 local Sections = require("lib.sections")
 local Stream = require("cosmic.stream")
 local String = require("cosmic.string")
@@ -919,7 +919,6 @@ end
 local function drawn(window: Part)
   window.stale = nil
   if not window.rendered then
-    window.page, window.page_of, window.told = nil, nil, nil
     going.remarked(window)
     colored(window)
     return
@@ -1334,19 +1333,6 @@ going.bring = function(id: string)
   end
 end
 
---- Returns a new id: a letter, then seven letters or digits. It contains at least one digit, so that it cannot be a word.
-local function new_id(): string
-  while true do
-    local out: mut {string} = {}
-    for i = 1, 8 do
-      local n = assert(assert(Rand.entropy(1)):byte()) % (if i == 1 then 26 else 36 end)
-      out[i] = ("abcdefghijklmnopqrstuvwxyz0123456789"):sub(n + 1, n + 1)
-    end
-    local id = table.concat(out)
-    if id:find("%d") ~= nil and parts[id] == nil then return id end
-  end
-end
-
 local function tag_height(window: Part): number
   local room = sizes.windows[window.id]
   return if room ~= nil then math.max(room.tag, MOST.tag) else MOST.tag end
@@ -1746,7 +1732,7 @@ end
 
 --- Makes a column. If `apart` is true, the caller puts it on the page.
 local function new_column(apart?: boolean): Part
-  local column: Part = { id = new_id(), tag = Settings.now().column!.tag! .. " | ", size = 1, offered = "", windows = {}, body = "", rendered = false, changed = false, followers = {} }
+  local column: Part = { id = Ids.new(), tag = Settings.now().column!.tag! .. " | ", size = 1, offered = "", windows = {}, body = "", rendered = false, changed = false, followers = {} }
   parts[column.id] = column
   if apart == true then return column end
   columns[#columns + 1] = column
@@ -1827,7 +1813,7 @@ local function output_column(from?: Part): Part
 end
 
 local function made_window(tag: string): Part
-  local window: Part = { id = new_id(), tag = tag, size = 1, offered = "", body = "", rendered = false, changed = false, followers = {} }
+  local window: Part = { id = Ids.new(), tag = tag, size = 1, offered = "", body = "", rendered = false, changed = false, followers = {} }
   parts[window.id] = window
   return window
 end
@@ -3171,9 +3157,9 @@ local function viewing()
     ended()
     if first then return end
     for _, one in pairs(parts) do
-      if one.windows == nil and one.rendered then
+      if one.windows == nil then
         one.recent, one.page = nil, nil
-        drawn(one)
+        if one.rendered then drawn(one) end
       end
     end
   end
@@ -3498,9 +3484,10 @@ local function words_came(window: Part, rest: string): (true) | (nil, Failure)
     going.saying = nil
     window.talks = if text ~= "" and not one.in_body then window.listens else nil end
     window.listens = nil
-    told_status(window)
     if one.in_body then Outline.open(window, past) end
+    -- `said` moves the cursor. The status, which says that the speech is over, comes after it, so that a later selection of the person stays.
     tell({ kind = "said", id = window.id, body = one.in_body, to = Lines.units(whole, past) })
+    told_status(window)
   end
   return true
 end
@@ -4146,7 +4133,8 @@ end
 local type Does = function(Part?, string): (true) | (nil, Failure)
 
 --- `enter WHAT` handles Enter in a tag. WHAT is JSON:
---- - `from` and `to`: the selection in the tag
+--- - `tag`: the text of the tag as the host shows it
+--- - `from` and `to`: the selection in that text
 --- - `here`: for `key`, whether the cursor is in the tag
 --- - `fresh`: whether the line after the bar was typed since the last Enter
 --- - `lines`: the selected words of a rendered text as the person sees them, if a line break in them is not one of the text
@@ -4158,10 +4146,17 @@ local function enter(part: Part?, what: {string: Json.Value}, does: Does, commen
     if part ~= nil then going.enters(part) end
     return true
   end
-  local tag = if part ~= nil then part.tag else page_tag end
+  -- The positions are those in `tag`, which the host shows. The program can have added a word such as `Stop` since then, and at the place of the cursor there
+  -- can be another command now. So a place before the bar is one in that tag, and a place after it moves with the bar.
+  local now = if part ~= nil then part.tag else page_tag end
   local is_window = part ~= nil and part.windows == nil
+  local tag = Json.string_of(what["tag"]) or now
   local from, to = Lines.byte(tag, Json.integer_of(what["from"]) or 0), Lines.byte(tag, Json.integer_of(what["to"]) or 0)
   local bar = tag:find("|", 1, true) or (#tag + 1)
+  if from >= bar then
+    local moved = (now:find("|", 1, true) or (#now + 1)) - bar
+    tag, from, to, bar = now, from + moved, to + moved, bar + moved
+  end
   local line = String.trim(tag:sub(bar + 1))
   if part ~= nil and part.talks ~= nil then
     unheard(part)
@@ -4183,7 +4178,7 @@ local function enter(part: Part?, what: {string: Json.Value}, does: Does, commen
     going.ran(part, line)
     -- After a command, the name of the receiver comes back.
     if fresh_line then
-      going.retag(part, String.trim((halves(tag))) .. " | " .. (if part ~= nil and part.compose == true then part.link or "" else "" end))
+      going.retag(part, String.trim((halves(now))) .. " | " .. (if part ~= nil and part.compose == true then part.link or "" else "" end))
     end
   end
   --- The words were not for the text, or have gone to the program.
@@ -4197,7 +4192,7 @@ local function enter(part: Part?, what: {string: Json.Value}, does: Does, commen
     local window = assert(part)
     if line == "" or (not asking and not fresh_line) then
       going.asks(window, true)
-      going.retag(window, String.trim((halves(tag))) .. " | ")
+      going.retag(window, String.trim((halves(now))) .. " | ")
       going.mode(window, true)
       return true
     end

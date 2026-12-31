@@ -206,7 +206,7 @@ class Tag {
     const {mode, held, rendered} = owner, at = getSelection(), before = new Range(), part = at.rangeCount && element.contains(at.anchorNode) ? at.getRangeAt(0) : undefined;
     before.selectNodeContents(element); if (part) before.setEnd(part.startContainer, part.startOffset);
     const from = before.toString().length;
-    this.does(key ? `key ${key}` : 'enter', JSON.stringify({here, from, to: from + (part ? part.toString().length : 0), fresh, back, lines: key && rendered && held?.text ? selection(owner) : undefined}));
+    this.does(key ? `key ${key}` : 'enter', JSON.stringify({here, tag: element.textContent.replaceAll('\n', ' '), from, to: from + (part ? part.toString().length : 0), fresh, back, lines: key && rendered && held?.text ? selection(owner) : undefined}));
     // The program empties the bar when the line runs. The page does it at once, so that the next words do not join the line.
     if (fresh && !key && !mode && part && (part.collapsed || part.toString().trim() === this.line) && this.start && from >= this.start) { this.set(element.textContent.slice(0, this.start)); this.fresh = false; }
   }
@@ -1380,7 +1380,7 @@ class Window {
     this.growing = true; write(`${this.id}/ctl`, more ? `more ${start} ${end}` : 'less');
   }
   /** Returns the visible range of a selection. */
-  shows(held) { return held.range?.startContainer.isConnected && !held.range.collapsed ? held.range : this.find(held); }
+  shows(held) { return held.range && !held.range.collapsed && (this.rendered ? this.body : this.plain).contains(held.range.startContainer) ? held.range : this.find(held); }
   /** Makes the text editable and types `letters` at its end. */
   compose(letters) {
     if (this.letters === undefined) { this.letters = ''; write(`${this.id}/ctl`, 'edit'); }
@@ -1467,7 +1467,7 @@ class Window {
   get height() {
     const {box, body, under} = this;
     if (box.scrollHeight > box.clientHeight + 1) return box.scrollHeight;
-    if (this.rendered) { const last = this.texts.findLast(one => !one.hidden); return last ? last.getBoundingClientRect().bottom - body.getBoundingClientRect().top + body.scrollTop + 14 + (parseFloat(last.style.marginBottom) || 0) : 14; }
+    if (this.rendered) { const last = this.texts.findLast(one => !one.hidden); return last ? last.getBoundingClientRect().bottom - body.getBoundingClientRect().top + body.scrollTop + parseFloat(getComputedStyle(body).paddingBottom) + parseFloat(getComputedStyle(last).marginBottom) : 14; }
     this.mirror();
     // Without a height of its own, the layer reports the height of its text, including empty lines at the end.
     under.style.height = '0'; const tall = under.scrollHeight; under.style.height = '';
@@ -1816,6 +1816,8 @@ class Window {
     this.rendered = rendered; this.body.hidden = !rendered; this.plain.hidden = rendered; this.mapped = null;
     this.set(this.latest); this.follow_end();
     if (rendered) this.collapse(this.texts);
+    // If the text is the same as before, no message `html` comes.
+    if (turns) this.fit();
     if (this.drawing.sent.comments.length) this.drawing.draw(); else this.drawing.later();
     if (anchor) {
       if (!rendered && this.held && this.text.slice(this.held.start, this.held.end) === this.held.text) this.point(this.held.start, this.held.end);

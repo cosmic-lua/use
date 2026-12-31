@@ -474,16 +474,18 @@ end
 
 local function test_an_agent_works_on_the_comments_that_the_person_gives_it()
   local step = 0
-  Model.run(function(_, _)
+  local home, plan = "", ""
+  Model.run(function(said, _)
     step = step + 1
     if step == 1 then
+      home, plan = said:match("home%.md#%w+") or "", said:match("practice/plan%.md#%w+") or ""
       return Model.runs('print(Window.change("home.md", "Everything here is text or a file that you can change.", "Everything here is only text."))')
     end
     if step == 2 then
-      return Model.runs('Window.answer("home.md#c1", "I say only that now.", true)')
+      return Model.runs('Window.answer("' .. home .. '", "I say only that now.", true)')
     end
     if step == 3 then
-      return Model.runs('Window.answer("practice/plan.md#c1", "Which day?")')
+      return Model.runs('Window.answer("' .. plan .. '", "Which day?")')
     end
     if step == 4 then return Model.runs('print(Window.comments("practice"))') end
     if step == 5 then
@@ -504,8 +506,8 @@ local function test_an_agent_works_on_the_comments_that_the_person_gives_it()
     desk:line("+OpenRouter", "Comments ./")
     desk:text("+OpenRouter", "Changed.")
     local told = model.told[1]!
-    assert(told:find('home.md#c1 at home.md:3 on "text or a file"', 1, true) ~= nil and told:find("the person, 20", 1, true) ~= nil and told:find("say only", 1, true) ~= nil, told)
-    assert(told:find("practice/plan.md#c1", 1, true) ~= nil and told:find("which ones?", 1, true) ~= nil, told)
+    assert(told:find('home%.md#%w+ at home%.md:3 on "text or a file"') ~= nil and told:find("the person, 20", 1, true) ~= nil and told:find("say only", 1, true) ~= nil, told)
+    assert(plan ~= "" and told:find("which ones?", 1, true) ~= nil, told)
     desk:text("home.md", "Everything here is only text.")
     assert(desk:commented("home.md", "nice words") == "text windows")
     assert(desk:file("home.md.marks.svg")!:find('data%-by="%+OpenRouter"[^>]*>I say only that now%.') ~= nil, desk:file("home.md.marks.svg"))
@@ -633,6 +635,20 @@ local function test_the_name_of_a_window_is_no_line_for_the_model()
     desk:window("+Plan")
     desk:press("+OpenRouter", "+Plan")
     assert(#desk:names() == 3 and #model.told == asked, desk:picture())
+  end)
+end
+
+--- The program adds `Stop` while the person writes a line and presses Enter. The place of the cursor is then that of `Key`, which would remove the key.
+local function test_enter_is_for_the_tag_that_the_person_saw()
+  Model.run(function(said) return "Heard: " .. said end, function(desk, _)
+    desk:commands("+OpenRouter", "Del Stop Comments Model Effort Key")
+    desk:bar("+OpenRouter", "go")
+    local tag = desk:window("+OpenRouter").tag
+    local seen, at = tag:gsub(" Stop", ""), tostring(#tag - #" Stop")
+    assert(tag:sub(1, #seen):find("Key$") ~= nil, tag)
+    desk:ctl("+OpenRouter", ('enter {"tag":%s,"from":%s,"to":%s,"here":true,"fresh":true}'):format(assert(Json.encode(seen)), at, at))
+    desk:text("+OpenRouter", "Heard: go")
+    assert(desk:file("keys.json") == '{"openrouter":"key:openrouter.ai"}', desk:file("keys.json"))
   end)
 end
 

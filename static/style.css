@@ -112,6 +112,8 @@ body { user-select: none; -webkit-user-select: none; }
 /* The field for a hidden text (app.js). */
 .secret { flex: none; margin: 14px var(--pad) 0; padding: 7px 10px; border: 1px solid var(--link); border-radius: var(--round); background: var(--field); color: inherit; font: var(--mono-size)/1.5 var(--mono); outline: 0; }
 .body { position: relative; flex: 1; min-height: 0; overflow: auto; padding: 14px var(--pad) 40px; outline: 0; overflow-wrap: anywhere; }
+/* Behind the source, the rendered text keeps its layout, so that it is back at once. */
+.window > .body[hidden] { display: block !important; position: absolute; inset: 0; visibility: hidden; content-visibility: hidden; }
 .body > * { max-width: var(--width); }
 /* The browser avoids a short last line in a paragraph. The last paragraph of a running program is excluded, because its words would move when more text arrives. */
 .body :is(p, li, h2, h3, blockquote) { text-wrap: pretty; } h1 { text-wrap: balance; } .works > .body > :last-child, .works > .body > :last-child * { text-wrap: wrap; }
