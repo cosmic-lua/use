@@ -763,16 +763,16 @@ function Drawing.read(text: string, body: string): ({Drawing.Mark}) | (nil, Fail
       end
     end
     local said: string? = if kind == "text" then String.trim(words) else nil end
-    local fault = if kind == "comment" and #says == 0 then "it has no <text>" elseif kind == "comment" and (its["id"] or "") == "" then
-      'it has no id, such as id="k3x9a7bq"'
-      else wrong(kind, points, its["d"], said) end
     local id = its["id"] or ""
+    local named = id:find("^[%w_-]+$") ~= nil
+    -- A comment is answered by its id, so each reader has to find the same one in the file.
+    local fault = if kind == "comment" and #says == 0 then "it has no <text>" elseif kind == "comment" and not named then
+      'it needs an id of letters and digits, such as id="k3x9a7bq"'
+      else wrong(kind, points, its["d"], said) end
     if fault ~= nil then
       return nil, Failure.new("<" .. one.name .. (if id ~= "" then ' id="' .. id .. '"' else "" end) .. ">: " .. fault)
     end
-    if id:find("^[%w_-]+$") == nil then
-      id = Ids.new()
-    end
+    if not named then id = Ids.new() end
     marks = Drawing.put(marks, { id = id, kind = kind, on = place("data-on"), to = if its["data-to"] ~= nil then place("data-to") else nil end, points = points, path = if kind == "pen" then its["d"] else nil end, text = said,
       says = if kind == "comment" then says else nil end, closed = if kind == "comment" and its["data-state"] == "closed" then true else nil end })
     return true

@@ -296,8 +296,7 @@ local function test_a_file_with_something_else_says_so()
   assert(why('<path id="p" d="M1 1C2 2"/>'):find("can contain only M, L and numbers", 1, true) ~= nil)
   assert(why('<rect x="1" y="a" width="2" height="3"/>'):find("numbers", 1, true) ~= nil)
   assert(why("<text/>"):find("it has no words", 1, true) ~= nil)
-  -- A comment is named by its id, so each reader must get the same one.
-  assert(why("<g><text>why?</text></g>"):find("it has no id", 1, true) ~= nil)
+  assert(why("<g><text>why?</text></g>"):find("it needs an id", 1, true) ~= nil and why('<g id="c.1"><text>why?</text></g>'):find("it needs an id", 1, true) ~= nil)
 end
 
 --- Returns the words of a spot in the text of a window.
