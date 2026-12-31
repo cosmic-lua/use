@@ -328,8 +328,8 @@ local record Going
   mut spoke?: integer
   --- The window that the last line of the shell started.
   mut begun: string
-  --- Shows the window of a line that the person ran.
-  mut arrives: function(window: Part)
+  --- Moves the cursor to a window that has its first output.
+  mut leads: function(window: Part)
   --- The number of things that the person has done, and that number when they last ran a line in a tag.
   mut acts: integer
   mut asked: integer
@@ -563,7 +563,7 @@ local going: Going = {
   end, picks = function(_: Part?)
   end, pick = function(_: Part?, _: string): (true) | (nil, Failure) return true end,
   none = function(_: Part): string return "" end,
-  arrives = function(_: Part) end,
+  leads = function(_: Part) end,
   complete = function(_: Part?, _: string): (true) | (nil, Failure) return true end, fixes = function(_: Part): boolean
     return false
   end,
@@ -1911,9 +1911,12 @@ local function new_window(column: Part, tag: string, from?: Part): Part
   return window
 end
 
---- Shows the window of a line that the person ran. The cursor goes there if they typed the line in a tag and have done nothing since.
-going.arrives = function(window: Part)
-  tell({ kind = if window.led == going.acts then "focus" else "came" end, id = window.id })
+--- Moves the cursor to a window that has its first output, if the person typed its line in a tag and has done nothing since.
+going.leads = function(window: Part)
+  if window.waits ~= nil then return end
+  local led = window.led
+  window.led = nil
+  if led ~= nil and led == going.acts then tell({ kind = "focus", id = window.id }) end
 end
 
 --- Puts a hidden window on the page.
@@ -1950,8 +1953,10 @@ local function appear(window: Part)
   -- The program can have reported something before.
   told_status(window)
   offer(window)
-  if Clock.monotonic_ns() - (window.goes or -Clock.seconds(5)) < Clock.seconds(5) then
-    going.arrives(window)
+  if window.led == going.acts then
+    going.leads(window)
+  elseif Clock.monotonic_ns() - (window.goes or -Clock.seconds(5)) < Clock.seconds(5) then
+    tell({ kind = "came", id = window.id })
   end
   window.goes = nil
   going.log(window, "new")
@@ -2007,6 +2012,7 @@ going.printed = function(window: Part, text: string)
   else
     add_output(window, text)
   end
+  going.leads(window)
 end
 
 --- Returns the content of a file, or the entries of a folder, sorted by `order` (lib/folder.tl).
@@ -2693,7 +2699,7 @@ local function shell(from: Part, typed: string, apart?: boolean, values?: {strin
   if by_person and window ~= from then
     window.goes = Clock.monotonic_ns()
     window.led = if going.asker == "" and going.asked == going.acts then going.acts else nil end
-    if window.waits == nil then going.arrives(window) end
+    if window.waits == nil then tell({ kind = "came", id = window.id }) end
   end
   -- A line that starts again keeps the window where the person ran it.
   window.asker = if again == true then window.asker or from.id elseif from.windows == nil then from.id else "" end
@@ -5846,6 +5852,7 @@ local function write(path: string, data: string, person: boolean, asker?: string
   if part == nil then return nil, file end
   if part ~= false and file ~= "say" and file ~= "status" and file ~= "state" and file ~= "answer" and (file ~= "ctl" or (not String.starts_with(data, "plumb ") and data:find("^start%S* ") == nil and data:find("^hide%s*$") == nil and data ~= "leaves" and data:find("^del%s*$") == nil)) and (part.away ~= true or part.quiet == true or asker ~= part.id) then
     appear(part)
+    if asker == part.id then going.leads(part) end
   end
   -- The same applies to the window that a program shows after a press.
   local shower = if asker ~= nil then parts[asker] else nil end
@@ -5857,7 +5864,9 @@ local function write(path: string, data: string, person: boolean, asker?: string
   if person and part ~= false and file ~= "where" and (file ~= "ctl" or QUIET[data:match("^%l*") or ""] == nil) then
     if part.windows ~= nil then active = part.id else going.chooses(part) end
   end
-  if person and file ~= "where" and (file ~= "ctl" or QUIET[data:match("^%l*") or ""] == nil) then
+  -- A host asks for a picture by itself. The cursor that leaves a tag is an act of the person.
+  local act = data:match("^%l*") or ""
+  if person and file ~= "where" and (file ~= "ctl" or act == "leaves" or (act ~= "picture" and QUIET[act] == nil)) then
     going.acts = going.acts + 1
   end
   if file == "ctl" then

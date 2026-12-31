@@ -1831,10 +1831,10 @@ class Window {
   }
   /** Returns whether the end of the text is almost visible, so that the window follows new text. */
   get near() { const {scrollHeight, scrollTop, clientHeight} = this.box; return scrollHeight - scrollTop - clientHeight <= Math.max(60, clientHeight / 3); }
-  /** Scrolls to the end if the window follows its text. If text is selected there, the window does not scroll. */
+  /** Scrolls to the end if the window follows its text. If text is selected there, or the cursor is between its start and its end, the window does not scroll. */
   follow_end() {
     const {box} = this;
-    if (this.follows && !(this.fits && this.rendered) && this.prints && !this.held?.text && (document.activeElement !== this.typed || (this.console && this.cursor[0] === this.text.length))) box.scrollTop = box.scrollHeight;
+    if (this.follows && !(this.fits && this.rendered) && this.prints && !this.held?.text && (document.activeElement !== this.typed || [0, this.text.length].includes(this.cursor[1]))) box.scrollTop = box.scrollHeight;
   }
   /** Updates the element `is` to `next` if both have the same structure. The inputs keep their content while the program has not received the person's last change. */
   grown(is, next) {
@@ -2342,7 +2342,8 @@ const heard = {
   theme({theme}) { wear(dress(theme)); },
   shortcuts({shortcuts: keys, own}) { shortcuts = keys; theirs = new Set(own); },
 
-  focus(_, one) { if (one && map.on) map.came(one); else if (one) jump(one, () => {}); },
+  // A window that is active already is no step in the history.
+  focus(_, one) { if (one && map.on) map.came(one); else if (one === current) one?.again(); else if (one) jump(one, () => {}); },
   // Scroll to the output of what the person started. On a phone, that window then becomes the active one.
   came(_, one) { if (map.on) { if (one && map.goes?.to === one) map.came(one); } else if (one) { if (small.matches && one.kind === 'window') jump(one, () => {}); else sees(one, 'smooth'); } },
   active(_, one) {

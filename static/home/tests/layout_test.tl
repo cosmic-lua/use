@@ -188,6 +188,15 @@ local function test_the_cursor_goes_to_the_window_that_a_line_opens()
     desk:text("+sh", "done")
     desk:settle()
     assert(desk.focused ~= desk:window("+sh").id, desk:picture())
+    -- A line without output leaves the cursor in the tag, also if its window was there before.
+    desk:over("+sh")
+    desk:put("wait.sh", "exit 0\n")
+    desk.focused = ""
+    desk:line("a.txt", "sh wait.sh")
+    desk:wait("the window closes", function(): true?
+      return if desk:has("+sh") == nil then true else nil end
+    end)
+    assert(desk.focused == "", desk:picture())
     -- The words of a text, a click and a program leave the cursor where it is.
     desk.focused = ""
     desk:select("a.txt", "")
