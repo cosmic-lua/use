@@ -5,6 +5,7 @@
 --- how a file reads, and what a text that a program writes there means.
 
 local Channel = require("cosmic.channel")
+local Cons = require("lib.cons")
 local Directory = require("cosmic.directory")
 local Edit = require("lib.edit")
 local Failure = require("cosmic.failure")
@@ -74,8 +75,9 @@ local record Acme
     --- Runs a line of `ctl` for a window or a column, or for the page without an id.
     control: function(id: string?, line: string): (true) | (nil, Failure)
     tag: function(id: string, tag: string): (true) | (nil, Failure)
-    --- Replaces the text from the byte `from` to the one before `past`.
-    replace: function(id: string, from: integer, past: integer, text: string): (true) | (nil, Failure)
+    --- Replaces the text from the byte `from` to the one before `past`. `moves` returns the new place of a place in the text, a number of bytes before
+    --- it, where the text has changes on both sides of the output point.
+    replace: function(id: string, from: integer, past: integer, text: string, moves?: function(place: integer): integer): (true) | (nil, Failure)
     --- Adds a text at the end, or sends it to the program that reads the window.
     append: function(id: string, text: string): (true) | (nil, Failure)
     --- Puts output in at the output point.
@@ -125,6 +127,9 @@ local FILES <const>: {string} = { "addr", "body", "cons", "consctl", "ctl", "dat
 local MOVES <const>: {string: boolean} = { back = true, column = true, columns = true, first = true, focus = true, go = true, left = true, map = true, next = true, previous = true, right = true, turn = true, window = true, windows = true }
 --- The one screen that the program has today. Step 3 of the plan gives each page and app its own.
 local SCREEN <const> = "main"
+
+--- Where `edit` begins, whatever the address is that the programs share.
+local START <const>: Edit.Range = { from = 1, past = 1 }
 
 local function state_word(state: string): string
   for word, its in pairs(STATES) do
@@ -203,13 +208,13 @@ local class Files
     return its.at
   end
 
-  --- Reads an address in the text of a window.
-  function address(self, window: Acme.Window, words: string): (Edit.Range) | (nil, Failure)
+  --- Reads an address in the text of a window. It starts at `at`, or at the address that the programs share.
+  function address(self, window: Acme.Window, words: string, at?: Edit.Range): (Edit.Range) | (nil, Failure)
     local line = String.trim(words)
     if line == "" then
       return nil, Failure.new("write an address, such as 5,7 or #120 or /word/ or $")
     end
-    local found, why = Edit.run(window.body, line, self:place(window))
+    local found, why = Edit.run(window.body, line, at or self:place(window))
     if found == nil then return nil, why end
     if found.selects == nil then
       return nil, Failure.new(line .. ": this is a command and not an address")
@@ -417,14 +422,13 @@ local class Files
     end }
   end
 
-  --- Runs each line of `data`, a command such as `,s/old/new/g`, on the text of a window. The person can undo them in one step, but for a window
-  --- that a program reads: there each change is a step, which keeps the output point in its place.
+  --- Runs each line of `data`, a command such as `,s/old/new/g`, on the text of a window, in one step. It does not use the address that the programs share.
   function commands(self, window: Acme.Window, data: string): (true) | (nil, Failure)
-    local text, at: string, Edit.Range = window.body, { from = 1, past = 1 }
+    local text = window.body
     local all: mut {Edit.Change} = {}
     for line in String.lines(data) do
       if String.trim(line) == "" then continue end
-      local found, why = Edit.run(text, line, at)
+      local found, why = Edit.run(text, line, START)
       if found == nil then
         return nil, Failure.new(why.message .. ". Or write an address, a line break, and the text that goes there")
       elseif found.selects ~= nil then
@@ -438,14 +442,13 @@ local class Files
       end
     end
     if text == window.body then return true end
-    if self.page.hears(window.id) then
+    return self.page.replace(window.id, 1, #window.body + 1, text, function(place: integer): integer
+      local now = place
       for _, one in ipairs(all) do
-        local ok, why = self.page.replace(window.id, one.from, one.past, one.text)
-        if ok == nil then return nil, why end
+        now = Cons.after(now, one.from, one.past - one.from, #one.text)
       end
-      return true
-    end
-    return self.page.replace(window.id, 1, #window.body + 1, text)
+      return now
+    end)
   end
 
   --- Returns the file `name` of a window.
@@ -540,7 +543,7 @@ local class Files
         write = writes(function(window: Acme.Window, data: string): (true) | (nil, Failure)
           local words, text = data:match("^([^\n]*)\n(.+)$")
           if words ~= nil and text ~= nil then
-            local at, _ = self:address(window, words)
+            local at, _ = self:address(window, words, START)
             if at ~= nil then return page.replace(id, at.from, at.past, text) end
           end
           return self:commands(window, data)
@@ -697,8 +700,9 @@ local class Files
           if open == nil or open.close == nil then return true end
           local ok, why = open.close!(keeps)
           if ok ~= nil then return true end
+          -- Nobody uses the window yet: it is empty, and its id was not read.
           local window = self.page.window(made)
-          if window ~= nil and window.body == "" then
+          if window ~= nil and window.body == "" and window.name == "" and says ~= "" then
             local _, _ = self.page.control(made, "del")
           end
           return nil, why

@@ -6262,9 +6262,36 @@ function Console.page(): Acme.Page
       -- A word of the tags is no name.
       return if WORDS[name] == true then "~/" .. name else name end
     end,
-    replace = function(id: string, from: integer, past: integer, text: string): (true) | (nil, Failure)
+    replace = function(id: string, from: integer, past: integer, text: string, moves?: function(place: integer): integer): (true) | (nil, Failure)
       return with(id, function(window: Part): (true) | (nil, Failure)
-        return write(id .. "/body", window.body:sub(1, from - 1) .. text .. window.body:sub(past), false)
+        local point, ends: integer?, mut {integer} = nil, {}
+        if moves ~= nil and window.console ~= nil then
+          point = moves(window.console!)
+          if window.cons ~= nil then
+            for i, one in ipairs(window.cons!.sent) do
+              ends[i] = moves(one.at)
+            end
+          end
+        end
+        local ok, why = write(id .. "/body", window.body:sub(1, from - 1) .. text .. window.body:sub(past), false)
+        if ok == nil then return nil, why end
+        if point == nil then return true end
+        -- In a console of the port, only the last line is not sent yet.
+        if window.cons == nil then point = math.max(point!, #(window.body:match("^.*\n") or "")) end
+        local same = point == window.console
+        window.console = point
+        if window.cons ~= nil then
+          for i, one in ipairs(window.cons!.sent) do
+            same = same and one.at == ends[i]
+            one.at = ends[i]!
+          end
+        end
+        -- `Undo` would lose the output point within a step that has changes on both sides of it.
+        if not same then
+          window.steps, window.undone = nil, nil
+          stated(window)
+        end
+        return true
       end)
     end,
     append = function(id: string, text: string): (true) | (nil, Failure)

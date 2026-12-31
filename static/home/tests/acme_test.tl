@@ -100,6 +100,7 @@ local function test_a_shell_reads_what_the_person_types_and_what_programs_append
     desk:types("+Cons", "echo two")
     sh(desk, ("echo ',s/two/2/g' > %s/edit"):format(id))
     reads(desk, "+Cons", "$ echo one\none\n$ echo 2\n2\n$ echo draft\ndraft\n$ echo 2")
+    is(sh(desk, ("cat %s/outpoint"):format(id)), "#47\n")
     desk:types("+Cons", "\n")
     reads(desk, "+Cons", "$ echo one\none\n$ echo 2\n2\n$ echo draft\ndraft\n$ echo 2\n2\n$ ")
     -- Several lines at once run one after the other.
@@ -109,6 +110,34 @@ local function test_a_shell_reads_what_the_person_types_and_what_programs_append
     desk:types("+Cons", "exit\n")
     desk:over("+Cons")
     assert(not desk:window("+Cons").state!.console, desk:picture())
+  end)
+end
+
+--- One write of `edit` is one change, however many places it changes, so the program of the window goes on.
+local function test_a_large_edit_is_one_change()
+  Desk.run(function(desk)
+    desk:line("home.md", "Cons")
+    reads(desk, "+Cons", "$ ")
+    local id = desk:window("+Cons").id
+    desk:types("+Cons", "seq 3000 | sed 's/.*/x/' | tr -d '\\n'; echo\n")
+    desk:text("+Cons", "x\n$ ")
+    desk:types("+Cons", "echo x")
+    is(sh(desk, ("(timeout 2 cat %s/event 2> /dev/null | wc -l > ~/events.txt) & sleep 0.5; echo ',s/x/yy/g' > %s/edit; wait; cat ~/events.txt"):format(id, id)), "1\n")
+    local body = desk:window("+Cons").body
+    assert(body:sub(-#"y\n$ echo yy") == "y\n$ echo yy", body:sub(-40))
+    desk:types("+Cons", "\n")
+    desk:text("+Cons", "yy\n$ echo yy\nyy\n$ ")
+    -- A shell that uses the port goes on too.
+    desk:line("home.md", "Shell")
+    desk:text("+Shell", "$ ")
+    desk:types("+Shell", "seq 3000 | sed 's/.*/x/' | tr -d '\\n'; echo\n")
+    desk:text("+Shell", "x\n$ ")
+    sh(desk, ("echo ',s/x/yy/g' > %s/edit"):format(desk:window("+Shell").id))
+    desk:types("+Shell", "echo on\n")
+    desk:text("+Shell", "y\n$ echo on\non\n$ ")
+    -- The address that the programs share is not for `edit`, and a command without one is for the whole text.
+    local made = sh(desk, "exec 3<> new/body; printf 'one\\ntwo\\n' >&3; read id <&3; echo $id"):match("%S+") or ""
+    is(sh(desk, ("cd %s; echo 2 > addr; echo s/o/0/g > edit; cat body"):format(made)), "0ne\ntw0\n")
   end)
 end
 
