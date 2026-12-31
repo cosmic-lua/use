@@ -15,6 +15,7 @@ local Model = require("apps.windows.model")
 local Own = require("lib.own")
 local Settings = require("lib.settings")
 local Shown = require("lib.shown")
+local Snarf = require("lib.snarf")
 local Start = require("apps.windows.start")
 local State = require("lib.state")
 local String = require("cosmic.string")
@@ -306,6 +307,11 @@ function Files.write(path: string, data: string, person: boolean, own?: boolean,
     going.info = data
     return true
   end
+  if person and path == "page/snarf" then
+    if going.snarf ~= nil then going.snarf!.answers(data) end
+    return true
+  end
+  if person and path == "page/copied" then return Snarf.copied(data) end
   -- The answer to `sel`. It is no act of the person, so the active window stays the same.
   local chosen = if person then parts[path:match("^(%w+)/sel$") or ""] else nil end
   if chosen ~= nil then

@@ -412,7 +412,7 @@ class Sheet: Reader {
   }
   override func copy(_ sender: Any?) {
     let range = selectedRange(); if range.length == 0 { return }
-    NSPasteboard.general.clearContents(); NSPasteboard.general.setString(copied(range), forType: .string)
+    copies { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(copied(range), forType: .string) }
   }
   // Pasted text goes where typed text goes.
   override func paste(_ sender: Any?) {

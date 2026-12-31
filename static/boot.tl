@@ -199,5 +199,7 @@ local env = Env.all()
 env["ABLE"], env["TERM"] = table.concat(arg, " "), "dumb"
 -- What programs keep on the disk, but not in the home folder. The file with the measurements is not in a volume, where each write costs more.
 env["COSMIC_BUILD_HOME"], env["COSMIC_MEASURE"] = DISK .. "/builds", DISK .. "/measures.db"
-if given == nil then env["ACME_SOCKET"] = assert(Service.socket("acme")) end
+if given == nil then
+  env["ACME_SOCKET"], env["SNARF_SOCKET"], env["SNARF_TEXT_SOCKET"] = assert(Service.socket("acme")), assert(Service.socket("snarf")), assert(Service.socket("snarf-text"))
+end
 error(tostring(Proc.exec({ assert(Proc.executable()), program }, { env = env })))

@@ -156,6 +156,8 @@ local systems: mut {string: string} = {}
 Poll.run(function()
   -- The program of the windows serves them at /mnt/acme only to the programs that it starts. This one started before it.
   assert(Directory.mount("/mnt/acme", Net.unix(assert(Service.socket("acme")))))
+  assert(Directory.mount("/mnt/snarf", Net.unix(assert(Service.socket("snarf")))))
+  assert(Directory.mount("/dev/snarf", Net.unix(assert(Service.socket("snarf-text")))))
   local mounts: mut {string: Directory.Served} = {}
   local mine, theirs: mut {Tools.Tool}, mut {Tools.Tool} = {}, {}
   for _, tool in ipairs(Tools.all()) do
