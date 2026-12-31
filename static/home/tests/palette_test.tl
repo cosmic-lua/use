@@ -259,6 +259,10 @@ local function test_no_word_that_the_host_lacks()
     assert(Fs.remove(desk.home .. "/apps/Talk/main.tl"))
     desk:ctl("page", "lock")
     desk:heard("lock", function(): boolean return true end)
+    desk:ctl("page", "word Lock new")
+    desk:heard("lock", function(said): boolean return said.name == "new" end)
+    desk:ctl("page", "lock now")
+    assert(desk.refused ~= nil and tostring(desk.refused):find("no other word than new", 1, true) ~= nil, tostring(desk.refused))
     -- A later version of the host can listen.
     env["ABLE"] = "Lock Talk"
     local again = Desk.again(desk)

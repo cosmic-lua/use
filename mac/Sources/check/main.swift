@@ -319,7 +319,8 @@ try! Data("rest".utf8).write(to: disk.appendingPathComponent("locking-x")); page
 
 func has(_ file: String) -> Bool { FileManager.default.fileExists(atPath: disk.appendingPathComponent(file).path) }
 let begun = page.starts; seal.refuses = true; page.press("Lock", in: nil); settle(0.5); expect("without the person nothing is locked", page.ready && !has("locked.json") && page.starts == begun, page.starts)
-let open_ = page.names; seal.refuses = false; page.press("Lock", in: nil)
+seal.refuses = false; page.press("Lock new", in: nil); until("Lock new makes no passkey and locks nothing", page.says) { page.says.contains("uses no passkey") && !has("locked.json") }
+let open_ = page.names; page.press("Lock", in: nil)
 until("Lock encrypts the disk, and the windows come back", page.names) { page.starts == begun + 2 && page.ready && page.names == open_ }
 expect("the open disk is gone", has("locked.db") && has("locked.json") && !has("machine.db"))
 expect("nobody can read the locked disk", (try? Data(contentsOf: disk.appendingPathComponent("locked.db")))?.range(of: Data("local function two".utf8)) == nil)
