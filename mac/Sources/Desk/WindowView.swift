@@ -400,16 +400,16 @@ final class WindowView: Plain, Owner {
   var top: Double {
     get { Double(scroll.contentView.bounds.minY) }
     set {
-      // During a change, the layout manager knows the height of the last lines only after it has laid out all of them. The start needs no height.
-      if newValue > 0 { _ = view.textHeight }
+      // During a change, the layout manager knows the height of the last lines only after it has laid out all of them. The start needs only what is in sight.
+      _ = newValue > 0 ? view.textHeight : view.textHeight(to: scroll.contentSize.height + 1)
       scroll.quietly {
         view.settles(); let most = max(view.frame.height - scroll.contentSize.height, 0) + over.bottom
         scroll.contentView.scroll(to: NSPoint(x: 0, y: max(-over.top, min(CGFloat(newValue), most))))
       }
     }
   }
-  /// Whether the end of the text is almost in sight, so that the window follows new text.
-  private var near: Bool { let seen = seen; return view.frame.height - seen.maxY <= max(60, seen.height / 3) }
+  /// Whether the end of the text is almost in sight, so that the window follows new text. Without a place for each line, nobody knows the end.
+  private var near: Bool { let seen = seen; return view.layoutManager!.firstUnlaidCharacterIndex() >= view.content.length && view.frame.height - seen.maxY <= max(60, seen.height / 3) }
   @objc private func scrolled() {
     if !view.signs.isEmpty { view.needsLayout = true }
     ink.again(); page?.full.stand()
