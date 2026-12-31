@@ -1380,7 +1380,7 @@ class Window {
     this.growing = true; write(`${this.id}/ctl`, more ? `more ${start} ${end}` : 'less');
   }
   /** Returns the visible range of a selection. */
-  shows(held) { return held.range?.startContainer.isConnected && !held.range.collapsed ? held.range : this.find(held); }
+  shows(held) { return held.range && !held.range.collapsed && (this.rendered ? this.body : this.plain).contains(held.range.startContainer) ? held.range : this.find(held); }
   /** Makes the text editable and types `letters` at its end. */
   compose(letters) {
     if (this.letters === undefined) { this.letters = ''; write(`${this.id}/ctl`, 'edit'); }
@@ -1816,6 +1816,8 @@ class Window {
     this.rendered = rendered; this.body.hidden = !rendered; this.plain.hidden = rendered; this.mapped = null;
     this.set(this.latest); this.follow_end();
     if (rendered) this.collapse(this.texts);
+    // If the text is the same as before, no message `html` comes.
+    if (turns) this.fit();
     if (this.drawing.sent.comments.length) this.drawing.draw(); else this.drawing.later();
     if (anchor) {
       if (!rendered && this.held && this.text.slice(this.held.start, this.held.end) === this.held.text) this.point(this.held.start, this.held.end);
