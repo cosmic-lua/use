@@ -32,6 +32,22 @@ cp ~/shot.png image/png            # copies an image
 - Another kind of image, such as `image/jpeg`, is copied as PNG. An image or a formatted text that a program of your computer copied in a form of its own is there as PNG or HTML.
 - Files that you copied in the Finder are not there. Paste them in a window.
 
-Every program and every agent in this machine can read and write the clipboard. Your browser can ask you first, or want a press: then a button at the top right of the page says so. A window cannot show these files, so use them with a command.
+## the history
+
+The folder also has the history of this machine: what you copied, cut or pasted in its windows, and what its programs copied. What you copied in another program is only there if you pasted it here. Nothing is deleted by itself. What you copy in a window is kept as plain text. A form of more than 44 MiB is not kept, and the apps for the Mac and the iPhone leave out the fields of one line, such as those of a form.
+
+```sh
+cd /mnt/snarf
+tail -n 5 log                      # the last copies, as lines of JSON with their ids
+grep -i invoice log
+cat k3x9a7bq/text/plain            # one copy, by its id
+cat k3x9a7bq/all > all             # copies it again
+rm -r k3x9a7bq                     # deletes it from the history
+head -n 1 event                    # waits for the next copy
+```
+
+The folder of a copy has the same files as the clipboard, but only to read. The same content is in the history once. If you copy it again, it moves to the end of the log and keeps its id. A window can show `log` and the texts of a copy.
+
+Every program and every agent in this machine can read and write the clipboard, and read the history. The answer to a hidden question, such as a key, is not kept. Your browser can ask you first, or want a press: then a button at the top right of the page says so. A window cannot show the clipboard itself, so use it with a command.
 
 [All parts of the guide](~/home.md)

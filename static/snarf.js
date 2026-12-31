@@ -70,3 +70,24 @@ export async function clipboard({how, name, forms}, show) {
     return {error: error.name === 'NotAllowedError' ? 'the browser does not let this page use the clipboard. Its settings for this site can allow it' : error.message};
   }
 }
+
+/** Returns what an event `copy`, `cut` or `paste` moved, for the history of home/lib/snarf.tl, or null for nothing. */
+export function copied({type, target, clipboardData, defaultPrevented}) {
+  // The answer to a secret question is not shown in a window.
+  if (target.matches?.('.secret')) return null;
+  const forms = {}, all = {};
+  if (type === 'paste') {
+    // Windows ends its lines with two letters.
+    all['text/plain'] = clipboardData.getData('text/plain').replace(/\r\n?/g, '\n'); all['text/html'] = clipboardData.getData('text/html');
+  // The browser fills `clipboardData` after this event, unless the page did.
+  } else if (defaultPrevented) all['text/plain'] = clipboardData.getData('text/plain');
+  else if (target.selectionStart !== undefined) all['text/plain'] = target.value.slice(target.selectionStart, target.selectionEnd);
+  // A text that nobody can edit has nothing to cut.
+  else if (type === 'copy' || target.isContentEditable) all['text/plain'] = String(getSelection());
+  let size = 0;
+  for (const [name, text] of Object.entries(all)) {
+    const bytes = new TextEncoder().encode(text);
+    if (bytes.length && (size += bytes.length) <= MOST) forms[name] = bytes.toBase64();
+  }
+  return Object.keys(forms).length ? {how: type === 'paste' ? 'paste' : 'copy', forms} : null;
+}

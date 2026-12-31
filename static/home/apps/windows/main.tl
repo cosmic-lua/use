@@ -325,7 +325,9 @@ Poll.run(function()
   local theme_faults = going.dress(themed)
   local filed, unfiled = Acme.serve(Files.acme_page())
   going.files = filed
-  local snarfed, unsnarfed = Snarf.serve(Model.tell)
+  local snarfed, unsnarfed = Snarf.serve(Model.tell, function(text: string)
+    Start.trouble(Layout.active_column(), text)
+  end)
   going.snarf = snarfed
   local was = back()
   if was then

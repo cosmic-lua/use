@@ -46,6 +46,9 @@ board.clearContents(); board.setData(dot.tiffRepresentation, forType: .tiff)
 expect("a TIFF is a PNG too", form("image/png").flatMap { NSBitmapImageRep(data: $0) }?.pixelsWide == 3, snarf("types"))
 board.clearContents(); board.setData(NSAttributedString(string: "rich").rtf(from: NSRange(location: 0, length: 4)), forType: .rtf)
 expect("a rich text is HTML too", form("text/html").map { String(decoding: $0, as: UTF8.self) }?.contains("rich") == true, snarf("types"))
+board.clearContents(); expect("an empty clipboard adds nothing to the history", Snarf.kept("paste", board) == nil)
+board.setString("wren", forType: .string)
+expect("the history keeps what is pasted", Snarf.kept("paste", board) == #"{"forms":{"text/plain":"d3Jlbg=="},"how":"paste"}"#, Snarf.kept("paste", board) ?? "")
 board.releaseGlobally()
 
 // The marks.

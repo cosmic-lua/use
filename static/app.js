@@ -6,7 +6,7 @@ import {Measures, browser, named, watch} from './measure.js';
 import {Drawing} from './drawing.js';
 import {Shown, change, hidden, moved, shifted} from './folds.js';
 import {Talk, Wave} from './talk.js';
-import {clipboard} from './snarf.js';
+import {clipboard, copied} from './snarf.js';
 import './times.js';
 
 /** Returns an element with a class and its children. */
@@ -1056,9 +1056,9 @@ function picture(file, data) {
   for (const img of document.querySelectorAll('img[data-file]')) if (img.dataset.file === file) img.src = known.url;
 }
 /** Stores files from outside, and opens each in a new window beside the window `id`. */
-async function bring(files, id = current?.id) {
+async function bring(files, id = current?.id, pasted = false) {
   for (const file of files) {
-    const its = {name: file.name, window: id};
+    const its = {name: file.name, window: id, type: pasted ? file.type : undefined};
     try { its.data = new Uint8Array(await file.arrayBuffer()).toBase64(); } catch (error) { its.fault = error.message; }
     write('page/drop', JSON.stringify(its));
   }
@@ -1067,8 +1067,10 @@ async function bring(files, id = current?.id) {
 addEventListener('paste', event => {
   const files = [...event.clipboardData?.files ?? []], text = event.clipboardData?.getData('text/plain') ?? '';
   if (!files.length || (text && !files.some(({name}) => text.includes(name)))) return;
-  event.preventDefault(); event.stopPropagation(); bring(files);
+  event.preventDefault(); event.stopPropagation(); bring(files, undefined, true);
 }, true);
+// The history of the clipboard has what is copied and pasted in the windows. This runs after the listeners that change what is copied.
+for (const type of ['copy', 'cut', 'paste']) addEventListener(type, event => { const its = copied(event); if (its) write('page/copied', JSON.stringify(its)); });
 // A file that is dropped on a window opens beside it.
 for (const type of ['dragover', 'drop']) addEventListener(type, event => {
   if (!event.dataTransfer.types.includes('Files')) return;

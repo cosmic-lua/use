@@ -47,3 +47,31 @@ local function test_a_press_lets_a_program_copy()
     it:is("the text is in the clipboard", "[await navigator.clipboard.readText(), document.querySelector('.snarf')]", { "pressed\n", Json.null })
   end)
 end
+
+--- The history has what is copied, cut and pasted in the windows, and what programs copy (home/lib/snarfs.tl).
+local function test_the_history_has_what_a_person_copies()
+  Page.run({}, function(it: Page)
+    allow(it)
+    it:put("notes.txt", "heron wren\n")
+    it:line("home.md", "notes.txt")
+    it:text("notes.txt", "heron wren\n")
+    local field <const> = "its.field('notes.txt')"
+    it:js("() => { const it = " .. field .. "; it.focus(); it.setSelectionRange(0, 5); document.execCommand('copy'); it.setSelectionRange(6, 10); document.execCommand('cut'); }")
+    -- The second paste is a secret answer, which is not kept.
+    it:js([=[() => {
+      const secret = Object.assign(document.createElement('input'), {className: 'secret'}); document.body.append(secret);
+      for (const [into, text] of [[its.field('notes.txt'), 'finch'], [secret, 'password']]) {
+        const all = new DataTransfer(); all.setData('text/plain', text); all.setData('text/html', `<b>${text}</b>`);
+        into.dispatchEvent(new ClipboardEvent('paste', {clipboardData: all, bubbles: true, cancelable: true}));
+      }
+      secret.remove();
+    }]=])
+    it:line("home.md", [[sed 's/.*"how":"\([a-z]*\)".*"text":"\([a-z]*\)".*/\1 \2/' /mnt/snarf/log; cat /mnt/snarf/*/text/html]])
+    it:text("+sed", "copy heron\ncopy wren\n")
+    it:text("+sed", "paste finch\n<b>finch</b>")
+    -- A tag is no field.
+    it:js("() => { const tag = its.window('notes.txt').querySelector('.tag'); tag.focus(); getSelection().selectAllChildren(tag); document.execCommand('cut'); }")
+    it:line("home.md", "grep -c 'Get Del Undo' /mnt/snarf/log")
+    it:text("+grep", "1\n")
+  end)
+end

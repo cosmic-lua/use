@@ -1,17 +1,22 @@
 --- The clipboard of the person's computer as files. /dev/snarf is its text, as in Plan 9. /mnt/snarf has all its forms: one copy can be a text, the same
 --- text with its format, and an image. The folder and the name of a form are its type, such as `text/html` and `image/png`. guide/clipboard.md lists the files.
 ---
---- The program of the windows (apps/windows/main.tl) serves these files, because only its host can use the clipboard. Nothing is kept here: each read asks
---- the host, and each write goes there. So the files have what the person copied in any program, and what is written here can be pasted in any program.
+--- The program of the windows (apps/windows/main.tl) serves these files, because only its host can use the clipboard. Each read asks the host, and each
+--- write goes there. So the files have what the person copied in any program, and what is written here can be pasted in any program.
+---
+--- The folder also has the history, which lib/snarfs.tl stores: `log`, `event`, and a folder for each copy, by its id. The host sends what the person copies,
+--- cuts and pastes in the windows as a write to `page/copied`: JSON with `how`, which is `copy` or `paste`, and `forms`, the bytes in base64 by type.
 ---
 --- A question is the message `snarf` of lib/host.tl. The host writes the answer to `page/snarf`.
 
+local Channel = require("cosmic.channel")
 local Codec = require("cosmic.codec")
 local Directory = require("cosmic.directory")
 local Failure = require("cosmic.failure")
 local Host = require("lib.host")
 local Json = require("cosmic.json")
 local Poll = require("cosmic.poll")
+local Snarfs = require("lib.snarfs")
 local String = require("cosmic.string")
 
 local record Snarf
@@ -80,6 +85,39 @@ local function read(ask: Ask, name: string): (string) | (nil, Failure)
   return nil, Failure.new(("the clipboard has no %s. It has %s"):format(name, table.concat(types, ", ")))
 end
 
+--- The programs that wait for the next copy in `event`.
+local followers: mut {Channel.Queue<string>} = {}
+
+--- Tells the person that the history cannot keep a copy.
+local failed: function(text: string) = function(_: string) end
+
+--- Adds `forms`, the bytes by type, to the history. If that fails, the person learns it, and what they or the program did goes on.
+function Snarf.keep(how: Snarfs.How, forms: {string: string})
+  local some = false
+  for _, data in pairs(forms) do
+    some = some or data ~= ""
+  end
+  if not some then return end
+  local line, why = Snarfs.add(how, forms)
+  if line == nil then
+    return failed("the history of the clipboard cannot keep this copy: " .. tostring(why))
+  end
+  if line == false then return end
+  for _, queue in ipairs(followers) do
+    local _, _ = queue:send(line)
+  end
+end
+
+--- Adds what the person copied or pasted in a window to the history. `text` is what the host writes to `page/copied`.
+function Snarf.copied(text: string): (true) | (nil, Failure)
+  local said, why = Json.decode_object(text)
+  if said == nil then return nil, why end
+  local forms, broken = forms_of(said)
+  if forms == nil then return nil, broken end
+  Snarf.keep(if said["how"] == "paste" then "paste" else "copy" end, forms)
+  return true
+end
+
 --- Makes `forms` the whole content of the clipboard.
 local function copy(ask: Ask, forms: {string: string}): (true) | (nil, Failure)
   local coded: mut {string: string} = {}
@@ -91,6 +129,7 @@ local function copy(ask: Ask, forms: {string: string}): (true) | (nil, Failure)
   end
   local answer, why = ask("copy", nil, coded)
   if answer == nil then return nil, why end
+  Snarf.keep("program", forms)
   return true
 end
 
@@ -102,12 +141,17 @@ local function form(ask: Ask, name: string): Directory.File
   }
 end
 
---- Returns the JSON of `all`: an object with each form by its type. A text is a string, and other bytes are `{"base64": "…"}`.
-local function all_text(ask: Ask): (string) | (nil, Failure)
-  local answer, why = ask("read")
-  if answer == nil then return nil, why end
-  local forms, broken = forms_of(answer)
-  if forms == nil then return nil, broken end
+--- Returns the text of `index`: a line of JSON for each type.
+local function index_text(types: {string}): string
+  local out: mut {string} = {}
+  for i, name in ipairs(types) do
+    out[i] = assert(Json.encode({ type = name })) .. "\n"
+  end
+  return table.concat(out)
+end
+
+--- Returns the text of `all`: a JSON object with each form by its type. A text is a string, and other bytes are `{"base64": "…"}`.
+local function all_text(forms: {string: string}): (string) | (nil, Failure)
   local out: mut {string: Json.Value} = {}
   for name, data in pairs(forms) do
     out[name] = if String.starts_with(name, "text/") and String.as_utf8(data) == data then data else { base64 = Codec.base64(data) } end
@@ -144,14 +188,103 @@ local function copy_all(ask: Ask, text: string): (true) | (nil, Failure)
   return copy(ask, forms)
 end
 
+--- Returns the names in the folder `path` of the copy `id`, whose own folder is "".
+local function old_names(id: string, path: string): ({string}) | (nil, Failure)
+  local types, why = Snarfs.types(id)
+  if types == nil then return nil, why end
+  local names: mut {string} = if path == "" then { "all", "index" } else {} end
+  for _, name in ipairs(types) do
+    local folder, form_name = name:match("^([^/]*)/(.*)$")
+    local one = if path == "" then folder elseif path == folder then form_name else nil end
+    if one ~= nil and names[#names] ~= one then names[#names + 1] = one end
+  end
+  return names
+end
+
+--- Returns what is at `path` in the folder of the copy `id`. Its files are those of the clipboard, but only to read.
+local function old(id: string, path: string): Directory.File?
+  if path == "all" then
+    return { read = function(): (string) | (nil, Failure)
+      local forms, why = Snarfs.forms(id)
+      if forms == nil then return nil, why end
+      return all_text(forms)
+    end }
+  end
+  if path == "index" then
+    return { read = function(): (string) | (nil, Failure)
+      local types, why = Snarfs.types(id)
+      if types == nil then return nil, why end
+      return index_text(types)
+    end }
+  end
+  if path == "" then
+    return { names = function(): ({string}) | (nil, Failure) return old_names(id, "") end }
+  end
+  local types, _ = Snarfs.types(id)
+  for _, name in ipairs(types or {}) do
+    if name == path then
+      return { read = function(): (string) | (nil, Failure)
+        local forms, why = Snarfs.forms(id, name)
+        if forms == nil then return nil, why end
+        if forms[name] == nil then return nil, Failure.new("this copy was deleted") end
+        return forms[name]!
+      end }
+    end
+  end
+  local names, _ = old_names(id, path)
+  return if names ~= nil and #names > 0 then { names = function(): {string} return names end } else nil end
+end
+
 --- Returns what is at a path in /mnt/snarf, or nil if nothing is there.
 local function at(ask: Ask, path: string): Directory.File?
   if path == "" then
-    return { names = function(): {string} return { "all", "image", "index", "text" } end }
+    return {
+      names = function(): ({string}) | (nil, Failure)
+        local ids, why = Snarfs.ids()
+        if ids == nil then return nil, why end
+        return { "all", "event", "image", "index", "log", "text", table.unpack(ids) }
+      end,
+      remove = function(name: string): (true) | (nil, Failure)
+        if not Snarfs.has(name) then
+          return nil, Failure.new(name .. ": only a copy of the history can be deleted")
+        end
+        return Snarfs.remove(name)
+      end,
+    }
+  end
+  if path == "log" then return { read = Snarfs.log } end
+  if path == "event" then
+    return { open = function(_: Directory.How): Directory.Open
+      local queue: Channel.Queue<string> = Channel.new({ capacity = 1024, overflow = "close" })
+      followers[#followers + 1] = queue
+      return {
+        read = function(_: integer, _: integer): (string) | (nil, Failure)
+          local line, why = queue:receive()
+          if line == nil then return nil, why end
+          return if line == false then "" else line end
+        end,
+        close = function(_: boolean): true
+          queue:close()
+          for i, one in ipairs(followers) do
+            if one == queue then
+              table.remove(followers, i)
+              break
+            end
+          end
+          return true
+        end,
+      }
+    end }
   end
   if path == "all" then
     return {
-      read = function(): (string) | (nil, Failure) return all_text(ask) end,
+      read = function(): (string) | (nil, Failure)
+        local answer, why = ask("read")
+        if answer == nil then return nil, why end
+        local forms, broken = forms_of(answer)
+        if forms == nil then return nil, broken end
+        return all_text(forms)
+      end,
       write = function(data: string): (true) | (nil, Failure) return copy_all(ask, data) end,
     }
   end
@@ -159,15 +292,13 @@ local function at(ask: Ask, path: string): Directory.File?
     return { read = function(): (string) | (nil, Failure)
       local answer, why = ask("types")
       if answer == nil then return nil, why end
-      local out: mut {string} = {}
-      for i, name in ipairs(types_of(answer)) do
-        out[i] = assert(Json.encode({ type = name })) .. "\n"
-      end
-      return table.concat(out)
+      return index_text(types_of(answer))
     end }
   end
   -- A window looks for the marks on its text here (lib/sheet.tl).
   if String.ends_with(path, ".marks.svg") then return nil end
+  local id, rest = path:match("^([^/]+)/?(.*)$")
+  if id ~= nil and Snarfs.has(id) then return old(id, rest or "") end
   -- A program that opens the form of another type looks up its folder first.
   if path:find("^[%w.+-]+$") ~= nil then
     return { names = function(): {string} return KNOWN[path] or {} end }
@@ -176,14 +307,18 @@ local function at(ask: Ask, path: string): Directory.File?
   return nil
 end
 
---- Returns whether a window cannot show the file `path`, because it would wait for the host.
+--- Returns whether a window cannot show the file `path`, because it would wait for the host or for the next copy. It can show the history.
 function Snarf.waits(path: string): boolean
-  return path == Snarf.TEXT or String.starts_with(path, Snarf.AT .. "/")
+  if path == Snarf.TEXT then return true end
+  if not String.starts_with(path, Snarf.AT .. "/") then return false end
+  local rest = path:sub(#Snarf.AT + 2)
+  return rest ~= "log" and not Snarfs.has(rest:match("^[^/]*") or "")
 end
 
 --- Serves both paths, in a task of [`Poll.run`]. `tell` sends a message to the host. The task that calls this must be the one that takes the lines of the
---- host: it cannot wait for an answer that it must take itself, so it cannot use these files.
-function Snarf.serve(tell: function(message: Host.Message)): (Snarf.Served) | (nil, Failure)
+--- host: it cannot wait for an answer that it must take itself, so it cannot use the clipboard. `trouble` shows a text to the person.
+function Snarf.serve(tell: function(message: Host.Message), trouble: function(text: string)): (Snarf.Served) | (nil, Failure)
+  failed = trouble
   local takes = coroutine.running()
   local waiting: mut {integer: Asked} = {}
   local last = 0
@@ -230,6 +365,7 @@ function Snarf.serve(tell: function(message: Host.Message)): (Snarf.Served) | (n
     close = function()
       text:close()
       forms:close()
+      Snarfs.close()
     end,
   }
 end

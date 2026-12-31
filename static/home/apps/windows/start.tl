@@ -612,7 +612,7 @@ function Start.begin(from: Part, names: string): (true) | (nil, Failure)
 end
 
 --- Stores a file that the person pasted or dropped, in the folder of a window, and opens it in a new window. `text` is JSON with the `name`, the `data`
---- in base64, and the id of the `window`.
+--- in base64, the id of the `window`, and of a pasted file its `type`. The history of the clipboard keeps a pasted image.
 function Start.dropped(text: string): (true) | (nil, Failure)
   local what, why = Json.decode_object(text)
   if what == nil then return nil, why end
@@ -638,6 +638,8 @@ function Start.dropped(text: string): (true) | (nil, Failure)
     end
     local ok, unwritten = Fs.write(path, data)
     if ok == nil then return nil, unwritten end
+    local type_name = Json.string_of(what["type"]) or ""
+    if String.starts_with(type_name, "image/") then Snarf.keep("paste", { [type_name] = data }) end
     return path
   end
   local path, unstored = stored()

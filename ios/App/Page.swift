@@ -165,6 +165,8 @@ final class Page: UIView, Owner, UIScrollViewDelegate, UIGestureRecognizerDelega
     close(); (self.name, keys) = (name, Keychain(name)); drawings.forget(); start()
   }
 
+  /// Tells the program what the person copied or pasted now, for the history of the clipboard.
+  func kept(_ how: String) { if let its = Snarf.kept(how) { write("page/copied", its) } }
   /// Writes `data` to `path`, as a program does.
   /// `lines` is the number of lines that the person has ended in a text for a program, and `at` the cursor in a text with closed sections.
   func write(_ path: String, _ data: String, lines: Int = 0, at: Int? = nil) {
