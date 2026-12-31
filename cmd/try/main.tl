@@ -72,6 +72,8 @@ return function(_argv: {string}): integer
     local claude <close> = start({ "-e", 'assert(require("cosmic.agent.claude_service").run())' })
     local echo <close> = start({ "-e", ECHO })
     local laptop <close> = start({ "-e", LAPTOP })
+    -- The commands of this computer, which the page has at /n/cmd.
+    local commands <close> = start({ "-e", 'assert(require("cosmic.service.commands").run("cmd"))' })
     -- The first start makes the parts of the page.
     while Http.get("http://localhost:" .. PAGE .. "/", { timeout_ns = Clock.seconds(5) }) == nil do
       assert(Clock.sleep(Clock.ms(200)))
@@ -79,6 +81,7 @@ return function(_argv: {string}): integer
     local host <close> = start({ "machine", "--page", HOST, "--site", "http://localhost:" .. PAGE, "--socket", Fs.dirname(socket) })
     local _, _ = Fs.stdout:write("\nOpen the first address below, and sign in with a passkey. If this browser has none for it yet, open the last address.\n")
     local _, _ = host:wait()
+    local _, _ = commands:stop()
     local _, _ = laptop:stop()
     local _, _ = echo:stop()
     local _, _ = claude:stop()

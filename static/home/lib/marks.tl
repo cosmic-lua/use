@@ -221,7 +221,7 @@ end
 function Marks.open(path: string): (Marks.Open) | (nil, Failure)
   local made, unmade = Fs.mkdirs(Fs.dirname(path), 0x1c0)
   if made == nil then return nil, unmade end
-  local db, unopened = Sqlite.open(path, { writable = true, mode = 0x180, wal = true, synchronous = "normal" })
+  local db, unopened = Sqlite.open(path, { writable = true, mode = 0x180, wal = true, exclusive = true, synchronous = "normal" })
   if db == nil then return nil, unopened end
   local version, old = db:migrate(STEPS)
   if version == nil then

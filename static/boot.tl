@@ -17,9 +17,11 @@ local Env = require("cosmic.env")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Keys = require("cosmic.agent.keys")
+local Machine = require("cosmic.machine")
 local Net = require("cosmic.net")
 local Own = require("lib.own")
 local Proc = require("cosmic.proc")
+local Service = require("cosmic.service")
 local String = require("cosmic.string")
 local sys = require("cosmic.sys")
 local Volume = require("cosmic.volume")
@@ -179,6 +181,12 @@ if given == nil then
   assert(Directory.mount("/mnt/agent", Net.tcp("127.0.0.1", 564)))
   -- It goes on after this program became the one of the windows.
   assert(Child.start({ assert(Proc.executable()), Own.app("agents") }, { timeout_ns = Child.FOREVER }))
+  -- The same for the marks on texts (services/marks.tl).
+  assert(Directory.mount("/mnt/marks", Net.unix(assert(Service.socket("marks")))))
+  assert(Child.start({ assert(Proc.executable()), HOME .. "/services/marks.tl" }, { timeout_ns = Child.FOREVER }))
+  -- cmd/try serves the commands of the computer at its socket `cmd`.
+  local commands = Machine.sockets()["cmd"]
+  if commands ~= nil then assert(Directory.mount("/n/cmd", Net.unix(commands))) end
 end
 -- The person can edit keys.json, so an error in it must not stop the start.
 local fine, why = pcall(keys)
