@@ -6,22 +6,24 @@ A mark is a pointer to a text at a time: the path, the place, and the words ther
 
 ```sh
 cd /mnt/marks
-cat index                                    # a line for each mark
+cat index                                    # a line for each open mark
 echo '{"path": "/home/plan.md", "on": {"quote": "two cups"}, "text": "which ones?"}' > new
 echo 'the blue ones' >> k3x9a7bq/said        # answers as the person
 echo 'the blue ones' >> k3x9a7bq/as/+Claude  # answers as +Claude
-echo state closed > k3x9a7bq/ctl
+echo state closed > k3x9a7bq/ctl             # it goes to archive/
+cat archive/index                            # a line for each closed mark
 ```
 
 ## all marks
 
-- `index` has a line of JSON for each mark, the oldest first. So `grep '"path":"/home/plan.md"' index` prints those on one text, and `grep '"state":"open"' index` leaves out the closed ones.
+- `index` has a line of JSON for each open mark, the oldest first. So `grep '"path":"/home/plan.md"' index` prints those on one text.
+- `archive/` has the closed marks: a folder for each, and `archive/index` with their lines. If you open a mark again or answer it, it goes back to the others.
 - `new` takes one mark as JSON. If you keep the file open, a read then gives its id: `exec 3<> new; echo '{...}' >&3; read id <&3`.
 - `event` prints a line of JSON for each change, such as `{"id":"k3x9a7bq","op":"said","path":"/home/plan.md","by":"+Claude","text":"the blue ones"}`. `op` is `new`, `said`, `closed`, `open`, `mark` (drawn again) or `del`. A read waits for the next change. To miss nothing, open `event` before you read `index`.
 
 ## one mark
 
-A mark has an id, such as `k3x9a7bq`, and a folder of that name.
+A mark has an id, such as `k3x9a7bq`, and a folder of that name. The folder `ID/` keeps working after you close the mark, but the listing leaves it out.
 
 - `mark` is the mark as a line of JSON. A write gives it another point and another drawing, with the same fields as in `new`. The path, `by` and the conversation stay.
 - `said` has the conversation, a line of JSON for each text. What you write is one more text, and it opens a closed mark again.

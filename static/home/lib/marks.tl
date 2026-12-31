@@ -91,6 +91,7 @@ local DRAFT <const> = Shape.record_of("Marks.Draft"):strict()
 local STEPS <const>: {Sqlite.Migration} = { [[
 CREATE TABLE marks (number INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, path TEXT NOT NULL, state TEXT NOT NULL,
   made INTEGER NOT NULL, author TEXT, drawn TEXT NOT NULL);
+CREATE INDEX marks_states ON marks (state);
 CREATE TABLE said (number INTEGER PRIMARY KEY, mark TEXT NOT NULL REFERENCES marks (id), made INTEGER NOT NULL, author TEXT, text TEXT NOT NULL);
 CREATE INDEX said_marks ON said (mark);
 ]] }
@@ -523,8 +524,31 @@ function Marks.open(path: string): (Marks.Open) | (nil, Failure)
     end }
   end
 
+  --- Returns a folder with the marks in `state`: `index` has a line for each, and each has its folder. `parts` are the other files. With `finds_all`,
+  --- the folders of the other marks are there too, and only the listing leaves them out.
+  local function folder(state: Marks.State, finds_all: boolean, parts: mut {string: Service.At}): Service.At
+    parts["index"] = Service.file({ read = function(): (string) | (nil, Failure)
+      local marks, why = db:map("SELECT " .. COLUMNS .. " FROM marks WHERE state = ?1 ORDER BY number", { state }, read_mark)
+      if marks == nil then return nil, why end
+      return lines(marks)
+    end })
+    return Service.folder(parts, {
+      names = function(): ({string}) | (nil, Failure)
+        return db:map("SELECT id FROM marks WHERE state = ?1 ORDER BY number", { state }, function(row: Sqlite.Row): string
+          return row:text(1)
+        end)
+      end,
+      find = function(id: string): Service.At?
+        local row, unread = db:one("SELECT drawn, state FROM marks WHERE id = ?1", { id })
+        if row == nil and unread ~= nil then error(tostring(unread), 0) end
+        if row == nil or not (finds_all or row:text(2) == state) then return nil end
+        return files_of(id, #pictured(assert(DRAWN:decode_into(row:text(1))).shapes) > 0)
+      end,
+    })
+  end
+
   return {
-    at = Service.folder({
+    at = folder("open", true, {
       new = Service.exchange(function(text: string): (Service.Log) | (nil, Failure)
         local id, why = make(text)
         if id == nil then return nil, why end
@@ -533,23 +557,8 @@ function Marks.open(path: string): (Marks.Open) | (nil, Failure)
         log:finish()
         return log
       end, function(): Service.Log? return nil end),
-      index = Service.file({ read = function(): (string) | (nil, Failure)
-        local marks, why = db:map("SELECT " .. COLUMNS .. " FROM marks ORDER BY number", {}, read_mark)
-        if marks == nil then return nil, why end
-        return lines(marks)
-      end }),
       event = Service.file({ mode = 0x124, open = events }),
-    }, {
-      names = function(): ({string}) | (nil, Failure)
-        return db:map("SELECT id FROM marks ORDER BY number", {}, function(row: Sqlite.Row): string
-          return row:text(1)
-        end)
-      end,
-      find = function(id: string): Service.At?
-        local row, unread = db:one("SELECT drawn FROM marks WHERE id = ?1", { id })
-        if row == nil and unread ~= nil then error(tostring(unread), 0) end
-        return if row ~= nil then files_of(id, #pictured(assert(DRAWN:decode_into(row:text(1))).shapes) > 0) else nil end
-      end,
+      archive = folder("closed", false, {}),
     }),
     close = function(): (true) | (nil, Failure) return db:close() end,
   }
