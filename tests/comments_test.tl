@@ -156,7 +156,10 @@ local function test_a_comment_is_below_its_line_in_the_source()
     it:press("Enter")
     it:type("Cook")
     saved("as before", "ab\nBuy two cups!\nCook the beans\nlast")
-    -- The browser's undo changes its own place, and not the selection.
+    -- The browser's undo changes its own place, and not the selection. A move of the cursor ends the step of the word before, or Chrome at times takes both back.
+    it:press("ArrowLeft")
+    it:press("ArrowRight")
+    is("the cursor is after the word", "Cook| the beans")
     it:type("z")
     saved("a letter", "ab\nBuy two cups!\nCookz the beans\nlast")
     it:press("Control+a")
