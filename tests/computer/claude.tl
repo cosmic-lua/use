@@ -62,7 +62,13 @@ local function words_of(line: Object): string
       return "told " .. text:gsub("\n", " ")
     end
   end
-  return Json.string_of(object(all[#all])["text"]) or ""
+  local last = object(all[#all])
+  if last["type"] == "image" then
+    local before = if #all > 1 then Json.string_of(object(all[#all - 1])["text"]) or "" else "" end
+    local source = object(last["source"])
+    return before .. " with " .. (Json.string_of(source["media_type"]) or "?") .. " of " .. tostring(#(Json.string_of(source["data"]) or "")) .. " base64 signs"
+  end
+  return Json.string_of(last["text"]) or ""
 end
 
 --- The words that came during a call.

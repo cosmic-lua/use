@@ -72,6 +72,8 @@ local CALLS <const>: {string: function(input: Tools.Object, context: Tools.Conte
 Poll.run(function()
   -- The program of the windows serves them at /mnt/acme only to the programs that it starts. This one started before it.
   assert(Directory.mount("/mnt/acme", Net.unix(assert(Service.socket("acme")))))
+  assert(Directory.mount("/mnt/snarf", Net.unix(assert(Service.socket("snarf")))))
+  assert(Directory.mount("/dev/snarf", Net.unix(assert(Service.socket("snarf-text")))))
   local mounts: mut {string: Directory.Served} = {}
   -- What an agent outside can use here, by the setting `tools machine`. It has no other word of the windows than this.
   local tools: mut {Tools.Tool} = {}
@@ -83,7 +85,7 @@ Poll.run(function()
   end
   -- A new name, because the program refuses a database of an older version.
   local agents <close> = assert(Files.open({
-    db = assert(Sessions.open((Env.get("DISK") or "/disk") .. "/agents-15.db")),
+    db = assert(Sessions.open((Env.get("DISK") or "/disk") .. "/agents-16.db")),
     cwd = Own.HOME,
     tools = tools,
     service = function(name: string): (string) | (nil, Failure)

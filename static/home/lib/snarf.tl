@@ -13,9 +13,11 @@ local Channel = require("cosmic.channel")
 local Clock = require("cosmic.clock")
 local Codec = require("cosmic.codec")
 local Directory = require("cosmic.directory")
+local Env = require("cosmic.env")
 local Failure = require("cosmic.failure")
 local Host = require("lib.host")
 local Json = require("cosmic.json")
+local Net = require("cosmic.net")
 local Poll = require("cosmic.poll")
 local Snarfs = require("lib.snarfs")
 local String = require("cosmic.string")
@@ -353,6 +355,21 @@ function Snarf.serve(tell: function(message: Host.Message), trouble: function(te
   if forms == nil then
     text:close()
     return nil, unformed
+  end
+  -- For the services that boot.tl started before this program. In the trial branch alone.
+  for variable, files in pairs({
+      SNARF_TEXT_SOCKET = function(path: string): Directory.File?
+        return if path == "" then form(ask, "text/plain") else nil end
+      end,
+      SNARF_SOCKET = function(path: string): Directory.File?
+        return at(ask, path)
+      end,
+  }) do
+    local socket = Env.get(variable)
+    if socket ~= nil then
+      local listened, unheard = Directory.listen(Net.unix(socket), files, { stale = "replace" })
+      if listened == nil then return nil, unheard end
+    end
   end
   -- A paste also leaves the disk when nobody looks at the history.
   local pruning = Poll.spawn(function()
