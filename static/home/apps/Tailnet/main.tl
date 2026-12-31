@@ -189,10 +189,9 @@ local function window()
           -- A later press ends a join, which then fails.
           if mine == pressed then
             said = if ok == nil then why.message else "" end
-            -- The window shows this trouble from the state, for as long as it lasts.
-            for _, one in ipairs(Json.array_of((read("status") or {})["health"]) or {}) do
-              if said:find(Json.string_of(one) or "", 1, true) ~= nil then said = "" end
-            end
+            -- While the page tries to join, the state tells the trouble.
+            local now, _ = read("status")
+            if line:find("^up") ~= nil and now ~= nil and text_in(now, "state") == "Starting" then said = "" end
           end
           draw()
         end)
