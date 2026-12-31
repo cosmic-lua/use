@@ -2412,10 +2412,13 @@ const heard = {
 let goes_on = crossOriginIsolated && !NEW;
 /** Saves the machine when the page closes, and the next page resumes it. The browser lets the worker finish while this handler waits. */
 addEventListener('pagehide', () => {
-  if (!goes_on) return;
-  const flag = new Int32Array(new SharedArrayBuffer(4)), until = performance.now() + 3000;
-  machine.postMessage({leaves: flag});
-  while (!Atomics.load(flag, 0) && performance.now() < until);
+  if (goes_on) {
+    const flag = new Int32Array(new SharedArrayBuffer(4)), until = performance.now() + 3000;
+    machine.postMessage({leaves: flag});
+    while (!Atomics.load(flag, 0) && performance.now() < until);
+  }
+  // If the programs still run when the page goes, Chrome's process for the page can crash, and the next page then never shows.
+  goes_on = false; machine.terminate();
 });
 // The machine has ended in a page that the browser restores from its cache.
 addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
