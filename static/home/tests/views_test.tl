@@ -3,6 +3,7 @@
 local Chart = require("views.chart")
 local Desk = require("tests.desk")
 local Fs = require("cosmic.fs")
+local Host = require("lib.host")
 local Parts = require("lib.parts")
 local Test = require("cosmic.test")
 
@@ -193,6 +194,87 @@ local function test_a_text_gets_the_colors_of_its_language()
       assert(desk.said[i]!.kind ~= "colors", "a text without a language has colors")
     end
   end, { files = { ["a.tl"] = 'local x = "a€😀b" -- é😀 note\n', ["b.txt"] = "local\n", ["m.md"] = "# T\n\n```tl\nlocal a = 1\n```\n" } })
+end
+
+--- The start of a long text shows first. A window that opens at a place gets the whole text before it.
+local function test_the_start_of_a_long_text_comes_first()
+  local all: mut {string} = {}
+  for n = 1, 3000 do
+    all[n] = "Paragraph " .. tostring(n) .. " of a long text."
+  end
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb long.md")
+    local id = desk:drawn("long.md", "Paragraph 3000 of").id
+    local sizes: mut {integer} = {}
+    for _, said in ipairs(desk.said) do
+      if said.kind == "html" and said.id == id and #(said.blocks or {}) > 0 then
+        sizes[#sizes + 1] = #said.blocks!
+      end
+    end
+    assert(#sizes >= 3 and sizes[1]! < 700, "the first part is not small: " .. tostring(sizes[1]) .. " of " .. tostring(#sizes))
+    local sum = 0
+    for _, size in ipairs(sizes) do
+      sum = sum + size
+    end
+    assert(sum == 3000, "the blocks came more than once: " .. tostring(sum))
+    desk:line("home.md", "win plumb other.md:2990")
+    local other = desk:window("other.md").id
+    desk:heard("show", function(said): boolean return said.id == other end)
+    local had = 0
+    for _, said in ipairs(desk.said) do
+      if said.kind == "show" and said.id == other then break end
+      if said.kind == "html" and said.id == other then had = had + #(said.blocks or {}) end
+    end
+    assert(had == 1500, "the page does not have the whole text before it shows the place: " .. tostring(had))
+  end, { files = { ["long.md"] = table.concat(all, "\n\n") .. "\n", ["other.md"] = table.concat(all, "\n\n", 1, 1500) .. "\n" } })
+end
+
+--- Returns the blocks of each message `html` of the window `id` after the first `after` messages.
+local function parts_of(desk: Desk, id: string, after?: integer): {{Host.Block}}
+  local out: mut {{Host.Block}} = {}
+  for i = (after or 0) + 1, #desk.said do
+    local said = desk.said[i]!
+    if said.kind == "html" and said.id == id and #(said.blocks or {}) > 0 then
+      out[#out + 1] = said.blocks!
+    end
+  end
+  return out
+end
+
+--- A file that opens at an earlier position, a form after the first part, and a view on the border of the first part.
+local function test_the_rest_of_a_long_text()
+  local all: mut {string} = {}
+  for n = 1, 3000 do
+    all[n] = "Paragraph " .. tostring(n) .. " of a long text."
+  end
+  local text = table.concat(all, "\n\n")
+  local start = text:sub(1, 16280):match("^.*\n\n") or ""
+  Desk.run(function(desk)
+    desk:line("home.md", "win plumb long.md; win cat long.md/values")
+    desk:text("+win", "hello")
+    local id = desk:window("long.md").id
+    desk:write(id .. "/where", '{"top":9000}')
+    desk:line("long.md", "Del")
+    desk:line("home.md", "win plumb long.md")
+    id = desk:drawn("long.md", 'value="hello"').id
+    assert(#parts_of(desk, id) == 1, "the place is not in the first part")
+    desk:line("home.md", "win plumb view.md")
+    id = desk:drawn("view.md", "Paragraph 3000 of").id
+    local seen = 0
+    for _, blocks in ipairs(parts_of(desk, id)) do
+      for _, one in ipairs(blocks) do
+        if one.html:find("ONE", 1, true) ~= nil then
+          seen = seen + 1
+          assert(one.html:find("TWO", 1, true) ~= nil, "the view got a part of its block")
+        end
+      end
+    end
+    assert(seen == 1, tostring(seen))
+  end, { files = {
+    ["views/big.tl"] = 'local Parts = require("lib.parts")\nreturn function(text: string): Parts.Node\n  return { kind = "text", text = text:upper() }\nend\n',
+    ["long.md"] = text .. "\n\n```form\ntask: hello\n```\n",
+    ["view.md"] = "```sh\nls\n```\n\n" .. start .. "```big\none\n\n" .. ("x"):rep(200) .. "\n\ntwo\n```\n\n" .. text .. "\n",
+  } })
 end
 
 --- The host keeps the rendered text while the window shows the source. Then it gets only what changed, also if a view is gone.
