@@ -686,6 +686,26 @@ local function test_the_steps_show_while_the_program_runs()
   end)
 end
 
+--- The window runs its agent, in the folder where the person started it. Without a window, the service starts a program that does.
+local function test_a_conversation_without_a_window()
+  Model.run(function(said, role)
+    if role == "tool" then return "It is " .. said end
+    return Model.sh("echo [$winid]")
+  end, function(desk, _)
+    desk:line("+OpenRouter", "who")
+    desk:text("+OpenRouter", "It is [" .. desk:window("+OpenRouter").id .. "]")
+    desk:put("ask.sh", "exec 3<> /mnt/agent/new/ctl\nprintf 'model openrouter/maker/played\\ntools machine\\n' >&3\nread -r x id <&3\nexec 3>&-\necho who > /mnt/agent/$id/cons\ncat /mnt/agent/$id/cons\n")
+    desk:line("home.md", "sh ask.sh")
+    desk:text("+sh", "It is []")
+    -- The same conversation after its window is gone.
+    local id = talk_of(desk, "+OpenRouter")
+    desk:press("+OpenRouter", "Del")
+    desk:line("home.md", "echo who > /mnt/agent/" .. id .. "/cons; cat /mnt/agent/" .. id .. "/cons; echo over")
+    desk:text("+echo", "over")
+    assert(desk:window("+echo").body:find("It is []", 1, true) ~= nil, desk:window("+echo").body)
+  end)
+end
+
 --- An agent asks with a form and a button. Each press sends the words of the button and what the form has then.
 local function test_a_press_sends_an_agent_the_values_of_its_form()
   Model.run(function(said)

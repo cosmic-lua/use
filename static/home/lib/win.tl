@@ -77,9 +77,8 @@ local record Win
   --- Shows `words` after the bar of the tag of a window, as if the person typed them there. They do not run. If `slowly` is true, the letters appear one
   --- after the other.
   type: function(id: string, words: string, slowly?: boolean): (true) | (nil, Failure)
-  --- Sends a text to the program of a window, such as an agent. The first line says who writes, so that the other one can answer in the same way: the
-  --- window `from`, or that of this program.
-  say: function(id: string, words: string, from?: string): (true) | (nil, Failure)
+  --- Sends a text to the program of a window, such as an agent. The first line says who writes, so that the other one can answer in the same way.
+  say: function(id: string, words: string): (true) | (nil, Failure)
   --- Waits until the program of a window ends or does not work any more. Returns its state and its words, such as `waits needs a key`.
   wait: function(id: string): (string) | (nil, Failure)
   --- Returns the events of the window of this program: `press`, with the word and the values of the forms, and what else happens there. A program that
@@ -286,8 +285,8 @@ function Win.type(id: string, words: string, slowly?: boolean): (true) | (nil, F
   return Win.write(id .. "/ctl", "line " .. typed)
 end
 
-function Win.say(id: string, words: string, from?: string): (true) | (nil, Failure)
-  local own = from or Win.own
+function Win.say(id: string, words: string): (true) | (nil, Failure)
+  local own = Win.own
   local ctl, _ = Win.read(own .. "/ctl")
   local name = text(object(ctl or ""), "name")
   local first = if own == "" then "" else "From " .. (if name:find("^%S+$") ~= nil then name else own end) .. " (window " .. own .. "):\n" end

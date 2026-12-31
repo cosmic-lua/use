@@ -13,6 +13,8 @@
 --- they show what another program sends too. Nothing is lost with a window. What another program prints here is no part of the conversation: it goes
 --- with the next line of it.
 ---
+--- This program also runs the agent of the conversation (lib/loops.tl). If two windows show one, the first one runs it.
+---
 --- `Model`, `Effort` and `Key` in the tag ask for another one. `Comments` gives the open comments on the windows to the agent, and `Comments practice/`
 --- those on all files of that folder. Any other line that the person types goes to the agent.
 
@@ -24,6 +26,7 @@ local Failure = require("cosmic.failure")
 local Fs = require("cosmic.fs")
 local Json = require("cosmic.json")
 local Keys = require("cosmic.agent.keys")
+local Loops = require("lib.loops")
 local Models = require("cosmic.agent.models")
 local Own = require("lib.own")
 local Poll = require("cosmic.poll")
@@ -329,6 +332,21 @@ Poll.run(function()
     before = now
   end
 
+  --- Whether this program runs the agent.
+  local holding = false
+  --- Has this program run the agent, unless another one does.
+  local function hold()
+    if holding or id == "" then return end
+    holding = true
+    local known: Channel.Queue<boolean> = Channel.new({ capacity = 2 })
+    Poll.spawn(function()
+      local _, _ = Loops.hold(id, folder, function() local _, _ = known:try_send(true) end)
+      holding = false
+      known:close()
+    end)
+    local _, _ = known:receive()
+  end
+
   --- Follows the log of the conversation.
   local function follow()
     -- How much of the log `told` has, in bytes. An offset has the same bytes also after /mnt/agent was away.
@@ -443,6 +461,7 @@ Poll.run(function()
         return missing("needs /mnt/agent", "question", "**The conversation does not begin:** " .. tostring(why) .. " [Try again](<!model " .. model .. ">)")
       end
     end
+    hold()
     while #held > 0 do
       local sent, why = Fs.write(talk() .. "/cons", held[1]!)
       if sent == nil then
